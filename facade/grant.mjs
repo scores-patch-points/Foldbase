@@ -53,7 +53,7 @@ function scopeCovers(scope, addr) {
 }
 
 // ---- weave (supersede the prior live entry at the same address; sign if the writer has a key) --------------------------
-async function putKind(h, cell, kind, addr, body, of = []) {
+export async function putKind(h, cell, kind, addr, body, of = []) {
   await load();
   let cited = of;
   if (!of.length) {
@@ -69,7 +69,7 @@ async function putKind(h, cell, kind, addr, body, of = []) {
 }
 
 // ---- reads: live entries of a kind --------------------------------------------------------------------------------------
-async function liveKind(dir, kind) {
+export async function liveKind(dir, kind) {
   await load();
   const h = openRead(dir);
   try {
@@ -85,10 +85,10 @@ async function liveKind(dir, kind) {
 const cleanScope = (scope = {}) => Object.fromEntries(Object.entries(scope).filter(([, v]) => v !== undefined && v !== null && (!Array.isArray(v) || v.length)));
 const grantAddr = (from, to, scope, can, gift) => `grant:${from}:${to}:${crypto.createHash('sha256').update(canon([scope, can, !!gift])).digest('hex').slice(0, 12)}`;
 
-async function makeGrant(h, { to, scope, can = ['read'], until, for: dur, basis = [], gift }) {
+async function makeGrant(h, { to, scope, can = ['read'], until, for: dur, basis = [], gift, meta }) {
   if (!to) throw new Error('a subject (to) is required: a writer, group:<name>, or *');
   for (const c of can) if (!CAN.includes(c)) throw new Error(`unknown action "${c}"`);
-  const body = { from: h.by, to, scope: cleanScope(scope), can, until: resolveUntil(until, dur), gift: !!gift, basis };
+  const body = { from: h.by, to, scope: cleanScope(scope), can, until: resolveUntil(until, dur), gift: !!gift, basis, ...(meta ? { meta } : {}) };
   return putKind(h, GRANT_CELL, 'grant', grantAddr(h.by, to, body.scope, can, gift), body, basis);
 }
 export async function lend(h, o) { return makeGrant(h, { ...o, gift: false }); }
@@ -142,23 +142,29 @@ function chainFor(g, byId) {
   let cur = g;
   while (cur.basis && cur.basis.length) {
     const parent = cur.basis.map((id) => byId.get(id)).find(Boolean);
-    if (!parent || seen.has(parent.id)) break;
+    if (!parent) { chain.orphan = true; break; }   // the basis grant is missing or was revoked: nothing stands on it
+    if (seen.has(parent.id)) break;
     chain.unshift(parent);
     seen.add(parent.id);
     cur = parent;
   }
   return chain;
 }
-function validateChain(chain) {
+function validateChain(chain, ctx = null) {
+  if (chain.orphan) return { ok: false, why: 'its basis grant is missing or was revoked' };
   for (let i = 1; i < chain.length; i++) {
     const parent = chain[i - 1], child = chain[i];
+    if (ctx) {   // a delegation is valid only if its author held the parent grant and was allowed to delegate
+      if (!parent.can.includes('delegate')) return { ok: false, why: `${parent.to} was not allowed to delegate` };
+      if (!ctx.holds(parent.to, child.from)) return { ok: false, why: `${child.from} does not hold the grant it delegates (${parent.to})` };
+    }
     if (!scopeWithin(child.scope, parent.scope)) return { ok: false, why: `scope of ${child.to} exceeds the basis granted to ${parent.to}` };
     if (!canWithin(child.can, parent.can)) return { ok: false, why: `actions of ${child.to} exceed the basis granted to ${parent.to}` };
     if (!untilWithin(child, parent)) return { ok: false, why: `duration of ${child.to} exceeds the basis granted to ${parent.to}` };
   }
   return { ok: true };
 }
-const summarize = (g) => ({ id: g.id, addr: g.addr, from: g.from, to: g.to, scope: g.scope, can: g.can, until: g.until, gift: !!g.gift });
+const summarize = (g) => ({ id: g.id, addr: g.addr, from: g.from, to: g.to, scope: g.scope, can: g.can, until: g.until, gift: !!g.gift, basis: g.basis || [], meta: g.meta || null });
 
 // ---- evaluation -----------------------------------------------------------------------------------------------------------
 export async function grantsFor(dir, reader, { now = Date.now() } = {}) {
@@ -173,13 +179,14 @@ export async function grantsFor(dir, reader, { now = Date.now() } = {}) {
     until: g.body.until || null,
     gift: !!g.body.gift,
     basis: g.body.basis || [],
+    meta: g.body.meta || null,
   }));
   const byId = new Map(grants.map((g) => [g.id, g]));
   const out = [];
   for (const g of grants) {
     if (!(await subjectMatches(dir, groups, g.to, reader))) continue;
     const chain = chainFor(g, byId);
-    const valid = validateChain(chain);
+    const valid = validateChain(chain, { holds: (to, who) => to === who || to === '*' || (to.startsWith('group:') && membersOf(groups, to.slice(6)).has(who)) });
     out.push({ ...summarize(g), chain: chain.map(summarize), valid, expired: expired(g, now), live: !expired(g, now) });
   }
   return out;

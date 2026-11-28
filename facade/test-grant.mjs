@@ -116,3 +116,21 @@ test('grant: permissions is a readable card, and renderPermissions is hyper-clea
   assert.match(text, /team: bob/);
   assert.match(text, /fields \[name\]/);
 });
+
+test('grant: a delegation dies with its basis (revoked parent), and a forger who never held the parent is invalid', async () => {
+  const alice = await setup();
+  const bob = await open('bob');
+  const mallory = await open('mallory');
+  const parent = await lend(alice, { to: 'bob', scope: { kind: 'contact' }, can: ['read', 'delegate'] });
+  await lend(bob, { to: 'carol', scope: { kind: 'contact' }, can: ['read'], basis: [parent.id] });
+  assert.deepEqual((await disclose(dir, 'carol', 'contact:ana')).redacted, []);
+  await lend(mallory, { to: 'mallory', scope: { kind: 'contact' }, can: ['read'], basis: [parent.id] });
+  const forged = (await grantsFor(dir, 'mallory'))[0];
+  assert.equal(forged.valid.ok, false);
+  assert.match(forged.valid.why, /does not hold the grant/);
+  await revoke(alice, parent.id);
+  const orphan = (await grantsFor(dir, 'carol'))[0];
+  assert.equal(orphan.valid.ok, false);
+  assert.match(orphan.valid.why, /missing or was revoked/);
+  assert.ok((await disclose(dir, 'carol', 'contact:ana')).redacted.length > 0, 'nothing stands on a revoked basis');
+});
