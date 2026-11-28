@@ -1,6 +1,6 @@
 # Owner authority: a record where the owner outranks every holder
 
-Status: prototype, 2026-11-28. Code: `facade/sovereign.mjs`, tests `facade/test-sovereign.mjs` (17), hardening of `facade/grant.mjs` (test 8 in `test-grant.mjs`). Nothing here names an industry: an **owner** (the sovereign of a space) and **holders** (any other writer: a vendor, an agency, a team, a service) fit a customer and a company, a member and an organisation, a person and any party that keeps records about them.
+Status: prototype, 2026-11-28. Code: `facade/sovereign.mjs`, `facade/table.mjs`, tests `facade/test-sovereign.mjs` (17) and `facade/test-table.mjs` (5), hardening of `facade/grant.mjs` (test 8 in `test-grant.mjs`). Nothing here names an industry: an **owner** (the sovereign of a space) and **holders** (any other writer: a vendor, an agency, a team, a service) fit a customer and a company, a member and an organisation, a person and any party that keeps records about them.
 
 ## The inversion
 The usual system makes the holder's database the record and the owner a row in it. Here the **owner's space is the record**; a holder has a revocable, expiring, purpose-bound lease on parts of it, and keeps its own namespace for what is genuinely its own (schedules, billing, internal notes). A holder's entry that cites the owner's record is a reference, never a copy.
@@ -23,6 +23,20 @@ The usual system makes the holder's database the record and the owner a row in i
 | Erase | `erasePlan`, `erase` | destroys the live record now, leaves an erasure request, and says exactly what is still held, by whom, until when and why |
 | Expiry | `setExpiry`, `sweep` | the owner's own policy: records of a kind older than N are erased |
 | One card | `overview` | leases, emergency policies, pending reviews, reads by party, retained copies, gifts, withheld counts |
+
+## Tables for holders (`facade/table.mjs`)
+A holder gets a table of everything it may read with one call, and cannot get one that bypasses the lease: every cell goes through `readRecord`, so fields, purpose, expiry, custodian approval and audit all still apply.
+```js
+const t = await table(h, { kind: 'metric', purpose: 'service', keysDir });                 // one owner's space
+const t = await aggregate([{ h: h1, keysDir: k1 }, { h: h2, keysDir: k2 }], { kind: 'metric', purpose: 'service' });   // many owners
+summarize(t, { by: 'region', sum: ['value'], avg: ['value'], minGroup: 5 });               // group, count, sum, avg, min, max
+toCsv(t); toMarkdown(t);
+```
+- A table is `{ columns, rows }` (the shape `app/tabular.mjs` produces) plus `answer`: records readable, records not and why (`no-lease`, `purpose-not-allowed`, `custodian-required`, ...), sealed-unreadable, and the columns some leases do not give. `answer.text` says it in one line, so a short table is never mistaken for a complete one.
+- `purpose` is required and is written to the audit trail with each record read.
+- `minGroup` suppresses a group with fewer distinct owners than the number given, and counts what it suppressed, so an aggregate cannot single out one owner. The default is 1 (no suppression).
+- CSV cells that start with `=`, `+`, `-` or `@` are prefixed so a spreadsheet does not run them.
+- Limits: one audit entry per record read (chatty on big tables); a table holds plaintext once built, so it is the holder's copy and falls under whatever retention the lease allowed; `minGroup` counts owners, not people behind them, and is no guarantee against inference from several overlapping tables.
 
 ## Hardening of the grant layer
 `grant.mjs` now rejects a delegation whose author did not hold the parent grant or was not allowed to `delegate`, and a delegation whose basis grant is missing or revoked. Before, a forged `basis` or an orphaned child still counted. `grants` also carry an optional `meta` (purpose, strength, retention), and `liveKind` and `putKind` are exported.
