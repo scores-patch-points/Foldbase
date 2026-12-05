@@ -126,14 +126,14 @@ test('12. two spaces on ONE server holding the same file each get their own copy
 });
 
 
-test('13. the link names the space: a guest joins a founder whose space has another name than the guest\'s own (e.g. "Titanic demo" into a device on "Work")', async () => {
-  const r = await relay(); const A = await openSpace({ name: 'Titanic demo', ...mk(), cells, autosync: false }); opened.push(A);
+test('13. the link names the space: a guest joins a founder whose space has another name than the guest\'s own (e.g. "Family archive" into a device on "Work")', async () => {
+  const r = await relay(); const A = await openSpace({ name: 'Family archive', ...mk(), cells, autosync: false }); opened.push(A);
   for (const [op, body] of BASE) A.append(op, body);
   const link = await A.share({ routes: [`relay:${r.url}`] }); await A.settle();
-  assert.equal(parseJoin(link).space, 'Titanic demo', 'the link carries the founder\'s space name');
+  assert.equal(parseJoin(link).space, 'Family archive', 'the link carries the founder\'s space name');
   assert.ok(link.startsWith('eodb-join:2:'), 'a link the engine makes takes the short form');
   const G = await open(mk(), { name: 'Work (shared)', join: link });   // stored under any local name
-  assert.equal(G.role, 'guest'); assert.equal(G.logName, 'Titanic demo');
+  assert.equal(G.role, 'guest'); assert.equal(G.logName, 'Family archive');
   assert.deepEqual(G.view().map((e) => e.op), BASE.map((b) => b[0]));
   G.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: 'from guest' }); await G.syncOnce(); await A.syncOnce(); assert.equal(cell(A), 'from guest');
 });

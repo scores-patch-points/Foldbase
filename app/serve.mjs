@@ -37,13 +37,25 @@ const CORS = {
 const MIME = { '.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.map': 'application/json' };
 const send = (res, code, body, type = 'text/plain') => { res.writeHead(code, { ...CORS, 'content-type': type }); res.end(body); };
 
+/* The OpenCode and mail bridges act with THIS machine's credentials, so they answer only a request from this machine, addressed to this
+   machine, and not sent by another web page. EODB_BRIDGE_OPEN=1 lifts that (for a tunnel you control); then anyone who can reach it can use them. */
+const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
+function bridgeAllowed(req) {
+  if (process.env.EODB_BRIDGE_OPEN === '1') return true;
+  const peer = String(req.socket.remoteAddress || '').replace('::ffff:', ''), host = String(req.headers.host || ''), origin = req.headers.origin;
+  if (!['127.0.0.1', '::1'].includes(peer) || req.headers['x-forwarded-for']) return false;
+  try { if (!LOCAL.has(new URL(`http://${host}`).hostname)) return false; return !origin || new URL(origin).host === host; } catch { return false; }
+}
+const refuse = (res) => { res.writeHead(403, { 'content-type': 'text/plain' }); res.end('this bridge answers only this computer'); };
+
 /** proxy /oc/* to the OpenCode server, injecting Basic auth and streaming (SSE) responses through unchanged. */
 function proxyOc(req, res, target) {
   const headers = { ...req.headers, host: new URL(OC_URL).host };
   if (OC_PASS) headers.authorization = 'Basic ' + Buffer.from(`${OC_USER}:${OC_PASS}`).toString('base64');
   delete headers['content-length'];
   const preq = http.request(target, { method: req.method, headers }, (pres) => {
-    res.writeHead(pres.statusCode || 502, { ...CORS, ...pres.headers, connection: 'close' });
+    const back = Object.fromEntries(Object.entries(pres.headers).filter(([k]) => !k.startsWith('access-control-')));
+    res.writeHead(pres.statusCode || 502, { ...back, connection: 'close' });
     pres.pipe(res);
   });
   preq.on('error', () => { if (!res.headersSent) send(res, 502, 'opencode unreachable'); });
@@ -85,8 +97,10 @@ function pair(req, res, id) {
 }
 
 const server = http.createServer((req, res) => {
+  let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
+  const bridge = u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/');
+  if (bridge && !bridgeAllowed(req)) return refuse(res);
   if (req.method === 'OPTIONS') return send(res, 204, '');
-  const u = new URL(req.url, 'http://x');
   if (u.pathname === '/health') return send(res, 200, 'ok');
   if (u.pathname.startsWith('/oc/')) return proxyOc(req, res, OC_URL.replace(/\/+$/, '') + u.pathname.slice(3) + u.search);
   if (u.pathname === '/mail/send' || u.pathname === '/mail/fetch') return mail(req, res, u);
@@ -113,7 +127,7 @@ const server = http.createServer((req, res) => {
   // static
   const p = u.pathname === '/' ? '/index.html' : u.pathname;
   const f = path.normalize(path.join(dir, decodeURIComponent(p)));
-  if (!f.startsWith(dir)) return send(res, 403, 'forbidden');
+  if (!f.startsWith(dir + path.sep) || f.startsWith(path.join(dir, 'mailbox') + path.sep)) return send(res, 403, 'forbidden');
   fs.readFile(f, (err, data) => { if (err) return send(res, 404, 'not found'); send(res, 200, data, MIME[path.extname(f).toLowerCase()] || 'application/octet-stream'); });
 });
 
@@ -121,5 +135,6 @@ export { server };
 
 if (process.argv[1] && process.argv[1].endsWith('serve.mjs')) {
   const port = Number(process.argv[2] || 8852);
-  server.listen(port, '0.0.0.0', () => console.log(`eodb (page + blind relay + opencode proxy) on http://0.0.0.0:${port} — tunnel this one port for HTTPS`));
+  const host = process.env.EODB_HOST || '127.0.0.1';   // this computer only, unless asked: EODB_HOST=0.0.0.0 opens it to the network
+  server.listen(port, host, () => console.log(`eodb (page + blind relay + opencode proxy) on http://${host}:${port} — tunnel this one port for HTTPS`));
 }
