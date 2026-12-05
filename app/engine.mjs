@@ -87,10 +87,32 @@ function addrOf(op, b) {
 
 const b64u = (str) => { const by = new TextEncoder().encode(str); let bin = ''; for (const x of by) bin += String.fromCharCode(x); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = (t) => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), (c) => c.charCodeAt(0)));
+/* The short (v2) form of a share link, so its QR code stays coarse enough for a phone camera: the four 32-byte values are packed as raw bytes
+   instead of hex inside base64 inside base64, and the invite is rebuilt from its seed and public key. A link whose invite is not the usual
+   guest invite for this space stays in the long v1 form. */
+const bytesB64u = (by) => { let bin = ''; for (const x of by) bin += String.fromCharCode(x); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const b64uBytes = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
+const hexOf = (by) => [...by].map((x) => x.toString(16).padStart(2, '0')).join('');
+const GUEST = { writer: 'guest.*', scope: ['*'], rights: ['read', 'write'], until: null };
+const inviteOf = (log, seed, pub) => `pharos-invite:1:${b64u(JSON.stringify({ log, seed, pub, ...GUEST }))}`;
+export function joinLink({ space, routes, key, root, invite }) {
+  const i = A.parseInvite(invite), hex64 = (v) => /^[0-9a-f]{64}$/.test(v);   // regex-ok: key format
+  const usual = i.log === space && JSON.stringify([i.writer, i.scope, i.rights, i.until]) === JSON.stringify(Object.values(GUEST)) && [key, root, i.seed, i.pub].every(hex64);
+  if (!usual) return `eodb-join:1:${b64u(JSON.stringify({ v: 1, space, routes, key, root, invite }))}`;
+  const all4 = key + root + i.seed + i.pub, fixed = Uint8Array.from({ length: 128 }, (_, n) => parseInt(all4.slice(n * 2, n * 2 + 2), 16)), rest = new TextEncoder().encode(JSON.stringify([space, routes]));
+  const all = new Uint8Array(fixed.length + rest.length); all.set(fixed); all.set(rest, fixed.length);
+  return `eodb-join:2:${bytesB64u(all)}`;
+}
+function unpackV2(t) {
+  const by = b64uBytes(t); if (by.length <= 128) throw new Error('short');
+  const [key, root, seed, pub] = [0, 32, 64, 96].map((o) => hexOf(by.subarray(o, o + 32)));
+  const [space, routes] = JSON.parse(new TextDecoder().decode(by.subarray(128)));
+  return { v: 2, space, routes, key, root, invite: inviteOf(space, seed, pub) };
+}
 /** a share link: where the relay is, the key that seals the space's segments, the account key to trust, and a pharos invite for a guest device */
 export function parseJoin(link) {
-  const m = /^eodb-join:1:([A-Za-z0-9_-]+)$/.exec(String(link).trim()); if (!m) throw new core.PharosError('BAD_JOIN', 'not a share link');
-  let b; try { b = JSON.parse(unb64u(m[1])); } catch (e) { throw new core.PharosError('BAD_JOIN', 'not a share link (malformed)'); }
+  const m = /^eodb-join:([12]):([A-Za-z0-9_-]+)$/.exec(String(link).trim()); if (!m) throw new core.PharosError('BAD_JOIN', 'not a share link');
+  let b; try { b = m[1] === '2' ? unpackV2(m[2]) : JSON.parse(unb64u(m[2])); } catch (e) { throw new core.PharosError('BAD_JOIN', 'not a share link (malformed)'); }
   if (b && typeof b.relay === 'string' && !b.routes) b.routes = [`relay:${b.relay}`];
   if (!b || !Array.isArray(b.routes) || !b.routes.length || !b.routes.every((r) => typeof r === 'string' && /^[a-z]+:/.test(r)) || !/^[0-9a-f]{64}$/.test(b.key || '') || !/^[0-9a-f]{64}$/.test(b.root || '') || typeof b.invite !== 'string' || (b.space !== undefined && (typeof b.space !== 'string' || !b.space))) throw new core.PharosError('BAD_JOIN', 'not a share link (incomplete)');
   return b;
@@ -313,7 +335,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       } else { for (const r of rs) if (!share.routes.includes(r)) share.routes.push(r); }
       for (const r of share.routes) if (!learned().includes(r)) Loc.announce(h, { scope: 'space', uri: r });   // the routes become data in the log: any device that has one learns the rest
       await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); startSync(syncMs);
-      return `eodb-join:1:${b64u(JSON.stringify({ v: 1, space: logName, routes: share.routes, key: share.key, root: share.root, invite: share.invite }))}`;
+      return joinLink({ space: logName, routes: share.routes, key: share.key, root: share.root, invite: share.invite });
     },
     /** suggest a route to the other members: it becomes a locator entry in the log. Others dial it only if the route policy accepts it and the author is a verified non-guest writer. */
     announceRoute(uri) { Loc.announce(h, { scope: 'space', uri: String(uri) }); signNow(); return true; },
