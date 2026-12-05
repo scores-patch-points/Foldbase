@@ -8,7 +8,7 @@ self.addEventListener('fetch', (e) => {
   if (r.method !== 'GET') return;
   const own = u.origin === self.location.origin;
   if (!own && u.hostname !== 'cdn.jsdelivr.net') return;
-  if (own && /^\/(o|oc|mail|health)(\/|$)/.test(u.pathname)) return;   // regex-ok: path
+  if (own && /^\/(o|oc|mail|health|pair)(\/|$)/.test(u.pathname)) return;   // regex-ok: path
   e.respondWith(fetch(r).then((res) => { if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(r, copy))); } return res; })
     .catch(async () => (await caches.match(r, { ignoreSearch: r.mode === 'navigate' })) || Response.error()));
 });
