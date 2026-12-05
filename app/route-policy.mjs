@@ -6,7 +6,8 @@
 // reachable from a log entry, no local-bridge or raw-socket scheme unless it names loopback, no scheme this node has no adapter for.
 // Not covered: DNS that resolves a public name to a private address later (rebinding); resolve-and-pin belongs in the carrier.
 
-const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum']);   // schemes a log entry may add
+const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum', 'gdrive']);   // schemes a log entry may add
+import { CLIENT_ID } from './gdrive.mjs';
 const HEX32 = /^[0-9a-f]{32}$/;                                               // regex-ok: a destination hash, not language
 
 const v4 = (h) => { const p = h.split('.'); return p.length === 4 && p.every((x) => x !== '' && String(Number(x)) === x && Number(x) < 256) ? p.map(Number) : null; };
@@ -25,6 +26,7 @@ export function vetRoute(uri, { origin = 'log', trusted = [] } = {}) {
   const scheme = String(uri).split(':')[0];
   if (origin === 'link') return { ok: true };
   if (!LOGGABLE.has(scheme)) return { ok: false, why: `scheme "${scheme}" cannot be added from the log (only a share link or the owner may add it)` };
+  if (scheme === 'gdrive') return CLIENT_ID.test(uri.slice('gdrive:'.length)) ? { ok: true } : { ok: false, why: 'gdrive route is not a Google client id' };   // only ever talks to Google
   if (scheme === 'reticulum') {
     const dest = uri.slice('reticulum:'.length).split('?')[0];
     if (!HEX32.test(dest)) return { ok: false, why: 'reticulum route is not a 32-hex destination hash' };
