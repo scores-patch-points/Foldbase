@@ -434,7 +434,8 @@ body.indoc .content{padding:0}
 .gtop{flex-wrap:nowrap!important}.more{position:absolute;right:10px;top:56px;z-index:25;background:var(--s1);border:1px solid var(--line2);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.35);padding:6px;display:flex;flex-direction:column;min-width:210px}.more button{display:flex;gap:10px;align-items:center;background:none;border:0;color:var(--ink);font:inherit;padding:11px 12px;text-align:left;border-radius:8px;cursor:pointer}.more button:hover{background:var(--sel)}
 .gd.voice .gtool,.gd.voice .gout{display:none}.gd.voice .paper{min-height:220px;padding:22px 24px;box-shadow:none;border-radius:12px}.gd.voice .vcard{margin-bottom:12px}
 .ktake label.b{border:1px solid var(--line2);border-radius:8px;display:inline-flex;gap:6px;align-items:center;min-height:40px;padding:0 12px}
-@media (max-width:800px){.modal.bottom.on{align-items:flex-end;padding:0}.modal.bottom .sheet{width:100%;max-width:none;border-radius:18px 18px 0 0;padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+.modal.bottom.on{align-items:flex-end;padding:0}.modal.bottom .sheet{width:100%;max-width:520px;margin:0 auto;border-radius:18px 18px 0 0;padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+@media (max-width:800px){.modal.bottom .sheet{max-width:none}#storebar{bottom:calc(66px + env(safe-area-inset-bottom))!important}
 .gtool{flex-wrap:nowrap!important;overflow-x:auto;margin:6px 8px;border-radius:12px;flex:none}.gtool .tb{flex:none;width:38px;height:38px}.gtool select{flex:none}.gcanvas{padding:12px 10px 110px}.paper{padding:18px 14px}}
 </style><style>.mirrorbar{display:flex;gap:8px;align-items:center;padding:9px 14px;background:var(--warnbg);font-size:13px}body.mirror .newbtn,body.mirror #tabbar .tnew,body.mirror .ktake,body.mirror .kacts,body.mirror .gtool{display:none!important}body.mirror .be{pointer-events:none}
 </style><div class="app"><aside id="side"></aside><section class="main" id="main"><div class="bootwrap"><div class="bootcard"><span class="spin"></span><h2>Preparing…</h2></div></div></section><nav id="tabbar"></nav></div>
@@ -748,7 +749,8 @@ function narrowNav(){const on=matchMedia('(max-width:800px)').matches;document.b
  if(!t){t=document.createElement('button');t.id='navtoggle';t.type='button';t.setAttribute('aria-label','Menu');t.onclick=()=>{NAVOPEN=!NAVOPEN;narrowNav();tabbar();};a.appendChild(t);}
  t.textContent=NAVOPEN&&on?'\u00d7':'\u2630';t.setAttribute('aria-expanded',String(NAVOPEN&&on));}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('aside .it, aside .wsh, aside .link')&&matchMedia('(max-width:800px)').matches)NAVOPEN=false;},true);
-addEventListener('resize',()=>{if(document.querySelector('aside'))narrowNav();});
+addEventListener('resize',()=>{if(document.querySelector('aside'))narrowNav();
+ const m=document.getElementById('modal');if(m&&m.classList.contains('bottom')&&!matchMedia('(max-width:800px)').matches)closeM();});   // the New sheet belongs to the phone layout
 function render0(){cacheLabel();side();tabbar();const m=document.getElementById('main');
  const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():vTable();
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
@@ -884,7 +886,8 @@ function openJump(){JSEL=0;
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'&&!(e.target.closest&&e.target.closest('.be'))&&window.ENGINE){e.preventDefault();openJump();}});
 function goTbIn(w,t){U.ws=w;goTb(t);}
 function toggleDb(id){U.cdb=U.cdb||{};U.cdb[id]=!U.cdb[id];render();}
-function netStatus(){try{const r=ENGINE.report().share;if(!r)return '<span class="stat off">This device</span>';return r.routesUp>0?'<span class="stat">Connected</span>':'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}
+const waiting=n=>n+' change'+(n===1?'':'s')+' not sent yet';
+function netStatus(){try{const r=ENGINE.report().share;if(!r)return '<span class="stat off">This device</span>';if(r.pending)return '<span class="stat warn">'+waiting(r.pending)+'</span>';return r.routesUp>0&&!r.error?'<span class="stat">Connected</span>':'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}
 function side(){
  if(U.sel==='auto'){
   let h='<div class="brand">'+ic('git-branch')+'<div>Automations<small>nodes → graph → log</small></div></div>';
@@ -1653,7 +1656,7 @@ const DATA_RULE=" You also have the user's local data. If the question is about 
 // arbitrarily long and only what the question touches is drawn, tight. Nothing is pre-built by hand.
 function prosifyFact(f){let t=(f.r||'').split(',')[0].replace(/^(Claude|In general|If|When|Keep|It is best|Avoid|Never|Always|There is)\s+/i,'').trim()||(f.r||'').split(',')[0].trim();if(f.quotes&&f.quotes.length)t+=' ('+f.quotes.join(', ')+')';return t;}
 function personaFor(q){const toks=askToks(q);const corpus=window.PERSONA_RULES||[];const sel=corpus.filter(f=>(f.tags||[]).includes('*')||(f.tags||[]).some(t=>toks.includes(t)));let out=[],total=0;for(const f of sel){const p=prosifyFact(f);if(total+p.length>600)break;out.push(p);total+=p.length;}return 'You are a warm, helpful assistant. '+out.join('; ')+'.';}
-function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0;const conn=r?'<span class="chip '+(up?'c-ok':'c-w')+'">'+(up?'connected':'reconnecting…')+'</span>':'';
+function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.error&&!r.pending;const conn=r?'<span class="chip '+(up?'c-ok':'c-w')+'">'+(up?'connected':r.pending?waiting(r.pending):'reconnecting…')+'</span>':'';
  let h='<div class="gt">SHARING</div><div class="card">';
  if(ENGINE.role==='guest')h+='<div class="fh"><b>'+ic('users-three')+' You joined a shared space</b>'+conn+'</div><div class="note" style="margin-top:6px">What you change reaches everyone in the space, and what they change arrives here. '+ENGINE.peers().length+' device'+(ENGINE.peers().length===1?'':'s')+' so far.</div>';
  else if(ENGINE.role==='founder'){h+='<div class="fh"><b>'+ic('users-three')+' This space is shared</b>'+conn+'</div>';
@@ -2087,7 +2090,11 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  c.msgs[c.msgs.length-1]={role:'sys',text:r.answer,facts:r.facts,system:r.system,user:r.user,checks:r.checks,tools:r.tools};
  render();focusId('cq');}
 
+let unsentSince=0;
 function storebar(){let b=document.getElementById('storebar');const r=ENGINE.report();const bad=r.lastError||r.damaged.length||r.gaps.length;const pending=r.unpersisted;
+ // changes still on this device only: said out loud once a send has failed or they have waited longer than a normal pass
+ const unsent=r.share&&r.share.pending||0;unsentSince=unsent?unsentSince||Date.now():0;
+ if(!bad&&!pending&&unsent&&(r.share.error||Date.now()-unsentSince>8000)){if(!b){b=document.createElement('div');b.id='storebar';document.body.appendChild(b);}b.className='bad';b.textContent=waiting(unsent)+'. Saved on this device; sending when it can connect.';return;}
  if(!bad&&!pending){if(b)b.remove();return;}
  if(!b){b=document.createElement('div');b.id='storebar';document.body.appendChild(b);}
  b.className='bad';b.textContent=bad?('Not saved: '+(r.lastError||(r.damaged+' damaged, '+r.gaps+' missing'))+(pending?' ('+pending+' waiting)':'')):('Saving… '+pending+' pending');}
