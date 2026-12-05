@@ -307,24 +307,64 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     }
     return moved;
   }
-  /* "Already sent" is counted from the names under this writer's lane, and anyone who can reach a relay can put a name there. So a name counts
-     only once its bytes have opened under the space key and match it. Typed gap: this belongs in pharos carrier.publish. */
-  const mySegments = new Set();
-  const ownLaneChecked = (all) => ({ ...all, list: async () => { const out = []; for (const n of await all.list()) { const p = C.parseName(n); if (!p || p.writer !== h.writer || mySegments.has(n)) out.push(n); else if (await all.get(n)) { mySegments.add(n); out.push(n); } } return out; } });
-  async function syncOnce() {
-    if (!share || syncState.busy) return null; syncState.busy = true;
+  /* DELIVERY. Every open takes a new writer id, so "send what this writer has not sent" strands whatever an earlier session wrote and had
+     not delivered. Instead: each route is asked what it holds from ANY of this device's lanes, and whatever this device authored and the route
+     lacks is sent under the current lane, whoever wrote it first. So nothing is stranded by a reload, a failed send, or a route that lost its
+     data. What a segment holds is read from the segment itself (its name proves nothing: anyone who reaches a relay can put a name there),
+     once, and remembered. Typed gap: this belongs in pharos carrier.publish, which counts names under one writer. */
+  const MINE = guest ? `guest.${devId}.` : `${devId}.`, SEGMENT_BYTES = 256 * 1024;   // typed gap: a hand-set size, kept well under a relay's object limit
+  const segmentIds = new Map(), heldBy = new Map();   // segment name -> entry ids it holds;  route uri -> ids of ours it was last seen to hold
+  try { const v = await store.getSecret('segments'); if (v) for (const [n, ids] of JSON.parse(td.decode(v))) segmentIds.set(n, ids); } catch (e) { /* only a cache: read them again */ }
+  let segmentsSaved = segmentIds.size;
+  const mine = () => { const seen = new Set(); return core.entries(h).filter((e) => String(e.by).startsWith(MINE) && !seen.has(e.id) && seen.add(e.id)); };
+  const delivered = () => { const out = new Set(); if (heldBy.size) for (const s of heldBy.values()) for (const id of s) out.add(id); else for (const ids of segmentIds.values()) for (const id of ids) out.add(id); return out; };
+  const undelivered = () => { const have = delivered(); return mine().filter((e) => !INFRA.has(e.kind) && !have.has(e.id)).length; };
+  async function deliver(r) {
+    const held = new Set(); let top = 0;
+    for (const n of await r.carrier.list()) {
+      const p = C.parseName(n); if (!p || !p.writer.startsWith(MINE)) continue;
+      let ids = segmentIds.get(n);
+      if (!ids) { const bytes = await r.carrier.get(n); if (!bytes || C.hash8(bytes) !== p.hash8) continue; ids = C.segmentEntries(n, bytes).ents.map((e) => e.id); segmentIds.set(n, ids); }
+      for (const id of ids) held.add(id); if (p.writer === h.writer) top = Math.max(top, p.seq);
+    }
+    heldBy.set(r.uri, held);
+    const missing = mine().filter((e) => !held.has(e.id)); let sent = 0;
+    while (sent < missing.length) {
+      const batch = []; let size = 0;
+      while (sent + batch.length < missing.length) { const e = missing[sent + batch.length], n = core.recordBytes([e]).length; if (batch.length && size + n > SEGMENT_BYTES) break; batch.push(e); size += n; }
+      const bytes = core.recordBytes(batch), name = `${h.writer}/${String(++top).padStart(6, '0')}-${batch.length}-${C.hash8(bytes)}.seg`;
+      await r.carrier.putNew(name, bytes);
+      segmentIds.set(name, batch.map((e) => e.id)); for (const e of batch) held.add(e.id); sent += batch.length;
+    }
+    return sent;
+  }
+  async function rememberSegments() { if (segmentIds.size === segmentsSaved) return; try { const n = segmentIds.size; await store.putSecret('segments', te.encode(JSON.stringify([...segmentIds]))); segmentsSaved = n; } catch (e) { /* only a cache */ } }
+  /* Asked for while a pass is already running (an unlock starts one behind the screen), a caller gets the pass AFTER it, which sees everything
+     it wrote: never an empty answer that looks like "nothing new". At most one pass waits. */
+  let running = null, queued = null;
+  function syncOnce() {
+    if (!share) return Promise.resolve(null);
+    if (running) return (queued ||= running.then(() => { queued = null; return syncOnce(); }));
+    return (running = pass().finally(() => { running = null; }));
+  }
+  async function pass() {
+    syncState.busy = true;
     try {
       const rs = await routes(); if (!rs.length) throw new Error('no usable route to the other devices');
       const all = T.union(rs.map((r) => r.carrier), { minOk: 1 }); if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h);
       signNow(); await store.flush();
-      const pub = await C.publish(h, ownLaneChecked(all)); if (pub.name) mySegments.add(pub.name);
+      // a send that fails must not stop this device receiving: it is reported at the end
+      let published = 0, sendError = null, sentSomewhere = false;
+      for (const r of rs) { try { published = Math.max(published, await deliver(r)); sentSomewhere = true; } catch (e) { heldBy.has(r.uri) || heldBy.set(r.uri, new Set()); sendError = e; } }
+      await rememberSegments();
       const got = await C.fetch(h, all, { policy: syncState.policy, known: syncState.known });
       for (const r of rs) { try { await T.bridge(all, r.carrier); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything
       let blobsMoved = 0; for (const r of rs) { try { blobsMoved += await syncBlobs(r.raw); } catch (e) { /* ditto */ } }                     // and so does every file (sealed under its own key, named by its hash)
       if (!rs.some((r) => routeHealth.get(r.uri) && routeHealth.get(r.uri).ok)) throw new Error('every route failed');
       syncState.last = Date.now(); syncState.error = null; syncState.quarantined = got.quarantined;
       if (got.entries) { recompute(); changed(); }
-      status(); return { published: pub.published, fetched: got.entries, quarantined: got.quarantined, routes: rs.length };
+      if (sendError && !sentSomewhere) syncState.error = `could not send: ${String(sendError.message || sendError)}`;
+      status(); return { published, fetched: got.entries, quarantined: got.quarantined, routes: rs.length, ...(syncState.error ? { error: syncState.error } : {}) };
     } catch (e) { syncState.error = String(e && e.message || e); status(); return { error: syncState.error }; } finally { syncState.busy = false; }
   }
   const startSync = (ms) => { if (!share || syncState.timer) return; syncState.timer = setInterval(() => { syncOnce(); }, ms); if (syncState.timer.unref) syncState.timer.unref(); };
@@ -534,7 +574,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** wait until everything so far is signed and saved; rejects with the real error if saving failed */
     async settle() { clearTimeout(timer); timer = null; signNow(); try { await store.flush(); await blobStore.flush(); } finally { status(); } },
     verify() { recompute(); return { counted: okSet.size, uncounted: A.verifyAccess(h, { roots }).uncounted }; },
-    report() { const r = store.report(), b = blobStore.report(); const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id)).length; return { backend: r.backend, encrypted: r.encrypted, unpersisted: r.unpersisted + b.unpersisted, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError, entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined } : null }; },
+    report() { const r = store.report(), b = blobStore.report(); const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id)).length; return { backend: r.backend, encrypted: r.encrypted, unpersisted: r.unpersisted + b.unpersisted, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError, entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined, pending: undelivered() } : null }; },
     /** the raw connection snapshot for the dev graph: who, and which transports are up */
     network() { const devSelf = writer.split('.').slice(0, writer.startsWith('guest.') ? 2 : 1).join('.'); return { name, self: devSelf, selfName: deviceName, peers: space.peers(), names: space.deviceNames(), routes: [...routeHealth.entries()].map(([uri, h]) => ({ uri, scheme: uri.split(':')[0], ok: !!h.ok, error: h.error || null, at: h.at || null })) }; },
     /** the dev connection graph (graph.mjs): nodes + edges + serializers */
