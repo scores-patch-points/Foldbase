@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Spaces</title>
+<title>EODB</title>
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon-192.png"><link rel="apple-touch-icon" href="./icon-512.png"><meta name="theme-color" content="#17171a"><meta name="apple-mobile-web-app-capable" content="yes">
+<script>if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});</script>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.5.3/papaparse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hyperformula@3.5.0/dist/hyperformula.full.min.js"></script>
 <script src="./vendor/qrcode.js"></script>
@@ -10,6 +12,7 @@
 <script type="module">
 import {openSpace,parseJoin} from './engine.mjs';
 import {fetchSharedFile} from './net.mjs';
+import * as Link from './link.mjs';window.EODB_LINK=Link;
 import {APPS as INSTALL_APPS,ROUTES as INSTALL_ROUTES,contract as installContract} from './installs.mjs';window.EODB_INSTALLS={apps:INSTALL_APPS,routes:INSTALL_ROUTES,contract:installContract()};
 import * as B from './vendor/pharos/browser-store.mjs';
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
@@ -33,7 +36,9 @@ import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=mak
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
 // the space a share link names (the founder's own name for it); null for a link made before links carried it, or a malformed one (the open reports that)
 const joinSpace=()=>{try{return join&&parseJoin(join).space||null;}catch{return null;}};
-window.__EODB_BOOT={join,file,open,keymodeFor,joinSpace};
+// A link entered in a tab that already has the app open changes only the #part, which loads nothing by itself: start over so it is acted on.
+addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('join')||h.has('pjoin')||h.has('file'))location.reload();});
+window.__EODB_BOOT={join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,file,open,keymodeFor,joinSpace};
 </script>
 <script type="module">
 import * as Automation from './automation.mjs';
@@ -52,7 +57,12 @@ window.Worker=Worker;
 <script>
 (function(){try{var t=localStorage.getItem('eodb-theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
 </script>
-<style>#storebar{position:fixed;right:10px;bottom:8px;background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--mut);z-index:50}#storebar.bad{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
+<style>.kgrid{columns:230px;column-gap:12px;margin-bottom:14px}.kcard{break-inside:avoid;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;cursor:pointer;overflow-wrap:anywhere}.kcard:hover{border-color:var(--line2)}.kt{font-weight:600;margin-bottom:6px}.ktx{white-space:pre-wrap;margin-bottom:4px}
+.kchk{display:flex;gap:8px;align-items:flex-start}.kchk.done span{text-decoration:line-through;color:var(--mut)}.kacts{display:flex;gap:4px;justify-content:flex-end;margin-top:6px}
+.ktake,.kbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}.ktakein{flex:1;min-width:200px;text-align:left;font:inherit;color:var(--mut);background:var(--s1);border:1px solid var(--line2);border-radius:10px;padding:12px 14px;cursor:text}.kbar input{flex:1;min-width:180px;font:inherit;color:var(--ink);background:var(--s1);border:1px solid var(--line2);border-radius:8px;padding:8px 12px}
+.ked{display:flex;flex-direction:column;gap:10px;border-radius:10px;padding:12px}.ked input:not([type=checkbox]),.ked textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px}.ked textarea{resize:vertical}.krow{display:flex;gap:8px;align-items:flex-start}#kitems{display:flex;flex-direction:column;gap:6px}
+.kcols{display:flex;gap:8px;flex-wrap:wrap}.kdot{width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);cursor:pointer}.kdot.on{outline:2px solid var(--acc)}
+#storebar{position:fixed;right:10px;bottom:8px;background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--mut);z-index:50}#storebar.bad{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
 :root{--bg:#17171a;--s1:#1c1c20;--s2:#29292e;--sel:#26272c;--sel2:#30333b;--line:#2e2e33;--line2:#3f3f46;--ink:#f4f4f6;--ink2:#c9c9d2;--mut:#9d9da8;--dim:#9494a0;--acc:#8ab4ff;--acc2:#6d9dff;--amber:#f0b429;--blue:#8ab4ff;--green:#56d364;--pink:#e0a0c0;--ok:#56d364;--bad:#f87171;--hdr:rgba(23,23,26,.95);--r-sm:6px;--r-md:10px;--r-lg:14px;--r-xl:20px;--sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--card:var(--s1);--accbg:#1c2a3f;--warn:var(--amber);--warnbg:#2a2417;--badbg:#2a1a1a;--bluebg:#1c2433;--pur:var(--pink);--purbg:#2a1d2a;color-scheme:dark}
 :root[data-theme="light"]{--bg:#ffffff;--s1:#ffffff;--s2:#f1f1f4;--sel:#eef0f4;--sel2:#e4e7ee;--line:#e4e4e9;--line2:#cfcfd7;--ink:#141416;--ink2:#44444e;--mut:#5f5f6b;--dim:#666673;--acc:#1d4ed8;--acc2:#1a44c0;--amber:#a04a07;--blue:#1d4ed8;--green:#16793a;--pink:#a84a78;--ok:#16793a;--bad:#c62828;--hdr:rgba(255,255,255,.95);--card:var(--s1);--accbg:#e3ebf8;--warn:var(--amber);--warnbg:#fbeed8;--badbg:#f7e1e1;--bluebg:#e3ebf8;--pur:var(--pink);--purbg:#efe6f6;color-scheme:light}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
@@ -486,7 +496,7 @@ function fold(upto){
    case 'cell=':{const t=tb();const r=t&&t.r.find(x=>x.id===b.rid);if(r)r.v[b.fid]=b.v;break;}
    case 'file+':S.files.push({...b,eid:e.id,seq:e.seq});break;
     case 'doc+':S.docs.push({id:b.id,ws:b.ws,title:b.title,kind:b.kind||'doc',projectId:b.projectId||null,blocks:[],voice:[],cmts:[],shares:[],eid:e.id,seq:e.seq,ts:e.ts});break;
-    case 'doc=':{const d=S.docs.find(x=>x.id===b.id);if(d){if(b.title!=null)d.title=b.title;if(b.font)d.font=b.font;if('projectId' in b)d.projectId=b.projectId;}break;}
+    case 'doc=':{const d=S.docs.find(x=>x.id===b.id);if(d){if(b.title!=null)d.title=b.title;if(b.font)d.font=b.font;if('projectId' in b)d.projectId=b.projectId;for(const k of ['color','pinned','archived','labels'])if(k in b)d[k]=b[k];}break;}
    case 'cmt+':{const d=S.docs.find(x=>x.id===b.doc);if(d)d.cmts.push({...b,seq:e.seq});break;}
    case 'cmt=':{const d=S.docs.find(x=>x.id===b.doc);const c=d&&d.cmts.find(x=>x.id===b.id);if(c)c.resolved=b.resolved;break;}
    case 'share+':{const d=S.docs.find(x=>x.id===b.doc);if(d)d.shares.push({who:b.who,role:b.role});break;}
@@ -747,7 +757,7 @@ function narrowNav(){const on=matchMedia('(max-width:800px)').matches;document.b
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('aside .it, aside .wsh, aside .link')&&matchMedia('(max-width:800px)').matches)NAVOPEN=false;},true);
 addEventListener('resize',()=>{if(document.querySelector('aside'))narrowNav();});
 function render0(){side();tabbar();const m=document.getElementById('main');
- const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vDocs('note'):/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():vTable();
+ const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():vTable();
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -951,7 +961,7 @@ function openTypes(){const gs=[...new Set(FT.map(x=>x.g))];
  document.getElementById('sheet').innerHTML='<div class="fh"><h2>Choose a field type</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div><p class="note">Types follow Amino (Airtable-style) and the EO field definitions.</p>'+gs.map(g=>'<div class="gt">'+g.toUpperCase()+'</div><div class="types">'+FT.filter(x=>x.g===g).map(x=>'<div class="ty" onclick="addField(\''+x.id+'\')">'+ic(x.i)+'<div><b>'+x.n+'</b>'+(x.c?' <span class="chip c-p">computed</span>':'')+'<small>'+x.d+'</small></div></div>').join('')+'</div>').join('');
  document.getElementById('modal').classList.add('on');}
 async function addField(id){const t=TB(U.sel),x=ft(id);closeM();U.tab='fields';await act('fld+',{tb:t.id,id:uid('f'),n:x.n+' '+(t.f.length+1),t:id,x:id==='formula'?'1+1':undefined});}
-function closeM(){document.getElementById('modal').classList.remove('on');}
+function closeM(){const f=window.KEEP_CLOSE;window.KEEP_CLOSE=null;document.getElementById('modal').classList.remove('on');if(f)f();}
 function vProv(t){const bySrc={};t.r.forEach(r=>{const k=r.src?r.src.name:'Entered by hand';(bySrc[k]=bySrc[k]||[]).push(r);});
  return '<p class="sub">Rows can be traced to the file they came from. Retracting a landing removes exactly those rows.</p>'+(Object.keys(bySrc).length?Object.entries(bySrc).map(([k,v])=>'<div class="card" style="margin-bottom:8px"><b>'+ic(v[0].src?'file-csv':'user')+' '+esc(k)+'</b><div class="note">'+v.length+' rows'+(v[0].src?' · log entry '+v[0].eid.slice(0,10)+'…':'')+'</div></div>').join(''):'<p class="note">No rows yet.</p>');}
 /* ================= FILES: pure bucket + Proteus virtual files ================= */
@@ -1064,7 +1074,7 @@ function vHistory(src){const k=U.tt==null?null:U.tt;const ml=D.mapLog.filter(e=>
 function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id);return i<0?'?':'#'+(i+1);};
  switch(e.op){case 'ws+':return 'Database "'+b.name+'"';case 'tb+':return 'Table "'+b.name+'"';case 'fld+':return 'Field "'+b.n+'" ('+ft(b.t).n+')';case 'fld=':return 'Field changed: '+Object.keys(b.set).join(', ');
   case 'row+':return 'Row added';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
-  case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
+  case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
  let h='<div class="crumb">'+ic('hard-drives')+' Spaces '+ic('caret-right')+' '+ic('scroll')+' Activity log</div><h1>Activity log</h1><p class="sub">This list and the file bytes are the whole database. Databases, tables, fields, rows, mappings and virtual files are all folded from it.</p>';
  h+='<div class="row"><div class="grow"><div class="card"><div class="fh"><b>'+ic('key')+' This device\'s key</b><span class="chip '+(ENGINE.report().unsigned?'c-w':'c-ok')+'">'+(ENGINE.report().unsigned?ENGINE.report().unsigned+' signing':ic('shield-check')+' all signed')+'</span></div><div class="note" style="margin-top:6px">Writer <span class="tag">'+esc(ENGINE.writer)+'</span>, Ed25519 through a device-key grant. Every entry is content-addressed (SHA-256), signed, and saved encrypted on this device ('+esc(ENGINE.report().backend)+'). Another tab sees your changes live; a cell edited in two places at once keeps both edits in the log.</div></div>';
@@ -1348,6 +1358,47 @@ function vDocs(kind){const isN=kind==='note',L=wsDocs(U.ws,kind).slice().reverse
  else h+='<div class="card"><div class="mini"><input id="nd" type="text" placeholder="Title of a new document" onkeydown="if(event.key===\'Enter\')createDoc()"><button class="b p" onclick="createDoc()">'+ic('plus')+' New document</button></div></div>';
  h+='<div class="gt" style="margin-top:14px">'+(isN?'NOTES':'DOCUMENTS')+' ('+L.length+')</div>'+(L.map(d=>'<div class="card" style="margin-bottom:8px;cursor:pointer" onclick="U.sel=\'doc:'+d.id+'\';render()"><b>'+ic(d.voice.length?'microphone':isN?'note-pencil':'file-text')+' '+esc(d.title)+'</b>'+(d.voice.length?' <span class="chip c-p">'+ic('microphone')+' voice '+(d.voice[0].secs!=null?d.voice[0].secs+' s':'')+'</span>':'')+(blkText(d)&&blkText(d)!==d.title?'<div class="note">'+esc(blkText(d).slice(0,140))+'</div>':'')+'</div>').join('')||'<p class="note">Nothing here yet.</p>');
  return h;}
+/* ================= NOTES BOARD: cards over the same note documents (colour, pin, archive and labels are 'doc=' entries; checklist items are blocks) ================= */
+const KC={none:'',red:'rgba(240,80,80,.20)',orange:'rgba(245,140,40,.20)',yellow:'rgba(240,200,30,.20)',green:'rgba(70,190,100,.20)',teal:'rgba(40,180,180,.20)',blue:'rgba(70,140,255,.20)',purple:'rgba(160,110,240,.22)',pink:'rgba(235,100,170,.20)'};
+const kbg=c=>KC[c]?'background:linear-gradient('+KC[c]+','+KC[c]+'),var(--s1);':'background:var(--s1);';
+const nlHtml=x=>esc(x).split('\n').join('<br>');
+const klabels=d=>d.labels||[];
+function kcard(d){const bs=d.blocks.filter(b=>b.x||b.t==='todo'),first=blkText(d);
+ let body=bs.slice(0,8).map(b=>b.t==='todo'?'<label class="kchk'+(b.done?' done':'')+'" onclick="event.stopPropagation()"><input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:\''+d.id+'\',id:\''+b.id+'\',done:this.checked})"><span>'+esc(b.x)+'</span></label>':'<div class="ktx">'+esc(b.x.length>400?b.x.slice(0,400)+'…':b.x)+'</div>').join('')+(bs.length>8?'<div class="note">+'+(bs.length-8)+' more</div>':'');
+ const title=d.title&&!first.startsWith(d.title)?d.title:'';
+ return '<div class="kcard" style="'+kbg(d.color)+'" onclick="keepOpen(\''+d.id+'\')">'+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(title?'':'<div class="note">Empty note</div>'))+(d.voice.length?'<div class="chip c-p">'+ic('microphone')+' voice note</div>':'')+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+'<div class="kacts" onclick="event.stopPropagation()"><button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',pinned:'+!d.pinned+'})">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',archived:'+!d.archived+'})">'+(d.archived?'Unarchive':'Archive')+'</button></div></div>';}
+function kgrid(){const q=(U.kq||'').toLowerCase(),arch=!!U.karch;
+ const L=wsDocs(U.ws,'note').slice().reverse().filter(d=>!!d.archived===arch&&(!U.klab||klabels(d).includes(U.klab))&&(!q||(d.title+' '+blkText(d)+' '+klabels(d).join(' ')).toLowerCase().includes(q)));
+ const sec=(t,l)=>l.length?(t?'<div class="gt">'+t+'</div>':'')+'<div class="kgrid">'+l.map(kcard).join('')+'</div>':'';
+ const p=L.filter(d=>d.pinned),o=L.filter(d=>!d.pinned);
+ return sec(p.length?'PINNED':'',p)+sec(p.length?'OTHERS':'',o)||'<p class="note">'+(q||U.klab?'No matching notes.':arch?'Nothing archived.':'No notes yet.')+'</p>';}
+function vKeep(){const labs=[...new Set(wsDocs(U.ws,'note').flatMap(klabels))].sort();
+ return crumb(ic('note-pencil')+' Notes')+'<h1>Notes</h1><div class="ktake"><button class="ktakein" onclick="keepNew(false)">Take a note…</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button>'+(REC?'<button class="b" style="border-color:#c0392b;color:#c0392b" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="b" title="Record a voice note" onclick="recStart()">'+ic('microphone')+' Voice</button>')+'<label class="b" style="cursor:pointer" title="Attach an audio file">'+ic('file-audio')+' Audio<input type="file" accept="audio/*,video/mp4,video/webm" style="display:none" onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note">'+esc(U.recmsg)+'</div>':'')+
+ '<div class="kbar"><input id="kq" type="search" placeholder="Search notes" value="'+esc(U.kq||'')+'" oninput="U.kq=this.value;document.getElementById(\'kboard\').innerHTML=kgrid()"><button class="b'+(U.karch?' p':'')+'" onclick="U.karch=!U.karch;render()">'+ic('archive')+' Archive</button>'+labs.map((l,i)=>'<button class="b'+(U.klab===l?' p':'')+'" data-l="'+esc(l)+'" onclick="U.klab=U.klab===this.dataset.l?null:this.dataset.l;render()">'+esc(l)+'</button>').join('')+'</div><div id="kboard">'+kgrid()+'</div>';}
+function keepNew(list){const K={title:'',text:'',items:[''],color:'none',labels:'',pinned:false,list};
+ openSheet('<div id="ked" class="ked"><input id="kti" placeholder="Title"><div id="kbody">'+(list?'<div id="kitems"></div>':'<textarea id="ktxt" rows="6" placeholder="Take a note…"></textarea>')+'</div><input id="klb" placeholder="Labels, separated by commas"><div id="kcol" class="kcols"></div><div class="fh"><label class="kchk"><input type="checkbox" id="kpin"> Pin</label><button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div></div>');
+ document.getElementById('modal').classList.add('on');
+ const col=c=>{K.color=c;document.getElementById('ked').style.cssText=kbg(c);document.getElementById('kcol').innerHTML='';for(const n in KC){const b=document.createElement('button');b.type='button';b.title=n;b.className='kdot'+(n===K.color?' on':'');b.style.cssText=kbg(n);b.onclick=()=>col(n);document.getElementById('kcol').appendChild(b);}};col('none');
+ const addItem=after=>{const i=document.createElement('input');i.className='kitem';i.placeholder='List item';i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addItem(i);}};const box=document.getElementById('kitems');if(after)after.after(i);else box.appendChild(i);i.focus();};
+ if(list)addItem();else focusId('ktxt');
+ window.KEEP_CLOSE=async()=>{const title=document.getElementById('kti').value.trim(),text=list?'':document.getElementById('ktxt').value.trim(),items=list?[...document.querySelectorAll('.kitem')].map(i=>i.value.trim()).filter(Boolean):[];
+  if(!title&&!text&&!items.length)return;
+  const pinned=document.getElementById('kpin').checked,labels=kparse(document.getElementById('klb').value),id=uid('d');
+  await appendQ('doc+',{id,ws:U.ws,title:title||(text||items[0]||'Note').split('\n')[0].slice(0,48),kind:'note'});
+  if(K.color!=='none'||pinned||labels.length)await appendQ('doc=',{id,color:K.color,pinned,labels});
+  let after=null;for(const x of list?items:[text]){const b=uid('b');await appendQ('blk+',{doc:id,id:b,after,t:list?'todo':'p',x,h:list?null:nlHtml(x)});after=b;}
+  D=fold();render();};}
+const kparse=v=>[...new Set(v.split(',').map(s=>s.trim()).filter(Boolean))];
+/* editing writes each change as it is left, one entry per block, so two devices editing different items both keep their change */
+function keepOpen(id){D=fold();const d=DOC(id);if(!d)return;const q="'"+id+"'";
+ openSheet('<div class="ked" style="'+kbg(d.color)+'"><input value="'+esc(d.title)+'" placeholder="Title" onchange="act(\'doc=\',{id:'+q+',title:this.value})">'+d.blocks.map(b=>'<div class="krow">'+(b.t==='todo'?'<input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',done:this.checked})">':'')+'<textarea rows="'+(b.t==='todo'?1:Math.min(12,Math.max(3,b.x.split('\n').length+1)))+'" onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',x:this.value,h:nlHtml(this.value)})">'+esc(b.x)+'</textarea><button class="b g" title="Remove" onclick="keepDrop('+q+',\''+b.id+'\')">'+ic('x')+'</button></div>').join('')+
+ (d.blocks.some(b=>b.t==='todo')?'<button class="b g" onclick="keepAdd('+q+')">'+ic('plus')+' List item</button>':'')+
+ '<input value="'+esc(klabels(d).join(', '))+'" placeholder="Labels, separated by commas" onchange="act(\'doc=\',{id:'+q+',labels:kparse(this.value)})"><div class="kcols">'+Object.keys(KC).map(n=>'<button class="kdot'+((d.color||'none')===n?' on':'')+'" title="'+n+'" style="'+kbg(n)+'" onclick="keepColor('+q+',\''+n+'\')"></button>').join('')+'</div><div class="fh"><button class="b g" onclick="keepTrash('+q+')">'+ic('trash')+' Delete</button><button class="b g" onclick="closeM();U.sel=\'doc:'+id+'\';render()">Open as document</button><button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div></div>');
+ document.getElementById('modal').classList.add('on');}
+async function keepColor(id,color){await act('doc=',{id,color});keepOpen(id);}
+async function keepAdd(id){const d=DOC(id),last=d.blocks[d.blocks.length-1];await act('blk+',{doc:id,id:uid('b'),after:last?last.id:null,t:'todo',x:''});keepOpen(id);const t=document.querySelectorAll('.ked .krow textarea');if(t.length)t[t.length-1].focus();}
+async function keepDrop(id,bid){const b=DOC(id).blocks.find(x=>x.id===bid);if(b)await act('retract',{of:b.eid});keepOpen(id);}
+async function keepTrash(id){const d=DOC(id);closeM();if(d)await act('retract',{of:d.eid});}
 const URLS={};function audioUrl(h,mime){if(URLS[h])return URLS[h];const b=BLOBS.get(h);if(!b)return '';return URLS[h]=URL.createObjectURL(new Blob([b.bytes],{type:mime||b.type||'audio/webm'}));}
 const OKT={B:'b',STRONG:'b',I:'i',EM:'i',U:'u',S:'s',STRIKE:'s',CODE:'code',A:'a',BR:'br'};
 function cleanNode(n){let o='';for(const c of n.childNodes){if(c.nodeType===3)o+=esc(c.textContent);else if(c.nodeType===1){const t=OKT[c.tagName],inner=c.tagName==='BR'?'':cleanNode(c);
@@ -1464,8 +1515,24 @@ function askPassphrase(kind,premsg){return new Promise(resolve=>{
   resolve({passphrase:v});};
  document.getElementById('bgo').onclick=submit;
  document.getElementById('bpw').addEventListener('keydown',e=>{if(e.key==='Enter')submit();});
+ if(isSet){const p=document.createElement('button');p.className='b g';p.style.marginTop='10px';p.textContent='I have a link from another device';p.onclick=pasteLink;document.querySelector('.bootcard').appendChild(p);}
  const sk=document.getElementById('bskip');if(sk)sk.onclick=()=>resolve({skip:true});
 });}
+/* ---- linking devices: a join link opened directly, sealed under a password (for email), or pasted into an installed app ---- */
+function goJoin(link){history.replaceState(null,'',location.pathname+location.search+'#join='+link);location.reload();}
+function openSealedLink(token){
+ bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Link this device</h2><p class="sub">Enter the password you chose when you made this link.</p><input id="lpw" type="password" placeholder="Link password" autocomplete="off"><div class="berr" id="lerr" style="display:none"></div><button class="b p" id="lgo" style="margin-top:10px">Link this device</button></div></div>');
+ const go=async()=>{const e=document.getElementById('lerr');e.style.display='none';try{goJoin(await EODB_LINK.openSealed(token,document.getElementById('lpw').value));}catch(x){e.style.display='block';e.textContent=x.message;}};
+ document.getElementById('lgo').onclick=go;document.getElementById('lpw').addEventListener('keydown',e=>{if(e.key==='Enter')go();});
+}
+function usePasted(text){const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else openSealedLink(p.sealed);return true;}
+function pasteLink(){const t=prompt('Paste the link from your other device');if(t&&!usePasted(t))alert('That is not an EODB link.');}
+function emailSheet(){openSheet('<div class="fh" style="margin-bottom:10px"><h2>Email a link to your phone</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div><div class="note" style="margin-bottom:10px">The email carries the link locked with this password. You type the password on the phone. Anyone who has both can open your space.</div><div class="field"><input id="epw" type="password" placeholder="Link password (8 or more characters)" autocomplete="new-password"><input id="epw2" type="password" placeholder="Type it again" autocomplete="new-password" style="margin-top:8px"></div><div class="fh" style="margin-top:10px"><button class="b p" onclick="makeEmailLink()">Make locked link</button></div><div id="eout"></div>');}
+async function makeEmailLink(){const a=document.getElementById('epw').value,b=document.getElementById('epw2').value,out=document.getElementById('eout');
+ if(a.length<8){out.innerHTML='<div class="note">Use at least 8 characters.</div>';return;}if(a!==b){out.innerHTML='<div class="note">The passwords do not match.</div>';return;}
+ const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=location.origin+location.pathname+'#join='+l;
+ const url=location.origin+location.pathname+'#pjoin='+await EODB_LINK.sealLink(l,a);
+ out.innerHTML='<input id="eurl" readonly style="width:100%;margin-top:10px" value="'+esc(url)+'" onclick="this.select()"><div class="fh" style="margin-top:8px"><a class="b p" style="text-decoration:none" href="mailto:?subject='+encodeURIComponent('Link my phone to EODB')+'&body='+encodeURIComponent(url)+'">'+ic('envelope')+' Open email</a><button class="b" onclick="navigator.clipboard.writeText(document.getElementById(\'eurl\').value)">Copy link</button></div>';}
 function failOpen(){const err=window.__ENGINE_ERROR;const msg=err&&err.message||'unknown problem';document.body.innerHTML='<div style="max-width:520px;margin:12vh auto;padding:0 18px;font:15px/1.5 system-ui"><h2>Couldn\'t open this space</h2><p>'+esc(msg)+'</p><p>Check the link and your connection, then reload this page.</p></div>';throw new Error('open failed: '+msg);}
 /* A joined space is stored under the name its founder gave it, made unique on this device so it never lands in (and is never hidden by) a local space
    of the same name. A link with no name falls back to the current space, as before. */
@@ -1476,6 +1543,7 @@ function rememberSpace(n,prev){try{const s=listSpaces();if(!s.length&&prev&&prev
 async function boot(){
  const B=await waitBoot();
  if(B.file){return openSharedFile(B.file);}
+ if(B.sealed){return openSealedLink(B.sealed);}
  if(!B.join&&!isDemo()&&new URLSearchParams(location.search).get('demo')==='titanic'){enterDemo();return new Promise(()=>{});}
  if(B.join){bootAnim('join');const prev=currentSpace(),hadPrev=(await B.keymodeFor(prev))!=null;const sp=await joinTarget(B);ENGINE=await B.open(sp?{space:sp}:{});if(!ENGINE)failOpen();if(sp)rememberSpace(sp,hadPrev?prev:null);}
  else if(isDemo()){bootAnim('setup');ENGINE=await B.open({});if(!ENGINE)failOpen();}   // public sources only: no password to ask for
@@ -1601,8 +1669,11 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  h+='<div class="gt">BROWSER EXTENSION</div><div class="card"><div class="note">Run this space in a background worker, and read any page you\'re on. Download, unzip, then load unpacked at chrome://extensions.</div><div style="margin-top:10px"><a class="b p" style="text-decoration:none" href="/extension.zip" download>'+ic('download-simple')+' Download the extension</a></div></div>';
  h+='<div class="gt">SIGN IN WITH ANOTHER DEVICE</div><div class="card">';
  if(role==='guest')h+='<div class="note">You joined this space. Ask whoever shared it with you for their sign-in code, and open the link it points to.</div>';
- else if(U.qr)h+='<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><img id="qrimg" alt="Sign-in code" style="width:300px;height:300px;border:1px solid var(--line);border-radius:8px;background:var(--s1);padding:8px"><div style="flex:1;min-width:260px"><div class="note">Point your other device\'s camera at the code, or open this link there:</div><input readonly style="width:100%;margin-top:8px" value="'+esc(U.shareLink)+'" onclick="this.select()"><div class="fh" style="margin-top:8px"><button class="b p" onclick="copyLink()">Copy link</button><button class="b" onclick="sendSpace()">'+ic('envelope')+' Send</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
+ else if(U.qr)h+='<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><img id="qrimg" alt="Sign-in code" style="width:min(360px,100%);aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated"><div style="flex:1;min-width:260px"><div class="note">Point your other device\'s camera at the code, or open this link there:</div><input readonly style="width:100%;margin-top:8px" value="'+esc(U.shareLink)+'" onclick="this.select()"><div class="fh" style="margin-top:8px"><button class="b p" onclick="copyLink()">Copy link</button><button class="b" onclick="sendSpace()">'+ic('envelope')+' Send</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
  else h+='<div class="note" style="margin:0 0 10px">Show a code you can scan with another device to open this space there. Everything is encrypted before it leaves this device.</div><button class="b p" onclick="showSignIn()">'+ic('link')+' Show sign-in code</button>';
+ if(role!=='guest')h+='<div style="margin-top:10px"><button class="b" onclick="emailSheet()">'+ic('envelope')+' Email a password-locked link</button></div>';
+ if(['localhost','127.0.0.1','[::1]'].includes(location.hostname))h+='<div class="note" style="margin-top:8px">This copy runs on this computer only, so a phone cannot open its links. Use the hosted app to link a phone.</div>';
+ h+='<div style="margin-top:10px"><button class="b g" onclick="pasteLink()">Open a link from another device</button></div>';
   h+='</div>';return h;}
 function openSheet(html){document.getElementById('sheet').innerHTML=html;document.getElementById('modal').classList.add('on');}
 function openProfileEdit(){

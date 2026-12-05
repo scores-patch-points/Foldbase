@@ -131,6 +131,7 @@ test('13. the link names the space: a guest joins a founder whose space has anot
   for (const [op, body] of BASE) A.append(op, body);
   const link = await A.share({ routes: [`relay:${r.url}`] }); await A.settle();
   assert.equal(parseJoin(link).space, 'Titanic demo', 'the link carries the founder\'s space name');
+  assert.ok(link.startsWith('eodb-join:2:'), 'a link the engine makes takes the short form');
   const G = await open(mk(), { name: 'Work (shared)', join: link });   // stored under any local name
   assert.equal(G.role, 'guest'); assert.equal(G.logName, 'Titanic demo');
   assert.deepEqual(G.view().map((e) => e.op), BASE.map((b) => b[0]));
