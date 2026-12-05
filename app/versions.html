@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>EODB versions</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#141416;--mut:#5f5f6b;--line:#e4e4e9;--acc:#1d4ed8;--warn:#a04a07}
+@media (prefers-color-scheme:dark){:root{--bg:#17171a;--ink:#f4f4f6;--mut:#9d9da8;--line:#2e2e33;--acc:#8ab4ff;--warn:#f0b429}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif;padding:calc(16px + env(safe-area-inset-top)) 16px 40px;max-width:640px;margin-inline:auto}
+a{color:var(--acc)}button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer}button.p{background:var(--acc);color:var(--bg);border-color:var(--acc)}button:disabled{opacity:.5}
+.v{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line);padding:12px 0}.v>div{flex:1;min-width:0;overflow-wrap:anywhere}.m{color:var(--mut);font-size:13px}.w{color:var(--warn);font-size:13px}
+</style></head><body>
+<p><a href="./">← Back to the app</a></p>
+<h1>Versions</h1>
+<p class="m">The app updates itself. If an update breaks something, go back to an earlier version here. It is fetched from the app's public GitHub repository and checked file by file. Your data is not touched.</p>
+<div id="now"></div><p id="say" role="status"></p><div id="list">Loading versions…</div>
+<script type="module">
+import * as V from './versions.mjs';
+const $ = (id) => document.getElementById(id), el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+const say = (t) => { $('say').textContent = t; };
+const day = (at) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+async function controlled() { if (!('serviceWorker' in navigator)) throw new Error('This browser cannot hold a version.'); await navigator.serviceWorker.register('./sw.js'); await navigator.serviceWorker.ready; }
+async function draw() {
+  const [pin, now] = await Promise.all([V.pin(), V.running()]); $('now').textContent = '';
+  if (pin) { const box = el('p'); box.append(el('b', `Held on ${day(pin.at)} (${pin.sha.slice(0, 7)}). `)); const b = el('button', 'Return to the latest', 'p'); b.onclick = async () => { await V.latest(); location.href = './'; }; box.append(el('br'), b); $('now').append(box); }
+  else $('now').append(el('p', now && now.sha ? `Running the latest: ${day(now.at)} (${now.sha.slice(0, 7)}).` : 'Running the latest.'));
+  let all; try { all = await V.list(); } catch (e) { $('list').textContent = e.message; return; }
+  $('list').textContent = '';
+  for (const v of all) {
+    const row = el('div', '', 'v'), info = el('div'); info.append(el('b', day(v.at)), el('div', v.title, 'm'));
+    const warn = V.cautions(v.at); for (const c of warn) info.append(el('div', `⚠ ${c.text}`, 'w'));
+    const current = pin ? pin.sha === v.sha : now && now.sha === v.sha;
+    const b = el('button', current ? 'Running' : 'Use this'); b.disabled = !!current;
+    b.onclick = async () => {
+      if (!confirm(`Use the version from ${day(v.at)}?${warn.length ? `\n\n${warn.map((c) => c.text).join('\n')}` : ''}\n\nIt stays until you return to the latest.`)) return;
+      for (const x of document.querySelectorAll('button')) x.disabled = true;
+      try { await controlled(); await V.use(v, say); location.href = './'; } catch (e) { say(`Nothing changed: ${e.message}`); draw(); }
+    };
+    row.append(info, b); $('list').append(row);
+  }
+}
+draw();
+</script></body></html>
