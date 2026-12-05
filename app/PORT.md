@@ -13,7 +13,6 @@
 | Bodies with `undefined` fields hashed by dropping them | The same normalisation, applied before the entry is made (pharos refuses `undefined`) |
 
 ## What it does not do yet
-- **Seed data:** an empty space is filled with the original's demo content, as the original did.
 - **Account key beside the device key:** the root seed is stored encrypted next to the device seed, so one stolen unlocked profile holds both. Recovery key, extra devices and sharing are engine work not yet wired to screens.
 - **Conflicts** are kept and reported by pharos, but the page's fold shows the later edit and has no conflict screen.
 - **Large files** are held in memory (all file contents load at open).
@@ -24,12 +23,8 @@
 ## Narrow screens
 Below 800 px the sidebar becomes a compact sticky top bar with a menu button (it filled the whole first screen of a phone), content gets phone-sized padding, tables scroll inside their frame, document side panels stack, touch targets grow, inputs stop triggering iOS zoom, and the status bar no longer covers content. Checked at 320, 390 and about 750 px wide across the main views: no horizontal overflow, and the menu closes after a choice.
 
-## Demo workspace (Titanic, 1912)
-The only example data is the holodeck sample "Titanic, 1912: one night, several accounts", and it lives in a **space of its own** (`Titanic demo`), never inside a person's own space. A space of your own starts with one empty database ("My database").
-- **Where it comes from:** `app/demo/titanic-1912.json`, built by `node tools/build-titanic-demo.mjs <readings.json> <holodeck/samples.json>` from the sample's published readings. Seven full-text sources become Files (read like any upload), the British report's "Numbers saved" table becomes a real 24-row table, a "Sources" table lists all eleven sources (seven texts, the table, three archive.org recordings kept as links), and a document holds the sample's own suggested questions. `test/titanic-demo.test.mjs` checks the table's figures agree with themselves.
-- **Getting in:** a first-ever visit lands in it; afterwards, space menu > "Try the Titanic demo", or open the page with `?demo=titanic`. It needs no password (public sources only).
-- **Getting out:** the amber banner and the space menu both say "Exit demo". It returns to the space you were in and queues the demo's stores (its IndexedDB data, its `-meta` key database and its OPFS folder) for removal on the next load, so nothing of it stays on the device.
-- The old scripted "new copy of the file" screen belonged to the retired example file and went with it.
+## Starting data
+There is no example data. A new space starts with one empty database ("My database"). The space menu can remove a space from this device.
 
 ## Sharing between browsers
 A space has **routes**. A share link carries the first ones, the space itself carries any announced later (as locator entries), and the app uses all of them at once: it writes to every route, reads from every route, repairs a route that fell behind, and shrugs off one that is down. The person is never asked how devices connect; the page shows only "shared, connected" or "reconnecting…". Today the one kind of route is a **blind relay** (`relay.mjs`: list, get, create-only put); more kinds plug into `adapters` in `engine.mjs`.

@@ -41,5 +41,5 @@ export function readPasted(text) {
   const t = String(text || '').replace(/\s+/g, '');            // regex-ok: mail clients wrap long links
   const s = /[#&]pjoin=([A-Za-z0-9_-]+)/.exec(t); if (s) return { sealed: s[1] };   // regex-ok: link format
   const c = /[#&]p=([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/.exec(t); if (c) return { code: c[1] };   // regex-ok: link format
-  const j = /(eodb-join:[12]:[A-Za-z0-9_-]+)/.exec(t); return j ? { join: j[1] } : null;   // regex-ok: link format
+  const j = /(eodb-join:[123]:[A-Za-z0-9_-]+)/.exec(t); return j ? { join: j[1] } : null;   // regex-ok: link format
 }

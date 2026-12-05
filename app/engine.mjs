@@ -38,6 +38,7 @@ export const OPS = {
   'auto-trigger+': ['auto-trigger', 'INS·Figure'], 'auto-event+': ['auto-event', 'INS·Figure'], 'auto-claim+': ['auto-claim', 'INS·Figure'],
   'project+': ['project', 'INS·Figure'],
   'vfile+': ['vfile', 'INS·Figure'],
+  'space=': ['space-set', 'DEF·Figure'],   // the space's display name; the log keeps the name it was founded under
 };
 const KIND_OP = Object.fromEntries(Object.entries(OPS).map(([op, [kind]]) => [kind, op]));
 const INFRA = new Set(['frame', 'kind', 'signature', 'capability', 'device-key', 'recovery', 'locator', 'safe-copy', 'ack', 'device-name']);
@@ -80,6 +81,7 @@ function addrOf(op, b) {
     case 'auto-claim+': return b.event ? `auto-claim:${b.trigger}:${b.event}` : `auto-claim:${b.trigger}`;
     case 'project+': return `project:${b.id}`;
     case 'vfile+': return `vfile:${b.project}:${b.sequence}`;
+    case 'space=': return 'space:name';
     case 'retract': return `retract:${b.of}`;
     default: throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
   }
@@ -94,43 +96,94 @@ const bytesB64u = (by) => { let bin = ''; for (const x of by) bin += String.from
 const b64uBytes = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
 const hexOf = (by) => [...by].map((x) => x.toString(16).padStart(2, '0')).join('');
 const GUEST = { writer: 'guest.*', scope: ['*'], rights: ['read', 'write'], until: null };
-const inviteOf = (log, seed, pub) => `pharos-invite:1:${b64u(JSON.stringify({ log, seed, pub, ...GUEST }))}`;
+const MIRROR = { ...GUEST, rights: ['read'] };   // a mirror may read everything and write nothing
+const inviteOf = (log, seed, pub, grant = GUEST) => `pharos-invite:1:${b64u(JSON.stringify({ log, seed, pub, ...grant }))}`;
 export function joinLink({ space, routes, key, root, invite }) {
   const i = A.parseInvite(invite), hex64 = (v) => /^[0-9a-f]{64}$/.test(v);   // regex-ok: key format
-  const usual = i.log === space && JSON.stringify([i.writer, i.scope, i.rights, i.until]) === JSON.stringify(Object.values(GUEST)) && [key, root, i.seed, i.pub].every(hex64);
+  const is = (g) => JSON.stringify([i.writer, i.scope, i.rights, i.until]) === JSON.stringify(Object.values(g));
+  const usual = i.log === space && (is(GUEST) || is(MIRROR)) && [key, root, i.seed, i.pub].every(hex64);
   if (!usual) return `eodb-join:1:${b64u(JSON.stringify({ v: 1, space, routes, key, root, invite }))}`;
   const all4 = key + root + i.seed + i.pub, fixed = Uint8Array.from({ length: 128 }, (_, n) => parseInt(all4.slice(n * 2, n * 2 + 2), 16)), rest = new TextEncoder().encode(JSON.stringify([space, routes]));
   const all = new Uint8Array(fixed.length + rest.length); all.set(fixed); all.set(rest, fixed.length);
-  return `eodb-join:2:${bytesB64u(all)}`;
+  return `eodb-join:${is(MIRROR) ? 3 : 2}:${bytesB64u(all)}`;
 }
-function unpackV2(t) {
+function unpackV2(t, grant) {
   const by = b64uBytes(t); if (by.length <= 128) throw new Error('short');
   const [key, root, seed, pub] = [0, 32, 64, 96].map((o) => hexOf(by.subarray(o, o + 32)));
   const [space, routes] = JSON.parse(new TextDecoder().decode(by.subarray(128)));
-  return { v: 2, space, routes, key, root, invite: inviteOf(space, seed, pub) };
+  return { v: 2, space, routes, key, root, invite: inviteOf(space, seed, pub, grant) };
 }
 /** a share link: where the relay is, the key that seals the space's segments, the account key to trust, and a pharos invite for a guest device */
 export function parseJoin(link) {
-  const m = /^eodb-join:([12]):([A-Za-z0-9_-]+)$/.exec(String(link).trim()); if (!m) throw new core.PharosError('BAD_JOIN', 'not a share link');
-  let b; try { b = m[1] === '2' ? unpackV2(m[2]) : JSON.parse(unb64u(m[2])); } catch (e) { throw new core.PharosError('BAD_JOIN', 'not a share link (malformed)'); }
+  const m = /^eodb-join:([123]):([A-Za-z0-9_-]+)$/.exec(String(link).trim()); if (!m) throw new core.PharosError('BAD_JOIN', 'not a share link');
+  let b; try { b = m[1] === '1' ? JSON.parse(unb64u(m[2])) : unpackV2(m[2], m[1] === '3' ? MIRROR : GUEST); } catch (e) { throw new core.PharosError('BAD_JOIN', 'not a share link (malformed)'); }
   if (b && typeof b.relay === 'string' && !b.routes) b.routes = [`relay:${b.relay}`];
   if (!b || !Array.isArray(b.routes) || !b.routes.length || !b.routes.every((r) => typeof r === 'string' && /^[a-z]+:/.test(r)) || !/^[0-9a-f]{64}$/.test(b.key || '') || !/^[0-9a-f]{64}$/.test(b.root || '') || typeof b.invite !== 'string' || (b.space !== undefined && (typeof b.space !== 'string' || !b.space))) throw new core.PharosError('BAD_JOIN', 'not a share link (incomplete)');
   return b;
 }
 
+/* Checking an Ed25519 signature in plain JavaScript costs milliseconds, and the whole log is checked at every open. A signature that has
+   verified once stays valid, so its fingerprint (key, signature, message) is remembered, and saved inside the encrypted store: the next
+   unlock only checks what is new. Only successes are remembered. */
+const verified = new Set(), enc8 = new TextEncoder();
+function rememberVerified() {
+  const base = I.provider;
+  I.useCrypto({ ...base, verify(pub, bytes, sig) {
+    const head = enc8.encode(`${pub}|${sig}|`), all = new Uint8Array(head.length + bytes.length); all.set(head); all.set(bytes, head.length);
+    const k = hex(core.sha256(all)); if (verified.has(k)) return true;
+    const ok = base.verify(pub, bytes, sig); if (ok) verified.add(k); return ok;
+  } });
+}
+/* What may enter from the network, on top of the vendored gate. The gate lets signatures, capabilities and device keys in unexamined, so one
+   malformed one could stop this space syncing or even opening; and it lets any device with write access retract the founder's schema or
+   other devices' grants, or speak as the founder. Typed gap: the shape checks belong upstream in pharos (gate.mjs, access.mjs). */
+const HEX = (n) => (v) => typeof v === 'string' && v.length === n && /^[0-9a-f]+$/.test(v);   // regex-ok: key format
+const strs = (a, max) => Array.isArray(a) && a.length <= max && a.every((x) => typeof x === 'string' && x.length <= 512);
+const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name']);
+export function admission(inner, h) {
+  const shaped = (e) => {
+    const b = e.body;
+    if (e.of !== undefined && !strs(e.of, 5000)) return 'malformed links';
+    if (e.kind === 'signature') return b && HEX(64)(b.key) && HEX(128)(b.sig) && strs(b.ids, 5000) && b.ids.length && I.verifyBytes(b.key, enc8.encode(`pharos-sig/1\n${h.name}\n${[...b.ids].sort().join('\n')}`), b.sig) ? null : 'malformed or false signature';
+    if (e.kind === 'capability') return b && HEX(64)(b.subject) && HEX(64)(b.grantedBy) && HEX(128)(b.sig) && typeof b.writer === 'string' && strs(b.scope, 64) && strs(b.rights, 3) && [b.from, b.until].every((v) => v == null || typeof v === 'string') ? null : 'malformed grant';
+    return null;
+  };
+  const filter = (replica, cands) => {
+    const why = new Map(), byId = new Map(core.entries(replica).concat(cands).map((e) => [e.id, e]));
+    const fine = cands.filter((e) => {
+      let no = shaped(e); const guest = String(e.by).startsWith('guest.');
+      if (!no && guest) {
+        if (FOUNDER_ONLY.has(e.kind)) no = 'only the founder writes this';
+        else if (e.kind === 'retract' && (e.of || []).some((id) => { const t = byId.get(id); return t && (t.kind === 'capability' || FOUNDER_ONLY.has(t.kind)); })) no = 'a linked device cannot withdraw grants or the schema';
+        else if (e.kind === 'profile' && !String(e.body && e.body.account).startsWith(String(e.by).split('.')[1])) no = 'a device may only describe itself';
+      }
+      if (no) why.set(e.id, no); return !no;
+    });
+    const r = inner.filter(replica, fine); for (const [id, w] of why) r.why.set(id, w); return r;
+  };
+  const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
+}
 export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, autosync = true, syncMs = 2500, adapters = {}, names = [] } = {}) {
   if (!backend || !blobBackend || !cells) throw new Error('openSpace needs backend, blobBackend and cells');
-  core.configure({ cells }); I.usePure();
-  const store = await B.openBrowserStore({ name, backend, passphrase, iterations });
-  const blobStore = await B.openBrowserStore({ name: `${name}-blobs`, backend: blobBackend, passphrase, iterations });
+  core.configure({ cells }); I.usePure(); rememberVerified();
+  // both stores stretch the password, each with its own salt: done side by side, an unlock pays for one
+  const [store, blobStore] = await Promise.all([B.openBrowserStore({ name, backend, passphrase, iterations }), B.openBrowserStore({ name: `${name}-blobs`, backend: blobBackend, passphrase, iterations })]);
+  try { const v = await store.getSecret('verified-sigs'); if (v) for (let i = 0; i + 32 <= v.length; i += 32) verified.add(hex(v.subarray(i, i + 32))); } catch (e) { /* unreadable: check everything again */ }
+  let savedCount = -1, saving = false;
+  const saveVerified = async () => { if (saving || verified.size === savedCount) return; saving = true; try { const n = verified.size, all = [...verified]; await store.putSecret('verified-sigs', unhex(all.join(''))); savedCount = n; } catch (e) { /* only a cache */ } finally { saving = false; } };
 
   // identity: an account (root) key and this device's key, kept encrypted beside the data. The root grants the device; the device signs.
   // (The root seed sits next to the device seed for now, so one stolen unlocked profile holds both; recovery and device-only storage are later work.)
   const seedOf = async (label) => { let s = await store.getSecret(label); let key; if (s) key = I.keyFromSeed(hex(s)); else { key = I.generateKey(); await store.putSecret(label, unhex(key.priv.slice(0, 64))); } return key; };
   const te = new TextEncoder(), td = new TextDecoder();
   let share = null; const savedShare = await store.getSecret('share'); if (savedShare) share = JSON.parse(td.decode(savedShare));
+  // A link may only ever fill an EMPTY space: opening one over a space that already holds keys or entries would turn that space into the
+  // link maker's guest and send them everything in it.
+  if (!share && join && (store.list().length || await store.getSecret('root-seed'))) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link cannot be opened into a space that already holds your data'); }
   if (!share && join) { const j = parseJoin(join); share = { role: 'guest', routes: j.routes, key: j.key, root: j.root, invite: j.invite, ...(j.space ? { space: j.space } : {}) }; await store.putSecret('share', te.encode(JSON.stringify(share))); }
   const guest = !!share && share.role === 'guest';
+  const mirror = guest && !A.parseInvite(share.invite).rights.includes('write');
+  const mustWrite = () => { if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
   const root = guest ? null : await seedOf('root-seed'), dev = await seedOf('device-seed');
   const devId = dev.pub.slice(0, 8), tabId = tab || globalThis.crypto.getRandomValues(new Uint8Array(2)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
   const writer = guest ? `guest.${devId}.${tabId}` : `${devId}.${tabId}`, roots = guest ? { [share.root]: true } : { [root.pub]: true };
@@ -161,7 +214,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
 
   // verification: done in full once at open, then incrementally for what this device signs
   let okSet = new Set(), sigOf = new Map(), signing = null, timer = null, listeners = new Set(), statusListeners = new Set();
-  const recompute = () => { const v = A.verifyAccess(h, { roots }); okSet = new Set(v.counted); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of e.body.ids || []) if (!sigOf.has(id)) sigOf.set(id, e.body.sig); };
+  const recompute = () => { const v = A.verifyAccess(h, { roots }); okSet = new Set(v.counted); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) if (!sigOf.has(id)) sigOf.set(id, e.body.sig); saveVerified(); };
   const signNow = () => { if (!core.entries(h).some((e) => e.kind === 'frame')) return 0;   // a guest has no frame until it has received the founder's
     const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); } } return r.signed; };
   signNow(); recompute();
@@ -254,13 +307,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     }
     return moved;
   }
+  /* "Already sent" is counted from the names under this writer's lane, and anyone who can reach a relay can put a name there. So a name counts
+     only once its bytes have opened under the space key and match it. Typed gap: this belongs in pharos carrier.publish. */
+  const mySegments = new Set();
+  const ownLaneChecked = (all) => ({ ...all, list: async () => { const out = []; for (const n of await all.list()) { const p = C.parseName(n); if (!p || p.writer !== h.writer || mySegments.has(n)) out.push(n); else if (await all.get(n)) { mySegments.add(n); out.push(n); } } return out; } });
   async function syncOnce() {
     if (!share || syncState.busy) return null; syncState.busy = true;
     try {
       const rs = await routes(); if (!rs.length) throw new Error('no usable route to the other devices');
-      const all = T.union(rs.map((r) => r.carrier), { minOk: 1 }); if (!syncState.policy) syncState.policy = gate(h, { roots });
+      const all = T.union(rs.map((r) => r.carrier), { minOk: 1 }); if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h);
       signNow(); await store.flush();
-      const pub = await C.publish(h, all);
+      const pub = await C.publish(h, ownLaneChecked(all)); if (pub.name) mySegments.add(pub.name);
       const got = await C.fetch(h, all, { policy: syncState.policy, known: syncState.known });
       for (const r of rs) { try { await T.bridge(all, r.carrier); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything
       let blobsMoved = 0; for (const r of rs) { try { blobsMoved += await syncBlobs(r.raw); } catch (e) { /* ditto */ } }                     // and so does every file (sealed under its own key, named by its hash)
@@ -273,7 +330,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const startSync = (ms) => { if (!share || syncState.timer) return; syncState.timer = setInterval(() => { syncOnce(); }, ms); if (syncState.timer.unref) syncState.timer.unref(); };
   const abandon = () => { clearInterval(syncState.timer); stopListen(); store.close(); blobStore.close(); };   // an open that fails must not leave channels and timers running
   try {
-  if (guest) {
+  if (guest && core.entries(h).some((e) => e.kind === 'frame') && core.fold(h).entries.some((e) => e.kind === 'capability' && e.body && e.body.subject === dev.pub)) {
+    setTimeout(() => { syncOnce(); }, 0);
+  } else if (guest) {
     // receive the founder's frame, kinds and grants first; then take this device's own grant from the invite key.
     // Another device may not have published, or the relay may lag a moment, so retry a few times before giving up.
     let frame = false, routeErr = null, quarantinedSeen = 0;
@@ -308,7 +367,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const space = {
     writer, rootPub: root ? root.pub : share.root, devicePub: dev.pub, name, logName, blobs: blobApi, sha, first,
     /** weave one page operation; returns it in the page's shape. Sync: the entry exists at once; signing and saving follow. `of` links it causally. */
+    mirror,
     append(op, body, of) {
+      mustWrite();
       if (!OPS[op]) throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
       body = clean(body); const [kind, cell] = OPS[op]; const spec = { cell, kind, addr: addrOf(op, body), body };
       if (of && of.length) spec.of = of;
@@ -317,7 +378,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return shape(e, space.view().length);
     },
     /** weave an arbitrary entry (any kind/cell, with `of` links) — the stigmergic write path, not tied to the page's OPS */
-    weaveRaw(entry) { const e = core.weave(h, entry); soon(); return e; },
+    weaveRaw(entry) { mustWrite(); const e = core.weave(h, entry); soon(); return e; },
     /** the page's LOG: app entries in causal order, in the page's shape */
     view() {
       const out = []; let i = 0;
@@ -339,8 +400,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** suggest a route to the other members: it becomes a locator entry in the log. Others dial it only if the route policy accepts it and the author is a verified non-guest writer. */
     announceRoute(uri) { Loc.announce(h, { scope: 'space', uri: String(uri) }); signNow(); return true; },
+    /** a link that makes the other device a MIRROR: it receives everything, live, and nothing it writes is accepted by anyone */
+    async mirrorLink({ routes: rs = [] } = {}) {
+      await space.share({ routes: rs });
+      if (!share.mirrorInvite) { const inv = A.createInvite(h, root, { scope: '*', rights: ['read'], writer: 'guest.*' }); share.mirrorInvite = inv.link; share.mirrorEntry = inv.entryId; await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); }
+      return joinLink({ space: logName, routes: share.routes, key: share.key, root: share.root, invite: share.mirrorInvite });
+    },
     /** stop admitting new devices through the link (devices already admitted stay until their grant is revoked) */
-    async unshare() { if (!share || guest || !share.inviteEntry) return false; A.revoke(h, root, share.inviteEntry, 'share link revoked'); share.inviteEntry = null; await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
+    async unshare() { if (!share || guest || !share.inviteEntry) return false; A.revoke(h, root, share.inviteEntry, 'share link revoked'); share.inviteEntry = null; if (share.mirrorEntry) { A.revoke(h, root, share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
     /** the object name a file is stored under on routes (a keyed hash: opaque to the server, unique per space) */
     blobName: (hash) => blobName(hash),
     /** share ONE file as a short, read-only link. It carries only that file's key, never the space key, so the recipient can read this file and nothing else. */
@@ -441,12 +508,25 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     deviceName,
     /** every device's name in the log: { devicePubKey -> name } */
     deviceNames() { const m = {}; for (const e of core.fold(h).entries) if (e.kind === 'device-name' && e.body && e.body.device && e.body.name) m[e.body.device.slice(0, 8)] = e.body.name; return m; },
-    /** the live profile for this account: { username, photo, bio } — empty strings until set */
-    profile() { const e = core.fold(h).entries.filter((x) => x.kind === 'profile').at(-1); return e && e.body ? { username: e.body.username || '', photo: e.body.photo || '', bio: e.body.bio || '' } : { username: '', photo: '', bio: '' }; },
-    /** set username / photo / bio: a new entry that supersedes the last (weave, never erase), signed and synced */
+    /** this device's own shared profile: { username, photo, bio } — empty strings until set. Other devices' profiles are theirs (see people()). */
+    profile() { const me = root ? root.pub : dev.pub; const e = core.fold(h).entries.filter((x) => x.kind === 'profile' && x.body && x.body.account === me).at(-1); return e && e.body ? { username: e.body.username || '', photo: e.body.photo || '', bio: e.body.bio || '' } : { username: '', photo: '', bio: '' }; },
+    /** the other devices that have written here: { id, name (what they call themselves, or ''), photo, device (its generated handle, or '') } */
+    people() {
+      const who = (by) => { const p = String(by).split('.'); return p[0] === 'guest' ? p[1] : p[0]; };
+      const m = new Map(), get = (id) => m.get(id) || m.set(id, { id, name: '', photo: '', device: '' }).get(id);
+      for (const e of core.entries(h)) if (!['frame', 'kind', 'signature'].includes(e.kind) && e.by) get(who(e.by));
+      const names = space.deviceNames();
+      for (const e of core.fold(h).entries) if (e.kind === 'profile' && e.body && e.by) { const x = get(who(e.by)); x.name = e.body.username || ''; x.photo = e.body.photo || ''; x.device = e.body.device || x.device; }
+      for (const x of m.values()) x.device = x.device || names[x.id] || '';
+      m.delete(devId);
+      return [...m.values()].filter((x) => /^[0-9a-f]{8}$/.test(x.id));   // regex-ok: id format
+    },
+    /** set username / photo / bio: a new entry that supersedes this device's last one (weave, never erase), signed and synced */
     setProfile({ username = '', photo = '', bio = '' } = {}) {
-      const body = clean({ account: (root ? root.pub : dev.pub), username, photo, bio });
-      const prior = core.fold(h).entries.filter((x) => x.kind === 'profile').map((x) => x.id);
+      mustWrite();
+      const me = root ? root.pub : dev.pub;
+      const body = clean({ account: me, device: deviceName, username, photo, bio });
+      const prior = core.fold(h).entries.filter((x) => x.kind === 'profile' && x.body && x.body.account === me).map((x) => x.id);
       const e = core.weave(h, { cell: 'DEF·Figure', kind: 'profile', addr: `profile:${(root ? root.pub : dev.pub).slice(0, 16)}`, body, of: prior });
       soon();
       return e;

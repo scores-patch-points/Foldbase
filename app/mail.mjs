@@ -33,7 +33,7 @@ function lineReader(sock) {
 function connect(host, port, tlsOpts, plain) {
   return new Promise((resolve, reject) => {
     const mod = plain ? net : tls;
-    const sock = plain ? net.connect({ host, port }) : tls.connect({ host, port, servername: host, rejectUnauthorized: false, ...tlsOpts });
+    const sock = plain ? net.connect({ host, port }) : tls.connect({ host, port, servername: host, ...tlsOpts });
     sock.once('connect', () => resolve(sock));
     sock.once('secureConnect', () => resolve(sock));
     sock.on('error', reject);
@@ -46,6 +46,7 @@ const b64 = (s) => Buffer.from(String(s), 'utf8').toString('base64');
 /** send one email. `from` defaults to `user`. Returns the final SMTP status line, or throws. */
 export async function smtpSend({ host = 'smtp.gmail.com', port = 465, user, pass, from, to, subject, body, plain = false }) {
   if (!user || !pass || !to) throw new Error('smtpSend needs user, pass and to');
+  if ([from, to, subject].some((v) => /[\r\n]/.test(String(v || ''))) || [from, to].some((v) => /[<>]/.test(String(v || '')))) throw new Error('an address or subject cannot contain line breaks or angle brackets');   // regex-ok: mail protocol framing
   const sock = await connect(host, port, null, plain);
   const r = lineReader(sock);
   let line = await r.readLine();                                 // 220 greeting
@@ -69,6 +70,7 @@ export async function smtpSend({ host = 'smtp.gmail.com', port = 465, user, pass
 /** fetch the last `limit` messages from a folder. Returns [{uid, from, subject, date, text}]. */
 export async function imapFetch({ host = 'imap.gmail.com', port = 993, user, pass, folder = 'INBOX', limit = 20, plain = false }) {
   if (!user || !pass) throw new Error('imapFetch needs user and pass');
+  if (/[\r\n"\\]/.test(String(folder))) throw new Error('that is not a folder name');   // regex-ok: mail protocol framing
   const sock = await connect(host, port, null, plain);
   const r = lineReader(sock);
   let line = await r.readLine();                                // * OK
