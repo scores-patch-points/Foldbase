@@ -541,6 +541,22 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     frontier() { return core.fold(h).frontier; },
     /** entries that competed on the same address from causally-concurrent writers (e.g. two devices claimed the same trigger). */
     conflicts() { return core.fold(h).conflicts; },
+    /** a one-time drop between devices of this space, for introducing two of them (live video): sealed under the space key, collected once,
+     *  gone within minutes, never part of the log. Uses the relay's /pair contract. */
+    signal(label) {
+      const relay = share && share.routes.find((r) => r.startsWith('relay:'));
+      if (!relay) throw new core.PharosError('NOT_SHARED', 'link another device first');
+      const base = relay.slice('relay:'.length).replace(/\/+$/, '');   // regex-ok: url
+      const parts = async () => { const k = await spaceKeyHexOf(); return { url: `${base}/pair/${hex(core.sha256(te.encode(`eodb-signal/1|${k}|${label}`))).slice(0, 32)}`, key: await N.importKey(k) }; };
+      const aad = te.encode(`eodb-signal/1|${label}`);
+      return {
+        async put(bytes) { const { url, key } = await parts(), iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+          const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, bytes)), out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+          const r = await fetch(url, { method: 'PUT', body: out, signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error(`the relay would not take the introduction (${r.status})`); },
+        async take() { const { url, key } = await parts(); const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(5000) }); if (r.status === 404) return null; if (!r.ok) throw new Error(`the relay did not answer (${r.status})`);
+          const b = new Uint8Array(await r.arrayBuffer()); try { return new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: aad }, key, b.slice(12))); } catch (e) { return null; } },
+      };
+    },
     syncOnce, get role() { return guest ? 'guest' : share ? 'founder' : 'solo'; },   // live: a solo space becomes a founder's the moment it is shared
     /** devices seen in the log (the writer id before the tab part) */
     peers() { const d = new Set(); for (const e of core.entries(h)) if (!INFRA.has(e.kind) && KIND_OP[e.kind]) d.add(e.by.split('.').slice(0, e.by.startsWith('guest.') ? 2 : 1).join('.')); return [...d]; },
