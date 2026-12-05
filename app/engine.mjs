@@ -39,6 +39,8 @@ export const OPS = {
   'auto-trigger+': ['auto-trigger', 'INS·Figure'], 'auto-event+': ['auto-event', 'INS·Figure'], 'auto-claim+': ['auto-claim', 'INS·Figure'],
   'project+': ['project', 'INS·Figure'],
   'vfile+': ['vfile', 'INS·Figure'],
+  'media+': ['media', 'INS·Figure'],   // a video a device serves: its title, length and poster; the file stays on that device
+  'ice=': ['ice-set', 'DEF·Figure'],   // the video relay of this space
   'space=': ['space-set', 'DEF·Figure'],   // the space's display name; the log keeps the name it was founded under
 };
 const KIND_OP = Object.fromEntries(Object.entries(OPS).map(([op, [kind]]) => [kind, op]));
@@ -82,7 +84,9 @@ function addrOf(op, b) {
     case 'auto-claim+': return b.event ? `auto-claim:${b.trigger}:${b.event}` : `auto-claim:${b.trigger}`;
     case 'project+': return `project:${b.id}`;
     case 'vfile+': return `vfile:${b.project}:${b.sequence}`;
+    case 'media+': return `media:${b.id}`;
     case 'space=': return 'space:name';
+    case 'ice=': return 'ice:relay';
     case 'retract': return `retract:${b.of}`;
     default: throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
   }

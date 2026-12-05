@@ -33,10 +33,22 @@ async function fresh(r, e) {
   } catch (err) { return (await cached()) || (r.mode === 'navigate' && await caches.match('./index.html')) || Response.error(); }
   finally { clearTimeout(t); }
 }
+// A video that lives on another device: /media/<device>/<id>. The player asks for byte ranges; the page that is playing fetches them over its
+// connection to that device. Nothing here is ever cached.
+const MEDIA = /^\/media\/([0-9a-f]{8})\/([\w-]{1,64})$/, PIECE = 1024 * 1024;   // regex-ok: path
+async function media(e, server, id) {
+  const client = await self.clients.get(e.clientId); if (!client) return new Response('no player', { status: 502 });
+  const m = /bytes=(\d+)-(\d*)/.exec(e.request.headers.get('range') || ''), start = m ? +m[1] : 0, end = Math.min(m && m[2] ? +m[2] + 1 : start + PIECE, start + PIECE);   // regex-ok: HTTP range
+  const answer = await new Promise((res) => { const ch = new MessageChannel(), t = setTimeout(() => res({ error: 'timed out' }), 40000); ch.port1.onmessage = (x) => { clearTimeout(t); res(x.data); }; client.postMessage({ type: 'media-range', server, id, start, end }, [ch.port2]); });
+  if (answer.error) return new Response(answer.error, { status: 502 });
+  if (start >= answer.size) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${answer.size}` } });
+  return new Response(answer.bytes, { status: 206, headers: { 'content-type': answer.mime || 'video/mp4', 'content-range': `bytes ${start}-${start + answer.bytes.byteLength - 1}/${answer.size}`, 'accept-ranges': 'bytes', 'content-length': String(answer.bytes.byteLength), 'cache-control': 'no-store' } });
+}
 self.addEventListener('fetch', (e) => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET') return;
   const own = u.origin === self.location.origin;
+  const video = own && MEDIA.exec(u.pathname); if (video) { e.respondWith(media(e, video[1], video[2])); return; }
   if (!own && u.hostname !== 'cdn.jsdelivr.net') return;
   if (own && /^\/(o|oc|mail|health|pair)(\/|$)/.test(u.pathname)) return;   // regex-ok: path
   if (own && u.pathname === '/version.json') return;
