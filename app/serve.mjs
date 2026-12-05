@@ -73,6 +73,17 @@ function mail(req, res, u) {
   return send(res, 405, JSON.stringify({ error: 'method' }), 'application/json');
 }
 
+/** /pair/<id>: a one-time pairing drop, collected once within ten minutes (the same contract as the hosted relay). */
+const pairs = new Map(), PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
+function pair(req, res, id) {
+  for (const [k, v] of pairs) if (v.expires < Date.now()) pairs.delete(k);
+  if (req.method === 'GET') { const v = pairs.get(id); pairs.delete(id); return v ? send(res, 200, v.body, 'application/octet-stream') : send(res, 404, 'gone'); }
+  if (req.method !== 'PUT') return send(res, 405, '');
+  const chunks = []; let n = 0, dead = false;
+  req.on('data', (c) => { n += c.length; if (n > PAIR_MAX) { dead = true; send(res, 413, 'too large'); req.destroy(); } else chunks.push(c); });
+  req.on('end', () => { if (dead) return; if (pairs.has(id)) return send(res, 409, 'taken'); pairs.set(id, { body: Buffer.concat(chunks), expires: Date.now() + PAIR_MS }); send(res, 201, 'created'); });
+}
+
 const server = http.createServer((req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204, '');
   const u = new URL(req.url, 'http://x');
@@ -84,6 +95,8 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { ...CORS, 'content-type': 'application/zip', 'content-length': extensionZip.length, 'content-disposition': 'attachment; filename="eodb-extension.zip"' });
     return res.end(extensionZip);
   }
+  const pr = /^\/pair\/([0-9a-f]{32})$/.exec(u.pathname);   // regex-ok: id format
+  if (pr) return pair(req, res, pr[1]);
   if (u.pathname === '/o') return req.method === 'GET' ? send(res, 200, JSON.stringify([...store.keys()]), 'application/json') : send(res, 405, '');
   const m = /^\/o\/(.+)$/.exec(u.pathname);
   if (m) {

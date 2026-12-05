@@ -8,6 +8,7 @@ const CORS = {
   'Access-Control-Max-Age': '600',
 };
 const MAX = 5 * 1024 * 1024;
+const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
 
 // D1 returns BLOBs as a byte array; normalise to Uint8Array so Response and comparisons get real bytes.
 function asU8(v) {
@@ -31,6 +32,24 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (url.pathname === '/health') return new Response('ok', { headers: CORS });
+
+    // one-time pairing drop: a few hundred sealed bytes that can be collected once, within ten minutes. Never listed.
+    const p = /^\/pair\/([0-9a-f]{32})$/.exec(url.pathname);   // regex-ok: id format
+    if (p) {
+      const now = Date.now();
+      await env.DB.prepare('DELETE FROM pairs WHERE expires < ?').bind(now).run();
+      if (request.method === 'PUT') {
+        const body = await request.arrayBuffer();
+        if (body.byteLength > PAIR_MAX) return new Response('too large', { status: 413, headers: CORS });
+        const r = await env.DB.prepare('INSERT OR IGNORE INTO pairs (id, value, expires) VALUES (?, ?, ?)').bind(p[1], body, now + PAIR_MS).run();
+        return r.meta.changes ? new Response('created', { status: 201, headers: CORS }) : new Response('taken', { status: 409, headers: CORS });
+      }
+      if (request.method === 'GET') {   // delete and return in one statement, so two collectors cannot both get it
+        const row = await env.DB.prepare('DELETE FROM pairs WHERE id = ? RETURNING value').bind(p[1]).first();
+        return row ? new Response(asU8(row.value), { headers: { ...CORS, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } }) : new Response('gone', { status: 404, headers: CORS });
+      }
+      return new Response('method not allowed', { status: 405, headers: CORS });
+    }
 
     if (url.pathname === '/o') {
       if (request.method === 'GET') {

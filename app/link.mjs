@@ -16,9 +16,30 @@ export async function openSealed(token, password) {
   try { const by = dec(token); return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: by.subarray(16, 28) }, await keyFor(password, by.subarray(0, 16)), by.subarray(28))); }
   catch { throw new Error('Wrong password, or the link was cut off'); }
 }
-/** what a person pasted (a whole address, or just the link) -> { join } or { sealed }, else null */
+/* A pairing code: 16 random bytes, short enough for a coarse QR. The link is sealed under a key derived from them and left on the relay under
+   an id also derived from them; the relay hands it out once, within ten minutes. The code travels only in the #part, which is never sent to a server,
+   so the relay cannot open what it holds. */
+const derive = async (label, secret) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...te.encode(label), ...secret])));
+const codeParts = async (secret) => ({ id: [...(await derive('eodb-pair-id/1', secret)).subarray(0, 16)].map((x) => x.toString(16).padStart(2, '0')).join(''),
+  key: await crypto.subtle.importKey('raw', await derive('eodb-pair-key/1', secret), 'AES-GCM', false, ['encrypt', 'decrypt']) });
+const IV = new Uint8Array(12);   // each key seals exactly one message
+export async function offerCode(link, base) {
+  const secret = crypto.getRandomValues(new Uint8Array(16)), { id, key } = await codeParts(secret);
+  const r = await fetch(`${base}/pair/${id}`, { method: 'PUT', body: await crypto.subtle.encrypt({ name: 'AES-GCM', iv: IV }, key, te.encode(link)) });
+  if (!r.ok) throw new Error(`The relay would not take the code (${r.status})`);
+  return enc(secret);
+}
+export async function takeCode(code, base) {
+  const { id, key } = await codeParts(dec(code));
+  const r = await fetch(`${base}/pair/${id}`, { cache: 'no-store' });
+  if (r.status === 404) throw new Error('This code was already used or is more than ten minutes old. Make a new one on your other device.');
+  if (!r.ok) throw new Error(`The relay did not answer (${r.status}). Try again.`);
+  return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: IV }, key, await r.arrayBuffer()));
+}
+/** what a person pasted (a whole address, or just the link) -> { join }, { sealed } or { code }, else null */
 export function readPasted(text) {
   const t = String(text || '').replace(/\s+/g, '');            // regex-ok: mail clients wrap long links
   const s = /[#&]pjoin=([A-Za-z0-9_-]+)/.exec(t); if (s) return { sealed: s[1] };   // regex-ok: link format
+  const c = /[#&]p=([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/.exec(t); if (c) return { code: c[1] };   // regex-ok: link format
   const j = /(eodb-join:[12]:[A-Za-z0-9_-]+)/.exec(t); return j ? { join: j[1] } : null;   // regex-ok: link format
 }
