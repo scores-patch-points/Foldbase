@@ -34,6 +34,8 @@ Air is the cost here: a phone screen is short. These rules keep the person's own
 6. **Shrink the air, never the target.** A control may look smaller than its 44px touch area (the filter chips do).
 7. **A budget:** the first item of your own material starts within 120px of the top (a document or table, which adds a title line and tools or tabs, within 160px).
 
+**At desktop width** the same rules hold: a 44px breadcrumb bar that is not repeated by a heading, 16px gutters, list rows of about 42px on one line, and an empty state that is one line, not a large box.
+
 | First item starts at (of 812px) | before | after |
 |---|---|---|
 | Home (list) | 192 | 107 |
