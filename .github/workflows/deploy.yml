@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Stamp the version
+        run: printf '{"sha":"%s","at":"%s"}\n' "$GITHUB_SHA" "$(git log -1 --format=%cI)" > app/version.json
       - name: Apply D1 migrations
         working-directory: cloudflare
         run: npx wrangler d1 migrations apply eodb --remote

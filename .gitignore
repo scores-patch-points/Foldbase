@@ -30,3 +30,4 @@ demo/log/
 
 # spaces are encrypted data, not source
 spaces/
+app/version.json
