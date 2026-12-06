@@ -1218,7 +1218,6 @@ function side(){
  h+=nav(U.sel==='home',"U.sel='home';render()",'house','Home');
  if(shows('chat')){   // Ask sits right under Home; while it is open its conversations are listed beneath it
   h+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Ask',D.chats.length);
-  if(U.sel==='chat')h+='<div style="display:flex;gap:6px;padding:6px 12px 6px 34px"><button class="b p" style="flex:1;justify-content:center" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" style="flex:1;justify-content:center" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+(chatTree()||'<div class="cempty">No conversations yet.</div>')+'</div>';
  }
  const S={},B={};let SEC='';
  {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length){B.people='<div class="nkids">'+people.join('')+'</div>';S.people='<div class="nsec">Comms and events</div>'+B.people;}}
@@ -1239,7 +1238,11 @@ function side(){
  let TH='';if(shows('auto')||shows('sql'))TH='<div class="nsec">Tools</div>';
  SEC+=(shows('auto')?nav(U.sel==='auto',"U.sel='auto';render()",'git-branch','Automations'):'')+(shows('sql')?nav(U.sel==='sql',"U.sel='sql';render()",'code','SQL'):'');B.tools=SEC;S.tools=TH+SEC;
  {const own=secOf(U.sel);if(U.nest&&U.sel!==U.nestSel&&own&&own!==U.nest)U.nest=null;}   // a view of another section was opened since: the sidebar leaves this level
- if(U.nest&&B[U.nest]){
+ if(U.sel==='chat'){   // Ask turns the whole sidebar into its conversations, with the way back above them
+  h=top+'<nav class="sidecrumbs" aria-label="Breadcrumb"><button onclick="U.sel=\'home\';render()">'+esc(spaceLabel())+'</button>'+ic('caret-right')+'<span class="on" aria-current="page">Ask</span></nav>'
+   +'<div style="display:flex;gap:6px;padding:6px 12px"><button class="b p" style="flex:1;justify-content:center" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" style="flex:1;justify-content:center" onclick="newProject()">'+ic('folder-open')+' Project</button></div>'
+   +'<div class="navscroll nested"><div class="corg">'+(chatTree()||'<div class="cempty">No conversations yet.</div>')+'</div></div>';
+ }else if(U.nest&&B[U.nest]){
   h=top+'<nav class="sidecrumbs" aria-label="Breadcrumb"><button onclick="nestOut()">'+esc(spaceLabel())+'</button>'+ic('caret-right')+'<span class="on" aria-current="page">'+SEC_NAME[U.nest]+'</span></nav>'
    +'<div class="navscroll nested">'+(U.nest==='data'&&!ENGINE.mirror?'<div class="it ni add" onclick="openNewDialog(\'database\')">'+ic('plus')+'<span class="lb">New database</span></div>':'')+B[U.nest]+'</div>';
  }else h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
