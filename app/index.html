@@ -108,7 +108,7 @@ th{font-weight:600;color:var(--mut);font-size:12.5px;background:var(--s2)}
 .c-ok{background:var(--accbg);color:var(--acc)}.c-w{background:var(--warnbg);color:var(--warn)}.c-b{background:var(--bluebg);color:var(--blue)}.c-n{background:var(--s2);color:var(--mut)}.c-p{background:var(--purbg);color:var(--pur)}
 .tag{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--sel);border-radius:5px;padding:1px 6px}
 button.b,a.b{font:inherit;border:1px solid var(--line);background:var(--s1);border-radius:8px;padding:6px 11px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}a.b{color:inherit;text-decoration:none;white-space:nowrap}
-button.b:hover,a.b:hover{border-color:var(--line2)}button.p,a.b.p{background:var(--acc);color:#fff;border-color:var(--acc)}button.g{border:0;background:none;color:var(--mut);padding:6px 8px}
+button.b:hover,a.b:hover{border-color:var(--line2)}button.p,a.b.p{background:var(--acc);color:#fff;border-color:var(--acc)}button.g{border:0;background:none;color:var(--mut);padding:6px 8px}#side .sidecrumbs{display:flex;align-items:center;gap:2px;padding:8px 10px 2px;font-size:13px;color:var(--mut);flex-wrap:wrap}#side .sidecrumbs button{background:none;border:0;padding:5px 7px;border-radius:7px;color:var(--mut);font:inherit;cursor:pointer;max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#side .sidecrumbs button:hover{background:var(--sel);color:var(--ink)}#side .sidecrumbs svg{width:11px;height:11px;flex:none}#side .sidecrumbs .on{color:var(--ink);font-weight:600;padding:5px 7px}@media (max-width:800px){#side .sidecrumbs button,#side .sidecrumbs .on{min-height:44px;display:inline-flex;align-items:center}}.content>h1+*{margin-top:12px}.step .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.step .links a.b{margin-top:0}section.main>.topwrap,section.main>.content{max-width:960px;width:100%;margin-left:auto;margin-right:auto}section.main>.content:has(.vfile,.fed,.edroot){max-width:none}
 .field{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--s1)}.field.done{background:var(--s2)}
 .fh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.fname{font-weight:600;font-family:ui-monospace,Menlo,monospace}
 .samples{color:var(--mut);font-size:13px;margin:4px 0 8px}
@@ -577,7 +577,7 @@ body label.kchk,body .mrow{min-height:48px}body .mrow input,body .kchk input,bod
 body .ked input:not([type=checkbox]),body .ked textarea,body .jumpin input{font-size:16px}body .jumpin input{min-height:44px}
 body .steps a,body .note a{display:inline-block;padding:10px 0}
 html body #side:not(.legacy) .searchbox{display:none}html body.navopen #side:not(.legacy) .searchbox{display:flex}.tmore{margin-top:12px}
-body a.b{display:inline-flex;align-items:center}.content>h1+*{margin-top:12px}.step .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.step .links a.b{margin-top:0}
+body a.b{display:inline-flex;align-items:center}
 body .gtool select{font-size:16px}body .cinput textarea{min-height:44px}
 html body #side .it .car{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;margin:-10px -8px -10px -14px}
 html body button.b,html body a.b,html body summary.b,html body #side .searchbox{min-height:44px!important}
@@ -1198,11 +1198,11 @@ function side(){
  const onDoc=/^doc:/.test(U.sel);
  const nav=(on,go,icon,label,n,extra)=>'<div class="it ni'+(on?' on':'')+'" onclick="'+go+'">'+ic(icon)+'<span class="lb">'+label+'</span>'+(n?'<span class="n">'+n+'</span>':'')+(extra||'')+'</div>';
  const kindOn=k=>U.sel===k+'s'||(onDoc&&(DOC(U.sel.slice(4))||{}).kind===(k==='doc'?'doc':'note'));
- let h=spaceHead()+'<button class="searchbox" onclick="openJump()">'+ic('magnifying-glass')+'<span>Search or jump to</span><kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318K':'Ctrl K')+'</kbd></button>'+newMenu();
+ const top=spaceHead()+'<button class="searchbox" onclick="openJump()">'+ic('magnifying-glass')+'<span>Search or jump to</span><kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318K':'Ctrl K')+'</kbd></button>'+newMenu();let h=top;
  h+='<div class="navscroll">';
  h+=nav(U.sel==='home',"U.sel='home';render()",'house','Home');
- const S={};let SEC='';
- {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length)S.people='<div class="nsec">Comms and events</div><div class="nkids">'+people.join('')+'</div>';}
+ const S={},B={};let SEC='';
+ {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length){B.people='<div class="nkids">'+people.join('')+'</div>';S.people='<div class="nsec">Comms and events</div>'+B.people;}}
  // Drive: the kinds of thing, across the whole space. Data: databases, each holding its tables.
  const drive=[shows('notes')&&nav(kindOn('note'),"U.sel='notes';render()",'note-pencil','Notes',wsDocs(U.ws,'note').length),
   shows('videos')&&nav(U.sel==='videos',"U.sel='videos';render()",'film-slate','Videos',videos().length),
@@ -1210,20 +1210,24 @@ function side(){
   shows('files')&&nav(U.sel==='files'||U.sel==='match',"U.sel='files';render()",'archive','Files',D.files.length),
   shows('docs')&&nav(kindOn('doc'),"U.sel='docs';render()",'file-text','Documents',wsDocs(U.ws,'doc').length),
   shows('sheets')&&nav(U.sel==='sheets'||(onDoc&&(DOC(U.sel.slice(4))||{}).kind==='sheet'),"U.sel='sheets';render()",'grid-nine','Spreadsheets',wsDocs(U.ws,'sheet').length)].filter(Boolean);
- if(drive.length)S.drive='<div class="nsec">Drive</div><div class="nkids">'+drive.join('')+'</div>';
+ if(drive.length){B.drive='<div class="nkids">'+drive.join('')+'</div>';S.drive='<div class="nsec">Drive</div>'+B.drive;}
  // databases hold tables: each database is a heading of its own with its tables under it
- if(shows('tables'))SEC+='<div class="nsec nhead"><button class="nsecgo'+(U.sel==='ws'?' on':'')+'" onclick="U.sel=\'ws\';render()">Data</button><button class="nsecadd" aria-label="New database" onclick="openNewDialog(\'database\')">'+ic('plus')+'</button></div>';
+ let DH='';if(shows('tables'))DH='<div class="nsec nhead"><button class="nsecgo'+(U.sel==='ws'?' on':'')+'" onclick="U.sel=\'ws\';nestIn(\'data\')">Data</button><button class="nsecadd" aria-label="New database" onclick="openNewDialog(\'database\')">'+ic('plus')+'</button></div>';
  for(const w of shows('tables')?D.ws:[]){const shut=(U.cdb||{})[w.id],T=wsTables(w.id);
   SEC+='<div class="it ni db'+(shut?' shut':'')+'" onclick="goWs(\''+w.id+'\')"><span class="car" role="button" aria-label="'+(shut?'Show':'Hide')+' tables" aria-expanded="'+!shut+'" onclick="event.stopPropagation();toggleDb(\''+w.id+'\')">'+ic('caret-down')+'</span>'+ic('database')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'ws\',\''+w.id+'\')">'+esc(w.name)+'</span>'+(T.length?'<span class="n">'+T.length+'</span>':'')+moreBtn('ws',w.id,w.name)+'</div>';
   if(!shut)SEC+='<div class="dbkids">'+(T.map(t=>'<div class="it ni sub'+(U.sel===t.id?' on':'')+'" onclick="goTbIn(\''+w.id+'\',\''+t.id+'\')">'+ic('table')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+'</span>'+(t.r.length?'<span class="n">'+t.r.length+'</span>':'')+moreBtn('tb',t.id,t.name)+'</div>').join('')||(ENGINE.mirror?'':'<div class="it ni sub add" onclick="U.ws=\''+w.id+'\';openNewDialog(\'table\')">'+ic('plus')+'<span class="lb">New table</span></div>'))+'</div>';}
- S.data=SEC;SEC='';
- if(shows('chat')||shows('auto')||shows('sql'))SEC+='<div class="nsec">Tools</div>';if(shows('chat'))SEC+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Ask',U.chats.length);
+ B.data=SEC;S.data=DH+SEC;SEC='';
+ let TH='';if(shows('chat')||shows('auto')||shows('sql'))TH='<div class="nsec">Tools</div>';if(shows('chat'))SEC+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Ask',U.chats.length);
  if(U.sel==='chat'){
   SEC+='<div style="display:flex;gap:6px;padding:6px 12px 6px 38px"><button class="b p" style="flex:1;justify-content:center" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" style="flex:1;justify-content:center" onclick="newProject()">'+ic('folder-open')+' Project</button></div>';
   SEC+='<div class="corg">'+(chatTree()||'<div class="cempty">No conversations yet.</div>')+'</div>';
  }
- SEC+=(shows('auto')?nav(U.sel==='auto',"U.sel='auto';render()",'git-branch','Automations'):'')+(shows('sql')?nav(U.sel==='sql',"U.sel='sql';render()",'code','SQL'):'');S.tools=SEC;
- h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
+ SEC+=(shows('auto')?nav(U.sel==='auto',"U.sel='auto';render()",'git-branch','Automations'):'')+(shows('sql')?nav(U.sel==='sql',"U.sel='sql';render()",'code','SQL'):'');B.tools=SEC;S.tools=TH+SEC;
+ {const own=secOf(U.sel);if(U.nest&&U.sel!==U.nestSel&&own&&own!==U.nest)U.nest=null;}   // a view of another section was opened since: the sidebar leaves this level
+ if(U.nest&&B[U.nest]){
+  h=top+'<nav class="sidecrumbs" aria-label="Breadcrumb"><button onclick="nestOut()">'+esc(spaceLabel())+'</button>'+ic('caret-right')+'<span class="on" aria-current="page">'+SEC_NAME[U.nest]+'</span></nav>'
+   +'<div class="navscroll nested">'+(U.nest==='data'&&!ENGINE.mirror?'<div class="it ni add" onclick="openNewDialog(\'database\')">'+ic('plus')+'<span class="lb">New database</span></div>':'')+B[U.nest]+'</div>';
+ }else h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
  h+='<div class="side-foot">'+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
  {const a=document.getElementById('side');a.className='nav';a.innerHTML=h;}}
 
@@ -1231,9 +1235,14 @@ function side(){
 
 /* ---- the sidebar's sections can be put in the order the person likes: press and hold a heading, then drag it. Kept on this device. ---- */
 const SEC_DEFAULT=['people','drive','data','tools'],SEC_NAME={people:'Comms and events',drive:'Drive',data:'Data',tools:'Tools'};
+/* a section opens as a level of its own: tapping its heading goes in (with a breadcrumb back); the caret beside it still folds it */
+const SEC_OF={mail:'people',calendar:'people',contacts:'people',notes:'drive',videos:'drive',audio:'drive',files:'drive',match:'drive',docs:'drive',sheets:'drive',chat:'tools',auto:'tools',sql:'tools'};
+const secOf=sel=>/^doc:/.test(sel)?'drive':SEC_OF[sel]||null;
+function nestIn(k){U.nest=k;U.nestSel=U.sel;render();}   // nestSel: what was open when the level was entered, so only a later change of view can take the sidebar out of it
+function nestOut(){U.nest=null;render();}
 function sectionShut(k){try{return !!JSON.parse(localStorage.getItem('eodb-section-shut')||'{}')[k];}catch{return false;}}
 function toggleSection(k){let o={};try{o=JSON.parse(localStorage.getItem('eodb-section-shut')||'{}');}catch{}o[k]=!o[k];localStorage.setItem('eodb-section-shut',JSON.stringify(o));side();}
-document.addEventListener('click',e=>{const h=e.target.closest&&e.target.closest('#side .nblock>.nsec:not(.nhead)');if(h&&!e.target.closest('button'))toggleSection(h.parentElement.dataset.sec);});   // tapping a heading folds its section
+document.addEventListener('click',e=>{const h=e.target.closest&&e.target.closest('#side .nblock>.nsec:not(.nhead)');if(h&&!e.target.closest('button'))nestIn(h.parentElement.dataset.sec);});   // tapping a heading opens its section
 function sectionOrder(){let o=[];try{o=JSON.parse(localStorage.getItem('eodb-section-order')||'[]');}catch{}o=o.filter(k=>SEC_DEFAULT.includes(k));return [...o,...SEC_DEFAULT.filter(k=>!o.includes(k))];}
 (function wireSectionDrag(){
  const HOLD_MS=420,SLOP=8;   // typed gap: how long a press holds, and how far a finger may drift, before it is a drag and not a scroll
