@@ -1161,7 +1161,7 @@ function side(){
  h+='<div class="navscroll">';
  h+=nav(U.sel==='home',"U.sel='home';render()",'house','Home');
  const S={};let SEC='';
- {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length)S.people='<div class="nsec">People</div><div class="nkids">'+people.join('')+'</div>';}
+ {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length)S.people='<div class="nsec">Comms and events</div><div class="nkids">'+people.join('')+'</div>';}
  // Drive: the kinds of thing, across the whole space. Data: databases, each holding its tables.
  const drive=[shows('notes')&&nav(kindOn('note'),"U.sel='notes';render()",'note-pencil','Notes',wsDocs(U.ws,'note').length),
   shows('videos')&&nav(U.sel==='videos',"U.sel='videos';render()",'film-slate','Videos',videos().length),
