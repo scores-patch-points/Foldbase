@@ -34,6 +34,8 @@ function lineReader(sock) {
   };
 }
 
+/** close politely, and cut the line if the other side does not */
+const closeSoon = (sock) => { try { sock.end(); } catch (e) { /* closed */ } setTimeout(() => sock.destroy(), 1000).unref(); };
 function connect(host, port, tlsOpts, plain) {
   return new Promise((resolve, reject) => {
     const mod = plain ? net : tls;
@@ -52,8 +54,24 @@ const b64 = (s) => Buffer.from(String(s), 'utf8').toString('base64');
 const quote = (s) => '"' + String(s).replace(/(["\\])/g, '\\$1') + '"';   // regex-ok: IMAP quoted string
 const noBreaks = (v) => !/[\r\n]/.test(String(v ?? ''));   // regex-ok: mail protocol framing
 
+/** open an SMTP session: implicit TLS (465), or plain then STARTTLS (587), signed in. Returns { r (reader), cmd, sock }. */
+async function smtpSession({ host, port, user, pass, plain, tlsOptions }) {
+  const starttls = !plain && Number(port) === 587 || (plain && tlsOptions && tlsOptions.starttls);
+  let sock = await connect(host, port, starttls && !plain ? null : tlsOptions, plain || starttls), r = lineReader(sock);
+  const greeting = await r.readLine(); if (!greeting || !/^220/.test(greeting)) { closeSoon(sock); throw new Error('SMTP greeting: ' + greeting); }   // regex-ok: SMTP status
+  const cmd = async (s, expect = '250') => { r.write(s + '\r\n'); let l = await r.readLine(); while (l && /^\d{3}-/.test(l)) l = await r.readLine(); if (!l || !l.startsWith(expect)) throw new Error('SMTP ' + (s.startsWith('AUTH') || s === b64(user) || s === b64(pass) ? 'sign-in' : s.split(' ')[0]) + ' -> ' + l); return l; };   // regex-ok: SMTP status
+  try { await cmd('EHLO foldbase'); } catch (e) { closeSoon(sock); throw e; }
+  if (starttls) {
+    await cmd('STARTTLS', '220'); sock.removeAllListeners('data');
+    const secure = await new Promise((res, rej) => { const t = tls.connect({ socket: sock, servername: host, ...(tlsOptions || {}) }); t.once('secureConnect', () => res(t)); t.once('error', rej); });
+    sock = secure; r = lineReader(sock); await cmd('EHLO foldbase');
+  }
+  try { await cmd('AUTH LOGIN', '334'); await cmd(b64(user), '334'); await cmd(b64(pass), '235'); } catch (e) { closeSoon(sock); throw e; }
+  return { r, cmd, sock };
+}
+
 /** send one email to one or more people. Returns { accepted, status, messageId }, or throws. `text` goes out as written: an armored encrypted message is just text. */
-export async function smtpSend({ host = 'smtp.gmail.com', port = 465, user, pass, from, to, cc = [], subject = '', text, body, inReplyTo, messageId, attachments = [], plain = false }) {
+export async function smtpSend({ host = 'smtp.gmail.com', port = 465, user, pass, from, to, cc = [], subject = '', text, body, inReplyTo, messageId, attachments = [], plain = false, tlsOptions }) {
   const rcpt = [...[].concat(to || []), ...[].concat(cc || [])];
   if (!user || !pass || !rcpt.length) throw new Error('smtpSend needs user, pass and someone to send to');
   if (![from, subject, inReplyTo, ...rcpt].every(noBreaks)) throw new Error('an address or subject cannot contain line breaks');
@@ -61,27 +79,34 @@ export async function smtpSend({ host = 'smtp.gmail.com', port = 465, user, pass
   const sender = emailOf(from || user) || user;
   const id = messageId || `${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10)}@${(sender.split('@')[1] || 'local')}`;
   const data = buildMessage({ from: from || user, to: [].concat(to || []), cc: [].concat(cc || []), subject, text: text ?? body ?? '', messageId: id, inReplyTo, attachments });
-  const sock = await connect(host, port, null, plain);
-  const r = lineReader(sock);
+  const { r, cmd, sock } = await smtpSession({ host, port, user, pass, plain, tlsOptions });
   try {
-    const greeting = await r.readLine(); if (!greeting || !/^220/.test(greeting)) throw new Error('SMTP greeting: ' + greeting);   // regex-ok: SMTP status
-    const cmd = async (s, expect = '250') => { r.write(s + '\r\n'); let l = await r.readLine(); while (l && /^\d{3}-/.test(l)) l = await r.readLine(); if (!l || !l.startsWith(expect)) throw new Error('SMTP ' + (s.startsWith('AUTH') || s === b64(user) || s === b64(pass) ? 'sign-in' : s.split(' ')[0]) + ' -> ' + l); return l; };   // regex-ok: SMTP status
-    await cmd('EHLO foldbase'); await cmd('AUTH LOGIN', '334'); await cmd(b64(user), '334'); await cmd(b64(pass), '235');
     await cmd('MAIL FROM:<' + sender + '>'); for (const a of addrs) await cmd('RCPT TO:<' + a + '>');
     await cmd('DATA', '354');
     r.write(data.split('\r\n').map((l) => (l.startsWith('.') ? '.' + l : l)).join('\r\n') + '\r\n.\r\n');
     let l = await r.readLine(); while (l && /^\d{3}-/.test(l)) l = await r.readLine();   // regex-ok: SMTP status
     r.write('QUIT\r\n');
     return { accepted: !!l && l.startsWith('250'), status: l || '', messageId: id };
-  } finally { r.end(); }
+  } finally { closeSoon(sock); }
+}
+/** can this address and password sign in to the outgoing server? (nothing is sent) */
+export async function smtpCheck(o) { const { r, sock } = await smtpSession(o); try { r.write('QUIT\r\n'); } finally { closeSoon(sock); } return true; }
+/** can this address and password sign in to the incoming server, and open the inbox? (nothing is read) */
+export async function imapCheck({ host, port = 993, user, pass, plain = false, tlsOptions }) {
+  const sock = await connect(host, port, tlsOptions, plain), r = lineReader(sock);
+  try {
+    const greeting = await r.readLine(); if (!greeting || !/^\* (OK|PREAUTH)/.test(greeting)) throw new Error('IMAP greeting: ' + greeting);   // regex-ok: IMAP status
+    const run = async (t, s, hide) => { r.write(t + ' ' + s + '\r\n'); for (;;) { const l = await r.readLine(); if (l == null) throw new Error('IMAP closed during ' + hide); if (l.startsWith(t + ' ')) { if (/^[^ ]+ (NO|BAD)\b/.test(l)) throw new Error('IMAP ' + hide + ' -> ' + l.replace(/^[^ ]+ /, '')); return; } } };   // regex-ok: IMAP status
+    await run('c1', `LOGIN ${quote(user)} ${quote(pass)}`, 'sign-in'); await run('c2', 'SELECT "INBOX"', 'inbox'); r.write('c3 LOGOUT\r\n'); return true;
+  } finally { closeSoon(sock); }
 }
 
 /** the messages of a folder that are newer than `sinceUid` (or the last `limit` when none is given), read in full and decoded to words.
  *  -> { uidValidity, messages: [{ uid, messageId, from, to, subject, date, text, attachments, ... }] } */
-export async function imapFetch({ host = 'imap.gmail.com', port = 993, user, pass, folder = 'INBOX', limit = 20, sinceUid = 0, keepFiles = 0, plain = false }) {
+export async function imapFetch({ host = 'imap.gmail.com', port = 993, user, pass, folder = 'INBOX', limit = 20, sinceUid = 0, keepFiles = 0, plain = false, tlsOptions }) {
   if (!user || !pass) throw new Error('imapFetch needs user and pass');
   if (!noBreaks(folder)) throw new Error('that is not a folder name');
-  const sock = await connect(host, port, null, plain);
+  const sock = await connect(host, port, tlsOptions, plain);
   const r = lineReader(sock);
   try {
     const greeting = await r.readLine(); if (!greeting || !/^\* (OK|PREAUTH)/.test(greeting)) throw new Error('IMAP greeting: ' + greeting);   // regex-ok: IMAP status

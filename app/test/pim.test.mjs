@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import { pimPass, saveConfig, configFor, idOf } from '../pim.mjs';
+import { pimPass, saveConfig, configFor, idOf, accountFrom } from '../pim.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -94,4 +94,56 @@ test('6. a rule about a sender archives their mail or files it as a row, once, a
   const f = fakes({ mail }); await pimPass(s, dir, f.deps); await pimPass(s, dir, f.deps);
   const rows = ops(s, 'rows+').flatMap((e) => e.body.rows); assert.equal(rows.length, 1); assert.deepEqual(rows[0].v, { fa: 'Billing <pay@billing.example>', fb: 'Invoice 7' });
   const arch = ops(s, 'mail-st+'); assert.equal(arch.length, 1); assert.equal(arch[0].body.s, 'archived'); assert.equal(arch[0].body.of, idOf('m', 'n1@x'));
+});
+
+/* ---- accounts: several, sealed to the helper from the app, with servers by hand ---- */
+const twoDevices = async () => {
+  const rl = await startRelay({ port: 0 }); relays.push(rl);
+  const A = await open({ passphrase: 'pw', iterations: 1000 }); const link = await A.share({ routes: [`relay:${rl.url}`] }); await A.settle();
+  const H = await open({ join: link, passphrase: 'pw2', iterations: 1000 }); return { A, H };
+};
+const empty = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pim-')); dirs.push(d); return d; };
+const sealFor = async (A, H, payload) => A.sealFor(H.boxPublic, JSON.stringify(payload));
+
+test('7. an account sent from the app arrives sealed: the helper opens it, checks the sign-in, keeps it, and says so without the password', async () => {
+  const { A, H } = await twoDevices(), dir = empty(), f = fakes(); const checks = [];
+  f.deps.imapCheck = async (o) => { checks.push(['imap', o.host, o.user]); }; f.deps.smtpCheck = async (o) => { checks.push(['smtp', o.host, o.port]); };
+  await pimPass(H, dir, f.deps); await A.syncOnce();   // the helper announces itself
+  const helper = A.view().find((e) => e.op === 'pim-helper=' && e.body.dev === H.devicePub); assert.ok(helper, 'the app can see a helper and its key');
+  const w = await A.sealFor(helper.body.box, JSON.stringify({ address: 'me@gmail.com', pass: 'abcd efgh ijkl mnop'.split(' ').join(''), label: 'Personal', provider: 'gmail' }));
+  A.append('pim-cred+', { id: 'acct1', to: H.devicePub, label: 'Personal', w }); await A.syncOnce(); await H.syncOnce();
+  assert.ok(!JSON.stringify(A.view()).includes('abcdefghijklmnop'), 'the password is not in the log in the clear');
+  await assert.rejects(A.openSealed(w), 'only the helper can open it');
+  const r = await pimPass(H, dir, f.deps); assert.equal(r.accounts.added, 1); assert.deepEqual(checks, [['imap', 'imap.gmail.com', 'me@gmail.com'], ['smtp', 'smtp.gmail.com', 465]]);
+  const kept = JSON.parse(fs.readFileSync(path.join(dir, 'pim.json'), 'utf8')).accounts[0]; assert.equal(kept.mail.pass, 'abcdefghijklmnop'); assert.equal(kept.id, 'acct1'); assert.equal(fs.statSync(path.join(dir, 'pim.json')).mode & 0o077, 0);
+  const st = ops(H, 'pim-acct=').at(-1).body; assert.equal(st.ok, true); assert.equal(st.address, 'me@gmail.com'); assert.ok(!JSON.stringify(H.view()).includes('abcdefghijklmnop'));
+  assert.equal((await pimPass(H, dir, f.deps)).accounts.added, 0, 'taken once');
+});
+
+test('8. a sign-in that does not work is reported, with the reason, and nothing is kept', async () => {
+  const { A, H } = await twoDevices(), dir = empty(), f = fakes(); f.deps.imapCheck = async (o) => { throw new Error(`IMAP sign-in -> NO [AUTHENTICATIONFAILED] for ${o.pass}`); }; f.deps.smtpCheck = async () => {};
+  await pimPass(H, dir, f.deps); await A.syncOnce();
+  const w = await A.sealFor(A.view().find((e) => e.op === 'pim-helper=').body.box, JSON.stringify({ address: 'me@fastmail.com', pass: 'SECRETPASS', provider: 'fastmail' }));
+  A.append('pim-cred+', { id: 'bad', to: H.devicePub, w }); await A.syncOnce(); await H.syncOnce();
+  const r = await pimPass(H, dir, f.deps); assert.equal(r.accounts.failed, 1);
+  const st = ops(H, 'pim-acct=').filter((e) => e.body.id === 'bad').at(-1).body; assert.equal(st.ok, false); assert.match(st.err, /AUTHENTICATIONFAILED/); assert.ok(!st.err.includes('SECRETPASS'));
+  assert.ok(!fs.existsSync(path.join(dir, 'pim.json')) || JSON.parse(fs.readFileSync(path.join(dir, 'pim.json'), 'utf8')).accounts.length === 0, 'nothing was kept');
+});
+
+test('9. servers entered by hand work; a bad host name or port is refused; two accounts read and send separately; one can be removed', async () => {
+  const { A, H } = await twoDevices(), dir = empty();
+  const mailBy = { 'one@x.org': [{ uid: 1, messageId: 'same@x', inReplyTo: '', from: 'Ada <ada@y.org>', to: ['one@x.org'], cc: [], subject: 'to one', date: '2026-12-01T10:00:00.000Z', text: 'a', attachments: [] }], 'two@z.org': [{ uid: 1, messageId: 'same@x', inReplyTo: '', from: 'Ada <ada@y.org>', to: ['two@z.org'], cc: [], subject: 'to two', date: '2026-12-01T10:00:00.000Z', text: 'b', attachments: [] }] };
+  const f = fakes(); f.deps.imapCheck = async () => {}; f.deps.smtpCheck = async () => {}; f.deps.imapFetch = async (o) => ({ uidValidity: 1, messages: (mailBy[o.user] || []).filter((m) => m.uid > o.sinceUid) });
+  await pimPass(H, dir, f.deps); await A.syncOnce(); const box = A.view().find((e) => e.op === 'pim-helper=').body.box;
+  assert.throws(() => accountFrom({ address: 'a@b.org', pass: 'x', imap: { host: 'bad host!', port: 993 }, smtp: { host: 'smtp.b.org', port: 465 } }), /servers/);
+  assert.throws(() => accountFrom({ address: 'a@b.org', pass: 'x', imap: { host: 'imap.b.org', port: 99999 }, smtp: { host: 'smtp.b.org', port: 465 } }), /servers/);
+  for (const [id, a, extra] of [['one', 'one@x.org', { imap: { host: 'mail.x.org', port: 993 }, smtp: { host: 'mail.x.org', port: 587 } }], ['two', 'two@z.org', { imap: { host: 'imap.z.org', port: 993 }, smtp: { host: 'smtp.z.org', port: 465 } }]])
+    A.append('pim-cred+', { id, to: H.devicePub, w: await A.sealFor(box, JSON.stringify({ address: a, pass: 'p' + id, ...extra })) });
+  await A.syncOnce(); await H.syncOnce(); await pimPass(H, dir, f.deps);
+  const kept = JSON.parse(fs.readFileSync(path.join(dir, 'pim.json'), 'utf8')).accounts; assert.deepEqual(kept.map((a) => [a.id, a.mail.smtp.port]), [['one', 587], ['two', 465]]);
+  const got = ops(H, 'mail+'); assert.equal(got.length, 2, 'the same message id in two accounts is two messages'); assert.deepEqual(got.map((e) => e.body.acct).sort(), ['one', 'two']);
+  H.append('mail-out+', { id: 'o1', acct: 'two', to: ['q@q.org'], cc: [], subj: 's', text: 't', re: '' }); await pimPass(H, dir, f.deps);
+  assert.equal(f.calls.sent.length, 1); assert.deepEqual([f.calls.sent[0].user, f.calls.sent[0].host], ['two@z.org', 'smtp.z.org'], 'sent through the account it was asked to');
+  A.append('pim-cred+', { id: 'one', to: H.devicePub, rm: true }); await A.syncOnce(); await H.syncOnce(); await pimPass(H, dir, f.deps);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'pim.json'), 'utf8')).accounts.map((a) => a.id), ['two']);
 });

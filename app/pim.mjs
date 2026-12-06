@@ -9,25 +9,42 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sha } from './engine.mjs';
 import { emailOf } from './mime.mjs';
-import { imapFetch as realImap, smtpSend as realSmtp } from './mail.mjs';
+import { imapFetch as realImap, smtpSend as realSmtp, imapCheck as realImapCheck, smtpCheck as realSmtpCheck } from './mail.mjs';
 import { dav as realDav } from './dav.mjs';
 
 const te = new TextEncoder();
 export const idOf = (prefix, s) => prefix + sha(te.encode(String(s))).slice(0, 14);
-// providers that publish their server addresses; anything else is entered by hand
+// providers that publish their server addresses; anything else is entered by hand. Each has the page where its app passwords are made.
 export const PROVIDERS = {
-  'gmail.com': { imap: ['imap.gmail.com', 993], smtp: ['smtp.gmail.com', 465] }, 'googlemail.com': { imap: ['imap.gmail.com', 993], smtp: ['smtp.gmail.com', 465] },
-  'icloud.com': { imap: ['imap.mail.me.com', 993], smtp: ['smtp.mail.me.com', 587], dav: 'https://caldav.icloud.com/' }, 'me.com': { imap: ['imap.mail.me.com', 993], smtp: ['smtp.mail.me.com', 587], dav: 'https://caldav.icloud.com/' },
-  'fastmail.com': { imap: ['imap.fastmail.com', 993], smtp: ['smtp.fastmail.com', 465], dav: 'https://caldav.fastmail.com/' }, 'yahoo.com': { imap: ['imap.mail.yahoo.com', 993], smtp: ['smtp.mail.yahoo.com', 465], dav: 'https://caldav.calendar.yahoo.com/' },
-  'outlook.com': { imap: ['outlook.office365.com', 993], smtp: ['smtp-mail.outlook.com', 587] },
+  gmail: { name: 'Gmail', domains: ['gmail.com', 'googlemail.com'], imap: ['imap.gmail.com', 993], smtp: ['smtp.gmail.com', 465], appPassword: 'https://myaccount.google.com/apppasswords', needs: 'Turn on 2-step verification first; Google will not show app passwords without it.', dav: null },
+  icloud: { name: 'iCloud', domains: ['icloud.com', 'me.com', 'mac.com'], imap: ['imap.mail.me.com', 993], smtp: ['smtp.mail.me.com', 587], appPassword: 'https://account.apple.com/account/manage', needs: 'Sign-In and Security, then App-Specific Passwords.', dav: 'https://caldav.icloud.com/' },
+  fastmail: { name: 'Fastmail', domains: ['fastmail.com', 'fastmail.fm'], imap: ['imap.fastmail.com', 993], smtp: ['smtp.fastmail.com', 465], appPassword: 'https://app.fastmail.com/settings/security/devicekeys/new', needs: 'Choose Mail (IMAP/SMTP) and Calendars and Contacts (CalDAV/CardDAV).', dav: 'https://caldav.fastmail.com/' },
+  yahoo: { name: 'Yahoo', domains: ['yahoo.com', 'ymail.com'], imap: ['imap.mail.yahoo.com', 993], smtp: ['smtp.mail.yahoo.com', 465], appPassword: 'https://login.yahoo.com/account/security/app-passwords', needs: '', dav: 'https://caldav.calendar.yahoo.com/' },
+  outlook: { name: 'Outlook.com', domains: ['outlook.com', 'hotmail.com', 'live.com'], imap: ['outlook.office365.com', 993], smtp: ['smtp-mail.outlook.com', 587], appPassword: 'https://account.live.com/proofs/manage/additional', needs: 'Two-step verification must be on to make an app password.', dav: null },
 };
-export function configFor(address, pass) {
-  const p = PROVIDERS[String(address).split('@')[1]?.toLowerCase()] || {};
-  return { mail: p.imap ? { user: address, pass, from: address, imap: { host: p.imap[0], port: p.imap[1] }, smtp: { host: p.smtp[0], port: p.smtp[1] } } : null, dav: p.dav ? { url: p.dav, user: address, pass } : null };
+export const providerOf = (address) => { const d = String(address).split('@')[1]?.toLowerCase(); return Object.entries(PROVIDERS).find(([, p]) => p.domains.includes(d)) || null; };
+const hostOk = (h) => /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(String(h)) && String(h).includes('.') || /^localhost$/i.test(String(h));   // regex-ok: a host name
+const portOk = (p) => Number.isInteger(+p) && +p > 0 && +p < 65536;
+/** an account as the helper keeps it, from what the person gave (a provider's name, or servers by hand) */
+export function accountFrom({ id, label, address, pass, provider, imap, smtp, dav }) {
+  const p = PROVIDERS[provider] || (providerOf(address) || [, null])[1];
+  const i = imap || (p && { host: p.imap[0], port: p.imap[1] }), o = smtp || (p && { host: p.smtp[0], port: p.smtp[1] }), d = dav ? dav : p && p.dav ? { url: p.dav } : null;
+  if (!address || !pass) throw new Error('an address and an app password');
+  if (!i || !o || !hostOk(i.host) || !hostOk(o.host) || !portOk(i.port) || !portOk(o.port)) throw new Error('the incoming and outgoing mail servers');
+  return { id: id || idOf('a', address), label: String(label || address).slice(0, 60), address, mail: { user: address, pass, from: address, imap: { host: i.host, port: +i.port }, smtp: { host: o.host, port: +o.port } }, dav: d && d.url ? { url: d.url, user: d.user || address, pass: d.pass || pass } : null };
 }
 const file = (dir) => path.join(dir, 'pim.json'), stateFile = (dir) => path.join(dir, 'pim-state.json');
+/** the file holds { accounts: [...] }; an older single-account file { mail, dav } is read as the first account */
+export function loadConfig(dir) {
+  let raw; try { raw = JSON.parse(fs.readFileSync(file(dir), 'utf8')); } catch (e) { return { accounts: [] }; }
+  if (Array.isArray(raw.accounts)) return { accounts: raw.accounts };
+  return { accounts: raw.mail || raw.dav ? [{ id: 'a0', label: (raw.mail && raw.mail.user) || 'Account', address: (raw.mail && raw.mail.user) || (raw.dav && raw.dav.user) || '', mail: raw.mail || null, dav: raw.dav || null }] : [] };
+}
 export function saveConfig(dir, cfg) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file(dir), JSON.stringify(cfg, null, 2), { mode: 0o600 }); fs.chmodSync(file(dir), 0o600); }
-export const loadConfig = (dir) => { try { return JSON.parse(fs.readFileSync(file(dir), 'utf8')); } catch (e) { return null; } };
+export function putAccount(dir, acct) { const c = loadConfig(dir), at = c.accounts.findIndex((a) => a.id === acct.id); if (at >= 0) c.accounts[at] = acct; else c.accounts.push(acct); saveConfig(dir, c); return c; }
+export function dropAccount(dir, id) { const c = loadConfig(dir); c.accounts = c.accounts.filter((a) => a.id !== id); saveConfig(dir, c); return c; }
+/** kept for the setup script: the account a person's address and password make, with the provider's servers when it has them */
+export const configFor = (address, pass) => { const p = providerOf(address); return { mail: p ? accountFrom({ address, pass }).mail : null, dav: p && p[1].dav ? accountFrom({ address, pass }).dav : null }; };
 const loadState = (dir) => { try { return JSON.parse(fs.readFileSync(stateFile(dir), 'utf8')); } catch (e) { return {}; } };
 const saveState = (dir, s) => fs.writeFileSync(stateFile(dir), JSON.stringify(s));
 
@@ -35,7 +52,9 @@ const view = (space) => space.view();
 const latest = (space, op) => { const m = new Map(); for (const e of view(space)) if (e.op === op && e.body && e.body.id) m.set(e.body.id, e); return m; };
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
 const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));   // entries come back with their keys in another order
-const errText = (e, cfg) => { let t = String((e && e.message) || e); for (const s of [cfg && cfg.mail && cfg.mail.pass, cfg && cfg.dav && cfg.dav.pass]) if (s) t = t.split(s).join('…'); return t.slice(0, 300); };
+const errText = (e, cfg) => { let t = String((e && e.message) || e); for (const a of (cfg && cfg.accounts) || (cfg ? [cfg] : [])) for (const s of [a.mail && a.mail.pass, a.dav && a.dav.pass]) if (s) t = t.split(s).join('…'); return t.slice(0, 300); };
+const pick = (cfg, id) => cfg.accounts.find((a) => a.id === id && a.mail) || cfg.accounts.find((a) => a.mail);
+const mkey = (acct, s) => (acct.id === 'a0' ? '' : acct.id + '|') + s;   // the first account keeps the ids it always had
 
 /** a request is ours to carry out when nothing says it is done and, once other helpers have had a moment to say the same, ours is the first claim
  *  (the smallest entry id: the same answer on every device that has seen them all). Two helpers that cannot reach each other at all can still both
@@ -53,7 +72,6 @@ async function claim(space, id, wait) {
   return claims[0] === mine.id;
 }
 
-/** what is in the person's inbox that the space does not have yet */
 export const ATT_MAX = 4 * 1024 * 1024, ATT_TOTAL = 12 * 1024 * 1024;   // typed gap: what one attachment, and one message, may weigh to be kept (relays take objects of limited size)
 const typeOk = (t) => String(t || 'application/octet-stream').toLowerCase().slice(0, 100);
 /** what a rule says to do with a new message (rules are about a sender: an address or @domain; nothing is read in the words) */
@@ -71,12 +89,13 @@ function applyRules(space, rules, msgs) {
     }
   }
 }
-export async function pullMail(space, cfg, state, deps) {
-  if (!cfg.mail) return 0;
-  const have = latest(space, 'mail+'), got = await deps.imapFetch({ host: cfg.mail.imap.host, port: cfg.mail.imap.port, user: cfg.mail.user, pass: cfg.mail.pass, folder: 'INBOX', limit: 50, sinceUid: state.uidValidity && state.uid ? state.uid : 0, keepFiles: ATT_MAX });
+/** what is in the person's inbox that the space does not have yet */
+export async function pullMail(space, acct, state, deps) {
+  if (!acct.mail) return 0;
+  const have = latest(space, 'mail+'), got = await deps.imapFetch({ host: acct.mail.imap.host, port: acct.mail.imap.port, user: acct.mail.user, pass: acct.mail.pass, folder: 'INBOX', limit: 50, sinceUid: state.uidValidity && state.uid ? state.uid : 0, keepFiles: ATT_MAX });
   let n = 0, top = state.uidValidity === got.uidValidity ? state.uid || 0 : 0; const fresh = [];
   for (const m of got.messages) {
-    const id = idOf('m', m.messageId || `${got.uidValidity}:${m.uid}`); top = Math.max(top, m.uid);
+    const id = idOf('m', mkey(acct, m.messageId || `${got.uidValidity}:${m.uid}`)); top = Math.max(top, m.uid);
     if (have.has(id)) continue;
     let budget = ATT_TOTAL;
     const att = (m.attachments || []).map((a) => {
@@ -84,46 +103,84 @@ export async function pullMail(space, cfg, state, deps) {
       if (a.data && a.data.length <= budget && space.blobs) { budget -= a.data.length; o.hash = sha(a.data); space.blobs.put(o.hash, a.data, o.type); }
       return o;
     });
-    const body = { id, box: 'in', uid: m.uid, mid: m.messageId, re: m.inReplyTo, from: m.from, to: m.to, cc: m.cc, subj: m.subject, date: m.date, text: m.text, att };
+    const body = { id, acct: acct.id, box: 'in', uid: m.uid, mid: m.messageId, re: m.inReplyTo, from: m.from, to: m.to, cc: m.cc, subj: m.subject, date: m.date, text: m.text, att };
     space.append('mail+', body); fresh.push(body); n++;
   }
   applyRules(space, view(space).filter((e) => e.op === 'rule+').map((e) => e.body), fresh);
   state.uid = top; state.uidValidity = got.uidValidity; return n;
 }
 export async function sendMail(space, cfg, deps, wait = CLAIM_WAIT_MS) {
-  if (!cfg.mail) return { sent: 0, failed: 0 }; let sent = 0, failed = 0;
+  let sent = 0, failed = 0;
   for (const e of view(space).filter((x) => x.op === 'mail-out+')) {
-    const b = e.body, files = (b.att || []).map((a) => ({ name: a.name, type: a.type, blob: space.blobs && space.blobs.get(a.hash) }));
+    const b = e.body, acct = pick(cfg, b.acct); if (!acct) continue;   // not one of this helper's accounts: another helper's to send
+    if (b.acct && acct.id !== b.acct) continue;
+    const files = (b.att || []).map((a) => ({ name: a.name, type: a.type, blob: space.blobs && space.blobs.get(a.hash) }));
     if (files.some((a) => !a.blob)) continue;   // a file that has not reached this device yet: the next pass
     if (!(await claim(space, b.id, wait))) continue;
     try {
-      const r = await deps.smtpSend({ attachments: files.map((a) => ({ name: a.name, type: a.type, bytes: a.blob.bytes })), host: cfg.mail.smtp.host, port: cfg.mail.smtp.port, user: cfg.mail.user, pass: cfg.mail.pass, from: cfg.mail.from || cfg.mail.user, to: b.to, cc: b.cc || [], subject: b.subj, text: b.text, inReplyTo: b.re });
+      const r = await deps.smtpSend({ attachments: files.map((a) => ({ name: a.name, type: a.type, bytes: a.blob.bytes })), host: acct.mail.smtp.host, port: acct.mail.smtp.port, user: acct.mail.user, pass: acct.mail.pass, from: acct.mail.from || acct.mail.user, to: b.to, cc: b.cc || [], subject: b.subj, text: b.text, inReplyTo: b.re });
       if (!r.accepted) throw new Error(r.status || 'the server did not accept it');
       space.append('pim-done+', { of: b.id, ok: true, mid: r.messageId });
-      space.append('mail+', { id: idOf('m', r.messageId), box: 'sent', mid: r.messageId, re: b.re, from: cfg.mail.from || cfg.mail.user, to: b.to, cc: b.cc || [], subj: b.subj, date: new Date().toISOString(), text: b.text, att: [], enc: b.enc || '' }); sent++;
+      space.append('mail+', { id: idOf('m', mkey(acct, r.messageId)), acct: acct.id, box: 'sent', mid: r.messageId, re: b.re, from: acct.mail.from || acct.mail.user, to: b.to, cc: b.cc || [], subj: b.subj, date: new Date().toISOString(), text: b.text, att: (b.att || []).map((a) => ({ name: a.name, type: a.type })), enc: b.enc || '' }); sent++;
     } catch (err) { space.append('pim-done+', { of: b.id, ok: false, err: errText(err, cfg) }); failed++; }
   }
   return { sent, failed };
 }
-export async function syncDav(space, cfg, deps, wait = CLAIM_WAIT_MS) {
-  if (!cfg.dav) return { events: 0, contacts: 0 };
-  const server = deps.dav({ url: cfg.dav.url, user: cfg.dav.user, pass: cfg.dav.pass, allowInsecure: !!cfg.dav.allowInsecure }), got = await server.pull();
+export async function syncDav(space, acct, deps, wait = CLAIM_WAIT_MS) {
+  if (!acct.dav) return { events: 0, contacts: 0 };
+  const server = deps.dav({ url: acct.dav.url, user: acct.dav.user, pass: acct.dav.pass, allowInsecure: !!acct.dav.allowInsecure }), got = await server.pull();
   const haveE = latest(space, 'cal+'), haveC = latest(space, 'ct+'); let events = 0, contacts = 0;
-  for (const ev of got.events) { const id = idOf('e', `${ev.calendar}\u0000${ev.uid}`), body = { id, uid: ev.uid, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, place: ev.place, notes: ev.notes, repeats: ev.repeats, cancelled: ev.cancelled, cal: ev.calendar }; if (!haveE.has(id) || !same(haveE.get(id).body, body)) { space.append('cal+', body); events++; } }
-  for (const c of got.contacts) { const id = idOf('c', `${c.book}\u0000${c.uid || c.name}`), body = { id, uid: c.uid, name: c.name, emails: c.emails, phones: c.phones, org: c.org, notes: c.notes, book: c.book }; if (!haveC.has(id) || !same(haveC.get(id).body, body)) { space.append('ct+', body); contacts++; } }
+  for (const ev of got.events) { const id = idOf('e', mkey(acct, `${ev.calendar}\u0000${ev.uid}`)), body = { id, acct: acct.id, uid: ev.uid, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, place: ev.place, notes: ev.notes, repeats: ev.repeats, cancelled: ev.cancelled, cal: ev.calendar }; if (!haveE.has(id) || !same(haveE.get(id).body, body)) { space.append('cal+', body); events++; } }
+  for (const c of got.contacts) { const id = idOf('c', mkey(acct, `${c.book}\u0000${c.uid || c.name}`)), body = { id, acct: acct.id, uid: c.uid, name: c.name, emails: c.emails, phones: c.phones, org: c.org, notes: c.notes, book: c.book }; if (!haveC.has(id) || !same(haveC.get(id).body, body)) { space.append('ct+', body); contacts++; } }
   const calHref = (name) => (got.calendars.find((c) => c.name === name) || got.calendars[0] || {}).href, bookHref = (name) => (got.books.find((b) => b.name === name) || got.books[0] || {}).href;
-  for (const e of view(space).filter((x) => x.op === 'cal-out+')) { const b = e.body; if (!(await claim(space, b.id, wait))) continue;
-    try { await server.addEvent(calHref(b.cal), { uid: b.id, title: b.title, start: b.start, end: b.end, allDay: b.allDay, place: b.place, notes: b.notes }); space.append('pim-done+', { of: b.id, ok: true }); } catch (err) { space.append('pim-done+', { of: b.id, ok: false, err: errText(err, cfg) }); } }
-  for (const e of view(space).filter((x) => x.op === 'ct-out+')) { const b = e.body; if (!(await claim(space, b.id, wait))) continue;
-    try { await server.addContact(bookHref(b.book), { uid: b.id, name: b.name, emails: b.emails || [], phones: b.phones || [], org: b.org, notes: b.notes }); space.append('pim-done+', { of: b.id, ok: true }); } catch (err) { space.append('pim-done+', { of: b.id, ok: false, err: errText(err, cfg) }); } }
+  const mine = (b) => (b.acct ? b.acct === acct.id : true);
+  for (const e of view(space).filter((x) => x.op === 'cal-out+')) { const b = e.body; if (!mine(b) || !(await claim(space, b.id, wait))) continue;
+    try { await server.addEvent(calHref(b.cal), { uid: b.id, title: b.title, start: b.start, end: b.end, allDay: b.allDay, place: b.place, notes: b.notes }); space.append('pim-done+', { of: b.id, ok: true }); } catch (err) { space.append('pim-done+', { of: b.id, ok: false, err: errText(err, acct) }); } }
+  for (const e of view(space).filter((x) => x.op === 'ct-out+')) { const b = e.body; if (!mine(b) || !(await claim(space, b.id, wait))) continue;
+    try { await server.addContact(bookHref(b.book), { uid: b.id, name: b.name, emails: b.emails || [], phones: b.phones || [], org: b.org, notes: b.notes }); space.append('pim-done+', { of: b.id, ok: true }); } catch (err) { space.append('pim-done+', { of: b.id, ok: false, err: errText(err, acct) }); } }
   return { events, contacts };
 }
-/** one pass: pull the space's newest requests, carry them out, read the provider, publish. Each part fails alone. */
+
+/* ---- accounts arriving from the app: the sign-in is sealed to this device's key, so it was never in the log in the clear ---- */
+const status = (space, a, ok, err, extra = {}) => space.append('pim-acct=', { id: a.id, label: a.label || a.address || '', address: a.address || (a.mail && a.mail.user) || '', ok, err: err || '', at: Date.now(), mail: !!a.mail, dav: !!a.dav, ...extra });
+/** announce this device as somewhere an account can be sent to */
+export function announce(space) {
+  const mine = view(space).filter((e) => e.op === 'pim-helper=' && e.body.dev === space.devicePub).at(-1);
+  if (!space.boxPublic || (mine && mine.body.box === space.boxPublic && mine.body.name === (space.deviceName || ''))) return;
+  space.append('pim-helper=', { dev: space.devicePub, box: space.boxPublic, name: space.deviceName || '' });
+}
+export async function takeAccounts(space, dir, deps) {
+  const seen = new Set(view(space).filter((e) => e.op === 'pim-acct=').map((e) => `${e.body.id}|${e.body.cred || ''}`)), out = { added: 0, failed: 0, removed: 0 };
+  for (const e of view(space).filter((x) => x.op === 'pim-cred+' && x.body.to === space.devicePub)) {
+    const b = e.body; if (seen.has(`${b.id}|${e.id}`)) continue;
+    if (b.rm) { dropAccount(dir, b.id); space.append('pim-acct=', { id: b.id, label: '', address: '', ok: false, err: '', removed: true, at: Date.now(), cred: e.id }); out.removed++; continue; }
+    let acct;
+    try {
+      const p = JSON.parse(await space.openSealed(b.w)); acct = accountFrom({ ...p, id: b.id });
+      await deps.imapCheck({ host: acct.mail.imap.host, port: acct.mail.imap.port, user: acct.mail.user, pass: acct.mail.pass, ...(deps.checkOpts || {}) });
+      await deps.smtpCheck({ host: acct.mail.smtp.host, port: acct.mail.smtp.port, user: acct.mail.user, pass: acct.mail.pass, ...(deps.checkOpts || {}) });
+      putAccount(dir, acct); status(space, acct, true, '', { cred: e.id }); out.added++;
+    } catch (err) { status(space, acct || { id: b.id, label: b.label || '' }, false, errText(err, { accounts: acct ? [acct] : [] }) || 'it did not open', { cred: e.id }); out.failed++; }
+  }
+  return out;
+}
+
+/** one pass: take new accounts, carry out requests, read each provider, publish. Each part of each account fails alone. */
 export async function pimPass(space, dir, deps = {}) {
-  const d = { imapFetch: realImap, smtpSend: realSmtp, dav: realDav, ...deps }, cfg = loadConfig(dir); if (!cfg) return { error: 'not set up: run pim-setup.mjs' };
-  const out = {}, state = loadState(dir);
+  const d = { imapFetch: realImap, smtpSend: realSmtp, imapCheck: realImapCheck, smtpCheck: realSmtpCheck, dav: realDav, ...deps }, out = {}, state = loadState(dir);
   try { await space.syncOnce(); } catch (e) { /* offline: act on what is here */ }
-  for (const [k, run] of [['sent', () => sendMail(space, cfg, d, d.claimWaitMs)], ['mail', () => pullMail(space, cfg, state, d)], ['dav', () => syncDav(space, cfg, d, d.claimWaitMs)]]) { try { out[k] = await run(); } catch (e) { out[k + 'Error'] = errText(e, cfg); } }
+  try { announce(space); } catch (e) { /* the space is not ready to take it */ }
+  try { out.accounts = await takeAccounts(space, dir, d); } catch (e) { out.accountsError = errText(e); }
+  const cfg = loadConfig(dir); if (!cfg.accounts.length) { try { await space.syncOnce(); } catch (e) { /* later */ } return { ...out, error: 'no account yet: add one in Mail → Accounts' }; }
+  const last = state.status || (state.status = {});
+  const note = (a, ok, err) => { const k = ok ? 'ok' : err; if (last[a.id] !== k) { last[a.id] = k; status(space, a, ok, err); } };
+  try { out.sent = await sendMail(space, cfg, d, d.claimWaitMs); } catch (e) { out.sentError = errText(e, cfg); }
+  out.mail = 0; out.dav = { events: 0, contacts: 0 };
+  for (const a of cfg.accounts) {
+    const st = (state[a.id] ||= a.id === 'a0' && state.uid ? { uid: state.uid, uidValidity: state.uidValidity } : {});
+    try { out.mail += await pullMail(space, a, st, d); note(a, true, ''); } catch (e) { out.mailError = errText(e, cfg); note(a, false, out.mailError); }
+    try { const r = await syncDav(space, a, d, d.claimWaitMs); out.dav.events += r.events; out.dav.contacts += r.contacts; } catch (e) { out.davError = errText(e, cfg); }
+  }
   saveState(dir, state);
   try { await space.syncOnce(); } catch (e) { /* the next pass publishes */ }
   return out;
