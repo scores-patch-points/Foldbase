@@ -433,11 +433,11 @@ async function saveRule() {
 
 /* ---- accounts: connect Gmail, iCloud, Fastmail, Yahoo, Outlook or any IMAP/SMTP server. The app password is sealed to the helper's key. ---- */
 const PROV = {
-  gmail: { name: 'Gmail', page: 'https://myaccount.google.com/apppasswords', note: 'Google only shows app passwords when 2-step verification is on. Name it “Foldbase”, then copy the 16 letters it shows.' },
-  icloud: { name: 'iCloud', page: 'https://account.apple.com/account/manage', note: 'Sign-In and Security, then App-Specific Passwords.' },
-  fastmail: { name: 'Fastmail', page: 'https://app.fastmail.com/settings/security/devicekeys/new', note: 'Choose “Mail (IMAP/SMTP)” and “Calendars and Contacts” so it can also read those.' },
-  yahoo: { name: 'Yahoo', page: 'https://login.yahoo.com/account/security/app-passwords', note: 'Generate an app password for “Other app”.' },
-  outlook: { name: 'Outlook.com', page: 'https://account.live.com/proofs/manage/additional', note: 'Two-step verification must be on to make an app password.' },
+  gmail: { name: 'Gmail', page: 'https://myaccount.google.com/apppasswords', open: 'Open Google app passwords', also: [['Turn on 2-step verification first', 'https://myaccount.google.com/signinoptions/twosv']], note: 'Google only shows app passwords when 2-step verification is on. Name it “Foldbase”, then copy the 16 letters it shows.' },
+  icloud: { name: 'iCloud', page: 'https://account.apple.com/account/manage', open: 'Open your Apple Account', note: 'Sign-In and Security, then App-Specific Passwords.' },
+  fastmail: { name: 'Fastmail', page: 'https://app.fastmail.com/settings/security/devicekeys/new', open: 'Open Fastmail app passwords', note: 'Choose “Mail (IMAP/SMTP)” and “Calendars and Contacts” so it can also read those.' },
+  yahoo: { name: 'Yahoo', page: 'https://login.yahoo.com/account/security/app-passwords', open: 'Open Yahoo app passwords', note: 'Generate an app password for “Other app”.' },
+  outlook: { name: 'Outlook.com', page: 'https://account.live.com/proofs/manage/additional', open: 'Open Microsoft security settings', note: 'Two-step verification must be on to make an app password.' },
   caldav: { name: 'Calendar account (CalDAV)', page: '', note: 'iCloud: https://caldav.icloud.com/ · Fastmail: https://caldav.fastmail.com/ · Nextcloud: your server’s /remote.php/dav address. Use an app password if there is one.' },
   other: { name: 'Other mail server', page: '', note: 'Any provider that offers IMAP and SMTP. Use an app password if it has them.' },
 };
@@ -456,7 +456,7 @@ function accountsSheet() {
 function addAccount(kind) {
   const p = PROV[kind], other = kind === 'other';
   bottomSheet('Connect ' + p.name,
-    (p.page ? '<div class="step"><b>1</b><span>Make an app password.<br><small>' + esc(p.note) + '</small><br><a class="b p" href="' + p.page + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' Open ' + esc(p.name) + '</a></span></div>' : '<p class="note">' + esc(p.note) + '</p>') +
+    (p.page ? '<div class="step"><b>1</b><span>Make an app password.<br><small>' + esc(p.note) + '</small><br><span class="links"><a class="b p" href="' + p.page + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' ' + esc(p.open || 'Open ' + p.name) + '</a>' + (p.also || []).map(([t, u]) => ' <a class="b" href="' + u + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' ' + esc(t) + '</a>').join('') + '</span></span></div>' : '<p class="note">' + esc(p.note) + '</p>') +
     '<div class="step"><b>' + (p.page ? '2' : '1') + '</b><span>Paste it here.</span></div>' +
     '<input id="aaddr" class="txt" type="email" inputmode="email" autocomplete="off" autocapitalize="off" placeholder="Email address" aria-label="Email address">' +
     '<input id="apass" class="txt" type="password" autocomplete="new-password" placeholder="App password (spaces are fine)" aria-label="App password" style="margin-top:8px">' +

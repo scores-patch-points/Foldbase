@@ -107,8 +107,8 @@ th{font-weight:600;color:var(--mut);font-size:12.5px;background:var(--s2)}
 .chip{display:inline-flex;gap:4px;align-items:center;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600}
 .c-ok{background:var(--accbg);color:var(--acc)}.c-w{background:var(--warnbg);color:var(--warn)}.c-b{background:var(--bluebg);color:var(--blue)}.c-n{background:var(--s2);color:var(--mut)}.c-p{background:var(--purbg);color:var(--pur)}
 .tag{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--sel);border-radius:5px;padding:1px 6px}
-button.b{font:inherit;border:1px solid var(--line);background:var(--s1);border-radius:8px;padding:6px 11px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
-button.b:hover{border-color:var(--line2)}button.p{background:var(--acc);color:#fff;border-color:var(--acc)}button.g{border:0;background:none;color:var(--mut);padding:6px 8px}
+button.b,a.b{font:inherit;border:1px solid var(--line);background:var(--s1);border-radius:8px;padding:6px 11px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}a.b{color:inherit;text-decoration:none;white-space:nowrap}
+button.b:hover,a.b:hover{border-color:var(--line2)}button.p,a.b.p{background:var(--acc);color:#fff;border-color:var(--acc)}button.g{border:0;background:none;color:var(--mut);padding:6px 8px}
 .field{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--s1)}.field.done{background:var(--s2)}
 .fh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.fname{font-weight:600;font-family:ui-monospace,Menlo,monospace}
 .samples{color:var(--mut);font-size:13px;margin:4px 0 8px}
@@ -577,10 +577,10 @@ body label.kchk,body .mrow{min-height:48px}body .mrow input,body .kchk input,bod
 body .ked input:not([type=checkbox]),body .ked textarea,body .jumpin input{font-size:16px}body .jumpin input{min-height:44px}
 body .steps a,body .note a{display:inline-block;padding:10px 0}
 html body #side:not(.legacy) .searchbox{display:none}html body.navopen #side:not(.legacy) .searchbox{display:flex}.tmore{margin-top:12px}
-body a.b{display:inline-flex;align-items:center}
+body a.b{display:inline-flex;align-items:center}.step .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.step .links a.b{margin-top:0}
 body .gtool select{font-size:16px}body .cinput textarea{min-height:44px}
 html body #side .it .car{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;margin:-10px -8px -10px -14px}
-html body button.b,html body summary.b,html body #side .searchbox{min-height:44px!important}
+html body button.b,html body a.b,html body summary.b,html body #side .searchbox{min-height:44px!important}
 }
 :where(button,.it,.lmain,.rcard,.srow,.chipb):active{filter:brightness(1.25)}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style><style>
