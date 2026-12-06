@@ -3,7 +3,7 @@
 // can be undone. Items in a folder that is deleted come back to the top of their section.
 'use strict';
 
-const DSEC = { notes: 'Notes', videos: 'Videos', audio: 'Audio', files: 'Files', docs: 'Documents', sheets: 'Spreadsheets' };
+const DSEC = { home: 'Home', notes: 'Notes', videos: 'Videos', audio: 'Audio', files: 'Files', docs: 'Documents', sheets: 'Spreadsheets' };
 const DRV = (() => {
   let at = -1, v = null;
   return () => {

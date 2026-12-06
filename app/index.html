@@ -569,6 +569,12 @@ body.inchat .cinput{max-width:800px;margin:0 auto;padding:8px 20px 20px;flex:non
 </style><style>.steps{padding-left:20px;margin:8px 0}.steps li{margin-bottom:12px}.steps a{color:var(--acc)}details>summary{list-style:none;width:fit-content}details>summary::-webkit-details-marker{display:none}</style><style>#upbar{position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto;z-index:90;min-height:48px;border:0;border-radius:12px;background:var(--acc);color:var(--bg);font:600 14px system-ui;cursor:pointer;box-shadow:0 8px 28px rgba(0,0,0,.35)}</style><style>#fab,.topbtn{display:none}
 #snack{position:fixed;left:12px;right:12px;bottom:20px;max-width:480px;margin:0 auto;z-index:120;display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 6px 4px 16px;border-radius:12px;background:var(--ink);color:var(--bg);box-shadow:0 8px 28px rgba(0,0,0,.35)}#snack span{flex:1;min-width:0}#snack button{min-height:44px;min-width:72px;border:0;background:none;color:var(--acc2);font:700 14px system-ui;cursor:pointer}
 .chips{display:flex;gap:8px;overflow-x:auto;margin:0 0 12px;scrollbar-width:none}.chipb{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line2);background:none;color:var(--ink);font:inherit;cursor:pointer}.chipb.on{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
+.desk{position:relative;min-height:160px;margin:6px 0 40px}.dk{position:absolute;left:0;top:0;width:96px;height:108px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px 4px;border-radius:10px;cursor:pointer;user-select:none;-webkit-user-select:none;transition:transform .14s ease,background .12s;touch-action:manipulation;outline:0}
+.dk:hover,.dk:focus-visible{background:var(--sel)}.dk:focus-visible{box-shadow:0 0 0 2px var(--acc)}.dk.drag{transition:none;z-index:6;background:var(--sel);box-shadow:0 8px 24px rgba(0,0,0,.28);cursor:grabbing;opacity:.95}.dk.into,.dpath .into{outline:2px solid var(--acc);outline-offset:-2px;background:var(--accbg)}
+.dki{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:12px;background:var(--s1);color:var(--acc)}.dki svg{width:30px;height:30px}.dk[data-k=folder] .dki{background:var(--accbg)}
+.dkn{max-width:100%;text-align:center;font-size:13px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;color:var(--ink)}
+.dkm{position:absolute;top:2px;right:2px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer;padding:0;opacity:0}.dkm svg{width:16px;height:16px}.dk:hover .dkm,.dk:focus-within .dkm{opacity:1}.dkm:hover{background:var(--sel);color:var(--fg)}@media (hover:none){.dkm{opacity:.7}}
+.dk.drag .dkm{display:none}
 .lrow{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}.lmain{flex:1;min-width:0;display:flex;gap:14px;align-items:center;text-align:left;min-height:62px;padding:8px 4px;background:none;border:0;color:var(--ink);font:inherit;cursor:pointer}.lmain span{min-width:0;display:flex;flex-direction:column}.lmain b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lmain small{color:var(--mut);font-size:12.5px}.lmain svg{width:22px;height:22px;flex:none;color:var(--acc)}.lmore{flex:none;width:48px;background:none;border:0;color:var(--mut);cursor:pointer;display:flex;align-items:center;justify-content:center}.lmore svg{width:22px;height:22px}
 .rcard{display:flex;flex-direction:column;gap:6px;width:100%;text-align:left;padding:14px;margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--s1);color:var(--ink);font:inherit;cursor:pointer}.rcard>b{font-size:16px}.rf{display:flex;gap:10px;font-size:13.5px}.rf small{flex:none;width:96px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rf>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ff{display:block;margin:0 0 12px}.fl{display:block;color:var(--mut);font-size:12.5px;margin-bottom:4px}.fro{min-height:44px;display:flex;align-items:center}.fck{display:flex;align-items:center;min-height:48px}.fck .fl{flex:1;margin:0;font-size:15px;color:var(--ink)}.fck input{width:24px;height:24px}.b.wide{width:100%;justify-content:center;margin-top:8px;min-height:48px}.shname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -2306,12 +2312,60 @@ function homeItems(){const when=lastTouched(),out=[];
  for(const t of D.tb)out.push({k:'table',key:t.id,name:t.name,ts:when.get(t.id),eid:t.eid,extra:t.r.length+' record'+(t.r.length===1?'':'s')});
  for(const f of D.files)out.push({k:'file',key:f.hash,name:f.name,ts:when.get(f.hash),eid:f.eid,ws:f.ws});
  return out.filter(x=>shows((KINDS.find(k=>k[0]===x.k))[2])).sort((a,b)=>(b.ts||0)-(a.ts||0));}
-function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf||'all',L=all.filter(x=>f==='all'||x.k===f).slice(0,100);
+/* Home is a desktop: an icon for each note, document, spreadsheet, table and file, and for the folders you make here. Drag an icon to put it
+   where you like (that is a "pos=" entry, so it can be undone); drop it on a folder to put it inside; a folder opens in place. Icons you have
+   not moved fill the free places in order. desk.mjs works out the places; this draws them and follows the pointer. */
+let DK=null;import('./desk.mjs').then(m=>{DK=m;if(U.sel==='home')render();}).catch(()=>{});
+const POS=(()=>{let at=-1,v=null;return()=>{if(at===LOG.length&&v)return v;const gone=new Set(),m=new Map();
+ for(let i=LOG.length-1;i>=0;i--){const e=LOG[i],b=e.body||{};if(e.op==='retract'){if(!gone.has(e.id)&&typeof b.of==='string')gone.add(b.of);}else if(e.op==='pos='&&!gone.has(e.id)&&typeof b.ref==='string'&&!m.has(b.ref))m.set(b.ref,{x:b.x,y:b.y});}
+ at=LOG.length;return v=m;};})();
+let HS=[];   // the items drawn on the desk now, so an icon can say which one it is by number
+function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf||'all',cur=folderOf('home'),trail=pathOf('home',cur);
  const chip=(id,t)=>'<button class="chipb'+(f===id?' on':'')+'" aria-pressed="'+(f===id)+'" onclick="U.hf=\''+id+'\';render()">'+t+'</button>';
- return '<h1>Home</h1>'+todayCard()+'<div class="chips">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'+(L.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);
-  return '<div class="lrow"><button class="lmain" onclick="openItem('+i+')">'+ic(k[3])+'<span><b>'+esc(x.name)+'</b><small>'+k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):'')+'</small></span></button><button class="lmore" aria-label="More for '+esc(x.name)+'" onclick="itemSheet('+i+')">'+ic('dots')+'</button></div>';}).join('')||
-  '<div class="empty"><p>'+(f==='all'?'Nothing here yet.':'No '+KINDS.find(k=>k[0]===f)[1].toLowerCase()+' yet.')+'</p><div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div></div>');}
-const homeShown=()=>homeItems().filter(x=>!U.hf||U.hf==='all'||x.k===U.hf).slice(0,100);
+ HS=all.filter(x=>(f==='all'||x.k===f)&&inHere('home','home:'+x.key)).slice(0,300);
+ const fl=kidsOf('home',cur),crumb=(id,t)=>'<button data-drop="'+id+'" onclick="goFolder(\'home\',\''+id+'\')">'+esc(t)+'</button>';
+ const tile=(ref,i,kind,icon,name,sub)=>'<div class="dk" role="button" tabindex="0" data-ref="'+esc(ref)+'" data-k="'+kind+'" data-i="'+i+'" aria-label="'+esc(name)+(sub?', '+esc(sub):'')+'"><span class="dki">'+ic(icon)+'</span><span class="dkn">'+esc(name)+'</span>'+
+  (ENGINE.mirror?'':'<button class="dkm" aria-label="More for '+esc(name)+'" data-more="1">'+ic('dots')+'</button>')+'</div>';
+ const tiles=fl.map((g,i)=>tile('home:'+g.id,g.id,'folder','folder',g.name,'folder')).join('')+HS.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);return tile('home:'+x.key,i,'item',k[3],x.name,k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):''));}).join('');
+ queueMicrotask(deskLayout);
+ return '<h1>Home</h1>'+todayCard()+'<div class="chips">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'+
+  '<div class="dbar"><nav class="dpath" aria-label="Folders">'+(cur?crumb('','Home')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join(''):'<b>Home</b>')+'</nav>'+
+  (ENGINE.mirror?'':'<span class="itools"><button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'home\')">'+ic('folder-plus')+'</button></span>')+'</div>'+
+  (tiles?'<div class="desk" id="desk">'+tiles+'</div>':'<div class="empty"><p>'+(cur?'This folder is empty.':f==='all'?'Nothing here yet.':'No '+KINDS.find(k=>k[0]===f)[1].toLowerCase()+' yet.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}
+const homeShown=()=>HS;
+/* putting the icons where they go; this runs after every draw and when the window changes size */
+function deskLayout(){const d=document.getElementById('desk');if(!d||!DK)return;const w=d.clientWidth,els=[...d.children];if(!w)return;
+ const r=DK.layout(els.map(e=>({key:e.dataset.ref})),Object.fromEntries(POS()),w);
+ for(const e of els){const p=r.places.get(e.dataset.ref);e.style.transform='translate3d('+p.x+'px,'+p.y+'px,0)';e._p=p;}
+ d.style.height=Math.max(r.height,160)+'px';d._w=w;}
+addEventListener('resize',()=>{if(U.sel==='home')requestAnimationFrame(deskLayout);});
+(()=>{let g=null;const D$=()=>document.getElementById('desk');
+ document.addEventListener('pointerdown',ev=>{const t=ev.target.closest&&ev.target.closest('.dk');if(!t||!D$()||!D$().contains(t)||ev.button>0)return;
+  if(ev.target.closest('[data-more]'))return;
+  g={t,id:ev.pointerId,x:ev.clientX,y:ev.clientY,on:false,touch:ev.pointerType==='touch',armed:ev.pointerType!=='touch',timer:0,from:t._p||{x:0,y:0}};
+  if(g.touch)g.timer=setTimeout(()=>{if(g){g.armed=true;navigator.vibrate&&navigator.vibrate(8);}},260);});
+ document.addEventListener('touchmove',ev=>{if(g&&g.on)ev.preventDefault();},{passive:false});
+ document.addEventListener('pointermove',ev=>{if(!g||ev.pointerId!==g.id)return;const dx=ev.clientX-g.x,dy=ev.clientY-g.y;
+  if(!g.on){if(Math.hypot(dx,dy)<6){return;}if(!g.armed){clearTimeout(g.timer);g=null;return;}if(ENGINE.mirror){g=null;return;}g.on=true;g.t.classList.add('drag');try{g.t.setPointerCapture(g.id);}catch(_){}}
+  g.t.style.transform='translate3d('+(g.from.x+dx)+'px,'+(g.from.y+dy)+'px,0)';
+  const o=dropTarget(ev,g.t);document.querySelectorAll('.dk.into,.dpath .into').forEach(e=>e.classList.remove('into'));if(o&&o.el)o.el.classList.add('into');});
+ const finish=async(ev,cancel)=>{if(!g||ev.pointerId!==g.id)return;const s=g;g=null;clearTimeout(s.timer);document.querySelectorAll('.dk.into,.dpath .into').forEach(e=>e.classList.remove('into'));
+  if(!s.on){if(!cancel)deskOpen(s.t);return;}
+  s.t.classList.remove('drag');s.suppress=true;const d=D$();if(cancel||!d){deskLayout();return;}
+  const o=dropTarget(ev,s.t),ref=s.t.dataset.ref;
+  if(o&&o.folder!==undefined){const r=await act('in=',{ref,sec:'home',folder:o.folder||null});snack('Moved “'+(s.t.querySelector('.dkn').textContent||'item').slice(0,40)+'”','Undo',()=>act('retract',{of:r.id}));return;}
+  const rect=d.getBoundingClientRect(),p=DK.snap(s.from.x+(ev.clientX-s.x),s.from.y+(ev.clientY-s.y),d.clientWidth);
+  s.t.style.transform='translate3d('+p.x+'px,'+p.y+'px,0)';s.t._p=p;
+  const r=await act('pos=',{ref,x:p.x,y:p.y});snack('Moved “'+(s.t.querySelector('.dkn').textContent||'item').slice(0,40)+'”','Undo',()=>act('retract',{of:r.id}));};
+ document.addEventListener('pointerup',ev=>finish(ev,false));document.addEventListener('pointercancel',ev=>finish(ev,true));
+ document.addEventListener('click',ev=>{const m=ev.target.closest&&ev.target.closest('.dk [data-more]');if(m){ev.stopPropagation();deskMore(m.closest('.dk'));}},true);
+ document.addEventListener('keydown',ev=>{const t=ev.target;if(t&&t.classList&&t.classList.contains('dk')&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();deskOpen(t);}});
+ /* what is under the pointer: a folder icon (drop it inside) or a name in the path above (drop it there) */
+ function dropTarget(ev,self){const els=document.elementsFromPoint(ev.clientX,ev.clientY);
+  for(const e of els){if(e===self||self.contains(e))continue;const f=e.closest&&e.closest('.dk[data-k=folder]');if(f&&f!==self)return{el:f,folder:f.dataset.ref.slice(5)};const c=e.closest&&e.closest('.dpath [data-drop]');if(c)return{el:c,folder:c.dataset.drop};}return null;}
+})();
+function deskOpen(t){if(t.dataset.k==='folder')return goFolder('home',t.dataset.ref.slice(5));openItem(+t.dataset.i);}
+function deskMore(t){if(t.dataset.k==='folder')return folderMenu(t.dataset.ref.slice(5));itemSheet(+t.dataset.i);}
 function openItem(i){const x=homeShown()[i];if(!x)return;NAVOPEN=false;
  if(x.k==='table'){const t=TB(x.key);U.ws=t.ws;U.tab='data';U.sel=t.id;}else if(x.k==='file'){U.ws=x.ws;U.view=x.key;U.sel='files';}else{const d=DOC(x.key);U.ws=d.ws;if(x.k==='note'){U.sel='notes';render();return keepOpen(d.id);}U.sel='doc:'+d.id;}
  render();window.scrollTo(0,0);}
@@ -2319,7 +2373,7 @@ function bottomSheet(title,body){openSheet('<div class="fh" style="margin-bottom
 const srow=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
 let PICK=null;
 function itemSheet(i){const x=homeShown()[i];if(!x)return;PICK=x;
- bottomSheet(x.name,srow('arrow-right','Open','closeM();openItem('+i+')')+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
+ bottomSheet(x.name,srow('arrow-right','Open','closeM();openItem('+i+')')+(ENGINE.mirror?'':srow('folder','Move to a folder','closeM();moveSheet(\'home\',\'home:\'+PICK.key+\'\')'))+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
 function renameItem(){bottomSheet('Rename','<input id="rni" class="txt" aria-label="Name" value="'+esc(PICK.name)+'" onkeydown="if(event.key===\'Enter\')renameItemDone()"><button class="b p wide" onclick="renameItemDone()">Save</button>');focusId('rni');}
 async function renameItemDone(){const v=document.getElementById('rni').value.trim();closeM();if(v)await act('doc=',{id:PICK.key,title:v});}
 /* ---- a table on a phone: records as cards, a record as a form (the way a base app does it) ---- */
