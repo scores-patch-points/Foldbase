@@ -8,6 +8,7 @@
 //   await space.settle()  // wait until everything so far is signed and saved
 import * as core from './vendor/pharos/core.mjs';
 import * as B from './vendor/pharos/browser-store.mjs';
+import * as SEAL from './sealed.mjs';
 import * as I from './vendor/pharos/identity-pure.mjs';
 import * as A from './vendor/pharos/access.mjs';
 import * as C from './vendor/pharos/carrier.mjs';
@@ -32,7 +33,7 @@ export const OPS = {
   'row+': ['row', 'INS·Figure'], 'rows+': ['rows', 'INS·Figure'], 'cell=': ['cell-set', 'DEF·Figure'],
   'file+': ['file', 'INS·Figure'], 'doc+': ['doc', 'INS·Figure'], 'doc=': ['doc-set', 'DEF·Figure'],
   'cmt+': ['cmt', 'INS·Figure'], 'cmt=': ['cmt-set', 'DEF·Figure'], 'share+': ['share', 'INS·Figure'],
-  'blk+': ['blk', 'INS·Figure'], 'blk=': ['blk-set', 'DEF·Figure'], 'voice+': ['voice', 'INS·Figure'], 'voice-t=': ['voice-transcript', 'DEF·Figure'],   // a voice note's transcript, with the time of each word; reading it again replaces it
+  'blk+': ['blk', 'INS·Figure'], 'blk=': ['blk-set', 'DEF·Figure'], 'tomb+': ['tombstone', 'NUL·Figure'], 'voice+': ['voice', 'INS·Figure'], 'voice-t=': ['voice-transcript', 'DEF·Figure'],   // a voice note's transcript, with the time of each word; reading it again replaces it
   read: ['read', 'EVA·Figure'], map: ['map', 'CON·Figure'], retract: ['retract', 'NUL·Figure'],
   'auto+': ['auto', 'INS·Figure'],
   'auto-run+': ['auto-run', 'INS·Figure'], 'auto-node+': ['auto-node', 'INS·Figure'],
@@ -88,6 +89,7 @@ function addrOf(op, b) {
     case 'blk+': case 'blk=': return `blk:${b.doc}:${b.id}`;
     case 'voice+': return `voice:${b.doc}:${n()}`;
     case 'voice-t=': return `voice-t:${b.hash}`;
+    case 'tomb+': return `tomb:${b.of}`;
     case 'read': return `read:${b.hash}:${n()}`; case 'map': return `map:${b.src}:${b.col}`;
     case 'auto+': return `auto:${n()}`;
     case 'auto-run+': return `auto-run:${b.id}`;
@@ -500,14 +502,50 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   } catch (e) { abandon(); throw e; }
 
-  // file contents: kept in memory for the page's synchronous reads, and persisted encrypted. A blob is [type length][type][bytes] in its own stream.
-  const blobs = new Map();
-  for (const f of blobStore.list()) { const b = blobStore.read(f, 0, blobStore.stat(f).size), tl = b[0]; blobs.set(f.slice(2, -4), { type: new TextDecoder().decode(b.subarray(1, 1 + tl)), bytes: b.slice(1 + tl) }); }
+  // file contents: kept in memory for the page's synchronous reads, and persisted encrypted. A file is stored SEALED: under a random key of its own
+  // (sealed.mjs), kept in the store's secret area apart from the log, so deleting it for good is destroying that key (shredding). A file stored before
+  // that was kept as plain [type length][type][bytes] (b-<hash>.bin); it still opens, but its stored bytes cannot be destroyed, only hidden.
+  const blobs = new Map(), plainOnDisk = new Set(), erasedHashes = new Set(), writing = new Set(), failedWrites = new Map();   // failedWrites: hash -> why a file could not be saved yet
+  const keyName = (hash) => `objkey:${hash}`;
+  await Promise.all(blobStore.list().filter((f) => f.startsWith('b-')).map(async (f) => {   // a plain file deleted for good has a destroyed-key mark: its bytes are still on disk but it is not opened again
+    const hash = f.slice(2, -4), mark = await blobStore.getSecret(keyName(hash)).catch(() => null);
+    plainOnDisk.add(hash);
+    if (mark && mark.length === 0) erasedHashes.add(hash); else blobs.set(hash, SEAL.unpack(blobStore.read(f, 0, blobStore.stat(f).size)));
+  }));
+  await Promise.all(blobStore.list().filter((f) => f.startsWith('s-')).map(async (f) => {   // each is opened with its own key; a shredded one has none and stays shut
+    const hash = f.slice(2, -4);
+    try { const packed = await SEAL.open(blobStore.read(f, 0, blobStore.stat(f).size), await blobStore.getSecret(keyName(hash)), hash); if (packed) blobs.set(hash, SEAL.unpack(packed)); else erasedHashes.add(hash); } catch (e) { /* unreadable: left alone */ }
+  }));
+  const persist = (hash) => {
+    const b = blobs.get(hash); if (!b) { failedWrites.delete(hash); return; }
+    const done = (async () => { const key = SEAL.newKey(); await blobStore.putSecret(keyName(hash), key); blobStore.append(`s-${hash}.bin`, await SEAL.seal(SEAL.pack(b.type, b.bytes), key, hash)); failedWrites.delete(hash); })().catch((err) => { failedWrites.set(hash, err); }).finally(() => writing.delete(done));
+    writing.add(done);
+  };
   const blobApi = {
     has: (hash) => blobs.has(hash), get: (hash) => blobs.get(hash), all: () => [...blobs.entries()],
-    put(hash, bytes, type = '') { if (blobs.has(hash)) return false; const t = new TextEncoder().encode(type); blobs.set(hash, { bytes, type }); const out = new Uint8Array(1 + t.length + bytes.length); out[0] = t.length; out.set(t, 1); out.set(bytes, 1 + t.length); blobStore.append(`b-${hash}.bin`, out); return true; },
+    /** kept plain before sealing existed: it can be hidden for good, but its stored bytes cannot be destroyed */
+    isPlain: (hash) => plainOnDisk.has(hash),
+    /** keep a file: at once in memory, then sealed under a new key of its own and saved (the key first, so the ciphertext is never saved without one) */
+    put(hash, bytes, type = '') {
+      if (blobs.has(hash) || erasedHashes.has(hash)) return false;
+      blobs.set(hash, { bytes, type }); persist(hash);
+      return true;
+    },
+    /** resolves when every file given to put() has been saved; one that could not be saved is tried again, and if it still cannot, this says why */
+    async settled() {
+      for (const hash of [...failedWrites.keys()]) persist(hash);
+      while (writing.size) await Promise.all([...writing]);
+      const first = [...failedWrites.values()][0]; if (first) throw first;
+    },
+    /** delete a file's bytes for good: destroy its key (the ciphertext left on disk is unreadable) and forget it. A file stored before sealing can only be forgotten. */
+    async erase(hash) {
+      erasedHashes.add(hash); blobs.delete(hash);
+      if (plainOnDisk.has(hash)) { await blobStore.putSecret(keyName(hash), SEAL.destroyedKey); return { shredded: false, plainOnDisk: true }; }   // kept plain before sealing existed: hidden for good, but its stored bytes cannot be destroyed
+      const key = await blobStore.getSecret(keyName(hash)); if (!SEAL.isLive(key)) return { shredded: false, plainOnDisk: false, had: false };
+      await blobStore.putSecret(keyName(hash), SEAL.destroyedKey);
+      return { shredded: true, plainOnDisk: false };
+    },
   };
-
   blobApiRef = blobApi;
   const space = {
     writer, rootPub: root ? root.pub : share.root, devicePub: dev.pub, name, logName, blobs: blobApi, sha, first,
@@ -750,9 +788,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return e;
     },
     /** wait until everything so far is signed and saved; rejects with the real error if saving failed */
-    async settle() { clearTimeout(timer); timer = null; signNow(); try { await store.flush(); await blobStore.flush(); } finally { status(); } },
+    async settle() { clearTimeout(timer); timer = null; signNow(); try { await store.flush(); await blobApi.settled(); await blobStore.flush(); } finally { status(); } },
     verify() { recompute(); return { counted: okSet.size, uncounted: A.verifyAccess(h, { roots }).uncounted }; },
-    report() { const r = store.report(), b = blobStore.report(); const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id)).length; return { backend: r.backend, encrypted: r.encrypted, unpersisted: r.unpersisted + b.unpersisted, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError, entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined, pending: share.removed ? 0 : undelivered(), removed: !!share.removed } : null }; },
+    report() { const r = store.report(), b = blobStore.report(); const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id)).length; return { backend: r.backend, encrypted: r.encrypted, unpersisted: r.unpersisted + b.unpersisted + failedWrites.size, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError || ([...failedWrites.values()][0] || null), entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined, pending: share.removed ? 0 : undelivered(), removed: !!share.removed } : null }; },
     /** the raw connection snapshot for the dev graph: who, and which transports are up */
     network() { const devSelf = writer.split('.').slice(0, writer.startsWith('guest.') ? 2 : 1).join('.'); return { name, self: devSelf, selfName: deviceName, peers: space.peers(), names: space.deviceNames(), routes: [...routeHealth.entries()].map(([uri, h]) => ({ uri, scheme: uri.split(':')[0], ok: !!h.ok, error: h.error || null, at: h.at || null })) }; },
     /** the dev connection graph (graph.mjs): nodes + edges + serializers */
@@ -770,6 +808,19 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const op = KIND_OP[e.kind];
     return { id: e.id, writer: e.by, seq, ts: Date.parse(e.at), op, body: op === 'retract' ? { of: e.of[0], ...e.body } : e.body, of: e.of || [], seen: e.seen || [], sig: sigOf.get(e.id) || '', ok: okSet.has(e.id) };
   }
+  // a tombstone anywhere in the log (made here, or arriving by sync) means: destroy this copy. A file that several items hold is kept until every one of them is tombstoned.
+  const HOLDERS = new Set(['file+', 'voice+']);
+  space.sweepTombstones = async () => {
+    const v = space.view(), gone = new Set(v.filter((e) => e.op === 'tomb+' && e.body).map((e) => e.body.of));
+    if (!gone.size) return 0;
+    const held = new Map();
+    for (const e of v) if (HOLDERS.has(e.op) && e.body && e.body.hash) (held.get(e.body.hash) || held.set(e.body.hash, []).get(e.body.hash)).push(e.id);
+    let n = 0;
+    for (const [hash, ids] of held) if (ids.every((id) => gone.has(id)) && (blobs.has(hash) || !erasedHashes.has(hash))) { await blobApi.erase(hash); n++; }
+    return n;
+  };
+  listeners.add(() => { space.sweepTombstones().catch(() => {}); });   // another device's tombstone arrived
+  space.sweepTombstones().catch(() => {});
   if (share && autosync) startSync(syncMs);
   return space;
 }
