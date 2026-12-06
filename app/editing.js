@@ -221,10 +221,10 @@ async function newSheetDoc(title) {
   const id = uid('d'); await appendQ('doc+', { id, ws: U.ws, title: title || 'Untitled spreadsheet', kind: 'sheet' }); D = fold(); U.sel = 'doc:' + id; openFull(id);   // a new one is made to be written in
 }
 function vSheets() {
-  const L = D.docs.filter((d) => d.kind === 'sheet').slice().reverse();
-  let h = crumb(ic('grid-nine') + ' Spreadsheets') + '<h1>Spreadsheets</h1>';
+  const L = D.docs.filter((d) => d.kind === 'sheet' && inHere('sheets', d.id)).slice().reverse();
+  let h = crumb(ic('grid-nine') + ' Spreadsheets') + '<h1>Spreadsheets</h1>' + driveBar('sheets');
   if (!ENGINE.mirror) h += '<div class="vbar"><button class="tool solid" onclick="newSheetDoc()">' + ic('plus') + ' New spreadsheet</button></div>';
-  return h + (L.map((d) => '<div class="lrow"><button class="lmain" onclick="U.sel=\'doc:' + d.id + '\';render()">' + ic('grid-nine') + '<span><b>' + esc(d.title) + '</b><small>Spreadsheet</small></span></button>' + (ENGINE.mirror ? '' : '<button class="lmore" aria-label="Delete ' + esc(d.title) + '" onclick="trash(\'' + d.eid + '\',\'spreadsheet\')">' + ic('trash') + '</button>') + '</div>').join('') || '<div class="empty"><p>No spreadsheets yet.</p></div>');
+  return h + (L.map((d) => '<div class="lrow"><button class="lmain" onclick="U.sel=\'doc:' + d.id + '\';render()">' + ic('grid-nine') + '<span><b>' + esc(d.title) + '</b><small>Spreadsheet</small></span></button>' + moveBtn('sheets', d.id) + (ENGINE.mirror ? '' : '<button class="lmore" aria-label="Delete ' + esc(d.title) + '" onclick="trash(\'' + d.eid + '\',\'spreadsheet\')">' + ic('trash') + '</button>') + '</div>').join('') || '<div class="empty"><p>No spreadsheets yet.</p></div>');
 }
 window.addEventListener('pagehide', () => { if (ED && ED.dirty) ED.save(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && ED && ED.dirty) ED.save(); });

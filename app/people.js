@@ -3,6 +3,7 @@
 // on this device before a message becomes a request, so the helper and the provider carry only the encrypted text.
 'use strict';
 
+const CAL_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
 const PIM = (() => {
   let at = -1, v = null;
   return () => {
@@ -12,7 +13,10 @@ const PIM = (() => {
     const mail = [...byId('mail+').values()].filter((m) => !gone.has(m.eid)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const mout = [...byId('mail-out+').values()].filter((m) => !gone.has(m.eid));
     const cal = [...byId('cal+').values()].filter((e) => !gone.has(e.eid) && !e.cancelled), calOut = [...byId('cal-out+').values()].filter((e) => !gone.has(e.eid));
-    const have = new Set(cal.map((e) => e.uid)); const events = [...cal, ...calOut.filter((e) => !have.has(e.id)).map((e) => ({ ...e, uid: e.id, pending: true }))].sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    const have = new Set(cal.map((e) => e.uid)); const events = [...cal, ...calOut.filter((e) => !have.has(e.id)).map((e) => ({ ...e, uid: e.id, pending: true, src: e.acct ? '' : e.src }))].map((e) => ({ ...e, sid: e.src || (e.acct || 'a0') + '|' + (e.cal || '') })).sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    const sources = new Map(); for (const e of LOG) if (e.op === 'calsrc+' && !gone.has(e.id)) sources.set(e.body.id, { ...e.body, eid: e.id, writable: e.body.kind === 'local' });
+    for (const e of events) if (!sources.has(e.sid) && !e.src) sources.set(e.sid, { id: e.sid, kind: 'caldav', name: e.cal || 'Calendar', acct: e.acct || 'a0', cal: e.cal || '', writable: true });
+    for (const [i, x] of [...sources.values()].entries()) if (!x.color) x.color = CAL_COLORS[Math.abs([...x.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % CAL_COLORS.length];
     const ct = [...byId('ct+').values()].filter((c) => !gone.has(c.eid)), ctOut = [...byId('ct-out+').values()].filter((c) => !gone.has(c.eid)), haveC = new Set(ct.map((c) => c.uid));
     const contacts = [...ct, ...ctOut.filter((c) => !haveC.has(c.id)).map((c) => ({ ...c, uid: c.id, pending: true }))].sort((a, b) => String(a.name).localeCompare(String(b.name)));
     let mine = null; for (const e of LOG) if (e.op === 'pgp-me=') mine = e.body;
@@ -27,10 +31,11 @@ const PIM = (() => {
       return { id, msgs, last, inbound: inb, unread: inb.filter((m) => !state[m.id] || state[m.id] === 'unread').length, archived: inb.length > 0 && inb.every((m) => state[m.id] === 'archived'), needsReply: last.box === 'in' && !own.has(bare(last.from)) && state[last.id] !== 'archived' && (known.has(bare(last.from)) || msgs.some((m) => m.box === 'sent')) }; })   // someone you know, or a conversation you took part in: not a newsletter
       .sort((a, b) => String(b.last.date).localeCompare(String(a.last.date)));
     const accts = new Map(), helpers = new Map();
-    for (const e of LOG) { if (e.op === 'pim-acct=' && !gone.has(e.id)) { if (e.body.removed) accts.delete(e.body.id); else accts.set(e.body.id, e.body); } else if (e.op === 'pim-helper=') helpers.set(e.body.dev, e.body); }
+    const subStatus = new Map();
+    for (const e of LOG) { if (e.op === 'pim-acct=' && !gone.has(e.id) && e.body.sub) subStatus.set(e.body.id, e.body); else if (e.op === 'pim-acct=' && !gone.has(e.id)) { if (e.body.removed) accts.delete(e.body.id); else accts.set(e.body.id, e.body); } else if (e.op === 'pim-helper=') helpers.set(e.body.dev, e.body); }
     for (const [id, a] of [...accts]) if (!a.ok && [...accts.values()].some((b) => b.ok && b.address === a.address)) accts.delete(id);   // an attempt that did not work, once the same address has worked
     const asked = new Set(LOG.filter((e) => e.op === 'pim-cred+' && !e.body.rm).map((e) => e.body.id));
-    at = LOG.length; return (v = { mail, mout, done, events, contacts, mine, keys, rules, state, threads, accts, helpers: [...helpers.values()], asked });
+    at = LOG.length; return (v = { mail, mout, done, events, contacts, mine, keys, rules, state, threads, accts, helpers: [...helpers.values()], asked, sources, subStatus });
   };
 })();
 const strs = (a) => (Array.isArray(a) ? a : []).map(String);
@@ -216,30 +221,127 @@ async function findKey() {
 }
 function copyMyKey() { const k = PIM().mine; if (k) navigator.clipboard.writeText(k.pub).then(() => kmsg('Copied. Send it to anyone who should write to you encrypted.')); }
 
-/* ---- Calendar ---- */
-const dayKey = (e) => (e.allDay ? String(e.start).slice(0, 10) : new Date(e.start).toLocaleDateString('en-CA'));
-function vCalendar() {
-  const P = PIM(), today = new Date().toLocaleDateString('en-CA'), from = U.cfrom || today, list = P.events.filter((e) => dayKey(e) >= from).slice(0, 300);
-  let h = peopleHead('Calendar', ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="newEvent()">' + ic('plus') + ' New event</button>');
-  if (!P.events.length) return h + setupHint('Your calendar');
-  let day = ''; for (const e of list) {
-    const k = dayKey(e); if (k !== day) { day = k; h += '<div class="gt">' + esc(new Date(k + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) + (k === today ? ' · Today' : '')) + '</div>'; }
-    const t = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    h += '<div class="lrow"><div class="lmain evrow"><span class="evt">' + (e.allDay ? 'All day' : esc(t(e.start)) + (e.end ? '<small>' + esc(t(e.end)) + '</small>' : '')) + '</span><span class="evb"><b>' + esc(e.title) + '</b><small>' + [e.place, e.repeats ? 'repeats' : '', e.cal, e.pending ? 'waiting for your helper' : ''].filter(Boolean).map(esc).join(' · ') + '</small></span></div></div>';
+/* ---- Calendar: a real calendar (month, week, day, list) over every calendar you add: kept here, followed by a link, imported from a file, or on a CalDAV server ---- */
+const hiddenCals = () => { try { return new Set(JSON.parse(localStorage.getItem('eodb-cal-hidden') || '[]')); } catch (e) { return new Set(); } };
+const icsDate = (iso, allDay) => (allDay ? String(iso).slice(0, 10).split('-').join('') : String(iso).replace(/[-:]/g, '').replace(/\.\d+/, ''));   // regex-ok: iCalendar date
+/** the events as the calendar grid takes them: repeating ones as a rule, the person's own calendars draggable */
+function gridEvents() {
+  const P = PIM(), hide = hiddenCals(), out = [];
+  for (const e of P.events) {
+    const src = P.sources.get(e.sid) || { color: CAL_COLORS[0], kind: 'caldav' }; if (hide.has(e.sid)) continue;
+    const base = { id: e.id, title: e.title || '(no title)', allDay: !!e.allDay, color: src.color, editable: src.kind === 'local', extendedProps: { sid: e.sid } };
+    if (e.repeats && !e.pending) {
+      const dur = e.end && !e.allDay ? Math.max(0, new Date(e.end) - new Date(e.start)) : 0;
+      out.push({ ...base, rrule: (e.allDay ? 'DTSTART;VALUE=DATE:' : 'DTSTART:') + icsDate(e.start, e.allDay) + '\nRRULE:' + e.repeats, ...(dur ? { duration: dur } : {}), editable: false });
+    } else out.push({ ...base, start: e.start, ...(e.end ? { end: e.end } : {}) });
   }
-  return h || h;
+  return out;
 }
-function newEvent() {
-  const d = new Date(Date.now() + 36e5), day = d.toLocaleDateString('en-CA'), hh = String(d.getHours()).padStart(2, '0') + ':00';
-  bottomSheet('New event', '<input id="etitle" class="txt" placeholder="Title" aria-label="Title"><div style="display:flex;gap:8px;margin-top:8px"><input id="eday" class="txt" type="date" value="' + day + '" aria-label="Day"><input id="etime" class="txt" type="time" value="' + hh + '" aria-label="Time"></div><label class="note" style="display:block;margin-top:6px"><input id="eall" type="checkbox"> All day</label><input id="eplace" class="txt" placeholder="Place" aria-label="Place" style="margin-top:6px"><div id="eerr" class="note" style="color:var(--bad)"></div><button class="b p wide" style="margin-top:8px" onclick="saveEvent()">Add</button>');
+let CAL = null;
+const calKey = () => (U.sel === 'calendar' ? ['cal', isDark(), [...hiddenCals()].join(',')].join('|') : null);
+const calSig = () => JSON.stringify(gridEvents());
+function closeCalendar() { const c = CAL; CAL = null; if (!c) return; try { c.api.destroy(); } catch (e) { /* gone */ } c.el.remove(); }
+async function mountCalendar() {
+  const slot = document.getElementById('calhost');
+  if (!slot) { closeCalendar(); return; }
+  if (CAL) { if (CAL.el.parentNode !== slot) slot.appendChild(CAL.el); CAL.key = calKey(); CAL.refresh && CAL.refresh(); CAL.api.size(); return; }
+  const el = document.createElement('div'); el.className = 'calgrid'; slot.appendChild(el);
+  const me = CAL = { el, api: null, sig: '' };
+  try {
+    const lib = await editorLib('calendar'); if (CAL !== me) return;
+    me.api = lib.mount(el, { events: gridEvents(), phone: matchMedia('(max-width:800px)').matches, onSelect: (r) => { if (!ENGINE.mirror) eventForm(null, r); }, onClick: (id) => eventSheet(id),
+      onMove: (id, start, end, allDay, revert) => moveEvent(id, start, end, allDay, revert) });
+    me.sig = calSig(); me.key = calKey(); me.refresh = () => { const sig = calSig(); if (sig !== me.sig) { me.sig = sig; me.api.setEvents(gridEvents()); } };
+  } catch (e) { el.textContent = 'The calendar could not be loaded: ' + (e && e.message || e); if (CAL === me) CAL = null; }
+}
+function vCalendar() {
+  const P = PIM();
+  let h = peopleHead('Calendar', '<button class="tool icon" aria-label="Calendars" onclick="calendarsSheet()">' + ic('list-checks') + '</button>' + (ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="newEvent()">' + ic('plus') + ' New event</button>'));
+  if (!P.sources.size) h += '<div class="empty tight"><p class="note" style="max-width:34em;margin:0 auto">Add the calendars you use: follow one by its link (Google, Outlook, holidays, sports), import a file, keep one here, or connect one from iCloud, Fastmail or Nextcloud.</p>' + (ENGINE.mirror ? '' : '<button class="b p" style="margin-top:10px" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>') + '</div>';
+  return h + '<div id="calhost" class="calhost"></div>';
+}
+function srcWritable() { return [...PIM().sources.values()].filter((x) => x.writable); }
+function eventSheet(id) {
+  const P = PIM(), e = P.events.find((x) => x.id === id); if (!e) return; const src = P.sources.get(e.sid) || { name: e.cal || 'Calendar', kind: 'caldav', color: CAL_COLORS[0] };
+  const t = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), d = (x) => new Date(x).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  bottomSheet(e.title || '(no title)', '<div class="evd"><i class="cdot" style="background:' + esc(src.color) + '"></i><span>' + esc(src.name) + (src.kind === 'ics' ? ' · followed' : '') + '</span></div><p>' + (e.allDay ? esc(d(e.start + 'T12:00:00')) + ', all day' : esc(d(e.start)) + '<br>' + esc(t(e.start)) + (e.end ? ' – ' + esc(t(e.end)) : '')) + (e.repeats ? '<br><small>Repeats</small>' : '') + '</p>' + (e.place ? '<p>' + ic('map-pin') + ' ' + esc(e.place) + '</p>' : '') + (e.notes ? '<p class="note" style="white-space:pre-wrap">' + esc(e.notes) + '</p>' : '') +
+    (ENGINE.mirror ? '' : src.kind === 'local' ? '<div style="display:flex;gap:8px;margin-top:10px"><button class="b p" onclick="closeM();eventForm(\'' + e.id + '\')">' + ic('note-pencil') + ' Edit</button><button class="b" onclick="deleteEvent(\'' + e.id + '\')">' + ic('trash') + ' Delete</button></div>' : '<p class="note">This calendar is managed elsewhere, so it is read-only here.</p>'));
+}
+function newEvent() { eventForm(null); }
+function eventForm(id, range) {
+  const P = PIM(), ex = id && P.events.find((x) => x.id === id), w = srcWritable();
+  if (!w.length) return addCalendarSheet('Make a calendar to keep your events in first.');
+  const start = ex ? new Date(ex.start) : range ? new Date(range.start) : new Date(Date.now() + 36e5 - ((Date.now() + 36e5) % 36e5)), all = ex ? ex.allDay : range ? range.allDay : false;
+  const day = (d) => (all && ex ? String(ex.start).slice(0, 10) : d.toLocaleDateString('en-CA')), tm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const end = ex && ex.end ? new Date(ex.end) : range && range.end && !range.allDay ? new Date(range.end) : new Date(start.getTime() + 36e5);
+  bottomSheet(ex ? 'Edit event' : 'New event', '<input id="etitle" class="txt" placeholder="Title" aria-label="Title" value="' + esc(ex ? ex.title : '') + '">' +
+    '<select id="esrc" class="txt" aria-label="Calendar" style="margin-top:8px">' + w.map((x) => '<option value="' + esc(x.id) + '"' + ((ex ? ex.sid : U.calnew) === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
+    '<div style="display:flex;gap:8px;margin-top:8px"><input id="eday" class="txt" type="date" value="' + day(start) + '" aria-label="Day"><input id="etime" class="txt" type="time" value="' + tm(start) + '" aria-label="From"><input id="eend" class="txt" type="time" value="' + tm(end) + '" aria-label="To"></div>' +
+    '<label class="note" style="display:block;margin-top:6px"><input id="eall" type="checkbox"' + (all ? ' checked' : '') + '> All day</label><input id="eplace" class="txt" placeholder="Place" aria-label="Place" value="' + esc(ex ? ex.place : '') + '" style="margin-top:6px"><textarea id="enotes" class="txt" rows="2" placeholder="Notes" aria-label="Notes" style="margin-top:6px;width:100%">' + esc(ex ? ex.notes : '') + '</textarea><div id="eerr" class="note" style="color:var(--bad)"></div><button class="b p wide" style="margin-top:8px" onclick="saveEvent(' + (ex ? "'" + ex.id + "'" : 'null') + ')">' + (ex ? 'Save' : 'Add') + '</button>');
   focusId('etitle');
 }
-async function saveEvent() {
-  const title = document.getElementById('etitle').value.trim(), day = document.getElementById('eday').value, time = document.getElementById('etime').value, all = document.getElementById('eall').checked;
-  if (!title || !day) return (document.getElementById('eerr').textContent = 'A title and a day.');
-  const start = all ? day : new Date(day + 'T' + (time || '09:00')).toISOString(), end = all ? '' : new Date(new Date(start).getTime() + 36e5).toISOString();
-  await act('cal-out+', { id: uid('ev') + Date.now().toString(36), title, start, end, allDay: all, place: document.getElementById('eplace').value.trim(), notes: '', cal: '' }); closeM();
+async function saveEvent(id) {
+  const P = PIM(), title = document.getElementById('etitle').value.trim(), sid = document.getElementById('esrc').value, day = document.getElementById('eday').value, from = document.getElementById('etime').value, to = document.getElementById('eend').value, all = document.getElementById('eall').checked, src = P.sources.get(sid);
+  if (!title || !day || !src) return (document.getElementById('eerr').textContent = 'A title and a day.');
+  const start = all ? day : new Date(day + 'T' + (from || '09:00')).toISOString(); let end = all ? '' : new Date(day + 'T' + (to || from || '10:00')).toISOString(); if (!all && end <= start) end = new Date(new Date(start).getTime() + 36e5).toISOString();
+  const body = { id: id || uid('ev') + Date.now().toString(36), title, start, end, allDay: all, place: document.getElementById('eplace').value.trim(), notes: document.getElementById('enotes').value.trim(), repeats: '', cancelled: false };
+  U.calnew = sid;
+  if (src.kind === 'local') await act('cal+', { ...body, uid: body.id, src: sid, cal: src.name });
+  else await act('cal-out+', { id: body.id, acct: src.acct, cal: src.cal, title, start, end, allDay: all, place: body.place, notes: body.notes });
+  closeM();
 }
+async function moveEvent(id, start, end, allDay, revert) {
+  const e = PIM().events.find((x) => x.id === id), src = e && PIM().sources.get(e.sid); if (!e || !src || src.kind !== 'local' || ENGINE.mirror) return revert && revert();
+  const iso = (d) => (allDay ? d.toLocaleDateString('en-CA') : d.toISOString());
+  await act('cal+', { id: e.id, uid: e.uid || e.id, src: e.sid, cal: src.name, title: e.title, start: iso(start), end: end ? iso(end) : '', allDay, place: e.place || '', notes: e.notes || '', repeats: e.repeats || '', cancelled: false });
+}
+async function deleteEvent(id) { const e = PIM().events.find((x) => x.id === id); if (!e) return; await act('cal+', { ...e, cancelled: true, eid: undefined, sid: undefined, pending: undefined }); closeM(); snack('Deleted “' + String(e.title).slice(0, 30) + '”', 'Undo', () => act('cal+', { ...e, cancelled: false, eid: undefined, sid: undefined, pending: undefined })); }
+
+/* ---- the calendars themselves ---- */
+function calendarsSheet() {
+  const P = PIM(), hide = hiddenCals(), list = [...P.sources.values()];
+  bottomSheet('Calendars', (list.length ? list.map((x) => { const st = P.subStatus.get(x.id); return '<div class="ver"><label class="calrow"><input type="checkbox" ' + (hide.has(x.id) ? '' : 'checked') + ' onchange="toggleCal(\'' + esc(x.id) + '\')"><i class="cdot" style="background:' + esc(x.color) + '"></i><span><b>' + esc(x.name) + '</b><small>' + (x.kind === 'local' ? 'Kept here' : x.kind === 'ics' ? (st ? (st.ok ? 'Followed · ' + (st.count ?? '') + ' events' : '<span style="color:var(--bad)">' + esc(st.err) + '</span>') : 'Followed · waiting for your helper') : 'From your account') + '</small></span></label>' + (ENGINE.mirror || x.kind === 'caldav' ? '' : '<button class="b g" aria-label="Remove ' + esc(x.name) + '" onclick="removeCalendar(\'' + esc(x.id) + '\')">' + ic('trash') + '</button>') + '</div>'; }).join('') : '<p class="note">No calendars yet.</p>') + (ENGINE.mirror ? '' : '<button class="b p wide" style="margin-top:10px" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>'));
+}
+function toggleCal(id) { const h = hiddenCals(); if (h.has(id)) h.delete(id); else h.add(id); localStorage.setItem('eodb-cal-hidden', JSON.stringify([...h])); render(); }
+async function removeCalendar(id) { const x = PIM().sources.get(id); if (!x || !confirm('Remove “' + x.name + '” and its events from this space?')) return; await act('retract', { of: x.eid }); for (const e of PIM().events.filter((v) => v.sid === id)) await appendQ('retract', { of: e.eid }); D = fold(); closeM(); render(); }
+function addCalendarSheet(why) {
+  bottomSheet('Add a calendar', (why ? '<p class="note">' + esc(why) + '</p>' : '') +
+    '<button class="srow" onclick="followSheet()">' + ic('link') + '<span>Follow a link<small>Google, Outlook, holidays, sports: any calendar with an .ics or webcal address</small></span></button>' +
+    '<button class="srow" onclick="importIcs()">' + ic('upload-simple') + '<span>Import a file<small>An .ics file, kept here</small></span></button>' +
+    '<button class="srow" onclick="localSheet()">' + ic('calendar-plus') + '<span>A calendar kept here<small>Yours alone, no account needed</small></span></button>' +
+    '<button class="srow" onclick="addAccount(\'caldav\')">' + ic('cloud') + '<span>Connect a calendar account<small>iCloud, Fastmail, Nextcloud, or any CalDAV address</small></span></button>');
+}
+const COLOR_PICK = (id) => '<div class="swatches" id="' + id + '">' + CAL_COLORS.map((c, i) => '<button type="button" class="sw' + (i ? '' : ' on') + '" data-c="' + c + '" style="background:' + c + '" aria-label="Colour ' + (i + 1) + '" onclick="for(const b of this.parentNode.children)b.classList.toggle(\'on\',b===this)"></button>').join('') + '</div>';
+const pickedColor = (id) => (document.querySelector('#' + id + ' .sw.on') || {}).dataset?.c || CAL_COLORS[0];
+function localSheet() { bottomSheet('A calendar kept here', '<input id="lname" class="txt" placeholder="Name, e.g. Home" aria-label="Name">' + COLOR_PICK('lcol') + '<button class="b p wide" style="margin-top:8px" onclick="saveLocal()">Make calendar</button>'); focusId('lname'); }
+async function saveLocal() { const name = document.getElementById('lname').value.trim(); if (!name) return; U.calnew = uid('c') + Date.now().toString(36); await appendQ('calsrc+', { id: U.calnew, kind: 'local', name, color: pickedColor('lcol') }); D = fold(); closeM(); render(); }
+function followSheet() {
+  bottomSheet('Follow a link', '<input id="furl" class="txt" placeholder="webcal:// or https:// address" aria-label="Calendar address" inputmode="url" autocapitalize="off"><input id="fname" class="txt" placeholder="Name, e.g. Holidays" aria-label="Name" style="margin-top:8px">' + COLOR_PICK('fcol') +
+    '<p class="note">Google: open the calendar’s settings and copy “Secret address in iCal format”. Outlook: Publish calendar, then copy the ICS link. It is looked at again every hour by your helper.</p><div id="ferr" class="note" style="color:var(--bad)"></div><button class="b p wide" onclick="saveFollow()">Follow</button>' + helperNote());
+  focusId('furl');
+}
+async function saveFollow() {
+  const url = document.getElementById('furl').value.trim(), name = document.getElementById('fname').value.trim(), say = (t) => (document.getElementById('ferr').textContent = t);
+  if (!/^(https?|webcal):\/\/\S+$/i.test(url)) return say('A web address that starts with webcal:// or https://');   // regex-ok: a web address
+  if (!theHelper()) return say('A helper has to be running to look at it. Use the command below, or import a file instead.');
+  await appendQ('calsrc+', { id: uid('c') + Date.now().toString(36), kind: 'ics', name: name || new URL(url.replace(/^webcal/i, 'http')).hostname, url, color: pickedColor('fcol') }); D = fold(); closeM(); render(); snack('Following it. Your helper will bring the events in within a minute.');   // regex-ok: a web address scheme
+}
+function importIcs() {
+  const i = document.createElement('input'); i.type = 'file'; i.accept = '.ics,text/calendar';
+  i.onchange = async () => {
+    const f = i.files[0]; if (!f) return;
+    try {
+      const { parseEvents } = await import('./dav.mjs'), evs = parseEvents(await f.text()).slice(0, 2000); if (!evs.length) return snack('No events in that file');
+      const sid = uid('c') + Date.now().toString(36), name = f.name.replace(/\.[^.]+$/, '') || 'Imported';
+      await appendQ('calsrc+', { id: sid, kind: 'local', name, color: CAL_COLORS[Math.floor(Math.random() * CAL_COLORS.length)] });
+      for (const e of evs) await appendQ('cal+', { id: uid('ev') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid: e.uid, src: sid, cal: name, title: e.title, start: e.start, end: e.end, allDay: e.allDay, place: e.place, notes: e.notes, repeats: e.repeats, cancelled: e.cancelled });
+      D = fold(); closeM(); render(); snack('Added ' + evs.length + ' events to “' + name + '”');
+    } catch (e) { snack('That file could not be read: ' + (e && e.message || e)); }
+  };
+  i.click();
+}
+
+const dayKey = (e) => (e.allDay ? String(e.start).slice(0, 10) : new Date(e.start).toLocaleDateString('en-CA'));
 
 /* ---- Contacts ---- */
 function vContacts() {
@@ -336,6 +438,7 @@ const PROV = {
   fastmail: { name: 'Fastmail', page: 'https://app.fastmail.com/settings/security/devicekeys/new', note: 'Choose “Mail (IMAP/SMTP)” and “Calendars and Contacts” so it can also read those.' },
   yahoo: { name: 'Yahoo', page: 'https://login.yahoo.com/account/security/app-passwords', note: 'Generate an app password for “Other app”.' },
   outlook: { name: 'Outlook.com', page: 'https://account.live.com/proofs/manage/additional', note: 'Two-step verification must be on to make an app password.' },
+  caldav: { name: 'Calendar account (CalDAV)', page: '', note: 'iCloud: https://caldav.icloud.com/ · Fastmail: https://caldav.fastmail.com/ · Nextcloud: your server’s /remote.php/dav address. Use an app password if there is one.' },
   other: { name: 'Other mail server', page: '', note: 'Any provider that offers IMAP and SMTP. Use an app password if it has them.' },
 };
 function theHelper() { const P = PIM(); return U.helper ? P.helpers.find((h) => h.dev === U.helper) || P.helpers[0] : P.helpers[P.helpers.length - 1]; }
@@ -358,7 +461,7 @@ function addAccount(kind) {
     '<input id="aaddr" class="txt" type="email" inputmode="email" autocomplete="off" autocapitalize="off" placeholder="Email address" aria-label="Email address">' +
     '<input id="apass" class="txt" type="password" autocomplete="new-password" placeholder="App password (spaces are fine)" aria-label="App password" style="margin-top:8px">' +
     '<input id="alabel" class="txt" placeholder="A name for it, e.g. Work (optional)" aria-label="Name" style="margin-top:8px">' +
-    (other ? '<div style="display:flex;gap:8px;margin-top:8px"><input id="aimap" class="txt" placeholder="IMAP server" aria-label="IMAP server" style="flex:1"><input id="aimapp" class="txt" placeholder="993" value="993" inputmode="numeric" aria-label="IMAP port" style="width:76px"></div><div style="display:flex;gap:8px;margin-top:8px"><input id="asmtp" class="txt" placeholder="SMTP server" aria-label="SMTP server" style="flex:1"><input id="asmtpp" class="txt" placeholder="465 or 587" value="465" inputmode="numeric" aria-label="SMTP port" style="width:76px"></div><input id="adav" class="txt" placeholder="Calendar and contacts address, https://… (optional)" aria-label="CalDAV address" style="margin-top:8px">' : '') +
+    (kind === 'caldav' ? '<input id="adav" class="txt" placeholder="Calendar address, https://…" aria-label="CalDAV address" inputmode="url" style="margin-top:8px">' : '') + (other ? '<div style="display:flex;gap:8px;margin-top:8px"><input id="aimap" class="txt" placeholder="IMAP server" aria-label="IMAP server" style="flex:1"><input id="aimapp" class="txt" placeholder="993" value="993" inputmode="numeric" aria-label="IMAP port" style="width:76px"></div><div style="display:flex;gap:8px;margin-top:8px"><input id="asmtp" class="txt" placeholder="SMTP server" aria-label="SMTP server" style="flex:1"><input id="asmtpp" class="txt" placeholder="465 or 587" value="465" inputmode="numeric" aria-label="SMTP port" style="width:76px"></div><input id="adav" class="txt" placeholder="Calendar and contacts address, https://… (optional)" aria-label="CalDAV address" style="margin-top:8px">' : '') +
     '<div id="aerr" class="note" style="color:var(--bad)"></div><button class="b p wide" id="aok" style="margin-top:8px" onclick="connectAccount(\'' + kind + '\')">Connect</button>' + helperNote());
   focusId('aaddr');
 }
@@ -367,7 +470,8 @@ async function connectAccount(kind) {
   const h = theHelper(); if (!h) return say('Start a helper first: copy the command below and run it on the device that stays on.', true);
   const address = bare(document.getElementById('aaddr').value), pass = document.getElementById('apass').value.split(' ').join('').trim(), label = document.getElementById('alabel').value.trim() || address;
   if (!address || pass.length < 8) return say('An email address, and the app password you just made.', true);
-  const spec = { address, pass, label, provider: kind === 'other' ? '' : kind };
+  const spec = { address, pass, label, provider: kind === 'other' || kind === 'caldav' ? '' : kind };
+  if (kind === 'caldav') { const dav = document.getElementById('adav').value.trim(); if (!/^https?:\/\/\S+$/i.test(dav)) return say('The calendar address, starting with https://', true); spec.calOnly = true; spec.dav = { url: dav }; }   // regex-ok: a web address
   if (kind === 'other') {
     const port = (id) => Number(document.getElementById(id).value), imap = document.getElementById('aimap').value.trim(), smtp = document.getElementById('asmtp').value.trim(), dav = document.getElementById('adav').value.trim();
     if (!imap || !smtp) return say('Both servers, as the provider lists them.', true);

@@ -51,6 +51,8 @@ export const OPS = {
   'ct+': ['contact', 'INS·Figure'], 'ct-out+': ['contact-out', 'INS·Figure'], 'pim-claim+': ['pim-claim', 'INS·Figure'], 'pim-done+': ['pim-done', 'INS·Figure'],
   'pgp+': ['pgp-key', 'INS·Figure'], 'pgp-me=': ['pgp-mine', 'DEF·Figure'],
   'mail-st+': ['mail-state', 'INS·Figure'], 'rule+': ['mail-rule', 'INS·Figure'],
+  'calsrc+': ['calendar-source', 'INS·Figure'],   // a calendar: one kept here, or one followed by its web address
+  'folder+': ['folder', 'INS·Figure'], 'folder=': ['folder-set', 'DEF·Figure'], 'in=': ['placed-in', 'DEF·Figure'], 'url-in+': ['url-in', 'INS·Figure'],   // a folder in a Drive section; its new name; where an item sits; a link a helper is asked to fetch
   'pim-cred+': ['pim-cred', 'INS·Figure'], 'pim-acct=': ['pim-acct', 'DEF·Figure'], 'pim-helper=': ['pim-helper', 'DEF·Figure'],   // an account's sign-in sealed to the helper's key; what the helper reports about it; a helper announcing itself   // read / archived, newest wins; a rule about mail from one sender
 };
 const KIND_OP = Object.fromEntries(Object.entries(OPS).map(([op, [kind]]) => [kind, op]));
@@ -100,6 +102,8 @@ function addrOf(op, b) {
     case 'ct+': return `ct:${b.id}:${n()}`; case 'ct-out+': return `ct-out:${b.id}`; case 'pim-claim+': return `pim-claim:${b.of}`; case 'pim-done+': return `pim-done:${b.of}`;
     case 'pgp+': return `pgp:${b.fp}`; case 'pgp-me=': return 'pgp:mine';
     case 'mail-st+': return `mail-st:${b.of}:${n()}`; case 'rule+': return `rule:${b.id}`;
+    case 'calsrc+': return `calsrc:${b.id}`;
+    case 'folder+': return `folder:${b.id}`; case 'folder=': return `folder:${b.id}:name`; case 'in=': return `in:${b.ref}`; case 'url-in+': return `url-in:${b.id}`;
     case 'pim-cred+': return `pim-cred:${b.id}:${n()}`; case 'pim-acct=': return `pim-acct:${b.id}`; case 'pim-helper=': return `pim-helper:${b.dev}`;
     case 'ice=': return 'ice:relay';
     case 'blkm=': return `blk:${b.doc}:${b.id}:at`;

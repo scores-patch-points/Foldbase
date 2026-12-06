@@ -121,6 +121,8 @@ export function dav({ url, user, pass, fetch: f = globalThis.fetch, allowInsecur
       }
       return out;
     },
+    /** can this address and password sign in, and is there a calendar or address book to find? (nothing is read) */
+    async check() { const { cal, book } = await homes(); if (!cal && !book) throw new Error('the server did not offer a calendar or address book to this sign-in'); return true; },
     /** a new event in a calendar, never over an existing one */
     async addEvent(calendarHref, ev) { const href = calendarHref.replace(/\/?$/, '/') + encodeURIComponent(ev.uid) + '.ics'; const r = await call('PUT', href, { body: buildEvent(ev), headers: { 'content-type': 'text/calendar; charset=utf-8', 'if-none-match': '*' } }); if (r.status >= 300) throw new Error(`the server answered ${r.status} to the new event`); return href; },   // regex-ok: path
     async addContact(bookHref, c) { const href = bookHref.replace(/\/?$/, '/') + encodeURIComponent(c.uid) + '.vcf'; const r = await call('PUT', href, { body: buildContact(c), headers: { 'content-type': 'text/vcard; charset=utf-8', 'if-none-match': '*' } }); if (r.status >= 300) throw new Error(`the server answered ${r.status} to the new contact`); return href; },   // regex-ok: path
