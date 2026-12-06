@@ -1,0 +1,9 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /tools/editors
+    schedule:
+      interval: weekly
+    groups:
+      editors:
+        update-types: [minor, patch]

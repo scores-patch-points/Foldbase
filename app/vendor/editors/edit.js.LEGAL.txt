@@ -1,0 +1,129 @@
+Bundled license information:
+
+exceljs/dist/exceljs.min.js:
+  /*! ExcelJS 19-10-2023 */
+  /*!
+   * The buffer module from node.js, for the browser.
+   *
+   * @author   Feross Aboukhadijeh <https://feross.org>
+   * @license  MIT
+   */
+  /*! ieee754. BSD-3-Clause License. Feross Aboukhadijeh <https://feross.org/opensource> */
+  /*!
+  
+  JSZip v3.10.1 - A JavaScript class for generating and reading zip files
+  <http://stuartk.com/jszip>
+  
+  (c) 2009-2016 Stuart Knightley <stuart [at] stuartk.com>
+  Dual licenced under the MIT license or GPLv3. See https://raw.github.com/Stuk/jszip/main/LICENSE.markdown.
+  
+  JSZip uses the library pako released under the MIT license :
+  https://github.com/nodeca/pako/blob/main/LICENSE
+  */
+  /*! safe-buffer. MIT License. Feross Aboukhadijeh <https://feross.org/opensource> */
+  /**
+   * Character classes and associated utilities for the 5th edition of XML 1.0.
+   *
+   * @author Louis-Dominique Dubeau
+   * @license MIT
+   * @copyright Louis-Dominique Dubeau
+   */
+  /**
+   * Character classes and associated utilities for the 2nd edition of XML 1.1.
+   *
+   * @author Louis-Dominique Dubeau
+   * @license MIT
+   * @copyright Louis-Dominique Dubeau
+   */
+  /**
+   * Character class utilities for XML NS 1.0 edition 3.
+   *
+   * @author Louis-Dominique Dubeau
+   * @license MIT
+   * @copyright Louis-Dominique Dubeau
+   */
+
+cropperjs/dist/cropper.js:
+  /*!
+   * Cropper.js v1.6.2
+   * https://fengyuanchen.github.io/cropperjs
+   *
+   * Copyright 2015-present Chen Fengyuan
+   * Released under the MIT license
+   *
+   * Date: 2024-04-21T07:43:05.335Z
+   */
+
+mediabunny/dist/modules/src/misc.js:
+mediabunny/dist/modules/src/logging.js:
+mediabunny/dist/modules/src/metadata.js:
+mediabunny/dist/modules/shared/bitstream.js:
+mediabunny/dist/modules/shared/aac-misc.js:
+mediabunny/dist/modules/shared/mp3-misc.js:
+mediabunny/dist/modules/shared/ac3-misc.js:
+mediabunny/dist/modules/src/version.js:
+mediabunny/dist/modules/src/codec-data.js:
+mediabunny/dist/modules/src/subtitles.js:
+mediabunny/dist/modules/src/pcm.js:
+mediabunny/dist/modules/src/sample.js:
+mediabunny/dist/modules/src/encode.js:
+mediabunny/dist/modules/src/custom-coder.js:
+mediabunny/dist/modules/src/packet.js:
+mediabunny/dist/modules/src/resample.js:
+mediabunny/dist/modules/src/demuxer.js:
+mediabunny/dist/modules/src/isobmff/isobmff-misc.js:
+mediabunny/dist/modules/src/aes.js:
+mediabunny/dist/modules/src/isobmff/isobmff-demuxer.js:
+mediabunny/dist/modules/src/matroska/ebml.js:
+mediabunny/dist/modules/src/matroska/matroska-misc.js:
+mediabunny/dist/modules/src/matroska/matroska-demuxer.js:
+mediabunny/dist/modules/src/id3.js:
+mediabunny/dist/modules/src/mp3/mp3-reader.js:
+mediabunny/dist/modules/src/mp3/mp3-demuxer.js:
+mediabunny/dist/modules/src/ogg/ogg-misc.js:
+mediabunny/dist/modules/src/ogg/ogg-reader.js:
+mediabunny/dist/modules/src/ogg/ogg-demuxer.js:
+mediabunny/dist/modules/src/wave/wave-demuxer.js:
+mediabunny/dist/modules/src/adts/adts-reader.js:
+mediabunny/dist/modules/src/adts/adts-demuxer.js:
+mediabunny/dist/modules/src/flac/flac-misc.js:
+mediabunny/dist/modules/src/flac/flac-demuxer.js:
+mediabunny/dist/modules/src/mpeg-ts/mpeg-ts-misc.js:
+mediabunny/dist/modules/src/mpeg-ts/mpeg-ts-demuxer.js:
+mediabunny/dist/modules/src/hls/hls-misc.js:
+mediabunny/dist/modules/src/segmented-input.js:
+mediabunny/dist/modules/src/source.js:
+mediabunny/dist/modules/src/hls/hls-segmented-input.js:
+mediabunny/dist/modules/src/hls/hls-demuxer.js:
+mediabunny/dist/modules/src/input-format.js:
+mediabunny/dist/modules/src/media-sink.js:
+mediabunny/dist/modules/src/input-track.js:
+mediabunny/dist/modules/src/input.js:
+mediabunny/dist/modules/src/reader.js:
+mediabunny/dist/modules/src/isobmff/isobmff-reader.js:
+mediabunny/dist/modules/src/media-source.js:
+mediabunny/dist/modules/src/codec.js:
+mediabunny/dist/modules/src/muxer.js:
+mediabunny/dist/modules/src/adts/adts-muxer.js:
+mediabunny/dist/modules/src/flac/flac-muxer.js:
+mediabunny/dist/modules/src/isobmff/isobmff-boxes.js:
+mediabunny/dist/modules/src/writer.js:
+mediabunny/dist/modules/src/target.js:
+mediabunny/dist/modules/src/isobmff/isobmff-muxer.js:
+mediabunny/dist/modules/src/matroska/matroska-muxer.js:
+mediabunny/dist/modules/src/mp3/mp3-writer.js:
+mediabunny/dist/modules/src/mp3/mp3-muxer.js:
+mediabunny/dist/modules/src/ogg/ogg-muxer.js:
+mediabunny/dist/modules/src/wave/riff-writer.js:
+mediabunny/dist/modules/src/wave/wave-muxer.js:
+mediabunny/dist/modules/src/output-format.js:
+mediabunny/dist/modules/src/output.js:
+mediabunny/dist/modules/src/conversion.js:
+mediabunny/dist/modules/src/index.js:
+  /*!
+   * Copyright (c) 2026-present, Vanilagy and contributors
+   *
+   * This Source Code Form is subject to the terms of the Mozilla Public
+   * License, v. 2.0. If a copy of the MPL was not distributed with this
+   * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+   */
