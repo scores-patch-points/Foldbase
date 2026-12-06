@@ -1,6 +1,6 @@
 import * as esbuild from 'esbuild';
 const out = '../../app/vendor/editors';
-await esbuild.build({ entryPoints: { docs: 'docs.jsx', sheets: 'sheets.js', view: 'view.js', edit: 'edit.js', 'edit-docx': 'edit-docx.jsx', 'edit-pdf': 'edit-pdf.js', crypto: 'crypto.js' }, outdir: out, bundle: true, format: 'esm', minify: true, target: ['es2020'], legalComments: 'linked',
+await esbuild.build({ entryPoints: { docs: 'docs.jsx', sheets: 'sheets.js', view: 'view.js', edit: 'edit.js', 'edit-docx': 'edit-docx.jsx', 'edit-pdf': 'edit-pdf.js', crypto: 'crypto.js', calendar: 'calendar.js' }, outdir: out, bundle: true, format: 'esm', minify: true, target: ['es2020'], legalComments: 'linked',
   define: { 'process.env.NODE_ENV': '"production"' }, jsx: 'automatic', loader: { '.woff': 'dataurl', '.woff2': 'dataurl', '.ttf': 'dataurl', '.svg': 'dataurl', '.png': 'dataurl' }, logLevel: 'warning' });
 import fs from 'node:fs';
 fs.copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs', `${out}/pdf.worker.js`);

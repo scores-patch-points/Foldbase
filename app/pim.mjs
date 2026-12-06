@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sha } from './engine.mjs';
 import { emailOf } from './mime.mjs';
+import { fetchUrl as realFetchUrl } from './fetchurl.mjs';
+import { parseEvents } from './dav.mjs';
 import { imapFetch as realImap, smtpSend as realSmtp, imapCheck as realImapCheck, smtpCheck as realSmtpCheck } from './mail.mjs';
 import { dav as realDav } from './dav.mjs';
 
@@ -26,10 +28,11 @@ export const providerOf = (address) => { const d = String(address).split('@')[1]
 const hostOk = (h) => /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(String(h)) && String(h).includes('.') || /^localhost$/i.test(String(h));   // regex-ok: a host name
 const portOk = (p) => Number.isInteger(+p) && +p > 0 && +p < 65536;
 /** an account as the helper keeps it, from what the person gave (a provider's name, or servers by hand) */
-export function accountFrom({ id, label, address, pass, provider, imap, smtp, dav }) {
+export function accountFrom({ id, label, address, pass, provider, imap, smtp, dav, calOnly }) {
   const p = PROVIDERS[provider] || (providerOf(address) || [, null])[1];
   const i = imap || (p && { host: p.imap[0], port: p.imap[1] }), o = smtp || (p && { host: p.smtp[0], port: p.smtp[1] }), d = dav ? dav : p && p.dav ? { url: p.dav } : null;
   if (!address || !pass) throw new Error('an address and an app password');
+  if (calOnly) { if (!dav || !dav.url) throw new Error('the calendar address'); let u; try { u = new URL(dav.url); } catch (e) { throw new Error('the calendar address'); } if (!['https:', 'http:'].includes(u.protocol)) throw new Error('the calendar address'); return { id: id || idOf('a', address + dav.url), label: String(label || address).slice(0, 60), address, mail: null, dav: { url: dav.url, user: dav.user || address, pass: dav.pass || pass } }; }
   if (!i || !o || !hostOk(i.host) || !hostOk(o.host) || !portOk(i.port) || !portOk(o.port)) throw new Error('the incoming and outgoing mail servers');
   return { id: id || idOf('a', address), label: String(label || address).slice(0, 60), address, mail: { user: address, pass, from: address, imap: { host: i.host, port: +i.port }, smtp: { host: o.host, port: +o.port } }, dav: d && d.url ? { url: d.url, user: d.user || address, pass: d.pass || pass } : null };
 }
@@ -141,6 +144,41 @@ export async function syncDav(space, acct, deps, wait = CLAIM_WAIT_MS) {
   return { events, contacts };
 }
 
+/** links the space asks this device to bring in: fetched here (a browser cannot read most sites), stored as files, placed in the folder asked for */
+export async function takeUrls(space, deps, wait = CLAIM_WAIT_MS) {
+  let got = 0, failed = 0;
+  for (const e of view(space).filter((x) => x.op === 'url-in+')) {
+    const b = e.body; if (!(await claim(space, b.id, wait))) continue;
+    try {
+      const r = await deps.fetchUrl(b.url, deps.fetchOpts || {}), hash = sha(r.bytes);
+      if (space.blobs) space.blobs.put(hash, r.bytes, r.type);
+      const fe = space.append('file+', { ws: b.ws || 'w1', hash, name: r.name, size: r.bytes.length, type: r.type, at: 'Today', url: r.url });
+      if (b.folder) space.append('in=', { ref: hash, sec: 'files', folder: b.folder });
+      space.append('pim-done+', { of: b.id, ok: true, file: fe.id }); got++;
+    } catch (err) { space.append('pim-done+', { of: b.id, ok: false, err: errText(err).slice(0, 200) }); failed++; }
+  }
+  return { got, failed };
+}
+
+/** calendars followed by their web address: fetched here, read as events, kept up to date (an event the feed no longer has is withdrawn) */
+export const SUB_MS = 60 * 60 * 1000, SUB_MAX = 1500;   // typed gap: how often a followed calendar is looked at again, and how many events of it are kept
+export async function syncSubs(space, state, deps, now = Date.now()) {
+  const gone = new Set(view(space).filter((e) => e.op === 'retract').map((e) => e.body.of)), subs = view(space).filter((e) => e.op === 'calsrc+' && e.body.kind === 'ics' && !gone.has(e.id)), last = state.subs || (state.subs = {}); let events = 0;
+  for (const s of subs) {
+    const b = s.body; if (last[b.id] && now - last[b.id] < (deps.subMs ?? SUB_MS)) continue;
+    try {
+      const r = await deps.fetchUrl(String(b.url).replace(/^webcal/i, 'http'), deps.fetchOpts || {});   // regex-ok: a web address scheme
+      const feed = parseEvents(new TextDecoder().decode(r.bytes)).slice(0, SUB_MAX), have = new Map(view(space).filter((e) => e.op === 'cal+' && e.body.src === b.id).map((e) => [e.body.id, e]));
+      const keep = new Set();
+      for (const ev of feed) { const id = idOf('e', `${b.id}\u0000${ev.uid}\u0000${ev.start}`); keep.add(id); const body = { id, src: b.id, uid: ev.uid, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, place: ev.place, notes: ev.notes, repeats: ev.repeats, cancelled: ev.cancelled, cal: b.name }; if (!have.has(id) || !same(have.get(id).body, body)) { space.append('cal+', body); events++; } }
+      const live = new Map(); for (const e of have.values()) if (!gone.has(e.id)) live.set(e.body.id, e);
+      for (const [id, e] of live) if (!keep.has(id)) space.append('retract', { of: e.id });
+      last[b.id] = now; space.append('pim-acct=', { id: b.id, label: b.name, address: new URL(r.url).host, ok: true, err: '', at: now, sub: true, count: feed.length });
+    } catch (err) { last[b.id] = now - (deps.subMs ?? SUB_MS) + 5 * 60 * 1000; space.append('pim-acct=', { id: b.id, label: b.name, address: String(b.url).slice(0, 60), ok: false, err: errText(err), at: now, sub: true }); }
+  }
+  return { events };
+}
+
 /* ---- accounts arriving from the app: the sign-in is sealed to this device's key, so it was never in the log in the clear ---- */
 const status = (space, a, ok, err, extra = {}) => space.append('pim-acct=', { id: a.id, label: a.label || a.address || '', address: a.address || (a.mail && a.mail.user) || '', ok, err: err || '', at: Date.now(), mail: !!a.mail, dav: !!a.dav, ...extra });
 /** announce this device as somewhere an account can be sent to */
@@ -157,8 +195,10 @@ export async function takeAccounts(space, dir, deps) {
     let acct;
     try {
       const p = JSON.parse(await space.openSealed(b.w)); acct = accountFrom({ ...p, id: b.id });
-      await deps.imapCheck({ host: acct.mail.imap.host, port: acct.mail.imap.port, user: acct.mail.user, pass: acct.mail.pass, ...(deps.checkOpts || {}) });
-      await deps.smtpCheck({ host: acct.mail.smtp.host, port: acct.mail.smtp.port, user: acct.mail.user, pass: acct.mail.pass, ...(deps.checkOpts || {}) });
+      if (acct.mail) {
+        await deps.imapCheck({ host: acct.mail.imap.host, port: acct.mail.imap.port, user: acct.mail.user, pass: acct.mail.pass, ...(deps.checkOpts || {}) });
+        await deps.smtpCheck({ host: acct.mail.smtp.host, port: acct.mail.smtp.port, user: acct.mail.user, pass: acct.mail.pass, ...(deps.checkOpts || {}) });
+      } else await deps.dav({ url: acct.dav.url, user: acct.dav.user, pass: acct.dav.pass, allowInsecure: !!acct.dav.allowInsecure }).check();
       putAccount(dir, acct); status(space, acct, true, '', { cred: e.id }); out.added++;
     } catch (err) { status(space, acct || { id: b.id, label: b.label || '' }, false, errText(err, { accounts: acct ? [acct] : [] }) || 'it did not open', { cred: e.id }); out.failed++; }
   }
@@ -167,11 +207,13 @@ export async function takeAccounts(space, dir, deps) {
 
 /** one pass: take new accounts, carry out requests, read each provider, publish. Each part of each account fails alone. */
 export async function pimPass(space, dir, deps = {}) {
-  const d = { imapFetch: realImap, smtpSend: realSmtp, imapCheck: realImapCheck, smtpCheck: realSmtpCheck, dav: realDav, ...deps }, out = {}, state = loadState(dir);
+  const d = { fetchUrl: realFetchUrl, imapFetch: realImap, smtpSend: realSmtp, imapCheck: realImapCheck, smtpCheck: realSmtpCheck, dav: realDav, ...deps }, out = {}, state = loadState(dir);
   try { await space.syncOnce(); } catch (e) { /* offline: act on what is here */ }
   try { announce(space); } catch (e) { /* the space is not ready to take it */ }
   try { out.accounts = await takeAccounts(space, dir, d); } catch (e) { out.accountsError = errText(e); }
-  const cfg = loadConfig(dir); if (!cfg.accounts.length) { try { await space.syncOnce(); } catch (e) { /* later */ } return { ...out, error: 'no account yet: add one in Mail → Accounts' }; }
+  try { out.urls = await takeUrls(space, d, d.claimWaitMs); } catch (e) { out.urlsError = errText(e); }
+  try { out.subs = await syncSubs(space, state, d); } catch (e) { out.subsError = errText(e); }
+  const cfg = loadConfig(dir); if (!cfg.accounts.length) { saveState(dir, state); try { await space.syncOnce(); } catch (e) { /* later */ } return { ...out, error: 'no account yet: add one in Mail → Accounts' }; }
   const last = state.status || (state.status = {});
   const note = (a, ok, err) => { const k = ok ? 'ok' : err; if (last[a.id] !== k) { last[a.id] = k; status(space, a, ok, err); } };
   try { out.sent = await sendMail(space, cfg, d, d.claimWaitMs); } catch (e) { out.sentError = errText(e, cfg); }

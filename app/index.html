@@ -11,6 +11,7 @@
 <script src="./viewing.js"></script>
 <script src="./fileedit.js"></script>
 <script src="./people.js"></script>
+<script src="./drive.js"></script>
 <script src="./vendor/falsify.js"></script>
 <script type="module">import * as Murch from './vendor/pacing.js';window.Murch=Murch;</script>
 <script src="./config.js" onerror="void 0"></script>
@@ -22,7 +23,6 @@ import * as Paths from './paths.mjs';window.EODB_PATHS=Paths;
 import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Drive from './gdrive.mjs';window.EODB_DRIVE=Drive;
 import * as Link from './link.mjs';window.EODB_LINK=Link;
-import {APPS as INSTALL_APPS,ROUTES as INSTALL_ROUTES,contract as installContract} from './installs.mjs';window.EODB_INSTALLS={apps:INSTALL_APPS,routes:INSTALL_ROUTES,contract:installContract()};
 import * as B from './vendor/pharos/browser-store.mjs';
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
@@ -394,6 +394,26 @@ body.immersive #main .vfile{height:100dvh}
 #side .nblock.shut .ncarb svg{transform:rotate(-90deg)}#side .nblock.shut>*:not(.ncarb):not(:nth-child(2)){display:none}#side .nblock>.nsec{cursor:pointer}#side .nblock>.nsec.nhead{cursor:default}
 #side .nblock>.nsec{padding-left:34px}
 @media (max-width:800px){#side .ncarb{width:44px;height:44px;left:0;top:0}}
+/* the devices page */
+.nstat{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:14px;background:var(--sel);margin:6px 0 4px}.nstat>svg{flex:none;width:26px;height:26px}.nstat b{display:block;font-size:16px}.nstat small{display:block;color:var(--mut)}.nstat.ok>svg{color:var(--ok)}.nstat.bad>svg{color:var(--bad)}.nstat.solo>svg{color:var(--mut)}
+.ndev{display:flex;align-items:center;gap:12px;min-height:52px;width:100%}.nme{display:flex;flex-direction:column}.nme small{color:var(--mut)}.nadd{margin:8px 0 0}
+.nrt{display:flex;align-items:center;gap:12px;min-height:52px;width:100%}.nrt>span{flex:1;min-width:0}.nrt small{display:block;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nrt em{font-style:normal;color:var(--mut);font-size:13px}.nrt .dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--mut)}.nrt .dot.ok{background:var(--ok)}.nrt .dot.down{background:var(--bad)}
+/* the calendar */
+.calhost{position:relative;height:calc(100dvh - 190px);min-height:420px}.calgrid{height:100%}
+.calgrid .fc{--fc-border-color:var(--line);--fc-page-bg-color:transparent;--fc-neutral-bg-color:var(--sel);--fc-neutral-text-color:var(--mut);--fc-list-event-hover-bg-color:var(--sel);--fc-today-bg-color:rgba(138,180,255,.10);--fc-button-bg-color:var(--sel2);--fc-button-border-color:transparent;--fc-button-text-color:var(--fg);--fc-button-hover-bg-color:var(--sel);--fc-button-hover-border-color:transparent;--fc-button-active-bg-color:var(--acc);--fc-button-active-border-color:transparent;--fc-event-border-color:transparent;--fc-now-indicator-color:var(--bad);font-size:14px}
+.calgrid .fc .fc-toolbar{gap:8px;flex-wrap:wrap}.calgrid .fc .fc-toolbar-title{font-size:18px}.calgrid .fc .fc-button{min-height:38px;border-radius:10px;font-size:13px;text-transform:none}.calgrid .fc .fc-button-primary:not(:disabled).fc-button-active{color:var(--bg)}
+.calgrid .fc a{color:inherit;text-decoration:none}.calgrid .fc .fc-event{border-radius:6px;padding:0 3px;cursor:pointer}.calgrid .fc .fc-list-event{cursor:pointer}.calgrid .fc-theme-standard .fc-scrollgrid{border-radius:12px;overflow:hidden}
+@media (max-width:800px){.calhost{height:calc(100dvh - 52px - 63px - 130px)}.calgrid .fc .fc-toolbar{margin-bottom:8px}.calgrid .fc .fc-toolbar-title{font-size:16px}.calgrid .fc .fc-footer-toolbar{margin-top:8px;justify-content:center}}
+.cdot{display:inline-block;flex:none;width:12px;height:12px;border-radius:50%}.calrow{display:flex;gap:10px;align-items:center;flex:1;min-width:0}.calrow span{flex:1;min-width:0}.calrow small{display:block;color:var(--mut)}.evd{display:flex;gap:8px;align-items:center;color:var(--mut)}
+.swatches{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.swatches .sw{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}.swatches .sw.on{border-color:var(--fg);box-shadow:0 0 0 2px var(--bg) inset}
+.srow small{display:block;color:var(--mut);font-weight:400}
+/* Drive folders and the icon buttons */
+.dbar{display:flex;align-items:center;gap:8px;margin:0 0 6px;min-height:44px}.dpath{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow-x:auto;white-space:nowrap;font-size:14px;color:var(--mut)}.dpath b{color:var(--fg);font-weight:600;padding:6px 6px}.dpath button{border:0;background:none;color:inherit;font:inherit;padding:6px 6px;border-radius:8px;cursor:pointer}.dpath button:hover{background:var(--sel)}.dpath i{display:inline-flex;font-style:normal}.dpath svg{width:12px;height:12px}
+.itools{display:flex;gap:8px;align-items:center;flex:none}.ibtn{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;border:0;background:var(--sel);color:var(--fg);cursor:pointer;padding:0;transition:background .12s}.ibtn:hover{background:var(--sel2)}.ibtn svg{width:21px;height:21px}.ibtn.solid{background:var(--fg);color:var(--bg)}.ibtn.solid:hover{background:var(--fg);opacity:.88}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:2px 0 10px}.ftile{position:relative;display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--s1)}.fgo{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:0 4px 0 12px;min-height:48px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.fgo svg{flex:none;width:20px;height:20px;color:var(--mut)}.fgo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmore{flex:none;width:40px;height:40px;border:0;background:none;color:var(--mut);cursor:pointer;border-radius:50%}.fmore svg{width:16px;height:16px}.fmore:hover{background:var(--sel)}
+.dmv{flex:none;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer;padding:0;opacity:.0}.dmv svg{width:16px;height:16px}.dmv:hover{background:var(--sel);color:var(--fg)}.drow:hover .dmv,.card:hover>.dmv,.kcard:hover .dmv,.lrow:hover .dmv,.arow:hover .dmv,.dmv:focus-visible{opacity:1}.card>.dmv{position:absolute;right:8px;top:8px}
+@media (max-width:800px){.dmv{opacity:1;width:44px;height:44px}.ibtn{width:44px;height:44px}.fgrid{grid-template-columns:repeat(2,1fr)}}
+.srow.on{background:var(--sel)}
 </style>
 </head><body>
 <style id="shell-css">
@@ -700,7 +720,7 @@ function canon(o){if(o===null||typeof o!=='object')return JSON.stringify(o);if(A
    ids and hashes must look like ids (they go into attributes), rich text is rebuilt from an allowlist, and the other fields that reach markup
    are held to their shape. An entry whose ids are not ids is left out of the page (it stays in the log). */
 const IDISH=v=>v==null||typeof v==='number'||(typeof v==='string'&&/^[\w.:\-]{0,200}$/.test(v));   // regex-ok: id format
-const IDKEYS=['id','tb','ws','doc','rid','fid','after','projectId','of','blk','parent','project','hash','to','src','sequence'];
+const IDKEYS=['id','tb','ws','doc','rid','fid','after','projectId','of','blk','parent','project','hash','to','src','sequence','ref','folder'];
 const SHAPE={t:/^[\w\- ]{0,40}$/,color:/^[a-z]{0,16}$/,font:/^[a-z]{0,16}$/,mime:/^[\w.+\/;= \-]{0,120}$/,std:/^[\w .()\-]{0,60}$/,term:/^[\w:.\/#\-]{0,200}$/,rel:/^[\w:.\-]{0,60}$/};   // regex-ok: field formats
 function safeHtml(h){if(h==null)return null;const doc=new DOMParser().parseFromString('<body>'+String(h),'text/html');return cleanNode(doc.body);}
 function safeEntry(e){const b=e.body;if(!b||typeof b!=='object')return null;const o={...b};
@@ -718,7 +738,7 @@ function safeEntry(e){const b=e.body;if(!b||typeof b!=='object')return null;cons
  return {...e,body:o};}
 function refreshLog(){LOG.length=0;for(const e of ENGINE.view()){const x=safeEntry(e);if(x)LOG.push(x);}}
 const photoSrc=p=>/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(String(p||''))?p:'';   // regex-ok: data address format
-async function appendQ(op,body){if(ENGINE.mirror){mirrorNote();return {id:null,body};}const e=ENGINE.append(op,body);refreshLog();return e;}
+async function appendQ(op,body){if(ENGINE.mirror){mirrorNote();return {id:null,body};}const e=ENGINE.append(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
 async function act(op,body){const e=await appendQ(op,body);D=fold();render();return e;}
 const uid=p=>p+(++CNT);
 let mirrorTold=0;function mirrorNote(){if(Date.now()-mirrorTold<4000)return;mirrorTold=Date.now();alert('This device is a mirror: it shows the space but cannot change it.');}
@@ -958,20 +978,17 @@ function renderNetwork(){
   el.innerHTML=html;
 }
 function vNetwork(){
-  let h=crumb(ic('git-branch')+' Network')+'<h1>Network</h1><p class="sub">Your space, the devices in it, and the routes that connect them. Each device carries a human-readable name and its UUID.</p>';
-  h+='<div class="card"><div class="net-canvas" id="net-canvas"></div></div>';
-  h+='<div class="note" style="margin-top:10px">This device — <b>'+nodeLabel(ENGINE.deviceName)+'</b> · UUID <span class="tag">'+esc(ENGINE.writer)+'</span>.</div>';
-  h+=vInstalls();
+  const g=ENGINE.networkGraph(),devices=g.nodes.filter(n=>n.kind==='device'),routes=g.nodes.filter(n=>n.kind==='transport');
+  const kindName={relay:'Online relay',http:'Online relay',mailbox:'Mailbox',gdrive:'Google Drive',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
+  const route=n=>{const t=String(n.label||''),k=t.split(/[\s:·]/)[0],host=(t.match(/https?:\/\/([^\/\s#]+)/)||[])[1]||'';return {name:kindName[k]||'Connection',host,ok:n.ok!==false};};
+  const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,helpers=new Set(PIM().helpers.map(h=>String(h.dev).slice(0,8)));
+  let h=crumb(ic('broadcast')+' Network')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>')+'</span></div>';
+  h+='<div class="nstat '+(!linked?'solo':up?'ok':'bad')+'">'+ic(!linked?'lock-simple':up?'check-circle':'warning')+'<div><b>'+(!linked?'Only on this device':up?'Connected':'Not connected')+'</b><small>'+(!linked?'Nothing is shared yet. Add a device to use this space on your phone or another computer.':up?'Your devices are staying in step.':'Changes wait on this device until a connection is back.')+'</small></div></div>';
+  h+='<div class="gt">YOUR DEVICES</div>'+devices.map(n=>'<div class="lrow"><div class="lmain ndev">'+nodeLabel(n.label)+'<span class="nme">'+(n.self?'<b>This device</b>':'Linked device')+(helpers.has(String(n.uuid||'').slice(0,8))?'<small>Reads and sends your mail</small>':'')+'</span></div></div>').join('');
+  if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>';
+  if(R.length)h+='<div class="gt">HOW THEY CONNECT</div>'+R.map(r=>'<div class="lrow"><div class="lmain nrt"><i class="dot '+(r.ok?'ok':'down')+'"></i><span><b>'+esc(r.name)+'</b>'+(r.host?'<small>'+esc(r.host)+'</small>':'')+'</span><em>'+(r.ok?'Working':'Not reachable')+'</em></div></div>').join('');
   return h;
 }
-/* the kinds of app that can hold this same space (app/installs.mjs; the full instructions are app/INSTALL.md) */
-function vInstalls(){const I=window.EODB_INSTALLS;if(!I)return '';
- let h='<h2 style="margin-top:22px">Ways to run this space</h2><p class="sub">Every one of these holds the same log, sealed the same way and folded the same way, so what one writes the others read. They differ only in where they run and which routes they can use. <a href="./INSTALL.md" target="_blank" rel="noopener">Full install instructions</a>.</p>';
- for(const a of I.apps){const rt=a.speaks.length?'dials '+a.speaks.join(', '):a.serves.length?'hosts '+a.serves.join(', '):'no routes of its own';
-  h+='<div class="card" style="margin-top:8px"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b>'+esc(a.label)+'</b><span class="tag">'+esc(a.status)+'</span><span class="note">'+esc(a.runtime)+' · '+esc(rt)+'</span></div>'+
-   '<div class="note" style="margin-top:4px">'+esc(a.what)+'</div><pre style="margin:6px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px">'+esc(a.run[0])+'</pre></div>';}
- h+='<div class="card" style="margin-top:12px"><b>Why they are commensurable</b><ul style="margin:6px 0 0 18px">'+I.contract.map(c=>'<li><b>'+esc(c.what)+'.</b> '+esc(c.how)+'</li>').join('')+'</ul></div>';
- return h;}
 /* ================= render ================= */
 function render(){queueMicrotask(()=>{fab();nameControls(document.body);});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
  render0();narrowNav();
@@ -988,10 +1005,11 @@ function render0(){
  if(ED&&ED.key&&ED.key===edKey()&&ED.el.isConnected&&!document.getElementById('modal').dataset.force){side();tabbar();ED.refresh();return;}
  if(VW&&VW.key&&VW.key===viewerKey()&&VW.el.isConnected){side();tabbar();return;}
  if(VX&&VX.key&&VX.key===editorKey()&&VX.el.isConnected){side();tabbar();return;}
+ if(CAL&&U.sel==='calendar'&&CAL.key&&CAL.key===calKey()&&CAL.el.isConnected&&!document.getElementById('modal').dataset.force){side();tabbar();CAL.refresh&&CAL.refresh();return;}
  if(VW)VW.el.remove();if(VX)VX.el.remove();if(!U.view){U.vfull=null;U.vedit=null;}if(U.vedit&&U.vedit!==U.view)U.vedit=null;
  const keep=ED&&ED.el;if(keep)keep.remove();
  setTimeout(async()=>{await mountEditor();if(ED)ED.key=edKey();},0);
- setTimeout(()=>{mountViewer();if(VW)VW.key=viewerKey();mountFileEditor();if(VX)VX.key=editorKey();},0);
+ setTimeout(()=>{mountViewer();if(VW)VW.key=viewerKey();mountFileEditor();if(VX)VX.key=editorKey();mountCalendar();},0);
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
@@ -1040,7 +1058,7 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
  document.getElementById('modal').classList.add('on');focusId('rsn');}
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
-const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Data'],['chat','chat-circle-text','Ask'],['auto','git-branch','Automations'],['sql','code','SQL'],['net','broadcast','Network'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts']];
+const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Data'],['chat','chat-circle-text','Ask'],['auto','git-branch','Automations'],['sql','code','SQL'],['net','broadcast','Devices'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts']];
 function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true},p);}
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
@@ -1188,7 +1206,7 @@ function side(){
  }
  SEC+=(shows('auto')?nav(U.sel==='auto',"U.sel='auto';render()",'git-branch','Automations'):'')+(shows('sql')?nav(U.sel==='sql',"U.sel='sql';render()",'code','SQL'):'');S.tools=SEC;
  h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
- h+='<div class="side-foot">'+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Network','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
+ h+='<div class="side-foot">'+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
  {const a=document.getElementById('side');a.className='nav';a.innerHTML=h;}}
 
 
@@ -1281,12 +1299,12 @@ function drow(x){const ico=x.t==='file'?ic(iconFor(fileKind(x))):ic(x.t==='note'
  const open=x.t==='file'?("U.view='"+x.hash+"';render()"):("U.sel='doc:"+x.id+"';render()");
  const ws=esc((D.ws.find(w=>w.id===x.ws)||{}).name||'');
  const meta=x.t==='file'?fmtSize(x.size||0):x.t==='note'?'note':x.t==='sheet'?'spreadsheet':'document';
- return '<div class="drow" onclick="'+open+'"><span class="dic">'+ico+'</span><div class="dnm">'+esc(x.name)+'</div><div class="dmeta">'+meta+'</div></div>';}
+ return '<div class="drow" onclick="'+open+'"><span class="dic">'+ico+'</span><div class="dnm">'+esc(x.name)+'</div><div class="dmeta">'+meta+'</div>'+(x.t==='file'?moveBtn('files',x.hash):'')+'</div>';}
 function vFiles(){
  if(U.view)return vFileView(U.view);
  const tab=U.ftab||'all';
- const files=D.files.map(f=>({t:'file',name:f.name,hash:f.hash,ws:f.ws,size:f.size,type:f.type,eid:f.eid,seq:f.seq||0}));
- const docs=D.docs.map(d=>({t:d.kind==='note'?'note':d.kind==='sheet'?'sheet':'doc',name:d.title,id:d.id,ws:d.ws,eid:d.eid,seq:d.seq||0}));
+ const files=D.files.filter(f=>inHere('files',f.hash)).map(f=>({t:'file',name:f.name,hash:f.hash,ws:f.ws,size:f.size,type:f.type,eid:f.eid,seq:f.seq||0}));
+ const docs=(folderOf('files')?[]:D.docs).map(d=>({t:d.kind==='note'?'note':d.kind==='sheet'?'sheet':'doc',name:d.title,id:d.id,ws:d.ws,eid:d.eid,seq:d.seq||0}));
  const all=[...files,...docs].sort((a,b)=>b.seq-a.seq);
  const recents=[...files.filter(f=>READS(f.hash).length),...docs].sort((a,b)=>b.seq-a.seq);
  const live=new Set([...files.map(f=>f.eid),...docs.map(d=>d.eid)]);
@@ -1294,7 +1312,7 @@ function vFiles(){
  const older=superseded(),trash=LOG.filter(e=>(e.op==='file+'||e.op==='doc+')&&!live.has(e.id)&&!older.has(e.id)).map(e=>({...e.body,t:e.op==='doc+'?(e.body.kind==='note'?'note':'doc'):'file',name:e.body.name||e.body.title||'',eid:e.id,retractId:retBy.get(e.id)||''}));
  const TABS=[['all','hard-drives','All',all.length],['recents','clock','Recents',recents.length],['trash','trash','Trash',trash.length]];
  const list=tab==='recents'?recents:tab==='trash'?trash:all;
- let h='<div class="fh fhead" style="margin-bottom:12px"><h1 style="margin:0">Files</h1><label class="b p" style="margin-left:auto">'+ic('upload-simple')+' Upload<input id="fi" type="file" multiple style="display:none"></label></div>';
+ let h='<h1 style="margin:0 0 6px">Files</h1>'+driveBar('files',(ENGINE.mirror?'':'<button class="ibtn" title="Add from a link" aria-label="Add from a link" onclick="linkSheet()">'+ic('link-simple')+'</button><label class="ibtn solid" title="Upload" aria-label="Upload">'+ic('upload-simple')+'<input id="fi" type="file" multiple hidden></label>'));
  h+='<div class="dtabs">'+TABS.map(([k,i,n,c])=>'<button class="dtab'+(tab===k?' on':'')+'" onclick="U.ftab=\''+k+'\';render()">'+ic(i)+' '+n+' <span class="dc">'+c+'</span></button>').join('')+'</div>';
  if(U.drop)h+='<div class="note" style="margin-bottom:10px">'+esc(U.drop)+'</div>';
  if(tab==='trash'){
@@ -1657,13 +1675,13 @@ const nowLabel=()=>new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-d
 async function newDoc(kind,title,text,projectId){const id=uid('d');await appendQ('doc+',{id,ws:U.ws,title,kind,projectId});await appendQ('blk+',{doc:id,id:uid('b'),after:null,t:'p',x:text||''});D=fold();return id;}
 async function createDoc(){const el=document.getElementById('nd');const t=(el&&el.value||'').trim()||'Untitled document';const id=await newDoc('doc',t,'');U.sel='doc:'+id;openFull(id);}
 async function quickNote(){const el=document.getElementById('qn');const t=(el&&el.value||'').trim();if(!t)return;const id=await newDoc('note',t.split('\n')[0].slice(0,48),t);render();}
-function vDocs(kind){const isN=kind==='note',L=wsDocs(U.ws,kind).slice().reverse();
- let h=crumb(ic(isN?'note-pencil':'file-text')+' '+(isN?'Notes':'Documents'))+'<h1>'+(isN?'Notes':'Documents')+'</h1><p class="sub">'+(isN?'Quick notes and voice notes. A note is a small document, so it can grow into one.':'Write here instead of in a cloud editor. Each paragraph is one log entry when you leave it, so history, signing and sharing work the same as for tables.')+'</p>';
+function vDocs(kind){const isN=kind==='note',L=wsDocs(U.ws,kind).slice().reverse().filter(d=>inHere(isN?'notes':'docs',d.id));
+ let h=crumb(ic(isN?'note-pencil':'file-text')+' '+(isN?'Notes':'Documents'))+'<h1>'+(isN?'Notes':'Documents')+'</h1>'+driveBar(isN?'notes':'docs')+'<p class="sub">'+(isN?'Quick notes and voice notes. A note is a small document, so it can grow into one.':'Write here instead of in a cloud editor. Each paragraph is one log entry when you leave it, so history, signing and sharing work the same as for tables.')+'</p>';
  if(isN){h+='<div class="card"><textarea id="qn" rows="2" placeholder="Jot something. Cmd or Ctrl+Enter to save." style="width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px" onkeydown="if((event.metaKey||event.ctrlKey)&&event.key===\'Enter\')quickNote()"></textarea><div class="acts" style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="b p" onclick="quickNote()">'+ic('plus')+' Save note</button>'+
    (REC?'<button class="b" style="border-color:#c0392b;color:#c0392b" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="b" onclick="recStart()">'+ic('microphone')+' Record a voice note</button>')+
    '<label class="b" style="cursor:pointer">'+ic('file-audio')+' Attach an audio file<input id="af" type="file" accept="audio/*,video/mp4,video/webm" style="display:none" onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note" style="margin-top:6px">'+esc(U.recmsg)+'</div>':'')+'</div>';}
  else h+='<div class="card"><div class="mini"><input id="nd" type="text" placeholder="Title of a new document" onkeydown="if(event.key===\'Enter\')createDoc()"><button class="b p" onclick="createDoc()">'+ic('plus')+' New document</button></div></div>';
- h+='<div class="gt" style="margin-top:14px">'+(isN?'NOTES':'DOCUMENTS')+' ('+L.length+')</div>'+(L.map(d=>'<div class="card" style="margin-bottom:8px;cursor:pointer" onclick="U.sel=\'doc:'+d.id+'\';render()"><b>'+ic(d.voice.length?'microphone':isN?'note-pencil':'file-text')+' '+esc(d.title)+'</b>'+(d.voice.length?' <span class="chip c-p">'+ic('microphone')+' voice '+(d.voice[0].secs!=null?d.voice[0].secs+' s':'')+'</span>':'')+(blkText(d)&&blkText(d)!==d.title?'<div class="note">'+esc(blkText(d).slice(0,140))+'</div>':'')+'</div>').join('')||'<p class="note">Nothing here yet.</p>');
+ h+='<div class="gt" style="margin-top:14px">'+(isN?'NOTES':'DOCUMENTS')+' ('+L.length+')</div>'+(L.map(d=>'<div class="card" style="margin-bottom:8px;cursor:pointer;position:relative" onclick="U.sel=\'doc:'+d.id+'\';render()">'+moveBtn(isN?'notes':'docs',d.id)+'<b>'+ic(d.voice.length?'microphone':isN?'note-pencil':'file-text')+' '+esc(d.title)+'</b>'+(d.voice.length?' <span class="chip c-p">'+ic('microphone')+' voice '+(d.voice[0].secs!=null?d.voice[0].secs+' s':'')+'</span>':'')+(blkText(d)&&blkText(d)!==d.title?'<div class="note">'+esc(blkText(d).slice(0,140))+'</div>':'')+'</div>').join('')||'<p class="note">Nothing here yet.</p>');
  return h;}
 /* ================= NOTES BOARD: cards over the same note documents (colour, pin, archive and labels are 'doc=' entries; checklist items are blocks) ================= */
 const KC={none:'',red:'rgba(240,80,80,.20)',orange:'rgba(245,140,40,.20)',yellow:'rgba(240,200,30,.20)',green:'rgba(70,190,100,.20)',teal:'rgba(40,180,180,.20)',blue:'rgba(70,140,255,.20)',purple:'rgba(160,110,240,.22)',pink:'rgba(235,100,170,.20)'};
@@ -1673,14 +1691,14 @@ const klabels=d=>d.labels||[];
 function kcard(d){const bs=d.blocks.filter(b=>b.x||b.t==='todo'),first=blkText(d);
  let body=bs.slice(0,8).map(b=>b.t==='todo'?'<label class="kchk'+(b.done?' done':'')+'" onclick="event.stopPropagation()"><input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:\''+d.id+'\',id:\''+b.id+'\',done:this.checked})"><span>'+esc(b.x)+'</span></label>':'<div class="ktx">'+esc(b.x.length>400?b.x.slice(0,400)+'…':b.x)+'</div>').join('')+(bs.length>8?'<div class="note">+'+(bs.length-8)+' more</div>':'');
  const title=d.title&&!first.startsWith(d.title)?d.title:'';
- return '<div class="kcard" style="'+kbg(d.color)+'" onclick="keepOpen(\''+d.id+'\')">'+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(title?'':'<div class="note">Empty note</div>'))+(d.voice.length?'<div class="chip c-p">'+ic('microphone')+' voice note</div>':'')+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+'<div class="kacts" onclick="event.stopPropagation()"><button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',pinned:'+!d.pinned+'})">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="archiveNote(\''+d.id+'\','+!d.archived+')">'+(d.archived?'Unarchive':'Archive')+'</button></div></div>';}
+ return '<div class="kcard" style="'+kbg(d.color)+'" onclick="keepOpen(\''+d.id+'\')">'+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(title?'':'<div class="note">Empty note</div>'))+(d.voice.length?'<div class="chip c-p">'+ic('microphone')+' voice note</div>':'')+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+'<div class="kacts" onclick="event.stopPropagation()">'+moveBtn('notes',d.id)+'<button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',pinned:'+!d.pinned+'})">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="archiveNote(\''+d.id+'\','+!d.archived+')">'+(d.archived?'Unarchive':'Archive')+'</button></div></div>';}
 function kgrid(){const q=(U.kq||'').toLowerCase(),arch=!!U.karch;
- const L=wsDocs(U.ws,'note').slice().reverse().filter(d=>!!d.archived===arch&&(!U.klab||klabels(d).includes(U.klab))&&(!q||(d.title+' '+blkText(d)+' '+klabels(d).join(' ')).toLowerCase().includes(q)));
+ const L=wsDocs(U.ws,'note').slice().reverse().filter(d=>inHere('notes',d.id)&&!!d.archived===arch&&(!U.klab||klabels(d).includes(U.klab))&&(!q||(d.title+' '+blkText(d)+' '+klabels(d).join(' ')).toLowerCase().includes(q)));
  const sec=(t,l)=>l.length?(t?'<div class="gt">'+t+'</div>':'')+'<div class="kgrid">'+l.map(kcard).join('')+'</div>':'';
  const p=L.filter(d=>d.pinned),o=L.filter(d=>!d.pinned);
  return sec(p.length?'PINNED':'',p)+sec(p.length?'OTHERS':'',o)||'<p class="note">'+(q||U.klab?'No matching notes.':arch?'Nothing archived.':'No notes yet.')+'</p>';}
 function vKeep(){const labs=[...new Set(wsDocs(U.ws,'note').flatMap(klabels))].sort();
- return crumb(ic('note-pencil')+' Notes')+'<h1>Notes</h1><div class="ktake'+(REC?' rec':'')+'"><button class="ktakein" onclick="keepNew(false)">Take a note…</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button>'+(REC?'<button class="b" style="border-color:#c0392b;color:#c0392b" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="b" title="Record a voice note" onclick="recStart()">'+ic('microphone')+' Voice</button>')+'<label class="b" style="cursor:pointer" title="Attach an audio file">'+ic('file-audio')+' Audio<input type="file" accept="audio/*,video/mp4,video/webm" style="display:none" onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note">'+esc(U.recmsg)+'</div>':'')+
+ return crumb(ic('note-pencil')+' Notes')+'<h1>Notes</h1>'+driveBar('notes')+'<div class="ktake'+(REC?' rec':'')+'"><button class="ktakein" onclick="keepNew(false)">Take a note…</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button>'+(REC?'<button class="b" style="border-color:#c0392b;color:#c0392b" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="b" title="Record a voice note" onclick="recStart()">'+ic('microphone')+' Voice</button>')+'<label class="b" style="cursor:pointer" title="Attach an audio file">'+ic('file-audio')+' Audio<input type="file" accept="audio/*,video/mp4,video/webm" style="display:none" onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note">'+esc(U.recmsg)+'</div>':'')+
  '<div class="kbar"><input id="kq" type="search" placeholder="Search notes" value="'+esc(U.kq||'')+'" oninput="U.kq=this.value;document.getElementById(\'kboard\').innerHTML=kgrid()"><button class="b'+(U.karch?' p':'')+'" onclick="U.karch=!U.karch;render()">'+ic('archive')+' Archive</button>'+labs.map((l,i)=>'<button class="b'+(U.klab===l?' p':'')+'" data-l="'+esc(l)+'" onclick="U.klab=U.klab===this.dataset.l?null:this.dataset.l;render()">'+esc(l)+'</button>').join('')+'</div><div id="kboard">'+kgrid()+'</div>';}
 function keepNew(list){const K={title:'',text:'',items:[''],color:'none',labels:'',pinned:false,list};
  openSheet('<div id="ked" class="ked"><input id="kti" placeholder="Title"><div id="kbody">'+(list?'<div id="kitems"></div>':'<textarea id="ktxt" rows="6" placeholder="Take a note…"></textarea>')+'</div><input id="klb" placeholder="Labels, separated by commas"><div id="kcol" class="kcols"></div><div class="fh"><label class="kchk"><input type="checkbox" id="kpin"> Pin</label><button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div></div>');
@@ -2094,10 +2112,10 @@ async function mediaRange(sv,id,start,end){
  const r=await c.read(id,start,end);return {bytes:r.bytes.buffer,size:r.size,mime:r.mime};}
 if('serviceWorker' in navigator){navigator.serviceWorker.addEventListener('message',async e=>{const m=e.data;if(!m||m.type!=='media-range'||!e.ports[0])return;
  try{const r=await mediaRange(m.server,m.id,m.start,m.end);e.ports[0].postMessage(r,[r.bytes]);}catch(x){playerSays(String(x&&x.message||x));e.ports[0].postMessage({error:String(x&&x.message||x)});}});navigator.serviceWorker.startMessages();}
-function vVideos(){queueMicrotask(()=>{warmLinks();for(const [sv,p] of LINKS)p.then(c=>LINKHOW.set(sv,c.how)).catch(()=>{});});const L=videos(),p=progress(),mine=L.filter(m=>m.server===myServer()),linked=!!ENGINE.report().share,folder=!!window.showDirectoryPicker;
+function vVideos(){queueMicrotask(()=>{warmLinks();for(const [sv,p] of LINKS)p.then(c=>LINKHOW.set(sv,c.how)).catch(()=>{});});const L=videos().filter(m=>inHere('videos',m.id)),p=progress(),mine=L.filter(m=>m.server===myServer()),linked=!!ENGINE.report().share,folder=!!window.showDirectoryPicker;
  const card=m=>'<button class="vcardx" onclick="videoSheet(\''+m.id+'\')"><span class="poster">'+(posterSrc(m.poster)?'<img src="'+posterSrc(m.poster)+'" alt="">':ic('film-slate'))+(m.secs?'<i>'+clock(m.secs)+'</i>':'')+(p[m.id]&&p[m.id].d?'<u style="width:'+Math.min(100,Math.round(p[m.id].t/p[m.id].d*100))+'%"></u>':'')+'</span><b>'+esc(m.title)+'</b><small>'+esc('on '+serverName(m.server))+'</small></button>';
  const going=L.filter(m=>p[m.id]).sort((a,b)=>p[b.id].at-p[a.id].at);
- let h=crumb(ic('film-slate')+' Videos')+'<h1>Videos</h1>';
+ let h=crumb(ic('film-slate')+' Videos')+'<h1>Videos</h1>'+driveBar('videos');
  if(!ENGINE.mirror)h+='<div class="vbar"><label class="tool solid">'+ic('plus')+' Add videos<input id="vadd" type="file" accept="video/*,.mkv" multiple hidden onchange="addVideos([...this.files]);this.value=\'\'"></label>'+(folder?'<button class="tool" onclick="addFolder()">'+ic('folder-open')+' Add a folder</button>':'')+(mine.length?'<span class="note">'+(linked?'This device serves '+mine.length+' · <span id="viewers">'+viewerWords()+'</span>. Keep Foldbase open here.':'<a href="#" onclick="U.sel=\'profile\';render();return false">Link a device</a> to watch these elsewhere.')+'</span>':'')+'</div>';
  if(U.vmsg)h+='<div class="note" style="margin-bottom:8px">'+esc(U.vmsg)+'</div>';
  if(going.length)h+='<div class="gt">CONTINUE WATCHING</div><div class="shelf">'+going.map(card).join('')+'</div>';
@@ -2106,7 +2124,7 @@ function vVideos(){queueMicrotask(()=>{warmLinks();for(const [sv,p] of LINKS)p.t
 function videoSheet(id){const m=videos().find(x=>x.id===id);if(!m)return;const at=(progress()[id]||{}).t,here=m.server===myServer();
  bottomSheet(m.title,(posterSrc(m.poster)?'<img class="bigposter" src="'+posterSrc(m.poster)+'" alt="">':'')+'<p class="note">'+[clock(m.secs),m.size?fmtSize(m.size):'', 'on '+serverName(m.server),here?'':howWords(LINKHOW.get(m.server))].filter(Boolean).map(esc).join(' · ')+(m.playable===false?'<br>This kind of file may not play in a browser: MP4 (H.264) and WebM do.':'')+'</p>'+
   '<button class="b p wide" onclick="closeM();play(\''+id+'\','+(at||0)+')">'+ic('play')+(at?' Resume at '+clock(at):' Play')+'</button>'+(at?'<button class="b wide" onclick="closeM();play(\''+id+'\',0)">Play from the start</button>':'')+
-  (here&&window.showDirectoryPicker?'<button class="srow" onclick="allowFolder()">'+ic('folder-open')+'<span>Allow folder access again</span></button>':'')+(ENGINE.mirror?'':'<button class="srow danger" onclick="closeM();removeVideo(\''+id+'\')">'+ic('trash')+'<span>Remove from the library</span></button>'));
+  (ENGINE.mirror?'':'<button class="srow" onclick="closeM();moveSheet(\'videos\',\''+id+'\')">'+ic('folder')+'<span>Move to a folder</span></button>')+(here&&window.showDirectoryPicker?'<button class="srow" onclick="allowFolder()">'+ic('folder-open')+'<span>Allow folder access again</span></button>':'')+(ENGINE.mirror?'':'<button class="srow danger" onclick="closeM();removeVideo(\''+id+'\')">'+ic('trash')+'<span>Remove from the library</span></button>'));
  if(!phone())document.getElementById('modal').classList.remove('bottom');}
 function removeVideo(id){const m=videos().find(x=>x.id===id);if(m)trash(m.eid,m.title);}   // the file itself stays, so Undo can bring it back
 async function addOne(file,handle){const id=crypto.randomUUID();const info=await EODB_MEDIA.probe(file);await EODB_MEDIA.keep(id,handle||file);
@@ -2235,9 +2253,9 @@ function wireBack(){const m=document.getElementById('modal');let was=false;
 const isAudio=f=>/^audio\//.test(f.type||'')||/\.(mp3|m4a|wav|ogg|oga|flac|aac)$/i.test(f.name||'');   // regex-ok: file format
 function audioItems(){if(!D)return [];const used=new Set(),out=[];for(const d of D.docs)for(const v of d.voice){used.add(v.hash);out.push({hash:v.hash,mime:v.mime,secs:v.secs,title:d.title,doc:d.id,eid:d.eid});}
  for(const f of D.files)if(!used.has(f.hash)&&isAudio(f))out.push({hash:f.hash,mime:f.type,title:f.name,eid:f.eid});return out.reverse();}
-function vAudio(){const L=audioItems();let h=crumb(ic('file-audio')+' Audio')+'<h1>Audio</h1>';
+function vAudio(){const L=audioItems().filter(x=>inHere('audio',x.hash));let h=crumb(ic('file-audio')+' Audio')+'<h1>Audio</h1>'+driveBar('audio');
  if(!ENGINE.mirror)h+='<div class="vbar">'+(REC?'<button class="tool" style="color:var(--bad)" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="tool solid" onclick="recStart()">'+ic('microphone')+' Record</button>')+'<label class="tool">'+ic('upload-simple')+' Add audio<input type="file" accept="audio/*" hidden onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note">'+esc(U.recmsg)+'</div>':'');
- return h+(L.map(x=>'<div class="arow"><div class="ahead"><button class="alink" '+(x.doc?'onclick="U.sel=\'doc:'+x.doc+'\';render()"':'disabled')+'>'+esc(x.title)+'</button>'+(x.secs!=null?'<small>'+clock(x.secs)+'</small>':'')+(ENGINE.mirror?'':'<button class="lmore" aria-label="Delete '+esc(x.title)+'" onclick="trash(\''+x.eid+'\',\''+'recording'+'\')">'+ic('trash')+'</button>')+'</div><audio controls preload="none" src="'+audioUrl(x.hash,x.mime)+'"></audio></div>').join('')||'<div class="empty"><p>No audio yet.</p></div>');}
+ return h+(L.map(x=>'<div class="arow"><div class="ahead">'+moveBtn('audio',x.hash)+'<button class="alink" '+(x.doc?'onclick="U.sel=\'doc:'+x.doc+'\';render()"':'disabled')+'>'+esc(x.title)+'</button>'+(x.secs!=null?'<small>'+clock(x.secs)+'</small>':'')+(ENGINE.mirror?'':'<button class="lmore" aria-label="Delete '+esc(x.title)+'" onclick="trash(\''+x.eid+'\',\''+'recording'+'\')">'+ic('trash')+'</button>')+'</div><audio controls preload="none" src="'+audioUrl(x.hash,x.mime)+'"></audio></div>').join('')||'<div class="empty"><p>No audio yet.</p></div>');}
 /* ---- renaming a database or a table: click its name (or ⋯ beside it, or double-click it in the sidebar) ---- */
 function dataMenu(kind,id){if(ENGINE.mirror)return;const x=kind==='ws'?D.ws.find(w=>w.id===id):TB(id);if(!x)return;const what=kind==='ws'?'database':'table';
  bottomSheet(kind==='ws'?'Database':'Table','<input id="dmn" class="txt" aria-label="Name of the '+what+'" value="'+esc(x.name)+'" onkeydown="if(event.key===\'Enter\')dataRename(\''+kind+'\',\''+id+'\')"><button class="b p wide" onclick="dataRename(\''+kind+'\',\''+id+'\')">Rename</button>'+
