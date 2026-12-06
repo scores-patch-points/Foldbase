@@ -12,6 +12,7 @@
 <script src="./fileedit.js"></script>
 <script src="./people.js"></script>
 <script src="./drive.js"></script>
+<script src="./sources.js"></script>
 <script src="./vendor/falsify.js"></script>
 <script type="module">import * as Murch from './vendor/pacing.js';window.Murch=Murch;</script>
 <script src="./config.js" onerror="void 0"></script>
@@ -414,6 +415,23 @@ body.immersive #main .vfile{height:100dvh}
 .dmv{flex:none;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer;padding:0;opacity:.0}.dmv svg{width:16px;height:16px}.dmv:hover{background:var(--sel);color:var(--fg)}.drow:hover .dmv,.card:hover>.dmv,.kcard:hover .dmv,.lrow:hover .dmv,.arow:hover .dmv,.dmv:focus-visible{opacity:1}.card>.dmv{position:absolute;right:8px;top:8px}
 @media (max-width:800px){.dmv{opacity:1;width:44px;height:44px}.ibtn{width:44px;height:44px}.fgrid{grid-template-columns:repeat(2,1fr)}}
 .srow.on{background:var(--sel)}
+/* the add window: one place to bring things into Files */
+.addm{position:relative;display:flex;flex-direction:column;gap:12px;width:min(640px,100%);margin:0 auto}.addm.over .addzone{border-color:var(--acc);background:var(--sel)}
+.addh{display:flex;align-items:center}.addh h2{margin:0;font-size:19px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.addin{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 16px;border-radius:26px;background:var(--sel)}.addin>svg{flex:none;width:20px;height:20px;color:var(--mut)}.addin input{flex:1;min-width:0;height:42px;border:0;background:none;color:inherit;font:16px system-ui;outline:none}.addin .go{flex:none;width:38px;height:38px;border:0;border-radius:50%;background:var(--fg);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}.addin .go svg{width:18px;height:18px}
+.addchips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.chipx{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 16px;border:1px solid var(--line);border-radius:22px;background:none;color:inherit;font:500 14px system-ui;cursor:pointer}.chipx:hover{background:var(--sel)}.chipx svg{width:18px;height:18px;color:var(--mut)}
+#addtext{display:flex;flex-direction:column;gap:8px}#addtext[hidden]{display:none}#addtext textarea{width:100%}
+.addzone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:150px;padding:20px;border:1.5px dashed var(--line2,var(--line));border-radius:18px;color:var(--mut);text-align:center;cursor:pointer;font-size:14px;line-height:1.5}.addzone svg{width:30px;height:30px}
+.addlist{display:flex;flex-direction:column;max-height:34vh;overflow:auto}.addrow{display:flex;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid var(--line);font-size:14px}.addrow .aic{flex:none;color:var(--mut);display:inline-flex}.addrow .aic svg{width:18px;height:18px}.addrow .anm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.addrow .ast{flex:none;color:var(--mut);max-width:50%;text-align:right}.addrow.ok .ast{color:var(--ok)}.addrow.bad .ast{color:var(--bad);white-space:normal}
+/* finding sources in open catalogs */
+.findm{width:min(860px,100%)}.findm .addh h2{display:flex;align-items:center;gap:8px}.findm .addh h2 svg{width:20px;height:20px}.chipx.on{background:var(--sel);border-color:var(--fg)}.findnote{margin:0;text-align:center;font-size:12.5px}
+.findres{max-height:50vh;overflow:auto;padding:2px}.bkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:14px 12px}
+.bk{display:flex;flex-direction:column;gap:3px;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:6px;border-radius:14px;cursor:pointer}.bk:hover{background:var(--sel)}.bk.on{background:var(--accbg,var(--sel2))}
+.bkc{position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden;display:flex;align-items:flex-end;padding:8px;box-shadow:0 1px 4px rgba(0,0,0,.25);background:var(--sel2)}.bkc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.bkc b{position:relative;font-size:13px;line-height:1.25;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.bkc .tick{position:absolute;right:6px;top:6px;width:24px;height:24px;border-radius:50%;background:var(--fg);color:var(--bg);display:none;align-items:center;justify-content:center}.bk.on .tick{display:inline-flex}.tick svg{width:14px;height:14px}
+.bkt{font-size:14px;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.bks{font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.findbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:8px;border-top:1px solid var(--line);color:var(--mut)}
+@media (max-width:800px){.bkgrid{grid-template-columns:repeat(2,1fr)}.findres{max-height:46vh}}
 </style>
 </head><body>
 <style id="shell-css">
@@ -1132,7 +1150,7 @@ function newItem(k){document.querySelectorAll('#side .menu.on').forEach(x=>x.cla
  if(k==='voice'){U.sel='notes';render();recStart();return;}
  if(k==='audio'){let i=document.getElementById('anyaudio');if(!i){i=document.createElement('input');i.type='file';i.id='anyaudio';i.accept='audio/*,video/mp4,video/webm';i.hidden=true;i.setAttribute('aria-label','Audio file');document.body.appendChild(i);}i.onchange=()=>{const f=i.files[0];i.value='';if(f)attachAudio(f);};i.click();return;}
  if(k==='chat'){U.sel='chat';newChat();return;}
- if(k==='file'){U.sel='files';render();const fi=document.getElementById('fi');if(fi)fi.click();}}
+ if(k==='file'){U.sel='files';U.view=null;render();addToFiles();}}
 
 /* ---- search or jump to ---- */
 let JUMP=[],JSEL=0;
@@ -1312,7 +1330,7 @@ function vFiles(){
  const older=superseded(),trash=LOG.filter(e=>(e.op==='file+'||e.op==='doc+')&&!live.has(e.id)&&!older.has(e.id)).map(e=>({...e.body,t:e.op==='doc+'?(e.body.kind==='note'?'note':'doc'):'file',name:e.body.name||e.body.title||'',eid:e.id,retractId:retBy.get(e.id)||''}));
  const TABS=[['all','hard-drives','All',all.length],['recents','clock','Recents',recents.length],['trash','trash','Trash',trash.length]];
  const list=tab==='recents'?recents:tab==='trash'?trash:all;
- let h='<h1 style="margin:0 0 6px">Files</h1>'+driveBar('files',(ENGINE.mirror?'':'<button class="ibtn" title="Add from a link" aria-label="Add from a link" onclick="linkSheet()">'+ic('link-simple')+'</button><label class="ibtn solid" title="Upload" aria-label="Upload">'+ic('upload-simple')+'<input id="fi" type="file" multiple hidden></label>'));
+ let h='<h1 style="margin:0 0 6px">Files</h1>'+driveBar('files',(ENGINE.mirror?'':'<button class="ibtn solid" title="Add" aria-label="Add to Files" onclick="addToFiles()">'+ic('plus')+'</button>'),true);
  h+='<div class="dtabs">'+TABS.map(([k,i,n,c])=>'<button class="dtab'+(tab===k?' on':'')+'" onclick="U.ftab=\''+k+'\';render()">'+ic(i)+' '+n+' <span class="dc">'+c+'</span></button>').join('')+'</div>';
  if(U.drop)h+='<div class="note" style="margin-bottom:10px">'+esc(U.drop)+'</div>';
  if(tab==='trash'){
