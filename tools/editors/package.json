@@ -1,0 +1,36 @@
+{
+  "name": "foldbase-editors",
+  "private": true,
+  "description": "The third-party viewers and editors, built into app/vendor/editors. See README.md.",
+  "scripts": {
+    "build": "node build.mjs",
+    "outdated": "npm outdated",
+    "update": "npm update && npm run build && cd ../.. && node app/installs.mjs --write && node --test --test-timeout=60000 app/test/*.test.mjs"
+  },
+  "dependencies": {
+    "@aiden0z/pptx-renderer": "^1.4.0",
+    "@blocknote/core": "^0.57.0",
+    "@blocknote/mantine": "^0.57.0",
+    "@blocknote/react": "^0.57.0",
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@codemirror/language-data": "^6.5.2",
+    "@codemirror/theme-one-dark": "^6.1.3",
+    "@eigenpal/docx-editor-react": "^1.9.0",
+    "@mantine/core": "^8.3.11",
+    "@mantine/hooks": "^8.3.11",
+    "@univerjs/preset-sheets-core": "^1.6.3",
+    "@univerjs/presets": "^1.6.3",
+    "codemirror": "^6.0.2",
+    "cropperjs": "^1.6.2",
+    "exceljs": "^4.4.0",
+    "fflate": "^0.8.3",
+    "mammoth": "^1.13.1",
+    "mediabunny": "^1.66.5",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

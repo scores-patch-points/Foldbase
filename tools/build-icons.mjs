@@ -6,7 +6,7 @@ const ALIAS = { dots: 'dots-three', video: 'video-camera' };   // the page's nam
 const NAMES = `archive arrow-clockwise arrow-counter-clockwise arrow-left arrow-right arrow-u-up-left arrows-clockwise arrows-left-right arrows-out-simple broadcast
 calendar-blank calendar-check calendar-plus caret-circle-down caret-down caret-right chat-circle-text chat-text check check-circle check-square clock clock-counter-clockwise
 cloud code cpu currency-dollar database dots download-simple envelope eraser eye eye-slash file file-audio file-code file-csv file-image file-pdf file-text file-video file-zip
-film-slate fingerprint folder-open function git-branch hard-drives hash hourglass house infinity key link link-simple list list-bullets list-checks list-numbers lock-simple
+film-slate fingerprint folder-open function git-branch grid-nine hard-drives hash hourglass house infinity key link link-simple list list-bullets list-checks list-numbers lock-simple
 magic-wand magnifying-glass map-pin microphone note-pencil paperclip percent phone play plus plus-circle prohibit question rss scales scroll seal-check seal-warning shield-check
 sigma signature sliders-horizontal sparkle square star stop-circle table tag text-aa text-align-left text-b text-italic text-strikethrough text-underline timer trash
 upload-simple user users-three video warning x`.split(/\s+/);

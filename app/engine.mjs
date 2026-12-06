@@ -40,6 +40,8 @@ export const OPS = {
   'project+': ['project', 'INS·Figure'],
   'vfile+': ['vfile', 'INS·Figure'],
   'media+': ['media', 'INS·Figure'],   // a video a device serves: its title, length and poster; the file stays on that device
+  'ws=': ['ws-set', 'DEF·Figure'], 'tb=': ['tb-set', 'DEF·Figure'],   // a database or table renamed
+  'blkm=': ['blk-move', 'DEF·Figure'], 'shc=': ['sheet-cells', 'DEF·Figure'], 'shs=': ['sheet-tabs', 'DEF·Figure'],   // a block moved; spreadsheet cells and tabs
   'ice=': ['ice-set', 'DEF·Figure'],   // the video relay of this space
   'space=': ['space-set', 'DEF·Figure'],   // the space's display name; the log keeps the name it was founded under
 };
@@ -87,6 +89,9 @@ function addrOf(op, b) {
     case 'media+': return `media:${b.id}`;
     case 'space=': return 'space:name';
     case 'ice=': return 'ice:relay';
+    case 'blkm=': return `blk:${b.doc}:${b.id}:at`;
+    case 'shc=': return `sheet:${b.doc}:${n()}`; case 'shs=': return `sheet:${b.doc}:tabs`;
+    case 'ws=': return `ws:${b.id}`; case 'tb=': return `tb:${b.id}`;
     case 'retract': return `retract:${b.of}`;
     default: throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
   }
