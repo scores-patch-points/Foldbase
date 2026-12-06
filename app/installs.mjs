@@ -147,6 +147,17 @@ export const APPS = [
     limits: ['tested against a mock mail server, not a real provider'],
   },
   {
+    id: 'mail-helper', label: 'Mail, calendar and contacts helper (a headless node with --pim)', role: 'tool', runtime: 'node', status: 'tested',
+    what: 'A device of yours that stays on reads and sends your mail (IMAP/SMTP) and syncs calendars and contacts (CalDAV/CardDAV), and writes them into the space as entries; messages, events and contacts you add are requests it carries out and answers. In the app: Comms and events -> Mail -> Accounts opens the provider\'s app-password page, takes the password and seals it to the helper\'s key, so it is never in the log in the clear. Many accounts; Gmail, iCloud, Fastmail, Yahoo, Outlook.com or any IMAP/SMTP server. Mail can be sent plain or encrypted (OpenPGP, to a key or a password, files too). Small attachments are kept as files; conversations, archive, rules by sender and person pages are folded from the log.',
+    needs: ['an app password (Gmail needs 2-step verification first)', 'a device that stays on, joined to the space'],
+    install: ['join the space as a headless node (see above), then in the app: Mail -> Accounts (or `node app/pim-setup.mjs --dir ./node` on the helper itself)'],
+    run: ['node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:..." --pim'],
+    speaks: [], serves: [],
+    writes: 'mail, events, contacts, attachments (as files), account status; sends the mail and adds the events and contacts the space asks for', joins: 'yes (--join)',
+    files: ['app/pim.mjs', 'app/pim-setup.mjs', 'app/mail.mjs', 'app/mime.mjs', 'app/dav.mjs', 'app/headless.mjs', 'app/people.js'], tests: ['app/test/pim.test.mjs', 'app/test/mail.test.mjs', 'app/test/dav.test.mjs', 'app/test/crypto.test.mjs'],
+    limits: ['tested against stand-in mail and calendar servers on one machine, not a real provider', 'Gmail calendars and contacts need OAuth, so they are not offered with an app password', 'a space has one key: anyone linked into the space can read its mail, so keep mail in a space of its own', 'anyone who can write to the space could send an account to the helper (the app shows which device it seals to)', 'two helpers that cannot reach each other can both send the same request', 'new mail is looked for about once a minute, not pushed'],
+  },
+  {
     id: 'node-red-flows', label: 'Node-RED flows', role: 'tool', runtime: 'browser', status: 'tested',
     what: 'Import a Node-RED flow export; its nodes map onto the app\'s automation nodes and its wires become edges. Function-node JavaScript is not run.',
     needs: ['a flow exported from Node-RED or flows.nodered.org'],
