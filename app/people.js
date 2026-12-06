@@ -26,17 +26,21 @@ const PIM = (() => {
     const threads = [...groups].map(([id, msgs]) => { msgs.sort((a, b) => String(a.date).localeCompare(String(b.date))); const inb = msgs.filter((m) => m.box === 'in'), last = msgs[msgs.length - 1];
       return { id, msgs, last, inbound: inb, unread: inb.filter((m) => !state[m.id] || state[m.id] === 'unread').length, archived: inb.length > 0 && inb.every((m) => state[m.id] === 'archived'), needsReply: last.box === 'in' && !own.has(bare(last.from)) && state[last.id] !== 'archived' && (known.has(bare(last.from)) || msgs.some((m) => m.box === 'sent')) }; })   // someone you know, or a conversation you took part in: not a newsletter
       .sort((a, b) => String(b.last.date).localeCompare(String(a.last.date)));
-    at = LOG.length; return (v = { mail, mout, done, events, contacts, mine, keys, rules, state, threads });
+    const accts = new Map(), helpers = new Map();
+    for (const e of LOG) { if (e.op === 'pim-acct=' && !gone.has(e.id)) { if (e.body.removed) accts.delete(e.body.id); else accts.set(e.body.id, e.body); } else if (e.op === 'pim-helper=') helpers.set(e.body.dev, e.body); }
+    for (const [id, a] of [...accts]) if (!a.ok && [...accts.values()].some((b) => b.ok && b.address === a.address)) accts.delete(id);   // an attempt that did not work, once the same address has worked
+    const asked = new Set(LOG.filter((e) => e.op === 'pim-cred+' && !e.body.rm).map((e) => e.body.id));
+    at = LOG.length; return (v = { mail, mout, done, events, contacts, mine, keys, rules, state, threads, accts, helpers: [...helpers.values()], asked });
   };
 })();
 const strs = (a) => (Array.isArray(a) ? a : []).map(String);
 const bare = (a) => { const m = /<([^<>\s]+@[^<>\s]+)>/.exec(a) || /([^\s<>"]+@[^\s<>"]+)/.exec(a); return m ? m[1].toLowerCase() : ''; };   // regex-ok: address framing
 const nameOf = (a) => { const s = String(a).replace(/<[^>]*>/g, '').replace(/"/g, '').trim(); return s || bare(a) || 'Unknown'; };   // regex-ok: address framing
 const whenText = (iso) => { const d = new Date(iso); if (!iso || Number.isNaN(d.getTime())) return ''; const n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) }); };
-const setupHint = (what) => '<div class="empty tight"><p class="note" style="max-width:34em;margin:0 auto">' + what + ' comes from a device of yours that stays on. On it, run <code>node app/pim-setup.mjs --dir ./node</code> once (it asks for your address and an <b>app password</b>, which stays on that device), then start it with the command below. Nothing is sent to us.</p>' + (ENGINE.mirror ? '' : '<button class="b p" style="margin-top:10px" onclick="copyHelper()">' + ic('link') + ' Copy the helper command</button><div id="hmsg" class="note"></div>') + '</div>';
+const setupHint = (what) => '<div class="empty tight"><p class="note" style="max-width:34em;margin:0 auto">' + what + ' comes from your mail account, read by a device of yours that stays on. Your app password goes to that device sealed, and no server of ours sees it.</p>' + (ENGINE.mirror ? '' : '<button class="b p" style="margin-top:10px" onclick="accountsSheet()">' + ic('plus') + ' Connect an account</button>') + '</div>';
 async function copyHelper() {
   if (!mailShareOk()) return; const m = document.getElementById('hmsg');
-  try { const l = await ENGINE.share({ routes: DEFAULT_ROUTES }); await navigator.clipboard.writeText('node app/headless.mjs --dir ./node --passphrase "$PW" --join "' + l + '" --pim'); if (m) m.textContent = 'Copied. Run it on the device that stays on, after pim-setup. The link opens this whole space, so keep it to yourself.'; }
+  try { const l = await ENGINE.share({ routes: DEFAULT_ROUTES }); await navigator.clipboard.writeText('node app/headless.mjs --dir ./node --passphrase "$PW" --join "' + l + '" --pim'); if (m) m.textContent = 'Copied. Run it on the device that stays on. The link opens this whole space, so keep it to yourself.'; }
   catch (e) { if (m) m.textContent = 'Could not make the link: ' + e.message; }
 }
 
@@ -50,13 +54,15 @@ function threadRow(t) {
     '<span class="mt"><span class="l1"><b>' + esc(who) + (t.msgs.length > 1 ? ' <small class="cnt">' + t.msgs.length + '</small>' : '') + '</b><time>' + esc(whenText(m.date)) + '</time></span><em>' + esc(m.subj || '(no subject)') + '</em><small>' + esc(sealed ? 'Encrypted message' : String(m.text || '').replace(/\s+/g, ' ').slice(0, 110)) + '</small></span></button></div>';   // regex-ok: tidy whitespace for display
 }
 function vMail() {
-  const P = PIM(), box = U.mbox || 'in';
+  const P = PIM(), box = U.mbox || 'in', filt = U.macct && P.accts.has(U.macct) ? U.macct : '';
   if (U.mid) { const t = P.threads.find((x) => x.id === U.mid); if (t) return vThread(t); }
   const waiting = P.mout.filter((o) => !P.done[o.id]), failed = P.mout.filter((o) => P.done[o.id] && !P.done[o.id].ok);
-  const inbox = P.threads.filter((t) => t.inbound.length && !t.archived), pools = { in: inbox, reply: inbox.filter((t) => t.needsReply), out: P.threads.filter((t) => t.msgs.some((m) => m.box === 'sent')), arch: P.threads.filter((t) => t.archived) };
+  const forAcct = (t) => !filt || t.msgs.some((m) => (m.acct || 'a0') === filt);
+  const inbox = P.threads.filter((t) => forAcct(t) && t.inbound.length && !t.archived), pools = { in: inbox, reply: inbox.filter((t) => t.needsReply), out: P.threads.filter((t) => forAcct(t) && t.msgs.some((m) => m.box === 'sent')), arch: P.threads.filter((t) => forAcct(t) && t.archived) };
   const list = pools[box] || [];
-  let h = peopleHead('Mail', (ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="compose()">' + ic('plus') + ' Write</button>') + '<button class="tool icon" aria-label="Rules" onclick="rulesSheet()">' + ic('sliders-horizontal') + '</button><button class="tool icon" aria-label="Keys" onclick="keysSheet()">' + ic('key') + '</button>');
+  let h = peopleHead('Mail', (ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="compose()">' + ic('plus') + ' Write</button>') + '<button class="tool icon" aria-label="Accounts" onclick="accountsSheet()">' + ic('user') + '</button><button class="tool icon" aria-label="Rules" onclick="rulesSheet()">' + ic('sliders-horizontal') + '</button><button class="tool icon" aria-label="Keys" onclick="keysSheet()">' + ic('key') + '</button>');
   h += '<div class="dtabs">' + TABS.map(([k, n]) => '<button class="dtab' + (box === k ? ' on' : '') + '" onclick="U.mbox=\'' + k + '\';render()">' + n + (k === 'in' && pools.in.some((t) => t.unread) ? ' <span class="dc">' + pools.in.filter((t) => t.unread).length + '</span>' : k === 'reply' && pools.reply.length ? ' <span class="dc">' + pools.reply.length + '</span>' : '') + '</button>').join('') + '</div>';
+  if (P.accts.size > 1) h += '<div class="chips" style="padding:2px 0 6px"><button class="chipb' + (filt ? '' : ' on') + '" onclick="U.macct=\'\';render()">All</button>' + [...P.accts.values()].map((a) => '<button class="chipb' + (filt === a.id ? ' on' : '') + '" onclick="U.macct=\'' + a.id + '\';render()">' + esc(a.label || a.address) + '</button>').join('') + '</div>';
   const seen = ENGINE.people().map((p) => p.name || p.device || 'a device');
   if (P.mail.length && seen.length) h += '<div class="note vis">' + ic('eye') + ' Everything in this space is readable by ' + esc(seen.slice(0, 3).join(', ')) + (seen.length > 3 ? ' and ' + (seen.length - 3) + ' more' : '') + '. <button class="b" onclick="if(confirm(\'Open a new, empty space for mail? Your mail here stays where it is; set up the helper for the new space.\'))switchSpace(createSpace(\'Mail\'))">Use a space of its own</button></div>';
   if (waiting.length) h += '<div class="note vis">' + ic('hourglass') + ' ' + waiting.length + ' waiting for your mail helper to send ' + (waiting.length === 1 ? 'it' : 'them') + '. It must be running.</div>';
@@ -135,6 +141,7 @@ function compose(replyTo, toList, files) {
   const emails = [...new Set(P.contacts.flatMap((c) => strs(c.emails)))];
   openSheet('<div class="fh" style="margin-bottom:6px"><h2 class="shname">Write</h2><button class="b g" aria-label="Close" style="margin-left:auto" onclick="closeM()">' + ic('x') + '</button></div>' +
     '<datalist id="mto">' + emails.map((e) => '<option value="' + esc(e) + '">').join('') + '</datalist>' +
+    (P.accts.size > 1 ? '<select id="cfrom" class="txt" aria-label="Send from" style="margin-bottom:8px">' + [...P.accts.values()].filter((a) => a.ok && a.mail).map((a) => '<option value="' + esc(a.id) + '"' + (a.id === (U.macct || (r && r.acct)) ? ' selected' : '') + '>From ' + esc(a.label || a.address) + ' &lt;' + esc(a.address) + '&gt;</option>').join('') + '</select>' : '') +
     '<input id="cto" class="txt" list="mto" aria-label="To (separate with commas)" placeholder="To" value="' + esc(DRAFT.to) + '" inputmode="email" autocomplete="off">' +
     '<input id="csub" class="txt" aria-label="Subject" placeholder="Subject" value="' + esc(DRAFT.subj) + '" style="margin-top:8px">' +
     '<textarea id="ctxt" class="txt" aria-label="Message" rows="8" style="margin-top:8px;width:100%">' + esc(DRAFT.text) + '</textarea>' +
@@ -171,7 +178,7 @@ async function sendMailNow() {
         files = await sealFiles(lib, files, { password: pw });
       }
     }
-    await act('mail-out+', { id: uid('o'), to, cc: [], subj, text, re: DRAFT ? DRAFT.re : '', enc, att: files }); closeM(); U.mid = null; U.mbox = 'out'; render();
+    await act('mail-out+', { id: uid('o'), acct: (document.getElementById('cfrom') || {}).value || '', to, cc: [], subj, text, re: DRAFT ? DRAFT.re : '', enc, att: files }); closeM(); U.mid = null; U.mbox = 'out'; render();
   } catch (e) { say('Not sent: ' + (e && e.message || e)); b.disabled = false; }
 }
 
@@ -320,4 +327,65 @@ async function saveRule() {
     rule.table = table; rule.fields = fields;
   }
   await appendQ('rule+', rule); D = fold(); closeM(); render();
+}
+
+/* ---- accounts: connect Gmail, iCloud, Fastmail, Yahoo, Outlook or any IMAP/SMTP server. The app password is sealed to the helper's key. ---- */
+const PROV = {
+  gmail: { name: 'Gmail', page: 'https://myaccount.google.com/apppasswords', note: 'Google only shows app passwords when 2-step verification is on. Name it “Foldbase”, then copy the 16 letters it shows.' },
+  icloud: { name: 'iCloud', page: 'https://account.apple.com/account/manage', note: 'Sign-In and Security, then App-Specific Passwords.' },
+  fastmail: { name: 'Fastmail', page: 'https://app.fastmail.com/settings/security/devicekeys/new', note: 'Choose “Mail (IMAP/SMTP)” and “Calendars and Contacts” so it can also read those.' },
+  yahoo: { name: 'Yahoo', page: 'https://login.yahoo.com/account/security/app-passwords', note: 'Generate an app password for “Other app”.' },
+  outlook: { name: 'Outlook.com', page: 'https://account.live.com/proofs/manage/additional', note: 'Two-step verification must be on to make an app password.' },
+  other: { name: 'Other mail server', page: '', note: 'Any provider that offers IMAP and SMTP. Use an app password if it has them.' },
+};
+function theHelper() { const P = PIM(); return U.helper ? P.helpers.find((h) => h.dev === U.helper) || P.helpers[0] : P.helpers[P.helpers.length - 1]; }
+function helperNote() {
+  const P = PIM(), h = theHelper();
+  if (!h) return '<div class="alert">' + ic('warning') + ' No helper is running yet. On a device of yours that stays on (it can be this computer), run the command below, then come back.<div style="margin-top:6px"><button class="b" onclick="copyHelper()">' + ic('link') + ' Copy the helper command</button> <span id="hmsg" class="note"></span></div></div>';
+  return '<div class="note">' + ic('check-circle') + ' Sealed to <b>' + esc(h.name || 'your helper') + '</b> (' + esc(String(h.dev).slice(0, 8)) + (P.helpers.length > 1 ? ', ' + P.helpers.length + ' helpers are running: ' + P.helpers.map((x) => '<a onclick="U.helper=\'' + x.dev + '\';accountsSheet()">' + esc(x.name || x.dev.slice(0, 8)) + '</a>').join(' · ') : '') + '). Only that device can open it.</div>';
+}
+function accountsSheet() {
+  const P = PIM();
+  bottomSheet('Accounts',
+    (P.accts.size ? [...P.accts.values()].map((a) => '<div class="ver"><span><b>' + esc(a.label || a.address) + '</b><br><small>' + esc(a.address) + ' · ' + (a.ok ? 'connected' + (a.dav ? ', with calendar and contacts' : '') : '<span style="color:var(--bad)">' + esc(a.err || 'not connected') + '</span>') + '</small></span>' + (ENGINE.mirror ? '' : '<button class="b g" aria-label="Remove ' + esc(a.address) + '" onclick="removeAccount(\'' + a.id + '\')">' + ic('trash') + '</button>') + '</div>').join('') : '<p class="note">No account connected yet.</p>') +
+    (ENGINE.mirror ? '' : '<div class="gt">ADD AN ACCOUNT</div><div class="provs">' + Object.entries(PROV).map(([k, p]) => '<button class="b" onclick="addAccount(\'' + k + '\')">' + ic('envelope') + ' ' + esc(p.name) + '</button>').join('') + '</div>') + helperNote());
+}
+function addAccount(kind) {
+  const p = PROV[kind], other = kind === 'other';
+  bottomSheet('Connect ' + p.name,
+    (p.page ? '<div class="step"><b>1</b><span>Make an app password.<br><small>' + esc(p.note) + '</small><br><a class="b p" href="' + p.page + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' Open ' + esc(p.name) + '</a></span></div>' : '<p class="note">' + esc(p.note) + '</p>') +
+    '<div class="step"><b>' + (p.page ? '2' : '1') + '</b><span>Paste it here.</span></div>' +
+    '<input id="aaddr" class="txt" type="email" inputmode="email" autocomplete="off" autocapitalize="off" placeholder="Email address" aria-label="Email address">' +
+    '<input id="apass" class="txt" type="password" autocomplete="new-password" placeholder="App password (spaces are fine)" aria-label="App password" style="margin-top:8px">' +
+    '<input id="alabel" class="txt" placeholder="A name for it, e.g. Work (optional)" aria-label="Name" style="margin-top:8px">' +
+    (other ? '<div style="display:flex;gap:8px;margin-top:8px"><input id="aimap" class="txt" placeholder="IMAP server" aria-label="IMAP server" style="flex:1"><input id="aimapp" class="txt" placeholder="993" value="993" inputmode="numeric" aria-label="IMAP port" style="width:76px"></div><div style="display:flex;gap:8px;margin-top:8px"><input id="asmtp" class="txt" placeholder="SMTP server" aria-label="SMTP server" style="flex:1"><input id="asmtpp" class="txt" placeholder="465 or 587" value="465" inputmode="numeric" aria-label="SMTP port" style="width:76px"></div><input id="adav" class="txt" placeholder="Calendar and contacts address, https://… (optional)" aria-label="CalDAV address" style="margin-top:8px">' : '') +
+    '<div id="aerr" class="note" style="color:var(--bad)"></div><button class="b p wide" id="aok" style="margin-top:8px" onclick="connectAccount(\'' + kind + '\')">Connect</button>' + helperNote());
+  focusId('aaddr');
+}
+async function connectAccount(kind) {
+  const say = (t, bad) => { const e = document.getElementById('aerr'); if (e) { e.textContent = t; e.style.color = bad ? 'var(--bad)' : 'var(--mut)'; } };
+  const h = theHelper(); if (!h) return say('Start a helper first: copy the command below and run it on the device that stays on.', true);
+  const address = bare(document.getElementById('aaddr').value), pass = document.getElementById('apass').value.split(' ').join('').trim(), label = document.getElementById('alabel').value.trim() || address;
+  if (!address || pass.length < 8) return say('An email address, and the app password you just made.', true);
+  const spec = { address, pass, label, provider: kind === 'other' ? '' : kind };
+  if (kind === 'other') {
+    const port = (id) => Number(document.getElementById(id).value), imap = document.getElementById('aimap').value.trim(), smtp = document.getElementById('asmtp').value.trim(), dav = document.getElementById('adav').value.trim();
+    if (!imap || !smtp) return say('Both servers, as the provider lists them.', true);
+    spec.imap = { host: imap, port: port('aimapp') || 993 }; spec.smtp = { host: smtp, port: port('asmtpp') || 465 }; if (dav) spec.dav = { url: dav };
+  }
+  const id = uid('a') + Date.now().toString(36), b = document.getElementById('aok'); b.disabled = true; say('Sending it to your helper…');
+  try {
+    const w = await ENGINE.sealFor(h.box, JSON.stringify(spec)); await appendQ('pim-cred+', { id, to: h.dev, label, w }); D = fold();
+    say('Your helper is checking the sign-in with ' + (PROV[kind].name) + '…');
+    for (let i = 0; i < 40; i++) {   // typed gap: how long this waits for the helper (it looks every minute)
+      await new Promise((r) => setTimeout(r, 2000)); refreshLog(); D = fold(); const st = PIM().accts.get(id);
+      if (st && st.ok) { closeM(); render(); return snack('Connected ' + st.address); }
+      if (st && !st.ok) { b.disabled = false; return say('Not connected: ' + (st.err || 'the sign-in did not work') + '. Check the address and make a fresh app password.', true); }
+    }
+    b.disabled = false; say('The helper has not answered yet. It looks for new accounts about every minute; is it running? You can close this and check Accounts later.', true);
+  } catch (e) { b.disabled = false; say('Could not send it: ' + (e && e.message || e), true); }
+}
+async function removeAccount(id) {
+  const h = theHelper(); if (!h || !confirm('Remove this account from the helper? Mail already in your space stays.')) return;
+  await appendQ('pim-cred+', { id, to: h.dev, rm: true }); D = fold(); closeM(); snack('Asked the helper to remove it');
 }

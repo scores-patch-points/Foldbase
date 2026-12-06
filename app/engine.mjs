@@ -50,7 +50,8 @@ export const OPS = {
   'mail+': ['mail', 'INS·Figure'], 'mail-out+': ['mail-out', 'INS·Figure'], 'cal+': ['cal', 'INS·Figure'], 'cal-out+': ['cal-out', 'INS·Figure'],
   'ct+': ['contact', 'INS·Figure'], 'ct-out+': ['contact-out', 'INS·Figure'], 'pim-claim+': ['pim-claim', 'INS·Figure'], 'pim-done+': ['pim-done', 'INS·Figure'],
   'pgp+': ['pgp-key', 'INS·Figure'], 'pgp-me=': ['pgp-mine', 'DEF·Figure'],
-  'mail-st+': ['mail-state', 'INS·Figure'], 'rule+': ['mail-rule', 'INS·Figure'],   // read / archived, newest wins; a rule about mail from one sender
+  'mail-st+': ['mail-state', 'INS·Figure'], 'rule+': ['mail-rule', 'INS·Figure'],
+  'pim-cred+': ['pim-cred', 'INS·Figure'], 'pim-acct=': ['pim-acct', 'DEF·Figure'], 'pim-helper=': ['pim-helper', 'DEF·Figure'],   // an account's sign-in sealed to the helper's key; what the helper reports about it; a helper announcing itself   // read / archived, newest wins; a rule about mail from one sender
 };
 const KIND_OP = Object.fromEntries(Object.entries(OPS).map(([op, [kind]]) => [kind, op]));
 const INFRA = new Set(['frame', 'kind', 'signature', 'capability', 'device-key', 'recovery', 'locator', 'safe-copy', 'ack', 'device-name', 'box-key', 'rekey']);
@@ -99,6 +100,7 @@ function addrOf(op, b) {
     case 'ct+': return `ct:${b.id}:${n()}`; case 'ct-out+': return `ct-out:${b.id}`; case 'pim-claim+': return `pim-claim:${b.of}`; case 'pim-done+': return `pim-done:${b.of}`;
     case 'pgp+': return `pgp:${b.fp}`; case 'pgp-me=': return 'pgp:mine';
     case 'mail-st+': return `mail-st:${b.of}:${n()}`; case 'rule+': return `rule:${b.id}`;
+    case 'pim-cred+': return `pim-cred:${b.id}:${n()}`; case 'pim-acct=': return `pim-acct:${b.id}`; case 'pim-helper=': return `pim-helper:${b.dev}`;
     case 'ice=': return 'ice:relay';
     case 'blkm=': return `blk:${b.doc}:${b.id}:at`;
     case 'shc=': return `sheet:${b.doc}:${n()}`; case 'shs=': return `sheet:${b.doc}:tabs`;
@@ -559,6 +561,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async removeRoute(uri) { if (!share) return; if (share.routes.filter((u) => u !== uri).length === 0) throw new core.PharosError('LAST_ROUTE', 'this is the only route'); share.routes = share.routes.filter((u) => u !== uri); share.dropped = [...new Set([...(share.dropped || []), uri])]; made.delete(uri); routeHealth.delete(uri); await saveShare(); },
     /** is there a link that currently admits devices? (false after sharing was stopped: nothing re-creates it by itself) */
     get sharing() { return !!(share && !guest && share.inviteEntry); },
+    /** this device's box key: what another device seals a short secret to (an app password, on its way to a helper), so it never sits in the log in the clear */
+    get boxPublic() { return boxPub; },
+    async sealFor(boxHex, text) { if (!HEX(130)(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text)))); },
+    async openSealed(w) { if (!boxPrivate) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await unwrapKey(boxPrivate, w))); },
     /** the devices that hold a grant here, other than this one: { id, pub, mirror, ready (can receive a new key), name, device } */
     devices() {
       if (guest || !share) return [];

@@ -384,6 +384,11 @@ body.immersive #main .vfile{height:100dvh}
 .msg{border-bottom:1px solid var(--line);padding-bottom:6px}.atts{padding:2px 16px 10px;display:flex;flex-direction:column;gap:6px}.att{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.att>span{flex:1;min-width:140px;overflow-wrap:anywhere}.att small{display:block;color:var(--mut)}
 .pcard{display:flex;gap:12px;align-items:center;padding:12px 4px}.pcard small{display:block;color:var(--mut)}.pbtns{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 4px 8px}
 .today{margin:0 0 6px}.trow{display:flex;gap:10px;align-items:center;width:100%;min-height:52px;padding:6px 2px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;text-align:left;cursor:pointer;font:inherit}.trow svg{flex:none;width:20px;height:20px;color:var(--mut)}.trow span{flex:1;min-width:0}.trow b,.trow small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.trow small{color:var(--mut)}
+/* sidebar sections that can be reordered */
+#side .nblock.lifting{background:var(--sel);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);position:relative;z-index:3}#side .navscroll.sorting{user-select:none;-webkit-user-select:none}
+#side .nblock>.nsec{-webkit-touch-callout:none}
+/* connecting accounts */
+.provs{display:flex;flex-wrap:wrap;gap:8px}.step{display:flex;gap:10px;align-items:flex-start;margin:8px 0}.step>b{flex:none;width:24px;height:24px;border-radius:50%;background:var(--sel2);display:inline-flex;align-items:center;justify-content:center;font-size:13px}.step>span{flex:1}.step small{color:var(--mut)}.step a.b{display:inline-flex;margin-top:6px;text-decoration:none}
 </style>
 </head><body>
 <style id="shell-css">
@@ -1155,7 +1160,8 @@ function side(){
  let h=spaceHead()+'<button class="searchbox" onclick="openJump()">'+ic('magnifying-glass')+'<span>Search or jump to</span><kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318K':'Ctrl K')+'</kbd></button>'+newMenu();
  h+='<div class="navscroll">';
  h+=nav(U.sel==='home',"U.sel='home';render()",'house','Home');
- {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length)h+='<div class="nsec">People</div><div class="nkids">'+people.join('')+'</div>';}
+ const S={};let SEC='';
+ {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length)S.people='<div class="nsec">People</div><div class="nkids">'+people.join('')+'</div>';}
  // Drive: the kinds of thing, across the whole space. Data: databases, each holding its tables.
  const drive=[shows('notes')&&nav(kindOn('note'),"U.sel='notes';render()",'note-pencil','Notes',wsDocs(U.ws,'note').length),
   shows('videos')&&nav(U.sel==='videos',"U.sel='videos';render()",'film-slate','Videos',videos().length),
@@ -1163,22 +1169,51 @@ function side(){
   shows('files')&&nav(U.sel==='files'||U.sel==='match',"U.sel='files';render()",'archive','Files',D.files.length),
   shows('docs')&&nav(kindOn('doc'),"U.sel='docs';render()",'file-text','Documents',wsDocs(U.ws,'doc').length),
   shows('sheets')&&nav(U.sel==='sheets'||(onDoc&&(DOC(U.sel.slice(4))||{}).kind==='sheet'),"U.sel='sheets';render()",'grid-nine','Spreadsheets',wsDocs(U.ws,'sheet').length)].filter(Boolean);
- if(drive.length)h+='<div class="nsec">Drive</div><div class="nkids">'+drive.join('')+'</div>';
+ if(drive.length)S.drive='<div class="nsec">Drive</div><div class="nkids">'+drive.join('')+'</div>';
  // databases hold tables: each database is a heading of its own with its tables under it
- if(shows('tables'))h+='<div class="nsec nhead"><button class="nsecgo'+(U.sel==='ws'?' on':'')+'" onclick="U.sel=\'ws\';render()">Data</button><button class="nsecadd" aria-label="New database" onclick="openNewDialog(\'database\')">'+ic('plus')+'</button></div>';
+ if(shows('tables'))SEC+='<div class="nsec nhead"><button class="nsecgo'+(U.sel==='ws'?' on':'')+'" onclick="U.sel=\'ws\';render()">Data</button><button class="nsecadd" aria-label="New database" onclick="openNewDialog(\'database\')">'+ic('plus')+'</button></div>';
  for(const w of shows('tables')?D.ws:[]){const shut=(U.cdb||{})[w.id],T=wsTables(w.id);
-  h+='<div class="it ni db'+(shut?' shut':'')+'" onclick="goWs(\''+w.id+'\')"><span class="car" role="button" aria-label="'+(shut?'Show':'Hide')+' tables" aria-expanded="'+!shut+'" onclick="event.stopPropagation();toggleDb(\''+w.id+'\')">'+ic('caret-down')+'</span>'+ic('database')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'ws\',\''+w.id+'\')">'+esc(w.name)+'</span>'+(T.length?'<span class="n">'+T.length+'</span>':'')+moreBtn('ws',w.id,w.name)+'</div>';
-  if(!shut)h+='<div class="dbkids">'+(T.map(t=>'<div class="it ni sub'+(U.sel===t.id?' on':'')+'" onclick="goTbIn(\''+w.id+'\',\''+t.id+'\')">'+ic('table')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+'</span>'+(t.r.length?'<span class="n">'+t.r.length+'</span>':'')+moreBtn('tb',t.id,t.name)+'</div>').join('')||(ENGINE.mirror?'':'<div class="it ni sub add" onclick="U.ws=\''+w.id+'\';openNewDialog(\'table\')">'+ic('plus')+'<span class="lb">New table</span></div>'))+'</div>';}
- if(shows('chat')||shows('auto')||shows('sql'))h+='<div class="nsec">Tools</div>';if(shows('chat'))h+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Ask',U.chats.length);
+  SEC+='<div class="it ni db'+(shut?' shut':'')+'" onclick="goWs(\''+w.id+'\')"><span class="car" role="button" aria-label="'+(shut?'Show':'Hide')+' tables" aria-expanded="'+!shut+'" onclick="event.stopPropagation();toggleDb(\''+w.id+'\')">'+ic('caret-down')+'</span>'+ic('database')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'ws\',\''+w.id+'\')">'+esc(w.name)+'</span>'+(T.length?'<span class="n">'+T.length+'</span>':'')+moreBtn('ws',w.id,w.name)+'</div>';
+  if(!shut)SEC+='<div class="dbkids">'+(T.map(t=>'<div class="it ni sub'+(U.sel===t.id?' on':'')+'" onclick="goTbIn(\''+w.id+'\',\''+t.id+'\')">'+ic('table')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+'</span>'+(t.r.length?'<span class="n">'+t.r.length+'</span>':'')+moreBtn('tb',t.id,t.name)+'</div>').join('')||(ENGINE.mirror?'':'<div class="it ni sub add" onclick="U.ws=\''+w.id+'\';openNewDialog(\'table\')">'+ic('plus')+'<span class="lb">New table</span></div>'))+'</div>';}
+ S.data=SEC;SEC='';
+ if(shows('chat')||shows('auto')||shows('sql'))SEC+='<div class="nsec">Tools</div>';if(shows('chat'))SEC+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Ask',U.chats.length);
  if(U.sel==='chat'){
-  h+='<div style="display:flex;gap:6px;padding:6px 12px 6px 38px"><button class="b p" style="flex:1;justify-content:center" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" style="flex:1;justify-content:center" onclick="newProject()">'+ic('folder-open')+' Project</button></div>';
-  h+='<div class="corg">'+(chatTree()||'<div class="cempty">No conversations yet.</div>')+'</div>';
+  SEC+='<div style="display:flex;gap:6px;padding:6px 12px 6px 38px"><button class="b p" style="flex:1;justify-content:center" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" style="flex:1;justify-content:center" onclick="newProject()">'+ic('folder-open')+' Project</button></div>';
+  SEC+='<div class="corg">'+(chatTree()||'<div class="cempty">No conversations yet.</div>')+'</div>';
  }
- h+=(shows('auto')?nav(U.sel==='auto',"U.sel='auto';render()",'git-branch','Automations'):'')+(shows('sql')?nav(U.sel==='sql',"U.sel='sql';render()",'code','SQL'):'')+'</div>';
+ SEC+=(shows('auto')?nav(U.sel==='auto',"U.sel='auto';render()",'git-branch','Automations'):'')+(shows('sql')?nav(U.sel==='sql',"U.sel='sql';render()",'code','SQL'):'');S.tools=SEC;
+ h+=sectionOrder().filter(k=>S[k]).map(k=>'<div class="nblock" data-sec="'+k+'">'+S[k]+'</div>').join('')+'</div>';
  h+='<div class="side-foot">'+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Network','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
  {const a=document.getElementById('side');a.className='nav';a.innerHTML=h;}}
 
 
+
+/* ---- the sidebar's sections can be put in the order the person likes: press and hold a heading, then drag it. Kept on this device. ---- */
+const SEC_DEFAULT=['people','drive','data','tools'];
+function sectionOrder(){let o=[];try{o=JSON.parse(localStorage.getItem('eodb-section-order')||'[]');}catch{}o=o.filter(k=>SEC_DEFAULT.includes(k));return [...o,...SEC_DEFAULT.filter(k=>!o.includes(k))];}
+(function wireSectionDrag(){
+ const HOLD_MS=420,SLOP=8;   // typed gap: how long a press holds, and how far a finger may drift, before it is a drag and not a scroll
+ let t=0,start=null,drag=null;
+ const stopTouch=e=>e.preventDefault();
+ const clear=()=>{clearTimeout(t);t=0;start=null;};
+ document.addEventListener('pointerdown',e=>{
+  const head=e.target.closest&&e.target.closest('#side .nblock>.nsec');if(!head||e.button>0||(e.target.closest('button')&&!e.target.closest('.nsecgo')))return;
+  const block=head.parentElement;start={x:e.clientX,y:e.clientY,id:e.pointerId};
+  t=setTimeout(()=>{const box=block.parentElement;drag={block,box,moved:false};block.classList.add('lifting');box.classList.add('sorting');document.addEventListener('touchmove',stopTouch,{passive:false});try{navigator.vibrate&&navigator.vibrate(12);}catch{}},HOLD_MS);
+ },true);
+ document.addEventListener('pointermove',e=>{
+  if(!drag){if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>SLOP)clear();return;}
+  e.preventDefault();drag.moved=true;
+  if(!drag.block.isConnected){const b=document.querySelector('#side .nblock[data-sec="'+drag.block.dataset.sec+'"]');if(!b)return;drag.block=b;drag.box=b.parentElement;b.classList.add('lifting');drag.box.classList.add('sorting');}   // the sidebar was redrawn under the finger
+  const sibs=[...drag.box.querySelectorAll(':scope>.nblock')].filter(x=>x!==drag.block);
+  const next=sibs.find(x=>e.clientY<x.getBoundingClientRect().top+x.getBoundingClientRect().height/2);
+  if(next)drag.box.insertBefore(drag.block,next);else if(sibs.length)drag.box.insertBefore(drag.block,sibs[sibs.length-1].nextSibling);
+ },{passive:false});
+ const end=()=>{clear();if(!drag)return;const {block,box,moved}=drag;drag=null;document.removeEventListener('touchmove',stopTouch);block.classList.remove('lifting');box.classList.remove('sorting');
+  if(moved){localStorage.setItem('eodb-section-order',JSON.stringify([...box.querySelectorAll(':scope>.nblock')].map(x=>x.dataset.sec)));}
+  const swallow=ev=>{ev.stopPropagation();ev.preventDefault();};document.addEventListener('click',swallow,{capture:true,once:true});setTimeout(()=>document.removeEventListener('click',swallow,true),400);};
+ document.addEventListener('pointerup',end,true);document.addEventListener('pointercancel',end,true);
+})();
 function focusId(i){setTimeout(()=>{const e=document.getElementById(i);if(e)e.focus();},0);}
 function goWs(id){U.ws=id;U.sel='ws';U.adding=null;render();}
 function goTb(id){U.sel=id;U.tab='data';U.edit=null;render();}
