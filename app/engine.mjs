@@ -39,6 +39,7 @@ export const OPS = {
   'auto-run+': ['auto-run', 'INS·Figure'], 'auto-node+': ['auto-node', 'INS·Figure'],
   'auto-trigger+': ['auto-trigger', 'INS·Figure'], 'auto-event+': ['auto-event', 'INS·Figure'], 'auto-claim+': ['auto-claim', 'INS·Figure'],
   'project+': ['project', 'INS·Figure'],
+  'chat+': ['chat', 'INS·Figure'], 'chatmsg+': ['chatmsg', 'INS·Figure'], 'chat=': ['chat-set', 'DEF·Figure'],   // Ask: a conversation, its messages (kept in order), and a rename or move
   'vfile+': ['vfile', 'INS·Figure'],
   'media+': ['media', 'INS·Figure'],   // a video a device serves: its title, length and poster; the file stays on that device
   'ws=': ['ws-set', 'DEF·Figure'], 'tb=': ['tb-set', 'DEF·Figure'],   // a database or table renamed
@@ -98,6 +99,7 @@ function addrOf(op, b) {
     case 'auto-event+': return `auto-event:${n()}`;
     case 'auto-claim+': return b.event ? `auto-claim:${b.trigger}:${b.event}` : `auto-claim:${b.trigger}`;
     case 'project+': return `project:${b.id}`;
+    case 'chat+': return `chat:${b.id}`; case 'chat=': return `chat:${b.id}:set`; case 'chatmsg+': return `chatmsg:${b.chat}:${b.id}`;
     case 'vfile+': return `vfile:${b.project}:${b.sequence}`;
     case 'media+': return `media:${b.id}`;
     case 'space=': return 'space:name';
