@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 const VERSION = '2.1.1', BASE = `https://cdn.jsdelivr.net/npm/@phosphor-icons/core@${VERSION}`;
 const ALIAS = { dots: 'dots-three', video: 'video-camera' };   // the page's names -> Phosphor's
-const NAMES = `archive arrow-clockwise arrow-counter-clockwise arrow-left arrow-right arrow-u-up-left arrows-clockwise arrows-left-right arrows-out-simple broadcast
+const NAMES = `archive arrow-clockwise book-open book-open-text globe arrow-counter-clockwise arrow-left arrow-right arrow-u-up-left arrows-clockwise arrows-left-right arrows-out-simple broadcast
 calendar-blank calendar-check calendar-plus caret-circle-down caret-down caret-right chat-circle-text chat-text check check-circle check-square clock clock-counter-clockwise
 cloud code cpu currency-dollar database dots download-simple envelope eraser eye eye-slash file file-audio file-code file-csv file-image file-pdf file-text file-video file-zip
 film-slate fingerprint folder folder-open folder-plus folder-simple function git-branch grid-nine hard-drives hash hourglass house infinity key link link-simple list list-bullets list-checks list-numbers lock-simple

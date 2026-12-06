@@ -25,10 +25,10 @@ const pathOf = (sec, id) => { const out = []; let f = DRV().folders.find((x) => 
 const goFolder = (sec, id) => { (U.fold ||= {})[sec] = id || ''; render(); };
 
 /** the bar at the top of each part of Drive: where you are, the folders here, and the icons (a new folder, and whatever else this part adds) */
-function driveBar(sec, extra = '') {
+function driveBar(sec, extra = '', noFolderButton = false) {
   const cur = folderOf(sec), trail = pathOf(sec, cur), kids = kidsOf(sec, cur);
   let h = '<div class="dbar"><nav class="dpath" aria-label="Folders">' + (cur ? '<button onclick="goFolder(\'' + sec + '\',\'\')">' + esc(DSEC[sec]) + '</button>' + trail.map((f, i) => '<i>' + ic('caret-right') + '</i>' + (i === trail.length - 1 ? '<b>' + esc(f.name) + '</b>' : '<button onclick="goFolder(\'' + sec + '\',\'' + f.id + '\')">' + esc(f.name) + '</button>')).join('') : '<b>' + esc(DSEC[sec]) + '</b>') + '</nav>' +
-    '<span class="itools">' + extra + (ENGINE.mirror ? '' : '<button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'' + sec + '\')">' + ic('folder-plus') + '</button>') + '</span></div>';
+    '<span class="itools">' + extra + (ENGINE.mirror || noFolderButton ? '' : '<button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'' + sec + '\')">' + ic('folder-plus') + '</button>') + '</span></div>';
   if (kids.length) h += '<div class="fgrid">' + kids.map((f) => '<div class="ftile"><button class="fgo" onclick="goFolder(\'' + sec + '\',\'' + f.id + '\')">' + ic('folder') + '<span>' + esc(f.name) + '</span></button>' + (ENGINE.mirror ? '' : '<button class="fmore" aria-label="Rename or delete ' + esc(f.name) + '" onclick="folderMenu(\'' + f.id + '\')">' + ic('dots') + '</button>') + '</div>').join('') + '</div>';
   return h;
 }
@@ -66,36 +66,96 @@ window.dropIn = (op, body) => {
   ENGINE.append('in=', { ref, sec, folder: folderOf(sec) });
 };
 
-/* ---- a file from a web address: this page tries first (it works for sites that allow it); otherwise a helper device fetches it ---- */
-function linkSheet() {
-  bottomSheet('Add from a link', '<input id="lurl" class="txt" type="url" inputmode="url" autocapitalize="off" placeholder="https://…" aria-label="Web address" onkeydown="if(event.key===\'Enter\')addByLink()"><div id="lmsg" class="note"></div><button class="b p wide" id="lgo" style="margin-top:8px" onclick="addByLink()">' + ic('link') + ' Add</button>');
-  focusId('lurl');
-}
+/* ---- adding to Files: one button, one window: files, a folder, links, or pasted text, dropped or chosen, with each one's progress shown ---- */
 const LINK_MAX = 20 * 1024 * 1024;   // typed gap: the biggest file brought in from a link
-async function addByLink() {
-  const say = (t, bad) => { const e = document.getElementById('lmsg'); if (e) { e.textContent = t; e.style.color = bad ? 'var(--bad)' : 'var(--mut)'; } };
-  let url; try { url = new URL(document.getElementById('lurl').value.trim()); } catch (e) { return say('That is not a web address.', true); }
-  if (!['http:', 'https:'].includes(url.protocol)) return say('Only web addresses (http or https).', true);
-  if (guard('private')) return say('Fetching from the web is off while "Use no outside services" is on.', true);
-  const go = document.getElementById('lgo'); go.disabled = true; say('Fetching…');
+const PICKIN = (id, attrs) => '<input id="' + id + '" type="file" multiple hidden ' + (attrs || '') + '>';
+function addToFiles() {
+  if (ENGINE.mirror) return;
+  const cur = folderOf('files'), where = cur ? pathOf('files', cur).map((f) => f.name).join(' › ') : 'Files';
+  openSheet('<div class="addm" id="addm"><div class="addh"><h2>Add to ' + esc(where) + '</h2><button class="b g" aria-label="Close" onclick="closeM()">' + ic('x') + '</button></div>' +
+    '<div class="addin">' + ic('link-simple') + '<input id="addurl" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a link" aria-label="Paste a link" onkeydown="if(event.key===\'Enter\'){event.preventDefault();addLinks()}"><button class="go" aria-label="Add the link" onclick="addLinks()">' + ic('arrow-right') + '</button></div>' +
+    '<div class="addchips"><label class="chipx">' + ic('upload-simple') + 'Upload files' + PICKIN('addfiles') + '</label><label class="chipx">' + ic('folder') + 'Folder' + PICKIN('adddir', 'webkitdirectory') + '</label><button class="chipx" onclick="document.getElementById(\'addurl\').focus()">' + ic('link') + 'Website</button><button class="chipx" onclick="findSources(\'textbooks\')">' + ic('book-open-text') + 'Textbooks</button><button class="chipx" onclick="findSources(\'books\')">' + ic('book-open') + 'Books</button><button class="chipx" onclick="findSources(\'articles\')">' + ic('globe') + 'Wikipedia</button><button class="chipx" onclick="addTextPanel()">' + ic('text-aa') + 'Copied text</button><button class="chipx" onclick="closeM();newFolder(\'files\')">' + ic('folder-plus') + 'New folder</button></div>' +
+    '<div id="addtext" hidden><textarea id="addtxt" class="txt" rows="5" placeholder="Paste or type text. It is kept as a text file." aria-label="Text"></textarea><button class="b p" onclick="addText()">Add text</button></div>' +
+    '<label class="addzone" id="addzone" for="addfiles">' + ic('upload-simple') + '<span>Drag and drop files here, or choose them. PDFs, pictures, documents, spreadsheets, audio, video: anything is kept, and what can be read is read.</span></label>' +
+    '<div id="addlist" class="addlist" aria-live="polite"></div></div>');
+  const m = document.getElementById('modal'); m.classList.add('on'); m.classList.toggle('bottom', matchMedia('(max-width:800px)').matches);
+  document.getElementById('addfiles').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
+  document.getElementById('adddir').onchange = (e) => { addFiles([...e.target.files], true); e.target.value = ''; };
+  const z = document.getElementById('addm'); z.ondragover = (e) => { e.preventDefault(); z.classList.add('over'); }; z.ondragleave = () => z.classList.remove('over');
+  z.ondrop = (e) => { e.preventDefault(); z.classList.remove('over'); addDropped(e.dataTransfer); };
+  focusId('addurl');
+}
+// dropping anywhere on Files opens the window and adds what was dropped
+addEventListener('dragover', (e) => { if (U.sel === 'files' && !U.view && !ENGINE.mirror && e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); });
+addEventListener('drop', (e) => { if (U.sel !== 'files' || U.view || ENGINE.mirror || !e.dataTransfer || !e.dataTransfer.files.length || e.target.closest('#addm')) return; e.preventDefault(); if (!document.getElementById('addm')) addToFiles(); addDropped(e.dataTransfer); });
+async function addDropped(dt) {
+  const files = [...dt.files]; if (!files.length) return;
+  const dirs = [...(dt.items || [])].some((i) => i.webkitGetAsEntry && i.webkitGetAsEntry() && i.webkitGetAsEntry().isDirectory);
+  if (!dirs) return addFiles(files);
+  const out = []; const walk = async (en, path) => { if (en.isFile) { const f = await new Promise((r) => en.file(r)); Object.defineProperty(f, 'webkitRelativePath', { value: path + en.name }); out.push(f); } else { const rd = en.createReader(); let all = []; for (;;) { const b = await new Promise((r) => rd.readEntries(r)); if (!b.length) break; all = all.concat(b); } for (const c of all) await walk(c, path + en.name + '/'); } };
+  for (const i of dt.items) { const en = i.webkitGetAsEntry && i.webkitGetAsEntry(); if (en) await walk(en, ''); }
+  addFiles(out, true);
+}
+function addRow(name, icon = 'file') {
+  const list = document.getElementById('addlist'); if (!list) return { set() {} };
+  const r = document.createElement('div'); r.className = 'addrow'; r.innerHTML = '<span class="aic">' + ic(icon) + '</span><span class="anm"></span><span class="ast">Adding…</span>'; r.querySelector('.anm').textContent = name; list.prepend(r);
+  return { set(t, bad) { r.querySelector('.ast').textContent = t; r.classList.toggle('bad', !!bad); r.classList.toggle('ok', !bad && t !== 'Adding…'); } };
+}
+/** put one file's bytes in the space: the same file twice is kept once; it lands in the folder that is open (or the one given) and is read */
+async function storeFile({ name, bytes, type, url, folder }) {
+  const hash = await sha(bytes); if (D.files.some((x) => x.hash === hash)) return 'It is already here';
+  BLOBS.set(hash, { bytes, type: type || '' }); const fe = await appendQ('file+', { ws: U.ws, hash, name, size: bytes.length, type: type || '', at: 'Today', ...(url ? { url } : {}) });
+  if (folder !== undefined) await appendQ('in=', { ref: hash, sec: 'files', folder: folder || null });
+  else if (url && folderOf('files')) await appendQ('in=', { ref: hash, sec: 'files', folder: folderOf('files') });
+  try { await ingest({ ws: U.ws, hash, name, type: type || '', eid: fe.id }); } catch (e) { console.warn(e); }
+  return '';
+}
+async function folderFor(parts) {   // the folders for a path inside an uploaded folder, made when missing, under the open one
+  let parent = folderOf('files') || ''; for (const p of parts) {
+    let f = DRV().folders.find((x) => x.sec === 'files' && x.parent === parent && x.name === p);
+    if (!f) { const id = uid('fo') + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); await appendQ('folder+', { id, sec: 'files', name: p.slice(0, 80), parent: parent || null }); D = fold(); f = DRV().folders.find((x) => x.id === id); }
+    parent = f.id;
+  } return parent;
+}
+async function addFiles(list, keepTree) {
+  for (const f of list) {
+    const row = addRow(keepTree && f.webkitRelativePath ? f.webkitRelativePath : f.name, 'file');
+    try {
+      const parts = keepTree && f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(0, -1) : [];
+      const dup = await storeFile({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), type: f.type, folder: parts.length ? await folderFor(parts) : undefined });
+      row.set(dup || 'Added', false); if (dup) row.set(dup);
+    } catch (e) { console.error(e); row.set('Could not add: ' + (e && e.message || e), true); }
+  }
+  D = fold(); refreshFilesBehind();
+}
+const refreshFilesBehind = () => { if (U.sel === 'files' && !U.view) render(); };   // the window is not part of the page, so it stays open
+function addTextPanel() { const p = document.getElementById('addtext'); p.hidden = !p.hidden; if (!p.hidden) document.getElementById('addtxt').focus(); }
+async function addText() {
+  const t = document.getElementById('addtxt'), text = t.value; if (!text.trim()) return;
+  const first = text.trim().split('\n')[0].replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 40), name = (first || 'Pasted text') + '.txt';   // regex-ok: a file name
+  const row = addRow(name, 'file-text'); try { const dup = await storeFile({ name, bytes: new TextEncoder().encode(text), type: 'text/plain' }); row.set(dup || 'Added'); if (!dup) t.value = ''; } catch (e) { row.set('Could not add: ' + (e && e.message || e), true); }
+  D = fold(); refreshFilesBehind();
+}
+async function addLinks() {
+  const box = document.getElementById('addurl'), urls = box.value.split(/\s+/).map((x) => x.trim()).filter(Boolean); if (!urls.length) return; box.value = '';   // regex-ok: separating pasted addresses
+  for (const u of urls) { const row = addRow(u, 'link-simple'); await fetchLink(u, row); }
+  D = fold(); refreshFilesBehind();
+}
+/** a web address: this page tries first (it works for sites that allow it); otherwise a helper device fetches it */
+async function fetchLink(text, row, forceName) {
+  let url; try { url = new URL(/^[a-z]+:\/\//i.test(text) ? text : 'https://' + text); } catch (e) { return row.set('That is not a web address', true); }   // regex-ok: a web address scheme
+  if (!['http:', 'https:'].includes(url.protocol)) return row.set('Only web addresses (http or https)', true);
+  if (guard('private')) return row.set('Off while "Use no outside services" is on', true);
   try {
     const r = await fetch(url.href, { signal: AbortSignal.timeout(30000), credentials: 'omit', referrerPolicy: 'no-referrer' });
-    if (!r.ok) throw Object.assign(new Error('The site answered ' + r.status + '.'), { site: true });
-    if (Number(r.headers.get('content-length')) > LINK_MAX) throw Object.assign(new Error('That file is larger than ' + LINK_MAX / 1048576 + ' MB.'), { site: true });
-    const bytes = new Uint8Array(await r.arrayBuffer()); if (bytes.length > LINK_MAX) throw Object.assign(new Error('That file is larger than ' + LINK_MAX / 1048576 + ' MB.'), { site: true });
+    if (!r.ok) return row.set('The site answered ' + r.status, true);
+    if (Number(r.headers.get('content-length')) > LINK_MAX) return row.set('Larger than ' + LINK_MAX / 1048576 + ' MB', true);
+    const bytes = new Uint8Array(await r.arrayBuffer()); if (bytes.length > LINK_MAX) return row.set('Larger than ' + LINK_MAX / 1048576 + ' MB', true);
     const type = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() || 'application/octet-stream';
-    let name = decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() || '').replace(/[\\/\r\n]/g, '_').slice(0, 160) || url.hostname; if (type === 'text/html' && !/\.html?$/i.test(name)) name += '.html';   // regex-ok: a file extension
-    const hash = await sha(bytes); closeM();
-    if (D.files.some((x) => x.hash === hash)) { U.drop = 'That file is already here.'; return render(); }
-    BLOBS.set(hash, { bytes, type }); const fe = await appendQ('file+', { ws: U.ws, hash, name, size: bytes.length, type, at: 'Today', url: url.href });
-    if (folderOf('files')) await appendQ('in=', { ref: hash, sec: 'files', folder: folderOf('files') });
-    try { await ingest({ ws: U.ws, hash, name, type, eid: fe.id }); } catch (e) { console.warn(e); }
-    D = fold(); U.drop = 'Added ' + name + '.'; render();
+    let name = forceName || decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() || '').replace(/[\\/\r\n]/g, '_').slice(0, 160) || url.hostname; if (!forceName && type === 'text/html' && !/\.html?$/i.test(name)) name += '.html';   // regex-ok: a file name
+    const dup = await storeFile({ name, bytes, type, url: url.href }); row.set(dup || 'Added ' + name);
   } catch (e) {
-    go.disabled = false; if (e.site) return say(e.message, true);
-    // most sites do not let a page read them: a helper device can
-    const h = PIM().helpers.length;
-    if (!h || ENGINE.mirror) return say('This site does not let the browser read it. A helper device can fetch it for you: connect one from Mail → Accounts.', true);
-    await appendQ('url-in+', { id: uid('u') + Date.now().toString(36), url: url.href, ws: U.ws, folder: folderOf('files') || null }); D = fold(); closeM(); snack('Asked your helper to fetch it. It will appear in Files in a minute.');
+    if (!PIM().helpers.length) return row.set('This site does not let the browser read it. A helper device can: connect one in Mail → Accounts', true);
+    await appendQ('url-in+', { id: uid('u') + Date.now().toString(36), url: url.href, ws: U.ws, folder: folderOf('files') || null, ...(forceName ? { name: forceName } : {}) }); row.set('Asked your helper to fetch it: it will appear in a minute');
   }
 }
