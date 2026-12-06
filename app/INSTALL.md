@@ -20,6 +20,7 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 | [LXMF daemon (store-and-forward sync, phone remote control)](#lxmf-daemon) | node+python | carrier | lxmf | lxmf | tested |
 | [Coding agent (OpenCode) through the app](#coding-agent) | node | tool | - | - | tested |
 | [Email bridge (IMAP/SMTP)](#email-bridge) | node | tool | - | - | tested |
+| [Mail, calendar and contacts helper (a headless node with --pim)](#mail-helper) | node | tool | - | - | tested |
 | [Node-RED flows](#node-red-flows) | browser | tool | - | - | tested |
 
 ## Web app (any browser)
@@ -228,6 +229,26 @@ set the environment, then start serve.mjs
 Run:
 ```
 EODB_MAIL_USER=you@example.com EODB_MAIL_PASS=<app password> node app/serve.mjs 8852
+```
+
+## Mail, calendar and contacts helper (a headless node with --pim)
+<a id="mail-helper"></a>
+
+A device of yours that stays on reads and sends your mail (IMAP/SMTP) and syncs calendars and contacts (CalDAV/CardDAV), and writes them into the space as entries; messages, events and contacts you add are requests it carries out and answers. In the app: Comms and events -> Mail -> Accounts opens the provider's app-password page, takes the password and seals it to the helper's key, so it is never in the log in the clear. Many accounts; Gmail, iCloud, Fastmail, Yahoo, Outlook.com or any IMAP/SMTP server. Mail can be sent plain or encrypted (OpenPGP, to a key or a password, files too). Small attachments are kept as files; conversations, archive, rules by sender and person pages are folded from the log.
+
+- **Needs:** an app password (Gmail needs 2-step verification first); a device that stays on, joined to the space
+- **Joins a shared space:** yes (--join)
+- **Writes:** mail, events, contacts, attachments (as files), account status; sends the mail and adds the events and contacts the space asks for
+- **Files:** `app/pim.mjs`, `app/pim-setup.mjs`, `app/mail.mjs`, `app/mime.mjs`, `app/dav.mjs`, `app/headless.mjs`, `app/people.js`; **tests:** `app/test/pim.test.mjs`, `app/test/mail.test.mjs`, `app/test/dav.test.mjs`, `app/test/crypto.test.mjs`
+- **Limits:** tested against stand-in mail and calendar servers on one machine, not a real provider; Gmail calendars and contacts need OAuth, so they are not offered with an app password; a space has one key: anyone linked into the space can read its mail, so keep mail in a space of its own; anyone who can write to the space could send an account to the helper (the app shows which device it seals to); two helpers that cannot reach each other can both send the same request; new mail is looked for about once a minute, not pushed
+
+Install:
+```
+join the space as a headless node (see above), then in the app: Mail -> Accounts (or `node app/pim-setup.mjs --dir ./node` on the helper itself)
+```
+Run:
+```
+node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:..." --pim
 ```
 
 ## Node-RED flows

@@ -389,6 +389,11 @@ body.immersive #main .vfile{height:100dvh}
 #side .nblock>.nsec{-webkit-touch-callout:none}
 /* connecting accounts */
 .provs{display:flex;flex-wrap:wrap;gap:8px}.step{display:flex;gap:10px;align-items:flex-start;margin:8px 0}.step>b{flex:none;width:24px;height:24px;border-radius:50%;background:var(--sel2);display:inline-flex;align-items:center;justify-content:center;font-size:13px}.step>span{flex:1}.step small{color:var(--mut)}.step a.b{display:inline-flex;margin-top:6px;text-decoration:none}
+/* collapsible sidebar sections */
+#side .nblock{position:relative}#side .ncarb{position:absolute;left:6px;top:8px;z-index:2;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:0;background:none;color:var(--mut);border-radius:8px;cursor:pointer;padding:0}#side .ncarb svg{width:13px;height:13px;transition:transform .15s}#side .ncarb:hover{background:var(--sel)}
+#side .nblock.shut .ncarb svg{transform:rotate(-90deg)}#side .nblock.shut>*:not(.ncarb):not(:nth-child(2)){display:none}#side .nblock>.nsec{cursor:pointer}#side .nblock>.nsec.nhead{cursor:default}
+#side .nblock>.nsec{padding-left:34px}
+@media (max-width:800px){#side .ncarb{width:44px;height:44px;left:0;top:0}}
 </style>
 </head><body>
 <style id="shell-css">
@@ -1182,14 +1187,17 @@ function side(){
   SEC+='<div class="corg">'+(chatTree()||'<div class="cempty">No conversations yet.</div>')+'</div>';
  }
  SEC+=(shows('auto')?nav(U.sel==='auto',"U.sel='auto';render()",'git-branch','Automations'):'')+(shows('sql')?nav(U.sel==='sql',"U.sel='sql';render()",'code','SQL'):'');S.tools=SEC;
- h+=sectionOrder().filter(k=>S[k]).map(k=>'<div class="nblock" data-sec="'+k+'">'+S[k]+'</div>').join('')+'</div>';
+ h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
  h+='<div class="side-foot">'+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Network','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
  {const a=document.getElementById('side');a.className='nav';a.innerHTML=h;}}
 
 
 
 /* ---- the sidebar's sections can be put in the order the person likes: press and hold a heading, then drag it. Kept on this device. ---- */
-const SEC_DEFAULT=['people','drive','data','tools'];
+const SEC_DEFAULT=['people','drive','data','tools'],SEC_NAME={people:'Comms and events',drive:'Drive',data:'Data',tools:'Tools'};
+function sectionShut(k){try{return !!JSON.parse(localStorage.getItem('eodb-section-shut')||'{}')[k];}catch{return false;}}
+function toggleSection(k){let o={};try{o=JSON.parse(localStorage.getItem('eodb-section-shut')||'{}');}catch{}o[k]=!o[k];localStorage.setItem('eodb-section-shut',JSON.stringify(o));side();}
+document.addEventListener('click',e=>{const h=e.target.closest&&e.target.closest('#side .nblock>.nsec:not(.nhead)');if(h&&!e.target.closest('button'))toggleSection(h.parentElement.dataset.sec);});   // tapping a heading folds its section
 function sectionOrder(){let o=[];try{o=JSON.parse(localStorage.getItem('eodb-section-order')||'[]');}catch{}o=o.filter(k=>SEC_DEFAULT.includes(k));return [...o,...SEC_DEFAULT.filter(k=>!o.includes(k))];}
 (function wireSectionDrag(){
  const HOLD_MS=420,SLOP=8;   // typed gap: how long a press holds, and how far a finger may drift, before it is a drag and not a scroll
