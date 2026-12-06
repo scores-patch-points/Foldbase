@@ -153,7 +153,7 @@ async function openCopy(hash) {
     await make(); D = fold(); U.copying = false; U.msg = ''; U.view = null; U.vfull = null; U.sel = 'doc:' + id; openFull(id);
   } catch (e) { console.error(e); U.copying = false; U.msg = 'It could not be opened: ' + (e && e.message || e); render(); }
 }
-function copyButton(f, b) { const to = COPY_TO[viewKind(f, b.bytes)]; return to && !ENGINE.mirror ? '<button class="b" onclick="openCopy(\'' + f.hash + '\')">' + ic('note-pencil') + ' Copy to ' + (to === 'sheet' ? 'Sheets' : 'Docs') + '</button>' : ''; }
+function copyButton(f, b) { const to = COPY_TO[viewKind(f, b.bytes)]; return (to && !ENGINE.mirror ? '<button class="b" onclick="openCopy(\'' + f.hash + '\')">' + ic('note-pencil') + ' Copy to ' + (to === 'sheet' ? 'Sheets' : 'Docs') + '</button>' : '') + (!ENGINE.mirror && shows('mail') ? '<button class="b" onclick="mailFile(\'' + f.hash + '\')">' + ic('envelope') + ' Send</button>' : ''); }
 function viewFull(on) { U.vfull = on ? U.view : null; if (on) history.pushState({ vfull: 1 }, ''); else if (history.state && history.state.vfull) history.back(); render(); }
 function fileBack() { if (U.vfull) return viewFull(false); U.view = null; U.fpanel = null; U.fhist = null; U.msg = ''; render(); }
 addEventListener('popstate', () => { if (U.vfull && !(history.state && history.state.vfull)) { U.vfull = null; render(); } });

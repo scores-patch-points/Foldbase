@@ -1,0 +1,323 @@
+// people.js: mail, calendar and contacts. What is shown is folded from the log, where the helper device (pim.mjs) wrote it; what is sent or added is
+// a request entry the helper carries out and answers. Mail is shown as words, never as a page. Encryption is OpenPGP (vendor/editors/crypto.js), done
+// on this device before a message becomes a request, so the helper and the provider carry only the encrypted text.
+'use strict';
+
+const PIM = (() => {
+  let at = -1, v = null;
+  return () => {
+    if (at === LOG.length && v) return v;
+    const gone = new Set(), done = {}, state = {}, byId = (op) => { const m = new Map(); for (const e of LOG) if (e.op === op && e.body && e.body.id) m.set(e.body.id, { ...e.body, eid: e.id }); return m; };
+    for (const e of LOG) { if (e.op === 'retract') gone.add(e.body.of); else if (e.op === 'pim-done+') done[e.body.of] = e.body; else if (e.op === 'mail-st+') state[e.body.of] = e.body.s; }
+    const mail = [...byId('mail+').values()].filter((m) => !gone.has(m.eid)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const mout = [...byId('mail-out+').values()].filter((m) => !gone.has(m.eid));
+    const cal = [...byId('cal+').values()].filter((e) => !gone.has(e.eid) && !e.cancelled), calOut = [...byId('cal-out+').values()].filter((e) => !gone.has(e.eid));
+    const have = new Set(cal.map((e) => e.uid)); const events = [...cal, ...calOut.filter((e) => !have.has(e.id)).map((e) => ({ ...e, uid: e.id, pending: true }))].sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    const ct = [...byId('ct+').values()].filter((c) => !gone.has(c.eid)), ctOut = [...byId('ct-out+').values()].filter((c) => !gone.has(c.eid)), haveC = new Set(ct.map((c) => c.uid));
+    const contacts = [...ct, ...ctOut.filter((c) => !haveC.has(c.id)).map((c) => ({ ...c, uid: c.id, pending: true }))].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    let mine = null; for (const e of LOG) if (e.op === 'pgp-me=') mine = e.body;
+    const keys = [...new Map(LOG.filter((e) => e.op === 'pgp+' && !gone.has(e.id)).map((e) => [e.body.fp, { ...e.body, eid: e.id }])).values()];
+    const rules = [...byId('rule+').values()].filter((r) => !gone.has(r.eid));
+    // a conversation is a message and the messages that answer it, through the ids mail carries (Message-ID, In-Reply-To)
+    const byMid = new Map(mail.filter((m) => m.mid).map((m) => [m.mid, m])), rootOf = (m) => { let x = m, n = 0; while (x.re && byMid.has(x.re) && n++ < 50) x = byMid.get(x.re); return x.id; };
+    const groups = new Map(); for (const m of mail) { const k = rootOf(m); (groups.get(k) || groups.set(k, []).get(k)).push(m); }
+    const known = new Set(contacts.flatMap((c) => strs(c.emails)));
+    const own = new Set([...(mine && mine.email ? [mine.email] : []), ...mail.filter((m) => m.box === 'sent').map((m) => bare(m.from))]);
+    const threads = [...groups].map(([id, msgs]) => { msgs.sort((a, b) => String(a.date).localeCompare(String(b.date))); const inb = msgs.filter((m) => m.box === 'in'), last = msgs[msgs.length - 1];
+      return { id, msgs, last, inbound: inb, unread: inb.filter((m) => !state[m.id] || state[m.id] === 'unread').length, archived: inb.length > 0 && inb.every((m) => state[m.id] === 'archived'), needsReply: last.box === 'in' && !own.has(bare(last.from)) && state[last.id] !== 'archived' && (known.has(bare(last.from)) || msgs.some((m) => m.box === 'sent')) }; })   // someone you know, or a conversation you took part in: not a newsletter
+      .sort((a, b) => String(b.last.date).localeCompare(String(a.last.date)));
+    at = LOG.length; return (v = { mail, mout, done, events, contacts, mine, keys, rules, state, threads });
+  };
+})();
+const strs = (a) => (Array.isArray(a) ? a : []).map(String);
+const bare = (a) => { const m = /<([^<>\s]+@[^<>\s]+)>/.exec(a) || /([^\s<>"]+@[^\s<>"]+)/.exec(a); return m ? m[1].toLowerCase() : ''; };   // regex-ok: address framing
+const nameOf = (a) => { const s = String(a).replace(/<[^>]*>/g, '').replace(/"/g, '').trim(); return s || bare(a) || 'Unknown'; };   // regex-ok: address framing
+const whenText = (iso) => { const d = new Date(iso); if (!iso || Number.isNaN(d.getTime())) return ''; const n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) }); };
+const setupHint = (what) => '<div class="empty tight"><p class="note" style="max-width:34em;margin:0 auto">' + what + ' comes from a device of yours that stays on. On it, run <code>node app/pim-setup.mjs --dir ./node</code> once (it asks for your address and an <b>app password</b>, which stays on that device), then start it with the command below. Nothing is sent to us.</p>' + (ENGINE.mirror ? '' : '<button class="b p" style="margin-top:10px" onclick="copyHelper()">' + ic('link') + ' Copy the helper command</button><div id="hmsg" class="note"></div>') + '</div>';
+async function copyHelper() {
+  if (!mailShareOk()) return; const m = document.getElementById('hmsg');
+  try { const l = await ENGINE.share({ routes: DEFAULT_ROUTES }); await navigator.clipboard.writeText('node app/headless.mjs --dir ./node --passphrase "$PW" --join "' + l + '" --pim'); if (m) m.textContent = 'Copied. Run it on the device that stays on, after pim-setup. The link opens this whole space, so keep it to yourself.'; }
+  catch (e) { if (m) m.textContent = 'Could not make the link: ' + e.message; }
+}
+
+const peopleHead = (title, actions) => '<div class="phead"><h1>' + esc(title) + '</h1><span class="pact">' + actions + '</span></div>';
+const avatar = (who, lock) => '<i class="av">' + (lock ? ic(lock) : esc((nameOf(who).match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase())) + '</i>';   // regex-ok: first letter of a name for a badge
+/* ---- Mail ---- */
+const TABS = [['in', 'Inbox'], ['reply', 'Needs reply'], ['out', 'Sent'], ['arch', 'Archive']];
+function threadRow(t) {
+  const m = t.last, out = m.box === 'sent', who = out ? 'To ' + strs(m.to).map(nameOf).join(', ') : nameOf(m.from), sealed = isArmored(m.text), unread = t.unread > 0;
+  return '<div class="lrow"><button class="lmain mrow' + (unread ? ' unread' : '') + '" onclick="openThread(\'' + t.id + '\')">' + avatar(out ? strs(m.to)[0] || '?' : m.from, sealed ? 'lock-simple' : '') +
+    '<span class="mt"><span class="l1"><b>' + esc(who) + (t.msgs.length > 1 ? ' <small class="cnt">' + t.msgs.length + '</small>' : '') + '</b><time>' + esc(whenText(m.date)) + '</time></span><em>' + esc(m.subj || '(no subject)') + '</em><small>' + esc(sealed ? 'Encrypted message' : String(m.text || '').replace(/\s+/g, ' ').slice(0, 110)) + '</small></span></button></div>';   // regex-ok: tidy whitespace for display
+}
+function vMail() {
+  const P = PIM(), box = U.mbox || 'in';
+  if (U.mid) { const t = P.threads.find((x) => x.id === U.mid); if (t) return vThread(t); }
+  const waiting = P.mout.filter((o) => !P.done[o.id]), failed = P.mout.filter((o) => P.done[o.id] && !P.done[o.id].ok);
+  const inbox = P.threads.filter((t) => t.inbound.length && !t.archived), pools = { in: inbox, reply: inbox.filter((t) => t.needsReply), out: P.threads.filter((t) => t.msgs.some((m) => m.box === 'sent')), arch: P.threads.filter((t) => t.archived) };
+  const list = pools[box] || [];
+  let h = peopleHead('Mail', (ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="compose()">' + ic('plus') + ' Write</button>') + '<button class="tool icon" aria-label="Rules" onclick="rulesSheet()">' + ic('sliders-horizontal') + '</button><button class="tool icon" aria-label="Keys" onclick="keysSheet()">' + ic('key') + '</button>');
+  h += '<div class="dtabs">' + TABS.map(([k, n]) => '<button class="dtab' + (box === k ? ' on' : '') + '" onclick="U.mbox=\'' + k + '\';render()">' + n + (k === 'in' && pools.in.some((t) => t.unread) ? ' <span class="dc">' + pools.in.filter((t) => t.unread).length + '</span>' : k === 'reply' && pools.reply.length ? ' <span class="dc">' + pools.reply.length + '</span>' : '') + '</button>').join('') + '</div>';
+  const seen = ENGINE.people().map((p) => p.name || p.device || 'a device');
+  if (P.mail.length && seen.length) h += '<div class="note vis">' + ic('eye') + ' Everything in this space is readable by ' + esc(seen.slice(0, 3).join(', ')) + (seen.length > 3 ? ' and ' + (seen.length - 3) + ' more' : '') + '. <button class="b" onclick="if(confirm(\'Open a new, empty space for mail? Your mail here stays where it is; set up the helper for the new space.\'))switchSpace(createSpace(\'Mail\'))">Use a space of its own</button></div>';
+  if (waiting.length) h += '<div class="note vis">' + ic('hourglass') + ' ' + waiting.length + ' waiting for your mail helper to send ' + (waiting.length === 1 ? 'it' : 'them') + '. It must be running.</div>';
+  for (const o of failed) h += '<div class="alert">' + ic('warning') + ' “' + esc(o.subj || '(no subject)') + '” was not sent: ' + esc(P.done[o.id].err || 'unknown') + '</div>';
+  if (box === 'out') h += waiting.map((o) => '<div class="lrow"><div class="lmain mrow">' + avatar(strs(o.to)[0] || '?', o.enc ? 'lock-simple' : '') + '<span class="mt"><span class="l1"><b>To ' + esc(strs(o.to).map(nameOf).join(', ')) + '</b><time>sending…</time></span><em>' + esc(o.subj || '(no subject)') + '</em><small>' + esc(o.enc ? 'Encrypted' : String(o.text || '').replace(/\s+/g, ' ').slice(0, 90)) + '</small></span></div></div>').join('');   // regex-ok: tidy whitespace for display
+  if (!P.mail.length && !waiting.length) return h + setupHint('Mail');
+  if (!list.length && !(box === 'out' && waiting.length)) return h + '<div class="empty tight"><p class="note">' + (box === 'reply' ? 'Nothing is waiting for your answer.' : box === 'arch' ? 'Nothing archived.' : 'Nothing here.') + '</p></div>';
+  return h + list.slice(0, 200).map(threadRow).join('');
+}
+const isArmored = (t) => /^\s*-----BEGIN PGP MESSAGE-----/.test(String(t || ''));   // regex-ok: armor header
+const SHOWN = {};   // decrypted words, kept in this page only: never written anywhere
+async function openThread(id) {
+  U.mid = id; const t = PIM().threads.find((x) => x.id === id);
+  if (t && !ENGINE.mirror) for (const m of t.inbound) if (!PIM().state[m.id] || PIM().state[m.id] === 'unread') await appendQ('mail-st+', { of: m.id, s: 'read' });
+  D = fold(); render();
+}
+async function archiveThread(id, on) {
+  const t = PIM().threads.find((x) => x.id === id); if (!t || ENGINE.mirror) return;
+  for (const m of t.inbound) await appendQ('mail-st+', { of: m.id, s: on ? 'archived' : 'read' });
+  D = fold(); U.mid = null; render(); snack(on ? 'Archived' : 'Moved back to the inbox', 'Undo', () => archiveThread(id, !on));
+}
+function vThread(t) {
+  const last = t.last;
+  let h = '<div class="vhead"><button class="b g back" onclick="U.mid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(last.subj || '(no subject)') + '</span>' +
+    (ENGINE.mirror ? '' : '<button class="b g" aria-label="' + (t.archived ? 'Move to inbox' : 'Archive') + '" onclick="archiveThread(\'' + t.id + '\',' + !t.archived + ')">' + ic(t.archived ? 'arrow-counter-clockwise' : 'archive') + '</button><button class="b g" aria-label="Make a note" onclick="mailToNote(\'' + last.id + '\')">' + ic('note-pencil') + '</button><button class="b g" aria-label="Reply" onclick="compose(\'' + last.id + '\')">' + ic('arrow-u-up-left') + '</button>') +
+    '<button class="b g" aria-label="Delete" onclick="for (const m of PIM().threads.find((x) => x.id === \'' + t.id + '\').msgs) act(\'retract\',{of:m.eid});U.mid=null">' + ic('trash') + '</button></div>';
+  h += t.msgs.map((m) => vMessage(m)).join('');
+  return '<div class="vfile mail">' + h + '</div>';
+}
+function vMessage(m) {
+  const sealed = isArmored(m.text), words = SHOWN[m.id];
+  let h = '<div class="mhead"><b>' + esc(nameOf(m.from)) + '</b>' + (nameOf(m.from) === bare(m.from) ? '' : ' <small>' + esc(bare(m.from)) + '</small>') + '<br><small>To ' + esc(strs(m.to).map(nameOf).join(', ')) + (strs(m.cc).length ? ' · Cc ' + esc(strs(m.cc).map(nameOf).join(', ')) : '') + ' · ' + esc(whenText(m.date)) + '</small></div>';
+  if (sealed && !words) h += '<div class="card mseal">' + ic('lock-simple') + ' <b>This message is encrypted.</b><div class="note">Opened here, on this device. The words are not saved anywhere.</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="b p" onclick="openSealed(\'' + m.id + '\',false)">' + ic('key') + ' Open with my key</button><button class="b" onclick="openSealed(\'' + m.id + '\',true)">Open with a password</button></div><div id="mmsg-' + m.id + '" class="note"></div></div>';
+  else h += '<pre class="mbody">' + esc(words ? words.text : m.text) + '</pre>' + (words ? '<div class="note" style="padding:0 16px">' + (words.signatureOk ? ic('seal-check') + ' Signed by a key you hold.' : 'Not signed, or signed by a key you do not hold.') + '</div>' : '');
+  const att = Array.isArray(m.att) ? m.att : [];
+  if (att.length) h += '<div class="atts">' + att.map((a, i) => { const f = a.hash && D.files.find((x) => x.hash === a.hash), pgp = /\.(pgp|gpg|asc)$/i.test(a.name || '');   // regex-ok: a file extension
+    return '<div class="att">' + ic('paperclip') + '<span>' + esc(a.name || 'attachment') + '<small>' + esc(fmtSize(a.size || 0)) + '</small></span>' +
+      (!a.hash ? '<small>too large to keep here</small>' : !BLOBS.has(a.hash) ? '<small>arriving…</small>' : f ? '<button class="b" onclick="U.sel=\'files\';U.view=\'' + a.hash + '\';render()">Open</button>' : (pgp ? '<button class="b" onclick="saveAtt(\'' + m.id + '\',' + i + ',true)">' + ic('lock-simple') + ' Decrypt</button>' : '') + '<button class="b" onclick="saveAtt(\'' + m.id + '\',' + i + ')">Save to Files</button>') + '</div>'; }).join('') + '</div>';
+  return '<div class="msg">' + h + '</div>';
+}
+async function saveAtt(mid, i, decrypt) {
+  const m = PIM().mail.find((x) => x.id === mid), a = m && m.att[i], b = a && BLOBS.get(a.hash); if (!b || ENGINE.mirror) return;
+  let bytes = b.bytes, name = a.name, type = a.type;
+  if (decrypt) {
+    try { const how = confirm('OK: open it with your key.   Cancel: open it with a password.'), pass = askText(how ? 'Your key passphrase' : 'The password for this file'); if (pass == null) return;
+      bytes = await (await cryptoLib()).decryptBytes(bytes, how ? { privateKey: PIM().mine.priv, passphrase: pass } : { password: pass }); name = name.replace(/\.(pgp|gpg|asc)$/i, '') || 'file'; type = ''; }   // regex-ok: a file extension
+    catch (e) { return snack('It did not open: wrong passphrase or password, or it was not for you'); }
+  }
+  const hash = await putBlob(bytes, type), fe = await appendQ('file+', { ws: U.ws, hash, name, size: bytes.length, type, at: 'Today' });
+  try { await ingest({ ws: U.ws, hash, name, type, eid: fe.id }); } catch (e) { console.warn(e); }
+  D = fold(); U.sel = 'files'; U.view = hash; render();
+}
+async function mailToNote(mid) {
+  const m = PIM().mail.find((x) => x.id === mid); if (!m || ENGINE.mirror) return;
+  const text = isArmored(m.text) && SHOWN[m.id] ? SHOWN[m.id].text : isArmored(m.text) ? '(encrypted: open it in Mail first)' : m.text;
+  const id = await newDoc('note', m.subj || 'Mail', 'From ' + nameOf(m.from) + ' <' + bare(m.from) + '>, ' + whenText(m.date) + '\n\n' + text); D = fold(); U.sel = 'doc:' + id; render();
+}
+async function cryptoLib() { return editorLib('crypto'); }
+const askText = (q) => new Promise((res) => { const v = prompt(q); res(v == null ? null : v); });
+async function openSealed(id, usePassword) {
+  const m = PIM().mail.find((x) => x.id === id), P = PIM(), say = (t) => { const e = document.getElementById('mmsg-' + id); if (e) e.textContent = t; };
+  try {
+    const lib = await cryptoLib();
+    const pass = await askText(usePassword ? 'The password for this message' : 'Your key passphrase'); if (pass == null) return;
+    if (!usePassword && !P.mine) return say('You have no key yet. Open Keys to make one.');
+    SHOWN[id] = await lib.decrypt(m.text, usePassword ? { password: pass } : { privateKey: P.mine.priv, passphrase: pass, senderKeys: P.keys.map((k) => k.armor) }); render();
+  } catch (e) { say('It did not open: ' + (/passphrase|password|Session key|decrypt/i.test(String(e.message)) ? 'wrong passphrase or password, or it was not for you' : e.message)); }   // regex-ok: library error text
+}
+
+/* ---- writing ---- */
+let DRAFT = null;
+function compose(replyTo, toList, files) {
+  if (ENGINE.mirror) return;
+  const P = PIM(), r = replyTo && P.mail.find((x) => x.id === replyTo);
+  DRAFT = { att: (files || []).slice(), re: r ? r.mid : '', to: toList ? toList.join(', ') : r ? bare(r.from) : '', subj: r ? (/^re:/i.test(r.subj) ? r.subj : 'Re: ' + r.subj) : '', text: r ? '\n\n' + nameOf(r.from) + ' wrote:\n' + String(r.text).split('\n').slice(0, 30).map((l) => '> ' + l).join('\n') : '' };   // regex-ok: subject prefix
+  const emails = [...new Set(P.contacts.flatMap((c) => strs(c.emails)))];
+  openSheet('<div class="fh" style="margin-bottom:6px"><h2 class="shname">Write</h2><button class="b g" aria-label="Close" style="margin-left:auto" onclick="closeM()">' + ic('x') + '</button></div>' +
+    '<datalist id="mto">' + emails.map((e) => '<option value="' + esc(e) + '">').join('') + '</datalist>' +
+    '<input id="cto" class="txt" list="mto" aria-label="To (separate with commas)" placeholder="To" value="' + esc(DRAFT.to) + '" inputmode="email" autocomplete="off">' +
+    '<input id="csub" class="txt" aria-label="Subject" placeholder="Subject" value="' + esc(DRAFT.subj) + '" style="margin-top:8px">' +
+    '<textarea id="ctxt" class="txt" aria-label="Message" rows="8" style="margin-top:8px;width:100%">' + esc(DRAFT.text) + '</textarea>' +
+    '<div id="catts" class="chips" style="margin-top:8px"></div><select id="cattpick" class="txt" aria-label="Attach a file from your space" onchange="attachPick(this)" style="margin-top:6px"><option value="">' + (D.files.length ? 'Attach a file…' : 'No files in this space to attach') + '</option>' + D.files.slice().reverse().slice(0, 100).map((f) => '<option value="' + f.hash + '">' + esc(f.name) + ' · ' + fmtSize(f.size || 0) + '</option>').join('') + '</select>' +
+    '<label class="note" style="display:block;margin-top:8px">Protection <select id="cenc" class="txt" style="width:auto" onchange="encHint()"><option value="">None: readable by the mail provider</option><option value="key">Encrypt to their key</option><option value="pw">Encrypt with a password you tell them separately</option></select></label>' +
+    '<div id="chint" class="note"></div><div id="cerr" class="note" style="color:var(--bad)"></div>' +
+    '<button class="b p wide" id="csend" onclick="sendMailNow()" style="margin-top:8px">' + ic('arrow-right') + ' Send</button>');
+  document.getElementById('modal').classList.add('on'); if (matchMedia('(max-width:800px)').matches) document.getElementById('modal').classList.add('bottom');
+  drawAtts(); focusId(DRAFT.to ? 'ctxt' : 'cto');
+}
+function drawAtts() { const e = document.getElementById('catts'); if (e) e.innerHTML = DRAFT.att.map((a, i) => '<span class="chipb on">' + ic('paperclip') + ' ' + esc(a.name) + ' <button class="b g" aria-label="Remove ' + esc(a.name) + '" onclick="DRAFT.att.splice(' + i + ',1);drawAtts()">' + ic('x') + '</button></span>').join(''); }
+function attachPick(sel) { const f = D.files.find((x) => x.hash === sel.value); sel.value = ''; if (f && !DRAFT.att.some((a) => a.hash === f.hash)) { DRAFT.att.push({ hash: f.hash, name: f.name, type: f.type || '' }); drawAtts(); } }
+function mailFile(hash) { const f = D.files.find((x) => x.hash === hash); if (f) { U.sel = 'mail'; U.mid = null; render(); compose(null, null, [{ hash, name: f.name, type: f.type || '' }]); } }
+function encHint() { const v = document.getElementById('cenc').value, h = document.getElementById('chint'); h.textContent = v === 'key' ? 'Everyone you write to needs a key in Keys. Subject and who it is to stay readable; the words do not.' : v === 'pw' ? 'They open it with the password in any app that reads OpenPGP. Choose a long one, and send it another way.' : ''; }
+async function sendMailNow() {
+  const say = (t) => { document.getElementById('cerr').textContent = t; };
+  const to = document.getElementById('cto').value.split(',').map((s) => s.trim()).filter(Boolean), subj = document.getElementById('csub').value.trim(), mode = document.getElementById('cenc').value; let text = document.getElementById('ctxt').value;
+  if (!to.length || to.some((a) => !bare(a))) return say('Add at least one address, separated by commas.');
+  const b = document.getElementById('csend'); b.disabled = true;
+  try {
+    let enc = '', files = (DRAFT.att || []).map((a) => ({ hash: a.hash, name: a.name, type: a.type }));
+    if (mode) {
+      const lib = await cryptoLib(), P = PIM(); enc = mode;
+      if (mode === 'key') {
+        const keys = to.map((a) => P.keys.find((k) => strs(k.emails).includes(bare(a)))); const missing = to.filter((a, i) => !keys[i]);
+        if (missing.length) { b.disabled = false; return say('No key yet for ' + missing.map(bare).join(', ') + '. Add one in Keys, or choose a password.'); }
+        let sign = null, pass = null; if (P.mine) { pass = await askText('Your key passphrase, to sign it (cancel to send unsigned)'); sign = pass == null ? null : P.mine.priv; }
+        const recips = keys.map((k) => k.armor).concat(P.mine ? [P.mine.pub] : []);
+        text = await lib.encrypt(text, { to: recips, signWith: sign, passphrase: pass });
+        files = await sealFiles(lib, files, { to: recips });
+      } else {
+        const pw = await askText('A password for this message. Tell them it another way.'); if (!pw) { b.disabled = false; return; }
+        text = await lib.encrypt(text, { password: pw });
+        files = await sealFiles(lib, files, { password: pw });
+      }
+    }
+    await act('mail-out+', { id: uid('o'), to, cc: [], subj, text, re: DRAFT ? DRAFT.re : '', enc, att: files }); closeM(); U.mid = null; U.mbox = 'out'; render();
+  } catch (e) { say('Not sent: ' + (e && e.message || e)); b.disabled = false; }
+}
+
+/** each attached file encrypted the same way as the words, kept as a new file in the space and named .pgp */
+async function sealFiles(lib, files, how) {
+  const out = []; for (const a of files) { const b = BLOBS.get(a.hash); if (!b) throw new Error('the file ' + a.name + ' is not on this device yet'); const bytes = await lib.encryptBytes(b.bytes, how); out.push({ hash: await putBlob(bytes, 'application/pgp-encrypted'), name: a.name + '.pgp', type: 'application/pgp-encrypted' }); }
+  return out;
+}
+
+/* ---- keys ---- */
+function keysSheet() {
+  const P = PIM(), mine = P.mine;
+  bottomSheet('Keys',
+    '<p class="note">An OpenPGP key lets you send and read encrypted mail with anyone whose program supports it. Your private key is stored locked with your passphrase; nobody, including this app, can open it without that.</p>' +
+    (mine ? '<div class="card"><b>' + ic('key') + ' Your key</b><div class="note">' + esc(mine.email || '') + ' · ' + esc(String(mine.fp || '').toUpperCase().match(/.{1,4}/g)?.join(' ') || '') + '</div><button class="b" onclick="copyMyKey()">' + ic('link') + ' Copy my public key</button></div>' :   // regex-ok: fingerprint grouping
+      '<div class="card"><b>Make your key</b><input id="kname" class="txt" placeholder="Your name" aria-label="Your name" style="margin-top:6px"><input id="kmail" class="txt" placeholder="Your email address" aria-label="Your email address" style="margin-top:6px"><input id="kpass" class="txt" type="password" placeholder="A passphrase you will remember" aria-label="Passphrase" style="margin-top:6px"><button class="b p wide" style="margin-top:8px" onclick="makeMyKey()">Make key</button><div id="kerr" class="note"></div></div>') +
+    '<div class="card"><b>People\'s keys</b>' + (P.keys.length ? P.keys.map((k) => '<div class="ver"><span>' + esc(strs(k.emails).join(', ')) + '<br><small>' + esc(String(k.fp).slice(0, 16).toUpperCase()) + '…</small></span><button class="b g" aria-label="Remove" onclick="act(\'retract\',{of:\'' + k.eid + '\'});closeM()">' + ic('trash') + '</button></div>').join('') : '<div class="note">None yet.</div>') +
+    '<textarea id="kpaste" class="txt" rows="4" placeholder="Paste a public key here" aria-label="Paste a public key" style="margin-top:8px;width:100%"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="b" onclick="addKey()">Add this key</button><input id="kfind" class="txt" placeholder="or an address to look up" aria-label="Look up an address" style="flex:1;min-width:150px"><button class="b" onclick="findKey()">Look up</button></div><div id="kmsg" class="note"></div></div>');
+}
+const kmsg = (t) => { const e = document.getElementById('kmsg') || document.getElementById('kerr'); if (e) e.textContent = t; };
+async function makeMyKey() {
+  const name = document.getElementById('kname').value.trim(), email = bare(document.getElementById('kmail').value), pass = document.getElementById('kpass').value;
+  if (!name || !email || pass.length < 8) return kmsg('A name, an address and a passphrase of at least 8 characters.');
+  kmsg('Making your key…');
+  try { const k = await (await cryptoLib()).makeKey(name, email, pass); await appendQ('pgp-me=', { pub: k.publicKey, priv: k.privateKey, fp: k.fp, email }); D = fold(); closeM(); keysSheet(); } catch (e) { kmsg('Could not make a key: ' + e.message); }
+}
+async function addKey(armored) {
+  try { const k = await (await cryptoLib()).readPublic(armored || document.getElementById('kpaste').value); await appendQ('pgp+', { fp: k.fp, emails: k.emails, armor: k.armor }); D = fold(); closeM(); keysSheet(); } catch (e) { kmsg('That is not a usable public key: ' + e.message); }
+}
+async function findKey() {
+  const a = bare(document.getElementById('kfind').value); if (!a) return kmsg('Type an address.');
+  if (guard('private')) return kmsg('Looking up keys is off while "Use no outside services" is on.');
+  kmsg('Asking keys.openpgp.org for ' + a + ' (it will see this address)…');
+  try { const r = await fetch('https://keys.openpgp.org/vks/v1/by-email/' + encodeURIComponent(a)); if (!r.ok) return kmsg('No published key for ' + a + '. They can send you theirs.'); await addKey(await r.text()); } catch (e) { kmsg('Could not reach the key server: ' + e.message); }
+}
+function copyMyKey() { const k = PIM().mine; if (k) navigator.clipboard.writeText(k.pub).then(() => kmsg('Copied. Send it to anyone who should write to you encrypted.')); }
+
+/* ---- Calendar ---- */
+const dayKey = (e) => (e.allDay ? String(e.start).slice(0, 10) : new Date(e.start).toLocaleDateString('en-CA'));
+function vCalendar() {
+  const P = PIM(), today = new Date().toLocaleDateString('en-CA'), from = U.cfrom || today, list = P.events.filter((e) => dayKey(e) >= from).slice(0, 300);
+  let h = peopleHead('Calendar', ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="newEvent()">' + ic('plus') + ' New event</button>');
+  if (!P.events.length) return h + setupHint('Your calendar');
+  let day = ''; for (const e of list) {
+    const k = dayKey(e); if (k !== day) { day = k; h += '<div class="gt">' + esc(new Date(k + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) + (k === today ? ' · Today' : '')) + '</div>'; }
+    const t = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    h += '<div class="lrow"><div class="lmain evrow"><span class="evt">' + (e.allDay ? 'All day' : esc(t(e.start)) + (e.end ? '<small>' + esc(t(e.end)) + '</small>' : '')) + '</span><span class="evb"><b>' + esc(e.title) + '</b><small>' + [e.place, e.repeats ? 'repeats' : '', e.cal, e.pending ? 'waiting for your helper' : ''].filter(Boolean).map(esc).join(' · ') + '</small></span></div></div>';
+  }
+  return h || h;
+}
+function newEvent() {
+  const d = new Date(Date.now() + 36e5), day = d.toLocaleDateString('en-CA'), hh = String(d.getHours()).padStart(2, '0') + ':00';
+  bottomSheet('New event', '<input id="etitle" class="txt" placeholder="Title" aria-label="Title"><div style="display:flex;gap:8px;margin-top:8px"><input id="eday" class="txt" type="date" value="' + day + '" aria-label="Day"><input id="etime" class="txt" type="time" value="' + hh + '" aria-label="Time"></div><label class="note" style="display:block;margin-top:6px"><input id="eall" type="checkbox"> All day</label><input id="eplace" class="txt" placeholder="Place" aria-label="Place" style="margin-top:6px"><div id="eerr" class="note" style="color:var(--bad)"></div><button class="b p wide" style="margin-top:8px" onclick="saveEvent()">Add</button>');
+  focusId('etitle');
+}
+async function saveEvent() {
+  const title = document.getElementById('etitle').value.trim(), day = document.getElementById('eday').value, time = document.getElementById('etime').value, all = document.getElementById('eall').checked;
+  if (!title || !day) return (document.getElementById('eerr').textContent = 'A title and a day.');
+  const start = all ? day : new Date(day + 'T' + (time || '09:00')).toISOString(), end = all ? '' : new Date(new Date(start).getTime() + 36e5).toISOString();
+  await act('cal-out+', { id: uid('ev') + Date.now().toString(36), title, start, end, allDay: all, place: document.getElementById('eplace').value.trim(), notes: '', cal: '' }); closeM();
+}
+
+/* ---- Contacts ---- */
+function vContacts() {
+  if (U.pid && PIM().contacts.some((c) => c.id === U.pid)) return vPerson(PIM().contacts.find((c) => c.id === U.pid));
+  const P = PIM(), q = (U.cq || '').toLowerCase(), list = P.contacts.filter((c) => !q || (String(c.name) + ' ' + strs(c.emails).join(' ')).toLowerCase().includes(q));
+  let h = peopleHead('Contacts', ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="newContact()">' + ic('plus') + ' New contact</button>');
+  if (!P.contacts.length) return h + setupHint('Your contacts');
+  h += '<input class="txt" id="cqs" placeholder="Search contacts" aria-label="Search contacts" value="' + esc(U.cq || '') + '" oninput="U.cq=this.value;render();focusId(\'cqs\')" style="margin:0 0 4px">';
+  return h + list.slice(0, 300).map((c) => { const key = P.keys.some((k) => strs(k.emails).some((e) => strs(c.emails).includes(e))); return '<div class="lrow"><button class="lmain" onclick="U.pid=\'' + c.id + '\';render()">' + avatar(c.name || strs(c.emails)[0] || '?') + '<span class="mt"><b>' + esc(c.name || strs(c.emails)[0] || 'No name') + '</b><small>' + esc(strs(c.emails).join(', ')) + (c.org ? ' · ' + esc(c.org) : '') + (key ? ' · has a key' : '') + (c.pending ? ' · waiting for your helper' : '') + '</small></span></button></div>'; }).join('');
+}
+function newContact() { bottomSheet('New contact', '<input id="nname" class="txt" placeholder="Name" aria-label="Name"><input id="nmail" class="txt" placeholder="Email" aria-label="Email" inputmode="email" style="margin-top:8px"><input id="ntel" class="txt" placeholder="Phone" aria-label="Phone" inputmode="tel" style="margin-top:8px"><div id="nerr" class="note" style="color:var(--bad)"></div><button class="b p wide" style="margin-top:8px" onclick="saveContact()">Add</button>'); focusId('nname'); }
+async function saveContact() {
+  const name = document.getElementById('nname').value.trim(), mail = bare(document.getElementById('nmail').value), tel = document.getElementById('ntel').value.trim();
+  if (!name) return (document.getElementById('nerr').textContent = 'A name.');
+  await act('ct-out+', { id: uid('ct') + Date.now().toString(36), name, emails: mail ? [mail] : [], phones: tel ? [tel] : [], org: '', notes: '', book: '' }); closeM();
+}
+
+/* ---- asking about all of it: Ask reads mail, events and contacts the way it reads files and tables ---- */
+const SNIP = 380;   // typed gap: how much of a message is quoted into an answer
+function mailFacts(hit, q) {
+  const P = PIM(), out = [], day = (iso) => (iso ? new Date(iso).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : '');
+  for (const m of P.mail.slice(0, 3000)) {
+    const sealed = isArmored(m.text), body = sealed ? '' : String(m.text || ''), sc = hit(`${m.from} ${m.subj} ${body.slice(0, 4000)}`); if (!sc) continue;
+    out.push({ sc: sc + 0.5, addr: 'mail:' + m.id, str: (m.box === 'sent' ? 'sent mail to ' + strs(m.to).join(', ') : 'mail from ' + m.from) + ' on ' + day(m.date) + ', subject "' + m.subj + '"' + (sealed ? ' (encrypted: open it in Mail to read it)' : ': ' + body.replace(/\s+/g, ' ').slice(0, SNIP)) });   // regex-ok: tidy whitespace for display
+  }
+  for (const e of P.events) { const sc = hit(`${e.title} ${e.place} ${e.notes}`); if (sc) out.push({ sc: sc + 0.4, addr: 'cal:' + e.id, str: 'event "' + e.title + '" ' + (e.allDay ? 'on ' + day(e.start) + ' (all day)' : 'on ' + day(e.start) + ' at ' + new Date(e.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + (e.place ? ', at ' + e.place : '') + (e.repeats ? ', repeating' : '') }); }
+  for (const c of P.contacts) { const sc = hit(`${c.name} ${strs(c.emails).join(' ')} ${c.org}`); if (sc) out.push({ sc: sc + 0.4, addr: 'ct:' + c.id, str: 'contact ' + c.name + (strs(c.emails).length ? ' <' + strs(c.emails).join(', ') + '>' : '') + (c.org ? ', ' + c.org : '') }); }
+  return out;
+}
+/** a source link in an answer: take the person to the thing it came from */
+function goSrc(a) {
+  const [k, ...r] = String(a).split(':'), id = r.join(':');
+  if (k === 'mail') { U.sel = 'mail'; U.mid = id; } else if (k === 'cal') U.sel = 'calendar'; else if (k === 'ct') U.sel = 'contacts';
+  else if (k === 'file') { U.sel = 'files'; U.view = id; } else if (k === 'doc') U.sel = 'doc:' + id; else if (k === 'tb') { U.sel = id; U.tab = 'data'; } else return;
+  render();
+}
+
+/** one space key opens everything in a space, so a link to this space opens the mail in it too: say so before a link is made */
+let MAIL_WARNED = false;
+function mailShareOk() {
+  if (MAIL_WARNED) return true; const P = PIM(); if (!P.mail.length && !P.mine) return true;
+  MAIL_WARNED = confirm('This space holds your mail' + (P.mine ? ' and your encrypted key' : '') + '. Anyone who opens a link to this space can read it all.\n\nOnly continue to link your own devices. To share with other people, make a separate space for them.');
+  return MAIL_WARNED;
+}
+
+/* ---- a person: everything the space holds about them, gathered by their address (mail) and by name (the rest, read by the Fold) ---- */
+function vPerson(c) {
+  const P = PIM(), emails = strs(c.emails), mine = (m) => [m.from, ...strs(m.to), ...strs(m.cc)].some((a) => emails.includes(bare(a)));
+  const threads = P.threads.filter((t) => t.msgs.some(mine)).slice(0, 8), key = P.keys.find((k) => strs(k.emails).some((e) => emails.includes(e)));
+  let elsewhere = []; try { elsewhere = retrieve(c.name || emails[0] || '', []).filter((f) => !/^\[(mail|ct):/.test(f)).slice(0, 6); } catch (e) { elsewhere = []; }
+  let h = '<div class="vhead"><button class="b g back" onclick="U.pid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(c.name || emails[0] || 'Contact') + '</span></div>';
+  h += '<div class="pcard">' + avatar(c.name || emails[0] || '?') + '<div><b>' + esc(c.name || '') + '</b><small>' + esc([c.org, ...strs(c.phones)].filter(Boolean).join(' · ')) + '</small></div></div>';
+  h += '<div class="pbtns">' + emails.map((e) => '<button class="b" onclick="compose(null,[\'' + esc(e) + '\'])">' + ic('envelope') + ' ' + esc(e) + '</button>').join('') + '<span class="note">' + (key ? ic('seal-check') + ' You hold their key.' : emails.length ? 'No key yet: ' + 'add one in Mail → Keys to write encrypted.' : '') + '</span></div>';
+  h += '<div class="gt">MAIL</div>' + (threads.length ? threads.map(threadRow).join('') : '<p class="note" style="padding:0 2px">No mail with them yet.</p>');
+  if (elsewhere.length) h += '<div class="gt">ELSEWHERE IN YOUR SPACE</div>' + elsewhere.map((f) => { const m = /^\[([^\]]+)\]\s*(.*)$/s.exec(f) || [0, '', f]; return '<div class="lrow"><button class="lmain"' + (m[1] ? ' onclick="goSrc(\'' + esc(m[1]) + '\')"' : '') + '><span class="note" style="white-space:normal">' + esc(m[2].split('\n')[0]) + '</span></button></div>'; }).join('');
+  return '<div class="vfile mail">' + h + '</div>';
+}
+
+/* ---- Today (on Home): what is on, and who is waiting for an answer ---- */
+function todayCard() {
+  const P = PIM(); if (!P.mail.length && !P.events.length) return '';
+  const today = new Date().toLocaleDateString('en-CA'), tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('en-CA');
+  const evs = P.events.filter((e) => [today, tomorrow].includes(dayKey(e))).slice(0, 4), need = P.threads.filter((t) => t.needsReply).slice(0, 3);
+  if (!evs.length && !need.length) return '';
+  const t = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return '<div class="today"><div class="gt">TODAY</div>' + evs.map((e) => '<button class="trow" onclick="U.sel=\'calendar\';render()">' + ic('calendar-check') + '<span><b>' + esc(e.title) + '</b><small>' + (dayKey(e) === today ? 'Today' : 'Tomorrow') + ' · ' + (e.allDay ? 'All day' : esc(t(e.start))) + (e.place ? ' · ' + esc(e.place) : '') + '</small></span></button>').join('') +
+    need.map((th) => '<button class="trow" onclick="U.sel=\'mail\';openThread(\'' + th.id + '\')">' + ic('envelope') + '<span><b>' + esc(nameOf(th.last.from)) + ' is waiting for an answer</b><small>' + esc(th.last.subj || '(no subject)') + '</small></span></button>').join('') + '</div>';
+}
+
+/* ---- rules: what to do with mail from one sender. The sender is an address or @domain; nothing in the words is read. ---- */
+function rulesSheet() {
+  const P = PIM(), tables = D.tb.slice();
+  bottomSheet('Rules', '<p class="note">Applied by your mail helper to new mail, by who it is from.</p>' +
+    (P.rules.length ? P.rules.map((r) => '<div class="ver"><span><b>' + esc(r.from) + '</b><br><small>' + (r.do === 'archive' ? 'Archive it' : 'Add a row to ' + esc((TB(r.table) || { name: 'a table' }).name)) + '</small></span><button class="b g" aria-label="Remove rule" onclick="act(\'retract\',{of:\'' + r.eid + '\'});closeM()">' + ic('trash') + '</button></div>').join('') : '<p class="note">No rules yet.</p>') +
+    '<div class="card"><b>New rule</b><input id="rfrom" class="txt" placeholder="Mail from (address or @domain)" aria-label="Mail from" style="margin-top:6px"><select id="rdo" class="txt" aria-label="Then" style="margin-top:6px" onchange="document.getElementById(\'rtb\').hidden=this.value!==\'table\'"><option value="archive">Archive it</option><option value="table">Add a row to a table</option></select><select id="rtb" class="txt" aria-label="Table" hidden style="margin-top:6px"><option value="">A new table called Mail</option>' + tables.map((t) => '<option value="' + t.id + '">' + esc(t.name) + '</option>').join('') + '</select><div id="rerr" class="note" style="color:var(--bad)"></div><button class="b p wide" style="margin-top:8px" onclick="saveRule()">Add rule</button></div>');
+}
+async function saveRule() {
+  const from = document.getElementById('rfrom').value.trim().toLowerCase(), act_ = document.getElementById('rdo').value; let table = document.getElementById('rtb').value;
+  if (!(bare(from) || /^@[^\s@]+\.[^\s@]+$/.test(from))) return (document.getElementById('rerr').textContent = 'An address like ada@x.org, or a domain like @x.org.');   // regex-ok: address framing
+  const rule = { id: uid('r') + Date.now().toString(36), from: bare(from) || from, do: act_ };
+  if (act_ === 'table') {
+    const fields = {};
+    if (!table) { table = uid('t'); await appendQ('tb+', { id: table, ws: U.ws, name: 'Mail', std: null }); for (const [k, n] of [['from', 'From'], ['subject', 'Subject'], ['date', 'Date'], ['text', 'Text']]) { const id = uid('f'); fields[k] = id; await appendQ('fld+', { tb: table, id, n, t: 'text' }); } }
+    else { const t = TB(table); for (const [k, n] of [['from', 'from'], ['subject', 'subject'], ['date', 'date'], ['text', 'text']]) { const f = t && t.f.find((x) => String(x.n).toLowerCase() === n); if (f) fields[k] = f.id; } if (!Object.keys(fields).length) return (document.getElementById('rerr').textContent = 'That table has no From, Subject, Date or Text column.'); }
+    rule.table = table; rule.fields = fields;
+  }
+  await appendQ('rule+', rule); D = fold(); closeM(); render();
+}

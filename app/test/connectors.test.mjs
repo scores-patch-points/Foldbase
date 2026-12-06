@@ -86,20 +86,22 @@ test('smtpSend speaks EHLO -> AUTH LOGIN -> MAIL/RCPT -> DATA and reports accept
   srv.close();
 });
 
-test('imapFetch logs in, selects, and parses the last messages', async () => {
-  const hdr = 'From: Alice <alice@x>\r\nSubject: Hello\r\nDate: Tue, 1 Jan 2026\r\n\r\n';
-  const body = 'the body text';
+test('imapFetch logs in, selects, and reads the last messages in full, one at a time', async () => {
+  const raw = (n, subj) => `From: Alice <alice@x>\r\nSubject: ${subj}\r\nDate: Tue, 1 Jan 2026 10:00:00 +0000\r\nMessage-ID: <${n}@x>\r\n\r\nthe body text ${n}`;
+  const fetchReply = (tag, uid, text) => `* 1 FETCH (UID ${uid} BODY[] {${text.length}}\r\n${text})\r\n${tag} OK FETCH\r\n`;
   const srv = await lineMock([
     '* OK mock\r\n',                         // greeting
     'a1 OK LOGIN done\r\n',                  // LOGIN
-    '* 2 EXISTS\r\na2 OK [READ-WRITE] SELECT done\r\n', // SELECT
+    '* 2 EXISTS\r\n* OK [UIDVALIDITY 5] ok\r\na2 OK [READ-WRITE] SELECT done\r\n', // SELECT
     '* SEARCH 101 102 103\r\na3 OK SEARCH\r\n',          // UID SEARCH
-    `* 2 FETCH (UID 102 BODY[HEADER.FIELDS (FROM SUBJECT DATE)] {${hdr.length}}\r\n${hdr} BODY[TEXT] {${body.length}}\r\n${body}\r\n)\r\na4 OK FETCH\r\n`, // UID FETCH
+    fetchReply('a4', 102, raw(102, 'Hello')),  // UID FETCH 102
+    fetchReply('a5', 103, raw(103, 'Again')),  // UID FETCH 103
   ]);
-  const messages = await imapFetch({ host: '127.0.0.1', port: srv.address().port, user: 'user', pass: 'pass', limit: 2, plain: true });
-  assert.equal(messages.length, 1);
+  const { uidValidity, messages } = await imapFetch({ host: '127.0.0.1', port: srv.address().port, user: 'user', pass: 'pass', limit: 2, plain: true });
+  assert.equal(uidValidity, 5);
+  assert.equal(messages.length, 2);
   assert.equal(messages[0].subject, 'Hello');
   assert.equal(messages[0].from, 'Alice <alice@x>');
-  assert.match(messages[0].text, /the body text/);
+  assert.match(messages[0].text, /the body text 102/);
   srv.close();
 });
