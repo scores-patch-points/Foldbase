@@ -24,6 +24,7 @@ import * as Paths from './paths.mjs';window.EODB_PATHS=Paths;
 import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Drive from './gdrive.mjs';window.EODB_DRIVE=Drive;
 import * as Link from './link.mjs';window.EODB_LINK=Link;
+import * as Chat from './vendor/chat/index.mjs';window.Chat=Chat;
 import * as B from './vendor/pharos/browser-store.mjs';
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
@@ -541,6 +542,16 @@ body.indoc .content{padding:0}
  #main .gd{height:100vh}
 }
 
+/* Ask fills the whole panel: header, scrolling messages, composer pinned below */
+.chead{display:flex;align-items:center;gap:8px;padding:10px 20px;border-bottom:1px solid var(--line);min-height:48px}.ctitle{font-weight:600;font-size:14.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.inchat section.main#main{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+body.inchat section.main#main>.content{flex:1;min-height:0;padding:0;display:flex;flex-direction:column}
+body.inchat .cchat{max-width:none;width:100%;margin:0;flex:1;min-height:0;display:flex;flex-direction:column}
+body.inchat .cmsgs{flex:1;min-height:0;overflow-y:auto;margin:0;padding:20px 24px 8px;overscroll-behavior:contain}
+body.inchat .cmsgs>*{width:100%;max-width:768px;margin-left:auto;margin-right:auto}
+body.inchat .cmsg.cu{max-width:768px}
+body.inchat .cinput{max-width:800px;margin:0 auto;padding:8px 20px 20px;flex:none}
+@media (max-width:800px){body.inchat section.main#main{height:calc(100dvh - 63px)}body.inchat .cmsgs{padding:14px 12px 6px}body.inchat .cinput{padding:6px 10px 10px}.chead{padding:6px 12px}}
 </style><style>.newgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.newgrid .b{min-height:56px;justify-content:center}.mrow{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer}.mrow span{flex:1}.mrow input{width:20px;height:20px}
 @media (max-width:800px){aside:where(#side) #navtoggle{display:none}.topwrap .bcrumbs.shallow{display:none}#tabbar .t.tnew svg{background:var(--acc);color:var(--bg);border-radius:50%;padding:4px;width:30px;height:30px;margin-top:-4px}#side.nav .sw{padding-right:8px}#side.nav .newwrap{display:none}}
 </style><style>input.txt{flex:1;width:100%;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:var(--s2);border:1px solid var(--line2);border-radius:8px;padding:8px 12px}
@@ -738,7 +749,7 @@ function canon(o){if(o===null||typeof o!=='object')return JSON.stringify(o);if(A
    ids and hashes must look like ids (they go into attributes), rich text is rebuilt from an allowlist, and the other fields that reach markup
    are held to their shape. An entry whose ids are not ids is left out of the page (it stays in the log). */
 const IDISH=v=>v==null||typeof v==='number'||(typeof v==='string'&&/^[\w.:\-]{0,200}$/.test(v));   // regex-ok: id format
-const IDKEYS=['id','tb','ws','doc','rid','fid','after','projectId','of','blk','parent','project','hash','to','src','sequence','ref','folder'];
+const IDKEYS=['chat','id','tb','ws','doc','rid','fid','after','projectId','of','blk','parent','project','hash','to','src','sequence','ref','folder'];
 const SHAPE={t:/^[\w\- ]{0,40}$/,color:/^[a-z]{0,16}$/,font:/^[a-z]{0,16}$/,mime:/^[\w.+\/;= \-]{0,120}$/,std:/^[\w .()\-]{0,60}$/,term:/^[\w:.\/#\-]{0,200}$/,rel:/^[\w:.\-]{0,60}$/};   // regex-ok: field formats
 function safeHtml(h){if(h==null)return null;const doc=new DOMParser().parseFromString('<body>'+String(h),'text/html');return cleanNode(doc.body);}
 function safeEntry(e){const b=e.body;if(!b||typeof b!=='object')return null;const o={...b};
@@ -766,7 +777,7 @@ function fold(upto){
  const dead=new Set();   // newest first, so withdrawing a withdrawal brings the thing back
  for(const e of L)if(e.op==='tomb+'&&e.body)dead.add(e.body.of);   // deleted for good: no retraction brings it back
  for(let i=L.length-1;i>=0;i--)if(L[i].op==='retract'&&!dead.has(L[i].id))dead.add(L[i].body.of);
-  const S={ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],reads:{},maps:{},mapLog:[]};
+  const S={ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]};
  for(const e of L){if(e.op==='retract'||(dead.has(e.id)&&e.op!=='blk+'))continue;const b=e.body;
   const tb=()=>S.tb.find(x=>x.id===b.tb);
   switch(e.op){
@@ -776,6 +787,7 @@ function fold(upto){
     case 'ws=':{const x=S.ws.find(w=>w.id===b.id);if(x&&b.name)x.name=String(b.name);break;}
     case 'tb=':{const x=S.tb.find(t=>t.id===b.id);if(x&&b.name)x.name=String(b.name);break;}
     case 'ws+':S.ws.push({id:b.id,name:b.name,eid:e.id});break;
+    case 'chat+':case 'chatmsg+':case 'chat=':Chat.foldEntry(S,e);break;
     case 'project+':S.projects.push({id:b.id,name:b.name,eid:e.id});break;
    case 'tb+':S.tb.push({id:b.id,ws:b.ws,name:b.name,std:b.std,f:[],r:[],eid:e.id});break;
    case 'fld+':{const t=tb();if(t)t.f.push({id:b.id,n:b.n,t:b.t,m:b.m,to:b.to,x:b.x});break;}
@@ -807,7 +819,7 @@ function fold(upto){
 async function putBlob(bytes,type){const h=await sha(bytes);BLOBS.set(h,{bytes,type});return h;}
 async function seedStart(){CNT=100;await appendQ('ws+',{id:'w1',name:'My database'});D=fold();}
 /* ================= UI state ================= */
-let U={dpanel:null,hist:null,share:false,cur:null,cb:null,focus:null,recmsg:'',open:null,view:null,qr:false,chats:[],collapsed:{},chatId:null,att:[],ws:'w1',sel:'home',tab:'data',mtab:'match',src:null,adding:null,edit:null,tt:null,virt:null,msg:'',pickCol:null,pickRel:'close',drop:'',fpanel:null,fhist:null,chatBackend:'model',oc:null};
+let U={dpanel:null,hist:null,share:false,cur:null,cb:null,focus:null,recmsg:'',open:null,view:null,qr:false,collapsed:{},chatId:null,draft:null,showAll:false,att:[],ws:'w1',sel:'home',tab:'data',mtab:'match',src:null,adding:null,edit:null,tt:null,virt:null,msg:'',pickCol:null,pickRel:'close',drop:'',fpanel:null,fhist:null,chatBackend:'model',oc:null};
 const W=()=>D.ws.find(w=>w.id===U.ws);
 const TB=id=>D.tb.find(t=>t.id===id);
 const wsTables=w=>D.tb.filter(t=>t.ws===w);
@@ -1037,7 +1049,7 @@ function render0(){
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
  if(U.sel==='profile')setTimeout(drawQr,0);
-  if(U.sel==='chat')focusId('cq');
+  document.body.classList.toggle('inchat',U.sel==='chat');if(U.sel==='chat'){focusId('cq');const bx=document.getElementById('cmsgs');if(bx)bx.scrollTop=bx.scrollHeight;}
   if(U.sel==='auto')drawAuto();
   if(U.sel==='net')renderNetwork();
   docFocus();
@@ -1205,7 +1217,7 @@ function side(){
  h+='<div class="navscroll">';
  h+=nav(U.sel==='home',"U.sel='home';render()",'house','Home');
  if(shows('chat')){   // Ask sits right under Home; while it is open its conversations are listed beneath it
-  h+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Ask',U.chats.length);
+  h+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Ask',D.chats.length);
   if(U.sel==='chat')h+='<div style="display:flex;gap:6px;padding:6px 12px 6px 34px"><button class="b p" style="flex:1;justify-content:center" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" style="flex:1;justify-content:center" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+(chatTree()||'<div class="cempty">No conversations yet.</div>')+'</div>';
  }
  const S={},B={};let SEC='';
@@ -2367,15 +2379,14 @@ async function saveProfile(){
 }
 const ASK_STOP=new Set(('the a an and or of to in for is are what how many much who where when which list show me my data there with from on do does').split(' '));
 function askToks(q){return String(q||'').toLowerCase().split('').map(c=>/[a-z0-9]/.test(c)?c:' ').join('').split(' ').filter(w=>w.length>1&&!ASK_STOP.has(w));}
-const curChat=()=>U.chats.find(c=>c.id===U.chatId);
-function chatDesc(id){const out=new Set([id]);let ch=true;while(ch){ch=false;for(const c of U.chats)if(!out.has(c.id)&&c.parentId&&out.has(c.parentId)){out.add(c.id);ch=true;}}return out;}
-function newChat(projectId,parentId){const c={id:uid('c'),title:'',msgs:[],projectId:projectId||null,parentId:parentId||null};U.chats.unshift(c);U.chatId=c.id;U.att=[];render();focusId('cq');}
+const curChat=()=>D.chats.find(c=>c.id===U.chatId)||null;
+function newChat(projectId,parentId){U.chatId=null;U.draft={projectId:projectId||null,parentId:parentId||null};U.att=[];U.showAll=false;U.sel='chat';render();focusId('cq');}
 function newThread(){const c=curChat();return c?newChat(c.projectId,c.id):newChat();}
-function openChat(id){U.chatId=id;U.att=[];render();focusId('cq');}
-function delChat(id){const del=chatDesc(id);U.chats=U.chats.filter(c=>!del.has(c.id));if(del.has(U.chatId))U.chatId=null;U.att=[];render();}
+function openChat(id){U.chatId=id;U.draft=null;U.att=[];U.showAll=false;U.sel='chat';render();focusId('cq');}
+async function delChat(id){for(const cid of Chat.descendants(D.chats,id)){const c=D.chats.find(x=>x.id===cid);if(c)await appendQ('retract',{of:c.eid});}if(Chat.descendants(D.chats,id).has(U.chatId))U.chatId=null;U.att=[];D=fold();render();}
 async function newProject(){const n=(prompt('Project name')||'').trim();if(!n)return;await act('project+',{id:uid('p'),name:n});}
-async function delProject(pid){const p=D.projects.find(x=>x.id===pid);if(p)await act('retract',{of:p.eid});for(const c of U.chats)if(c.projectId===pid)c.projectId=null;render();}
-function moveChat(id,pid){const c=U.chats.find(x=>x.id===id);if(c){c.projectId=pid||null;render();}}
+async function delProject(pid){const p=D.projects.find(x=>x.id===pid);if(p)await act('retract',{of:p.eid});for(const c of D.chats)if(c.projectId===pid)await appendQ('chat=',{id:c.id,projectId:null});D=fold();render();}
+async function moveChat(id,pid){await act('chat=',{id,projectId:pid||null});}
 function projectDocs(pid){return D.docs.filter(d=>d.projectId===pid);}
 async function moveDocToProject(docId,pid){await act('doc=',{id:docId,projectId:pid||null});}
 function newDocInProject(pid){closeM();newDoc('doc','Untitled','',pid).then(id=>{U.sel='doc:'+id;render();});}
@@ -2387,8 +2398,7 @@ function addDocToProject(pid){
  +(free.length?free.map(d=>'<div class="res" onclick="moveDocToProject(\''+d.id+'\',\''+pid+'\');closeM()">'+ic(d.kind==='note'?'note-pencil':'file-text')+' '+esc(d.title)+'</div>').join(''):'<p class="note">No unassigned documents.</p>'));
 }
 function toggleCollapse(id){U.collapsed[id]=!U.collapsed[id];render();}
-function chatItem(c,d){const kids=U.chats.filter(x=>x.parentId===c.id);const on=c.id===U.chatId;const col=U.collapsed[c.id];let h='<div class="citem'+(on?' on':'')+'" style="padding-left:'+(8+d*16)+'px" onclick="openChat(\''+c.id+'\')">'+(kids.length?'<span class="car" onclick="event.stopPropagation();toggleCollapse(\''+c.id+'\')">'+(col?'\u25b8':'\u25be')+'</span>':'<span class="car"></span>')+esc(c.title||'New chat')+'</div>';if(kids.length&&!col)h+=kids.map(k=>chatItem(k,d+1)).join('');return h;}
-function chatTree(){let h='';for(const c of U.chats.filter(c=>!c.projectId&&!c.parentId))h+=chatItem(c,0);for(const p of D.projects){const cs=U.chats.filter(c=>c.projectId===p.id&&!c.parentId);const ds=projectDocs(p.id);const col=U.collapsed[p.id];h+='<div class="cproj" onclick="toggleCollapse(\''+p.id+'\')"><span class="car">'+(col?'\u25b8':'\u25be')+'</span>'+ic('folder-open')+' '+esc(p.name)+'<span style="margin-left:auto;display:flex;gap:2px"><button class="xd" title="Add document" onclick="event.stopPropagation();addDocToProject(\''+p.id+'\')">'+ic('plus')+'</button><button class="xd" title="Delete project" onclick="event.stopPropagation();delProject(\''+p.id+'\')">'+ic('x')+'</button></span></div>';if(!col)h+=cs.map(c=>chatItem(c,1)).join('')+ds.map(d=>'<div class="citem cdoc" style="padding-left:24px" onclick="U.sel=\'doc:'+d.id+'\';render()">'+ic(d.kind==='note'?'note-pencil':'file-text')+' '+esc(d.title)+'</div>').join('')+((!cs.length&&!ds.length)?'<div class="cempty">empty</div>':'');}return h;}
+function chatTree(){return Chat.listHtml({chats:D.chats,projects:D.projects,collapsed:U.collapsed,activeId:U.chatId,projectDocs,h:{esc,ic}});}
 function attachFile(h){if(!U.att.some(a=>a.id===h)){const f=D.files.find(x=>x.hash===h);if(f)U.att.push({kind:'file',id:h,name:f.name});}render();}
 function attachTable(t){if(!U.att.some(a=>a.id===t)){const x=TB(t);if(x)U.att.push({kind:'table',id:t,name:x.name});}render();}
 function attachDoc(d){if(!U.att.some(a=>a.id===d)){const x=D.docs.find(y=>y.id===d);if(x)U.att.push({kind:'doc',id:d,name:x.title});}render();}
@@ -2411,55 +2421,6 @@ function attachFacts(att){const out=[];
   else if(a.kind==='doc'){const d=D.docs.find(x=>x.id===a.id);if(d)out.push('doc "'+d.title+'": '+blkText(d).slice(0,500));}
  }
  return out;}
-function retrieve(q,att){const tbs=wsTables(U.ws),fl=D.files,ds=wsDocs(U.ws),toks=askToks(q);
- const KT=window.KhoraText,qs=(()=>{try{return KT?(KT.extractSurfaces(KT.splitSentences(q))||[]).map(x=>x.surface).filter(Boolean).slice(0,6):[];}catch(e){return[];}})();
- const hit=s=>{let sc=toks.reduce((n,t)=>n+((s.toLowerCase().includes(t))?1:0),0);if(KT&&qs.length){const ws=String(s).toLowerCase().split(/[^a-z0-9]/);for(const w of ws){if(w.length<3)continue;for(const qn of qs){if(KT.namesCorefer(qn,w)){sc+=3;break;}}}}return sc;};
- if(toks.length===0&&!(att&&att.length))return [];
-  const cand=[],add=(sc,str,addr)=>str&&cand.push({sc,str,addr});
- for(const f of attachFacts(att))add(100,f);
- // fold the files through their reading results (READS) — names, referents, relations, not raw bytes
- for(const f of fl){
-  const rs=READS(f.hash);const r=rs.length?rs[rs.length-1]:null;
-  const isCsv=/csv/i.test(f.type)||/\.csv$/i.test(f.name);
-  // the fold's reading: tier, kind, facts (rows, columns, words, characters, etc.)
-  let str='file '+f.name+' ('+fmtSize(f.size)+', '+f.type+')';
-  if(r){str+=' \u2014 read as '+r.tier+' ('+r.kind+')';
-   const facts=r.facts||{};const parts=[];
-   if(facts.rows!=null)parts.push(facts.rows+' rows');
-   if(facts.columns)parts.push('columns: '+facts.columns);
-   if(facts.words)parts.push(facts.words+' words');
-   if(facts.characters)parts.push(facts.characters+' chars');
-   if(facts.shape)parts.push(facts.shape);
-   if(facts.keys)parts.push('keys: '+facts.keys.slice(0,8).join(', '));
-   if(facts.language)parts.push('language: '+facts.language);
-   if(parts.length)str+=' \u2014 '+parts.join(', ');
-   // names from the khora surf (folded names, not substrings)
-   if(KT&&r.textHash){const b=BLOBS.get(r.textHash);if(b){try{const tx=new TextDecoder().decode(b.bytes);const su=KT.extractSurfaces(KT.splitSentences(tx))||[];const names=su.map(x=>x.surface).filter(Boolean).slice(0,12);if(names.length)str+=' \u2014 names: '+names.join(', ');}catch(e){}}}
-   // CSV content (first rows) for grounding
-   if(isCsv){const sc2=srcOf(f.hash);if(sc2){str+='\n  ['+sc2.rows.length+' rows: '+sc2.cols.join(', ')+']';if(sc2.rows.length)str+='\n  '+sc2.rows.slice(0,5).map(r=>r.join(' | ')).join('\n  ');}}
-  }
-  const body=str;const sc=hit(f.name)+hit(body)+(isCsv?1:0);
-   if(sc>0||toks.length===0)add(sc||1,body,'file:'+f.hash);
- }
- // tables (already folded from log entries)
- for(const t of tbs){
-  let str='table '+t.name+' ('+t.r.length+' rows): '+t.f.map(f=>f.n).join(', ');
-  if(t.r.length&&t.r.length<=6){const rows=t.r.slice(0,6).map(r=>{const p=t.f.map(f=>{const v=r.v[f.id];return (v==null||v==='')?null:(f.n+'='+v);}).filter(Boolean);return p.length?('  '+p.join(' | ')):null;}).filter(Boolean);if(rows.length)str+='\n'+rows.join('\n');}
-  const sc=hit(t.name)+hit(t.f.map(f=>f.n).join(' '))+hit(str);
-   if(sc>0||toks.length===0)add(sc||1,str,'tb:'+t.id);
- }
- // docs/notes (already folded from log entries)
- for(const d of ds){const tx=blkText(d);const body=(d.kind==='note'?'note':'doc')+' "'+d.title+'": '+tx.slice(0,140);
-  let names='';if(KT&&tx){try{const su=KT.extractSurfaces(KT.splitSentences(tx))||[];const ns=su.map(x=>x.surface).filter(Boolean).slice(0,8);if(ns.length)names=' (names: '+ns.join(', ')+')';}catch(e){}}
-  const body2=body+names;const sc=hit(d.title)+hit(tx);
-   if(sc>0||toks.length===0)add(sc||1,body2,'doc:'+d.id);
- }
- for(const x of mailFacts(hit,q))add(x.sc,x.str,x.addr);   // mail, events and contacts from the person's own providers (people.js)
- cand.sort((a,b)=>b.sc-a.sc);
- let out=[],total=0;
-  for(const c of cand){if(out.length>=6||total+c.str.length>1400)break;out.push((c.addr?'['+c.addr+'] ':'')+c.str);total+=c.str.length;}
- if(!out.length)out.push('database "'+W().name+'" has '+tbs.length+' tables, '+fl.length+' files, '+ds.length+' docs.');
- return out;}
 function md(s){if(!s)return'';const codes=[];let t=String(s).replace(/```([\s\S]*?)```/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});t=esc(t);
  t=t.replace(/\[((?:file|tb|doc|cell|mail|cal|ct):[A-Za-z0-9._-]+)\]/g,'<a class="src" onclick="goSrc(\'$1\')" title="open source">[$1]</a>');
  t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
@@ -2473,26 +2434,6 @@ function md(s){if(!s)return'';const codes=[];let t=String(s).replace(/```([\s\S]
  t=t.replace(/\u0000(\d+)\u0000/g,(m,i)=>'<pre class="code">'+esc(codes[+i])+'</pre>');
  return t.replace(/\n/g,'<br>');}
 async function askModel(user,system,onChunk){const r=await fetch(EODB_MODEL.url+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:EODB_MODEL.model,stream:true,messages:[{role:'system',content:system||personaFor(user)},{role:'user',content:user}],options:{temperature:0.2}})});if(!r.ok)throw new Error('local model HTTP '+r.status);const reader=r.body.getReader(),dec=new TextDecoder();let buf='',full='';while(true){const {done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;let j;try{j=JSON.parse(line);}catch(e){continue;}const t=j.message&&j.message.content;if(t){full+=t;if(onChunk)onChunk(t);}if(j.done){const a=full.trim();if(!a)throw new Error('empty model response');return a;}}}const a=full.trim();if(!a)throw new Error('empty model response');return a;}
-// void-spec: parse a model-written outline ("## section", "### subsection") into a tree. Recursive (sub-sections nest).
-function parseOutline(text){const root={title:'',children:[]};const stack=[{depth:0,node:root}];for(const line of String(text||'').split('\n')){const m=line.match(/^(#{2,4})\s+(.+)$/);if(!m)continue;const depth=m[1].length-1;const node={title:m[2].trim(),children:[]};while(stack.length>1&&stack[stack.length-1].depth>=depth)stack.pop();stack[stack.length-1].node.children.push(node);stack.push({depth,node});}return root;}
-// longform as a holarchy of voids: declare the tree (void-spec), then walk it recursively filling each leaf (hora).
-// One user prompt; the system prompts itself first for an outline, then once per leaf section, recursing into sub-sections.
-async function longform(topic,att,onChunk){const facts=retrieve(topic,att);
- const sources=[...new Set(facts.map(f=>{const m=f.match(/^\[([^\]]+)\]/);return m?m[1]:'';}).filter(Boolean))];
- const spec='DATA:\n'+facts.slice(0,6).join('\n')+'\n\nWrite an outline for a report on: '+topic+'. Use "## " for sections and "### " for subsections. 3-5 sections.';
- let outline=null;try{outline=await askModel(spec,personaFor(topic));}catch(e){outline=null;}
- let tree=parseOutline(outline);
- if(!tree.children.length)tree.children=[{title:'Overview',children:[]},{title:'Details',children:[]},{title:'Notes',children:[]}];
- const out=[];let recCount=0,leaves=0;
- async function fill(node,depth){
-  const h='#'.repeat(Math.min(depth+1,4))+' '+node.title;out.push(h+'\n');if(onChunk)onChunk(h+'\n');
-  if(node.children.length){for(const c of node.children)await fill(c,depth+1);}
-  else{leaves++;const u='DATA:\n'+facts.slice(0,4).join('\n')+'\n\nWrite one paragraph (3-5 sentences) for the section "'+node.title+'" of a report on "'+topic+'". No bullets or lists.\n\nPARAGRAPH:';let para='';try{para=await askModel(u,personaFor(node.title));}catch(e){para='';}const eva=evaRules(para);if(!eva.ok){recCount++;para=recRules(para);}out.push(para+'\n\n');if(onChunk)onChunk(para+'\n\n');}
- }
- for(const c of tree.children)await fill(c,1);
- if(sources.length){const sblock='\nSources:\n'+sources.map(s=>'- ['+s+']').join('\n');out.push(sblock);if(onChunk)onChunk(sblock);}
- return {answer:out.join(''),facts,sources,system:personaFor(topic),user:spec,checks:[{s:'void-satisfaction: '+leaves+' section(s), '+recCount+' re-grounded',standing:recCount===0?'supported':'partial'}]};}
-function fallbackAnswer(q,facts){return 'Local model not reachable, so here is what the fold says:\n\n'+facts.slice(0,12).join('\n');}
 // The judge is The Fold's own falsifier (fold-chat-falsify-answer.js), bundled WITH the real Zenodotus/treebank
 // language priors (multilingual detection). Verdicts -> standings, exactly as the profile does.
 function gradeAnswer(answer,facts){const F=window.Falsify;if(!F||!F.falsifyAnswer||!facts||!facts.length)return[];
@@ -2558,12 +2499,11 @@ function evaAgainst(v,att){const steps=[];const tbs=wsTables(U.ws),fl=D.files,ds
     if(g.type==='table')for(const r of g.rows){const v2=JSON.stringify(r.v);if(terms.some(t=>v2.toLowerCase().includes(t)))hits.push(g.name+': '+g.fields.map(f=>r.v[f.id]).filter(x=>x!=null).join(' | '));}
     if(g.type==='file'){if(terms.some(t=>g.name.toLowerCase().includes(t)))hits.push('file: '+g.name);
      const isCsv=/csv/i.test(g.kind)||g.name.toLowerCase().endsWith('.csv');if(isCsv){const sc=srcOf?srcOf(g.name):null;if(sc){const rows=sc.rows.filter(r=>terms.some(t=>r.join(' ').toLowerCase().includes(t)));if(rows.length)rows.forEach(r=>hits.push('file: '+g.name+' \u2192 '+r.join(' | ')));}}}
-    if(g.type==='doc')if(terms.some(t=>(g.name+' '+g.text).toLowerCase().includes(t)))hits.push('doc: '+g.name);
    }
    if(hits.length){steps.push('searched '+terms.join(', ')+' \u2192 '+hits.length+' hit'+(hits.length===1?'':'s'));return {filled:true,answer:hits.join('\n'),steps};}
   }
   // lookup: if the question names a specific thing
-  const named=ground.filter(g=>terms.some(t=>g.name.toLowerCase().includes(t)));
+  const named=ground.filter(g=>g.type!=='doc'&&terms.some(t=>g.name.toLowerCase().includes(t)));
   if(named.length===1){steps.push('found '+named[0].type+' '+named[0].name);return {filled:true,answer:named[0].name+' ('+(named[0].rows?named[0].rows.length+' rows':named[0].size?fmtSize(named[0].size):'')+')',steps};}
  }
  return {filled:false,answer:null,steps};}
@@ -2662,41 +2602,52 @@ async function research(q){
  const checks=gradeAnswer(answer,facts);
  return {answer,facts,system:personaFor(q),user,checks,mouth};}
 function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
-// conversation recall: the recent messages, plus any older message that shares a content word with the question.
-// A rolling window keeps short-term coherence; keyword recall reaches back across a long conversation.
-function chatContext(q,c){if(!c)return'';const done=c.msgs.filter(m=>m.text&&!m.pending);if(!done.length)return'';const recent=done.slice(-12);const toks=askToks(q).filter(w=>w.length>4);const older=done.slice(0,-12);const rec=[];if(toks.length&&older.length){for(const m of older){const mt=(m.text||'').toLowerCase();const h=toks.filter(w=>mt.includes(w)).length;if(h)rec.push({m,h});}rec.sort((a,b)=>b.h-a.h);}const parts=[];if(rec.length)parts.push('Recalled from earlier:\n'+rec.slice(0,4).map(r=>(r.m.role==='user'?'User: ':'Assistant: ')+r.m.text).join('\n'));parts.push('Recent:\n'+recent.map(m=>(m.role==='user'?'User: ':'Assistant: ')+m.text).join('\n'));return parts.join('\n\n');}
-async function ask(q,att,onChunk){const t=String(q||'').trim().toLowerCase();const greet=/^(hi|hello|hey|how are you|whats up|what's up|yo|sup|good (morning|afternoon|evening))\b/.test(t);
- if(!(att&&att.length)&&greet){return {answer:'Doing well \u2014 what can I help you with?',facts:[],system:personaFor(q),user:q,checks:[],mech:true};}
- return modelAnswer(q,att,onChunk);}
-/* ---- the model, without an LLM: mechanical answers + the fold (khora reader) for grounded facts. ---- */
-function modelAnswer(q,att,onChunk){
+/* ---- Ask: the chat is the vendored foldbase-chat modules (vendor/chat); this is the page's side of it ---- */
+// what Ask may read: the folded space only, so a retracted or deleted-for-good item is never in an answer
+const _ftext=new Map();
+function chatFileText(f){const k=f.hash+':'+(READS(f.hash).length);if(_ftext.has(k))return _ftext.get(k);let t='';const sc=(/csv/i.test(f.type)||/\.csv$/i.test(f.name))?srcOf(f.hash):null;if(sc)t=['cols: '+sc.cols.join(', ')].concat(sc.rows.slice(0,200).map(r=>r.join(' | '))).join('\n');else t=fileText(f.hash)||'';_ftext.set(k,t);return t;}
+function chatView(q,att){
+ const docs=D.docs.filter(d=>d.kind!=='sheet').map(d=>({id:d.id,title:d.title,kind:d.kind,paras:d.blocks.map(b=>b.x).filter(Boolean)}));
+ const tables=wsTables(U.ws).map(t=>({id:t.id,name:t.name,fields:t.f.map(f=>f.n),rows:t.r.map(r=>t.f.map(f=>r.v[f.id]))}));
+ const files=D.files.map(f=>({hash:f.hash,name:f.name,text:chatFileText(f)}));
+ const extra=[];try{for(const x of mailFacts(()=>1,q))extra.push({addr:x.addr,kind:x.addr.split(':')[0],title:'',text:x.str});}catch(e){}
+ for(const [i,f] of attachFacts(att).entries())extra.push({addr:(att[i]?att[i].kind==='doc'?'doc:':att[i].kind==='table'?'tb:':'file:':'file:')+(att[i]?att[i].id:''),kind:'attached',title:att[i]?att[i].name:'',text:f,pin:true});
+ return {docs,tables,files,extra};}
+function chatModel(){return window.EODB_MODEL?async(p,on)=>askModel(p.user,p.system,on):null;}
+async function ask(q,att,c,onChunk){const t=String(q||'').trim().toLowerCase();
+ if(!(att&&att.length)&&/^(hi|hello|hey|how are you|whats up|what's up|yo|sup|good (morning|afternoon|evening))\b/.test(t))return {answer:'Doing well — what can I help you with?',checks:[],cites:[]};   // regex-ok: greeting gate kept as it was; a language typed gap
  const mech=mechAnswer(q,att);
- if(mech){const a=mech.answer;if(onChunk)onChunk(a);return {answer:a,facts:[],system:'(mechanical \u2014 no model)',user:q,checks:[{s:mech.steps.join(' \u2192 '),standing:'supported'}],mech:true};}
- const facts=retrieve(q,att);
- let answer;
- if(!facts.length){answer='The fold found nothing for that. Ask about your tables, files, notes or documents \u2014 I answer from the log, not from a model.';}
- else{answer='From the log ('+facts.length+' match'+(facts.length===1?'':'es')+'):\n\n'+facts.slice(0,12).map(f=>'\u2022 '+f).join('\n');}
- if(onChunk)onChunk(answer);
- return {answer,facts,system:'(deterministic \u2014 no LLM)',user:q,checks:[{s:'fold + khora reader',standing:'supported'}],mech:true};}
+ if(mech){if(onChunk)onChunk(mech.answer);return {answer:mech.answer,cites:[],checks:[{s:mech.steps.join(' → '),standing:'supported'}]};}
+ return Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),onToken:onChunk});}
+function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
 function vChat(){const c=curChat();
- let h=crumb(ic('chat-circle-text')+' Ask')+'<h1 style="display:flex;align-items:center;gap:8px">Ask<span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+ocToggle()+'</span></h1>';
- const msgs=c?c.msgs.map(m=>'<div class="cmsg '+(m.role==='user'?'cu':'cs')+'"><div class="cbody">'+(m.att&&m.att.length?'<div class="catts">'+m.att.map(a=>'<span class="chip c-b">'+ic('paperclip')+' '+esc(a.name)+'</span>').join('')+'</div>':'')+(m.pending?'<span class="think">thinking\u2026</span>':md(m.text))+(m.system?'<details class="cground"><summary>prompt</summary><pre class="cp">'+esc('system: '+m.system+'\n\nuser: '+m.user)+'</pre></details>':'')+(m.checks&&m.checks.length?'<details class="cground"><summary>checked (Murch pace + fold falsify)</summary>'+m.checks.map(x=>'<div class="ck '+x.standing+'">'+(x.standing==='supported'?'\u2713':x.standing==='partial'?'~':'\u26a0')+' '+esc(x.s)+'</div>').join('')+'</details>':'')+(m.facts&&m.facts.length?'<details class="cground"><summary>thinking ('+m.facts.length+')</summary>'+esc(m.facts.join('\n')).replace(/\n/g,'<br>')+'</details>':'')+(m.tools&&m.tools.length?'<details class="cground"><summary>activity ('+m.tools.length+')</summary>'+m.tools.map(t=>'<div class="ck">'+esc(t)+'</div>').join('')+'</details>':'')+'</div></div>').join(''):'';
- const welcome='<div class="welcome"><div class="bmark">'+ic('chat-circle-text')+'</div><h2>Ask anything</h2><p class="note">A general assistant that can also answer about your files, tables and notes. Every reply is grounded and checked before it is spoken.</p></div>';
- const attrow=U.att.length?'<div class="catts">'+U.att.map((a,i)=>'<span class="chip c-b">'+ic('paperclip')+' '+esc(a.name)+' <button class="xd" onclick="detach('+i+')">'+ic('x')+'</button></span>').join('')+'</div>':'';
-  const input='<div class="cinput">'+(attrow?'<div>'+attrow+'</div>':'')+'<div class="composer"><button class="cicon" title="Attach" aria-label="Attach" onclick="pickAttach()">'+ic('paperclip')+'</button><textarea id="cq" rows="1" placeholder="Ask anything\u2026" onkeydown="cqKey(event)" oninput="cqGrow(this)"></textarea><button class="cicon csend" id="csend" title="Send" aria-label="Send" disabled onclick="askSend()">'+ic('arrow-right')+'</button></div></div>';
- return '<div class="cchat">'+h+'<div class="cmsgs">'+(c&&c.msgs.length?msgs:welcome)+'</div>'+input+'</div>';}
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+ocToggle()+'</span></div>';
+ return Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic},header:hd});}
+function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
 function cqKey(e){if(e.key==='Enter'&&!e.shiftKey){if(e.isComposing||e.keyCode===229)return;e.preventDefault();askSend();}}
-async function askSend(){const el=document.getElementById('cq');const q=(el&&el.value||'').trim();if(!q)return;el.value='';cqGrow(el);let c=curChat();if(!c){c={id:uid('c'),title:q.slice(0,40),msgs:[]};U.chats.unshift(c);U.chatId=c.id;}
- const att=U.att.slice();U.att=[];
- c.msgs.push({role:'user',text:q,att});
- c.msgs.push({role:'sys',text:'',pending:true});
- render();focusId('cq');
- const bubble=[...document.querySelectorAll('.cmsg.cs .cbody')].pop();
- const onTok=(tok)=>{const m=c.msgs[c.msgs.length-1];m.text+=tok;m.pending=false;if(bubble)bubble.innerHTML=md(m.text);};
- const r=(U.chatBackend==='opencode'&&ocConfig())?await askOpencode(q,c,onTok):await ask(q,att,onTok);
- c.msgs[c.msgs.length-1]={role:'sys',text:r.answer,facts:r.facts,system:r.system,user:r.user,checks:r.checks,tools:r.tools};
- render();focusId('cq');}
+const putEntry=e=>appendQ(e.op,e.body);
+let asking=false;
+async function askSend(){const el=document.getElementById('cq');const q=(el&&el.value||'').trim();if(!q||asking)return;asking=true;el.value='';cqGrow(el);
+ try{
+ let c=curChat(),fresh=false;const att=U.att.slice();U.att=[];
+ const user={role:'user',text:q,att};
+ // the message is on the page before anything is stored or computed
+ let box=document.getElementById('cmsgs');if(box){const w=box.querySelector('.welcome');if(w)w.remove();box.insertAdjacentHTML('beforeend',Chat.messageHtml(user,{esc,md,ic})+Chat.messageHtml({role:'sys',text:'',pending:true},{esc,md,ic}));box.scrollTop=box.scrollHeight;}
+ const bubble=box&&[...box.querySelectorAll('.cmsg.cs .cbody')].pop();
+ if(!c){const d=U.draft||{};const id=uid('c');await putEntry(Chat.chatEntry({id,title:Chat.titleOf(q),projectId:d.projectId,parentId:d.parentId}));D=fold();U.chatId=id;U.draft=null;c=curChat();fresh=true;}
+ await putEntry(Chat.msgEntry(c.id,uid('m'),user));
+ if(fresh)side();
+ let text='',raf=0;const paint=()=>{raf=0;if(bubble){bubble.innerHTML=md(text);if(box)box.scrollTop=box.scrollHeight;}};
+ const onTok=(t)=>{text+=t;if(!raf)raf=requestAnimationFrame(paint);};
+ let r;
+ if(U.chatBackend==='opencode'&&ocConfig()){const pm={role:'sys',text:'',pending:true};U.ocSess=U.ocSess||{};const sh={id:c.id,msgs:[pm],get ocSession(){return U.ocSess[c.id];},set ocSession(v){U.ocSess[c.id]=v;}};const o=await askOpencode(q,sh,onTok);r={answer:o.answer,tools:pm.tools||o.tools||[],checks:[],cites:[]};}
+ else r=await ask(q,att,c,onTok);
+ if(raf)cancelAnimationFrame(raf);
+ const sys={role:'sys',text:r.answer,checks:r.checks||[],facts:r.facts||[],tools:r.tools||[],cites:r.cites||[]};
+ if(bubble)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
+ await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();
+ }finally{asking=false;focusId('cq');}}
 
 let unsentSince=0,savingSince=0;
 function storebar(){let b=document.getElementById('storebar');const r=ENGINE.report();const bad=r.lastError||r.damaged.length||r.gaps.length;const pending=r.unpersisted;
