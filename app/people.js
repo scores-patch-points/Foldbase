@@ -42,7 +42,7 @@ const strs = (a) => (Array.isArray(a) ? a : []).map(String);
 const bare = (a) => { const m = /<([^<>\s]+@[^<>\s]+)>/.exec(a) || /([^\s<>"]+@[^\s<>"]+)/.exec(a); return m ? m[1].toLowerCase() : ''; };   // regex-ok: address framing
 const nameOf = (a) => { const s = String(a).replace(/<[^>]*>/g, '').replace(/"/g, '').trim(); return s || bare(a) || 'Unknown'; };   // regex-ok: address framing
 const whenText = (iso) => { const d = new Date(iso); if (!iso || Number.isNaN(d.getTime())) return ''; const n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) }); };
-const setupHint = (what) => '<div class="empty tight"><p class="note" style="max-width:34em;margin:0 auto">' + what + ' comes from your mail account, read by a device of yours that stays on. Your app password goes to that device sealed, and no server of ours sees it.</p>' + (ENGINE.mirror ? '' : '<button class="b p" style="margin-top:10px" onclick="accountsSheet()">' + ic('plus') + ' Connect an account</button>') + '</div>';
+const setupHint = () => '<div class="empty tight">' + (ENGINE.mirror ? '' : '<button class="b p" onclick="accountsSheet()">' + ic('plus') + ' Connect an account</button>') + '</div>';
 async function copyHelper() {
   if (!mailShareOk()) return; const m = document.getElementById('hmsg');
   try { const l = await ENGINE.share({ routes: DEFAULT_ROUTES }); await navigator.clipboard.writeText('node app/headless.mjs --dir ./node --passphrase "$PW" --join "' + l + '" --pim'); if (m) m.textContent = 'Copied. Run it on the device that stays on. The link opens this whole space, so keep it to yourself.'; }
@@ -73,7 +73,7 @@ function vMail() {
   if (waiting.length) h += '<div class="note vis">' + ic('hourglass') + ' ' + waiting.length + ' waiting for your mail helper to send ' + (waiting.length === 1 ? 'it' : 'them') + '. It must be running.</div>';
   for (const o of failed) h += '<div class="alert">' + ic('warning') + ' “' + esc(o.subj || '(no subject)') + '” was not sent: ' + esc(P.done[o.id].err || 'unknown') + '</div>';
   if (box === 'out') h += waiting.map((o) => '<div class="lrow"><div class="lmain mrow">' + avatar(strs(o.to)[0] || '?', o.enc ? 'lock-simple' : '') + '<span class="mt"><span class="l1"><b>To ' + esc(strs(o.to).map(nameOf).join(', ')) + '</b><time>sending…</time></span><em>' + esc(o.subj || '(no subject)') + '</em><small>' + esc(o.enc ? 'Encrypted' : String(o.text || '').replace(/\s+/g, ' ').slice(0, 90)) + '</small></span></div></div>').join('');   // regex-ok: tidy whitespace for display
-  if (!P.mail.length && !waiting.length) return h + setupHint('Mail');
+  if (!P.mail.length && !waiting.length) return h + setupHint();
   if (!list.length && !(box === 'out' && waiting.length)) return h + '<div class="empty tight"><p class="note">' + (box === 'reply' ? 'Nothing is waiting for your answer.' : box === 'arch' ? 'Nothing archived.' : 'Nothing here.') + '</p></div>';
   return h + list.slice(0, 200).map(threadRow).join('');
 }
@@ -348,7 +348,7 @@ function vContacts() {
   if (U.pid && PIM().contacts.some((c) => c.id === U.pid)) return vPerson(PIM().contacts.find((c) => c.id === U.pid));
   const P = PIM(), q = (U.cq || '').toLowerCase(), list = P.contacts.filter((c) => !q || (String(c.name) + ' ' + strs(c.emails).join(' ')).toLowerCase().includes(q));
   let h = peopleHead('Contacts', ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="newContact()">' + ic('plus') + ' New contact</button>');
-  if (!P.contacts.length) return h + setupHint('Your contacts');
+  if (!P.contacts.length) return h + setupHint();
   h += '<input class="txt" id="cqs" placeholder="Search contacts" aria-label="Search contacts" value="' + esc(U.cq || '') + '" oninput="U.cq=this.value;render();focusId(\'cqs\')" style="margin:0 0 4px">';
   return h + list.slice(0, 300).map((c) => { const key = P.keys.some((k) => strs(k.emails).some((e) => strs(c.emails).includes(e))); return '<div class="lrow"><button class="lmain" onclick="U.pid=\'' + c.id + '\';render()">' + avatar(c.name || strs(c.emails)[0] || '?') + '<span class="mt"><b>' + esc(c.name || strs(c.emails)[0] || 'No name') + '</b><small>' + esc(strs(c.emails).join(', ')) + (c.org ? ' · ' + esc(c.org) : '') + (key ? ' · has a key' : '') + (c.pending ? ' · waiting for your helper' : '') + '</small></span></button></div>'; }).join('');
 }
