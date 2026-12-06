@@ -16,6 +16,7 @@ an earlier version can still be served for rollback.
 | Text and code | CodeMirror | MIT |
 | Pictures | Cropper.js (1.x line) | MIT |
 | Cutting sound and video | Mediabunny | MPL-2.0 |
+| Encrypted email (keys, encrypting, reading) | openpgp.js | LGPL-3.0 |
 | Zip packages; words in `.pptx` `.odt` `.odp` | fflate | MIT |
 
 ## Updating

@@ -44,6 +44,13 @@ export const OPS = {
   'blkm=': ['blk-move', 'DEF·Figure'], 'shc=': ['sheet-cells', 'DEF·Figure'], 'shs=': ['sheet-tabs', 'DEF·Figure'],   // a block moved; spreadsheet cells and tabs
   'ice=': ['ice-set', 'DEF·Figure'],   // the video relay of this space
   'space=': ['space-set', 'DEF·Figure'],   // the space's display name; the log keeps the name it was founded under
+  // mail, calendar and contacts: the helper device (app/pim.mjs) holds the app password and writes what it reads from the person's own provider as
+  // entries; a request to send or add is an entry too, and the helper writes back when it is done. A person's private key never appears here
+  // unsealed: it is kept under their own passphrase.
+  'mail+': ['mail', 'INS·Figure'], 'mail-out+': ['mail-out', 'INS·Figure'], 'cal+': ['cal', 'INS·Figure'], 'cal-out+': ['cal-out', 'INS·Figure'],
+  'ct+': ['contact', 'INS·Figure'], 'ct-out+': ['contact-out', 'INS·Figure'], 'pim-claim+': ['pim-claim', 'INS·Figure'], 'pim-done+': ['pim-done', 'INS·Figure'],
+  'pgp+': ['pgp-key', 'INS·Figure'], 'pgp-me=': ['pgp-mine', 'DEF·Figure'],
+  'mail-st+': ['mail-state', 'INS·Figure'], 'rule+': ['mail-rule', 'INS·Figure'],   // read / archived, newest wins; a rule about mail from one sender
 };
 const KIND_OP = Object.fromEntries(Object.entries(OPS).map(([op, [kind]]) => [kind, op]));
 const INFRA = new Set(['frame', 'kind', 'signature', 'capability', 'device-key', 'recovery', 'locator', 'safe-copy', 'ack', 'device-name', 'box-key', 'rekey']);
@@ -88,6 +95,10 @@ function addrOf(op, b) {
     case 'vfile+': return `vfile:${b.project}:${b.sequence}`;
     case 'media+': return `media:${b.id}`;
     case 'space=': return 'space:name';
+    case 'mail+': return `mail:${b.id}`; case 'mail-out+': return `mail-out:${b.id}`; case 'cal+': return `cal:${b.id}:${n()}`; case 'cal-out+': return `cal-out:${b.id}`;
+    case 'ct+': return `ct:${b.id}:${n()}`; case 'ct-out+': return `ct-out:${b.id}`; case 'pim-claim+': return `pim-claim:${b.of}`; case 'pim-done+': return `pim-done:${b.of}`;
+    case 'pgp+': return `pgp:${b.fp}`; case 'pgp-me=': return 'pgp:mine';
+    case 'mail-st+': return `mail-st:${b.of}:${n()}`; case 'rule+': return `rule:${b.id}`;
     case 'ice=': return 'ice:relay';
     case 'blkm=': return `blk:${b.doc}:${b.id}:at`;
     case 'shc=': return `sheet:${b.doc}:${n()}`; case 'shs=': return `sheet:${b.doc}:tabs`;

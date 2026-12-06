@@ -69,7 +69,7 @@ function mail(req, res, u) {
     const folder = (u.searchParams.get('folder') || 'INBOX');
     const limit = Number(u.searchParams.get('limit') || '20');
     return imapFetch({ host: MAIL.imapHost, user: MAIL.user, pass: MAIL.pass, folder, limit })
-      .then((messages) => send(res, 200, JSON.stringify({ messages }), 'application/json'))
+      .then(({ messages }) => send(res, 200, JSON.stringify({ messages }), 'application/json'))
       .catch((e) => send(res, 502, JSON.stringify({ error: String(e && e.message || e) }), 'application/json'));
   }
   if (u.pathname === '/mail/send' && req.method === 'POST') {

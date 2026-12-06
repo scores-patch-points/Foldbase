@@ -5,6 +5,7 @@
 import net from 'node:net';
 import tls from 'node:tls';
 import { Buffer } from 'node:buffer';
+import { parseMessage, buildMessage, emailOf } from './mime.mjs';
 
 // ---- a tiny byte-level reader over a socket (IMAP/SMTP are line protocols; IMAP also has {N} literals) -------
 function lineReader(sock) {
@@ -21,6 +22,9 @@ function lineReader(sock) {
         if (i >= 0) { const line = buf.slice(0, i).toString('utf8'); buf = buf.slice(i + 2); return line; }
         await ensure();
       }
+    },
+    async readBytes(n) {
+      for (;;) { if (buf.length >= n) { const b = buf.subarray(0, n); buf = buf.subarray(n); return Uint8Array.from(b); } await ensure(); }
     },
     async readLiteral(n) {
       for (;;) { if (buf.length >= n) { const b = buf.slice(0, n); buf = buf.slice(n); return b.toString('utf8'); } await ensure(); }
@@ -43,78 +47,69 @@ function connect(host, port, tlsOpts, plain) {
 /** base64 without depending on a browser btoa (node has Buffer) */
 const b64 = (s) => Buffer.from(String(s), 'utf8').toString('base64');
 
-/** send one email. `from` defaults to `user`. Returns the final SMTP status line, or throws. */
-export async function smtpSend({ host = 'smtp.gmail.com', port = 465, user, pass, from, to, subject, body, plain = false }) {
-  if (!user || !pass || !to) throw new Error('smtpSend needs user, pass and to');
-  if ([from, to, subject].some((v) => /[\r\n]/.test(String(v || ''))) || [from, to].some((v) => /[<>]/.test(String(v || '')))) throw new Error('an address or subject cannot contain line breaks or angle brackets');   // regex-ok: mail protocol framing
+// Where mail goes and comes from is the person's own provider: any server that offers IMAP and SMTP over TLS and accepts an app password.
+// The password is held by the machine that runs this, in its own settings file; it is never put in the space, the log or a page.
+const quote = (s) => '"' + String(s).replace(/(["\\])/g, '\\$1') + '"';   // regex-ok: IMAP quoted string
+const noBreaks = (v) => !/[\r\n]/.test(String(v ?? ''));   // regex-ok: mail protocol framing
+
+/** send one email to one or more people. Returns { accepted, status, messageId }, or throws. `text` goes out as written: an armored encrypted message is just text. */
+export async function smtpSend({ host = 'smtp.gmail.com', port = 465, user, pass, from, to, cc = [], subject = '', text, body, inReplyTo, messageId, attachments = [], plain = false }) {
+  const rcpt = [...[].concat(to || []), ...[].concat(cc || [])];
+  if (!user || !pass || !rcpt.length) throw new Error('smtpSend needs user, pass and someone to send to');
+  if (![from, subject, inReplyTo, ...rcpt].every(noBreaks)) throw new Error('an address or subject cannot contain line breaks');
+  const addrs = rcpt.map(emailOf); if (addrs.some((a) => !a)) throw new Error('one of the addresses is not an email address');
+  const sender = emailOf(from || user) || user;
+  const id = messageId || `${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10)}@${(sender.split('@')[1] || 'local')}`;
+  const data = buildMessage({ from: from || user, to: [].concat(to || []), cc: [].concat(cc || []), subject, text: text ?? body ?? '', messageId: id, inReplyTo, attachments });
   const sock = await connect(host, port, null, plain);
   const r = lineReader(sock);
-  let line = await r.readLine();                                 // 220 greeting
-  if (!line || !/^220/.test(line)) { sock.destroy(); throw new Error('SMTP greeting: ' + line); }
-  const cmd = async (s, expect = '250') => { r.write(s + '\r\n'); let l = await r.readLine(); while (l && /^\d{3}-/.test(l)) l = await r.readLine(); if (!l || !new RegExp('^' + expect).test(l)) throw new Error('SMTP ' + s + ' -> ' + l); return l; };
-  await cmd('EHLO eodb');
-  await cmd('AUTH LOGIN', '334');
-  await cmd(b64(user), '334');
-  await cmd(b64(pass), '235');
-  await cmd('MAIL FROM:<' + from + '>');
-  await cmd('RCPT TO:<' + to + '>');
-  await cmd('DATA', '354');
-  const msg = 'From: ' + from + '\r\nTo: ' + to + '\r\nSubject: ' + (subject || '') + '\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset="utf-8"\r\n\r\n' + (body || '') + '\r\n.';
-  sock.write(msg + '\r\n');
-  let l = await r.readLine(); while (l && /^\d{3}-/.test(l)) l = await r.readLine();
-  const done = l || '';
-  r.write('QUIT\r\n'); r.end();
-  return { accepted: /^250/.test(done), status: done };
+  try {
+    const greeting = await r.readLine(); if (!greeting || !/^220/.test(greeting)) throw new Error('SMTP greeting: ' + greeting);   // regex-ok: SMTP status
+    const cmd = async (s, expect = '250') => { r.write(s + '\r\n'); let l = await r.readLine(); while (l && /^\d{3}-/.test(l)) l = await r.readLine(); if (!l || !l.startsWith(expect)) throw new Error('SMTP ' + (s.startsWith('AUTH') || s === b64(user) || s === b64(pass) ? 'sign-in' : s.split(' ')[0]) + ' -> ' + l); return l; };   // regex-ok: SMTP status
+    await cmd('EHLO foldbase'); await cmd('AUTH LOGIN', '334'); await cmd(b64(user), '334'); await cmd(b64(pass), '235');
+    await cmd('MAIL FROM:<' + sender + '>'); for (const a of addrs) await cmd('RCPT TO:<' + a + '>');
+    await cmd('DATA', '354');
+    r.write(data.split('\r\n').map((l) => (l.startsWith('.') ? '.' + l : l)).join('\r\n') + '\r\n.\r\n');
+    let l = await r.readLine(); while (l && /^\d{3}-/.test(l)) l = await r.readLine();   // regex-ok: SMTP status
+    r.write('QUIT\r\n');
+    return { accepted: !!l && l.startsWith('250'), status: l || '', messageId: id };
+  } finally { r.end(); }
 }
 
-/** fetch the last `limit` messages from a folder. Returns [{uid, from, subject, date, text}]. */
-export async function imapFetch({ host = 'imap.gmail.com', port = 993, user, pass, folder = 'INBOX', limit = 20, plain = false }) {
+/** the messages of a folder that are newer than `sinceUid` (or the last `limit` when none is given), read in full and decoded to words.
+ *  -> { uidValidity, messages: [{ uid, messageId, from, to, subject, date, text, attachments, ... }] } */
+export async function imapFetch({ host = 'imap.gmail.com', port = 993, user, pass, folder = 'INBOX', limit = 20, sinceUid = 0, keepFiles = 0, plain = false }) {
   if (!user || !pass) throw new Error('imapFetch needs user and pass');
-  if (/[\r\n"\\]/.test(String(folder))) throw new Error('that is not a folder name');   // regex-ok: mail protocol framing
+  if (!noBreaks(folder)) throw new Error('that is not a folder name');
   const sock = await connect(host, port, null, plain);
   const r = lineReader(sock);
-  let line = await r.readLine();                                // * OK
-  if (!line || !/^\* OK/.test(line)) { sock.destroy(); throw new Error('IMAP greeting: ' + line); }
-  let tag = 0;
-  const cmd = async (s) => {
-    const t = 'a' + (++tag); r.write(t + ' ' + s + '\r\n');
-    const out = [];
-    for (;;) {
-      const l = await r.readLine(); if (l == null) throw new Error('IMAP closed during ' + s);
-      out.push(l);
-      if (l.startsWith(t + ' ')) { if (/ (NO|BAD)\b/.test(l)) throw new Error('IMAP ' + s + ' -> ' + l); return out; }
+  try {
+    const greeting = await r.readLine(); if (!greeting || !/^\* (OK|PREAUTH)/.test(greeting)) throw new Error('IMAP greeting: ' + greeting);   // regex-ok: IMAP status
+    let tag = 0;
+    // read one command's whole answer, with {N} literals taken as bytes
+    const run = async (s, hide) => {
+      const t = 'a' + (++tag); r.write(t + ' ' + s + '\r\n'); const parts = [];
+      for (;;) {
+        let l = await r.readLine(); if (l == null) throw new Error('IMAP closed during ' + (hide || s.split(' ')[0]));
+        const lits = []; let m;
+        while ((m = /\{(\d+)\}$/.exec(l))) { lits.push(await r.readBytes(Number(m[1]))); l = await r.readLine(); if (l == null) throw new Error('IMAP closed'); parts.push({ line: l, lits: lits.splice(0) }); }   // regex-ok: IMAP literal
+        parts.push({ line: l, lits: [] });
+        if (l.startsWith(t + ' ')) { if (/^[^ ]+ (NO|BAD)\b/.test(l)) throw new Error('IMAP ' + (hide || s.split(' ')[0]) + ' -> ' + l.replace(/^[^ ]+ /, '')); return parts; }   // regex-ok: IMAP status
+      }
+    };
+    await run(`LOGIN ${quote(user)} ${quote(pass)}`, 'sign-in');
+    const sel = await run(`SELECT ${quote(folder)}`);
+    const uidValidity = Number((/\[UIDVALIDITY (\d+)\]/.exec(sel.map((p) => p.line).join('\n')) || [])[1] || 0);   // regex-ok: IMAP status
+    const found = await run(sinceUid ? `UID SEARCH UID ${Number(sinceUid) + 1}:*` : 'UID SEARCH ALL');
+    let uids = ((found.map((p) => p.line).find((l) => l.startsWith('* SEARCH')) || '').split(' ').slice(2)).map(Number).filter((n) => n > sinceUid);
+    uids = uids.slice(-Math.max(1, Number(limit) || 20));
+    const messages = [];
+    for (const uid of uids) {   // one at a time: a big message cannot hold the others up
+      const got = await run(`UID FETCH ${uid} (UID BODY.PEEK[])`);
+      const lit = got.flatMap((p) => p.lits)[0]; if (!lit) continue;
+      messages.push({ uid, ...parseMessage(lit, { keepFiles }) });
     }
-  };
-  await cmd('LOGIN ' + user + ' ' + pass);
-  await cmd('SELECT "' + folder + '"');
-  const search = await cmd('UID SEARCH ALL');
-  const ids = (search.join(' ').match(/\* SEARCH (.+)/i) || [])[1] || '';
-  const uids = ids.trim().split(/\s+/).filter(Boolean).map(Number);
-  if (!uids.length) { r.write('a' + (++tag) + ' LOGOUT\r\n'); r.end(); return []; }
-  const want = uids.slice(-Math.max(1, Number(limit) || 20));
-  const set = want.join(',');
-  const t = 'a' + (++tag); r.write(`${t} UID FETCH ${set} (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)] BODY.PEEK[TEXT])\r\n`);
-  // Read the FETCH response with {N} literals expanded, then parse per-message blocks.
-  const raw = [];
-  for (;;) {
-    const l = await r.readLine(); if (l == null) throw new Error('IMAP closed during FETCH');
-    let exp = l, m;
-    while ((m = exp.match(/\{(\d+)\}\s*$/))) exp = exp.replace(/\{(\d+)\}\s*$/, '{$1}\n' + await r.readLiteral(Number(m[1])));
-    raw.push(exp);
-    if (exp.startsWith(t + ' ')) { if (/ (NO|BAD)\b/.test(exp)) throw new Error('IMAP FETCH -> ' + exp); break; }
-  }
-  const joined = raw.join('\r\n');
-  const messages = [];
-  const blocks = joined.split(/\* \d+ FETCH /).filter((b) => /UID \d+/.test(b));
-  for (const b of blocks) {
-    const uid = (b.match(/UID (\d+)/) || [])[1];
-    const header = (b.match(/HEADER\.FIELDS[^\]]*\]\s*\{(\d+)\}\n([\s\S]*?)(?:\r?\n BODY\[TEXT\]|\r?\n\)|$)/) || [])[2] || '';
-    const text = (b.match(/BODY\[TEXT\]\s*\{(\d+)\}\n([\s\S]*?)(?:\r?\n\)|$)/) || [])[2] || '';
-    const from = (header.match(/^From:\s*(.+)$/mi) || [])[1] || '';
-    const subject = (header.match(/^Subject:\s*(.+)$/mi) || [])[1] || '';
-    const date = (header.match(/^Date:\s*(.+)$/mi) || [])[1] || '';
-    messages.push({ uid, from, subject, date, text: text.trim() });
-  }
-  r.write('a' + (++tag) + ' LOGOUT\r\n'); r.end();
-  return messages;
+    r.write('a' + (++tag) + ' LOGOUT\r\n');
+    return { uidValidity, messages };
+  } finally { r.end(); }
 }

@@ -10,6 +10,7 @@
 <script src="./editing.js"></script>
 <script src="./viewing.js"></script>
 <script src="./fileedit.js"></script>
+<script src="./people.js"></script>
 <script src="./vendor/falsify.js"></script>
 <script type="module">import * as Murch from './vendor/pacing.js';window.Murch=Murch;</script>
 <script src="./config.js" onerror="void 0"></script>
@@ -365,6 +366,24 @@ body.immersive #main .vfile{height:100dvh}
 .slides{flex:1;overflow:auto;background:var(--sel);padding:10px 0}.slides>*{margin-inline:auto}
 #main .vfile.panel{overflow:auto}#main .vfile.panel>#vwhost{flex:none;height:46vh}.card.vers{margin:12px}.ver{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0}.ver span{flex:1;min-width:140px}
 #main .vfile .vact{overflow-x:auto;display:flex;gap:8px;flex:none}#main .vfile .vact .b{flex:1 0 auto;white-space:nowrap;justify-content:center;padding-inline:12px}
+/* mail, calendar, contacts */
+.mrow{display:flex;align-items:center;gap:10px;width:100%}.mrow>span{flex:1;min-width:0}.mrow b,.mrow small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mrow time{flex:none;color:var(--mut);font-size:12px}
+.mhead{padding:10px 16px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.mbody{margin:0;padding:14px 16px 90px;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.6 system-ui}.mseal{margin:14px 16px}
+#main .vfile.mail{display:block;height:auto;overflow:visible}.evrow{display:flex;gap:10px;align-items:flex-start}.evrow>span{flex:1;min-width:0}.evrow small,.lmain small{display:block;color:var(--mut)}
+/* the people screens: one header row, then rows that carry what a person scans for (who, when, what, a preview) */
+.phead{display:flex;align-items:center;gap:8px;margin:0 0 2px}.phead h1{margin:0;flex:1;font-size:22px}.pact{display:flex;gap:4px;align-items:center}.tool.icon{width:40px;height:40px;padding:0;justify-content:center}
+@media (max-width:800px){.wide-only{display:none!important}}
+.av{flex:none;width:38px;height:38px;border-radius:50%;background:var(--sel2);color:var(--fg);display:inline-flex;align-items:center;justify-content:center;font:600 16px system-ui;font-style:normal}.av svg{width:18px;height:18px}
+.mt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.mt>.l1{display:flex!important;flex-direction:row!important;gap:8px;align-items:baseline}.mt>.l1 b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mt>.l1 time{flex:none;font-size:12px;color:var(--mut)}.mt>*{display:block}.mt>.l1{display:flex!important}.mt em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mt small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
+.mrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:8px 14px 8px 2px!important;min-height:64px}.lrow:has(.mrow){border-bottom:1px solid var(--line)}
+.evrow{display:flex;gap:12px;align-items:flex-start;padding:8px 2px}.evt{flex:none;width:64px;font:600 13px system-ui;color:var(--mut);display:flex;flex-direction:column}.evt small{font-weight:400}.evb{flex:1;min-width:0;border-left:3px solid var(--sel2);padding-left:10px;display:flex;flex-direction:column}
+.empty.tight{padding:14px 4px;border:0;text-align:center}#main .dtabs{margin:4px 0 0}
+/* mail threads, attachments, person, today */
+.mrow.unread b,.mrow.unread em{font-weight:700}.mrow:not(.unread) em{font-weight:400;color:var(--mut)}.mt .l1 b small.cnt{display:inline-block;margin-left:4px;padding:0 6px;border-radius:9px;background:var(--sel2);font-size:11px;color:var(--fg)}
+.vis{display:flex;gap:6px;align-items:flex-start;padding:2px 2px 6px;font-size:12px}.vis svg{flex:none;width:14px;height:14px;margin-top:2px}
+.msg{border-bottom:1px solid var(--line);padding-bottom:6px}.atts{padding:2px 16px 10px;display:flex;flex-direction:column;gap:6px}.att{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.att>span{flex:1;min-width:140px;overflow-wrap:anywhere}.att small{display:block;color:var(--mut)}
+.pcard{display:flex;gap:12px;align-items:center;padding:12px 4px}.pcard small{display:block;color:var(--mut)}.pbtns{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 4px 8px}
+.today{margin:0 0 6px}.trow{display:flex;gap:10px;align-items:center;width:100%;min-height:52px;padding:6px 2px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;text-align:left;cursor:pointer;font:inherit}.trow svg{flex:none;width:20px;height:20px;color:var(--mut)}.trow span{flex:1;min-width:0}.trow b,.trow small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.trow small{color:var(--mut)}
 </style>
 </head><body>
 <style id="shell-css">
@@ -966,7 +985,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='home'?vHome():vTable();
+ const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='home'?vHome():vTable();
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -976,8 +995,8 @@ function render0(){
   if(U.sel==='net')renderNetwork();
   docFocus();
  const ed=document.getElementById('ed');if(ed){ed.focus();ed.select&&ed.select();}}
-function fab(){let f=document.getElementById('fab');if(!f){f=document.createElement('button');f.id='fab';f.type='button';f.setAttribute('aria-label','New');f.innerHTML=ic('plus');document.body.appendChild(f);f.onclick=()=>{if(TB(U.sel))newRecord(U.sel);else if(U.sel==='videos')document.getElementById('vadd').click();else if(U.sel==='sheets')newSheetDoc();else newSheet();};}
- const on=['home','notes','files','docs','ws','videos','audio','sheets'].includes(U.sel)||(!!TB(U.sel)&&TB(U.sel).f.length>0);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
+function fab(){let f=document.getElementById('fab');if(!f){f=document.createElement('button');f.id='fab';f.type='button';f.setAttribute('aria-label','New');f.innerHTML=ic('plus');document.body.appendChild(f);f.onclick=()=>{if(TB(U.sel))newRecord(U.sel);else if(U.sel==='videos')document.getElementById('vadd').click();else if(U.sel==='sheets')newSheetDoc();else if(U.sel==='mail')compose();else if(U.sel==='calendar')newEvent();else if(U.sel==='contacts')newContact();else newSheet();};}
+ const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts'].includes(U.sel)||(!!TB(U.sel)&&TB(U.sel).f.length>0);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
 function tabbar(){const t=document.getElementById('tabbar');if(!t)return;const onDoc=/^doc:/.test(U.sel),kind=onDoc?(DOC(U.sel.slice(4))||{}).kind:null;
  const here=k=>!NAVOPEN&&(k==='tables'?U.sel==='ws'||!!TB(U.sel):k==='docs'?U.sel==='docs'||kind==='doc':k==='notes'?U.sel==='notes'||kind==='note':U.sel===k);
  const main=SECTIONS.filter(x=>x[0]!=='net'&&x[0]!=='videos'&&x[0]!=='audio'&&x[0]!=='sheets'&&shows(x[0])).slice(0,2);
@@ -1011,8 +1030,8 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
  document.getElementById('modal').classList.add('on');focusId('rsn');}
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
-const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Data'],['chat','chat-circle-text','Ask'],['auto','git-branch','Automations'],['sql','code','SQL'],['net','broadcast','Network']];
-function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true},p);}
+const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Data'],['chat','chat-circle-text','Ask'],['auto','git-branch','Automations'],['sql','code','SQL'],['net','broadcast','Network'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts']];
+function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true},p);}
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
 function goSection(k){U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
@@ -1040,7 +1059,7 @@ function crumbSegs(){
  else if(U.sel==='sql')push('SQL');
  else if(U.sel==='videos')push('Videos');
  else if(U.sel==='audio')push('Audio');
- else if(U.sel==='sheets')push('Spreadsheets');
+ else if(U.sel==='sheets')push('Spreadsheets');else if(U.sel==='mail')push('Mail');else if(U.sel==='calendar')push('Calendar');else if(U.sel==='contacts')push('Contacts');
  else if(U.sel==='net')push('Network');
  else if(U.sel==='profile')push('Settings');
  else if(U.sel==='log')push('Activity log');
@@ -1136,6 +1155,7 @@ function side(){
  let h=spaceHead()+'<button class="searchbox" onclick="openJump()">'+ic('magnifying-glass')+'<span>Search or jump to</span><kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318K':'Ctrl K')+'</kbd></button>'+newMenu();
  h+='<div class="navscroll">';
  h+=nav(U.sel==='home',"U.sel='home';render()",'house','Home');
+ {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length)h+='<div class="nsec">People</div><div class="nkids">'+people.join('')+'</div>';}
  // Drive: the kinds of thing, across the whole space. Data: databases, each holding its tables.
  const drive=[shows('notes')&&nav(kindOn('note'),"U.sel='notes';render()",'note-pencil','Notes',wsDocs(U.ws,'note').length),
   shows('videos')&&nav(U.sel==='videos',"U.sel='videos';render()",'film-slate','Videos',videos().length),
@@ -1785,6 +1805,7 @@ function usePasted(text){const p=EODB_LINK.readPasted(text);if(!p)return false;i
 function pasteLink(){const t=prompt('Paste the link from your other device');if(t&&!usePasted(t))alert('That is not a Foldbase link.');}
 function emailSheet(){openSheet('<div class="fh" style="margin-bottom:10px"><h2>Email a link to your phone</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div><div class="note" style="margin-bottom:10px">The email carries the link locked with this password. You type the password on the phone. Anyone who has both can open your space.</div><div class="field"><input id="epw" type="password" placeholder="Link password (8 or more characters)" autocomplete="new-password"><input id="epw2" type="password" placeholder="Type it again" autocomplete="new-password" style="margin-top:8px"></div><div class="fh" style="margin-top:10px"><button class="b p" onclick="makeEmailLink()">Make locked link</button></div><div id="eout"></div>');}
 async function makeEmailLink(){const a=document.getElementById('epw').value,b=document.getElementById('epw2').value,out=document.getElementById('eout');
+ if(!mailShareOk())return;
  if(a.length<8){out.innerHTML='<div class="note">Use at least 8 characters.</div>';return;}if(a!==b){out.innerHTML='<div class="note">The passwords do not match.</div>';return;}
  const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=location.origin+location.pathname+'#join='+l;
  const url=location.origin+location.pathname+'#pjoin='+await EODB_LINK.sealLink(l,a);
@@ -1890,7 +1911,7 @@ function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.err
   else h+='<div class="note" style="margin-top:6px">Sharing was stopped. <button class="b p" onclick="shareSpace()">Create a new link</button></div>';}
  else h+='<div class="fh"><b>'+ic('users-three')+' Share this space</b></div><div class="note" style="margin:6px 0">Make a link. Anyone you give it to can open this space on their own device, see everything and add to it. Everything is encrypted before it leaves this device.</div><button class="b p" onclick="shareSpace()">Create a share link</button>';
  return h+'</div>';}
-async function shareSpace(){const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=location.origin+location.pathname+'#join='+l;render();storebar();}
+async function shareSpace(){if(!mailShareOk())return;const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=location.origin+location.pathname+'#join='+l;render();storebar();}
 async function stopSharing(){if(!confirm('Stop sharing? Every other device is cut off: nothing new reaches them and nothing they send is accepted. They keep what they already have.'))return;await removeNow(null);}
 async function removeNow(pub){if(U.removing)return;U.removing=true;U.livemsg='';render();
  try{await(pub?ENGINE.removeDevices([pub]):ENGINE.stopSharing());U.shareLink=null;U.codeLink=null;U.qr=false;}catch(e){alert('Could not remove: '+(e&&e.message||e));}
@@ -2129,7 +2150,7 @@ function homeItems(){const when=lastTouched(),out=[];
  return out.filter(x=>shows((KINDS.find(k=>k[0]===x.k))[2])).sort((a,b)=>(b.ts||0)-(a.ts||0));}
 function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf||'all',L=all.filter(x=>f==='all'||x.k===f).slice(0,100);
  const chip=(id,t)=>'<button class="chipb'+(f===id?' on':'')+'" aria-pressed="'+(f===id)+'" onclick="U.hf=\''+id+'\';render()">'+t+'</button>';
- return '<h1>Home</h1><div class="chips">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'+(L.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);
+ return '<h1>Home</h1>'+todayCard()+'<div class="chips">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'+(L.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);
   return '<div class="lrow"><button class="lmain" onclick="openItem('+i+')">'+ic(k[3])+'<span><b>'+esc(x.name)+'</b><small>'+k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):'')+'</small></span></button><button class="lmore" aria-label="More for '+esc(x.name)+'" onclick="itemSheet('+i+')">'+ic('dots')+'</button></div>';}).join('')||
   '<div class="empty"><p>'+(f==='all'?'Nothing here yet.':'No '+KINDS.find(k=>k[0]===f)[1].toLowerCase()+' yet.')+'</p><div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div></div>');}
 const homeShown=()=>homeItems().filter(x=>!U.hf||U.hf==='all'||x.k===U.hf).slice(0,100);
@@ -2291,13 +2312,14 @@ function retrieve(q,att){const tbs=wsTables(U.ws),fl=D.files,ds=wsDocs(U.ws),tok
   const body2=body+names;const sc=hit(d.title)+hit(tx);
    if(sc>0||toks.length===0)add(sc||1,body2,'doc:'+d.id);
  }
+ for(const x of mailFacts(hit,q))add(x.sc,x.str,x.addr);   // mail, events and contacts from the person's own providers (people.js)
  cand.sort((a,b)=>b.sc-a.sc);
  let out=[],total=0;
   for(const c of cand){if(out.length>=6||total+c.str.length>1400)break;out.push((c.addr?'['+c.addr+'] ':'')+c.str);total+=c.str.length;}
  if(!out.length)out.push('database "'+W().name+'" has '+tbs.length+' tables, '+fl.length+' files, '+ds.length+' docs.');
  return out;}
 function md(s){if(!s)return'';const codes=[];let t=String(s).replace(/```([\s\S]*?)```/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});t=esc(t);
- t=t.replace(/\[((?:file|tb|doc|cell):[A-Za-z0-9._-]+)\]/g,'<a class="src" onclick="goSrc(\'$1\')" title="open source">[$1]</a>');
+ t=t.replace(/\[((?:file|tb|doc|cell|mail|cal|ct):[A-Za-z0-9._-]+)\]/g,'<a class="src" onclick="goSrc(\'$1\')" title="open source">[$1]</a>');
  t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
  t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');t=t.replace(/__([^_]+)__/g,'<b>$1</b>');
  t=t.replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');

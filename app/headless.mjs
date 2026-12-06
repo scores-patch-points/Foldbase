@@ -71,6 +71,14 @@ if (flags.worker) {
   setInterval(pass, ms);
 }
 
+// mail, calendar and contacts of the person who owns this device (see pim.mjs): needs `node app/pim-setup.mjs --dir <dir>` once
+if (flags.pim) {
+  const { pimPass } = await import('./pim.mjs');
+  const ms = Number(flags['pim-ms'] || 60_000);
+  const pass = async () => { try { const r = await pimPass(space, dir); if (r.error || r.mailError || r.davError || r.sentError || (r.mail || 0) + (r.dav ? r.dav.events + r.dav.contacts : 0) + (r.sent ? r.sent.sent + r.sent.failed : 0)) process.stdout.write(JSON.stringify({ pim: r }) + '\n'); } catch (e) { process.stderr.write('pim pass: ' + (e && e.message || e) + '\n'); } };
+  await pass(); setInterval(pass, ms);
+}
+
 const stop = () => { space.close(); process.exit(0); };
 process.on('SIGINT', stop); process.on('SIGTERM', stop);
 await new Promise(() => {});
