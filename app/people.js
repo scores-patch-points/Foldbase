@@ -303,7 +303,7 @@ function calendarsSheet() {
   bottomSheet('Calendars', (list.length ? list.map((x) => { const st = P.subStatus.get(x.id); return '<div class="ver"><label class="calrow"><input type="checkbox" ' + (hide.has(x.id) ? '' : 'checked') + ' onchange="toggleCal(\'' + esc(x.id) + '\')"><i class="cdot" style="background:' + esc(x.color) + '"></i><span><b>' + esc(x.name) + '</b><small>' + (x.kind === 'local' ? 'Kept here' : x.kind === 'ics' ? (st ? (st.ok ? 'Followed · ' + (st.count ?? '') + ' events' : '<span style="color:var(--bad)">' + esc(st.err) + '</span>') : (hostFetch() ? 'Followed · waiting to be read' : 'Followed · waiting for your helper')) : 'From your account') + '</small></span></label>' + (x.kind === 'ics' && !ENGINE.mirror && hostFetch() ? '<button class="b g" aria-label="Refresh ' + esc(x.name) + '" onclick="refreshOne(\'' + esc(x.id) + '\')">' + ic('arrow-clockwise') + '</button>' : '') + (ENGINE.mirror || x.kind === 'caldav' ? '' : '<button class="b g" aria-label="Remove ' + esc(x.name) + '" onclick="removeCalendar(\'' + esc(x.id) + '\')">' + ic('trash') + '</button>') + '</div>'; }).join('') : '<p class="note">No calendars yet.</p>') + (ENGINE.mirror ? '' : '<button class="b p wide" style="margin-top:10px" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>'));
 }
 function toggleCal(id) { const h = hiddenCals(); if (h.has(id)) h.delete(id); else h.add(id); localStorage.setItem('eodb-cal-hidden', JSON.stringify([...h])); render(); }
-async function removeCalendar(id) { const x = PIM().sources.get(id); if (!x || !confirm('Remove “' + x.name + '” and its events from this space?')) return; await act('retract', { of: x.eid }); for (const e of PIM().events.filter((v) => v.sid === id)) await appendQ('retract', { of: e.eid }); D = fold(); closeM(); render(); }
+async function removeCalendar(id) { const x = PIM().sources.get(id); if (!x || !confirm('Remove “' + x.name + '” and its events from this space?')) return; await act('retract', { of: x.eid }); for (const e of PIM().events.filter((v) => v.sid === id)) await appendQ('retract', { of: e.eid, why: 'cascade' }); D = fold(); closeM(); render(); }
 function addCalendarSheet(why) {
   bottomSheet('Add a calendar', (why ? '<p class="note">' + esc(why) + '</p>' : '') +
     '<button class="srow" onclick="followSheet()">' + ic('link') + '<span>Follow a link<small>Google, Outlook, holidays, sports: any calendar with an .ics or webcal address</small></span></button>' +
@@ -345,7 +345,7 @@ async function syncSource(src, text) {
   const { planFeed } = await import('./subscribe.mjs'), { sha } = await import('./engine.mjs'), te = new TextEncoder();
   const held = PIM().events.filter((e) => e.sid === src.id), plan = planFeed({ text: text ?? await feedText(src.url), source: src, held, idOf: (t) => 'e' + sha(te.encode(t)).slice(0, 14) });
   for (const body of plan.add) await appendQ('cal+', body);
-  for (const of of plan.retract) await appendQ('retract', { of });
+  for (const of of plan.retract) await appendQ('retract', { of, why: 'feed' });
   await appendQ('pim-acct=', { id: src.id, label: src.name, address: new URL(String(src.url).replace(/^webcal/i, 'http')).host, ok: true, err: '', at: Date.now(), sub: true, count: plan.count });   // regex-ok: a web address scheme
   const m = synced(); m[src.id] = Date.now(); localStorage.setItem('eodb-cal-synced', JSON.stringify(m));
   D = fold(); return plan;

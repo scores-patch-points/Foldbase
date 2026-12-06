@@ -764,6 +764,7 @@ let mirrorTold=0;function mirrorNote(){if(Date.now()-mirrorTold<4000)return;mirr
 function fold(upto){
  const L=LOG.slice(0,upto==null?LOG.length:upto);
  const dead=new Set();   // newest first, so withdrawing a withdrawal brings the thing back
+ for(const e of L)if(e.op==='tomb+'&&e.body)dead.add(e.body.of);   // deleted for good: no retraction brings it back
  for(let i=L.length-1;i>=0;i--)if(L[i].op==='retract'&&!dead.has(L[i].id))dead.add(L[i].body.of);
   const S={ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],reads:{},maps:{},mapLog:[]};
  for(const e of L){if(e.op==='retract'||(dead.has(e.id)&&e.op!=='blk+'))continue;const b=e.body;
@@ -1031,7 +1032,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='home'?vHome():vTable();
+ const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='home'?vHome():vTable();
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1109,6 +1110,8 @@ function crumbSegs(){
  else if(U.sel==='net')push('Network');
  else if(U.sel==='profile')push('Settings');
  else if(U.sel==='log')push('Activity log');
+ else if(U.sel==='bin')push('Recycle bin');
+ else if(U.sel==='actions')push('Actions');
  else if(onDoc){const d=DOC(U.sel.slice(4));if(d){const isNote=d.kind==='note';push(isNote?'Notes':'Documents',isNote?"U.sel='notes';render()":"U.sel='docs';render()");push(d.title);}}
  else{const t=TB(U.sel);if(t){const w=D.ws.find(x=>x.id===t.ws);if(w)push(w.name,"goWs('"+w.id+"')");push(t.name);}else push('All tables');}
  return segs;}
@@ -1201,6 +1204,10 @@ function side(){
  const top=spaceHead()+'<button class="searchbox" onclick="openJump()">'+ic('magnifying-glass')+'<span>Search or jump to</span><kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318K':'Ctrl K')+'</kbd></button>'+newMenu();let h=top;
  h+='<div class="navscroll">';
  h+=nav(U.sel==='home',"U.sel='home';render()",'house','Home');
+ if(shows('chat')){   // Ask sits right under Home; while it is open its conversations are listed beneath it
+  h+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Ask',U.chats.length);
+  if(U.sel==='chat')h+='<div style="display:flex;gap:6px;padding:6px 12px 6px 34px"><button class="b p" style="flex:1;justify-content:center" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" style="flex:1;justify-content:center" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+(chatTree()||'<div class="cempty">No conversations yet.</div>')+'</div>';
+ }
  const S={},B={};let SEC='';
  {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length){B.people='<div class="nkids">'+people.join('')+'</div>';S.people='<div class="nsec">Comms and events</div>'+B.people;}}
  // Drive: the kinds of thing, across the whole space. Data: databases, each holding its tables.
@@ -1217,18 +1224,14 @@ function side(){
   SEC+='<div class="it ni db'+(shut?' shut':'')+'" onclick="goWs(\''+w.id+'\')"><span class="car" role="button" aria-label="'+(shut?'Show':'Hide')+' tables" aria-expanded="'+!shut+'" onclick="event.stopPropagation();toggleDb(\''+w.id+'\')">'+ic('caret-down')+'</span>'+ic('database')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'ws\',\''+w.id+'\')">'+esc(w.name)+'</span>'+(T.length?'<span class="n">'+T.length+'</span>':'')+moreBtn('ws',w.id,w.name)+'</div>';
   if(!shut)SEC+='<div class="dbkids">'+(T.map(t=>'<div class="it ni sub'+(U.sel===t.id?' on':'')+'" onclick="goTbIn(\''+w.id+'\',\''+t.id+'\')">'+ic('table')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+'</span>'+(t.r.length?'<span class="n">'+t.r.length+'</span>':'')+moreBtn('tb',t.id,t.name)+'</div>').join('')||(ENGINE.mirror?'':'<div class="it ni sub add" onclick="U.ws=\''+w.id+'\';openNewDialog(\'table\')">'+ic('plus')+'<span class="lb">New table</span></div>'))+'</div>';}
  B.data=SEC;S.data=DH+SEC;SEC='';
- let TH='';if(shows('chat')||shows('auto')||shows('sql'))TH='<div class="nsec">Tools</div>';if(shows('chat'))SEC+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Ask',U.chats.length);
- if(U.sel==='chat'){
-  SEC+='<div style="display:flex;gap:6px;padding:6px 12px 6px 38px"><button class="b p" style="flex:1;justify-content:center" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" style="flex:1;justify-content:center" onclick="newProject()">'+ic('folder-open')+' Project</button></div>';
-  SEC+='<div class="corg">'+(chatTree()||'<div class="cempty">No conversations yet.</div>')+'</div>';
- }
+ let TH='';if(shows('auto')||shows('sql'))TH='<div class="nsec">Tools</div>';
  SEC+=(shows('auto')?nav(U.sel==='auto',"U.sel='auto';render()",'git-branch','Automations'):'')+(shows('sql')?nav(U.sel==='sql',"U.sel='sql';render()",'code','SQL'):'');B.tools=SEC;S.tools=TH+SEC;
  {const own=secOf(U.sel);if(U.nest&&U.sel!==U.nestSel&&own&&own!==U.nest)U.nest=null;}   // a view of another section was opened since: the sidebar leaves this level
  if(U.nest&&B[U.nest]){
   h=top+'<nav class="sidecrumbs" aria-label="Breadcrumb"><button onclick="nestOut()">'+esc(spaceLabel())+'</button>'+ic('caret-right')+'<span class="on" aria-current="page">'+SEC_NAME[U.nest]+'</span></nav>'
    +'<div class="navscroll nested">'+(U.nest==='data'&&!ENGINE.mirror?'<div class="it ni add" onclick="openNewDialog(\'database\')">'+ic('plus')+'<span class="lb">New database</span></div>':'')+B[U.nest]+'</div>';
  }else h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
- h+='<div class="side-foot">'+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
+ h+='<div class="side-foot">'+nav(U.sel==='bin',"U.sel='bin';render()",'trash','Recycle bin',binItems().length)+nav(U.sel==='actions',"U.sel='actions';render()",'clock-counter-clockwise','Actions')+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
  {const a=document.getElementById('side');a.className='nav';a.innerHTML=h;}}
 
 
@@ -1236,7 +1239,7 @@ function side(){
 /* ---- the sidebar's sections can be put in the order the person likes: press and hold a heading, then drag it. Kept on this device. ---- */
 const SEC_DEFAULT=['people','drive','data','tools'],SEC_NAME={people:'Comms and events',drive:'Drive',data:'Data',tools:'Tools'};
 /* a section opens as a level of its own: tapping its heading goes in (with a breadcrumb back); the caret beside it still folds it */
-const SEC_OF={mail:'people',calendar:'people',contacts:'people',notes:'drive',videos:'drive',audio:'drive',files:'drive',match:'drive',docs:'drive',sheets:'drive',chat:'tools',auto:'tools',sql:'tools'};
+const SEC_OF={mail:'people',calendar:'people',contacts:'people',notes:'drive',videos:'drive',audio:'drive',files:'drive',match:'drive',docs:'drive',sheets:'drive',chat:'top',auto:'tools',sql:'tools'};
 const secOf=sel=>/^doc:/.test(sel)?'drive':SEC_OF[sel]||null;
 function nestIn(k){U.nest=k;U.nestSel=U.sel;render();}   // nestSel: what was open when the level was entered, so only a later change of view can take the sidebar out of it
 function nestOut(){U.nest=null;render();}
@@ -2235,7 +2238,45 @@ function startUpdates(){window.EODB_CHECK=EODB_VERSIONS.autoUpdate({
  locked:()=>ENGINE.report().keymode==='passphrase',   // a reload would ask for the password: only the person starts that
  offer:offerUpdate});}
 const phone=()=>matchMedia('(max-width:800px)').matches;
-/* ---- undo instead of "are you sure": whatever can be brought back is simply done, with a way back ---- */
+/* ---- the recycle bin, the actions, undo, and deleting for good (history.mjs does the reading; these append what it says) ---- */
+let H=null;import('./history.mjs').then(m=>{H=m;if(U.sel==='bin'||U.sel==='actions'||U.sel==='home')render();else side();}).catch(()=>{});
+const binItems=()=>H?H.bin(LOG,{isSuperseded:id=>superseded().has(id)}):[];
+const KIND_ICON={note:'note-pencil',document:'file-text',spreadsheet:'grid-nine',file:'archive',video:'film-slate',table:'table',database:'database',field:'rows',folder:'folder',event:'calendar-blank',contact:'users-three',calendar:'calendar-blank',automation:'git-branch',row:'rows'};
+const whoIs=w=>w===ENGINE.writer?'You':'Another device';
+function vBin(){
+ if(!H)return '<h1>Recycle bin</h1>';
+ const L=binItems();
+ let h='<h1>Recycle bin</h1>';
+ if(!L.length)return h+'<div class="empty"><p>Nothing deleted.</p></div>';
+ return h+'<div class="dlist">'+L.map(x=>'<div class="drow"><span class="dic">'+ic(KIND_ICON[x.kind]||'archive')+'</span><div class="dnm">'+esc(x.name||x.kind)+'</div><div class="dmeta">'+esc(x.kind)+(x.size?' · '+fmtSize(x.size):'')+' · deleted '+ago(x.deletedAt)+'</div><div class="dact"><button class="b" onclick="restoreBin(\''+x.eid+'\')">'+ic('arrow-counter-clockwise')+' Restore</button>'+(ENGINE.mirror?'':'<button class="b g" aria-label="Delete forever" onclick="askForever(\''+x.eid+'\')">'+ic('trash')+'</button>')+'</div></div>').join('')+'</div>';
+}
+async function restoreBin(eid){const x=binItems().find(i=>i.eid===eid);if(!x||ENGINE.mirror)return;const r=H.restore(x);const e=await act(r.op,r.body);snack('Restored “'+String(x.name||x.kind).slice(0,40)+'”','Undo',()=>act('retract',{of:e.id,why:'undo'}));}
+function askForever(eid){
+ const x=binItems().find(i=>i.eid===eid);if(!x)return;const p=H.forever(x,LOG);
+ const hash=(LOG.find(e=>e.id===eid)||{body:{}}).body.hash,plain=!!hash&&ENGINE.blobs.isPlain&&ENGINE.blobs.isPlain(hash);
+ const lines=[];
+ if(p.holdsBytes)lines.push(plain?'It was stored before files were sealed: it will be hidden for good, but its stored bytes cannot be destroyed on this device.':'Its stored bytes are destroyed: the key to them is shredded.');
+ if(p.textRemains)lines.push('Its words stay in the history until text can be kept apart from the history.');
+ bottomSheet('Delete “'+String(x.name||x.kind).slice(0,40)+'” forever?','<p class="note">This cannot be undone.</p>'+lines.map(t=>'<p class="note">'+esc(t)+'</p>').join('')+'<button class="b p wide" style="margin-top:10px" onclick="foreverDo(\''+eid+'\')">'+ic('trash')+' Delete forever</button>');
+}
+async function foreverDo(eid){
+ const x=binItems().find(i=>i.eid===eid);if(!x||ENGINE.mirror)return;closeM();
+ for(const t of H.forever(x,LOG).tombstones)await appendQ(t.op,t.body);   // the tombstone first; then every copy destroys its key
+ await ENGINE.sweepTombstones();D=fold();render();snack('Deleted forever');
+}
+function vActions(){
+ if(!H)return '<h1>Actions</h1>';
+ const A=H.actions(LOG,{limit:200});
+ let h='<h1>Actions</h1>';
+ if(!A.length)return h+'<div class="empty"><p>Nothing done yet.</p></div>';
+ return h+'<div class="dlist">'+A.map(a=>'<div class="drow"'+(a.state==='done'?'':' style="opacity:.6"')+'><div class="dnm" style="flex:1">'+esc(a.verb)+' '+esc(a.what)+(a.entries.length>1?' <span class="note">('+a.entries.length+' changes)</span>':'')+'</div><div class="dmeta">'+esc(whoIs(a.by))+' · '+ago(a.ts)+'</div><div class="dact">'+(a.state==='undone'?'<span class="chip c-n">Undone</span>':a.state==='forever'?'<span class="chip c-n">Gone for good</span>':'')+(a.undoable&&!ENGINE.mirror?'<button class="b" onclick="undoAction(\''+a.id+'\')">'+ic('arrow-counter-clockwise')+' Undo</button>':'')+'</div></div>').join('')+'</div>';
+}
+async function undoAction(id){
+ const a=H.actions(LOG,{limit:1000}).find(x=>x.id===id);if(!a||!a.undoable||ENGINE.mirror)return;
+ const made=[];for(const p of H.undo(a,LOG))made.push(await appendQ(p.op,p.body));
+ D=fold();render();snack('Undone: '+a.verb.toLowerCase()+' '+a.what.slice(0,40),'Undo',async()=>{for(const e of made)await appendQ('retract',{of:e.id,why:'undo'});D=fold();render();});
+}
+/* ---- undo instead of "are you sure\": whatever can be brought back is simply done, with a way back ---- */
 let snackT=0;
 function snack(text,label,run){let b=document.getElementById('snack');if(b)b.remove();clearTimeout(snackT);b=document.createElement('div');b.id='snack';b.setAttribute('role','status');
  const t=document.createElement('span');t.textContent=text;b.appendChild(t);if(run){const u=document.createElement('button');u.textContent=label;u.onclick=()=>{b.remove();run();};b.appendChild(u);}document.body.appendChild(b);snackT=setTimeout(()=>b.remove(),7000);}
