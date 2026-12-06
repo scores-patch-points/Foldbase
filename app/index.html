@@ -794,6 +794,7 @@ function fold(upto){
    case 'blk+':{const d=S.docs.find(x=>x.id===b.doc);if(d){const nb={id:b.id,bn:b.bn||null,t:b.t||'p',x:b.x||'',h:b.h||null,done:false,eid:e.id,dead:dead.has(e.id)};const i=b.after?d.blocks.findIndex(x=>x.id===b.after):-1;if(b.after&&i<0)d.blocks.push(nb);else d.blocks.splice(i+1,0,nb);}break;}
    case 'blk=':{const d=S.docs.find(x=>x.id===b.doc);const k=d&&d.blocks.find(x=>x.id===b.id);if(k){if('bn' in b)k.bn=b.bn;else if(b.x!=null||b.t)k.bn=null;if(b.x!=null)k.x=b.x;if('h' in b)k.h=b.h;if(b.t)k.t=b.t;if(b.done!=null)k.done=b.done;}break;}
    case 'voice+':{const d=S.docs.find(x=>x.id===b.doc);if(d)d.voice.push({hash:b.hash,secs:b.secs,mime:b.mime});break;}
+   case 'voice-t=':{const d=S.docs.find(x=>x.id===b.doc),v=d&&d.voice.find(x=>x.hash===b.hash);if(v){v.words=b.words;v.tmodel=b.model;}break;}
    case 'read':(S.reads[b.hash]=S.reads[b.hash]||[]).push({...b,eid:e.id,seq:e.seq});break;
    case 'map':{(S.maps[b.src]=S.maps[b.src]||{})[b.col]={...b,n:e.seq,eid:e.id};S.mapLog.push({...b,n:e.seq,ts:e.ts});break;}
   }}
@@ -1420,7 +1421,7 @@ function vHistory(src){const k=U.tt==null?null:U.tt;const ml=D.mapLog.filter(e=>
 function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id);return i<0?'?':'#'+(i+1);};
  switch(e.op){case 'ws+':return 'Database "'+b.name+'"';case 'tb+':return 'Table "'+b.name+'"';case 'fld+':return 'Field "'+b.n+'" ('+ft(b.t).n+')';case 'fld=':return 'Field changed: '+Object.keys(b.set).join(', ');
   case 'row+':return 'Row added';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
-  case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
+  case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
  let h='<div class="crumb">'+ic('hard-drives')+' Spaces '+ic('caret-right')+' '+ic('scroll')+' Activity log</div><h1>Activity log</h1>';
  h+='<div class="row"><div class="grow"><div class="card"><div class="fh"><b>'+ic('key')+' This device\'s key</b><span class="chip '+(ENGINE.report().unsigned?'c-w':'c-ok')+'">'+(ENGINE.report().unsigned?ENGINE.report().unsigned+' signing':ic('shield-check')+' all signed')+'</span></div><div class="note" style="margin-top:6px">Writer <span class="tag">'+esc(ENGINE.writer)+'</span>, Ed25519 through a device-key grant. Every entry is content-addressed (SHA-256), signed, and saved encrypted on this device ('+esc(ENGINE.report().backend)+'). Another tab sees your changes live; a cell edited in two places at once keeps both edits in the log.</div></div>';
@@ -1814,20 +1815,34 @@ async function shareAdd(){const w=(document.getElementById('shw').value||'').tri
 let REC=null;
 /* ---- speech to text on this device: the model is fetched once, then kept by the browser. Audio is never sent anywhere to be transcribed. ---- */
 const TS={};
-const autoTranscribe=()=>!guard('private')&&localStorage.getItem('eodb-transcribe')!=='off';
+const hostSpeech=()=>{const h=window.foldbaseHost||(window.parent!==window&&window.parent.foldbaseHost);return h&&h.transcribe?h.transcribe:null;};   // the desktop app, reading it with whisper.cpp: no download, nothing leaves the machine
+const autoTranscribe=()=>localStorage.getItem('eodb-transcribe')!=='off'&&(!!hostSpeech()||!guard('private'));
 function setAutoTranscribe(on){localStorage.setItem('eodb-transcribe',on?'on':'off');if(on)warmSpeech();render();}
 function tsay(hash,msg){TS[hash]=msg;const e=document.getElementById('ts-'+hash.slice(0,16));if(e)e.textContent=msg;}
-function warmSpeech(){if(!autoTranscribe()||(navigator.connection&&navigator.connection.saveData))return;import('./transcribe.mjs').then(m=>m.load()).catch(()=>{});}
-async function transcribeVoice(docId,hash){const b=BLOBS.get(hash);if(!b)return;if(guard('private'))return tsay(hash,'Transcription is off while "Use no outside services" is on.');if(TS[hash]&&TS[hash].endsWith('…'))return;
- try{tsay(hash,'Getting the speech model ready…');const m=await import('./transcribe.mjs');
-  const text=await m.transcribe(b.bytes,p=>tsay(hash,p));
+function warmSpeech(){if(hostSpeech()||!autoTranscribe()||(navigator.connection&&navigator.connection.saveData))return;import('./transcribe.mjs').then(m=>m.load()).catch(()=>{});}
+const TSBUSY=new Set();
+async function transcribeVoice(docId,hash){const b=BLOBS.get(hash);if(!b||TSBUSY.has(hash))return;
+ const host=hostSpeech();if(!host&&guard('private'))return tsay(hash,'Transcription is off while "Use no outside services" is on.');
+ TSBUSY.add(hash);tsay(hash,'Transcribing…');   // at once: nothing is awaited before the person sees this
+ try{let text,how='Transcribed on this device (English).';
+  const native=host&&await host.available();
+  if(native){   // the desktop app reads it with whisper.cpp: fast, nothing downloaded, nothing leaves the machine; it works in the background and reports as it goes
+   const r=await host.run(b.bytes,{lang:'en',onProgress:p=>tsay(hash,'Transcribing… '+Math.round(p*100)+'%')});
+   if(!r.ok){tsay(hash,'Could not transcribe: '+r.reason);return;}
+   const m=await import('./transcript.mjs'),t=await m.transcriptFromWhisper(r.whisper,r.wav,{model:r.model});text=t.text;
+   if(text){await appendQ('voice-t=',m.voiceTranscript(t,{doc:docId,hash}));how='Transcribed on this device ('+String(r.model).replace(/^ggml-|\.bin$/g,'')+', '+t.words.length+' words).';}
+  }else{   // a browser on its own: a small model, fetched once and kept
+   if(guard('private')){tsay(hash,'Transcription is off while "Use no outside services" is on.');return;}
+   tsay(hash,'Getting the speech model ready…');const m=await import('./transcribe.mjs');
+   text=await m.transcribe(b.bytes,p=>tsay(hash,p));}
   if(!text){tsay(hash,'No speech was heard in this recording.');return;}
   D=fold();const d=DOC(docId);if(!d)return;
   const empty=d.blocks.find(x=>!x.x.trim()),ae=document.activeElement,typing=ae&&ae.classList&&ae.classList.contains('be')&&ae.innerText.trim();
   if(empty&&!(typing&&ae.dataset.b===empty.id))await appendQ('blk=',{doc:docId,id:empty.id,x:text,h:null});
   else{const last=d.blocks[d.blocks.length-1];await appendQ('blk+',{doc:docId,id:uid('b'),after:last?last.id:null,t:'p',x:text});}
-  tsay(hash,'Transcribed on this device (English).');D=fold();if(!typing)render();}
- catch(e){tsay(hash,'Could not transcribe: '+(e&&e.message||e));}}
+  tsay(hash,how);D=fold();if(!typing)render();}
+ catch(e){tsay(hash,'Could not transcribe: '+(e&&e.message||e));}
+ finally{TSBUSY.delete(hash);}}
 async function recStart(){warmSpeech();try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st),ch=[];mr.ondataavailable=e=>ch.push(e.data);const t0=Date.now();
   mr.onstop=async()=>{clearInterval(REC&&REC.tm);st.getTracks().forEach(t=>t.stop());const blob=new Blob(ch,{type:mr.mimeType||'audio/webm'});REC=null;await addVoice(new Uint8Array(await blob.arrayBuffer()),blob.type,'Voice note '+nowLabel()+'.'+(/ogg/.test(blob.type)?'ogg':/mp4/.test(blob.type)?'m4a':'webm'),Math.round((Date.now()-t0)/100)/10);};
   mr.start();REC={mr,tm:setInterval(()=>{const e=document.getElementById('rt');if(e){const s=Math.floor((Date.now()-t0)/1000);e.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}},500)};U.recmsg='';render();}
@@ -1920,7 +1935,7 @@ async function boot(){
  }
  const rep=ENGINE.report();bootDone('Unlocked \u00b7 encrypted on '+rep.backend+' \u00b7 '+rep.entries+' entries');
  refreshLog();
- const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=ids.length?Math.max(...ids):CNT;
+ const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=Math.max(100,CNT,...ids);   // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
  if(ENGINE.role==='founder'&&ENGINE.sharing)ENGINE.share().then(l=>{U.shareLink=location.origin+location.pathname+'#join='+l;}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);

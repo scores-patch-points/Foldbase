@@ -32,7 +32,7 @@ export const OPS = {
   'row+': ['row', 'INS·Figure'], 'rows+': ['rows', 'INS·Figure'], 'cell=': ['cell-set', 'DEF·Figure'],
   'file+': ['file', 'INS·Figure'], 'doc+': ['doc', 'INS·Figure'], 'doc=': ['doc-set', 'DEF·Figure'],
   'cmt+': ['cmt', 'INS·Figure'], 'cmt=': ['cmt-set', 'DEF·Figure'], 'share+': ['share', 'INS·Figure'],
-  'blk+': ['blk', 'INS·Figure'], 'blk=': ['blk-set', 'DEF·Figure'], 'voice+': ['voice', 'INS·Figure'],
+  'blk+': ['blk', 'INS·Figure'], 'blk=': ['blk-set', 'DEF·Figure'], 'voice+': ['voice', 'INS·Figure'], 'voice-t=': ['voice-transcript', 'DEF·Figure'],   // a voice note's transcript, with the time of each word; reading it again replaces it
   read: ['read', 'EVA·Figure'], map: ['map', 'CON·Figure'], retract: ['retract', 'NUL·Figure'],
   'auto+': ['auto', 'INS·Figure'],
   'auto-run+': ['auto-run', 'INS·Figure'], 'auto-node+': ['auto-node', 'INS·Figure'],
@@ -87,6 +87,7 @@ function addrOf(op, b) {
     case 'share+': return `share:${b.doc}:${n()}`;
     case 'blk+': case 'blk=': return `blk:${b.doc}:${b.id}`;
     case 'voice+': return `voice:${b.doc}:${n()}`;
+    case 'voice-t=': return `voice-t:${b.hash}`;
     case 'read': return `read:${b.hash}:${n()}`; case 'map': return `map:${b.src}:${b.col}`;
     case 'auto+': return `auto:${n()}`;
     case 'auto-run+': return `auto-run:${b.id}`;
