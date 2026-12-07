@@ -227,6 +227,11 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .chg{max-height:60vh;overflow:auto}.chgrow{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-top:1px solid var(--line)}.chgm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.chgm small{color:var(--mut);font-size:12px}.chgm span{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chgrow.off .chgm b{text-decoration:line-through;opacity:.6}
 .cmsg.cs a.src{display:inline-block;font-size:12px;color:var(--mut);border:1px solid var(--line2);border-radius:10px;padding:0 8px;cursor:pointer;white-space:nowrap;text-decoration:none}
 .chipb.talk{min-height:28px;padding:0 12px;font-size:13px}
+.bcrumbs .chgbtn+.chgbtn{margin-left:6px}.cmpl{max-height:50vh;overflow:auto;margin-top:8px}
+.cmpstats{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 14px}.cmps{border:1px solid var(--line);border-radius:10px;padding:8px 14px;display:flex;flex-direction:column}.cmps b{font-size:20px}.cmps small{color:var(--mut);font-size:12px}.cmps.warn{border-color:var(--warn,#b45309)}.cmps.warn b{color:var(--warn,#b45309)}
+.cmpbar{display:flex;gap:14px;align-items:center;margin:6px 0 10px}.cmpbar button{margin-left:auto}.cmphead,.cmprow>summary{display:grid;grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);gap:8px;align-items:stretch}.cmphead{padding:0 2px 6px;color:var(--mut);font-size:13px;position:sticky;top:0;background:var(--bg);z-index:2}.cmphead b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmprow{border-top:1px solid var(--line)}.cmprow>summary{list-style:none;cursor:pointer;padding:6px 2px;width:auto}.cmprow>summary::-webkit-details-marker{display:none}.cmpc{display:flex;flex-direction:column;gap:2px;font:12.5px/1.45 ui-monospace,monospace;word-break:break-word}.cmpc small{color:var(--mut);font:11px system-ui}.cmpc.none{color:var(--mut);border:1px dashed var(--line2);border-radius:8px;padding:4px 8px;justify-content:center;font-family:system-ui}.cmpv{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:16px;text-align:center}.cmpv small{font-size:11px;color:var(--mut)}
+.cmprow.differs>summary{background:color-mix(in srgb,#f59e0b 14%,transparent)}.cmprow.a>summary,.cmprow.b>summary{background:color-mix(in srgb,#ef4444 12%,transparent)}.cmprow.a .cmpv,.cmprow.b .cmpv{font-size:12px}.cmpwhy{padding:2px 8px 10px;font-size:13px;color:var(--mut)}.cmpwhy p{margin:2px 0}
 .csrc{margin-top:10px}.csrc summary{cursor:pointer}.csrcitem{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.csrcitem small{color:var(--mut);margin-left:6px}.csrcitem blockquote{margin:6px 0 0;color:var(--mut);font-size:13px;max-height:9em;overflow:auto;white-space:pre-wrap;border-left:2px solid var(--line2);padding-left:10px}.csrc .ck b{display:inline-block;min-width:18px;text-align:center;border-radius:9px;background:var(--accbg);color:var(--acc);margin-right:6px}
 .cbody{padding:9px 14px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
 .think{color:var(--mut);font-style:italic}
@@ -1064,7 +1069,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='home'?vHome():vTable();
+ const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='home'?vHome():vTable();
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1144,6 +1149,7 @@ function crumbSegs(){
  else if(U.sel==='log')push('Activity log');
  else if(U.sel==='bin')push('Recycle bin');
  else if(U.sel==='actions')push('Actions');
+ else if(U.sel==='compare'){push('Files',"U.sel='files';U.view=null;render()");push('Compare');}
  else if(onDoc){const d=DOC(U.sel.slice(4));if(d){const isNote=d.kind==='note';push(isNote?'Notes':'Documents',isNote?"U.sel='notes';render()":"U.sel='docs';render()");push(d.title);}}
  else{const t=TB(U.sel);if(t){const w=D.ws.find(x=>x.id===t.ws);if(w)push(w.name,"goWs('"+w.id+"')");push(t.name);}else push('All tables');}
  return segs;}
@@ -1162,10 +1168,44 @@ function changeLog(kind,id,name){if(!H)return;CHG=H.actions(LOG,{limit:500,only:
    detail.map(d=>'<span>'+esc(d)+'</span>').join('')+'</div>'+(a.undoable&&!ENGINE.mirror?'<button class="b" onclick="undoChange('+i+',\''+kind+'\',\''+id+'\')">Undo</button>':'')+'</div>';}).join('')||'<p class="note">No changes recorded.</p>')+'</div>');}
 async function undoChange(i,kind,id){const a=CHG[i];if(!a||!a.undoable||ENGINE.mirror)return;const it=curItem(),name=it?it.name:'';
  for(const p of H.undo(a,LOG))await appendQ(p.op,p.body);D=fold();render();changeLog(kind,id,name);}
+/* ---- two documents about the same transactions: rows paired by what they share, every difference named, every row with its page and line (compare.mjs) ---- */
+let CMPLIB=null;
+async function cmpText(f){const b=BLOBS.get(f.hash);if(!b)return {text:'',scanned:true};
+ if(fileKind(f)==='pdf'||/\.pdf$/i.test(f.name)){const r=await (await editorLib('pdf-text')).pdfText(b.bytes);return {pages:r.pageTexts,scanned:!r.text.trim(),blank:r.pages-r.read};}
+ if(String(f.type).startsWith('image/'))return {text:'',scanned:true};
+ return {text:fileText(f.hash)||new TextDecoder().decode(b.bytes)};}
+function compareWith(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return;
+ bottomSheet('Compare with','<input class="txt" id="cmpq" aria-label="Find a file" placeholder="Find a file" oninput="cmpList(\''+hash+'\',this.value)"><div id="cmpl" class="cmpl"></div>');cmpList(hash,'');focusId('cmpq');}
+function cmpList(hash,q){const x=String(q).toLowerCase(),L=D.files.filter(f=>f.hash!==hash&&shownName(f.name).toLowerCase().includes(x)).slice(0,60);
+ const el=document.getElementById('cmpl');if(el)el.innerHTML=L.map(f=>'<button class="srow" onclick="closeM();runCompare(\''+hash+'\',\''+f.hash+'\')">'+ic(iconFor(fileKind(f)))+'<span>'+esc(shownName(f.name))+'</span></button>').join('')||'<p class="note">No other file matches.</p>';}
+async function runCompare(a,b){U.cmp={a,b,busy:true,only:false};U.sel='compare';U.view=null;render();
+ try{CMPLIB=CMPLIB||await import('./compare.mjs');const fa=D.files.find(x=>x.hash===a),fb=D.files.find(x=>x.hash===b),A=await cmpText(fa),B=await cmpText(fb);
+  U.cmp={a,b,only:false,r:CMPLIB.compare(A.text||'',B.text||'',{pagesA:A.pages||null,pagesB:B.pages||null}),unread:[[fa,A],[fb,B]].filter(([,t])=>t.scanned).map(([f])=>shownName(f.name))};}
+ catch(e){U.cmp={a,b,error:String(e&&e.message||e)};}render();}
+function cmpExport(){const c=U.cmp,fa=D.files.find(x=>x.hash===c.a),fb=D.files.find(x=>x.hash===c.b);dl('comparison.csv',CMPLIB.auditCsv(c.r,shownName(fa.name),shownName(fb.name)),'text/csv');}
+function vCompare(){const c=U.cmp;if(!c)return '<h1>Compare</h1><div class="empty"><p>Open a file and choose Compare.</p></div>';
+ const fa=D.files.find(x=>x.hash===c.a),fb=D.files.find(x=>x.hash===c.b);if(!fa||!fb)return '<h1>Compare</h1><p class="note">One of the files is gone.</p>';
+ const na=shownName(fa.name),nb=shownName(fb.name),head='<h1>Compare</h1>';
+ if(c.busy)return head+'<p class="note">Reading both files…</p>';
+ if(c.error)return head+'<p class="note">Could not compare: '+esc(c.error)+'</p>';
+ const r=c.r,m=CMPLIB.money,diff=r.pairs.filter(p=>p.verdict==='differs'),same=r.pairs.length-diff.length;
+ const cell=x=>x?'<div class="cmpc"><span>'+esc(x.raw)+'</span><small>page '+x.page+', line '+x.line+'</small></div>':'<div class="cmpc none"><span>not in this file</span></div>';
+ const row=(v,a,b,why,diffs)=>'<details class="cmprow '+v+'"><summary>'+cell(a)+'<div class="cmpv">'+({same:'=',differs:'≠',a:'◀ only',b:'only ▶'})[v]+(diffs&&diffs.length?'<small>'+diffs.filter(d=>d.field!=='description').map(d=>d.field+(d.by?' '+(d.by.startsWith('-')?'':'+')+d.by:'')).join(', ')+'</small>':'')+'</div>'+cell(b)+'</summary><div class="cmpwhy">'+
+  (why?'<p>Paired because: '+esc(why.join(' · '))+'</p>':'<p>No row in the other file shares a reference, an amount or enough of the date and words.</p>')+(diffs||[]).map(d=>'<p><b>'+d.field+'</b>: '+esc(d.a)+' → '+esc(d.b)+(d.by?' ('+esc(d.by)+')':'')+'</p>').join('')+'</div></details>';
+ const order=[...r.pairs.map(p=>({at:p.a.page*1e6+p.a.line,v:p.verdict,h:row(p.verdict,p.a,p.b,p.reasons,p.diff)})),...r.onlyA.map(x=>({at:x.page*1e6+x.line,v:'a',h:row('a',x,null)})),...r.onlyB.map(x=>({at:1e12+x.page*1e6+x.line,v:'b',h:row('b',null,x)}))].sort((x,y)=>x.at-y.at);
+ const shown=c.only?order.filter(x=>x.v!=='same'):order;
+ const stat=(n,t,cls)=>'<div class="cmps '+(cls||'')+'"><b>'+n+'</b><small>'+t+'</small></div>';
+ return head+(c.unread.length?'<div class="alert">'+ic('eye')+' '+esc(c.unread.join(' and '))+' is a picture with no text in it. Reading it needs OCR, which is not in the app yet.</div>':'')+
+  '<div class="cmpstats">'+stat(same,'match')+stat(diff.length,'differ',diff.length?'warn':'')+stat(r.onlyA.length,'only in first',r.onlyA.length?'warn':'')+stat(r.onlyB.length,'only in second',r.onlyB.length?'warn':'')+stat(m(r.totals.difference),'difference in totals ('+m(r.totals.a)+' → '+m(r.totals.b)+')',r.totals.difference?'warn':'')+'</div>'+
+  [['first',na,r.repeatsA],['second',nb,r.repeatsB]].filter(x=>x[2].length).map(([w,n,reps])=>'<div class="alert">'+ic('copy')+' Listed more than once in '+esc(n)+': '+reps.map(v=>esc(v[0].raw)+' (lines '+v.map(x=>x.page+':'+x.line).join(', ')+')').join('; ')+'</div>').join('')+
+  (r.assumed.length?'<p class="note">'+esc(r.assumed.join('; '))+'</p>':'')+
+  '<div class="cmpbar"><label><input type="checkbox"'+(c.only?' checked':'')+' onchange="U.cmp.only=this.checked;render()"> Differences only</label><button class="b" onclick="cmpExport()">'+ic('download-simple')+' Export audit table</button></div>'+
+  '<div class="cmphead"><b>'+esc(na)+'</b><span></span><b>'+esc(nb)+'</b></div>'+(shown.map(x=>x.h).join('')||'<div class="empty"><p>'+(order.length?'No differences.':'Neither file has a line with a money amount.')+'</p></div>');}
 function openChanges(){const it=curItem();if(it)changeLog(it.kind,it.id,it.name);}
 function topCrumb(){const segs=crumbSegs(),n=segs.length;
+ const cit=curItem(),cmpb=cit&&cit.kind==='file'?'<button class="chgbtn" onclick="compareWith(\''+cit.id+'\')" title="Compare with another file" aria-label="Compare">'+ic('git-branch')+'<span>Compare</span></button>':'';
  const chg=curItem()?'<button class="chgbtn" onclick="openChanges()" title="Change log" aria-label="Change log">'+ic('clock-counter-clockwise')+'<span>Changes</span></button>':'';
- return '<nav class="bcrumbs'+(n<3?' shallow':'')+'" aria-label="Breadcrumb">'+segs.map((x,i)=>'<button class="bc'+(i===n-1?' on':'')+'"'+(x.go&&i<n-1?' onclick="'+x.go+'"':'')+'>'+esc(x.label)+'</button>').join('<span class="sep">'+ic('caret-right')+'</span>')+''+chg+'</nav>';}
+ return '<nav class="bcrumbs'+(n<3?' shallow':'')+'" aria-label="Breadcrumb">'+segs.map((x,i)=>'<button class="bc'+(i===n-1?' on':'')+'"'+(x.go&&i<n-1?' onclick="'+x.go+'"':'')+'>'+esc(x.label)+'</button>').join('<span class="sep">'+ic('caret-right')+'</span>')+''+cmpb+chg+'</nav>';}
 
 /* ---- sidebar head: space switcher, avatar, search, New ---- */
 function spaceMenu(){const cur=currentSpace();const l=listSpaces();if(!l.includes(cur))l.unshift(cur);
@@ -2424,7 +2464,7 @@ function bottomSheet(title,body){openSheet('<div class="fh" style="margin-bottom
 const srow=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
 let PICK=null;
 function itemSheet(i){const x=homeShown()[i];if(!x)return;PICK=x;
- bottomSheet(x.name,srow('arrow-right','Open','closeM();openItem('+i+')')+srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)')+(ENGINE.mirror?'':srow('folder','Move to a folder','closeM();moveSheet(\'home\',\'home:\'+PICK.key+\'\')'))+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
+ bottomSheet(x.name,srow('arrow-right','Open','closeM();openItem('+i+')')+(PICK.k==='file'?srow('git-branch','Compare with…','closeM();compareWith(PICK.key)'):'')+srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)')+(ENGINE.mirror?'':srow('folder','Move to a folder','closeM();moveSheet(\'home\',\'home:\'+PICK.key+\'\')'))+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
 function renameItem(){bottomSheet('Rename','<input id="rni" class="txt" aria-label="Name" value="'+esc(PICK.name)+'" onkeydown="if(event.key===\'Enter\')renameItemDone()"><button class="b p wide" onclick="renameItemDone()">Save</button>');focusId('rni');}
 async function renameItemDone(){const v=document.getElementById('rni').value.trim();closeM();if(v)await act('doc=',{id:PICK.key,title:v});}
 /* ---- a table on a phone: records as cards, a record as a form (the way a base app does it) ---- */

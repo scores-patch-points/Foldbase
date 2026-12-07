@@ -7,11 +7,11 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor');
 const pins = fs.readFileSync(path.join(dir, 'VENDOR.sha256'), 'utf8').trim().split('\n').map((l) => l.split(/\s+/));
-const where = (name) => (name.startsWith('chat/') ? path.join(dir, name) : path.join(dir, 'pharos', name));
+const where = (name) => (name.startsWith('chat/') || name.startsWith('alhazen/') ? path.join(dir, name) : path.join(dir, 'pharos', name));
 test('every vendored file matches its sha256 pin, and every vendored file is pinned', () => {
   assert.ok(pins.length >= 7);
   for (const [hash, name] of pins) assert.equal(crypto.createHash('sha256').update(fs.readFileSync(where(name))).digest('hex'), hash, `${name} was edited or is out of date`);
-  const files = [...fs.readdirSync(path.join(dir, 'pharos')), ...fs.readdirSync(path.join(dir, 'chat')).map((f) => 'chat/' + f)].sort();
+  const files = [...fs.readdirSync(path.join(dir, 'pharos')), ...fs.readdirSync(path.join(dir, 'chat')).map((f) => 'chat/' + f), ...fs.readdirSync(path.join(dir, 'alhazen')).map((f) => 'alhazen/' + f)].sort();
   assert.deepEqual(pins.map((p) => p[1]).sort(), files);
 });
 test('the chat copy names the foldbase-chat commit it came from', () => {
