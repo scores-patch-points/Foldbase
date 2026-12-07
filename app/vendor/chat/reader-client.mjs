@@ -1,4 +1,4 @@
-// askreader.mjs: Ask through the real reader. The reader is the core chat (Zenodotus native/chat/server.mjs), reached at ./reader/ when app/reader.mjs
+// reader-client.mjs: Ask through the real reader. The reader is the core chat (Zenodotus native/chat/server.mjs), reached at ./reader/ when serve-reader.mjs
 // runs beside this page; it never leaves this device. The notes are told to it as sentences, the question is asked of what it read, and a reply that rests
 // on a sentence cites the note that sentence is in. Where the reader has no answer, that is said, and the page may go on to quote.
 const END = ['.', '!', '?', '。', '！', '？'];

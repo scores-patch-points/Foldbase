@@ -25,7 +25,7 @@ import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Drive from './gdrive.mjs';window.EODB_DRIVE=Drive;
 import * as Link from './link.mjs';window.EODB_LINK=Link;
 import * as Chat from './vendor/chat/index.mjs';window.Chat=Chat;
-import * as AskReader from './askreader.mjs';window.READER=AskReader.makeReaderAsk();
+import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
 import * as B from './vendor/pharos/browser-store.mjs';
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
