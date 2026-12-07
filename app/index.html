@@ -2798,14 +2798,14 @@ const chatKey=(()=>{let at=0,n=0,log=null;return()=>{if(log!==LOG){log=LOG;at=0;
 function chatReindex(){const k=chatKey();if(CHATIXKEY===k||CHATIXBUSY||!window.Chat||!Chat.makeIndexAsync)return;CHATIXBUSY=true;
  const view=chatView('',[]);Chat.makeIndexAsync(view).then(async ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;const f=await Chat.calibrateAsync(ix,Chat.retrieve,view);if(f!=null&&ix.floor==null)ix.floor=f;}}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
 setTimeout(()=>setInterval(chatReindex,3000),4000);
-/* speaking: a model on this machine (Ollama), if one is running, voices what Ask found; nothing leaves the device. Off, or without one, the quoted sentences are shown. */
+/* speaking: when chosen, a model on this machine (Ollama) voices what Ask found; nothing leaves the device. By default, or without one, the quoted sentences are shown. */
 let TALKM=null,TALKSEEN=false;
 async function findTalker(){if(TALKSEEN)return;TALKSEEN=true;
  try{const c=new AbortController(),t=setTimeout(()=>c.abort(),1500),r=await fetch(EODB_MODEL.url+'/api/tags',{signal:c.signal});clearTimeout(t);const names=((await r.json()).models||[]).map(m=>m.name).filter(n=>!/embed/i.test(n));
   TALKM=[EODB_MODEL.model,'qwen2.5:7b','llama3.2:3b','gemma2:2b'].find(n=>names.includes(n))||names[0]||null;if(TALKM){EODB_MODEL.model=TALKM;if(U.sel==='chat')render();}}catch(e){TALKM=null;}}
-const talking=()=>!!TALKM&&localStorage.getItem('eodb.talk')!=='off';
+const talking=()=>!!TALKM&&localStorage.getItem('eodb.talk')==='on';   // quoting is the default; talking is chosen
 function toggleTalk(){localStorage.setItem('eodb.talk',talking()?'off':'on');render();}
-const talkToggle=()=>TALKM?'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'Replies are spoken by '+esc(TALKM)+' on this device':'Replies are quoted sentences')+'">'+(talking()?'Talking':'Quoting')+'</button>':'';
+const talkToggle=()=>TALKM?'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'Replies are spoken by '+esc(TALKM)+' on this device. Select to quote instead.':'Replies are quoted sentences. Select to have '+esc(TALKM)+' on this device speak them.')+'">'+(talking()?'Talking':'Quoting')+'</button>':'';
 function chatModel(){return talking()?async(p,on)=>askModel(p.user,p.system,on):null;}
 async function ask(q,att,c,onChunk){const t=String(q||'').trim().toLowerCase();
  if(!(att&&att.length)&&/^(hi|hello|hey|how are you|whats up|what's up|yo|sup|good (morning|afternoon|evening))\b/.test(t))return {answer:'Doing well — what can I help you with?',checks:[],cites:[]};   // regex-ok: greeting gate kept as it was; a language typed gap
