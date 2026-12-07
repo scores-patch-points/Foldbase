@@ -26,9 +26,7 @@ export function makeReaderAsk({ fetch: f = (...a) => fetch(...a), base = './read
       key = at;
     }
     const r = await post('/api/chat', { message: q });
-    // the reader's note about its own lookups being held back is not part of what it says about the files
-    const cut = String(r.text || '').indexOf(' (Your privacy settings');
-    const text = (cut < 0 ? String(r.text || '') : String(r.text).slice(0, cut)).trim();
+    const text = String(r.text || '').trim();   // said as the chat says it
     const said = [...(r.evidence || []).map((e) => e.text), ...(r.cites || []).map((c) => c.quote)].filter(Boolean);
     const cites = [...new Set(said.map((s) => (told.find((t) => t.text.includes(s) || s.includes(t.text)) || {}).addr).filter(Boolean))];
     return { answered: !!text && r.handled !== false, text, cites };
