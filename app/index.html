@@ -25,6 +25,7 @@ import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Drive from './gdrive.mjs';window.EODB_DRIVE=Drive;
 import * as Link from './link.mjs';window.EODB_LINK=Link;
 import * as Chat from './vendor/chat/index.mjs';window.Chat=Chat;
+import * as AskReader from './askreader.mjs';window.READER=AskReader.makeReaderAsk();
 import * as B from './vendor/pharos/browser-store.mjs';
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
@@ -2817,12 +2818,23 @@ async function ask(q,att,c,onChunk){
  const mech=mode==='tell'?mechAnswer(q,att):null;
  // a reply that is only the names of files whose names share a word with the question is the weakest kind: if what the files SAY answers it, say that
  const namesOnly=mech&&String(mech.answer).split('\n').every(l=>/^file: [^→]*$/.test(l.trim()));
- if(mech&&namesOnly){const r=await chat();if(r.cites&&r.cites.length)return r;}
+ // the real reader, when it runs beside the page: it reads the notes and the question. Where it has no answer, the page goes on as before, saying so first
+ let unread='';
+ if(mode==='tell'&&!(att&&att.length)&&await readerOn()){try{const r=await READER.ask(q,chatView(q,att),chatKey());
+   if(r.answered){const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);return {answer,cites:r.cites,checks:[{s:'read by the reader',standing:'supported'}],account:Chat.follows(answer,r.cites,'read by the reader')};}
+   unread=r.text;}catch(e){}}
+ const said=async(x)=>{if(!unread||!x.cites||!x.cites.length)return unread&&!(x.cites||[]).length?{...x,answer:unread}:x;return {...x,answer:unread+'\n\nText sharing words:\n'+x.answer};};
+ if(mech&&namesOnly){const r=await chat();if(r.cites&&r.cites.length)return said(r);}
  if(mech){if(onChunk)onChunk(mech.answer);return {answer:mech.answer,cites:[],checks:[{s:mech.steps.join(' → '),standing:'supported'}],account:Chat.follows(mech.answer,wsTables(U.ws).map(t=>'tb:'+t.id),mech.steps.join(' → '))};}
- return chat();}
+ if(!unread)return chat();
+ return said(await Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:null,mode,onToken:()=>{},index:ix}));}
+let READERUP=null,READERCHECK=0;
+async function readerOn(){if(localStorage.getItem('eodb.reader')==='off')return false;if(READERUP===null||(!READERUP&&Date.now()-READERCHECK>5000)){READERCHECK=Date.now();const was=READERUP;READERUP=await READER.available();if(was!==READERUP&&U.sel==='chat')setTimeout(()=>{const el=document.getElementById('cq');if(!asking&&!(el&&el.value))render();},0);}return READERUP;}
+function toggleReader(){localStorage.setItem('eodb.reader',localStorage.getItem('eodb.reader')==='off'?'on':'off');render();}
+const readerToggle=()=>{if(READERUP===null)readerOn();if(!READERUP&&localStorage.getItem('eodb.reader')!=='off')return '';const on=localStorage.getItem('eodb.reader')!=='off';return '<button class="chipb talk'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="toggleReader()" title="'+(on?'Questions are read by the reader on this computer':'Questions are matched by their words')+'">'+(on?'Reading':'Matching')+'</button>';};
 function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
 function vChat(){findTalker();const c=curChat();
- const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+modePick()+talkToggle()+ocToggle()+'</span></div>';
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+modePick()+readerToggle()+talkToggle()+ocToggle()+'</span></div>';
  return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
