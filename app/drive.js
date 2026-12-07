@@ -44,7 +44,7 @@ async function saveFolder(sec) {
 }
 function folderMenu(id) {
   const f = DRV().folders.find((x) => x.id === id); if (!f || ENGINE.mirror) return;
-  bottomSheet('Folder', '<input id="fren" class="txt" aria-label="Folder name" value="' + esc(f.name) + '" onkeydown="if(event.key===\'Enter\')renameFolder(\'' + id + '\')"><button class="b p wide" style="margin-top:8px" onclick="renameFolder(\'' + id + '\')">Rename</button><button class="srow danger" onclick="deleteFolder(\'' + id + '\')">' + ic('trash') + '<span>Delete folder<small>What is inside goes back to the top of ' + esc(DSEC[f.sec]) + '</small></span></button>');
+  bottomSheet('Folder', '<input id="fren" class="txt" aria-label="Folder name" value="' + esc(f.name) + '" onkeydown="if(event.key===\'Enter\')renameFolder(\'' + id + '\')"><button class="b p wide" style="margin-top:8px" onclick="renameFolder(\'' + id + '\')">Rename</button>' + (f.sec === 'home' ? '<label class="srow">' + ic('image') + '<span>Choose a picture</span><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onchange="folderImage(\'' + id + '\',this.files)"></label>' + (FIC().get('home:' + id) ? '<button class="srow" onclick="folderImageClear(\'' + id + '\')">' + ic('arrow-counter-clockwise') + '<span>Automatic icon</span></button>' : '') : '') + '<button class="srow danger" onclick="deleteFolder(\'' + id + '\')">' + ic('trash') + '<span>Delete folder<small>What is inside goes back to the top of ' + esc(DSEC[f.sec]) + '</small></span></button>');
 }
 async function renameFolder(id) { const n = document.getElementById('fren').value.trim().slice(0, 80); closeM(); if (n) await act('folder=', { id, name: n }); }
 async function deleteFolder(id) {
