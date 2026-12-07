@@ -39,7 +39,7 @@ export function promptFor(q, hits, history = []) {
 // ---- where every statement comes from ----
 // The reply is cut into statements (at line ends and sentence ends: a matter of layout, not of meaning), and each statement is matched to the passage it
 // shares the most of its words with. A statement most of whose words are in no cited passage is marked as not found in them, so it is never shown as sourced.
-const SEG = /\n+|(?<=[.!?])\s+(?=[A-Z0-9"“(])/;   // regex-ok: splitting layout, not language
+const SEG = /\n+|(?<=[^\d\s][.!?])\s+(?=[A-Z0-9"“(])/;   // a number's own dot ("8. This") is not a sentence end   // regex-ok: splitting layout, not language
 const strip = (s) => s.replace(/\[(?:doc|tb|file|mail|cal|ct):[\w.-]+\]/g, ' ');
 export function trace(answer, hits, cites) {
   const used = hits.filter((h) => cites.includes(h.addr)), sources = used.map((h, i) => ({
@@ -47,7 +47,7 @@ export function trace(answer, hits, cites) {
     text: clip(String(h.paras[Math.max(0, h.best)] || h.paras[0] || ''), CHUNK_SHOW),
   }));
   const bag = used.map((h) => new Set(tokens(h.paras.join(' ')).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w))));
-  const statements = strip(answer).split(SEG).map((x) => x.trim()).filter((x) => x.length > 1).map((text) => {
+  const statements = strip(answer).split(SEG).map((x) => x.trim()).filter((x) => tokens(x).length >= 2).map((text) => {   // a bare number or a word has nothing to check
     const ws = [...new Set(tokens(text).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)))];
     let bi = -1, bn = 0;
     bag.forEach((b, i) => { const n = ws.filter((w) => b.has(w)).length; if (n > bn) { bn = n; bi = i; } });
