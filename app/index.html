@@ -27,6 +27,7 @@ import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Drive from './gdrive.mjs';window.EODB_DRIVE=Drive;
 import * as Link from './link.mjs';window.EODB_LINK=Link;
 import * as Chat from './vendor/chat/index.mjs';window.Chat=Chat;
+import * as AskReader from './askreader.mjs';window.READER=AskReader.makeReaderAsk();
 import * as B from './vendor/pharos/browser-store.mjs';
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
@@ -239,6 +240,12 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .chg{max-height:60vh;overflow:auto}.chgrow{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-top:1px solid var(--line)}.chgm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.chgm small{color:var(--mut);font-size:12px}.chgm span{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chgrow.off .chgm b{text-decoration:line-through;opacity:.6}
 .cmsg.cs a.src{display:inline-block;font-size:12px;color:var(--mut);border:1px solid var(--line2);border-radius:10px;padding:0 8px;cursor:pointer;white-space:nowrap;text-decoration:none}
 .chipb.talk{min-height:28px;padding:0 12px;font-size:13px}
+.bcrumbs .chgbtn+.chgbtn{margin-left:6px}.cmpl{max-height:50vh;overflow:auto;margin-top:8px}
+.cmpstats{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 14px}.cmps{border:1px solid var(--line);border-radius:10px;padding:8px 14px;display:flex;flex-direction:column}.cmps b{font-size:20px}.cmps small{color:var(--mut);font-size:12px}.cmps.warn{border-color:var(--warn,#b45309)}.cmps.warn b{color:var(--warn,#b45309)}
+.cmpbar{display:flex;gap:14px;align-items:center;margin:6px 0 10px}.cmpbar button{margin-left:auto}.cmphead,.cmprow>summary{display:grid;grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);gap:8px;align-items:stretch}.cmphead{padding:0 2px 6px;color:var(--mut);font-size:13px;position:sticky;top:0;background:var(--bg);z-index:2}.cmphead b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmprow{border-top:1px solid var(--line)}.cmprow>summary{list-style:none;cursor:pointer;padding:6px 2px;width:auto}.cmprow>summary::-webkit-details-marker{display:none}.cmpc{display:flex;flex-direction:column;gap:2px;font:12.5px/1.45 ui-monospace,monospace;word-break:break-word}.cmpc small{color:var(--mut);font:11px system-ui}.cmpc.none{color:var(--mut);border:1px dashed var(--line2);border-radius:8px;padding:4px 8px;justify-content:center;font-family:system-ui}.cmpv{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:16px;text-align:center}.cmpv small{font-size:11px;color:var(--mut)}
+.cmprow.differs>summary{background:color-mix(in srgb,#f59e0b 14%,transparent)}.cmprow.a>summary,.cmprow.b>summary{background:color-mix(in srgb,#ef4444 12%,transparent)}.cmprow.a .cmpv,.cmprow.b .cmpv{font-size:12px}.cmpwhy{padding:2px 8px 10px;font-size:13px;color:var(--mut)}.cmpwhy p{margin:2px 0}
+.cexcerpt{margin:8px 0 0;padding:4px 10px;border-left:3px solid #b45309;color:var(--mut);font-size:13px}.cmodesel{font:inherit;font-size:13px;background:none;color:var(--ink);border:1px solid var(--line2);border-radius:14px;padding:3px 8px}.cmode{display:inline-block;margin:0 0 6px;padding:2px 10px;border-radius:10px;font-size:12px;font-weight:700;background:#b91c1c;color:#fff}.cmode.invent{background:#6d28d9}.creword{margin-top:10px;padding:8px 12px;border:1px dashed var(--line2);border-radius:10px;color:var(--mut)}.creword small{display:block;font-weight:600;margin-bottom:2px}
 .csrc{margin-top:10px}.csrc summary{cursor:pointer}.csrcitem{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.csrcitem small{color:var(--mut);margin-left:6px}.csrcitem blockquote{margin:6px 0 0;color:var(--mut);font-size:13px;max-height:9em;overflow:auto;white-space:pre-wrap;border-left:2px solid var(--line2);padding-left:10px}.csrc .ck b{display:inline-block;min-width:18px;text-align:center;border-radius:9px;background:var(--accbg);color:var(--acc);margin-right:6px}
 .cbody{padding:9px 14px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
 .think{color:var(--mut);font-style:italic}
@@ -575,6 +582,10 @@ body.inchat .cchat{max-width:none;width:100%;margin:0;flex:1;min-height:0;displa
 body.inchat .cmsgs{flex:1;min-height:0;overflow-y:auto;margin:0;padding:20px 24px 8px;overscroll-behavior:contain}
 body.inchat .cmsgs>*{width:100%;max-width:768px;margin-left:auto;margin-right:auto}
 body.inchat .cmsg.cu{max-width:768px}
+/* a conversation: what you say sits on the right, what comes back on the left, each in its own bubble */
+body.inchat .cmsg.cu{justify-content:flex-end}
+body.inchat .cmsg.cu .cbody{max-width:78%}
+body.inchat .cmsg.cs .cbody{display:inline-block;max-width:85%;background:var(--s2);border-radius:18px 18px 18px 5px;padding:9px 14px}
 body.inchat .cinput{max-width:800px;margin:0 auto;padding:8px 20px 20px;flex:none}
 @media (max-width:800px){body.inchat section.main#main{height:calc(100dvh - 63px)}body.inchat .cmsgs{padding:14px 12px 6px}body.inchat .cinput{padding:6px 10px 10px}.chead{padding:6px 12px}}
 </style><style>.newgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.newgrid .b{min-height:56px;justify-content:center}.mrow{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer}.mrow span{flex:1}.mrow input{width:20px;height:20px}
@@ -1081,7 +1092,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='home'?vHome():vTable();
+ const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='home'?vHome():vTable();
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1091,7 +1102,7 @@ function render0(){
   if(U.sel==='net')renderNetwork();
   docFocus();
  const ed=document.getElementById('ed');if(ed){ed.focus();ed.select&&ed.select();}}
-function fab(){let f=document.getElementById('fab');if(!f){f=document.createElement('button');f.id='fab';f.type='button';f.setAttribute('aria-label','New');f.innerHTML=ic('plus');document.body.appendChild(f);f.onclick=()=>{if(TB(U.sel))newRecord(U.sel);else if(U.sel==='videos')document.getElementById('vadd').click();else if(U.sel==='sheets')newSheetDoc();else if(U.sel==='mail')compose();else if(U.sel==='calendar')newEvent();else if(U.sel==='contacts')newContact();else newSheet();};}
+function fab(){if(!D)return;let f=document.getElementById('fab');if(!f){f=document.createElement('button');f.id='fab';f.type='button';f.setAttribute('aria-label','New');f.innerHTML=ic('plus');document.body.appendChild(f);f.onclick=()=>{if(TB(U.sel))newRecord(U.sel);else if(U.sel==='videos')document.getElementById('vadd').click();else if(U.sel==='sheets')newSheetDoc();else if(U.sel==='mail')compose();else if(U.sel==='calendar')newEvent();else if(U.sel==='contacts')newContact();else newSheet();};}
  const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts'].includes(U.sel)||(!!TB(U.sel)&&TB(U.sel).f.length>0);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
 function tabbar(){const t=document.getElementById('tabbar');if(!t)return;const onDoc=/^doc:/.test(U.sel),kind=onDoc?(DOC(U.sel.slice(4))||{}).kind:null;
  const here=k=>!NAVOPEN&&(k==='tables'?U.sel==='ws'||!!TB(U.sel):k==='docs'?U.sel==='docs'||kind==='doc':k==='notes'?U.sel==='notes'||kind==='note':U.sel===k);
@@ -1184,6 +1195,7 @@ function crumbSegs(){
  else if(U.sel==='log')push('Activity log');
  else if(U.sel==='bin')push('Recycle bin');
  else if(U.sel==='actions')push('Actions');
+ else if(U.sel==='compare'){push('Files',"U.sel='files';U.view=null;render()");push('Compare');}
  else if(onDoc){const d=DOC(U.sel.slice(4));if(d){const isNote=d.kind==='note';push(isNote?'Notes':'Documents',isNote?"U.sel='notes';render()":"U.sel='docs';render()");push(d.title);}}
  else{const t=TB(U.sel);if(t){const w=D.ws.find(x=>x.id===t.ws);if(w)push(w.name,"goWs('"+w.id+"')");push(t.name);}else push('All tables');}
  return segs;}
@@ -1202,10 +1214,44 @@ function changeLog(kind,id,name){if(!H)return;CHG=H.actions(LOG,{limit:500,only:
    detail.map(d=>'<span>'+esc(d)+'</span>').join('')+'</div>'+(a.undoable&&!ENGINE.mirror?'<button class="b" onclick="undoChange('+i+',\''+kind+'\',\''+id+'\')">Undo</button>':'')+'</div>';}).join('')||'<p class="note">No changes recorded.</p>')+'</div>');}
 async function undoChange(i,kind,id){const a=CHG[i];if(!a||!a.undoable||ENGINE.mirror)return;const it=curItem(),name=it?it.name:'';
  for(const p of H.undo(a,LOG))await appendQ(p.op,p.body);D=fold();render();changeLog(kind,id,name);}
+/* ---- two documents about the same transactions: rows paired by what they share, every difference named, every row with its page and line (compare.mjs) ---- */
+let CMPLIB=null;
+async function cmpText(f){const b=BLOBS.get(f.hash);if(!b)return {text:'',scanned:true};
+ if(fileKind(f)==='pdf'||/\.pdf$/i.test(f.name)){const r=await (await editorLib('pdf-text')).pdfText(b.bytes);return {pages:r.pageTexts,scanned:!r.text.trim(),blank:r.pages-r.read};}
+ if(String(f.type).startsWith('image/'))return {text:'',scanned:true};
+ return {text:fileText(f.hash)||new TextDecoder().decode(b.bytes)};}
+function compareWith(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return;
+ bottomSheet('Compare with','<input class="txt" id="cmpq" aria-label="Find a file" placeholder="Find a file" oninput="cmpList(\''+hash+'\',this.value)"><div id="cmpl" class="cmpl"></div>');cmpList(hash,'');focusId('cmpq');}
+function cmpList(hash,q){const x=String(q).toLowerCase(),L=D.files.filter(f=>f.hash!==hash&&shownName(f.name).toLowerCase().includes(x)).slice(0,60);
+ const el=document.getElementById('cmpl');if(el)el.innerHTML=L.map(f=>'<button class="srow" onclick="closeM();runCompare(\''+hash+'\',\''+f.hash+'\')">'+ic(iconFor(fileKind(f)))+'<span>'+esc(shownName(f.name))+'</span></button>').join('')||'<p class="note">No other file matches.</p>';}
+async function runCompare(a,b){U.cmp={a,b,busy:true,only:false};U.sel='compare';U.view=null;render();
+ try{CMPLIB=CMPLIB||await import('./compare.mjs');const fa=D.files.find(x=>x.hash===a),fb=D.files.find(x=>x.hash===b),A=await cmpText(fa),B=await cmpText(fb);
+  U.cmp={a,b,only:false,r:CMPLIB.compare(A.text||'',B.text||'',{pagesA:A.pages||null,pagesB:B.pages||null}),unread:[[fa,A],[fb,B]].filter(([,t])=>t.scanned).map(([f])=>shownName(f.name))};}
+ catch(e){U.cmp={a,b,error:String(e&&e.message||e)};}render();}
+function cmpExport(){const c=U.cmp,fa=D.files.find(x=>x.hash===c.a),fb=D.files.find(x=>x.hash===c.b);dl('comparison.csv',CMPLIB.auditCsv(c.r,shownName(fa.name),shownName(fb.name)),'text/csv');}
+function vCompare(){const c=U.cmp;if(!c)return '<h1>Compare</h1><div class="empty"><p>Open a file and choose Compare.</p></div>';
+ const fa=D.files.find(x=>x.hash===c.a),fb=D.files.find(x=>x.hash===c.b);if(!fa||!fb)return '<h1>Compare</h1><p class="note">One of the files is gone.</p>';
+ const na=shownName(fa.name),nb=shownName(fb.name),head='<h1>Compare</h1>';
+ if(c.busy)return head+'<p class="note">Reading both files…</p>';
+ if(c.error)return head+'<p class="note">Could not compare: '+esc(c.error)+'</p>';
+ const r=c.r,m=CMPLIB.money,diff=r.pairs.filter(p=>p.verdict==='differs'),same=r.pairs.length-diff.length;
+ const cell=x=>x?'<div class="cmpc"><span>'+esc(x.raw)+'</span><small>page '+x.page+', line '+x.line+'</small></div>':'<div class="cmpc none"><span>not in this file</span></div>';
+ const row=(v,a,b,why,diffs)=>'<details class="cmprow '+v+'"><summary>'+cell(a)+'<div class="cmpv">'+({same:'=',differs:'≠',a:'◀ only',b:'only ▶'})[v]+(diffs&&diffs.length?'<small>'+diffs.filter(d=>d.field!=='description').map(d=>d.field+(d.by?' '+(d.by.startsWith('-')?'':'+')+d.by:'')).join(', ')+'</small>':'')+'</div>'+cell(b)+'</summary><div class="cmpwhy">'+
+  (why?'<p>Paired because: '+esc(why.join(' · '))+'</p>':'<p>No row in the other file shares a reference, an amount or enough of the date and words.</p>')+(diffs||[]).map(d=>'<p><b>'+d.field+'</b>: '+esc(d.a)+' → '+esc(d.b)+(d.by?' ('+esc(d.by)+')':'')+'</p>').join('')+'</div></details>';
+ const order=[...r.pairs.map(p=>({at:p.a.page*1e6+p.a.line,v:p.verdict,h:row(p.verdict,p.a,p.b,p.reasons,p.diff)})),...r.onlyA.map(x=>({at:x.page*1e6+x.line,v:'a',h:row('a',x,null)})),...r.onlyB.map(x=>({at:1e12+x.page*1e6+x.line,v:'b',h:row('b',null,x)}))].sort((x,y)=>x.at-y.at);
+ const shown=c.only?order.filter(x=>x.v!=='same'):order;
+ const stat=(n,t,cls)=>'<div class="cmps '+(cls||'')+'"><b>'+n+'</b><small>'+t+'</small></div>';
+ return head+(c.unread.length?'<div class="alert">'+ic('eye')+' '+esc(c.unread.join(' and '))+' is a picture with no text in it. Reading it needs OCR, which is not in the app yet.</div>':'')+
+  '<div class="cmpstats">'+stat(same,'match')+stat(diff.length,'differ',diff.length?'warn':'')+stat(r.onlyA.length,'only in first',r.onlyA.length?'warn':'')+stat(r.onlyB.length,'only in second',r.onlyB.length?'warn':'')+stat(m(r.totals.difference),'difference in totals ('+m(r.totals.a)+' → '+m(r.totals.b)+')',r.totals.difference?'warn':'')+'</div>'+
+  [['first',na,r.repeatsA],['second',nb,r.repeatsB]].filter(x=>x[2].length).map(([w,n,reps])=>'<div class="alert">'+ic('copy')+' Listed more than once in '+esc(n)+': '+reps.map(v=>esc(v[0].raw)+' (lines '+v.map(x=>x.page+':'+x.line).join(', ')+')').join('; ')+'</div>').join('')+
+  (r.assumed.length?'<p class="note">'+esc(r.assumed.join('; '))+'</p>':'')+
+  '<div class="cmpbar"><label><input type="checkbox"'+(c.only?' checked':'')+' onchange="U.cmp.only=this.checked;render()"> Differences only</label><button class="b" onclick="cmpExport()">'+ic('download-simple')+' Export audit table</button></div>'+
+  '<div class="cmphead"><b>'+esc(na)+'</b><span></span><b>'+esc(nb)+'</b></div>'+(shown.map(x=>x.h).join('')||'<div class="empty"><p>'+(order.length?'No differences.':'Neither file has a line with a money amount.')+'</p></div>');}
 function openChanges(){const it=curItem();if(it)changeLog(it.kind,it.id,it.name);}
 function topCrumb(){const segs=crumbSegs(),n=segs.length;
+ const cit=curItem(),cmpb=cit&&cit.kind==='file'?'<button class="chgbtn" onclick="compareWith(\''+cit.id+'\')" title="Compare with another file" aria-label="Compare">'+ic('git-branch')+'<span>Compare</span></button>':'';
  const chg=curItem()?'<button class="chgbtn" onclick="openChanges()" title="Change log" aria-label="Change log">'+ic('clock-counter-clockwise')+'<span>Changes</span></button>':'';
- return '<nav class="bcrumbs'+(n<3?' shallow':'')+'" aria-label="Breadcrumb">'+segs.map((x,i)=>'<button class="bc'+(i===n-1?' on':'')+'"'+(x.go&&i<n-1?' onclick="'+x.go+'"':'')+'>'+esc(x.label)+'</button>').join('<span class="sep">'+ic('caret-right')+'</span>')+''+chg+'</nav>';}
+ return '<nav class="bcrumbs'+(n<3?' shallow':'')+'" aria-label="Breadcrumb">'+segs.map((x,i)=>'<button class="bc'+(i===n-1?' on':'')+'"'+(x.go&&i<n-1?' onclick="'+x.go+'"':'')+'>'+esc(x.label)+'</button>').join('<span class="sep">'+ic('caret-right')+'</span>')+''+cmpb+chg+'</nav>';}
 
 /* ---- sidebar head: space switcher, avatar, search, New ---- */
 function spaceMenu(){const cur=currentSpace();const l=listSpaces();if(!l.includes(cur))l.unshift(cur);
@@ -2490,7 +2536,7 @@ function bottomSheet(title,body){openSheet('<div class="fh" style="margin-bottom
 const srow=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
 let PICK=null;
 function itemSheet(i){const x=homeShown()[i];if(!x)return;PICK=x;
- bottomSheet(x.name,srow('arrow-right','Open','closeM();openItem('+i+')')+srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)')+(ENGINE.mirror?'':srow('folder','Move to a folder','closeM();moveSheet(\'home\',\'home:\'+PICK.key+\'\')'))+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
+ bottomSheet(x.name,srow('arrow-right','Open','closeM();openItem('+i+')')+(PICK.k==='file'?srow('git-branch','Compare with…','closeM();compareWith(PICK.key)'):'')+srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)')+(ENGINE.mirror?'':srow('folder','Move to a folder','closeM();moveSheet(\'home\',\'home:\'+PICK.key+\'\')'))+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
 function renameItem(){bottomSheet('Rename','<input id="rni" class="txt" aria-label="Name" value="'+esc(PICK.name)+'" onkeydown="if(event.key===\'Enter\')renameItemDone()"><button class="b p wide" onclick="renameItemDone()">Save</button>');focusId('rni');}
 async function renameItemDone(){const v=document.getElementById('rni').value.trim();closeM();if(v)await act('doc=',{id:PICK.key,title:v});}
 /* ---- a table on a phone: records as cards, a record as a form (the way a base app does it) ---- */
@@ -2606,7 +2652,7 @@ function showSrc(addr,at){const c=curChat(),ms=c?c.msgs:[];let src=null,q='';
  U.srcp={addr,at:at||(src?src.at:1),q,how:src&&src.how||''};render();setTimeout(()=>{const m=document.querySelector('.srcp mark.on,.srcp .on');if(m)m.scrollIntoView({block:'center'});},30);}
 function srcStep(d){if(U.srcp){U.srcp.at=Math.max(1,U.srcp.at+d);render();setTimeout(()=>{const m=document.querySelector('.srcp .on');if(m)m.scrollIntoView({block:'center'});},30);}}
 function srcClose(){U.srcp=null;render();}
-function srcChunks(addr){const p=CHATIX&&CHATIX.passes.find(x=>x.addr===addr);if(p)return {kind:p.kind,title:p.title,chunks:p.chunks};
+function srcChunks(addr){const p=CHATIXKEY===chatKey()&&CHATIX&&CHATIX.passes.find(x=>x.addr===addr);if(p)return {kind:p.kind,title:p.title,chunks:p.chunks};
  const v=chatView('',[]),x=Chat.makeIndex({docs:v.docs,tables:v.tables,files:v.files.filter(f=>'file:'+f.hash===addr),extra:[]}).passes.find(y=>y.addr===addr);return x?{kind:x.kind,title:x.title,chunks:x.chunks}:null;}
 function srcPanel(){const p=U.srcp;if(!p)return '';const d=srcChunks(p.addr);if(!d)return '';
  const n=d.chunks.length,at=Math.min(Math.max(1,p.at),n||1),lo=Math.max(0,at-1-4),hi=Math.min(n,at+5);
@@ -2689,7 +2735,8 @@ function evaAgainst(v,att){const steps=[];const tbs=wsTables(U.ws),fl=D.files,ds
   if(anchor.includes('doc')||anchor.includes('note')){const n=ds.length;steps.push('counted '+n+' docs/notes');return {filled:true,answer:n+' document'+(n===1?'':'s')+' and notes.',steps};}
   // default: count rows in the named table
   for(const tb of tbs){if(v.anchor.some(a=>tb.name.toLowerCase().includes(a))){steps.push('counted '+tb.r.length+' rows');return {filled:true,answer:tb.r.length+' row'+(tb.r.length===1?'':'s')+' in '+tb.name+'.',steps};}}
-  // fallback: count all rows
+  // count all rows only when rows are what is asked for: any other "how many" is a question for what the files say
+  if(!v.anchor.some(a=>a==='rows'||a==='records'))return {filled:false,answer:null,steps};
   const totalRows=tbs.reduce((a,t)=>a+t.r.length,0);steps.push('counted '+totalRows+' rows across '+tbs.length+' tables');return {filled:true,answer:totalRows+' rows across '+tbs.length+' tables.',steps};
  }
  if(v.slot==='thing'){
@@ -2824,26 +2871,40 @@ const chatKey=(()=>{let at=0,n=0,log=null;return()=>{if(log!==LOG){log=LOG;at=0;
 function chatReindex(){const k=chatKey();if(CHATIXKEY===k||CHATIXBUSY||!window.Chat||!Chat.makeIndexAsync)return;CHATIXBUSY=true;
  const view=chatView('',[]);Chat.makeIndexAsync(view).then(async ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;const f=await Chat.calibrateAsync(ix,Chat.retrieve,view);if(f!=null&&ix.floor==null)ix.floor=f;}}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
 setTimeout(()=>setInterval(chatReindex,3000),4000);
-/* speaking: a model on this machine (Ollama), if one is running, voices what Ask found; nothing leaves the device. Off, or without one, the quoted sentences are shown. */
+/* speaking: when chosen, a model on this machine (Ollama) voices what Ask found; nothing leaves the device. By default, or without one, the quoted sentences are shown. */
 let TALKM=null,TALKSEEN=false;
 async function findTalker(){if(TALKSEEN)return;TALKSEEN=true;
  try{const c=new AbortController(),t=setTimeout(()=>c.abort(),1500),r=await fetch(EODB_MODEL.url+'/api/tags',{signal:c.signal});clearTimeout(t);const names=((await r.json()).models||[]).map(m=>m.name).filter(n=>!/embed/i.test(n));
   TALKM=[EODB_MODEL.model,'qwen2.5:7b','llama3.2:3b','gemma2:2b'].find(n=>names.includes(n))||names[0]||null;if(TALKM){EODB_MODEL.model=TALKM;if(U.sel==='chat')render();}}catch(e){TALKM=null;}}
-const talking=()=>!!TALKM&&localStorage.getItem('eodb.talk')!=='off';
+const talking=()=>!!TALKM&&localStorage.getItem('eodb.talk')==='on';   // quoting is the default; talking is chosen
 function toggleTalk(){localStorage.setItem('eodb.talk',talking()?'off':'on');render();}
-const talkToggle=()=>TALKM?'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'Replies are spoken by '+esc(TALKM)+' on this device':'Replies are quoted sentences')+'">'+(talking()?'Talking':'Quoting')+'</button>':'';
+const modePick=()=>talking()?'<select class="cmodesel" aria-label="What to ask for" title="Tell: what the files say. Lie or invent: made up because you asked, and logged as that." onchange="U.askMode=this.value">'+[['tell','Tell'],['invent','Invent'],['lie','Lie']].map(([v,l])=>'<option value="'+v+'"'+((U.askMode||'tell')===v?' selected':'')+'>'+l+'</option>').join('')+'</select>':'';
+const talkToggle=()=>TALKM?'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'Replies are spoken by '+esc(TALKM)+' on this device. Select to quote instead.':'Replies are quoted sentences. Select to have '+esc(TALKM)+' on this device speak them.')+'">'+(talking()?'Talking':'Quoting')+'</button>':'';
 function chatModel(){return talking()?async(p,on)=>askModel(p.user,p.system,on):null;}
-async function ask(q,att,c,onChunk){const t=String(q||'').trim().toLowerCase();
- if(!(att&&att.length)&&/^(hi|hello|hey|how are you|whats up|what's up|yo|sup|good (morning|afternoon|evening))\b/.test(t))return {answer:'Doing well — what can I help you with?',checks:[],cites:[]};   // regex-ok: greeting gate kept as it was; a language typed gap
- const mech=mechAnswer(q,att),ix=CHATIXKEY===chatKey()?CHATIX:null;
+async function ask(q,att,c,onChunk){
+ // every reply is accounted for (stated, follows, gap, or a lie or invention that was asked for), so there is no canned greeting here
+ const mode=talking()&&U.askMode?U.askMode:'tell',ix=CHATIXKEY===chatKey()?CHATIX:null;
+ const chat=()=>Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),mode,onToken:onChunk||(()=>{}),index:ix});
+ const mech=mode==='tell'?mechAnswer(q,att):null;
  // a reply that is only the names of files whose names share a word with the question is the weakest kind: if what the files SAY answers it, say that
- const namesOnly=mech&&String(mech.answer).split('\n').every(l=>/^file: [^\u2192]*$/.test(l.trim()));
- if(mech&&namesOnly){const r=await Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),onToken:onChunk||(()=>{}),index:ix});if(r.cites&&r.cites.length)return r;}
- if(mech){if(onChunk)onChunk(mech.answer);return {answer:mech.answer,cites:[],checks:[{s:mech.steps.join(' → '),standing:'supported'}]};}
- return Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),onToken:onChunk,index:CHATIXKEY===chatKey()?CHATIX:null});}
+ const namesOnly=mech&&String(mech.answer).split('\n').every(l=>/^file: [^→]*$/.test(l.trim()));
+ // the real reader, when it runs beside the page: it reads the notes and the question. Where it has no answer, the page goes on as before, saying so first
+ let unread='';
+ if(mode==='tell'&&!(att&&att.length)&&await readerOn()){try{const r=await READER.ask(q,chatView(q,att),chatKey());
+   if(r.answered){const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);return {answer,cites:r.cites,checks:[{s:'read by the reader',standing:'supported'}],account:Chat.follows(answer,r.cites,'read by the reader')};}
+   unread=r.text;}catch(e){}}
+ const said=async(x)=>{if(!unread||!x.cites||!x.cites.length)return unread&&!(x.cites||[]).length?{...x,answer:unread}:x;return {...x,answer:unread+'\n\nText sharing words:\n'+x.answer};};
+ if(mech&&namesOnly){const r=await chat();if(r.cites&&r.cites.length)return said(r);}
+ if(mech){if(onChunk)onChunk(mech.answer);return {answer:mech.answer,cites:[],checks:[{s:mech.steps.join(' → '),standing:'supported'}],account:Chat.follows(mech.answer,wsTables(U.ws).map(t=>'tb:'+t.id),mech.steps.join(' → '))};}
+ if(!unread)return chat();
+ return said(await Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:null,mode,onToken:()=>{},index:ix}));}
+let READERUP=null,READERCHECK=0;
+async function readerOn(){if(localStorage.getItem('eodb.reader')==='off')return false;if(READERUP===null||(!READERUP&&Date.now()-READERCHECK>5000)){READERCHECK=Date.now();const was=READERUP;READERUP=await READER.available();if(was!==READERUP&&U.sel==='chat')setTimeout(()=>{const el=document.getElementById('cq');if(!asking&&!(el&&el.value))render();},0);}return READERUP;}
+function toggleReader(){localStorage.setItem('eodb.reader',localStorage.getItem('eodb.reader')==='off'?'on':'off');render();}
+const readerToggle=()=>{if(READERUP===null)readerOn();if(!READERUP&&localStorage.getItem('eodb.reader')!=='off')return '';const on=localStorage.getItem('eodb.reader')!=='off';return '<button class="chipb talk'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="toggleReader()" title="'+(on?'Questions are read by the reader on this computer':'Questions are matched by their words')+'">'+(on?'Reading':'Matching')+'</button>';};
 function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
 function vChat(){findTalker();const c=curChat();
- const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+talkToggle()+ocToggle()+'</span></div>';
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+modePick()+readerToggle()+talkToggle()+ocToggle()+'</span></div>';
  return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
@@ -2861,14 +2922,16 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  await putEntry(Chat.msgEntry(c.id,uid('m'),user));
  if(fresh)side();
  let text='',raf=0;const paint=()=>{raf=0;if(bubble){bubble.innerHTML=md(text);if(box)box.scrollTop=box.scrollHeight;}};
- const onTok=(t)=>{text+=t;if(!raf)raf=requestAnimationFrame(paint);};
+ const onTok=()=>{};   // nothing is shown until the reply and its account are in the log
  let r;
- if(U.chatBackend==='opencode'&&ocConfig()){const pm={role:'sys',text:'',pending:true};U.ocSess=U.ocSess||{};const sh={id:c.id,msgs:[pm],get ocSession(){return U.ocSess[c.id];},set ocSession(v){U.ocSess[c.id]=v;}};const o=await askOpencode(q,sh,onTok);r={answer:o.answer,tools:pm.tools||o.tools||[],checks:[],cites:[]};}
+ if(U.chatBackend==='opencode'&&ocConfig()){const pm={role:'sys',text:'',pending:true};U.ocSess=U.ocSess||{};const sh={id:c.id,msgs:[pm],get ocSession(){return U.ocSess[c.id];},set ocSession(v){U.ocSess[c.id]=v;}};const o=await askOpencode(q,sh,onTok);
+   // what OpenCode says cannot be accounted for from the files: the files' own words are the reply, and its words sit beside them marked not verified
+   const own=await Chat.ask({q,view:chatView(q,att),index:CHATIXKEY===chatKey()?CHATIX:null});r={...own,reworded:{text:o.answer,standing:'not verified',by:'OpenCode'},tools:pm.tools||o.tools||[]};}
  else r=await ask(q,att,c,onTok);
  if(raf)cancelAnimationFrame(raf);
- const sys={role:'sys',text:r.answer,checks:(r.checks||[]).map(x=>({...x,s:nameAddrs(x.s)})),facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[]};
+ const sys={role:'sys',text:r.answer,checks:(r.checks||[]).map(x=>({...x,s:nameAddrs(x.s)})),facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[],account:r.account||null,reworded:r.reworded||null};
+ await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();U.askMode='tell';   // logged first; a lie or invention is asked for one reply at a time
  if(bubble)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
- await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();
  if(sys.sources&&sys.sources.length){const t=sys.sources[0];U.srcp={addr:t.addr,at:t.at,q,how:t.how||''};render();setTimeout(()=>{const m=document.querySelector('.srcp .on');if(m)m.scrollIntoView({block:'center'});},30);}
  }finally{asking=false;focusId('cq');}}
 
