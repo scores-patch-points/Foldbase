@@ -2712,12 +2712,13 @@ const chatKey=(()=>{let at=0,n=0,log=null;return()=>{if(log!==LOG){log=LOG;at=0;
 async function warmTexts(){let t=performance.now();for(const f of D.files){chatFileText(f);if(performance.now()-t>8){await new Promise(r=>setTimeout(r,0));t=performance.now();}}}
 // Ask is a screen on the one chat (The Fold's), reached at ./reader/. It answers; the page answers nothing beside it, and says so when it is not there.
 // What the chat is given to read: the folded space only, each item under its own address so a reply can open it. With something attached, only that.
-// A table's cells are given as sentences the page writes ("The Amount of Contracts row 2 is 100."): the one place the page words anything for it.
+// Tables are not given to it: told as sentences, its reader answers a row's question with another row's figure, so a table is a stated gap, not a guess.
+// a plain text file the app has not processed yet is still its own text
+function plainText(f){if(!String(f.type||'').startsWith('text/'))return '';const b=BLOBS.get(f.hash);try{return b?new TextDecoder().decode(b.bytes):'';}catch(e){return '';}}
 function chatSources(att){
  const want=att&&att.length?new Set(att.map(a=>(a.kind==='table'?'tb:':a.kind==='file'?'file:':'doc:')+a.id)):null,has=a=>!want||want.has(a),out=[];
  for(const d of D.docs){if(d.kind==='sheet'||!has('doc:'+d.id))continue;out.push({addr:'doc:'+d.id,paras:d.blocks.map(b=>b.x).filter(Boolean)});}
- for(const f of D.files){if(!has('file:'+f.hash))continue;const t=chatFileText(f);if(t)out.push({addr:'file:'+f.hash,paras:String(t).split('\n')});}
- for(const t of wsTables(U.ws)){if(!has('tb:'+t.id))continue;const paras=[];t.r.forEach((r,i)=>{for(const f of t.f){const v=r.v[f.id];if(v!=null&&v!=='')paras.push('The '+f.n+' of '+t.name+' row '+(i+1)+' is '+v+'.');}});out.push({addr:'tb:'+t.id,paras});}
+ for(const f of D.files){if(!has('file:'+f.hash))continue;const t=chatFileText(f)||plainText(f);if(t)out.push({addr:'file:'+f.hash,paras:String(t).split('\n')});}
  if(!want)for(const m of PIM().mail){if(isArmored(m.text))continue;out.push({addr:'mail:'+m.id,paras:[m.subj?'The subject is '+m.subj+'.':''].concat(String(m.text||'').split('\n'))});}
  return out;}
 const talking=()=>localStorage.getItem('eodb.talk')==='on';
@@ -2726,6 +2727,7 @@ const talkToggle=()=>'<button class="chipb talk'+(talking()?' on':'')+'" aria-pr
 async function ask(q,att,c,onChunk){
  const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
  if(!await READER.available())return gap('The chat is not running on this device.');
+ if(att&&att.some(a=>a.kind==='table'))return gap('The chat cannot read tables yet.');
  const view={docs:chatSources(att)};
  let r;try{r=await READER.ask(q,view,chatKey()+':'+(c&&c.id)+':'+(att||[]).map(a=>a.id).join(','),{voice:talking()});}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}
  if(!r.answered)return gap(r.text||'The chat gave no answer.');
