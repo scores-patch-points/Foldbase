@@ -2724,13 +2724,22 @@ function chatSources(att){
 const talking=()=>localStorage.getItem('eodb.talk')==='on';
 function toggleTalk(){localStorage.setItem('eodb.talk',talking()?'off':'on');render();}
 const talkToggle=()=>'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'A model on this computer words what the chat decided':'The chat answers in its own words')+'">'+(talking()?'Talking':'Plain')+'</button>';
+// where the chat has nothing, the places in the person's files that share the question's words are shown under what it said, as cards. They are not an answer.
+async function fileCards(q,view,said,onChunk){
+ const files=view.docs.filter(d=>d.addr.startsWith('file:')).map(d=>{const f=D.files.find(x=>'file:'+x.hash===d.addr);return {hash:d.addr.slice(5),name:f?f.name:'file',text:d.paras.join('\n')};});
+ if(!files.length)return null;
+ let found;try{found=await Chat.ask({q,view:{docs:[],tables:[],files}});}catch(e){return null;}
+ const places=(found.account&&found.account.parts||[]).filter(p=>p.at&&(p.standing==='excerpt'||p.standing==='stated'));
+ if(!places.length)return null;
+ if(onChunk)onChunk(said);
+ return {answer:said,cites:[],checks:[],sources:found.sources,account:{mode:'tell',asked:'person',parts:[{standing:'gap',said:true,text:said},...places],refused:[]}};}
 async function ask(q,att,c,onChunk){
  const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
  if(!await READER.available())return gap('The chat is not running on this device.');
  if(att&&att.some(a=>a.kind==='table'))return gap('The chat cannot read tables yet.');
  const view={docs:chatSources(att)};
  let r;try{r=await READER.ask(q,view,chatKey()+':'+(c&&c.id)+':'+(att||[]).map(a=>a.id).join(','),{voice:talking()});}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}
- if(!r.answered)return gap(r.text||'The chat gave no answer.');
+ if(!r.answered){const said=r.text||'The chat gave no answer.';return await fileCards(q,view,said,onChunk)||gap(said);}
  const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);
  return {answer,cites:r.cites,checks:[],account:Chat.follows(answer,r.cites,'answered by the chat')};}
 function vChat(){const c=curChat();
