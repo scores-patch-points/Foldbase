@@ -18,6 +18,7 @@ import { vetRoute, hostsOf } from './route-policy.mjs';
 import { driveCarrier } from './gdrive.mjs';
 import { gate } from './vendor/pharos/gate.mjs';
 import * as N from './net.mjs';
+import * as BX from './box.mjs';
 import * as G from './graph.mjs';
 import * as Tab from './tabular.mjs';
 import * as Rel from './relational.mjs';
@@ -233,11 +234,18 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const seedOf = async (label) => { let s = await store.getSecret(label); let key; if (s) key = I.keyFromSeed(hex(s)); else { key = I.generateKey(); await store.putSecret(label, unhex(key.priv.slice(0, 64))); } return key; };
   const te = new TextEncoder(), td = new TextDecoder();
   let share = null; const savedShare = await store.getSecret('share'); if (savedShare) share = JSON.parse(td.decode(savedShare));
+  // the address behind a route that is a relay with boxes (box.mjs), else null
+  const relayBase = (uri) => { const i = uri.indexOf(':'), scheme = uri.slice(0, i), rest = uri.slice(i + 1); return scheme === 'relay' || scheme === 'http' ? rest : scheme === 'lora' ? rest.split('?')[0] : null; };
+  // keys for relays that let only their owner start a box: kept with this device's secrets, never in the log or a link
+  let relayKeys = {}; try { const v = await store.getSecret('relay-keys'); if (v) relayKeys = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   // A link may only ever fill an EMPTY space: opening one over a space that already holds keys or entries would turn that space into the
   // link maker's guest and send them everything in it.
   if (!share && join && (store.list().length || await store.getSecret('root-seed'))) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link cannot be opened into a space that already holds your data'); }
   if (!share && join) { const j = parseJoin(join); share = { role: 'guest', routes: j.routes, key: j.key, root: j.root, invite: j.invite, ...(j.space ? { space: j.space } : {}) }; await store.putSecret('share', te.encode(JSON.stringify(share))); }
   const guest = !!share && share.role === 'guest';
+  // A space shared before boxes finds its box empty. Every device sends what it wrote; the one that made the space also sends everything else it holds,
+  // once (`refill`), so that what a device now gone had written is there for whoever joins later.
+  if (share && share.box !== 1) { share.box = 1; share.refill = !guest && share.routes.some((r) => relayBase(r) !== null); await store.putSecret('share', te.encode(JSON.stringify(share))); }
   const mirror = guest && !A.parseInvite(share.invite).rights.includes('write');
   const mustWrite = () => { if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
   const root = guest ? null : await seedOf('root-seed'), dev = await seedOf('device-seed');
@@ -296,11 +304,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // The connection type is invisible: a route is just a URI whose scheme names a transport that can store opaque blobs.
   // Every raw transport is sealed above (AES-GCM), so a relay, a generic HTTP store, a WebDAV share, or a tiny-frame
   // LoRa gateway are interchangeable. Add a scheme here and any device can use it by putting that URI in a share link.
+  // a relay is spoken to with the pass of the space's key (`keyHex`: the current one, or the one before it while handing over)
+  const boxed = (base, keyHex = share && share.key) => N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)] });
   const rawAdapters = {
-    relay: (uri) => N.httpCarrier(uri.slice('relay:'.length)),
-    http: (uri) => N.httpCarrier(uri.slice('http:'.length)),
+    relay: (uri, keyHex) => boxed(relayBase(uri), keyHex),
+    http: (uri, keyHex) => boxed(relayBase(uri), keyHex),
     mailbox: (uri) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token); },   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
-    lora: (uri) => { const [base, q] = uri.slice('lora:'.length).split('?'); const p = new URLSearchParams(q || ''); const mtu = Number(p.get('mtu')) || 200; const duty = p.has('duty') ? Number(p.get('duty')) : 0.01; return N.chunkedCarrier(N.politeCarrier(N.httpCarrier(base), { dutyCycle: duty }), { mtu }); },
+    lora: (uri, keyHex) => { const [base, q] = uri.slice('lora:'.length).split('?'); const p = new URLSearchParams(q || ''); const mtu = Number(p.get('mtu')) || 200; const duty = p.has('duty') ? Number(p.get('duty')) : 0.01; return N.chunkedCarrier(N.politeCarrier(boxed(base, keyHex), { dutyCycle: duty }), { mtu }); },
     gdrive: (uri) => driveCarrier(uri.slice('gdrive:'.length)),   // the person's own Google Drive, in the app's private folder
     ...adapters,
   };
@@ -332,9 +342,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const [uri, why] of refusedLearned) routeHealth.set(uri, { ok: false, error: `refused: ${why}`, at: Date.now() });
     return out;
   };
-  const track = (uri, c) => { const mark = (ok, err) => routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), at: Date.now() });
-    return { list: async () => { try { const r = await c.list(); mark(true); return r; } catch (e) { mark(false, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); return r; } catch (e) { mark(false, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); mark(true); return r; } catch (e) { mark(false, e); throw e; } } }; };
-  const resetKeys = () => { spaceKey = null; spaceKeyHex = null; nameKey = null; };
+  const needsKey = new Set();   // relays that refused to start a box without their owner's key
+  const track = (uri, c) => { const mark = (ok, err) => { if (err && err.status === 403 && relayBase(uri) !== null) needsKey.add(uri); routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), at: Date.now() }); };
+    return { list: async () => { try { const r = await c.list(); mark(true); return r; } catch (e) { mark(false, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); return r; } catch (e) { mark(false, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); return r; } catch (e) { mark(false, e); throw e; } } }; };
+  const resetKeys = () => { spaceKey = null; spaceKeyHex = null; nameKey = null; for (const uri of [...made.keys()]) if (relayBase(uri) !== null) made.delete(uri); };   // a new key opens a new box
   let blobApiRef = null;
   const syncState = { timer: null, busy: false, last: null, error: null, quarantined: 0, known: new Set(), policy: null };
   const made = new Map();
@@ -385,11 +396,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   try { const v = await store.getSecret('segments'); if (v) for (const [n, ids] of JSON.parse(td.decode(v))) segmentIds.set(n, ids); } catch (e) { /* only a cache: read them again */ }
   let segmentsSaved = segmentIds.size;
   // After a key change the founder is the custodian: the whole history must be readable under the new key, for devices added later.
-  const mine = () => { const seen = new Set(), all = !guest && share && share.rotated; return core.entries(h).filter((e) => (all || String(e.by).startsWith(MINE)) && !seen.has(e.id) && seen.add(e.id)); };
+  const mine = () => { const seen = new Set(), all = !guest && share && (share.rotated || share.refill); return core.entries(h).filter((e) => (all || String(e.by).startsWith(MINE)) && !seen.has(e.id) && seen.add(e.id)); };
   const delivered = () => { const out = new Set(); if (heldBy.size) for (const s of heldBy.values()) for (const id of s) out.add(id); else for (const ids of segmentIds.values()) for (const id of ids) out.add(id); return out; };
   const undelivered = () => { const have = delivered(); return mine().filter((e) => !INFRA.has(e.kind) && !have.has(e.id)).length; };
+  // A box opened by a new key starts empty, so segment numbers carry on past those used before: a name used again would be taken for the old one and skipped.
+  const lastNumber = () => (share.skip || []).reduce((top, n) => { const p = C.parseName(n); return p && p.writer === h.writer ? Math.max(top, p.seq) : top; }, 0);
   async function deliver(r) {
-    const held = new Set(); let top = 0;
+    const held = new Set(); let top = lastNumber();
     for (const n of await r.carrier.list()) {
       const p = C.parseName(n); if (!p || !p.writer.startsWith(MINE)) continue;
       if (share.skip && share.skip.includes(n)) continue;
@@ -418,7 +431,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (guest || !share.handover || !share.handover.length) return;
     for (const step of [...share.handover]) {
       const wanted = new Set(step.ids), entries = mine().filter((e) => wanted.has(e.id)), key = await N.importKey(step.key); let done = false;
-      for (const r of rs) { try { await send(N.sealedCarrier(r.raw, key), entries, 0); done = true; } catch (e) { /* tried again next pass */ } }
+      for (const r of rs) { try { const old = relayBase(r.uri) !== null ? rawAdapters[r.uri.slice(0, r.uri.indexOf(':'))](r.uri, step.key) : r.raw; await send(N.sealedCarrier(old, key), entries, lastNumber()); done = true; } catch (e) { /* tried again next pass */ } }
       if (done) { share.handover = share.handover.filter((x) => x !== step); await saveShare(); }
     }
   }
@@ -460,8 +473,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       ensureBox(); signNow(); await store.flush();
       await handOver(rs);
       // a send that fails must not stop this device receiving: it is reported at the end
-      let published = 0, sendError = null, sentSomewhere = false;
-      for (const r of rs) { try { published = Math.max(published, await deliver(r)); sentSomewhere = true; } catch (e) { heldBy.has(r.uri) || heldBy.set(r.uri, new Set()); sendError = e; } }
+      let published = 0, sendError = null, sentSomewhere = false, refilled = false;
+      for (const r of rs) { try { published = Math.max(published, await deliver(r)); sentSomewhere = true; if (relayBase(r.uri) !== null) refilled = true; } catch (e) { heldBy.has(r.uri) || heldBy.set(r.uri, new Set()); sendError = e; } }
+      if (refilled && share.refill) { share.refill = false; await saveShare(); }   // the other relays get it from this one below
       await rememberSegments();
       const got = await C.fetch(h, all, { policy: syncState.policy, known: syncState.known });
       for (const r of rs) { try { await T.bridge(all, r.carrier); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything
@@ -577,7 +591,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can create share links');
       if (!share || !share.inviteEntry) {      // first time, or after the old link was revoked: a fresh invite (same space key and routes)
         const inv = A.createInvite(h, root, { scope: '*', rights: ['read', 'write'], writer: 'guest.*' });
-        share = { ...(share || {}), stopped: false, role: 'founder', routes: [...(share ? share.routes : []), ...rs.filter((r) => !share || !share.routes.includes(r))], key: await spaceKeyHexOf(), root: root.pub, invite: inv.link, inviteEntry: inv.entryId, space: logName };
+        share = { ...(share || {}), stopped: false, role: 'founder', routes: [...(share ? share.routes : []), ...rs.filter((r) => !share || !share.routes.includes(r))], key: await spaceKeyHexOf(), root: root.pub, invite: inv.link, inviteEntry: inv.entryId, space: logName, box: 1 };
       } else { for (const r of rs) if (!share.routes.includes(r)) share.routes.push(r); }
       for (const r of share.routes) if (!learned().includes(r)) Loc.announce(h, { scope: 'space', uri: r });   // the routes become data in the log: any device that has one learns the rest
       await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); startSync(syncMs);
@@ -592,7 +606,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return joinLink({ space: logName, routes: share.routes, key: share.key, root: share.root, invite: share.mirrorInvite });
     },
     /** every way this space is reached, with how its last use went */
-    routeList() { if (!share) return []; return [...new Set([...share.routes, ...learned()])].filter((u) => !(share.dropped || []).includes(u)).map((uri) => { const x = routeHealth.get(uri); return { uri, ok: x ? !!x.ok : null, error: x && x.error || null }; }); },
+    routeList() { if (!share) return []; return [...new Set([...share.routes, ...learned()])].filter((u) => !(share.dropped || []).includes(u)).map((uri) => { const x = routeHealth.get(uri); return { uri, ok: x ? !!x.ok : null, error: x && x.error || null, ...(needsKey.has(uri) ? { needsKey: true } : {}) }; }); },
     /** add a way of reaching this space; linked devices learn it from the log, so they have it before another way fails */
     async addRoute(uri, first = []) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can add a route');
@@ -604,6 +618,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** stop using a route here (what it already holds stays there, sealed) */
     async removeRoute(uri) { if (!share) return; if (share.routes.filter((u) => u !== uri).length === 0) throw new core.PharosError('LAST_ROUTE', 'this is the only route'); share.routes = share.routes.filter((u) => u !== uri); share.dropped = [...new Set([...(share.dropped || []), uri])]; made.delete(uri); routeHealth.delete(uri); await saveShare(); },
+    /** the key a relay asks of its owner before it starts a new box (box.mjs): kept with this device's secrets. An empty key forgets it. */
+    async setRelayKey(uri, key) {
+      const base = relayBase(uri); if (base === null) return false;
+      const origin = BX.relayOrigin(base); if (key) relayKeys[origin] = String(key); else delete relayKeys[origin];
+      await store.putSecret('relay-keys', te.encode(JSON.stringify(relayKeys))); if (share) await syncOnce();
+      return true;
+    },
+    /** what to send with a pairing drop on the relay at `url`: only a relay with an owner key looks at it */
+    async relayHeaders(url) { const key = relayKeys[BX.relayOrigin(url)]; return { [BX.PASS_HEADER]: await BX.passFor(await spaceKeyHexOf(), url), ...(key ? { [BX.KEY_HEADER]: key } : {}) }; },
     /** is there a link that currently admits devices? (false after sharing was stopped: nothing re-creates it by itself) */
     get sharing() { return !!(share && !guest && share.inviteEntry); },
     /** this device's box key: what another device seals a short secret to (an app password, on its way to a helper), so it never sits in the log in the clear */
@@ -641,7 +664,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && x.body.grantedBy === root.pub && (x.body.writer === 'guest.*' || dead.has(x.body.subject)))) A.revoke(h, root, e.id, 'device removed');
       const old = new Set(share.skip || []);
       for (const r of await routes()) { try { for (const n of await r.raw.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
-      share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }] };
+      share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }] };
       await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
       signNow(); recompute(); startSync(syncMs); await syncOnce(); changed();
       return { removed: gone.length, kept: keep.length };
@@ -754,7 +777,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return {
         async put(bytes) { const { url, key } = await parts(), iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
           const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, bytes)), out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
-          const r = await fetch(url, { method: 'PUT', body: out, signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error(`the relay would not take the introduction (${r.status})`); },
+          const r = await fetch(url, { method: 'PUT', headers: await space.relayHeaders(url), body: out, signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error(`the relay would not take the introduction (${r.status})`); },
         async take() { const { url, key } = await parts(); const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(5000) }); if (r.status === 404) return null; if (!r.ok) throw new Error(`the relay did not answer (${r.status})`);
           const b = new Uint8Array(await r.arrayBuffer()); try { return new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: aad }, key, b.slice(12))); } catch (e) { return null; } },
       };
