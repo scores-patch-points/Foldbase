@@ -26,10 +26,12 @@ export function makeReaderAsk({ fetch: f = (...a) => fetch(...a), base = './read
   let key = null, told = [], turn = Promise.resolve();
   const available = async () => { try { const r = await f(base + '/api/state', { cache: 'no-store' }); return r.ok && String(r.headers.get('content-type') || '').includes('json'); } catch (e) { return false; } };
   const run = async (q, view, at, voice) => {
-    if (key !== at) {   // the space changed: the reader starts over, so nothing deleted stays read
-      key = null; await post('/api/new', {}); told = tellings(view);
-      for (const t of told) await post('/api/chat', { message: t.text, attached: true });   // read as the person's file, by the chat's own reader
-      key = at;
+    if (key !== at) { key = null; await post('/api/new', {}); told = []; key = at; }   // the space changed: the reader starts over, so nothing deleted stays read
+    // only what it has not read yet is told: a question may bring a few more passages, and nothing is read twice
+    const have = new Set(told.map((t) => t.addr + '\n' + t.text));
+    for (const t of tellings(view)) if (!have.has(t.addr + '\n' + t.text)) {
+      await post('/api/chat', { message: t.text, attached: true });   // read as the person's file, by the chat's own reader
+      told.push(t);
     }
     const r = await post('/api/chat', { message: q, ...(voice ? { mouth: true } : { mouth: false }) });
     const text = String(r.text || '').trim();   // said as the chat says it
