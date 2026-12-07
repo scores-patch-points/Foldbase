@@ -35,7 +35,7 @@ const ITEMS = {
   'chat+': (b) => ({ kind: 'conversation', name: b.title }),
 };
 export const isItem = (e) => !!ITEMS[e.op];
-export const itemOf = (e) => (ITEMS[e.op] ? { ...ITEMS[e.op](e.body || {}) } : null);
+export const itemOf = (e) => (e && ITEMS[e.op] ? { ...ITEMS[e.op](e.body || {}) } : null);
 const named = (it) => (it ? `${it.kind}${it.name ? ` “${String(it.name).slice(0, 48)}”` : ''}` : 'an item');
 
 /**
@@ -85,10 +85,11 @@ function describe(e, byId) {
  * the actions, newest first: { id, entries, ts, by, verb, what, state, undoable }. Edits to the same note by the same writer within 90 s are one action
  * (typing is many entries). state: 'done', 'undone' (something later retracted it) or 'forever' (tombstoned).
  */
-export function actions(L, { limit = 200 } = {}) {
+export function actions(L, { limit = 200, only = null } = {}) {
   const dead = deadSet(L), gone = tombstoned(L), byId = new Map(L.map((e) => [e.id, e])), out = [];
   for (const e of L) {
     if (QUIET.has(e.op) || !e.body || bySystem(e)) continue;
+    if (only && !only(e.op === 'retract' ? byId.get(e.body.of) || e : e)) continue;   // one item's own changes (and the undoing of them)
     const target = e.op === 'retract' ? byId.get(e.body.of) : null, editing = EDITS.has(e.op) || (target && EDITS.has(target.op)), last = out[out.length - 1], doc = editing ? (target ? target.body && target.body.doc : e.body.doc) : undefined;
     if (editing && last && last.edit && last.doc === doc && last.by === e.writer && e.ts - last.ts < WITHIN_MS) { last.entries.push(e.id); last.ts = e.ts; continue; }
     const d = editing ? { verb: 'Edited', what: 'a note' } : describe(e, byId);

@@ -6,7 +6,7 @@
 const EDITORS = {};
 function editorLib(name) {
   if (!EDITORS[name]) {
-    const sheet = { docs: 'docs', sheets: 'sheets', 'edit-docx': 'edit-docx', 'edit-pdf': 'pdf-viewer', edit: 'cropper', crypto: null }[name];
+    const sheet = { docs: 'docs', sheets: 'sheets', 'edit-docx': 'edit-docx', 'edit-pdf': 'pdf-viewer', edit: 'cropper', crypto: null, 'code-vs': 'code-vs' }[name];
     if (sheet) { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = './vendor/editors/' + sheet + '.css'; document.head.appendChild(css); }
     EDITORS[name] = import('./vendor/editors/' + name + '.js').catch((e) => { delete EDITORS[name]; throw e; });
   }

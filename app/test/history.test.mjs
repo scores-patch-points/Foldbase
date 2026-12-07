@@ -147,3 +147,16 @@ test('taking a paragraph out is an edit of the note, grouped with the typing, no
   assert.equal(list[0].entries.length, 3);
   assert.deepEqual(bin(L), [], 'a paragraph is not a bin item');
 });
+
+test('one item\'s change log holds only what concerns it, and the undoing of it', () => {
+  const L = [
+    { id: 'a', op: 'doc+', body: { id: 'd1', title: 'One', kind: 'doc' }, ts: 1, writer: 'w' },
+    { id: 'b', op: 'doc+', body: { id: 'd2', title: 'Two', kind: 'doc' }, ts: 2, writer: 'w' },
+    { id: 'c', op: 'doc=', body: { id: 'd1', title: 'One again' }, ts: 3, writer: 'w' },
+    { id: 'd', op: 'retract', body: { of: 'c' }, ts: 4, writer: 'w' },
+  ];
+  const got = actions(L, { only: (e) => e.body.id === 'd1' });
+  assert.ok(got.length >= 2);
+  assert.ok(got.every((a) => a.entries.every((id) => id !== 'b')), 'the other document is not in it');
+  assert.ok(got.some((a) => a.entries.includes('d')), 'the undo of its rename is');
+});

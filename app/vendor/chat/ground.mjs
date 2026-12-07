@@ -81,7 +81,7 @@ export async function makeIndexAsync(view, { slice = 12, signal = null } = {}) {
 }
 
 const cache = new WeakMap();
-const indexOf = (view) => { let x = cache.get(view); if (!x) cache.set(view, (x = makeIndex(view))); return x; };
+export const indexOf = (view) => { let x = cache.get(view); if (!x) cache.set(view, (x = makeIndex(view))); return x; };
 const idf = (n, N) => Math.log(1 + (N - n + 0.5) / (n + 0.5));
 
 /** the passages that bear on the question, best first. opts.index is a kept index (otherwise one is built for the view and remembered with it). */

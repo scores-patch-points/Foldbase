@@ -7,3 +7,4 @@ fs.copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs', `${out}/pdf.
 fs.copyFileSync('node_modules/pdfjs-dist/web/pdf_viewer.css', `${out}/pdf-viewer.css`);
 fs.cpSync('node_modules/pdfjs-dist/web/images', `${out}/pdfimages`, { recursive: true });
 fs.copyFileSync('node_modules/cropperjs/dist/cropper.min.css', `${out}/cropper.css`);
+await import('./build-vs.mjs');

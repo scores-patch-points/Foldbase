@@ -1,16 +1,17 @@
 // answer.mjs: say what the passages say, and cite where. With a model, the passages are the only context it is given and its words stream in;
 // without one the reply is composed from the passages themselves. Either way a reply that is only a title is never an answer: a title says which
 // note it is, and the note's words are what it holds.
-import { retrieve, tokens } from './ground.mjs';
+import { retrieve, tokens, indexOf } from './ground.mjs';
+import { extract, calibrate, perSource, PARAMS, reflow, sentences } from './extract.mjs';
 
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const cite = (p) => '[' + p.addr + ']';
 
 /** the reply composed from the best passages alone */
-export function compose(q, hits) {
+export function compose(q, hits, { index = null, view = null } = {}) {
   if (!hits.length) return { answer: 'Nothing in this space bears on that.', cites: [], steps: ['searched notes, documents, tables, files and mail: no passage'] };
   const top = hits[0], steps = [];
-  let text;
+  let text, focus = null;
   if (top.kind === 'table') {
     text = (top.head ? top.title + ' (' + top.head + ')\n' : top.title + '\n') + top.paras.slice(0, 8).map((x) => '• ' + x).join('\n');
     steps.push('read table ' + top.title);
@@ -18,6 +19,27 @@ export function compose(q, hits) {
     // the question is the note's name: the note's own words are the answer
     text = clip(top.paras.slice(0, 3).join('\n'), 600);
     steps.push('the title "' + top.title + '" names the question; answered with what the ' + top.kind + ' says');
+  } else if (index && top.kind !== 'table') {
+    // the sentences that answer, whole and in reading order; a question the space covers less than its own questions are covered says what was not found
+    if (index.floor == null && view) index.floor = calibrate(index, retrieve, view);
+    const files = perSource(q, hits, index, { floor: index.floor || 0 });
+    if (files.length > 1) {
+      // several files answer: each is quoted under its own name, never stitched together
+      const shown = files.slice(0, PARAMS.blocks), rest = files.slice(PARAMS.blocks);
+      const answer = shown.map((f) => '**' + f.title + '**' + (f.copies.length ? ' (and ' + f.copies.length + ' cop' + (f.copies.length === 1 ? 'y' : 'ies') + ')' : '') + '\n' + f.sentences.map((x) => x.s).join(' ') + ' ' + cite(f)).join('\n\n') +
+        (rest.length ? '\n\nAlso in: ' + rest.map((f) => '"' + f.title + '" ' + cite(f)).join(', ') : '');
+      return { answer, cites: [...shown, ...rest].map((f) => f.addr), steps: [files.length + ' files each answer; ' + shown.length + ' quoted'], focus: null, focuses: shown.map((f) => ({ addr: f.addr, best: f.sentences[0].ci })) };
+    }
+    const r = extract(q, hits, index, { floor: index.floor || 0 });
+    if (r.sentences.length) {
+      const thin = r.missing.length > 0 && r.coverage < (index.floor || 0);
+      text = (thin ? 'Not found: ' + r.missing.join(', ') + '. Closest text:\n' : '') + r.sentences.map((x) => x.s).join(' ');
+      steps.push((thin ? 'covers ' + Math.round(r.coverage * 100) + '% of the question, below ' + Math.round((index.floor || 0) * 100) + '% for questions this space can answer; ' : '') + r.sentences.length + ' sentence' + (r.sentences.length === 1 ? '' : 's') + ' of ' + top.kind + ' "' + top.title + '"');
+      focus = { addr: r.sentences[0].addr, best: r.sentences[0].ci };
+    } else {
+      text = 'Not found: ' + r.missing.join(', ');
+      steps.push('no sentence holds a word of the question');
+    }
   } else {
     const keep = top.paras.map((x, i) => ({ x, i })).filter((r) => r.i === top.best);
     text = clip(keep.map((r) => r.x).join('\n'), 600);
@@ -26,7 +48,7 @@ export function compose(q, hits) {
   if (!text.trim()) return { answer: 'The ' + top.kind + ' "' + top.title + '" is empty.', cites: [top.addr], steps };
   const more = hits.slice(1, 3).filter((h) => h.score >= Math.max(1, top.score - 1));
   const answer = text + ' ' + cite(top) + (more.length ? '\n\nAlso: ' + more.map((h) => '"' + h.title + '" ' + cite(h)).join(', ') : '');
-  return { answer, cites: [top.addr, ...more.map((h) => h.addr)], steps };
+  return { answer, cites: [top.addr, ...more.map((h) => h.addr)], steps, focus };
 }
 
 /** the prompt a model is given: the passages, nothing else of the space */
@@ -47,7 +69,9 @@ export function trace(answer, hits, cites) {
     text: clip(String(h.paras[Math.max(0, h.best)] || h.paras[0] || ''), CHUNK_SHOW),
   }));
   const bag = used.map((h) => new Set(tokens(h.paras.join(' ')).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w))));
-  const statements = strip(answer).split(SEG).map((x) => x.trim()).filter((x) => tokens(x).length >= 2).map((text) => {   // a bare number or a word has nothing to check
+  // the lines that name a file or list the others are labels, not claims
+  const said = strip(answer).split('\n').filter((l) => !(l.startsWith('**') && l.includes('**', 2)) && !l.startsWith('Also in:') && !l.startsWith('Also:')).join('\n');
+  const statements = said.split(SEG).map((x) => x.trim()).filter((x) => tokens(x).length >= 2).map((text) => {   // a bare number or a word has nothing to check
     const ws = [...new Set(tokens(text).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)))];
     let bi = -1, bn = 0;
     bag.forEach((b, i) => { const n = ws.filter((w) => b.has(w)).length; if (n > bn) { bn = n; bi = i; } });
@@ -66,8 +90,9 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
  * onToken(chunk) is called as the reply grows; the page can show it at once. The loop yields between chunks so a long reply never blocks the page.
  */
 export async function ask({ q, view, history = [], model = null, onToken = () => {}, signal = null, index = null }) {
-  const hits = retrieve(q, view, { index });
-  const c = compose(q, hits);
+  const ix = index || indexOf(view), hits = retrieve(q, view, { index: ix, limit: 12 });
+  const c = compose(q, hits, { index: ix, view });
+  for (const f of c.focuses || (c.focus ? [c.focus] : [])) { const h = hits.find((x) => x.addr === f.addr); if (h) h.best = f.best; }
   let answer = c.answer, source = 'fold';
   if (model && hits.length) {
     try {
@@ -86,5 +111,5 @@ function finish(answer, c, hits, source) {
   const cites = [...new Set([...(answer.match(/\[((?:doc|tb|file|mail|cal|ct):[\w.-]+)\]/g) || []).map((x) => x.slice(1, -1)), ...c.cites])].filter((a) => addrs.has(a));   // regex-ok: address format
   const checks = hits.length ? [{ s: c.steps[0] + (cites.length ? ' → cites ' + cites.join(', ') : ''), standing: cites.length ? 'supported' : 'partial' }] : [];
   const t = trace(answer, hits, cites);
-  return { answer, cites, steps: c.steps, checks, source, facts: hits.map((h) => h.kind + ' "' + h.title + '"'), sources: t.sources, statements: t.statements };
+  return { answer, cites, steps: c.steps, checks, source, facts: hits.slice(0, 6).map((h) => h.kind + ' "' + h.title + '"'), sources: t.sources, statements: t.statements };
 }
