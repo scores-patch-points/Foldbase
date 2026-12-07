@@ -213,8 +213,24 @@ export function replyToRow(table, conf, reply, at) {
   return { id: `rsub_${sid}`, v, files };
 }
 
+/* ---- automations on answers: your own machine first, Cloudflare only when it is off ---- */
+/** where an answer's automation listens in the space (headless.mjs --collect --worker acts on it) */
+export const answerPath = (formId) => `form:${formId}`;
+/** each question's title by its name: what an automation sees the answers under, here and in the Worker */
+export const titlesOf = (def) => Object.fromEntries(questions(def).map((q) => [q.name, typeof q.title === 'string' && q.title ? q.title : q.name]));
 /**
- * Take every waiting reply off the server. `keep(row)` must store the row durably before it resolves: only then is the reply removed from the server.
+ * The event to add to the space for an answer your own devices should act on, or null.
+ * conf.automation 'mine': your own machine only, so every answer raises it. 'cloud': your machine first and your Cloudflare when it is off, so only
+ * what the Worker left for you (item.yours) raises it, and nothing runs twice.
+ */
+export function answerEvent(formId, conf, item, reply) {
+  if (!(conf.automation === 'mine' || (conf.automation === 'cloud' && item.yours))) return null;
+  const titles = titlesOf(conf.def);
+  return { path: answerPath(formId), body: Object.fromEntries(Object.entries(reply.answers).map(([k, v]) => [titles[k] || k, v])), headers: {}, ts: item.at };
+}
+
+/**
+ * Take every waiting reply off the server. `keep(row, item, reply)` must store the row durably before it resolves: only then is the reply removed from the server.
  * A reply that cannot be opened is left there and counted.
  */
 export async function collect({ server, id, privateKey, table, conf, keep }) {
@@ -226,7 +242,7 @@ export async function collect({ server, id, privateKey, table, conf, keep }) {
     const reply = await openReply(privateKey, id, bytes);
     const row = reply && replyToRow(table, conf, reply, item.at);
     if (!row) { unreadable++; continue; }
-    if (!have.has(row.id)) { await keep(row); have.add(row.id); added++; }
+    if (!have.has(row.id)) { await keep(row, item, reply); have.add(row.id); added++; }
     await server.remove(id, item.name);
   }
   return { added, unreadable };

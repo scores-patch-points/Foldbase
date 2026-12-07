@@ -5,6 +5,7 @@
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --routes relay:https://relay.example      # found + share
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --join "eodb-join:1:…"                    # join an existing space
 //   ... --collect [--collect-ms 15000]      empty the space's inboxes into the space (collector.mjs); add --worker to run automations on arrivals
+//                                           (with --worker, a Cloudflare inbox leaves its automations to this node while it keeps visiting)
 //   ... --inbox-server https://inbox.example.org --inbox-address <label>      make a webhook address (EODB_INBOX_TOKEN opens the first inbox)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -98,7 +99,7 @@ if (flags.collect) {
   let busy = false;
   const pass = async () => {
     if (busy) return; busy = true;
-    try { const r = await collectSpace(space); if (r.added || r.errors.length) { process.stdout.write(JSON.stringify({ collected: r }) + '\n'); await space.syncOnce(); } }
+    try { const r = await collectSpace(space, { runsEvery: flags.worker ? Math.ceil(ms / 1000) : 0 }); if (r.added || r.errors.length) { process.stdout.write(JSON.stringify({ collected: r }) + '\n'); await space.syncOnce(); } }
     catch (e) { process.stderr.write('collect: ' + (e && e.message || e) + '\n'); }
     finally { busy = false; }
   };
