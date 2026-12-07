@@ -1,0 +1,9 @@
+{
+  "name": "foldbase-setup",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Set up your own Foldbase inbox: npx github:scores-patch-points/eodb",
+  "bin": { "foldbase-setup": "app/setup/wizard.mjs" },
+  "files": ["app/setup/", "app/inbox-worker.mjs", "app/inbox-storage.mjs", "app/automation.mjs", "app/forms.mjs"],
+  "engines": { "node": ">=18" }
+}
