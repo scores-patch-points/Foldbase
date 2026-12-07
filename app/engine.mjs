@@ -35,7 +35,7 @@ export const OPS = {
   'cmt+': ['cmt', 'INS·Figure'], 'cmt=': ['cmt-set', 'DEF·Figure'], 'share+': ['share', 'INS·Figure'],
   'blk+': ['blk', 'INS·Figure'], 'blk=': ['blk-set', 'DEF·Figure'], 'tomb+': ['tombstone', 'NUL·Figure'], 'voice+': ['voice', 'INS·Figure'], 'voice-t=': ['voice-transcript', 'DEF·Figure'],   // a voice note's transcript, with the time of each word; reading it again replaces it
   read: ['read', 'EVA·Figure'], map: ['map', 'CON·Figure'], retract: ['retract', 'NUL·Figure'],
-  'auto+': ['auto', 'INS·Figure'],
+  'auto+': ['auto', 'INS·Figure'], 'place+': ['place', 'INS·Figure'],   // somewhere copies are sent: name and address, never a secret
   'auto-run+': ['auto-run', 'INS·Figure'], 'auto-node+': ['auto-node', 'INS·Figure'],
   'auto-trigger+': ['auto-trigger', 'INS·Figure'], 'auto-event+': ['auto-event', 'INS·Figure'], 'auto-claim+': ['auto-claim', 'INS·Figure'],
   'project+': ['project', 'INS·Figure'],
@@ -79,7 +79,7 @@ let uniq = 0;
 function addrOf(op, b) {
   const n = () => `${Date.now().toString(36)}${(++uniq).toString(36)}`;
   switch (op) {
-    case 'ws+': return `ws:${b.id}`; case 'tb+': return `tb:${b.id}`;
+    case 'ws+': return `ws:${b.id}`; case 'tb+': return `tb:${b.id}`; case 'place+': return `place:${b.id}`;
     case 'fld+': case 'fld=': return `fld:${b.tb}:${b.id}`;
     case 'row+': return `row:${b.tb}:${b.id}`; case 'rows+': return `rows:${b.tb}:${n()}`;
     case 'cell=': return `cell:${b.tb}:${b.rid}:${b.fid}`;

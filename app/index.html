@@ -57,12 +57,14 @@ import * as Relational from './relational.mjs';
 import * as Project from './project.mjs';
 import * as Opencode from './opencode.mjs';
 import * as Nodered from './nodered.mjs';
+import * as Places from './places.mjs';
 import * as AutoWorker from './worker.mjs';
 window.Automation=Automation;
 window.Relational=Relational;
 window.Project=Project;
 window.Opencode=Opencode;
 window.Nodered=Nodered;
+window.Places=Places;
 window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own, which editors need to start theirs
 </script>
 <script>
@@ -281,6 +283,16 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .bcrumbs .bc.on{color:var(--ink);font-weight:600;cursor:default}
 .bcrumbs .bc.on:hover{background:none}
 </style><style id="auto-css">
+.au-page{max-width:720px}
+.au-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.au-note{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:12px}
+.au-pad{padding:8px 12px}
+.au-w+.au-w{border-top:1px solid var(--line)}
+.au-wh{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:none;border:0;text-align:left;color:var(--ink);font:inherit;cursor:pointer}
+.au-wh>span:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.au-wb{padding:0 12px 10px;display:flex;flex-direction:column;gap:2px}
+.au-line{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.au-warn{color:var(--bad)}
 .au-canvas{position:relative;overflow:auto;border:1px solid var(--line);border-radius:12px;background:linear-gradient(90deg,var(--s2) 1px,transparent 1px)0 0/24px 24px,linear-gradient(var(--s2) 1px,transparent 1px)0 0/24px 24px,var(--bg);min-height:360px;height:calc(100vh - 175px)}
 .au-node{position:absolute;z-index:2;width:184px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
 .au-node .h{display:flex;align-items:center;gap:7px;padding:7px 10px;cursor:grab;border-bottom:1px solid var(--line);font-weight:600}
@@ -920,7 +932,9 @@ function autoDefs(){return (window.Automation&&window.Automation.NODE_TYPES)||{}
 function autoField(n,f){const k=f[0],kind=f[1]||'text',ph=f[2]||'',opts=f[3]||[],v=n.fields[k]==null?'':n.fields[k];
  if(kind==='table'||kind==='column'){const tables=(D&&D.tb)||[];
   const list=kind==='table'?tables.map(t=>[t.id,((D.ws.find(w=>w.id===t.ws)||{}).name||'')+' \u203a '+t.name]):((tables.find(t=>t.id===n.fields.table)||{}).f||[]).map(c=>[c.id,(k==='match'?'update rows with the same ':'only where ')+c.n]);
-  return '<select data-k="'+k+'" aria-label="'+esc(k)+'"><option value="">'+esc(ph)+'</option>'+list.map(([id,label])=>'<option value="'+esc(id)+'"'+(v===id?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';}
+  return '<select data-k="'+k+'" aria-label="'+esc(k)+'"><option value="">'+esc(ph)+'</option>'+list.map(([id,label])=>'<option value="'+esc(id)+'"'+(v===id?' selected':'')+'>'+esc(label)+'</option>').join('')+(kind==='table'?'<option value="__new">+ New table\u2026</option>':n.fields.table?'<option value="__new">+ New column\u2026</option>':'')+'</select>';}
+ if(kind==='place'){const list=window.Places&&ENGINE?Places.places(ENGINE):[];
+  return '<select data-k="'+k+'" aria-label="'+esc(k)+'"><option value="">'+esc(ph)+'</option>'+list.map(x=>'<option value="'+x.id+'"'+(v===x.id?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'<option value="__new">+ New place\u2026</option></select>';}
  if(kind==='textarea')return '<textarea data-k="'+k+'" placeholder="'+esc(ph)+'">'+esc(v)+'</textarea>';
  if(kind==='select')return '<select data-k="'+k+'">'+opts.map(o=>'<option'+(v===o?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select>';
  if(kind==='checkbox')return '<label class="cb"><input type="checkbox" data-k="'+k+'"'+(v?' checked':'')+'> '+esc(ph||k)+'</label>';
@@ -960,7 +974,7 @@ async function feedLand(id){const u=String((document.getElementById('feedurl')||
   {id:'k',type:'store',fields:{name:nm||(isIcs?'Calendar':'Feed'),ws:U.ws}},
  ],edges:[{from:'s',fromPort:isIcs?'events':'items',to:'t',toPort:'data'},{from:'t',fromPort:'rows',to:'k',toPort:'rows'}]};
  try{
-  const out=await ENGINE.runAutomation(graph,{fetch:fetch});
+  const out=await ENGINE.runAutomation(graph,autoCtx());
   const k=out.results&&out.results.k;const tid=k&&k.output&&k.output.tableId;
   refreshLog();D=fold();
   if(tid){closeM();goTb(tid);}
@@ -968,7 +982,7 @@ async function feedLand(id){const u=String((document.getElementById('feedurl')||
  }catch(e){if(res){res.textContent='failed: '+(e&&e.message||e);res.style.color='var(--bad)';}}
 }
 function iconForConn(id){return {rss:'rss',ics:'calendar-blank',notion:'note-pencil',airtable:'table',github:'git-branch',todoist:'check-square',weather:'cloud',email:'envelope'}[id]||'plug';}
-function iconForNode(t){return {rows:'table',upsert:'table',http:'link-simple',rss:'rss',file:'file-text',json:'file-code',transform:'magic-wand',store:'table',webhook:'arrow-right',model:'cpu',ics:'calendar-blank',email:'envelope',text:'text-aa'}[t]||'function';}
+function iconForNode(t){return {files:'archive',newfile:'archive',readfile:'file-text',send:'broadcast',rows:'table',upsert:'table',http:'link-simple',rss:'rss',file:'file-text',json:'file-code',transform:'magic-wand',store:'table',webhook:'arrow-right',model:'cpu',ics:'calendar-blank',email:'envelope',text:'text-aa'}[t]||'function';}
 /* the n8n-style node picker: one searchable, categorized list of every node type + connector. */
 function openNodePicker(){document.getElementById('sheet').innerHTML=
  '<div class="fh"><h2>Add a step</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+
@@ -1011,14 +1025,64 @@ function autoEdges(){const svg=document.getElementById('au-svg');if(!svg)return;
 function autoView(){return localStorage.getItem('eodb-auto-view')==='canvas'?'canvas':'steps';}
 function setAutoView(v){localStorage.setItem('eodb-auto-view',v);drawAuto();}
 /* when it runs. Switching it on saves this version, sets the trigger, and arms it on THIS device: a page does not run what others wrote unless told to. */
+/* what this device holds for a place, and never the log: a password, or the folder the person picked */
+function placeDb(mode,run){return new Promise((ok,no)=>{const o=indexedDB.open('eodb-places',1);o.onupgradeneeded=()=>o.result.createObjectStore('h');o.onerror=()=>no(o.error);
+ o.onsuccess=()=>{const t=o.result.transaction('h',mode),r=run(t.objectStore('h'));t.oncomplete=()=>{o.result.close();ok(r.result);};t.onerror=()=>{o.result.close();no(t.error);};};});}
+async function placeFolder(id){const h=await placeDb('readonly',s=>s.get(id));if(!h)return null;
+ if(h.queryPermission&&await h.queryPermission({mode:'readwrite'})!=='granted'){if(!navigator.userActivation||!navigator.userActivation.isActive||await h.requestPermission({mode:'readwrite'})!=='granted')throw new Error('press Run once to let this page write to that folder');}
+ return h;}
+const autoCtx=()=>({fetch:fetch.bind(window),folder:placeFolder,placeSecret:(id)=>localStorage.getItem('eodb-place-'+id)});
+function openNewPlace(done){const folders=!!window.showDirectoryPicker;
+ autoSheet('New place','<div class="field"><label class="note" for="au-new-name">Name</label><input class="txt" id="au-new-name" placeholder="e.g. Backup"></div>'+
+  '<div class="field"><label class="note" for="au-new-kind">It is</label><select class="txt" id="au-new-kind" onchange="document.getElementById(\'au-web\').style.display=this.value===\'web\'?\'\':\'none\'">'+(folders?'<option value="folder">a folder on this computer</option>':'')+'<option value="web">a web address (WebDAV or your own server)</option></select></div>'+
+  '<div id="au-web"'+(folders?' style="display:none"':'')+'><div class="field"><label class="note" for="au-new-url">Address</label><input class="txt" id="au-new-url" placeholder="https://\u2026"></div><div class="field"><label class="note" for="au-new-pass">user:password, if it asks (kept on this device only)</label><input class="txt" id="au-new-pass" type="password" autocomplete="off"></div></div>'+
+  '<p class="note">Whoever holds this place can read what you send there.</p>','Add place',async()=>{
+  const name=autoTyped('au-new-name'),kind=autoTyped('au-new-kind');if(!name)return autoSay('Give the place a name.');
+  let url='',handle=null;
+  try{if(kind==='web')url=Places.placeAddress(autoTyped('au-new-url'));else handle=await window.showDirectoryPicker({mode:'readwrite'});}catch(e){return autoSay(e&&e.name==='AbortError'?'No folder chosen.':e.message);}
+  const e=await appendQ('place+',{id:autoId('p'),name,kind,...(url?{url}:{}),...(handle?{folder:handle.name}:{})});if(!e.id)return closeM();
+  if(handle)await placeDb('readwrite',s=>s.put(handle,e.id));
+  const pass=kind==='web'?autoTyped('au-new-pass'):'';if(pass)localStorage.setItem('eodb-place-'+e.id,pass);
+  D=fold();closeM();done(e.id);});}
+/* ---- what goes where ---- */
+let WHERE={by:'place',open:'',q:''};
+const whereAgo=(t)=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago';};
+function whereRules(){return autoLive().map(t=>{const g=autoDef(t.body.auto);return g&&{name:g.name,when:autoWhenText(t.body),graph:g};}).filter(Boolean);}
+function whereSet(k,v){WHERE[k]=v;if(k==='by')WHERE.open='';render();}
+function vWhere(){const head=crumb(ic('broadcast')+' What goes where')+'<h1>What goes where</h1>';
+ if(!window.Places||!window.AutoWorker||!ENGINE)return head;
+ const map=Places.whereMap(ENGINE,whereRules()),routes=ENGINE.routeList?ENGINE.routeList():[];
+ const state=(c)=>'<span class="note'+(c.state==='up to date'?'':' au-warn')+'">'+esc(c.state)+' \u00b7 '+whereAgo(c.at)+'</span>';
+ const row=(id,title,sub,body)=>'<div class="au-w"><button class="au-wh" aria-expanded="'+(WHERE.open===id)+'" onclick="whereSet(\'open\',WHERE.open===\''+id+'\'?\'\':\''+id+'\')"><span><b>'+esc(title)+'</b><span class="note">'+sub+'</span></span><span aria-hidden="true">'+(WHERE.open===id?'\u2212':'+')+'</span></button>'+(WHERE.open===id?'<div class="au-wb">'+body+'</div>':'')+'</div>';
+ let h=head+'<div class="au-page"><div class="gt">YOUR OWN DEVICES</div><div class="card au-note"><span><b>Everything</b>, sealed on the way, so nothing in between can read it.</span><span class="note">'+(routes.length?'Through '+routes.map(r=>esc(r.uri.split(':')[0])+(r.ok===false?' (not reachable)':'')).join(', '):'No other device is linked yet: this is the only copy.')+'</span><button class="tool" onclick="U.sel=\'net\';render()">Devices and routes</button></div>';
+ h+='<div class="au-head"><div class="gt">COPIES SENT OUT \u00b7 READABLE THERE</div><div class="au-views">'+['place','thing'].map(b=>'<button class="b'+(WHERE.by===b?' p':'')+'" aria-pressed="'+(WHERE.by===b)+'" onclick="whereSet(\'by\',\''+b+'\')">By '+b+'</button>').join('')+'</div></div>';
+ if(WHERE.by==='place'){
+  h+=map.places.length?'<div class="card">'+map.places.map(p=>{const stale=p.copies.filter(c=>c.state!=='up to date').length;
+    const sub=(p.rules.length?p.rules.map(r=>esc(r.what)+', '+esc(r.when)).join(' \u00b7 '):'<span class="au-warn">nothing is set to go here</span>')+' \u00b7 '+p.copies.length+' sent'+(stale?' \u00b7 <span class="au-warn">'+stale+' behind</span>':'');
+    const body='<div class="note">'+(p.kind==='folder'?'Folder \u201c'+esc(p.folder||'')+'\u201d on one computer. If that folder syncs to a cloud, the cloud can read it too.':esc(p.url))+'</div>'+
+     p.rules.map(r=>'<div class="au-line"><span>'+esc(r.rule)+'</span><span class="note">'+esc(r.when)+'</span></div>').join('')+
+     (p.copies.length?p.copies.map(c=>'<div class="au-line"><span>'+esc(c.as)+'</span>'+state(c)+'</div>').join(''):'<div class="note">Nothing has been sent yet.</div>');
+    return row('p'+p.id,p.name,sub,body);}).join('')+'</div>':'<div class="card au-note">Nothing is sent anywhere. Add \u201cSend copies to a place\u201d to an automation to start.</div>';
+ }else{
+  const q=WHERE.q.trim().toLowerCase(),list=map.things.filter(t=>!q||t.name.toLowerCase().includes(q)).sort((a,b)=>b.copies.length-a.copies.length);
+  h+='<input class="txt" id="au-wq" aria-label="Find a thing" placeholder="Find a file, note or table" value="'+esc(WHERE.q)+'" onchange="whereSet(\'q\',this.value)">';
+  const name=(id)=>(map.places.find(p=>p.id===id)||{}).name||'a removed place';
+  h+='<div class="card">'+(list.length?list.slice(0,100).map((t,i)=>row('t'+i,t.name,'your devices'+(t.copies.length?' \u00b7 '+t.copies.map(c=>'<span class="'+(c.state==='up to date'?'':'au-warn')+'">'+esc(name(c.place))+'</span>').join(', '):' only'),
+    '<div class="au-line"><span>Your devices</span><span class="note">sealed on the way</span></div>'+t.copies.map(c=>'<div class="au-line"><span>'+esc(name(c.place))+'</span>'+state(c)+'</div>').join(''))).join(''):'<div class="au-note">Nothing matches.</div>')+'</div>';
+ }
+ if(map.gone.length)h+='<div class="gt">DELETED HERE, COPY STILL OUT THERE</div><div class="card">'+map.gone.map(c=>'<div class="au-line au-pad"><span>'+esc(c.name)+'</span><span class="note">'+esc((map.places.find(p=>p.id===c.place)||{}).name||'a removed place')+'</span></div>').join('')+'</div>';
+ return h+'</div>';}
 const autoArmed=()=>{try{return new Set(JSON.parse(localStorage.getItem('eodb-armed')||'[]'));}catch{return new Set();}};
 const autoArm=(id)=>localStorage.setItem('eodb-armed',JSON.stringify([...autoArmed(),id]));
 const autoLive=()=>window.AutoWorker&&ENGINE?AutoWorker.liveTriggers(ENGINE):[];
 function autoDef(id){return window.AutoWorker.automations(ENGINE).byId.get(id);}
-function autoWhenText(b){const tb=D&&D.tb.find(t=>t.id===b.tb);return b.type==='daily'?'every day at '+b.at:b.type==='poll'?'every hour':b.type==='row'?'when a row is added to '+(tb?tb.name:'a table'):b.type==='button'?'a button on '+(tb?tb.name:'a table'):b.type;}
-function autoSetWhen(k,v){AUTO.when={kind:'',at:'08:00',tb:'',...AUTO.when,[k]:v};
+function autoWhenText(b){const tb=D&&D.tb.find(t=>t.id===b.tb);return b.type==='daily'?'every day at '+b.at:b.type==='poll'?'every hour':b.type==='file'?'when a file is added':b.type==='row'?'when a row is added to '+(tb?tb.name:'a table'):b.type==='button'?'a button on '+(tb?tb.name:'a table'):b.type;}
+function autoSetWhen(k,v){if(k==='tb'&&v==='__new'){drawAuto();return openNewTable(['Name'],id=>autoSetWhen('tb',id));}
+ AUTO.when={kind:'',at:'08:00',tb:'',...AUTO.when,[k]:v};
  if(k==='kind'&&v==='row'&&!AUTO.nodes.some(n=>n.type==='newrow')){const first=AUTO.nodes.find(n=>(autoDefs()[n.type].in||[])[0]==='rows'&&!AUTO.edges.some(e=>e.to===n.id&&e.toPort==='rows'));
   const n={id:'a'+(AUTO.n++),type:'newrow',x:40,y:320,fields:{}};AUTO.nodes.unshift(n);if(first)AUTO.edges.push({from:n.id,fromPort:'rows',to:first.id,toPort:'rows'});}
+ if(k==='kind'&&v==='file'&&!AUTO.nodes.some(n=>n.type==='newfile')){const first=AUTO.nodes.find(n=>(autoDefs()[n.type].in||[])[0]==='files'&&!AUTO.edges.some(e=>e.to===n.id&&e.toPort==='files'));
+  const n={id:'a'+(AUTO.n++),type:'newfile',x:40,y:320,fields:{}};AUTO.nodes.unshift(n);if(first)AUTO.edges.push({from:n.id,fromPort:'files',to:first.id,toPort:'files'});}
  drawAuto();}
 function autoTurnOn(){const w=AUTO.when||{},say=(m)=>{AUTO.note=m;drawAuto();};
  if(!AUTO.nodes.length)return say('Add a step first.');
@@ -1031,9 +1095,9 @@ function autoTurnOn(){const w=AUTO.when||{},say=(m)=>{AUTO.note=m;drawAuto();};
  autoArm(t.eid);AUTO.note='On: '+autoWhenText(t)+'.';refreshLog();D=fold();render();}
 function autoTurnOff(id){ENGINE.append('retract',{of:id});AUTO.note='';refreshLog();D=fold();render();}
 function autoWhenCard(){const w={kind:'',at:'08:00',tb:'',...AUTO.when},opt=(v,l)=>'<option value="'+v+'"'+(w.kind===v?' selected':'')+'>'+l+'</option>';
- let h='<div class="gt">WHEN IT RUNS</div><div class="card au-form"><label class="au-in"><span>When</span><select aria-label="When it runs" onchange="autoSetWhen(\'kind\',this.value)">'+opt('','I press Run')+opt('daily','every day at\u2026')+opt('hour','every hour')+opt('row','a row is added')+opt('button','I press a table button')+'</select></label>';
+ let h='<div class="gt">WHEN IT RUNS</div><div class="card au-form"><label class="au-in"><span>When</span><select aria-label="When it runs" onchange="autoSetWhen(\'kind\',this.value)">'+opt('','I press Run')+opt('daily','every day at\u2026')+opt('hour','every hour')+opt('row','a row is added')+opt('file','a file is added')+opt('button','I press a table button')+'</select></label>';
  if(w.kind==='daily')h+='<label class="au-in"><span>Time of day</span><input type="time" aria-label="Time of day" value="'+esc(w.at)+'" onchange="autoSetWhen(\'at\',this.value)"></label>';
- if(w.kind==='button')h+='<label class="au-in"><span>Table</span><select aria-label="Table with the button" onchange="autoSetWhen(\'tb\',this.value)"><option value="">choose a table</option>'+((D&&D.tb)||[]).map(t=>'<option value="'+t.id+'"'+(w.tb===t.id?' selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select></label>';
+ if(w.kind==='button')h+='<label class="au-in"><span>Table</span><select aria-label="Table with the button" onchange="autoSetWhen(\'tb\',this.value)"><option value="">choose a table</option>'+((D&&D.tb)||[]).map(t=>'<option value="'+t.id+'"'+(w.tb===t.id?' selected':'')+'>'+esc(t.name)+'</option>').join('')+'<option value="__new">+ New table\u2026</option></select></label>';
  if(w.kind)h+='<label class="au-in"><span>Name</span><input aria-label="Name" placeholder="Optional" value="'+esc(AUTO.name||'')+'" oninput="AUTO.name=this.value"></label><button class="b p" onclick="autoTurnOn()">Turn on</button>';
  if(AUTO.note)h+='<div class="note" role="status">'+esc(AUTO.note)+'</div>';
  h+='</div>';
@@ -1044,7 +1108,7 @@ function autoWhenCard(){const w={kind:'',at:'08:00',tb:'',...AUTO.when},opt=(v,l
 function autoButtons(tb){return autoLive().filter(t=>t.body.type==='button'&&t.body.tb===tb).map(t=>'<button class="tool" onclick="autoPress(\''+t.id+'\')">'+ic('arrow-right')+'<span>'+esc((autoDef(t.body.auto)||{}).name||'Run')+'</span></button>').join('');}
 async function autoPress(id){const t=autoLive().find(x=>x.id===id),g=t&&autoDef(t.body.auto);if(!g)return;
  if(!autoArmed().has(id)&&!confirm('"'+g.name+'" was made on another device. Run it here, using this device\'s network?'))return;
- const r=await ENGINE.runAutomation(g,{fetch:fetch,triggerId:t.body.id});refreshLog();D=fold();render();
+ const r=await ENGINE.runAutomation(g,{...autoCtx(),triggerId:t.body.id});refreshLog();D=fold();render();
  const bad=r.order.map(i=>r.results[i]).find(x=>!x.ok);snack(bad?g.name+' did not finish: '+bad.error:g.name+' ran');}
 function autoViewBar(){const v=autoView(),b=(id,label)=>'<button class="chipb'+(v===id?' on':'')+'" aria-pressed="'+(v===id)+'" onclick="setAutoView(\''+id+'\')">'+label+'</button>';
  return autoWhenCard()+'<div class="au-bar"><div class="gt">STEPS</div><div class="chips" role="group" aria-label="View">'+b('steps','Steps')+b('canvas','Canvas')+'</div></div>';}
@@ -1054,7 +1118,34 @@ const autoLabel=k=>AUTO_LABEL[k]||k.charAt(0).toUpperCase()+k.slice(1);
 /* each step after what it takes from; otherwise in the order they were added */
 function autoOrder(){const left=[...AUTO.nodes],done=[];while(left.length){let i=left.findIndex(n=>AUTO.edges.every(e=>e.to!==n.id||done.some(d=>d.id===e.from)));if(i<0)i=0;done.push(left.splice(i,1)[0]);}return done;}
 function autoTake(id,port,value){AUTO.edges=AUTO.edges.filter(e=>!(e.to===id&&e.toPort===port));if(value){const [from,fromPort]=value.split('|');AUTO.edges.push({from,fromPort,to:id,toPort:port});}drawAuto();}
-function autoWireFields(el,n){el.querySelectorAll('[data-k]').forEach(f=>{const set=()=>{n.fields[f.dataset.k]=f.type==='checkbox'?f.checked:f.value;};f.addEventListener('input',set);f.addEventListener('change',set);if(f.dataset.k==='table')f.addEventListener('change',()=>{delete n.fields.where;delete n.fields.match;drawAuto();});});}
+function autoWireFields(el,n){el.querySelectorAll('[data-k]').forEach(f=>{const k=f.dataset.k;
+ const set=()=>{if(f.value==='__new'){f.value=n.fields[k]||'';if(k==='place')openNewPlace(id=>{n.fields.place=id;drawAuto();});else if(k==='table')openNewTable(autoColumnsFor(n),id=>autoPickTable(n,id));else openNewColumn(n.fields.table,id=>{n.fields[k]=id;drawAuto();});return;}
+  const v=f.type==='checkbox'?f.checked:f.value;if(k==='table'){if((n.fields.table||'')!==v)autoPickTable(n,v);}else n.fields[k]=v;};
+ f.addEventListener('input',set);f.addEventListener('change',set);});}
+function autoPickTable(n,id){n.fields.table=id;delete n.fields.where;delete n.fields.match;drawAuto();}
+/* a table made to receive another step's rows starts with that step's table's columns */
+function autoColumnsFor(n){const e=AUTO.edges.find(x=>x.to===n.id&&x.toPort==='rows'),from=e&&AUTO.nodes.find(x=>x.id===e.from),t=from&&D.tb.find(x=>x.id===from.fields.table);return t?t.f.map(f=>f.n):['Name'];}
+/* make a table, or a column, without leaving the builder */
+const autoId=(p)=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function autoSheet(title,body,label,go){document.getElementById('sheet').innerHTML='<div class="fh"><h2>'+title+'</h2><button class="b g" style="margin-left:auto" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div>'+body+'<div id="au-new-note" class="note" role="status" style="min-height:16px;margin-bottom:8px"></div><button class="b p" id="au-new-go">'+label+'</button>';
+ document.getElementById('sheet').querySelectorAll('.field').forEach(l=>{l.style.display='block';l.style.border='0';l.style.padding='0';l.style.marginBottom='10px';});document.getElementById('sheet').querySelectorAll('label.note').forEach(l=>l.style.display='block');document.getElementById('modal').classList.add('on');document.getElementById('au-new-go').onclick=go;
+ document.getElementById('sheet').querySelectorAll('input').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go();}}));focusId('au-new-name');}
+const autoTyped=(id)=>String((document.getElementById(id)||{}).value||'').trim();
+const autoSay=(m)=>{const el=document.getElementById('au-new-note');if(el)el.textContent=m;};
+function openNewTable(columns,done){const many=D.ws.length>1;
+ autoSheet('New table','<div class="field"><label class="note" for="au-new-name">Table name</label><input class="txt" id="au-new-name"></div><div class="field"><label class="note" for="au-new-cols">Columns, separated by commas</label><input class="txt" id="au-new-cols" value="'+esc(columns.join(', '))+'"></div>'+
+  (many?'<div class="field"><label class="note" for="au-new-ws">Database</label><select class="txt" id="au-new-ws">'+D.ws.map(w=>'<option value="'+w.id+'"'+(w.id===U.ws?' selected':'')+'>'+esc(w.name)+'</option>').join('')+'</select></div>':''),'Make table',async()=>{
+  const name=autoTyped('au-new-name'),cols=[...new Set(autoTyped('au-new-cols').split(',').map(c=>c.trim()).filter(Boolean))];
+  if(!name)return autoSay('Give the table a name.');if(!cols.length)return autoSay('Name at least one column.');
+  let ws=many?autoTyped('au-new-ws'):(D.ws[0]||{}).id;if(!ws){ws=autoId('w');await appendQ('ws+',{id:ws,name:'My database'});}
+  const id=autoId('t');await appendQ('tb+',{id,ws,name,std:null});for(const [i,c] of cols.entries())await appendQ('fld+',{tb:id,id:autoId('f')+i,n:c,t:'text'});
+  D=fold();side();closeM();done(id);});}
+function openNewColumn(tb,done){const t=D.tb.find(x=>x.id===tb);if(!t)return;
+ const types=FT.filter(x=>!x.c&&!['link','lookup','rollup','attach'].includes(x.id));
+ autoSheet('New column in '+esc(t.name),'<div class="field"><label class="note" for="au-new-name">Column name</label><input class="txt" id="au-new-name"></div><div class="field"><label class="note" for="au-new-type">Holds</label><select class="txt" id="au-new-type">'+types.map(x=>'<option value="'+x.id+'">'+esc(x.n)+'</option>').join('')+'</select></div>','Add column',async()=>{
+  const name=autoTyped('au-new-name');if(!name)return autoSay('Give the column a name.');
+  if(t.f.some(f=>f.n.trim().toLowerCase()===name.toLowerCase()))return autoSay('That table already has a column called '+name+'.');
+  const id=autoId('f');await appendQ('fld+',{tb,id,n:name,t:autoTyped('au-new-type')||'text'});D=fold();closeM();done(id);});}
 function drawSteps(box){const D=autoDefs(),order=autoOrder().filter(n=>D[n.type]);
  let h=autoViewBar()+'<div class="au-steps">';
  order.forEach((n,i)=>{const d=D[n.type],fields=d.fields||[],named=k=>fields.find(f=>f[0]===k);
@@ -1094,11 +1185,13 @@ function drawAuto(){
 /* what a step did, short: a list of rows says how many and shows the first few */
 function autoResult(r){if(!r.ok)return r.error||'did not finish';const o=r.output||{};
  if(Array.isArray(o.rows))return o.rows.length+(o.rows.length===1?' row':' rows')+(o.rows.length?'\n'+o.rows.slice(0,3).map(x=>Object.values(x).filter(v=>v!=null&&v!=='').join(' \u00b7 ')).join('\n')+(o.rows.length>3?'\n\u2026':''):'');
+ if(Array.isArray(o.files))return o.files.length+(o.files.length===1?' file':' files')+(o.files.length?'\n'+o.files.slice(0,4).map(f=>f.name).join('\n')+(o.files.length>4?'\n\u2026':''):'');
+ if(Array.isArray(o.sent))return o.sent.length+' sent, '+o.unchanged+' already there'+(o.failed.length?'\n'+o.failed.length+' did not go: '+o.failed[0].why:'');
  if(typeof o.added==='number')return o.added+' added, '+o.updated+' updated'+(o.skipped.length?'\nnot written: '+o.skipped.join(', '):'');
  return JSON.stringify(o,null,1);}
 async function autoRun(){
  const name=AUTO.name||('automation '+(ENGINE.view().filter(e=>e.op==='auto+').length+1));
- const res=await ENGINE.runAutomation({name,nodes:AUTO.nodes,edges:AUTO.edges},{fetch:fetch});
+ const res=await ENGINE.runAutomation({name,nodes:AUTO.nodes,edges:AUTO.edges},autoCtx());
  refreshLog();D=fold();side();
  for(const id of res.order){const r=res.results[id];const el=document.getElementById('au-out-'+id);if(!el)continue;el.textContent=autoResult(r);el.style.color=r.ok?'var(--acc)':'var(--bad)';}
 }
@@ -1183,7 +1276,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='home'?vHome():vTable();
+ const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='home'?vHome():vTable();
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1254,6 +1347,7 @@ function crumbSegs(){
  else if(U.sel==='notes')push('Notes');
  else if(U.sel==='chat'){push('Ask',"U.sel='chat';render()");const c=curChat();if(c)push(c.title||'New chat');}
  else if(U.sel==='auto')push('Automations');
+ else if(U.sel==='where'){push('Automations');push('What goes where');}
  else if(U.sel==='sql')push('SQL');
  else if(U.sel==='videos')push('Videos');
  else if(U.sel==='audio')push('Audio');
@@ -1389,9 +1483,9 @@ const wasRemoved=()=>{try{return !!(ENGINE.report().share||{}).removed;}catch{re
 const waiting=n=>n+' change'+(n===1?'':'s')+' not sent yet';
 function netStatus(){try{const r=ENGINE.report().share;if(!r)return '<span class="stat off">This device</span>';if(r.removed)return '<span class="stat warn">Removed</span>';if(r.pending)return '<span class="stat warn">'+waiting(r.pending)+'</span>';return r.routesUp>0&&!r.error?'<span class="stat">Connected</span>':'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}
 function side(){
- if(U.sel==='auto'){
+ if(U.sel==='auto'||U.sel==='where'){
   let h='<div class="brand">'+ic('git-branch')+'<div>Automations<small>Steps that run on your data</small></div></div>';
-  h+='<div style="padding:8px"><button class="b" style="width:100%;justify-content:center" onclick="openNodePicker()">'+ic('plus')+' Add a step</button><button class="b" style="width:100%;justify-content:center;margin-top:6px" onclick="openNrImport()">'+ic('download-simple')+' Import Node-RED flow</button></div>';
+  h+='<div style="padding:8px"><button class="b" style="width:100%;justify-content:center" onclick="openNodePicker()">'+ic('plus')+' Add a step</button><button class="b" style="width:100%;justify-content:center;margin-top:6px" onclick="openNrImport()">'+ic('download-simple')+' Import Node-RED flow</button><button class="b'+(U.sel==='where'?' p':'')+'" style="width:100%;justify-content:center;margin-top:6px" onclick="U.sel=U.sel===\'where\'?\'auto\':\'where\';render()">'+ic('broadcast')+(U.sel==='where'?' Back to the builder':' What goes where')+'</button></div>';
   h+='<div class="side-h">RUN</div>';
   h+='<div style="padding:0 8px;display:flex;gap:6px"><button class="b p" style="flex:1;justify-content:center" onclick="autoRun()">'+ic('arrow-right')+' Run</button><button class="b" onclick="autoSave()">'+ic('check')+' Save</button><button class="b" onclick="autoClear()">'+ic('eraser')+' Clear</button></div>';
   h+='<div class="side-h">SAVED</div>';
@@ -2982,7 +3076,7 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
  // everything, if the person said linked devices may run automations here; otherwise only what was switched on from this device
  let ticking=false;
  const workerTick=async()=>{if(ticking||!window.ENGINE||!window.AutoWorker)return;const only=automationsRunHere()?null:autoArmed();if(only&&!only.size)return;ticking=true;
-  try{const r=await window.AutoWorker.workerPass(window.ENGINE,{fetch:fetch},{only});if(r.poll.length||r.events.length){refreshLog();D=fold();side();}}catch(e){console.warn('automations:',e&&e.message||e);}finally{ticking=false;}};
+  try{const r=await window.AutoWorker.workerPass(window.ENGINE,autoCtx(),{only});if(r.poll.length||r.events.length){refreshLog();D=fold();side();}}catch(e){console.warn('automations:',e&&e.message||e);}finally{ticking=false;}};
  setInterval(workerTick,30000);
 })();
 
