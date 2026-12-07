@@ -2,7 +2,7 @@
 // nothing here reads the raw log. A passage is one paragraph of a note or document, one table, one file's text, one mail: it keeps its address so a
 // reply can cite it.
 const STOP = new Set(('the a an and or of to in for is are was were what whats how many much who whom where when which list show tell me my mine our your data there with from on do does did name about it its this that be been').split(' '));
-export const norm = (s) => String(s == null ? '' : s).toLowerCase().normalize('NFKD').split('').map((c) => (/[\p{L}\p{N}]/u.test(c) ? c : ' ')).join('');   // regex-ok: character class, not language
+export const norm = (s) => String(s == null ? '' : s).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, ' ');   // regex-ok: character class, not language
 export const tokens = (s) => norm(s).split(' ').filter((w) => w.length > 1 && !STOP.has(w));
 const stem = (w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
 
@@ -106,7 +106,7 @@ export function retrieve(q, view, { limit = 6, index = null } = {}) {
     if (b) for (const [id, s] of b.by) if (s > bs) { bs = s; bc = ix.meta[id].ci; }
     const t = title.get(pi) || 0, score = bs + t;
     if (score <= 0) continue;
-    out.push({ addr: p.addr, kind: p.kind, title: p.title, paras: p.chunks, head: p.head, titleHits: overlap(qs, p.title), bodyHits: bc >= 0 ? overlap(qs, p.chunks[bc]) : 0, best: bc, score, qn: qs.length });
+    out.push({ addr: p.addr, kind: p.kind, title: p.title, paras: p.chunks, head: p.head, best: bc, score, qn: qs.length, indexed: true });
   }
   for (const p of passages({ extra: view.extra })) {
     const t = overlap(qs, p.title);
@@ -115,5 +115,10 @@ export function retrieve(q, view, { limit = 6, index = null } = {}) {
     if (p.pin) out.push({ ...p, titleHits: t, bodyHits: bh, best: Math.max(bi, 0), score: t * 2 + bh + 100000, qn: qs.length });
     else if (t * 2 + bh > 0) out.push({ ...p, titleHits: t, bodyHits: bh, best: bi, score: t * 2 + bh, qn: qs.length });
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, limit);
+  // the word counts are read only for the passages returned: reading them for every match made a large space slow
+  return out.sort((a, b) => b.score - a.score).slice(0, limit).map((h) => {
+    if (!h.indexed) return h;
+    const { indexed, ...x } = h;
+    return { ...x, titleHits: overlap(qs, x.title), bodyHits: x.best >= 0 ? overlap(qs, x.paras[x.best]) : 0 };
+  });
 }

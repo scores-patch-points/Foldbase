@@ -1,8 +1,8 @@
 // answer.mjs: say what the passages say, and cite where. With a model, the passages are the only context it is given and its words stream in;
 // without one the reply is composed from the passages themselves. Either way a reply that is only a title is never an answer: a title says which
 // note it is, and the note's words are what it holds.
-import { retrieve, tokens, indexOf } from './ground.mjs';
-import { extract, calibrate, perSource, PARAMS, reflow, sentences } from './extract.mjs';
+import { retrieve, tokens, makeIndexAsync } from './ground.mjs';
+import { extract, calibrate, calibrateAsync, perSource, PARAMS, reflow, sentences } from './extract.mjs';
 
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const cite = (p) => '[' + p.addr + ']';
@@ -82,6 +82,14 @@ export function trace(answer, hits, cites) {
 }
 const CHUNK_SHOW = 700;
 
+const SPEAK = 'You are talking with the person who owns these files. Answer their question in a few plain, natural sentences, in your own words. Use only what the excerpts say. Say which file it comes from when that matters. If the excerpts do not answer the question, say so and say what they do cover. Never add a fact, name, number or date that is not in the excerpts. Do not quote at length and do not use headings or lists unless asked.';
+/** what the speaking model is given: the question, the excerpts chosen for it, and the recent turns */
+export function speechPrompt(q, evidence, history = []) {
+  const ex = String(evidence).replace(/\[(?:doc|tb|file|mail|cal|ct):[\w.-]+\]/g, '').replace(/\*\*/g, '');
+  const hist = history.filter((m) => m.text && !m.pending).slice(-6).map((m) => (m.role === 'user' ? 'Them: ' : 'You: ') + String(m.text).slice(0, 400)).join('\n');
+  return { system: SPEAK, user: (hist ? 'Earlier:\n' + hist + '\n\n' : '') + 'Excerpts from their files:\n' + ex.slice(0, 6000) + '\n\nTheir question: ' + q };
+}
+
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /**
@@ -90,16 +98,24 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
  * onToken(chunk) is called as the reply grows; the page can show it at once. The loop yields between chunks so a long reply never blocks the page.
  */
 export async function ask({ q, view, history = [], model = null, onToken = () => {}, signal = null, index = null }) {
-  const ix = index || indexOf(view), hits = retrieve(q, view, { index: ix, limit: 12 });
+  // reading a large space takes a while: it is done in slices, so the page stays usable meanwhile
+  const ix = index || await makeIndexAsync(view), hits = retrieve(q, view, { index: ix, limit: 12 });
+  const top = hits[0];
+  if (top && ix.floor == null && top.kind !== 'table' && !(top.titleHits > 0 && top.bodyHits < top.titleHits && top.paras.length)) ix.floor = await calibrateAsync(ix, retrieve, view);
   const c = compose(q, hits, { index: ix, view });
   for (const f of c.focuses || (c.focus ? [c.focus] : [])) { const h = hits.find((x) => x.addr === f.addr); if (h) h.best = f.best; }
   let answer = c.answer, source = 'fold';
   if (model && hits.length) {
+    // the mouth only voices: it is given the sentences already chosen from the files (not the files), and what it says is traced back to them afterwards
     try {
       let got = '';
-      const r = await model(promptFor(q, hits, history), (t) => { got += t; onToken(t); });
+      const r = await model(speechPrompt(q, c.answer, history), (t) => { got += t; onToken(t); });
       const text = String(r || got).trim();
-      if (text) { answer = text; source = 'model'; if (!got) onToken(text); return finish(answer, c, hits, source); }
+      if (text) {
+        const used = c.cites.filter((x) => hits.some((h) => h.addr === x));
+        if (!got) onToken(text);
+        return finish(text + (used.length ? '\n\n' + used.map((x) => '[' + x + ']').join(' ') : ''), c, hits, 'model');
+      }
     } catch (e) { /* the composed reply stands */ }
   }
   const words = answer.split(/(\s+)/);   // regex-ok: whitespace split for streaming chunks

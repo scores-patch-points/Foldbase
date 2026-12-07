@@ -225,6 +225,8 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 @media (max-width:800px){.ehtabs{display:flex}.ehtml[data-show=code] .ehsplit>.vhtml{display:none}.ehtml[data-show=page] .ehsplit>.ecode{display:none}}
 .bcrumbs .chgbtn{margin-left:auto;display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line2);background:none;color:var(--ink);border-radius:8px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}.chgbtn svg{width:15px;height:15px}@media (max-width:800px){body.indoc .topwrap .bcrumbs{display:flex}.chgbtn span{display:none}}
 .chg{max-height:60vh;overflow:auto}.chgrow{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-top:1px solid var(--line)}.chgm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.chgm small{color:var(--mut);font-size:12px}.chgm span{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chgrow.off .chgm b{text-decoration:line-through;opacity:.6}
+.cmsg.cs a.src{display:inline-block;font-size:12px;color:var(--mut);border:1px solid var(--line2);border-radius:10px;padding:0 8px;cursor:pointer;white-space:nowrap;text-decoration:none}
+.chipb.talk{min-height:28px;padding:0 12px;font-size:13px}
 .csrc{margin-top:10px}.csrc summary{cursor:pointer}.csrcitem{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.csrcitem small{color:var(--mut);margin-left:6px}.csrcitem blockquote{margin:6px 0 0;color:var(--mut);font-size:13px;max-height:9em;overflow:auto;white-space:pre-wrap;border-left:2px solid var(--line2);padding-left:10px}.csrc .ck b{display:inline-block;min-width:18px;text-align:center;border-radius:9px;background:var(--accbg);color:var(--acc);margin-right:6px}
 .cbody{padding:9px 14px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
 .think{color:var(--mut);font-style:italic}
@@ -830,6 +832,7 @@ function fold(upto){
   }}
  S.docs.forEach(d=>{d.blocks=d.blocks.filter(x=>!x.dead);});
  S.tb=S.tb.filter(t=>S.ws.some(w=>w.id===t.ws));   // a database that is gone takes its tables out of view
+ if(window.Chat&&Chat.forget)S.chats=Chat.forget(S.chats,Chat.goneAddrs(LOG));   // a reply stops showing words of anything since deleted for good
  return S;}
 /* ================= SEED (appended to the log like anything else) ================= */
 // A space starts with one empty database.
@@ -2341,7 +2344,7 @@ const KINDS=[['note','Notes','notes','note-pencil'],['doc','Documents','docs','f
 function homeItems(){const when=lastTouched(),out=[];
  for(const d of D.docs)if(!(d.kind==='note'&&d.archived))out.push({k:d.kind==='note'?'note':d.kind==='sheet'?'sheet':'doc',key:d.id,name:d.title||'Untitled',ts:when.get(d.id),eid:d.eid});
  for(const t of D.tb)out.push({k:'table',key:t.id,name:t.name,ts:when.get(t.id),eid:t.eid,extra:t.r.length+' record'+(t.r.length===1?'':'s')});
- for(const f of D.files)out.push({k:'file',key:f.hash,name:f.name,ts:when.get(f.hash),eid:f.eid,ws:f.ws});
+ for(const f of D.files)out.push({k:'file',key:f.hash,name:shownName(f.name),ts:when.get(f.hash),eid:f.eid,ws:f.ws});
  return out.filter(x=>shows((KINDS.find(k=>k[0]===x.k))[2])).sort((a,b)=>(b.ts||0)-(a.ts||0));}
 /* Home is a desktop: an icon for each note, document, spreadsheet, table and file, and for the folders you make here. Drag an icon to put it
    where you like (that is a "pos=" entry, so it can be undone); drop it on a folder to put it inside; a folder opens in place. Icons you have
@@ -2553,9 +2556,11 @@ function openSrc(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);
  else if(k==='tb'){const t=D.tb.find(x=>x.id===id);if(t){U.ws=t.ws;U.tab='data';U.sel=t.id;}}
  render();}
 /* a citation shows the name of what it cites (the address stays in the link) */
-function srcLabel(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);let n='';try{if(k==='file'){const f=D.files.find(x=>x.hash===id);n=f&&f.name;}else if(k==='doc'){const d=D.docs.find(x=>x.id===id);n=d&&d.title;}else if(k==='tb'){const t=D.tb.find(x=>x.id===id);n=t&&t.name;}}catch(e){}return esc(String(n||a).slice(0,60));}
+/* some saved files carry a leading "<2>" in their name; it is shown without it (the file keeps its name) */
+const shownName=n=>String(n||'').replace(/^(<\d+>\s*)+/,'');   // regex-ok: file name shape
+function srcLabel(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);let n='';try{if(k==='file'){const f=D.files.find(x=>x.hash===id);n=f&&f.name;}else if(k==='doc'){const d=D.docs.find(x=>x.id===id);n=d&&d.title;}else if(k==='tb'){const t=D.tb.find(x=>x.id===id);n=t&&t.name;}}catch(e){}return esc(shownName(n||a).slice(0,60));}
 function md(s){if(!s)return'';const codes=[];let t=String(s).replace(/```([\s\S]*?)```/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});t=esc(t);
- t=t.replace(/\[((?:file|tb|doc|cell|mail|cal|ct):[A-Za-z0-9._-]+)\]/g,(m,a)=>'<a class="src" onclick="goSrc(\''+a+'\')" title="open source">['+srcLabel(a)+']</a>');
+ t=t.replace(/\[((?:file|tb|doc|cell|mail|cal|ct):[A-Za-z0-9._-]+)\]/g,(m,a)=>'<a class="src" onclick="goSrc(\''+a+'\')" title="'+srcLabel(a)+'" aria-label="Open '+srcLabel(a)+'">↗ source</a>');
  t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
  t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');t=t.replace(/__([^_]+)__/g,'<b>$1</b>');
  t=t.replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
@@ -2742,16 +2747,26 @@ function chatFileText(f){const k=f.hash+':'+(READS(f.hash).length);if(_ftext.has
 function chatView(q,att){
  const docs=D.docs.filter(d=>d.kind!=='sheet').map(d=>({id:d.id,title:d.title,kind:d.kind,paras:d.blocks.map(b=>b.x).filter(Boolean)}));
  const tables=wsTables(U.ws).map(t=>({id:t.id,name:t.name,fields:t.f.map(f=>f.n),rows:t.r.map(r=>t.f.map(f=>r.v[f.id]))}));
- const files=D.files.map(f=>({hash:f.hash,name:f.name,text:chatFileText(f)}));
+ const files=D.files.map(f=>({hash:f.hash,name:shownName(f.name),text:chatFileText(f)}));
  const extra=[];try{for(const x of mailFacts(()=>1,q))extra.push({addr:x.addr,kind:x.addr.split(':')[0],title:'',text:x.str});}catch(e){}
  for(const [i,f] of attachFacts(att).entries())extra.push({addr:(att[i]?att[i].kind==='doc'?'doc:':att[i].kind==='table'?'tb:':'file:':'file:')+(att[i]?att[i].id:''),kind:'attached',title:att[i]?att[i].name:'',text:f,pin:true});
  return {docs,tables,files,extra};}
 /* the index Ask reads: built in slices in the background once the page is idle, and again when the space changes, so a large space answers in a blink */
-let CHATIX=null,CHATIXKEY='',CHATIXBUSY=false;const chatKey=()=>LOG.length+':'+D.files.length+':'+D.docs.length;
+let CHATIX=null,CHATIXKEY='',CHATIXBUSY=false;
+// what Ask reads has changed: counted without the conversation's own entries, so saving a message does not make the kept index look old
+const chatKey=(()=>{let at=0,n=0,log=null;return()=>{if(log!==LOG){log=LOG;at=0;n=0;}for(;at<LOG.length;at++){const op=LOG[at].op;if(op!=='chat+'&&op!=='chatmsg+'&&op!=='chat=')n++;}return D?n+':'+D.files.length+':'+D.docs.length:'';};})();
 function chatReindex(){const k=chatKey();if(CHATIXKEY===k||CHATIXBUSY||!window.Chat||!Chat.makeIndexAsync)return;CHATIXBUSY=true;
  const view=chatView('',[]);Chat.makeIndexAsync(view).then(async ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;const f=await Chat.calibrateAsync(ix,Chat.retrieve,view);if(f!=null&&ix.floor==null)ix.floor=f;}}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
 setTimeout(()=>setInterval(chatReindex,3000),4000);
-function chatModel(){return window.EODB_MODEL?async(p,on)=>askModel(p.user,p.system,on):null;}
+/* speaking: a model on this machine (Ollama), if one is running, voices what Ask found; nothing leaves the device. Off, or without one, the quoted sentences are shown. */
+let TALKM=null,TALKSEEN=false;
+async function findTalker(){if(TALKSEEN)return;TALKSEEN=true;
+ try{const c=new AbortController(),t=setTimeout(()=>c.abort(),1500),r=await fetch(EODB_MODEL.url+'/api/tags',{signal:c.signal});clearTimeout(t);const names=((await r.json()).models||[]).map(m=>m.name).filter(n=>!/embed/i.test(n));
+  TALKM=[EODB_MODEL.model,'qwen2.5:7b','llama3.2:3b','gemma2:2b'].find(n=>names.includes(n))||names[0]||null;if(TALKM){EODB_MODEL.model=TALKM;if(U.sel==='chat')render();}}catch(e){TALKM=null;}}
+const talking=()=>!!TALKM&&localStorage.getItem('eodb.talk')!=='off';
+function toggleTalk(){localStorage.setItem('eodb.talk',talking()?'off':'on');render();}
+const talkToggle=()=>TALKM?'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'Replies are spoken by '+esc(TALKM)+' on this device':'Replies are quoted sentences')+'">'+(talking()?'Talking':'Quoting')+'</button>':'';
+function chatModel(){return talking()?async(p,on)=>askModel(p.user,p.system,on):null;}
 async function ask(q,att,c,onChunk){const t=String(q||'').trim().toLowerCase();
  if(!(att&&att.length)&&/^(hi|hello|hey|how are you|whats up|what's up|yo|sup|good (morning|afternoon|evening))\b/.test(t))return {answer:'Doing well — what can I help you with?',checks:[],cites:[]};   // regex-ok: greeting gate kept as it was; a language typed gap
  const mech=mechAnswer(q,att),ix=CHATIXKEY===chatKey()?CHATIX:null;
@@ -2761,8 +2776,8 @@ async function ask(q,att,c,onChunk){const t=String(q||'').trim().toLowerCase();
  if(mech){if(onChunk)onChunk(mech.answer);return {answer:mech.answer,cites:[],checks:[{s:mech.steps.join(' → '),standing:'supported'}]};}
  return Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),onToken:onChunk,index:CHATIXKEY===chatKey()?CHATIX:null});}
 function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
-function vChat(){const c=curChat();
- const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+ocToggle()+'</span></div>';
+function vChat(){findTalker();const c=curChat();
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+talkToggle()+ocToggle()+'</span></div>';
  return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
