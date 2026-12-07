@@ -10,6 +10,8 @@
     "app/setup/",
     "app/inbox-worker.mjs",
     "app/inbox-storage.mjs",
+    "app/filen.mjs",
+    "app/vendor/filen/",
     "app/automation.mjs",
     "app/forms.mjs",
     "app/dafthunk.mjs",

@@ -87,6 +87,40 @@
     return card('SYNCED DATABASES', row('broadcast', 'This space syncs through your cloud', (found.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(found.error || '') + '</span>' : found.ok ? 'Working' : 'Not tried yet') + (r ? ' · ' + r.sync.n + ' locked pieces, ' + size(r.sync.bytes) + ' of ' + size(r.sync.limit) : ''), '<button class="b g" onclick="cloudSync(false)">Stop</button>') + dbs + others);
   }
 
+  // Filen, the recommended room: connected once, used by every device of the space and by the cloud. It needs no cloud.
+  function filenCard() {
+    let s = null; try { s = JSON.parse(D.filen || 'null'); } catch (e) { s = null; }
+    const route = (ENGINE.routeList() || []).find((x) => x.uri === 'filen:foldbase');
+    const cloudHas = health && health.report && health.report.storage && health.report.storage.kind === 'filen';
+    const shared = '<div class="note" style="margin-top:8px">The sign-in is kept inside this space so your devices can use it. It opens your whole Filen account, and so can anyone you add to this space as a member. A separate Filen account just for Foldbase is safest.</div>';
+    if (s) return card('FILEN', row('archive', 'Connected as ' + esc(s.email || 'your account'), route && route.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(route.error || '') + '</span>' : 'Every device of this space syncs a locked copy to a folder called foldbase.' + (cloudHas ? ' Your cloud stores there too.' : ''), '<button class="b g" onclick="cloudFilen(false)">Disconnect</button>') +
+      (mine() && health && health.report && !cloudHas ? '<button class="b p" onclick="cloudFilenToCloud()">Let my cloud store there too</button>' : '') + shared);
+    return card('FILEN · RECOMMENDED', '<div class="note" style="margin-bottom:8px">Free extra room that locks your files before they leave. Connect it once and all your devices store there.</div>' +
+      (ENGINE.role === 'guest' ? '<div class="note">Only the person who made this space can connect it.</div>' : '<div id="filenbox">' + EODB_STORAGE.fields('filen') + '<button class="b p" onclick="cloudFilen(true)">Connect Filen</button></div>' + shared));
+  }
+  window.cloudFilen = async (yes) => {
+    if (busy) return;
+    const values = Object.fromEntries([...document.querySelectorAll('#filenbox [data-s]')].map((i) => [i.dataset.s, i.dataset.s === 'password' ? i.value : i.value.trim()]));
+    if (!yes && !confirm('Disconnect Filen? What is already there stays there, locked.')) return;
+    if (typeof UNSAVED !== 'undefined' && UNSAVED && !(await keepNow())) return;
+    busy = true; say = yes ? 'Signing in to Filen…' : 'Disconnecting…'; redraw();
+    try {
+      if (yes) {
+        const a = mine(), s = await EODB_STORAGE.connectFilen(values, a ? (await client()).inboxClient(a) : null);
+        say = s && !s.ok ? 'Your devices now store in Filen. Your cloud could not use it: ' + s.error : 'Filen is connected.';
+      } else {
+        await ENGINE.removeRoute('filen:foldbase'); await appendQ('filen=', { json: '' }); D = fold(); refreshLog(); say = 'Filen disconnected.';
+      }
+      health = null;
+    } catch (e) { say = e.code === 'LAST_ROUTE' ? 'This is the only way this space syncs, so it cannot be removed.' : e.message; }
+    busy = false; redraw();
+  };
+  window.cloudFilenToCloud = async () => {
+    const a = mine(); if (!a || busy) return; busy = true;
+    try { const { email, ...session } = JSON.parse(D.filen); const s = await (await client()).inboxClient(a).setStorage({ kind: 'filen', ...session }); say = s.ok ? 'Your cloud stores in Filen too.' : 'Your cloud could not use it: ' + s.error; health = null; } catch (e) { say = e.message; }
+    busy = false; redraw();
+  };
+
   // Dropbox and the like: room the cloud uses for what is waiting
   function storageCard() {
     const r = health && health.report;
@@ -149,7 +183,7 @@
         '<div style="display:flex;gap:8px;margin-top:8px"><input id="cloudcmd" class="txt mono" readonly value="' + esc(command()) + '" onclick="this.select()"><button class="b" onclick="cloudCopy(\'cloudcmd\')">Copy</button></div>' + (pipeUp ? '</details>' : ''));
       if (!pipeUp) h += card('2 · CONNECT IT', '<div class="note" style="margin-bottom:8px">The setup page has a button that brings you back here already filled in. Or paste its connection code.</div>' + line('cloudcode', 'Connection code', 'Connect', 'cloudPaste()', 'password') +
         '<details style="margin-top:10px"><summary class="note">I have an address and a token instead</summary><div style="margin-top:8px"><input id="cloudurl" class="txt" placeholder="https://….workers.dev" style="margin-bottom:8px">' + line('cloudtoken', 'Token', 'Connect', 'cloudTwo()', 'password') + '</div></details>');
-      return h;
+      return h + filenCard();
     }
     if (!health || health.server !== a.server) { health = { server: a.server, ok: null }; check(a); }
     const forms = (D.forms || []).map((x) => { try { return { tb: x.tb, c: JSON.parse(x.json), id: x.id }; } catch (e) { return null; } }).filter((f) => f && f.c.via === 'inbox' && f.c.server === a.server && TB(f.tb));
@@ -157,9 +191,9 @@
     h += card('ALWAYS-ON SERVER', '<div class="mrow">' + ic('hard-drives') + '<span><b>' + esc(host(a.server)) + '</b><div class="note">' + (health.ok === null ? 'Checking…' : health.ok ? 'Working.' : 'Not answering: ' + esc(health.why || '')) + '</div></span><button class="b" onclick="cloudRecheck()">Check</button></div>' +
       '<div class="note" style="margin-bottom:8px">' + (on ? 'Registered: it can receive forms and webhooks while your devices sleep. <button class="b g" onclick="cloudRegister(false)">Stop receiving here</button>' : '<b>Not registered, so it cannot receive.</b> <button class="b p" onclick="cloudRegister(true)">Register as always-on</button>') + '</div>' +
       '<div class="note"><a href="' + esc(a.server) + '/about-inbox" target="_blank" rel="noopener">What it can see</a> · <a href="' + esc(a.server) + '/log" target="_blank" rel="noopener">Its public log</a></div>');
-    h += healthCard(health) + storageCard() + syncCard(a);
+    h += healthCard(health) + filenCard() + storageCard() + syncCard(a);
     // while the page is open the report is asked for again about every half minute
-    clearTimeout(timer); timer = setTimeout(() => { const typing = kind || (document.activeElement && document.activeElement.matches('#main input, #main select'));   // never redraw under the person's hands
+    clearTimeout(timer); timer = setTimeout(() => { const typing = kind || [...document.querySelectorAll('#filenbox input')].some((i) => i.value) || (document.activeElement && document.activeElement.matches('#main input, #main select'));   // never redraw under the person's hands
       if (U.sel === 'cloud' && !busy && !typing) check(a); }, 30000);
     h += card('FORMS', (forms.length ? forms.map((f) => '<div class="mrow">' + ic('list-checks') + '<span><b>' + esc(TB(f.tb).name) + '</b><div class="note">' + esc(a.server + '/f/' + f.id) + '</div></span><button class="b" onclick="cloudForm(\'' + esc(f.tb) + '\')">Open</button></div>').join('') : '<div class="note">None yet. Open a table, press <b>Form</b>, then <b>Publish</b>. It will use this cloud.</div>'));
     h += card('YOUR OWN ADDRESS', '<div class="note" style="margin-bottom:8px">Optional. Use a domain you own, such as forms.yourname.org. Do this early: links already sent keep working, but a copy of Foldbase at the old address does not move by itself.</div>' +
