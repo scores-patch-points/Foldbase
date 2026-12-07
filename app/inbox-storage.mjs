@@ -1,6 +1,7 @@
 // inbox-storage.mjs: extra room for an inbox in storage the person already has. Runs inside their Worker, so a browser's cross-site rules do not matter
 // and the same code can say whether a password or key still works. Only sealed bytes are written there: the storage service cannot read them.
 // Each kind is three calls (put, get, del) on names under one folder, "foldbase".
+import { filenFolder } from './filen.mjs';
 const te = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
@@ -32,6 +33,21 @@ export async function signV4({ method, url, headers = {}, body = '', accessKey, 
 }
 
 const KINDS = {
+  // Filen: the person signs in on their own device; only the resulting session comes here, never the password
+  filen: {
+    clean: (c) => {
+      if (!Array.isArray(c.masterKeys) || !c.masterKeys.length || !c.masterKeys.every((k) => typeof k === 'string' && k.length >= 32)) throw new Error('Sign in to Filen again.');
+      return { apiKey: need(c.apiKey, 'Filen sign-in'), masterKeys: c.masterKeys };
+    },
+    open(c, fetcher, urls) {
+      const f = filenFolder(c, { fetcher, ...(urls?.gateway ? { urls } : {}) });
+      return {
+        put: (name, bytes) => f.put(name, bytes),
+        async get(name) { const b = await f.get(name); if (!b) throw refused('Reading', 404); return b; },
+        del: (name) => f.del(name),
+      };
+    },
+  },
   // Koofr, Nextcloud and others: an address, a user name and an app password
   webdav: {
     clean: (c) => ({ url: origin(c.url), user: need(c.user, 'user name'), password: need(c.password, 'app password') }),
