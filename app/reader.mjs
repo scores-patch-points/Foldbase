@@ -21,7 +21,7 @@ for (const [what, at] of [['the reader (set ZENODOTUS to a Zenodotus checkout)',
   if (!fs.existsSync(at)) { console.error('cannot start: missing ' + what + ': ' + at); process.exit(1); }
 
 const LOG = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-reader-'));
-const door = spawn(process.execPath, [path.join(Z, 'native', 'chat', 'server.mjs')], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, PORT: String(DOOR), CHAT_PHAROS_DIR: LOG, KHORA_PRIORS_DIR: PRIORS, PHAROS_HOME: PHAROS, HL_DOOR: 'http://127.0.0.1:1', FOLD_PHRASES: '1' } });
+const door = spawn(process.execPath, [path.join(Z, 'native', 'chat', 'server.mjs')], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, PORT: String(DOOR), CHAT_PHAROS_DIR: LOG, PHAROS: path.join(LOG, 'gate'), KHORA_PRIORS_DIR: PRIORS, PHAROS_HOME: PHAROS, HL_DOOR: 'http://127.0.0.1:1', FOLD_PHRASES: '1' } });
 const end = () => { door.kill(); fs.rmSync(LOG, { recursive: true, force: true }); process.exit(0); };
 process.on('SIGINT', end); process.on('SIGTERM', end); door.on('exit', end);
 const toDoor = (p, opts) => fetch('http://127.0.0.1:' + DOOR + p, opts);
