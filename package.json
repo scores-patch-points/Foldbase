@@ -4,10 +4,13 @@
   "private": true,
   "description": "Set up your own Foldbase inbox: npx github:scores-patch-points/eodb",
   "bin": {
-    "foldbase-setup": "app/setup/wizard.mjs"
+    "foldbase-setup": "app/setup/wizard.mjs",
+    "foldbase-google": "app/setup/google.mjs"
   },
   "files": [
     "app/setup/",
+    "app/gas/",
+    "app/gas.mjs",
     "app/inbox-worker.mjs",
     "app/inbox-storage.mjs",
     "app/filen.mjs",
