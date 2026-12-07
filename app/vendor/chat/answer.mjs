@@ -1,7 +1,7 @@
 // answer.mjs: say what the passages say, and cite where. With a model, the passages are the only context it is given and its words stream in;
 // without one the reply is composed from the passages themselves. Either way a reply that is only a title is never an answer: a title says which
 // note it is, and the note's words are what it holds.
-import { retrieve } from './ground.mjs';
+import { retrieve, tokens } from './ground.mjs';
 
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const cite = (p) => '[' + p.addr + ']';
@@ -36,6 +36,28 @@ export function promptFor(q, hits, history = []) {
   return { system: 'Answer only from the passages given. Quote the passage\'s words, cite its address in square brackets, and say plainly when they do not say.', user: (hist ? 'Conversation:\n' + hist + '\n\n' : '') + 'Passages:\n' + (ctx || '(none)') + '\n\nQuestion: ' + q };
 }
 
+// ---- where every statement comes from ----
+// The reply is cut into statements (at line ends and sentence ends: a matter of layout, not of meaning), and each statement is matched to the passage it
+// shares the most of its words with. A statement most of whose words are in no cited passage is marked as not found in them, so it is never shown as sourced.
+const SEG = /\n+|(?<=[.!?])\s+(?=[A-Z0-9"“(])/;   // regex-ok: splitting layout, not language
+const strip = (s) => s.replace(/\[(?:doc|tb|file|mail|cal|ct):[\w.-]+\]/g, ' ');
+export function trace(answer, hits, cites) {
+  const used = hits.filter((h) => cites.includes(h.addr)), sources = used.map((h, i) => ({
+    n: i + 1, addr: h.addr, kind: h.kind, title: h.title, at: h.best >= 0 ? h.best + 1 : 1, of: h.paras.length || 1,
+    text: clip(String(h.paras[Math.max(0, h.best)] || h.paras[0] || ''), CHUNK_SHOW),
+  }));
+  const bag = used.map((h) => new Set(tokens(h.paras.join(' ')).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w))));
+  const statements = strip(answer).split(SEG).map((x) => x.trim()).filter((x) => x.length > 1).map((text) => {
+    const ws = [...new Set(tokens(text).map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)))];
+    let bi = -1, bn = 0;
+    bag.forEach((b, i) => { const n = ws.filter((w) => b.has(w)).length; if (n > bn) { bn = n; bi = i; } });
+    const found = ws.length ? bn / ws.length : 1;
+    return { text, src: found >= 0.5 && bi >= 0 ? bi + 1 : 0, found: Math.round(found * 100) / 100 };
+  });
+  return { sources, statements };
+}
+const CHUNK_SHOW = 700;
+
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /**
@@ -63,5 +85,6 @@ function finish(answer, c, hits, source) {
   const addrs = new Set(hits.map((h) => h.addr));
   const cites = [...new Set([...(answer.match(/\[((?:doc|tb|file|mail|cal|ct):[\w.-]+)\]/g) || []).map((x) => x.slice(1, -1)), ...c.cites])].filter((a) => addrs.has(a));   // regex-ok: address format
   const checks = hits.length ? [{ s: c.steps[0] + (cites.length ? ' → cites ' + cites.join(', ') : ''), standing: cites.length ? 'supported' : 'partial' }] : [];
-  return { answer, cites, steps: c.steps, checks, source, facts: hits.map((h) => h.kind + ' "' + h.title + '"') };
+  const t = trace(answer, hits, cites);
+  return { answer, cites, steps: c.steps, checks, source, facts: hits.map((h) => h.kind + ' "' + h.title + '"'), sources: t.sources, statements: t.statements };
 }
