@@ -151,7 +151,7 @@ export async function takeUrls(space, deps, wait = CLAIM_WAIT_MS) {
     const b = e.body; if (!(await claim(space, b.id, wait))) continue;
     try {
       const r = await deps.fetchUrl(b.url, deps.fetchOpts || {}), hash = sha(r.bytes); if (b.name) r.name = String(b.name).replace(/[\\/\r\n]/g, '_').slice(0, 160);   // regex-ok: a file name
-      if (space.blobs) space.blobs.put(hash, r.bytes, r.type);
+      if (space.blobs) { if (Array.isArray(b.nodes)) space.keepAt(hash, [...b.nodes, space.nodeId]); space.blobs.put(hash, r.bytes, r.type); }   // stored where whoever asked chose
       const fe = space.append('file+', { ws: b.ws || 'w1', hash, name: r.name, size: r.bytes.length, type: r.type, at: 'Today', url: r.url });
       if (b.folder) space.append('in=', { ref: hash, sec: 'files', folder: b.folder });
       space.append('pim-done+', { of: b.id, ok: true, file: fe.id }); got++;

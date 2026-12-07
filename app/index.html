@@ -443,6 +443,10 @@ body.immersive #main .vfile{height:100dvh}
 #addtext{display:flex;flex-direction:column;gap:8px}#addtext[hidden]{display:none}#addtext textarea{width:100%}
 .addzone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:150px;padding:20px;border:1.5px dashed var(--line2,var(--line));border-radius:18px;color:var(--mut);text-align:center;cursor:pointer;font-size:14px;line-height:1.5}.addzone svg{width:30px;height:30px}
 .addlist{display:flex;flex-direction:column;max-height:34vh;overflow:auto}.addrow{display:flex;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid var(--line);font-size:14px}.addrow .aic{flex:none;color:var(--mut);display:inline-flex}.addrow .aic svg{width:18px;height:18px}.addrow .anm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.addrow .ast{flex:none;color:var(--mut);max-width:50%;text-align:right}.addrow.ok .ast{color:var(--ok)}.addrow.bad .ast{color:var(--bad);white-space:normal}
+/* where a file is stored: the question when one is added, and what did not get through */
+.whover{position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.45)}.whover .sheet{width:min(440px,100%);max-height:100%;overflow:auto}
+.where h2{margin:0 0 8px;font-size:18px;overflow-wrap:anywhere}.whr{display:flex;gap:12px;align-items:center;min-height:48px;border-top:1px solid var(--line);cursor:pointer}.whr input{flex:none;width:20px;height:20px}.whr span{flex:1;min-width:0}.whr small{display:block;color:var(--mut);overflow-wrap:anywhere}.whr input:disabled+span{opacity:.6}.whbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.whbox{padding:0 12px}.whbox .alert{margin:0 0 8px}.whline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.stk{margin-top:4px;font-size:13px;overflow-wrap:anywhere}
 /* finding sources in open catalogs */
 .findm{width:min(860px,100%)}.findm .addh h2{display:flex;align-items:center;gap:8px}.findm .addh h2 svg{width:20px;height:20px}.chipx.on{background:var(--sel);border-color:var(--fg)}.findnote{margin:0;text-align:center;font-size:12.5px}
 .findres{max-height:50vh;overflow:auto;padding:2px}.bkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:14px 12px}
@@ -1041,6 +1045,7 @@ function vNetwork(){
   const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,helpers=new Set(PIM().helpers.map(h=>String(h.dev).slice(0,8)));
   let h=crumb(ic('broadcast')+' Network')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>')+'</span></div>';
   h+='<div class="nstat '+(!linked?'solo':up?'ok':'bad')+'">'+ic(!linked?'lock-simple':up?'check-circle':'warning')+'<div><b>'+(!linked?'Only on this device':up?'Connected':'Not connected')+'</b><small>'+(!linked?'Nothing is shared yet. Add a device to use this space on your phone or another computer.':up?'Your devices are staying in step.':'Changes wait on this device until a connection is back.')+'</small></div></div>';
+  h+=stuckList();
   h+='<div class="gt">YOUR DEVICES</div>'+devices.map(n=>'<div class="lrow"><div class="lmain ndev">'+nodeLabel(n.label)+'<span class="nme">'+(n.self?'<b>This device</b>':'Linked device')+(helpers.has(String(n.uuid||'').slice(0,8))?'<small>Reads and sends your mail</small>':'')+'</span></div></div>').join('');
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>';
   if(R.length)h+='<div class="gt">HOW THEY CONNECT</div>'+R.map(r=>'<div class="lrow"><div class="lmain nrt"><i class="dot '+(r.ok?'ok':'down')+'"></i><span><b>'+esc(r.name)+'</b>'+(r.host?'<small>'+esc(r.host)+'</small>':'')+'</span><em>'+(r.ok?'Working':'Not reachable')+'</em></div></div>').join('');
@@ -1274,7 +1279,7 @@ function goTbIn(w,t){U.ws=w;goTb(t);}
 function toggleDb(id){U.cdb=U.cdb||{};U.cdb[id]=!U.cdb[id];render();}
 const wasRemoved=()=>{try{return !!(ENGINE.report().share||{}).removed;}catch{return false;}};
 const waiting=n=>n+' change'+(n===1?'':'s')+' not sent yet';
-function netStatus(){try{const r=ENGINE.report().share;if(!r)return '<span class="stat off">This device</span>';if(r.removed)return '<span class="stat warn">Removed</span>';if(r.pending)return '<span class="stat warn">'+waiting(r.pending)+'</span>';return r.routesUp>0&&!r.error?'<span class="stat">Connected</span>':'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}
+function netStatus(){try{const r=ENGINE.report().share;if(!r)return '<span class="stat off">This device</span>';if(r.removed)return '<span class="stat warn">Removed</span>';if(r.pending)return '<span class="stat warn">'+waiting(r.pending)+'</span>';if(r.unsynced)return '<span class="stat warn">'+r.unsynced+' file'+(r.unsynced===1?'':'s')+' not synced</span>';return r.routesUp>0&&!r.error?'<span class="stat">Connected</span>':'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}
 function side(){
  if(U.sel==='auto'){
   let h='<div class="brand">'+ic('git-branch')+'<div>Automations<small>nodes → graph → log</small></div></div>';
@@ -1438,6 +1443,7 @@ function vFiles(){
  let h='<h1 style="margin:0 0 6px">Files</h1>'+driveBar('files',(ENGINE.mirror?'':'<button class="ibtn solid" title="Add" aria-label="Add to Files" onclick="addToFiles()">'+ic('plus')+'</button>'),true);
  h+='<div class="dtabs">'+TABS.map(([k,i,n,c])=>'<button class="dtab'+(tab===k?' on':'')+'" onclick="U.ftab=\''+k+'\';render()">'+ic(i)+' '+n+' <span class="dc">'+c+'</span></button>').join('')+'</div>';
  if(U.drop)h+='<div class="note" style="margin-bottom:10px">'+esc(U.drop)+'</div>';
+ h+=stuckList();
  if(tab==='trash'){
   h+=trash.length?'<div class="dlist">'+trash.map(x=>'<div class="drow"><span class="dic">'+(x.t==='file'?ic(iconFor(fileKind(x))):ic(x.t==='note'?'note-pencil':'file-text'))+'</span><div class="dnm">'+esc(x.name)+'</div><div class="dmeta">'+esc((D.ws.find(w=>w.id===x.ws)||{}).name||'')+' · '+fmtSize(x.size||0)+'</div><div class="dact"><button class="b" onclick="restoreFile(\''+x.retractId+'\')">'+ic('arrow-counter-clockwise')+' Restore</button></div></div>').join('')+'</div>':'<p class="note">Trash is empty. Deleting a file or document retracts it here, where it can be restored.</p>';
  }else{
@@ -1525,6 +1531,7 @@ function vHistory(src){const k=U.tt==null?null:U.tt;const ml=D.mapLog.filter(e=>
 /* ================= LOG inspector and time travel ================= */
 function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id);return i<0?'?':'#'+(i+1);};
  switch(e.op){case 'ws+':return 'Database "'+b.name+'"';case 'tb+':return 'Table "'+b.name+'"';case 'fld+':return 'Field "'+b.n+'" ('+ft(b.t).n+')';case 'fld=':return 'Field changed: '+Object.keys(b.set).join(', ');
+  case 'keep=':return 'Where "'+((D.files.find(f=>f.hash===b.hash)||{}).name||String(b.hash).slice(0,8))+'" is stored: '+(b.nodes?'only where chosen':'everywhere');
   case 'row+':return 'Row added';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
@@ -1666,9 +1673,12 @@ async function readFile(bytes,name,type,opts){const norm=!(opts&&opts.raw);const
  if(r.facts.entropy>7.6&&r.tier==='kept')flags.push('compressed-or-encrypted');
  return {kind:(k==='zip'&&r.facts.container)||k,mime:sn.mime,tier:r.tier,facts:r.facts,flags,frame,frameId,text};}
 /* ingest = the bytes are already in the bucket; this appends one reading entry, plus the text as its own blob */
-async function ingest(fileEntry,opts){const b=BLOBS.get(fileEntry.hash);if(!b)return null;const rd=await readFile(b.bytes,fileEntry.name,fileEntry.type,opts);let textHash=null;
- if(rd.text&&rd.text.length){textHash=await putBlob(enc.encode(rd.text),'text/plain');}
- return appendQ('read',{ws:fileEntry.ws,hash:fileEntry.hash,of:fileEntry.eid,kind:rd.kind,mime:rd.mime,tier:rd.tier,frame:rd.frame,frameId:rd.frameId,facts:rd.facts,flags:rd.flags,textHash});}
+async function ingest(fileEntry,opts){const b=BLOBS.get(fileEntry.hash);if(!b)return null;const rd=await readFile(b.bytes,fileEntry.name,fileEntry.type,opts);let textHash=null,text=null;
+ if(rd.text&&rd.text.length){text=enc.encode(rd.text);textHash=await sha(text);}
+ // the entry goes in before the text's bytes, so that a sync already knows they are stored where the file is
+ const e=appendQ('read',{ws:fileEntry.ws,hash:fileEntry.hash,of:fileEntry.eid,kind:rd.kind,mime:rd.mime,tier:rd.tier,frame:rd.frame,frameId:rd.frameId,facts:rd.facts,flags:rd.flags,textHash});
+ if(text)BLOBS.set(textHash,{bytes:text,type:'text/plain'});
+ return e;}
 const READS=h=>D.reads[h]||[];
 const TIERS={read:['c-ok','text-aa','Read'],described:['c-b','eye','Described'],kept:['c-n','archive','Kept']};
 const FLAGN={pii:'may contain personal info',gps:'location data in the photo',encrypted:'encrypted',comments:'has comments',  'compressed-or-encrypted':'looks compressed or encrypted'};
@@ -1748,7 +1758,7 @@ function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
   (isTab?'<button class="b'+(U.fpanel==='schema'?' p':'')+'" onclick="U.fpanel=U.fpanel===\'schema\'?null:\'schema\';render()">'+ic('list-bullets')+' Schema</button>':'')+
   '<button class="b g" onclick="viewFull('+(U.vfull?'false':'true')+')" title="Full screen" aria-label="Full screen">'+ic(U.vfull?'x':'arrows-out-simple')+'</button>'+
   '<button class="b g" onclick="downloadFile(\''+hash+'\')" title="Download" aria-label="Download">'+ic('download-simple')+'</button></div>';
- const b=BLOBS.get(hash);if(!b)return '<div class="vfile">'+head+'<p class="note" style="padding:16px">No bytes stored for this file.</p></div>';
+ const b=BLOBS.get(hash);if(!b)return '<div class="vfile">'+head+'<div style="padding:16px">'+(ENGINE.report().share?'<p class="note">This file is not on this device.</p><button class="b p" onclick="fetchHere(\''+hash+'\')">'+ic('download-simple')+' Download it here</button>'+(U.msg?'<p class="note">'+esc(U.msg)+'</p>':'')+whereLine(f):'<p class="note">No bytes stored for this file.</p>')+'</div></div>';
  let banner='';if(U.fhist!=null)banner='<div class="alert" style="margin:0 0 10px">'+ic('clock-counter-clockwise')+' Viewing as of entry #'+U.fhist+'. <button class="b p" onclick="U.fhist=null;render()">Back to now</button></div>';
  if(U.vedit===hash)return vFileEdit(f);
  const type=b.type||'',kind=viewKind(f,b.bytes);let body='';
@@ -1762,7 +1772,26 @@ function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
  let hpanel='';if(U.fpanel==='hist')hpanel=versionPanel(f)+fileHistPanel(hash);
  const isJson=/json/i.test(type)||/\.(json|jsonl)$/i.test(f.name);
  const act='<div class="vact"><button class="b p" onclick="downloadFile(\''+hash+'\')">'+ic('download-simple')+' Download</button>'+(isJson?'<button class="b p" onclick="importTable(\''+hash+'\')">'+ic('table')+' Create table</button>':'')+copyButton(f,b)+'<button class="b" onclick="shareFile(\''+hash+'\')">'+ic('link')+' Share</button><button class="b" onclick="act(\'retract\',{of:\''+f.eid+'\'});U.view=null;render()">'+ic('trash')+' Delete</button></div>'+(U.msg?'<div class="note" style="margin-top:8px">'+esc(U.msg)+'</div>':'');
- return '<div class="vfile'+(U.vfull?' full':'')+(U.fpanel?' panel':'')+'">'+head+banner+body+viewerBar(f,b)+panel+hpanel+(U.vfull?'':act)+'</div>';}
+ return '<div class="vfile'+(U.vfull?' full':'')+(U.fpanel?' panel':'')+'">'+head+banner+body+viewerBar(f,b)+panel+hpanel+(U.vfull?'':act+whereLine(f))+'</div>';}
+const problemText=p=>(p.to==='send'?'not stored on ':'not downloaded from ')+p.where+': '+p.why;
+function stuckList(){const L=ENGINE.fileProblems();if(!L.length)return '';const n=new Set(L.map(p=>p.hash)).size;
+ return '<div class="alert" role="status">'+ic('warning')+' <b>'+n+' file'+(n===1?'':'s')+' did not sync</b>'+L.slice(0,8).map(p=>'<div class="stk">'+esc(p.name)+': '+esc(problemText(p))+'</div>').join('')+(L.length>8?'<div class="stk">and '+(L.length-8)+' more</div>':'')+'</div>';}
+const whereLine=f=>'<div class="whbox" data-hash="'+f.hash+'">'+whereHtml(f)+'</div>';
+// an open file's page is not rebuilt under its viewer, so this part of it is repainted on its own
+function paintWhere(){for(const el of document.querySelectorAll('.whbox')){const f=D.files.find(x=>x.hash===el.dataset.hash);if(f)el.innerHTML=whereHtml(f);}}
+function whereHtml(f){const nodes=ENGINE.nodes();if(!nodes.some(n=>n.kind==='place'))return '';
+ const at=ENGINE.keptAt(f.hash),probs=ENGINE.fileProblems().filter(p=>p.hash===f.hash),known=at?nodes.filter(n=>at.includes(n.id)):[],gone=at?at.filter(id=>id!==ENGINE.nodeId&&!known.some(n=>n.id===id)).length:0;
+ const said=!at?'every place and device':[at.includes(ENGINE.nodeId)?'this device':'',...known.map(n=>n.kind==='device'?nodeTitle(n):nodeTitle(n)+' ('+nodeSub(n)+')'),gone?gone+' no longer linked':''].filter(Boolean).join(', ')||'nowhere that is linked now';
+ return '<div class="whline"><span class="note">Stored on '+esc(said)+'</span>'+(ENGINE.mirror?'':'<button class="b" onclick="changeWhere(\''+f.hash+'\')">Change</button>')+'</div>'+probs.map(p=>'<div class="alert">'+ic('warning')+' '+esc('N'+problemText(p).slice(1))+'</div>').join('');}
+function changeWhere(hash){const nodes=ENGINE.nodes(),at=ENGINE.keptAt(hash);
+ bottomSheet('Where it is stored','<div class="where" id="chw">'+whereBoxes(nodes,new Set(at?nodes.filter(n=>!at.includes(n.id)).map(n=>n.id):[]),ENGINE.blobs.has(hash))+'<p class="note">Unticking a place does not delete the copy it already has.</p><button class="b p wide" onclick="saveWhere(\''+hash+'\')">Save</button></div>');whereWire(document.getElementById('chw'));}
+function saveWhere(hash){const chosen=whereChosen(document.getElementById('chw')),mine=ENGINE.blobs.has(hash)||(ENGINE.keptAt(hash)||[]).includes(ENGINE.nodeId);
+ try{ENGINE.keepAt(hash,chosen&&[...(mine?[ENGINE.nodeId]:[]),...chosen]);}catch(e){alert(e&&e.message||e);}
+ closeM();refreshLog();D=fold();render();paintWhere();ENGINE.syncOnce().then(()=>{render();paintWhere();});}
+async function fetchHere(hash){U.msg='Downloading…';render();let ok=false;try{ok=await ENGINE.fetchFile(hash);}catch(e){console.warn(e);}
+ U.msg=ok?'':'It could not be downloaded: no place has given it yet.';render();}
+// redraw when what did not get through changes, so the person hears of it without having to look
+function stuckChanged(){const sig=JSON.stringify(ENGINE.fileProblems().map(p=>[p.hash,p.uri,p.why]));if(sig===(U.stuckSig||'[]'))return;U.stuckSig=sig;D=fold();render();paintWhere();}
 function vReading(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';const rs=READS(hash);
  let h='<div class="card" style="margin-top:12px"><div class="fh"><b>'+ic(iconFor(rs.length?rs[rs.length-1].kind:'binary'))+' '+esc(f.name)+'</b>'+(rs.length?tierChip(rs[rs.length-1].tier):'')+'<div class="acts"><button class="b" onclick="readAgain(\''+hash+'\')">'+ic('arrows-clockwise')+' Read again with the other setting</button><button class="b g" onclick="U.open=null;render()">'+ic('x')+'</button></div></div>';
  if(!rs.length)return h+'<p class="note">No reading yet.</p></div>';
@@ -1956,8 +1985,8 @@ async function recStart(){warmSpeech();try{const st=await navigator.mediaDevices
   mr.start();REC={mr,tm:setInterval(()=>{const e=document.getElementById('rt');if(e){const s=Math.floor((Date.now()-t0)/1000);e.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}},500)};U.recmsg='';render();}
  catch(e){U.recmsg='This page cannot use the microphone here ('+(e.name||'error')+'). Attach an audio file instead.';render();}}
 function recStop(){if(REC)REC.mr.stop();}
-async function attachAudio(f){if(!f)return;await addVoice(new Uint8Array(await f.arrayBuffer()),f.type,f.name,null);}
-async function addVoice(bytes,mime,name,secs){const h=await putBlob(bytes,mime);let fe=D.files.find(x=>x.ws===U.ws&&x.hash===h);
+async function attachAudio(f){if(!f)return;const where=await askWhere(f.name);if(!where)return;await addVoice(new Uint8Array(await f.arrayBuffer()),f.type,f.name,null,where.nodes);}
+async function addVoice(bytes,mime,name,secs,nodes){const h=await sha(bytes);if(nodes!==undefined&&!D.files.some(x=>x.hash===h))keepWhere(h,nodes);BLOBS.set(h,{bytes,type:mime});let fe=D.files.find(x=>x.ws===U.ws&&x.hash===h);
  if(!fe){const e=await appendQ('file+',{ws:U.ws,hash:h,name,size:bytes.length,type:mime||'',at:'Today'});fe={ws:U.ws,hash:h,name,type:mime||'',eid:e.id};const r=await ingest(fe);if(secs==null&&r&&r.body.facts)secs=r.body.facts.seconds==null?null:r.body.facts.seconds;}
  const id=uid('d');await appendQ('doc+',{id,ws:U.ws,title:name.replace(/\.[^.]*$/,''),kind:'note'});await appendQ('voice+',{doc:id,hash:h,secs,mime});const bid=uid('b');await appendQ('blk+',{doc:id,id:bid,after:null,t:'p',x:''});D=fold();U.sel='doc:'+id;U.focus=null;U.recmsg='';render();if(autoTranscribe())transcribeVoice(id,h);}
 /* virtual renderings */
@@ -2048,7 +2077,7 @@ async function boot(){
  if(ENGINE.role==='founder'&&ENGINE.sharing)ENGINE.share().then(l=>{U.shareLink=location.origin+location.pathname+'#join='+l;}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(warmSpeech,2500);
- ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();});storebar();}
+ ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();});storebar();}
 const DEFAULT_ROUTES=window.EODB_ROUTES||['relay:'+location.origin];
 const EODB_MODEL=window.EODB_MODEL||{url:'http://127.0.0.1:11434',model:'gemma2:2b'};
 /* ---- OpenCode remote: drive this machine's opencode over its HTTP API (Basic auth). Hidden behind ?dev in the URL. ---- */
