@@ -15,6 +15,7 @@
 
 import { deadSet } from './history.mjs';
 import * as Rel from './relational.mjs';
+import { items } from './places.mjs';
 
 const NOW = () => Date.now();
 const view = (space) => space.view();
@@ -182,7 +183,7 @@ export async function processEvents(space, ctx = {}, { now = NOW(), only = null 
 /** rows a person (or a form, or an import) added to a watched table after the trigger was set, not yet run. Rows an automation wrote do not count,
  *  so automations cannot set each other off in a circle. "After" is causal: whatever the trigger had already seen is not new. */
 export function newRows(space, only = null) {
-  const triggers = triggersFor(space, only).filter((t) => t.body && t.body.type === 'row');
+  const triggers = triggersFor(space, only).filter((t) => t.body && (t.body.type === 'row' || t.body.type === 'file'));
   if (!triggers.length) return [];
   const all = view(space), dead = deadSet(all), byId = everything(space);
   const done = new Set(entries(space, 'auto-run+').map((r) => r.body && r.body.eventId && `${r.body.triggerId}\u0000${r.body.eventId}`));
@@ -191,8 +192,10 @@ export function newRows(space, only = null) {
     const before = ancestorsOf(byId, t.id);
     for (const e of all) {
       const b = e.body || {};
-      if ((e.op !== 'row+' && e.op !== 'rows+') || b.tb !== t.body.tb || before.has(e.id) || dead.has(e.id) || (b.src && b.src.by === 'automation')) continue;
-      for (const row of e.op === 'row+' ? [b] : b.rows || []) {
+      if (before.has(e.id) || dead.has(e.id)) continue;
+      const file = t.body.type === 'file';
+      if (file ? e.op !== 'file+' || !b.hash || b.derived : (e.op !== 'row+' && e.op !== 'rows+') || b.tb !== t.body.tb || (b.src && b.src.by === 'automation')) continue;
+      for (const row of file ? [{ id: b.hash }] : e.op === 'row+' ? [b] : b.rows || []) {
         const event = `${e.id}:${row.id}`;
         if (!done.has(`${t.body.id}\u0000${event}`)) out.push({ trigger: t, event, rowId: row.id });
       }
@@ -211,13 +214,17 @@ export async function processRows(space, ctx = {}, { now = NOW(), only = null } 
     const tb = t.body;
     if (active.has(`${tb.id}\u0000${event}`)) continue;
     const graph = resolveGraph(byName, byId, tb.auto);
-    const table = Rel.materialize(view(space)).tables.find((x) => x.id === tb.tb);
-    const row = table && table.rows.find((r) => r.id === rowId);
-    if (!graph || !row) { skipped.push({ event, why: graph ? 'the row is gone' : `no automation "${tb.auto}"` }); continue; }
-    const named = Object.fromEntries(table.columns.map((c) => [c.name, row.v[c.id]]));
+    let data = null;
+    if (tb.type === 'file') { const file = items(space, { what: 'uploaded files' }).find((i) => i.key === `file:${rowId}`); if (file) data = { file }; }
+    else {
+      const table = Rel.materialize(view(space)).tables.find((x) => x.id === tb.tb);
+      const row = table && table.rows.find((r) => r.id === rowId);
+      if (row) data = { row: Object.fromEntries(table.columns.map((c) => [c.name, row.v[c.id]])) };
+    }
+    if (!graph || !data) { skipped.push({ event, why: graph ? 'it is gone' : `no automation "${tb.auto}"` }); continue; }
     const claim = space.append('auto-claim+', { trigger: tb.id, event, worker: space.writer, at: now }, [t.id]);
     try {
-      const r = await space.runAutomation({ ...graph, trigger: { type: 'row' } }, { ...ctx, triggerId: tb.id, eventId: event, claimId: claim.id, triggerData: { row: named } });
+      const r = await space.runAutomation({ ...graph, trigger: { type: tb.type } }, { ...ctx, triggerId: tb.id, eventId: event, claimId: claim.id, triggerData: data });
       ran.push({ trigger: tb.id, event, claim: claim.id, runId: r.runId, ok: r.ok });
     } catch (err) { errors.push({ event, error: String(err && err.message || err) }); }
   }

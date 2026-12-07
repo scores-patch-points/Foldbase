@@ -10,8 +10,14 @@
 // A node's inputs come from upstream edges; its `fields` are its literal parameters (the n8n "parameters" panel).
 
 import { DAFTHUNK_NODES, DAFTHUNK_RUNNERS } from './dafthunk.mjs';
+import * as Places from './places.mjs';
+import { parse as parseTable } from './tabular.mjs';
 
 export const NODE_TYPES = {
+  files: { label: 'Get files', in: [], out: ['files', 'count'], fields: [['what', 'select', 'uploaded files', Places.WHAT], ['type', 'select', 'any type', Places.TYPES], ['name', 'text', 'only names containing…']] },
+  newfile: { label: 'The new file', in: [], out: ['files'], fields: [] },
+  readfile: { label: 'Read files', in: ['files'], out: ['rows', 'text'], fields: [] },
+  send: { label: 'Send copies to a place', in: ['files'], out: ['sent', 'unchanged', 'failed'], fields: [['place', 'place', 'choose a place']] },
   newrow: { label: 'The new row', in: [], out: ['rows'], fields: [['table', 'table', 'choose a table']] },
   rows: { label: 'Get rows from a table', in: [], out: ['rows', 'columns', 'count'], fields: [['table', 'table', 'choose a table'], ['where', 'column', 'every row'], ['is', 'text', 'is… (when a column is chosen)']] },
   upsert: { label: 'Add or update in a table', in: ['rows'], out: ['added', 'updated', 'skipped'], fields: [['table', 'table', 'choose a table'], ['match', 'column', 'always add new rows']] },
@@ -191,6 +197,20 @@ const named = (t, row) => Object.fromEntries(t.columns.map((c) => [c.name, row.v
 
 // ---- the node runners (one async call per type) ----------------------------------------------------------------
 const RUNNERS = {
+  files: async ({ fields, ctx }) => { const files = Places.items(ctx.space, { what: fields.what || 'uploaded files', type: fields.type, name: fields.name }); return { files, count: files.length }; },
+  newfile: async ({ ctx }) => ({ files: ctx.triggerData && ctx.triggerData.file ? [ctx.triggerData.file] : Places.items(ctx.space, { what: 'uploaded files' }).slice(-1) }),
+  readfile: async ({ inputs, ctx }) => {
+    const rows = [], texts = [], unread = [];
+    for (const f of inputs.files || []) {
+      const bytes = Places.bytesOf(ctx.space, f), ext = String(f.name).toLowerCase().split('.').pop();
+      if (['csv', 'tsv', 'json', 'jsonl'].includes(ext)) rows.push(...parseTable(bytes, f.name, f.type).rows);
+      else if (String(f.type).startsWith('text/') || ['txt', 'md'].includes(ext)) texts.push(new TextDecoder().decode(bytes));
+      else unread.push(f.name);
+    }
+    if (unread.length && !rows.length && !texts.length) throw new Error(`cannot read the text of ${unread.join(', ')}`);
+    return { rows, text: texts.join('\n\n') };
+  },
+  send: async ({ fields, inputs, ctx }) => Places.send(ctx.space, fields.place, inputs.files || [], ctx),
   // the row that set this run off; run by hand, the table's last row stands in, so a person can try it on real data
   newrow: async ({ fields, ctx }) => {
     if (ctx.triggerData && ctx.triggerData.row) return { rows: [ctx.triggerData.row] };
