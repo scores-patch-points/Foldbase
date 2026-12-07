@@ -2,20 +2,47 @@
 // handlers are named by the page (window functions), so this file holds no state.
 import { tree, windowed } from './chats.mjs';
 
+// how many files' cards stand open; the rest are one tap away
+export const CARDS = 3;
+
+/**
+ * a quoted reply as short cards, one per file: its name, its words held to a few lines, and a tap to read around them. Only for a reply whose every part is
+ * the files' own words (or a gap); anything composed, listed or made up keeps its own form. '' when it does not apply.
+ */
+export function quoteCards(m, h) {
+  const { esc } = h, acc = m.account;
+  if (!acc || acc.mode !== 'tell' || !acc.parts.length || !acc.parts.every((p) => p.standing === 'gap' || ((p.standing === 'excerpt' || p.standing === 'stated') && p.at))) return '';
+  const by = new Map();
+  for (const p of acc.parts) if (p.at) by.set(p.at, [...(by.get(p.at) || []), p.text]);
+  if (!by.size) return '';
+  const name = (at) => ((m.sources || []).find((s) => s.addr === at) || {}).title || at;
+  const card = ([at, words]) => '<button type="button" class="qcard" onclick="goSrc(\'' + esc(at) + '\')"><span class="qname">' + esc(name(at)) + '</span><span class="qtext">' + esc(words.join(' … ')) + '</span></button>';
+  const all = [...by], others = (m.cites || []).filter((at) => !by.has(at));
+  const missing = acc.parts.filter((p) => p.standing === 'gap').map((p) => p.missing).filter(Boolean);
+  const more = all.length - Math.min(all.length, CARDS) + others.length;
+  return (missing.length ? '<div class="qgap">Not found: ' + esc(missing.join(', ')) + '. Closest:</div>' : '') + '<div class="qcards">' + all.slice(0, CARDS).map(card).join('') + '</div>' +
+    (more ? '<details class="qmore"><summary>' + more + ' more file' + (more === 1 ? '' : 's') + '</summary><div class="qcards">' + all.slice(CARDS).map(card).join('') +
+      others.map((at) => '<button type="button" class="qcard" onclick="goSrc(\'' + esc(at) + '\')"><span class="qname">' + esc(name(at)) + '</span></button>').join('') + '</div></details>' : '');
+}
+
 export function messageHtml(m, h) {
   const { esc, md, ic } = h;
   const att = m.att && m.att.length ? '<div class="catts">' + m.att.map((a) => '<span class="chip c-b">' + ic('paperclip') + ' ' + esc(a.name) + '</span>').join('') + '</div>' : '';
   const acc = m.account, mode = acc && acc.mode !== 'tell' ? '<div class="cmode ' + acc.mode + '">' + (acc.parts[0] && acc.parts[0].standing === 'lie' ? 'A LIE you asked for — not true' : 'INVENTED because you asked') + '</div>' : '';
   const truth = acc && acc.parts[0] && acc.parts[0].truth ? '<details class="cground"><summary>what the files say</summary>' + acc.parts[0].truth.map((t) => '<div class="ck supported">' + esc(t.text) + ' <a class="src" onclick="goSrc(\'' + esc(t.at) + '\')">↗ source</a></div>').join('') + '</details>' : '';
   const again = m.reworded ? '<div class="creword"><small>Reworded by the model — not verified</small>' + esc(m.reworded.text) + '</div>' : '';
-  const stands = acc && acc.mode === 'tell' && acc.parts.length ? (acc.parts.some((p) => p.standing === 'excerpt') ? '<div class="cexcerpt">Quoted from longer text; open the source to read what is around it.</div>' : '') + '<details class="cground"><summary>account (' + acc.parts.length + (acc.refused && acc.refused.length ? ', ' + acc.refused.length + ' refused' : '') + ')</summary>' + acc.parts.map((p) => '<div class="ck ' + (p.standing === 'stated' || p.standing === 'follows' || p.standing === 'excerpt' ? 'supported' : 'partial') + '"><b>' + p.standing + '</b> ' + esc(p.text.length > 120 ? p.text.slice(0, 119) + '…' : p.text) + (p.step ? ' · ' + esc(p.step) : '') + '</div>').join('') + '</details>' : '';
-  const body = m.pending ? '<span class="think">thinking…</span>' : md(m.text);
-  const checks = m.checks && m.checks.length ? '<details class="cground"><summary>checked</summary>' + m.checks.map((x) => '<div class="ck ' + x.standing + '">' + (x.standing === 'supported' ? '✓' : x.standing === 'partial' ? '~' : '⚠') + ' ' + esc(x.s) + '</div>').join('') + '</details>' : '';
-  const src = m.sources && m.sources.length ? '<details class="cground csrc"><summary>where this comes from (' + m.sources.length + ')</summary>' +
-    (m.statements || []).filter((s) => !s.src).map((s) => '<div class="ck ' + (s.src ? 'supported' : 'partial') + '">' + (s.src ? '<b>' + s.src + '</b> ' : '⚠ not found in the sources · ') + esc(s.text.length > 160 ? s.text.slice(0, 159) + '…' : s.text) + '</div>').join('') +
-    m.sources.map((s) => '<div class="csrcitem"><a class="src" onclick="goSrc(\'' + esc(s.addr) + '\')"><b>' + s.n + '</b> ' + esc(s.title || s.addr) + '</a> <small>' + s.kind + ' · passage ' + s.at + ' of ' + s.of + (s.how ? ' · ' + esc(s.how) : '') + '</small><blockquote>' + esc(s.text) + '</blockquote></div>').join('') + '</details>' : '';
-  const tools = m.tools && m.tools.length ? '<details class="cground"><summary>activity (' + m.tools.length + ')</summary>' + m.tools.map((t) => '<div class="ck">' + esc(t) + '</div>').join('') + '</details>' : '';
-  return '<div class="cmsg ' + (m.role === 'user' ? 'cu' : 'cs') + '"><div class="cbody">' + att + mode + body + truth + again + stands + src + checks + tools + '</div></div>';
+  const cards = m.pending ? '' : quoteCards(m, h);
+  const body = m.pending ? '<span class="think">thinking…</span>' : cards || md(m.text);
+  // what no source holds is said in the open; everything else about where the reply came from is one quiet line, opened when wanted
+  const loose = (m.statements || []).filter((s) => !s.src && m.sources && m.sources.length).map((s) => '<div class="ck partial">⚠ not found in the sources · ' + esc(s.text.length > 160 ? s.text.slice(0, 159) + '…' : s.text) + '</div>').join('');
+  const standings = acc && acc.mode === 'tell' && acc.parts.length ? '<div class="dsec"><b>account</b>' + acc.parts.map((p) => '<div class="ck ' + (p.standing === 'stated' || p.standing === 'follows' || p.standing === 'excerpt' ? 'supported' : 'partial') + '"><b>' + p.standing + '</b> ' + esc(p.text.length > 90 ? p.text.slice(0, 89) + '…' : p.text) + (p.step ? ' · ' + esc(p.step) : '') + '</div>').join('') + (acc.refused && acc.refused.length ? '<div class="ck partial">' + acc.refused.length + ' refused</div>' : '') + '</div>' : '';
+  const from = m.sources && m.sources.length ? '<div class="dsec"><b>where this comes from</b>' + m.sources.map((s) => '<div class="ck"><a class="src" onclick="goSrc(\'' + esc(s.addr) + '\')">' + esc(s.title || s.addr) + '</a> <small>passage ' + s.at + ' of ' + s.of + (s.how ? ' · ' + esc(s.how) : '') + '</small></div>').join('') + '</div>' : '';
+  const checked = m.checks && m.checks.length ? '<div class="dsec"><b>checked</b>' + m.checks.map((x) => '<div class="ck ' + x.standing + '">' + (x.standing === 'supported' ? '✓' : x.standing === 'partial' ? '~' : '⚠') + ' ' + esc(x.s) + '</div>').join('') + '</div>' : '';
+  const tools = m.tools && m.tools.length ? '<div class="dsec"><b>activity (' + m.tools.length + ')</b>' + m.tools.map((t) => '<div class="ck">' + esc(t) + '</div>').join('') + '</div>' : '';
+  const excerpted = acc && acc.parts.some((p) => p.standing === 'excerpt');
+  const inside = (excerpted ? '<div class="cexcerpt">Quoted from longer text; open a source to read what is around it.</div>' : '') + standings + from + checked + tools;
+  const details = inside ? '<details class="cground cdetails"><summary>' + (excerpted ? 'excerpts · details' : 'details') + '</summary>' + inside + '</details>' : '';
+  return '<div class="cmsg ' + (m.role === 'user' ? 'cu' : 'cs') + '"><div class="cbody">' + att + mode + body + truth + again + loose + details + '</div></div>';
 }
 export function chatHtml({ chat, att = [], showAll = false, h, header }) {
   const { esc, ic } = h;
