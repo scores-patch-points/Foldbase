@@ -129,7 +129,7 @@
       h = '<p class="note">Anyone with the link can answer, with no account. Answers are encrypted in the visitor\'s browser, and removed from your server once saved here. <a href="' + esc(account.server) + '/about-inbox" target="_blank" rel="noopener">What the server can see</a></p>' +
         (list.length > 1 ? field('Receives at', '<select data-k="server">' + list.map((x) => opt(x.server, x.server, account.server)).join('') + '</select>') : '<p class="note">Receives at <b>' + esc(account.server) + '</b></p>') +
         '<div class="fu-acts"><button class="b p" data-do="publish">' + (up ? 'Update the form' : 'Publish') + '</button></div>' +
-        (up ? '<div class="gt">RUN IN YOUR CLOUDFLARE</div><div id="fu-auto"><p class="note">Checking…</p></div>' : '') +
+        (up ? '<div class="gt">AUTOMATION</div><div id="fu-auto"><p class="note">Checking…</p></div>' : '') +
         '<div class="gt">EXTRA STORAGE</div><div id="fu-storage"><p class="note">Checking…</p></div>';
     }
     if (up && !matrix && !account) h += '<p class="note" style="color:var(--bad)">This form was published, but its server is no longer registered.</p>';
@@ -151,37 +151,54 @@
     if (FU.tab === 'publish' && document.getElementById('fu-auto')) showAuto();
   }
 
-  /* ---- automations run in the owner's own Cloudflare, so they work with no page open ---- */
+  /* ---- automations on answers: a machine of the owner's own first; their Cloudflare only if they say so, and then only while no machine is on ---- */
   const saved = () => { const byName = new Map(); for (const e of ENGINE.view()) if (e.op === 'auto+' && e.body && e.body.name) byName.set(e.body.name, e.body); return [...byName.values()]; };
+  const answerTriggers = () => window.AutoWorker.liveTriggers(ENGINE).filter((t) => t.body.path === F.answerPath(FU.id));
   let autoPick = '';
   function drawAutoPanel(s) {
     const el = document.getElementById('fu-auto'); if (!el) return;
     el.dataset.status = JSON.stringify(s);
-    el.innerHTML = (s.on ? '<p class="note"><b>On.</b> ' + (s.runs ? 'Ran ' + s.runs + ' time' + (s.runs === 1 ? '' : 's') + '. ' + (s.ok ? 'The last run worked.' : '<span style="color:var(--bad)">The last run failed: ' + esc(s.error) + '</span>') : 'It has not run yet.') + '<br>Your Cloudflare can read this form’s answers.</p><div class="fu-acts"><button class="b" data-do="auto-refresh">Refresh</button><button class="b g" data-do="auto-off">Switch off</button></div>'
-      : '<p class="note">Off. Answers stay sealed: your Cloudflare holds them and cannot read them.</p>') +
-      field(s.on ? 'Replace it with' : 'When an answer arrives', '<select data-k="auto-kind">' + opt('', 'Choose…', autoPick) + opt('@send', 'Send it to a web address', autoPick) + saved().map((a) => opt('=' + a.name, 'Run “' + a.name + '”', autoPick)).join('') + '</select>') +
+    const mine = FU.conf.automation === 'mine';
+    const ran = s.runs ? 'Cloudflare ran it ' + s.runs + ' time' + (s.runs === 1 ? '' : 's') + '. ' + (s.ok ? 'The last run worked.' : '<span style="color:var(--bad)">The last run failed: ' + esc(s.error) + '</span>') : 'Cloudflare has not run it.';
+    el.innerHTML = (mine ? '<p class="note"><b>On, on your own machine only.</b> Cloudflare has no key for this form. It runs on a computer of yours that you leave on, with Foldbase running headless (--collect --worker).</p><div class="fu-acts"><button class="b" data-do="auto-off">Switch off</button></div>'
+      : s.on ? '<p class="note"><b>On.</b> ' + (s.machine ? 'A machine of yours is on, so it does the work.' : 'No machine of yours has been by lately, so your Cloudflare does the work.') + ' ' + ran + '<br>Your Cloudflare can read this form’s answers.</p><div class="fu-acts"><button class="b" data-do="auto-refresh">Refresh</button><button class="b" data-do="auto-off">Switch off</button></div>'
+      : '<p class="note">Off. Answers stay sealed: your ' + (s.noCloud ? 'server' : 'Cloudflare') + ' holds them and cannot read them.</p>') +
+      field(mine || s.on ? 'Replace it with' : 'When an answer arrives', '<select data-k="auto-kind">' + opt('', 'Choose…', autoPick) + opt('@send', 'Send it to a web address', autoPick) + saved().map((a) => opt('=' + a.name, 'Run “' + a.name + '”', autoPick)).join('') + '</select>') +
       (autoPick === '@send' ? field('Web address', '<input class="txt" data-a="url" placeholder="https://hooks.example.com/…">') : '') +
-      (autoPick ? '<p class="note">To act on an answer, your Cloudflare has to read it. Switching this on gives it this form’s opening key. Anyone who got into your Cloudflare account could then read the answers.</p><div class="fu-acts"><button class="b p" data-do="auto-on">Switch on</button></div>' : '');
+      (autoPick ? '<p class="note"><b>Most private:</b> a computer of yours does it and Cloudflare gets no key.</p><div class="fu-acts"><button class="b p" data-do="auto-mine">Run on my own machine</button></div>' +
+        (s.noCloud ? '' : '<p class="note">' + EODB_ALWAYS_ON.CLOUDFLARE_NOTE + '</p><p class="note">To act on an answer, Cloudflare has to read it. This gives your Cloudflare the form’s opening key, and it keeps it even while your own machine is doing the work.</p><div class="fu-acts"><button class="b" data-do="auto-cloud">Also use Cloudflare when my machine is off</button></div>') : '');
   }
   async function showAuto() {
     const account = inboxHere(); if (!account) return;
-    try { drawAutoPanel(await I.inboxClient(account).automation(FU.id)); } catch (e) { const el = document.getElementById('fu-auto'); if (el) el.innerHTML = '<p class="note">' + esc(e.message) + '</p>'; }
+    try { drawAutoPanel(await I.inboxClient(account).automation(FU.id)); }
+    catch (e) { if (e.status === 404) return drawAutoPanel({ on: false, noCloud: true }); const el = document.getElementById('fu-auto'); if (el) el.innerHTML = '<p class="note">' + esc(e.message) + '</p>'; }
   }
   async function autoAction(what) {
     const el = document.getElementById('fu-auto'), account = inboxHere(); if (!el || !account) return;
-    const c = I.inboxClient(account);
+    const c = I.inboxClient(account), was = JSON.parse(el.dataset.status || '{"on":false}');
+    // the key is taken back from Cloudflare before anything else changes: if that fails, nothing else does
+    const takeBack = async () => (was.noCloud ? was : c.removeAutomation(FU.id));
+    const unwatch = () => { for (const t of answerTriggers()) ENGINE.append('retract', { of: t.id }); };
     try {
       if (what === 'auto-refresh') return drawAutoPanel(await c.automation(FU.id));
-      if (what === 'auto-off') { const s = await c.removeAutomation(FU.id); drawAutoPanel(s); return status('Switched off. The key was removed from your Cloudflare.'); }
+      if (what === 'auto-off') {
+        const s = await takeBack(); unwatch(); delete FU.conf.automation; await save(); drawAutoPanel(s);
+        return status(was.on ? 'Switched off. The key was removed from your Cloudflare.' : 'Switched off.');
+      }
       let graph, name;
       if (autoPick === '@send') {
         const url = (el.querySelector('[data-a=url]') || {}).value.trim(); let u; try { u = new URL(url); } catch { return status('Enter a web address.'); }
         if (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname)) return status('Use an https address.');
-        name = 'Send to ' + u.host;
+        name = 'Send ' + TB(FU.tb).name + ' answers to ' + u.host;
         graph = { nodes: [{ id: 'w', type: 'webhook', fields: {} }, { id: 'h', type: 'http', fields: { method: 'POST', url: u.href, headers: 'content-type: application/json' } }], edges: [{ from: 'w', fromPort: 'data', to: 'h', toPort: 'body' }] };
       } else { const a = saved().find((x) => '=' + x.name === autoPick); if (!a) return; name = a.name; graph = { nodes: a.nodes, edges: a.edges }; }
-      const titles = Object.fromEntries(F.questions(FU.conf.def).map((q) => [q.name, typeof q.title === 'string' && q.title ? q.title : q.name]));
-      const s = await c.setAutomation(FU.id, { name, label: TB(FU.tb).name, graph, key: FU.conf.key.priv, titles });
+      const where = what === 'auto-cloud' ? 'cloud' : 'mine';
+      let s = where === 'mine' ? await takeBack() : was;
+      // the space keeps the automation too, so a machine of yours can run it
+      if (autoPick === '@send') ENGINE.append('auto+', { name, nodes: graph.nodes, edges: graph.edges });
+      unwatch(); ENGINE.registerTrigger({ auto: name, type: 'webhook', path: F.answerPath(FU.id) });
+      FU.conf.automation = where; await save();
+      if (where === 'cloud') s = await c.setAutomation(FU.id, { name, label: TB(FU.tb).name, graph, key: FU.conf.key.priv, titles: F.titlesOf(FU.conf.def), home: true });
       autoPick = ''; drawAutoPanel(s); status('Switched on.');
     } catch (e) { status(e.message); }
   }
@@ -369,8 +386,9 @@
   /* ---- answers into rows ---- */
   async function collectInto(server, formId, tb, conf) {
     D = fold(); const table = TB(tb); if (!table) return { added: 0, unreadable: 0 };
-    return F.collect({ server, id: formId, privateKey: conf.key.priv, table, conf, keep: async (row) => {
+    return F.collect({ server, id: formId, privateKey: conf.key.priv, table, conf, keep: async (row, item, reply) => {
       for (const f of row.files) { const hash = await putBlob(f.bytes, f.type); await appendQ('file+', { ws: table.ws, hash, name: f.name, size: f.bytes.length, type: f.type, at: 'Today' }); }
+      const event = F.answerEvent(formId, conf, item, reply); if (event) await appendQ('auto-event+', event);
       await appendQ('row+', { tb, id: row.id, v: row.v });
       await ENGINE.settle();   // kept on this device before it is removed from the server
     } });

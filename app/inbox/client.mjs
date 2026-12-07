@@ -47,7 +47,8 @@ export function inboxClient(account, fetcher = fetched) {
     on: async (a) => { await call(`addresses/${a}`, { method: 'PUT' }); },
     off: async (a) => { await call(`addresses/${a}`, { method: 'DELETE' }); },
     page: async (a, html) => { await call(`addresses/${a}/page`, { method: 'PUT', headers: { 'Content-Type': 'text/html' }, body: html }); },
-    items: async () => (await (await call('items')).json()).items,
+    /** `runsEvery` (seconds) is said by your own machine that runs automations, so a Cloudflare inbox leaves them to it */
+    items: async (runsEvery) => (await (await call('items', runsEvery ? { headers: { 'X-Foldbase-Runs-Every': String(runsEvery) } } : {})).json()).items,
     get: async (name) => new Uint8Array(await (await call(`items/${name}`)).arrayBuffer()),
     remove: async (name) => { await call(`items/${name}`, { method: 'DELETE' }); },
   };
@@ -55,10 +56,10 @@ export function inboxClient(account, fetcher = fetched) {
 }
 
 /** one address's waiting items, in the shape forms.collect() reads */
-export function addressSource(account, address, fetcher = fetched) {
+export function addressSource(account, address, fetcher = fetched, runsEvery) {
   const c = inboxClient(account, fetcher);
   return {
-    status: async () => ({ open: true, inbox: (await c.items()).filter((x) => x.address === address) }),
+    status: async () => ({ open: true, inbox: (await c.items(runsEvery)).filter((x) => x.address === address) }),
     get: (_id, name) => c.get(name),
     remove: (_id, name) => c.remove(name),
   };

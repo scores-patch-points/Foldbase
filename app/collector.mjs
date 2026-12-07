@@ -2,7 +2,8 @@
 // the server only seconds; the space's own routes then carry them to every device. An item is removed from the server only after it is saved here.
 //   a form's answers            -> rows of the form's table
 //   anything sent to an address -> a row of that inbox's table, and an `auto-event` whose path is the address's label, so automations can act on it
-import { collect as collectForm, openSealed } from './forms.mjs';
+// A node that also runs automations says so on each visit (`runsEvery`, in seconds): a Cloudflare inbox then leaves its automations to this node.
+import { collect as collectForm, openSealed, answerEvent } from './forms.mjs';
 import { inboxClient, addressSource } from './inbox/client.mjs';
 import * as M from './forms-matrix.mjs';
 import { materialize } from './relational.mjs';
@@ -46,10 +47,10 @@ function inboxTable(space, account) {
   return t;
 }
 
-async function takeArrivals(space, account, boundToForms, fetcher) {
+async function takeArrivals(space, account, boundToForms, fetcher, runsEvery) {
   const c = inboxClient(account, fetcher);
   let added = 0, unreadable = 0;
-  for (const item of await c.items()) {
+  for (const item of await c.items(runsEvery)) {
     if (boundToForms.has(item.address)) continue;
     let bytes;
     try { bytes = await c.get(item.name); } catch (e) { if (e.status === 404) continue; throw e; }
@@ -76,18 +77,19 @@ async function takeArrivals(space, account, boundToForms, fetcher) {
   return { added, unreadable };
 }
 
-export async function collectSpace(space, { fetcher } = {}) {
+export async function collectSpace(space, { fetcher, runsEvery } = {}) {
   const { forms, inboxes } = held(space.view()), out = { added: 0, unreadable: 0, errors: [] };
   const tally = (r) => { out.added += r.added; out.unreadable += r.unreadable; };
   for (const { id, tb, conf } of forms) {
     const table = tableNow(space, tb);
     if (!table || !conf.key) continue;
     const account = conf.via === 'inbox' && inboxes.find((a) => a.server === conf.server && a.addresses?.[id]);
-    const server = account ? addressSource(account, id, fetcher) : conf.via === 'matrix' && conf.matrix?.room ? M.inboxOf({ inbox: conf.matrix.inbox, room: conf.matrix.room, formId: id }) : null;
+    const server = account ? addressSource(account, id, fetcher, runsEvery) : conf.via === 'matrix' && conf.matrix?.room ? M.inboxOf({ inbox: conf.matrix.inbox, room: conf.matrix.room, formId: id }) : null;
     if (!server) continue;
     try {
-      tally(await collectForm({ server, id, privateKey: conf.key.priv, table, conf, keep: async (row) => {
+      tally(await collectForm({ server, id, privateKey: conf.key.priv, table, conf, keep: async (row, item, reply) => {
         for (const f of row.files) await keepFile(space, table.ws, f.name, f.type, f.bytes);
+        const event = answerEvent(id, conf, item, reply); if (event) space.append('auto-event+', event);
         space.append('row+', { tb, id: row.id, v: row.v });
         await saved(space);
       } }));
@@ -95,7 +97,7 @@ export async function collectSpace(space, { fetcher } = {}) {
   }
   const bound = new Set(forms.map((f) => f.id));
   for (const account of inboxes) {
-    try { tally(await takeArrivals(space, account, bound, fetcher)); } catch (e) { out.errors.push(`inbox at ${account.server}: ${e.message || e}`); }
+    try { tally(await takeArrivals(space, account, bound, fetcher, runsEvery)); } catch (e) { out.errors.push(`inbox at ${account.server}: ${e.message || e}`); }
   }
   return out;
 }

@@ -7,6 +7,7 @@
 // calls as relay.mjs): so this node helps the owner's devices, and anyone the owner shares a space with, reach each other.
 // The owner may also switch an automation (automation.mjs) on for an address. TO ACT ON SOMETHING IT HAS TO READ IT: for a form that means this Worker
 // is given the form's opening key. Without an automation nothing here can open anything.
+// The owner's own machine comes first: while one keeps visiting (it says how often), an arrival is left for it and this Worker does not run.
 import { sealReply, openSealed } from './forms.mjs';
 import { runAutomation } from './automation.mjs';
 import { prepare, openStorage, checkStorage } from './inbox-storage.mjs';
@@ -44,6 +45,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS log (hour INTEGER PRIMARY KEY, entry TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS objects (name TEXT PRIMARY KEY, size INTEGER NOT NULL, outside TEXT NOT NULL DEFAULT \'\')',
   'CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, value BLOB NOT NULL, expires INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS machines (inbox TEXT PRIMARY KEY, until INTEGER NOT NULL)',   // the owner's own machine: taken to be on until then
+  'CREATE TABLE IF NOT EXISTS yours (name TEXT PRIMARY KEY)',   // arrivals left for that machine to act on
   'CREATE TABLE IF NOT EXISTS automations (address TEXT PRIMARY KEY, inbox TEXT NOT NULL, sealed BLOB NOT NULL, every INTEGER NOT NULL, ok INTEGER NOT NULL, error TEXT NOT NULL, ran INTEGER NOT NULL, runs INTEGER NOT NULL)',
 ];
 const ready = new WeakMap(), seen = new Map();   // memory only
@@ -71,7 +74,7 @@ async function take(db, owner) {
 async function forget(env, name) {
   const db = env.DB, item = await q(db, 'SELECT inbox, outside FROM items WHERE name = ?', name).first();
   if (item?.outside) { try { await (await storeOf(env, item.inbox)).store.del(name); } catch (e) { await mark(db, item.inbox, e); } }
-  await q(db, 'DELETE FROM pieces WHERE owner = ?', name).run(); await q(db, 'DELETE FROM items WHERE name = ?', name).run();
+  await q(db, 'DELETE FROM pieces WHERE owner = ?', name).run(); await q(db, 'DELETE FROM items WHERE name = ?', name).run(); await q(db, 'DELETE FROM yours WHERE name = ?', name).run();
 }
 
 /* ---- automations the owner switched on ---- */
@@ -81,7 +84,7 @@ function automationFrom(v) {
   if (!g || !Array.isArray(g.nodes) || !g.nodes.length || g.nodes.length > 20 || !Array.isArray(g.edges)) throw new Error('That is not an automation.');
   const bad = g.nodes.find((n) => !NODES.has(n?.type));
   if (bad) throw new Error(`The step "${String(bad?.type).slice(0, 20)}" cannot run in the cloud.`);
-  return { name: String(v.name || 'automation').slice(0, 80), label: String(v.label || '').slice(0, 80), graph: { nodes: g.nodes, edges: g.edges }, key: v.key && v.key.kty === 'EC' ? v.key : null, titles: v.titles && typeof v.titles === 'object' ? v.titles : null };
+  return { name: String(v.name || 'automation').slice(0, 80), label: String(v.label || '').slice(0, 80), graph: { nodes: g.nodes, edges: g.edges }, key: v.key && v.key.kty === 'EC' ? v.key : null, titles: v.titles && typeof v.titles === 'object' ? v.titles : null, home: v.home === true };
 }
 async function runFor(env, address, arrived) {
   const db = env.DB, row = await q(db, 'SELECT inbox, sealed FROM automations WHERE address = ?', address).first();
@@ -125,9 +128,16 @@ async function runFor(env, address, arrived) {
   } catch (e) { error = String(e.message || e); }
   await q(db, 'UPDATE automations SET ok = ?, error = ?, ran = ?, runs = runs + 1 WHERE address = ?', error ? 0 : 1, error.slice(0, 200), Date.now(), address).run();
 }
+const machineOn = async (db, inbox) => ((await q(db, 'SELECT until FROM machines WHERE inbox = ?', inbox).first())?.until || 0) > Date.now();
+// left to the owner's machine only when it is on AND holds this automation too (`home`): an older app did not give it one
+async function leftForMachine(env, inbox, address) {
+  if (!await machineOn(env.DB, inbox)) return false;
+  const row = await q(env.DB, 'SELECT sealed FROM automations WHERE address = ?', address).first();
+  try { return !!row && (await unlock(env, inbox, new Uint8Array(row.sealed))).home === true; } catch { return false; }
+}
 async function automationStatus(db, address) {
-  const row = await q(db, 'SELECT every, ok, error, ran, runs FROM automations WHERE address = ?', address).first();
-  return json(200, row ? { on: true, every: row.every, ok: !!row.ok, error: row.error, ran: row.ran, runs: row.runs } : { on: false });
+  const row = await q(db, 'SELECT inbox, every, ok, error, ran, runs FROM automations WHERE address = ?', address).first();
+  return json(200, row ? { on: true, every: row.every, ok: !!row.ok, error: row.error, ran: row.ran, runs: row.runs, machine: await machineOn(db, row.inbox) } : { on: false });
 }
 
 /* ---- the owner's own storage ---- */
@@ -211,9 +221,11 @@ async function arrive(env, request, address, context) {
     if (held.here + sealed.length > LIMITS.waitingBytes) { await count(db, 'refused'); return fail(429, 'this inbox is full'); }
     await put(db, name, sealed);
   }
+  const fromAutomation = request.headers.get('x-foldbase-automation'), left = !fromAutomation && await leftForMachine(env, rec.inbox, address);
+  if (left) await q(db, 'INSERT OR IGNORE INTO yours (name) VALUES (?)', name).run();   // marked before it is listed, so a visit cannot miss the mark
   await q(db, 'INSERT INTO items (name, inbox, address, size, at, outside) VALUES (?, ?, ?, ?, ?, ?)', name, rec.inbox, address, sealed.length, hourOf(Date.now()), outside).run();   // listed only once it is all in
   await count(db, SIZES.find(([n]) => sealed.length <= n)[1]);
-  if (!request.headers.get('x-foldbase-automation')) {
+  if (!fromAutomation && !left) {
     const task = runFor(env, address, sealedAlready ? { sealed: bytes } : { text: new TextDecoder().decode(bytes) });
     if (context?.waitUntil) context.waitUntil(task); else await task;   // the sender is not kept waiting
   }
@@ -266,7 +278,7 @@ async function owner(env, request, inbox, rest) {
     const addresses = await one('SELECT COUNT(*) AS n FROM addresses WHERE inbox = ? AND live = 1', inbox);
     const automations = await one('SELECT COUNT(*) AS n, COALESCE(SUM(runs), 0) AS runs, COALESCE(SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END), 0) AS failing FROM automations WHERE inbox = ?', inbox);
     const extra = await one('SELECT kind, ok, error FROM storage WHERE inbox = ?', inbox);
-    return json(200, { now: Date.now(), waiting, sync: { ...sync, limit: LIMITS.relayBytes }, stored: used.bytes, room: ROOM, addresses: addresses.n, automations, storage: extra ? { kind: extra.kind, ok: !!extra.ok, error: extra.error } : null, app: env.APP_COMMIT || null });
+    return json(200, { now: Date.now(), waiting, sync: { ...sync, limit: LIMITS.relayBytes }, stored: used.bytes, room: ROOM, addresses: addresses.n, automations, storage: extra ? { kind: extra.kind, ok: !!extra.ok, error: extra.error } : null, app: env.APP_COMMIT || null, host: 'cloudflare' });
   }
   if (rest === 'storage' && method === 'GET') {
     const row = await q(db, 'SELECT checked FROM storage WHERE inbox = ?', inbox).first();
@@ -292,7 +304,12 @@ async function owner(env, request, inbox, rest) {
     await q(db, 'INSERT INTO storage (inbox, kind, sealed, ok, error, checked) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT (inbox) DO UPDATE SET kind = excluded.kind, sealed = excluded.sealed, ok = 1, error = excluded.error, checked = excluded.checked', inbox, config.kind, await lock(env, inbox, config), '', Date.now()).run();
     return storageStatus(env, inbox);
   }
-  if (rest === 'items' && method === 'GET') return json(200, { items: (await q(db, 'SELECT name, address, size, at FROM items WHERE inbox = ? ORDER BY at LIMIT 200', inbox).all()).results });
+  if (rest === 'items' && method === 'GET') {
+    // said by the owner's own machine that runs automations: it is taken to be on until it has missed three visits (typed gap: three is not measured)
+    const every = Math.min(Math.max(0, Math.floor(Number(request.headers.get('x-foldbase-runs-every')) || 0)), 3600);
+    if (every) await q(db, 'INSERT INTO machines (inbox, until) VALUES (?, ?) ON CONFLICT (inbox) DO UPDATE SET until = excluded.until', inbox, Date.now() + 3 * every * 1000).run();
+    return json(200, { items: (await q(db, 'SELECT name, address, size, at, EXISTS (SELECT 1 FROM yours WHERE yours.name = items.name) AS yours FROM items WHERE inbox = ? ORDER BY at LIMIT 200', inbox).all()).results });
+  }
   if ((m = rest.match(/^items\/(.+)$/)) && ITEM.test(m[1])) {
     const item = await q(db, 'SELECT outside FROM items WHERE name = ? AND inbox = ?', m[1], inbox).first();
     if (!item) return fail(404, 'no such item');
