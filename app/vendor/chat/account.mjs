@@ -12,7 +12,6 @@ import { reflow, sentences } from './extract.mjs';
 export const MODES = ['tell', 'lie', 'invent'];
 const flat = (s) => String(s).replace(/\s+/g, ' ').trim().toLowerCase();
 const ADDRS = /\[(?:doc|tb|file|mail|cal|ct):[\w.-]+\]/g;   // regex-ok: address format
-const SEG = /\n+|(?<=[^\d\s][.!?])\s+(?=["“(]?[A-Z0-9])/;   // regex-ok: layout, not language
 
 /** the lines of a reply that name things rather than say them */
 const isLabel = (l) => (l.startsWith('**') && l.includes('**', 2)) || l.startsWith('Also in:') || l.startsWith('Also:') || l === 'Closest text:';
@@ -20,7 +19,7 @@ const isLabel = (l) => (l.startsWith('**') && l.includes('**', 2)) || l.startsWi
 /** the claims in a reply, labels and addresses left out */
 export function partsOf(answer) {
   return String(answer).replace(ADDRS, ' ').replace(/^(Not found: [^\n]*?)\. Closest text:/gm, '$1\nClosest text:').split('\n')   // regex-ok: our own labels
-    .map((l) => l.trim()).filter((l) => l && !isLabel(l)).flatMap((l) => (l.startsWith('Not found:') ? [l] : l.split(SEG))).map((x) => x.replace(/^•\s*/, '').trim()).filter(Boolean);
+    .map((l) => l.trim()).filter((l) => l && !isLabel(l)).flatMap((l) => (l.startsWith('Not found:') ? [l] : sentences(l))).map((x) => x.replace(/^•\s*/, '').trim()).filter(Boolean);
 }
 
 // a whole sentence is compared without the stop that ends it
