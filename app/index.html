@@ -1576,10 +1576,12 @@ async function readFile(bytes,name,type,opts){const norm=!(opts&&opts.raw);const
    else if(k==='rtf'){t=s.replace(/\\par[d]?/g,'\n').replace(/\\'[0-9a-f]{2}/g,'').replace(/\{\\\*[^}]*\}/g,'').replace(/\\[a-z]+-?\d* ?/g,'').replace(/[{}]/g,'');r={tier:'read',facts:{}};}
    else{t=xmlText(s);r={tier:'read',facts:{root:(s.match(/<([A-Za-z][\w:.-]*)/)||[])[1]||null}};}
    const tf=textFacts(t,norm);text=tf.text;Object.assign(r.facts,tf.facts);}
-  else if(k==='zip')r=await readZip(bytes,norm);
+  else if(k==='zip'){r=await readZip(bytes,norm);if(r.text&&!text)text=r.text;}   // the words of a Word file, a deck or a book are kept as its text
   else if(k==='tar'){const l=readTar(bytes);r={tier:'described',facts:{entries:l.length,names:l.slice(0,40).map(x=>x.name)}};}
   else if(k==='gzip')r=readGzip(bytes);
-  else if(k==='pdf'){const f=pdfFacts(bytes);const t=await pdfText(bytes);r={tier:t.length>20?'read':'described',facts:f};if(t.length>20){const tf=textFacts(t,norm);text=tf.text;Object.assign(r.facts,{characters:tf.facts.characters,words:tf.facts.words});r.facts.textNote='simple text layer only; pages that are scans or complex layouts need the full reader';}else r.facts.textNote='no simple text layer found (scan, or compressed layout). Needs the full reader.';}
+  else if(k==='pdf'){const f=pdfFacts(bytes);let t=await pdfText(bytes),how='simple text layer only; pages that are scans or complex layouts need the full reader';
+   if(t.length<=20){try{const pt=await (await editorLib('pdf-text')).pdfText(bytes);if(pt.text.length>20){t=pt.text;how='read with the PDF viewer\'s engine ('+pt.read+' of '+pt.pages+' pages had words; pages that are only a picture give none)';}}catch(e){}}
+   r={tier:t.length>20?'read':'described',facts:f};if(t.length>20){const tf=textFacts(t,norm);text=tf.text;Object.assign(r.facts,{characters:tf.facts.characters,words:tf.facts.words});r.facts.textNote=how;}else r.facts.textNote='no text layer found (a scan or pictures only). Needs OCR.';}
   else if(k==='midi')r=readMidi(bytes);else if(k==='wav')r=readWav(bytes);else if(k==='mp4'||k==='mov'||k==='m4a'){r=readMp4(bytes);}
   else if(k==='sqlite')r=readSqlite(bytes);else if(k==='ttf'||k==='otf')r=readFont(bytes,k);
   else if(['png','jpeg','gif','bmp','webp'].includes(k)){r={tier:'described',facts:readImageHeader(bytes,k)};if(r.facts.width==null){const p=await imageProbe(bytes,sn.mime);if(p)Object.assign(r.facts,p);}}
@@ -2670,12 +2672,20 @@ function chatView(q,att){
  const extra=[];try{for(const x of mailFacts(()=>1,q))extra.push({addr:x.addr,kind:x.addr.split(':')[0],title:'',text:x.str});}catch(e){}
  for(const [i,f] of attachFacts(att).entries())extra.push({addr:(att[i]?att[i].kind==='doc'?'doc:':att[i].kind==='table'?'tb:':'file:':'file:')+(att[i]?att[i].id:''),kind:'attached',title:att[i]?att[i].name:'',text:f,pin:true});
  return {docs,tables,files,extra};}
+/* the index Ask reads: built in slices in the background once the page is idle, and again when the space changes, so a large space answers in a blink */
+let CHATIX=null,CHATIXKEY='',CHATIXBUSY=false;const chatKey=()=>LOG.length+':'+D.files.length+':'+D.docs.length;
+function chatReindex(){const k=chatKey();if(CHATIXKEY===k||CHATIXBUSY||!window.Chat||!Chat.makeIndexAsync)return;CHATIXBUSY=true;
+ Chat.makeIndexAsync(chatView('',[])).then(ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;}}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
+setTimeout(()=>setInterval(chatReindex,3000),4000);
 function chatModel(){return window.EODB_MODEL?async(p,on)=>askModel(p.user,p.system,on):null;}
 async function ask(q,att,c,onChunk){const t=String(q||'').trim().toLowerCase();
  if(!(att&&att.length)&&/^(hi|hello|hey|how are you|whats up|what's up|yo|sup|good (morning|afternoon|evening))\b/.test(t))return {answer:'Doing well — what can I help you with?',checks:[],cites:[]};   // regex-ok: greeting gate kept as it was; a language typed gap
- const mech=mechAnswer(q,att);
+ const mech=mechAnswer(q,att),ix=CHATIXKEY===chatKey()?CHATIX:null;
+ // a reply that is only the names of files whose names share a word with the question is the weakest kind: if what the files SAY answers it, say that
+ const namesOnly=mech&&String(mech.answer).split('\n').every(l=>/^file: [^\u2192]*$/.test(l.trim()));
+ if(mech&&namesOnly){const r=await Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),onToken:onChunk||(()=>{}),index:ix});if(r.cites&&r.cites.length)return r;}
  if(mech){if(onChunk)onChunk(mech.answer);return {answer:mech.answer,cites:[],checks:[{s:mech.steps.join(' → '),standing:'supported'}]};}
- return Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),onToken:onChunk});}
+ return Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),onToken:onChunk,index:CHATIXKEY===chatKey()?CHATIX:null});}
 function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
 function vChat(){const c=curChat();
  const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+ocToggle()+'</span></div>';
