@@ -18,3 +18,9 @@ test('the chat copy names the foldbase-chat commit it came from', () => {
   const readme = fs.readFileSync(path.join(dir, 'README.txt'), 'utf8');
   assert.match(readme, /foldbase-chat commit: [0-9a-f]{40}/);
 });
+
+// a copy that leaves out a file the others import loads nothing at all in the page
+test('every relative import among the vendored chat modules is vendored too', () => {
+  const dir = new URL('../vendor/chat/', import.meta.url);
+  for (const f of fs.readdirSync(dir)) for (const m of fs.readFileSync(new URL(f, dir), 'utf8').matchAll(/from '(\.\/[^']+)'/g)) assert.ok(fs.existsSync(new URL(m[1], dir)), `${f} imports ${m[1]}, which is not vendored`);
+});
