@@ -2802,9 +2802,12 @@ function chatView(q,att){
 let CHATIX=null,CHATIXKEY='',CHATIXBUSY=false;
 // what Ask reads has changed: counted without the conversation's own entries, so saving a message does not make the kept index look old
 const chatKey=(()=>{let at=0,n=0,log=null;return()=>{if(log!==LOG){log=LOG;at=0;n=0;}for(;at<LOG.length;at++){const op=LOG[at].op;if(op!=='chat+'&&op!=='chatmsg+'&&op!=='chat=')n++;}return D?n+':'+D.files.length+':'+D.docs.length:'';};})();
-function chatReindex(){const k=chatKey();if(CHATIXKEY===k||CHATIXBUSY||!window.Chat||!Chat.makeIndexAsync)return;CHATIXBUSY=true;
- const view=chatView('',[]);Chat.makeIndexAsync(view).then(async ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;const f=await Chat.calibrateAsync(ix,Chat.retrieve,view);if(f!=null&&ix.floor==null)ix.floor=f;}}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
-setTimeout(()=>setInterval(chatReindex,3000),4000);
+// each file's text is read once, a few at a time, so opening Ask on a large space does not stop the page
+async function warmTexts(){let t=performance.now();for(const f of D.files){chatFileText(f);if(performance.now()-t>8){await new Promise(r=>setTimeout(r,0));t=performance.now();}}}
+function chatReindex(){if(U.sel!=='chat')return;   // only while Ask is open: nothing else needs the index, and building it costs the page time
+ const k=chatKey();if(CHATIXKEY===k||CHATIXBUSY||!window.Chat||!Chat.makeIndexAsync)return;CHATIXBUSY=true;
+ warmTexts().then(()=>{const view=chatView('',[]);return Chat.makeIndexAsync(view).then(async ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;const f=await Chat.calibrateAsync(ix,Chat.retrieve,view);if(f!=null&&ix.floor==null)ix.floor=f;}})}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
+setTimeout(()=>setInterval(chatReindex,1500),1500);
 /* speaking: when chosen, a model on this machine (Ollama) voices what Ask found; nothing leaves the device. By default, or without one, the quoted sentences are shown. */
 let TALKM=null,TALKSEEN=false;
 async function findTalker(){if(TALKSEEN)return;TALKSEEN=true;

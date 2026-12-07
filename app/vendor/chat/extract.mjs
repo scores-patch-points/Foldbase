@@ -107,7 +107,7 @@ export async function calibrateAsync(ix, retrieve, view, { seed = 1, signal = nu
   for (let round = 0; round < PARAMS.floorMaxRounds; round++) {
     for (let i = 0; i < PARAMS.floorBatch; i++) {
       if (signal && signal.aborted) return null;
-      if (i % 3 === 0) await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 0));   // one question at a time: each can take tens of milliseconds
       const n = gen.next(); if (n.done) return floorOf(v); v.push(n.value);
     }
     const f = floorOf(v); if (prev !== null && Math.abs(f - prev) <= 1 / v.length) return f; prev = f;
