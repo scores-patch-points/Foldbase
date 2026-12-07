@@ -27,7 +27,7 @@ export function compose(q, hits, { index = null, view = null } = {}) {
     if (files.length > 1) {
       // several files answer: each is quoted under its own name, never stitched together
       const shown = files.slice(0, PARAMS.blocks), rest = files.slice(PARAMS.blocks);
-      const answer = shown.map((f) => '**' + f.title + '**' + (f.copies.length ? ' (and ' + f.copies.length + ' cop' + (f.copies.length === 1 ? 'y' : 'ies') + ')' : '') + '\n' + f.sentences.map((x) => x.s).join(' ') + ' ' + cite(f)).join('\n\n') +
+      const answer = shown.map((f) => '**' + f.title + '**' + (f.copies.length ? ' (and ' + f.copies.length + ' cop' + (f.copies.length === 1 ? 'y' : 'ies') + ')' : '') + '\n' + f.sentences.map((x) => x.s).join('\n') + ' ' + cite(f)).join('\n\n') +
         (rest.length ? '\n\nAlso in: ' + rest.map((f) => '"' + f.title + '" ' + cite(f)).join(', ') : '');
       // even the best of them may leave too much of the question unanswered: then the reply starts by saying what was not found
       const best = shown.reduce((x, f) => (f.coverage > x.coverage ? f : x), shown[0]), thin = best.missing.length > 0 && best.coverage < (index.floor || 0);
@@ -36,7 +36,7 @@ export function compose(q, hits, { index = null, view = null } = {}) {
     const r = extract(q, hits, index, { floor: index.floor || 0 });
     if (r.sentences.length) {
       const thin = r.missing.length > 0 && r.coverage < (index.floor || 0);
-      text = (thin ? 'Not found: ' + r.missing.join(', ') + '. Closest text:\n' : '') + r.sentences.map((x) => x.s).join(' ');
+      text = (thin ? 'Not found: ' + r.missing.join(', ') + '. Closest text:\n' : '') + r.sentences.map((x) => x.s).join('\n');
       steps.push((thin ? 'covers ' + Math.round(r.coverage * 100) + '% of the question, below ' + Math.round((index.floor || 0) * 100) + '% for questions this space can answer; ' : '') + r.sentences.length + ' sentence' + (r.sentences.length === 1 ? '' : 's') + ' of ' + top.kind + ' "' + top.title + '"');
       focus = { addr: r.sentences[0].addr, best: r.sentences[0].ci };
     } else {
