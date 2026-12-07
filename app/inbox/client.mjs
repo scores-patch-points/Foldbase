@@ -31,6 +31,8 @@ export function inboxClient(account, fetcher = fetched) {
     return d;
   };
   const client = {
+    /** how the cloud is doing: what waits, what is synced through it, how full it is, how its automations went */
+    status: () => asked('status'),
     /** the owner's extra storage: { kind, ok, error, checked, holding }, or { kind: null } */
     storage: () => asked('storage'),
     setStorage: (config) => asked('storage', { method: 'PUT', body: JSON.stringify(config) }),

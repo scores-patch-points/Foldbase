@@ -14,6 +14,8 @@ export async function latestApp(fetcher = (...a) => fetch(...a)) {
   if (!/^[0-9a-f]{40}$/.test(sha || '')) throw new Error('The latest Foldbase version could not be found on GitHub.');
   return sha;
 }
+/** what the app needs to connect, as one thing to hand over */
+export const connectionCode = (server, token) => btoa(JSON.stringify({ server, token })).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 export const MODULES = ['inbox-worker.mjs', 'inbox-storage.mjs', 'automation.mjs', 'forms.mjs'];
 
 export const API = 'https://api.cloudflare.com/client/v4';
@@ -54,18 +56,30 @@ export const scriptName = (text) => {
 export async function setUpInbox({ acceptTerms, name, appCommit = null, sha256, modules, onStep = () => {}, fetcher = (...a) => fetch(...a), reach = fetcher, api = API, urlFor = (script, sub) => `https://${script}.${sub}.workers.dev`, waitMs = 2000 }) {
   if (acceptTerms !== true) throw new Error('Cloudflare’s terms and privacy policy have to be accepted first.');
   if (appCommit !== null && !/^[0-9a-f]{40}$/.test(appCommit)) throw new Error('That is not a Foldbase version.');
-  const call = async (path, { token, method = 'POST', body, form } = {}) => {
-    const r = await fetcher(api + path, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), ...(form ? { 'Content-Type': form.type } : {}) }, body: form ? form.body : body ? JSON.stringify(body) : undefined });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.success === false) throw Object.assign(new Error(r.status === 429 ? 'Cloudflare is not taking new accounts from this connection right now. Try again later.' : `Cloudflare refused: ${(d.errors || []).map((e) => e.message).join('; ') || r.status}`), { status: r.status });
-    return d.result;
+  // `what` names the step, so a refusal says which one. A new account's key can be refused for a few seconds before it works, so a refusal of the
+  // key is tried again before it is believed.
+  const call = async (what, path, { token, method = 'POST', body, form } = {}) => {
+    for (let attempt = 0; ; attempt++) {
+      let r;
+      try { r = await fetcher(api + path, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), ...(form ? { 'Content-Type': form.type } : {}) }, body: form ? form.body : body ? JSON.stringify(body) : undefined }); }
+      catch (e) {
+        // "could not connect" means nothing was sent, so trying again cannot do a thing twice
+        if (attempt < 3 && /error code 7\b/.test(e.message || '')) { onStep(`Reconnecting (${what})`); await new Promise((ok) => setTimeout(ok, waitMs * (attempt + 1))); continue; }
+        throw Object.assign(new Error(`Could not ${what}: ${e.message || e}`), { step: what });
+      }
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.success !== false) return d.result;
+      const errors = d.errors || [], keyRefused = !!token && (r.status === 401 || r.status === 403 || errors.some((e) => e.code === 10000));
+      if (keyRefused && attempt < 3) { onStep(`Waiting for the new account to be ready (${what})`); await new Promise((ok) => setTimeout(ok, waitMs * (attempt + 1))); continue; }
+      throw Object.assign(new Error(r.status === 429 ? 'Cloudflare is not taking new accounts from this connection right now. Try again later.' : `Cloudflare refused to ${what}: ${errors.map((e) => `${e.message}${e.code ? ` (code ${e.code})` : ''}`).join('; ') || r.status} [HTTP ${r.status}]`), { status: r.status, step: what });
+    }
   };
 
   onStep('Solving Cloudflare’s sign-up puzzle');
-  const challenge = await call('/provisioning/previews/challenge', { body: {} });
+  const challenge = await call('send the sign-up puzzle', '/provisioning/previews/challenge', { body: {} });
   const checkpoints = await solve(challenge, sha256);
   onStep('Creating your temporary account');
-  const made = await call('/provisioning/previews', { body: { termsOfService: TERMS, privacyPolicy: PRIVACY, acceptTermsOfService: 'yes', challengeToken: challenge.challengeToken, solution: { checkpoints } } });
+  const made = await call('create the account', '/provisioning/previews', { body: { termsOfService: TERMS, privacyPolicy: PRIVACY, acceptTermsOfService: 'yes', challengeToken: challenge.challengeToken, solution: { checkpoints } } });
   const account = made?.account, claim = made?.claim;
   if (!account?.id || !account.apiToken || !claim?.url) throw new Error('Cloudflare did not return an account and a claim link.');
 
@@ -73,7 +87,7 @@ export async function setUpInbox({ acceptTerms, name, appCommit = null, sha256, 
   try {
     const token = account.apiToken, base = `/accounts/${account.id}`, script = scriptName(name), operatorToken = randomHex(32);
     onStep('Making the database');
-    const db = await call(`${base}/d1/database`, { token, body: { name: script } });
+    const db = await call('make the database', `${base}/d1/database`, { token, body: { name: script } });
     onStep('Installing your inbox');
     const metadata = {
       main_module: 'inbox-worker.mjs', compatibility_date: '2025-01-01',
@@ -82,11 +96,12 @@ export async function setUpInbox({ acceptTerms, name, appCommit = null, sha256, 
     };
     const files = await Promise.all(MODULES.map(async (m) => ({ name: m, file: m, type: 'application/javascript+module', text: await modules(m) })));
     const form = multipart([{ name: 'metadata', file: 'metadata.json', type: 'application/json', text: JSON.stringify(metadata) }, ...files]);
-    await call(`${base}/workers/scripts/${script}`, { token, method: 'PUT', form });
-    await call(`${base}/workers/scripts/${script}/subdomain`, { token, body: { enabled: true } });
+    await call('install the program', `${base}/workers/scripts/${script}`, { token, method: 'PUT', form });
+    // switching the web address on may not be allowed to a temporary account's key, and may already be on: carry on and see whether it answers
+    const switched = await call('switch on the web address', `${base}/workers/scripts/${script}/subdomain`, { token, body: { enabled: true } }).then(() => true, () => false);
     // a timer for automations that run every so often. A temporary account may not allow one: arrivals still set automations off without it.
-    const timers = await call(`${base}/workers/scripts/${script}/schedules`, { token, method: 'PUT', body: [{ cron: '*/15 * * * *' }] }).then(() => true, () => false);
-    const { subdomain } = await call(`${base}/workers/subdomain`, { token, method: 'GET' });
+    const timers = await call('set a timer', `${base}/workers/scripts/${script}/schedules`, { token, method: 'PUT', body: [{ cron: '*/15 * * * *' }] }).then(() => true, () => false);
+    const { subdomain } = await call('look up the web address', `${base}/workers/subdomain`, { token, method: 'GET' });
     const url = urlFor(script, subdomain);
 
     onStep('Waiting for your inbox to answer');
@@ -95,7 +110,7 @@ export async function setUpInbox({ acceptTerms, name, appCommit = null, sha256, 
       answering = await reach(`${url}/about`).then((r) => r.ok).catch(() => false);
       if (!answering) await new Promise((r) => setTimeout(r, waitMs));
     }
-    return { url, appCommit, answering, timers, operatorToken, claimUrl: claim.url, claimBy: claim.expiresAt };
+    return { url, appCommit, answering, switched, timers, operatorToken, claimUrl: claim.url, claimBy: claim.expiresAt };
   } catch (e) {
     throw Object.assign(e, { claimUrl: claim.url, claimBy: claim.expiresAt });
   }
