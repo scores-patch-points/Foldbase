@@ -9,12 +9,13 @@
 //
 // Rows are keyed by FIELD ID (stable, content-addressed). The SQL layer resolves column names through each table's columns,
 // so users address columns by their human name and the engine never re-keys the log.
+import { deadSet } from './history.mjs';
 
 const TYPE_SQLITE = { text: 'TEXT', longtext: 'TEXT', single: 'TEXT', email: 'TEXT', url: 'TEXT', link: 'TEXT', attach: 'TEXT', formula: 'REAL', number: 'REAL', currency: 'REAL', percent: 'REAL', checkbox: 'INTEGER', date: 'TEXT' };
 
 /** fold a log view into current tables. `entries` is the page's LOG shape (op + body). Retractions and edits are applied in order. */
 export function materialize(entries) {
-  const dead = new Set(entries.filter((e) => e.op === 'retract').map((e) => e.body.of));
+  const dead = deadSet(entries);   // the screen's own rule: a withdrawn withdrawal counts, and deleted-for-good stays gone
   const tables = new Map();
   for (const e of entries) {
     if (e.op === 'retract' || dead.has(e.id)) continue;
@@ -22,6 +23,7 @@ export function materialize(entries) {
     const table = () => tables.get(b.tb);
     switch (e.op) {
       case 'tb+': tables.set(b.id, { id: b.id, ws: b.ws, name: b.name, std: b.std || null, columns: [], rows: [] }); break;
+      case 'tb=': { const t = tables.get(b.id); if (t && b.name) t.name = String(b.name); break; }
       case 'fld+': { const t = table(); if (t && !t.columns.some((c) => c.id === b.id)) t.columns.push({ id: b.id, name: b.n, type: b.t || 'text', mapping: b.m || null, to: b.to || null }); break; }
       case 'fld=': { const t = table(); const c = t && t.columns.find((x) => x.id === b.id); if (c && b.set) { const s = b.set; if ('n' in s) c.name = s.n; if ('t' in s) c.type = s.t; if ('m' in s) c.mapping = s.m; if ('to' in s) c.to = s.to; } break; }
       case 'row+': { const t = table(); if (t && !t.rows.some((x) => x.id === b.id)) t.rows.push({ id: b.id, v: { ...b.v } }); break; }
