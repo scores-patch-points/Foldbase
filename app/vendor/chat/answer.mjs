@@ -104,23 +104,46 @@ export async function ask({ q, view, history = [], model = null, onToken = () =>
   if (top && ix.floor == null && top.kind !== 'table' && !(top.titleHits > 0 && top.bodyHits < top.titleHits && top.paras.length)) ix.floor = await calibrateAsync(ix, retrieve, view);
   const c = compose(q, hits, { index: ix, view });
   for (const f of c.focuses || (c.focus ? [c.focus] : [])) { const h = hits.find((x) => x.addr === f.addr); if (h) h.best = f.best; }
-  let answer = c.answer, source = 'fold';
+  let answer = c.answer, source = 'fold', refused = '';
   if (model && hits.length) {
     // the mouth only voices: it is given the sentences already chosen from the files (not the files), and what it says is traced back to them afterwards
     try {
+      // nothing the model says is shown until it has been checked: a name, number or quoted word it brought of its own is never put on the screen
       let got = '';
-      const r = await model(speechPrompt(q, c.answer, history), (t) => { got += t; onToken(t); });
+      const r = await model(speechPrompt(q, c.answer, history), (t) => { got += t; });
       const text = String(r || got).trim();
       if (text) {
-        const used = c.cites.filter((x) => hits.some((h) => h.addr === x));
-        if (!got) onToken(text);
-        return finish(text + (used.length ? '\n\n' + used.map((x) => '[' + x + ']').join(' ') : ''), c, hits, 'model');
+        const invented = notInSources(text, q, c, hits);
+        if (!invented) {
+          const used = c.cites.filter((x) => hits.some((h) => h.addr === x));
+          onToken(text);
+          return finish(text + (used.length ? '\n\n' + used.map((x) => '[' + x + ']').join(' ') : ''), c, hits, 'model');
+        }
+        refused = invented;
       }
     } catch (e) { /* the composed reply stands */ }
   }
   const words = answer.split(/(\s+)/);   // regex-ok: whitespace split for streaming chunks
   for (let i = 0; i < words.length; i += 6) { if (signal && signal.aborted) break; onToken(words.slice(i, i + 6).join('')); await tick(); }
-  return finish(answer, c, hits, source);
+  const done = finish(answer, c, hits, source);
+  if (refused) done.checks = [{ s: 'the spoken reply was not shown: ' + refused + '; this is the text from the files', standing: 'partial' }, ...done.checks];
+  return done;
+}
+
+// ---- may a spoken reply be shown? ----
+const MARKS = /["“]([^"”\n]{1,80})["”]|(?<![\p{L}\p{N}])\p{N}[\p{N}.,:\/-]*|(?<=[\p{Ll},;:] )\p{Lu}[\p{L}\p{N}'’-]+/gu;   // regex-ok: shape of quotes, numbers and capitalised words
+/** why it may not (a short reason), or '' if it may: every quoted word, number and mid-sentence capitalised word must be in the excerpts, titles or question, and the reply must carry something of the excerpts beyond the question's and the file's own words */
+export function notInSources(text, q, c, hits) {
+  const flat = (s) => String(s).toLowerCase().replace(/\s+/g, ' ');
+  const have = flat([c.answer, q, ...hits.map((h) => h.title)].join(' '));
+  for (const m of String(text).matchAll(MARKS)) {
+    const x = flat(m[1] || m[0]).replace(/[.,:;\/-]+$/, '');
+    if (x && !have.includes(x)) return 'it said "' + x.slice(0, 40) + '", which is not in the files';
+  }
+  const known = new Set(tokens([q, ...hits.map((h) => h.title)].join(' ')));
+  const body = new Set(tokens(String(c.answer).replace(/\[[a-z]+:[\w.-]+\]/g, ' ').replace(/\*\*[^*]*\*\*/g, ' ')).filter((w) => !known.has(w)));
+  if (body.size && !tokens(text).some((w) => body.has(w))) return 'it said nothing the files say beyond the question';
+  return '';
 }
 function finish(answer, c, hits, source) {
   const addrs = new Set(hits.map((h) => h.addr));
