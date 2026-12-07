@@ -16,13 +16,15 @@ export function quoteCards(m, h) {
   for (const p of acc.parts) if (p.at) by.set(p.at, [...(by.get(p.at) || []), p.text]);
   if (!by.size) return '';
   const name = (at) => ((m.sources || []).find((s) => s.addr === at) || {}).title || at;
-  const card = ([at, words]) => '<button type="button" class="qcard" onclick="goSrc(\'' + esc(at) + '\')"><span class="qname">' + esc(name(at)) + '</span><span class="qtext">' + esc(words.join(' … ')) + '</span></button>';
+  // the page may give each source a picture (its site, or its kind of file); a card carries it beside the name
+  const head = (at) => '<span class="qhead">' + (h.badge ? h.badge(at) : '') + '<span class="qname">' + esc(name(at)) + '</span></span>';
+  const card = ([at, words]) => '<button type="button" class="qcard" onclick="goSrc(\'' + esc(at) + '\')">' + head(at) + '<span class="qtext">' + esc(words.join(' … ')) + '</span></button>';
   const all = [...by], others = (m.cites || []).filter((at) => !by.has(at));
   const missing = acc.parts.filter((p) => p.standing === 'gap').map((p) => p.missing).filter(Boolean);
   const more = all.length - Math.min(all.length, CARDS) + others.length;
   return (missing.length ? '<div class="qgap">Not found: ' + esc(missing.join(', ')) + '. Closest:</div>' : '') + '<div class="qcards">' + all.slice(0, CARDS).map(card).join('') + '</div>' +
     (more ? '<details class="qmore"><summary>' + more + ' more file' + (more === 1 ? '' : 's') + '</summary><div class="qcards">' + all.slice(CARDS).map(card).join('') +
-      others.map((at) => '<button type="button" class="qcard" onclick="goSrc(\'' + esc(at) + '\')"><span class="qname">' + esc(name(at)) + '</span></button>').join('') + '</div></details>' : '');
+      others.map((at) => '<button type="button" class="qcard" onclick="goSrc(\'' + esc(at) + '\')">' + head(at) + '</button>').join('') + '</div></details>' : '');
 }
 
 export function messageHtml(m, h) {
