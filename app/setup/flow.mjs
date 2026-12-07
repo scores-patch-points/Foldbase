@@ -16,7 +16,19 @@ export async function latestApp(fetcher = (...a) => fetch(...a)) {
 }
 /** what the app needs to connect, as one thing to hand over */
 export const connectionCode = (server, token) => btoa(JSON.stringify({ server, token })).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-export const MODULES = ['inbox-worker.mjs', 'inbox-storage.mjs', 'automation.mjs', 'forms.mjs'];
+export const ENTRY = 'inbox-worker.mjs';
+// every file the Worker program needs, found by following its own imports, so a new import is never left behind
+export async function programFiles(read) {
+  const files = [], todo = [ENTRY];
+  while (todo.length) {
+    const name = todo.shift();
+    if (files.some((f) => f.name === name)) continue;
+    const text = await read(name);
+    files.push({ name, text });
+    for (const m of text.matchAll(/^\s*(?:import|export)\s[^'";]*?from\s+['"](\.[^'"]+)['"]|^\s*import\s+['"](\.[^'"]+)['"]/gm)) todo.push(new URL(m[1] || m[2], `file:///${name}`).pathname.slice(1));   // regex-ok: import path
+  }
+  return files;
+}
 
 export const API = 'https://api.cloudflare.com/client/v4';
 export const TERMS = 'https://www.cloudflare.com/terms/';
@@ -90,11 +102,11 @@ export async function setUpInbox({ acceptTerms, name, appCommit = null, sha256, 
     const db = await call('make the database', `${base}/d1/database`, { token, body: { name: script } });
     onStep('Installing your inbox');
     const metadata = {
-      main_module: 'inbox-worker.mjs', compatibility_date: '2025-01-01',
+      main_module: ENTRY, compatibility_date: '2025-01-01',
       bindings: [{ type: 'd1', name: 'DB', database_id: db.uuid }, { type: 'secret_text', name: 'OPERATOR_TOKEN', text: operatorToken }, ...(appCommit ? [{ type: 'plain_text', name: 'APP_COMMIT', text: appCommit }] : [])],
       observability: { enabled: false, logs: { enabled: false } },   // no request log: the inbox's public /log is the record
     };
-    const files = await Promise.all(MODULES.map(async (m) => ({ name: m, file: m, type: 'application/javascript+module', text: await modules(m) })));
+    const files = (await programFiles(modules)).map((f) => ({ ...f, file: f.name, type: 'application/javascript+module' }));
     const form = multipart([{ name: 'metadata', file: 'metadata.json', type: 'application/json', text: JSON.stringify(metadata) }, ...files]);
     await call('install the program', `${base}/workers/scripts/${script}`, { token, method: 'PUT', form });
     // switching the web address on may not be allowed to a temporary account's key, and may already be on: carry on and see whether it answers
