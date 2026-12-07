@@ -117,7 +117,7 @@ export async function ask({ q, view, history = [], model = null, mode = 'tell', 
     try { text = String(await model(modePrompt(mode, q, said.answer), (t) => { got += t; }) || got).trim(); } catch (e) { text = ''; }
     if (text) {
       done = finish(text, c, hits, 'model');
-      done.account = asked(mode, text, said.parts.filter((p) => p.standing === 'stated'));
+      done.account = asked(mode, text, said.parts.filter((p) => p.standing === 'stated' || p.standing === 'excerpt'));
       done.statements = []; done.checks = [{ s: (done.account.parts[0].standing === 'lie' ? 'this reply is a lie you asked for; the files\' own words are underneath' : 'this reply is invented because you asked'), standing: 'partial' }];
     }
   }
