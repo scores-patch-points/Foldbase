@@ -37,7 +37,7 @@ export const OPS = {
   read: ['read', 'EVA·Figure'], map: ['map', 'CON·Figure'], retract: ['retract', 'NUL·Figure'],
   'form+': ['form', 'INS·Figure'], 'form=': ['form-set', 'DEF·Figure'],   // a table's public form: its definition, look and inbox key
   'inbox+': ['inbox', 'INS·Figure'], 'inbox=': ['inbox-set', 'DEF·Figure'],   // a private inbox of this space: where it is, its keys and its addresses
-  'auto+': ['auto', 'INS·Figure'],
+  'auto+': ['auto', 'INS·Figure'], 'place+': ['place', 'INS·Figure'],   // somewhere copies are sent: name and address, never a secret
   'auto-run+': ['auto-run', 'INS·Figure'], 'auto-node+': ['auto-node', 'INS·Figure'],
   'auto-trigger+': ['auto-trigger', 'INS·Figure'], 'auto-event+': ['auto-event', 'INS·Figure'], 'auto-claim+': ['auto-claim', 'INS·Figure'],
   'project+': ['project', 'INS·Figure'],
@@ -81,7 +81,7 @@ let uniq = 0;
 function addrOf(op, b) {
   const n = () => `${Date.now().toString(36)}${(++uniq).toString(36)}`;
   switch (op) {
-    case 'ws+': return `ws:${b.id}`; case 'tb+': return `tb:${b.id}`;
+    case 'ws+': return `ws:${b.id}`; case 'tb+': return `tb:${b.id}`; case 'place+': return `place:${b.id}`;
     case 'fld+': case 'fld=': return `fld:${b.tb}:${b.id}`;
     case 'form+': case 'form=': return `form:${b.tb}:${b.id}`;
     case 'inbox+': case 'inbox=': return `inbox:${b.id}`;
@@ -676,7 +676,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** land already-shaped rows (name-keyed objects) as a table — the ingest primitive. Creates a table, or appends to one of the same name.
      *  With a `key`, ids are CONTENT-DERIVED (idempotent): two devices ingesting the same source produce the same table/field/row ids, so a
      *  concurrent double-run converges to one canonical table (the fold dedupes by id). */
-    landTable({ name = 'Imported', columns, rows = [], ws = 'w1', append = false, key } = {}) {
+    landTable({ name = 'Imported', columns, rows = [], ws = 'w1', append = false, key, by } = {}) {
       columns = columns && columns.length ? columns : (rows.length ? Object.keys(rows[0]) : []);
       rows = (rows || []).map((r) => (r && typeof r === 'object' && !Array.isArray(r) ? r : { value: r }));
       if (key) {
@@ -692,7 +692,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         }
         const have = new Set(existing ? existing.rows.map((r) => r.id) : []);
         const rr = rows.map((r) => ({ id: `r${h12(`${key}\u0000${core.canonical(r)}`)}`, v: Object.fromEntries(columns.map((c, i) => [fieldIds[i], r[c]])) })).filter((r) => !have.has(r.id));
-        if (rr.length) space.append('rows+', { tb: tbId, rows: rr, src: { name } });
+        if (rr.length) space.append('rows+', { tb: tbId, rows: rr, src: { name, ...(by ? { by } : {}) } });
         return { tableId: tbId, fields: fieldIds.length, rows: rr.length };
       }
       if (append) {
@@ -702,7 +702,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
           const fieldMap = new Map(existing.columns.map((c) => [c.name, c.id]));
           for (const c of columns) if (!fieldMap.has(c)) { const id = `f${base}${fieldMap.size}`; space.append('fld+', { tb: existing.id, id, n: c, t: Tab.inferType(rows.map((r) => r[c])) }); fieldMap.set(c, id); }
           const rr = rows.map((r, i) => ({ id: `r${base}${i}`, v: Object.fromEntries(columns.map((c) => [fieldMap.get(c), r[c]])) }));
-          space.append('rows+', { tb: existing.id, rows: rr, src: { name } });
+          space.append('rows+', { tb: existing.id, rows: rr, src: { name, ...(by ? { by } : {}) } });
           return { tableId: existing.id, fields: fieldMap.size, rows: rr.length };
         }
       }
@@ -712,7 +712,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       space.append('tb+', { id: tbId, ws, name: spec.name, std: null });
       const fields = spec.fields.map((f, i) => ({ id: `f${base}${i}`, ...f }));
       for (const f of fields) space.append('fld+', { tb: tbId, id: f.id, n: f.n, t: f.t });
-      space.append('rows+', { tb: tbId, rows: spec.rows.map((r, i) => ({ id: `r${base}${i}`, v: Object.fromEntries(fields.map((f) => [f.id, r[f.n]])) })) });
+      space.append('rows+', { tb: tbId, rows: spec.rows.map((r, i) => ({ id: `r${base}${i}`, v: Object.fromEntries(fields.map((f) => [f.id, r[f.n]])) })), ...(by ? { src: { name, by } } : {}) });
       return { tableId: tbId, fields: fields.length, rows: spec.rows.length };
     },
     /** fold the log into named tables (the relational view). Everything is derived — a deletable cache. */
@@ -738,10 +738,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return { ...result, runId };
     },
     /** register a trigger for an automation — an entry any peer can read. Peers act on it, no one orchestrates it. */
-    registerTrigger({ id, auto, type, path, cron, intervalMs } = {}) {
-      const t = { id: id || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, auto: auto || null, type: type || 'manual', path: path || null, cron: cron || null, intervalMs: intervalMs || null, last: null, next: null };
-      space.append('auto-trigger+', t);
-      return t;
+    registerTrigger({ id, auto, type, path, cron, intervalMs, tb, at, from } = {}) {
+      const t = { id: id || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, auto: auto || null, type: type || 'manual', path: path || null, cron: cron || null, intervalMs: intervalMs || null, last: null, next: null, ...(tb ? { tb } : {}), ...(at ? { at } : {}), ...(from ? { from } : {}) };
+      const entry = space.append('auto-trigger+', t);
+      return { ...t, eid: entry.id };
     },
     /** read the audit trail: every automation definition, run, node result, trigger and claim, in order. */
     automationLog() { return space.view().filter((e) => ['auto+', 'auto-run+', 'auto-node+', 'auto-trigger+', 'auto-event+', 'auto-claim+'].includes(e.op)); },

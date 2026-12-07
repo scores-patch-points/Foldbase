@@ -54,7 +54,7 @@ async function cloudflare({ failAt } = {}) {
     if (p === '/accounts/acc/workers/scripts/my-inbox' && request.method === 'PUT') {
       const form = await request.formData(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wrk-')); dirs.push(dir);
       seen.metadata = JSON.parse(await form.get('metadata').text());
-      for (const [name, part] of form) if (name !== 'metadata') fs.writeFileSync(path.join(dir, name), await part.text());
+      for (const [name, part] of form) if (name !== 'metadata') { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), await part.text()); }
       worker = (await import(pathToFileURL(path.join(dir, seen.metadata.main_module)).href)).default;
       seen.db = d1(); env = { DB: seen.db, OPERATOR_TOKEN: seen.metadata.bindings.find((b) => b.name === 'OPERATOR_TOKEN').text };
       return ok({ id: 'my-inbox' });
