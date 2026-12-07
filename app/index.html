@@ -572,7 +572,7 @@ body.inchat .cinput{max-width:800px;margin:0 auto;padding:8px 20px 20px;flex:non
 .chips{display:flex;gap:8px;overflow-x:auto;margin:0 0 12px;scrollbar-width:none}.chipb{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line2);background:none;color:var(--ink);font:inherit;cursor:pointer}.chipb.on{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
 .desk{position:relative;min-height:160px;margin:6px 0 40px}.dk{position:absolute;left:0;top:0;width:96px;height:108px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px 4px;border-radius:10px;cursor:pointer;user-select:none;-webkit-user-select:none;transition:transform .14s ease,background .12s;touch-action:manipulation;outline:0}
 .dk:hover,.dk:focus-visible{background:var(--sel)}.dk:focus-visible{box-shadow:0 0 0 2px var(--acc)}.dk.drag{transition:none;z-index:6;background:var(--sel);box-shadow:0 8px 24px rgba(0,0,0,.28);cursor:grabbing;opacity:.95}.dk.into,.dpath .into{outline:2px solid var(--acc);outline-offset:-2px;background:var(--accbg)}
-.dki{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:12px;background:var(--s1);color:var(--acc)}.dki svg{width:30px;height:30px}.dk[data-k=folder] .dki{background:var(--accbg)}
+.dki{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:12px;background:var(--s1);color:var(--acc)}.dki svg{width:30px;height:30px}.dk[data-k=folder] .dki{background:var(--accbg)}.dki.img{background:none;overflow:hidden}.dki.img img{width:52px;height:52px;object-fit:cover;border-radius:12px;pointer-events:none}
 .dkn{max-width:100%;text-align:center;font-size:13px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;color:var(--ink)}
 .dkm{position:absolute;top:2px;right:2px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer;padding:0;opacity:0}.dkm svg{width:16px;height:16px}.dk:hover .dkm,.dk:focus-within .dkm{opacity:1}.dkm:hover{background:var(--sel);color:var(--fg)}@media (hover:none){.dkm{opacity:.7}}
 .dk.drag .dkm{display:none}
@@ -2322,14 +2322,24 @@ let DK=null;import('./desk.mjs').then(m=>{DK=m;if(U.sel==='home')render();}).cat
 const POS=(()=>{let at=-1,v=null;return()=>{if(at===LOG.length&&v)return v;const gone=new Set(),m=new Map();
  for(let i=LOG.length-1;i>=0;i--){const e=LOG[i],b=e.body||{};if(e.op==='retract'){if(!gone.has(e.id)&&typeof b.of==='string')gone.add(b.of);}else if(e.op==='pos='&&!gone.has(e.id)&&typeof b.ref==='string'&&!m.has(b.ref))m.set(b.ref,{x:b.x,y:b.y});}
  at=LOG.length;return v=m;};})();
+/* a folder's icon: the picture the person chose (a "ficon=" entry holding an image), else what is inside it: the kind most of its items share, else a plain folder */
+const FIC=(()=>{let at=-1,v=null;return()=>{if(at===LOG.length&&v)return v;const gone=new Set(),m=new Map();
+ for(let i=LOG.length-1;i>=0;i--){const e=LOG[i],b=e.body||{};if(e.op==='retract'){if(!gone.has(e.id)&&typeof b.of==='string')gone.add(b.of);}else if(e.op==='ficon='&&!gone.has(e.id)&&typeof b.ref==='string'&&!m.has(b.ref))m.set(b.ref,b.hash||null);}
+ at=LOG.length;return v=m;};})();
+const _iurl=new Map();
+function iconUrl(hash){if(_iurl.has(hash))return _iurl.get(hash);const b=BLOBS.get(hash);if(!b)return '';const u=URL.createObjectURL(new Blob([b.bytes],{type:b.type||'image/png'}));_iurl.set(hash,u);return u;}
+function folderIcons(){const per=new Map();
+ for(const x of homeItems()){const f=DRV().place.get('home|home:'+x.key)||'';if(!f)continue;const k=x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):KINDS.find(k=>k[0]===x.k)[3];
+  const o=per.get(f)||{n:0,by:{}};o.n++;o.by[k]=(o.by[k]||0)+1;per.set(f,o);}
+ const out=new Map();for(const [f,o] of per){const [top,c]=Object.entries(o.by).sort((a,b)=>b[1]-a[1])[0];out.set(f,c/o.n>=0.6?top:'folder-open');}return out;}
 let HS=[];   // the items drawn on the desk now, so an icon can say which one it is by number
 function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf||'all',cur=folderOf('home'),trail=pathOf('home',cur);
  const chip=(id,t)=>'<button class="chipb'+(f===id?' on':'')+'" aria-pressed="'+(f===id)+'" onclick="U.hf=\''+id+'\';render()">'+t+'</button>';
  HS=all.filter(x=>(f==='all'||x.k===f)&&inHere('home','home:'+x.key)).slice(0,300);
  const fl=kidsOf('home',cur),crumb=(id,t)=>'<button data-drop="'+id+'" onclick="goFolder(\'home\',\''+id+'\')">'+esc(t)+'</button>';
- const tile=(ref,i,kind,icon,name,sub)=>'<div class="dk" role="button" tabindex="0" data-ref="'+esc(ref)+'" data-k="'+kind+'" data-i="'+i+'" aria-label="'+esc(name)+(sub?', '+esc(sub):'')+'"><span class="dki">'+ic(icon)+'</span><span class="dkn">'+esc(name)+'</span>'+
+ const tile=(ref,i,kind,icon,name,sub,img)=>'<div class="dk" role="button" tabindex="0" data-ref="'+esc(ref)+'" data-k="'+kind+'" data-i="'+i+'" aria-label="'+esc(name)+(sub?', '+esc(sub):'')+'"><span class="dki'+(img?' img':'')+'">'+(img?'<img alt="" draggable="false" src="'+img+'">':ic(icon))+'</span><span class="dkn">'+esc(name)+'</span>'+
   (ENGINE.mirror?'':'<button class="dkm" aria-label="More for '+esc(name)+'" data-more="1">'+ic('dots')+'</button>')+'</div>';
- const tiles=fl.map((g,i)=>tile('home:'+g.id,g.id,'folder','folder',g.name,'folder')).join('')+HS.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);return tile('home:'+x.key,i,'item',k[3],x.name,k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):''));}).join('');
+ const auto=folderIcons(),tiles=fl.map((g,i)=>{const h=FIC().get('home:'+g.id);return tile('home:'+g.id,g.id,'folder',auto.get(g.id)||'folder',g.name,'folder',h?iconUrl(h):'');}).join('')+HS.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);return tile('home:'+x.key,i,'item',x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):k[3],x.name,k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):''));}).join('');
  queueMicrotask(deskLayout);
  return '<h1>Home</h1>'+todayCard()+'<div class="chips">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'+
   '<div class="dbar"><nav class="dpath" aria-label="Folders">'+(cur?crumb('','Home')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join(''):'<b>Home</b>')+'</nav>'+
@@ -2367,6 +2377,13 @@ addEventListener('resize',()=>{if(U.sel==='home')requestAnimationFrame(deskLayou
  function dropTarget(ev,self){const els=document.elementsFromPoint(ev.clientX,ev.clientY);
   for(const e of els){if(e===self||self.contains(e))continue;const f=e.closest&&e.closest('.dk[data-k=folder]');if(f&&f!==self)return{el:f,folder:f.dataset.ref.slice(5)};const c=e.closest&&e.closest('.dpath [data-drop]');if(c)return{el:c,folder:c.dataset.drop};}return null;}
 })();
+/* choose a picture for a folder: shrunk to a small square so it costs the log little, kept as a blob like any file */
+async function folderImage(id,files){const f=files&&files[0];if(!f)return;closeM();
+ if(!/^image\/(png|jpeg|webp|gif)$/.test(f.type)){snack('Choose a PNG, JPEG, WebP or GIF picture');return;}
+ const bmp=await createImageBitmap(f),c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),s=Math.min(bmp.width,bmp.height);
+ g.drawImage(bmp,(bmp.width-s)/2,(bmp.height-s)/2,s,s,0,0,128,128);const blob=await new Promise(r=>c.toBlob(r,'image/png')),bytes=new Uint8Array(await blob.arrayBuffer()),hash=await putBlob(bytes,'image/png');
+ const r=await act('ficon=',{ref:'home:'+id,hash});snack('Folder picture set','Undo',()=>act('retract',{of:r.id}));}
+async function folderImageClear(id){closeM();const r=await act('ficon=',{ref:'home:'+id,hash:null});snack('Folder icon back to automatic','Undo',()=>act('retract',{of:r.id}));}
 function deskOpen(t){if(t.dataset.k==='folder')return goFolder('home',t.dataset.ref.slice(5));openItem(+t.dataset.i);}
 function deskMore(t){if(t.dataset.k==='folder')return folderMenu(t.dataset.ref.slice(5));itemSheet(+t.dataset.i);}
 function openItem(i){const x=homeShown()[i];if(!x)return;NAVOPEN=false;

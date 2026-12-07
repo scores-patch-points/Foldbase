@@ -73,6 +73,7 @@ function describe(e, byId) {
   if (e.op === 'cell=') return { verb: 'Edited', what: 'a cell' };
   if (e.op === 'row+' || e.op === 'rows+') return { verb: 'Added', what: e.op === 'rows+' ? `${(b.rows || []).length} rows` : 'a row' };
   if (e.op === 'in=') return { verb: 'Moved', what: 'an item' };
+  if (e.op === 'ficon=') return { verb: 'Changed', what: 'a folder icon' };
   if (e.op === 'folder=') return { verb: 'Renamed', what: named({ kind: 'folder', name: b.name }) };
   if (e.op === 'voice+') return { verb: 'Recorded', what: 'a voice note' };
   if (e.op === 'map') return { verb: b.status === 'confirmed' ? 'Confirmed' : 'Matched', what: 'a column' };
