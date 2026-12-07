@@ -215,6 +215,7 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .cmsg.cu .cbody{background:var(--acc);color:var(--bg);border-radius:18px 18px 5px 18px}
 .cmsg.cs{max-width:100%;display:block}
 .cmsg.cs .cbody{background:none;border:0;border-radius:0;padding:0}
+.csrc{margin-top:10px}.csrc summary{cursor:pointer}.csrcitem{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.csrcitem small{color:var(--mut);margin-left:6px}.csrcitem blockquote{margin:6px 0 0;color:var(--mut);font-size:13px;max-height:9em;overflow:auto;white-space:pre-wrap;border-left:2px solid var(--line2);padding-left:10px}.csrc .ck b{display:inline-block;min-width:18px;text-align:center;border-radius:9px;background:var(--accbg);color:var(--acc);margin-right:6px}
 .cbody{padding:9px 14px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
 .think{color:var(--mut);font-style:italic}
 .cground{font-size:12px;opacity:.68;margin-top:10px}
@@ -2480,6 +2481,14 @@ function attachFacts(att){const out=[];
   else if(a.kind==='doc'){const d=D.docs.find(x=>x.id===a.id);if(d)out.push('doc "'+d.title+'": '+blkText(d).slice(0,500));}
  }
  return out;}
+/* how each source came to be text, from the entry that recorded it: which reader, how much of it, and where that entry is in the log */
+function withHow(list){return (list||[]).map(x=>{if(x.addr.startsWith('file:')){const rs=READS(x.addr.slice(5)),r=rs[rs.length-1];if(r)return {...x,how:'read as '+r.kind+' ('+r.tier+(r.facts&&r.facts.pages?', '+r.facts.pages+' pages':'')+') by entry '+String(r.eid||'').slice(0,8)};}return x;});}
+/* open what a citation names */
+function goSrc(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);
+ if(k==='file'){const f=D.files.find(x=>x.hash===id);if(f){U.ws=f.ws;U.sel='files';U.open=id;U.view=id;}}
+ else if(k==='doc'){const d=D.docs.find(x=>x.id===id);if(d){U.ws=d.ws;U.sel=d.kind==='note'?'notes':'doc:'+d.id;if(d.kind==='note'){render();return keepOpen(d.id);}}}
+ else if(k==='tb'){const t=D.tb.find(x=>x.id===id);if(t){U.ws=t.ws;U.tab='data';U.sel=t.id;}}
+ render();}
 /* a citation shows the name of what it cites (the address stays in the link) */
 function srcLabel(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);let n='';try{if(k==='file'){const f=D.files.find(x=>x.hash===id);n=f&&f.name;}else if(k==='doc'){const d=D.docs.find(x=>x.id===id);n=d&&d.title;}else if(k==='tb'){const t=D.tb.find(x=>x.id===id);n=t&&t.name;}}catch(e){}return esc(String(n||a).slice(0,60));}
 function md(s){if(!s)return'';const codes=[];let t=String(s).replace(/```([\s\S]*?)```/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});t=esc(t);
@@ -2713,7 +2722,7 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  if(U.chatBackend==='opencode'&&ocConfig()){const pm={role:'sys',text:'',pending:true};U.ocSess=U.ocSess||{};const sh={id:c.id,msgs:[pm],get ocSession(){return U.ocSess[c.id];},set ocSession(v){U.ocSess[c.id]=v;}};const o=await askOpencode(q,sh,onTok);r={answer:o.answer,tools:pm.tools||o.tools||[],checks:[],cites:[]};}
  else r=await ask(q,att,c,onTok);
  if(raf)cancelAnimationFrame(raf);
- const sys={role:'sys',text:r.answer,checks:r.checks||[],facts:r.facts||[],tools:r.tools||[],cites:r.cites||[]};
+ const sys={role:'sys',text:r.answer,checks:r.checks||[],facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[]};
  if(bubble)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
  await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();
  }finally{asking=false;focusId('cq');}}
