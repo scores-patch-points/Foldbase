@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Foldbase</title>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./brand/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon-32.png"><link rel="apple-touch-icon" href="./brand/icon-180.png"><meta name="theme-color" content="#17171a"><meta name="apple-mobile-web-app-capable" content="yes">
+<script src="./accounts.js"></script>
 <script>if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});</script>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.5.3/papaparse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hyperformula@3.5.0/dist/hyperformula.full.min.js"></script>
@@ -13,6 +14,7 @@
 <script src="./people.js"></script>
 <script src="./drive.js"></script>
 <script src="./sources.js"></script>
+<script src="./forms-ui.js"></script>
 <script src="./vendor/falsify.js"></script>
 <script type="module">import * as Murch from './vendor/pacing.js';window.Murch=Murch;</script>
 <script src="./config.js" onerror="void 0"></script>
@@ -36,11 +38,21 @@ const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
   for(const idb of [db,db+'-meta'])   // a space is its data store (IndexedDB, or an OPFS folder) plus its key database ("-meta")
    try{await new Promise(r=>{const q=indexedDB.deleteDatabase(idb);q.onsuccess=q.onerror=q.onblocked=()=>r();});}catch{}
   try{await (await navigator.storage.getDirectory()).removeEntry('pharos-'+db,{recursive:true});}catch{}}
- try{localStorage.removeItem('eodb-drop');}catch{}}
+ for(const n of drop)try{await window.EODB_PURGE(n);}catch{}
+ try{for(const n of drop)localStorage.removeItem('eodb-passkey:'+n);localStorage.removeItem('eodb-drop');}catch{}}
 // spaces are host-level: each is its own pharos with its own keys and its own IndexedDB store, encrypted separately.
-const spaceName=()=>localStorage.getItem('eodb-space')||(JSON.parse(localStorage.getItem('eodb-spaces')||'[]')[0])||'Work';
+// Each tab keeps its own space (sessionStorage), so several can be open side by side; localStorage only says where a NEW tab starts. A link with
+// ?space=Name opens that one (if this device has it).
+{const q=new URLSearchParams(location.search),want=q.get('space');if(want!==null){let have=[];try{have=JSON.parse(localStorage.getItem('eodb-spaces')||'[]');}catch{}
+ if(have.includes(want))sessionStorage.setItem('eodb-space',want);q.delete('space');history.replaceState(null,'',location.pathname+(q.size?'?'+q:'')+location.hash);}}
+// ?framed=Name is an account kept open inside this app's own window (see accounts, below): it is that one, whatever the tab says
+const framed=new URLSearchParams(location.search).get('framed');
+const spaceName=()=>framed||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||(JSON.parse(localStorage.getItem('eodb-spaces')||'[]')[0])||'Work';
+import * as Passkey from './passkey.mjs';window.EODB_PASSKEY=Passkey;
+// is this the password of the open space? asked before a passkey is made to stand in for it
+window.EODB_CHECKPW=async(password)=>{const space=window.__SPACE||spaceName();try{const s=await B.openBrowserStore({name:space,backend:(await B.autoBackend('eodb-log-'+space)).backend,passphrase:password});s.close();return true;}catch(e){if(e&&e.code==='WRONG_PASSPHRASE')return false;throw e;}};
 const keymodeFor=async(space)=>{try{return await (await B.autoBackend('eodb-log-'+(space||spaceName()))).backend.getMeta('keymode');}catch{return null;}};
-const open=async(opts={})=>{const space=opts.space||spaceName();const log=await B.autoBackend('eodb-log-'+space),blobs=await B.autoBackend('eodb-blobs-'+space);window.__SPACE=space;
+const open=async(opts={})=>{const space=opts.space||spaceName();const log=await B.autoBackend('eodb-log-'+space),blobs=await B.autoBackend('eodb-blobs-'+space);window.__SPACE=space;if(!framed)sessionStorage.setItem('eodb-space',space);
  window.__ENGINE_READY=openSpace({name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,join,...opts}).then(e=>{window.ENGINE=e;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
@@ -656,7 +668,7 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
 }
 </style><style>
 #side .nhead{display:flex;align-items:center;padding-top:12px;padding-bottom:2px;padding-right:12px}.nsecgo{flex:1;text-align:left;background:none;border:0;padding:6px 0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;cursor:pointer}.nsecgo.on,.nsecgo:hover{color:var(--acc)}.nsecadd{background:none;border:0;color:var(--mut);cursor:pointer;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:8px}.nsecadd:hover{background:var(--sel)}
-#side .dbkids{margin-left:26px;border-left:1px solid var(--line2);padding-left:2px}#side .dbkids .it.sub{padding-left:10px!important;margin-left:0!important}#side .dbkids .add{color:var(--mut)}
+#side .dbkids{margin-left:26px;padding-left:2px}#side .dbkids .it.sub{padding-left:10px!important;margin-left:0!important}#side .dbkids .add{color:var(--mut)}
 #side .it .car{cursor:pointer}
 @media (max-width:800px){.nsecgo,.nsecadd{min-height:44px}.nsecadd{width:44px}}
 </style><style>.exp{position:relative;display:inline-block}.exp>summary{display:inline-flex;gap:6px;align-items:center;cursor:pointer;list-style:none}.exp>summary::-webkit-details-marker{display:none}.expmenu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:180px;max-height:50vh;overflow:auto;background:var(--s1);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:4px;display:flex;flex-direction:column}.expmenu button{text-align:left;background:none;border:0;color:var(--ink);font:inherit;padding:8px 10px;border-radius:6px;cursor:pointer}.expmenu button:hover{background:var(--sel)}
@@ -691,7 +703,7 @@ body{font-family:var(--sans)}h1,h2{letter-spacing:-.02em}
 @media (max-width:800px){.posters{grid-template-columns:1fr 1fr;gap:8px}.vbar .tool{min-height:44px}.vbar .tool span{display:inline}}
 body[data-at=videos] .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
 </style><style>
-#side .nkids{margin-left:14px;border-left:1px solid var(--line);padding-left:2px}
+#side .nkids{margin-left:14px;padding-left:2px}
 #side .navscroll>.nsec,#side .nhead{padding-top:12px;padding-bottom:2px}#side .navscroll .it{min-height:32px;padding-top:4px;padding-bottom:4px}
 .arow{border-bottom:1px solid var(--line);padding:8px 0}.ahead{display:flex;gap:10px;align-items:center}.alink{flex:1;min-width:0;text-align:left;background:none;border:0;color:var(--ink);font:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;padding:6px 0}.alink[disabled]{cursor:default}.ahead small{color:var(--mut)}.arow audio{width:100%;height:36px;margin-top:4px}
 body[data-at=audio] .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
@@ -796,7 +808,7 @@ function fold(upto){
  const dead=new Set();   // newest first, so withdrawing a withdrawal brings the thing back
  for(const e of L)if(e.op==='tomb+'&&e.body)dead.add(e.body.of);   // deleted for good: no retraction brings it back
  for(let i=L.length-1;i>=0;i--)if(L[i].op==='retract'&&!dead.has(L[i].id))dead.add(L[i].body.of);
-  const S={ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]};
+  const S={forms:[],inboxes:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]};
  for(const e of L){if(e.op==='retract'||(dead.has(e.id)&&e.op!=='blk+'))continue;const b=e.body;
   const tb=()=>S.tb.find(x=>x.id===b.tb);
   switch(e.op){
@@ -811,7 +823,12 @@ function fold(upto){
    case 'tb+':S.tb.push({id:b.id,ws:b.ws,name:b.name,std:b.std,f:[],r:[],eid:e.id});break;
    case 'fld+':{const t=tb();if(t)t.f.push({id:b.id,n:b.n,t:b.t,m:b.m,to:b.to,x:b.x});break;}
    case 'fld=':{const t=tb();const f=t&&t.f.find(x=>x.id===b.id);if(f)Object.assign(f,b.set);break;}
-   case 'row+':{const t=tb();if(t)t.r.push({id:b.id,v:{...b.v},eid:e.id});break;}
+   // a form's answer collected by two devices at once is one row
+   case 'row+':{const t=tb();if(t&&!(String(b.id).startsWith('rsub_')&&t.r.some(r=>r.id===b.id)))t.r.push({id:b.id,v:{...b.v},eid:e.id});break;}
+   case 'inbox+':S.inboxes.push({id:b.id,json:String(b.json||''),eid:e.id});break;
+   case 'inbox=':{const x=S.inboxes.find(f=>f.id===b.id);if(x)x.json=String(b.json||'');break;}
+   case 'form+':S.forms.push({id:b.id,tb:b.tb,json:String(b.json||''),eid:e.id});break;
+   case 'form=':{const x=S.forms.find(f=>f.id===b.id);if(x)x.json=String(b.json||'');break;}
    case 'rows+':{const t=tb();if(t)for(const r of b.rows)t.r.push({id:r.id,v:{...r.v},src:b.src,eid:e.id});break;}
    case 'cell=':{const t=tb();const r=t&&t.r.find(x=>x.id===b.rid);if(r)r.v[b.fid]=b.v;break;}
    case 'file+':S.files.push({...b,eid:e.id,seq:e.seq});break;
@@ -1082,22 +1099,45 @@ function tabbar(){const t=document.getElementById('tabbar');if(!t)return;const o
  const tab=(on,go,i,n)=>'<button class="t'+(on?' on':'')+'"'+(on?' aria-current="page"':'')+' onclick="'+go+'">'+ic(i)+'<span>'+n+'</span></button>';
  t.innerHTML=tab(!NAVOPEN&&U.sel==='home',"goSection('home')",'house','Home')+main.map(x=>tab(here(x[0]),"goSection('"+x[0]+"')",x[1],x[0]==='docs'?'Docs':x[2])).join('')+tab(NAVOPEN,'toggleMenu()',NAVOPEN?'x':'list',NAVOPEN?'Close':'Menu');}
 function listSpaces(){try{return JSON.parse(localStorage.getItem('eodb-spaces')||'[]');}catch{return [];}}
-function currentSpace(){return localStorage.getItem('eodb-space')||listSpaces()[0]||'Work';}
-function createSpace(n){n=String(n||'').trim()||'New space';const s=listSpaces();if(!s.length&&currentSpace()!==n)s.push(currentSpace());if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}localStorage.setItem('eodb-space',n);return n;}
-function switchSpace(n){localStorage.setItem('eodb-space',n);location.reload();}
+// the space THIS tab has open: never another tab's, or removing and renaming would act on a space the person is not looking at
+function currentSpace(){return window.__SPACE||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||listSpaces()[0]||'Work';}
+const FRAMED=new URLSearchParams(location.search).get('framed');
+function pickSpace(n){localStorage.setItem('eodb-space',n);if(!FRAMED)sessionStorage.setItem('eodb-space',n);}
+/* ---- accounts: switching keeps every account you have unlocked open and running (syncing, collecting answers); each is the whole app in a frame of
+   its own, so one account's data never mixes with another's. The first one is this window itself. Nothing is locked by switching. ---- */
+const ACCOUNTS=new Map();   // space -> its frame
+const accountsHost=()=>{try{return FRAMED&&window.parent!==window&&window.parent.showAccount?window.parent:window;}catch{return window;}};
+const sealsAway=n=>localStorage.getItem('eodb-seal:'+n)==='on';
+function showAccount(n){const own=n===window.__SPACE;
+ const shown=[...ACCOUNTS].find(([,f])=>f.style.display!=='none');const leaving=shown?shown[0]:window.__SPACE;
+ if(leaving!==n&&sealsAway(leaving)){
+  if(leaving===window.__SPACE){pickSpace(n);location.reload();return;}   // this window's own account: only a reload forgets its key
+  ACCOUNTS.get(leaving).remove();ACCOUNTS.delete(leaving);
+ }
+ if(!own&&!ACCOUNTS.has(n)){const f=document.createElement('iframe');f.className='account';f.title='Account: '+n;f.allow='microphone; camera; clipboard-read; clipboard-write; fullscreen';
+  f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:200;background:var(--bg)';f.src=location.pathname+'?framed='+encodeURIComponent(n);document.body.appendChild(f);ACCOUNTS.set(n,f);}
+ for(const [name,f] of ACCOUNTS)f.style.display=name===n?'block':'none';
+ localStorage.setItem('eodb-space',n);closeM();}
+function dropAccount(n){const f=ACCOUNTS.get(n);if(f){f.remove();ACCOUNTS.delete(n);}showAccount(window.__SPACE);}
+function openSpaceInTab(n){window.open(location.pathname+'?space='+encodeURIComponent(n),'_blank','noopener');}
+function createSpace(n){n=String(n||'').trim()||'New space';const s=listSpaces();if(!s.length&&currentSpace()!==n)s.push(currentSpace());if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}pickSpace(n);return n;}
+function switchSpace(n){const host=accountsHost();document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on'));closeM();host.showAccount(n);}
 function openNewSpace(){document.getElementById('sheet').innerHTML=
  '<div class="fh"><h2>Create a new space</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+
  '<p class="note">A space is a whole separate store with its own keys and files — <b>not</b> a database inside this space. Give it a name and it opens fresh.</p>'+
  '<div class="field"><label class="note">Name</label><input id="nspace" placeholder="e.g. Work, Personal, Archive" onkeydown="if(event.key===\'Enter\')spaceCreate()"></div>'+
  '<button class="b p" onclick="spaceCreate()">'+ic('check')+' Create space</button>';
  document.getElementById('modal').classList.add('on');focusId('nspace');}
-function spaceCreate(){const n=String((document.getElementById('nspace')||{}).value||'').trim();if(!n)return;createSpace(n);location.reload();}
+function spaceCreate(){const n=String((document.getElementById('nspace')||{}).value||'').trim();if(!n)return;const s=listSpaces();if(!s.length)s.push(currentSpace());if(!s.includes(n))s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));switchSpace(n);}
 /** remove the current space from this device: it leaves the list now, and its stores are deleted on the next load. Copies on other devices stay. */
 function removeSpace(){const cur=currentSpace();
  if(!confirm('Remove "'+spaceLabel()+'" from this device? Everything stored here for it is deleted. Unless another device holds a copy, it cannot be recovered.'))return;
  const l=listSpaces().filter(x=>x!==cur);localStorage.setItem('eodb-spaces',JSON.stringify(l));
- if(l.length)localStorage.setItem('eodb-space',l[0]);else localStorage.removeItem('eodb-space');
+ sessionStorage.removeItem('eodb-space');if(localStorage.getItem('eodb-space')===cur){if(l.length)localStorage.setItem('eodb-space',l[0]);else localStorage.removeItem('eodb-space');}
  const drop=JSON.parse(localStorage.getItem('eodb-drop')||'[]');if(!drop.includes(cur))drop.push(cur);localStorage.setItem('eodb-drop',JSON.stringify(drop));
+ const host=accountsHost();
+ if(host!==window){host.dropAccount(cur);return;}   // an account in a frame: close it; its stores are deleted on the next load
+ for(const f of ACCOUNTS.values())f.remove();
  location.replace(location.pathname);}
 /* ---- the space's name: an entry in the log, so every linked device shows it. The stored (founding) name never changes. ---- */
 function labels(){try{return JSON.parse(localStorage.getItem('eodb-labels')||'{}');}catch{return {};}}
@@ -1170,7 +1210,7 @@ function topCrumb(){const segs=crumbSegs(),n=segs.length;
 /* ---- sidebar head: space switcher, avatar, search, New ---- */
 function spaceMenu(){const cur=currentSpace();const l=listSpaces();if(!l.includes(cur))l.unshift(cur);
  let h='<div class="menu" id="spmenu" onclick="event.stopPropagation()"><div class="mh">Spaces</div>';
- for(const x of l)h+='<div class="mi'+(x===cur?' cur':'')+'" data-space="'+esc(x)+'" onclick="switchSpace(this.dataset.space)">'+(x===cur?ic('check'):'<span class="gap"></span>')+'<span>'+esc(spaceLabel(x))+'</span></div>';
+ for(const x of l)h+='<div class="mi'+(x===cur?' cur':'')+'" data-space="'+esc(x)+'" onclick="switchSpace(this.dataset.space)">'+(x===cur?ic('check'):'<span class="gap"></span>')+'<span>'+esc(spaceLabel(x))+'</span>'+(x===cur?'':'<button class="b g" style="margin-left:auto" title="Open in a new tab" aria-label="Open in a new tab" data-space="'+esc(x)+'" onclick="event.stopPropagation();openSpaceInTab(this.dataset.space)">'+ic('arrows-out-simple')+'</button>')+'</div>';
  h+='<div class="mi" onclick="renameSpace()">'+ic('note-pencil')+'<span>Rename this space\u2026</span></div>';
  h+='<div class="mi" onclick="openNewSpace()">'+ic('plus')+'<span>New space\u2026</span></div><div class="ms"></div>';
  h+='<div class="mi" onclick="removeSpace()">'+ic('trash')+'<span>Remove this space from this device\u2026</span></div>';
@@ -1346,6 +1386,7 @@ function vTable(){const t=TB(U.sel);if(!t){U.sel='ws';return vWs();}
  const back=phone()?'<button class="b g" aria-label="Back to databases" onclick="U.sel=\'ws\';render()">'+ic('arrow-left')+'</button>':'';
  let h=crumb(ic('table')+' '+esc(t.name))+'<div class="tbar">'+back+'<h1><button class="tname" title="Rename" onclick="dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+(ENGINE.mirror?'':' '+ic('caret-down'))+'</button>'+(t.std?' <span class="chip c-n">follows '+esc(t.std)+'</span>':'')+'</h1><span class="grow1"></span>'+
   (sourced||U.tab==='prov'?'<button class="tool'+(U.tab==='prov'?' on':'')+'" onclick="U.tab=U.tab===\'prov\'?\'data\':\'prov\';render()">'+ic('git-branch')+'<span>Sources</span></button>':'')+
+  (ENGINE.mirror?'':'<button class="tool" onclick="openForm(\''+t.id+'\')">'+ic('list-checks')+'<span>Form</span></button>')+
   (ENGINE.mirror?'':'<button class="tool" onclick="fieldList(\''+t.id+'\')">'+ic('sliders-horizontal')+'<span>Fields</span></button>')+convertMenu('cvtb',t.id)+'</div>';
  return h+(U.tab==='prov'?vProv(t):phone()?vRecords(t):vData(t));}
 /* ---- fields are managed from the column headers, the way a base app does it ---- */
@@ -1484,7 +1525,7 @@ function vHistory(src){const k=U.tt==null?null:U.tt;const ml=D.mapLog.filter(e=>
 /* ================= LOG inspector and time travel ================= */
 function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id);return i<0?'?':'#'+(i+1);};
  switch(e.op){case 'ws+':return 'Database "'+b.name+'"';case 'tb+':return 'Table "'+b.name+'"';case 'fld+':return 'Field "'+b.n+'" ('+ft(b.t).n+')';case 'fld=':return 'Field changed: '+Object.keys(b.set).join(', ');
-  case 'row+':return 'Row added';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
+  case 'row+':return 'Row added';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
  let h='<div class="crumb">'+ic('hard-drives')+' Spaces '+ic('caret-right')+' '+ic('scroll')+' Activity log</div><h1>Activity log</h1>';
@@ -1936,6 +1977,7 @@ function bootScreen(h){const m=document.getElementById('main');if(m)m.innerHTML=
 function bootAnim(variant){const steps=BOOT_STEPS[variant]||[];
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+BOOT_TITLE[variant]+'</h2><div class="bsteps">'+steps.map((s,i)=>'<div class="bstep"><span class="bdot" id="bd'+i+'"></span>'+s+'</div>').join('')+'</div><div class="bstatus" id="bst">&#8230;</div></div></div>');}
 function bootDone(msg){document.querySelectorAll('.bstep .bdot').forEach(x=>x.classList.add('done'));const st=document.getElementById('bst');if(st)st.textContent=msg||'';}
+const openingSpace=()=>window.__SPACE||currentSpace();
 function askPassphrase(kind,premsg){return new Promise(resolve=>{
  const isSet=kind==='set';
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+(isSet?'Protect your space':'Unlock your space')+'</h2><p class="sub">'+(isSet?'Choose a password. It encrypts everything on this device and is never stored \u2014 without it, your data is unreadable.':'Enter your password to decrypt this space.')+'</p>'+(isSet?'<input id="bname" type="text" placeholder="Name your space (optional)"><input id="bpw" type="password" placeholder="Password" autocomplete="new-password"><input id="bpw2" type="password" placeholder="Confirm password" autocomplete="new-password">':'<input id="bpw" type="password" placeholder="Password" autocomplete="current-password">')+'<div class="berr" id="berr" style="display:none"></div><div class="acts"><button class="b p" id="bgo">'+(isSet?'Create my space':'Unlock')+'</button>'+(isSet?'<button class="b" id="bskip">Use this device only</button>':'')+'</div></div></div>');
@@ -1947,6 +1989,11 @@ function askPassphrase(kind,premsg){return new Promise(resolve=>{
   if(isSet){const v2=document.getElementById('bpw2').value;if(v!==v2){err('Passwords do not match');return;}if(v.length<8){err('Use at least 8 characters');return;}}
   resolve({passphrase:v});};
  document.getElementById('bgo').onclick=submit;
+ const pk=window.EODB_PASSKEY;
+ if(!isSet&&pk&&pk.supported()&&pk.record(openingSpace())){
+  const b=document.createElement('button');b.className='b p';b.id='bkey';b.innerHTML=ic('key')+' Unlock with passkey';document.querySelector('.bootcard .acts').prepend(b);document.getElementById('bgo').className='b';
+  b.onclick=async()=>{b.disabled=true;try{resolve({passphrase:await pk.open({space:openingSpace()})});}catch(e){err(e&&e.name==='NotAllowedError'?'The passkey was not used. Try again, or type your password.':e&&e.message||'The passkey did not work. Type your password.');b.disabled=false;}};
+ }
  document.getElementById('bpw').addEventListener('keydown',e=>{if(e.key==='Enter')submit();});
  if(isSet){const p=document.createElement('button');p.className='b g';p.style.marginTop='10px';p.textContent='I have a link from another device';p.onclick=pasteLink;document.querySelector('.bootcard').appendChild(p);}
  const sk=document.getElementById('bskip');if(sk)sk.onclick=()=>{named();resolve({skip:true});};
@@ -1976,7 +2023,7 @@ function failOpen(){const err=window.__ENGINE_ERROR;const msg=err&&err.message||
 async function joinTarget(B){const base=B.joinSpace&&B.joinSpace();if(!base)return null;
  const taken=async n=>listSpaces().includes(n)||(await B.keymodeFor(n))!=null;
  let n=base,i=1;while(await taken(n))n=base+(i++===1?' (shared)':' (shared '+i+')');return n;}
-function rememberSpace(n,prev){try{const s=listSpaces();if(!s.length&&prev&&prev!==n)s.push(prev);if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}localStorage.setItem('eodb-space',n);}catch{}}
+function rememberSpace(n,prev){try{const s=listSpaces();if(!s.length&&prev&&prev!==n)s.push(prev);if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}pickSpace(n);}catch{}}
 async function boot(){
  const B=await waitBoot();
  if(B.file){return openSharedFile(B.file);}
@@ -2000,6 +2047,7 @@ async function boot(){
   }
   else{bootAnim('unlock');ENGINE=await B.open({});if(!ENGINE)failOpen();}
  }
+ if(window.EODB_VAULT)await EODB_VAULT.open(await ENGINE.vaultKey());   // this account's saved settings become readable only now
  const rep=ENGINE.report();bootDone('Unlocked \u00b7 encrypted on '+rep.backend+' \u00b7 '+rep.entries+' entries');
  refreshLog();
  const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=Math.max(100,CNT,...ids);   // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
@@ -2121,6 +2169,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  h+=vRoutes();
  h+=vVideoRelay();
  h+=vSecurity();
+ h+=vPasskey();
  h+=vVersion();
  h+='<div class="gt">VOICE NOTES</div><div class="card"><label class="mrow">'+ic('microphone')+'<span>Transcribe on this device<div class="note">Downloads a speech model once (English), then works without sending audio anywhere.</div></span><input type="checkbox"'+(autoTranscribe()?' checked':'')+' onchange="setAutoTranscribe(this.checked)"></label></div>';
  h+='<div class="gt">MENU</div><div class="card"><div class="note" style="margin-bottom:8px">Choose what the menus show on this device.'+(matchMedia('(max-width:800px)').matches?' The first two that are on sit in the bottom bar, beside Home and Menu.':'')+'</div>'+SECTIONS.map(x=>'<label class="mrow">'+ic(x[1])+'<span>'+x[2]+'</span><input type="checkbox"'+(shows(x[0])?' checked':'')+' onchange="setShown(\''+x[0]+'\',this.checked)"></label>').join('')+'</div>';
@@ -2150,6 +2199,7 @@ function nickSave(id){const v=document.getElementById('nk').value.trim().slice(0
 const guard=k=>localStorage.getItem('eodb-'+k)==='on';
 const automationsRunHere=()=>localStorage.getItem('eodb-worker')==='on';
 const canLock=()=>!!window.ENGINE&&ENGINE.report().keymode==='passphrase';
+function setSeal(on){localStorage.setItem('eodb-seal:'+openingSpace(),on?'on':'off');render();}
 function setGuard(k,on){localStorage.setItem('eodb-'+k,on?'on':'off');render();}
 function setAutomationsHere(on){if(on&&!confirm('Automations written on ANY linked device will run on this one, using this device\'s network. Turn this on only if you trust every linked device.'))return render();localStorage.setItem('eodb-worker',on?'on':'off');render();}
 let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){awayAt=Date.now();return;}
@@ -2157,9 +2207,25 @@ let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidde
 function vSecurity(){const sw=(icon,title,why,on,change,off)=>'<label class="mrow'+(off?' off':'')+'">'+ic(icon)+'<span><b>'+title+'</b><div class="note">'+why+'</div></span><input type="checkbox" role="switch" '+(on?'checked ':'')+(off?'disabled ':'')+'onchange="'+change+'"></label>';
  return '<div class="gt">PROTECTION</div><div class="card"><div class="note" style="margin-bottom:6px">Everything is always encrypted. These add care, and each is off until you turn it on.</div>'+
  sw('lock-simple','Lock when I step away',canLock()?'If someone picks up this device: after 5 minutes away it asks for your password again.':'Not possible here: this space was made without a password. Make a new space with one to use this.',guard('lock')&&canLock(),'setGuard(\'lock\',this.checked)',!canLock())+
+ sw('lock-simple','Lock this account when I switch away',canLock()?'Its key is forgotten when you switch, so no other open account can reach it. You unlock it again to come back.':'Needs a password: make an account with one to use this.',sealsAway(openingSpace())&&canLock(),'setSeal(this.checked)',!canLock())+
  sw('shield-check','Double-check before giving full access','If you might tap the wrong button: asks before showing a code that lets a device change or delete things, and removes emailed links.',guard('ask'),'setGuard(\'ask\',this.checked)')+
  sw('eye-slash','Use no outside services','If you want nothing fetched or looked up elsewhere: no speech model download, and videos play from another device only on the same Wi-Fi.',guard('private'),'setGuard(\'private\',this.checked)')+
  sw('git-branch','Let linked devices run automations here','Off is safer. On: anything another linked device automates will also run on this one.',automationsRunHere(),'setAutomationsHere(this.checked)')+'</div>';}
+/* ---- passkeys: open this space with a fingerprint, face or security key instead of typing the password (see passkey.mjs) ---- */
+function vPasskey(){const pk=window.EODB_PASSKEY;if(!pk)return '';const r=pk.record(openingSpace());
+ let h='<div class="gt">PASSKEY</div><div class="card">';
+ if(!canLock())return h+'<div class="note">This space was made without a password, so it opens without asking. Passkeys are for spaces that have one.</div></div>';
+ if(!pk.supported())return h+'<div class="note">This browser does not offer passkeys here.</div></div>';
+ h+='<div class="note" style="margin-bottom:8px">Unlock with your fingerprint, face, screen lock or security key. Your password keeps working: keep it safe, because a lost passkey cannot be replaced without it. Anyone who can use your passkey can open this space.</div>';
+ if(r)h+=r.keys.map((k,i)=>'<div class="mrow">'+ic('key')+'<span><b>'+esc(k.label)+'</b><div class="note">Added '+esc(new Date(k.made).toLocaleDateString())+'</div></span><button class="b g" onclick="removePasskey('+i+')">Remove</button></div>').join('');
+ return h+'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="pkpw" class="txt" type="password" autocomplete="current-password" placeholder="Your password" style="flex:1;min-width:180px"><button class="b p" onclick="addPasskey()">'+(r?'Add another passkey':'Add a passkey')+'</button></div><div class="note" id="pkmsg" role="status" style="margin-top:6px">'+esc(U.pkmsg||'')+'</div></div>';}
+async function addPasskey(){const input=document.getElementById('pkpw'),say=t=>{U.pkmsg=t;const e=document.getElementById('pkmsg');if(e)e.textContent=t;},password=input.value;
+ if(!password)return say('Type your password first.');
+ try{if(!await EODB_CHECKPW(password))return say('That is not the password.');say('Follow your device\u2019s prompt\u2026');
+  const n=((EODB_PASSKEY.record(openingSpace())||{}).keys||[]).length+1;
+  await EODB_PASSKEY.add({space:openingSpace(),password,label:'Passkey '+n});U.pkmsg='Passkey added. Next time, choose \u201cUnlock with passkey\u201d.';render();
+ }catch(e){say(e&&e.name==='NotAllowedError'?'No passkey was made.':e&&e.name==='InvalidStateError'?'That passkey is already added.':e&&e.message||'No passkey was made.');}}
+function removePasskey(i){const r=EODB_PASSKEY.record(openingSpace());if(!r||!r.keys[i]||!confirm('Stop this passkey from opening the space? Delete it in your device\u2019s password settings too.'))return;EODB_PASSKEY.remove(openingSpace(),r.keys[i].id);U.pkmsg='';render();}
 /* ---- Videos: a library one device keeps and serves; the others browse it and play on demand (see media.mjs) ---- */
 const relayServer=()=>D&&D.relay&&EODB_PATHS.relayUrls(D.relay.urls.join(' '))?D.relay:null;
 const ICE=()=>guard('private')?[]:[{urls:'stun:stun.cloudflare.com:3478'},...(relayServer()?[relayServer()]:[])];   // with no outside services nothing is asked for a network address: same network only

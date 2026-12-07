@@ -1,0 +1,96 @@
+// accounts.js: one account's data is not another's. Each space already has its own encrypted store. Everything ELSE the app keeps in the browser is
+// given a place per account here, before any other script runs:
+//   settings, nicknames, saved passwords  encrypted under a key kept INSIDE the account's own store, so they can only be read once it is unlocked
+//   sign-in tokens (sessionStorage)       kept in memory only, never written
+//   extra databases (videos, editors)     named per account; NOT encrypted yet
+// What is about the DEVICE and not about an account stays shared: which accounts exist, the theme, the menu.
+// A LOCKED account is walled off by encryption. Accounts that are unlocked at the same time are only separated by the app's own code, because they share
+// one web address and their keys are in memory.
+(function () {
+  const real = { local: window.localStorage, session: window.sessionStorage, idb: window.indexedDB };
+  const DEVICE = new Set(['eodb-space', 'eodb-spaces', 'eodb-drop', 'eodb-first', 'eodb-labels', 'eodb-theme', 'eodb-lock', 'eodb-ask', 'eodb-private', 'eodb-level', 'eodb-menu', 'eodb-section-order', 'eodb-section-shut']);
+  const framed = new URLSearchParams(location.search).get('framed');
+  const list = () => { try { return JSON.parse(real.local.getItem('eodb-spaces') || '[]'); } catch (e) { return []; } };
+  const account = () => window.__SPACE || framed || real.session.getItem('eodb-space') || real.local.getItem('eodb-space') || list()[0] || 'Work';
+  if (real.local.getItem('eodb-first') === null) real.local.setItem('eodb-first', list()[0] || real.local.getItem('eodb-space') || 'Work');
+  const first = () => real.local.getItem('eodb-first');
+  const shared = (k) => DEVICE.has(k) || k.startsWith('eodb-passkey:') || k.startsWith('eodb-seal:');
+  const prefix = () => (account() === first() ? '' : `acct:${account()}:`);
+  const name = (k) => (shared(String(k)) ? String(k) : prefix() + k);
+
+  // device things go to the browser as they are
+  const passthrough = (under, mine) => ({
+    getItem: (k) => (shared(String(k)) ? under.getItem(String(k)) : mine.get(String(k))),
+    setItem: (k, v) => (shared(String(k)) ? under.setItem(String(k), v) : mine.set(String(k), String(v))),
+    removeItem: (k) => (shared(String(k)) ? under.removeItem(String(k)) : mine.del(String(k))),
+    clear: () => { for (const k of mine.keys()) mine.del(k); },
+    key: (i) => (mine.keys()[i] === undefined ? null : mine.keys()[i]),
+    get length() { return mine.keys().length; },
+  });
+
+  /* ---- the account's vault: plain in memory once open, ciphertext on disk ---- */
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const b64 = (b) => { let s = ''; for (const x of new Uint8Array(b)) s += String.fromCharCode(x); return btoa(s); };
+  const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const sealedName = (k) => `vault:${account()}:${k}`;
+  const bound = (k) => enc.encode(`${account()}\u0000${k}`);
+  const memory = new Map(), removed = new Set();
+  let key = null, writing = Promise.resolve();
+  const plainKeys = () => { const p = prefix(), out = []; for (let i = 0; i < real.local.length; i++) { const k = real.local.key(i); if (p ? k.startsWith(p) : !k.startsWith('acct:') && !k.startsWith('vault:')) { const bare = k.slice(p.length); if (!shared(bare)) out.push(bare); } } return out; };
+  const write = (k) => { writing = writing.then(async () => {
+    if (!memory.has(k)) return;
+    const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bound(k) }, key, enc.encode(memory.get(k))));
+    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+    if (memory.has(k)) { real.local.setItem(sealedName(k), b64(out)); real.local.removeItem(prefix() + k); }   // the plain copy goes only once the sealed one is saved
+  }).catch(() => {}); };
+  const vault = {
+    // before the account is unlocked there is only what was set in memory, and anything an older version left in the clear
+    get: (k) => (memory.has(k) ? memory.get(k) : removed.has(k) ? null : real.local.getItem(prefix() + k)),
+    set: (k, v) => { removed.delete(k); memory.set(k, v); if (key) write(k); },
+    del: (k) => { removed.add(k); memory.delete(k); real.local.removeItem(sealedName(k)); real.local.removeItem(prefix() + k); },
+    keys: () => [...new Set([...memory.keys(), ...plainKeys()])].filter((k) => !removed.has(k)),
+  };
+  window.EODB_VAULT = {
+    /** called once the account is unlocked, with the 32 bytes its own store holds */
+    async open(bytes) {
+      key = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
+      const p = `vault:${account()}:`, names = [];
+      for (let i = 0; i < real.local.length; i++) { const k = real.local.key(i); if (k.startsWith(p)) names.push(k.slice(p.length)); }
+      for (const k of names) {
+        if (memory.has(k)) continue;
+        try { const raw = unb64(real.local.getItem(p + k)); memory.set(k, dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: bound(k) }, key, raw.slice(12)))); } catch (e) { /* sealed under another key: left unread */ }
+      }
+      for (const k of plainKeys()) if (!memory.has(k)) memory.set(k, real.local.getItem(prefix() + k));
+      for (const k of memory.keys()) write(k);
+      await writing;
+    },
+    settled: () => writing,
+  };
+  const tokens = new Map();
+  const session = { get: (k) => (tokens.has(k) ? tokens.get(k) : null), set: (k, v) => tokens.set(k, v), del: (k) => tokens.delete(k), keys: () => [...tokens.keys()] };
+
+  // the spaces' own stores are already named by space
+  const dbName = (n) => (/^eodb-(log|blobs)-/.test(n) ? n : prefix() + n);   // regex-ok: database name
+  const idb = real.idb && {
+    open: (n, v) => (v === undefined ? real.idb.open(dbName(n)) : real.idb.open(dbName(n), v)),
+    deleteDatabase: (n) => real.idb.deleteDatabase(dbName(n)),
+    cmp: (a, b) => real.idb.cmp(a, b),
+    databases: () => real.idb.databases(),
+  };
+  const replace = (key, value) => Object.defineProperty(window, key, { configurable: true, get: () => value });
+  replace('localStorage', passthrough(real.local, vault));
+  replace('sessionStorage', passthrough(real.session, session));
+  if (idb) replace('indexedDB', idb);
+
+  /** removing an account takes its settings and extra databases with it */
+  window.EODB_PURGE = async function (space) {
+    const own = space === first(), p = `acct:${space}:`;
+    for (const under of [real.local, real.session]) {
+      const keys = []; for (let i = 0; i < under.length; i++) keys.push(under.key(i));
+      for (const k of keys) if (k.startsWith(`vault:${space}:`) || k === `eodb-seal:${space}` || (own ? !k.startsWith('acct:') && !k.startsWith('vault:') && !shared(k) : k.startsWith(p))) under.removeItem(k);
+    }
+    const known = real.idb.databases ? (await real.idb.databases()).map((d) => d.name) : [];
+    for (const n of known) if (own ? !n.startsWith('acct:') && !/^(eodb|pharos)/.test(n) : n.startsWith(p)) real.idb.deleteDatabase(n);   // regex-ok: database name
+    if (own) real.local.setItem('eodb-first', '');   // no later account inherits the plain names
+  };
+})();
