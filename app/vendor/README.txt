@@ -5,7 +5,7 @@ pharos commit: 9ca6bd7940fd72307bc03f892e1f3fe3064c55ae
 
 Also vendored, never edited: the chat modules of the foldbase-chat repository (local repo ~/Downloads/workspace/foldbase-chat, not yet on a remote), copied to chat/ from its commit named below.
 Their hashes are in VENDOR.sha256 under the name chat/<file>. To update: copy the files from a newer foldbase-chat commit, regenerate those lines (shasum -a 256 chat/*.mjs), and change the commit below.
-foldbase-chat commit: 6db83d574b1d0c8c141f153c6f5482b8126a4f5b
+foldbase-chat commit: ac3f31b37069e65af3b5fa90969a4d1ffb2068bb
 
 Also vendored, never edited: alhazen.js (the structural reader; MIT per its package.json) of the Alhazen repository, copied to alhazen/ from its commit named below.
 It reads no scans itself (no OCR). It is carried for layout reading; the comparison view does not use it to decide what matches.
