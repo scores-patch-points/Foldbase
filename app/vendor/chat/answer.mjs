@@ -31,7 +31,7 @@ export function compose(q, hits) {
 
 /** the prompt a model is given: the passages, nothing else of the space */
 export function promptFor(q, hits, history = []) {
-  const ctx = hits.map((h) => cite(h) + ' ' + h.kind + ' "' + h.title + '"\n' + h.paras.slice(0, 6).join('\n')).join('\n\n');
+  const ctx = hits.map((h) => cite(h) + ' ' + h.kind + ' "' + h.title + '"\n' + h.paras.slice(Math.max(0, (h.best || 0) - 1), Math.max(0, (h.best || 0) - 1) + 4).join('\n')).join('\n\n');
   const hist = history.filter((m) => m.text && !m.pending).slice(-8).map((m) => (m.role === 'user' ? 'User: ' : 'Assistant: ') + m.text).join('\n');
   return { system: 'Answer only from the passages given. Quote the passage\'s words, cite its address in square brackets, and say plainly when they do not say.', user: (hist ? 'Conversation:\n' + hist + '\n\n' : '') + 'Passages:\n' + (ctx || '(none)') + '\n\nQuestion: ' + q };
 }
@@ -43,8 +43,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
  * model: async (prompt, onToken) => string, optional. It fails soft: any error leaves the composed reply.
  * onToken(chunk) is called as the reply grows; the page can show it at once. The loop yields between chunks so a long reply never blocks the page.
  */
-export async function ask({ q, view, history = [], model = null, onToken = () => {}, signal = null }) {
-  const hits = retrieve(q, view);
+export async function ask({ q, view, history = [], model = null, onToken = () => {}, signal = null, index = null }) {
+  const hits = retrieve(q, view, { index });
   const c = compose(q, hits);
   let answer = c.answer, source = 'fold';
   if (model && hits.length) {
