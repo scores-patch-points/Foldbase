@@ -8,7 +8,7 @@
 //   invented   asked for, neither said nor denied    (with who asked)
 // Anything else is unaccounted: it is not shown, in any mode, and the words refused are kept in the record. The mode is the person's choice, never the model's.
 // A reworded sentence is not "stated": it is shown only beside the files' own sentences, marked not verified.
-import { sentences } from './extract.mjs';
+import { sentences } from './text.mjs';
 
 export const MODES = ['tell', 'lie', 'invent'];
 const flat = (s) => String(s).replace(/\s+/g, ' ').trim().toLowerCase();

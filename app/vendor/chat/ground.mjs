@@ -48,13 +48,15 @@ function startIndex(view) {
   const passes = passages({ docs: view.docs, tables: view.tables, files: view.files }, { lines: MAX_LINES }).map((p) => ({ ...p, chunks: chunked(p) })).filter((p) => p.chunks.length || p.title);
   return { passes, post: new Map(), tpost: new Map(), meta: [], total: 0 };
 }
-function addPassage(x, p, pi) {
-  p.chunks.forEach((c, ci) => {
+function addPassage(x, p, pi, from = 0, to = Infinity) {
+  p.chunks.slice(from, to).forEach((c, i) => {
+    const ci = from + i;
     const tf = new Map(); let len = 0;
     for (const w of tokens(c)) { const t = stem(w); tf.set(t, (tf.get(t) || 0) + 1); len++; }
     const id = x.meta.length; x.meta.push({ pi, ci, len }); x.total += len;
     for (const [t, n] of tf) { let l = x.post.get(t); if (!l) x.post.set(t, (l = [])); l.push(id, n); }
   });
+  if (from) return;   // the title is counted once
   const tt = new Map();
   for (const w of tokens(p.title)) { const t = stem(w); tt.set(t, (tt.get(t) || 0) + 1); }
   for (const [t, n] of tt) { let l = x.tpost.get(t); if (!l) x.tpost.set(t, (l = [])); l.push(pi, n); }
@@ -69,13 +71,24 @@ export function makeIndex(view) {
 }
 
 /** the same index, built in slices so a page stays usable while a large space is read: it gives the thread back about every `slice` ms. */
-export async function makeIndexAsync(view, { slice = 12, signal = null } = {}) {
-  const x = startIndex(view);
+export async function makeIndexAsync(view, { slice = 8, signal = null } = {}) {
+  // every stage gives the thread back, cutting a space into passages and one large file's chunks included, so typing and scrolling never wait on the index
   let t = Date.now();
-  for (let pi = 0; pi < x.passes.length; pi++) {
+  const breathe = async () => { if (Date.now() - t > slice) { await new Promise((r) => setTimeout(r, 0)); t = Date.now(); } };
+  const x = { passes: [], post: new Map(), tpost: new Map(), meta: [], total: 0 };
+  const items = [...(view.docs || []).map((d) => ({ docs: [d] })), ...(view.tables || []).map((d) => ({ tables: [d] })), ...(view.files || []).map((d) => ({ files: [d] }))];
+  for (const item of items) {
     if (signal && signal.aborted) return null;
-    addPassage(x, x.passes[pi], pi);
-    if (Date.now() - t > slice) { await new Promise((r) => setTimeout(r, 0)); t = Date.now(); }
+    for (const p of startIndex(item).passes) x.passes.push(p);
+    await breathe();
+  }
+  for (let pi = 0; pi < x.passes.length; pi++) {
+    const p = x.passes[pi];
+    for (let from = 0; from < Math.max(1, p.chunks.length); from += 100) {
+      if (signal && signal.aborted) return null;
+      addPassage(x, p, pi, from, from + 100);
+      await breathe();
+    }
   }
   return finishIndex(x);
 }
