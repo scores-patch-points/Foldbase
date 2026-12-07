@@ -17,6 +17,7 @@ import * as Loc from './vendor/pharos/locator.mjs';
 import { vetRoute, hostsOf } from './route-policy.mjs';
 import { driveCarrier } from './gdrive.mjs';
 import { filenRoute } from './filen.mjs';
+import { scriptRoute } from './gas.mjs';
 import { gate } from './vendor/pharos/gate.mjs';
 import * as N from './net.mjs';
 import * as G from './graph.mjs';
@@ -37,6 +38,7 @@ export const OPS = {
   'blk+': ['blk', 'INS·Figure'], 'blk=': ['blk-set', 'DEF·Figure'], 'tomb+': ['tombstone', 'NUL·Figure'], 'voice+': ['voice', 'INS·Figure'], 'voice-t=': ['voice-transcript', 'DEF·Figure'],   // a voice note's transcript, with the time of each word; reading it again replaces it
   read: ['read', 'EVA·Figure'], map: ['map', 'CON·Figure'], retract: ['retract', 'NUL·Figure'],
   'form+': ['form', 'INS·Figure'], 'form=': ['form-set', 'DEF·Figure'],   // a table's public form: its definition, look and inbox key
+  'gscript=': ['gscript-set', 'DEF·Figure'],   // the space's link to the owner's own Google Drive script
   'filen=': ['filen-set', 'DEF·Figure'],   // the space's sign-in to the owner's Filen, for every device of the space
   'inbox+': ['inbox', 'INS·Figure'], 'inbox=': ['inbox-set', 'DEF·Figure'],   // a private inbox of this space: where it is, its keys and its addresses
   'auto+': ['auto', 'INS·Figure'], 'place+': ['place', 'INS·Figure'],   // somewhere copies are sent: name and address, never a secret
@@ -88,6 +90,7 @@ function addrOf(op, b) {
     case 'form+': case 'form=': return `form:${b.tb}:${b.id}`;
     case 'inbox+': case 'inbox=': return `inbox:${b.id}`;
     case 'filen=': return 'filen:space';
+    case 'gscript=': return 'gscript:space';
     case 'row+': return `row:${b.tb}:${b.id}`; case 'rows+': return `rows:${b.tb}:${n()}`;
     case 'cell=': return `cell:${b.tb}:${b.rid}:${b.fid}`;
     case 'file+': return `file:${b.hash || b.name}:${n()}`;
@@ -309,6 +312,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     mailbox: (uri) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token); },   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
     lora: (uri) => { const [base, q] = uri.slice('lora:'.length).split('?'); const p = new URLSearchParams(q || ''); const mtu = Number(p.get('mtu')) || 200; const duty = p.has('duty') ? Number(p.get('duty')) : 0.01; return N.chunkedCarrier(N.politeCarrier(N.httpCarrier(base), { dutyCycle: duty }), { mtu }); },
     gdrive: (uri) => driveCarrier(uri.slice('gdrive:'.length)),   // the person's own Google Drive, in the app's private folder
+    gscript: (uri) => scriptRoute(() => space.view()),   // the person's own script in their Google Drive; link and secret are in the space
     filen: (uri) => filenRoute(() => space.view()),   // one folder of the person's Filen; the sign-in is in the space, never in the route
     ...adapters,
   };

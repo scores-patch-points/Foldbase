@@ -204,10 +204,11 @@
   }
 
   /* ---- extra storage: the owner's own, used by their inbox for what is waiting ---- */
-  const KINDS = [['filen', 'Filen (recommended)'], ['webdav', 'Koofr, Nextcloud and others (app password)'], ['s3', 'Backblaze B2 and other S3 storage (key)'], ['dropbox', 'Dropbox (your own Dropbox app)']];
+  const KINDS = [['filen', 'Filen (recommended)'], ['gscript', 'Google Drive'], ['webdav', 'Koofr, Nextcloud and others (app password)'], ['s3', 'Backblaze B2 and other S3 storage (key)'], ['dropbox', 'Dropbox (your own Dropbox app)']];
   const inboxHere = () => chosen();
   const box = (k, label, placeholder, type) => field(label, '<input class="txt" data-s="' + k + '" placeholder="' + esc(placeholder || '') + '"' + (type ? ' type="password" autocomplete="off"' : '') + '>');
   const storageFields = (kind) => (kind === 'filen' ? '<p class="note">No Filen account yet? <a href="https://filen.io" target="_blank" rel="noopener">Make a free one</a>, then sign in here. Your password is used on this device only and is not kept.</p>' + box('email', 'Filen email') + box('password', 'Filen password', '', true) + box('code', '6-digit code, only if you turned two-step sign-in on')
+    : kind === 'gscript' ? '<p class="note">Paste the link of your Google script. <a href="google-setup.html" target="_blank" rel="noopener">How to make it</a></p>' + box('url', 'Script link', 'https://script.google.com/macros/s/…/exec')
     : kind === 'webdav' ? box('url', 'WebDAV address', 'https://app.koofr.net/dav/Koofr') + box('user', 'User name', 'your email') + box('password', 'App password (not your main password)', '', true)
     : kind === 's3' ? box('endpoint', 'Endpoint', 'https://s3.us-west-004.backblazeb2.com') + box('bucket', 'Bucket name') + box('accessKey', 'Key ID') + box('secretKey', 'Application key', '', true)
       : kind === 'dropbox' ? '<p class="note">In Dropbox’s <a href="https://www.dropbox.com/developers/apps" target="_blank" rel="noopener">App Console</a>, make an app with “App folder” access, turn on files.content.write and files.content.read, and copy its App key.</p>' + box('appKey', 'App key') + '<div class="fu-acts"><button class="b" data-do="dropbox">Open Dropbox to approve</button></div>' + box('code', 'Code Dropbox shows you') : '');
@@ -220,7 +221,19 @@
     await ENGINE.addRoute('filen:foldbase', DEFAULT_ROUTES); refreshLog(); D = fold();
     return inbox ? inbox.setStorage({ kind: 'filen', ...session }) : null;
   }
-  window.EODB_STORAGE = { KINDS, fields: storageFields, connectFilen };   // the same choices are offered on the My cloud page
+  // Google Drive through the person's own script, connected once like Filen: this device pairs with the script, proves a round trip, keeps the link and
+  // secret in the space, syncs through it, and hands it to their cloud when there is one.
+  async function connectScript(values, inbox) {
+    if (ENGINE.role === 'guest') throw new Error('Only the person who made this space can connect storage to it.');
+    const G = await import('./gas.mjs'), url = G.scriptAddress(values.url), had = G.scriptSession([{ op: 'gscript=', body: { json: D.gscript } }]);
+    const session = { url, key: had && had.url === url ? had.key : G.newKey() }, store = G.scriptStore(session);
+    await store.pair();
+    await (await import('./inbox-storage.mjs')).checkStorage(store);
+    await appendQ('gscript=', { json: JSON.stringify(session) }); D = fold(); await ENGINE.settle();
+    await ENGINE.addRoute('gscript:foldbase', DEFAULT_ROUTES); refreshLog(); D = fold();
+    return inbox ? inbox.setStorage({ kind: 'gscript', ...session }) : null;
+  }
+  window.EODB_STORAGE = { KINDS, fields: storageFields, connectFilen, connectScript };   // the same choices are offered on the My cloud page
   function drawStorage(s, note) {
     const el = document.getElementById('fu-storage'); if (!el) return;
     const name = (KINDS.find((k) => k[0] === s.kind) || [])[1];
@@ -245,7 +258,7 @@
         const d = await S.dropboxStart(values.appKey); storageForm.verifier = d.verifier; window.open(d.url, '_blank', 'noopener'); return status('Approve in Dropbox, then paste the code here.');
       }
       status(what === 'storage-remove' ? 'Removing…' : 'Checking…');
-      const s = what === 'storage-check' ? await c.checkStorage() : what === 'storage-remove' ? await c.removeStorage() : storageForm.kind === 'filen' ? await connectFilen(values, c) : await c.setStorage({ kind: storageForm.kind, ...values, verifier: storageForm.verifier });
+      const s = what === 'storage-check' ? await c.checkStorage() : what === 'storage-remove' ? await c.removeStorage() : storageForm.kind === 'filen' ? await connectFilen(values, c) : storageForm.kind === 'gscript' ? await connectScript(values, c) : await c.setStorage({ kind: storageForm.kind, ...values, verifier: storageForm.verifier });
       if (what === 'storage-save') storageForm = { kind: '', verifier: '' };
       drawStorage(s); status(!s.kind ? 'Storage removed.' : s.ok ? 'Storage is working.' : 'Storage is not working.'); warnStorage(s.kind && !s.ok ? s.error : '');
     } catch (e) { drawStorage(was, ''); status(e.message); }
