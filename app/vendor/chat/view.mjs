@@ -5,13 +5,17 @@ import { tree, windowed } from './chats.mjs';
 export function messageHtml(m, h) {
   const { esc, md, ic } = h;
   const att = m.att && m.att.length ? '<div class="catts">' + m.att.map((a) => '<span class="chip c-b">' + ic('paperclip') + ' ' + esc(a.name) + '</span>').join('') + '</div>' : '';
+  const acc = m.account, mode = acc && acc.mode !== 'tell' ? '<div class="cmode ' + acc.mode + '">' + (acc.parts[0] && acc.parts[0].standing === 'lie' ? 'A LIE you asked for — not true' : 'INVENTED because you asked') + '</div>' : '';
+  const truth = acc && acc.parts[0] && acc.parts[0].truth ? '<details class="cground"><summary>what the files say</summary>' + acc.parts[0].truth.map((t) => '<div class="ck supported">' + esc(t.text) + ' <a class="src" onclick="goSrc(\'' + esc(t.at) + '\')">↗ source</a></div>').join('') + '</details>' : '';
+  const again = m.reworded ? '<div class="creword"><small>Reworded by the model — not verified</small>' + esc(m.reworded.text) + '</div>' : '';
+  const stands = acc && acc.mode === 'tell' && acc.parts.length ? '<details class="cground"><summary>account (' + acc.parts.length + (acc.refused && acc.refused.length ? ', ' + acc.refused.length + ' refused' : '') + ')</summary>' + acc.parts.map((p) => '<div class="ck ' + (p.standing === 'stated' || p.standing === 'follows' ? 'supported' : 'partial') + '"><b>' + p.standing + '</b> ' + esc(p.text.length > 120 ? p.text.slice(0, 119) + '…' : p.text) + (p.step ? ' · ' + esc(p.step) : '') + '</div>').join('') + '</details>' : '';
   const body = m.pending ? '<span class="think">thinking…</span>' : md(m.text);
   const checks = m.checks && m.checks.length ? '<details class="cground"><summary>checked</summary>' + m.checks.map((x) => '<div class="ck ' + x.standing + '">' + (x.standing === 'supported' ? '✓' : x.standing === 'partial' ? '~' : '⚠') + ' ' + esc(x.s) + '</div>').join('') + '</details>' : '';
   const src = m.sources && m.sources.length ? '<details class="cground csrc" open><summary>where this comes from (' + m.sources.length + ')</summary>' +
     (m.statements || []).filter((s, _i, all) => !s.src || m.sources.length > 1 || all.length === 0).map((s) => '<div class="ck ' + (s.src ? 'supported' : 'partial') + '">' + (s.src ? '<b>' + s.src + '</b> ' : '⚠ not found in the sources · ') + esc(s.text.length > 160 ? s.text.slice(0, 159) + '…' : s.text) + '</div>').join('') +
     m.sources.map((s) => '<div class="csrcitem"><a class="src" onclick="goSrc(\'' + esc(s.addr) + '\')"><b>' + s.n + '</b> ' + esc(s.title || s.addr) + '</a> <small>' + s.kind + ' · passage ' + s.at + ' of ' + s.of + (s.how ? ' · ' + esc(s.how) : '') + '</small><blockquote>' + esc(s.text) + '</blockquote></div>').join('') + '</details>' : '';
   const tools = m.tools && m.tools.length ? '<details class="cground"><summary>activity (' + m.tools.length + ')</summary>' + m.tools.map((t) => '<div class="ck">' + esc(t) + '</div>').join('') + '</details>' : '';
-  return '<div class="cmsg ' + (m.role === 'user' ? 'cu' : 'cs') + '"><div class="cbody">' + att + body + src + checks + tools + '</div></div>';
+  return '<div class="cmsg ' + (m.role === 'user' ? 'cu' : 'cs') + '"><div class="cbody">' + att + mode + body + truth + again + src + stands + checks + tools + '</div></div>';
 }
 export function chatHtml({ chat, att = [], showAll = false, h, header }) {
   const { esc, ic } = h;

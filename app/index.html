@@ -232,6 +232,7 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .cmpbar{display:flex;gap:14px;align-items:center;margin:6px 0 10px}.cmpbar button{margin-left:auto}.cmphead,.cmprow>summary{display:grid;grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);gap:8px;align-items:stretch}.cmphead{padding:0 2px 6px;color:var(--mut);font-size:13px;position:sticky;top:0;background:var(--bg);z-index:2}.cmphead b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cmprow{border-top:1px solid var(--line)}.cmprow>summary{list-style:none;cursor:pointer;padding:6px 2px;width:auto}.cmprow>summary::-webkit-details-marker{display:none}.cmpc{display:flex;flex-direction:column;gap:2px;font:12.5px/1.45 ui-monospace,monospace;word-break:break-word}.cmpc small{color:var(--mut);font:11px system-ui}.cmpc.none{color:var(--mut);border:1px dashed var(--line2);border-radius:8px;padding:4px 8px;justify-content:center;font-family:system-ui}.cmpv{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:16px;text-align:center}.cmpv small{font-size:11px;color:var(--mut)}
 .cmprow.differs>summary{background:color-mix(in srgb,#f59e0b 14%,transparent)}.cmprow.a>summary,.cmprow.b>summary{background:color-mix(in srgb,#ef4444 12%,transparent)}.cmprow.a .cmpv,.cmprow.b .cmpv{font-size:12px}.cmpwhy{padding:2px 8px 10px;font-size:13px;color:var(--mut)}.cmpwhy p{margin:2px 0}
+.cmodesel{font:inherit;font-size:13px;background:none;color:var(--ink);border:1px solid var(--line2);border-radius:14px;padding:3px 8px}.cmode{display:inline-block;margin:0 0 6px;padding:2px 10px;border-radius:10px;font-size:12px;font-weight:700;background:#b91c1c;color:#fff}.cmode.invent{background:#6d28d9}.creword{margin-top:10px;padding:8px 12px;border:1px dashed var(--line2);border-radius:10px;color:var(--mut)}.creword small{display:block;font-weight:600;margin-bottom:2px}
 .csrc{margin-top:10px}.csrc summary{cursor:pointer}.csrcitem{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.csrcitem small{color:var(--mut);margin-left:6px}.csrcitem blockquote{margin:6px 0 0;color:var(--mut);font-size:13px;max-height:9em;overflow:auto;white-space:pre-wrap;border-left:2px solid var(--line2);padding-left:10px}.csrc .ck b{display:inline-block;min-width:18px;text-align:center;border-radius:9px;background:var(--accbg);color:var(--acc);margin-right:6px}
 .cbody{padding:9px 14px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
 .think{color:var(--mut);font-style:italic}
@@ -2805,19 +2806,22 @@ async function findTalker(){if(TALKSEEN)return;TALKSEEN=true;
   TALKM=[EODB_MODEL.model,'qwen2.5:7b','llama3.2:3b','gemma2:2b'].find(n=>names.includes(n))||names[0]||null;if(TALKM){EODB_MODEL.model=TALKM;if(U.sel==='chat')render();}}catch(e){TALKM=null;}}
 const talking=()=>!!TALKM&&localStorage.getItem('eodb.talk')==='on';   // quoting is the default; talking is chosen
 function toggleTalk(){localStorage.setItem('eodb.talk',talking()?'off':'on');render();}
+const modePick=()=>talking()?'<select class="cmodesel" aria-label="What to ask for" title="Tell: what the files say. Lie or invent: made up because you asked, and logged as that." onchange="U.askMode=this.value">'+[['tell','Tell'],['invent','Invent'],['lie','Lie']].map(([v,l])=>'<option value="'+v+'"'+((U.askMode||'tell')===v?' selected':'')+'>'+l+'</option>').join('')+'</select>':'';
 const talkToggle=()=>TALKM?'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'Replies are spoken by '+esc(TALKM)+' on this device. Select to quote instead.':'Replies are quoted sentences. Select to have '+esc(TALKM)+' on this device speak them.')+'">'+(talking()?'Talking':'Quoting')+'</button>':'';
 function chatModel(){return talking()?async(p,on)=>askModel(p.user,p.system,on):null;}
-async function ask(q,att,c,onChunk){const t=String(q||'').trim().toLowerCase();
- if(!(att&&att.length)&&/^(hi|hello|hey|how are you|whats up|what's up|yo|sup|good (morning|afternoon|evening))\b/.test(t))return {answer:'Doing well — what can I help you with?',checks:[],cites:[]};   // regex-ok: greeting gate kept as it was; a language typed gap
- const mech=mechAnswer(q,att),ix=CHATIXKEY===chatKey()?CHATIX:null;
+async function ask(q,att,c,onChunk){
+ // every reply is accounted for (stated, follows, gap, or a lie or invention that was asked for), so there is no canned greeting here
+ const mode=talking()&&U.askMode?U.askMode:'tell',ix=CHATIXKEY===chatKey()?CHATIX:null;
+ const chat=()=>Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),mode,onToken:onChunk||(()=>{}),index:ix});
+ const mech=mode==='tell'?mechAnswer(q,att):null;
  // a reply that is only the names of files whose names share a word with the question is the weakest kind: if what the files SAY answers it, say that
- const namesOnly=mech&&String(mech.answer).split('\n').every(l=>/^file: [^\u2192]*$/.test(l.trim()));
- if(mech&&namesOnly){const r=await Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),onToken:onChunk||(()=>{}),index:ix});if(r.cites&&r.cites.length)return r;}
- if(mech){if(onChunk)onChunk(mech.answer);return {answer:mech.answer,cites:[],checks:[{s:mech.steps.join(' → '),standing:'supported'}]};}
- return Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),onToken:onChunk,index:CHATIXKEY===chatKey()?CHATIX:null});}
+ const namesOnly=mech&&String(mech.answer).split('\n').every(l=>/^file: [^→]*$/.test(l.trim()));
+ if(mech&&namesOnly){const r=await chat();if(r.cites&&r.cites.length)return r;}
+ if(mech){if(onChunk)onChunk(mech.answer);return {answer:mech.answer,cites:[],checks:[{s:mech.steps.join(' → '),standing:'supported'}],account:Chat.follows(mech.answer,wsTables(U.ws).map(t=>'tb:'+t.id),mech.steps.join(' → '))};}
+ return chat();}
 function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
 function vChat(){findTalker();const c=curChat();
- const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+talkToggle()+ocToggle()+'</span></div>';
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+modePick()+talkToggle()+ocToggle()+'</span></div>';
  return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
@@ -2835,14 +2839,16 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  await putEntry(Chat.msgEntry(c.id,uid('m'),user));
  if(fresh)side();
  let text='',raf=0;const paint=()=>{raf=0;if(bubble){bubble.innerHTML=md(text);if(box)box.scrollTop=box.scrollHeight;}};
- const onTok=(t)=>{text+=t;if(!raf)raf=requestAnimationFrame(paint);};
+ const onTok=()=>{};   // nothing is shown until the reply and its account are in the log
  let r;
- if(U.chatBackend==='opencode'&&ocConfig()){const pm={role:'sys',text:'',pending:true};U.ocSess=U.ocSess||{};const sh={id:c.id,msgs:[pm],get ocSession(){return U.ocSess[c.id];},set ocSession(v){U.ocSess[c.id]=v;}};const o=await askOpencode(q,sh,onTok);r={answer:o.answer,tools:pm.tools||o.tools||[],checks:[],cites:[]};}
+ if(U.chatBackend==='opencode'&&ocConfig()){const pm={role:'sys',text:'',pending:true};U.ocSess=U.ocSess||{};const sh={id:c.id,msgs:[pm],get ocSession(){return U.ocSess[c.id];},set ocSession(v){U.ocSess[c.id]=v;}};const o=await askOpencode(q,sh,onTok);
+   // what OpenCode says cannot be accounted for from the files: the files' own words are the reply, and its words sit beside them marked not verified
+   const own=await Chat.ask({q,view:chatView(q,att),index:CHATIXKEY===chatKey()?CHATIX:null});r={...own,reworded:{text:o.answer,standing:'not verified',by:'OpenCode'},tools:pm.tools||o.tools||[]};}
  else r=await ask(q,att,c,onTok);
  if(raf)cancelAnimationFrame(raf);
- const sys={role:'sys',text:r.answer,checks:(r.checks||[]).map(x=>({...x,s:nameAddrs(x.s)})),facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[]};
+ const sys={role:'sys',text:r.answer,checks:(r.checks||[]).map(x=>({...x,s:nameAddrs(x.s)})),facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[],account:r.account||null,reworded:r.reworded||null};
+ await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();U.askMode='tell';   // logged first; a lie or invention is asked for one reply at a time
  if(bubble)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
- await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();
  if(sys.sources&&sys.sources.length){const t=sys.sources[0];U.srcp={addr:t.addr,at:t.at,q,how:t.how||''};render();setTimeout(()=>{const m=document.querySelector('.srcp .on');if(m)m.scrollIntoView({block:'center'});},30);}
  }finally{asking=false;focusId('cq');}}
 

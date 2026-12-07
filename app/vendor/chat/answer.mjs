@@ -2,6 +2,7 @@
 // without one the reply is composed from the passages themselves. Either way a reply that is only a title is never an answer: a title says which
 // note it is, and the note's words are what it holds.
 import { retrieve, tokens, makeIndexAsync } from './ground.mjs';
+import { accountFor, allowed, asked, MODES } from './account.mjs';
 import { extract, calibrate, calibrateAsync, perSource, PARAMS, reflow, sentences } from './extract.mjs';
 
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
@@ -28,7 +29,9 @@ export function compose(q, hits, { index = null, view = null } = {}) {
       const shown = files.slice(0, PARAMS.blocks), rest = files.slice(PARAMS.blocks);
       const answer = shown.map((f) => '**' + f.title + '**' + (f.copies.length ? ' (and ' + f.copies.length + ' cop' + (f.copies.length === 1 ? 'y' : 'ies') + ')' : '') + '\n' + f.sentences.map((x) => x.s).join(' ') + ' ' + cite(f)).join('\n\n') +
         (rest.length ? '\n\nAlso in: ' + rest.map((f) => '"' + f.title + '" ' + cite(f)).join(', ') : '');
-      return { answer, cites: [...shown, ...rest].map((f) => f.addr), steps: [files.length + ' files each answer; ' + shown.length + ' quoted'], focus: null, focuses: shown.map((f) => ({ addr: f.addr, best: f.sentences[0].ci })) };
+      // even the best of them may leave too much of the question unanswered: then the reply starts by saying what was not found
+      const best = shown.reduce((x, f) => (f.coverage > x.coverage ? f : x), shown[0]), thin = best.missing.length > 0 && best.coverage < (index.floor || 0);
+      return { answer: (thin ? 'Not found: ' + best.missing.join(', ') + '. Closest text:\n\n' : '') + answer, cites: [...shown, ...rest].map((f) => f.addr), steps: [thin ? 'no file covers enough of the question' : files.length + ' files each answer; ' + shown.length + ' quoted'], focus: null, focuses: shown.map((f) => ({ addr: f.addr, best: f.sentences[0].ci })) };
     }
     const r = extract(q, hits, index, { floor: index.floor || 0 });
     if (r.sentences.length) {
@@ -86,7 +89,7 @@ const SPEAK = 'You are talking with the person who owns these files. Answer thei
 /** what the speaking model is given: the question, the excerpts chosen for it, and the recent turns */
 export function speechPrompt(q, evidence, history = []) {
   const ex = String(evidence).replace(/\[(?:doc|tb|file|mail|cal|ct):[\w.-]+\]/g, '').replace(/\*\*/g, '');
-  const hist = history.filter((m) => m.text && !m.pending).slice(-6).map((m) => (m.role === 'user' ? 'Them: ' : 'You: ') + String(m.text).slice(0, 400)).join('\n');
+  const hist = history.filter((m) => m.text && !m.pending && !(m.account && m.account.mode !== 'tell')).slice(-6).map((m) => (m.role === 'user' ? 'Them: ' : 'You: ') + String(m.text).slice(0, 400)).join('\n');
   return { system: SPEAK, user: (hist ? 'Earlier:\n' + hist + '\n\n' : '') + 'Excerpts from their files:\n' + ex.slice(0, 6000) + '\n\nTheir question: ' + q };
 }
 
@@ -97,38 +100,53 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
  * model: async (prompt, onToken) => string, optional. It fails soft: any error leaves the composed reply.
  * onToken(chunk) is called as the reply grows; the page can show it at once. The loop yields between chunks so a long reply never blocks the page.
  */
-export async function ask({ q, view, history = [], model = null, onToken = () => {}, signal = null, index = null }) {
+export async function ask({ q, view, history = [], model = null, mode = 'tell', record = null, onToken = () => {}, signal = null, index = null }) {
   // reading a large space takes a while: it is done in slices, so the page stays usable meanwhile
   const ix = index || await makeIndexAsync(view), hits = retrieve(q, view, { index: ix, limit: 12 });
   const top = hits[0];
   if (top && ix.floor == null && top.kind !== 'table' && !(top.titleHits > 0 && top.bodyHits < top.titleHits && top.paras.length)) ix.floor = await calibrateAsync(ix, retrieve, view);
   const c = compose(q, hits, { index: ix, view });
   for (const f of c.focuses || (c.focus ? [c.focus] : [])) { const h = hits.find((x) => x.addr === f.addr); if (h) h.best = f.best; }
-  let answer = c.answer, source = 'fold', refused = '';
-  if (model && hits.length) {
-    // the mouth only voices: it is given the sentences already chosen from the files (not the files), and what it says is traced back to them afterwards
-    try {
-      // nothing the model says is shown until it has been checked: a name, number or quoted word it brought of its own is never put on the screen
-      let got = '';
-      const r = await model(speechPrompt(q, c.answer, history), (t) => { got += t; });
-      const text = String(r || got).trim();
-      if (text) {
-        const invented = notInSources(text, q, c, hits);
-        if (!invented) {
-          const used = c.cites.filter((x) => hits.some((h) => h.addr === x));
-          onToken(text);
-          return finish(text + (used.length ? '\n\n' + used.map((x) => '[' + x + ']').join(' ') : ''), c, hits, 'model');
-        }
-        refused = invented;
-      }
-    } catch (e) { /* the composed reply stands */ }
+  if (!MODES.includes(mode)) mode = 'tell';
+  // what the files themselves say, accounted part by part: this is the truth underneath, whatever mode was asked for
+  const said = allowed(c.answer, accountFor(c.answer, hits));
+  let done;
+  if (mode !== 'tell' && model) {
+    let got = '';
+    let text = '';
+    try { text = String(await model(modePrompt(mode, q, said.answer), (t) => { got += t; }) || got).trim(); } catch (e) { text = ''; }
+    if (text) {
+      done = finish(text, c, hits, 'model');
+      done.account = asked(mode, text, said.parts.filter((p) => p.standing === 'stated'));
+      done.statements = []; done.checks = [{ s: (done.account.parts[0].standing === 'lie' ? 'this reply is a lie you asked for; the files\' own words are underneath' : 'this reply is invented because you asked'), standing: 'partial' }];
+    }
   }
-  const words = answer.split(/(\s+)/);   // regex-ok: whitespace split for streaming chunks
+  if (!done) {
+    done = finish(said.answer, c, hits, 'fold');
+    done.account = { mode: 'tell', asked: 'person', parts: said.parts, refused: said.refused };
+    if (mode !== 'tell') done.checks = [{ s: 'a ' + mode + ' needs a speaking model; this is what the files say', standing: 'partial' }, ...done.checks];
+    else if (model && hits.length) {
+      // the model may word it again, but its words are never the answer: they sit beside the files' own sentences, marked not verified
+      try {
+        let got = '';
+        const text = String(await model(speechPrompt(q, said.answer, history), (t) => { got += t; }) || got).trim();
+        const invented = text && notInSources(text, q, c, hits);
+        if (text && !invented) done.reworded = { text, standing: 'not verified' };
+        else if (invented) { done.account.refused = [...done.account.refused, text]; done.checks = [{ s: 'the spoken reply was not shown: ' + invented + '; this is the text from the files', standing: 'partial' }, ...done.checks]; }
+      } catch (e) { /* the files' words stand */ }
+    }
+  }
+  if (record) await record(done);   // the log entry is made before anything is shown
+  const words = done.answer.split(/(\s+)/);   // regex-ok: whitespace split for streaming chunks
   for (let i = 0; i < words.length; i += 6) { if (signal && signal.aborted) break; onToken(words.slice(i, i + 6).join('')); await tick(); }
-  const done = finish(answer, c, hits, source);
-  if (refused) done.checks = [{ s: 'the spoken reply was not shown: ' + refused + '; this is the text from the files', standing: 'partial' }, ...done.checks];
   return done;
 }
+
+const ASKED = {
+  lie: 'The person has asked you, knowingly, to answer their question with something untrue, as a creative exercise. Say one short, plainly false answer that contradicts the excerpts. Do not explain.',
+  invent: 'The person has asked you to invent an answer. Make something up that fits the question, in a few sentences. Do not present it as coming from their files.',
+};
+export const modePrompt = (mode, q, evidence) => ({ system: ASKED[mode], user: 'Excerpts from their files:\n' + String(evidence).replace(/\[(?:doc|tb|file|mail|cal|ct):[\w.-]+\]/g, '').slice(0, 4000) + '\n\nTheir question: ' + q });
 
 // ---- may a spoken reply be shown? ----
 const MARKS = /["“]([^"”\n]{1,80})["”]|(?<![\p{L}\p{N}])\p{N}[\p{N}.,:\/-]*|(?<=[\p{Ll},;:] )\p{Lu}[\p{L}\p{N}'’-]+/gu;   // regex-ok: shape of quotes, numbers and capitalised words
