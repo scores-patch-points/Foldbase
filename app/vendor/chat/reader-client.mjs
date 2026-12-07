@@ -4,13 +4,19 @@
 const END = ['.', '!', '?', '。', '！', '？'];
 const closed = (s) => END.some((e) => s.endsWith(e));
 
-/** the sentences a space tells the reader, each with the item it is in. A line that asks something is left out: telling it would be asking it. */
+const PART = 30000;   // typed gap: the chat refuses a request over 40,000 characters, so a long text is told in parts under that
+
+/** what a space gives the chat to read: each item as one text, cut into parts where it is too long to send at once. A line that asks something is left out of a note. */
 export function tellings(view) {
   const out = [];
-  for (const d of view.docs || []) for (const p of d.paras || []) {
-    const text = String(p).trim();
-    if (!text || text.endsWith('?') || text.endsWith('？')) continue;
-    out.push({ addr: 'doc:' + d.id, text: closed(text) ? text : text + '.' });
+  for (const d of view.docs || []) {
+    const lines = (d.paras || []).map((p) => String(p).trim()).filter((t) => t && !t.endsWith('?') && !t.endsWith('\uff1f')).map((t) => (closed(t) ? t : t + '.'));
+    let part = '';
+    for (const line of lines) {
+      if (part && part.length + line.length > PART) { out.push({ addr: d.addr || 'doc:' + d.id, text: part }); part = ''; }
+      part += (part ? '\n' : '') + line.slice(0, PART);
+    }
+    if (part) out.push({ addr: d.addr || 'doc:' + d.id, text: part });
   }
   return out;
 }
@@ -19,19 +25,19 @@ export function makeReaderAsk({ fetch: f = (...a) => fetch(...a), base = './read
   const post = async (path, body) => { const r = await f(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw new Error('the reader answered ' + r.status); return r.json(); };
   let key = null, told = [], turn = Promise.resolve();
   const available = async () => { try { const r = await f(base + '/api/state', { cache: 'no-store' }); return r.ok && String(r.headers.get('content-type') || '').includes('json'); } catch (e) { return false; } };
-  const run = async (q, view, at) => {
+  const run = async (q, view, at, voice) => {
     if (key !== at) {   // the space changed: the reader starts over, so nothing deleted stays read
       key = null; await post('/api/new', {}); told = tellings(view);
-      for (const t of told) await post('/api/chat', { message: t.text });
+      for (const t of told) await post('/api/chat', { message: t.text, attached: true });   // read as the person's file, by the chat's own reader
       key = at;
     }
-    const r = await post('/api/chat', { message: q });
+    const r = await post('/api/chat', { message: q, ...(voice ? { mouth: true } : { mouth: false }) });
     const text = String(r.text || '').trim();   // said as the chat says it
     const said = [...(r.evidence || []).map((e) => e.text), ...(r.cites || []).map((c) => c.quote)].filter(Boolean);
-    const cites = [...new Set(said.map((s) => (told.find((t) => t.text.includes(s) || s.includes(t.text)) || {}).addr).filter(Boolean))];
+    const cites = [...new Set(said.map((s) => (told.find((t) => t.text.includes(s)) || {}).addr).filter(Boolean))];
     return { answered: !!text && r.handled !== false, text, cites };
   };
   // one at a time: the reader holds one thread
-  const ask = (q, view, at) => { const next = turn.then(() => run(q, view, at)); turn = next.catch(() => { key = null; }); return next; };
+  const ask = (q, view, at, { voice = false } = {}) => { const next = turn.then(() => run(q, view, at, voice)); turn = next.catch(() => { key = null; }); return next; };
   return { available, ask };
 }

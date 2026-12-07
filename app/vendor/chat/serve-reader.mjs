@@ -18,16 +18,18 @@ const FOLD = process.env.THE_FOLD || path.join(BESIDE, 'the-fold');
 const Z = process.env.ZENODOTUS || path.join(BESIDE, 'zenodotus-reader');
 const PRIORS = process.env.KHORA_PRIORS_DIR || near('nexus', 'priors-data', 'janus');
 const PORT = Number(process.env.PORT || 4850), DOOR = Number(process.env.READER_PORT || PORT + 11);
-const PINS = { Zenodotus: Z, janus: path.join(BESIDE, 'janus'), penelope: path.join(BESIDE, 'penelope'), pharos: path.join(BESIDE, 'pharos'), khora: path.join(BESIDE, 'khora') };
+const PINS = { Zenodotus: Z, janus: path.join(BESIDE, 'janus'), penelope: process.env.PENELOPE || [path.join(BESIDE, 'penelope-reader'), path.join(BESIDE, 'penelope')].find((p) => fs.existsSync(p)), pharos: path.join(BESIDE, 'pharos'), khora: path.join(BESIDE, 'khora') };
 for (const [what, at] of [['The Fold (set THE_FOLD)', path.join(FOLD, 'bin', 'fold.mjs')], ['the reader (set ZENODOTUS)', path.join(Z, 'native', 'chat', 'server.mjs')], ['the English codec (set KHORA_PRIORS_DIR)', PRIORS], ...Object.entries(PINS)])
   if (!fs.existsSync(at)) { console.error('cannot start: missing ' + what + ': ' + at); process.exit(1); }
 
+// the table the voice's gate reads (Panini tables/support-aux.json); without it the chat answers in its own words and its trace says why
+const AUX = process.env.FOLD_SUPPORT_AUX || [near('Downloads', 'workspace', 'merge-2026-12-06', 'Panini', 'tables', 'support-aux.json'), path.join(BESIDE, 'Panini', 'tables', 'support-aux.json')].find((p) => fs.existsSync(p));
 const RUN = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-reader-'));
 // The Fold finds its engine beside a folder it is pointed at: this one holds links to the checkouts above
 for (const [name, at] of Object.entries(PINS)) fs.symlinkSync(at, path.join(RUN, name));
 fs.mkdirSync(path.join(RUN, 'base'));
 const record = process.env.ASK_RECORD === '1';
-const env = { ...process.env, FOLD_PORT: String(DOOR), FOLD_PINS_FROM: path.join(RUN, 'base'), KHORA_PRIORS_DIR: PRIORS, ...(record ? {} : { CHAT_PHAROS_DIR: path.join(RUN, 'log'), PHAROS: path.join(RUN, 'gate') }) };
+const env = { ...process.env, FOLD_PORT: String(DOOR), FOLD_PINS_FROM: path.join(RUN, 'base'), KHORA_PRIORS_DIR: PRIORS, ...(process.env.FOLD_MOUTH ? {} : { FOLD_MOUTH: process.env.ASK_MOUTH || 'gemma2:2b' }), FOLD_MOUTH_ASKED: '1', ...(AUX ? { FOLD_SUPPORT_AUX: AUX } : {}), ...(record ? {} : { CHAT_PHAROS_DIR: path.join(RUN, 'log'), PHAROS: path.join(RUN, 'gate') }) };
 const door = spawn(process.execPath, [path.join(FOLD, 'bin', 'fold.mjs')], { stdio: ['ignore', 'ignore', 'inherit'], env });
 const end = () => { door.kill(); fs.rmSync(RUN, { recursive: true, force: true }); process.exit(0); };
 process.on('SIGINT', end); process.on('SIGTERM', end); door.on('exit', end);

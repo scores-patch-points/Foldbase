@@ -2711,17 +2711,28 @@ const chatKey=(()=>{let at=0,n=0,log=null;return()=>{if(log!==LOG){log=LOG;at=0;
 // each file's text is read once, a few at a time, so opening Ask on a large space does not stop the page
 async function warmTexts(){let t=performance.now();for(const f of D.files){chatFileText(f);if(performance.now()-t>8){await new Promise(r=>setTimeout(r,0));t=performance.now();}}}
 // Ask is a screen on the one chat (The Fold's), reached at ./reader/. It answers; the page answers nothing beside it, and says so when it is not there.
+// What the chat is given to read: the folded space only, each item under its own address so a reply can open it. With something attached, only that.
+// A table's cells are given as sentences the page writes ("The Amount of Contracts row 2 is 100."): the one place the page words anything for it.
+function chatSources(att){
+ const want=att&&att.length?new Set(att.map(a=>(a.kind==='table'?'tb:':a.kind==='file'?'file:':'doc:')+a.id)):null,has=a=>!want||want.has(a),out=[];
+ for(const d of D.docs){if(d.kind==='sheet'||!has('doc:'+d.id))continue;out.push({addr:'doc:'+d.id,paras:d.blocks.map(b=>b.x).filter(Boolean)});}
+ for(const f of D.files){if(!has('file:'+f.hash))continue;const t=chatFileText(f);if(t)out.push({addr:'file:'+f.hash,paras:String(t).split('\n')});}
+ for(const t of wsTables(U.ws)){if(!has('tb:'+t.id))continue;const paras=[];t.r.forEach((r,i)=>{for(const f of t.f){const v=r.v[f.id];if(v!=null&&v!=='')paras.push('The '+f.n+' of '+t.name+' row '+(i+1)+' is '+v+'.');}});out.push({addr:'tb:'+t.id,paras});}
+ if(!want)for(const m of PIM().mail){if(isArmored(m.text))continue;out.push({addr:'mail:'+m.id,paras:[m.subj?'The subject is '+m.subj+'.':''].concat(String(m.text||'').split('\n'))});}
+ return out;}
+const talking=()=>localStorage.getItem('eodb.talk')==='on';
+function toggleTalk(){localStorage.setItem('eodb.talk',talking()?'off':'on');render();}
+const talkToggle=()=>'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'A model on this computer words what the chat decided':'The chat answers in its own words')+'">'+(talking()?'Talking':'Plain')+'</button>';
 async function ask(q,att,c,onChunk){
  const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
- if(att&&att.length)return gap('The chat cannot read attachments yet.');
  if(!await READER.available())return gap('The chat is not running on this device.');
- const view={docs:D.docs.filter(d=>d.kind!=='sheet').map(d=>({id:d.id,paras:d.blocks.map(b=>b.x).filter(Boolean)}))};
- let r;try{r=await READER.ask(q,view,chatKey()+':'+(c&&c.id));}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}
+ const view={docs:chatSources(att)};
+ let r;try{r=await READER.ask(q,view,chatKey()+':'+(c&&c.id)+':'+(att||[]).map(a=>a.id).join(','),{voice:talking()});}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}
  if(!r.answered)return gap(r.text||'The chat gave no answer.');
  const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);
  return {answer,cites:r.cites,checks:[],account:Chat.follows(answer,r.cites,'answered by the chat')};}
 function vChat(){const c=curChat();
- const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+siteToggle()+'</span></div>';
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+talkToggle()+siteToggle()+'</span></div>';
  return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
