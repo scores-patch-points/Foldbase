@@ -570,6 +570,10 @@ body.inchat .cchat{max-width:none;width:100%;margin:0;flex:1;min-height:0;displa
 body.inchat .cmsgs{flex:1;min-height:0;overflow-y:auto;margin:0;padding:20px 24px 8px;overscroll-behavior:contain}
 body.inchat .cmsgs>*{width:100%;max-width:768px;margin-left:auto;margin-right:auto}
 body.inchat .cmsg.cu{max-width:768px}
+/* a conversation: what you say sits on the right, what comes back on the left, each in its own bubble */
+body.inchat .cmsg.cu{justify-content:flex-end}
+body.inchat .cmsg.cu .cbody{max-width:78%}
+body.inchat .cmsg.cs .cbody{display:inline-block;max-width:85%;background:var(--s2);border-radius:18px 18px 18px 5px;padding:9px 14px}
 body.inchat .cinput{max-width:800px;margin:0 auto;padding:8px 20px 20px;flex:none}
 @media (max-width:800px){body.inchat section.main#main{height:calc(100dvh - 63px)}body.inchat .cmsgs{padding:14px 12px 6px}body.inchat .cinput{padding:6px 10px 10px}.chead{padding:6px 12px}}
 </style><style>.newgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.newgrid .b{min-height:56px;justify-content:center}.mrow{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer}.mrow span{flex:1}.mrow input{width:20px;height:20px}
