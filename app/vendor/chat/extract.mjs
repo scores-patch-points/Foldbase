@@ -172,3 +172,29 @@ export function perSource(q, hits, ix, { floor = 0 } = {}) {
   return read.filter((x) => x.r.coverage >= need - 1e-9)
     .map((x) => ({ addr: x.hit.addr, title: x.hit.title, kind: x.hit.kind, copies: x.hit.copies, coverage: x.r.coverage, missing: x.r.missing, sentences: x.r.sentences }));
 }
+
+// ---- is there anything to answer? ----
+/** the rarity of the space's typical word: the middle value over every place a word occurs. A word no rarer than this does not pick anything out. */
+export function typicalIdf(ix) {
+  if (ix.typical == null) {
+    const idf = idfOf(ix), all = [];
+    let total = 0;
+    for (const [t, l] of ix.post) { all.push([idf(t), l.length / 2]); total += l.length / 2; }
+    all.sort((a, b) => a[0] - b[0]);
+    let n = 0; ix.typical = 0;
+    for (const [v, c] of all) { n += c; if (n * 2 >= total) { ix.typical = v; break; } }
+  }
+  return ix.typical;
+}
+/**
+ * an input is something to answer unless it is only something to look up: a single typed word that names nothing, or words none of which picks anything out
+ * (each rarer than the space's typical word, or as rare, picks something out). A title holding one of the words always makes it a question.
+ */
+export function asksSomething(q, hits, ix) {
+  const qs = [...new Set(tokens(q).map(stem))];
+  if (!qs.length) return false;
+  if (hits.slice(0, 3).some((h) => tokens(h.title).map(stem).some((t) => qs.includes(t)))) return true;
+  if (String(q).trim().split(/\s+/).length < 2) return false;   // regex-ok: counting the words typed
+  const idf = idfOf(ix), typical = typicalIdf(ix);
+  return qs.some((t) => idf(t) >= typical);
+}
