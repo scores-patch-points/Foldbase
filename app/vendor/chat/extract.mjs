@@ -2,6 +2,8 @@
 // Nothing here knows a language: layout decides where a line or sentence ends, word counts come from the index, and every threshold is read from the space's own data
 // (its line widths, its sentence lengths, how completely questions made from its own sentences are covered), never set by hand.
 import { tokens } from './ground.mjs';
+import { paragraphs, reflow, sentences } from './text.mjs';
+export { paragraphs, reflow, sentences };
 
 /**
  * The numbers this module uses that the data does not give. Each is DECLARED here, not measured; everything else (line width, line-width tolerance, sentence-length prior,
@@ -20,39 +22,6 @@ export const PARAMS = {
 const stem = (w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
 const median = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 
-// a line that opens "Key: value" (a short first word, a colon, a space); several in a row are a header block (mail headers, front matter, a form's fields)
-const KEYVAL = /^[^\s:]{1,30}:\s+\S/;   // regex-ok: line shape, not language
-
-/**
- * hard-wrapped text -> paragraphs [{ text, header }]. Lines that run to the text's common line width were wrapped by layout and join the next line; a shorter line ends
- * the paragraph. "Common width" is the width most long lines stop at, and "to" means within the spread of those lines (their median absolute deviation).
- * header: the paragraph is a run of two or more Key: value lines.
- */
-export function paragraphs(text) {
-  const lines = String(text).split('\n').map((l) => l.replace(/\s+$/, ''));
-  const lens = lines.map((l) => l.trim().length).filter((n) => n > 0), med = median(lens);
-  const count = new Map(); for (const n of lens) if (n >= med) count.set(n, (count.get(n) || 0) + 1);
-  let full = 0, best = 0; for (const [n, c] of count) if (c > best || (c === best && n > full)) { best = c; full = n; }
-  const near = lens.filter((n) => n >= med), tol = median(near.map((n) => Math.abs(n - full)));
-  // a header block is two or more Key: value lines in a row (marked before lines are joined, because each such line is short and would otherwise stand alone)
-  const kvLine = lines.map((l) => KEYVAL.test(l.trim())), inRun = lines.map(() => false);
-  for (let i = 0; i < lines.length;) { if (!kvLine[i]) { i++; continue; } let j = i; while (j < lines.length && kvLine[j]) j++; if (j - i >= 2) for (let k = i; k < j; k++) inRun[k] = true; i = j; }
-  const out = []; let cur = '', allHeader = true;
-  const flush = () => { if (cur) out.push({ text: cur, header: allHeader }); cur = ''; allHeader = true; };
-  lines.forEach((l, i) => {
-    const t = l.trim();
-    if (!t) { flush(); return; }
-    cur = cur ? cur + ' ' + t : t; if (!inRun[i]) allHeader = false;
-    if (t.length < full - tol) flush();
-  });
-  flush();
-  return out;
-}
-export const reflow = (text) => paragraphs(text).map((p) => p.text);
-
-// a sentence ends at . ! ? followed by a space and a capital or digit, unless the dot is a number's own ("8. This")
-const SPLIT = /(?<=[^\d\s][.!?])["”)]?\s+(?=["“(]?[A-Z0-9])/;   // regex-ok: layout, not language
-export const sentences = (para) => para.split(SPLIT).map((s) => s.trim()).filter(Boolean);
 
 const idfOf = (ix) => { const N = ix.size || 1; return (t) => { const n = (ix.post.get(t) || []).length / 2; return Math.log(1 + (N - n + 0.5) / (n + 0.5)); }; };
 
@@ -138,7 +107,7 @@ export async function calibrateAsync(ix, retrieve, view, { seed = 1, signal = nu
   for (let round = 0; round < PARAMS.floorMaxRounds; round++) {
     for (let i = 0; i < PARAMS.floorBatch; i++) {
       if (signal && signal.aborted) return null;
-      if (i % 3 === 0) await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 0));   // one question at a time: each can take tens of milliseconds
       const n = gen.next(); if (n.done) return floorOf(v); v.push(n.value);
     }
     const f = floorOf(v); if (prev !== null && Math.abs(f - prev) <= 1 / v.length) return f; prev = f;
@@ -171,4 +140,30 @@ export function perSource(q, hits, ix, { floor = 0 } = {}) {
   const best = Math.max(...read.map((x) => x.r.coverage)), need = Math.min(floor || best, best);
   return read.filter((x) => x.r.coverage >= need - 1e-9)
     .map((x) => ({ addr: x.hit.addr, title: x.hit.title, kind: x.hit.kind, copies: x.hit.copies, coverage: x.r.coverage, missing: x.r.missing, sentences: x.r.sentences }));
+}
+
+// ---- is there anything to answer? ----
+/** the rarity of the space's typical word: the middle value over every place a word occurs. A word no rarer than this does not pick anything out. */
+export function typicalIdf(ix) {
+  if (ix.typical == null) {
+    const idf = idfOf(ix), all = [];
+    let total = 0;
+    for (const [t, l] of ix.post) { all.push([idf(t), l.length / 2]); total += l.length / 2; }
+    all.sort((a, b) => a[0] - b[0]);
+    let n = 0; ix.typical = 0;
+    for (const [v, c] of all) { n += c; if (n * 2 >= total) { ix.typical = v; break; } }
+  }
+  return ix.typical;
+}
+/**
+ * an input is something to answer unless it is only something to look up: a single typed word that names nothing, or words none of which picks anything out
+ * (each rarer than the space's typical word, or as rare, picks something out). A title holding one of the words always makes it a question.
+ */
+export function asksSomething(q, hits, ix) {
+  const qs = [...new Set(tokens(q).map(stem))];
+  if (!qs.length) return false;
+  if (hits.slice(0, 3).some((h) => tokens(h.title).map(stem).some((t) => qs.includes(t)))) return true;
+  if (String(q).trim().split(/\s+/).length < 2) return false;   // regex-ok: counting the words typed
+  const idf = idfOf(ix), typical = typicalIdf(ix);
+  return qs.some((t) => idf(t) >= typical);
 }

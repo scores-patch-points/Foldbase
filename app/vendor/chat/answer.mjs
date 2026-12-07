@@ -2,8 +2,8 @@
 // without one the reply is composed from the passages themselves. Either way a reply that is only a title is never an answer: a title says which
 // note it is, and the note's words are what it holds.
 import { retrieve, tokens, makeIndexAsync } from './ground.mjs';
-import { accountFor, allowed, asked, MODES } from './account.mjs';
-import { extract, calibrate, calibrateAsync, perSource, PARAMS, reflow, sentences } from './extract.mjs';
+import { accountFor, allowed, asked, follows, MODES } from './account.mjs';
+import { asksSomething, extract, calibrate, calibrateAsync, perSource, PARAMS, reflow, sentences } from './extract.mjs';
 
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const cite = (p) => '[' + p.addr + ']';
@@ -13,6 +13,12 @@ export function compose(q, hits, { index = null, view = null } = {}) {
   if (!hits.length) return { answer: 'Nothing in this space bears on that.', cites: [], steps: ['searched notes, documents, tables, files and mail: no passage'] };
   const top = hits[0], steps = [];
   let text, focus = null;
+  if (index && !top.pin && top.kind !== 'table' && !asksSomething(q, hits, index)) {
+    // a lone or common word: say where it is, rather than presenting a sentence that happens to hold it as an answer
+    const words = [...new Set(tokens(q))], some = hits.slice(0, 5);
+    return { answer: 'Places that hold ' + words.map((w) => '“' + w + '”').join(', ') + ':\n' + some.map((h) => '• ' + h.title + ' ' + cite(h)).join('\n'),
+      cites: some.map((h) => h.addr), steps: ['listed where the word is; not read as a question'], listing: true };
+  }
   if (top.kind === 'table') {
     text = (top.head ? top.title + ' (' + top.head + ')\n' : top.title + '\n') + top.paras.slice(0, 8).map((x) => '• ' + x).join('\n');
     steps.push('read table ' + top.title);
@@ -109,7 +115,9 @@ export async function ask({ q, view, history = [], model = null, mode = 'tell', 
   for (const f of c.focuses || (c.focus ? [c.focus] : [])) { const h = hits.find((x) => x.addr === f.addr); if (h) h.best = f.best; }
   if (!MODES.includes(mode)) mode = 'tell';
   // what the files themselves say, accounted part by part: this is the truth underneath, whatever mode was asked for
-  const said = allowed(c.answer, accountFor(c.answer, hits));
+  // a listing is worked out from where the words are; there is nothing in it for a model to reword
+  const said = c.listing ? { answer: c.answer, parts: follows(c.answer.replace(/\[[a-z]+:[\w.-]+\]/g, '').trim(), c.cites, c.steps[0]).parts, refused: [] } : allowed(c.answer, accountFor(c.answer, hits));
+  if (c.listing) { model = null; mode = 'tell'; }
   let done;
   if (mode !== 'tell' && model) {
     let got = '';
