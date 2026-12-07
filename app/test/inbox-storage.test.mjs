@@ -106,3 +106,17 @@ test('an inbox keeps waiting items in the owner’s storage, falls back when it 
   assert.equal(s.files.size, 0);
   assert.deepEqual(await c.removeStorage(), { kind: null });
 });
+
+test('synced data goes to the owner’s storage too, comes back, and that storage cannot be dropped from under it', { skip }, async () => {
+  const s = await stores(), env = { DB: d1(), OPERATOR_TOKEN: 'operator', STORAGE_URLS: s.urls };
+  const fetcher = (url, init) => (url.startsWith('http://localhost:1') ? worker.fetch(new Request(url, init), env) : fetch(url, init));
+  const account = await newInbox({ server: 'http://localhost:1', operatorToken: 'operator', fetcher }), c = inboxClient(account, fetcher);
+  await c.setStorage({ kind: 'webdav', url: `${s.dav}/dav`, user: 'me@x.org', password: 'app-pass' });
+  const big = new Uint8Array(2_500_000).fill(5);
+  assert.equal((await fetcher('http://localhost:1/o/space/1.seg', { method: 'PUT', body: big })).status, 201);
+  assert.equal(s.files.size, 1); assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM pieces').get().n, 0);
+  assert.equal((await (await fetcher('http://localhost:1/o/space/1.seg')).arrayBuffer()).byteLength, big.length);
+  assert.equal((await fetcher('http://localhost:1/o/space/1.seg', { method: 'PUT', body: big })).status, 200);
+  await assert.rejects(c.removeStorage(), /synced data is kept there/);
+  const r = await c.status(); assert.deepEqual([r.sync.n, r.sync.outside, r.room], [1, big.length, 500 * 1024 * 1024]);
+});

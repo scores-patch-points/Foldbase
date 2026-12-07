@@ -12,6 +12,7 @@ import { runAutomation } from './automation.mjs';
 import { prepare, openStorage, checkStorage } from './inbox-storage.mjs';
 
 const HOUR = 3600_000, DAYS = 30, PIECE = 1_500_000;
+const ROOM = 500 * 1024 * 1024;   // one database on Cloudflare's free plan
 const ID = /^[a-f0-9]{32}$/, ITEM = /^[a-f0-9]{32}\.[a-f0-9]{24}$/, HEX64 = /^[a-f0-9]{64}$/;
 // typed in, not measured. A webhook is smaller than on the Node server: sealing it costs this Worker's limited processor time.
 export const LIMITS = { webhook: 1024 * 1024, sealed: 10 * 1024 * 1024, page: 8 * 1024 * 1024, relayObject: 5 * 1024 * 1024, relayBytes: 200 * 1024 * 1024, relayPosts: 2000, waiting: 2000, waitingBytes: 300 * 1024 * 1024, outsideBytes: 5 * 1024 * 1024 * 1024, posts: 30, windowMs: 10 * 60_000 };
@@ -41,7 +42,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS pieces (owner TEXT NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (owner, n))',
   'CREATE TABLE IF NOT EXISTS hours (hour INTEGER NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (hour, kind))',
   'CREATE TABLE IF NOT EXISTS log (hour INTEGER PRIMARY KEY, entry TEXT NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS objects (name TEXT PRIMARY KEY, size INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS objects (name TEXT PRIMARY KEY, size INTEGER NOT NULL, outside TEXT NOT NULL DEFAULT \'\')',
   'CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, value BLOB NOT NULL, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS automations (address TEXT PRIMARY KEY, inbox TEXT NOT NULL, sealed BLOB NOT NULL, every INTEGER NOT NULL, ok INTEGER NOT NULL, error TEXT NOT NULL, ran INTEGER NOT NULL, runs INTEGER NOT NULL)',
 ];
@@ -260,12 +261,12 @@ async function owner(env, request, inbox, rest) {
   if (rest === 'status' && method === 'GET') {
     const one = (sql, ...args) => q(db, sql, ...args).first();
     const waiting = await one('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM items WHERE inbox = ?', inbox);
-    const sync = await one('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM objects');
+    const sync = await one("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes, COALESCE(SUM(CASE WHEN outside != '' THEN size ELSE 0 END), 0) AS outside FROM objects");
     const used = await one('SELECT COALESCE(SUM(LENGTH(data)), 0) AS bytes FROM pieces');
     const addresses = await one('SELECT COUNT(*) AS n FROM addresses WHERE inbox = ? AND live = 1', inbox);
     const automations = await one('SELECT COUNT(*) AS n, COALESCE(SUM(runs), 0) AS runs, COALESCE(SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END), 0) AS failing FROM automations WHERE inbox = ?', inbox);
     const extra = await one('SELECT kind, ok, error FROM storage WHERE inbox = ?', inbox);
-    return json(200, { now: Date.now(), waiting, sync: { ...sync, limit: LIMITS.relayBytes }, stored: used.bytes, addresses: addresses.n, automations, storage: extra ? { kind: extra.kind, ok: !!extra.ok, error: extra.error } : null, app: env.APP_COMMIT || null });
+    return json(200, { now: Date.now(), waiting, sync: { ...sync, limit: LIMITS.relayBytes }, stored: used.bytes, room: ROOM, addresses: addresses.n, automations, storage: extra ? { kind: extra.kind, ok: !!extra.ok, error: extra.error } : null, app: env.APP_COMMIT || null });
   }
   if (rest === 'storage' && method === 'GET') {
     const row = await q(db, 'SELECT checked FROM storage WHERE inbox = ?', inbox).first();
@@ -275,8 +276,10 @@ async function owner(env, request, inbox, rest) {
   if (rest === 'storage/check' && method === 'POST') { await recheck(env, inbox); return storageStatus(env, inbox); }
   if (rest === 'storage' && (method === 'PUT' || method === 'DELETE')) {
     const holding = await q(db, 'SELECT COUNT(*) AS n FROM items WHERE inbox = ? AND outside = 1', inbox).first();
+    const synced = await q(db, 'SELECT COUNT(*) AS n FROM objects WHERE outside = ?', inbox).first();
     if (method === 'DELETE') {
       if (holding.n) return fail(409, `Collect the ${holding.n} waiting there first.`);
+      if (synced.n) return fail(409, 'Your synced data is kept there, so it cannot be removed. Change its password instead.');
       await q(db, 'DELETE FROM storage WHERE inbox = ?', inbox).run();
       return storageStatus(env, inbox);
     }
@@ -285,7 +288,7 @@ async function owner(env, request, inbox, rest) {
     try { config = await prepare(JSON.parse(new TextDecoder().decode(bytes)), undefined, env.STORAGE_URLS); await checkStorage(openStorage(config, undefined, env.STORAGE_URLS)); }
     catch (e) { return fail(400, String(e.message || e).slice(0, 200)); }   // nothing is kept unless it works
     const before = await storeOf(env, inbox);
-    if (holding.n && before.row.kind !== config.kind) return fail(409, `Collect the ${holding.n} waiting in the old storage first.`);
+    if (before && before.row.kind !== config.kind && (holding.n || synced.n)) return fail(409, 'Things are kept in the storage you have now, so it cannot be swapped for another kind yet.');
     await q(db, 'INSERT INTO storage (inbox, kind, sealed, ok, error, checked) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT (inbox) DO UPDATE SET kind = excluded.kind, sealed = excluded.sealed, ok = 1, error = excluded.error, checked = excluded.checked', inbox, config.kind, await lock(env, inbox, config), '', Date.now()).run();
     return storageStatus(env, inbox);
   }
@@ -337,17 +340,28 @@ async function relay(env, request, u) {
   if (u === '/o') return method === 'GET' ? json(200, (await q(db, 'SELECT name FROM objects ORDER BY name').all()).results.map((r) => r.name)) : fail(405, 'no route');
   let name; try { name = decodeURIComponent(u.slice(3)); } catch { return fail(400, 'bad name'); }
   if (name.length > 300 || name.includes('..') || !OBJECT.test(name)) return fail(400, 'bad name');
-  const had = await q(db, 'SELECT size FROM objects WHERE name = ?', name).first();
-  if (method === 'GET') return had ? raw(await take(db, `o:${name}`)) : fail(404, 'no such object');
+  const had = await q(db, 'SELECT size, outside FROM objects WHERE name = ?', name).first();
+  const fetchIt = async () => (had.outside ? (await storeOf(env, had.outside)).store.get(`sync-${await sha(name)}`) : take(db, `o:${name}`));
+  if (method === 'GET') {
+    if (!had) return fail(404, 'no such object');
+    try { return raw(await fetchIt()); } catch (e) { await mark(db, had.outside, e); return fail(502, 'your extra storage did not give it back'); }
+  }
   if (method !== 'PUT') return fail(405, 'no route');
   const body = await read(request, LIMITS.relayObject);
   if (!body) return fail(413, 'too large');
-  if (had) { const old = await take(db, `o:${name}`); return old.length === body.length && old.every((x, i) => x === body[i]) ? json(200, { same: true }) : fail(409, 'exists with different bytes'); }
+  if (had) { const old = await fetchIt(); return old.length === body.length && old.every((x, i) => x === body[i]) ? json(200, { same: true }) : fail(409, 'exists with different bytes'); }
   if (flooding(request, 'relay', LIMITS.relayPosts)) return fail(429, 'too many');
-  const used = await q(db, 'SELECT COALESCE(SUM(size), 0) AS n FROM objects').first();
-  if (used.n + body.length > LIMITS.relayBytes) return fail(413, 'this relay is full');
-  await put(db, `o:${name}`, body);
-  await q(db, 'INSERT INTO objects (name, size) VALUES (?, ?)', name, body.length).run();
+  const used = await q(db, "SELECT COALESCE(SUM(CASE WHEN outside = '' THEN size ELSE 0 END), 0) AS here, COALESCE(SUM(CASE WHEN outside != '' THEN size ELSE 0 END), 0) AS there FROM objects").first();
+  let outside = '';
+  const owner = await q(db, 'SELECT inbox, ok FROM storage ORDER BY ok DESC LIMIT 1').first();
+  if (owner?.ok && used.there + body.length <= LIMITS.outsideBytes) {
+    try { await (await storeOf(env, owner.inbox)).store.put(`sync-${await sha(name)}`, body); outside = owner.inbox; } catch (e) { await mark(db, owner.inbox, e); }
+  }
+  if (!outside) {
+    if (used.here + body.length > LIMITS.relayBytes) return fail(413, 'this cloud is full: add storage under My cloud');
+    await put(db, `o:${name}`, body);
+  }
+  await q(db, 'INSERT INTO objects (name, size, outside) VALUES (?, ?, ?)', name, body.length, outside).run();
   return json(201, { kept: true });
 }
 

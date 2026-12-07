@@ -17,6 +17,7 @@ const page = (nonce) => `<!doctype html><html lang="en"><head><meta charset="utf
 <label>A name for it<input type="text" id="name" value="foldbase-inbox" maxlength="40"></label>
 <label><input type="checkbox" id="own" checked> Also give me my own copy of Foldbase there. It stays at today’s version until you set it up again.</label>
 <label><input type="checkbox" id="accept"> I accept Cloudflare’s <a href="${TERMS}" target="_blank" rel="noopener">terms</a> and <a href="${PRIVACY}" target="_blank" rel="noopener">privacy policy</a>.</label>
+<p><b>The free space is small: about 500 MB.</b> You can add more room from other services later.</p>
 <p>At the end you will have <b>one hour</b> to claim the account by signing up or signing in at Cloudflare. If you miss it, Cloudflare deletes it and you start again.</p>
 <button id="go" disabled>Set it up</button></section>
 <section id="working" hidden><p id="step" role="status">Starting…</p><p>This can take a minute.</p></section>
