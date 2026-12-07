@@ -9,7 +9,12 @@
 // ctx = { fetch, space, askModel, fs, triggerData, log }. Nodes only use what they name; a deterministic graph needs no model.
 // A node's inputs come from upstream edges; its `fields` are its literal parameters (the n8n "parameters" panel).
 
+import { DAFTHUNK_NODES, DAFTHUNK_RUNNERS } from './dafthunk.mjs';
+
 export const NODE_TYPES = {
+  newrow: { label: 'The new row', in: [], out: ['rows'], fields: [['table', 'table', 'choose a table']] },
+  rows: { label: 'Get rows from a table', in: [], out: ['rows', 'columns', 'count'], fields: [['table', 'table', 'choose a table'], ['where', 'column', 'every row'], ['is', 'text', 'is… (when a column is chosen)']] },
+  upsert: { label: 'Add or update in a table', in: ['rows'], out: ['added', 'updated', 'skipped'], fields: [['table', 'table', 'choose a table'], ['match', 'column', 'always add new rows']] },
   text: { label: 'Text', in: [], out: ['text'], fields: [['text', 'textarea', 'paste or write…']] },
   http: {
     label: 'HTTP request', in: ['body', 'headers'], out: ['status', 'json', 'body', 'headers'],
@@ -23,6 +28,7 @@ export const NODE_TYPES = {
   transform: { label: 'Transform rows', in: ['data'], out: ['rows', 'columns'], fields: [['op', 'select', 'flatten', ['flatten', 'pick', 'filter', 'rename']], ['arg', 'text', 'columns/keys to pick, or col=value']] },
   store: { label: 'Store to table', in: ['rows', 'columns', 'name'], out: ['tableId', 'count'], fields: [['name', 'text', 'table name'], ['ws', 'text', 'w1'], ['append', 'checkbox', 'append to existing table']] },
   webhook: { label: 'Webhook', in: [], out: ['data'], fields: [] },
+  ...DAFTHUNK_NODES,
 };
 
 // ---- the ingest primitive: any JSON value -> { columns, rows } ------------------------------------------------
@@ -172,8 +178,64 @@ function parseHeaders(raw, auth) {
   return h;
 }
 
+// ---- tables: read one, or add to and update one, by column NAME --------------------------------------------------
+const NOT_WRITABLE = new Set(['formula', 'attach', 'created', 'modified', 'auto', 'lookup', 'rollup', 'link']);   // computed or not plain values
+const same = (name) => String(name).trim().toLowerCase();
+function tableOf(ctx, id) {
+  if (!ctx.space || !ctx.space.materialize) throw new Error('this step needs a space');
+  const t = ctx.space.materialize().tables.find((x) => x.id === id);
+  if (!t) throw new Error(id ? 'that table is not there any more' : 'choose a table');
+  return t;
+}
+const named = (t, row) => Object.fromEntries(t.columns.map((c) => [c.name, row.v[c.id]]));
+
 // ---- the node runners (one async call per type) ----------------------------------------------------------------
 const RUNNERS = {
+  // the row that set this run off; run by hand, the table's last row stands in, so a person can try it on real data
+  newrow: async ({ fields, ctx }) => {
+    if (ctx.triggerData && ctx.triggerData.row) return { rows: [ctx.triggerData.row] };
+    const t = tableOf(ctx, fields.table);
+    return { rows: t.rows.slice(-1).map((r) => named(t, r)) };
+  },
+  rows: async ({ fields, ctx }) => {
+    const t = tableOf(ctx, fields.table);
+    const col = fields.where ? t.columns.find((c) => c.id === fields.where) : null;
+    if (fields.where && !col) throw new Error('that column is not in this table');
+    const rows = t.rows.filter((r) => !col || same(r.v[col.id] ?? '') === same(fields.is ?? '')).map((r) => named(t, r));
+    return { rows, columns: t.columns.map((c) => c.name), count: rows.length };
+  },
+  upsert: async ({ fields, inputs, ctx }) => {
+    const t = tableOf(ctx, fields.table);
+    const key = fields.match ? t.columns.find((c) => c.id === fields.match) : null;
+    if (fields.match && !key) throw new Error('that column is not in this table');
+    const incoming = toRows(inputs.rows ?? []).rows;
+    const base = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const columns = new Map(t.columns.map((c) => [same(c.name), c])), skipped = new Set();
+    const valuesOf = (row) => {
+      const v = {};
+      for (const [name, value] of Object.entries(row)) {
+        let c = columns.get(same(name));
+        if (!c) { c = { id: `f${base}${columns.size}`, name, type: 'text' }; ctx.space.append('fld+', { tb: t.id, id: c.id, n: name, t: 'text' }); columns.set(same(name), c); }
+        if (NOT_WRITABLE.has(c.type)) skipped.add(c.name); else v[c.id] = value;
+      }
+      return v;
+    };
+    const known = new Map();
+    if (key) for (const r of t.rows) { const k = same(r.v[key.id] ?? ''); if (k && !known.has(k)) known.set(k, { id: r.id, v: { ...r.v } }); }
+    const fresh = []; let updated = 0;
+    for (const row of incoming) {
+      const v = valuesOf(row), k = key ? same(v[key.id] ?? '') : '';
+      const found = k ? known.get(k) : null;
+      if (!found) { const added = { id: `r${base}${fresh.length}`, v }; fresh.push(added); if (k) known.set(k, added); continue; }
+      const changed = Object.entries(v).filter(([f, value]) => JSON.stringify(found.v[f]) !== JSON.stringify(value));
+      if (!changed.length) continue;
+      const pending = fresh.includes(found);   // a repeat within this run: fold it into the row not yet written
+      for (const [f, value] of changed) { found.v[f] = value; if (!pending) ctx.space.append('cell=', { tb: t.id, rid: found.id, fid: f, v: value }); }
+      if (!pending) updated++;
+    }
+    if (fresh.length) ctx.space.append('rows+', { tb: t.id, rows: fresh, src: { name: ctx.automation || 'automation', by: 'automation' } });
+    return { added: fresh.length, updated, skipped: [...skipped] };
+  },
   text: async ({ fields }) => ({ text: fields.text || '' }),
   http: async ({ fields, inputs, ctx }) => {
     const url = inputs.url || fields.url || '';
@@ -242,11 +304,13 @@ const RUNNERS = {
     const name = inputs.name || fields.name || 'Imported';
     const ws = fields.ws || 'w1';
     const key = `store:${ctx.automation || 'auto'}:${ws}:${name}`;
-    const r = await ctx.space.landTable({ name, columns, rows, ws, append: !!fields.append, key });
+    const r = await ctx.space.landTable({ name, columns, rows, ws, append: !!fields.append, key, by: 'automation' });
     return { tableId: r.tableId, count: r.rows };
   },
   webhook: async ({ ctx }) => ({ data: ctx.triggerData && ctx.triggerData.body !== undefined ? ctx.triggerData.body : (ctx.triggerData || {}) }),
 };
+
+Object.assign(RUNNERS, DAFTHUNK_RUNNERS);
 
 /** run one node. Returns { ok, output, error }. */
 export async function runNode(node, inputs, ctx) {
@@ -272,13 +336,13 @@ export async function runAutomation(graph, ctx = {}) {
     for (const id of [...pending]) {
       const node = nodes.find((n) => n.id === id);
       const inputs = {};
-      let ready = true;
+      let ready = true, failed = null;
       for (const port of NODE_TYPES[node.type].in) {
         const src = incoming.get(`${id}\u0000${port}`);
-        if (src) { const up = results[src.from]; if (up === undefined) { ready = false; break; } inputs[port] = up.output[src.fromPort]; }
+        if (src) { const up = results[src.from]; if (up === undefined) { ready = false; break; } if (!up.ok) failed = src.from; else inputs[port] = up.output[src.fromPort]; }
       }
       if (!ready) continue;
-      const r = await runNode(node, inputs, ctx);
+      const r = failed ? { ok: false, output: null, error: `skipped: "${failed}" did not finish` } : await runNode(node, inputs, ctx);
       results[id] = r;
       order.push(id);
       pending.delete(id); progressed = true;

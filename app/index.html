@@ -281,7 +281,7 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .bcrumbs .bc.on{color:var(--ink);font-weight:600;cursor:default}
 .bcrumbs .bc.on:hover{background:none}
 </style><style id="auto-css">
-.au-canvas{position:relative;overflow:auto;border:1px solid var(--line);border-radius:12px;background:linear-gradient(90deg,#fbfaf7 1px,transparent 1px)0 0/24px 24px,linear-gradient(#fbfaf7 1px,transparent 1px)0 0/24px 24px,#fff;min-height:360px;height:calc(100vh - 175px)}
+.au-canvas{position:relative;overflow:auto;border:1px solid var(--line);border-radius:12px;background:linear-gradient(90deg,var(--s2) 1px,transparent 1px)0 0/24px 24px,linear-gradient(var(--s2) 1px,transparent 1px)0 0/24px 24px,var(--bg);min-height:360px;height:calc(100vh - 175px)}
 .au-node{position:absolute;z-index:2;width:184px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
 .au-node .h{display:flex;align-items:center;gap:7px;padding:7px 10px;cursor:grab;border-bottom:1px solid var(--line);font-weight:600}
 .au-node .h .x{margin-left:auto;cursor:pointer;color:var(--mut);font-size:13px}
@@ -293,13 +293,45 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .au-node .p.out .d{background:var(--acc);margin-left:auto}
 .au-node .p.in .d{margin-right:auto}
 .au-node .f{padding:3px 10px 8px}
-.au-node input,.au-node textarea,.au-node select{width:100%;font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--bg);color:var(--ink)}
+/* automations: one column, one pair of edges. Controls take the app's text size, labels 13px, section heads .gt */
+.content>#auto-canv{margin-top:0}
+#auto-canv.au-narrow{max-width:720px}
+#auto-canv .gt:first-child{margin-top:0!important}
+.au-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.au-form>.au-in{flex:1 1 160px;min-width:0}
+.au-form>.au-in:first-child{flex:1.3 1 210px}
+.au-form>.note{flex-basis:100%}
+.au-in{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:13px;color:var(--mut)}
+#auto-canv .au-form :is(input,select),#auto-canv .au-step :is(input:not([type=checkbox]),select,textarea){width:100%;height:36px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:6px 10px}
+#auto-canv .au-step textarea{height:auto;min-height:72px;resize:vertical}
+#auto-canv :is(.au-form,.au-steps) .b{min-height:36px;justify-content:center}
+.au-on{padding-top:2px!important;padding-bottom:2px!important}
+.au-on>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+.au-on>div+div{border-top:1px solid var(--line)}
+.au-on>div>span{display:flex;flex-direction:column;min-width:0}
+.au-on .tool{flex:none;margin-right:-9px;color:var(--mut)}
+.au-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px}
+.au-bar .gt,.au-bar .chips{margin:0!important;padding-top:0;padding-bottom:0}
+.au-steps{display:flex;flex-direction:column;align-items:stretch;padding-bottom:24px}
+.au-step{background:var(--card);border:1px solid var(--line);border-radius:12px;padding-bottom:2px}
+.au-step .h{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-bottom:1px solid var(--line);font-weight:600}
+.au-step .h .num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--sel);font-size:12px}
+.au-step .h .x{margin-left:auto;display:inline-grid;place-items:center;width:32px;height:32px;cursor:pointer;color:var(--mut)}
+.au-step .h .x:hover{color:var(--bad)}
+.au-step>.au-in,.au-step>.cb{padding:0 14px;margin:10px 0}
+.au-step .cb{display:flex;align-items:center;gap:8px}
+.au-step .ov{margin:10px 14px;padding:6px 8px;background:var(--sel);border-radius:6px;font:12px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto}
+.au-step .ov:empty{display:none}
+.au-arrow{text-align:center;color:var(--mut);padding:4px 0}
+.au-node input,.au-node textarea,.au-node select{width:100%;font:inherit;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--bg);color:var(--ink)}
 .au-node textarea{resize:vertical;min-height:34px}
 .au-node .cb{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2)}
 .au-node .cb input{width:auto}
 .au-node .ov{margin:2px 10px 8px;padding:5px 7px;background:var(--sel);border-radius:6px;font:11.5px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;max-height:110px;overflow:auto}
+.au-node .ov:empty{display:none}
 .au-svg{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 .au-pal{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+@media (max-width:800px){#auto-canv :is(.au-form,.au-step,.au-node) :is(input:not([type=checkbox]),select,textarea){font-size:16px}.au-step>.au-in,.au-step>.cb{padding:0 12px}.au-step .h{padding-left:12px}.au-step .ov{margin:10px 12px}}
 .net-canvas{position:relative;height:430px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:radial-gradient(circle at 50% 50%,#f3f1ea 0%,#faf9f6 70%)}
 .net-svg{position:absolute;left:0;top:0}
 .net-node{position:absolute;text-align:center;font-size:12px;z-index:2}
@@ -628,7 +660,7 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
  .topwrap .bcrumbs{display:none!important}
  section.main{padding:0!important}.content{padding:8px 12px 136px!important}
  /* the bar already says which place this is: the heading stays for screen readers only */
- body:is([data-at=home],[data-at=notes],[data-at=files],[data-at=docs],[data-at=profile],[data-at=ws]) .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+ body:is([data-at=home],[data-at=notes],[data-at=files],[data-at=docs],[data-at=profile],[data-at=ws],[data-at=auto]) .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
  .content h1{font-size:18px!important;margin:0 0 4px}.content .sub{display:none}
  .ptitle{display:flex;align-items:center;gap:4px;margin:0 0 2px}.ptitle h1{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.ptitle .b{border:0;padding:0}
  .gt{margin:12px 0 4px!important}.card{padding:10px 12px;margin-bottom:8px;border-radius:10px}
@@ -652,7 +684,7 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
  .topwrap .bcrumbs{height:44px!important;padding:0 16px!important}
  #main .content,.content{padding:12px 16px 48px!important}
  /* the breadcrumb above already names these places */
- body:is([data-at=home],[data-at=notes],[data-at=files],[data-at=docs],[data-at=profile],[data-at=ws],[data-at=videos]) .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+ body:is([data-at=home],[data-at=notes],[data-at=files],[data-at=docs],[data-at=profile],[data-at=ws],[data-at=videos],[data-at=auto]) .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
  .content h1{font-size:20px;margin:0 0 8px}.content .sub{margin:0 0 10px}
  .chips{gap:6px;margin:0 0 8px}.chipb{min-height:30px;padding:0 12px;font-size:13px}
  .lrow{margin:0}.lmain{min-height:42px;padding:2px 8px;gap:10px}.lmain span{flex:1;flex-direction:row;gap:12px;align-items:baseline}.lmain b{flex:1}.lmain small{flex:none}.lmain svg{width:18px;height:18px}.lmore{width:36px}
@@ -886,11 +918,20 @@ function unresolved(src){const s=srcOf(src);if(!s)return 0;const m=mapsFor(src);
 let AUTO={nodes:[],edges:[],conn:null,n:1};
 function autoDefs(){return (window.Automation&&window.Automation.NODE_TYPES)||{};}
 function autoField(n,f){const k=f[0],kind=f[1]||'text',ph=f[2]||'',opts=f[3]||[],v=n.fields[k]==null?'':n.fields[k];
+ if(kind==='table'||kind==='column'){const tables=(D&&D.tb)||[];
+  const list=kind==='table'?tables.map(t=>[t.id,((D.ws.find(w=>w.id===t.ws)||{}).name||'')+' \u203a '+t.name]):((tables.find(t=>t.id===n.fields.table)||{}).f||[]).map(c=>[c.id,(k==='match'?'update rows with the same ':'only where ')+c.n]);
+  return '<select data-k="'+k+'" aria-label="'+esc(k)+'"><option value="">'+esc(ph)+'</option>'+list.map(([id,label])=>'<option value="'+esc(id)+'"'+(v===id?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';}
  if(kind==='textarea')return '<textarea data-k="'+k+'" placeholder="'+esc(ph)+'">'+esc(v)+'</textarea>';
  if(kind==='select')return '<select data-k="'+k+'">'+opts.map(o=>'<option'+(v===o?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select>';
  if(kind==='checkbox')return '<label class="cb"><input type="checkbox" data-k="'+k+'"'+(v?' checked':'')+'> '+esc(ph||k)+'</label>';
  return '<input data-k="'+k+'" value="'+esc(v)+'" placeholder="'+esc(ph)+'">';}
-function autoAdd(t){const n={id:'a'+(AUTO.n++),type:t,x:40,y:40+30*AUTO.nodes.length,fields:{}};AUTO.nodes.push(n);drawAuto();}
+/* a new step takes the result of the one before it, unless its first input is a setting (an address, a body) */
+const AUTO_MAIN={http:'json'},AUTO_SETTING=['body','headers','url','to'];
+function autoAdd(t){const D=autoDefs(),c=AUTO.nodes.length,prev=AUTO.nodes[c-1];
+ const n={id:'a'+(AUTO.n++),type:t,x:40+230*(c%4),y:40+260*Math.floor(c/4),fields:{}};AUTO.nodes.push(n);
+ const port=((D[t]||{}).in||[])[0],pd=prev&&D[prev.type];
+ if(port&&pd&&!AUTO_SETTING.includes(port)){const out=pd.out.includes(port)?port:(AUTO_MAIN[prev.type]||pd.out[0]);if(out)AUTO.edges.push({from:prev.id,fromPort:out,to:n.id,toPort:port});}
+ drawAuto();}
 function autoAddRecipe(id){const c=(window.Automation&&window.Automation.CONNECTORS||[]).find(x=>x.id===id);if(!c)return;
  const SRC_OUT={rss:'items',ics:'events',email:'messages',http:'json',webhook:'data',text:'text',file:'bytes'};
  const base=40+240*(AUTO.nodes.length%4),y=40+180*Math.floor(AUTO.nodes.length/4);
@@ -927,23 +968,25 @@ async function feedLand(id){const u=String((document.getElementById('feedurl')||
  }catch(e){if(res){res.textContent='failed: '+(e&&e.message||e);res.style.color='var(--bad)';}}
 }
 function iconForConn(id){return {rss:'rss',ics:'calendar-blank',notion:'note-pencil',airtable:'table',github:'git-branch',todoist:'check-square',weather:'cloud',email:'envelope'}[id]||'plug';}
-function iconForNode(t){return {http:'link-simple',rss:'rss',file:'file-text',json:'file-code',transform:'magic-wand',store:'table',webhook:'arrow-right',model:'cpu',ics:'calendar-blank',email:'envelope',text:'text-aa'}[t]||'function';}
+function iconForNode(t){return {rows:'table',upsert:'table',http:'link-simple',rss:'rss',file:'file-text',json:'file-code',transform:'magic-wand',store:'table',webhook:'arrow-right',model:'cpu',ics:'calendar-blank',email:'envelope',text:'text-aa'}[t]||'function';}
 /* the n8n-style node picker: one searchable, categorized list of every node type + connector. */
 function openNodePicker(){document.getElementById('sheet').innerHTML=
- '<div class="fh"><h2>Add node</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+
+ '<div class="fh"><h2>Add a step</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+
  '<input id="npq" placeholder="Search nodes… (e.g. rss, github, http)" oninput="nodePickFilter()" style="margin-bottom:12px">'+
  '<div id="nplist"></div>';
  document.getElementById('modal').classList.add('on');focusId('npq');nodePickFilter();}
 function nodePickFilter(){const q=String((document.getElementById('npq')||{}).value||'').toLowerCase();
  const D=autoDefs();const C=(window.Automation&&window.Automation.CONNECTORS)||[];
  let nodes=[];
- for(const [id,d] of Object.entries(D)){if(q&&!((id+' '+d.label).toLowerCase().includes(q)))continue;nodes.push({id,label:d.label,note:d.out&&d.out.length?('outputs: '+d.out.join(', ')):'',icon:iconForNode(id),kind:'node'});}
+ const theirs=[];
+ for(const [id,d] of Object.entries(D)){if(q&&!((id+' '+d.label+' '+(d.from||'')).toLowerCase().includes(q)))continue;(d.from?theirs:nodes).push({id,label:d.label,note:d.note||(d.out&&d.out.length?('outputs: '+d.out.join(', ')):''),icon:iconForNode(id),kind:'node'});}
  const cats=new Map();
  for(const c of C){if(q&&!((c.id+' '+c.label+' '+c.note).toLowerCase().includes(q)))continue;const k=c.cat||'Other';(cats.get(k)||cats.set(k,[]).get(k)).push(c);}
  const el=document.getElementById('nplist');if(!el)return;
  const row=(r)=>{const act=r.kind==='connector'?(r.quick?'openFeedModal(\''+r.id+'\')':'autoAddRecipe(\''+r.id+'\')'):'autoAdd(\''+r.id+'\')';return '<div class="res" onclick="closeM();'+act+'">'+ic(r.icon)+'<div><b>'+esc(r.label)+'</b>'+(r.note?'<small>'+esc(r.note)+'</small>':'')+'</div></div>';};
  let h=nodes.length?'<div class="gt">NODES</div>'+nodes.map(row).join(''):'';
  for(const [cat,list] of cats)h+='<div class="gt">'+esc(cat.toUpperCase())+'</div>'+list.map(c=>row({id:c.id,label:c.label,note:c.note,icon:iconForConn(c.id),quick:c.quick,kind:'connector'})).join('');
+ if(theirs.length)h+='<div class="gt">DAFTHUNK STEPS ('+theirs.length+')</div>'+theirs.map(row).join('');
  el.innerHTML=h||'<p class="note">No nodes match “'+esc(q)+'”.</p>';
 }
 function openNrImport(){document.getElementById('sheet').innerHTML=
@@ -964,20 +1007,83 @@ function nrImport(){const raw=(document.getElementById('nrjson')||{}).value||'';
 function autoRemove(id){AUTO.nodes=AUTO.nodes.filter(n=>n.id!==id);AUTO.edges=AUTO.edges.filter(e=>e.from!==id&&e.to!==id);drawAuto();}
 function autoPortCenter(id,port,dir){const el=document.getElementById('au-'+id);if(!el)return null;const p=el.querySelector('.p.'+dir+'[data-port="'+port+'"] .d');if(!p)return null;const r=p.getBoundingClientRect(),c=el.parentNode.getBoundingClientRect();return{x:r.left-c.left+r.width/2+el.parentNode.scrollLeft,y:r.top-c.top+r.height/2+el.parentNode.scrollTop};}
 function autoEdges(){const svg=document.getElementById('au-svg');if(!svg)return;svg.innerHTML='';for(const e of AUTO.edges){const a=autoPortCenter(e.from,e.fromPort,'out'),b=autoPortCenter(e.to,e.toPort,'in');if(!a||!b)continue;const l=document.createElementNS('http://www.w3.org/2000/svg','path');const mx=(a.x+b.x)/2;l.setAttribute('d','M '+a.x+' '+a.y+' C '+mx+' '+a.y+', '+mx+' '+b.y+', '+b.x+' '+b.y);l.setAttribute('stroke','var(--acc)');l.setAttribute('stroke-width','2');l.setAttribute('fill','none');svg.appendChild(l);}}
+/* two views of one automation: steps read top to bottom, or boxes and wires. Both edit the same nodes and edges. */
+function autoView(){return localStorage.getItem('eodb-auto-view')==='canvas'?'canvas':'steps';}
+function setAutoView(v){localStorage.setItem('eodb-auto-view',v);drawAuto();}
+/* when it runs. Switching it on saves this version, sets the trigger, and arms it on THIS device: a page does not run what others wrote unless told to. */
+const autoArmed=()=>{try{return new Set(JSON.parse(localStorage.getItem('eodb-armed')||'[]'));}catch{return new Set();}};
+const autoArm=(id)=>localStorage.setItem('eodb-armed',JSON.stringify([...autoArmed(),id]));
+const autoLive=()=>window.AutoWorker&&ENGINE?AutoWorker.liveTriggers(ENGINE):[];
+function autoDef(id){return window.AutoWorker.automations(ENGINE).byId.get(id);}
+function autoWhenText(b){const tb=D&&D.tb.find(t=>t.id===b.tb);return b.type==='daily'?'every day at '+b.at:b.type==='poll'?'every hour':b.type==='row'?'when a row is added to '+(tb?tb.name:'a table'):b.type==='button'?'a button on '+(tb?tb.name:'a table'):b.type;}
+function autoSetWhen(k,v){AUTO.when={kind:'',at:'08:00',tb:'',...AUTO.when,[k]:v};
+ if(k==='kind'&&v==='row'&&!AUTO.nodes.some(n=>n.type==='newrow')){const first=AUTO.nodes.find(n=>(autoDefs()[n.type].in||[])[0]==='rows'&&!AUTO.edges.some(e=>e.to===n.id&&e.toPort==='rows'));
+  const n={id:'a'+(AUTO.n++),type:'newrow',x:40,y:320,fields:{}};AUTO.nodes.unshift(n);if(first)AUTO.edges.push({from:n.id,fromPort:'rows',to:first.id,toPort:'rows'});}
+ drawAuto();}
+function autoTurnOn(){const w=AUTO.when||{},say=(m)=>{AUTO.note=m;drawAuto();};
+ if(!AUTO.nodes.length)return say('Add a step first.');
+ const row=AUTO.nodes.find(n=>n.type==='newrow'),tb=w.kind==='row'?row&&row.fields.table:w.kind==='button'?w.tb:'';
+ if((w.kind==='row'||w.kind==='button')&&!tb)return say(w.kind==='row'?'Choose the table in "The new row".':'Choose the table for the button.');
+ const name=(AUTO.name||'').trim()||('automation '+(ENGINE.view().filter(e=>e.op==='auto+').length+1));AUTO.name=name;
+ for(const t of autoLive())if((autoDef(t.body.auto)||{}).name===name)ENGINE.append('retract',{of:t.id});   // the same name again replaces it
+ const def=ENGINE.append('auto+',{name,nodes:AUTO.nodes,edges:AUTO.edges});
+ const t=ENGINE.registerTrigger({auto:def.id,type:w.kind==='hour'?'poll':w.kind,intervalMs:w.kind==='hour'?3600000:null,at:w.kind==='daily'?(w.at||'08:00'):undefined,tb:tb||undefined,from:Date.now()});
+ autoArm(t.eid);AUTO.note='On: '+autoWhenText(t)+'.';refreshLog();D=fold();render();}
+function autoTurnOff(id){ENGINE.append('retract',{of:id});AUTO.note='';refreshLog();D=fold();render();}
+function autoWhenCard(){const w={kind:'',at:'08:00',tb:'',...AUTO.when},opt=(v,l)=>'<option value="'+v+'"'+(w.kind===v?' selected':'')+'>'+l+'</option>';
+ let h='<div class="gt">WHEN IT RUNS</div><div class="card au-form"><label class="au-in"><span>When</span><select aria-label="When it runs" onchange="autoSetWhen(\'kind\',this.value)">'+opt('','I press Run')+opt('daily','every day at\u2026')+opt('hour','every hour')+opt('row','a row is added')+opt('button','I press a table button')+'</select></label>';
+ if(w.kind==='daily')h+='<label class="au-in"><span>Time of day</span><input type="time" aria-label="Time of day" value="'+esc(w.at)+'" onchange="autoSetWhen(\'at\',this.value)"></label>';
+ if(w.kind==='button')h+='<label class="au-in"><span>Table</span><select aria-label="Table with the button" onchange="autoSetWhen(\'tb\',this.value)"><option value="">choose a table</option>'+((D&&D.tb)||[]).map(t=>'<option value="'+t.id+'"'+(w.tb===t.id?' selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select></label>';
+ if(w.kind)h+='<label class="au-in"><span>Name</span><input aria-label="Name" placeholder="Optional" value="'+esc(AUTO.name||'')+'" oninput="AUTO.name=this.value"></label><button class="b p" onclick="autoTurnOn()">Turn on</button>';
+ if(AUTO.note)h+='<div class="note" role="status">'+esc(AUTO.note)+'</div>';
+ h+='</div>';
+ const live=autoLive(),mine=autoArmed(),all=automationsRunHere();
+ const on=live.length?'<div class="gt">TURNED ON</div><div class="card au-on">'+live.map(t=>'<div><span><b>'+esc((autoDef(t.body.auto)||{}).name||'automation')+'</b><span class="note">'+esc(autoWhenText(t.body))+(t.body.type!=='button'&&!all&&!mine.has(t.id)?' \u00b7 runs on another device':'')+'</span></span><button class="tool" onclick="autoTurnOff(\''+t.id+'\')">Turn off</button></div>').join('')+'</div>':'';
+ return on+h;}
+/* the buttons a table carries */
+function autoButtons(tb){return autoLive().filter(t=>t.body.type==='button'&&t.body.tb===tb).map(t=>'<button class="tool" onclick="autoPress(\''+t.id+'\')">'+ic('arrow-right')+'<span>'+esc((autoDef(t.body.auto)||{}).name||'Run')+'</span></button>').join('');}
+async function autoPress(id){const t=autoLive().find(x=>x.id===id),g=t&&autoDef(t.body.auto);if(!g)return;
+ if(!autoArmed().has(id)&&!confirm('"'+g.name+'" was made on another device. Run it here, using this device\'s network?'))return;
+ const r=await ENGINE.runAutomation(g,{fetch:fetch,triggerId:t.body.id});refreshLog();D=fold();render();
+ const bad=r.order.map(i=>r.results[i]).find(x=>!x.ok);snack(bad?g.name+' did not finish: '+bad.error:g.name+' ran');}
+function autoViewBar(){const v=autoView(),b=(id,label)=>'<button class="chipb'+(v===id?' on':'')+'" aria-pressed="'+(v===id)+'" onclick="setAutoView(\''+id+'\')">'+label+'</button>';
+ return autoWhenCard()+'<div class="au-bar"><div class="gt">STEPS</div><div class="chips" role="group" aria-label="View">'+b('steps','Steps')+b('canvas','Canvas')+'</div></div>';}
+/* what a step's setting is called on screen; any other shows its own name */
+const AUTO_LABEL={table:'Table',where:'Filter',is:'Equals',match:'Existing rows',url:'Address',ws:'Database',arg:'Details',op:'Change'};
+const autoLabel=k=>AUTO_LABEL[k]||k.charAt(0).toUpperCase()+k.slice(1);
+/* each step after what it takes from; otherwise in the order they were added */
+function autoOrder(){const left=[...AUTO.nodes],done=[];while(left.length){let i=left.findIndex(n=>AUTO.edges.every(e=>e.to!==n.id||done.some(d=>d.id===e.from)));if(i<0)i=0;done.push(left.splice(i,1)[0]);}return done;}
+function autoTake(id,port,value){AUTO.edges=AUTO.edges.filter(e=>!(e.to===id&&e.toPort===port));if(value){const [from,fromPort]=value.split('|');AUTO.edges.push({from,fromPort,to:id,toPort:port});}drawAuto();}
+function autoWireFields(el,n){el.querySelectorAll('[data-k]').forEach(f=>{const set=()=>{n.fields[f.dataset.k]=f.type==='checkbox'?f.checked:f.value;};f.addEventListener('input',set);f.addEventListener('change',set);if(f.dataset.k==='table')f.addEventListener('change',()=>{delete n.fields.where;delete n.fields.match;drawAuto();});});}
+function drawSteps(box){const D=autoDefs(),order=autoOrder().filter(n=>D[n.type]);
+ let h=autoViewBar()+'<div class="au-steps">';
+ order.forEach((n,i)=>{const d=D[n.type],fields=d.fields||[],named=k=>fields.find(f=>f[0]===k);
+  const takes=d.in.map(p=>{const e=AUTO.edges.find(x=>x.to===n.id&&x.toPort===p),now=e?e.from+'|'+e.fromPort:'';
+   const from=order.slice(0,i).map((m,j)=>D[m.type].out.map(o=>'<option value="'+m.id+'|'+esc(o)+'"'+(now===m.id+'|'+o?' selected':'')+'>Step '+(j+1)+' \u00b7 '+esc(o)+'</option>').join('')).join('');
+   const own=!e&&named(p)?autoField(n,named(p)):'';
+   return (from||own)?'<label class="au-in"><span>'+esc(autoLabel(p))+(from?' from':'')+'</span>'+(from?'<select aria-label="'+esc(p)+' comes from" onchange="autoTake(\''+n.id+'\',\''+esc(p)+'\',this.value)"><option value="">'+(named(p)?'typed here':'nothing')+'</option>'+from+'</select>':'')+own+'</label>':'';}).join('');
+  const rest=fields.filter(f=>!d.in.includes(f[0])).map(f=>f[1]==='checkbox'?autoField(n,f):'<label class="au-in"><span>'+esc(autoLabel(f[0]))+'</span>'+autoField(n,f)+'</label>').join('');
+  h+=(i?'<div class="au-arrow">\u2193</div>':'')+'<div class="au-step" id="au-'+n.id+'"><div class="h"><b class="num">'+(i+1)+'</b>'+esc(d.label)+'<span class="x" role="button" aria-label="Remove step" onclick="autoRemove(\''+n.id+'\')">\u2715</span></div>'+takes+rest+'<div class="ov" id="au-out-'+n.id+'"></div></div>';});
+ h+=(order.length?'<div class="au-arrow">\u2193</div>':'')+'<button class="b" onclick="openNodePicker()">'+ic('plus')+' Add a step</button></div>';
+ box.innerHTML=h;
+ for(const n of order){const el=document.getElementById('au-'+n.id);if(el)autoWireFields(el,n);}}
 function drawAuto(){
  const D=autoDefs();
+ const box=document.getElementById('auto-canv');if(!box)return;
+ box.classList.toggle('au-narrow',autoView()==='steps');
+ if(autoView()==='steps')return drawSteps(box);
  let canv='<div class="au-canvas" id="au-canvas" onscroll="autoEdges()"><svg class="au-svg" id="au-svg"></svg>';
  for(const n of AUTO.nodes){const d=D[n.type];if(!d)continue;
   const ins=d.in.map(p=>'<div class="p in" data-port="'+p+'" title="'+esc(p)+'"><span class="d" data-node="'+n.id+'" data-port="'+p+'" data-dir="in"></span><span class="pl">'+esc(p)+'</span></div>').join('');
   const outs=d.out.map(p=>'<div class="p out" data-port="'+p+'" title="'+esc(p)+'"><span class="pl">'+esc(p)+'</span><span class="d" data-node="'+n.id+'" data-port="'+p+'" data-dir="out"></span></div>').join('');
   const fs=(d.fields||[]).map(f=>'<div class="f">'+autoField(n,f)+'</div>').join('');
-  canv+='<div class="au-node" id="au-'+n.id+'" style="left:'+n.x+'px;top:'+n.y+'px"><div class="h"><span class="dot"></span>'+esc(d.label)+'<span class="x" onclick="autoRemove(\''+n.id+'\')">\u2715</span></div><div>'+ins+outs+'</div>'+fs+'<div class="ov" id="au-out-'+n.id+'"></div></div>';
+  canv+='<div class="au-node" id="au-'+n.id+'" style="left:'+n.x+'px;top:'+n.y+'px"><div class="h"><span class="dot"></span>'+esc(d.label)+'<span class="x" role="button" aria-label="Remove step" onclick="autoRemove(\''+n.id+'\')">\u2715</span></div><div>'+ins+outs+'</div>'+fs+'<div class="ov" id="au-out-'+n.id+'"></div></div>';
  }
  canv+='</div>';
- const c=document.getElementById('auto-canv'); c.innerHTML=canv;
+ box.innerHTML=autoViewBar()+canv;
  for(const n of AUTO.nodes){const el=document.getElementById('au-'+n.id);if(!el)continue;
   el.querySelector('.h').addEventListener('mousedown',(ev)=>{const sx=ev.clientX,sy=ev.clientY,ox=n.x,oy=n.y;const mv=(e)=>{n.x=ox+e.clientX-sx;n.y=oy+e.clientY-sy;el.style.left=n.x+'px';el.style.top=n.y+'px';autoEdges();};const up=()=>{window.removeEventListener('mousemove',mv);window.removeEventListener('mouseup',up);};window.addEventListener('mousemove',mv);window.addEventListener('mouseup',up);});
-  el.querySelectorAll('input,textarea,select').forEach(f=>{const set=()=>{n.fields[f.dataset.k]=f.type==='checkbox'?f.checked:f.value;};f.addEventListener('input',set);f.addEventListener('change',set);});
+  autoWireFields(el,n);
   el.querySelectorAll('.d').forEach(p=>p.addEventListener('mousedown',(ev)=>{ev.stopPropagation();const dir=p.dataset.dir,id=p.dataset.node,port=p.dataset.port;
    if(dir==='out'){AUTO.conn={id,port};el.querySelectorAll('.d').forEach(x=>x.style.boxShadow=x===p?'0 0 0 3px var(--accbg)':'');}
    else if(AUTO.conn){if(!AUTO.edges.some(e=>e.from===AUTO.conn.id&&e.fromPort===AUTO.conn.port&&e.to===id&&e.toPort===port))AUTO.edges.push({from:AUTO.conn.id,fromPort:AUTO.conn.port,to:id,toPort:port});AUTO.conn=null;document.querySelectorAll('.d').forEach(x=>x.style.boxShadow='');autoEdges();}}));
@@ -985,14 +1091,21 @@ function drawAuto(){
  autoEdges();
  const svg=document.getElementById('au-svg');if(svg){let W=320,H=240;const cv=document.getElementById('au-canvas');if(cv){W=Math.max(W,cv.clientWidth);H=Math.max(H,cv.clientHeight);}for(const n of AUTO.nodes){const el=document.getElementById('au-'+n.id);if(!el)continue;W=Math.max(W,n.x+el.offsetWidth+60);H=Math.max(H,n.y+el.offsetHeight+60);}svg.style.width=W+'px';svg.style.height=H+'px';}
 }
+/* what a step did, short: a list of rows says how many and shows the first few */
+function autoResult(r){if(!r.ok)return r.error||'did not finish';const o=r.output||{};
+ if(Array.isArray(o.rows))return o.rows.length+(o.rows.length===1?' row':' rows')+(o.rows.length?'\n'+o.rows.slice(0,3).map(x=>Object.values(x).filter(v=>v!=null&&v!=='').join(' \u00b7 ')).join('\n')+(o.rows.length>3?'\n\u2026':''):'');
+ if(typeof o.added==='number')return o.added+' added, '+o.updated+' updated'+(o.skipped.length?'\nnot written: '+o.skipped.join(', '):'');
+ return JSON.stringify(o,null,1);}
 async function autoRun(){
  const name=AUTO.name||('automation '+(ENGINE.view().filter(e=>e.op==='auto+').length+1));
  const res=await ENGINE.runAutomation({name,nodes:AUTO.nodes,edges:AUTO.edges},{fetch:fetch});
- for(const id of res.order){const r=res.results[id];const el=document.getElementById('au-out-'+id);if(!el)continue;el.textContent=JSON.stringify(r.output,null,1);el.style.color=r.ok?'var(--acc)':'var(--bad)';}
+ refreshLog();D=fold();side();
+ for(const id of res.order){const r=res.results[id];const el=document.getElementById('au-out-'+id);if(!el)continue;el.textContent=autoResult(r);el.style.color=r.ok?'var(--acc)':'var(--bad)';}
 }
 function autoSave(){if(!AUTO.nodes.length)return;const name='automation '+(ENGINE.view().filter(e=>e.op==='auto+').length+1);ENGINE.append('auto+',{name,nodes:AUTO.nodes,edges:AUTO.edges});drawAuto();}
 function autoClear(){AUTO={nodes:[],edges:[],conn:null,n:1};drawAuto();}
-function autoLoad(w){AUTO={nodes:(w.body.nodes||[]).map(n=>({...n,fields:n.fields||{}})),edges:w.body.edges||[],conn:null,n:1+(w.body.nodes||[]).length};drawAuto();}
+function autoLoad(w){AUTO={nodes:(w.body.nodes||[]).map(n=>({...n,fields:n.fields||{}})),edges:w.body.edges||[],conn:null,n:1+(w.body.nodes||[]).length,name:w.body.name};
+ const t=autoLive().find(x=>x.body.auto===w.id);if(t)AUTO.when={kind:t.body.type==='poll'?'hour':t.body.type,at:t.body.at||'08:00',tb:t.body.tb||''};drawAuto();}
 function autoLoadById(id){const w=ENGINE.view().find(e=>e.id===id);if(w)autoLoad(w);}
 function vAuto(){return crumb(ic('git-branch')+' Automations')+'<h1>Automations</h1><div id="auto-canv"></div>';}
 /* ================= sql (the log as a conventional database) ================= */
@@ -1277,8 +1390,8 @@ const waiting=n=>n+' change'+(n===1?'':'s')+' not sent yet';
 function netStatus(){try{const r=ENGINE.report().share;if(!r)return '<span class="stat off">This device</span>';if(r.removed)return '<span class="stat warn">Removed</span>';if(r.pending)return '<span class="stat warn">'+waiting(r.pending)+'</span>';return r.routesUp>0&&!r.error?'<span class="stat">Connected</span>':'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}
 function side(){
  if(U.sel==='auto'){
-  let h='<div class="brand">'+ic('git-branch')+'<div>Automations<small>nodes → graph → log</small></div></div>';
-  h+='<div style="padding:8px"><button class="b p" style="width:100%;justify-content:center" onclick="openNodePicker()">'+ic('plus')+' Add node</button><button class="b" style="width:100%;justify-content:center;margin-top:6px" onclick="openNrImport()">'+ic('download-simple')+' Import Node-RED flow</button></div>';
+  let h='<div class="brand">'+ic('git-branch')+'<div>Automations<small>Steps that run on your data</small></div></div>';
+  h+='<div style="padding:8px"><button class="b" style="width:100%;justify-content:center" onclick="openNodePicker()">'+ic('plus')+' Add a step</button><button class="b" style="width:100%;justify-content:center;margin-top:6px" onclick="openNrImport()">'+ic('download-simple')+' Import Node-RED flow</button></div>';
   h+='<div class="side-h">RUN</div>';
   h+='<div style="padding:0 8px;display:flex;gap:6px"><button class="b p" style="flex:1;justify-content:center" onclick="autoRun()">'+ic('arrow-right')+' Run</button><button class="b" onclick="autoSave()">'+ic('check')+' Save</button><button class="b" onclick="autoClear()">'+ic('eraser')+' Clear</button></div>';
   h+='<div class="side-h">SAVED</div>';
@@ -1387,7 +1500,7 @@ function vTable(){const t=TB(U.sel);if(!t){U.sel='ws';return vWs();}
  const back=phone()?'<button class="b g" aria-label="Back to databases" onclick="U.sel=\'ws\';render()">'+ic('arrow-left')+'</button>':'';
  let h=crumb(ic('table')+' '+esc(t.name))+'<div class="tbar">'+back+'<h1><button class="tname" title="Rename" onclick="dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+(ENGINE.mirror?'':' '+ic('caret-down'))+'</button>'+(t.std?' <span class="chip c-n">follows '+esc(t.std)+'</span>':'')+'</h1><span class="grow1"></span>'+
   (sourced||U.tab==='prov'?'<button class="tool'+(U.tab==='prov'?' on':'')+'" onclick="U.tab=U.tab===\'prov\'?\'data\':\'prov\';render()">'+ic('git-branch')+'<span>Sources</span></button>':'')+
-  (ENGINE.mirror?'':'<button class="tool" onclick="fieldList(\''+t.id+'\')">'+ic('sliders-horizontal')+'<span>Fields</span></button>')+convertMenu('cvtb',t.id)+'</div>';
+  (ENGINE.mirror?'':'<button class="tool" onclick="fieldList(\''+t.id+'\')">'+ic('sliders-horizontal')+'<span>Fields</span></button>')+autoButtons(t.id)+convertMenu('cvtb',t.id)+'</div>';
  return h+(U.tab==='prov'?vProv(t):phone()?vRecords(t):vData(t));}
 /* ---- fields are managed from the column headers, the way a base app does it ---- */
 function fieldList(tb){const t=TB(tb);bottomSheet('Fields',t.f.map(f=>srow(ft(f.t).i,esc(f.n),'fieldMenu(\''+tb+'\',\''+f.id+'\')')).join('')+srow('plus','Add field','openTypes()'));if(!phone())document.getElementById('modal').classList.remove('bottom');}
@@ -2866,7 +2979,10 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
  render();storebar();setInterval(storebar,1000);setInterval(startServing,5000);startServing();ocAutoRedeem();startUpdates();wireBack();nameControls(document.body);
  // a tab is also a worker peer: every N seconds, fold the log and run any due poll/schedule trigger (while the tab is open).
  // The headless node / server run the same loop always-on; the log's claims keep them from double-running.
- const workerTick=()=>{if(automationsRunHere()&&window.ENGINE&&window.AutoWorker){window.AutoWorker.workerPass(window.ENGINE,{fetch:fetch}).catch(()=>{});}};
+ // everything, if the person said linked devices may run automations here; otherwise only what was switched on from this device
+ let ticking=false;
+ const workerTick=async()=>{if(ticking||!window.ENGINE||!window.AutoWorker)return;const only=automationsRunHere()?null:autoArmed();if(only&&!only.size)return;ticking=true;
+  try{const r=await window.AutoWorker.workerPass(window.ENGINE,{fetch:fetch},{only});if(r.poll.length||r.events.length){refreshLog();D=fold();side();}}catch(e){console.warn('automations:',e&&e.message||e);}finally{ticking=false;}};
  setInterval(workerTick,30000);
 })();
 
