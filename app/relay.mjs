@@ -50,7 +50,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '' } = {}) {
     });
   }
   return {
-    boxes,
+    boxes, files,
     /** everything held, by name, whichever box it is in: for tests that check what a relay can see */
     get store() { const all = new Map(); for (const b of boxes.values()) for (const [n, v] of b) if (!all.has(n)) all.set(n, v); return all; },
     handle(req, res, u, send) {
@@ -73,7 +73,7 @@ export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey } 
     if (req.method === 'GET' && u.pathname === '/health') return send(200, 'ok');
     if (!calls.handle(req, res, u, send)) send(404, 'not found');
   });
-  return new Promise((resolve) => server.listen(port, host, () => resolve({ server, get store() { return calls.store; }, url: `http://${host}:${server.address().port}`, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) })));
+  return new Promise((resolve) => server.listen(port, host, () => resolve({ server, files: calls.files, get store() { return calls.store; }, url: `http://${host}:${server.address().port}`, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) })));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

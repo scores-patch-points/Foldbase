@@ -82,14 +82,14 @@ export const APPS = [
   },
   {
     id: 'relay', label: 'Blind relay', role: 'carrier', runtime: 'node', status: 'tested',
-    what: 'Holds sealed objects for a space and never reads them: list, get, create-only put. Memory only.',
+    what: 'Holds sealed objects for a space and never reads them: list, get, create-only put. Each space has its own box, opened by a pass made from its key (app/box.mjs). Memory only.',
     needs: ['Node 18+', 'an address every member can reach (an HTTPS tunnel is enough)'],
     install: ['git clone the repo'],
-    run: ['node app/relay.mjs 8853 0.0.0.0     # relay only', 'node app/serve.mjs 8852             # the page plus a relay on one origin'],
+    run: ['node app/relay.mjs 8853 0.0.0.0     # relay only', 'node app/serve.mjs 8852             # the page plus a relay on one origin', 'EODB_RELAY_KEY=<long random value> node app/serve.mjs 8852   # new spaces only from the holder of that value'],
     speaks: [], serves: ['relay', 'http', 'lora'],
     writes: 'nothing: it stores ciphertext and does not hold the key', joins: 'n/a',
-    files: ['app/relay.mjs', 'app/serve.mjs'], tests: ['app/test/share.test.mjs'],
-    limits: ['memory only: a restart empties it (the members still hold everything)', 'one process'],
+    files: ['app/relay.mjs', 'app/serve.mjs', 'app/box.mjs'], tests: ['app/test/share.test.mjs', 'app/test/relay-access.test.mjs'],
+    limits: ['memory only: a restart empties it (the members still hold everything)', 'one process', 'without EODB_RELAY_KEY anyone who knows the address can start a box of their own and fill it (they see nobody else\'s)'],
   },
   {
     id: 'mailbox', label: 'Mailbox server', role: 'carrier', runtime: 'node', status: 'kit',
