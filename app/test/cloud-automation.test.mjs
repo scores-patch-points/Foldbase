@@ -79,3 +79,13 @@ test('steps that need a computer, plain http and other people’s addresses are 
   assert.match((await s.c.automation(s.A)).error, /only https/);
   await assert.rejects(s.c.setAutomation('b2'.repeat(16), { graph: s.post }), /no such address/);
 });
+
+test('the owner’s status report says what waits, what is synced and how automations went', { skip }, async () => {
+  const s = await setUp();
+  await s.c.setAutomation(s.A, { name: 'send', graph: s.post });
+  await s.send('{"n":1}', { 'Content-Type': 'application/json' });
+  await worker.fetch(new Request('http://localhost:1/o/x/1.seg', { method: 'PUT', body: 'sealed' }), s.env);
+  const r = await s.c.status();
+  assert.deepEqual([r.waiting.n, r.sync.n, r.sync.bytes, r.addresses, r.automations.n, r.automations.runs, r.automations.failing, r.storage], [1, 1, 6, 1, 1, 1, 0, null]);
+  assert.ok(r.stored > 0);
+});

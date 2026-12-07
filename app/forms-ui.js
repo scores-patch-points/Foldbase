@@ -3,7 +3,9 @@
   let F = null, M = null, I = null, S = null, storageForm = { kind: '', verifier: '' }, lib = null, mod = null, FU = null, previewTimer = null, saving = Promise.resolve(), collecting = false;
   const load = async () => { if (!F) { [F, M, I, S] = await (mod || (mod = Promise.all([import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs'), import('./inbox-storage.mjs')]))); } return F; };
   const HS = () => window.EODB_MATRIX || 'https://hyphae.social';
-  const viaOf = (c) => c.via || 'matrix';
+  // a person who has connected their own cloud means to use it
+  // only an always-on server receives: Matrix stays for forms already published that way, and is not offered for new ones
+  const viaOf = (c) => c.via || 'inbox';
   const published = (c) => (viaOf(c) === 'matrix' ? !!(c.matrix && c.matrix.room) : !!c.server);
   // one receiving account for the space, kept with the forms so that any of your devices can collect
   const inboxAccount = async (hs) => {
@@ -18,7 +20,9 @@
   // the space's private inboxes are kept in the space, so every device (and a screenless one at home) can collect from them
   const inboxes = () => (D.inboxes || []).map((x) => { try { return JSON.parse(x.json); } catch { return null; } }).filter(Boolean);
   const inboxFor = (server) => inboxes().find((a) => a.server === server);
-  const lastServer = () => localStorage.getItem('eodb-inbox-server') || (inboxes()[0] || {}).server || window.EODB_INBOX || '';
+  const servers = () => inboxes().filter((a) => EODB_ALWAYS_ON.registered(a, location.hostname));
+  // the one this form would go to: its own, else the one last used, else the first registered
+  const chosen = () => { const l = servers(), want = (document.querySelector('#formui [data-k="server"]') || {}).value || (FU && FU.conf.server) || localStorage.getItem('eodb-inbox-server'); return l.find((a) => a.server === want) || l[0] || null; };
 
   /* ---- saving: an entry the first time something changes, a new value after that ---- */
   function save() {
@@ -116,21 +120,22 @@
   /* ---- publish ---- */
   const matrixLink = (c) => M.linkFor(new URL('./form.html', location.href).href, { hs: c.matrix.inbox.hs, room: c.matrix.room, key: c.matrix.key });
   function publishPanel() {
-    const c = FU.conf, via = viaOf(c), up = published(c), link = !up ? '' : via === 'matrix' ? matrixLink(c) : c.server + '/f/' + FU.id;
-    const how = field('Send answers through', '<select data-k="via">' + opt('matrix', 'Matrix (no server of your own)', via) + opt('inbox', 'My private inbox server', via) + '</select>');
-    const server = c.server || lastServer(), have = inboxes().some((a) => a.server === server);
-    const intro = via === 'matrix'
-      ? '<p class="note">Anyone with the link can answer. Each visitor\'s device gets its own account on the Matrix server, made automatically. Answers are encrypted in the browser; the server cannot read them.</p>' + how + field('Matrix server', input('hs', (c.matrix && c.matrix.inbox.hs) || HS(), up ? 'readonly' : ''))
-      : '<p class="note">Anyone with the link can answer, with no account. Answers are encrypted in the visitor\'s browser, and removed from the server once saved here.' + (server ? ' <a href="' + esc(server) + '/" target="_blank" rel="noopener">What this server can see</a>' : '') + '</p>' + how +
-        field('Server address', input('server', server, 'placeholder="https://inbox.example.org"')) + (have ? '' : field('Operator token (only to open your inbox there)', input('token', '', 'type="password" autocomplete="off"')));
-    const local = via === 'matrix' && ['localhost', '127.0.0.1'].includes(location.hostname) ? '<p class="note">This copy of Foldbase runs only on this computer, so the link opens only here. Publish from your online Foldbase to share it.</p>' : '';
-    return intro + '<div class="fu-acts"><button class="b p" data-do="publish">' + (up ? 'Update the form' : 'Publish') + '</button></div>' +
-      (via === 'inbox' && have && up ? '<div class="gt">RUN IN YOUR CLOUDFLARE</div><div id="fu-auto"><p class="note">Checking…</p></div>' : '') +
-      (via === 'inbox' && !have ? '<p class="note">No inbox of your own yet? <a href="./cloud-setup.html" target="_blank" rel="noopener">Set one up in your own Cloudflare</a>.</p>' : '') +
-      (via === 'inbox' && have ? '<div class="gt">EXTRA STORAGE</div><div id="fu-storage"><p class="note">Checking…</p></div>' : '') +
-      (link ? '<div class="gt">LINK</div><div class="fu-row"><input class="txt" readonly id="fu-link" value="' + esc(link) + '"><button class="b" data-do="copy">Copy</button></div>' + local +
-        '<div class="fu-acts"><button class="b" data-do="collect">Get answers</button>' + (via === 'inbox' ? '<button class="b" data-do="download">Download the page</button>' : '') + '<button class="b g" data-do="unpublish">Close the form</button></div>' +
-        '<p class="note">Answers also arrive by themselves about once a minute while Foldbase is open.' + (via === 'inbox' ? ' The downloaded page can be hosted anywhere; it sends to your inbox, and only while the form is open.' : '') + '</p>' : '');
+    const c = FU.conf, matrix = viaOf(c) === 'matrix', up = published(c), account = chosen(), link = !up ? '' : matrix ? matrixLink(c) : c.server + '/f/' + FU.id;
+    let h;
+    if (matrix && up) h = '<p class="note">This form was published through Matrix. Answers wait there, not on a server of yours. New forms need an always-on server.</p><div class="fu-acts"><button class="b p" data-do="move">Move it to my always-on server</button></div>';
+    else if (!account) h = '<p class="note"><b>A form needs an always-on server to receive answers.</b> A phone or computer that sleeps cannot take them. Register one under My cloud: your own free Cloudflare is the easy one.</p><div class="fu-acts"><button class="b p" data-do="mycloud">Open My cloud</button></div>';
+    else {
+      const list = servers();
+      h = '<p class="note">Anyone with the link can answer, with no account. Answers are encrypted in the visitor\'s browser, and removed from your server once saved here. <a href="' + esc(account.server) + '/about-inbox" target="_blank" rel="noopener">What the server can see</a></p>' +
+        (list.length > 1 ? field('Receives at', '<select data-k="server">' + list.map((x) => opt(x.server, x.server, account.server)).join('') + '</select>') : '<p class="note">Receives at <b>' + esc(account.server) + '</b></p>') +
+        '<div class="fu-acts"><button class="b p" data-do="publish">' + (up ? 'Update the form' : 'Publish') + '</button></div>' +
+        (up ? '<div class="gt">RUN IN YOUR CLOUDFLARE</div><div id="fu-auto"><p class="note">Checking…</p></div>' : '') +
+        '<div class="gt">EXTRA STORAGE</div><div id="fu-storage"><p class="note">Checking…</p></div>';
+    }
+    if (up && !matrix && !account) h += '<p class="note" style="color:var(--bad)">This form was published, but its server is no longer registered.</p>';
+    return h + (link ? '<div class="gt">LINK</div><div class="fu-row"><input class="txt" readonly id="fu-link" value="' + esc(link) + '"><button class="b" data-do="copy">Copy</button></div>' +
+      '<div class="fu-acts"><button class="b" data-do="collect">Get answers</button>' + (matrix ? '' : '<button class="b" data-do="download">Download the page</button>') + '<button class="b g" data-do="unpublish">Close the form</button></div>' +
+      '<p class="note">Answers also arrive by themselves about once a minute while Foldbase is open.</p>' : '');
   }
   function definitionPanel() {
     return '<p class="note">The whole <a href="https://surveyjs.io/form-library/documentation/design-survey/create-a-simple-survey" target="_blank" rel="noopener">SurveyJS definition</a>: matrices, repeating groups, validators, calculated values, languages, anything the library does. A question whose name is not a field gets a new field when you publish.</p>' +
@@ -183,11 +188,12 @@
 
   /* ---- extra storage: the owner's own, used by their inbox for what is waiting ---- */
   const KINDS = [['webdav', 'Koofr, Nextcloud and others (app password)'], ['s3', 'Backblaze B2 and other S3 storage (key)'], ['dropbox', 'Dropbox (your own Dropbox app)']];
-  const inboxHere = () => inboxFor((document.querySelector('#formui [data-k="server"]') || {}).value || FU.conf.server || lastServer());
+  const inboxHere = () => chosen();
   const box = (k, label, placeholder, type) => field(label, '<input class="txt" data-s="' + k + '" placeholder="' + esc(placeholder || '') + '"' + (type ? ' type="password" autocomplete="off"' : '') + '>');
   const storageFields = (kind) => (kind === 'webdav' ? box('url', 'WebDAV address', 'https://app.koofr.net/dav/Koofr') + box('user', 'User name', 'your email') + box('password', 'App password (not your main password)', '', true)
     : kind === 's3' ? box('endpoint', 'Endpoint', 'https://s3.us-west-004.backblazeb2.com') + box('bucket', 'Bucket name') + box('accessKey', 'Key ID') + box('secretKey', 'Application key', '', true)
       : kind === 'dropbox' ? '<p class="note">In Dropbox’s <a href="https://www.dropbox.com/developers/apps" target="_blank" rel="noopener">App Console</a>, make an app with “App folder” access, turn on files.content.write and files.content.read, and copy its App key.</p>' + box('appKey', 'App key') + '<div class="fu-acts"><button class="b" data-do="dropbox">Open Dropbox to approve</button></div>' + box('code', 'Code Dropbox shows you') : '');
+  window.EODB_STORAGE = { KINDS, fields: storageFields };   // the same choices are offered on the My cloud page
   function drawStorage(s, note) {
     const el = document.getElementById('fu-storage'); if (!el) return;
     const name = (KINDS.find((k) => k[0] === s.kind) || [])[1];
@@ -241,7 +247,7 @@
   function onChange(ev) {
     const t = ev.target, k = t.dataset.k; if (!k || !FU) return;
     const v = t.type === 'checkbox' ? t.checked : t.value, d = FU.conf.def;
-    if (k === 'server' || k === 'token' || k === 'hs') return;
+    if (k === 'server') { storageForm = { kind: '', verifier: '' }; return draw(); }
     if (k === 'via') { FU.conf.via = v; status(''); return changed(true); }
     if (k === 'auto-kind') { autoPick = v; const el = document.getElementById('fu-auto'); return drawAutoPanel(JSON.parse(el.dataset.status || '{"on":false}')); }
     if (k === 'storage-kind') { storageForm.kind = v; const el = document.getElementById('fu-storage'); return drawStorage(JSON.parse(el.dataset.status || '{"kind":null}')); }
@@ -295,6 +301,8 @@
     if (what === 'reset') { if (!confirm('Replace the questions with one per field of the table?')) return; FU.conf.def = F.defaultForm(TB(FU.tb)).def; FU.conf.map = {}; return changed(true); }
     if (what === 'copy') { const e = document.getElementById('fu-link'); e.select(); try { await navigator.clipboard.writeText(e.value); status('Copied.'); } catch { status('Select the link and copy it.'); } return; }
     if (what === 'publish') return publish(b);
+    if (what === 'move') { FU.conf.via = 'inbox'; delete FU.conf.server; status('Press Publish. The old link stops being read once you do.'); return draw(); }
+    if (what === 'mycloud') { await saving; document.getElementById('formui').remove(); FU = null; U.sel = 'cloud'; return render(); }
     if (what === 'dropbox' || what.startsWith('storage-')) return storageAction(what);
     if (what.startsWith('auto-')) return autoAction(what);
     if (what === 'collect') return getAnswers(true);
@@ -306,20 +314,16 @@
   }
 
   /* ---- publishing ---- */
-  const pageFor = async (server) => F.buildPage({ id: FU.id, conf: FU.conf, pub: FU.conf.key.pub, submit: server + '/in/' + FU.id, lib: await library() });
+  const pageFor = async (server) => F.buildPage({ id: FU.id, conf: FU.conf, pub: FU.conf.key.pub, submit: server + '/in/' + FU.id, lib: await library() });   // '' = the address the page came from
   async function publishInbox() {
-    const server = I.serverOrigin((document.querySelector('#formui [data-k="server"]') || {}).value || FU.conf.server || '');
-    let account = inboxFor(server); const had = !!account;
-    if (!account) {
-      const token = ((document.querySelector('#formui [data-k="token"]') || {}).value || '').trim();
-      if (!token) throw new Error('Enter the operator token to open your inbox on that server.');
-      account = await I.newInbox({ server, operatorToken: token });
-    }
-    account.addresses[FU.id] = { label: TB(FU.tb).name };
-    await appendQ(had ? 'inbox=' : 'inbox+', { id: account.id, json: JSON.stringify(account) }); D = fold(); await ENGINE.settle();   // kept before anything is sent to it
+    const account = chosen();
+    if (!account) throw new Error('A form needs an always-on server. Register one under My cloud.');
     const box = I.inboxClient(account);
-    await box.on(FU.id); await box.page(FU.id, await pageFor(server));
-    FU.conf.server = server; localStorage.setItem('eodb-inbox-server', server);
+    try { await box.items(); } catch (e) { throw new Error('Your server is not answering, so it cannot receive. Check it under My cloud.'); }
+    account.addresses[FU.id] = { label: TB(FU.tb).name };
+    await appendQ('inbox=', { id: account.id, json: JSON.stringify(account) }); D = fold(); await ENGINE.settle();   // kept before anything is sent to it
+    await box.on(FU.id); await box.page(FU.id, await pageFor(''));   // relative: the page posts to whatever address it was opened at
+    FU.conf.server = account.server; localStorage.setItem('eodb-inbox-server', account.server);
   }
   async function publish(button) {
     button.disabled = true; status('Publishing…');
@@ -329,21 +333,11 @@
       const { add, map } = F.missingFields(TB(FU.tb), FU.conf, () => uid('f'));
       for (const f of add) await appendQ('fld+', { tb: FU.tb, ...f });
       FU.conf.map = map; D = fold(); await save();
-      if (via === 'inbox') await publishInbox(); else await publishMatrix();
+      if (via !== 'inbox') throw new Error('Move this form to your always-on server first.');
+      await publishInbox();
       FU.conf.via = via; await save(); await ENGINE.settle();
       draw(); status('Published.');
     } catch (e) { status(e && e.message || String(e)); button.disabled = false; }
-  }
-  async function publishMatrix() {
-    const c = FU.conf;
-    if (!c.matrix) {
-      const el = document.querySelector('#formui [data-k="hs"]'); let u;
-      try { u = new URL((el ? el.value : HS()).trim()); } catch { throw new Error('Enter the Matrix server address.'); }
-      if (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname)) throw new Error('Use an https address.');
-      c.matrix = { inbox: await inboxAccount(u.origin) }; await save();   // kept before anything is published to it
-    }
-    const body = { id: FU.id, def: c.def, look: c.look, theme: F.themeOf(c.look), pub: c.key.pub, owner: c.matrix.inbox.userId };
-    Object.assign(c.matrix, await M.publish({ inbox: c.matrix.inbox, room: c.matrix.room, key: c.matrix.key, body }));
   }
   // where a published form's answers are waiting
   function source(formId, conf) {

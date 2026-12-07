@@ -2,7 +2,7 @@
 // (TLS) connection to it with libcurl.js, and a blind pipe (pipe/server.mjs) carries the sealed bytes. Cloudflare's certificate is checked here, in
 // the page: a pipe that tried to stand in for Cloudflare would be refused.
 import { libcurl } from './vendor/pipe/libcurl.mjs';
-import { setUpInbox, latestApp } from './setup/flow.mjs';
+import { setUpInbox, latestApp, connectionCode } from './setup/flow.mjs';
 import { sha256 } from './vendor/pharos/core.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -46,7 +46,8 @@ $('go').onclick = async () => {
     show('done');
     $('claim').href = r.claimUrl; $('by').textContent = r.claimBy ? `Claim it before ${new Date(r.claimBy).toLocaleTimeString()}.` : 'Claim it within the hour.';
     if (r.url && r.appCommit) { $('app').hidden = false; $('appurl').href = r.url; $('appurl').textContent = r.url; }
-    $('ready').hidden = !r.url; if (r.url) { $('url').value = r.url; $('token').value = r.operatorToken; $('slow').hidden = r.answering; }
+    $('ready').hidden = !r.url;
+    if (r.url) { const code = connectionCode(r.url, r.operatorToken); $('code').value = code; $('connect').href = `./#cloud=${code}`; $('slow').hidden = r.answering; if (!r.answering && r.switched === false) $('slow').textContent = 'Installed, but its web address is off. After claiming: Cloudflare dashboard, Workers & Pages, this program, Settings, Domains & Routes, turn on workers.dev.'; }
   };
   try {
     // the version this very page came from, if it says; otherwise the latest published one
@@ -64,3 +65,25 @@ $('go').onclick = async () => {
   }
 };
 document.addEventListener('click', (e) => { const id = e.target.dataset && e.target.dataset.copy; if (!id) return; $(id).select(); navigator.clipboard.writeText($(id).value).then(() => { e.target.textContent = 'Copied'; }); });
+
+/* ---- driven by Foldbase: the same setup inside a hidden frame, so the person presses one button there. Only a page of this same origin can drive it. ---- */
+if (window.parent !== window && new URLSearchParams(location.search).has('embed')) {
+  const tell = (m) => window.parent.postMessage({ cloudSetup: m }, location.origin);
+  let started = false;
+  addEventListener('message', async (e) => {
+    if (e.origin !== location.origin || e.source !== window.parent || !e.data?.cloudStart || started) return;
+    const { accept, name, own } = e.data.cloudStart;
+    if (accept !== true || !pipe) return tell({ error: pipe ? 'Cloudflare’s terms were not accepted.' : 'This copy of Foldbase has no setup helper.' });
+    started = true;
+    try {
+      const here = async () => { const r = await fetch('./version.json', { cache: 'no-store' }).catch(() => null); const sha = r && r.ok ? (await r.json()).sha : null; return /^[0-9a-f]{40}$/.test(sha || '') ? sha : latestApp(); };
+      const out = await setUpInbox({
+        acceptTerms: true, name, appCommit: own ? await here() : null, sha256,
+        modules: async (m) => { const r = await fetch(new URL(`./${m}`, import.meta.url), { cache: 'no-cache' }); if (!r.ok) throw new Error('Part of the inbox program did not load.'); return r.text(); },
+        onStep: (step) => tell({ step }), fetcher: await carrier(pipe), reach: (url) => fetch(url),
+      });
+      tell({ done: { url: out.url, code: connectionCode(out.url, out.operatorToken), claimUrl: out.claimUrl, claimBy: out.claimBy, answering: out.answering } });
+    } catch (err) { started = false; tell({ error: err.message, claimUrl: err.claimUrl, claimBy: err.claimBy }); }
+  });
+  tell({ ready: true });
+}

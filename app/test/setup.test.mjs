@@ -129,3 +129,16 @@ test('the setup page answers only the window the command opened, and makes one a
   const status = await (await fetch(base + '/api/status', { headers: { 'X-Setup-Key': key } })).json();
   assert.equal(status.state, 'done'); assert.equal(runs, 1);
 });
+
+test('a refusal names its step; a key refused at first is tried again; the web-address switch may fail', { skip }, async () => {
+  const cf = await cloudflare();
+  let refusals = 2;
+  const fetcher = async (url, init) => {
+    if (url.endsWith('/d1/database') && refusals-- > 0) return new Response(JSON.stringify({ success: false, errors: [{ code: 10000, message: 'Authentication error' }] }), { status: 403 });
+    if (url.endsWith('/my-inbox/subdomain')) return new Response(JSON.stringify({ success: false, errors: [{ code: 10000, message: 'Authentication error' }] }), { status: 403 });
+    return fetch(url, init);
+  };
+  const out = await setUpInbox({ acceptTerms: true, name: 'My Inbox', ...cf.options, fetcher });
+  assert.equal(out.switched, false); assert.equal(out.url, cf.workerUrl);
+  await assert.rejects(setUpInbox({ acceptTerms: true, name: 'x', ...(await cloudflare({ failAt: '/d1/database' })).options }), /refused to make the database: stand-in failure \[HTTP 500\]/);
+});

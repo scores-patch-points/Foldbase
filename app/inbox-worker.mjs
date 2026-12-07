@@ -257,6 +257,16 @@ async function owner(env, request, inbox, rest) {
     }
     return automationStatus(db, m[1]);
   }
+  if (rest === 'status' && method === 'GET') {
+    const one = (sql, ...args) => q(db, sql, ...args).first();
+    const waiting = await one('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM items WHERE inbox = ?', inbox);
+    const sync = await one('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM objects');
+    const used = await one('SELECT COALESCE(SUM(LENGTH(data)), 0) AS bytes FROM pieces');
+    const addresses = await one('SELECT COUNT(*) AS n FROM addresses WHERE inbox = ? AND live = 1', inbox);
+    const automations = await one('SELECT COUNT(*) AS n, COALESCE(SUM(runs), 0) AS runs, COALESCE(SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END), 0) AS failing FROM automations WHERE inbox = ?', inbox);
+    const extra = await one('SELECT kind, ok, error FROM storage WHERE inbox = ?', inbox);
+    return json(200, { now: Date.now(), waiting, sync: { ...sync, limit: LIMITS.relayBytes }, stored: used.bytes, addresses: addresses.n, automations, storage: extra ? { kind: extra.kind, ok: !!extra.ok, error: extra.error } : null, app: env.APP_COMMIT || null });
+  }
   if (rest === 'storage' && method === 'GET') {
     const row = await q(db, 'SELECT checked FROM storage WHERE inbox = ?', inbox).first();
     if (row && Date.now() - row.checked > RECHECK) await recheck(env, inbox);   // asking is also when an old answer is renewed

@@ -24,13 +24,14 @@ export function serve(opts = {}) {
   const limits = { ...LIMITS, ...(opts.limits || {}) }, origins = opts.origins?.length ? new Set(opts.origins) : null;
   const dial = opts.dial || (() => net.connect({ host: 'api.cloudflare.com', port: 443 }));
   const open = new Map(), recent = new Map(), sockets = new Set();   // memory only
+  const why = opts.why ? (reason) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${reason}\n`) : () => {};   // for trying it out: never who
   let total = 0;
   const server = http.createServer((req, res) => {
-    res.writeHead(req.url === '/health' ? 200 : 404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(req.url === '/health' ? 200 : 404, { 'Content-Type': 'text/plain; charset=utf-8', ...(req.url === '/health' ? { 'Access-Control-Allow-Origin': '*' } : {}) });
     res.end(req.url === '/health' ? 'ok' : 'This only carries sealed traffic to Cloudflare’s API.');
   });
   server.on('upgrade', (req, ws) => {
-    const refuse = (code, why) => { ws.end(`HTTP/1.1 ${code} ${why}\r\nConnection: close\r\n\r\n`); };
+    const refuse = (code, reason) => { why(`refused: ${code} ${reason}`); ws.end(`HTTP/1.1 ${code} ${reason}\r\nConnection: close\r\n\r\n`); };
     ws.on('error', () => {});
     const key = req.headers['sec-websocket-key'], where = String(req.url || '').slice(1);
     if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket') return refuse(400, 'Bad Request');
@@ -54,7 +55,7 @@ export function serve(opts = {}) {
     const timer = setTimeout(end, limits.ms); timer.unref();
     const count = (n) => { moved += n; if (moved > limits.bytes) end(); return !over; };
     tcp.on('data', (d) => { if (count(d.length) && !ws.write(frame(2, d))) { tcp.pause(); ws.once('drain', () => tcp.resume()); } });
-    tcp.on('error', end); tcp.on('close', end);
+    tcp.on('error', (e) => { why(`could not reach Cloudflare: ${e.code || 'error'}`); end(); }); tcp.on('close', end);
     ws.on('close', end); ws.on('error', end);
     ws.on('data', (chunk) => {
       held = Buffer.concat([held, chunk]);
@@ -83,6 +84,6 @@ export function serve(opts = {}) {
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const argv = process.argv.slice(2), value = (f) => argv.flatMap((a, i) => (a === f && argv[i + 1] ? [argv[i + 1]] : []));
-  const s = await serve({ port: Number(value('--port')[0]) || 8794, origins: value('--origin') });
+  const s = await serve({ port: Number(value('--port')[0]) || 8794, origins: value('--origin'), why: argv.includes('--why') });
   process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, to: DESTINATION }) + '\n');
 }
