@@ -2727,7 +2727,10 @@ async function chatGiven(q,att){const all=chatSources(att);if(att&&att.length)re
  const whole=all.filter(d=>d.addr.startsWith('doc:'));return {docs:whole.concat(await nearPassages(q,all.filter(d=>!d.addr.startsWith('doc:'))))};}
 function chatSources(att){
  const want=att&&att.length?new Set(att.map(a=>(a.kind==='table'?'tb:':a.kind==='file'?'file:':'doc:')+a.id)):null,has=a=>!want||want.has(a),out=[];
- for(const d of D.docs){if(d.kind==='sheet'||!has('doc:'+d.id))continue;out.push({addr:'doc:'+d.id,paras:d.blocks.map(b=>b.x).filter(Boolean)});}
+ // a note that is a title and one bare value under it ("the name of my pet" / "Harold") says its title: without it the value is about nothing
+ for(const d of D.docs){if(d.kind==='sheet'||!has('doc:'+d.id))continue;let paras=d.blocks.map(b=>b.x).filter(Boolean);
+  if(paras.length===1&&d.title&&!['.','!','?'].includes(paras[0].trim().slice(-1)))paras=[d.title+': '+paras[0].trim()];
+  out.push({addr:'doc:'+d.id,paras});}
  for(const f of D.files){if(!has('file:'+f.hash))continue;const t=chatFileText(f)||plainText(f);if(t)out.push({addr:'file:'+f.hash,paras:String(t).split('\n')});}
  if(!want)for(const m of PIM().mail){if(isArmored(m.text))continue;out.push({addr:'mail:'+m.id,paras:[m.subj?'The subject is '+m.subj+'.':''].concat(String(m.text||'').split('\n'))});}
  return out;}
