@@ -2663,7 +2663,8 @@ function evaAgainst(v,att){const steps=[];const tbs=wsTables(U.ws),fl=D.files,ds
   if(anchor.includes('doc')||anchor.includes('note')){const n=ds.length;steps.push('counted '+n+' docs/notes');return {filled:true,answer:n+' document'+(n===1?'':'s')+' and notes.',steps};}
   // default: count rows in the named table
   for(const tb of tbs){if(v.anchor.some(a=>tb.name.toLowerCase().includes(a))){steps.push('counted '+tb.r.length+' rows');return {filled:true,answer:tb.r.length+' row'+(tb.r.length===1?'':'s')+' in '+tb.name+'.',steps};}}
-  // fallback: count all rows
+  // count all rows only when rows are what is asked for: any other "how many" is a question for what the files say
+  if(!v.anchor.some(a=>a==='rows'||a==='records'))return {filled:false,answer:null,steps};
   const totalRows=tbs.reduce((a,t)=>a+t.r.length,0);steps.push('counted '+totalRows+' rows across '+tbs.length+' tables');return {filled:true,answer:totalRows+' rows across '+tbs.length+' tables.',steps};
  }
  if(v.slot==='thing'){
