@@ -75,8 +75,19 @@ const fail = (e) => { console.error(e); say(String(e && e.message || e)); };
 
 const MAKE = {
   async code(me, f, bytes) {
-    const lib = await editorLib('edit'); if (VX !== me) return;
-    me.api = lib.code(body(me.el, 'ecode'), { text: textOf(bytes, false), name: f.name, dark: me.dark, onChange: me.changed });
+    // the VS Code editor on a screen with room for it; the lighter editor on a phone, which VS Code's does not fit
+    const wide = matchMedia('(min-width:700px)').matches, lib = await editorLib(wide ? 'code-vs' : 'edit'); if (VX !== me) return;
+    const ext = extName(f.name), isHtml = ext === 'html' || ext === 'htm' || ext === 'xhtml';
+    let timer = 0, view = null;
+    const draw = async () => { if (VX !== me || !me.api || !view) return; view.srcdoc = htmlSrcdoc(new TextDecoder().decode(await me.api.save()), false); };
+    const changed = (...a) => { me.changed(...a); if (view) { clearTimeout(timer); timer = setTimeout(draw, 300); } };
+    const opts = { text: textOf(bytes, false), name: f.name, dark: me.dark, onChange: changed, onSave: () => saveFile() };
+    if (!isHtml) { const host = body(me.el, 'ecode'); me.api = lib.code(host, opts); if (me.api.format) tools(me.el, [['Format', 'code', () => me.api.format()]]); return; }
+    // HTML: the source on one side and the page it makes on the other, redrawn a moment after you stop typing
+    const wrap = body(me.el, 'ehtml'), bar = tools(wrap, [['HTML', 'code', () => (wrap.dataset.show = 'code')], ['Page', 'eye', () => (wrap.dataset.show = 'page')], ...(wide ? [['Format', 'code', () => me.api && me.api.format()]] : [])]); bar.classList.add('ehtabs');
+    const split = body(wrap, 'ehsplit'), host = body(split, 'ecode'); view = document.createElement('iframe'); view.className = 'vhtml'; view.title = f.name; view.setAttribute('sandbox', ''); split.appendChild(view); wrap.dataset.show = 'code';
+    me.api = lib.code(host, opts);
+    view.srcdoc = htmlSrcdoc(textOf(bytes, false), false);
   },
   async sheet(me, f, bytes) {
     const kind = viewKind(f, bytes), list = await sheetsOf(kind, f.name, bytes), sheets = await editorLib('sheets'), lib = await editorLib('edit'); if (VX !== me) return;

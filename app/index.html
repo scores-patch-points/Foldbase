@@ -57,13 +57,13 @@ import * as Relational from './relational.mjs';
 import * as Project from './project.mjs';
 import * as Opencode from './opencode.mjs';
 import * as Nodered from './nodered.mjs';
-import * as Worker from './worker.mjs';
+import * as AutoWorker from './worker.mjs';
 window.Automation=Automation;
 window.Relational=Relational;
 window.Project=Project;
 window.Opencode=Opencode;
 window.Nodered=Nodered;
-window.Worker=Worker;
+window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own, which editors need to start theirs
 </script>
 <script>
 (function(){try{var t=localStorage.getItem('eodb-theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
@@ -220,6 +220,11 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 @media (max-width:800px){.srcp{position:fixed;inset:0 0 63px 0;width:auto;z-index:60;border-left:0}}
 .cmsg.cs{max-width:100%;display:block}
 .cmsg.cs .cbody{background:none;border:0;border-radius:0;padding:0}
+#main .vfile>.vsrc,#main .vfile>.vmodes{flex:none}#main .vfile>.vsrc{flex:1;min-height:0}.vmodes{display:flex;gap:4px;padding:6px 10px;border-bottom:1px solid var(--line)}.vmodes button{border:1px solid var(--line2);background:none;color:var(--ink);border-radius:8px;padding:4px 14px;cursor:pointer;font:inherit}.vmodes button[aria-pressed=true]{background:var(--accbg);border-color:var(--acc);color:var(--acc)}.vhtml{flex:1;width:100%;min-height:60vh;border:0;background:#fff}.vsrc{flex:1;margin:0;padding:14px 16px;overflow:auto;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word}
+.ehtml{flex:1;min-height:0;display:flex;flex-direction:column}.ehtabs{display:flex}@media (min-width:801px){.ehtabs button:not(:last-child){display:none}}.ehsplit>.ecode{min-height:60vh}.vsbar{flex:none;padding:2px 12px;font:12px system-ui;color:var(--mut);border-top:1px solid var(--line)}#main .vfile.edit .ecode{flex:1;min-height:70vh}.ehsplit{flex:1;min-height:0;display:flex}.ehsplit>.ecode{flex:1;min-width:0;overflow:auto}.ehsplit>.vhtml{flex:1;min-width:0;border-left:1px solid var(--line)}
+@media (max-width:800px){.ehtabs{display:flex}.ehtml[data-show=code] .ehsplit>.vhtml{display:none}.ehtml[data-show=page] .ehsplit>.ecode{display:none}}
+.bcrumbs .chgbtn{margin-left:auto;display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line2);background:none;color:var(--ink);border-radius:8px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}.chgbtn svg{width:15px;height:15px}@media (max-width:800px){body.indoc .topwrap .bcrumbs{display:flex}.chgbtn span{display:none}}
+.chg{max-height:60vh;overflow:auto}.chgrow{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-top:1px solid var(--line)}.chgm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.chgm small{color:var(--mut);font-size:12px}.chgm span{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chgrow.off .chgm b{text-decoration:line-through;opacity:.6}
 .csrc{margin-top:10px}.csrc summary{cursor:pointer}.csrcitem{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.csrcitem small{color:var(--mut);margin-left:6px}.csrcitem blockquote{margin:6px 0 0;color:var(--mut);font-size:13px;max-height:9em;overflow:auto;white-space:pre-wrap;border-left:2px solid var(--line2);padding-left:10px}.csrc .ck b{display:inline-block;min-width:18px;text-align:center;border-radius:9px;background:var(--accbg);color:var(--acc);margin-right:6px}
 .cbody{padding:9px 14px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
 .think{color:var(--mut);font-style:italic}
@@ -1139,8 +1144,25 @@ function crumbSegs(){
  else if(onDoc){const d=DOC(U.sel.slice(4));if(d){const isNote=d.kind==='note';push(isNote?'Notes':'Documents',isNote?"U.sel='notes';render()":"U.sel='docs';render()");push(d.title);}}
  else{const t=TB(U.sel);if(t){const w=D.ws.find(x=>x.id===t.ws);if(w)push(w.name,"goWs('"+w.id+"')");push(t.name);}else push('All tables');}
  return segs;}
+/* ---- the change log of one document, spreadsheet, note, table or file: every entry about it, newest first, each undoable ---- */
+function curItem(){if(String(U.sel||'').startsWith('doc:')){const d=DOC(U.sel.slice(4));return d?{kind:'doc',id:d.id,name:d.title}:null;}
+ if(U.sel==='files'&&U.view){const f=D.files.find(x=>x.hash===U.view);return f?{kind:'file',id:f.hash,name:f.name}:null;}
+ const t=TB(U.sel);return t?{kind:'table',id:t.id,name:t.name}:null;}
+function itemEntries(kind,id){const keys=new Set([id]);
+ if(kind==='file'){const f=D.files.find(x=>x.hash===id);if(f){keys.add(f.eid);for(const v of versionsOf(f)){keys.add(v.hash);keys.add(v.eid);}}}
+ return e=>{const b=e.body||{};return keys.has(b.doc)||keys.has(b.tb)||keys.has(b.hash)||keys.has(b.of)||keys.has(e.id)||(e.op!=='file+'&&keys.has(b.id))||(typeof b.ref==='string'&&keys.has(b.ref.replace(/^home:/,'')));};}
+let CHG=[];
+function changeLog(kind,id,name){if(!H)return;CHG=H.actions(LOG,{limit:500,only:itemEntries(kind,id)});
+ const byId=new Map(LOG.map(e=>[e.id,e]));
+ bottomSheet('Changes — '+String(name||'').slice(0,50),'<div class="chg">'+(CHG.map((a,i)=>{const es=a.entries.map(x=>byId.get(x)).filter(Boolean),detail=es.slice(0,3).map(e=>{try{return sumE(e);}catch(x){return e.op;}}).filter(Boolean);
+  return '<div class="chgrow'+(a.state!=='done'?' off':'')+'"><div class="chgm"><b>'+esc(a.verb+' '+a.what)+'</b><small>'+esc(new Date(a.ts).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+(a.state==='undone'?' · undone':a.state==='forever'?' · deleted for good':'')+(es.length>1?' · '+es.length+' entries':'')+'</small>'+
+   detail.map(d=>'<span>'+esc(d)+'</span>').join('')+'</div>'+(a.undoable&&!ENGINE.mirror?'<button class="b" onclick="undoChange('+i+',\''+kind+'\',\''+id+'\')">Undo</button>':'')+'</div>';}).join('')||'<p class="note">No changes recorded.</p>')+'</div>');}
+async function undoChange(i,kind,id){const a=CHG[i];if(!a||!a.undoable||ENGINE.mirror)return;const it=curItem(),name=it?it.name:'';
+ for(const p of H.undo(a,LOG))await appendQ(p.op,p.body);D=fold();render();changeLog(kind,id,name);}
+function openChanges(){const it=curItem();if(it)changeLog(it.kind,it.id,it.name);}
 function topCrumb(){const segs=crumbSegs(),n=segs.length;
- return '<nav class="bcrumbs'+(n<3?' shallow':'')+'" aria-label="Breadcrumb">'+segs.map((x,i)=>'<button class="bc'+(i===n-1?' on':'')+'"'+(x.go&&i<n-1?' onclick="'+x.go+'"':'')+'>'+esc(x.label)+'</button>').join('<span class="sep">'+ic('caret-right')+'</span>')+'</nav>';}
+ const chg=curItem()?'<button class="chgbtn" onclick="openChanges()" title="Change log" aria-label="Change log">'+ic('clock-counter-clockwise')+'<span>Changes</span></button>':'';
+ return '<nav class="bcrumbs'+(n<3?' shallow':'')+'" aria-label="Breadcrumb">'+segs.map((x,i)=>'<button class="bc'+(i===n-1?' on':'')+'"'+(x.go&&i<n-1?' onclick="'+x.go+'"':'')+'>'+esc(x.label)+'</button>').join('<span class="sep">'+ic('caret-right')+'</span>')+''+chg+'</nav>';}
 
 /* ---- sidebar head: space switcher, avatar, search, New ---- */
 function spaceMenu(){const cur=currentSpace();const l=listSpaces();if(!l.includes(cur))l.unshift(cur);
@@ -1688,8 +1710,9 @@ function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
  const type=b.type||'',kind=viewKind(f,b.bytes);let body='';
  if(U.fhist!=null)body=isTab?fileTableRo(hash):'<p class="note">No content preview in history for this file type.</p>';
  else if(kind==='csv'&&U.fpanel==='schema')body=csvEditGrid(hash);
- else if(kind==='html'){try{const html=new TextDecoder().decode(b.bytes),ok=U.remoteImg===hash,remote=html.includes('src="http')||html.includes("src='http");
-   body=(remote&&!ok?'<div class="alert" style="margin:0;border-radius:0">'+ic('eye')+' This page pulls in images from the web. They are not loaded, so opening it stays private. <button class="b" onclick="U.remoteImg=\''+hash+'\';render()">Load images</button></div>':'')+'<iframe class="htmlview" sandbox="allow-popups allow-popups-to-escape-sandbox" title="'+esc(f.name)+'" srcdoc="'+esc(htmlSrcdoc(html,ok))+'"></iframe>';}catch(e){body='<p class="note" style="padding:16px">Could not decode as text.</p>';}}
+ else if(kind==='html'){try{const html=new TextDecoder().decode(b.bytes),ok=U.remoteImg===hash,remote=html.includes('src="http')||html.includes("src='http"),asSrc=U.htmlmode==='source';
+   const modes='<div class="vmodes">'+[['page','Page'],['source','HTML']].map(([m,l])=>'<button type="button" aria-pressed="'+((m==='source')===asSrc)+'" onclick="U.htmlmode=\''+m+'\';render()">'+l+'</button>').join('')+'</div>';
+   body=modes+(asSrc?'<pre class="vsrc">'+esc(html.slice(0,600000))+'</pre>':(remote&&!ok?'<div class="alert" style="margin:0;border-radius:0">'+ic('eye')+' This page pulls in images from the web. They are not loaded, so opening it stays private. <button class="b" onclick="U.remoteImg=\''+hash+'\';render()">Load images</button></div>':'')+'<iframe class="htmlview" sandbox="allow-popups allow-popups-to-escape-sandbox" title="'+esc(f.name)+'" srcdoc="'+esc(htmlSrcdoc(html,ok))+'"></iframe>');}catch(e){body='<p class="note" style="padding:16px">Could not decode as text.</p>';}}
  else body='<div id="vwhost" data-hash="'+hash+'"></div>';
  let panel='';if(isTab&&U.fpanel==='schema'){const t=csvTable(hash);if(t)panel='<div style="margin-top:12px">'+fileSchemaPanel(t)+'</div>';}
  let hpanel='';if(U.fpanel==='hist')hpanel=versionPanel(f)+fileHistPanel(hash);
@@ -2398,7 +2421,7 @@ function bottomSheet(title,body){openSheet('<div class="fh" style="margin-bottom
 const srow=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
 let PICK=null;
 function itemSheet(i){const x=homeShown()[i];if(!x)return;PICK=x;
- bottomSheet(x.name,srow('arrow-right','Open','closeM();openItem('+i+')')+(ENGINE.mirror?'':srow('folder','Move to a folder','closeM();moveSheet(\'home\',\'home:\'+PICK.key+\'\')'))+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
+ bottomSheet(x.name,srow('arrow-right','Open','closeM();openItem('+i+')')+srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)')+(ENGINE.mirror?'':srow('folder','Move to a folder','closeM();moveSheet(\'home\',\'home:\'+PICK.key+\'\')'))+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
 function renameItem(){bottomSheet('Rename','<input id="rni" class="txt" aria-label="Name" value="'+esc(PICK.name)+'" onkeydown="if(event.key===\'Enter\')renameItemDone()"><button class="b p wide" onclick="renameItemDone()">Save</button>');focusId('rni');}
 async function renameItemDone(){const v=document.getElementById('rni').value.trim();closeM();if(v)await act('doc=',{id:PICK.key,title:v});}
 /* ---- a table on a phone: records as cards, a record as a form (the way a base app does it) ---- */
@@ -2520,7 +2543,7 @@ function srcPanel(){const p=U.srcp;if(!p)return '';const d=srcChunks(p.addr);if(
  const n=d.chunks.length,at=Math.min(Math.max(1,p.at),n||1),lo=Math.max(0,at-1-4),hi=Math.min(n,at+5);
  const words=[...new Set(Chat.tokens(p.q||'').filter(w=>w.length>2))].map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));   // regex-ok: escaping the person's words for display
  const hl=t=>{let h=esc(t);if(words.length)h=h.replace(new RegExp('('+words.join('|')+')','gi'),'<mark>$1</mark>');return h;};
- return '<aside class="srcp" aria-label="Source"><div class="srch"><div class="srct"><b>'+esc(srcLabel(p.addr))+'</b><small>'+esc(d.kind)+' · passage '+at+' of '+n+(p.how?' · '+esc(p.how):'')+'</small></div>'+
+ return '<aside class="srcp" aria-label="Source"><div class="srch"><div class="srct"><b>'+srcLabel(p.addr)+'</b><small>'+esc(d.kind)+' · passage '+at+' of '+n+(p.how?' · '+esc(p.how):'')+'</small></div>'+
   '<button class="cicon sm" title="Earlier passage" aria-label="Earlier passage" onclick="srcStep(-1)">'+ic('arrow-up')+'</button><button class="cicon sm" title="Later passage" aria-label="Later passage" onclick="srcStep(1)">'+ic('arrow-down')+'</button>'+
   '<button class="cicon sm" title="Open" aria-label="Open" onclick="openSrc(\''+esc(p.addr)+'\')">'+ic('arrow-square-out')+'</button><button class="cicon sm" title="Close" aria-label="Close source" onclick="srcClose()">'+ic('x')+'</button></div>'+
   '<div class="srcb">'+(lo>0?'<div class="srcgap">… '+lo+' earlier</div>':'')+d.chunks.slice(lo,hi).map((t,i)=>'<div class="srcc'+(lo+i+1===at?' on':'')+'" onclick="U.srcp.at='+(lo+i+1)+';render()"><span class="srcn">'+(lo+i+1)+'</span>'+hl(t)+'</div>').join('')+(hi<n?'<div class="srcgap">… '+(n-hi)+' later</div>':'')+'</div></aside>';}
@@ -2726,7 +2749,7 @@ function chatView(q,att){
 /* the index Ask reads: built in slices in the background once the page is idle, and again when the space changes, so a large space answers in a blink */
 let CHATIX=null,CHATIXKEY='',CHATIXBUSY=false;const chatKey=()=>LOG.length+':'+D.files.length+':'+D.docs.length;
 function chatReindex(){const k=chatKey();if(CHATIXKEY===k||CHATIXBUSY||!window.Chat||!Chat.makeIndexAsync)return;CHATIXBUSY=true;
- Chat.makeIndexAsync(chatView('',[])).then(ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;}}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
+ const view=chatView('',[]);Chat.makeIndexAsync(view).then(async ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;const f=await Chat.calibrateAsync(ix,Chat.retrieve,view);if(f!=null&&ix.floor==null)ix.floor=f;}}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
 setTimeout(()=>setInterval(chatReindex,3000),4000);
 function chatModel(){return window.EODB_MODEL?async(p,on)=>askModel(p.user,p.system,on):null;}
 async function ask(q,att,c,onChunk){const t=String(q||'').trim().toLowerCase();
@@ -2781,7 +2804,7 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
  render();storebar();setInterval(storebar,1000);setInterval(startServing,5000);startServing();ocAutoRedeem();startUpdates();wireBack();nameControls(document.body);
  // a tab is also a worker peer: every N seconds, fold the log and run any due poll/schedule trigger (while the tab is open).
  // The headless node / server run the same loop always-on; the log's claims keep them from double-running.
- const workerTick=()=>{if(automationsRunHere()&&window.ENGINE&&window.Worker){window.Worker.workerPass(window.ENGINE,{fetch:fetch}).catch(()=>{});}};
+ const workerTick=()=>{if(automationsRunHere()&&window.ENGINE&&window.AutoWorker){window.AutoWorker.workerPass(window.ENGINE,{fetch:fetch}).catch(()=>{});}};
  setInterval(workerTick,30000);
 })();
 
