@@ -57,6 +57,13 @@
 
   const size = (n) => (n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
   const row = (icon, title, detail, extra) => '<div class="mrow">' + ic(icon) + '<span><b>' + title + '</b><div class="note">' + detail + '</div></span>' + (extra || '') + '</div>';
+  // how full the free space is, said before it is a problem. The warning line (80%) is a choice, not a measurement.
+  function meter(r) {
+    const room = r.room || 524288000, part = Math.min(1, r.stored / room), pct = Math.round(part * 100), low = part >= 0.8;
+    return '<div class="mrow">' + ic('hard-drives') + '<span style="flex:1"><b>' + size(r.stored) + ' of about ' + size(room) + ' free space used</b>' +
+      '<div role="meter" aria-label="Free space used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" style="height:8px;border-radius:4px;background:var(--s2);margin:6px 0;overflow:hidden"><div style="height:100%;width:' + Math.max(pct, 1) + '%;background:' + (low ? 'var(--bad)' : 'var(--ok)') + '"></div></div>' +
+      '<div class="note">' + (low ? '<b style="color:var(--bad)">Almost full. Add storage below now.</b> ' : '') + 'When it is full, new answers are turned away and syncing stops until you add storage or collect what is waiting. Nothing already kept is lost.</div></span></div>';
+  }
   function healthCard(s) {
     if (!s || s.ok === null) return card('HEALTH', '<div class="note">Checking…</div>');
     if (!s.ok) return card('HEALTH', row('warning', 'Not answering', esc(s.why || '') + ' Nothing can be received until it answers.'));
@@ -64,7 +71,7 @@
     if (!r) return card('HEALTH', row('check', 'Answering', 'In ' + s.ms + ' ms, at ' + when + '. This cloud was installed with an older version, so it cannot say more. Set it up again to see what it holds.'));
     return card('HEALTH', row('check', 'Answering', 'In ' + s.ms + ' ms, at ' + when) +
       row('envelope', r.waiting.n + ' waiting to be collected', size(r.waiting.bytes)) +
-      row('hard-drives', size(r.stored) + ' stored', 'Its free database holds about 500 MB.') +
+      meter(r) +
       row('git-branch', r.automations.n + ' automation' + (r.automations.n === 1 ? '' : 's') + ' on', r.automations.n ? r.automations.runs + ' run' + (r.automations.runs === 1 ? '' : 's') + (r.automations.failing ? '. <span style="color:var(--bad)">' + r.automations.failing + ' failing</span>' : '') : 'Answers stay sealed.') +
       (r.storage ? row('archive', 'Extra storage', r.storage.ok ? 'Working' : '<span style="color:var(--bad)">' + esc(r.storage.error) + '</span>') : '') +
       '<div class="note">What Cloudflare itself counts (requests used today, billing) is only on Cloudflare’s own dashboard.</div>');
@@ -85,8 +92,8 @@
     const r = health && health.report;
     if (!r) return '';
     const names = Object.fromEntries(EODB_STORAGE.KINDS), s = r.storage;
-    return card('EXTRA STORAGE', (s ? row('archive', esc(names[s.kind] || s.kind), s.ok ? 'Working. Waiting items are kept there, locked.' : '<span style="color:var(--bad)">Not working: ' + esc(s.error) + '</span>', '<button class="b" onclick="cloudStorage(\'check\')">Check</button> <button class="b g" onclick="cloudStorage(\'remove\')">Stop</button>') : '<div class="note">None. Add Dropbox, Backblaze, Koofr or another to give your cloud more room.</div>') +
-      '<div style="margin-top:8px"><select class="txt" aria-label="Storage to add" onchange="cloudKind(this.value)"><option value="">' + (s ? 'Change it, or enter a new password…' : 'Add storage…') + '</option>' + EODB_STORAGE.KINDS.map(([v, l]) => '<option value="' + v + '"' + (v === kind ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></div>' +
+    return card('MORE ROOM', (s ? row('archive', esc(names[s.kind] || s.kind), s.ok ? 'Working. New answers and synced data are kept there, locked.' : '<span style="color:var(--bad)">Not working: ' + esc(s.error) + '</span>', '<button class="b" onclick="cloudStorage(\'check\')">Check</button> <button class="b g" onclick="cloudStorage(\'remove\')">Stop</button>') : '<div class="note">Add room from a service you like. Everything is locked before it goes there.</div>') +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' + [['webdav', 'Koofr or Nextcloud', 'easiest'], ['s3', 'Backblaze B2 or S3', '10 GB free at Backblaze'], ['dropbox', 'Dropbox', 'a few more steps']].map(([v, l, hint]) => '<button class="b' + (v === kind ? ' p' : '') + '" onclick="cloudKind(\'' + v + '\')">' + ic('plus') + ' ' + l + ' <small>' + hint + '</small></button>').join('') + '</div>' +
       (kind ? '<div id="cloudstore">' + EODB_STORAGE.fields(kind).replace('data-do="dropbox"', 'onclick="cloudStorage(\'dropbox\')"') + '<p class="note">The password or key is kept in your own cloud. Use a folder or bucket just for Foldbase.</p><button class="b p" onclick="cloudStorage(\'save\')">Connect</button></div>' : ''));
   }
 
@@ -135,7 +142,7 @@
     if (step) return h + card('SETTING UP', '<div class="note" role="status">' + esc(step) + '…</div><div class="note" style="margin-top:8px">This takes a minute or two. Keep Foldbase open.</div>');
     if (!a) {
       if (pipeUp === null) lookForPipe();
-      h += '<p class="note">A cloud of your own receives form answers and runs automations while your computer is off. It lives in your own free Cloudflare account. What people send you is locked before it gets there.</p>';
+      h += '<p class="note">A cloud of your own receives form answers and runs automations while your computer is off. It lives in your own free Cloudflare account. What people send you is locked before it gets there.</p><p class="note"><b>The free space is small: about 500 MB.</b> That is plenty for answers and notes, not for lots of photos or files. You can add more room from other services at any time.</p>';
       h += card(pipeUp ? 'ONE BUTTON' : '1 · MAKE IT', (pipeUp ? '<div class="note" style="margin-bottom:10px">By pressing the button you accept Cloudflare’s <a href="https://www.cloudflare.com/terms/" target="_blank" rel="noopener">terms</a> and <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">privacy policy</a>. At the end you claim the account, once.</div><button class="b p" onclick="cloudStart()">Accept and set up my cloud</button>'
         : '<div class="note" style="margin-bottom:8px">' + (pipeUp === null ? 'Checking whether this browser can do it…' : 'Run this on your computer. A page opens and does the rest.') + '</div>') +
         (pipeUp ? '<details style="margin-top:10px"><summary class="note">Or run it on your computer</summary>' : '') +
@@ -201,7 +208,7 @@
     } catch (e) { say = e.code === 'LAST_ROUTE' ? 'This is the only way this space syncs, so it cannot be removed.' : 'Could not change syncing: ' + (e.message || e); }
     busy = false; redraw();
   };
-  window.cloudKind = (v) => { kind = v; say = ''; redraw(); };
+  window.cloudKind = (v) => { kind = kind === v ? '' : v; say = ''; redraw(); };
   window.cloudStorage = async (what) => {
     const a = mine(); if (!a || busy) return;
     const values = Object.fromEntries([...document.querySelectorAll('#cloudstore [data-s]')].map((i) => [i.dataset.s, i.value.trim()]));
