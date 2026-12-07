@@ -11,6 +11,7 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import * as C from '../vendor/pharos/carrier.mjs';
 import * as N from '../net.mjs';
+import { PASS_HEADER, passFor } from '../box.mjs';
 
 const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
@@ -32,14 +33,15 @@ test('malformed entries from a mirror neither stop syncing nor stop the space op
   const link = await F.mirrorLink({ routes: await routes() }); const M = await open({ join: link });
   core.weave(M._handle, { cell: 'EVA·Pattern', kind: 'signature', addr: 'signature:bad', body: { key: '00', ids: 5, sig: '00' } });
   core.weave(M._handle, { cell: 'DEF·Pattern', kind: 'capability', addr: 'capability:bad', body: { subject: 's', writer: 'w', scope: [5, 'a'], rights: ['read'], grantedBy: 'x', sig: '00' } });
-  await C.publish(M._handle, N.sealedCarrier(N.httpCarrier(base), await N.importKey(parseJoin(link).key)));
+  await C.publish(M._handle, N.sealedCarrier(N.httpCarrier(base, { spaceKey: parseJoin(link).key }), await N.importKey(parseJoin(link).key)));
   assert.equal((await F.syncOnce()).error, undefined); await F.settle();
   assert.deepEqual(names(await open({}, fb)), ['a']);
 });
 
 test('a name planted in a writer lane does not stop that writer publishing', async () => {
   const F = await open(); F.append('ws+', { id: 'w1', name: 'a' }); const link = await F.share({ routes: await routes() }); await F.settle(); await F.syncOnce();
-  await fetch(`${base}/o/${encodeURIComponent(`${F.writer}/999999-999999-00000000.seg`)}`, { method: 'PUT', body: 'junk' });
+  const planted = await fetch(`${base}/o/${encodeURIComponent(`${F.writer}/999999-999999-00000000.seg`)}`, { method: 'PUT', body: 'junk', headers: { [PASS_HEADER]: await passFor(parseJoin(link).key, base) } });   // by a member: the box takes nothing from anyone else
+  assert.equal(planted.status, 201);
   F.append('ws+', { id: 'w2', name: 'b' }); await F.settle();
   assert.ok((await F.syncOnce()).published > 0);
   assert.deepEqual(names(await open({ join: link })), ['a', 'b']);

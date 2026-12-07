@@ -99,8 +99,8 @@ async function main() {
   const space = await openSpace({ name: flags.name || 'eodb', backend: fsBackend(path.join(dir, 'store')), blobBackend: fsBackend(path.join(dir, 'blobs')), cells, names, passphrase, join: flags.join || undefined, autosync: true, syncMs: Number(flags['sync-ms'] || 5000) });
 
   // become part of the sync mesh: a founder shares (announcing routes), a guest already joined. Either way the server stays in sync.
-  const relayKey = flags['relay-key'] || process.env.EODB_RELAY_KEY;   // for a relay that lets only its owner start a box (box.mjs)
-  if (relayKey) for (const r of routes.length ? routes : space.routeList().map((x) => x.uri)) await space.setRelayKey(r, relayKey);
+  const relayKey = flags['relay-key'] || process.env.EODB_RELAY_KEY;   // for a relay that lets only its owner start a box (box.mjs): the first one in --routes
+  if (relayKey) for (const r of routes) if (await space.setRelayKey(r, relayKey)) break;
   if (space.role !== 'guest' && routes.length) { const link = await space.share({ routes }); process.stdout.write(JSON.stringify({ role: space.role, link }) + '\n'); }
   else process.stdout.write(JSON.stringify({ role: space.role, peers: space.peers() }) + '\n');
 

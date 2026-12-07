@@ -1,0 +1,303 @@
+// Who may touch what on a blind relay (box.mjs). Every relay this repo ships (relay.mjs, serve.mjs, the Cloudflare Worker) is asked the same things: someone
+// with only its address can list, get and put nothing; linked devices, view-only mirrors and file links work; a removed device sees nothing new.
+// The Worker is the real cloudflare/src/index.js behind a small HTTP front, with its D1 database played by SQLite.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { openSpace, parseJoin, sha } from '../engine.mjs';
+import { startRelay, relayCalls } from '../relay.mjs';
+import { offerCode, takeCode } from '../link.mjs';
+import * as N from '../net.mjs';
+import * as BX from '../box.mjs';
+import * as B from '../vendor/pharos/browser-store.mjs';
+import * as core from '../vendor/pharos/core.mjs';
+import * as C from '../vendor/pharos/carrier.mjs';
+import worker from '../../cloudflare/src/index.js';
+
+delete process.env.EODB_RELAY_KEY;   // serve.mjs reads it as it loads: these tests set their own
+const { server: appServer } = await import('../serve.mjs');
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const cells = JSON.parse(fs.readFileSync(path.join(root, 'app', 'vendor', 'pharos', 'cells.json'), 'utf8'));
+const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
+const opened = [], closers = [], temps = [];
+after(async () => { for (const s of opened) s.close(); for (const close of closers) await close(); for (const t of temps) fs.rmSync(t, { recursive: true, force: true }); });
+
+const open = async (o = {}, b = mk()) => { const s = await openSpace({ name: 'home', ...b, cells, autosync: false, ...o }); opened.push(s); return s; };
+const sync = async (...all) => { for (const s of all) { await s.settle(); await s.syncOnce(); } };
+const add = (s, n) => s.append('ws+', { id: n.replaceAll(' ', '-'), name: n });
+const names = (s) => s.view().filter((e) => e.op === 'ws+').map((e) => e.body.name);
+const addFile = (s, text, name) => { const bytes = new TextEncoder().encode(text), h = sha(bytes); s.blobs.put(h, bytes, 'text/plain'); s.append('file+', { ws: 'w1', hash: h, name, size: bytes.length, type: 'text/plain', at: 'now' }); return h; };
+const textOf = (blob) => blob && new TextDecoder().decode(blob.bytes);
+const call = (url, p, { pass, key, method = 'GET', body } = {}) => fetch(url + p, { method, body, headers: { ...(pass ? { [BX.PASS_HEADER]: pass } : {}), ...(key ? { [BX.KEY_HEADER]: key } : {}) } });
+const obj = (name) => `/o/${encodeURIComponent(name)}`;
+const listed = async (url, pass) => (await call(url, '/o', { pass })).json();
+const MADE_UP = 'ab'.repeat(32);
+const listen = (server) => new Promise((res) => server.listen(0, '127.0.0.1', () => res(`http://127.0.0.1:${server.address().port}`)));
+const stop = (server) => () => new Promise((res) => { server.closeAllConnections(); server.close(res); });
+
+async function memoryRelay({ port = 0, ownerKey } = {}) { const r = await startRelay({ port, ownerKey }); closers.push(() => r.close()); return r; }
+async function appRelay() { const url = await listen(appServer); closers.push(stop(appServer)); return { url }; }
+
+// D1 over SQLite. `upTo` stops at a migration, to play a database that has not had the later ones.
+function d1(upTo = '9999') {
+  const db = new DatabaseSync(':memory:'), dir = path.join(root, 'cloudflare', 'migrations');
+  for (const f of fs.readdirSync(dir).sort()) if (f.slice(0, 4) <= upTo) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
+  const prepare = (sql, args = []) => ({
+    bind: (...a) => prepare(sql, a.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))),
+    first: async () => db.prepare(sql).get(...args) || null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+  });
+  return { db, prepare, batch: async (list) => { for (const s of list) await s.run(); } };
+}
+async function workerRelay({ ownerKey, upTo } = {}) {
+  const DB = d1(upTo), env = { DB, ...(ownerKey ? { RELAY_KEY: ownerKey } : {}) };
+  const server = http.createServer(async (req, res) => {
+    const chunks = []; for await (const c of req) chunks.push(c);
+    const headers = Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k));
+    const answer = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body: req.method === 'PUT' ? Buffer.concat(chunks) : undefined }), env);
+    res.writeHead(answer.status, Object.fromEntries(answer.headers)); res.end(Buffer.from(await answer.arrayBuffer()));
+  });
+  const url = await listen(server); closers.push(stop(server));
+  return { url, db: DB.db };
+}
+
+for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay, 'serve.mjs': appRelay, 'Cloudflare Worker': workerRelay })) {
+  test(`${kind}: someone with only the address can list, get and put nothing; a linked device, a mirror and a file link work`, async () => {
+    const { url, db } = await start(); const routes = [`relay:${url}`];
+    const F = await open(); add(F, 'start'); const h = addFile(F, 'quarterly figures', 'figures.txt');
+    const link = await F.share({ routes }), G = await open({ join: link }), M = await open({ join: await F.mirrorLink({ routes }) });
+    add(F, 'from founder'); await sync(F, G, M); add(G, 'from guest'); await sync(G, F, M);
+    for (const s of [F, G, M]) for (const n of ['start', 'from founder', 'from guest']) assert.ok(names(s).includes(n), n);
+    assert.equal(M.mirror, true);
+    assert.equal(textOf(G.blobs.get(h)), 'quarterly figures'); assert.equal(textOf(M.blobs.get(h)), 'quarterly figures');
+    const fileLink = await F.shareFile(h);
+    assert.equal(textOf(await N.fetchSharedFile(fileLink)), 'quarterly figures', 'a file link needs no pass');
+
+    const pass = await BX.passFor(parseJoin(link).key, url), held = await listed(url, pass), segment = held.find((n) => n.endsWith('.seg'));
+    assert.ok(segment, 'the space has its segments there');
+    assert.equal((await call(url, '/o')).status, 401, 'no listing');
+    assert.equal((await call(url, obj(segment))).status, 401, 'no download');
+    assert.equal((await call(url, obj('x/000001-1-aaaaaaaa.seg'), { method: 'PUT', body: 'junk' })).status, 401, 'no adding');
+    assert.equal((await call(url, obj(`blob/${'0'.repeat(64)}`), { method: 'PUT', body: 'junk' })).status, 401, 'not even under a file name');
+    for (const bad of ['x', MADE_UP.toUpperCase()]) assert.equal((await call(url, '/o', { pass: bad })).status, 401, 'not a pass');
+    assert.deepEqual(await listed(url, pass), held, 'nothing was added');
+
+    // a made-up pass is not refused: it opens a box of its own, empty, and nothing done there reaches the space
+    assert.deepEqual(await listed(url, MADE_UP), []);
+    assert.equal((await call(url, obj(segment), { pass: MADE_UP })).status, 404);
+    assert.equal((await call(url, obj(segment), { pass: MADE_UP, method: 'PUT', body: 'junk' })).status, 201);
+    assert.equal((await call(url, obj(await F.blobName(h)), { pass: MADE_UP, method: 'PUT', body: 'not the file' })).status, 201);
+    assert.deepEqual(await listed(url, pass), held, 'the space\'s box is untouched');
+    assert.equal(textOf(await N.fetchSharedFile(fileLink)), 'quarterly figures', 'a later put under the file\'s name does not take its place');
+    add(F, 'after the junk'); await sync(F, G); assert.ok(names(G).includes('after the junk'));
+
+    if (db) {
+      const boxes = db.prepare('SELECT DISTINCT box FROM boxed').all().map((r) => r.box);
+      assert.ok(boxes.includes(await BX.boxOf(pass)) && !boxes.includes(pass), 'the relay keeps a fingerprint of the pass, never the pass');
+    }
+  });
+}
+
+test('a pass is made for one relay address: it opens nothing at another', async () => {
+  const a = await memoryRelay(), b = await memoryRelay();
+  const F = await open(); add(F, 'start'); const key = parseJoin(await F.share({ routes: [`relay:${a.url}`, `relay:${b.url}`] })).key;
+  const pa = await BX.passFor(key, a.url), pb = await BX.passFor(key, b.url);
+  assert.notEqual(pa, pb); assert.notEqual(pa, key);
+  assert.deepEqual(await listed(b.url, pa), []); assert.ok((await listed(b.url, pb)).length > 0);
+});
+
+test('a removed device sees nothing written afterwards; those who stay follow into the new box', async () => {
+  const r = await memoryRelay(), routes = [`relay:${r.url}`];
+  const F = await open(); add(F, 'start'); const link = await F.share({ routes }), K = await open({ join: link }), L = await open({ join: link });
+  await sync(K, L, F, K, L, F);
+  const oldKey = parseJoin(link).key, oldPass = await BX.passFor(oldKey, r.url), before = await listed(r.url, oldPass);
+  await F.removeDevices([L.devicePub]);
+  add(F, 'after removal'); const h = addFile(F, 'a file added after removal', 'later.txt'); await sync(F); await sync(K, K);
+  assert.ok(names(K).includes('after removal')); assert.equal(textOf(K.blobs.get(h)), 'a file added after removal');
+  add(K, 'the stayer still writes'); await sync(K, F); assert.ok(names(F).includes('the stayer still writes'));
+
+  const newPass = await BX.passFor(parseJoin(await F.share({ routes })).key, r.url), old = await listed(r.url, oldPass), now = await listed(r.url, newPass);
+  assert.notEqual(newPass, oldPass);
+  const reader = N.sealedCarrier(N.httpCarrier(r.url, { spaceKey: oldKey }), await N.importKey(oldKey));
+  let seen = ''; for (const n of await reader.list()) { const bytes = await reader.get(n); if (bytes) seen += Buffer.from(bytes).toString('utf8'); }
+  assert.ok(!seen.includes('after removal') && !seen.includes('the stayer still writes'), 'the old box holds nothing written since');
+  assert.ok(!old.includes(await F.blobName(h)));
+  for (const n of now) if (!old.includes(n)) assert.equal((await call(r.url, obj(n), { pass: oldPass })).status, 404, 'the new box is shut to the old pass');
+  // segment numbers carry on into the new box: a name used again would be taken for the old one and never read
+  const number = (n) => Number(n.split('/').at(-1).split('-')[0]), writer = (n) => n.slice(0, n.lastIndexOf('/'));
+  for (const n of now.filter((x) => x.endsWith('.seg'))) assert.ok(number(n) > Math.max(0, ...before.filter((o) => writer(o) === writer(n)).map(number)), `${n} is a new number`);
+  await sync(L, L); assert.equal(L.report().share.removed, true, 'it still learns that it is out');
+});
+
+test('junk in the old box, under anyone\'s name and put there before or after the removal, does not keep those who stay from the new key', async () => {
+  const r = await memoryRelay(), routes = [`relay:${r.url}`];
+  const F = await open(); add(F, 'start'); const link = await F.share({ routes }), K = await open({ join: link }), L = await open({ join: link });
+  await sync(K, L, F, K, L, F);
+  const key = parseJoin(link).key, raw = N.httpCarrier(r.url, { spaceKey: key }), sealed = N.sealedCarrier(raw, await N.importKey(key));
+  const writers = [...new Set((await raw.list()).map((n) => n.split('/')[0]))];
+  assert.ok(writers.some((w) => !w.startsWith('guest.')), 'the founder\'s name is among them');
+  // what a removed device can do with the old key it keeps: junk not sealed at all, and sealed junk named exactly as its bytes say
+  const junk = async (from, count) => {
+    for (const w of writers) {
+      for (let i = 0; i < count; i++) await raw.putNew(`${w}/${from - i}-1-deadbeef.seg`, new Uint8Array([i]));
+      const bytes = new TextEncoder().encode(`not a segment ${from}`);
+      await sealed.putNew(`${w}/${from - count}-1-${C.hash8(bytes)}.seg`, bytes);
+    }
+  };
+  await junk(999999, 40);   // before the removal, the highest number a name can carry
+  await F.removeDevices([L.devicePub]);
+  await junk(500000, 40);   // and after it
+  add(F, 'after removal'); await sync(F); await sync(K, K);
+  assert.ok(names(K).includes('after removal'));
+  assert.equal(K.report().share.removed, false);
+  add(K, 'still writing'); await sync(K, F); assert.ok(names(F).includes('still writing'));
+  // a view-only mirror holds the current key: the highest number under the maker's name, sealed and named as its bytes say, must not push the maker past it
+  const now = parseJoin(await F.mirrorLink({ routes })).key, bytes = new TextEncoder().encode('junk');
+  await N.sealedCarrier(N.httpCarrier(r.url, { spaceKey: now }), await N.importKey(now)).putNew(`${F.writer}/999999-1-${C.hash8(bytes)}.seg`, bytes);
+  add(F, 'after the planted number'); await sync(F, K); assert.ok(names(K).includes('after the planted number'));
+});
+
+// an address that answers as the old Worker did (one open store, no passes) until `upgrade()`, and as the new relay from then on
+async function relayToUpgrade() {
+  const old = new Map(), calls = relayCalls(); let upgraded = false;
+  const server = http.createServer(async (req, res) => {
+    const send = (code, body, type = 'text/plain') => { res.writeHead(code, { 'content-type': type }); res.end(body); };
+    if (upgraded) { if (!calls.handle(req, res, new URL(req.url, 'http://x'), send)) send(404, ''); return; }
+    const chunks = []; for await (const c of req) chunks.push(c);
+    if (req.url === '/o') return send(200, JSON.stringify([...old.keys()]), 'application/json');
+    const name = decodeURIComponent(req.url.slice(3)), have = old.get(name), body = Buffer.concat(chunks);
+    if (req.method === 'GET') return have ? send(200, have) : send(404, '');
+    if (!have) old.set(name, body);
+    send(!have ? 201 : have.equals(body) ? 200 : 409, '');
+  });
+  const url = await listen(server); closers.push(stop(server));
+  return { url, upgrade: () => { upgraded = true; } };
+}
+
+test('a maker updated before its relay still fills the boxes once the relay is updated', async () => {
+  const r = await relayToUpgrade(), routes = [`relay:${r.url}`], fb = mk();
+  const F = await open({}, fb); add(F, 'start'); const L = await open({ join: await F.share({ routes }) });
+  add(L, 'from a device now gone'); await sync(L, F); L.close(); F.close();
+  const store = await B.openBrowserStore({ name: 'home', backend: fb.backend });
+  const saved = JSON.parse(new TextDecoder().decode(await store.getSecret('share'))); delete saved.box;
+  await store.putSecret('share', new TextEncoder().encode(JSON.stringify(saved))); store.close();
+  const F2 = await open({ tab: 'after' }, fb); await sync(F2);   // the app is new, the relay is not yet
+  r.upgrade(); await sync(F2, F2);
+  const N2 = await open({ join: await F2.share({ routes }) }); await sync(N2);
+  assert.ok(names(N2).includes('from a device now gone'));
+});
+
+test('a device that missed a removal made before the switch is told nothing from the maker has arrived, not left looking in step', async () => {
+  const r = await relayToUpgrade(), routes = [`relay:${r.url}`], kb = mk();
+  const F = await open(); add(F, 'start'); const link = await F.share({ routes }), K = await open({ join: link }, kb), L = await open({ join: link });
+  await sync(K, L, F, K, L, F); K.close();
+  await F.removeDevices([L.devicePub]); await sync(F);
+  r.upgrade(); await sync(F);
+  const K2 = await open({ tab: 'back' }, kb); add(K2, 'written on its return'); await sync(K2, F);
+  assert.equal(K2.report().share.alone, true);
+  const N2 = await open({ join: await F.share({ routes }) }); await sync(N2);
+  assert.equal(N2.report().share.alone, undefined, 'a device that does hear the maker is not told so');
+});
+
+test('a relay still on the old code (one open store, no passes) goes on working, through a device removal too', async () => {
+  const store = new Map();
+  const server = http.createServer(async (req, res) => {
+    const chunks = []; for await (const c of req) chunks.push(c);
+    const name = req.url.startsWith('/o/') ? decodeURIComponent(req.url.slice(3)) : null, have = name && store.get(name), body = Buffer.concat(chunks);
+    if (req.url === '/o') return res.end(JSON.stringify([...store.keys()]));
+    if (req.method === 'GET') { res.statusCode = have ? 200 : 404; return res.end(have || ''); }
+    res.statusCode = !have ? 201 : have.equals(body) ? 200 : 409; if (!have) store.set(name, body); res.end();
+  });
+  const url = await listen(server); closers.push(stop(server)); const routes = [`relay:${url}`];
+  const F = await open(); add(F, 'start'); const link = await F.share({ routes }), K = await open({ join: link }), L = await open({ join: link });
+  await sync(K, L, F);
+  await F.removeDevices([L.devicePub]); add(F, 'after removal'); await sync(F); await sync(K, K);
+  assert.ok(names(K).includes('after removal'));
+});
+
+test('a space shared before boxes carries on: its maker sends all it holds, what a departed device wrote included', async () => {
+  const first = await memoryRelay(), url = first.url, routes = [`relay:${url}`], fb = mk();
+  const F = await open({}, fb); add(F, 'start'); const L = await open({ join: await F.share({ routes }) });
+  add(L, 'from a device now gone'); await sync(L, F); L.close(); F.close();
+  // as it was before this change: the saved share has no box mark, and no box holds anything
+  const store = await B.openBrowserStore({ name: 'home', backend: fb.backend });
+  const saved = JSON.parse(new TextDecoder().decode(await store.getSecret('share'))); assert.equal(saved.box, 1); delete saved.box;
+  await store.putSecret('share', new TextEncoder().encode(JSON.stringify(saved))); store.close();
+  await first.close(); await memoryRelay({ port: Number(new URL(url).port) });
+  const F2 = await open({ tab: 'after' }, fb); await sync(F2);
+  const N2 = await open({ join: await F2.share({ routes }) }); await sync(N2);
+  for (const n of ['start', 'from a device now gone']) assert.ok(names(N2).includes(n), n);
+});
+
+test('Cloudflare Worker: a file link made before boxes still opens, the rest of what was stored then is shut, and a skipped migration does no harm', async () => {
+  const w = await workerRelay({ upTo: '0002' }), routes = [`relay:${w.url}`];
+  const F = await open(); add(F, 'start'); const h = addFile(F, 'an old shared file', 'old.txt');
+  const link = await F.share({ routes }); const fileLink = await F.shareFile(h), pass = await BX.passFor(parseJoin(link).key, w.url);
+  w.db.exec('INSERT INTO objects (name, value) SELECT name, value FROM boxed'); w.db.exec('DELETE FROM boxed');   // where the old Worker kept things
+  assert.equal(textOf(await N.fetchSharedFile(fileLink)), 'an old shared file');
+  const segment = w.db.prepare("SELECT name FROM objects WHERE name LIKE '%.seg' LIMIT 1").get().name;
+  assert.equal((await call(w.url, obj(segment))).status, 401);
+  assert.equal((await call(w.url, obj(segment), { pass })).status, 404);
+  await sync(F);
+  const G = await open({ join: link }); await sync(G); assert.ok(names(G).includes('start'), 'sent again, into the space\'s box');
+  assert.equal(textOf(G.blobs.get(h)), 'an old shared file');
+});
+
+for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay, 'Cloudflare Worker': workerRelay })) {
+  test(`${kind} with an owner key: only its holder starts a space there; what exists carries on`, async () => {
+    const OWNER = 'a-test-owner-key-0123456789';
+    const { url } = await start({ ownerKey: OWNER }), routes = [`relay:${url}`], fb = mk();
+    const F = await open({}, fb); add(F, 'start'); const link = await F.share({ routes });
+    assert.deepEqual(await listed(url, await BX.passFor(parseJoin(link).key, url)), [], 'nothing was taken without the key');
+    assert.equal(F.routeList()[0].needsKey, true);
+    await assert.rejects(offerCode(link, url, await F.relayHeaders(url)), /only from its owner/);
+    assert.equal(await F.setRelayKey(routes[0], OWNER), true);
+    assert.equal(F.routeList()[0].needsKey, undefined);
+
+    const G = await open({ join: link }); add(G, 'from guest'); await sync(G, F);
+    assert.ok(names(F).includes('from guest'), 'a linked device needs no key');
+    assert.equal(await takeCode(await offerCode(link, url, await G.relayHeaders(url)), url), link, 'a member leaves a pairing code; it is collected with nothing');
+    await assert.rejects(offerCode(link, url), /only from its owner/);
+    await assert.rejects(offerCode(link, url, { [BX.PASS_HEADER]: MADE_UP }), /only from its owner/);
+    for (const key of [undefined, 'wrong']) assert.equal((await call(url, obj('x/000001-1-aaaaaaaa.seg'), { pass: MADE_UP, key, method: 'PUT', body: 'junk' })).status, 403);
+
+    // a device removal makes a new box: the owner key kept on the device starts it, after a restart too
+    const L = await open({ join: link }); await sync(L, F);
+    F.close(); const F2 = await open({ tab: 'again' }, fb);
+    await F2.removeDevices([L.devicePub]); add(F2, 'after removal'); await sync(F2); await sync(G, G);
+    assert.ok(names(G).includes('after removal'));
+    const link2 = await F2.share({ routes });
+    assert.ok(!JSON.stringify([parseJoin(link2), core.entries(F2._handle)]).includes(OWNER), 'the owner key is in no link and not in the log');
+  });
+}
+
+test('headless.mjs and server.mjs take the owner key from --relay-key or EODB_RELAY_KEY, and give it to the first relay only', async () => {
+  const OWNER = 'a-test-owner-key-9876543210';
+  const run = (script, args, env = {}) => new Promise((resolve, reject) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eodb-relay-key-')); temps.push(dir);
+    const child = spawn(process.execPath, [path.join(root, 'app', script), '--dir', dir, '--passphrase', 'test-passphrase', ...args], { env: { ...process.env, ...env } });
+    let out = '', done = false;
+    const finish = (err) => { if (done) return; done = true; clearTimeout(timer); child.kill(); if (err) reject(err); else resolve(out); };
+    const timer = setTimeout(() => finish(new Error(`${script} did not share in time: ${out}`)), 60_000);
+    child.stdout.on('data', (d) => { out += d; if (out.includes('"link"')) finish(); });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('exit', (code) => finish(new Error(`${script} stopped (${code}): ${out}`)));
+  });
+  for (const [script, args, env] of [['headless.mjs', ['--relay-key', OWNER]], ['server.mjs', ['--port', '0'], { EODB_RELAY_KEY: OWNER }]]) {
+    const mine = await memoryRelay({ ownerKey: OWNER }), friend = await memoryRelay(); let leaked = 0;
+    friend.server.on('request', (req) => { if (req.headers[BX.KEY_HEADER]) leaked++; });
+    await run(script, ['--routes', `relay:${mine.url},relay:${friend.url}`, ...args], env);
+    assert.ok(mine.store.size > 0, `${script} started its box`);
+    assert.ok(friend.store.size > 0 && leaked === 0, `${script} gave the key to the first relay only`);
+  }
+  const F = await open();
+  assert.equal(await F.setRelayKey('relay:not an address', OWNER), false);
+});
