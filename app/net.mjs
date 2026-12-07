@@ -6,9 +6,10 @@
 import { PharosError, sha256 } from './vendor/pharos/core.mjs';
 const te = new TextEncoder();
 const httpErr = (r, what) => Object.assign(new Error(`relay ${what} failed: ${r.status}`), { status: r.status });
-// a route that is down must fail fast, not hang the whole sync: every request aborts after a short wait
+// a route that is down must fail fast, not hang the whole sync: every request aborts after a short wait; one sending a large body is given
+// longer, enough for 32 KB a second (typed gap: a hand-set rate)
 const TIMEOUT_MS = 5000;
-const fetchT = async (u, opts = {}) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), TIMEOUT_MS); try { return await fetch(u, { ...opts, signal: c.signal }); } finally { clearTimeout(t); } };
+const fetchT = async (u, opts = {}) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), TIMEOUT_MS + Math.ceil((opts.body?.byteLength || 0) / 32)); try { return await fetch(u, { ...opts, signal: c.signal }); } finally { clearTimeout(t); } };
 
 export function httpCarrier(base) {
   const url = (p) => base.replace(/\/+$/, '') + p;
@@ -60,6 +61,57 @@ export function sealedCarrier(inner, key, { aad = 'eodb-seg/1' } = {}) {
       return inner.putNew(name, out);
     },
   };
+}
+
+// ---- a file's bytes on a route ---------------------------------------------------------------------------------------------
+// A small file is one sealed object at the file's name. A larger one is cut into pieces, each sealed under the file's key and bound to its own
+// name, and the object at the file's name is the list of them. The list is put last, so a file that is there is there whole. A piece's name has
+// the same form as a file's, so a route cannot tell them apart. Behind the Cloudflare relay is D1, which holds 2,000,000 bytes in a row.
+export const WHOLE_MAX = 1_500_000;   // typed gap: the largest file sent as one object
+export const PIECE_SIZES = [900 * 1024, 256 * 1024, 64 * 1024, 16 * 1024];   // typed gap: a route that refuses one size is offered the next
+const WHOLE = 'eodb-file/1', LIST = 'eodb-file-list/1', PIECE = 'eodb-file-piece/1';
+const isFileObject = (n) => typeof n === 'string' && /^blob\/[0-9a-f]{64}$/.test(n);   // regex-ok: object name format
+// refused for its size: said outright, or (a large body cut off before any answer could be read) as good as
+const tooBig = (e, sent) => e.status === 413 || (!e.status && sent > PIECE_SIZES[0]);
+
+/** put a file's payload on a route under `name`. `pieceName(size, index)` names a piece; `held` is what the route already lists, so a file
+ *  that was partly sent carries on from there. Throws what the route threw if it will not take it. */
+export async function putFile(raw, key, name, payload, { pieceName, held = new Set() }) {
+  // a name already taken: another device has just put it there
+  const put = async (aad, n, bytes) => { try { await sealedCarrier(raw, key, { aad }).putNew(n, bytes); } catch (e) { if (e.status !== 409) throw e; } };
+  if (payload.length <= WHOLE_MAX) {
+    try { return await put(WHOLE, name, payload); }
+    catch (e) { if (!tooBig(e, payload.length) || payload.length <= PIECE_SIZES.at(-1)) throw e; }
+  }
+  const sizes = PIECE_SIZES.filter((s) => s < payload.length);
+  for (const [k, size] of sizes.entries()) {
+    const pieces = []; let taken = 0;
+    try {
+      for (let at = 0; at < payload.length; at += size) {
+        const p = await pieceName(size, pieces.length); pieces.push(p);
+        if (!held.has(p)) await put(PIECE, p, payload.subarray(at, at + size));
+        taken++;
+      }
+    } catch (e) { if (!taken && k + 1 < sizes.length && tooBig(e, size)) continue; throw e; }
+    return put(LIST, name, te.encode(JSON.stringify({ size: payload.length, pieces })));
+  }
+}
+
+/** a file's payload from a route, whole or put back together from its pieces. null if it is not there or cannot be opened with this key. */
+export async function getFile(raw, key, name) {
+  const sealed = await raw.get(name); if (!sealed) return null;
+  const open = (aad, n, bytes) => sealedCarrier({ get: async () => bytes }, key, { aad }).get(n);
+  const whole = await open(WHOLE, name, sealed); if (whole) return whole;
+  const list = await open(LIST, name, sealed); if (!list) return null;
+  let m; try { m = JSON.parse(new TextDecoder().decode(list)); } catch (e) { return null; }
+  if (!m || !Array.isArray(m.pieces) || !Number.isSafeInteger(m.size) || m.size < 0 || m.size > m.pieces.length * PIECE_SIZES[0] || !m.pieces.every(isFileObject)) return null;
+  const out = new Uint8Array(m.size); let at = 0;
+  for (const p of m.pieces) {
+    const part = await open(PIECE, p, await raw.get(p));
+    if (!part || at + part.length > m.size) throw new Error('a piece of it is missing or damaged there');
+    out.set(part, at); at += part.length;
+  }
+  return at === m.size ? out : null;
 }
 
 // ---- carrying a pharos over a tiny, shared radio link (LoRa and friends) ----------------------------------------
@@ -202,8 +254,7 @@ export function parseFileShare(link) {
 /** open a shared file with nothing but its link: fetch by its keyed object name, decrypt with the file key, and check the bytes hash to their fingerprint. */
 export async function fetchSharedFile(link) {
   const s = parseFileShare(link);
-  const carrier = sealedCarrier(httpCarrier(s.routes[0]), await importKey(s.key), { aad: 'eodb-file/1' });
-  const raw = await carrier.get(`blob/${s.blob}`);
+  const raw = await getFile(httpCarrier(s.routes[0]), await importKey(s.key), `blob/${s.blob}`);
   if (!raw) throw new PharosError('NO_FILE', 'the shared file is not reachable (relay down, or the sharer has not synced it)');
   const tl = raw[0], bytes = raw.slice(1 + tl);
   if (hex(sha256(bytes)) !== s.hash) throw new PharosError('BAD_FILE', 'file bytes do not match their fingerprint');
