@@ -2071,7 +2071,7 @@ async function openSharedFile(link){
  }catch(e){fail(String(e&&e.message||e));}
 }
 async function showSignIn(mirror){if(mirror!==true&&guard('ask')&&!confirm('A full-access code lets that device read and change everything. Show it? (A view-only mirror code is the safer choice.)'))return;U.codeMirror=mirror===true;const l=await ENGINE[U.codeMirror?'mirrorLink':'share']({routes:DEFAULT_ROUTES});U.shareLink=location.origin+location.pathname+'#join='+l;
- try{U.codeLink=location.origin+location.pathname+'#p='+await EODB_LINK.offerCode(l,location.origin);}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
+ try{U.codeLink=location.origin+location.pathname+'#p='+await EODB_LINK.offerCode(l,location.origin,await ENGINE.relayHeaders(location.origin));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
 let QR_CACHE=null,QR_FOR=null;async function drawQr(){if(!U.qr)return;const img=document.getElementById('qrimg');if(!img||!window.QRCodeLib)return;
  if(QR_FOR===U.codeLink&&QR_CACHE){if(img.src!==QR_CACHE)img.src=QR_CACHE;return;}
  try{QR_CACHE=await QRCodeLib.toDataURL(U.codeLink,{margin:4,width:720,errorCorrectionLevel:'M'});QR_FOR=U.codeLink;img.src=QR_CACHE;}catch(e){}}
@@ -2236,7 +2236,7 @@ const driveId=u=>u.slice(7);
 function routeName(u){if(u.startsWith('gdrive:'))return 'Your Google Drive';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
 function vRoutes(){const L=ENGINE.routeList(),founder=ENGINE.role!=='guest',hasDrive=L.some(r=>r.uri.startsWith('gdrive:'));if(!founder&&!hasDrive)return '';if(hasDrive&&!guard('private'))EODB_DRIVE.prepare().catch(()=>{});
  let h='<div class="gt">BACKUP ROUTES</div><div class="card"><div class="note" style="margin-bottom:6px">Places your encrypted changes pass through. With two or more, one can fail without stopping syncing. None of them can read anything.</div>';
- h+=L.map((r,i)=>{const drive=r.uri.startsWith('gdrive:'),need=drive&&!EODB_DRIVE.savedToken(driveId(r.uri));return '<div class="mrow">'+ic(drive?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(need?'Sign in on this device to use it':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'</div></span>'+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&L.length>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">This space is only on this device so far.</div>';
+ h+=L.map((r,i)=>{const drive=r.uri.startsWith('gdrive:'),need=drive&&!EODB_DRIVE.savedToken(driveId(r.uri));return '<div class="mrow">'+ic(drive?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(need?'Sign in on this device to use it':r.needsKey?'Takes new spaces only from its owner':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'</div></span>'+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&r.needsKey?'<button class="b p" onclick="relayKey('+i+')">Enter owner key</button>':'')+(founder&&L.length>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">This space is only on this device so far.</div>';
  if(founder){if(!hasDrive)h+=guard('private')?'<div class="note" style="margin-top:10px">Google Drive is off while "Use no outside services" is on.</div>':'<details style="margin-top:10px" ontoggle="if(this.open)EODB_DRIVE.prepare().catch(()=>{})"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('upload-simple')+' Add your Google Drive</summary>'+driveSteps()+'</details>';
   h+='<details style="margin-top:10px"><summary class="b g" style="cursor:pointer">Add another relay</summary><div class="note" style="margin:8px 0">The address of another Foldbase relay you or someone you trust runs.</div><div style="display:flex;gap:8px"><input id="rurl" class="txt" placeholder="https://…"><button class="b p" onclick="addRelay()">Add</button></div></details>';}
  return h+'</div>';}
@@ -2255,6 +2255,8 @@ async function addRelay(){let v=document.getElementById('rurl').value.trim().rep
  let u;try{u=new URL(v);}catch{return alert('That is not a web address.');}if(u.protocol!=='https:')return alert('Use an https address.');
  try{const r=await fetch(u.origin+'/health',{signal:AbortSignal.timeout(6000)});if(!r.ok)throw new Error(r.status);}catch(e){return alert('No relay answered there.');}
  await ENGINE.addRoute('relay:'+u.origin,DEFAULT_ROUTES);refreshLog();D=fold();render();}
+async function relayKey(i){const r=ENGINE.routeList()[i];if(!r)return;const k=prompt('Paste the owner key of '+routeName(r.uri)+'. It stays on this device.');if(!k)return;
+ try{await ENGINE.setRelayKey(r.uri,k.trim());}catch(e){alert(e&&e.message||e);}render();}
 async function dropRoute(i){const r=ENGINE.routeList()[i];if(!r||!confirm('Stop using '+routeName(r.uri)+' from this device?'))return;try{await ENGINE.removeRoute(r.uri);}catch(e){alert(e&&e.message||e);}render();}
 /* ---- staying current: a deployed update is picked up by itself; earlier versions are on their own page ---- */
 let RUNNING=null;
