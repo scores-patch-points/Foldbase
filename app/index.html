@@ -237,7 +237,8 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .qcards{display:flex;flex-direction:column;gap:6px;margin:2px 0}
 .qcard{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:8px 12px;cursor:pointer;font:inherit}
 .qcard:hover,.qcard:focus-visible{border-color:var(--acc)}
-.qname{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px}
+.qhead{display:flex;align-items:center;gap:7px;margin-bottom:4px;min-width:0}.qname{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.fav{flex:none;position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;overflow:hidden;font:700 11px system-ui;color:#fff;background:hsl(var(--h,220) 55% 42%)}.fav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#fff}.fav.kind{background:var(--sel);color:var(--mut)}.fav.kind svg{width:12px;height:12px}
 .qtext{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
 .qgap{font-size:13px;color:var(--mut);margin-bottom:6px}
 .qmore>summary{font-size:13px;color:var(--mut);cursor:pointer;padding:4px 2px;list-style:none}.qmore>summary::before{content:'+ '}.qmore[open]>summary::before{content:'– '}
@@ -2610,6 +2611,19 @@ function openSrc(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);
  else if(k==='doc'){const d=D.docs.find(x=>x.id===id);if(d){U.ws=d.ws;U.sel=d.kind==='note'?'notes':'doc:'+d.id;if(d.kind==='note'){render();return keepOpen(d.id);}}}
  else if(k==='tb'){const t=D.tb.find(x=>x.id===id);if(t){U.ws=t.ws;U.tab='data';U.sel=t.id;}}
  render();}
+/* ---- a picture for each source: the site it came from (read from the file itself, origin.mjs), else its kind of file. A site's own icon is only fetched
+   when "Site icons" is on, because asking a site for its icon tells that site you have something of theirs. ---- */
+let ORIGIN=null;import('./origin.mjs').then(m=>{ORIGIN=m;if(U.sel==='chat')render();}).catch(()=>{});
+const _origin=new Map();
+function originFor(hash){if(!ORIGIN)return '';if(_origin.has(hash))return _origin.get(hash);const f=D.files.find(x=>x.hash===hash);if(!f)return '';let html='';const b=BLOBS.get(hash);
+ if(b&&/\.x?html?$/i.test(f.name))html=new TextDecoder().decode(b.bytes.subarray(0,200000));const d=ORIGIN.originOf({html,text:chatFileText(f)});_origin.set(hash,d);return d;}
+const siteIcons=()=>localStorage.getItem('eodb.siteicons')==='on';
+function toggleSiteIcons(){localStorage.setItem('eodb.siteicons',siteIcons()?'off':'on');render();}
+function srcBadge(addr){const i=addr.indexOf(':'),k=addr.slice(0,i),id=addr.slice(i+1);
+ if(k==='file'){const d=originFor(id);if(d){const m=ORIGIN.monogram(d);return '<span class="fav" style="--h:'+m.hue+'" title="'+esc(d)+'">'+m.letter+(siteIcons()?'<img alt="" referrerpolicy="no-referrer" loading="lazy" src="https://'+esc(d)+'/favicon.ico" onerror="this.remove()">':'')+'</span>';}
+  const f=D.files.find(x=>x.hash===id);return '<span class="fav kind">'+ic(f?iconFor(fileKind(f)):'file')+'</span>';}
+ return '<span class="fav kind">'+ic(k==='tb'?'table':k==='doc'?'note-pencil':k==='mail'?'envelope':k==='cal'?'calendar-blank':k==='ct'?'address-book':'file')+'</span>';}
+const siteToggle=()=>'<button class="chipb talk'+(siteIcons()?' on':'')+'" aria-pressed="'+siteIcons()+'" onclick="toggleSiteIcons()" title="'+(siteIcons()?'Icons are fetched from the sites your files came from':'Fetch each site\u2019s own icon. This tells the site you asked.')+'">Site icons</button>';
 /* a citation shows the name of what it cites (the address stays in the link) */
 /* some saved files carry a leading "<2>" in their name; it is shown without it (the file keeps its name) */
 const shownName=n=>String(n||'').replace(/^(<\d+>\s*)+/,'');   // regex-ok: file name shape
@@ -2850,8 +2864,8 @@ function toggleReader(){localStorage.setItem('eodb.reader',localStorage.getItem(
 const readerToggle=()=>{if(READERUP===null)readerOn();if(!READERUP&&localStorage.getItem('eodb.reader')!=='off')return '';const on=localStorage.getItem('eodb.reader')!=='off';return '<button class="chipb talk'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="toggleReader()" title="'+(on?'Questions are read by the reader on this computer':'Questions are matched by their words')+'">'+(on?'Reading':'Matching')+'</button>';};
 function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
 function vChat(){findTalker();const c=curChat();
- const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+modePick()+readerToggle()+talkToggle()+ocToggle()+'</span></div>';
- return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic},header:hd})+'</div>'+srcPanel()+'</div>';}
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+modePick()+readerToggle()+siteToggle()+talkToggle()+ocToggle()+'</span></div>';
+ return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
 function cqKey(e){if(e.key==='Enter'&&!e.shiftKey){if(e.isComposing||e.keyCode===229)return;e.preventDefault();askSend();}}
@@ -2862,7 +2876,7 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  let c=curChat(),fresh=false;const att=U.att.slice();U.att=[];
  const user={role:'user',text:q,att};
  // the message is on the page before anything is stored or computed
- let box=document.getElementById('cmsgs');if(box){const w=box.querySelector('.welcome');if(w)w.remove();box.insertAdjacentHTML('beforeend',Chat.messageHtml(user,{esc,md,ic})+Chat.messageHtml({role:'sys',text:'',pending:true},{esc,md,ic}));box.scrollTop=box.scrollHeight;}
+ let box=document.getElementById('cmsgs');if(box){const w=box.querySelector('.welcome');if(w)w.remove();box.insertAdjacentHTML('beforeend',Chat.messageHtml(user,{esc,md,ic,badge:srcBadge})+Chat.messageHtml({role:'sys',text:'',pending:true},{esc,md,ic,badge:srcBadge}));box.scrollTop=box.scrollHeight;}
  const bubble=box&&[...box.querySelectorAll('.cmsg.cs .cbody')].pop();
  if(!c){const d=U.draft||{};const id=uid('c');await putEntry(Chat.chatEntry({id,title:Chat.titleOf(q),projectId:d.projectId,parentId:d.parentId}));D=fold();U.chatId=id;U.draft=null;c=curChat();fresh=true;}
  await putEntry(Chat.msgEntry(c.id,uid('m'),user));
@@ -2877,7 +2891,7 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  if(raf)cancelAnimationFrame(raf);
  const sys={role:'sys',text:r.answer,checks:(r.checks||[]).map(x=>({...x,s:nameAddrs(x.s)})),facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[],account:r.account||null,reworded:r.reworded||null};
  await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();U.askMode='tell';   // logged first; a lie or invention is asked for one reply at a time
- if(bubble)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
+ if(bubble)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic,badge:srcBadge}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
  if(sys.sources&&sys.sources.length){const t=sys.sources[0];U.srcp={addr:t.addr,at:t.at,q,how:t.how||''};render();setTimeout(()=>{const m=document.querySelector('.srcp .on');if(m)m.scrollIntoView({block:'center'});},30);}
  }finally{asking=false;focusId('cq');}}
 
