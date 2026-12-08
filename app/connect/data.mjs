@@ -180,6 +180,9 @@ export function readDocument(space, { document, offset = 0, max_chars = 6000 }) 
 const TEXT_ENDINGS = ['.txt', '.md', '.markdown', '.csv', '.tsv', '.json', '.jsonl', '.ndjson', '.xml', '.html', '.htm', '.yaml', '.yml', '.toml', '.ini', '.log', '.srt', '.vtt', '.ics', '.vcf', '.eml', '.js', '.mjs', '.ts', '.py', '.rb', '.go', '.rs', '.java', '.c', '.h', '.cpp', '.sh', '.sql', '.css'];
 const TEXT_TYPES = new Set(['application/json', 'application/xml', 'application/x-ndjson', 'application/sql', 'application/yaml']);
 const looksTextual = (name, type) => type.startsWith('text/') || TEXT_TYPES.has(type) || TEXT_ENDINGS.some((e) => name.toLowerCase().endsWith(e));
+// a device fetches a file's contents only when asked (unless it was opened to hold everything), so what is here decides what can be told
+const fetched = (space, m, f) => space.blobs.has(f.hash) || !!(m.textOf.has(f.hash) && space.blobs.has(m.textOf.get(f.hash)));
+const mayHaveText = (m, f) => m.textOf.has(f.hash) || looksTextual(f.name, f.type);
 function fileText(space, m, f) {
   const decode = (bytes) => { try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; } };
   const read = m.textOf.get(f.hash), extracted = read && space.blobs.get(read);
@@ -189,7 +192,7 @@ function fileText(space, m, f) {
 }
 export function listFiles(space, { limit = 50, offset = 0 } = {}) {
   const m = model(space);
-  const all = [...m.files].reverse().map((f) => ({ id: f.id, name: f.name, size: f.size, type: f.type, database: m.databaseName(f.ws), added: f.added, text: fileText(space, m, f) !== null, ...(space.blobs.has(f.hash) ? {} : { on_this_computer: false }) }));
+  const all = [...m.files].reverse().map((f) => ({ id: f.id, name: f.name, size: f.size, type: f.type, database: m.databaseName(f.ws), added: f.added, text: fetched(space, m, f) ? fileText(space, m, f) !== null : mayHaveText(m, f), ...(space.blobs.has(f.hash) ? {} : { on_this_computer: false }) }));
   const page = paged(all, offset, limit);
   return { files: page.items, total: page.total, ...(page.next_offset ? { next_offset: page.next_offset } : {}) };
 }
@@ -218,6 +221,7 @@ export function search(space, { text, limit = 20, offset = 0 }) {
   const has = (hay) => terms.every((t) => hay.includes(t));
   const snippet = (s) => { const at = Math.max(0, lower(s).indexOf(terms[0]) - 60); return (at ? '…' : '') + s.slice(at, at + 160).split('\n').join(' ') + (s.length > at + 160 ? '…' : ''); };
   const m = model(space), hits = [];
+  let unread = 0;
   for (const t of m.tables) for (const r of t.rows) {
     const cells = t.columns.map((c) => [c.name, String(r.v[c.id] ?? '')]).filter(([, v]) => v !== '');
     if (!has(lower(cells.map(([, v]) => v).join(' · ')))) continue;
@@ -226,11 +230,12 @@ export function search(space, { text, limit = 20, offset = 0 }) {
   }
   for (const d of m.docs) { const body = `${d.title}\n${docText(d)}`; if (has(lower(body))) hits.push({ type: KIND_WORD[d.kind] || d.kind, document: d.id, title: d.title, snippet: snippet(body) }); }
   for (const f of m.files) {
+    if (!fetched(space, m, f) && mayHaveText(m, f)) unread++;
     const content = f.size > 2e6 && !m.textOf.has(f.hash) ? null : fileText(space, m, f), body = `${f.name}\n${content ?? ''}`;
     if (has(lower(body))) hits.push({ type: 'file', file: f.id, name: f.name, snippet: snippet(body) });
   }
   const page = paged(hits, offset, limit);
-  return { found: page.items, total: page.total, ...(page.next_offset ? { next_offset: page.next_offset } : {}) };
+  return { found: page.items, total: page.total, ...(page.next_offset ? { next_offset: page.next_offset } : {}), ...(unread ? { files_searched_by_name_only: unread, note: 'Some files have not been fetched to this computer, so only their names were searched. read_file fetches one.' } : {}) };
 }
 
 /* ================= writing: only ever adding and setting ================= */
