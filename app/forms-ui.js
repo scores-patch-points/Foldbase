@@ -431,6 +431,8 @@
       await load(); let added = 0;
       for (const x of forms.values()) {
         const conf = parse(x); if (!conf || !conf.key || !published(conf)) continue;
+        // Tor only: a form kept on a Matrix server that someone else chose is asked only when the person presses Get answers
+        if (window.EODB_SHELL?.torOnly && viaOf(conf) === 'matrix' && conf.matrix.inbox.hs !== HS()) continue;
         const from = source(x.id, conf); if (!from) continue;
         try { added += (await collectInto(from, x.id, x.tb, conf)).added; } catch (e) { /* offline or refused: the Publish tab says why when asked */ }
       }

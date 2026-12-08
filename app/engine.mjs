@@ -246,7 +246,7 @@ export function admission(inner, h) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, adapters = {}, live, names = [] } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, adapters = {}, live, names = [], chosenRoutesOnly = false } = {}) {
   if (!backend || !blobBackend || !cells) throw new Error('openSpace needs backend, blobBackend and cells');
   core.configure({ cells }); I.usePure(); rememberVerified();
   // both stores stretch the password, each with its own salt: done side by side, an unlock pays for one
@@ -430,13 +430,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // avoid re-announcing); `learnedVetted()` is what may be DIALED: announced by a verified, non-guest writer, and passing the route policy (route-policy.mjs).
   const learned = () => { try { return Loc.locators(h, 'space').map((l) => l.uri); } catch (err) { return []; } };
   const refusedLearned = new Map();
+  // `chosenRoutesOnly` (the installed apps' Tor only): a server that another device named in the log is not contacted until this one adds it, because
+  // whoever runs a server it connects to learns something of it. Filen and Google routes go only to those companies, so they stay.
+  const HELD = 'another device added this server: in Tor only it is not contacted until you add it here';
+  const heldBack = (uri) => chosenRoutesOnly && !(share && share.routes.includes(uri)) && !['filen', 'gscript', 'gdrive'].includes(uri.split(':')[0]);
   const learnedVetted = () => {
     const out = [], by = new Map(core.entries(h).filter((e) => e.kind === 'locator').map((e) => [e.id, e]));
     let locs = []; try { locs = Loc.locators(h, 'space'); } catch (err) { /* none */ }
     const trusted = hostsOf(share ? share.routes : []);
     for (const l of locs) {
       if (share && share.routes.includes(l.uri)) continue;                                  // already a link route: dialed as the person chose it
-      const e = by.get(l.id), why = !e ? 'unknown author' : String(e.by).startsWith('guest.') ? 'announced by a guest' : !okSet.has(e.id) ? 'announcement not verified by an owner-rooted grant' : (vetRoute(l.uri, { origin: 'log', trusted }).why || null);
+      const e = by.get(l.id), why = !e ? 'unknown author' : String(e.by).startsWith('guest.') ? 'announced by a guest' : !okSet.has(e.id) ? 'announcement not verified by an owner-rooted grant' : (vetRoute(l.uri, { origin: 'log', trusted }).why || (heldBack(l.uri) ? HELD : null));
       if (why) refusedLearned.set(l.uri, why); else { refusedLearned.delete(l.uri); out.push(l.uri); }
     }
     for (const [uri, why] of refusedLearned) routeHealth.set(uri, { ok: false, error: `refused: ${why}`, at: Date.now() });
@@ -928,7 +932,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** every way this space is reached, with how its last use went */
     routeList() {
       if (!share) return [];
-      const list = [...new Set([...share.routes, ...learned()])].filter((u) => !isHand(u) && !isDirect(u) && !(share.dropped || []).includes(u)).map((uri) => { const x = routeHealth.get(uri); return { uri, ok: x ? !!x.ok : null, error: x && x.error || null, ...(needsKey.has(uri) ? { needsKey: true } : {}) }; });
+      const list = [...new Set([...share.routes, ...learned()])].filter((u) => !isHand(u) && !isDirect(u) && !(share.dropped || []).includes(u)).map((uri) => { const x = heldBack(uri) ? { ok: false, error: `refused: ${HELD}` } : routeHealth.get(uri); return { uri, ok: x ? !!x.ok : null, error: x && x.error || null, ...(needsKey.has(uri) ? { needsKey: true } : {}) }; });
       if (directOn() && introducers().length) { const n = space.directPeers().length; list.push({ uri: DIRECT, ok: n ? true : null, error: null, peers: n }); }
       return list;
     },
