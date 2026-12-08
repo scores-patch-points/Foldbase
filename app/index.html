@@ -104,8 +104,8 @@ window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own,
 .ked{display:flex;flex-direction:column;gap:10px;border-radius:10px;padding:12px}.ked input:not([type=checkbox]),.ked textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px}.ked textarea{resize:vertical}.krow{display:flex;gap:8px;align-items:flex-start}#kitems{display:flex;flex-direction:column;gap:6px}
 .kcols{display:flex;gap:8px;flex-wrap:wrap}.kdot{width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);cursor:pointer}.kdot.on{outline:2px solid var(--acc)}
 #storebar{position:fixed;right:10px;bottom:8px;background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--mut);z-index:50}#storebar.bad{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
-#cantsave{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:100;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 24px);background:var(--warnbg);color:var(--ink);border:2px solid var(--warn);border-radius:12px;padding:8px 14px;font:13px/1.4 system-ui;pointer-events:none}#cantsave button{pointer-events:auto;flex:none}body:has(#cantsave) #storebar{bottom:64px}body:has(#cantsave) section.main#main{padding-bottom:76px!important}
-@media (max-width:800px){#cantsave{left:8px;right:84px;transform:none;width:auto;max-width:none;bottom:calc(70px + env(safe-area-inset-bottom));font-size:12px}body:has(#cantsave) #storebar{bottom:calc(140px + env(safe-area-inset-bottom))!important}body:has(#cantsave) section.main#main{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}}
+#cantsave{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:100;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 24px);background:var(--warnbg);color:var(--ink);border:2px solid var(--warn);border-radius:12px;padding:8px 14px;font:13px/1.4 system-ui;pointer-events:none}#cantsave button{pointer-events:auto;flex:none}body:has(#cantsave) #storebar{bottom:76px}body:has(#cantsave) section.main#main{padding-bottom:76px!important}
+@media (max-width:800px){#cantsave{left:8px;right:84px;transform:none;width:auto;max-width:none;bottom:calc(70px + env(safe-area-inset-bottom));font-size:12px}body:has(#cantsave) #upbar{bottom:calc(178px + env(safe-area-inset-bottom))!important}body:has(#cantsave) #storebar{bottom:calc(234px + env(safe-area-inset-bottom))!important}body:has(#cantsave) section.main#main{padding-bottom:calc(185px + env(safe-area-inset-bottom))!important}}
 :root{--bg:#17171a;--s1:#1c1c20;--s2:#29292e;--sel:#26272c;--sel2:#30333b;--line:#2e2e33;--line2:#3f3f46;--ink:#f4f4f6;--ink2:#c9c9d2;--mut:#9d9da8;--dim:#9494a0;--acc:#8ab4ff;--acc2:#6d9dff;--amber:#f0b429;--blue:#8ab4ff;--green:#56d364;--pink:#e0a0c0;--ok:#56d364;--bad:#f87171;--hdr:rgba(23,23,26,.95);--r-sm:6px;--r-md:10px;--r-lg:14px;--r-xl:20px;--sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--card:var(--s1);--accbg:#1c2a3f;--warn:var(--amber);--warnbg:#2a2417;--badbg:#2a1a1a;--bluebg:#1c2433;--pur:var(--pink);--purbg:#2a1d2a;color-scheme:dark}
 :root[data-theme="light"]{--bg:#ffffff;--s1:#ffffff;--s2:#f1f1f4;--sel:#eef0f4;--sel2:#e4e7ee;--line:#e4e4e9;--line2:#cfcfd7;--ink:#141416;--ink2:#44444e;--mut:#5f5f6b;--dim:#666673;--acc:#1d4ed8;--acc2:#1a44c0;--amber:#a04a07;--blue:#1d4ed8;--green:#16793a;--pink:#a84a78;--ok:#16793a;--bad:#c62828;--hdr:rgba(255,255,255,.95);--card:var(--s1);--accbg:#e3ebf8;--warn:var(--amber);--warnbg:#fbeed8;--badbg:#f7e1e1;--bluebg:#e3ebf8;--pur:var(--pink);--purbg:#efe6f6;color-scheme:light}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
@@ -1369,7 +1369,7 @@ const sealsAway=n=>localStorage.getItem('eodb-seal:'+n)==='on';
 function showAccount(n){const own=n===window.__SPACE;
  const shown=[...ACCOUNTS].find(([,f])=>f.style.display!=='none');const leaving=shown?shown[0]:window.__SPACE;
  if(leaving!==n&&sealsAway(leaving)){
-  if(leaving===window.__SPACE){pickSpace(n);location.reload();return;}   // this window's own account: only a reload forgets its key
+  if(leaving===window.__SPACE){pickSpace(n);lockNow();return;}   // this window's own account: only a reload forgets its key
   ACCOUNTS.get(leaving).remove();ACCOUNTS.delete(leaving);
  }
  if(!own&&!ACCOUNTS.has(n)){const f=document.createElement('iframe');f.className='account';f.title='Account: '+n;f.allow='microphone; camera; clipboard-read; clipboard-write; fullscreen';
@@ -2301,7 +2301,7 @@ function bootDone(msg){document.querySelectorAll('.bstep .bdot').forEach(x=>x.cl
 const openingSpace=()=>window.__SPACE||currentSpace();
 function askPassphrase(kind,premsg){return new Promise(resolve=>{
  const isSet=kind==='set';
- bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+(isSet?'Protect your space':'Unlock your space')+'</h2><p class="sub">'+(isSet?'Choose a password. It encrypts everything on this device and is never stored \u2014 without it, your data is unreadable.':'Enter your password to decrypt this space.')+'</p>'+(isSet?'<input id="bname" type="text" placeholder="Name your space (optional)"><input id="bpw" type="password" placeholder="Password" autocomplete="new-password"><input id="bpw2" type="password" placeholder="Confirm password" autocomplete="new-password">':'<input id="bpw" type="password" placeholder="Password" autocomplete="current-password">')+'<div class="berr" id="berr" style="display:none"></div><div class="acts"><button class="b p" id="bgo">'+(isSet?'Create my space':'Unlock')+'</button>'+(isSet?'<button class="b" id="bskip">Use this device only</button>':'')+'</div></div></div>');
+ bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+(isSet?'Protect your space':'Unlock your space')+'</h2><p class="sub">'+(isSet?setScreenNote():'Enter your password to decrypt this space.')+'</p>'+(isSet?'<input id="bname" type="text" placeholder="Name your space (optional)"><input id="bpw" type="password" placeholder="Password" autocomplete="new-password"><input id="bpw2" type="password" placeholder="Confirm password" autocomplete="new-password">':'<input id="bpw" type="password" placeholder="Password" autocomplete="current-password">')+'<div class="berr" id="berr" style="display:none"></div><div class="acts"><button class="b p" id="bgo">'+(isSet?'Create my space':'Unlock')+'</button>'+(isSet?'<button class="b" id="bskip">Use this device only</button>':'')+'</div></div></div>');
  if(premsg){const e=document.getElementById('berr');e.style.display='block';e.textContent=premsg;}
  const err=msg=>{const e=document.getElementById('berr');e.style.display='block';e.textContent=msg;};
  const named=()=>{const n=document.getElementById('bname');window.NEW_NAME=n?n.value.trim().slice(0,60):'';};
@@ -2440,7 +2440,14 @@ async function afterOpen(){
  if(UNSAVED){guardUnsaved();render();}}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
 function warnCantSave(){if(!window.EODB_CANT_SAVE)return;let b=document.getElementById('cantsave');if(!b){b=document.createElement('div');b.id='cantsave';b.setAttribute('role','alert');document.body.appendChild(b);}
- b.innerHTML='<span><b>This browser cannot save.</b> Your work will be lost when you close this page.</span>'+(UNSAVED?'<button class="b" onclick="keepNow()">Sign in</button>':'');}
+ const keep=ENGINE.role==='guest'?'To keep using it, open your link in a window that is not private.':'To keep it, link another device now, or use a window that is not private.';   // only the device that made a space can link others
+ b.innerHTML='<span><b>This browser cannot save.</b> Your work will be lost when you close this page. '+keep+'</span>'+(UNSAVED?'<button class="b" onclick="keepNow()">Sign in</button>':'');}
+/* Closing or reloading would erase all of it, so the browser is asked to check first. Not for a lock: erasing is what locking does here. */
+let LOCKING=false;
+function lockNow(){LOCKING=true;location.reload();}
+addEventListener('beforeunload',e=>{if(window.EODB_CANT_SAVE&&!UNSAVED&&!LOCKING){e.preventDefault();e.returnValue='';}});
+/** what "Protect your space" says: where nothing can be saved, a password protects only the page that is open */
+function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save, so this space will not be here next time. A password only protects it while this page stays open.':'Choose a password. It encrypts everything on this device and is never stored \u2014 without it, your data is unreadable.';}
 /* ---- not signed in yet: nothing is kept. Anything that would have to be kept (a new item, a link, a route) asks first. ---- */
 let UNSAVED=false,SAVING=null,WAITING=[];
 function guardUnsaved(){
@@ -2615,17 +2622,19 @@ function setSeal(on){localStorage.setItem('eodb-seal:'+openingSpace(),on?'on':'o
 function setGuard(k,on){localStorage.setItem('eodb-'+k,on?'on':'off');render();}
 function setAutomationsHere(on){if(on&&!confirm('Automations written on ANY linked device will run on this one, using this device\'s network. Turn this on only if you trust every linked device.'))return render();localStorage.setItem('eodb-worker',on?'on':'off');render();}
 let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){awayAt=Date.now();return;}
- if(guard('lock')&&awayAt&&Date.now()-awayAt>5*60*1000&&canLock())location.reload();});   // back after a while: ask for the password again
+ if(guard('lock')&&awayAt&&Date.now()-awayAt>5*60*1000&&canLock())lockNow();});   // back after a while: ask for the password again
 function vSecurity(){const sw=(icon,title,why,on,change,off)=>'<label class="mrow'+(off?' off':'')+'">'+ic(icon)+'<span><b>'+title+'</b><div class="note">'+why+'</div></span><input type="checkbox" role="switch" '+(on?'checked ':'')+(off?'disabled ':'')+'onchange="'+change+'"></label>';
+ const erases=window.EODB_CANT_SAVE?' Here locking also erases this page\u2019s work, because this browser cannot save.':'';
  return '<div class="gt">PROTECTION</div><div class="card"><div class="note" style="margin-bottom:6px">Everything is always encrypted. These add care, and each is off until you turn it on.</div>'+
- sw('lock-simple','Lock when I step away',canLock()?'If someone picks up this device: after 5 minutes away it asks for your password again.':'Not possible here: this space was made without a password. Make a new space with one to use this.',guard('lock')&&canLock(),'setGuard(\'lock\',this.checked)',!canLock())+
- sw('lock-simple','Lock this account when I switch away',canLock()?'Its key is forgotten when you switch, so no other open account can reach it. You unlock it again to come back.':'Needs a password: make an account with one to use this.',sealsAway(openingSpace())&&canLock(),'setSeal(this.checked)',!canLock())+
+ sw('lock-simple','Lock when I step away',canLock()?'If someone picks up this device: after 5 minutes away it asks for your password again.'+erases:'Not possible here: this space was made without a password. Make a new space with one to use this.',guard('lock')&&canLock(),'setGuard(\'lock\',this.checked)',!canLock())+
+ sw('lock-simple','Lock this account when I switch away',canLock()?'Its key is forgotten when you switch, so no other open account can reach it. You unlock it again to come back.'+erases:'Needs a password: make an account with one to use this.',sealsAway(openingSpace())&&canLock(),'setSeal(this.checked)',!canLock())+
  sw('shield-check','Double-check before giving full access','If you might tap the wrong button: asks before showing a code that lets a device change or delete things, and removes emailed links.',guard('ask'),'setGuard(\'ask\',this.checked)')+
  sw('eye-slash','Use no outside services','If you want nothing fetched or looked up elsewhere: no speech model download, and videos play and devices connect directly only on the same Wi-Fi.',guard('private'),'setGuard(\'private\',this.checked)')+
  sw('git-branch','Let linked devices run automations here','Off is safer. On: anything another linked device automates will also run on this one.',automationsRunHere(),'setAutomationsHere(this.checked)')+'</div>';}
 /* ---- passkeys: open this space with a fingerprint, face or security key instead of typing the password (see passkey.mjs) ---- */
 function vPasskey(){const pk=window.EODB_PASSKEY;if(!pk)return '';const r=pk.record(openingSpace());
  let h='<div class="gt">PASSKEY</div><div class="card">';
+ if(window.EODB_CANT_SAVE)return h+'<div class="note">This browser cannot save, so a passkey would have nothing here to open next time.</div></div>';
  if(!canLock())return h+'<div class="note">This space was made without a password, so it opens without asking. Passkeys are for spaces that have one.</div></div>';
  if(!pk.supported())return h+'<div class="note">This browser does not offer passkeys here.</div></div>';
  h+='<div class="note" style="margin-bottom:8px">Unlock with your fingerprint, face, screen lock or security key. Your password keeps working: keep it safe, because a lost passkey cannot be replaced without it. Anyone who can use your passkey can open this space.</div>';
@@ -2773,12 +2782,12 @@ async function dropRoute(i){const r=ENGINE.routeList()[i];if(!r||!confirm('Stop 
 let RUNNING=null;
 function vVersion(){if(RUNNING===null){RUNNING=false;EODB_VERSIONS.running().then(v=>{RUNNING=v||false;if(U.sel==='profile')render();});}
  if(window.EODB_SHELL)return '<div class="gt">APP VERSION</div><div class="card"><div class="note">This app changes only when you install a newer one.'+(RUNNING&&RUNNING.sha?' It was built from '+esc(RUNNING.sha.slice(0,7))+'.':'')+'</div></div>';
- return '<div class="gt">APP VERSION</div><div class="card"><div class="note" style="margin-bottom:10px">Updates install by themselves.'+(RUNNING&&RUNNING.sha?' This is the version from '+esc(new Date(RUNNING.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+' ('+esc(RUNNING.sha.slice(0,7))+').':'')+'</div><a class="b" style="text-decoration:none" href="./versions.html">'+ic('clock-counter-clockwise')+' Go back to an earlier version</a></div>';}
-function offerUpdate(){if(document.getElementById('upbar'))return;const b=document.createElement('button');b.id='upbar';b.textContent='A new version is ready. Tap to update.';b.onclick=()=>location.reload();document.body.appendChild(b);}
+ return '<div class="gt">APP VERSION</div><div class="card"><div class="note" style="margin-bottom:10px">'+(window.EODB_CANT_SAVE?'Updates wait for you here, because reloading erases what is on this page.':'Updates install by themselves.')+(RUNNING&&RUNNING.sha?' This is the version from '+esc(new Date(RUNNING.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+' ('+esc(RUNNING.sha.slice(0,7))+').':'')+'</div><a class="b" style="text-decoration:none" href="./versions.html">'+ic('clock-counter-clockwise')+' Go back to an earlier version</a></div>';}
+function offerUpdate(){if(document.getElementById('upbar'))return;const b=document.createElement('button');b.id='upbar';b.textContent=window.EODB_CANT_SAVE?'A new version is ready. Updating erases what is on this page.':'A new version is ready. Tap to update.';b.onclick=()=>location.reload();document.body.appendChild(b);}
 function startUpdates(){window.EODB_CHECK=EODB_VERSIONS.autoUpdate({
  // never in the middle of something: typing, an open sheet, live video, a recording, or changes not yet saved here
  quiet:()=>{const a=document.activeElement;return !PLAYER&&!VIEW.n&&!REC&&!document.getElementById('modal').classList.contains('on')&&!(a&&(a.isContentEditable||/^(INPUT|TEXTAREA)$/.test(a.tagName)))&&!ENGINE.report().unpersisted;},   // regex-ok: element names
- locked:()=>ENGINE.report().keymode==='passphrase',   // a reload would ask for the password: only the person starts that
+ locked:()=>!!window.EODB_CANT_SAVE||ENGINE.report().keymode==='passphrase',   // a reload would ask for the password, or here erase everything: only the person starts that
  offer:offerUpdate});}
 const phone=()=>matchMedia('(max-width:800px)').matches;
 /* ---- the recycle bin, the actions, undo, and deleting for good (history.mjs does the reading; these append what it says) ---- */

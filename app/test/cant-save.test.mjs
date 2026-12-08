@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import * as B from '../vendor/pharos/browser-store.mjs';
+import { autoUpdate } from '../versions.mjs';
 
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const between = (from, to) => { const a = page.indexOf(from), b = page.indexOf(to, a); assert.ok(a >= 0 && b > a, `index.html no longer has ${from}`); return page.slice(a, b); };
@@ -13,29 +14,50 @@ const source = [
   between('async function afterOpen(){', 'const DEFAULT_ROUTES='),   // what follows, the look-without-saving mode, and setting a password
   between('function docStat(', '\nasync function '),
   between('function storebar(){', '(async()=>{await boot()'),
+  between('function offerUpdate(', 'const phone='),                   // how a new version is taken
+  between('function vSecurity(', '/* ---- passkeys'),
+  between('function vPasskey(', 'async function addPasskey'),
 ].join('\n');
 
 function browser() {
   const shown = new Map();
   const element = () => ({ id: '', style: {}, textContent: '', innerHTML: '', setAttribute() {}, remove() { shown.delete(this.id); } });
-  const document = { getElementById: (id) => shown.get(id) || null, createElement: element, body: { appendChild: (e) => shown.set(e.id, e), classList: { toggle() {} } } };
+  const closed = { classList: { contains: () => false } };   // the app's sheet, not open
+  const document = { getElementById: (id) => shown.get(id) || (id === 'modal' ? closed : null), createElement: element, body: { appendChild: (e) => shown.set(e.id, e), classList: { toggle() {} } } };
   const engine = () => ({ role: 'solo', mirror: false, blobs: { all: () => [], put() {} }, close() {}, append() {}, onChange() {}, onStatus() {},
     report: () => ({ backend: 'x', entries: 0, unpersisted: 0, damaged: [], gaps: [], lastError: null, share: null }) });
-  const window = {}, nothing = () => {};
-  const ctx = vm.createContext({ window, document, B, openSpace: async () => engine(), sessionStorage: { setItem: nothing }, history: {}, location: {}, framed: null, join: undefined, nearby: null, cells: {}, names: [], spaceName: () => 'Work',
+  const window = { EODB_PASSKEY: { record: () => null, supported: () => true } }, nothing = () => {};
+  const heard = {}; let reloads = 0, updates = null;
+  const ctx = vm.createContext({ addEventListener: (name, f) => { heard[name] = f; }, EODB_VERSIONS: { autoUpdate: (options) => { updates = options; } }, PLAYER: null, VIEW: {}, REC: null,
+    guard: () => false, canLock: () => true, openingSpace: () => 'Work', sealsAway: () => false, automationsRunHere: () => false, esc: (x) => x,
+    window, document, B, openSpace: async () => engine(), sessionStorage: { setItem: nothing }, history: {}, location: { reload: () => { reloads++; } }, framed: null, join: undefined, nearby: null, cells: {}, names: [], spaceName: () => 'Work',
     waitBoot: async () => ({ open: (o) => vm.runInContext('open', ctx)(o) }), askPassphrase: async () => ({ passphrase: 'a long enough pass' }), failOpen: () => { throw new Error('open failed'); },
     bootDone: nothing, bootAnim: nothing, closeM: nothing, refreshLog: nothing, render: nothing, stuckChanged: nothing, warmSpeech: nothing, setTimeout: nothing, seedStart: async () => {}, fold: () => ({}), ic: () => '', wcount: () => 2, waiting: (n) => `${n} waiting` });
   vm.runInContext(`let ENGINE=null,D=null,CNT=0,unsentSince=0,savingSince=0;const LOG=[],U={};\n${source}`, ctx);
   const text = () => [...shown.values()].map((e) => `${e.textContent} ${e.innerHTML}`).join(' | ');
   const firstVisit = () => vm.runInContext('(async()=>{ENGINE=await open({unsaved:true});UNSAVED=true;await afterOpen();})()', ctx);
-  return { ctx, shown, text, firstVisit, run: (code) => vm.runInContext(code, ctx) };
+  // would the browser be told to ask before this page is closed or reloaded?
+  const leaving = () => { let asked = false; heard.beforeunload?.({ preventDefault: () => { asked = true; } }); return asked; };
+  const startUpdates = () => { vm.runInContext('startUpdates()', ctx); return updates; };
+  return { ctx, shown, text, firstVisit, leaving, startUpdates, reloads: () => reloads, run: (code) => vm.runInContext(code, ctx) };
 }
 async function withIndexedDB(descriptor, fn) {
   const had = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
   if (descriptor) Object.defineProperty(globalThis, 'indexedDB', { configurable: true, ...descriptor }); else delete globalThis.indexedDB;
   try { await fn(); } finally { if (had) Object.defineProperty(globalThis, 'indexedDB', had); else delete globalThis.indexedDB; }
 }
-const WARNING = /This browser cannot save\.<\/b> Your work will be lost when you close this page\./;
+const WARNING = /This browser cannot save\.<\/b> Your work will be lost when you close this page\. To keep it, link another device now, or use a window that is not private\./;
+
+/** the real update check, on a tab that is away, when a new version appears */
+async function newVersion(options) {
+  const had = new Map();
+  const put = (name, value) => { had.set(name, Object.getOwnPropertyDescriptor(globalThis, name)); Object.defineProperty(globalThis, name, { value, configurable: true, writable: true }); };
+  let sha = 'a', reloaded = false;
+  put('addEventListener', () => {}); put('document', { hidden: true, addEventListener() {} }); put('location', { reload: () => { reloaded = true; } }); put('navigator', {});
+  put('setInterval', () => 0); put('fetch', async () => ({ ok: true, json: async () => ({ sha }) })); put('caches', { open: async () => ({ match: async () => undefined }) });
+  try { const check = autoUpdate(options); await check(); sha = 'b'; await check(); return reloaded; }
+  finally { for (const [name, d] of had) if (d) Object.defineProperty(globalThis, name, d); else delete globalThis[name]; }
+}
 
 for (const [how, descriptor] of [['missing', null], ['throwing', { get() { throw new Error('SecurityError'); } }]]) {
   test(`with indexedDB ${how}, the warning is there before a password is set and stays after`, () => withIndexedDB(descriptor, async () => {
@@ -69,4 +91,49 @@ test('a browser that can save gets no such warning', () => withIndexedDB({ value
   await b.run('keepNow()');
   assert.equal(b.shown.size, 0, 'once there is a password, nothing is left to say');
   assert.equal(b.run("U.full='d1';docStat({id:'d1',kind:'sheet'},false)"), 'Saved');
+}));
+
+test('where nothing can be saved, closing or reloading asks first once there is something to lose, and a lock does not ask', () => withIndexedDB(null, async () => {
+  const b = browser();
+  await b.firstVisit();
+  assert.equal(b.leaving(), false, 'nothing has been kept yet: no question');
+  await b.run('keepNow()');
+  assert.equal(b.leaving(), true);
+  b.run('lockNow()');
+  assert.equal(b.reloads(), 1);
+  assert.equal(b.leaving(), false, 'locking is meant to go through');
+}));
+
+test('a device that joined by link is not told to link others, which only the maker can', () => withIndexedDB(null, async () => {
+  const b = browser();
+  await b.firstVisit(); await b.run('keepNow()');
+  b.run("ENGINE.role='guest';warnCantSave()");
+  assert.match(b.text(), /open your link in a window that is not private/);
+  assert.doesNotMatch(b.text(), /link another device/);
+}));
+
+test('a new version never reloads such a page by itself: it is offered, and says what updating costs', () => withIndexedDB(null, async () => {
+  const b = browser();
+  await b.firstVisit(); await b.run('keepNow()');
+  assert.equal(await newVersion(b.startUpdates()), false, 'a reload would erase everything');
+  assert.match(b.shown.get('upbar').textContent, /Updating erases what is on this page/);
+}));
+
+test('nothing is offered as protecting a space that will not be there, and the locks say what they cost', () => withIndexedDB(null, async () => {
+  const b = browser();
+  await b.firstVisit(); await b.run('keepNow()');
+  assert.match(b.run('setScreenNote()'), /will not be here next time/);
+  assert.doesNotMatch(b.run('vPasskey()'), /Add a passkey/);
+  assert.match(b.run('vPasskey()'), /nothing here to open next time/);
+  assert.equal(b.run('vSecurity()').split('locking also erases this page').length - 1, 2, 'both locks say it');
+}));
+
+test('a browser that can save keeps its old behaviour: no question, updates by itself, passkeys offered', () => withIndexedDB({ value: {} }, async () => {
+  const b = browser();
+  await b.firstVisit(); await b.run('keepNow()');
+  assert.equal(b.leaving(), false);
+  assert.equal(await newVersion(b.startUpdates()), true);
+  assert.match(b.run('setScreenNote()'), /^Choose a password\./);
+  assert.match(b.run('vPasskey()'), /Add a passkey/);
+  assert.doesNotMatch(b.run('vSecurity()'), /erases/);
 }));
