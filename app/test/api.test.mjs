@@ -210,7 +210,12 @@ test('from nothing through the API and the command: space, tables, rows, notes, 
   const bytes = Buffer.from([0, 1, 2, 250, 251]);
   const up = await api('POST', '/api/files?name=map.bin', bytes, { 'content-type': 'application/octet-stream' });
   assert.equal(up.size, 5);
-  assert.equal((await api('GET', `/api/files/${up.id}/content`)).length > 0, true);
+  const down = await ask(owner.port, { path: `/api/files/${up.id}/content`, headers: { authorization: `Bearer ${fs.readFileSync(owner.said.token, 'utf8').trim()}` } });
+  assert.equal(down.status, 200);
+  assert.match(down.headers['content-disposition'], /^attachment; filename="map\.bin"/);
+  const named = await api('POST', '/api/files', { name: 'Übersicht "計画".txt', text: 'x' });
+  const header = (await ask(owner.port, { path: `/api/files/${named.id}/content`, headers: { authorization: `Bearer ${fs.readFileSync(owner.said.token, 'utf8').trim()}` } })).headers['content-disposition'];
+  assert.equal(decodeURIComponent(header.split("filename*=UTF-8''")[1]), 'Übersicht "計画".txt', 'the real name, in any script');
   await api('POST', '/api/files', { name: 'seed list.txt', text: 'leeks\nbeans\n' });
   assert.equal((await api('GET', '/api/files/seed%20list.txt')).text, 'leeks\nbeans\n');
   assert.equal((await api('GET', '/api/search?q=leeks')).total, 2);

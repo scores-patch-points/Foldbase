@@ -53,8 +53,8 @@ const runSql = async (session, sql) => {
   const db = { tables: await tables(session) };
   try { return select(db, String(sql)); } catch (e) { throw new Refused(e.message); }
 };
-// a file name in a header: printable ASCII only, and no quote to end it early
-const attach = (name) => ({ 'content-disposition': `attachment; filename="${[...String(name)].map((c) => (c.charCodeAt(0) >= 32 && c.charCodeAt(0) < 127 && c !== '"' && c !== '\\' ? c : '_')).join('')}"` });
+// a file name in a header: a plain ASCII one with no quote to end it early, and the real name, in any script, beside it (RFC 6266)
+const attach = (name) => ({ 'content-disposition': `attachment; filename="${[...String(name)].map((c) => (c.charCodeAt(0) >= 32 && c.charCodeAt(0) < 127 && c !== '"' && c !== '\\' ? c : '_')).join('')}"; filename*=UTF-8''${encodeURIComponent(String(name).toWellFormed?.() ?? String(name)).split("'").join('%27').split('(').join('%28').split(')').join('%29').split('*').join('%2A')}` });
 
 export const ROUTES = [
   { method: 'GET', path: '/health', open: true, summary: 'The server is up', run: ({ res }) => send(res, 200, 'ok', 'text/plain; charset=utf-8') },
