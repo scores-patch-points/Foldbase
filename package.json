@@ -2,11 +2,12 @@
   "name": "foldbase-setup",
   "version": "0.1.0",
   "private": true,
-  "description": "Foldbase from the command line: foldbase-mcp (your space for an AI assistant) and foldbase-setup (your own inbox)",
+  "description": "Foldbase from the command line: foldbase-mcp (your space for an AI assistant), foldbase (your space from a shell, and its HTTP API) and foldbase-setup (your own inbox)",
   "bin": {
     "foldbase-setup": "app/setup/wizard.mjs",
     "foldbase-google": "app/setup/google.mjs",
-    "foldbase-mcp": "app/connect/mcp.mjs"
+    "foldbase-mcp": "app/connect/mcp.mjs",
+    "foldbase": "app/connect/cli.mjs"
   },
   "files": [
     "app/setup/",
@@ -45,7 +46,8 @@
     "app/inbox/client.mjs",
     "app/vendor/pharos/",
     "app/vendor/forms/",
-    "app/vendor/node-names.json"
+    "app/vendor/node-names.json",
+    "app/worker.mjs"
   ],
   "engines": {
     "node": ">=18"
