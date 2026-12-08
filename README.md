@@ -39,7 +39,7 @@ Then ask: "What is in my Foldbase?"
 
 The first start downloads Foldbase and can take a minute. If the assistant gives up waiting, run `npx -y -p github:scores-patch-points/Foldbase foldbase-mcp --help` once in a terminal, then restart the assistant.
 
-**What it can see:** everything in the space. What it reads goes to the assistant's AI service as part of your conversation. A sealed copy is kept on your computer under `~/.foldbase`.
+**What it can see:** everything in the space. What it reads goes to the assistant's AI service as part of your conversation. A sealed copy of the space is kept on your computer under `~/.foldbase`; the contents of a file are fetched when it is read.
 **To stop it:** in the app, Settings, Connect an assistant, **Cut off**. It gets nothing new after that; it keeps what it already had.
 
 **It is read-only.** To let it add and change things (it cannot delete), tick the box on the card, or use **Link a device that can edit** and add `"FOLDBASE_WRITE": "1"` beside the link. Anyone holding an editing link can change and delete everything, so treat it like a password.

@@ -176,7 +176,13 @@ test('an assistant drives the app from nothing: space, tables, rows, notes, file
   assert.equal(seen.changes_allowed, false);
   assert.deepEqual(seen.databases[0].tables.map((t) => [t.name, t.rows]), [['Plants', 3]]);
   assert.equal((await viewer.call('read_document', { document: 'Watering' })).text, read.text);
+  // a joined device fetches a file's contents when asked: until then it says so rather than calling it empty
+  assert.deepEqual((await viewer.call('list_files')).files.map((f) => [f.text, f.on_this_computer]), [[true, false], [true, false]]);
+  assert.equal((await viewer.call('search', { text: 'basil' })).files_searched_by_name_only, 2);
   assert.equal((await viewer.call('read_file', { file: 'harvest.csv' })).text, 'crop,kg\nbasil,1\n');
+  const after = await viewer.call('search', { text: 'basil' });
+  assert.equal(after.files_searched_by_name_only, 1);
+  assert.ok(after.found.some((h) => h.type === 'file' && h.name === 'harvest.csv'));
   for (const [tool, args] of [['add_rows', { table: 'Plants', rows: [{ Name: 'Nope' }] }], ['update_row', { table: 'Plants', row_id: added.row_ids[0], values: { Name: 'Nope' } }], ['write_document', { title: 'Nope' }], ['create_table', { name: 'Nope', fields: [{ name: 'a' }] }], ['add_file', { name: 'n', text: 'n' }], ['publish_form', { table: 'Plants' }], ['collect_form_answers', {}], ['get_link', {}]]) {
     assert.match(await viewer.refused(tool, args), /view-only/, tool);
   }

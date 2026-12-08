@@ -48,7 +48,8 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
   if (command === 'tools') return out(TOOLS.map((t) => ({ name: t.name, changes: !!t.write, description: t.description, takes: Object.keys(t.inputSchema.properties), needs: t.inputSchema.required || [] })));
 
   const write = !!flags.write || yes(env.FOLDBASE_WRITE);
-  const session = Session.fromEnv(env, { write, who: command === 'serve' ? 'API' : 'Command line', ...(flags.dir ? { dir: flags.dir } : {}), ...(flags.relay ? { relay: flags.relay } : {}) });
+  // a server left running keeps the files too, as server.mjs does; an assistant or a one-off command fetches what it reads
+  const session = Session.fromEnv(env, { write, who: command === 'serve' ? 'API' : 'Command line', holdEverything: command === 'serve', ...(flags.dir ? { dir: flags.dir } : {}), ...(flags.relay ? { relay: flags.relay } : {}) });
   if (command === 'serve') return serve(session, flags, env, out);
   const allowed = () => { const no = session.writeRefusal(); if (no) throw new Refused(no, 403); };
   const maker = async () => { const space = await session.fresh(); if (space.role === 'guest') throw new Refused('only the computer or device that made this space manages its devices'); return space; };

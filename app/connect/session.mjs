@@ -92,7 +92,7 @@ export class Session {
     const storeName = config.name || name || this.o.name || 'eodb';
     let space;
     try {
-      space = await openSpace({ name: storeName, backend: fsBackend(path.join(dir, 'store')), blobBackend: fsBackend(path.join(dir, 'blobs')), cells: vendored('pharos/cells.json'), names: vendored('node-names.json'), ...this.keyFor(dir, had, id, derive), join, autosync: true, syncMs: this.o.syncMs });
+      space = await openSpace({ name: storeName, backend: fsBackend(path.join(dir, 'store')), blobBackend: fsBackend(path.join(dir, 'blobs')), cells: vendored('pharos/cells.json'), names: vendored('node-names.json'), ...this.keyFor(dir, had, id, derive), join, autosync: true, syncMs: this.o.syncMs, holdEverything: !!this.o.holdEverything });
       if (wanted && had && space.role !== 'guest') { space.close(); throw new Refused(`${dir} holds a space of its own: set FOLDBASE_DIR to another folder`, 409); }
     } catch (e) {
       // a join that failed leaves nothing behind, so that it can be tried again; but a one-time link is spent, so what it gave is kept for the next try
