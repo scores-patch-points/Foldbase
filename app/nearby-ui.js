@@ -1,0 +1,63 @@
+// nearby-ui.js: what the page says about phones beside it (nearby.mjs). Only the Android app (android/) has a radio; in a browser these show nothing and
+// links stay web addresses. Uses the page's ic() and bootScreen().
+
+/** a link for another device: a web address here, or one that opens the app from the other phone's camera */
+function joinUrl(link, key) {
+  const part = '#' + (key || 'join') + '=' + link;
+  return window.EODB_SHELL ? 'foldbase://link' + part : location.origin + location.pathname + part;
+}
+
+/** how the radio stands, as [what to say, what the button says or null] */
+function nearbySays(s) {
+  if (!s.wanted) return ['Share this space and it syncs with a phone beside you.', null];
+  if (s.phones) return [(s.phones === 1 ? '1 phone' : s.phones + ' phones') + ' connected over Bluetooth.', null];
+  const word = {
+    on: ['Looking for phones that have this space. Keep Foldbase open on both.', null],
+    off: ['Bluetooth is off, so phones nearby cannot be reached.', 'Turn on Bluetooth'],
+    denied: ['Foldbase is not allowed to use Bluetooth, so phones nearby cannot be reached.', 'Allow'],
+    location: ['On this version of Android, location has to be on for Bluetooth to find other phones.', 'Turn on location'],
+    unsupported: ['This phone cannot do Bluetooth Low Energy, so it cannot sync with a phone beside it.', null],
+    failed: ['Bluetooth did not start.', 'Try again'],
+  };
+  return word[s.radio] || ['Starting Bluetooth…', null];
+}
+
+function vNearby() {
+  if (!window.EODB_NEARBY) return '';
+  const [say, button] = nearbySays(window.EODB_NEARBY.status());
+  return '<div id="nearbycard"><div class="gt">PHONES NEARBY</div><div class="card"><div class="fh"><b>' + ic('broadcast') + ' ' + say + '</b></div>'
+    + (button ? '<div style="margin-top:8px"><button class="b p" onclick="EODB_NEARBY.ask()">' + button + '</button></div>' : '')
+    + '<div class="note" style="margin-top:6px">Phones with this space sync over Bluetooth with no internet. What is sent is encrypted. Someone listening in with radio equipment could see how much is sent, and device ids, but not what it says.</div></div></div>';
+}
+
+/** added to the question before a device is removed, in the app */
+function nearbyRemovalNote() {
+  return window.EODB_SHELL ? '\n\nA phone that only syncs over Bluetooth hears of this the next time it is beside this one. Until then, it and the removed device can still sync with each other.' : '';
+}
+
+/** keep the card true while it is on screen */
+function nearbyWatch(hub) {
+  hub.onStatus(() => { const card = document.getElementById('nearbycard'); if (card) card.outerHTML = vNearby(); });
+}
+
+/** joining with no internet: wait for the other phone. false if the person gave up. */
+async function findPhone(find) {
+  let gaveUp = false;
+  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">' + ic('broadcast') + '</div><h2>Looking for the other phone</h2>'
+    + '<p class="sub">Keep Foldbase open on both phones, close together.</p><p class="sub" id="nstate"></p>'
+    + '<button class="b p" id="nask" style="display:none"></button><button class="b g" id="ncancel" style="margin-top:10px">Cancel</button></div></div>');
+  const paint = () => {
+    const s = window.EODB_NEARBY.status(), [say, button] = nearbySays(s), state = document.getElementById('nstate'), ask = document.getElementById('nask');
+    if (!state) return;
+    state.textContent = s.radio === 'on' && !s.phones ? '' : say;   // simply looking is what the screen already says
+    ask.style.display = button ? '' : 'none';
+    ask.textContent = button || '';
+    ask.onclick = () => window.EODB_NEARBY.ask();
+  };
+  const stop = window.EODB_NEARBY.onStatus(paint);
+  paint();
+  document.getElementById('ncancel').onclick = () => { gaveUp = true; history.replaceState(null, '', location.pathname + location.search); location.reload(); };
+  const found = await find(() => gaveUp);
+  stop();
+  return found && !gaveUp;
+}

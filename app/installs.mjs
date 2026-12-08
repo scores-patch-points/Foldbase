@@ -34,6 +34,8 @@ export const ROUTES = [
     address: 'reticulum:<32-hex destination hash>' },
   { scheme: 'lxmf', carrier: 'LXMF store-and-forward over Reticulum (members need not be online together) through a local Python daemon', runtimes: ['node+python'], file: 'app/tcp.mjs', test: 'app/test/lxmf.test.mjs', status: 'tested',
     address: 'lxmf:<32-hex LXMF address of a member>?tag=<32 hex>  (share link only, never announced in the log)' },
+  { scheme: 'nearby', carrier: 'phone to phone over Bluetooth, no internet and no server (the Android app)', runtimes: ['android'], file: 'app/nearby.mjs', test: 'app/test/nearby.test.mjs', status: 'kit',
+    address: 'nearby:  (nothing to type: a shared space in the Android app syncs with any phone beside it that holds the space key; not yet run on two phones)' },
   { scheme: 'webrtc', carrier: 'browser to browser, no relay (webrtcChannel in app/direct.mjs)', runtimes: ['browser'], file: 'app/direct.mjs', test: 'app/test/direct.test.mjs', status: 'gap',
     address: 'none yet: the channel exists, but no route scheme or signaler is wired into the engine' },
 ];
@@ -50,6 +52,17 @@ export const APPS = [
     writes: 'every op in the contract below, from its screens', joins: 'opens a share link (#join=...) as a guest; stored under the space name the link carries',
     files: ['app/index.html', 'app/serve.mjs', 'app/engine.mjs'], tests: ['app/test/share.test.mjs', 'app/test/engine.test.mjs'],
     limits: ['every member with the link reads everything (no per-person read scopes yet)', 'two libraries (parsing, formulas) still load from a CDN'],
+  },
+  {
+    id: 'android-app', label: 'Android app (phone to phone, no internet)', role: 'surface', runtime: 'android', status: 'kit',
+    what: 'The web app inside a native shell that adds a Bluetooth radio: two phones that hold the same space sync with each other with no internet and no server.',
+    needs: ['Android 10 or later with Bluetooth Low Energy, on both phones', 'to build: the Android SDK and a JDK, as Android Studio installs them (no Gradle, no downloads)'],
+    install: ['android/build.sh                    # android/build/foldbase-debug.apk', 'adb install -r android/build/foldbase-debug.apk'],
+    run: ['open it on both phones; share the space on one and open its code on the other (android/README.md)'],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'filen', 'gscript', 'nearby'], serves: [],
+    writes: 'every op in the contract below, from its screens', joins: 'opens a foldbase://link code from another phone\'s screen, or a pasted link',
+    files: ['android/README.md', 'android/build.sh', 'app/nearby.mjs', 'app/nearby-ui.js'], tests: ['app/test/nearby.test.mjs', 'android/test/shell.test.mjs'],
+    limits: ['not yet run on a phone or an emulator', 'syncs nearby only while the app is on screen', 'saving files out of the app, recording voice notes and one-file links do not work in it yet'],
   },
   {
     id: 'extension', label: 'Browser extension', role: 'surface', runtime: 'browser', status: 'tested',

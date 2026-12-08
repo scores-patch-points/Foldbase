@@ -32,18 +32,20 @@ export function directCarrier(channel) {
   };
 }
 
-/** the serving side: answers list/get/putNew from a local Map (create-only put). */
+/** the serving side: answers list/get/putNew from a local store with keys / get / set, as a Map has (they may be async) (create-only put). */
 export function directServer(channel, store = new Map()) {
-  channel.onMessage((text) => {
+  channel.onMessage(async (text) => {
     let m; try { m = JSON.parse(text); } catch { return; }
     const reply = (resp) => channel.send(JSON.stringify({ i: m.i, ...resp }));
-    if (m.t === 'list') reply({ t: 'names', v: [...store.keys()].sort() });
-    else if (m.t === 'get') { const b = store.get(m.n); reply(b === undefined ? { t: 'none' } : { t: 'bytes', b: b64e(b) }); }
-    else if (m.t === 'put') {
-      const bytes = b64d(m.b), had = store.get(m.n);
-      if (had !== undefined) reply(same(had, bytes) ? { t: 'ok' } : { t: 'exists' });
-      else { store.set(m.n, bytes); reply({ t: 'ok' }); }
-    }
+    try {
+      if (m.t === 'list') reply({ t: 'names', v: [...await store.keys()].sort() });
+      else if (m.t === 'get') { const b = await store.get(m.n); reply(b === undefined ? { t: 'none' } : { t: 'bytes', b: b64e(b) }); }
+      else if (m.t === 'put') {
+        const bytes = b64d(m.b), had = await store.get(m.n);
+        if (had !== undefined) reply(same(had, bytes) ? { t: 'ok' } : { t: 'exists' });
+        else { await store.set(m.n, bytes); reply({ t: 'ok' }); }
+      }
+    } catch (e) { reply({ t: 'err', m: String(e && e.message || e) }); }   // a store that fails (full, say) is said, never left to hang
   });
   return { store, close: () => channel.close() };
 }

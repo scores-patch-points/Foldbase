@@ -70,7 +70,7 @@
   const session = { get: (k) => (tokens.has(k) ? tokens.get(k) : null), set: (k, v) => tokens.set(k, v), del: (k) => tokens.delete(k), keys: () => [...tokens.keys()] };
 
   // the spaces' own stores are already named by space
-  const dbName = (n) => (/^eodb-(log|blobs)-/.test(n) ? n : prefix() + n);   // regex-ok: database name
+  const dbName = (n) => (/^eodb-(log|blobs|nearby)-/.test(n) ? n : prefix() + n);   // regex-ok: database name
   const idb = real.idb && {
     open: (n, v) => (v === undefined ? real.idb.open(dbName(n)) : real.idb.open(dbName(n), v)),
     deleteDatabase: (n) => real.idb.deleteDatabase(dbName(n)),
