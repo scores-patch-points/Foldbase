@@ -97,7 +97,7 @@ export const APPS = [
     speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'filen', 'gscript'], serves: [],
     writes: 'auto-event entries from webhooks, and the runs they trigger; with --write, what the assistant connection writes', joins: 'yes (--join)',
     files: ['app/server.mjs', 'app/connect/api.mjs', 'app/connect/cli.mjs', 'app/relational.mjs', 'app/worker.mjs'], tests: ['app/test/server.test.mjs', 'app/test/api.test.mjs', 'app/test/relational.test.mjs'],
-    limits: ['no direct or reticulum routes (the headless node has them)', 'one token with full access to what the server may do: no per-person tokens or scopes', 'plain HTTP: put TLS in front of it before it leaves this computer or your network', 'webhooks are not rate limited'],
+    limits: ['no direct or reticulum routes (the headless node has them)', 'one token with full access to what the server may do: no per-person tokens or scopes', 'answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further', 'webhooks are not rate limited'],
   },
   {
     id: 'assistant', label: 'Assistant connection (MCP server)', role: 'peer', runtime: 'node', status: 'tested',

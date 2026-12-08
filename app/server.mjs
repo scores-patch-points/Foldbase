@@ -5,7 +5,8 @@
 //
 //   Everything under /api needs the token kept in <dir>/api-token (Authorization: Bearer ...).   --no-auth turns that off
 //   --write                      also create tables, add and update rows, write notes, add files, publish forms, make links
-//   --host 127.0.0.1             listen on this computer only (default 0.0.0.0)
+//   --host 0.0.0.0               (or EODB_HOST) open it to the network. By default only this computer is answered: the token travels in plain HTTP,
+//                                and webhooks are not behind it
 //   --allow-host <name,...>      host names to answer besides localhost and bare IP addresses
 //   --allow-origin <url,...>     web pages allowed to call it
 //   --webhook-secret <s>         (or FOLDBASE_WEBHOOK_SECRET) webhooks must carry it;  --no-webhooks turns them off;  --webhook-any-path records
@@ -44,12 +45,12 @@ async function main() {
   if (space.role !== 'guest' && routes.length) { const link = await space.share({ routes }); process.stdout.write(JSON.stringify({ role: space.role, link }) + '\n'); }
   else process.stdout.write(JSON.stringify({ role: space.role, peers: space.peers() }) + '\n');
 
-  const port = Number(flags.port || 8852), host = String(flags.host || '0.0.0.0');
+  const port = Number(flags.port || 8852), host = String(flags.host || process.env.EODB_HOST || '127.0.0.1');   // this computer only, unless asked (as serve.mjs)
   const api = await apiOptions(flags, dir);
   const write = !!flags.write || yes(process.env.FOLDBASE_WRITE), e = process.env;
   // where links, forms and files come from (connect/session.mjs)
   const server = createServer(space, {}, { ...api, write, settings: { relay: e.FOLDBASE_RELAY, appUrl: e.FOLDBASE_APP_URL, inbox: { server: e.FOLDBASE_INBOX_SERVER, token: e.FOLDBASE_INBOX_TOKEN }, filesDir: e.FOLDBASE_FILES_DIR } });
-  server.listen(port, host, () => console.log(`eodb projection server on http://${host}:${port} (${write ? 'reads and writes' : 'read-only, plus webhooks'}; ${api.auth ? `token in ${api.tokenFile || 'FOLDBASE_TOKEN'}` : 'NO TOKEN: anything that can reach it can use it'}; description at /openapi.json)`));
+  server.listen(port, host, () => console.log(`eodb projection server on http://${host}:${server.address().port} (${write ? 'reads and writes' : 'read-only, plus webhooks'}; ${api.auth ? `token in ${api.tokenFile || 'FOLDBASE_TOKEN'}` : 'NO TOKEN: anything that can reach it can use it'}; description at /openapi.json)`));
 
   // optional: this peer also acts as a worker — sync, claim due triggers / unhandled events, run, publish.
   if (flags.worker) {
