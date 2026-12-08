@@ -110,13 +110,13 @@ node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --po
 ## Blind relay
 <a id="relay"></a>
 
-Holds sealed objects for a space and never reads them: list, get, create-only put. Memory only.
+Holds sealed objects for a space and never reads them: list, get, create-only put. Each space has its own box, opened by a pass made from its key (app/box.mjs). Memory only.
 
 - **Needs:** Node 18+; an address every member can reach (an HTTPS tunnel is enough)
 - **Joins a shared space:** n/a
 - **Writes:** nothing: it stores ciphertext and does not hold the key
-- **Files:** `app/relay.mjs`, `app/serve.mjs`; **tests:** `app/test/share.test.mjs`
-- **Limits:** memory only: a restart empties it (the members still hold everything); one process
+- **Files:** `app/relay.mjs`, `app/serve.mjs`, `app/box.mjs`; **tests:** `app/test/share.test.mjs`, `app/test/relay-access.test.mjs`
+- **Limits:** memory only: a restart empties it (the members still hold everything); one process; without EODB_RELAY_KEY anyone who knows the address can start a box of their own and fill it (they see nobody else's)
 
 Install:
 ```
@@ -126,6 +126,7 @@ Run:
 ```
 node app/relay.mjs 8853 0.0.0.0     # relay only
 node app/serve.mjs 8852             # the page plus a relay on one origin
+EODB_RELAY_KEY=<long random value> node app/serve.mjs 8852   # new spaces only from the holder of that value
 ```
 
 ## Mailbox server

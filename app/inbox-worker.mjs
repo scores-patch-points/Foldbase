@@ -9,6 +9,7 @@
 // is given the form's opening key. Without an automation nothing here can open anything.
 // The owner's own machine comes first: while one keeps visiting (it says how often), an arrival is left for it and this Worker does not run.
 import { sealReply, openSealed } from './forms.mjs';
+import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONLY } from './box.mjs';
 import { runAutomation } from './automation.mjs';
 import { prepare, openStorage, checkStorage } from './inbox-storage.mjs';
 
@@ -33,7 +34,7 @@ const ABOUT = {
     'Deleted data may remain in the database’s history for a time.',
   ],
 };
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Relay-Pass, X-Relay-Key', 'Access-Control-Max-Age': '600' };
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS inboxes (id TEXT PRIMARY KEY, secret TEXT NOT NULL, pub TEXT NOT NULL)',
@@ -336,14 +337,22 @@ async function openInbox(db, request, operator) {
 }
 
 /* ---- the relay: sealed sync objects (list, get, create-only put) and the one-time pairing drop ---- */
+// Each space has its own box here (box.mjs): what it puts is kept as `<box>/<name>`, and without its pass nothing can be listed, read or put, apart from a
+// shared file by its exact name and a pairing drop. With RELAY_KEY set, only a request carrying it starts a NEW box. What was put before boxes carries no
+// box: only a shared file is still read from it, by someone holding its link.
+const boxRange = (box) => [`${box}/`, `${box}0`];   // every name from "<box>/" up to, not including, "<box>0" ("0" is the character after "/")
+const BOXED = "(length(name) > 65 AND substr(name, 65, 1) = '/')";   // 64 characters of box, then the name
 const OBJECT = /^[A-Za-z0-9._:-]+(\/[A-Za-z0-9._:-]+)*$/;
 const raw = (bytes) => new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', ...CORS } });
 async function relay(env, request, u) {
   const db = env.DB, method = request.method;
+  const box = await boxOf(request.headers.get(PASS_HEADER));
+  const mayStart = async () => !env.RELAY_KEY || await isOwner(request.headers.get(KEY_HEADER), env.RELAY_KEY) || (!!box && !!await q(db, 'SELECT 1 AS yes FROM objects WHERE name >= ? AND name < ? LIMIT 1', ...boxRange(box)).first());
   const pair = u.match(/^\/pair\/([0-9a-f]{32})$/);
   if (pair) {
     await q(db, 'DELETE FROM pairs WHERE expires < ?', Date.now()).run();
     if (method === 'PUT') {
+      if (!await mayStart()) return fail(403, OWNER_ONLY);
       const body = await read(request, 4096);
       if (!body) return fail(413, 'too large');
       if (flooding(request, 'pair', 30)) return fail(429, 'too many');
@@ -354,31 +363,40 @@ async function relay(env, request, u) {
     const row = method === 'GET' && await q(db, 'DELETE FROM pairs WHERE id = ? RETURNING value', pair[1]).first();
     return row ? raw(new Uint8Array(row.value)) : fail(404, 'gone');
   }
-  if (u === '/o') return method === 'GET' ? json(200, (await q(db, 'SELECT name FROM objects ORDER BY name').all()).results.map((r) => r.name)) : fail(405, 'no route');
+  if (u === '/o') {
+    if (method !== 'GET') return fail(405, 'no route');
+    if (!box) return fail(401, NO_PASS);
+    return json(200, (await q(db, 'SELECT name FROM objects WHERE name >= ? AND name < ? ORDER BY name', ...boxRange(box)).all()).results.map((r) => r.name.slice(box.length + 1)));
+  }
   let name; try { name = decodeURIComponent(u.slice(3)); } catch { return fail(400, 'bad name'); }
   if (name.length > 300 || name.includes('..') || !OBJECT.test(name)) return fail(400, 'bad name');
-  const had = await q(db, 'SELECT size, outside FROM objects WHERE name = ?', name).first();
-  const fetchIt = async () => (had.outside ? (await storeOf(env, had.outside)).store.get(`sync-${await sha(name)}`) : take(db, `o:${name}`));
+  if (!box && !(method === 'GET' && isFileName(name))) return fail(401, NO_PASS);
+  const key = `${box}/${name}`;
+  // a file link: the first thing ever put under that name, so a later put under it cannot take its place
+  const had = box ? await q(db, 'SELECT name, size, outside FROM objects WHERE name = ?', key).first()
+    : await q(db, 'SELECT name, size, outside FROM objects WHERE name = ? OR name LIKE ? ORDER BY rowid LIMIT 1', name, `%/${name}`).first();
+  const fetchIt = async () => (had.outside ? (await storeOf(env, had.outside)).store.get(`sync-${await sha(had.name)}`) : take(db, `o:${had.name}`));
   if (method === 'GET') {
     if (!had) return fail(404, 'no such object');
     try { return raw(await fetchIt()); } catch (e) { await mark(db, had.outside, e); return fail(502, 'your extra storage did not give it back'); }
   }
   if (method !== 'PUT') return fail(405, 'no route');
+  if (!await mayStart()) return fail(403, OWNER_ONLY);
   const body = await read(request, LIMITS.relayObject);
   if (!body) return fail(413, 'too large');
   if (had) { const old = await fetchIt(); return old.length === body.length && old.every((x, i) => x === body[i]) ? json(200, { same: true }) : fail(409, 'exists with different bytes'); }
   if (flooding(request, 'relay', LIMITS.relayPosts)) return fail(429, 'too many');
-  const used = await q(db, "SELECT COALESCE(SUM(CASE WHEN outside = '' THEN size ELSE 0 END), 0) AS here, COALESCE(SUM(CASE WHEN outside != '' THEN size ELSE 0 END), 0) AS there FROM objects").first();
+  const used = await q(db, "SELECT COALESCE(SUM(CASE WHEN outside = '' THEN size ELSE 0 END), 0) AS here, COALESCE(SUM(CASE WHEN outside != '' THEN size ELSE 0 END), 0) AS there FROM objects WHERE " + BOXED).first();
   let outside = '';
   const owner = await q(db, 'SELECT inbox, ok FROM storage ORDER BY ok DESC LIMIT 1').first();
   if (owner?.ok && used.there + body.length <= LIMITS.outsideBytes) {
-    try { await (await storeOf(env, owner.inbox)).store.put(`sync-${await sha(name)}`, body); outside = owner.inbox; } catch (e) { await mark(db, owner.inbox, e); }
+    try { await (await storeOf(env, owner.inbox)).store.put(`sync-${await sha(key)}`, body); outside = owner.inbox; } catch (e) { await mark(db, owner.inbox, e); }
   }
   if (!outside) {
     if (used.here + body.length > LIMITS.relayBytes) return fail(413, 'this cloud is full: add storage under My cloud');
-    await put(db, `o:${name}`, body);
+    await put(db, `o:${key}`, body);
   }
-  await q(db, 'INSERT INTO objects (name, size, outside) VALUES (?, ?, ?)', name, body.length, outside).run();
+  await q(db, 'INSERT INTO objects (name, size, outside) VALUES (?, ?, ?)', key, body.length, outside).run();
   return json(201, { kept: true });
 }
 
