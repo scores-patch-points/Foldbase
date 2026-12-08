@@ -80,55 +80,76 @@ export function sealedCarrier(inner, key, { aad = 'eodb-seg/1' } = {}) {
   };
 }
 
-// ---- a file's bytes on a route ---------------------------------------------------------------------------------------------
-// A small file is one sealed object at the file's name. A larger one is cut into pieces, each sealed under the file's key and bound to its own
-// name, and the object at the file's name is the list of them. The list is put last, so a file that is there is there whole. A piece's name has
-// the same form as a file's, so a route cannot tell them apart. Behind the Cloudflare relay is D1, which holds 2,000,000 bytes in a row.
+// ---- a file or a log segment on a route, whole or in pieces -----------------------------------------------------------------
+// Each is one sealed object at its name when the route takes it. Otherwise it is cut into pieces, each sealed and bound to its own name, and
+// the object at the name is the list of them. The list is put last, so what is there is there whole. A piece's name has the same form as a
+// file's, so a route cannot tell them apart. Behind the Cloudflare relay is D1, which holds 2,000,000 bytes in a row.
 export const WHOLE_MAX = 1_500_000;   // typed gap: the largest file sent as one object
 export const PIECE_SIZES = [900 * 1024, 256 * 1024, 64 * 1024, 16 * 1024];   // typed gap: a route that refuses one size is offered the next
-const WHOLE = 'eodb-file/1', LIST = 'eodb-file-list/1', PIECE = 'eodb-file-piece/1';
+const FILE = { whole: 'eodb-file/1', list: 'eodb-file-list/1', piece: 'eodb-file-piece/1' };
+const SEGMENT = { whole: 'eodb-seg/1', list: 'eodb-seg-list/1', piece: 'eodb-seg-piece/1' };
 const isFileObject = (n) => typeof n === 'string' && /^blob\/[0-9a-f]{64}$/.test(n);   // regex-ok: object name format
-// refused for its size: said outright, or (a large body cut off before any answer could be read) as good as
-const tooBig = (e, sent) => e.status === 413 || (!e.status && sent > PIECE_SIZES[0]);
+// refused for its size: said outright, or as good as (a large body cut off before any answer, or failed by what stands behind the relay)
+const tooBig = (e, sent) => e.status !== 409 && (e.status === 413 || sent > WHOLE_MAX || (!e.status && sent > PIECE_SIZES[0]));
 
-/** put a file's payload on a route under `name`. `pieceName(size, index)` names a piece; `held` is what the route already lists, so a file
- *  that was partly sent carries on from there. Throws what the route threw if it will not take it. */
-export async function putFile(raw, key, name, payload, { pieceName, held = new Set() }) {
-  // a name already taken: another device has just put it there
-  const put = async (aad, n, bytes) => { try { await sealedCarrier(raw, key, { aad }).putNew(n, bytes); } catch (e) { if (e.status !== 409) throw e; } };
-  if (payload.length <= WHOLE_MAX) {
-    try { return await put(WHOLE, name, payload); }
+async function putObject(raw, key, name, payload, kinds, { wholeUpTo, takenIsFine, pieceName, held }) {
+  const put = async (aad, n, bytes, fine) => { try { await sealedCarrier(raw, key, { aad }).putNew(n, bytes); } catch (e) { if (!(fine && e.status === 409)) throw e; } };
+  if (payload.length <= wholeUpTo) {
+    try { return await put(kinds.whole, name, payload, takenIsFine); }
     catch (e) { if (!tooBig(e, payload.length) || payload.length <= PIECE_SIZES.at(-1)) throw e; }
   }
-  const sizes = PIECE_SIZES.filter((s) => s < payload.length);
+  const sizes = PIECE_SIZES.filter((s) => s < payload.length), there = await held();
   for (const [k, size] of sizes.entries()) {
-    const pieces = []; let taken = 0;
+    const pieces = []; let sent = 0;
     try {
       for (let at = 0; at < payload.length; at += size) {
         const p = await pieceName(size, pieces.length); pieces.push(p);
-        if (!held.has(p)) await put(PIECE, p, payload.subarray(at, at + size));
-        taken++;
+        if (!there.has(p)) await put(kinds.piece, p, payload.subarray(at, at + size), true);   // a piece's name says what is in it
+        sent++;
       }
-    } catch (e) { if (!taken && k + 1 < sizes.length && tooBig(e, size)) continue; throw e; }
-    return put(LIST, name, te.encode(JSON.stringify({ size: payload.length, pieces })));
+    } catch (e) { if (!sent && k + 1 < sizes.length && tooBig(e, size)) continue; throw e; }
+    return put(kinds.list, name, te.encode(JSON.stringify({ size: payload.length, pieces })), takenIsFine);
   }
 }
 
-/** a file's payload from a route, whole or put back together from its pieces. null if it is not there or cannot be opened with this key. */
-export async function getFile(raw, key, name) {
+async function getObject(raw, key, name, kinds) {
   const sealed = await raw.get(name); if (!sealed) return null;
   const open = (aad, n, bytes) => sealedCarrier({ get: async () => bytes }, key, { aad }).get(n);
-  const whole = await open(WHOLE, name, sealed); if (whole) return whole;
-  const list = await open(LIST, name, sealed); if (!list) return null;
+  const whole = await open(kinds.whole, name, sealed); if (whole) return whole;
+  const list = await open(kinds.list, name, sealed); if (!list) return null;
   let m; try { m = JSON.parse(new TextDecoder().decode(list)); } catch (e) { return null; }
   if (!m || !Array.isArray(m.pieces) || !Number.isSafeInteger(m.size) || m.size < 0 || m.size > m.pieces.length * PIECE_SIZES[0] || !m.pieces.every(isFileObject)) return null;
   const out = new Uint8Array(m.size); let at = 0;
   for (const p of m.pieces) {
-    const part = await open(PIECE, p, await raw.get(p));
-    if (!part || at + part.length > m.size) throw new Error('a piece of it is missing or damaged there');
+    const part = await open(kinds.piece, p, await raw.get(p));
+    if (!part || at + part.length > m.size) throw Object.assign(new Error('a piece of it is missing or damaged there'), { broken: true });
     out.set(part, at); at += part.length;
   }
   return at === m.size ? out : null;
+}
+
+/** put a file's payload on a route under `name`, in pieces if it is large or the route will not take it whole. `pieceName(size, index)` names
+ *  a piece; `held` is what the route already lists, so a file partly sent carries on from there. Throws what the route threw if it will not
+ *  take it. A name already taken is another device having just put the same file. */
+export const putFile = (raw, key, name, payload, { pieceName, held = new Set() }) => putObject(raw, key, name, payload, FILE, { wholeUpTo: WHOLE_MAX, takenIsFine: true, pieceName, held: async () => held });
+/** a file's payload from a route, whole or put back together. null if it is not there or cannot be opened with this key. */
+export const getFile = (raw, key, name) => getObject(raw, key, name, FILE);
+
+/** a space's log segments on a route: sealed as sealedCarrier seals them, and cut into pieces only when the route will not take one whole, so
+ *  that one large entry cannot stop every later one. A name already taken is still refused (409): the sender steps past it. `tag` names the
+ *  key, so that pieces sealed under one key are never taken for pieces sealed under another. */
+export function segmentCarrier(raw, key, tag) {
+  return {
+    inner: raw,
+    list: () => raw.list(),
+    // a segment with a piece missing is one that cannot be read yet, as any other: it is asked for again
+    async get(name) { try { return await getObject(raw, key, name, SEGMENT); } catch (e) { if (e.broken) return null; throw e; } },
+    putNew(name, bytes) {
+      let of = null;   // the content's hash, worked out only if it has to be cut up
+      const pieceName = (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/1|${tag}|${(of ||= hex(sha256(bytes)))}|${size}|${i}`)))}`;
+      return putObject(raw, key, name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
+    },
+  };
 }
 
 // ---- carrying a pharos over a tiny, shared radio link (LoRa and friends) ----------------------------------------

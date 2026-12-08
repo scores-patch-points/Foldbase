@@ -372,7 +372,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   async function routes() {
     const uris = [...new Set([...(share ? share.routes : []), ...learnedVetted()])].filter((u) => !(share && share.dropped && share.dropped.includes(u))), out = [];
     const key = share ? await getKey() : null;
-    for (const uri of uris) { const scheme = uri.split(':')[0]; const make = rawAdapters[scheme]; if (!make) continue; try { const raw = made.get(uri) || await make(uri, share && share.key); made.set(uri, raw); out.push({ uri, raw, carrier: track(uri, key ? N.sealedCarrier(raw, key) : raw) }); } catch (e) { routeHealth.set(uri, { ok: false, error: String(e.message || e), at: Date.now() }); } }
+    for (const uri of uris) { const scheme = uri.split(':')[0]; const make = rawAdapters[scheme]; if (!make) continue; try { const raw = made.get(uri) || await make(uri, share && share.key); made.set(uri, raw); out.push({ uri, raw, carrier: track(uri, key ? N.segmentCarrier(raw, key, keyId(share.key)) : raw) }); } catch (e) { routeHealth.set(uri, { ok: false, error: String(e.message || e), at: Date.now() }); } }
     return out;
   }
   // File contents travel as sealed objects. Their NAMES are a keyed hash of the file's hash (blob/<hmac>), per space: two spaces on one server never
@@ -504,7 +504,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (guest || !share.handover || !share.handover.length) return;
     for (const step of [...share.handover]) {
       const wanted = new Set(step.ids), entries = mine().filter((e) => wanted.has(e.id)), key = await N.importKey(step.key); let done = false;
-      for (const r of rs) { try { const old = boxedBase(r.uri) !== null && !adapters[r.uri.slice(0, r.uri.indexOf(':'))] ? viaRelay(r.uri, step.key) : r.raw; await send(N.sealedCarrier(old, key), entries, used); done = true; } catch (e) { /* tried again next pass */ } }
+      for (const r of rs) { try { const old = boxedBase(r.uri) !== null && !adapters[r.uri.slice(0, r.uri.indexOf(':'))] ? viaRelay(r.uri, step.key) : r.raw; await send(N.segmentCarrier(old, key, keyId(step.key)), entries, used); done = true; } catch (e) { /* tried again next pass */ } }
       if (done) { share.handover = share.handover.filter((x) => x !== step); await saveShare(); }
     }
   }
