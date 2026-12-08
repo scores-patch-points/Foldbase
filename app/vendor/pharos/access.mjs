@@ -7,6 +7,9 @@
 //   - lets it speak as the entry's writer, - has the write right, - covers the entry's address, - was live at the entry's own time.
 // A capability is valid iff its signature is right and its grantor is a root, or holds a valid grant-capability that covers it
 // (scope, rights, writer, from and until all within the grantor's). Revoking (retracting) one kills everything delegated from it.
+// What a revocation takes away is the GRANT, the grantor's signature over that text, so every entry carrying it goes, copies included.
+// A revocation stops counting only if its signer is put out by one that holds whatever happens (a root's, or one nobody contests). So a
+// key may revoke itself, and keys that revoke each other are ALL out until a root revokes one of them.
 // Time is judged at the ENTRY's `at`, so an expired key does not unwrite what it legitimately wrote. `at` is a device clock: this bounds
 // honest mistakes and old keys, not a writer who lies about the time; stronger needs a checkpoint authority.
 import * as core from './core.mjs';
@@ -37,7 +40,12 @@ function unclear(c) {
   if (!isTime(c.until)) return 'until';
   return null;
 }
-const msg = (log, c) => enc(`pharos-cap/1\n${log}\n${c.subject}\n${c.writer}\n${[...c.scope].sort().join(',')}\n${[...c.rights].sort().join(',')}\n${c.from || ''}\n${c.until || ''}`);
+const msgText = (log, c) => `pharos-cap/1\n${log}\n${c.subject}\n${c.writer}\n${[...c.scope].sort().join(',')}\n${[...c.rights].sort().join(',')}\n${c.from || ''}\n${c.until || ''}`;
+const msg = (log, c) => enc(msgText(log, c));
+// Who may revoke is judged on what the signed text says, read the one way it may now be signed (a comma always separates), so an entry
+// that cuts or types the same text differently neither widens nor narrows who that is.
+const items = (list) => { const t = [...list].sort().join(','); return t ? t.split(',') : []; };
+const said = (c) => ({ subject: `${c.subject}`, writer: `${c.writer}`, scope: items(c.scope), rights: items(c.rights), from: `${c.from || ''}` || null, until: `${c.until || ''}` || null });
 
 /** weave a capability: `grantor` ({pub, priv}) lets `subject` speak as `writer` (a name or 'prefix.*') on addresses starting with `scope`, with `rights` */
 export function grantCap(h, grantor, { subject, writer, scope = '*', rights = ['read', 'write'], from = null, until = null }) {
@@ -49,7 +57,7 @@ export function grantCap(h, grantor, { subject, writer, scope = '*', rights = ['
   c.sig = signBytes(grantor.priv, msg(h.name, c));
   return core.weave(h, { cell: 'DEF·Pattern', kind: 'capability', addr: `capability:${subject.slice(0, 16)}:${c.sig.slice(0, 12)}`, body: c });
 }
-/** revoke: retract the capability entry (and so everything delegated from it), signed by `key`, which must be a root, the grantor, or a holder of a covering grant right */
+/** revoke: retract the capability entry, which takes the grant it carries out of every entry (and everything delegated from it), signed by `key`, which must be a root, the grantor, the subject itself, or a holder of a covering grant right */
 export function revoke(h, key, capEntryId, why = 'revoked') {
   const e = core.weave(h, { cell: 'NUL·Figure', kind: 'retract', addr: `retract:${capEntryId.slice(0, 12)}`, of: [capEntryId], body: { why } });
   signIds(h, key, [e.id]); // sign ONLY the retraction: a revoker must not endorse everyone else's entries
@@ -81,21 +89,34 @@ function analyse(h, roots) {
     const valid = verifyBytes(s.body.key, enc(`pharos-sig/1\n${h.name}\n${[...s.body.ids].sort().join('\n')}`), s.body.sig);
     for (const id of s.body.ids) (vouched.get(id) || vouched.set(id, []).get(id)).push({ key: s.body.key, valid });
   }
-  const capEntries = all.filter((e) => e.kind === 'capability' && e.body && Array.isArray(e.body.scope) && Array.isArray(e.body.rights) && !unclear(e.body) && verifyBytes(e.body.grantedBy, msg(h.name, e.body), e.body.sig));
-  const retracts = all.filter((e) => e.kind === 'retract');
-  let revoked = new Set();
-  for (let round = 0; round < 8; round++) { // revocations can depend on keys that other revocations remove: iterate to a fixpoint
-    const caps = validFrom(capEntries.filter((c) => !revoked.has(c.id)), roots);
-    const next = new Set();
-    for (const r of retracts) for (const t of r.of) {
-      const target = capEntries.find((c) => c.id === t); if (!target) continue;
-      const may = (vouched.get(r.id) || []).filter((x) => x.valid).some((x) => roots[x.key] || (x.key === target.body.grantedBy && caps.some((d) => d.body.subject === x.key)) || caps.some((d) => d.body.subject === x.key && d.body.rights.includes('grant') && narrows(d.body, target.body)));
-      if (may) next.add(t);
-    }
-    if (next.size === revoked.size && [...next].every((x) => revoked.has(x))) break;
-    revoked = next;
+  // Every capability entry its grantor really signed, and the grant it carries. Only a clear one can grant; a revocation may name any.
+  // An entry around a signature takes no key to make, so a revocation is held against the grant, never against one entry id.
+  const signed = new Map(), grantOf = new Map();
+  for (const e of all) {
+    if (e.kind !== 'capability' || !e.body || !Array.isArray(e.body.scope) || !Array.isArray(e.body.rights)) continue;
+    let text; try { text = msgText(h.name, e.body); } catch (err) { continue; } // a field that cannot be printed was never signed
+    if (verifyBytes(e.body.grantedBy, enc(text), e.body.sig)) { signed.set(e.id, e); grantOf.set(e.id, JSON.stringify([e.body.grantedBy, text])); }
   }
-  const caps = validFrom(capEntries.filter((c) => !revoked.has(c.id)), roots).map((e) => ({ id: e.id, ...e.body }));
+  const capEntries = [...signed.values()].filter((e) => !unclear(e.body));
+  const retracts = all.filter((e) => e.kind === 'retract');
+  const standingWithout = (gone) => validFrom(capEntries.filter((c) => !gone.has(grantOf.get(c.id))), roots);
+  // the grants (not entry ids) that some revocation is entitled to take away while exactly `gone` are out of force
+  const revocableWithout = (gone) => {
+    const caps = standingWithout(gone), out = new Set(), holds = (key) => caps.some((d) => d.body.subject === key);
+    for (const r of retracts) for (const t of r.of) {
+      const target = signed.get(t); if (!target) continue;
+      const grant = said(target.body);
+      const may = (vouched.get(r.id) || []).filter((x) => x.valid).some((x) => roots[x.key] || ((x.key === target.body.grantedBy || x.key === grant.subject) && holds(x.key)) || caps.some((d) => d.body.subject === x.key && d.body.rights.includes('grant') && narrows(d.body, grant)));
+      if (may) out.add(grantOf.get(t));
+    }
+    return out;
+  };
+  // A revocation can remove the very right it, or one that answers it, was made with, so there may be no answer that agrees with itself.
+  // Two bounds close in instead: `sure` is revoked even with every doubtful grant gone, `revoked` is all that no sure one prevents.
+  // Where they stay apart the grant is out. `sure` only grows, so this ends; the result depends on the set of entries, not their order.
+  let sure = new Set(), revoked = revocableWithout(sure);
+  for (let next; (next = revocableWithout(revoked)).size > sure.size;) { sure = next; revoked = revocableWithout(sure); }
+  const caps = standingWithout(revoked).map((e) => ({ id: e.id, ...e.body }));
   return { all, vouched, caps, retracts };
 }
 
