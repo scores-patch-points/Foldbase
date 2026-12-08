@@ -9,7 +9,7 @@
 // is given the form's opening key. Without an automation nothing here can open anything.
 // The owner's own machine comes first: while one keeps visiting (it says how often), an arrival is left for it and this Worker does not run.
 import { sealReply, openSealed } from './forms.mjs';
-import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONLY } from './box.mjs';
+import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, cloudOwnerKey, NO_PASS, OWNER_ONLY } from './box.mjs';
 import { runAutomation } from './automation.mjs';
 import { prepare, openStorage, checkStorage } from './inbox-storage.mjs';
 
@@ -340,8 +340,10 @@ async function openInbox(db, request, operator) {
 
 /* ---- the relay: sealed sync objects (list, get, create-only put) and the one-time pairing drop ---- */
 // Each space has its own box here (box.mjs): what it puts is kept as `<box>/<name>`, and without its pass nothing can be listed, read or put, apart from a
-// shared file by its exact name and a pairing drop. With RELAY_KEY set, only a request carrying it starts a NEW box. What was put before boxes carries no
-// box: only a shared file is still read from it, by someone holding its link.
+// shared file by its exact name and a pairing drop. This is one person's cloud, and its address is no secret (every form link carries it), so only its owner
+// starts a NEW box or leaves a pairing drop for one: with the key made from OPERATOR_TOKEN, which their device makes when it connects, the token itself, or
+// RELAY_KEY if they set one. Boxes that exist, a shared space's included, carry on without it. What was put before boxes carries no box: only a shared
+// file is still read from it, by someone holding its link.
 const boxRange = (box) => [`${box}/`, `${box}0`];   // every name from "<box>/" up to, not including, "<box>0" ("0" is the character after "/")
 const BOXED = "(length(name) > 65 AND substr(name, 65, 1) = '/')";   // 64 characters of box, then the name
 const OBJECT = /^[A-Za-z0-9._:-]+(\/[A-Za-z0-9._:-]+)*$/;
@@ -349,7 +351,11 @@ const raw = (bytes) => new Response(bytes, { headers: { 'Content-Type': 'applica
 async function relay(env, request, u) {
   const db = env.DB, method = request.method;
   const box = await boxOf(request.headers.get(PASS_HEADER));
-  const mayStart = async () => !env.RELAY_KEY || await isOwner(request.headers.get(KEY_HEADER), env.RELAY_KEY) || (!!box && !!await q(db, 'SELECT 1 AS yes FROM objects WHERE name >= ? AND name < ? LIMIT 1', ...boxRange(box)).first());
+  const mayStart = async () => {
+    const sent = request.headers.get(KEY_HEADER), mine = env.OPERATOR_TOKEN ? [await cloudOwnerKey(env.OPERATOR_TOKEN), env.OPERATOR_TOKEN] : [];
+    for (const key of [...mine, env.RELAY_KEY]) if (await isOwner(sent, key)) return true;
+    return !!box && !!await q(db, 'SELECT 1 AS yes FROM objects WHERE name >= ? AND name < ? LIMIT 1', ...boxRange(box)).first();
+  };
   const pair = u.match(/^\/pair\/([0-9a-f]{32})$/);
   if (pair) {
     await q(db, 'DELETE FROM pairs WHERE expires < ?', Date.now()).run();

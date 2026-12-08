@@ -67,7 +67,8 @@ async function workerRelay({ ownerKey, upTo } = {}) {
 // a person's own cloud (app/inbox-worker.mjs) makes its own tables, so it gets a database with none of the migrations above
 async function myCloud({ ownerKey } = {}) {
   const DB = d1('0000');
-  return { url: await front(cloud, { DB, OPERATOR_TOKEN: 'operator', ...(ownerKey ? { RELAY_KEY: ownerKey } : {}) }), cloudDb: DB.db };
+  // a person's cloud takes a new space only from its owner, whose device makes this key from the connection code (box.mjs)
+  return { url: await front(cloud, { DB, OPERATOR_TOKEN: 'operator', ...(ownerKey ? { RELAY_KEY: ownerKey } : {}) }), cloudDb: DB.db, ownersKey: await BX.cloudOwnerKey('operator') };
 }
 async function front(worker, env) {
   const server = http.createServer(async (req, res) => {
@@ -82,8 +83,9 @@ async function front(worker, env) {
 
 for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay, 'serve.mjs': appRelay, 'Cloudflare Worker': workerRelay, 'My cloud': myCloud })) {
   test(`${kind}: someone with only the address can list, get and put nothing; a linked device, a mirror and a file link work`, async () => {
-    const { url, db } = await start(); const routes = [`relay:${url}`];
+    const { url, db, ownersKey } = await start(); const routes = [`relay:${url}`];
     const F = await open(); add(F, 'start'); const h = addFile(F, 'quarterly figures', 'figures.txt');
+    if (ownersKey) await F.setRelayKey(routes[0], ownersKey);   // the owner's device only: the linked device and the mirror below get none
     const link = await F.share({ routes }), G = await open({ join: link }), M = await open({ join: await F.mirrorLink({ routes }) });
     add(F, 'from founder'); await sync(F, G, M); add(G, 'from guest'); await sync(G, F, M);
     for (const s of [F, G, M]) for (const n of ['start', 'from founder', 'from guest']) assert.ok(names(s).includes(n), n);
@@ -101,11 +103,11 @@ for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay, 'serve.mj
     for (const bad of ['x', MADE_UP.toUpperCase()]) assert.equal((await call(url, '/o', { pass: bad })).status, 401, 'not a pass');
     assert.deepEqual(await listed(url, pass), held, 'nothing was added');
 
-    // a made-up pass is not refused: it opens a box of its own, empty, and nothing done there reaches the space
+    // a made-up pass opens a box of its own, empty, and nothing done there reaches the space. On a person's own cloud it cannot even put anything there.
     assert.deepEqual(await listed(url, MADE_UP), []);
     assert.equal((await call(url, obj(segment), { pass: MADE_UP })).status, 404);
-    assert.equal((await call(url, obj(segment), { pass: MADE_UP, method: 'PUT', body: 'junk' })).status, 201);
-    assert.equal((await call(url, obj(await F.blobName(h)), { pass: MADE_UP, method: 'PUT', body: 'not the file' })).status, 201);
+    assert.equal((await call(url, obj(segment), { pass: MADE_UP, method: 'PUT', body: 'junk' })).status, ownersKey ? 403 : 201);
+    assert.equal((await call(url, obj(await F.blobName(h)), { pass: MADE_UP, method: 'PUT', body: 'not the file' })).status, ownersKey ? 403 : 201);
     assert.deepEqual(await listed(url, pass), held, 'the space\'s box is untouched');
     assert.equal(textOf(await N.fetchSharedFile(fileLink)), 'quarterly figures', 'a later put under the file\'s name does not take its place');
     add(F, 'after the junk'); await sync(F, G); assert.ok(names(G).includes('after the junk'));
@@ -315,7 +317,7 @@ test('headless.mjs and server.mjs take the owner key from --relay-key or EODB_RE
 
 test('My cloud: a file link made before boxes still opens, the rest of what was stored then is shut', async () => {
   const w = await myCloud(), routes = [`relay:${w.url}`];
-  const F = await open(); add(F, 'start'); const h = addFile(F, 'an old shared file', 'old.txt');
+  const F = await open(); await F.setRelayKey(routes[0], w.ownersKey); add(F, 'start'); const h = addFile(F, 'an old shared file', 'old.txt');
   const link = await F.share({ routes }), fileLink = await F.shareFile(h), pass = await BX.passFor(parseJoin(link).key, w.url);
   // as the cloud kept things before boxes: under the bare name
   w.cloudDb.exec("UPDATE objects SET name = substr(name, 66)"); w.cloudDb.exec("UPDATE pieces SET owner = 'o:' || substr(owner, 68) WHERE owner LIKE 'o:%'");
@@ -327,6 +329,21 @@ test('My cloud: a file link made before boxes still opens, the rest of what was 
   await sync(F);
   const G = await open({ join: link }); await sync(G); assert.ok(names(G).includes('start'), 'sent again, into the space\'s box');
   assert.equal(textOf(G.blobs.get(h)), 'an old shared file');
+});
+
+test('My cloud takes a new space, and a pairing drop, only from its owner: with nothing set by hand', async () => {
+  const w = await myCloud(), routes = [`relay:${w.url}`], put = (key) => call(w.url, obj('x/000001-1-aaaaaaaa.seg'), { pass: MADE_UP, key, method: 'PUT', body: 'junk' });
+  for (const key of [undefined, 'operator?', await BX.cloudOwnerKey('another cloud\'s secret')]) assert.equal((await put(key)).status, 403);
+  await assert.rejects(offerCode('eodb-join:2:x', w.url), /only from its owner/);
+  await assert.rejects(offerCode('eodb-join:2:x', w.url, { [BX.PASS_HEADER]: MADE_UP }), /only from its owner/);
+  // what the page does when the cloud is connected: the key made from the code, kept inside that space
+  const F = await open(); add(F, 'start'); assert.equal(await F.setRelayKey(routes[0], w.ownersKey), true);
+  const link = await F.share({ routes });
+  assert.equal(F.routeList()[0].needsKey, undefined);
+  assert.equal(await takeCode(await offerCode(link, w.url, await F.relayHeaders(w.url)), w.url), link);
+  const G = await open({ join: link }); add(G, 'from a linked device'); await sync(G, F);
+  assert.ok(names(F).includes('from a linked device'), 'a shared space works for those it is shared with, who hold no owner key');
+  assert.equal((await put('operator')).status, 201, 'the secret from setup itself also does, for a node started by hand');
 });
 
 test('My cloud lets a browser on another address send the pass', async () => {

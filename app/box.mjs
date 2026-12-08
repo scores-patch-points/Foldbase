@@ -32,5 +32,8 @@ export const isFileName = (name) => /^blob\/[0-9a-f]{64}$/.test(name);   // rege
 /** was the owner key sent? Compared by fingerprint, so the time it takes says nothing about the key. */
 export const isOwner = async (sent, ownerKey) => !!ownerKey && !!sent && (await sha256(sent)) === (await sha256(ownerKey));
 
+/** the owner key of a person's own cloud, made from the secret its setup gave them: nothing more to type, and that secret is not sent with every put */
+export const cloudOwnerKey = async (operatorToken) => sha256(`foldbase-cloud-owner/1|${operatorToken}`);
+
 export const NO_PASS = 'this relay needs the pass of a space';
 export const OWNER_ONLY = 'this relay takes new spaces only from its owner';
