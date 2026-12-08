@@ -75,6 +75,15 @@ test('the Worker says what it is, without being asked for anything', async () =>
   assert.deepEqual(await res.json(), { relay: 'foldbase', runs: 'cloudflare-worker' });
 });
 
+test('My cloud says the same, so it is listed as a Cloudflare instance on any address', async () => {
+  const inbox = (await import('../inbox-worker.mjs')).default;
+  const DB = { prepare: (sql) => sql, batch: async () => [] };   // it makes its tables before answering anything
+  const res = await inbox.fetch(new Request('https://cloud.test/about'), { DB });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('access-control-allow-origin'), '*');
+  assert.equal((await res.json()).runs, 'cloudflare-worker');
+});
+
 test('a relay that says it is a Cloudflare Worker is listed as one; a plain relay is not', async () => {
   const { relay, owner } = await family();
   // a second relay that answers /about with the Worker's own code and passes everything else to a plain relay
