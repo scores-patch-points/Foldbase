@@ -16,3 +16,5 @@ Alhazen commit: 5ca3278ec2079342cad6daeb102661843868fad4
 Also vendored, never edited: the SurveyJS Form Library 3.3.0 (MIT, Devsoft Baltic OU), in forms/: survey-core 3.3.0 (survey.core.min.js, survey-core.min.css) and survey-js-ui 3.3.0 (survey-js-ui.min.js), from cdn.jsdelivr.net/npm. The two versions must match. Only the MIT Form Library: the SurveyJS Creator, Dashboard and PDF products are paid and are not used.
 
 Also vendored, never edited: libcurl.js 0.7.5 (LGPL-3.0-or-later, github.com/ading2210/libcurl.js), in pipe/: libcurl.mjs, libcurl.wasm and its LICENSE, from cdn.jsdelivr.net/npm. It lets cloud-setup.html make its own TLS connection to Cloudflare through a blind pipe.
+
+Also vendored, never edited: Papa Parse 5.5.3 (MIT, Matt Holt; papaparse/) and HyperFormula 3.5.0 (GPL-3.0-only, Handsoncode; hyperformula/), each with its license, from their npm packages (the same bytes cdn.jsdelivr.net/npm serves). The page loads them from here, so that opening the app asks no other site for code. HyperFormula's source is at github.com/handsontable/hyperformula, tag 3.5.0.

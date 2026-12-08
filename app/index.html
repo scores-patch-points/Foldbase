@@ -4,8 +4,8 @@
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./brand/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon-32.png"><link rel="apple-touch-icon" href="./brand/icon-180.png"><meta name="theme-color" content="#17171a"><meta name="apple-mobile-web-app-capable" content="yes">
 <script src="./accounts.js"></script>
 <script>if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});</script>
-<script src="https://cdn.jsdelivr.net/npm/papaparse@5.5.3/papaparse.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/hyperformula@3.5.0/dist/hyperformula.full.min.js"></script>
+<script src="./vendor/papaparse/papaparse.min.js"></script>
+<script src="./vendor/hyperformula/hyperformula.full.min.js"></script>
 <script src="./vendor/qrcode.js"></script>
 <script src="./vendor/phosphor.js"></script>
 <script src="./editing.js"></script>
@@ -819,10 +819,13 @@ body.immersive .gtop{padding-top:calc(4px + env(safe-area-inset-top))!important}
 html body .gd.sheetdoc .gcanvas{padding:0!important}html body.immersive .gd.sheetdoc #edhost,html body.immersive .gd.sheetdoc .edroot.ed-sheet{min-height:0;height:100%}
 html body.immersive .gcanvas{padding-bottom:env(safe-area-inset-bottom)!important}
 @media (max-width:800px){.openbar{bottom:calc(14px + env(safe-area-inset-bottom))}#main .gd:has(.openbar){height:calc(100dvh - 52px - 63px)!important}}
-</style><div class="app"><aside id="side"></aside><section class="main" id="main"><div class="bootwrap"><div class="bootcard"><span class="spin"></span><h2>Preparing…</h2></div></div></section><nav id="tabbar"></nav></div>
+</style><noscript><style>.app{display:none}</style><p style="padding:24px;font:16px/1.5 system-ui">Foldbase needs JavaScript: your data is opened and encrypted in your browser. In Tor Browser, choose Standard or Safer under the shield icon, then reload.</p></noscript><div class="app"><aside id="side"></aside><section class="main" id="main"><div class="bootwrap"><div class="bootcard"><span class="spin"></span><h2>Preparing…</h2></div></div></section><nav id="tabbar"></nav></div>
 <div class="modal" id="modal" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 const IC=window.PHOSPHOR;
+/* Tor Browser, and some privacy settings, hand back made-up pixels from a canvas until the person allows it. Saving those would put noise where a picture was. */
+function canReadCanvas(){const c=document.createElement('canvas');c.width=c.height=4;const g=c.getContext('2d');g.fillStyle='#336699';g.fillRect(0,0,4,4);const d=g.getImageData(0,0,4,4).data;for(let i=0;i<d.length;i+=4)if(Math.abs(d[i]-0x33)>3||Math.abs(d[i+1]-0x66)>3||Math.abs(d[i+2]-0x99)>3||d[i+3]<252)return false;return true;}
+const CANVAS_HIDDEN='This browser is hiding picture data, so a saved picture would be noise. Allow it with the icon in the address bar, then try again.';
 const ic=n=>IC[n]||'';
 const MARK='<img class="mk mk-l" src="./brand/mark-light.svg" alt=""><img class="mk mk-d" src="./brand/mark-dark.svg" alt="">';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -2196,7 +2199,7 @@ function vDoc(id){const live=DOC(id);if(!live){U.sel='docs';return vDocs('doc');
  if(U.dpanel==='cmt')h+=cmtPanel(d);else if(U.dpanel==='hist')h+=histPanel(d);
  return h+'</div></div>';}
 function docStat(d,ro){if(d&&!ro&&U.full!==d.id&&!ENGINE.mirror)return 'Preview';if(d&&d.kind==='sheet')return ro?'Read only':savedWord();const n=wcount(d);return ro?'Read only':(window.EODB_CANT_SAVE?'':'<span class="ok">'+ic('check-circle')+'</span> ')+savedWord()+' · '+n+' word'+(n===1?'':'s');}
-function savedWord(){return window.EODB_CANT_SAVE?'Not saved':'Saved';}
+function savedWord(){return window.EODB_CANT_SAVE?'Not saved':window.EODB_TEMPORARY?'Saved for now':'Saved';}
 function blkRow(d,b,num,ro){const cm=d.cmts.filter(c=>c.blk===b.id&&!c.parent&&!c.resolved).length;
  const pre=b.t==='li'?'<span class="bp">•</span>':b.t==='ol'?'<span class="bp">'+num+'.</span>':b.t==='todo'?'<input type="checkbox" '+(b.done?'checked ':'')+(ro?'disabled ':'')+'onchange="act(\'blk=\',{doc:\''+d.id+'\',id:\''+b.id+'\',done:this.checked})">':'';
  const cls={h1:'bh1',h2:'bh2',quote:'bq'}[b.t]||'';
@@ -2250,7 +2253,7 @@ function setAutoTranscribe(on){localStorage.setItem('eodb-transcribe',on?'on':'o
 function tsay(hash,msg){TS[hash]=msg;const e=document.getElementById('ts-'+hash.slice(0,16));if(e)e.textContent=msg;}
 function warmSpeech(){if(hostSpeech()||!autoTranscribe()||(navigator.connection&&navigator.connection.saveData))return;import('./transcribe.mjs').then(m=>m.load()).catch(()=>{});}
 const TSBUSY=new Set();
-async function transcribeVoice(docId,hash){const b=BLOBS.get(hash);if(!b||TSBUSY.has(hash))return;
+async function transcribeVoice(docId,hash){const b=BLOBS.get(hash);if(!b||TSBUSY.has(hash))return;localStorage.setItem('eodb-speech-used','1');
  const host=hostSpeech();if(!host&&guard('private'))return tsay(hash,'Transcription is off while "Use no outside services" is on.');
  TSBUSY.add(hash);tsay(hash,'Transcribing…');   // at once: nothing is awaited before the person sees this
  try{let text,how='Transcribed on this device (English).';
@@ -2272,7 +2275,7 @@ async function transcribeVoice(docId,hash){const b=BLOBS.get(hash);if(!b||TSBUSY
   tsay(hash,how);D=fold();if(!typing)render();}
  catch(e){tsay(hash,'Could not transcribe: '+(e&&e.message||e));}
  finally{TSBUSY.delete(hash);}}
-async function recStart(){warmSpeech();try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st),ch=[];mr.ondataavailable=e=>ch.push(e.data);const t0=Date.now();
+async function recStart(){localStorage.setItem('eodb-speech-used','1');warmSpeech();try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st),ch=[];mr.ondataavailable=e=>ch.push(e.data);const t0=Date.now();
   mr.onstop=async()=>{clearInterval(REC&&REC.tm);st.getTracks().forEach(t=>t.stop());const blob=new Blob(ch,{type:mr.mimeType||'audio/webm'});REC=null;await addVoice(new Uint8Array(await blob.arrayBuffer()),blob.type,'Voice note '+nowLabel()+'.'+(/ogg/.test(blob.type)?'ogg':/mp4/.test(blob.type)?'m4a':'webm'),Math.round((Date.now()-t0)/100)/10);};
   mr.start();REC={mr,tm:setInterval(()=>{const e=document.getElementById('rt');if(e){const s=Math.floor((Date.now()-t0)/1000);e.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}},500)};U.recmsg='';render();}
  catch(e){U.recmsg='This page cannot use the microphone here ('+(e.name||'error')+'). Attach an audio file instead.';render();}}
@@ -2435,17 +2438,21 @@ async function afterOpen(){
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share().then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
- setTimeout(warmSpeech,2500);
+ setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
  ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();});storebar();warnCantSave();
+ storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}});
  if(UNSAVED){guardUnsaved();render();}}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
-function warnCantSave(){if(!window.EODB_CANT_SAVE)return;let b=document.getElementById('cantsave');if(!b){b=document.createElement('div');b.id='cantsave';b.setAttribute('role','alert');document.body.appendChild(b);}
+/* A private window in Firefox, which is what every Tor Browser window is, saves until the browser closes and then erases it all. It also refuses private files, which gives it away. */
+async function storageIsTemporary(){try{await navigator.storage.getDirectory();return false;}catch(e){return !!e&&e.name==='SecurityError';}}
+function warnCantSave(){if(!window.EODB_CANT_SAVE&&!(window.EODB_TEMPORARY&&!UNSAVED))return;let b=document.getElementById('cantsave');if(!b){b=document.createElement('div');b.id='cantsave';b.setAttribute('role','alert');document.body.appendChild(b);}
+ if(window.EODB_TEMPORARY){b.innerHTML='<span><b>This window forgets.</b> What is here is erased when the browser closes. '+(ENGINE.role==='guest'?'Keep your link, and let your changes finish sending first.':'To keep it, link another device, or save it as a file in Settings.')+'</span>';return;}
  const keep=ENGINE.role==='guest'?'To keep using it, open your link in a window that is not private.':'To keep it, link another device now, or use a window that is not private.';   // only the device that made a space can link others
  b.innerHTML='<span><b>This browser cannot save.</b> Your work will be lost when you close this page. '+keep+'</span>'+(UNSAVED?'<button class="b" onclick="keepNow()">Sign in</button>':'');}
 /* Closing or reloading would erase all of it, so the browser is asked to check first. Not for a lock: erasing is what locking does here. */
 let LOCKING=false;
 function lockNow(){LOCKING=true;location.reload();}
-addEventListener('beforeunload',e=>{if(window.EODB_CANT_SAVE&&!UNSAVED&&!LOCKING){e.preventDefault();e.returnValue='';}});
+addEventListener('beforeunload',e=>{const onlyHere=window.EODB_TEMPORARY&&(r=>!r.share||r.share.pending)(ENGINE.report());if((window.EODB_CANT_SAVE||onlyHere)&&!UNSAVED&&!LOCKING){e.preventDefault();e.returnValue='';}});
 /** what "Protect your space" says: where nothing can be saved, a password protects only the page that is open */
 function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save, so this space will not be here next time. A password only protects it while this page stays open.':'Choose a password. It encrypts everything on this device and is never stored \u2014 without it, your data is unreadable.';}
 /* ---- not signed in yet: nothing is kept. Anything that would have to be kept (a new item, a link, a route) asks first. ---- */
@@ -2500,7 +2507,7 @@ async function ocPair(){const cfg=ocConfig();if(!cfg)return;
  try{const p=await window.Opencode.pair(cfg);const link=cfg.url.replace(/\/+$/,'')+'/auth/connect/'+p.code;
   const el=document.getElementById('ocpair');if(!el)return;
   el.innerHTML='<div class="field" style="margin-top:10px"><label class="note">Pairing link (open on the other device):</label><div class="mono" style="word-break:break-all">'+esc(link)+'</div></div>'+(window.QRCodeLib?'<div style="text-align:center;margin-top:8px"><img id="ocqr" alt="QR" style="width:180px;height:180px;border-radius:8px;border:1px solid var(--line)"></div>':'');
-  if(window.QRCodeLib){try{const img=document.getElementById('ocqr');img.src=await window.QRCodeLib.toDataURL(link,{margin:2,width:480,errorCorrectionLevel:'M'});}catch(e){}}
+  if(window.QRCodeLib){try{const img=document.getElementById('ocqr');img.src=await qrUrl(link,{margin:2,width:480,errorCorrectionLevel:'M'});}catch(e){}}
  }catch(e){alert('Could not generate a pairing code: '+(e&&e.message||e));}}
 async function ocAutoRedeem(){if(!isDev())return;const m=/#(?:[^&]*&)?oc=([A-Za-z0-9_-]+)/.exec(location.hash);if(!m||ocConfig())return;
  const cfg={url:ocConfig()?ocConfig().url:'/oc'};try{const r=await window.Opencode.connect({url:cfg.url},m[1]);ocSet({url:cfg.url,password:r.token,username:'opencode',cwd:'.'});U.chatBackend='opencode';history.replaceState(null,'',location.pathname+location.search);}catch(e){}}
@@ -2561,9 +2568,11 @@ async function openSharedFile(link){
 async function showSignIn(mirror){if(mirror!==true&&guard('ask')&&!confirm('A full-access code lets that device read and change everything. Show it? (A view-only mirror code is the safer choice.)'))return;U.codeMirror=mirror===true;const l=await ENGINE[U.codeMirror?'mirrorLink':'share']({routes:DEFAULT_ROUTES});U.shareLink=joinUrl(l);
  // the app has no server to leave a one-time code on: the code is the link itself, read from this screen by the other phone (the screen says so)
  if(window.EODB_SHELL)U.codeLink=U.shareLink;else try{U.codeLink=location.origin+location.pathname+'#p='+await EODB_LINK.offerCode(l,location.origin,await ENGINE.relayHeaders(location.origin));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
+// drawn as SVG, not on a canvas: Tor Browser will not let a canvas be read back, so a code drawn on one comes out as noise
+async function qrUrl(text,o){return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(await QRCodeLib.toString(text,{type:'svg',...o}));}
 let QR_CACHE=null,QR_FOR=null;async function drawQr(){if(!U.qr)return;const img=document.getElementById('qrimg');if(!img||!window.QRCodeLib)return;
  if(QR_FOR===U.codeLink&&QR_CACHE){if(img.src!==QR_CACHE)img.src=QR_CACHE;return;}
- try{QR_CACHE=await QRCodeLib.toDataURL(U.codeLink,{margin:4,width:720,errorCorrectionLevel:'M'});QR_FOR=U.codeLink;img.src=QR_CACHE;}catch(e){}}
+ try{QR_CACHE=await qrUrl(U.codeLink,{margin:4,width:720,errorCorrectionLevel:'M'});QR_FOR=U.codeLink;img.src=QR_CACHE;}catch(e){}}
 function contrastOn(hex){const r=parseInt(hex.slice(0,2),16),g=parseInt(hex.slice(2,4),16),b=parseInt(hex.slice(4,6),16);return (0.2126*r+0.7152*g+0.0722*b)/255>0.5?'#141416':'#ffffff';}
 function nodeLabel(t){const i=String(t||'').lastIndexOf('_');if(i<0)return '<span class="nchip" title="'+esc(t)+'" style="background:var(--s2);color:var(--ink)">'+esc(t)+'</span>';const word=t.slice(0,i),hex=t.slice(i+1);if(!/^[0-9a-fA-F]{6}$/.test(hex))return '<span class="nchip">'+esc(t)+'</span>';   // regex-ok: colour format
 return '<span class="nchip" title="'+esc(t)+'" style="background:#'+hex+';color:'+contrastOn(hex)+'">'+esc(word)+'</span>';}
@@ -2658,7 +2667,7 @@ const progress=()=>{try{return JSON.parse(localStorage.getItem('foldbase-progres
 function setProgress(id,t,d){const p=progress();if(!t||t<5||(d&&t>d-8))delete p[id];else p[id]={t:Math.floor(t),d:Math.floor(d||0),at:Date.now()};localStorage.setItem('foldbase-progress',JSON.stringify(p));}
 let SERVER=null,PLAYER=null;const LINKS=new Map(),VIEW={n:0};
 const serverName=sv=>{if(sv===myServer())return 'this device';const x=ENGINE.people().find(p=>p.id===sv);return x?personName(x):'another device';};
-function startServing(){if(SERVER||!ENGINE.report().share||!videos().some(m=>m.server===myServer()))return;
+function startServing(){if(SERVER||!window.RTCPeerConnection||!ENGINE.report().share||!videos().some(m=>m.server===myServer()))return;
  SERVER=EODB_MEDIA.serve({signal:l=>ENGINE.signal(l),serverId:myServer(),ice:ICE,open:async id=>videos().some(m=>m.id===id&&m.server===myServer())?EODB_MEDIA.fileFor(id):null,onViewers:n=>{VIEW.n=n;const e=document.getElementById('viewers');if(e)e.textContent=viewerWords();}});}
 const viewerWords=()=>VIEW.n?VIEW.n+' watching now':'ready for your other devices';
 const netKind=()=>String((navigator.connection&&(navigator.connection.type||navigator.connection.effectiveType))||'unknown').slice(0,16);
@@ -2692,7 +2701,7 @@ function saveRelay(){const urls=EODB_PATHS.relayUrls(document.getElementById('tu
  setRelay({urls,username:document.getElementById('tuser').value.trim(),credential:document.getElementById('tpass').value});}
 async function setRelay(r){await act('ice=',r||{urls:[]});LINKS.clear();}
 /* asks the relay for an address of its own: it only gives one if the address, name and password are right and the network lets it through */
-async function testRelay(){const e=document.getElementById('turnsays'),say=t=>{if(e)e.textContent=t;};say('Testing…');const t0=performance.now();let pc;
+async function testRelay(){const e=document.getElementById('turnsays'),say=t=>{if(e)e.textContent=t;};if(!window.RTCPeerConnection){say('This browser makes no direct connections, so there is nothing to test here.');return;}say('Testing…');const t0=performance.now();let pc;
  try{pc=new RTCPeerConnection({iceServers:[relayServer()],iceTransportPolicy:'relay'});pc.createDataChannel('t');const ok=await new Promise(res=>{setTimeout(()=>res(false),8000);pc.onicecandidate=x=>{if(x.candidate&&/typ relay/.test(x.candidate.candidate))res(true);};pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(()=>res(false));});   // regex-ok: ICE candidate format
   say(ok?'Works: answered in '+((performance.now()-t0)/1000).toFixed(1)+' s':'No answer. Check the address, name and password, and that the port is open.');}
  catch(x){say('Not usable: '+(x&&x.message||x));}finally{if(pc)pc.close();}}
@@ -2708,7 +2717,7 @@ function vVideos(){queueMicrotask(()=>{warmLinks();for(const [sv,p] of LINKS)p.t
  const card=m=>'<button class="vcardx" onclick="videoSheet(\''+m.id+'\')"><span class="poster">'+(posterSrc(m.poster)?'<img src="'+posterSrc(m.poster)+'" alt="">':ic('film-slate'))+(m.secs?'<i>'+clock(m.secs)+'</i>':'')+(p[m.id]&&p[m.id].d?'<u style="width:'+Math.min(100,Math.round(p[m.id].t/p[m.id].d*100))+'%"></u>':'')+'</span><b>'+esc(m.title)+'</b><small>'+esc('on '+serverName(m.server))+'</small></button>';
  const going=L.filter(m=>p[m.id]).sort((a,b)=>p[b.id].at-p[a.id].at);
  let h=crumb(ic('film-slate')+' Videos')+'<h1>Videos</h1>'+driveBar('videos');
- if(!ENGINE.mirror)h+='<div class="vbar"><label class="tool solid">'+ic('plus')+' Add videos<input id="vadd" type="file" accept="video/*,.mkv" multiple hidden onchange="addVideos([...this.files]);this.value=\'\'"></label>'+(folder?'<button class="tool" onclick="addFolder()">'+ic('folder-open')+' Add a folder</button>':'')+(mine.length?'<span class="note">'+(linked?'This device serves '+mine.length+' · <span id="viewers">'+viewerWords()+'</span>. Keep Foldbase open here.':'<a href="#" onclick="U.sel=\'profile\';render();return false">Link a device</a> to watch these elsewhere.')+'</span>':'')+'</div>';
+ if(!ENGINE.mirror)h+='<div class="vbar"><label class="tool solid">'+ic('plus')+' Add videos<input id="vadd" type="file" accept="video/*,.mkv" multiple hidden onchange="addVideos([...this.files]);this.value=\'\'"></label>'+(folder?'<button class="tool" onclick="addFolder()">'+ic('folder-open')+' Add a folder</button>':'')+(mine.length?'<span class="note">'+(linked?(window.RTCPeerConnection?'This device serves '+mine.length+' · <span id="viewers">'+viewerWords()+'</span>. Keep Foldbase open here.':'This browser cannot send videos to your other devices.'):'<a href="#" onclick="U.sel=\'profile\';render();return false">Link a device</a> to watch these elsewhere.')+'</span>':'')+'</div>';
  if(U.vmsg)h+='<div class="note" style="margin-bottom:8px">'+esc(U.vmsg)+'</div>';
  if(going.length)h+='<div class="gt">CONTINUE WATCHING</div><div class="shelf">'+going.map(card).join('')+'</div>';
  h+=L.length?'<div class="gt">LIBRARY</div><div class="posters">'+L.slice().reverse().map(card).join('')+'</div>':'<div class="empty"><p>No videos yet.'+(ENGINE.mirror?'':' Add some on the computer that will keep them; your other devices can then watch.')+'</p></div>';
@@ -2744,7 +2753,7 @@ async function play(id,from){const m=videos().find(x=>x.id===id);if(!m)return;st
  v.addEventListener('error',()=>{const t=document.getElementById('pmsg');if(t&&!t.dataset.why)playerSays(t.textContent&&t.textContent!=='Loading…'?t.textContent:'This could not be played: the other device is not reachable, or this browser cannot play this kind of file.');});
  try{
   if(m.server===myServer()){const f=await EODB_MEDIA.fileFor(id);if(!f)throw new Error('The file is no longer on this device.');url=URL.createObjectURL(f);PLAYER.url=url;v.src=url;}
-  else{if(!ENGINE.report().share)throw new Error('This device is not linked.');if(!navigator.serviceWorker||!navigator.serviceWorker.controller)throw new Error('Reload the app once, then play again.');
+  else{if(!ENGINE.report().share)throw new Error('This device is not linked.');if(!navigator.serviceWorker||!window.RTCPeerConnection)throw new Error('This browser cannot play a video kept on another device. Private windows and Tor Browser switch off what it needs.');if(!navigator.serviceWorker.controller)throw new Error('Reload the app once, then play again.');
    playerSays('Connecting to '+serverName(m.server)+'…');await linkTo(m.server);playerSays('Loading…');v.src='/media/'+m.server+'/'+id;}
   v.play().catch(()=>{});}
  catch(e){playerSays(e&&e.code==='NEEDS_PERMISSION'?e.message:String(e&&e.message||e));const t=document.getElementById('pmsg');if(t)t.dataset.why='1';}}
@@ -2787,7 +2796,7 @@ function offerUpdate(){if(document.getElementById('upbar'))return;const b=docume
 function startUpdates(){window.EODB_CHECK=EODB_VERSIONS.autoUpdate({
  // never in the middle of something: typing, an open sheet, live video, a recording, or changes not yet saved here
  quiet:()=>{const a=document.activeElement;return !PLAYER&&!VIEW.n&&!REC&&!document.getElementById('modal').classList.contains('on')&&!(a&&(a.isContentEditable||/^(INPUT|TEXTAREA)$/.test(a.tagName)))&&!ENGINE.report().unpersisted;},   // regex-ok: element names
- locked:()=>!!window.EODB_CANT_SAVE||ENGINE.report().keymode==='passphrase',   // a reload would ask for the password, or here erase everything: only the person starts that
+ locked:()=>!!window.EODB_CANT_SAVE||!!window.EODB_TEMPORARY||ENGINE.report().keymode==='passphrase',   // a reload would ask for the password, or here erase everything: only the person starts that
  offer:offerUpdate});}
 const phone=()=>matchMedia('(max-width:800px)').matches;
 /* ---- the recycle bin, the actions, undo, and deleting for good (history.mjs does the reading; these append what it says) ---- */
@@ -2908,6 +2917,7 @@ addEventListener('resize',()=>{if(U.sel==='home')requestAnimationFrame(deskLayou
 /* choose a picture for a folder: shrunk to a small square so it costs the log little, kept as a blob like any file */
 async function folderImage(id,files){const f=files&&files[0];if(!f)return;closeM();
  if(!/^image\/(png|jpeg|webp|gif)$/.test(f.type)){snack('Choose a PNG, JPEG, WebP or GIF picture');return;}
+ if(!canReadCanvas()){alert(CANVAS_HIDDEN);return;}
  const bmp=await createImageBitmap(f),c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),s=Math.min(bmp.width,bmp.height);
  g.drawImage(bmp,(bmp.width-s)/2,(bmp.height-s)/2,s,s,0,0,128,128);const blob=await new Promise(r=>c.toBlob(r,'image/png')),bytes=new Uint8Array(await blob.arrayBuffer()),hash=await putBlob(bytes,'image/png');
  const r=await act('ficon=',{ref:'home:'+id,hash});snack('Folder picture set','Undo',()=>act('retract',{of:r.id}));}
@@ -2974,7 +2984,7 @@ function openProfileEdit(){
 function pickedPhoto(){
  const f=document.getElementById('pfile').files[0];if(!f)return;
  const img=new Image(),url=URL.createObjectURL(f);
- img.onload=()=>{const s=256,c=document.createElement('canvas'),k=Math.min(1,s/Math.max(img.width,img.height));c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);window.__pimg=c.toDataURL('image/jpeg',0.85);URL.revokeObjectURL(url);const el=document.getElementById('pimg');el.src=window.__pimg;el.style.display='block';};
+ img.onload=()=>{if(!canReadCanvas()){URL.revokeObjectURL(url);alert(CANVAS_HIDDEN);return;}const s=256,c=document.createElement('canvas'),k=Math.min(1,s/Math.max(img.width,img.height));c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);window.__pimg=c.toDataURL('image/jpeg',0.85);URL.revokeObjectURL(url);const el=document.getElementById('pimg');el.src=window.__pimg;el.style.display='block';};
  img.src=url;
 }
 async function saveProfile(){
@@ -3230,7 +3240,7 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
  const dw=document.getElementById('directsays');if(dw)dw.textContent=directWords();const fs=document.getElementById('filestate');if(fs)fs.textContent=fileState();const bad=r.lastError||r.damaged.length||r.gaps.length;const pending=r.unpersisted;
  // changes still on this device only: said out loud once a send has failed or they have waited longer than a normal pass
  const unsent=r.share&&!r.share.byHand&&r.share.pending||0;unsentSince=unsent?unsentSince||Date.now():0;
- if(!bad&&!pending&&unsent&&(r.share.error||Date.now()-unsentSince>8000)){if(!b){b=document.createElement('div');b.id='storebar';document.body.appendChild(b);}b.className='bad';b.textContent=waiting(unsent)+(window.EODB_CANT_SAVE?'. Not saved here: keep this page open until it can send.':'. Saved on this device; sending when it can connect.');return;}
+ if(!bad&&!pending&&unsent&&(r.share.error||Date.now()-unsentSince>8000)){if(!b){b=document.createElement('div');b.id='storebar';document.body.appendChild(b);}b.className='bad';b.textContent=waiting(unsent)+(window.EODB_CANT_SAVE?'. Not saved here: keep this page open until it can send.':window.EODB_TEMPORARY?'. Kept only until the browser closes; sending when it can connect.':'. Saved on this device; sending when it can connect.');return;}
  savingSince=pending?savingSince||Date.now():0;
  if(!bad&&(!pending||Date.now()-savingSince<2500)){if(b)b.remove();return;}
  if(!b){b=document.createElement('div');b.id='storebar';document.body.appendChild(b);}

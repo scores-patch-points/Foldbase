@@ -198,6 +198,7 @@
   // one button: accept, and everything else happens here
   window.cloudStart = async () => {
     if (frame || !pipeUp) return;
+    if (typeof WebAssembly === 'undefined') { say = 'Setting up needs a feature this browser has switched off. In Tor Browser, choose Standard under the shield icon, then try again.'; redraw(); return; }
     if (typeof UNSAVED !== 'undefined' && UNSAVED && !(await keepNow())) return;   // somewhere to keep the connection first
     say = ''; step = 'Starting'; redraw();
     const url = pipeUp + (pipeUp.includes('?') ? '&' : '?') + 'embed=1';
