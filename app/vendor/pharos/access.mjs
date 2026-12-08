@@ -10,25 +10,42 @@
 // Time is judged at the ENTRY's `at`, so an expired key does not unwrite what it legitimately wrote. `at` is a device clock: this bounds
 // honest mistakes and old keys, not a writer who lies about the time; stronger needs a checkpoint authority.
 import * as core from './core.mjs';
-import { generateKey, keyFromSeed, signBytes, verifyBytes, covers, signIds } from './identity.mjs';
+import { generateKey, keyFromSeed, signBytes, verifyBytes, covers, signIds, isLine } from './identity.mjs';
 
 const enc = (s) => new TextEncoder().encode(s);
 // base64url without Buffer, so invite links work in a browser as well as in Node (the format is the same)
-const toB64u = (str) => { const bytes = new TextEncoder().encode(str); let bin = ''; for (const b of bytes) bin += String.fromCharCode(b); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-const fromB64u = (b64) => { const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)); return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))); };
+export const toB64u = (str) => { const bytes = new TextEncoder().encode(str); let bin = ''; for (const b of bytes) bin += String.fromCharCode(b); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+export const fromB64u = (b64) => { const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)); return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))); };
 const arr = (x) => (Array.isArray(x) ? x : [x]);
 const RIGHTS = ['read', 'write', 'grant'];
 
 export function ensureKinds(h) {
   if (!core.entries(h).some((e) => e.kind === 'kind' && e.body && e.body.name === 'capability')) core.weave(h, { cell: 'DEF·Figure', kind: 'kind', addr: 'kind:capability', body: { name: 'capability', cell: 'DEF·Pattern' } });
 }
+// msg() is plain text: a newline between fields, a comma between list items, nothing escaped. A value holding a separator, or one that
+// prints like another ('' like null, a one-item list like its item, [''] like []), would let one signature be read as two different
+// grants. Such values are never signed and never accepted; the signed format is unchanged. LIMIT: a comma scope that is ALREADY signed
+// (by a copy without this check) can still be presented split, and the split holds no comma. Only a new signed format could tell.
+const isTime = (v) => v == null || (isLine(v) && v !== '');
+/** the first field of a capability that is not safe to sign, or null */
+function unclear(c) {
+  if (!isLine(c.subject)) return 'subject';
+  if (!isLine(c.writer)) return 'writer';
+  if (!c.scope.every((s) => isLine(s) && s !== '' && !s.includes(','))) return 'scope';
+  if (!c.rights.every((r) => RIGHTS.includes(r))) return 'rights';
+  if (!isTime(c.from)) return 'from';
+  if (!isTime(c.until)) return 'until';
+  return null;
+}
 const msg = (log, c) => enc(`pharos-cap/1\n${log}\n${c.subject}\n${c.writer}\n${[...c.scope].sort().join(',')}\n${[...c.rights].sort().join(',')}\n${c.from || ''}\n${c.until || ''}`);
 
 /** weave a capability: `grantor` ({pub, priv}) lets `subject` speak as `writer` (a name or 'prefix.*') on addresses starting with `scope`, with `rights` */
 export function grantCap(h, grantor, { subject, writer, scope = '*', rights = ['read', 'write'], from = null, until = null }) {
-  ensureKinds(h);
   if (!rights.every((r) => RIGHTS.includes(r))) throw new core.PharosError('BAD_RIGHTS', `rights must be among ${RIGHTS.join(', ')}`);
   const c = { subject, writer, scope: arr(scope), rights: [...rights], from, until, grantedBy: grantor.pub };
+  const bad = unclear(c);
+  if (bad) throw new core.PharosError('BAD_CAP', `${bad} cannot be signed: text without a newline, and a scope item may not be empty or hold a comma`);
+  ensureKinds(h);
   c.sig = signBytes(grantor.priv, msg(h.name, c));
   return core.weave(h, { cell: 'DEF·Pattern', kind: 'capability', addr: `capability:${subject.slice(0, 16)}:${c.sig.slice(0, 12)}`, body: c });
 }
@@ -64,7 +81,7 @@ function analyse(h, roots) {
     const valid = verifyBytes(s.body.key, enc(`pharos-sig/1\n${h.name}\n${[...s.body.ids].sort().join('\n')}`), s.body.sig);
     for (const id of s.body.ids) (vouched.get(id) || vouched.set(id, []).get(id)).push({ key: s.body.key, valid });
   }
-  const capEntries = all.filter((e) => e.kind === 'capability' && e.body && typeof e.body.subject === 'string' && Array.isArray(e.body.scope) && Array.isArray(e.body.rights) && verifyBytes(e.body.grantedBy, msg(h.name, e.body), e.body.sig));
+  const capEntries = all.filter((e) => e.kind === 'capability' && e.body && Array.isArray(e.body.scope) && Array.isArray(e.body.rights) && !unclear(e.body) && verifyBytes(e.body.grantedBy, msg(h.name, e.body), e.body.sig));
   const retracts = all.filter((e) => e.kind === 'retract');
   let revoked = new Set();
   for (let round = 0; round < 8; round++) { // revocations can depend on keys that other revocations remove: iterate to a fixpoint
