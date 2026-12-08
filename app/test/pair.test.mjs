@@ -12,7 +12,8 @@ test('a pairing code hands the link over once, and the relay never sees it in th
     assert.deepEqual(readPasted(`${base}/#p=${code}`), { code });
     assert.equal(await takeCode(code, base), link);
     await assert.rejects(takeCode(code, base), /already used/);
-    const listed = await (await fetch(`${base}/o`)).json();
+    assert.equal((await fetch(`${base}/o`)).status, 401, 'nothing is listed without a pass');
+    const listed = await (await fetch(`${base}/o`, { headers: { 'x-relay-pass': 'ab'.repeat(32) } })).json();
     assert.deepEqual(listed, [], 'pairing drops are never listed');
   } finally { server.closeAllConnections(); server.close(); }
 });

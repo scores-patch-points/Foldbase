@@ -513,6 +513,10 @@ body.immersive #main .vfile{height:100dvh}
 #addtext{display:flex;flex-direction:column;gap:8px}#addtext[hidden]{display:none}#addtext textarea{width:100%}
 .addzone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:150px;padding:20px;border:1.5px dashed var(--line2,var(--line));border-radius:18px;color:var(--mut);text-align:center;cursor:pointer;font-size:14px;line-height:1.5}.addzone svg{width:30px;height:30px}
 .addlist{display:flex;flex-direction:column;max-height:34vh;overflow:auto}.addrow{display:flex;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid var(--line);font-size:14px}.addrow .aic{flex:none;color:var(--mut);display:inline-flex}.addrow .aic svg{width:18px;height:18px}.addrow .anm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.addrow .ast{flex:none;color:var(--mut);max-width:50%;text-align:right}.addrow.ok .ast{color:var(--ok)}.addrow.bad .ast{color:var(--bad);white-space:normal}
+/* where a file is stored: the question when one is added, and what did not get through */
+.whover{position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.45)}.whover .sheet{width:min(440px,100%);max-height:100%;overflow:auto}
+.where h2{margin:0 0 8px;font-size:18px;overflow-wrap:anywhere}.whr{display:flex;gap:12px;align-items:center;min-height:48px;border-top:1px solid var(--line);cursor:pointer}.whr input{flex:none;width:20px;height:20px}.whr span{flex:1;min-width:0}.whr small{display:block;color:var(--mut);overflow-wrap:anywhere}.whr input:disabled+span{opacity:.6}.whbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.whbox{padding:0 12px}.whbox .alert{margin:0 0 8px}.whline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.stk{margin-top:4px;font-size:13px;overflow-wrap:anywhere}
 /* finding sources in open catalogs */
 .findm{width:min(860px,100%)}.findm .addh h2{display:flex;align-items:center;gap:8px}.findm .addh h2 svg{width:20px;height:20px}.chipx.on{background:var(--sel);border-color:var(--fg)}.findnote{margin:0;text-align:center;font-size:12.5px}
 .findres{max-height:50vh;overflow:auto;padding:2px}.bkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:14px 12px}
@@ -1285,11 +1289,20 @@ function vNetwork(){
   const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,helpers=new Set(PIM().helpers.map(h=>String(h.dev).slice(0,8)));
   let h=crumb(ic('broadcast')+' Network')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>')+'</span></div>';
   h+='<div class="nstat '+(!linked?'solo':up?'ok':'bad')+'">'+ic(!linked?'lock-simple':up?'check-circle':'warning')+'<div><b>'+(!linked?'Only on this device':up?'Connected':'Not connected')+'</b><small>'+(!linked?'Nothing is shared yet. Add a device to use this space on your phone or another computer.':up?'Your devices are staying in step.':'Changes wait on this device until a connection is back.')+'</small></div></div>';
+  h+=stuckList();
   h+='<div class="gt">YOUR DEVICES</div>'+devices.map(n=>'<div class="lrow"><div class="lmain ndev">'+nodeLabel(n.label)+'<span class="nme">'+(n.self?'<b>This device</b>':'Linked device')+(helpers.has(String(n.uuid||'').slice(0,8))?'<small>Reads and sends your mail</small>':'')+'</span></div></div>').join('');
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>';
-  if(R.length)h+='<div class="gt">HOW THEY CONNECT</div>'+R.map(r=>'<div class="lrow"><div class="lmain nrt"><i class="dot '+(r.ok?'ok':'down')+'"></i><span><b>'+esc(r.name)+'</b>'+(r.host?'<small>'+esc(r.host)+'</small>':'')+'</span><em>'+(r.ok?'Working':'Not reachable')+'</em></div></div>').join('');
+  // mirrors write nothing, so they are never among the writers listed above: the founder lists them from the grants
+  if(ENGINE.role==='founder'){const M=ENGINE.devices().filter(d=>d.mirror);
+    h+='<div class="gt">YOUR MIRRORS</div>'+(M.map(d=>'<div class="lrow"><div class="lmain nrt">'+ic('eye')+'<span><b>'+esc(personName(d))+'</b>'+(d.alwaysOn?'<i class="chip c-b" style="font-style:normal;flex:none">Always-on server</i>':'')+'<small>View only</small></span><button class="b g" title="Name this mirror" aria-label="Name this mirror" onclick="nickSheet(\''+d.id+'\')">'+ic('note-pencil')+'</button><button class="b g" data-pub="'+esc(d.pub)+'" onclick="markMirror(this.dataset.pub,'+!d.alwaysOn+')">'+(d.alwaysOn?'Remove mark':'Mark as always-on')+'</button></div></div>').join('')||'<div class="note">No view-only devices are linked.</div>');}
+  const clouds=ENGINE.relays().filter(r=>r.cloudflare);
+  ENGINE.identifyRelays().then(learnt=>{if(learnt&&U.sel==='net')render();});
+  if(clouds.length)h+='<div class="gt">CLOUDFLARE INSTANCES</div><div class="note">Your changes pass through these encrypted. They cannot read them.</div>'+clouds.map(r=>'<div class="lrow"><div class="lmain nrt"><i class="dot '+(r.ok?'ok':r.ok===false?'down':'')+'"></i><span><b>'+esc(r.host)+'</b>'+(r.at?'<small>Checked '+esc(ago(r.at))+'</small>':'')+'</span><em>'+(r.ok?'Working':r.ok===false?'Not reachable':'Not tried yet')+'</em></div></div>').join('');
+  const rest=R.filter(r=>!(r.name==='Online relay'&&clouds.some(c=>c.host===r.host)));
+  if(rest.length)h+='<div class="gt">HOW THEY CONNECT</div>'+rest.map(r=>'<div class="lrow"><div class="lmain nrt"><i class="dot '+(r.ok?'ok':'down')+'"></i><span><b>'+esc(r.name)+'</b>'+(r.host?'<small>'+esc(r.host)+'</small>':'')+'</span><em>'+(r.ok?'Working':'Not reachable')+'</em></div></div>').join('');
   return h;
 }
+function markMirror(pub,on){try{ENGINE.markAlwaysOn(pub,on);}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 /* ================= render ================= */
 function render(){queueMicrotask(()=>{fab();nameControls(document.body);});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
  render0();narrowNav();
@@ -1543,7 +1556,7 @@ function goTbIn(w,t){U.ws=w;goTb(t);}
 function toggleDb(id){U.cdb=U.cdb||{};U.cdb[id]=!U.cdb[id];render();}
 const wasRemoved=()=>{try{return !!(ENGINE.report().share||{}).removed;}catch{return false;}};
 const waiting=n=>n+' change'+(n===1?'':'s')+' not sent yet';
-function netStatus(){try{const r=ENGINE.report().share;if(!r)return '<span class="stat off">This device</span>';if(r.removed)return '<span class="stat warn">Removed</span>';if(r.pending)return '<span class="stat warn">'+waiting(r.pending)+'</span>';return r.routesUp>0&&!r.error?'<span class="stat">Connected</span>':'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}
+function netStatus(){try{const r=ENGINE.report().share;if(!r)return '<span class="stat off">This device</span>';if(r.removed)return '<span class="stat warn">Removed</span>';if(r.alone)return '<span class="stat warn">Waiting for the first device</span>';if(r.pending)return '<span class="stat warn">'+waiting(r.pending)+'</span>';if(r.unsynced)return '<span class="stat warn">'+r.unsynced+' file'+(r.unsynced===1?'':'s')+' not synced</span>';return r.routesUp>0&&!r.error?'<span class="stat">Connected</span>':'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}
 function side(){
  if(U.sel==='auto'||U.sel==='where'){
   let h='<div class="brand">'+ic('git-branch')+'<div>Automations<small>Steps that run on your data</small></div></div>';
@@ -1708,6 +1721,7 @@ function vFiles(){
  let h='<h1 style="margin:0 0 6px">Files</h1>'+driveBar('files',(ENGINE.mirror?'':'<button class="ibtn solid" title="Add" aria-label="Add to Files" onclick="addToFiles()">'+ic('plus')+'</button>'),true);
  h+='<div class="dtabs">'+TABS.map(([k,i,n,c])=>'<button class="dtab'+(tab===k?' on':'')+'" onclick="U.ftab=\''+k+'\';render()">'+ic(i)+' '+n+' <span class="dc">'+c+'</span></button>').join('')+'</div>';
  if(U.drop)h+='<div class="note" style="margin-bottom:10px">'+esc(U.drop)+'</div>';
+ h+=stuckList();
  if(tab==='trash'){
   h+=trash.length?'<div class="dlist">'+trash.map(x=>'<div class="drow"><span class="dic">'+(x.t==='file'?ic(iconFor(fileKind(x))):ic(x.t==='note'?'note-pencil':'file-text'))+'</span><div class="dnm">'+esc(x.name)+'</div><div class="dmeta">'+esc((D.ws.find(w=>w.id===x.ws)||{}).name||'')+' · '+fmtSize(x.size||0)+'</div><div class="dact"><button class="b" onclick="restoreFile(\''+x.retractId+'\')">'+ic('arrow-counter-clockwise')+' Restore</button></div></div>').join('')+'</div>':'<p class="note">Trash is empty. Deleting a file or document retracts it here, where it can be restored.</p>';
  }else{
@@ -1795,7 +1809,9 @@ function vHistory(src){const k=U.tt==null?null:U.tt;const ml=D.mapLog.filter(e=>
 /* ================= LOG inspector and time travel ================= */
 function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id);return i<0?'?':'#'+(i+1);};
  switch(e.op){case 'ws+':return 'Database "'+b.name+'"';case 'tb+':return 'Table "'+b.name+'"';case 'fld+':return 'Field "'+b.n+'" ('+ft(b.t).n+')';case 'fld=':return 'Field changed: '+Object.keys(b.set).join(', ');
+  case 'keep=':return 'Where "'+((D.files.find(f=>f.hash===b.hash)||{}).name||String(b.hash).slice(0,8))+'" is stored: '+(b.nodes?'only where chosen':'everywhere');
   case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'gscript=':return 'Google Drive connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
+  case 'dev=':return b.alwaysOn?'A mirror marked as an always-on server':'Always-on mark removed from a mirror';
   case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
  let h='<div class="crumb">'+ic('hard-drives')+' Spaces '+ic('caret-right')+' '+ic('scroll')+' Activity log</div><h1>Activity log</h1>';
@@ -1936,9 +1952,12 @@ async function readFile(bytes,name,type,opts){const norm=!(opts&&opts.raw);const
  if(r.facts.entropy>7.6&&r.tier==='kept')flags.push('compressed-or-encrypted');
  return {kind:(k==='zip'&&r.facts.container)||k,mime:sn.mime,tier:r.tier,facts:r.facts,flags,frame,frameId,text};}
 /* ingest = the bytes are already in the bucket; this appends one reading entry, plus the text as its own blob */
-async function ingest(fileEntry,opts){const b=BLOBS.get(fileEntry.hash);if(!b)return null;const rd=await readFile(b.bytes,fileEntry.name,fileEntry.type,opts);let textHash=null;
- if(rd.text&&rd.text.length){textHash=await putBlob(enc.encode(rd.text),'text/plain');}
- return appendQ('read',{ws:fileEntry.ws,hash:fileEntry.hash,of:fileEntry.eid,kind:rd.kind,mime:rd.mime,tier:rd.tier,frame:rd.frame,frameId:rd.frameId,facts:rd.facts,flags:rd.flags,textHash});}
+async function ingest(fileEntry,opts){const b=BLOBS.get(fileEntry.hash);if(!b)return null;const rd=await readFile(b.bytes,fileEntry.name,fileEntry.type,opts);let textHash=null,text=null;
+ if(rd.text&&rd.text.length){text=enc.encode(rd.text);textHash=await sha(text);}
+ // the entry goes in before the text's bytes, so that a sync already knows they are stored where the file is
+ const e=appendQ('read',{ws:fileEntry.ws,hash:fileEntry.hash,of:fileEntry.eid,kind:rd.kind,mime:rd.mime,tier:rd.tier,frame:rd.frame,frameId:rd.frameId,facts:rd.facts,flags:rd.flags,textHash});
+ if(text)BLOBS.set(textHash,{bytes:text,type:'text/plain'});
+ return e;}
 const READS=h=>D.reads[h]||[];
 const TIERS={read:['c-ok','text-aa','Read'],described:['c-b','eye','Described'],kept:['c-n','archive','Kept']};
 const FLAGN={pii:'may contain personal info',gps:'location data in the photo',encrypted:'encrypted',comments:'has comments',  'compressed-or-encrypted':'looks compressed or encrypted'};
@@ -2018,7 +2037,7 @@ function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
   (isTab?'<button class="b'+(U.fpanel==='schema'?' p':'')+'" onclick="U.fpanel=U.fpanel===\'schema\'?null:\'schema\';render()">'+ic('list-bullets')+' Schema</button>':'')+
   '<button class="b g" onclick="viewFull('+(U.vfull?'false':'true')+')" title="Full screen" aria-label="Full screen">'+ic(U.vfull?'x':'arrows-out-simple')+'</button>'+
   '<button class="b g" onclick="downloadFile(\''+hash+'\')" title="Download" aria-label="Download">'+ic('download-simple')+'</button></div>';
- const b=BLOBS.get(hash);if(!b)return '<div class="vfile">'+head+'<p class="note" style="padding:16px">No bytes stored for this file.</p></div>';
+ const b=BLOBS.get(hash);if(!b)return '<div class="vfile">'+head+'<div style="padding:16px">'+(ENGINE.report().share?'<p class="note">This file is not on this device.</p><button class="b p" onclick="fetchHere(\''+hash+'\')">'+ic('download-simple')+' Download it here</button>'+(U.msg?'<p class="note">'+esc(U.msg)+'</p>':'')+whereLine(f):'<p class="note">No bytes stored for this file.</p>')+'</div></div>';
  let banner='';if(U.fhist!=null)banner='<div class="alert" style="margin:0 0 10px">'+ic('clock-counter-clockwise')+' Viewing as of entry #'+U.fhist+'. <button class="b p" onclick="U.fhist=null;render()">Back to now</button></div>';
  if(U.vedit===hash)return vFileEdit(f);
  const type=b.type||'',kind=viewKind(f,b.bytes);let body='';
@@ -2032,7 +2051,26 @@ function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
  let hpanel='';if(U.fpanel==='hist')hpanel=versionPanel(f)+fileHistPanel(hash);
  const isJson=/json/i.test(type)||/\.(json|jsonl)$/i.test(f.name);
  const act='<div class="vact"><button class="b p" onclick="downloadFile(\''+hash+'\')">'+ic('download-simple')+' Download</button>'+(isJson?'<button class="b p" onclick="importTable(\''+hash+'\')">'+ic('table')+' Create table</button>':'')+copyButton(f,b)+'<button class="b" onclick="shareFile(\''+hash+'\')">'+ic('link')+' Share</button><button class="b" onclick="act(\'retract\',{of:\''+f.eid+'\'});U.view=null;render()">'+ic('trash')+' Delete</button></div>'+(U.msg?'<div class="note" style="margin-top:8px">'+esc(U.msg)+'</div>':'');
- return '<div class="vfile'+(U.vfull?' full':'')+(U.fpanel?' panel':'')+'">'+head+banner+body+viewerBar(f,b)+panel+hpanel+(U.vfull?'':act)+'</div>';}
+ return '<div class="vfile'+(U.vfull?' full':'')+(U.fpanel?' panel':'')+'">'+head+banner+body+viewerBar(f,b)+panel+hpanel+(U.vfull?'':act+whereLine(f))+'</div>';}
+const problemText=p=>(p.to==='send'?'not stored on ':'not downloaded from ')+p.where+': '+p.why;
+function stuckList(){const L=ENGINE.fileProblems();if(!L.length)return '';const n=new Set(L.map(p=>p.hash)).size;
+ return '<div class="alert" role="status">'+ic('warning')+' <b>'+n+' file'+(n===1?'':'s')+' did not sync</b>'+L.slice(0,8).map(p=>'<div class="stk">'+esc(p.name)+': '+esc(problemText(p))+'</div>').join('')+(L.length>8?'<div class="stk">and '+(L.length-8)+' more</div>':'')+'</div>';}
+const whereLine=f=>'<div class="whbox" data-hash="'+f.hash+'">'+whereHtml(f)+'</div>';
+// an open file's page is not rebuilt under its viewer, so this part of it is repainted on its own
+function paintWhere(){for(const el of document.querySelectorAll('.whbox')){const f=D.files.find(x=>x.hash===el.dataset.hash);if(f)el.innerHTML=whereHtml(f);}}
+function whereHtml(f){const nodes=ENGINE.nodes();if(!nodes.some(n=>n.kind==='place'))return '';
+ const at=ENGINE.keptAt(f.hash),probs=ENGINE.fileProblems().filter(p=>p.hash===f.hash),known=at?nodes.filter(n=>at.includes(n.id)):[],gone=at?at.filter(id=>id!==ENGINE.nodeId&&!known.some(n=>n.id===id)).length:0;
+ const said=!at?'every place and device':[at.includes(ENGINE.nodeId)?'this device':'',...known.map(n=>n.kind==='device'?nodeTitle(n):nodeTitle(n)+' ('+nodeSub(n)+')'),gone?gone+' no longer linked':''].filter(Boolean).join(', ')||'nowhere that is linked now';
+ return '<div class="whline"><span class="note">Stored on '+esc(said)+'</span>'+(ENGINE.mirror?'':'<button class="b" onclick="changeWhere(\''+f.hash+'\')">Change</button>')+'</div>'+probs.map(p=>'<div class="alert">'+ic('warning')+' '+esc('N'+problemText(p).slice(1))+'</div>').join('');}
+function changeWhere(hash){const nodes=ENGINE.nodes(),at=ENGINE.keptAt(hash);
+ bottomSheet('Where it is stored','<div class="where" id="chw">'+whereBoxes(nodes,new Set(at?nodes.filter(n=>!at.includes(n.id)).map(n=>n.id):[]),ENGINE.blobs.has(hash))+'<p class="note">Unticking a place does not delete the copy it already has.</p><button class="b p wide" onclick="saveWhere(\''+hash+'\')">Save</button></div>');whereWire(document.getElementById('chw'));}
+function saveWhere(hash){const chosen=whereChosen(document.getElementById('chw')),mine=ENGINE.blobs.has(hash)||(ENGINE.keptAt(hash)||[]).includes(ENGINE.nodeId);
+ try{ENGINE.keepAt(hash,chosen&&[...(mine?[ENGINE.nodeId]:[]),...chosen]);}catch(e){alert(e&&e.message||e);}
+ closeM();refreshLog();D=fold();render();paintWhere();ENGINE.syncOnce().then(()=>{render();paintWhere();});}
+async function fetchHere(hash){U.msg='Downloading…';render();let ok=false;try{ok=await ENGINE.fetchFile(hash);}catch(e){console.warn(e);}
+ U.msg=ok?'':'It could not be downloaded: no place has given it yet.';render();}
+// redraw when what did not get through changes, so the person hears of it without having to look
+function stuckChanged(){const sig=JSON.stringify(ENGINE.fileProblems().map(p=>[p.hash,p.uri,p.why]));if(sig===(U.stuckSig||'[]'))return;U.stuckSig=sig;D=fold();render();paintWhere();}
 function vReading(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';const rs=READS(hash);
  let h='<div class="card" style="margin-top:12px"><div class="fh"><b>'+ic(iconFor(rs.length?rs[rs.length-1].kind:'binary'))+' '+esc(f.name)+'</b>'+(rs.length?tierChip(rs[rs.length-1].tier):'')+'<div class="acts"><button class="b" onclick="readAgain(\''+hash+'\')">'+ic('arrows-clockwise')+' Read again with the other setting</button><button class="b g" onclick="U.open=null;render()">'+ic('x')+'</button></div></div>';
  if(!rs.length)return h+'<p class="note">No reading yet.</p></div>';
@@ -2226,8 +2264,8 @@ async function recStart(){warmSpeech();try{const st=await navigator.mediaDevices
   mr.start();REC={mr,tm:setInterval(()=>{const e=document.getElementById('rt');if(e){const s=Math.floor((Date.now()-t0)/1000);e.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}},500)};U.recmsg='';render();}
  catch(e){U.recmsg='This page cannot use the microphone here ('+(e.name||'error')+'). Attach an audio file instead.';render();}}
 function recStop(){if(REC)REC.mr.stop();}
-async function attachAudio(f){if(!f)return;await addVoice(new Uint8Array(await f.arrayBuffer()),f.type,f.name,null);}
-async function addVoice(bytes,mime,name,secs){const h=await putBlob(bytes,mime);let fe=D.files.find(x=>x.ws===U.ws&&x.hash===h);
+async function attachAudio(f){if(!f)return;const where=await askWhere(f.name);if(!where)return;await addVoice(new Uint8Array(await f.arrayBuffer()),f.type,f.name,null,where.nodes);}
+async function addVoice(bytes,mime,name,secs,nodes){const h=await sha(bytes);if(nodes!==undefined&&!D.files.some(x=>x.hash===h))keepWhere(h,nodes);BLOBS.set(h,{bytes,type:mime});let fe=D.files.find(x=>x.ws===U.ws&&x.hash===h);
  if(!fe){const e=await appendQ('file+',{ws:U.ws,hash:h,name,size:bytes.length,type:mime||'',at:'Today'});fe={ws:U.ws,hash:h,name,type:mime||'',eid:e.id};const r=await ingest(fe);if(secs==null&&r&&r.body.facts)secs=r.body.facts.seconds==null?null:r.body.facts.seconds;}
  const id=uid('d');await appendQ('doc+',{id,ws:U.ws,title:name.replace(/\.[^.]*$/,''),kind:'note'});await appendQ('voice+',{doc:id,hash:h,secs,mime});const bid=uid('b');await appendQ('blk+',{doc:id,id:bid,after:null,t:'p',x:''});D=fold();U.sel='doc:'+id;U.focus=null;U.recmsg='';render();if(autoTranscribe())transcribeVoice(id,h);}
 /* virtual renderings */
@@ -2329,7 +2367,7 @@ async function afterOpen(){
  if(ENGINE.role==='founder'&&ENGINE.sharing)ENGINE.share().then(l=>{U.shareLink=location.origin+location.pathname+'#join='+l;}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(warmSpeech,2500);
- ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();});storebar();
+ ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();});storebar();
  if(UNSAVED){guardUnsaved();render();}}
 /* ---- not signed in yet: nothing is kept. Anything that would have to be kept (a new item, a link, a route) asks first. ---- */
 let UNSAVED=false,SAVING=null,WAITING=[];
@@ -2407,7 +2445,7 @@ const DATA_RULE=" You also have the user's local data. If the question is about 
 // arbitrarily long and only what the question touches is drawn, tight. Nothing is pre-built by hand.
 function prosifyFact(f){let t=(f.r||'').split(',')[0].replace(/^(Claude|In general|If|When|Keep|It is best|Avoid|Never|Always|There is)\s+/i,'').trim()||(f.r||'').split(',')[0].trim();if(f.quotes&&f.quotes.length)t+=' ('+f.quotes.join(', ')+')';return t;}
 function personaFor(q){const toks=askToks(q);const corpus=window.PERSONA_RULES||[];const sel=corpus.filter(f=>(f.tags||[]).includes('*')||(f.tags||[]).some(t=>toks.includes(t)));let out=[],total=0;for(const f of sel){const p=prosifyFact(f);if(total+p.length>600)break;out.push(p);total+=p.length;}return 'You are a warm, helpful assistant. '+out.join('; ')+'.';}
-function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.error&&!r.pending;const conn=r?'<span class="chip '+(up?'c-ok':'c-w')+'">'+(up?'connected':r.pending?waiting(r.pending):'reconnecting…')+'</span>':'';
+function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.error&&!r.pending&&!r.alone;const conn=r?'<span class="chip '+(up?'c-ok':'c-w')+'">'+(up?'connected':r.alone?'waiting for the first device':r.pending?waiting(r.pending):'reconnecting…')+'</span>':'';
  let h='<div class="gt">SHARING</div><div class="card">';
  if(ENGINE.role==='guest')h+='<div class="fh"><b>'+ic('users-three')+' You joined a shared space</b>'+conn+'</div><div class="note" style="margin-top:6px">What you change reaches everyone in the space, and what they change arrives here. '+ENGINE.peers().length+' device'+(ENGINE.peers().length===1?'':'s')+' so far.</div>';
  else if(ENGINE.role==='founder'){h+='<div class="fh"><b>'+ic('users-three')+' This space is shared</b>'+conn+'</div>';
@@ -2441,7 +2479,7 @@ async function openSharedFile(link){
  }catch(e){fail(String(e&&e.message||e));}
 }
 async function showSignIn(mirror){if(mirror!==true&&guard('ask')&&!confirm('A full-access code lets that device read and change everything. Show it? (A view-only mirror code is the safer choice.)'))return;U.codeMirror=mirror===true;const l=await ENGINE[U.codeMirror?'mirrorLink':'share']({routes:DEFAULT_ROUTES});U.shareLink=location.origin+location.pathname+'#join='+l;
- try{U.codeLink=location.origin+location.pathname+'#p='+await EODB_LINK.offerCode(l,location.origin);}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
+ try{U.codeLink=location.origin+location.pathname+'#p='+await EODB_LINK.offerCode(l,location.origin,await ENGINE.relayHeaders(location.origin));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
 let QR_CACHE=null,QR_FOR=null;async function drawQr(){if(!U.qr)return;const img=document.getElementById('qrimg');if(!img||!window.QRCodeLib)return;
  if(QR_FOR===U.codeLink&&QR_CACHE){if(img.src!==QR_CACHE)img.src=QR_CACHE;return;}
  try{QR_CACHE=await QRCodeLib.toDataURL(U.codeLink,{margin:4,width:720,errorCorrectionLevel:'M'});QR_FOR=U.codeLink;img.src=QR_CACHE;}catch(e){}}
@@ -2452,6 +2490,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  let h='<h1>Settings</h1>';
  h+='<div class="gt">SPACE NAME</div><div class="card"><div style="display:flex;gap:8px"><input id="setname" type="text" style="flex:1;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:var(--s2);border:1px solid var(--line2);border-radius:8px;padding:8px 12px" value="'+esc(spaceLabel())+'" onkeydown="if(event.key===\'Enter\')saveSpaceName(this.value)"><button class="b p" onclick="saveSpaceName(document.getElementById(\'setname\').value)">Save</button></div></div>';
  h+='<div class="gt">LINK ANOTHER DEVICE</div><div class="card">';
+ if(r.share&&r.share.alone)h+='<div class="note" style="margin-bottom:8px"><b>Nothing from the device that made this space has arrived here.</b> Open the app there. If it has removed a device since this one last synced, link this one again.</div>';
  if(ENGINE.mirror)h+='<div class="note">This device is a mirror of the space.</div>';
  else if(role==='guest')h+='<div class="note">You joined this space. Ask whoever shared it with you for their sign-in code, and open the link it points to.</div>';
  else if(U.qr)h+='<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><img id="qrimg" alt="Sign-in code" style="width:min(360px,100%);aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated"><div style="flex:1;min-width:260px"><div class="note">'+(U.codeMirror?'<b>Mirror code (view only).</b> ':'<b>Full access code.</b> ')+'Point the other device\'s camera at it, or open this link there. It works once, for ten minutes.</div><input readonly style="width:100%;margin-top:8px" value="'+esc(U.codeLink)+'" onclick="this.select()"><div class="fh" style="margin-top:8px"><button class="b p" onclick="navigator.clipboard.writeText(U.codeLink)">Copy link</button><button class="b" onclick="showSignIn('+!!U.codeMirror+')">New code</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
@@ -2486,7 +2525,7 @@ async function saveMyName(v){try{ENGINE.setProfile({...ENGINE.profile(),username
 function vPeople(){const L=ENGINE.people(),mine=ENGINE.profile().username,n=nicks();
  return '<div class="gt">NAMES</div><div class="card"><div class="note" style="margin-bottom:6px">Your name, shared with the devices you are linked to</div><div style="display:flex;gap:8px"><input id="myname" class="txt" value="'+esc(mine)+'" placeholder="'+esc(ENGINE.deviceName)+'" onkeydown="if(event.key===\'Enter\')saveMyName(this.value)"><button class="b p" onclick="saveMyName(document.getElementById(\'myname\').value)">Save</button></div>'+
  '<div class="note" style="margin:12px 0 2px">Linked devices ('+L.length+')</div>'+(L.map(x=>'<div class="mrow" onclick="nickSheet(\''+x.id+'\')">'+ic('user')+'<span><b>'+esc(personName(x))+'</b><div class="note">'+esc(n[x.id]&&x.name?'calls themselves '+x.name:x.name?x.device:'has not shared a name yet')+'</div></span><button class="b g">Nickname</button></div>').join('')||'<div class="note">None yet.</div>')+'</div>';}
-function nickSheet(id){const x=ENGINE.people().find(p=>p.id===id);if(!x)return;
+function nickSheet(id){const x=ENGINE.people().find(p=>p.id===id)||ENGINE.devices().find(d=>d.id===id);if(!x)return;   // a mirror writes nothing, so it is only among the grants
  openSheet('<div class="fh" style="margin-bottom:10px"><h2>Nickname</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div><div class="note" style="margin-bottom:10px">Only this device sees your nickname for '+esc(x.name||x.device||x.id)+'. Leave it empty to use their own name.</div><input id="nk" class="txt" value="'+esc(nicks()[id]||'')+'" onkeydown="if(event.key===\'Enter\')nickSave(\''+id+'\')"><button class="b p" style="margin-top:10px" onclick="nickSave(\''+id+'\')">'+ic('check')+' Save</button>');
  document.getElementById('modal').classList.add('on');focusId('nk');}
 function nickSave(id){const v=document.getElementById('nk').value.trim().slice(0,40),n=nicks();if(v)n[id]=v;else delete n[id];localStorage.setItem('eodb-nicks',JSON.stringify(n));closeM();render();}
@@ -2624,7 +2663,7 @@ const driveId=u=>u.slice(7);
 function routeName(u){if(u.startsWith('gscript:'))return 'Your Google Drive (script)';if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('gdrive:'))return 'Your Google Drive';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
 function vRoutes(){const L=ENGINE.routeList(),founder=ENGINE.role!=='guest',hasDrive=L.some(r=>r.uri.startsWith('gdrive:'));if(!founder&&!hasDrive)return '';if(hasDrive&&!guard('private'))EODB_DRIVE.prepare().catch(()=>{});
  let h='<div class="gt">BACKUP ROUTES</div><div class="card"><div class="note" style="margin-bottom:6px">Places your encrypted changes pass through. With two or more, one can fail without stopping syncing. None of them can read anything.</div>';
- h+=L.map((r,i)=>{const drive=r.uri.startsWith('gdrive:'),need=drive&&!EODB_DRIVE.savedToken(driveId(r.uri));return '<div class="mrow">'+ic(drive?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(need?'Sign in on this device to use it':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'</div></span>'+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&L.length>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">This space is only on this device so far.</div>';
+ h+=L.map((r,i)=>{const drive=r.uri.startsWith('gdrive:'),need=drive&&!EODB_DRIVE.savedToken(driveId(r.uri));return '<div class="mrow">'+ic(drive?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(need?'Sign in on this device to use it':r.needsKey?'Takes new spaces only from its owner':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'</div></span>'+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&r.needsKey?'<button class="b p" onclick="relayKey('+i+')">Enter owner key</button>':'')+(founder&&L.length>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">This space is only on this device so far.</div>';
  if(founder){if(!hasDrive)h+=guard('private')?'<div class="note" style="margin-top:10px">Google Drive is off while "Use no outside services" is on.</div>':'<details style="margin-top:10px" ontoggle="if(this.open)EODB_DRIVE.prepare().catch(()=>{})"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('upload-simple')+' Add your Google Drive</summary>'+driveSteps()+'</details>';
   h+='<details style="margin-top:10px"><summary class="b g" style="cursor:pointer">Add another relay</summary><div class="note" style="margin:8px 0">The address of another Foldbase relay you or someone you trust runs.</div><div style="display:flex;gap:8px"><input id="rurl" class="txt" placeholder="https://…"><button class="b p" onclick="addRelay()">Add</button></div></details>';}
  return h+'</div>';}
@@ -2643,6 +2682,8 @@ async function addRelay(){let v=document.getElementById('rurl').value.trim().rep
  let u;try{u=new URL(v);}catch{return alert('That is not a web address.');}if(u.protocol!=='https:')return alert('Use an https address.');
  try{const r=await fetch(u.origin+'/health',{signal:AbortSignal.timeout(6000)});if(!r.ok)throw new Error(r.status);}catch(e){return alert('No relay answered there.');}
  await ENGINE.addRoute('relay:'+u.origin,DEFAULT_ROUTES);refreshLog();D=fold();render();}
+async function relayKey(i){const r=ENGINE.routeList()[i];if(!r)return;const k=prompt('Paste the owner key of '+routeName(r.uri)+'. It stays on this device.');if(!k)return;
+ try{await ENGINE.setRelayKey(r.uri,k.trim());}catch(e){alert(e&&e.message||e);}render();}
 async function dropRoute(i){const r=ENGINE.routeList()[i];if(!r||!confirm('Stop using '+routeName(r.uri)+' from this device?'))return;try{await ENGINE.removeRoute(r.uri);}catch(e){alert(e&&e.message||e);}render();}
 /* ---- staying current: a deployed update is picked up by itself; earlier versions are on their own page ---- */
 let RUNNING=null;
@@ -2959,122 +3000,6 @@ function gradeAnswer(answer,facts){const F=window.Falsify;if(!F||!F.falsifyAnswe
  if(pg){const flat=pg.variance<1.5&&pg.sentences>=3;out.push({s:(flat?'\u26a0 flatline: no blink, no cut (Murch)':'\u2713 '+pg.blinkPoints.length+' blink'+(pg.blinkPoints.length===1?'':'s')+' where the thought turns \u00b7 variance '+pg.variance.toFixed(1)),standing:flat?'unsupported':'supported'});}
  return out;}
 
-// DEF the void: parse a question into what space it opens (slot, anchor, relation, kind).
-// The void is the shape of what's missing — what must be filled. (void-shape.js::declareVoid, nine operators)
-function defVoid(q){const t=String(q||'').trim().toLowerCase();const toks=askToks(t);
- let slot='thing',relation=null;
- const has=w=>t.split(' ').includes(w);
- if(has('how')&&has('many'))slot='quantity';
- else if(has('count')||has('number'))slot='quantity';
- else if(has('who')||has('whom')||has('whose'))slot='person';
- else if(has('when'))slot='time';
- else if(has('where'))slot='place';
- else if(has('why'))slot='reason';
- else if(has('how'))slot='manner';
- else if(has('what')||has('which')||has('list')||has('show')||has('find')||has('search')||has('cross')||has('cross-reference')||has('compare')||has('join'))slot='thing';
- const rels=['sum','total','average','avg','mean','max','min'];for(const r of rels)if(has(r)){relation=r;break;}
- return {slot,anchor:toks,relation,question:t};}
-// EVA against the void: does the ground fill the slot? Returns {filled, answer, steps}.
-// EVA against the void: does the ground fill the slot? The response type EMERGES from the slot + ground.
-// No hardcoded patterns — the void's slot determines what kind of answer is needed.
-function evaAgainst(v,att){const steps=[];const tbs=wsTables(U.ws),fl=D.files,ds=wsDocs(U.ws);const anchor=v.anchor||[];
- // SEG: segment the void's anchor into search terms
- const terms=anchor.filter(w=>w.length>2);
- // CON: connect the ground to the void — find what matches
- const ground=[];
- for(const tb of tbs)ground.push({type:'table',name:tb.name,rows:tb.r,fields:tb.f});
- for(const f of fl)ground.push({type:'file',name:f.name,size:f.size,kind:f.type,reads:READS(f.hash)});
- for(const d of ds)ground.push({type:'doc',name:d.title,kind:d.kind,text:blkText(d)});
- // SYN: synthesize the answer from the slot + connected ground
- if(v.slot==='quantity'){
-  const hasRel=v.relation&&['sum','total','average','avg','mean'].includes(v.relation);
-  if(hasRel){
-   for(const tb of tbs){const toks=v.anchor;const fld=tb.f.find(f=>toks.some(x=>f.n.toLowerCase().includes(x)));if(fld){const vals=tb.r.map(r=>Number(r.v[fld.id])).filter(n=>!isNaN(n));if(vals.length){const r=v.relation.startsWith('avg')||v.relation==='mean'?vals.reduce((a,b)=>a+b,0)/vals.length:vals.reduce((a,b)=>a+b,0);steps.push((v.relation.startsWith('avg')||v.relation==='mean'?'averaged':'summed')+' '+fld.n+' = '+r+' over '+vals.length+' rows');return {filled:true,answer:(v.relation.startsWith('avg')||v.relation==='mean'?'Average':'Total')+' '+fld.n+': '+r.toLocaleString()+' (over '+vals.length+' rows).',steps};}}}
-  }
-  // count: what is being counted?
-  const anchor=v.anchor.join(' ');
-  if(anchor.includes('file')){steps.push('counted '+fl.length+' files');return {filled:true,answer:fl.length+' file'+(fl.length===1?'':'s')+'.',steps};}
-  if(anchor.includes('table')){steps.push('counted '+tbs.length+' tables');return {filled:true,answer:tbs.length+' table'+(tbs.length===1?'':'s')+'.',steps};}
-  if(anchor.includes('doc')||anchor.includes('note')){const n=ds.length;steps.push('counted '+n+' docs/notes');return {filled:true,answer:n+' document'+(n===1?'':'s')+' and notes.',steps};}
-  // default: count rows in the named table
-  for(const tb of tbs){if(v.anchor.some(a=>tb.name.toLowerCase().includes(a))){steps.push('counted '+tb.r.length+' rows');return {filled:true,answer:tb.r.length+' row'+(tb.r.length===1?'':'s')+' in '+tb.name+'.',steps};}}
-  // count all rows only when rows are what is asked for: any other "how many" is a question for what the files say
-  if(!v.anchor.some(a=>a==='rows'||a==='records'))return {filled:false,answer:null,steps};
-  const totalRows=tbs.reduce((a,t)=>a+t.r.length,0);steps.push('counted '+totalRows+' rows across '+tbs.length+' tables');return {filled:true,answer:totalRows+' rows across '+tbs.length+' tables.',steps};
- }
- if(v.slot==='thing'){
-  // list: if the question asks to list/show, return what's there
-  const asksList=anchor.some(w=>['list','show','what','all'].includes(w));
-  if(asksList&&!terms.length){steps.push('listed database overview');return {filled:true,answer:W().name+': '+tbs.length+' tables, '+fl.length+' files, '+ds.length+' docs/notes.',steps};}
-  // search: if there are search terms, search the ground
-  if(terms.length){
-   const hits=[];
-   for(const g of ground){
-    if(g.type==='table')for(const r of g.rows){const v2=JSON.stringify(r.v);if(terms.some(t=>v2.toLowerCase().includes(t)))hits.push(g.name+': '+g.fields.map(f=>r.v[f.id]).filter(x=>x!=null).join(' | '));}
-    if(g.type==='file'){if(terms.some(t=>g.name.toLowerCase().includes(t)))hits.push('file: '+g.name);
-     const isCsv=/csv/i.test(g.kind)||g.name.toLowerCase().endsWith('.csv');if(isCsv){const sc=srcOf?srcOf(g.name):null;if(sc){const rows=sc.rows.filter(r=>terms.some(t=>r.join(' ').toLowerCase().includes(t)));if(rows.length)rows.forEach(r=>hits.push('file: '+g.name+' \u2192 '+r.join(' | ')));}}}
-   }
-   if(hits.length){steps.push('searched '+terms.join(', ')+' \u2192 '+hits.length+' hit'+(hits.length===1?'':'s'));return {filled:true,answer:hits.join('\n'),steps};}
-  }
-  // lookup: if the question names a specific thing
-  const named=ground.filter(g=>g.type!=='doc'&&terms.some(t=>g.name.toLowerCase().includes(t)));
-  if(named.length===1){steps.push('found '+named[0].type+' '+named[0].name);return {filled:true,answer:named[0].name+' ('+(named[0].rows?named[0].rows.length+' rows':named[0].size?fmtSize(named[0].size):'')+')',steps};}
- }
- return {filled:false,answer:null,steps};}
-function mechCross(q){const t=String(q||'').trim().toLowerCase();const tbs=D.tb;
- const mentioned=tbs.filter(tb=>t.includes(tb.name.toLowerCase()));
- if(mentioned.length<2)return null;
- const fields=mentioned.map(tb=>tb.f);let shared=null;
- // exact name match
- for(const f of fields[0]){if(fields.slice(1).every(fs=>fs.some(x=>x.n.toLowerCase()===f.n.toLowerCase()))){shared=f;break;}}
- if(!shared){
-  // standard term match
-  for(const f of fields[0]){if(f.m&&fields.slice(1).every(fs=>fs.some(x=>x.m===f.m))){shared=f;break;}}
- }
- if(!shared){
-  // semantic alias match
-  for(const f of fields[0]){
-   const key=f.n.toLowerCase();
-   const alias=CROSS_ALIAS[key];
-   if(alias&&fields.slice(1).every(fs=>fs.some(x=>x.n.toLowerCase()===alias))){shared=f;break;}
-  }
- }
- if(!shared){
-  // substring match
-  for(const f of fields[0]){
-   const key=f.n.toLowerCase();
-   if(fields.slice(1).every(fs=>fs.some(x=>{const xn=x.n.toLowerCase();return xn.includes(key)||key.includes(xn);}))){
-    shared=f;break;}
-  }
- }
- if(!shared)return {answer:'No shared field found between '+mentioned.map(t=>t.name).join(' and ')+'.',steps:['no join key'],mech:true};
- const fieldIn=(tb,name)=>tb.f.find(f=>f.n.toLowerCase()===name.toLowerCase())||tb.f.find(f=>{const a=f.n.toLowerCase(),b=name.toLowerCase();return a.includes(b)||b.includes(a);});
- const name0=shared.n, name1=CROSS_ALIAS[name0.toLowerCase()]||name0;
- const t0=mentioned[0],t1=mentioned[1];
- const f0=fieldIn(t0,name0), f1=fieldIn(t1,name1);
- if(!f0||!f1)return {answer:'Could not find join field in both tables.',steps:['no join field'],mech:true};
- const results=[];
- for(const r0 of t0.r){
-  const v0=r0.v[f0.id];const matches=t1.r.filter(r1=>r1.v[f1.id]===v0);
-  if(matches.length){
-   const agg0={},agg1={};
-   for(const f of t0.f){const vals=t0.r.filter(r=>r.v[f0.id]===v0).map(r=>Number(r.v[f.id])).filter(n=>!isNaN(n));if(vals.length)agg0[f.n]=vals.reduce((a,b)=>a+b,0);}
-   for(const f of t1.f){const vals=matches.map(r=>Number(r.v[f.id])).filter(n=>!isNaN(n));if(vals.length)agg1[f.n]=vals.reduce((a,b)=>a+b,0);}
-   results.push({key:v0,agg0,agg1,count:matches.length});
-  }
- }
- if(!results.length)return {answer:'No matching rows found between '+t0.name+' and '+t1.name+' on "'+shared.n+'".',steps:['join on '+shared.n+' \u2192 0 matches'],mech:true};
- const lines=['Cross-reference: '+t0.name+' \u2194 '+t1.name+' (join on "'+shared.n+'")'];
- for(const res of results){
-  const parts=[res.key+':'];
-  for(const [k,v] of Object.entries(res.agg0))parts.push(t0.name+'.'+k+'='+v);
-  for(const [k,v] of Object.entries(res.agg1))parts.push(t1.name+'.'+k+'='+v);
-  const a0=Object.values(res.agg0).find(v=>typeof v==='number');const a1=Object.values(res.agg1).find(v=>typeof v==='number');
-  if(a0&&a1&&a1>0){const ratio=a0/a1;if(ratio>2)parts.push('RATIO '+ratio.toFixed(1)+':1 \u2014 EXCEEDS 2:1');}
-  lines.push(parts.join(' | '));
- }
- return {answer:lines.join('\n'),steps:['joined '+t0.name+' \u2194 '+t1.name+' on "'+shared.n+'" \u2192 '+results.length+' match'+(results.length===1?'':'es')],mech:true};}
-
 // EVA: evaluate the mouth's output against the void (instruction rules). Returns {ok, violations}.
 function evaRules(answer){const v=[];const t=String(answer||'');
  if(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}]/u.test(t))v.push('emoji');
@@ -3115,7 +3040,6 @@ async function research(q){
  const answer=mouth?voice(mouth):(fallbackAnswer(q,facts));
  const checks=gradeAnswer(answer,facts);
  return {answer,facts,system:personaFor(q),user,checks,mouth};}
-function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
 /* ---- Ask: the chat is the vendored foldbase-chat modules (vendor/chat); this is the page's side of it ---- */
 // what Ask may read: the folded space only, so a retracted or deleted-for-good item is never in an answer
 const _ftext=new Map();
@@ -3133,44 +3057,53 @@ let CHATIX=null,CHATIXKEY='',CHATIXBUSY=false;
 const chatKey=(()=>{let at=0,n=0,log=null;return()=>{if(log!==LOG){log=LOG;at=0;n=0;}for(;at<LOG.length;at++){const op=LOG[at].op;if(op!=='chat+'&&op!=='chatmsg+'&&op!=='chat=')n++;}return D?n+':'+D.files.length+':'+D.docs.length:'';};})();
 // each file's text is read once, a few at a time, so opening Ask on a large space does not stop the page
 async function warmTexts(){let t=performance.now();for(const f of D.files){chatFileText(f);if(performance.now()-t>8){await new Promise(r=>setTimeout(r,0));t=performance.now();}}}
-function chatReindex(){if(U.sel!=='chat')return;   // only while Ask is open: nothing else needs the index, and building it costs the page time
- const k=chatKey();if(CHATIXKEY===k||CHATIXBUSY||!window.Chat||!Chat.makeIndexAsync)return;CHATIXBUSY=true;
- warmTexts().then(()=>{const view=chatView('',[]);return Chat.makeIndexAsync(view).then(async ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;const f=await Chat.calibrateAsync(ix,Chat.retrieve,view);if(f!=null&&ix.floor==null)ix.floor=f;}})}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
-setTimeout(()=>setInterval(chatReindex,1500),1500);
-/* speaking: when chosen, a model on this machine (Ollama) voices what Ask found; nothing leaves the device. By default, or without one, the quoted sentences are shown. */
-let TALKM=null,TALKSEEN=false;
-async function findTalker(){if(TALKSEEN)return;TALKSEEN=true;
- try{const c=new AbortController(),t=setTimeout(()=>c.abort(),1500),r=await fetch(EODB_MODEL.url+'/api/tags',{signal:c.signal});clearTimeout(t);const names=((await r.json()).models||[]).map(m=>m.name).filter(n=>!/embed/i.test(n));
-  TALKM=[EODB_MODEL.model,'qwen2.5:7b','llama3.2:3b','gemma2:2b'].find(n=>names.includes(n))||names[0]||null;if(TALKM){EODB_MODEL.model=TALKM;if(U.sel==='chat')render();}}catch(e){TALKM=null;}}
-const talking=()=>!!TALKM&&localStorage.getItem('eodb.talk')==='on';   // quoting is the default; talking is chosen
+// Ask is a screen on the one chat (The Fold's), reached at ./reader/. It answers; the page answers nothing beside it, and says so when it is not there.
+// What the chat is given to read: the folded space only, each item under its own address so a reply can open it. With something attached, only that.
+// Tables are not given to it: told as sentences, its reader answers a row's question with another row's figure, so a table is a stated gap, not a guess.
+// a plain text file the app has not processed yet is still its own text
+function plainText(f){if(!String(f.type||'').startsWith('text/'))return '';const b=BLOBS.get(f.hash);try{return b?new TextDecoder().decode(b.bytes):'';}catch(e){return '';}}
+// Files and mail can be many and long, and the chat reads at its own pace: it is given only the passages that bear on the question (found by their words, which
+// only says where to look), with a few lines either side. Notes and documents it is given whole, and so is anything attached.
+const PASSAGES=5;   // typed gap: how many passages of files and mail one question brings to be read
+async function nearPassages(q,items){
+ if(!items.length)return [];
+ const files=items.map(d=>({hash:d.addr,name:'',text:d.paras.join('\n')}));
+ const view={docs:[],tables:[],files},index=await Chat.makeIndexAsync(view);
+ return Chat.retrieve(q,view,{index,limit:PASSAGES}).map(h=>{const at=Math.max(0,h.best||0);return {addr:h.addr.slice(5),paras:h.paras.slice(Math.max(0,at-1),at+2)};});}
+async function chatGiven(q,att){const all=chatSources(att);if(att&&att.length)return {docs:all};
+ const whole=all.filter(d=>d.addr.startsWith('doc:'));return {docs:whole.concat(await nearPassages(q,all.filter(d=>!d.addr.startsWith('doc:'))))};}
+function chatSources(att){
+ const want=att&&att.length?new Set(att.map(a=>(a.kind==='table'?'tb:':a.kind==='file'?'file:':'doc:')+a.id)):null,has=a=>!want||want.has(a),out=[];
+ // a note that is a title and one bare value under it ("the name of my pet" / "Harold") says its title: without it the value is about nothing
+ for(const d of D.docs){if(d.kind==='sheet'||!has('doc:'+d.id))continue;let paras=d.blocks.map(b=>b.x).filter(Boolean);
+  if(paras.length===1&&d.title&&!['.','!','?'].includes(paras[0].trim().slice(-1)))paras=[d.title+': '+paras[0].trim()];
+  out.push({addr:'doc:'+d.id,paras});}
+ for(const f of D.files){if(!has('file:'+f.hash))continue;const t=chatFileText(f)||plainText(f);if(t)out.push({addr:'file:'+f.hash,paras:String(t).split('\n')});}
+ if(!want)for(const m of PIM().mail){if(isArmored(m.text))continue;out.push({addr:'mail:'+m.id,paras:[m.subj?'The subject is '+m.subj+'.':''].concat(String(m.text||'').split('\n'))});}
+ return out;}
+const talking=()=>localStorage.getItem('eodb.talk')==='on';
 function toggleTalk(){localStorage.setItem('eodb.talk',talking()?'off':'on');render();}
-const modePick=()=>talking()?'<select class="cmodesel" aria-label="What to ask for" title="Tell: what the files say. Lie or invent: made up because you asked, and logged as that." onchange="U.askMode=this.value">'+[['tell','Tell'],['invent','Invent'],['lie','Lie']].map(([v,l])=>'<option value="'+v+'"'+((U.askMode||'tell')===v?' selected':'')+'>'+l+'</option>').join('')+'</select>':'';
-const talkToggle=()=>TALKM?'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'Replies are spoken by '+esc(TALKM)+' on this device. Select to quote instead.':'Replies are quoted sentences. Select to have '+esc(TALKM)+' on this device speak them.')+'">'+(talking()?'Talking':'Quoting')+'</button>':'';
-function chatModel(){return talking()?async(p,on)=>askModel(p.user,p.system,on):null;}
+const talkToggle=()=>'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'A model on this computer words what the chat decided':'The chat answers in its own words')+'">'+(talking()?'Talking':'Plain')+'</button>';
+// where the chat has nothing, the places in the person's files that share the question's words are shown under what it said, as cards. They are not an answer.
+async function fileCards(q,view,said,onChunk){
+ const files=view.docs.filter(d=>d.addr.startsWith('file:')).map(d=>{const f=D.files.find(x=>'file:'+x.hash===d.addr);return {hash:d.addr.slice(5),name:f?f.name:'file',text:d.paras.join('\n')};});
+ if(!files.length)return null;
+ let found;try{found=await Chat.ask({q,view:{docs:[],tables:[],files}});}catch(e){return null;}
+ const places=(found.account&&found.account.parts||[]).filter(p=>p.at&&(p.standing==='excerpt'||p.standing==='stated'));
+ if(!places.length)return null;
+ if(onChunk)onChunk(said);
+ return {answer:said,cites:[],checks:[],sources:found.sources,account:{mode:'tell',asked:'person',parts:[{standing:'gap',said:true,text:said},...places],refused:[]}};}
 async function ask(q,att,c,onChunk){
- // every reply is accounted for (stated, follows, gap, or a lie or invention that was asked for), so there is no canned greeting here
- const mode=talking()&&U.askMode?U.askMode:'tell',ix=CHATIXKEY===chatKey()?CHATIX:null;
- const chat=()=>Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),mode,onToken:onChunk||(()=>{}),index:ix});
- const mech=mode==='tell'?mechAnswer(q,att):null;
- // a reply that is only the names of files whose names share a word with the question is the weakest kind: if what the files SAY answers it, say that
- const namesOnly=mech&&String(mech.answer).split('\n').every(l=>/^file: [^→]*$/.test(l.trim()));
- // the real reader, when it runs beside the page: it reads the notes and the question. Where it has no answer, the page goes on as before, saying so first
- let unread='';
- if(mode==='tell'&&!(att&&att.length)&&await readerOn()){try{const r=await READER.ask(q,chatView(q,att),chatKey());
-   if(r.answered){const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);return {answer,cites:r.cites,checks:[{s:'read by the reader',standing:'supported'}],account:Chat.follows(answer,r.cites,'read by the reader')};}
-   unread=r.text;}catch(e){}}
- const said=async(x)=>{if(!unread||!x.cites||!x.cites.length)return unread&&!(x.cites||[]).length?{...x,answer:unread}:x;return {...x,answer:unread+'\n\nText sharing words:\n'+x.answer};};
- if(mech&&namesOnly){const r=await chat();if(r.cites&&r.cites.length)return said(r);}
- if(mech){if(onChunk)onChunk(mech.answer);return {answer:mech.answer,cites:[],checks:[{s:mech.steps.join(' → '),standing:'supported'}],account:Chat.follows(mech.answer,wsTables(U.ws).map(t=>'tb:'+t.id),mech.steps.join(' → '))};}
- if(!unread)return chat();
- return said(await Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:null,mode,onToken:()=>{},index:ix}));}
-let READERUP=null,READERCHECK=0;
-async function readerOn(){if(localStorage.getItem('eodb.reader')==='off')return false;if(READERUP===null||(!READERUP&&Date.now()-READERCHECK>5000)){READERCHECK=Date.now();const was=READERUP;READERUP=await READER.available();if(was!==READERUP&&U.sel==='chat')setTimeout(()=>{const el=document.getElementById('cq');if(!asking&&!(el&&el.value))render();},0);}return READERUP;}
-function toggleReader(){localStorage.setItem('eodb.reader',localStorage.getItem('eodb.reader')==='off'?'on':'off');render();}
-const readerToggle=()=>{if(READERUP===null)readerOn();if(!READERUP&&localStorage.getItem('eodb.reader')!=='off')return '';const on=localStorage.getItem('eodb.reader')!=='off';return '<button class="chipb talk'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="toggleReader()" title="'+(on?'Questions are read by the reader on this computer':'Questions are matched by their words')+'">'+(on?'Reading':'Matching')+'</button>';};
-function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
-function vChat(){findTalker();const c=curChat();
- const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+modePick()+readerToggle()+siteToggle()+talkToggle()+ocToggle()+'</span></div>';
+ const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
+ if(!await READER.available())return gap('The chat is not running on this device.');
+ if(att&&att.some(a=>a.kind==='table'))return gap('The chat cannot read tables yet.');
+ const view=await chatGiven(q,att);
+ let r;try{r=await READER.ask(q,view,chatKey()+':'+(att||[]).map(a=>a.id).join(','),{voice:talking()});}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}
+ if(!r.answered){const said=r.text||'The chat gave no answer.';return await fileCards(q,{docs:chatSources(att)},said,onChunk)||gap(said);}
+ const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);
+ return {answer,cites:r.cites,checks:[],account:Chat.follows(answer,r.cites,'answered by the chat')};}
+function vChat(){const c=curChat();
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+talkToggle()+siteToggle()+'</span></div>';
  return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
@@ -3190,10 +3123,7 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  let text='',raf=0;const paint=()=>{raf=0;if(bubble){bubble.innerHTML=md(text);if(box)box.scrollTop=box.scrollHeight;}};
  const onTok=()=>{};   // nothing is shown until the reply and its account are in the log
  let r;
- if(U.chatBackend==='opencode'&&ocConfig()){const pm={role:'sys',text:'',pending:true};U.ocSess=U.ocSess||{};const sh={id:c.id,msgs:[pm],get ocSession(){return U.ocSess[c.id];},set ocSession(v){U.ocSess[c.id]=v;}};const o=await askOpencode(q,sh,onTok);
-   // what OpenCode says cannot be accounted for from the files: the files' own words are the reply, and its words sit beside them marked not verified
-   const own=await Chat.ask({q,view:chatView(q,att),index:CHATIXKEY===chatKey()?CHATIX:null});r={...own,reworded:{text:o.answer,standing:'not verified',by:'OpenCode'},tools:pm.tools||o.tools||[]};}
- else r=await ask(q,att,c,onTok);
+ r=await ask(q,att,c,onTok);
  if(raf)cancelAnimationFrame(raf);
  const sys={role:'sys',text:r.answer,checks:(r.checks||[]).map(x=>({...x,s:nameAddrs(x.s)})),facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[],account:r.account||null,reworded:r.reworded||null};
  await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();U.askMode='tell';   // logged first; a lie or invention is asked for one reply at a time

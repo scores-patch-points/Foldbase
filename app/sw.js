@@ -2,7 +2,7 @@
 // Normally: network first, so a deploy shows up on the next load; the cache is the fallback when the network fails or stalls.
 // Held on a version (see versions.html): the page is served from the copy of that commit fetched from GitHub. This worker is always the
 // current one, and versions.html is never held back, so there is always a way forward again.
-// The relay and local bridges (/o, /health, /oc, /mail, /pair) are never cached.
+// The relay and local bridges (/o, /health, /about, /oc, /mail, /pair) are never cached.
 const CACHE = 'eodb-shell-2', PIN = 'eodb-pin';
 const SHELL = ['./', './versions.html', './versions.mjs', './manifest.webmanifest', './icon-192.png'];
 // the way back is never held on a version. A host may serve versions.html as /versions (Cloudflare redirects it), so both are named.
@@ -50,7 +50,7 @@ self.addEventListener('fetch', (e) => {
   const own = u.origin === self.location.origin;
   const video = own && MEDIA.exec(u.pathname); if (video) { e.respondWith(media(e, video[1], video[2])); return; }
   if (!own && u.hostname !== 'cdn.jsdelivr.net') return;
-  if (own && /^\/(o|oc|mail|health|pair|reader)(\/|$)/.test(u.pathname)) return;   // regex-ok: path
+  if (own && /^\/(o|oc|mail|health|about|pair|reader)(\/|$)/.test(u.pathname)) return;   // regex-ok: path
   if (own && u.pathname === '/version.json') return;
   e.respondWith((async () => {
     if (own && !WAY_BACK.test(u.pathname)) { const pin = await pinned(); if (pin) return held(pin, u.pathname, r.mode === 'navigate'); }
