@@ -29,7 +29,9 @@
   if (arrived) { const t = setInterval(() => { if (typeof ENGINE !== 'undefined' && ENGINE && D) { clearInterval(t); setTimeout(show, 300); } }, 300); }
   addEventListener('hashchange', () => { if (takeLink() && typeof ENGINE !== 'undefined' && ENGINE) show(); });
 
-  const accounts = () => (D.inboxes || []).map((x) => { try { return JSON.parse(x.json); } catch (e) { return null; } }).filter(Boolean);
+  // where this device may send is only the maker's word or its own (inbox/client.mjs); what only a linked device named is offered, never used
+  const accounts = () => ENGINE.inboxAccounts().use;
+  const offers = () => ENGINE.inboxAccounts().offered.filter((a) => EODB_ALWAYS_ON.reachable(a.server, location.hostname));
   const mine = () => accounts().find((a) => a.server === localStorage.getItem('eodb-inbox-server')) || accounts()[0];
   const host = (url) => { try { return new URL(url).host; } catch (e) { return url; } };
   const redraw = () => { if (U.sel === 'cloud') render(); };
@@ -173,6 +175,17 @@
       (kind ? '<div id="cloudstore">' + EODB_STORAGE.fields(kind).replace('data-do="dropbox"', 'onclick="cloudStorage(\'dropbox\')"') + '<p class="note">The password or key is kept in your own cloud. Use a folder or bucket just for Foldbase.</p><button class="b p" onclick="cloudStorage(\'save\')">Connect</button></div>' : ''));
   }
 
+  // the person's own other device may have connected or moved their cloud: only they can say it is theirs
+  function offerCard() {
+    return offers().map((o) => card('FROM A LINKED DEVICE', '<div class="note" style="margin-bottom:10px">A linked device ' + (accounts().some((a) => a.id === o.id) ? 'says your cloud is now at' : 'connected a cloud at') + ' <b>' + esc(host(o.server)) + '</b>. This device sends nothing there. Use it only if it is yours: form pages, and storage passwords you enter here, would go to it.</div><button class="b" data-id="' + esc(o.id) + '" onclick="cloudTake(this.dataset.id)">Use it on this device</button>')).join('');
+  }
+  window.cloudTake = async (id) => {
+    const o = offers().find((a) => a.id === id); if (!o || busy) return;
+    if (!confirm('Send to ' + host(o.server) + ' from now on? Say yes only if it is your own.')) return;
+    await appendQ('inbox=', { id: o.id, json: JSON.stringify(o) }); D = fold(); await ENGINE.settle();
+    localStorage.setItem('eodb-inbox-server', o.server); health = null; say = 'Now using ' + host(o.server) + '.'; redraw();
+  };
+
   const claim = () => { try { const c = JSON.parse(localStorage.getItem('eodb-cloud-claim') || 'null'); return c && (!c.by || Date.parse(c.by) > Date.now()) ? c : null; } catch (e) { return null; } };
   function claimCard() {
     const c = claim(); if (!c) return '';
@@ -213,7 +226,7 @@
     if (pending) {
       h += card('CONNECT', '<div class="note" style="margin-bottom:10px">Connect this space to <b>' + esc(host(pending.server)) + '</b>? Say yes only if you just set it up yourself.</div><button class="b p" onclick="cloudAccept()">Connect</button> <button class="b g" onclick="cloudCancel()">Not now</button>');
     }
-    h += claimCard();
+    h += claimCard() + offerCard();
     const a = mine();
     if (step) return h + card('SETTING UP', '<div class="note" role="status">' + esc(step) + '…</div><div class="note" style="margin-top:8px">This takes a minute or two. Keep Foldbase open.</div>');
     if (!a) {
@@ -254,8 +267,11 @@
     try {
       const had = accounts().find((a) => a.server === found.server);
       if (!had) {
-        const account = await (await client()).newInbox({ server: found.server, operatorToken: found.token });
-        await appendQ('inbox+', { id: account.id, json: JSON.stringify({ ...account, alwaysOn: true, registered: new Date().toISOString() }) }); D = fold(); await ENGINE.settle();
+        // a linked device may have connected this same server first: the person has now named it here, so its inbox (and the forms on it) is taken over
+        let theirs = offers().find((a) => a.server === found.server);
+        if (theirs) { try { await (await client()).inboxClient(theirs).items(); } catch (e) { theirs = null; } }
+        const account = theirs || await (await client()).newInbox({ server: found.server, operatorToken: found.token });
+        await appendQ(theirs ? 'inbox=' : 'inbox+', { id: account.id, json: JSON.stringify({ ...account, alwaysOn: true, registered: new Date().toISOString() }) }); D = fold(); await ENGINE.settle();
       }
       localStorage.setItem('eodb-inbox-server', found.server);
       await ENGINE.setRelayKey('relay:' + found.server, await ownerKeyOf(found));   // before syncing through it is turned on; when already connected, a newer code takes over

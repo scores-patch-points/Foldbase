@@ -81,12 +81,11 @@ if (flags.worker) {
 
 // a webhook address of this space: anything posted to it ends up here (and in the space's Inbox table)
 if (flags['inbox-address']) {
-  const { held } = await import('./collector.mjs');
   const { newInbox, inboxClient, serverOrigin } = await import('./inbox/client.mjs');
   const { randomHex } = await import('./forms.mjs');
   await space.syncOnce().catch(() => {});
   const server = serverOrigin(flags['inbox-server'] || ''), label = String(flags['inbox-address']);
-  let account = held(space.view()).inboxes.find((a) => a.server === server);
+  let account = space.inboxAccounts().use.find((a) => a.server === server);
   const had = !!account;
   account ||= await newInbox({ server, operatorToken: process.env.EODB_INBOX_TOKEN || '' });
   let address = Object.keys(account.addresses).find((a) => account.addresses[a].label === label);
