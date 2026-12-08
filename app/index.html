@@ -880,7 +880,7 @@ function fold(upto){
  const dead=new Set();   // newest first, so withdrawing a withdrawal brings the thing back
  for(const e of L)if(e.op==='tomb+'&&e.body)dead.add(e.body.of);   // deleted for good: no retraction brings it back
  for(let i=L.length-1;i>=0;i--)if(L[i].op==='retract'&&!dead.has(L[i].id))dead.add(L[i].body.of);
-  const S={filen:'',forms:[],inboxes:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]};
+  const S={gscript:'',filen:'',forms:[],inboxes:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]};
  for(const e of L){if(e.op==='retract'||(dead.has(e.id)&&e.op!=='blk+'))continue;const b=e.body;
   const tb=()=>S.tb.find(x=>x.id===b.tb);
   switch(e.op){
@@ -898,6 +898,7 @@ function fold(upto){
    // a form's answer collected by two devices at once is one row
    case 'row+':{const t=tb();if(t&&!(String(b.id).startsWith('rsub_')&&t.r.some(r=>r.id===b.id)))t.r.push({id:b.id,v:{...b.v},eid:e.id});break;}
    case 'filen=':S.filen=String(b.json||'');break;
+   case 'gscript=':S.gscript=String(b.json||'');break;
    case 'inbox+':S.inboxes.push({id:b.id,json:String(b.json||''),eid:e.id});break;
    case 'inbox=':{const x=S.inboxes.find(f=>f.id===b.id);if(x)x.json=String(b.json||'');break;}
    case 'form+':S.forms.push({id:b.id,tb:b.tb,json:String(b.json||''),eid:e.id});break;
@@ -1283,7 +1284,7 @@ function renderNetwork(){
 }
 function vNetwork(){
   const g=ENGINE.networkGraph(),devices=g.nodes.filter(n=>n.kind==='device'),routes=g.nodes.filter(n=>n.kind==='transport');
-  const kindName={relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',gdrive:'Google Drive',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
+  const kindName={relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',gscript:'Google Drive',gdrive:'Google Drive',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
   const route=n=>{const t=String(n.label||''),k=t.split(/[\s:·]/)[0],host=(t.match(/https?:\/\/([^\/\s#]+)/)||[])[1]||'';return {name:kindName[k]||'Connection',host,ok:n.ok!==false};};
   const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,helpers=new Set(PIM().helpers.map(h=>String(h.dev).slice(0,8)));
   let h=crumb(ic('broadcast')+' Network')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>')+'</span></div>';
@@ -1809,7 +1810,7 @@ function vHistory(src){const k=U.tt==null?null:U.tt;const ml=D.mapLog.filter(e=>
 function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id);return i<0?'?':'#'+(i+1);};
  switch(e.op){case 'ws+':return 'Database "'+b.name+'"';case 'tb+':return 'Table "'+b.name+'"';case 'fld+':return 'Field "'+b.n+'" ('+ft(b.t).n+')';case 'fld=':return 'Field changed: '+Object.keys(b.set).join(', ');
   case 'keep=':return 'Where "'+((D.files.find(f=>f.hash===b.hash)||{}).name||String(b.hash).slice(0,8))+'" is stored: '+(b.nodes?'only where chosen':'everywhere');
-  case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
+  case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'gscript=':return 'Google Drive connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'dev=':return b.alwaysOn?'A mirror marked as an always-on server':'Always-on mark removed from a mirror';
   case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
@@ -2659,7 +2660,7 @@ function stopPlayer(){const v=document.getElementById('pvid');if(v){if(PLAYER&&v
  if(PLAYER&&PLAYER.url)URL.revokeObjectURL(PLAYER.url);PLAYER=null;const o=document.getElementById('player');if(o)o.remove();if(U.sel==='videos')render();}
 /* ---- backup routes: more than one place for the sealed objects to pass through ---- */
 const driveId=u=>u.slice(7);
-function routeName(u){if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('gdrive:'))return 'Your Google Drive';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
+function routeName(u){if(u.startsWith('gscript:'))return 'Your Google Drive (script)';if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('gdrive:'))return 'Your Google Drive';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
 function vRoutes(){const L=ENGINE.routeList(),founder=ENGINE.role!=='guest',hasDrive=L.some(r=>r.uri.startsWith('gdrive:'));if(!founder&&!hasDrive)return '';if(hasDrive&&!guard('private'))EODB_DRIVE.prepare().catch(()=>{});
  let h='<div class="gt">BACKUP ROUTES</div><div class="card"><div class="note" style="margin-bottom:6px">Places your encrypted changes pass through. With two or more, one can fail without stopping syncing. None of them can read anything.</div>';
  h+=L.map((r,i)=>{const drive=r.uri.startsWith('gdrive:'),need=drive&&!EODB_DRIVE.savedToken(driveId(r.uri));return '<div class="mrow">'+ic(drive?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(need?'Sign in on this device to use it':r.needsKey?'Takes new spaces only from its owner':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'</div></span>'+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&r.needsKey?'<button class="b p" onclick="relayKey('+i+')">Enter owner key</button>':'')+(founder&&L.length>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">This space is only on this device so far.</div>';

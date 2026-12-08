@@ -142,3 +142,16 @@ test('a refusal names its step; a key refused at first is tried again; the web-a
   assert.equal(out.switched, false); assert.equal(out.url, cf.workerUrl);
   await assert.rejects(setUpInbox({ acceptTerms: true, name: 'x', ...(await cloudflare({ failAt: '/d1/database' })).options }), /refused to make the database: stand-in failure \[HTTP 500\]/);
 });
+
+test('everything the one-command setup uploads is in the package it is run from', async () => {
+  const fs = await import('node:fs'), path = await import('node:path');
+  const root = new URL('../../', import.meta.url), listed = JSON.parse(fs.readFileSync(new URL('package.json', root), 'utf8')).files;
+  const seen = new Set(), walk = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    const code = fs.readFileSync(new URL(file, root), 'utf8');
+    for (const m of code.matchAll(/^(?:import|export)[^'\n]*from '(\.[^']+)'/gm)) walk(path.posix.join(path.posix.dirname(file), m[1]));   // regex-ok: JavaScript's import lines, not language
+  };
+  walk('app/inbox-worker.mjs'); walk('app/setup/wizard.mjs'); walk('app/setup/google.mjs');
+  assert.deepEqual([...seen].filter((f) => !listed.some((l) => l === f || (l.endsWith('/') && f.startsWith(l)))), []);
+});

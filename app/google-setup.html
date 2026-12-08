@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect your Google Drive</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 560px; margin: 32px auto; padding: 0 16px; color: #141416; }
+  li { margin: 0 0 18px; }
+  button, a.b { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 10px 14px; background: #141416; color: #fff; cursor: pointer; text-decoration: none; display: inline-block; margin: 6px 6px 0 0; }
+  input, textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #ccc; border-radius: 8px; }
+  textarea { font: 12px ui-monospace, monospace; height: 120px; }
+  .note { color: #666; font-size: 14px; }
+  #say { margin-top: 12px; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Connect your Google Drive</h1>
+<p>You put a small program in your own Google account. It makes one folder and keeps locked files there. No Google Cloud project, no app ID.</p>
+<ol>
+  <li><b>Copy the program.</b><br><button id="copy">Copy it</button> <a class="b" href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Open a new Google script</a>
+    <details><summary class="note">Read what it does first</summary><textarea id="code" readonly></textarea></details></li>
+  <li><b>Paste it</b> over everything in the page that opened, then press the save icon.</li>
+  <li><b>Add its settings.</b> On the left press the gear (<b>Project Settings</b>) and tick <b>Show "appsscript.json" manifest file in editor</b>. Go back to the editor, open <b>appsscript.json</b>, paste over it and save.<br><button id="copy2">Copy the settings</button>
+    <details><summary class="note">Read the settings</summary><textarea id="manifest" readonly></textarea></details>
+    <div class="note">This is what keeps the permission small: Google lets the program see only the files it makes itself.</div></li>
+  <li><b>Press Deploy → New deployment.</b> Press the gear and pick <b>Web app</b>. It should already say <b>Execute as: Me</b> and <b>Who has access: Anyone</b>. Press <b>Deploy</b>, then <b>Authorize access</b> and allow it.
+    <div class="note">"Anyone" means anyone with the long secret link can reach it, and it still refuses everyone but your Foldbase.</div></li>
+  <li><b>Copy the "Web app" link</b> Google shows. In Foldbase, open <b>My cloud</b>, find <b>Google Drive</b>, paste it and press <b>Connect Google Drive</b>. Foldbase writes a test file, reads it back and tells you.</li>
+</ol>
+<div id="say" role="status"></div>
+<details><summary class="note">Use the terminal instead</summary>
+<p class="note">In a copy of Foldbase, run <code>node app/setup/google.mjs</code>, or anywhere with Node <code>npx -p github:scores-patch-points/eodb foldbase-google</code>. It does the copying and deploying for you with Google's own tool, <code>clasp</code>. Its sign-in asks for far more access than the steps above, and it is signed out at the end.</p></details>
+<script type="module" src="google-setup.mjs"></script>
+</body>
+</html>

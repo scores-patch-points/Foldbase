@@ -2,6 +2,7 @@
 // and the same code can say whether a password or key still works. Only sealed bytes are written there: the storage service cannot read them.
 // Each kind is three calls (put, get, del) on names under one folder, "foldbase".
 import { filenFolder } from './filen.mjs';
+import { scriptStore, scriptAddress } from './gas.mjs';
 const te = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
@@ -33,6 +34,18 @@ export async function signV4({ method, url, headers = {}, body = '', accessKey, 
 }
 
 const KINDS = {
+  // Google Drive, through the small script the person put in their own account: its link and the secret it was paired with
+  gscript: {
+    clean: (c) => ({ url: scriptAddress(c.url), key: need(c.key, 'Google Drive connection') }),
+    open(c, fetcher) {
+      const s = scriptStore(c, { fetcher });
+      return {
+        put: (name, bytes) => s.put(name, bytes),
+        async get(name) { const b = await s.get(name); if (!b) throw refused('Reading', 404); return b; },
+        del: (name) => s.del(name),
+      };
+    },
+  },
   // Filen: the person signs in on their own device; only the resulting session comes here, never the password
   filen: {
     clean: (c) => {
