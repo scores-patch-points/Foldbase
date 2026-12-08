@@ -52,3 +52,11 @@ test('the text the app hands out starts that command, and so does the README', (
   const readme = fs.readFileSync(path.join(repo, 'README.md'), 'utf8');
   assert.ok(readme.includes(`npx ${server.args.join(' ')}`));
 });
+
+test('the README\'s way to run your own inbox server gives it the token it asks for', () => {
+  const readme = fs.readFileSync(path.join(repo, 'README.md'), 'utf8');
+  const asked = 'INBOX_OPERATOR_TOKEN';
+  assert.ok(fs.readFileSync(path.join(repo, 'app', 'inbox', 'server.mjs'), 'utf8').includes(`process.env.${asked}`), 'what the server reads');
+  const line = readme.split('\n').find((l) => l.includes('node app/inbox/server.mjs'));
+  assert.ok(line && line.includes(`${asked}=`) && line.includes('FOLDBASE_INBOX_TOKEN'), line);
+});

@@ -24,6 +24,30 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 export const yes = (v) => ['1', 'true', 'yes', 'on'].includes(String(v ?? '').trim().toLowerCase());
 const within = (promise, ms) => { let t; return Promise.race([promise, new Promise((r) => { t = setTimeout(() => r({ error: 'timed out' }), ms); })]).finally(() => clearTimeout(t)); };
 
+// One opener at a time per folder: two making a store at once each write their own salt and leave it unreadable, and only one of them can use a one-time
+// link. The lock is a file holding the opener's process id; one left by a process that is gone is cleared.
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+function abandoned(lock) {
+  try { const pid = Number(fs.readFileSync(lock, 'utf8')); return pid > 0 ? !alive(pid) : Date.now() - fs.statSync(lock).mtimeMs > 5000; }   // empty: being written this instant, unless old
+  catch { return false; }   // gone meanwhile
+}
+function clearAbandoned(lock) {
+  const clearing = `${lock}.clearing`;   // so that two waiting openers cannot each remove the other's new lock
+  try { fs.writeFileSync(clearing, '', { flag: 'wx' }); }
+  catch { try { if (Date.now() - fs.statSync(clearing).mtimeMs > 5000) fs.rmSync(clearing, { force: true }); } catch { /* gone */ } return; }
+  try { if (abandoned(lock)) fs.rmSync(lock, { force: true }); } finally { fs.rmSync(clearing, { force: true }); }
+}
+async function exclusively(dir, work) {
+  const lock = path.join(dir, 'opening.lock'), until = Date.now() + 120000;
+  for (;;) {
+    try { fs.writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 }); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    if (abandoned(lock)) clearAbandoned(lock);
+    if (Date.now() > until) throw new Refused('another copy of Foldbase is still opening this folder: try again in a moment', 409);
+    await new Promise((r) => setTimeout(r, 50 + Math.random() * 100));
+  }
+  try { return await work(); } finally { fs.rmSync(lock, { force: true }); }
+}
+
 /** what a person pasted (a link, or a web address holding one) -> { join } or, for a one-time address, { code, base } */
 export function readLink(text) {
   const got = readPasted(text);
@@ -76,8 +100,15 @@ export class Session {
     return { passphrase, iterations: 1000 };
   }
 
-  async _open({ link, name, derive }) {
-    const dir = this.dir, had = this.held(), madeDir = !fs.existsSync(dir);
+  async _open(how) {
+    const dir = this.dir, madeDir = !fs.existsSync(dir);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    try { return await exclusively(dir, () => this._openAlone(dir, how)); }
+    catch (e) { if (madeDir) try { fs.rmdirSync(dir); } catch { /* not empty */ } throw e; }
+  }
+  async _openAlone(dir, { link, name, derive, isNew }) {
+    const had = this.held();   // looked at only now: another copy may just have made it
+    if (had && isNew) throw new Refused('there is already a space here: use it, or point FOLDBASE_DIR at an empty folder to make another', 409);
     const making = ['store', 'blobs', 'foldbase.json', 'passphrase'].filter((n) => !fs.existsSync(path.join(dir, n)));
     const wanted = link ? readLink(link) : null, id = wanted ? wanted.join || wanted.code : null, mark = id ? sha(id).slice(0, 32) : null;
     const configFile = path.join(dir, 'foldbase.json');
@@ -88,7 +119,6 @@ export class Session {
       try { join = await takeCode(wanted.code, wanted.base); } catch (e) { throw new Refused(`the one-time link could not be used: ${e.message}`, 409); }
       spent = true;
     }
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const storeName = config.name || name || this.o.name || 'eodb';
     let space;
     try {
@@ -96,7 +126,7 @@ export class Session {
       if (wanted && had && space.role !== 'guest') { space.close(); throw new Refused(`${dir} holds a space of its own: set FOLDBASE_DIR to another folder`, 409); }
     } catch (e) {
       // a join that failed leaves nothing behind, so that it can be tried again; but a one-time link is spent, so what it gave is kept for the next try
-      if (!had && !spent) { for (const n of making) fs.rmSync(path.join(dir, n), { recursive: true, force: true }); if (madeDir) try { fs.rmdirSync(dir); } catch { /* not empty */ } }
+      if (!had && !spent) for (const n of making) fs.rmSync(path.join(dir, n), { recursive: true, force: true });
       else if (spent && !fs.existsSync(configFile)) fs.writeFileSync(configFile, JSON.stringify({ v: 1, name: storeName, link: mark }), { mode: 0o600 });
       throw e;
     }
@@ -111,12 +141,13 @@ export class Session {
     if (!this.hasSpace()) throw new Refused('there is no space here yet: create one (create_space) or join one with a share link (join_space, or set FOLDBASE_LINK)', 409);
     return (this.opening ||= this._open({ link: this.o.link, derive: true }).finally(() => { this.opening = null; }));
   }
-  async create({ name, relay } = {}) {
+  /** the relay is the person's own setting (FOLDBASE_RELAY, --relay), never something asked for: it is sent the space and the owner key of a relay */
+  async create({ name } = {}) {
     const no = this.writeRefusal(); if (no) throw new Refused(no, 403);
     if (this.hasSpace()) throw new Refused('there is already a space here: use it, or point FOLDBASE_DIR at an empty folder to make another', 409);
     const title = [...String(name || 'Foldbase')].filter((c) => c.charCodeAt(0) >= 32 && c !== '/' && c !== '\\').join('').trim().slice(0, 60) || 'Foldbase';
-    const through = relay || this.o.relay, route = through ? toRoute(through) : null;   // checked before anything is made
-    const space = await this._open({ name: title });
+    const route = this.o.relay ? toRoute(this.o.relay) : null;   // checked before anything is made
+    const space = await this._open({ name: title, isNew: true });
     space.append('ws+', { id: 'w1', name: 'My database' });   // as the app starts a new space
     space.append('space=', { name: title });
     await space.settle();
@@ -135,16 +166,15 @@ export class Session {
   }
 
   /** a link that opens this space somewhere else: view only unless `access` is "edit". Making one is a change. */
-  async link({ access = 'view', relay } = {}) {
+  async link({ access = 'view' } = {}) {
     const no = this.writeRefusal(); if (no) throw new Refused(no, 403);
     const space = await this.fresh();
     if (space.role === 'guest') throw new Refused('only the computer or device that made this space can make links to it', 403);
-    // `relay` only ever starts the sharing: whoever asks may be acting on text read from the space, and must not be able to add a server to one already shared
+    // where the space is sent is never taken from the request: whoever asks may be acting on text read from the space
     if (!space.report().share) {
-      const through = relay || this.o.relay;
-      if (!through) throw new Refused('this space is only on this computer so far. A link needs a relay both devices can reach: pass `relay` or set FOLDBASE_RELAY (the web address you open Foldbase at is one)', 409);
-      await this.shareThrough(toRoute(through));
-    } else if (relay && !space.routeList().some((r) => r.uri === toRoute(relay))) throw new Refused('this space is already shared: its relays are changed in the app, not by asking for a link', 409);
+      if (!this.o.relay) throw new Refused('this space is only on this computer so far. A link needs a relay both devices can reach: set FOLDBASE_RELAY (command line: --relay) to the web address you open Foldbase at', 409);
+      await this.shareThrough(toRoute(this.o.relay));
+    }
     if (space.byHandOnly) throw new Refused('this space is only moved by file, so a link alone opens nothing', 409);
     const link = access === 'edit' ? await space.share() : await space.mirrorLink();
     await space.settle();

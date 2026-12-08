@@ -23,8 +23,9 @@ const HELP = `foldbase: a Foldbase space from the command line.
   foldbase add-file PATH [--database D] --write
   foldbase devices                         the devices linked to a space made here
   foldbase cut-off DEVICE-ID --write       cut one off: it gets nothing new, and links made before stop working
-  foldbase serve [--port 8852] [--host 127.0.0.1] [--write] [--no-auth] [--allow-host NAME] [--allow-origin URL]
-                                           the HTTP API (token in <folder>/api-token; description at /openapi.json)
+  foldbase serve [--port 8852] [--host 127.0.0.1] [--write] [--relay URL] [--no-auth] [--allow-host NAME] [--allow-origin URL]
+                                           the HTTP API (token in <folder>/api-token; description at /openapi.json).
+                                           Webhooks are taken only with --write
 
   --dir FOLDER   where this computer keeps the space (default ~/.foldbase/spaces/default, or one per FOLDBASE_LINK)
   --write        allow changes (or FOLDBASE_WRITE=1)
@@ -99,7 +100,8 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
 }
 
 async function serve(session, flags, env, out) {
-  const api = await apiOptions(flags, session.dir, env);
+  // a webhook writes to the space, so here it needs --write like any other change. (server.mjs, which people already run, takes them without.)
+  const api = { ...(await apiOptions(flags, session.dir, env)), webhooksNeedWrite: true };
   const server = apiServer(session, api);
   const port = Number(flags.port || 8852), host = String(flags.host || '127.0.0.1');
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });

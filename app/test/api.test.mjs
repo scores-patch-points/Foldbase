@@ -230,11 +230,10 @@ test('from nothing through the API and the command: space, tables, rows, notes, 
 
   const view = await api('POST', '/api/links', {});
   assert.equal(view.access, 'view');
-  // asking for a link cannot add a server to a space already shared
+  // asking for a link cannot say where the space goes: the relay is only ever the person's own setting
   const added2 = await ask(owner.port, { method: 'POST', path: '/api/links', headers: { authorization: `Bearer ${fs.readFileSync(owner.said.token, 'utf8').trim()}` }, body: JSON.stringify({ relay: 'https://elsewhere.example' }) });
-  assert.equal(added2.status, 409);
-  assert.match(added2.json.error, /already shared/);
-  assert.equal((await api('POST', '/api/links', { relay: relay.url })).access, 'view', 'naming the relay it already uses is fine');
+  assert.equal(added2.status, 400);
+  assert.ok(added2.json.error.includes('has no "relay"'), added2.json.error);
 
   // another computer, joined by that link through the command; it reads and cannot change
   const other = { FOLDBASE_LINK: view.link };

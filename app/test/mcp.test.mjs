@@ -7,69 +7,22 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { startRelay } from '../relay.mjs';
 import { serve as startInbox } from '../inbox/server.mjs';
 import { sealReply, randomHex } from '../forms.mjs';
 import { offerCode } from '../link.mjs';
+import { mcpClient, children } from './mcp-client.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const COMMAND = path.join(here, '..', 'connect', 'mcp.mjs');
 const OPERATOR = 'test-operator-token';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-mcp-'));
-const children = [], closers = [];
+const closers = [];
 after(async () => {
   for (const c of children) c.kill('SIGKILL');
   for (const close of closers) await close();
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-/** an MCP client over the command's stdio. Settings go in the environment, as a client's configuration gives them; none on the command line. */
-function client(env) {
-  const child = spawn(process.execPath, [COMMAND], { env: { PATH: process.env.PATH, HOME: tmp, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
-  children.push(child);
-  const waiting = new Map(), stray = []; let buffer = '', errors = '', id = 0;
-  child.stderr.on('data', (d) => { errors += d; });
-  child.stdout.setEncoding('utf8');
-  child.stdout.on('data', (d) => {
-    buffer += d;
-    let at; while ((at = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, at); buffer = buffer.slice(at + 1);
-      const message = JSON.parse(line);   // anything but a protocol message on stdout fails the test here
-      assert.equal(message.jsonrpc, '2.0');
-      if (waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id); } else stray.push(message);
-    }
-  });
-  const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
-  const request = (method, params) => new Promise((resolve, reject) => {
-    const n = ++id, timer = setTimeout(() => reject(new Error(`no answer to ${method}: ${errors}`)), 60000);
-    waiting.set(n, (m) => { clearTimeout(timer); resolve(m); });
-    send({ jsonrpc: '2.0', id: n, method, ...(params ? { params } : {}) });
-  });
-  return {
-    child, stray, send, request, get stderr() { return errors; },
-    async open(protocolVersion = '2025-06-18') {
-      const r = await request('initialize', { protocolVersion, capabilities: {}, clientInfo: { name: 'test', version: '1' } });
-      send({ jsonrpc: '2.0', method: 'notifications/initialized' });
-      return r.result;
-    },
-    async tools() { return (await request('tools/list')).result.tools.map((t) => t.name); },
-    /** call a tool that should work: its answer */
-    async call(name, args) {
-      const r = await request('tools/call', { name, arguments: args || {} });
-      assert.ok(r.result && !r.result.isError, `${name}: ${r.result ? r.result.content[0].text : r.error.message}\n${errors}`);
-      return JSON.parse(r.result.content[0].text);
-    },
-    /** call a tool that should be refused: what it said */
-    async refused(name, args) {
-      const r = await request('tools/call', { name, arguments: args || {} });
-      assert.equal(r.result?.isError, true, `${name} should have been refused: ${JSON.stringify(r)}`);
-      return r.result.content[0].text;
-    },
-    close: () => new Promise((resolve) => { if (child.exitCode !== null) return resolve(child.exitCode); child.on('exit', resolve); child.stdin.end(); }),
-  };
-}
+const client = (env) => mcpClient(tmp, env);
 
 const READ = ['space_overview', 'query', 'search', 'list_documents', 'read_document', 'list_files', 'read_file', 'list_forms'];
 const WRITE = ['create_table', 'add_fields', 'add_rows', 'update_row', 'write_document', 'add_file', 'publish_form', 'collect_form_answers', 'get_link'];
