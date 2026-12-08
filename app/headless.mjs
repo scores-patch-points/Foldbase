@@ -31,6 +31,7 @@ if (!passphrase) { console.error('headless node needs a passphrase (--passphrase
 const routes = (flags.routes ? String(flags.routes).split(',') : []).map((r) => r.trim()).filter(Boolean);
 
 const space = await openSpace({
+  holdEverything: true,   // an always-on node is where copies are kept
   name: flags.name || 'eodb',
   backend: fsBackend(path.join(dir, 'store')),
   blobBackend: fsBackend(path.join(dir, 'blobs')),
