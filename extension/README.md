@@ -14,7 +14,9 @@ The app as a browser extension: a sealed, signed, local database that runs in a 
 - `background.js` — the service worker that boots `engine.mjs` (the same engine the web app and headless node run), backed by IndexedDB, always syncing.
 - `content.js` — injected into every page; reads the page *only when asked* and hands its text/title/url back.
 - `popup.html` / `sidepanel.html` — status + "read this page".
-- The engine + its vendor/pharos deps are copied in at package time, so the extension is self-contained.
+- The engine and everything it imports are copied in at package time (found by following the imports), so the extension is self-contained.
+- Licences: the package includes the Filen client (`filen.mjs`), which is AGPL-3.0, with its licence and notice in `vendor/filen/`. Whoever hands the
+  package to someone else has to offer the matching source under that licence.
 
 ## Notes
 
