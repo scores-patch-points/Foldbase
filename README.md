@@ -35,6 +35,8 @@ claude mcp add foldbase -e FOLDBASE_LINK="PASTE THE LINK HERE" -- npx -y -p gith
 
 Then ask: "What is in my Foldbase?"
 
+The first start downloads Foldbase and can take a minute. If the assistant gives up waiting, run `npx -y -p github:scores-patch-points/Foldbase foldbase-mcp --help` once in a terminal, then restart the assistant.
+
 **What it can see:** everything in the space. What it reads goes to the assistant's AI service as part of your conversation. A sealed copy is kept on your computer under `~/.foldbase`.
 **To stop it:** in the app, Settings, Your linked devices, Remove. It gets nothing new after that; it keeps what it already had.
 
