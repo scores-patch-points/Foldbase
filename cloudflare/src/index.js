@@ -32,6 +32,8 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (url.pathname === '/health') return new Response('ok', { headers: CORS });
+    // says what it is, so the app can list its Cloudflare instances by name even on a custom domain; nothing about any space
+    if (url.pathname === '/about') return new Response(JSON.stringify({ relay: 'foldbase', runs: 'cloudflare-worker' }), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
     // one-time pairing drop: a few hundred sealed bytes that can be collected once, within ten minutes. Never listed.
     const p = /^\/pair\/([0-9a-f]{32})$/.exec(url.pathname);   // regex-ok: id format

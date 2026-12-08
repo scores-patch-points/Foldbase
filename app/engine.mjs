@@ -56,6 +56,7 @@ export const OPS = {
   'calsrc+': ['calendar-source', 'INS·Figure'],   // a calendar: one kept here, or one followed by its web address
   'folder+': ['folder', 'INS·Figure'], 'folder=': ['folder-set', 'DEF·Figure'], 'in=': ['placed-in', 'DEF·Figure'], 'pos=': ['placed-at', 'DEF·Figure'], 'ficon=': ['folder-icon', 'DEF·Figure'], 'url-in+': ['url-in', 'INS·Figure'],   // a folder in a Drive section; its new name; where an item sits; a link a helper is asked to fetch
   'pim-cred+': ['pim-cred', 'INS·Figure'], 'pim-acct=': ['pim-acct', 'DEF·Figure'], 'pim-helper=': ['pim-helper', 'DEF·Figure'],   // an account's sign-in sealed to the helper's key; what the helper reports about it; a helper announcing itself   // read / archived, newest wins; a rule about mail from one sender
+  'dev=': ['device-set', 'DEF·Figure'],   // what the founder says about a linked device: that a mirror is an always-on server
 };
 const KIND_OP = Object.fromEntries(Object.entries(OPS).map(([op, [kind]]) => [kind, op]));
 const INFRA = new Set(['frame', 'kind', 'signature', 'capability', 'device-key', 'recovery', 'locator', 'safe-copy', 'ack', 'device-name', 'box-key', 'rekey']);
@@ -103,6 +104,7 @@ function addrOf(op, b) {
     case 'vfile+': return `vfile:${b.project}:${b.sequence}`;
     case 'media+': return `media:${b.id}`;
     case 'space=': return 'space:name';
+    case 'dev=': return `device:${String(b.device).slice(0, 16)}`;
     case 'mail+': return `mail:${b.id}`; case 'mail-out+': return `mail-out:${b.id}`; case 'cal+': return `cal:${b.id}:${n()}`; case 'cal-out+': return `cal-out:${b.id}`;
     case 'ct+': return `ct:${b.id}:${n()}`; case 'ct-out+': return `ct-out:${b.id}`; case 'pim-claim+': return `pim-claim:${b.of}`; case 'pim-done+': return `pim-done:${b.of}`;
     case 'pgp+': return `pgp:${b.fp}`; case 'pgp-me=': return 'pgp:mine';
@@ -293,6 +295,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // later (locator entries), and this uses all of them at once: it writes to every route, reads from every route, repairs a route that fell behind, and
   // shrugs off one that is down. More kinds of route (direct browser-to-browser, a shared folder, a file passed by hand) plug into `adapters`.
   const routeHealth = new Map(); // uri -> { ok, error, at }
+  const runsOn = new Map(); // relay uri -> 'cloudflare' | 'other', once it has said
+  const relayBase = (uri) => (uri.startsWith('relay:') ? uri.slice(6) : uri.startsWith('http:') ? uri.slice(5) : '');
   // The connection type is invisible: a route is just a URI whose scheme names a transport that can store opaque blobs.
   // Every raw transport is sealed above (AES-GCM), so a relay, a generic HTTP store, a WebDAV share, or a tiny-frame
   // LoRa gateway are interchangeable. Add a scheme here and any device can use it by putting that URI in a share link.
@@ -610,7 +614,34 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     get boxPublic() { return boxPub; },
     async sealFor(boxHex, text) { if (!HEX(130)(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text)))); },
     async openSealed(w) { if (!boxPrivate) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await unwrapKey(boxPrivate, w))); },
-    /** the devices that hold a grant here, other than this one: { id, pub, mirror, ready (can receive a new key), name, device } */
+    /** say that a linked mirror is an always-on server, or stop saying it. It is the founder's word: a mirror can write nothing, this included. */
+    markAlwaysOn(pub, on) {
+      if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can mark a mirror');
+      if (!space.devices().some((d) => d.pub === pub && d.mirror)) throw new core.PharosError('NOT_A_MIRROR', 'that device is not a linked mirror');
+      return space.append('dev=', { device: pub, alwaysOn: !!on });
+    },
+    /** the relays this space syncs through: address, how the last try went and when, and whether it is a Cloudflare Worker */
+    relays() {
+      return space.routeList().filter((r) => relayBase(r.uri) && !String(r.error || '').startsWith('refused:')).flatMap((r) => {
+        let u; try { u = new URL(relayBase(r.uri)); } catch (e) { return []; }
+        const last = routeHealth.get(r.uri);
+        return [{ uri: r.uri, host: u.host, ok: r.ok, at: (last && last.at) || null, cloudflare: runsOn.get(r.uri) === 'cloudflare' || u.hostname.endsWith('.workers.dev') }];
+      });
+    },
+    /** ask each relay not yet known what it runs on (GET /about). True if something new was learned; one that does not answer is asked again next time. */
+    async identifyRelays() {
+      let learnt = false;
+      await Promise.all(space.relays().filter((r) => !runsOn.has(r.uri)).map(async ({ uri }) => {
+        try {
+          const base = relayBase(uri), res = await fetch(`${base.endsWith('/') ? base.slice(0, -1) : base}/about`, { signal: AbortSignal.timeout(5000), cache: 'no-store' });
+          if (!res.ok && res.status !== 404) return;
+          const about = res.ok ? await res.json().catch(() => null) : null;
+          runsOn.set(uri, about && about.runs === 'cloudflare-worker' ? 'cloudflare' : 'other'); learnt = true;
+        } catch (e) { /* not reachable */ }
+      }));
+      return learnt;
+    },
+    /** the devices that hold a grant here, other than this one: { id, pub, mirror, ready (can receive a new key), name, device, alwaysOn } */
     devices() {
       if (guest || !share) return [];
       const boxes = new Map(); for (const e of core.entries(h)) if (e.kind === 'box-key' && boxKeyValid(h.name, e.body)) boxes.set(e.body.device, e.body.box);
@@ -620,7 +651,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         const x = out.get(c.subject) || { id: m[1], pub: c.subject, mirror: true, box: boxes.get(c.subject) || null, ready: boxes.has(c.subject), name: (known.get(m[1]) || {}).name || '', device: (known.get(m[1]) || {}).device || '' };
         if (c.rights.includes('write')) x.mirror = false; out.set(c.subject, x);
       }
-      return [...out.values()];
+      // the newest always-on mark the founder has not retracted; a device that can edit may write the entry, and it is not counted
+      const retracted = new Set(core.entries(h).filter((e) => e.kind === 'retract').map((e) => e.of && e.of[0])), marked = new Map();
+      for (const e of core.entries(h)) if (e.kind === 'device-set' && e.body && !String(e.by).startsWith('guest.') && !retracted.has(e.id)) marked.set(e.body.device, e.body.alwaysOn === true);
+      return [...out.values()].map((x) => ({ ...x, alwaysOn: x.mirror && marked.get(x.pub) === true }));
     },
     /** take devices away: everything written from now on is sealed under a new key that only the devices that stay receive, and every link and
      *  invitation made before stops working. A device not yet able to receive a key is cut off too. What a removed device already holds, it keeps. */
