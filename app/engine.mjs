@@ -14,7 +14,7 @@ import * as A from './vendor/pharos/access.mjs';
 import * as C from './vendor/pharos/carrier.mjs';
 import * as T from './vendor/pharos/transport.mjs';
 import * as Loc from './vendor/pharos/locator.mjs';
-import { vetRoute, hostsOf } from './route-policy.mjs';
+import { vetRoute, hostsOf, internalHost } from './route-policy.mjs';
 import { driveCarrier } from './gdrive.mjs';
 import { filenRoute } from './filen.mjs';
 import { scriptRoute } from './gas.mjs';
@@ -189,6 +189,13 @@ function rememberVerified() {
    other devices' grants, or speak as the founder. Typed gap: the shape checks belong upstream in pharos (gate.mjs, access.mjs). */
 const HEX = (n) => (v) => typeof v === 'string' && v.length === n && /^[0-9a-f]+$/.test(v);   // regex-ok: key format
 const strs = (a, max) => Array.isArray(a) && a.length <= max && a.every((x) => typeof x === 'string' && x.length <= 512);
+// A public form carried by Matrix names a homeserver that every collecting device then calls. From a linked device that must not be an address inside
+// someone's network. (Where an inbox is, is decided by inboxAccounts(); gscript= and filen= are the maker's alone.)
+const callsInside = (body) => {
+  let hs; try { hs = JSON.parse(body.json).matrix?.inbox?.hs; } catch { return false; }
+  if (hs === undefined) return false;
+  try { const u = new URL(hs); return u.protocol !== 'https:' || internalHost(u.hostname); } catch { return true; }
+};
 const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'gscript-set', 'filen-set', 'ice-set']);   // the last three say where devices send
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';
@@ -234,6 +241,7 @@ export function admission(inner, h) {
         else if (e.kind === 'retract' && (e.of || []).some((id) => { const t = byId.get(id); return t && (t.kind === 'capability' || FOUNDER_ONLY.has(t.kind)); })) no = 'a linked device cannot withdraw grants or the schema';
         // inbox entries are not FOUNDER_ONLY (publishing a form from a linked device writes one; inboxAccounts() decides what counts), but the maker's stay
         else if (e.kind === 'retract' && (e.of || []).some((id) => { const t = byId.get(id); return t && (t.kind === 'inbox' || t.kind === 'inbox-set') && !String(t.by).startsWith('guest.'); })) no = 'a linked device cannot withdraw where the maker sends';
+        else if ((e.kind === 'form' || e.kind === 'form-set') && callsInside(e.body)) no = 'a linked device cannot send others to a private address';
         else if (e.kind === 'profile' && !String(e.body && e.body.account).startsWith(String(e.by).split('.')[1])) no = 'a device may only describe itself';
       }
       if (no) why.set(e.id, no); return !no;
