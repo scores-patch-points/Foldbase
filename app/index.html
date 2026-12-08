@@ -16,6 +16,7 @@
 <script src="./sources.js"></script>
 <script src="./always-on.js"></script>
 <script src="./forms-ui.js"></script>
+<script src="./assistant-ui.js"></script>
 <script src="./pipe-address.js"></script>
 <script src="./cloud-ui.js"></script>
 <script src="./nearby-ui.js"></script>
@@ -2452,7 +2453,7 @@ function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save,
 let UNSAVED=false,SAVING=null,WAITING=[];
 function guardUnsaved(){
  ENGINE.append=(op,body,of)=>{WAITING.push([op,body,of]);keepNow();return {id:null,body};};
- for(const k of ['share','mirrorLink','addRoute','shareFile','exportFile'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
+ for(const k of ['share','mirrorLink','assistantLink','addRoute','shareFile','exportFile'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
  if(!window.EODB_CANT_SAVE&&!document.getElementById('unsaved')){const b=document.createElement('button');b.id='unsaved';b.textContent='Nothing is saved yet. Tap to save or sign in.';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;background:var(--s1);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:8px 16px;font:600 13px system-ui;cursor:pointer';b.onclick=()=>keepNow();document.body.appendChild(b);}}
 /** true once there is a real space to keep things in; false if the person chose not to */
 function keepNow(){if(!UNSAVED)return Promise.resolve(true);
@@ -2581,6 +2582,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(['localhost','127.0.0.1','[::1]'].includes(location.hostname))h+='<div class="note" style="margin-top:8px">This copy runs on this computer only, so a phone cannot open its links. Use the hosted app to link a phone.</div>';
  h+='<div style="margin-top:10px"><button class="b g" onclick="pasteLink()">Open a link from another device</button></div>';
   h+='</div>';
+ h+=window.vAssistant?vAssistant():'';
  h+=vByFile();
  h+=vDevices();
  h+=vNearby();

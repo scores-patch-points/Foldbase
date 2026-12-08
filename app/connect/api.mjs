@@ -105,9 +105,10 @@ export const ROUTES = [
   { method: 'POST', path: '/api/documents/{document}', tool: 'write_document' },
   { method: 'POST', path: '/api/files', tool: 'add_file', summary: 'Add a file: JSON like the others, or the file itself as the body with ?name=',
     run: async ({ session, req, res, query }) => {
-      if (String(req.headers['content-type'] || '').startsWith('application/json') && !query.get('name')) return send(res, 200, await callTool(session, 'add_file', await jsonBody(req)));
+      // by the address, not the content type: `curl -d` does not say it is sending JSON
+      if (!query.get('name')) return send(res, 200, await callTool(session, 'add_file', await jsonBody(req)));
       const bytes = await readBody(req, BODY_MAX);
-      send(res, 200, await callTool(session, 'add_file', { name: query.get('name') || undefined, database: query.get('database') || undefined, base64: bytes.toString('base64') }));
+      send(res, 200, await callTool(session, 'add_file', { name: query.get('name'), database: query.get('database') || undefined, base64: bytes.toString('base64') }));
     } },
   { method: 'POST', path: '/api/forms', tool: 'publish_form' },
   { method: 'POST', path: '/api/forms/collect', tool: 'collect_form_answers' },

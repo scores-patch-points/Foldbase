@@ -11,7 +11,9 @@ Tests: `PHAROS_SRC=<a clone of the pharos repo> DB_STORE=plain|lazy node --test 
 
 `foldbase-mcp` gives Claude, or any other [MCP](https://modelcontextprotocol.io) client, a Foldbase space: its databases, tables, notes, documents, files and forms. It needs Node 18 or later and git. There is nothing to install.
 
-**1. Get a link.** In Foldbase: Settings, **Link a view-only device**, Copy link. That address works once, for ten minutes, so do step 2 and start the assistant right away. (A share link starting `eodb-join:` also works, and does not expire.) With no space yet, skip to "From nothing".
+**1. Get the text from the app.** In Foldbase: Settings, **Connect an assistant**, Show the setup text, Copy. It is view only unless you tick "Let it add and change things". Then paste it as below, where it says.
+
+Without the card: Settings, **Link a view-only device**, Copy link, and put that address in the lines below. It works once, for ten minutes, so start the assistant right away. With no space yet, skip to "From nothing".
 
 **2. Add it to the assistant.** Claude Desktop (Settings, Developer, Edit Config), or any client that takes `mcpServers`:
 
@@ -38,9 +40,9 @@ Then ask: "What is in my Foldbase?"
 The first start downloads Foldbase and can take a minute. If the assistant gives up waiting, run `npx -y -p github:scores-patch-points/Foldbase foldbase-mcp --help` once in a terminal, then restart the assistant.
 
 **What it can see:** everything in the space. What it reads goes to the assistant's AI service as part of your conversation. A sealed copy is kept on your computer under `~/.foldbase`.
-**To stop it:** in the app, Settings, Your linked devices, Remove. It gets nothing new after that; it keeps what it already had.
+**To stop it:** in the app, Settings, Connect an assistant, **Cut off**. It gets nothing new after that; it keeps what it already had.
 
-**It is read-only.** To let it add and change things (it cannot delete), use **Link a device that can edit** and add `"FOLDBASE_WRITE": "1"` beside the link. Anyone holding an editing link can change and delete everything, so treat it like a password.
+**It is read-only.** To let it add and change things (it cannot delete), tick the box on the card, or use **Link a device that can edit** and add `"FOLDBASE_WRITE": "1"` beside the link. Anyone holding an editing link can change and delete everything, so treat it like a password.
 
 **From nothing, with no browser:**
 
@@ -65,4 +67,37 @@ Then: "Create a Foldbase space called Garden, add a table of plants, and give me
 
 **Tools.** Always: `space_overview`, `query`, `search`, `list_documents`, `read_document`, `list_files`, `read_file`, `list_forms`. With changes allowed: `create_table`, `add_fields`, `add_rows`, `update_row`, `write_document` (new, or added to the end), `add_file`, `publish_form`, `collect_form_answers`, `get_link`. With no space yet: `create_space`, `join_space`.
 
-**Still needs a browser:** reading the text out of PDF, Word and picture files (add the file here, then open it in the app and press Read again); formula results; editing spreadsheets; setting up a Cloudflare inbox of your own (once set up, it can be used from here); removing a linked device (on the device that made the space; for a space made here there is no command for it yet); undo and the recycle bin. Mail, calendar, contacts, chats and automations are not offered to assistants yet.
+**Still needs a browser:** reading the text out of PDF, Word and picture files (add the file here, then open it in the app and press Read again); formula results; editing spreadsheets; setting up a Cloudflare inbox of your own (once set up, it can be used from here); undo and the recycle bin. Mail, calendar, contacts, chats and automations are not offered to assistants yet.
+
+## Use Foldbase from a program or a shell
+
+`foldbase` does the same from a shell, and `foldbase serve` answers HTTP. Both come with the same command line as above.
+
+```sh
+alias foldbase='npx -y -p github:scores-patch-points/Foldbase foldbase'
+foldbase serve --write --dir ./garden        # says where its token is
+```
+
+```sh
+TOKEN=$(cat ./garden/api-token); API=http://127.0.0.1:8852; AUTH="Authorization: Bearer $TOKEN"
+curl -H "$AUTH" $API/api/space -d '{"name":"Garden","relay":"https://the-address-you-open-Foldbase-at"}'
+curl -H "$AUTH" $API/api/tables -d '{"name":"Plants","fields":[{"name":"Name"},{"name":"Beds","type":"number"}]}'
+curl -H "$AUTH" $API/api/tables/Plants/rows -d '{"rows":[{"Name":"Basil","Beds":2}]}'
+curl -H "$AUTH" "$API/api/search?q=basil"
+curl -H "$AUTH" "$API/api/files?name=plan.pdf" --data-binary @plan.pdf
+curl -H "$AUTH" $API/api/links -d '{"access":"view"}'
+```
+
+`$API/openapi.json` describes everything. Without a server: `foldbase create`, `status`, `call <tool> '{...}'`, `add-file`, `link`, and for a space made on this computer `devices` and `cut-off` (`foldbase help`).
+
+**Who it answers.** Only requests with the token; only this computer unless started with `--host`; no web page unless named with `--allow-origin`; no host name but localhost, a bare address or one named with `--allow-host`. Read-only unless `--write`. Webhooks (`/webhook/<path>`) need no token: they are taken only for a path an automation listens on, never from a web page, up to 1 MB, and with `--webhook-secret` only when the sender shows it.
+
+**If you ran `app/server.mjs` before:**
+
+- send `Authorization: Bearer` with the token in `<dir>/api-token` (or start it with `--no-auth`)
+- it answers only this computer now: `--host 0.0.0.0` (or `EODB_HOST`) for the network, including webhooks sent straight to its port
+- a web page that called it needs `--allow-origin`; a host name that is not localhost or a bare address needs `--allow-host`
+- webhooks to a path no automation listens on are refused (`--webhook-any-path` for the old way); over 1 MB is refused; `Authorization` and `Cookie` headers are no longer kept
+- tables of deleted databases are no longer listed; a bad query answers 400, not 500; `/api/convert` notes nothing in the log without `--write`
+
+**`app/serve.mjs`** has mail and OpenCode bridges that trust whatever reaches them from this computer. Do not put a forwarder in front of it that adds no `X-Forwarded-For` (`ssh -R`, a raw TCP or onion tunnel, nginx with its default headers): strangers could use them through it.

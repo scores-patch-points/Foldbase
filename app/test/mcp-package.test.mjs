@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { importsOf } from '../../extension/package.mjs';
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -36,4 +37,18 @@ test('foldbase-mcp and foldbase are commands, and everything they load is in the
   }
   assert.ok(!pkg.dependencies && !pkg.devDependencies, 'no dependencies');
   assert.equal(pkg.bin['foldbase-setup'], 'app/setup/wizard.mjs', 'the command a bare npx runs is unchanged');
+});
+
+test('the text the app hands out starts that command, and so does the README', () => {
+  const page = {};
+  vm.runInNewContext(fs.readFileSync(path.join(repo, 'app', 'assistant-ui.js'), 'utf8'), { window: page });
+  const text = page.assistantSetupText('eodb-join:3:abc', false), server = JSON.parse(text.apps).mcpServers.foldbase;
+  assert.deepEqual([server.command, server.args[server.args.length - 1], server.env], ['npx', 'foldbase-mcp', { FOLDBASE_LINK: 'eodb-join:3:abc' }]);
+  assert.ok(pkg.bin[server.args.at(-1)]);
+  assert.equal(text.code, `claude mcp add foldbase -e FOLDBASE_LINK=eodb-join:3:abc -- npx ${server.args.join(' ')}`);
+  const write = page.assistantSetupText('eodb-join:2:abc', true);
+  assert.equal(JSON.parse(write.apps).mcpServers.foldbase.env.FOLDBASE_WRITE, '1');
+  assert.ok(write.code.includes('-e FOLDBASE_WRITE=1 -- npx'));
+  const readme = fs.readFileSync(path.join(repo, 'README.md'), 'utf8');
+  assert.ok(readme.includes(`npx ${server.args.join(' ')}`));
 });
