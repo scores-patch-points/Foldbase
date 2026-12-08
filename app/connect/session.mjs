@@ -139,11 +139,12 @@ export class Session {
     const no = this.writeRefusal(); if (no) throw new Refused(no, 403);
     const space = await this.fresh();
     if (space.role === 'guest') throw new Refused('only the computer or device that made this space can make links to it', 403);
-    if (relay) await this.shareThrough(toRoute(relay));
-    else if (!space.report().share) {
-      if (!this.o.relay) throw new Refused('this space is only on this computer so far. A link needs a relay both devices can reach: pass `relay` or set FOLDBASE_RELAY (the web address you open Foldbase at is one)', 409);
-      await this.shareThrough(toRoute(this.o.relay));
-    }
+    // `relay` only ever starts the sharing: whoever asks may be acting on text read from the space, and must not be able to add a server to one already shared
+    if (!space.report().share) {
+      const through = relay || this.o.relay;
+      if (!through) throw new Refused('this space is only on this computer so far. A link needs a relay both devices can reach: pass `relay` or set FOLDBASE_RELAY (the web address you open Foldbase at is one)', 409);
+      await this.shareThrough(toRoute(through));
+    } else if (relay && !space.routeList().some((r) => r.uri === toRoute(relay))) throw new Refused('this space is already shared: its relays are changed in the app, not by asking for a link', 409);
     if (space.byHandOnly) throw new Refused('this space is only moved by file, so a link alone opens nothing', 409);
     const link = access === 'edit' ? await space.share() : await space.mirrorLink();
     await space.settle();
