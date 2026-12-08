@@ -46,15 +46,17 @@ const stop = (server) => () => new Promise((res) => { server.closeAllConnections
 async function memoryRelay({ port = 0, ownerKey } = {}) { const r = await startRelay({ port, ownerKey }); closers.push(() => r.close()); return r; }
 async function appRelay() { const url = await listen(appServer); closers.push(stop(appServer)); return { url }; }
 
-// D1 over SQLite. `upTo` stops at a migration, to play a database that has not had the later ones.
+// D1 over SQLite. `upTo` stops at a migration, to play a database that has not had the later ones. D1 also refuses a LIKE or GLOB pattern over 50 bytes,
+// which SQLite here does not, so the stand-in refuses it too: a file link on My cloud failed on that while every test passed.
+const likeD1 = (sql, args) => { if (/\b(like|glob)\b/i.test(sql) && args.some((v) => typeof v === 'string' && Buffer.byteLength(v) > 50)) throw new Error('D1: LIKE or GLOB pattern too complex'); };   // regex-ok: SQL keyword
 function d1(upTo = '9999') {
   const db = new DatabaseSync(':memory:'), dir = path.join(root, 'cloudflare', 'migrations');
   for (const f of fs.readdirSync(dir).sort()) if (f.slice(0, 4) <= upTo) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
   const prepare = (sql, args = []) => ({
     bind: (...a) => prepare(sql, a.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))),
-    first: async () => db.prepare(sql).get(...args) || null,
-    all: async () => ({ results: db.prepare(sql).all(...args) }),
-    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+    first: async () => { likeD1(sql, args); return db.prepare(sql).get(...args) || null; },
+    all: async () => { likeD1(sql, args); return { results: db.prepare(sql).all(...args) }; },
+    run: async () => { likeD1(sql, args); return { meta: { changes: Number(db.prepare(sql).run(...args).changes) } }; },
   });
   return { db, prepare, batch: async (list) => { for (const s of list) await s.run(); } };
 }
