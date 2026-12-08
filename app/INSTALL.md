@@ -10,7 +10,7 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 
 | App | Runs on | Role | Dials | Hosts | Status |
 |---|---|---|---|---|---|
-| [Web app (any browser)](#web-app) | browser | surface | relay, http, mailbox, lora, gdrive, filen, gscript | - | tested |
+| [Web app (any browser)](#web-app) | browser | surface | relay, http, mailbox, lora, gdrive, filen, gscript, webrtc, file | - | tested |
 | [Android app (phone to phone, no internet)](#android-app) | android | surface | relay, http, mailbox, lora, gdrive, filen, gscript, nearby | - | kit |
 | [Browser extension](#extension) | browser | surface | - | - | tested |
 | [Headless node (always on, no screen)](#headless-node) | node | peer | relay, http, mailbox, lora, direct, reticulum, lxmf, gdrive, filen, gscript | - | tested |
@@ -29,11 +29,11 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 
 The full app: tables, files, documents, automations, chat, the log. Data is sealed in the browser (OPFS or IndexedDB) and synced over routes.
 
-- **Needs:** a browser with WebCrypto (Chromium verified; Firefox and Safari not run); one URL that serves the page, and one route both devices can reach
-- **Joins a shared space:** opens a share link (#join=...) as a guest; stored under the space name the link carries
+- **Needs:** a browser with WebCrypto (Chromium verified; Firefox and Safari not run); one URL that serves the page, and one route both devices can reach (a file carried between them counts)
+- **Joins a shared space:** opens a share link (#join=...) as a guest, or a sealed file with its password; stored under the space name the link carries
 - **Writes:** every op in the contract below, from its screens
-- **Files:** `app/index.html`, `app/serve.mjs`, `app/engine.mjs`; **tests:** `app/test/share.test.mjs`, `app/test/engine.test.mjs`
-- **Limits:** every member with the link reads everything (no per-person read scopes yet); two libraries (parsing, formulas) still load from a CDN
+- **Files:** `app/index.html`, `app/serve.mjs`, `app/engine.mjs`, `app/peers.mjs`, `app/space-file.mjs`; **tests:** `app/test/share.test.mjs`, `app/test/engine.test.mjs`, `app/test/webrtc.test.mjs`, `app/test/space-file.test.mjs`
+- **Limits:** every member with the link reads everything (no per-person read scopes yet); two libraries (parsing, formulas) still load from a CDN; a direct connection is off until turned on on both devices, needs a relay to introduce them (there is no introduction by hand), and does not carry a file over 64 MB; a sealed file holds the whole space every time, and is built in memory
 
 Install:
 ```
@@ -311,7 +311,8 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 | `reticulum` | Reticulum (LoRa, Wi-Fi, TCP, I2P mesh) through a local Python bridge | node+python | reticulum:<32-hex destination hash> | tested |
 | `lxmf` | LXMF store-and-forward over Reticulum (members need not be online together) through a local Python daemon | node+python | lxmf:<32-hex LXMF address of a member>?tag=<32 hex>  (share link only, never announced in the log) | tested |
 | `nearby` | phone to phone over Bluetooth, no internet and no server (the Android app) | android | nearby:  (nothing to type: a shared space in the Android app syncs with any phone beside it that holds the space key; not yet run on two phones) | kit |
-| `webrtc` | browser to browser, no relay (webrtcChannel in app/direct.mjs) | browser | none yet: the channel exists, but no route scheme or signaler is wired into the engine | gap |
+| `webrtc` | browser to browser over a data channel: devices of a space meet through its relay (sealed and signed), then send straight to each other | browser | webrtc:peers  (OFF until turned on, on each device, under Settings > Straight between devices: connected devices see each other's network address; the same network only, unless the space has a video relay; the test uses a stand-in, and it has run between two browser origins on one computer, never between two devices) | tested |
+| `file` | the whole space sealed into one file you move yourself: USB stick, AirDrop, email | browser | file:by-hand  (Settings > Move by file; a password lets a device not yet linked open it; run between two browser origins on one computer, never between two devices or through a real share sheet) | tested |
 
 ## Why they are commensurable
 
@@ -319,7 +320,7 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 - **One vocabulary of writes.** Every surface writes the same 71 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), keep= (kept-at), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper), dev= (device-set). (`app/engine.mjs OPS`)
 - **One identity.** An account key grants each device a capability; every entry is signed by its device and counts only if a grant chain reaches the account. A guest device is granted through the invite in the link. (`app/engine.mjs, app/vendor/pharos/access.mjs`)
 - **One seal.** Everything leaves a device AES-256-GCM sealed under the space key, bound to its object name. Relays, mailboxes and bridges carry ciphertext and never hold the key. (`app/net.mjs sealedCarrier`)
-- **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, filen, gscript, direct, reticulum, lxmf, nearby. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)
+- **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, filen, gscript, direct, reticulum, lxmf, nearby, webrtc, file. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)
 - **One link.** eodb-join:1:<...> carries the space name, routes, space key, account key and invite. Any app that can open a space can join from it, whatever it calls the space locally. (`app/engine.mjs share, parseJoin`)
 - **One fold.** The log folds to named tables answerable by SQL, and projects to any of 7 formats (csv, json, jsonl, sqlite, postgres, mysql, markdown); each projection is itself recorded as an entry. (`app/relational.mjs, app/project.mjs`)
 - **One automation shape.** An automation is data: 103 node types and 13 ready connectors. Any peer can run it; the claim, the run and every node result are entries, so who did what is in the log. (`app/automation.mjs, app/worker.mjs`)

@@ -6,6 +6,7 @@
 //   const c = directCarrier(channel);                       // one side
 //   directServer(otherChannel, store);                      // the other side (store = Map of name -> Uint8Array)
 //   c.list() / c.get(name) / c.putNew(name, bytes)          // the usual carrier contract, over JSON-RPC messages
+import { described } from './media.mjs';
 
 const b64e = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(b); return btoa(s); };
 const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -14,7 +15,7 @@ const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 /** the carrier side: turns a channel into list/get/putNew. */
 export function directCarrier(channel) {
   let next = 0; const pending = new Map();
-  channel.onMessage((text) => { let m; try { m = JSON.parse(text); } catch { return; } const p = pending.get(m.i); if (p) { pending.delete(m.i); p(m); } });
+  channel.onMessage((text) => { let m; try { m = JSON.parse(text); } catch { return; } const p = m && pending.get(m.i); if (p) { pending.delete(m.i); p(m); } });
   let closed = false;
   // a channel that can report its end (tcp.mjs) fails every pending call at once, instead of leaving it to hang
   if (typeof channel.onClose === 'function') channel.onClose(() => { closed = true; for (const [, p] of pending) p({ t: 'err', m: 'direct channel closed' }); pending.clear(); });
@@ -36,6 +37,7 @@ export function directCarrier(channel) {
 export function directServer(channel, store = new Map()) {
   channel.onMessage(async (text) => {
     let m; try { m = JSON.parse(text); } catch { return; }
+    if (!m) return;
     const reply = (resp) => channel.send(JSON.stringify({ i: m.i, ...resp }));
     try {
       if (m.t === 'list') reply({ t: 'names', v: [...await store.keys()].sort() });
@@ -58,32 +60,80 @@ export function memoryChannelPair() {
   return [a, b];
 }
 
+// ---- one channel, both directions --------------------------------------------------------------------------------------
+const REQUESTS = new Set(['list', 'get', 'put']);
+/** this end serves the other and calls it over the same channel: -> { serving (give to directServer), calling (give to directCarrier) } */
+export function bothWays(channel) {
+  let server = null, caller = null;
+  channel.onMessage((text) => { let m; try { m = JSON.parse(text); } catch { return; } if (!m) return; const f = REQUESTS.has(m.t) ? server : caller; if (f) f(text); });
+  const end = (listen) => ({ send: (t) => channel.send(t), onMessage: listen, onClose: channel.onClose && ((f) => channel.onClose(f)), close: () => channel.close() });
+  return { serving: end((f) => { server = f; }), calling: end((f) => { caller = f; }) };
+}
+
 // ---- a WebRTC DataChannel, made to look like a channel (browser only; RTCPeerConnection is native there) -----------------
-// `signaler` is any two-way JSON pipe to the other peer (a shared WebSocket, a relay endpoint, a Matrix room, or copy-paste):
-//   signaler.send(obj) / signaler.onMessage(cb). It carries {offer} | {answer} | {candidate}. One side passes initiator:true.
-export function webrtcChannel({ signaler, initiator = true, config = {} }) {
+// `signaler` is any two-way pipe to the other peer: signaler.send(obj) / signaler.onMessage(cb). It carries one {offer} and one {answer}, each
+// with its network addresses already inside, so one drop each way is enough (the video library introduces devices the same way, media.mjs).
+// One side passes initiator:true. A data channel refuses a large message (Chrome: 256 KB), so a message is cut into frames, '+' when more
+// follows and '.' on the last, and put back together on the other side.
+const FRAME = 60 * 1024, WAITING_MAX = 1024 * 1024, MESSAGE_MAX = 32 * 1024 * 1024;   // typed gap: hand-set sizes, kept under data-channel limits
+export function webrtcChannel({ signaler, initiator = true, config = {}, openMs = 30000, signal }) {
   if (typeof globalThis.RTCPeerConnection !== 'function') throw new Error('webrtc: RTCPeerConnection is not available here (browser only)');
+  if (signal && signal.aborted) return Promise.reject(new Error('webrtc: stopped'));
   return new Promise((resolve, reject) => {
     const pc = new RTCPeerConnection(config);
-    const timeout = setTimeout(() => reject(new Error('webrtc: negotiation timed out')), 30000);
-    let dc = null;
-    const finish = () => {
-      const ch = {
-        send: (t) => dc.send(t),
-        onMessage: (cb) => { dc.onmessage = (e) => cb(String(e.data)); },
-        close: () => { clearTimeout(timeout); pc.close(); },
-      };
-      if (dc.readyState === 'open') { clearTimeout(timeout); resolve(ch); } else dc.onopen = () => { clearTimeout(timeout); resolve(ch); };
+    let dc = null, opened = false, closed = false, listener = null, parts = [], size = 0, queue = Promise.resolve(), heard = 0;
+    const early = [], closers = [];
+    const end = (why) => {
+      if (closed) return; closed = true; clearTimeout(timer); if (signal) signal.removeEventListener('abort', stopped);
+      try { pc.close(); } catch { /* already gone */ }
+      if (!opened) reject(why instanceof Error ? why : new Error(`webrtc: ${why}`));
+      for (const f of closers.splice(0)) f();
     };
-    pc.onicecandidate = (e) => { if (e.candidate) signaler.send({ candidate: e.candidate }); };
+    const timer = setTimeout(() => end('negotiation timed out'), openMs);
+    const stopped = () => end('stopped');   // the person turned direct connections off while this one was being made
+    if (signal) signal.addEventListener('abort', stopped);
+    const take = (data) => {
+      heard = Date.now();
+      const s = String(data); parts.push(s.slice(1)); size += s.length + 64;   // each frame costs something to hold, so empty ones cannot pile up
+      if (size > MESSAGE_MAX) return end('a message too large to hold');
+      if (s[0] !== '.') return;
+      const m = parts.join(''); parts = []; size = 0;
+      if (listener) listener(m); else early.push(m);
+    };
+    const channel = {
+      send(text) {
+        if (closed) return;   // whoever is waiting for an answer is told by onClose
+        queue = queue.then(async () => {
+          for (let at = 0; ; at += FRAME) {
+            while (!closed && dc.bufferedAmount > WAITING_MAX) await new Promise((r) => setTimeout(r, 20));
+            if (closed) return;
+            const last = at + FRAME >= text.length;
+            dc.send((last ? '.' : '+') + text.slice(at, at + FRAME));
+            if (last) return;
+          }
+        }).catch(end);
+      },
+      onMessage(cb) { listener = cb; for (const m of early.splice(0)) cb(m); },
+      onClose(cb) { if (closed) cb(); else closers.push(cb); },
+      heardAt: () => heard,   // when the other side was last heard from, so that a slow wire is not taken for a silent one
+      close: () => end('closed'),
+    };
+    const use = (c) => {
+      dc = c; dc.onmessage = (e) => take(e.data); dc.onclose = () => end('the other side closed');
+      const ready = () => { if (opened || closed) return; opened = true; clearTimeout(timer); resolve(channel); };
+      if (dc.readyState === 'open') ready(); else dc.onopen = ready;
+    };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') end(`connection ${pc.connectionState}`); };
     signaler.onMessage(async (m) => {
       try {
-        if (m.offer) { await pc.setRemoteDescription(m.offer); const ans = await pc.createAnswer(); await pc.setLocalDescription(ans); signaler.send({ answer: ans }); }
-        else if (m.answer) { await pc.setRemoteDescription(m.answer); }
-        else if (m.candidate) { await pc.addIceCandidate(m.candidate); }
-      } catch { /* a redundant candidate or a restart is ignored */ }
+        if (m.offer && !initiator) { await pc.setRemoteDescription(m.offer); await pc.setLocalDescription(await pc.createAnswer()); await signaler.send({ answer: { type: 'answer', sdp: await described(pc) } }); }
+        else if (m.answer && initiator) await pc.setRemoteDescription(m.answer);
+      } catch (e) { end(e); }
     });
-    pc.ondatachannel = (e) => { dc = e.channel; finish(); };
-    if (initiator) { dc = pc.createDataChannel('eodb'); finish(); (async () => { const offer = await pc.createOffer(); await pc.setLocalDescription(offer); signaler.send({ offer }); })(); }
+    pc.ondatachannel = (e) => use(e.channel);
+    if (initiator) {
+      use(pc.createDataChannel('eodb'));
+      (async () => { await pc.setLocalDescription(await pc.createOffer()); await signaler.send({ offer: { type: 'offer', sdp: await described(pc) } }); })().catch(end);
+    }
   });
 }
