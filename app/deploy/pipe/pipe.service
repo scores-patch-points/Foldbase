@@ -5,7 +5,7 @@ After=network.target
 [Service]
 # its own throwaway user, nothing of the machine writable, and a hard ceiling on memory: other services on this machine come first
 DynamicUser=yes
-ExecStart=/usr/bin/env node /opt/pipe/server.mjs --port 8794 --origin https://eodb.prometheoid.workers.dev
+ExecStart=/usr/bin/env node /opt/pipe/server.mjs --port 8794 --origin https://foldbase.prometheoid.workers.dev --origin https://eodb.prometheoid.workers.dev
 Restart=always
 RestartSec=2
 MemoryMax=256M

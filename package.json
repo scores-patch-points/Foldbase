@@ -2,7 +2,7 @@
   "name": "foldbase-setup",
   "version": "0.1.0",
   "private": true,
-  "description": "Set up your own Foldbase inbox: npx github:scores-patch-points/eodb",
+  "description": "Set up your own Foldbase inbox: npx github:scores-patch-points/Foldbase",
   "bin": {
     "foldbase-setup": "app/setup/wizard.mjs",
     "foldbase-google": "app/setup/google.mjs"

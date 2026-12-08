@@ -6,7 +6,7 @@ const te = new TextEncoder();
 const fromB64u = (s) => Uint8Array.from(atob(String(s).replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
 const toB64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(s); };
 const randomHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
-const SOURCE = 'https://api.github.com/repos/scores-patch-points/eodb/commits/main';
+const SOURCE = 'https://api.github.com/repos/scores-patch-points/Foldbase/commits/main';
 /** the published version a person's own copy is fixed to */
 export async function latestApp(fetcher = (...a) => fetch(...a)) {
   const r = await fetcher(SOURCE, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'foldbase-setup' } });
