@@ -4,7 +4,9 @@
 // The chat is The Fold's own: it is started by the-fold/bin/fold.mjs, the program that starts it everywhere, and ./reader/ is passed through to it, so the page
 // and the chat share one origin. Nothing here answers beside it. It is set to local only. Its log goes in a folder made for this run and removed when the run
 // ends, unless ASK_RECORD=1, when it records where The Fold records (~/.pharos): that log only grows, so what is told to the chat stays there.
-//   THE_FOLD=<checkout>  ZENODOTUS=<checkout>  KHORA_PRIORS_DIR=<dir with the English codec>  PORT=4850  ASK_RECORD=1
+// It is the same chat as The Fold's own screen: the same files, from the same GitHub copy, behaving as that copy's chat/settings.mjs says. Only what is
+// this page's own is set here: local only, the voice only when asked, and the log.
+//   THE_FOLD=<checkout of scores-patch-points/the-fold; left out: the one beside the app's repository>  PORT=4850  ASK_RECORD=1  ASK_MOUTH=<model>
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,24 +14,18 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 const APP = path.resolve(process.env.APP || process.cwd());
-const near = (...p) => path.join(os.homedir(), ...p);
-const BESIDE = near('Downloads', 'workspace', 'chat-today');
-const FOLD = process.env.THE_FOLD || path.join(BESIDE, 'the-fold');
-const Z = process.env.ZENODOTUS || path.join(BESIDE, 'zenodotus-reader');
-const PRIORS = process.env.KHORA_PRIORS_DIR || near('nexus', 'priors-data', 'janus');
 const PORT = Number(process.env.PORT || 4850), DOOR = Number(process.env.READER_PORT || PORT + 11);
-const PINS = { Zenodotus: Z, janus: path.join(BESIDE, 'janus'), penelope: process.env.PENELOPE || [path.join(BESIDE, 'penelope-reader'), path.join(BESIDE, 'penelope')].find((p) => fs.existsSync(p)), pharos: path.join(BESIDE, 'pharos'), khora: path.join(BESIDE, 'khora') };
-for (const [what, at] of [['The Fold (set THE_FOLD)', path.join(FOLD, 'bin', 'fold.mjs')], ['the reader (set ZENODOTUS)', path.join(Z, 'native', 'chat', 'server.mjs')], ['the English codec (set KHORA_PRIORS_DIR)', PRIORS], ...Object.entries(PINS)])
-  if (!fs.existsSync(at)) { console.error('cannot start: missing ' + what + ': ' + at); process.exit(1); }
+const LOOKED = [process.env.THE_FOLD, path.resolve(APP, '..', '..', 'the-fold'), path.resolve(APP, '..', 'the-fold')].filter(Boolean).map((d) => path.resolve(d));
+const FOLD = LOOKED.find((d) => fs.existsSync(path.join(d, 'bin', 'fold.mjs')) && fs.existsSync(path.join(d, 'chat', 'server.mjs')));
+if (!FOLD) {
+  console.error('cannot start: no copy of The Fold with its chat in ' + LOOKED.join(' or '));
+  console.error('get it: git clone https://github.com/scores-patch-points/the-fold.git && node the-fold/bin/sync.mjs (or set THE_FOLD)');
+  process.exit(1);
+}
 
-// the table the voice's gate reads (Panini tables/support-aux.json); without it the chat answers in its own words and its trace says why
-const AUX = process.env.FOLD_SUPPORT_AUX || [near('Downloads', 'workspace', 'merge-2026-12-06', 'Panini', 'tables', 'support-aux.json'), path.join(BESIDE, 'Panini', 'tables', 'support-aux.json')].find((p) => fs.existsSync(p));
 const RUN = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-reader-'));
-// The Fold finds its engine beside a folder it is pointed at: this one holds links to the checkouts above
-for (const [name, at] of Object.entries(PINS)) fs.symlinkSync(at, path.join(RUN, name));
-fs.mkdirSync(path.join(RUN, 'base'));
 const record = process.env.ASK_RECORD === '1';
-const env = { ...process.env, FOLD_PORT: String(DOOR), FOLD_PINS_FROM: path.join(RUN, 'base'), KHORA_PRIORS_DIR: PRIORS, ...(process.env.FOLD_MOUTH ? {} : { FOLD_MOUTH: process.env.ASK_MOUTH || 'gemma2:2b' }), FOLD_MOUTH_ASKED: '1', ...(AUX ? { FOLD_SUPPORT_AUX: AUX } : {}), ...(record ? {} : { CHAT_PHAROS_DIR: path.join(RUN, 'log'), PHAROS: path.join(RUN, 'gate') }) };
+const env = { ...process.env, FOLD_PORT: String(DOOR), FOLD_MOUTH_ASKED: '1', ...(process.env.ASK_MOUTH ? { FOLD_MOUTH: process.env.ASK_MOUTH } : {}), ...(record ? {} : { CHAT_PHAROS_DIR: path.join(RUN, 'log'), PHAROS: path.join(RUN, 'gate') }) };
 const door = spawn(process.execPath, [path.join(FOLD, 'bin', 'fold.mjs')], { stdio: ['ignore', 'ignore', 'inherit'], env });
 const end = () => { door.kill(); fs.rmSync(RUN, { recursive: true, force: true }); process.exit(0); };
 process.on('SIGINT', end); process.on('SIGTERM', end); door.on('exit', end);
