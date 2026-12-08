@@ -3,8 +3,7 @@ pharos/ holds them (from its lib/, and cells.json) and pharos/vendor/ is its lib
 pharos/package.json is this app's, not pharos's: it marks noble's .js files as modules for Node. Keep it when copying.
 Their sha256 hashes (that file's too) are in VENDOR.sha256, named from pharos/, and checked by app/test/vendor.test.mjs: a mismatch means a file was edited or the copy is out of date.
 To update: copy the files and the lib/vendor folder from a newer pharos commit, replace the pharos lines of VENDOR.sha256 (cd app/vendor/pharos && find . -type f | sed 's|^\./||' | sort | xargs shasum -a 256 prints them; keep the other sections' lines), and change the commit below.
-One file is not that commit's: browser-store.mjs carries a change made here (14cb6e8: where there is no IndexedDB it keeps its encrypted store in memory) that pharos does not have. Do not copy pharos's over it until pharos has it.
-pharos commit: 4ace2623cf7f0dd7bc3ccd3d5837d6433e3c85f5
+pharos commit: af74a4f881cf968d739c50cf5f6a733295a0cc48
 
 Also vendored, never edited: the chat modules of the foldbase-chat repository (local repo ~/Downloads/workspace/foldbase-chat, not yet on a remote), copied to chat/ from its commit named below.
 Their hashes are in VENDOR.sha256 under the name chat/<file>. To update: copy the files from a newer foldbase-chat commit, regenerate those lines (shasum -a 256 chat/*.mjs), and change the commit below.

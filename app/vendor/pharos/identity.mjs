@@ -12,7 +12,8 @@
 // Trust starts from ROOTS: public keys the reader chooses to believe (the log's founder, an organisation, yourself). A key is
 // AUTHORIZED if it is a root, or if an authorized key granted it. An entry COUNTS if some authorized key, granted for the entry's
 // writer, vouched for it. Everything else is still held (the log is grow-only) but reported as not counted, with the reason.
-// Retracting a device-key entry revokes the key; signatures by a revoked key stop counting (strict: no time cut yet).
+// Retracting a device-key entry revokes that grant, in every entry that carries it; signatures by a revoked key stop counting (strict: no
+// time cut yet).
 import * as core from './core.mjs';
 
 let impl = null;
@@ -80,11 +81,16 @@ export function signNew(h, key, { writer = h.writer } = {}) {
  */
 export function verifyLog(h, { roots = {} } = {}) {
   const I = need();
-  const live = core.fold(h).entries; // retractions applied: a retracted grant is gone
+  const { entries: live, retractions } = core.fold(h); // retractions applied: a retracted entry is gone
   const keys = new Map(); // pub -> Set(writer) or '*'
   for (const [pub, w] of Object.entries(roots)) keys.set(pub, new Set([w]));
   const mayRoot = (pub, writer) => { const k = keys.get(pub); return !!k && [...k].some((p) => covers(p, writer)); };
-  const grants = live.filter((e) => e.kind === 'device-key' && e.body && isLine(e.body.writer) && isLine(e.body.pub));
+  const readable = (e) => e.kind === 'device-key' && e.body && isLine(e.body.writer) && isLine(e.body.pub);
+  // A retraction takes away the grant, not just the entry it names: the same signature woven again takes no key, and stays revoked.
+  const grantOf = (g) => JSON.stringify([g.grantedBy, g.writer, g.pub]);
+  const retracted = new Set(retractions.flatMap((r) => r.of));
+  const revoked = new Set(core.entries(h).filter((e) => retracted.has(e.id) && readable(e) && verifyBytes(e.body.grantedBy, keyMsg(h.name, e.body.writer, e.body.pub), e.body.sig)).map((e) => grantOf(e.body)));
+  const grants = live.filter((e) => readable(e) && !revoked.has(grantOf(e.body)));
   // fixpoint over grants: a grant counts once its grantor is authorized for that writer and the signature is right
   for (let changed = true; changed;) {
     changed = false;
