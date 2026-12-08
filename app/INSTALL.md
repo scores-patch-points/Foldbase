@@ -90,12 +90,12 @@ open the side panel: status, and "read this page"
 ## Headless node (always on, no screen)
 <a id="headless-node"></a>
 
-A space on disk, sealed under a passphrase, syncing for as long as it runs. With --worker it also runs automations that are due.
+A space on disk, sealed under a passphrase, syncing for as long as it runs. With --worker it also runs automations that are due. It is the one app here that can use Tor, or use nothing but Tor ([A node on Tor](#tor)).
 
 - **Needs:** Node 18+; a directory and a passphrase
 - **Joins a shared space:** yes (--join)
 - **Writes:** automation runs, node results and landed rows (with --worker); --note writes one marker entry; notes from allow-listed LXMF senders (with --lxmf-bot)
-- **Files:** `app/headless.mjs`, `app/fs-backend.mjs`, `app/peek.mjs`; **tests:** `app/test/headless.test.mjs`, `app/test/worker.test.mjs`
+- **Files:** `app/headless.mjs`, `app/fs-backend.mjs`, `app/peek.mjs`, `app/tor.mjs`; **tests:** `app/test/headless.test.mjs`, `app/test/worker.test.mjs`, `app/test/tor.test.mjs`
 - **Limits:** a space it founds is named "eodb" unless --name is given (a joined space takes the link's name)
 
 Install:
@@ -107,6 +107,7 @@ Run:
 node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:1:..."          # join a space
 node app/headless.mjs --dir ./node --passphrase "$PW" --routes relay:https://host   # found one and print its link
 add --worker to claim and run due automations
+add --tor to also reach .onion addresses, or --tor-only to reach nothing except through Tor
 ```
 
 ## Projection server (tables, SQL, export, webhooks)
@@ -293,6 +294,64 @@ Run:
 ```
 the imported flow runs like any automation (by hand, or by a --worker node)
 ```
+
+## A node on Tor
+<a id="tor"></a>
+
+Only the headless node offers this. The web page, the projection server and the extension have no Tor setting (a page opened in Tor Browser is on Tor because the browser is). The node needs Tor running on the same computer; it uses its SOCKS port, 127.0.0.1:9050 unless `--tor-socks` says otherwise (Tor Browser's port is 9150).
+
+The choice is made on each node, for that node: its command line, kept in `<dir>/tor.json` for later starts. Nothing in the shared log, a link, a file or from another device changes it. `--tor off` removes it. A flag about Tor that is misspelled stops the node: it never starts without what was asked.
+
+```
+node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:..." --tor-only   # nothing except through Tor
+node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:..." --tor        # can also reach .onion addresses
+node app/headless.mjs --dir ./node --passphrase "$PW" --tor off                           # no Tor again
+```
+
+- **Can use Tor (`--tor`).** Addresses ending in `.onion` go through Tor and are never looked up from this computer. Everything else connects as before. This does not hide the node: anyone who can write to the space can have it contact a server of theirs.
+- **Tor only (`--tor-only`).** Every connection goes through Tor or does not happen, and names are looked up by Tor. While Tor is down the node waits, and does not start worker, mail or inbox passes. Refused, by name: direct links, WebRTC, nearby, Reticulum and LXMF (the bot too), UDP, listening for connections, addresses on this computer or the local network (the email step's usual bridge on 127.0.0.1 is one), and starting other programs.
+- A Tor only node syncs with ordinary nodes through a relay both can reach. An ordinary https relay is enough: it sees a Tor address.
+
+### What it does not do
+
+- Start a Tor only node with a new `--dir`. A device that has ever synced without Tor has shown that relay its address beside its device id, which is in the name of everything it sends.
+- Tor hides where a connection comes from, not who is making it: signing in to your mail, Google or Filen account over Tor tells that provider it is you. Many providers refuse or question sign-ins from Tor.
+- Over plain `http://` to an ordinary (not `.onion`) address, the Tor exit can read what is not already sealed: tokens and sign-ins included. Use https.
+- All connections share Tor circuits (no isolation per destination), so one exit may see both the relay and, say, the mail server.
+- The node cannot tell whether the port it was given is Tor. Another SOCKS proxy there would be used in its place.
+- Other programs are not held. `server.mjs` and `peek.mjs` refuse a Tor only directory; anything else you point at it connects directly.
+- Tried against a stand-in SOCKS port in the tests, and by hand against real Tor (`node app/test/tor-live.mjs`: check.torproject.org, and three nodes on one computer through an onion service). Not tried: mail or calendar providers over Tor, long running, or Linux and Windows.
+
+### A relay as an onion service
+
+To publish the relay as an onion service, run it on this computer only and let Tor bring visitors to it. Shut its bridges: an onion visitor arrives from this computer, so the check that keeps the mail and OpenCode bridges to this computer cannot tell it apart.
+
+```
+EODB_NO_BRIDGES=1 EODB_RELAY_KEY=<long random value> node app/serve.mjs 8852     # 127.0.0.1 only
+
+# in torrc (Linux: /etc/tor/torrc, Homebrew: /opt/homebrew/etc/tor/torrc), then restart tor
+HiddenServiceDir /var/lib/tor/foldbase/
+HiddenServicePort 80 127.0.0.1:8852
+# the address is then in /var/lib/tor/foldbase/hostname; the route is  relay:http://<that address>
+```
+
+Only nodes started with `--tor` or `--tor-only` use a `.onion` route. A relay keeps a space apart for each address it is reached by, so members meet only if they name it the same way, or if one device uses both addresses and carries between them: for ordinary and Tor members of one space, give a `--tor` node both, `--routes relay:http://<address>.onion,relay:https://<host>`. With an owner key, each address needs it once, and `--relay-key` goes to the first route only: start once with each address first. Keep `HiddenServiceDir` private: whoever holds it can be that address.
+
+### The firewall
+
+The guard inside the program is not as strong as the machine's firewall. It holds what this program does through Node; it does not hold code that breaks out of it, a fault in Node itself, or any other program. For a stronger hold, run the node as a user of its own and let that user reach nothing but Tor's port (Tor runs as another user). Linux with nftables (an example, not tried here):
+
+```
+table inet foldbase {
+  chain out {
+    type filter hook output priority 0; policy accept;
+    meta skuid "foldbase" ip daddr 127.0.0.1 tcp dport 9050 accept
+    meta skuid "foldbase" reject
+  }
+}
+```
+
+This does not cover a name looked up for the program by another service, such as systemd-resolved asked over its local socket.
 
 ## Routes
 
