@@ -112,7 +112,7 @@ test('synced data goes to the owner’s storage too, comes back, and that storag
   const fetcher = (url, init) => (url.startsWith('http://localhost:1') ? worker.fetch(new Request(url, init), env) : fetch(url, init));
   const account = await newInbox({ server: 'http://localhost:1', operatorToken: 'operator', fetcher }), c = inboxClient(account, fetcher);
   await c.setStorage({ kind: 'webdav', url: `${s.dav}/dav`, user: 'me@x.org', password: 'app-pass' });
-  const big = new Uint8Array(2_500_000).fill(5), headers = { 'x-relay-pass': 'ab'.repeat(32) };
+  const big = new Uint8Array(2_500_000).fill(5), headers = { 'x-relay-pass': 'ab'.repeat(32), 'x-relay-key': 'operator' };
   assert.equal((await fetcher('http://localhost:1/o/space/1.seg', { method: 'PUT', body: big, headers })).status, 201);
   assert.equal(s.files.size, 1); assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM pieces').get().n, 0);
   assert.equal((await (await fetcher('http://localhost:1/o/space/1.seg', { headers })).arrayBuffer()).byteLength, big.length);
