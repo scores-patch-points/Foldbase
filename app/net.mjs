@@ -118,14 +118,18 @@ async function getObject(raw, key, name, kinds) {
   const whole = await open(kinds.whole, name, sealed); if (whole) return whole;
   const list = await open(kinds.list, name, sealed); if (!list) return null;
   let m; try { m = JSON.parse(new TextDecoder().decode(list)); } catch (e) { return null; }
-  if (!m || !Array.isArray(m.pieces) || !Number.isSafeInteger(m.size) || m.size < 0 || m.size > m.pieces.length * PIECE_SIZES[0] || !m.pieces.every(isFileObject)) return null;
-  const out = new Uint8Array(m.size); let at = 0;
+  // the list is written by whoever holds the key: it takes room only as its pieces arrive, and no piece twice, so it cannot ask for more than is there
+  if (!m || !Array.isArray(m.pieces) || !Number.isSafeInteger(m.size) || m.size < 0 || m.size > m.pieces.length * PIECE_SIZES[0] || !m.pieces.every(isFileObject) || new Set(m.pieces).size !== m.pieces.length) return null;
+  const parts = []; let at = 0;
   for (const p of m.pieces) {
     const part = await open(kinds.piece, p, await raw.get(p));
     if (!part || at + part.length > m.size) throw Object.assign(new Error('a piece of it is missing or damaged there'), { broken: true });
-    out.set(part, at); at += part.length;
+    parts.push(part); at += part.length;
   }
-  return at === m.size ? out : null;
+  if (at !== m.size) return null;
+  const out = new Uint8Array(m.size); at = 0;
+  for (const part of parts) { out.set(part, at); at += part.length; }
+  return out;
 }
 
 /** put a file's payload on a route under `name`, in pieces if it is large or the route will not take it whole. `pieceName(size, index)` names

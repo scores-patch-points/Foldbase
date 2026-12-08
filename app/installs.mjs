@@ -36,8 +36,10 @@ export const ROUTES = [
     address: 'lxmf:<32-hex LXMF address of a member>?tag=<32 hex>  (share link only, never announced in the log)' },
   { scheme: 'nearby', carrier: 'phone to phone over Bluetooth, no internet and no server (the Android app)', runtimes: ['android'], file: 'app/nearby.mjs', test: 'app/test/nearby.test.mjs', status: 'kit',
     address: 'nearby:  (nothing to type: a shared space in the Android app syncs with any phone beside it that holds the space key; not yet run on two phones)' },
-  { scheme: 'webrtc', carrier: 'browser to browser, no relay (webrtcChannel in app/direct.mjs)', runtimes: ['browser'], file: 'app/direct.mjs', test: 'app/test/direct.test.mjs', status: 'gap',
-    address: 'none yet: the channel exists, but no route scheme or signaler is wired into the engine' },
+  { scheme: 'webrtc', carrier: 'browser to browser over a data channel: devices of a space meet through its relay (sealed and signed), then send straight to each other', runtimes: ['browser'], file: 'app/peers.mjs', test: 'app/test/webrtc.test.mjs', status: 'tested',
+    address: 'webrtc:peers  (OFF until turned on, on each device, under Settings > Straight between devices: connected devices see each other\'s network address; the same network only, unless the space has a video relay; the test uses a stand-in, and it has run between two browser origins on one computer, never between two devices)' },
+  { scheme: 'file', carrier: 'the whole space sealed into one file you move yourself: USB stick, AirDrop, email', runtimes: ['browser'], file: 'app/space-file.mjs', test: 'app/test/space-file.test.mjs', status: 'tested',
+    address: 'file:by-hand  (Settings > Move by file; a password lets a device not yet linked open it; run between two browser origins on one computer, never between two devices or through a real share sheet)' },
 ];
 
 /** The kinds of app. `speaks`: route schemes it can dial. `serves`: route schemes it hosts for others. `files`/`tests`: repo paths, checked to exist. */
@@ -45,13 +47,13 @@ export const APPS = [
   {
     id: 'web-app', label: 'Web app (any browser)', role: 'surface', runtime: 'browser', status: 'tested',
     what: 'The full app: tables, files, documents, automations, chat, the log. Data is sealed in the browser (OPFS or IndexedDB) and synced over routes.',
-    needs: ['a browser with WebCrypto (Chromium verified; Firefox and Safari not run)', 'one URL that serves the page, and one route both devices can reach'],
+    needs: ['a browser with WebCrypto (Chromium verified; Firefox and Safari not run)', 'one URL that serves the page, and one route both devices can reach (a file carried between them counts)'],
     install: ['nothing to install: open the page (add it to the home screen on a phone)'],
     run: ['node app/serve.mjs 8852            # the page and a blind relay on one origin', 'ngrok http 8852                     # or any HTTPS tunnel: one URL reaches both'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'filen', 'gscript'], serves: [],
-    writes: 'every op in the contract below, from its screens', joins: 'opens a share link (#join=...) as a guest; stored under the space name the link carries',
-    files: ['app/index.html', 'app/serve.mjs', 'app/engine.mjs'], tests: ['app/test/share.test.mjs', 'app/test/engine.test.mjs'],
-    limits: ['every member with the link reads everything (no per-person read scopes yet)', 'two libraries (parsing, formulas) still load from a CDN'],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'filen', 'gscript', 'webrtc', 'file'], serves: [],
+    writes: 'every op in the contract below, from its screens', joins: 'opens a share link (#join=...) as a guest, or a sealed file with its password; stored under the space name the link carries',
+    files: ['app/index.html', 'app/serve.mjs', 'app/engine.mjs', 'app/peers.mjs', 'app/space-file.mjs'], tests: ['app/test/share.test.mjs', 'app/test/engine.test.mjs', 'app/test/webrtc.test.mjs', 'app/test/space-file.test.mjs'],
+    limits: ['every member with the link reads everything (no per-person read scopes yet)', 'two libraries (parsing, formulas) still load from a CDN', 'a direct connection is off until turned on on both devices, needs a relay to introduce them (there is no introduction by hand), and does not carry a file over 64 MB', 'a sealed file holds the whole space every time, and is built in memory'],
   },
   {
     id: 'android-app', label: 'Android app (phone to phone, no internet)', role: 'surface', runtime: 'android', status: 'kit',

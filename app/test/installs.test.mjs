@@ -25,11 +25,13 @@ test('2. every route scheme the engine and the Node apps build in is in the cata
   for (const s of engine) assert.ok(known.has(s), `engine route ${s} is not in the catalog`);
   const headless = read('app/headless.mjs'), server = read('app/server.mjs');
   const nodeOnly = ['direct', 'reticulum', 'lxmf'];
+  const pageOnly = ['webrtc', 'file'];   // only a browser has peer connections, and a file is handed over by a person at a screen
+  const everywhere = engine.filter((s) => !pageOnly.includes(s));
   for (const s of nodeOnly) assert.ok(headless.includes(`${s}: `) && known.has(s), `${s} is a headless route`);
   const byId = Object.fromEntries(APPS.map((a) => [a.id, a]));
   assert.deepEqual(new Set(byId['web-app'].speaks), new Set(engine), 'the browser dials exactly the engine\'s built-in routes');
-  assert.deepEqual(new Set(byId['headless-node'].speaks), new Set([...engine, ...nodeOnly]));
-  assert.deepEqual(new Set(byId['projection-server'].speaks), new Set(engine.concat(nodeOnly.filter((s) => server.includes(`${s}: `)))));
+  assert.deepEqual(new Set(byId['headless-node'].speaks), new Set([...everywhere, ...nodeOnly]));
+  assert.deepEqual(new Set(byId['projection-server'].speaks), new Set(everywhere.concat(nodeOnly.filter((s) => server.includes(`${s}: `)))));
   for (const a of APPS) for (const s of [...a.speaks, ...a.serves]) assert.ok(known.has(s), `${a.id} names unknown route ${s}`);
   for (const r of ROUTES.filter((x) => x.status === 'gap')) assert.ok(!engine.includes(r.scheme), `${r.scheme} is wired now: update its status`);
 });

@@ -8,8 +8,9 @@
 
 const te = new TextEncoder(), td = new TextDecoder();
 const pipe = async (bytes, s) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(s)).arrayBuffer());
-const pack = async (o) => pipe(te.encode(JSON.stringify(o)), new CompressionStream('deflate-raw'));
-const unpack = async (b) => JSON.parse(td.decode(await pipe(b, new DecompressionStream('deflate-raw'))));
+// an introduction is squeezed to fit a relay's one-time drop (also used by the direct sync route, direct.mjs and peers.mjs)
+export const pack = async (o) => pipe(te.encode(JSON.stringify(o)), new CompressionStream('deflate-raw'));
+export const unpack = async (b) => JSON.parse(td.decode(await pipe(b, new DecompressionStream('deflate-raw'))));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const PIECE = 1024 * 1024;                          // the most one request may ask for
 const FRAME = 60 * 1024, HIGH = 4 * 1024 * 1024;           // typed gap: hand-set sizes, kept under data-channel limits
@@ -17,7 +18,7 @@ const POLL_MS = 1200, ANSWER_MS = 20000, REQUEST_MS = 20000;
 const rand = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 const GATHER_MS = 4000, QUIET_MS = 250;   // typed gap: hand-set waits
-async function described(pc) {
+export async function described(pc) {
   if (pc.iceGatheringState !== 'complete') await new Promise((r) => {
     let quiet = null; const end = () => { clearTimeout(quiet); r(); };
     pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') end(); });
