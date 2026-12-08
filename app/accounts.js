@@ -8,13 +8,13 @@
 // one web address and their keys are in memory.
 (function () {
   const real = { local: window.localStorage, session: window.sessionStorage, idb: window.indexedDB };
-  const DEVICE = new Set(['eodb-space', 'eodb-spaces', 'eodb-drop', 'eodb-first', 'eodb-labels', 'eodb-theme', 'eodb-lock', 'eodb-ask', 'eodb-private', 'eodb-level', 'eodb-menu', 'eodb-section-order', 'eodb-section-shut']);
+  const DEVICE = new Set(['eodb-space', 'eodb-spaces', 'eodb-drop', 'eodb-first', 'eodb-labels', 'eodb-theme', 'eodb-lock', 'eodb-ask', 'eodb-askpw', 'eodb-private', 'eodb-level', 'eodb-menu', 'eodb-section-order', 'eodb-section-shut']);
   const framed = new URLSearchParams(location.search).get('framed');
   const list = () => { try { return JSON.parse(real.local.getItem('eodb-spaces') || '[]'); } catch (e) { return []; } };
   const account = () => window.__SPACE || framed || real.session.getItem('eodb-space') || real.local.getItem('eodb-space') || list()[0] || 'Work';
   if (real.local.getItem('eodb-first') === null) real.local.setItem('eodb-first', list()[0] || real.local.getItem('eodb-space') || 'Work');
   const first = () => real.local.getItem('eodb-first');
-  const shared = (k) => DEVICE.has(k) || k.startsWith('eodb-passkey:') || k.startsWith('eodb-seal:');
+  const shared = (k) => DEVICE.has(k) || k.startsWith('eodb-passkey:') || k.startsWith('eodb-seal:') || k.startsWith('eodb-locked:');
   const prefix = () => (account() === first() ? '' : `acct:${account()}:`);
   const name = (k) => (shared(String(k)) ? String(k) : prefix() + k);
 
@@ -87,7 +87,7 @@
     const own = space === first(), p = `acct:${space}:`;
     for (const under of [real.local, real.session]) {
       const keys = []; for (let i = 0; i < under.length; i++) keys.push(under.key(i));
-      for (const k of keys) if (k.startsWith(`vault:${space}:`) || k === `eodb-seal:${space}` || (own ? !k.startsWith('acct:') && !k.startsWith('vault:') && !shared(k) : k.startsWith(p))) under.removeItem(k);
+      for (const k of keys) if (k.startsWith(`vault:${space}:`) || k === `eodb-seal:${space}` || k === `eodb-locked:${space}` || (own ? !k.startsWith('acct:') && !k.startsWith('vault:') && !shared(k) : k.startsWith(p))) under.removeItem(k);
     }
     const known = real.idb.databases ? (await real.idb.databases()).map((d) => d.name) : [];
     for (const n of known) if (own ? !n.startsWith('acct:') && !/^(eodb|pharos)/.test(n) : n.startsWith(p)) real.idb.deleteDatabase(n);   // regex-ok: database name
