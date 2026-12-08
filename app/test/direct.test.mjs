@@ -46,3 +46,17 @@ test('3. the direct link is sealed: the serving side holds only ciphertext', asy
 test('4. the webrtc channel is browser-only and refuses to run in Node', async () => {
   assert.throws(() => webrtcChannel({}), /browser only/);
 });
+
+test('5. the serving side may be a slow store (a database), and one that fails is reported instead of left to hang', async () => {
+  const [a, b] = memoryChannelPair();
+  const held = new Map(), later = (v) => new Promise((r) => setTimeout(() => r(v), 5));
+  let full = false;
+  directServer(b, { keys: () => later([...held.keys()]), get: (n) => later(held.get(n)), set: async (n, x) => { await later(); if (full) throw new Error('no room'); held.set(n, x); } });
+  const c = directCarrier(a), bytes = new TextEncoder().encode('kept');
+  await c.putNew('n/1', bytes);
+  assert.deepEqual(await c.list(), ['n/1']);
+  assert.deepEqual(await c.get('n/1'), bytes);
+  assert.equal(await c.get('n/2'), null);
+  full = true;
+  await assert.rejects(c.putNew('n/2', bytes), /no room/);
+});

@@ -1,0 +1,103 @@
+// The Android shell, as far as it can be run without a phone: its Java that is not Android's (ShellTests.java), the script that hands the page its radio
+// (web/config.js), and two whole apps' worth of sync through the real bridge and links, with TCP on this machine where Bluetooth would be.
+//   node --test android/test/*.test.mjs          (needs a JDK: JAVA_HOME, or Android Studio's on a Mac)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { until, rows, addRow, addFile, cells, BASE, TIMES } from '../../app/test/air.mjs';
+import { openSpace, parseJoin } from '../../app/engine.mjs';
+import { nearbyHub, memoryBox } from '../../app/nearby.mjs';
+import * as B from '../../app/vendor/pharos/browser-store.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url)), android = path.dirname(here);
+const jdk = [process.env.JAVA_HOME, '/Applications/Android Studio.app/Contents/jbr/Contents/Home'].find((h) => h && fs.existsSync(path.join(h, 'bin', 'javac')))
+  || (spawnSync('javac', ['-version']).status === 0 ? '' : null);
+const skip = jdk === null && 'NOT RUN: no JDK. Set JAVA_HOME (Android Studio\'s is found by itself on a Mac)';
+const tool = (name) => (jdk ? path.join(jdk, 'bin', name) : name);
+
+let classes = null;
+function compiled() {
+  if (classes) return classes;
+  classes = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-shell-'));
+  const pure = ['Frames', 'Link', 'Bridge', 'Finder', 'Site'].map((n) => path.join(android, 'src', 'app', 'foldbase', `${n}.java`));
+  const tests = ['ShellTests', 'FakePhone'].map((n) => path.join(here, 'app', 'foldbase', `${n}.java`));
+  execFileSync(tool('javac'), ['-nowarn', '-encoding', 'utf-8', '-d', classes, ...pure, ...tests]);
+  return classes;
+}
+test.after(() => { if (classes) fs.rmSync(classes, { recursive: true, force: true }); });
+
+test('the Java: framing, links, the bridge to the page, whom to connect to, what is served', { skip }, () => {
+  const r = spawnSync(tool('java'), ['-Dfile.encoding=UTF-8', '-cp', compiled(), 'app.foldbase.ShellTests'], { encoding: 'utf8', timeout: 120_000 });
+  assert.equal(r.status, 0, `\n${r.stdout}${r.stderr}`);
+});
+
+test('the page takes the radio only from the shell: a port that does not come with the page\'s own word is ignored', () => {
+  const src = fs.readFileSync(path.join(android, 'web', 'config.js'), 'utf8');
+  let listener = null;
+  const win = { addEventListener: (kind, f) => { assert.equal(kind, 'message'); listener = f; } };
+  new Function('window', src)(win);
+  assert.deepEqual(win.EODB_ROUTES, ['nearby:']);
+  const got = [];
+  listener({ data: undefined, ports: ['early'] });
+  win.EODB_SHELL.onRadio((p) => got.push(p));
+  win.__radioWord = 'foldbase-radio-1234';
+  listener({ data: 'foldbase-radio', ports: ['a frame\'s'] });
+  listener({ data: 'foldbase-radio-9999', ports: ['a guess'] });
+  listener({ data: 'foldbase-radio-1234', ports: [] });
+  assert.deepEqual(got, []);
+  listener({ data: 'foldbase-radio-1234', ports: ['the shell\'s'] });
+  assert.deepEqual(got, ['the shell\'s']);
+});
+
+// one frame per message on the fake phone's stdin and stdout (the shape app/tcp.mjs uses)
+function fakePhone(args) {
+  const child = spawn(tool('java'), ['-Dfile.encoding=UTF-8', '-cp', compiled(), 'app.foldbase.FakePhone', ...args]);
+  const phone = { child, log: '', hub: nearbyHub({ boxFor: () => box, times: { ...TIMES, quietMs: 1000 } }) };
+  const box = memoryBox();
+  let buf = Buffer.alloc(0);
+  child.stdout.on('data', (chunk) => {
+    buf = Buffer.concat([buf, chunk]);
+    while (buf.length >= 4 && buf.length >= 4 + buf.readUInt32BE(0)) { const n = buf.readUInt32BE(0); phone.hub.heard(buf.toString('utf8', 4, 4 + n)); buf = buf.subarray(4 + n); }
+  });
+  child.stderr.on('data', (d) => { phone.log += d; });
+  child.stdin.on('error', () => {});
+  phone.hub.attach((m) => { const b = Buffer.from(m, 'utf8'), h = Buffer.alloc(4); h.writeUInt32BE(b.length); child.stdin.write(Buffer.concat([h, b])); });
+  return phone;
+}
+const open = (phone, store, extra = {}) => openSpace({ name: 'eodb', ...store, cells, autosync: false, live: (key, earlier) => phone.hub.live('eodb', key, earlier), ...extra });
+const store = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
+
+test('two apps sync through the real shell code: join, rows both ways, a 1.2 MB file, and the link ending', { skip, timeout: 120_000 }, async (t) => {
+  const children = [], spaces = [];
+  t.after(() => { for (const s of spaces) s.close(); for (const c of children) c.kill(); });
+
+  const a = fakePhone(['listen']); children.push(a.child);
+  const A = await open(a, store()); spaces.push(A);
+  a.hub.onPeer(() => { A.syncOnce(); });
+  for (const [op, body] of BASE) A.append(op, body);
+  const big = 'x'.repeat(1_200_000), hash = addFile(A, big, 'big.txt');
+  const link = await A.share({ routes: ['nearby:'] }); await A.settle();
+  await until(() => /PORT \d+/.test(a.log), 'the first phone to listen', 30_000);
+
+  const b = fakePhone(['dial', /PORT (\d+)/.exec(a.log)[1]]); children.push(b.child);
+  assert.equal(await b.hub.whenReady('eodb', parseJoin(link).key, { timeoutMs: 60_000 }), true, `never ready\n${a.log}${b.log}`);
+  const G = await open(b, store(), { join: link }); spaces.push(G);
+  b.hub.onPeer(() => { G.syncOnce(); });
+  for (let i = 0; i < 2; i++) { await G.syncOnce(); await A.syncOnce(); }
+  assert.deepEqual(rows(G), ['start']);
+  assert.equal(G.blobs.get(hash).bytes.length, big.length, 'the file arrived whole');
+
+  addRow(G, 'r2', 'from the second phone'); await G.settle(); await G.syncOnce(); await A.syncOnce();
+  assert.deepEqual(rows(A), ['from the second phone', 'start']);
+  assert.equal(A.report().share.routesUp, 1);
+
+  b.child.kill();
+  await until(() => a.hub.status().phones === 0, 'the first phone to notice');
+  addRow(A, 'r3', 'with nobody there'); await A.settle(); await A.syncOnce();
+  assert.equal(A.report().share.routesUp, 0);
+  assert.ok(A.report().share.pending > 0);
+});

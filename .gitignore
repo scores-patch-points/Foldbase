@@ -34,3 +34,6 @@ app/version.json
 # the extension package is built (node extension/package.mjs), never committed: a stored copy goes stale and ships old code
 extension/dist/
 tools/editors/node_modules/
+# built APKs and intermediates; a locally made debug key
+android/build/
+android/debug.keystore
