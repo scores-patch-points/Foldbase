@@ -41,6 +41,11 @@ const space = await openSpace({
   adapters: { direct: directAdapter, reticulum: reticulumAdapter, lxmf: lxmfAdapterVia(String(flags['lxmf-bridge'] || process.env.EODB_LXMF_BRIDGE || '127.0.0.1:7772')) },
 });
 
+// A relay with an owner key (box.mjs) lets only its owner start a box: --relay-key or $EODB_RELAY_KEY, kept with this node's secrets after the first run.
+// It is given to the FIRST relay in --routes and to no other: a second one may be someone else's, and holding your key it could start boxes on yours.
+const relayKey = flags['relay-key'] || process.env.EODB_RELAY_KEY;
+if (relayKey) for (const r of routes) if (await space.setRelayKey(r, relayKey)) break;
+
 if (space.role !== 'guest' && routes.length) {
   const link = await space.share({ routes });
   process.stdout.write(JSON.stringify({ role: space.role, link, routes }) + '\n');
@@ -51,7 +56,7 @@ if (space.role !== 'guest' && routes.length) {
 // optional: write one identifying entry so the exchange is visible (e.g. --note "hello from hyphae-secure")
 if (flags.note) { space.append('ws+', { id: `w:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`, name: String(flags.note) }); await space.settle(); await space.syncOnce(); }
 
-space.onStatus(() => { const s = space.report().share; if (s) process.stdout.write(JSON.stringify({ routes: s.routes, routesUp: s.routesUp, last: s.last, error: s.error, quarantined: s.quarantined }) + '\n'); });
+space.onStatus(() => { const s = space.report().share; if (s) process.stdout.write(JSON.stringify({ routes: s.routes, routesUp: s.routesUp, last: s.last, error: s.error, quarantined: s.quarantined, ...(s.unsynced ? { unsynced: space.fileProblems().map((p) => `${p.name}: ${p.to === 'send' ? 'not stored on' : 'not fetched from'} ${p.where}, ${p.why}`) } : {}) }) + '\n'); });
 
 // remote control from Sideband or any LXMF client: --lxmf-bot --bot-allow <lxmf address>[,<address>...]  (silent to everyone not on the list)
 if (flags['lxmf-bot']) {

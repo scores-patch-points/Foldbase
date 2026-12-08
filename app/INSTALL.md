@@ -110,13 +110,13 @@ node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --po
 ## Blind relay
 <a id="relay"></a>
 
-Holds sealed objects for a space and never reads them: list, get, create-only put. Memory only.
+Holds sealed objects for a space and never reads them: list, get, create-only put. Each space has its own box, opened by a pass made from its key (app/box.mjs). Memory only.
 
 - **Needs:** Node 18+; an address every member can reach (an HTTPS tunnel is enough)
 - **Joins a shared space:** n/a
 - **Writes:** nothing: it stores ciphertext and does not hold the key
-- **Files:** `app/relay.mjs`, `app/serve.mjs`; **tests:** `app/test/share.test.mjs`
-- **Limits:** memory only: a restart empties it (the members still hold everything); one process
+- **Files:** `app/relay.mjs`, `app/serve.mjs`, `app/box.mjs`; **tests:** `app/test/share.test.mjs`, `app/test/relay-access.test.mjs`
+- **Limits:** memory only: a restart empties it (the members still hold everything); one process; without EODB_RELAY_KEY anyone who knows the address can start a box of their own and fill it (they see nobody else's)
 
 Install:
 ```
@@ -126,6 +126,7 @@ Run:
 ```
 node app/relay.mjs 8853 0.0.0.0     # relay only
 node app/serve.mjs 8852             # the page plus a relay on one origin
+EODB_RELAY_KEY=<long random value> node app/serve.mjs 8852   # new spaces only from the holder of that value
 ```
 
 ## Mailbox server
@@ -292,7 +293,7 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 ## Why they are commensurable
 
 - **One log.** Every app holds the same pharos log: content-addressed entries with a cell, a kind, an address and the causal frontier its writer had seen. The log is the database; tables, indexes and exports are deletable folds of it. (`app/vendor/pharos/core.mjs`)
-- **One vocabulary of writes.** Every surface writes the same 69 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper). (`app/engine.mjs OPS`)
+- **One vocabulary of writes.** Every surface writes the same 71 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), keep= (kept-at), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper), dev= (device-set). (`app/engine.mjs OPS`)
 - **One identity.** An account key grants each device a capability; every entry is signed by its device and counts only if a grant chain reaches the account. A guest device is granted through the invite in the link. (`app/engine.mjs, app/vendor/pharos/access.mjs`)
 - **One seal.** Everything leaves a device AES-256-GCM sealed under the space key, bound to its object name. Relays, mailboxes and bridges carry ciphertext and never hold the key. (`app/net.mjs sealedCarrier`)
 - **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, filen, gscript, direct, reticulum, lxmf. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)

@@ -66,6 +66,52 @@ window.dropIn = (op, body) => {
   ENGINE.append('in=', { ref, sec, folder: folderOf(sec) });
 };
 
+/* ---- where a file is stored: asked when one is added, whenever there is somewhere besides this device (engine.mjs: nodes, keepAt) ---- */
+const PLACE_KIND = { relay: 'Relay', http: 'Relay', mailbox: 'Mailbox', gdrive: 'Google Drive', direct: 'Direct link', reticulum: 'Radio mesh', lxmf: 'Radio mesh', lora: 'Radio gateway' };
+const nodeTitle = (n) => (n.kind === 'device' ? personName({ id: n.dev, name: n.name, device: n.device }) : n.name.endsWith('.workers.dev') ? 'Cloudflare relay' : PLACE_KIND[n.type] || 'Connection');
+const nodeSub = (n) => (n.kind === 'device' ? (n.mirror ? 'View-only mirror' : 'Linked device') : n.type === 'gdrive' ? 'Your own Drive' : n.name);
+/** the ticks: this device (when it holds the file), the places, then the other devices, which are only reached through a place */
+function whereBoxes(nodes, off, here) {
+  const row = (n) => '<label class="whr"><input type="checkbox" data-kind="' + n.kind + '" value="' + esc(n.id) + '"' + (off.has(n.id) ? '' : ' checked') + '><span><b>' + esc(nodeTitle(n)) + '</b><small>' + esc(nodeSub(n)) + '</small></span></label>';
+  const places = nodes.filter((n) => n.kind === 'place'), devices = nodes.filter((n) => n.kind === 'device');
+  return (here ? '<label class="whr"><input type="checkbox" checked disabled><span><b>This device</b><small>Always keeps what you add here</small></span></label>' : '') +
+    '<div class="gt">PLACES</div>' + places.map(row).join('') + (devices.length ? '<div class="gt">OTHER DEVICES</div>' + devices.map(row).join('') : '') +
+    '<p class="note whnone" hidden>With no place ticked it stays on this device only.</p><p class="note">Other devices get a file through the places you tick. Its name and a short description (such as column or sheet names) go to the whole space either way.</p>';
+}
+function whereWire(box) {
+  const sync = () => { const any = !!box.querySelector('input[data-kind="place"]:checked'); for (const i of box.querySelectorAll('input[data-kind="device"]')) i.disabled = !any; box.querySelector('.whnone').hidden = any; };
+  box.addEventListener('change', sync); sync();
+}
+/** null when everything is ticked (everywhere, including what is linked later), else the ticked nodes */
+function whereChosen(box) {
+  const all = [...box.querySelectorAll('input[data-kind]')], on = all.filter((i) => i.checked && !i.disabled);
+  return on.length === all.length ? null : on.map((i) => i.value);
+}
+// what was left unticked last time starts unticked next time, in this space, on this device
+const whereKey = () => 'eodb-where:' + ENGINE.name;
+const leftOut = () => { try { return new Set(JSON.parse(localStorage.getItem(whereKey()) || '[]')); } catch (e) { return new Set(); } };
+/** ask where something being added is stored. Resolves null if the person backs out, else { nodes } (null: everywhere). */
+function askWhere(what) {
+  const nodes = ENGINE.nodes();
+  if (!nodes.some((n) => n.kind === 'place')) return Promise.resolve({ nodes: null });   // nothing is shared: there is nowhere else to choose
+  return new Promise((res) => {
+    const o = document.createElement('div'); o.className = 'whover';
+    o.innerHTML = '<div class="sheet where" role="dialog" aria-modal="true" aria-label="Where to store it"><h2>Where should ' + esc(what) + ' be stored?</h2>' + whereBoxes(nodes, leftOut(), true) + '<div class="whbtns"><button class="b" data-no>Cancel</button><button class="b p" data-ok>Add</button></div></div>';
+    const done = (v) => { removeEventListener('keydown', key, true); o.remove(); res(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
+    o.onclick = (e) => {
+      if (e.target === o || e.target.closest('[data-no]')) return done(null);
+      if (!e.target.closest('[data-ok]')) return;
+      const chosen = whereChosen(o); localStorage.setItem(whereKey(), JSON.stringify([...o.querySelectorAll('input[data-kind]')].filter((i) => !i.checked).map((i) => i.value)));
+      done({ nodes: chosen && [ENGINE.nodeId, ...chosen] });
+    };
+    addEventListener('keydown', key, true);
+    document.body.appendChild(o); whereWire(o); o.querySelector('[data-ok]').focus();
+  });
+}
+/** record where a file is stored, BEFORE its bytes go in the store. Nothing is written for "everywhere" unless an earlier choice is being undone. */
+function keepWhere(hash, nodes) { if (nodes || ENGINE.keptAt(hash)) ENGINE.keepAt(hash, nodes); }
+
 /* ---- adding to Files: one button, one window: files, a folder, links, or pasted text, dropped or chosen, with each one's progress shown ---- */
 const LINK_MAX = 20 * 1024 * 1024;   // typed gap: the biggest file brought in from a link
 const PICKIN = (id, attrs) => '<input id="' + id + '" type="file" multiple hidden ' + (attrs || '') + '>';
@@ -102,8 +148,9 @@ function addRow(name, icon = 'file') {
   return { set(t, bad) { r.querySelector('.ast').textContent = t; r.classList.toggle('bad', !!bad); r.classList.toggle('ok', !bad && t !== 'Adding…'); } };
 }
 /** put one file's bytes in the space: the same file twice is kept once; it lands in the folder that is open (or the one given) and is read */
-async function storeFile({ name, bytes, type, url, folder }) {
+async function storeFile({ name, bytes, type, url, folder, nodes }) {
   const hash = await sha(bytes); if (D.files.some((x) => x.hash === hash)) return 'It is already here';
+  keepWhere(hash, nodes);
   BLOBS.set(hash, { bytes, type: type || '' }); const fe = await appendQ('file+', { ws: U.ws, hash, name, size: bytes.length, type: type || '', at: 'Today', ...(url ? { url } : {}) });
   if (folder !== undefined) await appendQ('in=', { ref: hash, sec: 'files', folder: folder || null });
   else if (url && folderOf('files')) await appendQ('in=', { ref: hash, sec: 'files', folder: folderOf('files') });
@@ -118,11 +165,13 @@ async function folderFor(parts) {   // the folders for a path inside an uploaded
   } return parent;
 }
 async function addFiles(list, keepTree) {
+  if (!list.length) return;
+  const where = await askWhere(list.length === 1 ? list[0].name : list.length + ' files'); if (!where) return;
   for (const f of list) {
     const row = addRow(keepTree && f.webkitRelativePath ? f.webkitRelativePath : f.name, 'file');
     try {
       const parts = keepTree && f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(0, -1) : [];
-      const dup = await storeFile({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), type: f.type, folder: parts.length ? await folderFor(parts) : undefined });
+      const dup = await storeFile({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), type: f.type, folder: parts.length ? await folderFor(parts) : undefined, nodes: where.nodes });
       row.set(dup || 'Added', false); if (dup) row.set(dup);
     } catch (e) { console.error(e); row.set('Could not add: ' + (e && e.message || e), true); }
   }
@@ -133,16 +182,18 @@ function addTextPanel() { const p = document.getElementById('addtext'); p.hidden
 async function addText() {
   const t = document.getElementById('addtxt'), text = t.value; if (!text.trim()) return;
   const first = text.trim().split('\n')[0].replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 40), name = (first || 'Pasted text') + '.txt';   // regex-ok: a file name
-  const row = addRow(name, 'file-text'); try { const dup = await storeFile({ name, bytes: new TextEncoder().encode(text), type: 'text/plain' }); row.set(dup || 'Added'); if (!dup) t.value = ''; } catch (e) { row.set('Could not add: ' + (e && e.message || e), true); }
+  const where = await askWhere(name); if (!where) return;
+  const row = addRow(name, 'file-text'); try { const dup = await storeFile({ name, bytes: new TextEncoder().encode(text), type: 'text/plain', nodes: where.nodes }); row.set(dup || 'Added'); if (!dup) t.value = ''; } catch (e) { row.set('Could not add: ' + (e && e.message || e), true); }
   D = fold(); refreshFilesBehind();
 }
 async function addLinks() {
-  const box = document.getElementById('addurl'), urls = box.value.split(/\s+/).map((x) => x.trim()).filter(Boolean); if (!urls.length) return; box.value = '';   // regex-ok: separating pasted addresses
-  for (const u of urls) { const row = addRow(u, 'link-simple'); await fetchLink(u, row); }
+  const box = document.getElementById('addurl'), urls = box.value.split(/\s+/).map((x) => x.trim()).filter(Boolean); if (!urls.length) return;   // regex-ok: separating pasted addresses
+  const where = await askWhere(urls.length === 1 ? 'this link' : urls.length + ' links'); if (!where) return; box.value = '';
+  for (const u of urls) { const row = addRow(u, 'link-simple'); await fetchLink(u, row, undefined, where.nodes); }
   D = fold(); refreshFilesBehind();
 }
 /** a web address: this page tries first (it works for sites that allow it); otherwise a helper device fetches it */
-async function fetchLink(text, row, forceName) {
+async function fetchLink(text, row, forceName, nodes) {
   let url; try { url = new URL(/^[a-z]+:\/\//i.test(text) ? text : 'https://' + text); } catch (e) { return row.set('That is not a web address', true); }   // regex-ok: a web address scheme
   if (!['http:', 'https:'].includes(url.protocol)) return row.set('Only web addresses (http or https)', true);
   if (guard('private')) return row.set('Off while "Use no outside services" is on', true);
@@ -153,9 +204,9 @@ async function fetchLink(text, row, forceName) {
     const bytes = new Uint8Array(await r.arrayBuffer()); if (bytes.length > LINK_MAX) return row.set('Larger than ' + LINK_MAX / 1048576 + ' MB', true);
     const type = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() || 'application/octet-stream';
     let name = forceName || decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() || '').replace(/[\\/\r\n]/g, '_').slice(0, 160) || url.hostname; if (!forceName && type === 'text/html' && !/\.html?$/i.test(name)) name += '.html';   // regex-ok: a file name
-    const dup = await storeFile({ name, bytes, type, url: url.href }); row.set(dup || 'Added ' + name);
+    const dup = await storeFile({ name, bytes, type, url: url.href, nodes }); row.set(dup || 'Added ' + name);
   } catch (e) {
     if (!PIM().helpers.length) return row.set('This site does not let the browser read it. A helper device can: connect one in Mail → Accounts', true);
-    await appendQ('url-in+', { id: uid('u') + Date.now().toString(36), url: url.href, ws: U.ws, folder: folderOf('files') || null, ...(forceName ? { name: forceName } : {}) }); row.set('Asked your helper to fetch it: it will appear in a minute');
+    await appendQ('url-in+', { id: uid('u') + Date.now().toString(36), url: url.href, ws: U.ws, folder: folderOf('files') || null, ...(forceName ? { name: forceName } : {}), ...(nodes ? { nodes } : {}) }); row.set('Asked your helper to fetch it: it will appear in a minute');
   }
 }

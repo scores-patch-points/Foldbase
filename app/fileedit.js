@@ -18,6 +18,7 @@ function editHow(f, bytes) {
 async function saveVersion(f, bytes, name = f.name) {
   const h = await sha(bytes); if (h === f.hash && name === f.name) return f.hash;
   const type = name === f.name ? f.type || '' : MIME[extName(name)] || '';
+  const at = ENGINE.keptAt(f.hash); keepWhere(h, at && [...at, ENGINE.nodeId]);   // a new version is stored where the one before it was
   await putBlob(bytes, type);
   const e = await appendQ('file+', { ws: f.ws, hash: h, name, size: bytes.length, type, at: 'Today', ...(name === f.name ? { prev: f.eid } : {}) });
   if (name === f.name) await appendQ('retract', { of: f.eid });
