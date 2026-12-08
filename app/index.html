@@ -58,14 +58,15 @@ import * as Passkey from './passkey.mjs';window.EODB_PASSKEY=Passkey;
 // is this the password of the open space? asked before a passkey is made to stand in for it
 window.EODB_CHECKPW=async(password)=>{const space=window.__SPACE||spaceName();try{const s=await B.openBrowserStore({name:space,backend:(await B.autoBackend('eodb-log-'+space)).backend,passphrase:password});s.close();return true;}catch(e){if(e&&e.code==='WRONG_PASSPHRASE')return false;throw e;}};
 const keymodeFor=async(space)=>{try{return await (await B.autoBackend('eodb-log-'+(space||spaceName()))).backend.getMeta('keymode');}catch{return null;}};
-// inside the Android app only (android/): a phone beside this one is a way to sync, with no internet
-const nearby=window.EODB_SHELL?(await import('./nearby.mjs')).fromShell(window):null;
+// inside the Android app only (android/): a phone beside this one is a way to sync, with no internet. Not in Tor only, where it hands the page no radio.
+const nearby=window.EODB_SHELL?.onRadio&&!window.EODB_SHELL.torOnly?(await import('./nearby.mjs')).fromShell(window):null;
 if(nearby){window.EODB_NEARBY=nearby;nearbyWatch(nearby);nearby.onPeer(()=>{if(window.ENGINE)window.ENGINE.syncOnce();});}
 // `rtc`: devices of a shared space may also connect browser to browser, once turned on; which servers may help is the page's to say (EODB_ICE, below)
+// An installed app set to Tor only (desktop/, android/): no direct connections, and no server this device did not choose itself (`chosenRoutesOnly`).
 const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,...rest}=opts;opts=rest;const kept=[await B.autoBackend('eodb-log-'+space),await B.autoBackend('eodb-blobs-'+space)];
  window.EODB_CANT_SAVE=kept.some(k=>k.kind==='memory');   // no IndexedDB (some private windows): "saving" would only fill this page's memory, so warnCantSave() says so
  const [log,blobs]=unsaved?[{backend:B.memoryBackend()},{backend:B.memoryBackend()}]:kept;window.__SPACE=space;if(!framed)sessionStorage.setItem('eodb-space',space);
- window.__ENGINE_READY=openSpace({name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,join,rtc:{ice:()=>window.EODB_ICE?window.EODB_ICE():[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...opts}).then(e=>{window.ENGINE=e;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
+ window.__ENGINE_READY=openSpace({name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,join,rtc:window.EODB_SHELL?.torOnly?undefined:{ice:()=>window.EODB_ICE?window.EODB_ICE():[]},chosenRoutesOnly:!!window.EODB_SHELL?.torOnly,...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...opts}).then(e=>{window.ENGINE=e;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
@@ -76,7 +77,7 @@ addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.sli
 // a link made in the app has no relay to join by: the phone that made it has to be found first
 const beside=nearby&&join&&(()=>{try{return parseJoin(join).routes.includes('nearby:');}catch{return false;}})();
 // a space that arrives as a file: made on this device under the given name, filled from the file, then opened like any other
-const addFromFile=async(name,link,file)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a space from a file cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,file,autosync:false});await e.settle();e.close();};
+const addFromFile=async(name,link,file)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a space from a file cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,file,autosync:false,chosenRoutesOnly:!!window.EODB_SHELL?.torOnly});await e.settle();e.close();};
 window.__EODB_BOOT={findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code:new URLSearchParams(location.hash.slice(1)).get('p')||undefined,file,open,keymodeFor,joinSpace};
 </script>
 <script type="module">
@@ -2055,9 +2056,9 @@ function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
  const type=b.type||'',kind=viewKind(f,b.bytes);let body='';
  if(U.fhist!=null)body=isTab?fileTableRo(hash):'<p class="note">No content preview in history for this file type.</p>';
  else if(kind==='csv'&&U.fpanel==='schema')body=csvEditGrid(hash);
- else if(kind==='html'){try{const html=new TextDecoder().decode(b.bytes),ok=U.remoteImg===hash,remote=html.includes('src="http')||html.includes("src='http"),asSrc=U.htmlmode==='source';
+ else if(kind==='html'){try{const html=new TextDecoder().decode(b.bytes),ok=!torOnly()&&U.remoteImg===hash,remote=html.includes('src="http')||html.includes("src='http"),asSrc=U.htmlmode==='source';
    const modes='<div class="vmodes">'+[['page','Page'],['source','HTML']].map(([m,l])=>'<button type="button" aria-pressed="'+((m==='source')===asSrc)+'" onclick="U.htmlmode=\''+m+'\';render()">'+l+'</button>').join('')+'</div>';
-   body=modes+(asSrc?'<pre class="vsrc">'+esc(html.slice(0,600000))+'</pre>':(remote&&!ok?'<div class="alert" style="margin:0;border-radius:0">'+ic('eye')+' This page pulls in images from the web. They are not loaded, so opening it stays private. <button class="b" onclick="U.remoteImg=\''+hash+'\';render()">Load images</button></div>':'')+'<iframe class="htmlview" sandbox="allow-popups allow-popups-to-escape-sandbox" title="'+esc(f.name)+'" srcdoc="'+esc(htmlSrcdoc(html,ok))+'"></iframe>');}catch(e){body='<p class="note" style="padding:16px">Could not decode as text.</p>';}}
+   body=modes+(asSrc?'<pre class="vsrc">'+esc(html.slice(0,600000))+'</pre>':(remote&&!ok?'<div class="alert" style="margin:0;border-radius:0">'+ic('eye')+' This page pulls in images from the web. They are not loaded, so opening it stays private. '+(torOnly()?'In Tor only they stay that way.':'<button class="b" onclick="U.remoteImg=\''+hash+'\';render()">Load images</button>')+'</div>':'')+'<iframe class="htmlview" sandbox="allow-popups allow-popups-to-escape-sandbox" title="'+esc(f.name)+'" srcdoc="'+esc(htmlSrcdoc(html,ok))+'"></iframe>');}catch(e){body='<p class="note" style="padding:16px">Could not decode as text.</p>';}}
  else body='<div id="vwhost" data-hash="'+hash+'"></div>';
  let panel='';if(isTab&&U.fpanel==='schema'){const t=csvTable(hash);if(t)panel='<div style="margin-top:12px">'+fileSchemaPanel(t)+'</div>';}
  let hpanel='';if(U.fpanel==='hist')hpanel=versionPanel(f)+fileHistPanel(hash);
@@ -2347,7 +2348,7 @@ const canLetNew=()=>ENGINE.role!=='guest'&&!guard('ask');   // the same rule as 
 const plural=(n,w,many)=>n+' '+(n===1?w:many||w+'s');
 function fileSays(t){U.filemsg=t;const e=document.getElementById('filemsg');if(e)e.textContent=t;}
 function fileState(){const r=ENGINE.report().share;return r&&r.byHand&&r.pending?plural(r.pending,'change')+' not in a saved file yet.':'';}
-function vByFile(){return '<div class="gt">MOVE BY FILE</div><div class="card"><div class="note" style="margin-bottom:10px">Everything in this space as one sealed file, to carry by USB stick, AirDrop or email. Nothing in it can be read without this space\u2019s key, or the password you give it.</div><div class="fh">'+(window.EODB_SHELL?'':'<button class="b p" onclick="saveFileSheet()">'+ic('download-simple')+' Save a sealed file</button>')+'<label class="b" style="cursor:pointer">'+ic('upload-simple')+' Open a sealed file<input id="openfile" type="file" hidden onchange="openSealedFile(this.files[0]);this.value=\'\'"></label></div>'+(window.EODB_SHELL?'<div class="note" style="margin-top:8px">Saving a file out of the Android app does not work yet.</div>':'')+'<div class="note" id="filestate" style="margin-top:8px">'+esc(fileState())+'</div><div class="note" id="filemsg" role="status">'+esc(U.filemsg||'')+'</div></div>';}
+function vByFile(){return '<div class="gt">MOVE BY FILE</div><div class="card"><div class="note" style="margin-bottom:10px">Everything in this space as one sealed file, to carry by USB stick, AirDrop or email. Nothing in it can be read without this space\u2019s key, or the password you give it.</div><div class="fh">'+(window.EODB_SHELL?'':'<button class="b p" onclick="saveFileSheet()">'+ic('download-simple')+' Save a sealed file</button>')+'<label class="b" style="cursor:pointer">'+ic('upload-simple')+' Open a sealed file<input id="openfile" type="file" hidden onchange="openSealedFile(this.files[0]);this.value=\'\'"></label></div>'+(window.EODB_SHELL?'<div class="note" style="margin-top:8px">Saving a file out of this app does not work yet.</div>':'')+'<div class="note" id="filestate" style="margin-top:8px">'+esc(fileState())+'</div><div class="note" id="filemsg" role="status">'+esc(U.filemsg||'')+'</div></div>';}
 function saveFileSheet(){
  if(UNSAVED){keepNow().then(ok=>{if(ok)saveFileSheet();});return;}
  const only=!ENGINE.report().share,may=canLetNew();
@@ -2547,7 +2548,7 @@ function copyLink(){try{navigator.clipboard.writeText(U.shareLink);}catch(e){}}
 /* ---- sending links to people: the OS share sheet (messages, mail, AirDrop, contacts) with a clipboard fallback ---- */
 async function sendShare(title,url){if(navigator.share){try{await navigator.share({title,url});return true;}catch(e){if(e&&e.name==='AbortError')return true;}}try{await navigator.clipboard.writeText(url);return true;}catch(e){return false;}}
 async function sendSpace(){await sendShare('My space',U.shareLink);}
-async function shareFileLink(hash){if(window.EODB_SHELL)throw new Error('A link to one file cannot be made in the Android app yet.');const f=D.files.find(x=>x.hash===hash);const link=await ENGINE.shareFile(hash,{name:f&&f.name});return location.origin+location.pathname+'#file='+encodeURIComponent(link);}
+async function shareFileLink(hash){if(window.EODB_SHELL)throw new Error('A link to one file cannot be made in this app yet.');const f=D.files.find(x=>x.hash===hash);const link=await ENGINE.shareFile(hash,{name:f&&f.name});return location.origin+location.pathname+'#file='+encodeURIComponent(link);}
 async function shareFile(hash){try{const f=D.files.find(x=>x.hash===hash);const url=await shareFileLink(hash);const sent=await sendShare(f?f.name:'Shared file',url);U.msg=sent?'Share sheet opened — pick a person or app.':'Link copied to the clipboard.';render();}catch(e){U.msg=String(e&&e.message||e);render();}}
 /* ---- opening a shared file: no space, no account — fetch, decrypt, verify, download ---- */
 async function openSharedFile(link){
@@ -2569,6 +2570,7 @@ function nodeLabel(t){const i=String(t||'').lastIndexOf('_');if(i<0)return '<spa
 return '<span class="nchip" title="'+esc(t)+'" style="background:#'+hex+';color:'+contrastOn(hex)+'">'+esc(word)+'</span>';}
 function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(),p=ENGINE.profile();
  let h='<h1>Settings</h1>';
+ h+=vTorOnly();
  h+='<div class="gt">SPACE NAME</div><div class="card"><div style="display:flex;gap:8px"><input id="setname" type="text" style="flex:1;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:var(--s2);border:1px solid var(--line2);border-radius:8px;padding:8px 12px" value="'+esc(spaceLabel())+'" onkeydown="if(event.key===\'Enter\')saveSpaceName(this.value)"><button class="b p" onclick="saveSpaceName(document.getElementById(\'setname\').value)">Save</button></div></div>';
  h+='<div class="gt">LINK ANOTHER DEVICE</div><div class="card">';
  if(r.share&&r.share.alone)h+='<div class="note" style="margin-bottom:8px"><b>Nothing from the device that made this space has arrived here.</b> Open the app there. If it has removed a device since this one last synced, link this one again.</div>';
@@ -2616,7 +2618,11 @@ function nickSave(id){const v=document.getElementById('nk').value.trim().slice(0
 /* ---- protection: plain switches, each saying what it guards against. Kept on this device. ---- */
 (()=>{if(localStorage.getItem('eodb-level')==='strict')for(const k of ['lock','ask','private'])localStorage.setItem('eodb-'+k,'on');localStorage.removeItem('eodb-level');})();
 const guard=k=>localStorage.getItem('eodb-'+k)==='on';
-const automationsRunHere=()=>localStorage.getItem('eodb-worker')==='on';
+/* ---- Tor only: a setting of the installed apps (desktop/, android/), made in the app itself. The page is told of it and cannot change it. ---- */
+const torOnly=()=>window.EODB_SHELL?.torOnly===true;
+function vTorOnly(){if(!torOnly())return '';const mac=window.EODB_SHELL.kind==='mac';
+ return '<div class="gt">TOR ONLY</div><div class="card"><div class="fh"><b>'+ic('shield-check')+' Tor only is on</b></div><div class="note" style="margin-top:6px">Every connection goes through Tor or does not happen. If Tor is down it waits; it never falls back.'+(mac?'':' Here that rests on the VPN on this phone being Tor, which the app cannot check.')+'</div><div class="note" style="margin-top:6px">Off while it is on: connections straight between devices, video from another device, phones nearby, Google sign-in, and servers another device added to this space (add one here yourself to use it).</div>'+(mac?'<div class="note" style="margin-top:6px">It cannot cover everything on a Mac: see Connections, What Tor Only Covers, in the menu bar.</div>':'')+'<div class="note" style="margin-top:6px">It is changed '+(mac?'in the Connections menu':'with the Change button at the top of the app')+', never from here.</div></div>';}
+const automationsRunHere=()=>!window.EODB_SHELL?.torOnly&&localStorage.getItem('eodb-worker')==='on';
 const canLock=()=>!!window.ENGINE&&ENGINE.report().keymode==='passphrase';
 function setSeal(on){localStorage.setItem('eodb-seal:'+openingSpace(),on?'on':'off');render();}
 function setGuard(k,on){localStorage.setItem('eodb-'+k,on?'on':'off');render();}
@@ -2630,7 +2636,7 @@ function vSecurity(){const sw=(icon,title,why,on,change,off)=>'<label class="mro
  sw('lock-simple','Lock this account when I switch away',canLock()?'Its key is forgotten when you switch, so no other open account can reach it. You unlock it again to come back.'+erases:'Needs a password: make an account with one to use this.',sealsAway(openingSpace())&&canLock(),'setSeal(this.checked)',!canLock())+
  sw('shield-check','Double-check before giving full access','If you might tap the wrong button: asks before showing a code that lets a device change or delete things, and removes emailed links.',guard('ask'),'setGuard(\'ask\',this.checked)')+
  sw('eye-slash','Use no outside services','If you want nothing fetched or looked up elsewhere: no speech model download, and videos play and devices connect directly only on the same Wi-Fi.',guard('private'),'setGuard(\'private\',this.checked)')+
- sw('git-branch','Let linked devices run automations here','Off is safer. On: anything another linked device automates will also run on this one.',automationsRunHere(),'setAutomationsHere(this.checked)')+'</div>';}
+ sw('git-branch','Let linked devices run automations here',window.EODB_SHELL?.torOnly?'Off in Tor only: another device could make this one contact a server of its choosing.':'Off is safer. On: anything another linked device automates will also run on this one.',automationsRunHere(),'setAutomationsHere(this.checked)',!!window.EODB_SHELL?.torOnly)+'</div>';}
 /* ---- passkeys: open this space with a fingerprint, face or security key instead of typing the password (see passkey.mjs) ---- */
 function vPasskey(){const pk=window.EODB_PASSKEY;if(!pk)return '';const r=pk.record(openingSpace());
  let h='<div class="gt">PASSKEY</div><div class="card">';
@@ -2649,7 +2655,7 @@ async function addPasskey(){const input=document.getElementById('pkpw'),say=t=>{
 function removePasskey(i){const r=EODB_PASSKEY.record(openingSpace());if(!r||!r.keys[i]||!confirm('Stop this passkey from opening the space? Delete it in your device\u2019s password settings too.'))return;EODB_PASSKEY.remove(openingSpace(),r.keys[i].id);U.pkmsg='';render();}
 /* ---- Videos: a library one device keeps and serves; the others browse it and play on demand (see media.mjs) ---- */
 const relayServer=()=>D&&D.relay&&EODB_PATHS.relayUrls(D.relay.urls.join(' '))?D.relay:null;
-const ICE=()=>guard('private')?[]:[{urls:'stun:stun.cloudflare.com:3478'},...(relayServer()?[relayServer()]:[])];   // with no outside services nothing is asked for a network address: same network only
+const ICE=()=>guard('private')||torOnly()?[]:[{urls:'stun:stun.cloudflare.com:3478'},...(relayServer()?[relayServer()]:[])];   // with no outside services nothing is asked for a network address: same network only
 const myServer=()=>ENGINE.devicePub.slice(0,8);
 const videos=()=>(D.media||[]).filter(m=>/^[0-9a-f]{8}$/.test(m.server)&&/^[\w-]{1,64}$/.test(m.id));   // regex-ok: id format
 const posterSrc=p=>/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(String(p||''))?p:'';   // regex-ok: data address format
@@ -2658,33 +2664,33 @@ const progress=()=>{try{return JSON.parse(localStorage.getItem('foldbase-progres
 function setProgress(id,t,d){const p=progress();if(!t||t<5||(d&&t>d-8))delete p[id];else p[id]={t:Math.floor(t),d:Math.floor(d||0),at:Date.now()};localStorage.setItem('foldbase-progress',JSON.stringify(p));}
 let SERVER=null,PLAYER=null;const LINKS=new Map(),VIEW={n:0};
 const serverName=sv=>{if(sv===myServer())return 'this device';const x=ENGINE.people().find(p=>p.id===sv);return x?personName(x):'another device';};
-function startServing(){if(SERVER||!ENGINE.report().share||!videos().some(m=>m.server===myServer()))return;
+function startServing(){if(torOnly()||SERVER||!ENGINE.report().share||!videos().some(m=>m.server===myServer()))return;
  SERVER=EODB_MEDIA.serve({signal:l=>ENGINE.signal(l),serverId:myServer(),ice:ICE,open:async id=>videos().some(m=>m.id===id&&m.server===myServer())?EODB_MEDIA.fileFor(id):null,onViewers:n=>{VIEW.n=n;const e=document.getElementById('viewers');if(e)e.textContent=viewerWords();}});}
 const viewerWords=()=>VIEW.n?VIEW.n+' watching now':'ready for your other devices';
 const netKind=()=>String((navigator.connection&&(navigator.connection.type||navigator.connection.effectiveType))||'unknown').slice(0,16);
 const myTraces=()=>{try{return JSON.parse(localStorage.getItem('foldbase-paths')||'[]');}catch{return [];}};
 /* how connections went stays on this device: nothing about your networks is written to the log or sent anywhere */
 function leaveTrace(t){try{localStorage.setItem('foldbase-paths',JSON.stringify([...myTraces(),t].slice(-200)));}catch(e){}}
-async function tryWays(sv){const net=netKind(),ways=EODB_PATHS.order(myTraces(),{peer:sv,net,hasRelay:!!relayServer()&&!guard('private')});let last=null;
+async function tryWays(sv){if(torOnly())throw new Error('Videos kept on another device do not play in Tor only.');const net=netKind(),ways=EODB_PATHS.order(myTraces(),{peer:sv,net,hasRelay:!!relayServer()&&!guard('private')});let last=null;
  for(const w of ways){const t0=performance.now();
   try{const c=await EODB_MEDIA.connect({signal:l=>ENGINE.signal(l),serverId:sv,ice:ICE(),policy:EODB_PATHS.WAYS[w.way].policy});const ms=Math.round(performance.now()-t0),path=await c.path();c.how={ms,path};leaveTrace({peer:sv,net,way:w.way,ok:true,ms,path});return c;}
   catch(e){last=e;const why=String(e&&e.message||e);leaveTrace({peer:sv,net,way:w.way,ok:false,ms:Math.round(performance.now()-t0),why:why.slice(0,80)});if(/did not answer/.test(why))break;}}   // regex-ok: our own message: a silent device is silent every way
  throw last;}
 function linkTo(sv){let p=LINKS.get(sv);if(p)return p;p=tryWays(sv);LINKS.set(sv,p);p.catch(()=>LINKS.delete(sv));return p;}
 /* connect while the person is still choosing, so pressing play does not wait for it */
-const WARMED=new Map();function warmLinks(){if(!ENGINE.report().share||!navigator.serviceWorker||!navigator.serviceWorker.controller)return;
+const WARMED=new Map();function warmLinks(){if(torOnly()||!ENGINE.report().share||!navigator.serviceWorker||!navigator.serviceWorker.controller)return;
  for(const sv of new Set(videos().map(m=>m.server)))if(sv!==myServer()&&!LINKS.has(sv)&&Date.now()-(WARMED.get(sv)||0)>60000){WARMED.set(sv,Date.now());linkTo(sv).then(()=>{if(U.sel==='videos')render();}).catch(()=>{});}}
 const HOW={'direct local':'directly on your network','direct internet':'directly over the internet'};
 const howWords=h=>h?(HOW[h.path]||(h.path.startsWith('relay')?'through your video relay'+(h.path.slice(6)?' ('+h.path.slice(6)+')':''):'connected'))+' · '+(h.ms/1000).toFixed(1)+' s to connect':'';
 const LINKHOW=new Map();
 /* ---- the video relay (TURN): a server that passes sealed video along when two devices cannot reach each other ---- */
 /* ---- straight between devices (peers.mjs): OFF until the person turns it on, on each device, since connected devices see each other's network address ---- */
-window.EODB_ICE=()=>guard('private')?[]:(relayServer()?[relayServer()]:[]);   // no outside address server: the same network, or through your own video relay
+window.EODB_ICE=()=>guard('private')||torOnly()?[]:(relayServer()?[relayServer()]:[]);   // no outside address server: the same network, or through your own video relay
 function directWords(){const n=ENGINE.directPeers().length;return !ENGINE.directOn?'Off':n?'Connected to '+n+(n===1?' device':' devices'):ENGINE.routeList().some(r=>r.uri==='webrtc:peers')?'Waiting for another device that has this on':'Needs a relay to meet through';}
-function vDirect(){const s=ENGINE.report().share;if(!s||s.removed||s.byHand||!window.RTCPeerConnection)return '';const on=ENGINE.directOn;
+function vDirect(){const s=ENGINE.report().share;if(torOnly()||!s||s.removed||s.byHand||!window.RTCPeerConnection)return '';const on=ENGINE.directOn;
  return '<div class="gt">STRAIGHT BETWEEN DEVICES</div><div class="card"><div class="mrow">'+ic('arrows-left-right')+'<span><b id="directsays">'+esc(directWords())+'</b><div class="note">Two devices that both have this on, and can reach each other, usually on the same network, also send changes straight across. They meet through your relay, which cannot read anything. This is set for this device only.</div><div class="note" id="directreveals" style="margin-top:4px">Turning it on lets the other devices in this space, and its video relay if it has one, see this device\u2019s network address.</div></span><button class="b'+(on?' g':' p')+'" onclick="toggleDirect('+!on+')">'+(on?'Turn off':'Turn on')+'</button></div></div>';}
 async function toggleDirect(on){await ENGINE.setDirect(on);render();}
-function vVideoRelay(){if(ENGINE.role!=='founder'&&!relayServer())return '';const r=relayServer();let h='<div class="gt">VIDEO RELAY</div><div class="card"><div class="note" style="margin-bottom:8px">Needed when two devices cannot reach each other directly, for example with a VPN on. It passes along video it cannot read. This is a "TURN server" you run or rent.</div>';
+function vVideoRelay(){if(torOnly())return '';if(ENGINE.role!=='founder'&&!relayServer())return '';const r=relayServer();let h='<div class="gt">VIDEO RELAY</div><div class="card"><div class="note" style="margin-bottom:8px">Needed when two devices cannot reach each other directly, for example with a VPN on. It passes along video it cannot read. This is a "TURN server" you run or rent.</div>';
  if(r)h+='<div class="mrow">'+ic('broadcast')+'<span><b>'+esc(r.urls.join(' '))+'</b><div class="note" id="turnsays">Set for every linked device</div></span><button class="b" onclick="testRelay()">Test</button>'+(ENGINE.role==='founder'?'<button class="b g" onclick="setRelay(null)">Remove</button>':'')+'</div>';
  else h+='<input id="turl" class="txt" aria-label="Video relay address" placeholder="turn:example.org:3478"><div style="display:flex;gap:8px;margin-top:8px"><input id="tuser" class="txt" aria-label="Relay user name" placeholder="User name"><input id="tpass" class="txt" type="password" aria-label="Relay password" placeholder="Password" autocomplete="off"></div><button class="b p" style="margin-top:8px" onclick="saveRelay()">Save</button>';
  return h+'</div>';}
@@ -2708,7 +2714,7 @@ function vVideos(){queueMicrotask(()=>{warmLinks();for(const [sv,p] of LINKS)p.t
  const card=m=>'<button class="vcardx" onclick="videoSheet(\''+m.id+'\')"><span class="poster">'+(posterSrc(m.poster)?'<img src="'+posterSrc(m.poster)+'" alt="">':ic('film-slate'))+(m.secs?'<i>'+clock(m.secs)+'</i>':'')+(p[m.id]&&p[m.id].d?'<u style="width:'+Math.min(100,Math.round(p[m.id].t/p[m.id].d*100))+'%"></u>':'')+'</span><b>'+esc(m.title)+'</b><small>'+esc('on '+serverName(m.server))+'</small></button>';
  const going=L.filter(m=>p[m.id]).sort((a,b)=>p[b.id].at-p[a.id].at);
  let h=crumb(ic('film-slate')+' Videos')+'<h1>Videos</h1>'+driveBar('videos');
- if(!ENGINE.mirror)h+='<div class="vbar"><label class="tool solid">'+ic('plus')+' Add videos<input id="vadd" type="file" accept="video/*,.mkv" multiple hidden onchange="addVideos([...this.files]);this.value=\'\'"></label>'+(folder?'<button class="tool" onclick="addFolder()">'+ic('folder-open')+' Add a folder</button>':'')+(mine.length?'<span class="note">'+(linked?'This device serves '+mine.length+' · <span id="viewers">'+viewerWords()+'</span>. Keep Foldbase open here.':'<a href="#" onclick="U.sel=\'profile\';render();return false">Link a device</a> to watch these elsewhere.')+'</span>':'')+'</div>';
+ if(!ENGINE.mirror)h+='<div class="vbar"><label class="tool solid">'+ic('plus')+' Add videos<input id="vadd" type="file" accept="video/*,.mkv" multiple hidden onchange="addVideos([...this.files]);this.value=\'\'"></label>'+(folder?'<button class="tool" onclick="addFolder()">'+ic('folder-open')+' Add a folder</button>':'')+(mine.length?'<span class="note">'+(torOnly()?'Other devices cannot watch these while this app is in Tor only.':linked?'This device serves '+mine.length+' · <span id="viewers">'+viewerWords()+'</span>. Keep Foldbase open here.':'<a href="#" onclick="U.sel=\'profile\';render();return false">Link a device</a> to watch these elsewhere.')+'</span>':'')+'</div>';
  if(U.vmsg)h+='<div class="note" style="margin-bottom:8px">'+esc(U.vmsg)+'</div>';
  if(going.length)h+='<div class="gt">CONTINUE WATCHING</div><div class="shelf">'+going.map(card).join('')+'</div>';
  h+=L.length?'<div class="gt">LIBRARY</div><div class="posters">'+L.slice().reverse().map(card).join('')+'</div>':'<div class="empty"><p>No videos yet.'+(ENGINE.mirror?'':' Add some on the computer that will keep them; your other devices can then watch.')+'</p></div>';
@@ -2744,7 +2750,7 @@ async function play(id,from){const m=videos().find(x=>x.id===id);if(!m)return;st
  v.addEventListener('error',()=>{const t=document.getElementById('pmsg');if(t&&!t.dataset.why)playerSays(t.textContent&&t.textContent!=='Loading…'?t.textContent:'This could not be played: the other device is not reachable, or this browser cannot play this kind of file.');});
  try{
   if(m.server===myServer()){const f=await EODB_MEDIA.fileFor(id);if(!f)throw new Error('The file is no longer on this device.');url=URL.createObjectURL(f);PLAYER.url=url;v.src=url;}
-  else{if(!ENGINE.report().share)throw new Error('This device is not linked.');if(!navigator.serviceWorker||!navigator.serviceWorker.controller)throw new Error('Reload the app once, then play again.');
+  else{if(torOnly())throw new Error('Videos kept on another device do not play in Tor only.');if(!ENGINE.report().share)throw new Error('This device is not linked.');if(window.EODB_SHELL&&!navigator.serviceWorker?.controller)throw new Error('Videos kept on another device do not play in this app yet.');if(!navigator.serviceWorker||!navigator.serviceWorker.controller)throw new Error('Reload the app once, then play again.');
    playerSays('Connecting to '+serverName(m.server)+'…');await linkTo(m.server);playerSays('Loading…');v.src='/media/'+m.server+'/'+id;}
   v.play().catch(()=>{});}
  catch(e){playerSays(e&&e.code==='NEEDS_PERMISSION'?e.message:String(e&&e.message||e));const t=document.getElementById('pmsg');if(t)t.dataset.why='1';}}
@@ -2753,11 +2759,11 @@ function stopPlayer(){const v=document.getElementById('pvid');if(v){if(PLAYER&&v
 /* ---- backup routes: more than one place for the sealed objects to pass through ---- */
 const driveId=u=>u.slice(7);
 function routeName(u){if(u.startsWith('webrtc:'))return 'Straight between devices';if(u.startsWith('nearby:'))return 'Phones nearby';if(u.startsWith('gscript:'))return 'Your Google Drive (script)';if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('gdrive:'))return 'Your Google Drive';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
-function vRoutes(){const L=ENGINE.routeList(),founder=ENGINE.role!=='guest',hasDrive=L.some(r=>r.uri.startsWith('gdrive:'));if(!founder&&!hasDrive)return '';if(hasDrive&&!guard('private'))EODB_DRIVE.prepare().catch(()=>{});
+function vRoutes(){const L=ENGINE.routeList(),founder=ENGINE.role!=='guest',hasDrive=L.some(r=>r.uri.startsWith('gdrive:'));if(!founder&&!hasDrive)return '';if(hasDrive&&!guard('private')&&!torOnly())EODB_DRIVE.prepare().catch(()=>{});
  let h='<div class="gt">BACKUP ROUTES</div><div class="card"><div class="note" style="margin-bottom:6px">Places your encrypted changes pass through. With two or more, one can fail without stopping syncing. None of them can read anything.</div>';
  const places=L.filter(r=>!r.uri.startsWith('webrtc:')).length;   // direct connections have their own card, below
- h+=L.map((r,i)=>{if(r.uri.startsWith('webrtc:'))return '';if(r.uri==='nearby:')return '<div class="mrow">'+ic('broadcast')+'<span><b>Phones nearby</b><div class="note">Over Bluetooth, in the Android app.</div></span></div>';const drive=r.uri.startsWith('gdrive:'),need=drive&&!EODB_DRIVE.savedToken(driveId(r.uri));return '<div class="mrow">'+ic(drive?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(need?'Sign in on this device to use it':r.needsKey?'Takes new spaces only from its owner':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'</div></span>'+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&r.needsKey?'<button class="b p" onclick="relayKey('+i+')">Enter owner key</button>':'')+(founder&&places>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">'+(ENGINE.byHandOnly?'No server is used: this space moves by file.':'This space is only on this device so far.')+'</div>';
- if(founder){if(!hasDrive)h+=guard('private')?'<div class="note" style="margin-top:10px">Google Drive is off while "Use no outside services" is on.</div>':'<details style="margin-top:10px" ontoggle="if(this.open)EODB_DRIVE.prepare().catch(()=>{})"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('upload-simple')+' Add your Google Drive</summary>'+driveSteps()+'</details>';
+ h+=L.map((r,i)=>{if(r.uri.startsWith('webrtc:'))return '';if(r.uri==='nearby:')return '<div class="mrow">'+ic('broadcast')+'<span><b>Phones nearby</b><div class="note">Over Bluetooth, in the Android app.</div></span></div>';const drive=r.uri.startsWith('gdrive:'),need=drive&&!EODB_DRIVE.savedToken(driveId(r.uri));return '<div class="mrow">'+ic(drive?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(drive&&torOnly()?'Not used in Tor only':need?'Sign in on this device to use it':r.needsKey?'Takes new spaces only from its owner':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'</div></span>'+(need&&!torOnly()?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&r.needsKey?'<button class="b p" onclick="relayKey('+i+')">Enter owner key</button>':'')+(founder&&places>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">'+(ENGINE.byHandOnly?'No server is used: this space moves by file.':'This space is only on this device so far.')+'</div>';
+ if(founder){if(!hasDrive)h+=torOnly()?'<div class="note" style="margin-top:10px">Google sign-in is off in Tor only.</div>':guard('private')?'<div class="note" style="margin-top:10px">Google Drive is off while "Use no outside services" is on.</div>':'<details style="margin-top:10px" ontoggle="if(this.open)EODB_DRIVE.prepare().catch(()=>{})"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('upload-simple')+' Add your Google Drive</summary>'+driveSteps()+'</details>';
   h+='<details style="margin-top:10px"><summary class="b g" style="cursor:pointer">Add another relay</summary><div class="note" style="margin:8px 0">The address of another Foldbase relay you or someone you trust runs.</div><div style="display:flex;gap:8px"><input id="rurl" class="txt" placeholder="https://…"><button class="b p" onclick="addRelay()">Add</button></div></details>';}
  return h+'</div>';}
 function driveSteps(){const go=(url,t)=>'<a href="'+url+'" target="_blank" rel="noopener">'+t+'</a>';
@@ -3058,13 +3064,13 @@ let ORIGIN=null;import('./origin.mjs').then(m=>{ORIGIN=m;if(U.sel==='chat')rende
 const _origin=new Map();
 function originFor(hash){if(!ORIGIN)return '';if(_origin.has(hash))return _origin.get(hash);const f=D.files.find(x=>x.hash===hash);if(!f)return '';let html='';const b=BLOBS.get(hash);
  if(b&&/\.x?html?$/i.test(f.name))html=new TextDecoder().decode(b.bytes.subarray(0,200000));const d=ORIGIN.originOf({html,text:chatFileText(f)});_origin.set(hash,d);return d;}
-const siteIcons=()=>localStorage.getItem('eodb.siteicons')==='on';
+const siteIcons=()=>!torOnly()&&localStorage.getItem('eodb.siteicons')==='on';
 function toggleSiteIcons(){localStorage.setItem('eodb.siteicons',siteIcons()?'off':'on');render();}
 function srcBadge(addr){const i=addr.indexOf(':'),k=addr.slice(0,i),id=addr.slice(i+1);
  if(k==='file'){const d=originFor(id);if(d){const m=ORIGIN.monogram(d);return '<span class="fav" style="--h:'+m.hue+'" title="'+esc(d)+'">'+m.letter+(siteIcons()?'<img alt="" referrerpolicy="no-referrer" loading="lazy" src="https://'+esc(d)+'/favicon.ico" onerror="this.remove()">':'')+'</span>';}
   const f=D.files.find(x=>x.hash===id);return '<span class="fav kind">'+ic(f?iconFor(fileKind(f)):'file')+'</span>';}
  return '<span class="fav kind">'+ic(k==='tb'?'table':k==='doc'?'note-pencil':k==='mail'?'envelope':k==='cal'?'calendar-blank':k==='ct'?'address-book':'file')+'</span>';}
-const siteToggle=()=>'<button class="chipb talk'+(siteIcons()?' on':'')+'" aria-pressed="'+siteIcons()+'" onclick="toggleSiteIcons()" title="'+(siteIcons()?'Icons are fetched from the sites your files came from':'Fetch each site\u2019s own icon. This tells the site you asked.')+'">Site icons</button>';
+const siteToggle=()=>torOnly()?'':'<button class="chipb talk'+(siteIcons()?' on':'')+'" aria-pressed="'+siteIcons()+'" onclick="toggleSiteIcons()" title="'+(siteIcons()?'Icons are fetched from the sites your files came from':'Fetch each site\u2019s own icon. This tells the site you asked.')+'">Site icons</button>';
 /* a citation shows the name of what it cites (the address stays in the link) */
 /* some saved files carry a leading "<2>" in their name; it is shown without it (the file keeps its name) */
 const shownName=n=>String(n||'').replace(/^(<\d+>\s*)+/,'');   // regex-ok: file name shape

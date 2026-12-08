@@ -17,7 +17,8 @@ export function savedToken(clientId) { try { const t = JSON.parse(store().getIte
 export function forgetToken(clientId) { try { store().removeItem(`eodb-gdrive-${clientId}`); } catch (e) { /* nothing kept */ } }
 
 let loading = null;
-const loadGoogle = () => (loading ||= new Promise((res, rej) => { if (globalThis.google?.accounts?.oauth2) return res(); const s = document.createElement('script'); s.src = GIS; s.onload = res; s.onerror = () => { loading = null; rej(new Error('Google sign-in could not be loaded')); }; document.head.appendChild(s); }));
+// in an installed app set to Tor only (desktop/, android/), Google's script is not loaded and its sign-in window is not opened
+const loadGoogle = () => (globalThis.EODB_SHELL?.torOnly ? Promise.reject(new Error('Google sign-in is off in Tor only')) : loading ||= new Promise((res, rej) => { if (globalThis.google?.accounts?.oauth2) return res(); const s = document.createElement('script'); s.src = GIS; s.onload = res; s.onerror = () => { loading = null; rej(new Error('Google sign-in could not be loaded')); }; document.head.appendChild(s); }));
 /** load Google's script ahead of the tap, so the sign-in window opens from the tap itself and is not blocked */
 export const prepare = () => loadGoogle();
 export async function signIn(clientId) {

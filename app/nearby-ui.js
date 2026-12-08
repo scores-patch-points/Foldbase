@@ -32,7 +32,7 @@ function vNearby() {
 
 /** added to the question before a device is removed, in the app */
 function nearbyRemovalNote() {
-  return window.EODB_SHELL ? '\n\nA phone that only syncs over Bluetooth hears of this the next time it is beside this one. Until then, it and the removed device can still sync with each other.' : '';
+  return window.EODB_NEARBY ? '\n\nA phone that only syncs over Bluetooth hears of this the next time it is beside this one. Until then, it and the removed device can still sync with each other.' : '';
 }
 
 /** keep the card true while it is on screen */
