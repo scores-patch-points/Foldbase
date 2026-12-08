@@ -148,7 +148,7 @@ export async function probe(file) {
     const secs = Number.isFinite(v.duration) ? Math.round(v.duration) : null;
     if (secs) { const s = when('seeked'); v.currentTime = Math.min(10, v.duration * 0.15); await s.catch(() => {}); }
     let poster = '';
-    if (v.videoWidth) { const c = document.createElement('canvas'), k = 320 / v.videoWidth; c.width = 320; c.height = Math.max(1, Math.round(v.videoHeight * k)); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); poster = c.toDataURL('image/jpeg', 0.6); }
+    if (v.videoWidth && globalThis.canReadCanvas?.() !== false) { const c = document.createElement('canvas'), k = 320 / v.videoWidth; c.width = 320; c.height = Math.max(1, Math.round(v.videoHeight * k)); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); poster = c.toDataURL('image/jpeg', 0.6); }
     return { secs, poster, playable: !!v.videoWidth };
   } catch (e) { return { secs: null, poster: '', playable: false }; }
   finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }

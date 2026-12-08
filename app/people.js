@@ -278,6 +278,8 @@ function eventForm(id, range) {
     '<select id="esrc" class="txt" aria-label="Calendar" style="margin-top:8px">' + w.map((x) => '<option value="' + esc(x.id) + '"' + ((ex ? ex.sid : U.calnew) === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
     '<div style="display:flex;gap:8px;margin-top:8px"><input id="eday" class="txt" type="date" value="' + day(start) + '" aria-label="Day"><input id="etime" class="txt" type="time" value="' + tm(start) + '" aria-label="From"><input id="eend" class="txt" type="time" value="' + tm(end) + '" aria-label="To"></div>' +
     '<label class="note" style="display:block;margin-top:6px"><input id="eall" type="checkbox"' + (all ? ' checked' : '') + '> All day</label><input id="eplace" class="txt" placeholder="Place" aria-label="Place" value="' + esc(ex ? ex.place : '') + '" style="margin-top:6px"><textarea id="enotes" class="txt" rows="2" placeholder="Notes" aria-label="Notes" style="margin-top:6px;width:100%">' + esc(ex ? ex.notes : '') + '</textarea><div id="eerr" class="note" style="color:var(--bad)"></div><button class="b p wide" style="margin-top:8px" onclick="saveEvent(' + (ex ? "'" + ex.id + "'" : 'null') + ')">' + (ex ? 'Save' : 'Add') + '</button>');
+  // Tor Browser reports UTC wherever the person is, so a time typed as local would be saved hours out
+  if (['Atlantic/Reykjavik', 'UTC', 'Etc/UTC'].includes(Intl.DateTimeFormat().resolvedOptions().timeZone)) document.getElementById('etime').parentNode.insertAdjacentHTML('afterend', '<div class="note" style="margin-top:6px">This browser says its time zone is UTC, so enter times in UTC.</div>');
   focusId('etitle');
 }
 async function saveEvent(id) {
