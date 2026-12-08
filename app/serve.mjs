@@ -6,16 +6,17 @@
 //   node app/serve.mjs [port]          -> http://0.0.0.0:<port>   (page + relay + opencode proxy)
 //   EODB_OPENCODE_URL=http://127.0.0.1:4096 EODB_OPENCODE_PASSWORD=pw node app/serve.mjs 8852
 //   ngrok http <port>                  -> https://<host>.ngrok.app (all of it, over HTTPS)
+//   EODB_RELAY_KEY=<secret> node app/serve.mjs    -> the relay takes new spaces only from whoever holds that secret (box.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildExtension } from '../extension/package.mjs';
 import { smtpSend, imapFetch } from './mail.mjs';
+import { relayCalls } from './relay.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const MAX = 8 * 1024 * 1024;
-const store = new Map();
+const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '' });   // the same boxes, passes and pairing drops as relay.mjs
 let extensionZip = null;
 const OC_URL = process.env.EODB_OPENCODE_URL || 'http://127.0.0.1:4096';
 const OC_USER = process.env.EODB_OPENCODE_USERNAME || 'opencode';
@@ -85,17 +86,6 @@ function mail(req, res, u) {
   return send(res, 405, JSON.stringify({ error: 'method' }), 'application/json');
 }
 
-/** /pair/<id>: a one-time pairing drop, collected once within ten minutes (the same contract as the hosted relay). */
-const pairs = new Map(), PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
-function pair(req, res, id) {
-  for (const [k, v] of pairs) if (v.expires < Date.now()) pairs.delete(k);
-  if (req.method === 'GET') { const v = pairs.get(id); pairs.delete(id); return v ? send(res, 200, v.body, 'application/octet-stream') : send(res, 404, 'gone'); }
-  if (req.method !== 'PUT') return send(res, 405, '');
-  const chunks = []; let n = 0, dead = false;
-  req.on('data', (c) => { n += c.length; if (n > PAIR_MAX) { dead = true; send(res, 413, 'too large'); req.destroy(); } else chunks.push(c); });
-  req.on('end', () => { if (dead) return; if (pairs.has(id)) return send(res, 409, 'taken'); pairs.set(id, { body: Buffer.concat(chunks), expires: Date.now() + PAIR_MS }); send(res, 201, 'created'); });
-}
-
 const server = http.createServer((req, res) => {
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
   const bridge = u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/');
@@ -109,21 +99,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { ...CORS, 'content-type': 'application/zip', 'content-length': extensionZip.length, 'content-disposition': 'attachment; filename="eodb-extension.zip"' });
     return res.end(extensionZip);
   }
-  const pr = /^\/pair\/([0-9a-f]{32})$/.exec(u.pathname);   // regex-ok: id format
-  if (pr) return pair(req, res, pr[1]);
-  if (u.pathname === '/o') return req.method === 'GET' ? send(res, 200, JSON.stringify([...store.keys()]), 'application/json') : send(res, 405, '');
-  const m = /^\/o\/(.+)$/.exec(u.pathname);
-  if (m) {
-    const name = decodeURIComponent(m[1]);
-    if (req.method === 'GET') { const b = store.get(name); return b ? send(res, 200, b, 'application/octet-stream') : send(res, 404, 'no such object'); }
-    if (req.method === 'PUT') {
-      const chunks = []; let n = 0, dead = false;
-      req.on('data', (c) => { n += c.length; if (n > MAX) { dead = true; send(res, 413, 'too large'); req.destroy(); } else chunks.push(c); });
-      req.on('end', () => { if (dead) return; const body = Buffer.concat(chunks), have = store.get(name); if (have) return Buffer.compare(have, body) === 0 ? send(res, 200, 'same') : send(res, 409, 'exists with different bytes'); store.set(name, body); send(res, 201, 'created'); });
-      return;
-    }
-    return send(res, 405, '');
-  }
+  if (relay.handle(req, res, u, (code, body, type) => send(res, code, body, type))) return;
   // static
   const p = u.pathname === '/' ? '/index.html' : u.pathname;
   const f = path.normalize(path.join(dir, decodeURIComponent(p)));

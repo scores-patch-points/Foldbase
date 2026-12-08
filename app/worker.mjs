@@ -13,9 +13,17 @@
 // not just WHEN a device wanted to act, but WHAT WORLD it believed it was acting in — and a concurrent double-claim (two
 // devices that had not yet seen each other) surfaces as a conflict on the shared address, deterministically ordered by id.
 
+import { deadSet } from './history.mjs';
+import * as Rel from './relational.mjs';
+import { items } from './places.mjs';
+
 const NOW = () => Date.now();
 const view = (space) => space.view();
 const entries = (space, op) => view(space).filter((e) => e.op === op);
+/** definitions and triggers that still stand: turning one off is a retraction */
+const standing = (space, op) => { const all = view(space), dead = deadSet(all); return all.filter((e) => e.op === op && !dead.has(e.id)); };
+/** `only`: the trigger ENTRY ids this runner may act on (a page that was not told to run everyone's automations) */
+const triggersFor = (space, only) => standing(space, 'auto-trigger+').filter((t) => !only || only.has(t.id));
 
 function fieldMatch(f, v) {
   for (const part of String(f).split(',')) {
@@ -33,6 +41,9 @@ export function cronMatches(expr, d) {
   return fieldMatch(parts[0], d.getMinutes()) && fieldMatch(parts[1], d.getHours()) && fieldMatch(parts[2], d.getDate()) && fieldMatch(parts[3], d.getMonth() + 1) && fieldMatch(parts[4], d.getDay());
 }
 
+/** every entry by id, housekeeping included: the view leaves some out, and a trail of `seen` that passes through one would stop there */
+const everything = (space) => new Map((space.raw ? space.raw() : view(space)).map((e) => [e.id, e]));
+
 /** the causal ancestors of an entry (its `seen` and `of`, transitively) — its past lightcone. */
 function ancestorsOf(byId, id) {
   const seen = new Set(), st = [id];
@@ -45,7 +56,7 @@ function ancestorsOf(byId, id) {
 
 /** the causal claim state: which claim addresses are currently held by an unsatisfied, unsuperseded claim. */
 export function activeClaims(space) {
-  const byId = new Map(view(space).map((e) => [e.id, e]));
+  const byId = everything(space);
   const satisfied = new Set();
   for (const r of entries(space, 'auto-run+')) for (const id of (r.of || [])) satisfied.add(id);
   const byKey = new Map();
@@ -79,18 +90,25 @@ function lastRunByTrigger(space) {
   return last;
 }
 
+/** the triggers that are switched on, as their log entries */
+export const liveTriggers = (space) => triggersFor(space, null);
+
 /** poll/schedule triggers due now, that no live claim covers. */
-export function dueTriggers(space, now = NOW()) {
+export function dueTriggers(space, now = NOW(), only = null) {
   const active = activeClaims(space);
   const lastRun = lastRunByTrigger(space);
   const out = [];
-  for (const t of entries(space, 'auto-trigger+')) {
+  for (const t of triggersFor(space, only)) {
     const b = t.body || {};
-    if (b.type !== 'poll' && b.type !== 'schedule') continue;
+    if (b.type !== 'poll' && b.type !== 'schedule' && b.type !== 'daily') continue;
     if (active.has(b.id)) continue;
     const last = lastRun.get(b.id) || { ts: 0 };
     let due = false;
     if (b.type === 'poll') due = (b.intervalMs || 0) > 0 && (now - last.ts) >= (b.intervalMs || 0);
+    else if (b.type === 'daily') {   // once a day from that time on: a device that was asleep then catches up the same day
+      const [hh, mm] = String(b.at || '').split(':').map(Number), slot = new Date(now); slot.setHours(hh, mm, 0, 0);
+      due = Number.isFinite(slot.getTime()) && now >= slot.getTime() && slot.getTime() >= (b.from || 0) && last.ts < slot.getTime();
+    }
     else if (b.type === 'schedule') { const d = new Date(now); due = cronMatches(b.cron, d) && new Date(last.ts).getMinutes() !== d.getMinutes(); }
     if (due) out.push(t);
   }
@@ -100,7 +118,7 @@ export function dueTriggers(space, now = NOW()) {
 /** automation definitions by name (and id). */
 export function automations(space) {
   const byName = new Map(), byId = new Map();
-  for (const e of entries(space, 'auto+')) {
+  for (const e of standing(space, 'auto+')) {
     const b = e.body || {};
     if (!b.nodes) continue;
     const g = { ...b, eid: e.id };
@@ -117,11 +135,12 @@ export function unhandledEvents(space) {
   return entries(space, 'auto-event+').filter((e) => e.body && !handled.has(e.id));
 }
 
-const resolveGraph = (byName, byId, auto) => byName.get(auto) || byId.get(auto);
+// by entry id first: a trigger that names one definition cannot be redirected by a later automation under some name
+const resolveGraph = (byName, byId, auto) => byId.get(auto) || byName.get(auto);
 
 /** claim each due poll/schedule trigger, run its automation, record. The claim `of`-references the trigger; the run `of`-references the claim. */
-export async function tick(space, ctx = {}, { now = NOW() } = {}) {
-  const due = dueTriggers(space, now);
+export async function tick(space, ctx = {}, { now = NOW(), only = null } = {}) {
+  const due = dueTriggers(space, now, only);
   const { byName, byId } = automations(space);
   const ran = [], skipped = [], errors = [];
   for (const t of due) {
@@ -138,10 +157,10 @@ export async function tick(space, ctx = {}, { now = NOW() } = {}) {
 }
 
 /** claim and run each unhandled webhook event that matches a trigger. */
-export async function processEvents(space, ctx = {}, { now = NOW() } = {}) {
+export async function processEvents(space, ctx = {}, { now = NOW(), only = null } = {}) {
   const active = activeClaims(space);
   const { byName, byId } = automations(space);
-  const triggers = entries(space, 'auto-trigger+');
+  const triggers = triggersFor(space, only);
   const ran = [], skipped = [], errors = [];
   for (const e of unhandledEvents(space)) {
     const b = e.body;
@@ -161,11 +180,63 @@ export async function processEvents(space, ctx = {}, { now = NOW() } = {}) {
   return { ran, skipped, errors };
 }
 
+/** rows a person (or a form, or an import) added to a watched table after the trigger was set, not yet run. Rows an automation wrote do not count,
+ *  so automations cannot set each other off in a circle. "After" is causal: whatever the trigger had already seen is not new. */
+export function newRows(space, only = null) {
+  const triggers = triggersFor(space, only).filter((t) => t.body && (t.body.type === 'row' || t.body.type === 'file'));
+  if (!triggers.length) return [];
+  const all = view(space), dead = deadSet(all), byId = everything(space);
+  const done = new Set(entries(space, 'auto-run+').map((r) => r.body && r.body.eventId && `${r.body.triggerId}\u0000${r.body.eventId}`));
+  const out = [];
+  for (const t of triggers) {
+    const before = ancestorsOf(byId, t.id);
+    for (const e of all) {
+      const b = e.body || {};
+      if (before.has(e.id) || dead.has(e.id)) continue;
+      const file = t.body.type === 'file';
+      if (file ? e.op !== 'file+' || !b.hash || b.derived : (e.op !== 'row+' && e.op !== 'rows+') || b.tb !== t.body.tb || (b.src && b.src.by === 'automation')) continue;
+      for (const row of file ? [{ id: b.hash }] : e.op === 'row+' ? [b] : b.rows || []) {
+        const event = `${e.id}:${row.id}`;
+        if (!done.has(`${t.body.id}\u0000${event}`)) out.push({ trigger: t, event, rowId: row.id });
+      }
+    }
+  }
+  return out;
+}
+
+export async function processRows(space, ctx = {}, { now = NOW(), only = null } = {}) {
+  const waiting = newRows(space, only);
+  const ran = [], skipped = [], errors = [];
+  if (!waiting.length) return { ran, skipped, errors };
+  const active = activeClaims(space);
+  const { byName, byId } = automations(space);
+  for (const { trigger: t, event, rowId } of waiting) {
+    const tb = t.body;
+    if (active.has(`${tb.id}\u0000${event}`)) continue;
+    const graph = resolveGraph(byName, byId, tb.auto);
+    let data = null;
+    if (tb.type === 'file') { const file = items(space, { what: 'uploaded files' }).find((i) => i.key === `file:${rowId}`); if (file) data = { file }; }
+    else {
+      const table = Rel.materialize(view(space)).tables.find((x) => x.id === tb.tb);
+      const row = table && table.rows.find((r) => r.id === rowId);
+      if (row) data = { row: Object.fromEntries(table.columns.map((c) => [c.name, row.v[c.id]])) };
+    }
+    if (!graph || !data) { skipped.push({ event, why: graph ? 'it is gone' : `no automation "${tb.auto}"` }); continue; }
+    const claim = space.append('auto-claim+', { trigger: tb.id, event, worker: space.writer, at: now }, [t.id]);
+    try {
+      const r = await space.runAutomation({ ...graph, trigger: { type: tb.type } }, { ...ctx, triggerId: tb.id, eventId: event, claimId: claim.id, triggerData: data });
+      ran.push({ trigger: tb.id, event, claim: claim.id, runId: r.runId, ok: r.ok });
+    } catch (err) { errors.push({ event, error: String(err && err.message || err) }); }
+  }
+  return { ran, skipped, errors };
+}
+
 /** one coordinated pass: pull peers' entries, act on due triggers + unhandled events, publish results. */
 export async function workerPass(space, ctx = {}, opts = {}) {
   if (space.syncOnce) { try { await space.syncOnce(); } catch { /* offline; act on the local log */ } }
   const t = await tick(space, ctx, opts);
   const e = await processEvents(space, ctx, opts);
+  const r = await processRows(space, ctx, opts);
   if (space.syncOnce) { try { await space.syncOnce(); } catch { /* offline; the next pass publishes */ } }
-  return { poll: t.ran, pollSkipped: t.skipped, events: e.ran, eventSkipped: e.skipped, errors: [...t.errors, ...e.errors] };
+  return { poll: t.ran, pollSkipped: t.skipped, events: [...e.ran, ...r.ran], eventSkipped: [...e.skipped, ...r.skipped], errors: [...t.errors, ...e.errors, ...r.errors] };
 }

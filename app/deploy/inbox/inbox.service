@@ -1,0 +1,23 @@
+[Unit]
+Description=Blind inbox (public drop box for Foldbase forms and webhooks)
+After=network.target
+
+[Service]
+User=inbox
+Group=inbox
+# the operator token lives in a root-only file, not on the command line
+EnvironmentFile=/etc/inbox/env
+ExecStart=/usr/bin/env node /opt/inbox/inbox/server.mjs --datadir /mnt/inbox --port 8793 --days 30
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/mnt/inbox
+PrivateTmp=yes
+ProtectHome=yes
+MemoryMax=1G
+# the server writes no request log; keep anything it might print out of the journal too
+StandardOutput=null
+
+[Install]
+WantedBy=multi-user.target

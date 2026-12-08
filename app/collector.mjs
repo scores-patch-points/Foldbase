@@ -1,0 +1,103 @@
+// collector.mjs: empty every inbox a space has, into the space. Run by a screenless node left on at home (headless.mjs --collect), so things wait on
+// the server only seconds; the space's own routes then carry them to every device. An item is removed from the server only after it is saved here.
+//   a form's answers            -> rows of the form's table
+//   anything sent to an address -> a row of that inbox's table, and an `auto-event` whose path is the address's label, so automations can act on it
+// A node that also runs automations says so on each visit (`runsEvery`, in seconds): a Cloudflare inbox then leaves its automations to this node.
+import { collect as collectForm, openSealed, answerEvent } from './forms.mjs';
+import { inboxClient, addressSource } from './inbox/client.mjs';
+import * as M from './forms-matrix.mjs';
+import { materialize } from './relational.mjs';
+import { sha } from './engine.mjs';
+
+const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
+const FIELDS = [['at', 'Received', 'datetime'], ['to', 'Address', 'text'], ['type', 'Type', 'text'], ['text', 'Content', 'longtext'], ['file', 'File', 'attach']];
+
+/** the newest value of each form and inbox the space holds (withdrawn ones left out) */
+export function held(entries) {
+  const dead = new Set(entries.filter((e) => e.op === 'retract').map((e) => e.body.of)), forms = new Map(), inboxes = new Map();
+  for (const e of entries) {
+    if (e.op === 'retract' || dead.has(e.id)) continue;
+    const b = e.body;
+    if (e.op === 'form+') forms.set(b.id, { id: b.id, tb: b.tb, conf: parse(b.json) });
+    if (e.op === 'form=' && forms.has(b.id)) forms.get(b.id).conf = parse(b.json);
+    if (e.op === 'inbox+') inboxes.set(b.id, parse(b.json));
+    if (e.op === 'inbox=' && inboxes.has(b.id)) inboxes.set(b.id, parse(b.json));
+  }
+  return { forms: [...forms.values()].filter((f) => f.conf), inboxes: [...inboxes.values()].filter(Boolean) };
+}
+
+const tableNow = (space, id) => { const t = materialize(space.view()).tables.find((x) => x.id === id); return t && { id: t.id, ws: t.ws, name: t.name, f: t.columns.map((c) => ({ id: c.id, n: c.name, t: c.type })), r: t.rows }; };
+async function keepFile(space, ws, name, type, bytes) {
+  const hash = sha(bytes);
+  space.blobs.put(hash, bytes, type);
+  space.append('file+', { ws, hash, name, size: bytes.length, type, at: 'Today' });
+}
+const saved = async (space) => { await space.settle(); await space.blobs.settled(); };
+
+/** the table an inbox's plain arrivals go into, made the first time (the same ids on every device) */
+function inboxTable(space, account) {
+  const id = `tinbox_${account.id.slice(0, 12)}`;
+  let t = tableNow(space, id);
+  if (!t) {
+    const ws = space.view().find((e) => e.op === 'ws+')?.body.id || 'w1';
+    space.append('tb+', { id, ws, name: 'Inbox' });
+    for (const [k, n, type] of FIELDS) space.append('fld+', { tb: id, id: `${id}_${k}`, n, t: type });
+    t = tableNow(space, id);
+  }
+  return t;
+}
+
+async function takeArrivals(space, account, boundToForms, fetcher, runsEvery) {
+  const c = inboxClient(account, fetcher);
+  let added = 0, unreadable = 0;
+  for (const item of await c.items(runsEvery)) {
+    if (boundToForms.has(item.address)) continue;
+    let bytes;
+    try { bytes = await c.get(item.name); } catch (e) { if (e.status === 404) continue; throw e; }
+    const got = await openSealed(account.priv, item.address, bytes);
+    if (!got || (typeof got.text !== 'string' && typeof got.base64 !== 'string')) { unreadable++; continue; }
+    const t = inboxTable(space, account), rid = `rsub_${item.name.slice(33)}`;
+    if (!t.r.some((r) => r.id === rid)) {
+      const label = account.addresses?.[item.address]?.label || item.address.slice(0, 8), type = String(got.type || '').slice(0, 120);
+      const when = new Date(Number(got.at) || item.at), v = { [`${t.id}_at`]: when.toISOString().slice(0, 16).replace('T', ' '), [`${t.id}_to`]: label, [`${t.id}_type`]: type };
+      if (typeof got.text === 'string' && got.text.length <= 20000) v[`${t.id}_text`] = got.text;
+      else {
+        const name = `${item.name.slice(33, 39)}-from-${[...label].map((ch) => (ch === '/' || ch === '\\' ? '_' : ch)).join('').slice(0, 60)}`;
+        await keepFile(space, t.ws, name, type, typeof got.text === 'string' ? new TextEncoder().encode(got.text) : new Uint8Array(Buffer.from(got.base64, 'base64')));
+        v[`${t.id}_file`] = name;
+      }
+      const body = typeof got.text === 'string' ? parse(got.text) ?? got.text : { file: v[`${t.id}_file`] };
+      space.append('auto-event+', { path: label, body, headers: { ...(got.headers || {}), 'content-type': type }, ts: when.getTime() });
+      space.append('row+', { tb: t.id, id: rid, v });
+      added++;
+    }
+    await saved(space);
+    await c.remove(item.name);
+  }
+  return { added, unreadable };
+}
+
+export async function collectSpace(space, { fetcher, runsEvery } = {}) {
+  const { forms, inboxes } = held(space.view()), out = { added: 0, unreadable: 0, errors: [] };
+  const tally = (r) => { out.added += r.added; out.unreadable += r.unreadable; };
+  for (const { id, tb, conf } of forms) {
+    const table = tableNow(space, tb);
+    if (!table || !conf.key) continue;
+    const account = conf.via === 'inbox' && inboxes.find((a) => a.server === conf.server && a.addresses?.[id]);
+    const server = account ? addressSource(account, id, fetcher, runsEvery) : conf.via === 'matrix' && conf.matrix?.room ? M.inboxOf({ inbox: conf.matrix.inbox, room: conf.matrix.room, formId: id }) : null;
+    if (!server) continue;
+    try {
+      tally(await collectForm({ server, id, privateKey: conf.key.priv, table, conf, keep: async (row, item, reply) => {
+        for (const f of row.files) await keepFile(space, table.ws, f.name, f.type, f.bytes);
+        const event = answerEvent(id, conf, item, reply); if (event) space.append('auto-event+', event);
+        space.append('row+', { tb, id: row.id, v: row.v });
+        await saved(space);
+      } }));
+    } catch (e) { out.errors.push(`form ${table.name}: ${e.message || e}`); }
+  }
+  const bound = new Set(forms.map((f) => f.id));
+  for (const account of inboxes) {
+    try { tally(await takeArrivals(space, account, bound, fetcher, runsEvery)); } catch (e) { out.errors.push(`inbox at ${account.server}: ${e.message || e}`); }
+  }
+  return out;
+}

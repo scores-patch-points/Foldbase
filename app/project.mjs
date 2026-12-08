@@ -25,7 +25,7 @@ function sqlDump(tables, dialect) {
   return lines.join('\n') + '\n';
 }
 
-function csv(t) {
+export function csv(t) {
   const esc = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const out = [t.columns.map((c) => esc(c.name)).join(',')];
   for (const r of t.rows) out.push(t.columns.map((c) => esc(r.v[c.id])).join(','));

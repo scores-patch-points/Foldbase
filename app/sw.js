@@ -50,7 +50,7 @@ self.addEventListener('fetch', (e) => {
   const own = u.origin === self.location.origin;
   const video = own && MEDIA.exec(u.pathname); if (video) { e.respondWith(media(e, video[1], video[2])); return; }
   if (!own && u.hostname !== 'cdn.jsdelivr.net') return;
-  if (own && /^\/(o|oc|mail|health|about|pair)(\/|$)/.test(u.pathname)) return;   // regex-ok: path
+  if (own && /^\/(o|oc|mail|health|about|pair|reader)(\/|$)/.test(u.pathname)) return;   // regex-ok: path
   if (own && u.pathname === '/version.json') return;
   e.respondWith((async () => {
     if (own && !WAY_BACK.test(u.pathname)) { const pin = await pinned(); if (pin) return held(pin, u.pathname, r.mode === 'navigate'); }

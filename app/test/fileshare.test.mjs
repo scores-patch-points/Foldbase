@@ -96,7 +96,7 @@ test('5. a wrong key cannot open the file, and wrong bytes under the real name a
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`eodb-file/1|blob/${s.blob}`) }, await N.importKey(await N.deriveFileKeyHex(spaceKey, h)), payload));
   const sealed = new Uint8Array(12 + ct.length); sealed.set(iv); sealed.set(ct, 12);
-  r.store.set(`blob/${s.blob}`, Buffer.from(sealed));
+  r.files.set(`blob/${s.blob}`, Buffer.from(sealed));   // what a reader with only the link is served
 
   await assert.rejects(N.fetchSharedFile(await A.shareFile(h)), /not match/);
 });

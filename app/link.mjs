@@ -23,9 +23,10 @@ const derive = async (label, secret) => new Uint8Array(await crypto.subtle.diges
 const codeParts = async (secret) => ({ id: [...(await derive('eodb-pair-id/1', secret)).subarray(0, 16)].map((x) => x.toString(16).padStart(2, '0')).join(''),
   key: await crypto.subtle.importKey('raw', await derive('eodb-pair-key/1', secret), 'AES-GCM', false, ['encrypt', 'decrypt']) });
 const IV = new Uint8Array(12);   // each key seals exactly one message
-export async function offerCode(link, base) {
+export async function offerCode(link, base, headers = {}) {   // headers: ENGINE.relayHeaders(base), looked at by a relay with an owner key
   const secret = crypto.getRandomValues(new Uint8Array(16)), { id, key } = await codeParts(secret);
-  const r = await fetch(`${base}/pair/${id}`, { method: 'PUT', body: await crypto.subtle.encrypt({ name: 'AES-GCM', iv: IV }, key, te.encode(link)) });
+  const r = await fetch(`${base}/pair/${id}`, { method: 'PUT', headers, body: await crypto.subtle.encrypt({ name: 'AES-GCM', iv: IV }, key, te.encode(link)) });
+  if (r.status === 403) throw new Error('This relay takes new spaces only from its owner. Enter the owner key under Backup routes, then try again.');
   if (!r.ok) throw new Error(`The relay would not take the code (${r.status})`);
   return enc(secret);
 }

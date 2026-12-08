@@ -32,6 +32,7 @@ const ITEMS = {
   'cal+': (b) => ({ kind: 'event', name: b.title }),
   'ct+': (b) => ({ kind: 'contact', name: b.name }),
   'auto+': (b) => ({ kind: 'automation', name: b.name }),
+  'place+': (b) => ({ kind: 'place', name: b.name }),
   'chat+': (b) => ({ kind: 'conversation', name: b.title }),
 };
 export const isItem = (e) => !!ITEMS[e.op];

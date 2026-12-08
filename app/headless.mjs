@@ -4,6 +4,9 @@
 //
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --routes relay:https://relay.example      # found + share
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --join "eodb-join:1:…"                    # join an existing space
+//   ... --collect [--collect-ms 15000]      empty the space's inboxes into the space (collector.mjs); add --worker to run automations on arrivals
+//                                           (with --worker, a Cloudflare inbox leaves its automations to this node while it keeps visiting)
+//   ... --inbox-server https://inbox.example.org --inbox-address <label>      make a webhook address (EODB_INBOX_TOKEN opens the first inbox)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +41,11 @@ const space = await openSpace({
   adapters: { direct: directAdapter, reticulum: reticulumAdapter, lxmf: lxmfAdapterVia(String(flags['lxmf-bridge'] || process.env.EODB_LXMF_BRIDGE || '127.0.0.1:7772')) },
 });
 
+// A relay with an owner key (box.mjs) lets only its owner start a box: --relay-key or $EODB_RELAY_KEY, kept with this node's secrets after the first run.
+// It is given to the FIRST relay in --routes and to no other: a second one may be someone else's, and holding your key it could start boxes on yours.
+const relayKey = flags['relay-key'] || process.env.EODB_RELAY_KEY;
+if (relayKey) for (const r of routes) if (await space.setRelayKey(r, relayKey)) break;
+
 if (space.role !== 'guest' && routes.length) {
   const link = await space.share({ routes });
   process.stdout.write(JSON.stringify({ role: space.role, link, routes }) + '\n');
@@ -69,6 +77,38 @@ if (flags.worker) {
   };
   await pass();
   setInterval(pass, ms);
+}
+
+// a webhook address of this space: anything posted to it ends up here (and in the space's Inbox table)
+if (flags['inbox-address']) {
+  const { held } = await import('./collector.mjs');
+  const { newInbox, inboxClient, serverOrigin } = await import('./inbox/client.mjs');
+  const { randomHex } = await import('./forms.mjs');
+  await space.syncOnce().catch(() => {});
+  const server = serverOrigin(flags['inbox-server'] || ''), label = String(flags['inbox-address']);
+  let account = held(space.view()).inboxes.find((a) => a.server === server);
+  const had = !!account;
+  account ||= await newInbox({ server, operatorToken: process.env.EODB_INBOX_TOKEN || '' });
+  let address = Object.keys(account.addresses).find((a) => account.addresses[a].label === label);
+  if (!address) { address = randomHex(16); account.addresses[address] = { label }; }
+  space.append(had ? 'inbox=' : 'inbox+', { id: account.id, json: JSON.stringify(account) });
+  await space.settle();   // kept before the address starts receiving
+  await inboxClient(account).on(address);
+  await space.syncOnce().catch(() => {});
+  process.stdout.write(JSON.stringify({ label, sendTo: inboxClient(account).sendUrl(address) }) + '\n');
+}
+
+if (flags.collect) {
+  const { collectSpace } = await import('./collector.mjs');
+  const ms = Number(flags['collect-ms'] || 15_000);
+  let busy = false;
+  const pass = async () => {
+    if (busy) return; busy = true;
+    try { const r = await collectSpace(space, { runsEvery: flags.worker ? Math.ceil(ms / 1000) : 0 }); if (r.added || r.errors.length) { process.stdout.write(JSON.stringify({ collected: r }) + '\n'); await space.syncOnce(); } }
+    catch (e) { process.stderr.write('collect: ' + (e && e.message || e) + '\n'); }
+    finally { busy = false; }
+  };
+  await pass(); setInterval(pass, ms);
 }
 
 // mail, calendar and contacts of the person who owns this device (see pim.mjs): needs `node app/pim-setup.mjs --dir <dir>` once
