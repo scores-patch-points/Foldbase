@@ -5,9 +5,9 @@ Their sha256 hashes (that file's too) are in VENDOR.sha256, named from pharos/, 
 To update: copy the files and the lib/vendor folder from a newer pharos commit, replace the pharos lines of VENDOR.sha256 (cd app/vendor/pharos && find . -type f | sed 's|^\./||' | sort | xargs shasum -a 256 prints them; keep the other sections' lines), and change the commit below.
 pharos commit: af74a4f881cf968d739c50cf5f6a733295a0cc48
 
-Also vendored, never edited: the chat modules of the foldbase-chat repository (local repo ~/Downloads/workspace/foldbase-chat, not yet on a remote), copied to chat/ from its commit named below.
-Their hashes are in VENDOR.sha256 under the name chat/<file>. To update: copy the files from a newer foldbase-chat commit, regenerate those lines (shasum -a 256 chat/*.mjs), and change the commit below.
-foldbase-chat commit: 3ff8d9e4784a3d873c556639ff59238434b7b7f8
+Also vendored, never edited: the chat modules of The Fold (github.com/scores-patch-points/the-fold, folder foldbase-chat/), copied to chat/ from its commit named below.
+Their hashes are in VENDOR.sha256 under the name chat/<file>. To update: copy the files from a newer commit of the-fold's foldbase-chat/, regenerate those lines (shasum -a 256 chat/*.mjs), and change the commit below.
+foldbase-chat commit: a8d6e398d2254c60a1e44d0d046dce1b7b58ee8e
 
 Also vendored, never edited: alhazen.js (the structural reader; MIT per its package.json) of the Alhazen repository, copied to alhazen/ from its commit named below.
 It reads no scans itself (no OCR). It is carried for layout reading; the comparison view does not use it to decide what matches.
