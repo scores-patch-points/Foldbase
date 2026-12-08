@@ -22,6 +22,7 @@ import { materialize, select, toSQLite, toJSON } from './relational.mjs';
 import { automations, processEvents } from './worker.mjs';
 import { openSpace } from './engine.mjs';
 import { fsBackend } from './fs-backend.mjs';
+import { savedChoice, torFlags } from './tor.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const JSON_OK = { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, PUT, OPTIONS', 'access-control-allow-headers': '*' };
@@ -93,6 +94,8 @@ async function main() {
   const dir = flags.dir || process.env.EODB_DIR || '.';
   const passphrase = flags.passphrase || process.env.EODB_PASSPHRASE;
   if (!passphrase) { console.error('server needs a passphrase (--passphrase or $EODB_PASSPHRASE)'); process.exit(2); }
+  // this server does not keep to Tor, so it takes no Tor flag, and does not open a directory whose node is Tor only (headless.mjs)
+  try { const asked = torFlags(argv); if (asked.mode || asked.socks) throw new Error('server.mjs has no Tor support: only app/headless.mjs does. Nothing was started.'); if (savedChoice(dir)?.mode === 'only') throw new Error(`${dir} belongs to a Tor only node: this server would connect directly. Run app/headless.mjs there, or say --tor off to it first.`); } catch (e) { console.error(e.message); process.exit(2); }
   const cells = JSON.parse(fs.readFileSync(path.join(here, 'vendor', 'pharos', 'cells.json'), 'utf8'));
   const names = JSON.parse(fs.readFileSync(path.join(here, 'vendor', 'node-names.json'), 'utf8'));
   const routes = (flags.routes ? String(flags.routes).split(',') : []).map((r) => r.trim()).filter(Boolean);

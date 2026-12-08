@@ -7,6 +7,7 @@
 //   EODB_OPENCODE_URL=http://127.0.0.1:4096 EODB_OPENCODE_PASSWORD=pw node app/serve.mjs 8852
 //   ngrok http <port>                  -> https://<host>.ngrok.app (all of it, over HTTPS)
 //   EODB_RELAY_KEY=<secret> node app/serve.mjs    -> the relay takes new spaces only from whoever holds that secret (box.mjs)
+//   EODB_NO_BRIDGES=1 node app/serve.mjs          -> the OpenCode and mail bridges answer nobody (say this behind a Tor onion service)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,9 +40,12 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=
 const send = (res, code, body, type = 'text/plain') => { res.writeHead(code, { ...CORS, 'content-type': type }); res.end(body); };
 
 /* The OpenCode and mail bridges act with THIS machine's credentials, so they answer only a request from this machine, addressed to this
-   machine, and not sent by another web page. EODB_BRIDGE_OPEN=1 lifts that (for a tunnel you control); then anyone who can reach it can use them. */
+   machine, and not sent by another web page. EODB_BRIDGE_OPEN=1 lifts that (for a tunnel you control); then anyone who can reach it can use them.
+   A Tor onion service hands every visitor on from this machine, and the visitor says what the address was, so these checks cannot tell one apart:
+   EODB_NO_BRIDGES=1 shuts the bridges. */
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 function bridgeAllowed(req) {
+  if (process.env.EODB_NO_BRIDGES === '1') return false;
   if (process.env.EODB_BRIDGE_OPEN === '1') return true;
   const peer = String(req.socket.remoteAddress || '').replace('::ffff:', ''), host = String(req.headers.host || ''), origin = req.headers.origin;
   if (!['127.0.0.1', '::1'].includes(peer) || req.headers['x-forwarded-for']) return false;
