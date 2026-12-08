@@ -100,6 +100,17 @@ export const APPS = [
     limits: ['no direct or reticulum routes (the headless node has them)', 'the HTTP API has no auth of its own: put it behind one'],
   },
   {
+    id: 'assistant', label: 'Assistant connection (MCP server)', role: 'peer', runtime: 'node', status: 'tested',
+    what: 'A space for an AI assistant over the Model Context Protocol: databases, tables, SQL, search, notes, files and forms. Read-only unless FOLDBASE_WRITE=1; nothing it offers deletes. Secrets come from the environment.',
+    needs: ['Node 18+ and git', 'an MCP client (Claude Desktop, Claude Code or another)', 'a link to the space, or a relay to make a new one through'],
+    install: ['nothing: the client runs it with npx (see README.md)'],
+    run: ['FOLDBASE_LINK="eodb-join:..." npx -y -p github:scores-patch-points/Foldbase foldbase-mcp'],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'filen', 'gscript'], serves: [],
+    writes: 'with FOLDBASE_WRITE=1: tables, fields, rows, cell values, notes, files, forms and collected answers, share links', joins: 'yes (FOLDBASE_LINK, or the join_space tool)',
+    files: ['app/connect/mcp.mjs', 'app/connect/tools.mjs', 'app/connect/data.mjs', 'app/connect/session.mjs'], tests: ['app/test/mcp.test.mjs', 'app/test/mcp-package.test.mjs'],
+    limits: ['reads no text out of PDF or Word files and calculates no formulas: the app in a browser does both', 'run against a local relay and inbox on one computer, never against a hosted relay', 'tried with a test client, not yet inside Claude Desktop or another assistant'],
+  },
+  {
     id: 'relay', label: 'Blind relay', role: 'carrier', runtime: 'node', status: 'tested',
     what: 'Holds sealed objects for a space and never reads them: list, get, create-only put. Each space has its own box, opened by a pass made from its key (app/box.mjs). Memory only.',
     needs: ['Node 18+', 'an address every member can reach (an HTTPS tunnel is enough)'],

@@ -101,7 +101,7 @@ export const TOOLS = [
   { name: 'create_space', title: 'Create a new space', write: true, setup: true, inputSchema: obj({ name: str('Name of the space.'), relay: str('Web address of a relay, so other devices can open it (the address Foldbase is opened at works). Without one it stays on this computer.') }),
     description: 'Make a new, empty Foldbase space on this computer. Only when there is none yet.',
     run: async (session, a) => { const space = await session.create(a); return { created: D.overview(space).name, kept_in: session.dir, keep_safe: 'This computer holds the only owner key of the space, in that folder. Back it up: without it nobody can make new links or remove devices.', ...state(session) }; } },
-  { name: 'join_space', title: 'Join a space with a share link', setup: true, inputSchema: obj({ link: str('A share link (eodb-join:...) from the app, or the web address that holds it.') }, ['link']),
+  { name: 'join_space', title: 'Join a space with a share link', setup: true, inputSchema: obj({ link: str('A share link (eodb-join:...), a web address that holds one, or the one-time address "Link a view-only device" gives.') }, ['link']),
     description: 'Open an existing Foldbase space on this computer from its share link. Only when there is none yet, and only with a link the user gave.',
     run: async (session, a) => { await session.join(a.link); const space = await session.fresh(); return { joined: D.overview(space).name || true, ...state(session) }; } },
 ];

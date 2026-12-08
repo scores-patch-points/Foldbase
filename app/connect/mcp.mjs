@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Session, yes } from './session.mjs';
+import { Session, readLink, yes } from './session.mjs';
 import { offered, definition, callTool, TOOLS } from './tools.mjs';
 import { parseJoin } from '../engine.mjs';
 import { parseInvite } from '../vendor/pharos/access.mjs';
@@ -20,7 +20,8 @@ export const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const META = 'io.modelcontextprotocol/';
 const SERVER = { name: 'foldbase', title: 'Foldbase', version: JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version };
 
-const viewOnly = (link) => { try { return !parseInvite(parseJoin(link).invite).rights.includes('write'); } catch { return false; } };
+// what a share link allows can be read from it; for a one-time address it is only known once it has been used
+const viewOnly = (link) => { try { return !parseInvite(parseJoin(readLink(link).join).invite).rights.includes('write'); } catch { return false; } };
 
 function instructions(write, setup, mirror) {
   return [
@@ -88,6 +89,7 @@ export function handler(session, { setup = !session.hasSpace(), log = () => {} }
 export function serve(session, { input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(`foldbase: ${s}\n`) } = {}) {
   const handle = handler(session, { log }), waiting = new Set();
   const write = (answer) => { if (answer) output.write(`${JSON.stringify(answer)}\n`); };
+  output.on('error', () => { /* the client has gone; stdin ending is what stops this */ });
   const take = (line) => {
     if (!line.trim()) return;
     let message; try { message = JSON.parse(line); } catch { return write(error(null, -32700, 'Parse error')); }
@@ -104,7 +106,8 @@ export function serve(session, { input = process.stdin, output = process.stdout,
 
 const HELP = `foldbase-mcp: a Foldbase space for an AI assistant (Model Context Protocol, stdio).
 Run by an MCP client, not by hand. Settings are environment variables:
-  FOLDBASE_LINK        share link of the space (a view-only one reads only)
+  FOLDBASE_LINK        share link of the space, or the one-time address from "Link a view-only device"
+                       (a view-only one reads only)
   FOLDBASE_WRITE=1     allow changes (needs a link that can edit, or a space made here)
   FOLDBASE_DIR         where this computer keeps its sealed copy (default ~/.foldbase/spaces/...)
   FOLDBASE_PASSPHRASE  seals that copy (optional)
