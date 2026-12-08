@@ -234,7 +234,7 @@ export function admission(inner, h) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, autosync = true, syncMs = 2500, adapters = {}, names = [] } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, autosync = true, syncMs = 2500, adapters = {}, live, names = [] } = {}) {
   if (!backend || !blobBackend || !cells) throw new Error('openSpace needs backend, blobBackend and cells');
   core.configure({ cells }); I.usePure(); rememberVerified();
   // both stores stretch the password, each with its own salt: done side by side, an unlock pays for one
@@ -373,10 +373,20 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let blobApiRef = null;
   const syncState = { timer: null, busy: false, last: null, error: null, quarantined: 0, known: new Set(), policy: null };
   const made = new Map();
+  let liveSeen = [], behind = []; const told = new Set();
   async function routes() {
     const uris = [...new Set([...(share ? share.routes : []), ...learnedVetted()])].filter((u) => !(share && share.dropped && share.dropped.includes(u))), out = [];
     const key = share ? await getKey() : null;
     for (const uri of uris) { const scheme = uri.split(':')[0]; const make = rawAdapters[scheme]; if (!make) continue; try { const raw = made.get(uri) || await make(uri, share && share.key); made.set(uri, raw); out.push({ uri, raw, carrier: track(uri, key ? N.segmentCarrier(raw, key, keyId(share.key)) : raw) }); } catch (e) { routeHealth.set(uri, { ok: false, error: String(e.message || e), at: Date.now() }); } }
+    // `live(key)` names the routes that exist only while someone is there (nearby.mjs: a phone beside this one). They are never saved, put in a link or
+    // learned from the log, and one that has gone is forgotten, so that it does not go on counting as connected.
+    if (live && share) {
+      const met = await live(share.key, guest ? [] : (share.handover || []).map((x) => x.key)), here = met.filter((p) => !p.old);
+      behind = met.filter((p) => p.old);   // met on an earlier key: given the news of the change (handOver) and nothing else
+      for (const uri of liveSeen) if (!here.some((p) => p.uri === uri)) routeHealth.delete(uri);
+      liveSeen = here.map((p) => p.uri);
+      for (const p of here) out.push({ uri: p.uri, raw: p.carrier, live: true, carrier: track(p.uri, N.segmentCarrier(p.carrier, key, keyId(share.key))) });
+    }
     return out;
   }
   // File contents travel as sealed objects. Their NAMES are a keyed hash of the file's hash (blob/<hmac>), per space: two spaces on one server never
@@ -468,7 +478,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   try { const v = await store.getSecret('segments'); if (v) for (const [n, ids] of JSON.parse(td.decode(v))) segmentIds.set(n, ids); } catch (e) { /* only a cache: read them again */ }
   let segmentsSaved = segmentIds.size;
   // After a key change the founder is the custodian: the whole history must be readable under the new key, for devices added later.
-  const mine = () => { const seen = new Set(), all = !guest && share && (share.rotated || share.refill); return core.entries(h).filter((e) => (all || String(e.by).startsWith(MINE)) && !seen.has(e.id) && seen.add(e.id)); };
+  const mine = (everything) => { const seen = new Set(), all = everything || (!guest && share && (share.rotated || share.refill)); return core.entries(h).filter((e) => (all || String(e.by).startsWith(MINE)) && !seen.has(e.id) && seen.add(e.id)); };
   const delivered = () => { const out = new Set(); if (heldBy.size) for (const s of heldBy.values()) for (const id of s) out.add(id); else for (const ids of segmentIds.values()) for (const id of ids) out.add(id); return out; };
   const undelivered = () => { const have = delivered(); return mine().filter((e) => !INFRA.has(e.kind) && !have.has(e.id)).length; };
   // A box opened by a new key starts empty, so segment numbers carry on past those this device has used: a name used again would be taken for the old one
@@ -486,7 +496,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const id of ids) held.add(id); if (p.writer === h.writer) top = Math.max(top, p.seq);
     }
     heldBy.set(r.uri, held);
-    return send(r.carrier, mine().filter((e) => !held.has(e.id)), top, held);
+    // a phone beside this one may have no other way to get what others wrote, so a live route is offered everything held here
+    return send(r.carrier, mine(r.live).filter((e) => !held.has(e.id)), top, held);
   }
   async function send(carrier, missing, top, held) {
     let sent = 0;
@@ -508,7 +519,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (guest || !share.handover || !share.handover.length) return;
     for (const step of [...share.handover]) {
       const wanted = new Set(step.ids), entries = mine().filter((e) => wanted.has(e.id)), key = await N.importKey(step.key); let done = false;
-      for (const r of rs) { try { const old = boxedBase(r.uri) !== null && !adapters[r.uri.slice(0, r.uri.indexOf(':'))] ? viaRelay(r.uri, step.key) : r.raw; await send(N.segmentCarrier(old, key, keyId(step.key)), entries, used); done = true; } catch (e) { /* tried again next pass */ } }
+      // A phone met on that very key is given it, once; that is not the end of it, since others may still be about. A live route on the current key is
+      // passed over: a phone there has already moved, so handing it the old one's news would reach nobody who needs it.
+      for (const p of behind) { const k = `${p.uri} ${step.key}`; if (p.old !== step.key || told.has(k)) continue; try { await send(N.segmentCarrier(p.carrier, key, keyId(step.key)), entries, used); told.add(k); } catch (e) { /* next pass */ } }
+      for (const r of rs.filter((x) => !x.live)) { try { const old = boxedBase(r.uri) !== null && !adapters[r.uri.slice(0, r.uri.indexOf(':'))] ? viaRelay(r.uri, step.key) : r.raw; await send(N.segmentCarrier(old, key, keyId(step.key)), entries, used); done = true; } catch (e) { /* tried again next pass */ } }
       if (done) { share.handover = share.handover.filter((x) => x !== step); await saveShare(); }
     }
   }
@@ -546,7 +560,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (share.removed) return { error: (syncState.error = 'this device was removed from the space') };
     syncState.busy = true;
     try {
-      const rs = await routes(); if (!rs.length) throw new Error('no usable route to the other devices');
+      const rs = await routes(); if (!rs.length) { if (behind.length) await handOver(rs); throw new Error('no usable route to the other devices'); }
       const all = T.union(rs.map((r) => r.carrier), { minOk: 1 }); if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h);
       for (const n of share.skip || []) syncState.known.add(n);
       ensureBox(); signNow(); await store.flush();

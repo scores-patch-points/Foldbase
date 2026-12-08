@@ -11,6 +11,7 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 | App | Runs on | Role | Dials | Hosts | Status |
 |---|---|---|---|---|---|
 | [Web app (any browser)](#web-app) | browser | surface | relay, http, mailbox, lora, gdrive, filen, gscript | - | tested |
+| [Android app (phone to phone, no internet)](#android-app) | android | surface | relay, http, mailbox, lora, gdrive, filen, gscript, nearby | - | kit |
 | [Browser extension](#extension) | browser | surface | - | - | tested |
 | [Headless node (always on, no screen)](#headless-node) | node | peer | relay, http, mailbox, lora, direct, reticulum, lxmf, gdrive, filen, gscript | - | tested |
 | [Projection server (tables, SQL, export, webhooks)](#projection-server) | node | peer | relay, http, mailbox, lora, gdrive, filen, gscript | - | tested |
@@ -42,6 +43,27 @@ Run:
 ```
 node app/serve.mjs 8852            # the page and a blind relay on one origin
 ngrok http 8852                     # or any HTTPS tunnel: one URL reaches both
+```
+
+## Android app (phone to phone, no internet)
+<a id="android-app"></a>
+
+The web app inside a native shell that adds a Bluetooth radio: two phones that hold the same space sync with each other with no internet and no server.
+
+- **Needs:** Android 10 or later with Bluetooth Low Energy, on both phones; to build: the Android SDK and a JDK, as Android Studio installs them (no Gradle, no downloads)
+- **Joins a shared space:** opens a foldbase://link code from another phone's screen, or a pasted link
+- **Writes:** every op in the contract below, from its screens
+- **Files:** `android/README.md`, `android/build.sh`, `app/nearby.mjs`, `app/nearby-ui.js`; **tests:** `app/test/nearby.test.mjs`, `android/test/shell.test.mjs`
+- **Limits:** not yet run on a phone or an emulator; syncs nearby only while the app is on screen; saving files out of the app, recording voice notes and one-file links do not work in it yet
+
+Install:
+```
+android/build.sh                    # android/build/foldbase-debug.apk
+adb install -r android/build/foldbase-debug.apk
+```
+Run:
+```
+open it on both phones; share the space on one and open its code on the other (android/README.md)
 ```
 
 ## Browser extension
@@ -288,6 +310,7 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 | `direct` | peer to peer over TCP, no relay | node | direct:tcp://host:port | tested |
 | `reticulum` | Reticulum (LoRa, Wi-Fi, TCP, I2P mesh) through a local Python bridge | node+python | reticulum:<32-hex destination hash> | tested |
 | `lxmf` | LXMF store-and-forward over Reticulum (members need not be online together) through a local Python daemon | node+python | lxmf:<32-hex LXMF address of a member>?tag=<32 hex>  (share link only, never announced in the log) | tested |
+| `nearby` | phone to phone over Bluetooth, no internet and no server (the Android app) | android | nearby:  (nothing to type: a shared space in the Android app syncs with any phone beside it that holds the space key; not yet run on two phones) | kit |
 | `webrtc` | browser to browser, no relay (webrtcChannel in app/direct.mjs) | browser | none yet: the channel exists, but no route scheme or signaler is wired into the engine | gap |
 
 ## Why they are commensurable
@@ -296,7 +319,7 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 - **One vocabulary of writes.** Every surface writes the same 71 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), keep= (kept-at), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper), dev= (device-set). (`app/engine.mjs OPS`)
 - **One identity.** An account key grants each device a capability; every entry is signed by its device and counts only if a grant chain reaches the account. A guest device is granted through the invite in the link. (`app/engine.mjs, app/vendor/pharos/access.mjs`)
 - **One seal.** Everything leaves a device AES-256-GCM sealed under the space key, bound to its object name. Relays, mailboxes and bridges carry ciphertext and never hold the key. (`app/net.mjs sealedCarrier`)
-- **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, filen, gscript, direct, reticulum, lxmf. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)
+- **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, filen, gscript, direct, reticulum, lxmf, nearby. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)
 - **One link.** eodb-join:1:<...> carries the space name, routes, space key, account key and invite. Any app that can open a space can join from it, whatever it calls the space locally. (`app/engine.mjs share, parseJoin`)
 - **One fold.** The log folds to named tables answerable by SQL, and projects to any of 7 formats (csv, json, jsonl, sqlite, postgres, mysql, markdown); each projection is itself recorded as an entry. (`app/relational.mjs, app/project.mjs`)
 - **One automation shape.** An automation is data: 103 node types and 13 ready connectors. Any peer can run it; the claim, the run and every node result are entries, so who did what is in the log. (`app/automation.mjs, app/worker.mjs`)
