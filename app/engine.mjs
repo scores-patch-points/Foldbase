@@ -18,6 +18,7 @@ import { vetRoute, hostsOf } from './route-policy.mjs';
 import { driveCarrier } from './gdrive.mjs';
 import { filenRoute } from './filen.mjs';
 import { scriptRoute } from './gas.mjs';
+import { inboxAccounts } from './inbox/client.mjs';
 import { gate } from './vendor/pharos/gate.mjs';
 import * as N from './net.mjs';
 import * as BX from './box.mjs';
@@ -222,6 +223,8 @@ export function admission(inner, h) {
       if (!no && guest) {
         if (FOUNDER_ONLY.has(e.kind)) no = 'only the founder writes this';
         else if (e.kind === 'retract' && (e.of || []).some((id) => { const t = byId.get(id); return t && (t.kind === 'capability' || FOUNDER_ONLY.has(t.kind)); })) no = 'a linked device cannot withdraw grants or the schema';
+        // inbox entries are not FOUNDER_ONLY (publishing a form from a linked device writes one; inboxAccounts() decides what counts), but the maker's stay
+        else if (e.kind === 'retract' && (e.of || []).some((id) => { const t = byId.get(id); return t && (t.kind === 'inbox' || t.kind === 'inbox-set') && !String(t.by).startsWith('guest.'); })) no = 'a linked device cannot withdraw where the maker sends';
         else if (e.kind === 'profile' && !String(e.body && e.body.account).startsWith(String(e.by).split('.')[1])) no = 'a device may only describe itself';
       }
       if (no) why.set(e.id, no); return !no;
@@ -301,10 +304,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
 
   // verification: done in full once at open, then incrementally for what this device signs
   let okSet = new Set(), sigOf = new Map(), signing = null, timer = null, listeners = new Set(), statusListeners = new Set();
-  const recompute = () => { const v = A.verifyAccess(h, { roots }); okSet = new Set(v.counted); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) if (!sigOf.has(id)) sigOf.set(id, e.body.sig); saveVerified(); };
+  // entries THIS device wrote: signed with its key, or written here and not signed yet. The writer's name alone would not show it (any linked device
+  // can be granted any guest.* name).
+  const mineIds = new Set();
+  const recompute = () => { const v = A.verifyAccess(h, { roots }); okSet = new Set(v.counted); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } saveVerified(); };
   const signNow = () => { if (!core.entries(h).some((e) => e.kind === 'frame')) return 0;   // a guest has no frame until it has received the founder's
-    const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); } } return r.signed; };
+    const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } } return r.signed; };
   signNow(); recompute();
+  // left unsigned by a tab that closed at once: before anything has come from the network, an unsigned entry under this device's name was written here
+  for (const e of core.entries(h)) if (!sigOf.has(e.id) && String(e.by).startsWith(guest ? `guest.${devId}.` : `${devId}.`)) mineIds.add(e.id);
   const changed = () => { for (const f of listeners) try { f(); } catch (err) { /* a listener must not break the engine */ } };       // the DATA changed (another tab wrote)
   const status = () => { for (const f of statusListeners) try { f(); } catch (err) { /* ditto */ } };                                      // only signing or saving progressed
   const soon = () => { if (timer) return; timer = setTimeout(() => { timer = null; signNow(); status(); }, 120); };
@@ -671,9 +679,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       body = clean(body); const [kind, cell] = OPS[op]; const spec = { cell, kind, addr: addrOf(op, body), body };
       if (of && of.length) spec.of = of;
       if (op === 'retract') { spec.of = [body.of]; spec.body = { why: body.why || 'retract' }; }
-      const e = core.weave(h, spec); soon();
+      const e = core.weave(h, spec); mineIds.add(e.id); soon();
       return shape(e, space.view().length);
     },
+    /** the inboxes this device may send to, and those only a linked device chose (inbox/client.mjs) */
+    inboxAccounts() { return inboxAccounts(space.view(), (e) => mineIds.has(e.id)); },
     /** weave an arbitrary entry (any kind/cell, with `of` links) — the stigmergic write path, not tied to the page's OPS */
     weaveRaw(entry) { mustWrite(); const e = core.weave(h, entry); soon(); return e; },
     /** the page's LOG: app entries in causal order, in the page's shape */

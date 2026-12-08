@@ -12,18 +12,16 @@ import { sha } from './engine.mjs';
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const FIELDS = [['at', 'Received', 'datetime'], ['to', 'Address', 'text'], ['type', 'Type', 'text'], ['text', 'Content', 'longtext'], ['file', 'File', 'attach']];
 
-/** the newest value of each form and inbox the space holds (withdrawn ones left out) */
-export function held(entries) {
-  const dead = new Set(entries.filter((e) => e.op === 'retract').map((e) => e.body.of)), forms = new Map(), inboxes = new Map();
+/** the newest value of each form the space holds (withdrawn ones left out). Inboxes are read with space.inboxAccounts(). */
+function heldForms(entries) {
+  const dead = new Set(entries.filter((e) => e.op === 'retract').map((e) => e.body.of)), forms = new Map();
   for (const e of entries) {
     if (e.op === 'retract' || dead.has(e.id)) continue;
     const b = e.body;
     if (e.op === 'form+') forms.set(b.id, { id: b.id, tb: b.tb, conf: parse(b.json) });
     if (e.op === 'form=' && forms.has(b.id)) forms.get(b.id).conf = parse(b.json);
-    if (e.op === 'inbox+') inboxes.set(b.id, parse(b.json));
-    if (e.op === 'inbox=' && inboxes.has(b.id)) inboxes.set(b.id, parse(b.json));
   }
-  return { forms: [...forms.values()].filter((f) => f.conf), inboxes: [...inboxes.values()].filter(Boolean) };
+  return [...forms.values()].filter((f) => f.conf);
 }
 
 const tableNow = (space, id) => { const t = materialize(space.view()).tables.find((x) => x.id === id); return t && { id: t.id, ws: t.ws, name: t.name, f: t.columns.map((c) => ({ id: c.id, n: c.name, t: c.type })), r: t.rows }; };
@@ -78,12 +76,13 @@ async function takeArrivals(space, account, boundToForms, fetcher, runsEvery) {
 }
 
 export async function collectSpace(space, { fetcher, runsEvery } = {}) {
-  const { forms, inboxes } = held(space.view()), out = { added: 0, unreadable: 0, errors: [] };
+  const forms = heldForms(space.view()), inboxes = space.inboxAccounts().use, out = { added: 0, unreadable: 0, errors: [] };
   const tally = (r) => { out.added += r.added; out.unreadable += r.unreadable; };
   for (const { id, tb, conf } of forms) {
     const table = tableNow(space, tb);
     if (!table || !conf.key) continue;
-    const account = conf.via === 'inbox' && inboxes.find((a) => a.server === conf.server && a.addresses?.[id]);
+    // the inbox holding the form's address, at the address this device uses for it (the form may name one a linked device moved it to)
+    const account = conf.via === 'inbox' && conf.server && (inboxes.find((a) => a.server === conf.server && a.addresses?.[id]) || inboxes.find((a) => a.addresses?.[id]));
     const server = account ? addressSource(account, id, fetcher, runsEvery) : conf.via === 'matrix' && conf.matrix?.room ? M.inboxOf({ inbox: conf.matrix.inbox, room: conf.matrix.room, formId: id }) : null;
     if (!server) continue;
     try {
