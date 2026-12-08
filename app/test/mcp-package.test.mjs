@@ -26,12 +26,14 @@ function reached(entry) {
   return [...seen];
 }
 
-test('foldbase-mcp is a command, and everything it loads is in the package', () => {
-  const entry = pkg.bin['foldbase-mcp'];
-  assert.ok(entry, 'package.json names the command');
-  assert.ok(fs.readFileSync(path.join(repo, entry), 'utf8').startsWith('#!/usr/bin/env node\n'));
-  assert.ok(fs.statSync(path.join(repo, entry)).mode & 0o111, 'executable');
-  for (const f of [...reached(entry), ...DATA]) { assert.ok(fs.existsSync(path.join(repo, f)), f); assert.ok(listed(f), `${f} is loaded by foldbase-mcp but not in package.json "files"`); }
+test('foldbase-mcp and foldbase are commands, and everything they load is in the package', () => {
+  for (const command of ['foldbase-mcp', 'foldbase']) {
+    const entry = pkg.bin[command];
+    assert.ok(entry, `package.json names ${command}`);
+    assert.ok(fs.readFileSync(path.join(repo, entry), 'utf8').startsWith('#!/usr/bin/env node\n'));
+    assert.ok(fs.statSync(path.join(repo, entry)).mode & 0o111, `${entry} is executable`);
+    for (const f of [...reached(entry), ...DATA]) { assert.ok(fs.existsSync(path.join(repo, f)), f); assert.ok(listed(f), `${f} is loaded by ${command} but not in package.json "files"`); }
+  }
   assert.ok(!pkg.dependencies && !pkg.devDependencies, 'no dependencies');
   assert.equal(pkg.bin['foldbase-setup'], 'app/setup/wizard.mjs', 'the command a bare npx runs is unchanged');
 });
