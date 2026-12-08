@@ -56,9 +56,13 @@ const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
 const framed=new URLSearchParams(location.search).get('framed');
 const spaceName=()=>framed||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||(JSON.parse(localStorage.getItem('eodb-spaces')||'[]')[0])||'Work';
 import * as Passkey from './passkey.mjs';window.EODB_PASSKEY=Passkey;
+import * as Stay from './stay.mjs';
 // is this the password of the open space? asked before a passkey is made to stand in for it
 window.EODB_CHECKPW=async(password)=>{const space=window.__SPACE||spaceName();try{const s=await B.openBrowserStore({name:space,backend:(await B.autoBackend('eodb-log-'+space)).backend,passphrase:password});s.close();return true;}catch(e){if(e&&e.code==='WRONG_PASSPHRASE')return false;throw e;}};
 const keymodeFor=async(space)=>{try{return await (await B.autoBackend('eodb-log-'+(space||spaceName()))).backend.getMeta('keymode');}catch{return null;}};
+// a password space this device has unlocked opens without asking again (stay.mjs)
+const stay=(f)=>async(space,password)=>{try{return await Stay[f]((await B.autoBackend('eodb-log-'+space)).backend,space,password);}catch{return null;}};
+window.EODB_STAY={keep:stay('keep'),take:stay('take'),forget:stay('forget')};
 // inside the Android app only (android/): a phone beside this one is a way to sync, with no internet
 const nearby=window.EODB_SHELL?(await import('./nearby.mjs')).fromShell(window):null;
 if(nearby){window.EODB_NEARBY=nearby;nearbyWatch(nearby);nearby.onPeer(()=>{if(window.ENGINE)window.ENGINE.syncOnce();});}
@@ -2417,6 +2421,10 @@ async function joinTarget(B){const base=B.joinSpace&&B.joinSpace();if(!base)retu
  const taken=async n=>listSpaces().includes(n)||(await B.keymodeFor(n))!=null;
  let n=base,i=1;while(await taken(n))n=base+(i++===1?' (shared)':' (shared '+i+')');return n;}
 function rememberSpace(n,prev){try{const s=listSpaces();if(!s.length&&prev&&prev!==n)s.push(prev);if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}pickSpace(n);}catch{}}
+/* ---- which spaces open without asking: any lock switch says no, and so does having just been locked ---- */
+function staysSignedIn(space){return !guard('lock')&&!guard('askpw')&&!sealsAway(space)&&localStorage.getItem('eodb-locked:'+space)!=='1';}
+function unlocked(space,password){localStorage.removeItem('eodb-locked:'+space);if(staysSignedIn(space))window.EODB_STAY?.keep(space,password);}
+const wrongPassword=()=>/wrong passphrase/i.test((window.__ENGINE_ERROR&&window.__ENGINE_ERROR.message)||'');   // regex-ok: our own error text
 async function boot(){
  const B=await waitBoot();
  if(B.file){return openSharedFile(B.file);}
@@ -2426,20 +2434,23 @@ async function boot(){
  else{
   const keymode=await B.keymodeFor();
   if(keymode==='passphrase'){
-   let wrong=false;
-   while(true){
+   const space=openingSpace();let wrong=false,open=false;
+   if(!staysSignedIn(space))await window.EODB_STAY?.forget(space);
+   const kept=staysSignedIn(space)?await window.EODB_STAY?.take(space):null;   // unlocked here before: straight in
+   if(kept){ENGINE=await B.open({passphrase:kept});open=!!ENGINE;if(!open&&!wrongPassword())failOpen();}
+   while(!open){
     const r=await askPassphrase('unlock',wrong?'Wrong password \u2014 try again':null);
     bootAnim('unlock');ENGINE=await B.open({passphrase:r.passphrase});
-    if(ENGINE)break;
-    if(!/wrong passphrase/i.test((window.__ENGINE_ERROR&&window.__ENGINE_ERROR.message)||''))failOpen();
+    if(ENGINE){unlocked(space,r.passphrase);break;}
+    if(!wrongPassword())failOpen();
     wrong=true;
    }
   }
   else if(keymode===undefined){
-   // not signed in on this device: straight in, with nothing saved. The password screen comes up when something is about to be kept.
+   // not signed in on this device: straight in, with nothing saved. The first thing to be kept is kept for this device, without asking.
    ENGINE=await B.open({unsaved:true});if(!ENGINE)failOpen();UNSAVED=true;
   }
-  else{bootAnim('unlock');ENGINE=await B.open({});if(!ENGINE)failOpen();}
+  else{ENGINE=await B.open({});if(!ENGINE)failOpen();}
  }
  await afterOpen();}
 async function afterOpen(){
@@ -2460,10 +2471,10 @@ async function storageIsTemporary(){try{await navigator.storage.getDirectory();r
 function warnCantSave(){if(!window.EODB_CANT_SAVE&&!(window.EODB_TEMPORARY&&!UNSAVED))return;let b=document.getElementById('cantsave');if(!b){b=document.createElement('div');b.id='cantsave';b.setAttribute('role','alert');document.body.appendChild(b);}
  if(window.EODB_TEMPORARY){b.innerHTML='<span><b>This window forgets.</b> What is here is erased when the browser closes. '+(ENGINE.role==='guest'?'Keep your link, and let your changes finish sending first.':'To keep it, link another device, or save it as a file in Settings.')+'</span>';return;}
  const keep=ENGINE.role==='guest'?'To keep using it, open your link in a window that is not private.':'To keep it, link another device now, or use a window that is not private.';   // only the device that made a space can link others
- b.innerHTML='<span><b>This browser cannot save.</b> Your work will be lost when you close this page. '+keep+'</span>'+(UNSAVED?'<button class="b" onclick="keepNow()">Sign in</button>':'');}
+ b.innerHTML='<span><b>This browser cannot save.</b> Your work will be lost when you close this page. '+keep+'</span>'+(UNSAVED?'<button class="b" onclick="keepNow(true)">Sign in</button>':'');}
 /* Closing or reloading would erase all of it, so the browser is asked to check first. Not for a lock: erasing is what locking does here. */
 let LOCKING=false;
-function lockNow(){LOCKING=true;location.reload();}
+function lockNow(){LOCKING=true;try{localStorage.setItem('eodb-locked:'+window.__SPACE,'1');}catch{}location.reload();}
 addEventListener('beforeunload',e=>{const onlyHere=window.EODB_TEMPORARY&&(r=>!r.share||r.share.pending)(ENGINE.report());if((window.EODB_CANT_SAVE||onlyHere)&&!UNSAVED&&!LOCKING){e.preventDefault();e.returnValue='';}});
 /** what "Protect your space" says: where nothing can be saved, a password protects only the page that is open */
 function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save, so this space will not be here next time. A password only protects it while this page stays open.':'Choose a password. It encrypts everything on this device and is never stored \u2014 without it, your data is unreadable.';}
@@ -2472,19 +2483,21 @@ let UNSAVED=false,SAVING=null,WAITING=[];
 function guardUnsaved(){
  ENGINE.append=(op,body,of)=>{WAITING.push([op,body,of]);keepNow();return {id:null,body};};
  for(const k of ['share','mirrorLink','addRoute','shareFile','exportFile'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
- if(!window.EODB_CANT_SAVE&&!document.getElementById('unsaved')){const b=document.createElement('button');b.id='unsaved';b.textContent='Nothing is saved yet. Tap to save or sign in.';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;background:var(--s1);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:8px 16px;font:600 13px system-ui;cursor:pointer';b.onclick=()=>keepNow();document.body.appendChild(b);}}
+ if(!window.EODB_CANT_SAVE&&!document.getElementById('unsaved')){const b=document.createElement('button');b.id='unsaved';b.textContent='Nothing is saved yet. Tap to save or sign in.';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;background:var(--s1);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:8px 16px;font:600 13px system-ui;cursor:pointer';b.onclick=()=>keepNow(true);document.body.appendChild(b);}}
 /** true once there is a real space to keep things in; false if the person chose not to */
-function keepNow(){if(!UNSAVED)return Promise.resolve(true);
+// `ask`: the person pressed to sign in, so show the screen (password, or a link or file from another device). Saving alone never does.
+function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
  return SAVING||(SAVING=(async()=>{
-  closeM();document.getElementById('formui')?.remove();
-  const r=await askPassphrase('set');
+  if(ask){closeM();document.getElementById('formui')?.remove();}
+  const r=ask?await askPassphrase('set'):{skip:true};
   if(r.cancel){WAITING=[];SAVING=null;render();return false;}
-  const look=ENGINE,files=look.blobs.all();bootAnim('setup');
-  const B=await waitBoot();const real=await B.open(r.skip?{}:{passphrase:r.passphrase});if(!real)failOpen();
+  const look=ENGINE,files=look.blobs.all(),was=U.sel;if(ask)bootAnim('setup');
+  const B=await waitBoot();const real=await B.open(r.skip?{}:{passphrase:r.passphrase});if(!real)failOpen();if(r.passphrase)unlocked(openingSpace(),r.passphrase);
   look.close();ENGINE=real;UNSAVED=false;document.getElementById('unsaved')?.remove();
   for(const [hash,f] of files)ENGINE.blobs.put(hash,f.bytes,f.type);
   const todo=WAITING;WAITING=[];LOG.length=0;
-  await afterOpen();
+  await afterOpen();if(!ask)U.sel=was;   // stay where the person was
+
   for(const [op,body,of] of todo)ENGINE.append(op,body,of);
   refreshLog();D=fold();render();SAVING=null;return true;
  })());}
@@ -2639,15 +2652,16 @@ function nickSave(id){const v=document.getElementById('nk').value.trim().slice(0
 const guard=k=>localStorage.getItem('eodb-'+k)==='on';
 const automationsRunHere=()=>localStorage.getItem('eodb-worker')==='on';
 const canLock=()=>!!window.ENGINE&&ENGINE.report().keymode==='passphrase';
-function setSeal(on){localStorage.setItem('eodb-seal:'+openingSpace(),on?'on':'off');render();}
-function setGuard(k,on){localStorage.setItem('eodb-'+k,on?'on':'off');render();}
+function setSeal(on){localStorage.setItem('eodb-seal:'+openingSpace(),on?'on':'off');if(on)window.EODB_STAY?.forget(openingSpace());render();}
+function setGuard(k,on){localStorage.setItem('eodb-'+k,on?'on':'off');if(on&&(k==='lock'||k==='askpw'))for(const n of new Set([openingSpace(),...listSpaces()]))window.EODB_STAY?.forget(n);render();}
 function setAutomationsHere(on){if(on&&!confirm('Automations written on ANY linked device will run on this one, using this device\'s network. Turn this on only if you trust every linked device.'))return render();localStorage.setItem('eodb-worker',on?'on':'off');render();}
 let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){awayAt=Date.now();return;}
  if(guard('lock')&&awayAt&&Date.now()-awayAt>5*60*1000&&canLock())lockNow();});   // back after a while: ask for the password again
 function vSecurity(){const sw=(icon,title,why,on,change,off)=>'<label class="mrow'+(off?' off':'')+'">'+ic(icon)+'<span><b>'+title+'</b><div class="note">'+why+'</div></span><input type="checkbox" role="switch" '+(on?'checked ':'')+(off?'disabled ':'')+'onchange="'+change+'"></label>';
  const erases=window.EODB_CANT_SAVE?' Here locking also erases this page\u2019s work, because this browser cannot save.':'';
  return '<div class="gt">PROTECTION</div><div class="card"><div class="note" style="margin-bottom:6px">Everything is always encrypted. These add care, and each is off until you turn it on.</div>'+
- sw('lock-simple','Lock when I step away',canLock()?'If someone picks up this device: after 5 minutes away it asks for your password again.'+erases:'Not possible here: this space was made without a password. Make a new space with one to use this.',guard('lock')&&canLock(),'setGuard(\'lock\',this.checked)',!canLock())+
+ sw('key','Ask for my password every time',canLock()?'Off: this device remembers it and opens straight in, so anyone who can use this browser can open this space.':'This space has no password, so it opens straight in.',guard('askpw')&&canLock(),'setGuard(\'askpw\',this.checked)',!canLock())+
+  sw('lock-simple','Lock when I step away',canLock()?'If someone picks up this device: after 5 minutes away it asks for your password again.'+erases:'Not possible here: this space was made without a password. Make a new space with one to use this.',guard('lock')&&canLock(),'setGuard(\'lock\',this.checked)',!canLock())+
  sw('lock-simple','Lock this account when I switch away',canLock()?'Its key is forgotten when you switch, so no other open account can reach it. You unlock it again to come back.'+erases:'Needs a password: make an account with one to use this.',sealsAway(openingSpace())&&canLock(),'setSeal(this.checked)',!canLock())+
  sw('shield-check','Double-check before giving full access','If you might tap the wrong button: asks before showing a code that lets a device change or delete things, and removes emailed links.',guard('ask'),'setGuard(\'ask\',this.checked)')+
  sw('eye-slash','Use no outside services','If you want nothing fetched or looked up elsewhere: no speech model download, and videos play and devices connect directly only on the same Wi-Fi.',guard('private'),'setGuard(\'private\',this.checked)')+
