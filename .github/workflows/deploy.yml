@@ -29,3 +29,9 @@ jobs:
         run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # The first address stays up and current: browsers keep saved spaces by address, and links already sent point there.
+      - name: Deploy the same app at its first address
+        working-directory: cloudflare
+        run: npx wrangler deploy --name eodb
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
