@@ -3,10 +3,10 @@
 import { openSpace } from './engine.mjs';
 import * as B from './vendor/pharos/browser-store.mjs';
 
-const cells = await (await fetch(chrome.runtime.getURL('vendor/pharos/cells.json'))).json();
-
+// Nothing here may `await` at the top level: Chrome refuses to start a service worker that does.
 let space = null;
 async function boot() {
+  const cells = await (await fetch(chrome.runtime.getURL('vendor/pharos/cells.json'))).json();
   const log = await B.autoBackend('eodb-log');
   const blobs = await B.autoBackend('eodb-blobs');
   space = await openSpace({ name: 'eodb', backend: log.backend, blobBackend: blobs.backend, cells, join: undefined });
