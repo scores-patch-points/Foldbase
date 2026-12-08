@@ -20,6 +20,16 @@ test('the extension package is a valid zip with the shell and the engine', () =>
   for (const name of ['manifest.json', 'background.js', 'content.js', 'popup.html', 'sidepanel.html', 'engine.mjs', 'net.mjs', 'tabular.mjs', 'vendor/pharos/core.mjs', 'vendor/pharos/cells.json']) {
     assert.ok(buf.includes(Buffer.from(name, 'utf8')), `${name} is in the package`);
   }
+  // every vendored pharos file, in folders too, is an entry with its own bytes (the signing code imports from a subfolder)
+  const entries = new Map();
+  for (let at = 0; buf.readUInt32LE(at) === 0x04034b50;) {
+    const size = buf.readUInt32LE(at + 18), name = buf.readUInt16LE(at + 26), start = at + 30 + name + buf.readUInt16LE(at + 28);
+    entries.set(buf.toString('utf8', at + 30, at + 30 + name), buf.subarray(start, start + size)); at = start + size;
+  }
+  const pharos = path.join(here, '..', 'app', 'vendor', 'pharos');
+  const walk = (at = '') => fs.readdirSync(path.join(pharos, at), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${at}${e.name}/`) : [at + e.name]));
+  assert.ok(walk().some((f) => f.startsWith('vendor/')), 'there is a subfolder to carry');
+  for (const f of walk()) assert.ok(entries.get('vendor/pharos/' + f)?.equals(fs.readFileSync(path.join(pharos, f))), `vendor/pharos/${f} is in the package`);
   // the manifest is valid JSON and declares a module service worker
   const m = JSON.parse(fs.readFileSync(path.join(here, 'manifest.json'), 'utf8'));
   assert.equal(m.manifest_version, 3);

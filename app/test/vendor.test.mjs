@@ -8,10 +8,12 @@ import { fileURLToPath } from 'node:url';
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor');
 const pins = fs.readFileSync(path.join(dir, 'VENDOR.sha256'), 'utf8').trim().split('\n').map((l) => l.split(/\s+/));
 const where = (name) => (name.startsWith('chat/') || name.startsWith('alhazen/') || name.startsWith('dafthunk/') || name.startsWith('forms/') || name.startsWith('pipe/') ? path.join(dir, name) : path.join(dir, 'pharos', name));
+// every file under a folder, however deep, as 'a/b.js'
+const walk = (root, at = '') => fs.readdirSync(path.join(root, at), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(root, `${at}${e.name}/`) : [at + e.name]));
 test('every vendored file matches its sha256 pin, and every vendored file is pinned', () => {
   assert.ok(pins.length >= 7);
   for (const [hash, name] of pins) assert.equal(crypto.createHash('sha256').update(fs.readFileSync(where(name))).digest('hex'), hash, `${name} was edited or is out of date`);
-  const files = [...fs.readdirSync(path.join(dir, 'pharos')), ...fs.readdirSync(path.join(dir, 'chat')).map((f) => 'chat/' + f), ...fs.readdirSync(path.join(dir, 'alhazen')).map((f) => 'alhazen/' + f), ...fs.readdirSync(path.join(dir, 'dafthunk')).map((f) => 'dafthunk/' + f), ...fs.readdirSync(path.join(dir, 'forms')).map((f) => 'forms/' + f), ...fs.readdirSync(path.join(dir, 'pipe')).map((f) => 'pipe/' + f)].sort();
+  const files = [...walk(path.join(dir, 'pharos')), ...fs.readdirSync(path.join(dir, 'chat')).map((f) => 'chat/' + f), ...fs.readdirSync(path.join(dir, 'alhazen')).map((f) => 'alhazen/' + f), ...fs.readdirSync(path.join(dir, 'dafthunk')).map((f) => 'dafthunk/' + f), ...fs.readdirSync(path.join(dir, 'forms')).map((f) => 'forms/' + f), ...fs.readdirSync(path.join(dir, 'pipe')).map((f) => 'pipe/' + f)].sort();
   assert.deepEqual(pins.map((p) => p[1]).sort(), files);
 });
 test('the chat copy names the foldbase-chat commit it came from', () => {
@@ -23,4 +25,19 @@ test('the chat copy names the foldbase-chat commit it came from', () => {
 test('every relative import among the vendored chat modules is vendored too', () => {
   const dir = new URL('../vendor/chat/', import.meta.url);
   for (const f of fs.readdirSync(dir)) for (const m of fs.readFileSync(new URL(f, dir), 'utf8').matchAll(/from '(\.\/[^']+)'/g)) assert.ok(fs.existsSync(new URL(m[1], dir)), `${f} imports ${m[1]}, which is not vendored`);
+});
+
+// the pharos modules reach into pharos/vendor: every path they name must be there, and be a path (a browser cannot resolve a package name)
+test('every import among the vendored pharos modules is a relative file that is vendored too', () => {
+  const root = path.join(dir, 'pharos'); let seen = 0;
+  // noble's files are .js: without this mark a Node older than 20.19 (the app says 18+) reads them as CommonJS and signing does not load
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).type, 'module');
+  for (const f of walk(root).filter((x) => x.endsWith('.js') || x.endsWith('.mjs'))) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    for (const m of src.matchAll(/^\s*(?:import|export)\b[^;'"]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]/gm)) {   // regex-ok: import paths in source
+      const spec = m[1] || m[2] || m[3], to = path.resolve(root, path.dirname(f), spec); seen++;
+      assert.ok(spec.startsWith('.') && to.startsWith(root + path.sep) && fs.existsSync(to), `${f} imports ${spec}, which is not vendored`);
+    }
+  }
+  assert.ok(seen > 20, 'the check found the imports it is meant to check');
 });
