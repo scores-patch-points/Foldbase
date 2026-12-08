@@ -5,12 +5,4 @@ button{font:inherit;background:#8ab4ff;color:#0c0e12;border:0;border-radius:8px;
 pre{white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto;font:12px/1.5 ui-monospace,Menlo,monospace;color:#c9c9d2}</style>
 <h1>EODB</h1><div class="mut" id="st">starting…</div>
 <div class="card"><b>This page</b><div class="mut">What the assistant can see, captured only when you ask.</div><button id="cap">Read this page</button><pre id="pg"></pre></div>
-<script>
-const st=document.getElementById('st');
-chrome.runtime.sendMessage({t:'status'}).then(r=>{ if(r&&r.ok)st.textContent=r.role+' · '+r.device+' · '+r.peers.length+' device(s) · '+r.entries+' entries'; else st.textContent='not booted'; });
-document.getElementById('cap').onclick=async()=>{
- const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
- const r=await chrome.tabs.sendMessage(tab.id,{t:'page'}).catch(()=>null);
- document.getElementById('pg').textContent=r&&r.ok?(''+r.page.title+'\n'+r.page.url+'\n\n'+r.page.text):'(this page cannot be read)';
-};
-</script>
+<script src="sidepanel.js"></script>
