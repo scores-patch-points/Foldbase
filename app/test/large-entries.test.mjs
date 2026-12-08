@@ -25,7 +25,7 @@ const hasRows = (sp, id, length) => sp.view().some((e) => e.op === 'rows+' && e.
 const has = (sp, id) => sp.view().some((e) => e.op === 'ws+' && e.body.id === id);
 const rounds = async (...spaces) => { const seen = []; for (let i = 0; i < 3; i++) { seen.length = 0; for (const sp of spaces) seen.push(await sp.syncOnce()); } return seen; };
 const pieces = (r) => [...r.store.keys()].filter((n) => n.startsWith('blob/'));
-const ruled = (rule) => ({ relay: (uri) => { const c = N.httpCarrier(uri.slice('relay:'.length)); return { list: () => c.list(), get: async (n) => { rule.get?.(n); return c.get(n); }, putNew: async (n, b) => { rule.put?.(n, b); return c.putNew(n, b); } }; } });
+const ruled = (rule) => ({ relay: (uri, spaceKey) => { const c = N.httpCarrier(uri.slice('relay:'.length), { spaceKey }); return { list: () => c.list(), get: async (n) => { rule.get?.(n); return c.get(n); }, putNew: async (n, b) => { rule.put?.(n, b); return c.putNew(n, b); } }; } });
 const pair = async (r, extra = {}) => { const A = await open(extra); const J = await open({ join: await A.share({ routes: [`relay:${r.url}`] }) }); return [A, J]; };
 
 test('1. an entry larger than the relay takes arrives, and so does what was written after it', async () => {
