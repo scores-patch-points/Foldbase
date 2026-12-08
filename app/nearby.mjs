@@ -136,7 +136,7 @@ function peerCarrier(link, answered, mine, stallMs, drop) {
   const names = async () => theirs || (theirs = new Set(await waited(() => remote.list())));
   return {
     async list() { here(); return [...new Set([...await names(), ...await mine.keys()])]; },
-    async get(name) { here(); const b = await mine.get(name); return b !== undefined ? b : name.startsWith('blob/') ? waited(() => remote.get(name)) : null; },
+    async get(name) { here(); const b = await mine.get(name); return b !== undefined ? b : name.startsWith('blob/') || name.startsWith('key/') ? waited(() => remote.get(name)) : null; },
     async putNew(name, bytes) {
       const held = await names();
       try { await waited(() => remote.putNew(name, bytes)); }

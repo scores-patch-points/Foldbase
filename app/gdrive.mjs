@@ -67,5 +67,12 @@ export function driveCarrier(clientId, { token = () => savedToken(clientId), api
     if (!r.ok) throw new Error(`Google Drive would not save (${r.status})`);
     ids.set(name, (await r.json()).id);
   }
-  return { list, get, putNew };
+  async function del(name) {
+    if (!ids.has(name)) await list();
+    const id = ids.get(name); if (!id) return;
+    const r = await call(`/drive/v3/files/${encodeURIComponent(id)}`, { method: 'DELETE' });   // gone for good, not to the trash
+    if (!r.ok && r.status !== 404) throw Object.assign(new Error(`Google Drive would not delete (${r.status})`), { status: r.status });
+    ids.delete(name);
+  }
+  return { list, get, putNew, del };
 }

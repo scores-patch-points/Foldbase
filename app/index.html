@@ -25,6 +25,7 @@
 <script src="./config.js" onerror="void 0"></script>
 <script type="module">
 import {openSpace,parseJoin} from './engine.mjs';
+import {browserCache} from './cache.mjs';
 import * as SpaceFile from './space-file.mjs';window.EODB_FILE=SpaceFile;
 import {fetchSharedFile} from './net.mjs';
 import * as Media from './media.mjs';window.EODB_MEDIA=Media;
@@ -41,7 +42,7 @@ const join=new URLSearchParams(location.hash.slice(1)).get('join')||undefined;
 const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
 // "Remove this space" queues the space's stores; they go before anything is opened (nothing holds them yet).
 {let drop=[];try{drop=JSON.parse(localStorage.getItem('eodb-drop')||'[]');}catch{}
- for(const n of drop)for(const base of ['eodb-log-','eodb-blobs-','eodb-nearby-']){const db=base+n;
+ for(const n of drop)for(const base of ['eodb-log-','eodb-blobs-','eodb-nearby-','eodb-cache-']){const db=base+n;
   for(const idb of [db,db+'-meta'])   // a space is its data store (IndexedDB, or an OPFS folder) plus its key database ("-meta")
    try{await new Promise(r=>{const q=indexedDB.deleteDatabase(idb);q.onsuccess=q.onerror=q.onblocked=()=>r();});}catch{}
   try{await (await navigator.storage.getDirectory()).removeEntry('pharos-'+db,{recursive:true});}catch{}}
@@ -66,7 +67,9 @@ if(nearby){window.EODB_NEARBY=nearby;nearbyWatch(nearby);nearby.onPeer(()=>{if(w
 const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,...rest}=opts;opts=rest;const kept=[await B.autoBackend('eodb-log-'+space),await B.autoBackend('eodb-blobs-'+space)];
  window.EODB_CANT_SAVE=kept.some(k=>k.kind==='memory');   // no IndexedDB (some private windows): "saving" would only fill this page's memory, so warnCantSave() says so
  const [log,blobs]=unsaved?[{backend:B.memoryBackend()},{backend:B.memoryBackend()}]:kept;window.__SPACE=space;if(!framed)sessionStorage.setItem('eodb-space',space);
- window.__ENGINE_READY=openSpace({name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,join,rtc:{ice:()=>window.EODB_ICE?window.EODB_ICE():[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...opts}).then(e=>{window.ENGINE=e;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
+ // what is read from elsewhere is kept here, sealed, by how often and how lately it is read; the history stays on this device
+ const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
+ window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,join,rtc:{ice:()=>window.EODB_ICE?window.EODB_ICE():[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...opts}).then(e=>{window.ENGINE=e;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
@@ -2046,6 +2049,12 @@ function htmlSrcdoc(html,remote){
  const lead=html.length-html.trimStart().length;   // keep a leading doctype first so the page does not drop into quirks mode
  const at=html.slice(lead,lead+9).toLowerCase()==='<!doctype'?html.indexOf('>',lead)+1:0;
  return html.slice(0,at)+csp+html.slice(at);}
+// A video or a recording kept elsewhere plays from there: only what is watched crosses, and no copy is made unless asked. The service worker's video
+// path asks this page for each range; device 00000000 there means "a file of this space".
+function streamView(hash,f,head,el){return '<div class="vfile">'+head+'<div style="padding:16px"><'+el+' controls autoplay playsinline src="/media/00000000/'+hash+'" style="width:100%;max-height:70vh"></'+el+'><p class="note">Playing from another device or your storage. What you play may be kept here, sealed, for next time.</p><button class="b" onclick="fetchHere(\''+hash+'\')">'+ic('download-simple')+' Keep a copy here</button>'+(U.msg?'<p class="note">'+esc(U.msg)+'</p>':'')+whereLine(f)+'</div></div>';}
+const STREAMS=new Map();
+async function fileRange(hash,start,end){let f=STREAMS.get(hash);if(!f){f=ENGINE.openRemoteFile(hash);STREAMS.set(hash,f);f.catch(()=>STREAMS.delete(hash));}const r=await f;
+ if(!r.live()){STREAMS.delete(hash);throw new Error('This file was deleted.');}const part=await r.read(start,end);return {bytes:part.buffer,size:r.size,mime:r.type};}
 function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
  const isTab=/csv|tab-separated/i.test(f.type||'')||/\.(csv|tsv)$/i.test(f.name);
  const head='<div class="vhead"><button class="b g back" onclick="fileBack()" title="Back" aria-label="Back">&#8249;</button><span class="nm">'+esc(f.name)+'</span>'+
@@ -2053,7 +2062,9 @@ function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
   (isTab?'<button class="b'+(U.fpanel==='schema'?' p':'')+'" onclick="U.fpanel=U.fpanel===\'schema\'?null:\'schema\';render()">'+ic('list-bullets')+' Schema</button>':'')+
   '<button class="b g" onclick="viewFull('+(U.vfull?'false':'true')+')" title="Full screen" aria-label="Full screen">'+ic(U.vfull?'x':'arrows-out-simple')+'</button>'+
   '<button class="b g" onclick="downloadFile(\''+hash+'\')" title="Download" aria-label="Download">'+ic('download-simple')+'</button></div>';
- const b=BLOBS.get(hash);if(!b)return '<div class="vfile">'+head+'<div style="padding:16px">'+(ENGINE.report().share?'<p class="note">This file is not on this device.</p><button class="b p" onclick="fetchHere(\''+hash+'\')">'+ic('download-simple')+' Download it here</button>'+(U.msg?'<p class="note">'+esc(U.msg)+'</p>':'')+whereLine(f):'<p class="note">No bytes stored for this file.</p>')+'</div></div>';
+ const b=BLOBS.get(hash);const av=(f.type||'').startsWith('video/')?'video':(f.type||'').startsWith('audio/')?'audio':'';
+  if(!b&&av&&ENGINE.report().share&&navigator.serviceWorker&&navigator.serviceWorker.controller)return streamView(hash,f,head,av);
+  if(!b)return '<div class="vfile">'+head+'<div style="padding:16px">'+(ENGINE.report().share?'<p class="note">This file is not on this device.</p><button class="b p" onclick="fetchHere(\''+hash+'\')">'+ic('download-simple')+' Download it here</button>'+(U.msg?'<p class="note">'+esc(U.msg)+'</p>':'')+whereLine(f):'<p class="note">No bytes stored for this file.</p>')+'</div></div>';
  let banner='';if(U.fhist!=null)banner='<div class="alert" style="margin:0 0 10px">'+ic('clock-counter-clockwise')+' Viewing as of entry #'+U.fhist+'. <button class="b p" onclick="U.fhist=null;render()">Back to now</button></div>';
  if(U.vedit===hash)return vFileEdit(f);
  const type=b.type||'',kind=viewKind(f,b.bytes);let body='';
@@ -2174,7 +2185,8 @@ async function keepColor(id,color){await act('doc=',{id,color});keepOpen(id);}
 async function keepAdd(id){const d=DOC(id),last=d.blocks[d.blocks.length-1];await act('blk+',{doc:id,id:uid('b'),after:last?last.id:null,t:'todo',x:''});keepOpen(id);const t=document.querySelectorAll('.ked .krow textarea');if(t.length)t[t.length-1].focus();}
 async function keepDrop(id,bid){const b=DOC(id).blocks.find(x=>x.id===bid);if(b)await act('retract',{of:b.eid});keepOpen(id);}
 async function keepTrash(id){const d=DOC(id);closeM();if(d)await trash(d.eid,d.title);}
-const URLS={};function audioUrl(h,mime){if(URLS[h])return URLS[h];const b=BLOBS.get(h);if(!b)return '';return URLS[h]=URL.createObjectURL(new Blob([b.bytes],{type:mime||b.type||'audio/webm'}));}
+function voicePlayer(h,mime,style){const u=audioUrl(h,mime);return u?'<audio controls preload="none"'+style+' src="'+u+'"></audio>':'<button class="b" onclick="fetchHere(\''+h+'\')">'+ic('download-simple')+' Download it here</button>';}
+const URLS={};function audioUrl(h,mime){if(URLS[h])return URLS[h];const b=BLOBS.get(h);if(!b)return ENGINE.report().share&&navigator.serviceWorker&&navigator.serviceWorker.controller?'/media/00000000/'+h:'';return URLS[h]=URL.createObjectURL(new Blob([b.bytes],{type:mime||b.type||'audio/webm'}));}
 const OKT={B:'b',STRONG:'b',I:'i',EM:'i',U:'u',S:'s',STRIKE:'s',CODE:'code',A:'a',BR:'br'};
 function cleanNode(n){let o='';for(const c of n.childNodes){if(c.nodeType===3)o+=esc(c.textContent);else if(c.nodeType===1){const t=OKT[c.tagName],inner=c.tagName==='BR'?'':cleanNode(c);
   if(t==='br')o+='<br>';else if(t==='a'){const h=c.getAttribute('href')||'';o+=/^(https?:|mailto:)/i.test(h)?'<a href="'+esc(h)+'" rel="noopener" target="_blank">'+inner+'</a>':inner;}else if(t)o+=inner?'<'+t+'>'+inner+'</'+t+'>':'';else o+=inner+(/^(DIV|P)$/.test(c.tagName)&&c.nextSibling?'<br>':'');}}return o;}
@@ -2193,7 +2205,7 @@ function vDoc(id){const live=DOC(id);if(!live){U.sel='docs';return vDocs('doc');
  h+='<div class="gbody">';
  h+='<div class="gcanvas">';
  for(const v of d.voice){const f=D.files.find(x=>x.hash===v.hash);const r=READS(v.hash).slice(-1)[0];
-  h+='<div class="card vcard"><div class="fh"><b>'+ic('microphone')+' Voice note</b>'+(r?tierChip(r.tier):'')+'<span class="note">'+(v.secs!=null?v.secs+' s':'')+(f?' · '+fmtSize(f.size):'')+'</span></div><audio controls style="width:100%;margin-top:8px" src="'+audioUrl(v.hash,v.mime)+'"></audio><div class="fh" style="margin-top:8px"><span class="note" id="ts-'+v.hash.slice(0,16)+'">'+esc(TS[v.hash]||'Transcribed on this device (English).')+'</span><button class="b" style="margin-left:auto" onclick="transcribeVoice(\''+d.id+'\',\''+v.hash+'\')">'+ic('text-aa')+' Transcribe</button></div></div>';}
+  h+='<div class="card vcard"><div class="fh"><b>'+ic('microphone')+' Voice note</b>'+(r?tierChip(r.tier):'')+'<span class="note">'+(v.secs!=null?v.secs+' s':'')+(f?' · '+fmtSize(f.size):'')+'</span></div>'+voicePlayer(v.hash,v.mime,' style="width:100%;margin-top:8px"')+'<div class="fh" style="margin-top:8px"><span class="note" id="ts-'+v.hash.slice(0,16)+'">'+esc(TS[v.hash]||'Transcribed on this device (English).')+'</span><button class="b" style="margin-left:auto" onclick="transcribeVoice(\''+d.id+'\',\''+v.hash+'\')">'+ic('text-aa')+' Transcribe</button></div></div>';}
  let num=0;const ff=FONTS[d.font||'sans'][1];
  // an earlier version is shown as it was; the present one is edited
  h+=ro?'<div class="paper" style="font-family:'+ff+'">'+d.blocks.map(b=>{num=b.t==='ol'?num+1:0;return blkRow(d,b,num,ro);}).join('')+'</div></div>':'<div id="edhost" data-doc="'+d.id+'" data-kind="'+(d.kind==='sheet'?'sheet':'doc')+'"></div>'+openBar(d)+'</div>';
@@ -2714,7 +2726,7 @@ async function mediaRange(sv,id,start,end){
  let c=await linkTo(sv);if(!c.alive()){LINKS.delete(sv);c=await linkTo(sv);}
  const r=await c.read(id,start,end);return {bytes:r.bytes.buffer,size:r.size,mime:r.mime};}
 if('serviceWorker' in navigator){navigator.serviceWorker.addEventListener('message',async e=>{const m=e.data;if(!m||m.type!=='media-range'||!e.ports[0])return;
- try{const r=await mediaRange(m.server,m.id,m.start,m.end);e.ports[0].postMessage(r,[r.bytes]);}catch(x){playerSays(String(x&&x.message||x));e.ports[0].postMessage({error:String(x&&x.message||x)});}});navigator.serviceWorker.startMessages();}
+ try{const r=m.server==='00000000'?await fileRange(m.id,m.start,m.end):await mediaRange(m.server,m.id,m.start,m.end);e.ports[0].postMessage(r,[r.bytes]);}catch(x){playerSays(String(x&&x.message||x));e.ports[0].postMessage({error:String(x&&x.message||x)});}});navigator.serviceWorker.startMessages();}
 function vVideos(){queueMicrotask(()=>{warmLinks();for(const [sv,p] of LINKS)p.then(c=>LINKHOW.set(sv,c.how)).catch(()=>{});});const L=videos().filter(m=>inHere('videos',m.id)),p=progress(),mine=L.filter(m=>m.server===myServer()),linked=!!ENGINE.report().share,folder=!!window.showDirectoryPicker;
  const card=m=>'<button class="vcardx" onclick="videoSheet(\''+m.id+'\')"><span class="poster">'+(posterSrc(m.poster)?'<img src="'+posterSrc(m.poster)+'" alt="">':ic('film-slate'))+(m.secs?'<i>'+clock(m.secs)+'</i>':'')+(p[m.id]&&p[m.id].d?'<u style="width:'+Math.min(100,Math.round(p[m.id].t/p[m.id].d*100))+'%"></u>':'')+'</span><b>'+esc(m.title)+'</b><small>'+esc('on '+serverName(m.server))+'</small></button>';
  const going=L.filter(m=>p[m.id]).sort((a,b)=>p[b.id].at-p[a.id].at);
@@ -2866,7 +2878,9 @@ const FIC=(()=>{let at=-1,v=null;return()=>{if(at===LOG.length&&v)return v;const
  for(let i=LOG.length-1;i>=0;i--){const e=LOG[i],b=e.body||{};if(e.op==='retract'){if(!gone.has(e.id)&&typeof b.of==='string')gone.add(b.of);}else if(e.op==='ficon='&&!gone.has(e.id)&&typeof b.ref==='string'&&!m.has(b.ref))m.set(b.ref,b.hash||null);}
  at=LOG.length;return v=m;};})();
 const _iurl=new Map();
-function iconUrl(hash){if(_iurl.has(hash))return _iurl.get(hash);const b=BLOBS.get(hash);if(!b)return '';const u=URL.createObjectURL(new Blob([b.bytes],{type:b.type||'image/png'}));_iurl.set(hash,u);return u;}
+const ASKED=new Set();   // showing a thing is asking for it: fetched once, then drawn
+function askFor(hash){if(ASKED.has(hash)||!ENGINE.report().share)return;ASKED.add(hash);ENGINE.fetchFile(hash).then(ok=>{if(ok)render();}).catch(()=>{});}
+function iconUrl(hash){if(_iurl.has(hash))return _iurl.get(hash);const b=BLOBS.get(hash);if(!b){askFor(hash);return '';}const u=URL.createObjectURL(new Blob([b.bytes],{type:b.type||'image/png'}));_iurl.set(hash,u);return u;}
 function folderIcons(){const per=new Map();
  for(const x of homeItems()){const f=DRV().place.get('home|home:'+x.key)||'';if(!f)continue;const k=x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):KINDS.find(k=>k[0]===x.k)[3];
   const o=per.get(f)||{n:0,by:{}};o.n++;o.by[k]=(o.by[k]||0)+1;per.set(f,o);}
@@ -2966,7 +2980,7 @@ function audioItems(){if(!D)return [];const used=new Set(),out=[];for(const d of
  for(const f of D.files)if(!used.has(f.hash)&&isAudio(f))out.push({hash:f.hash,mime:f.type,title:f.name,eid:f.eid});return out.reverse();}
 function vAudio(){const L=audioItems().filter(x=>inHere('audio',x.hash));let h=crumb(ic('file-audio')+' Audio')+'<h1>Audio</h1>'+driveBar('audio');
  if(!ENGINE.mirror)h+='<div class="vbar">'+(REC?'<button class="tool" style="color:var(--bad)" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="tool solid" onclick="recStart()">'+ic('microphone')+' Record</button>')+'<label class="tool">'+ic('upload-simple')+' Add audio<input type="file" accept="audio/*" hidden onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note">'+esc(U.recmsg)+'</div>':'');
- return h+(L.map(x=>'<div class="arow"><div class="ahead">'+moveBtn('audio',x.hash)+'<button class="alink" '+(x.doc?'onclick="U.sel=\'doc:'+x.doc+'\';render()"':'disabled')+'>'+esc(x.title)+'</button>'+(x.secs!=null?'<small>'+clock(x.secs)+'</small>':'')+(ENGINE.mirror?'':'<button class="lmore" aria-label="Delete '+esc(x.title)+'" onclick="trash(\''+x.eid+'\',\''+'recording'+'\')">'+ic('trash')+'</button>')+'</div><audio controls preload="none" src="'+audioUrl(x.hash,x.mime)+'"></audio></div>').join('')||'<div class="empty"><p>No audio yet.</p></div>');}
+ return h+(L.map(x=>'<div class="arow"><div class="ahead">'+moveBtn('audio',x.hash)+'<button class="alink" '+(x.doc?'onclick="U.sel=\'doc:'+x.doc+'\';render()"':'disabled')+'>'+esc(x.title)+'</button>'+(x.secs!=null?'<small>'+clock(x.secs)+'</small>':'')+(ENGINE.mirror?'':'<button class="lmore" aria-label="Delete '+esc(x.title)+'" onclick="trash(\''+x.eid+'\',\''+'recording'+'\')">'+ic('trash')+'</button>')+'</div>'+voicePlayer(x.hash,x.mime,'')+'</div>').join('')||'<div class="empty"><p>No audio yet.</p></div>');}
 /* ---- renaming a database or a table: click its name (or ⋯ beside it, or double-click it in the sidebar) ---- */
 function dataMenu(kind,id){if(ENGINE.mirror)return;const x=kind==='ws'?D.ws.find(w=>w.id===id):TB(id);if(!x)return;const what=kind==='ws'?'database':'table';
  bottomSheet(kind==='ws'?'Database':'Table','<input id="dmn" class="txt" aria-label="Name of the '+what+'" value="'+esc(x.name)+'" onkeydown="if(event.key===\'Enter\')dataRename(\''+kind+'\',\''+id+'\')"><button class="b p wide" onclick="dataRename(\''+kind+'\',\''+id+'\')">Rename</button>'+
@@ -3185,7 +3199,7 @@ function chatSources(att){
   if(paras.length===1&&d.title&&!['.','!','?'].includes(paras[0].trim().slice(-1)))paras=[d.title+': '+paras[0].trim()];
   out.push({addr:'doc:'+d.id,paras});}
  for(const f of D.files){if(!has('file:'+f.hash))continue;const t=chatFileText(f)||plainText(f);if(t)out.push({addr:'file:'+f.hash,paras:String(t).split('\n')});}
- if(!want)for(const m of PIM().mail){if(isArmored(m.text))continue;out.push({addr:'mail:'+m.id,paras:[m.subj?'The subject is '+m.subj+'.':''].concat(String(m.text||'').split('\n'))});}
+ if(!want)for(const m of PIM().mail){if(armoredMail(m))continue;out.push({addr:'mail:'+m.id,paras:[m.subj?'The subject is '+m.subj+'.':''].concat(String(wordsOf(m)||'').split('\n'))});}
  return out;}
 const talking=()=>localStorage.getItem('eodb.talk')==='on';
 function toggleTalk(){localStorage.setItem('eodb.talk',talking()?'off':'on');render();}

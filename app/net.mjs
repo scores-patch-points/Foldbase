@@ -32,6 +32,7 @@ export function httpCarrier(base, { spaceKey, ownerKey } = {}) {
   return {
     async list() { const r = await call('/o'); if (!r.ok) throw httpErr(r, 'list'); return r.json(); },
     async get(name) { const r = await call('/o/' + encodeURIComponent(name)); if (r.status === 404) return null; if (!r.ok) throw httpErr(r, 'get'); return new Uint8Array(await r.arrayBuffer()); },
+    async del(name) { const r = await call('/o/' + encodeURIComponent(name), { method: 'DELETE' }); if (!r.ok) throw httpErr(r, 'delete'); },   // only a key object may be removed
     async putNew(name, bytes) {
       const r = await call('/o/' + encodeURIComponent(name), { method: 'PUT', body: bytes });
       if (r.status === 409) throw Object.assign(new Error(`${name} exists with different bytes; carriers never overwrite`), { status: 409 });
@@ -50,6 +51,7 @@ export function mailboxCarrier(base, token) {
   return {
     async list() { const r = await fetchT(`${root}/v1/list`, { headers }); if (!r.ok) throw bad(r, 'list'); return (await r.json()).objects.map((o) => o.name); },
     async get(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { headers }); if (r.status === 404) return null; if (!r.ok) throw bad(r, 'get'); return new Uint8Array(await r.arrayBuffer()); },
+    async del(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { method: 'DELETE', headers }); if (!r.ok && r.status !== 404) throw bad(r, 'delete'); },
     async putNew(name, bytes) {
       const r = await fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers, body: bytes });
       if (r.status === 409) throw Object.assign(new Error(`${name} exists; carriers never overwrite`), { status: 409 });
@@ -92,13 +94,21 @@ const isFileObject = (n) => typeof n === 'string' && /^blob\/[0-9a-f]{64}$/.test
 // refused for its size: said outright, or as good as (a large body cut off before any answer, or failed by what stands behind the relay)
 const tooBig = (e, sent) => e.status !== 409 && (e.status === 413 || sent > WHOLE_MAX || (!e.status && sent > PIECE_SIZES[0]));
 
-async function putObject(raw, key, name, payload, kinds, { wholeUpTo, takenIsFine, pieceName, held }) {
+// the list of a file's pieces is written by whoever holds the key: it takes room only as its pieces arrive, and no piece twice, so it cannot ask for
+// more than is there
+function readList(bytes) {
+  let m; try { m = JSON.parse(new TextDecoder().decode(bytes)); } catch (e) { return null; }
+  if (!m || !Array.isArray(m.pieces) || !Number.isSafeInteger(m.size) || m.size < 0 || m.size > m.pieces.length * PIECE_SIZES[0] || !m.pieces.every(isFileObject) || new Set(m.pieces).size !== m.pieces.length) return null;
+  return m;
+}
+
+async function putObject(raw, key, name, payload, kinds, { wholeUpTo, takenIsFine, pieceName, held, pieceMax = Infinity }) {
   const put = async (aad, n, bytes, fine) => { try { await sealedCarrier(raw, key, { aad }).putNew(n, bytes); } catch (e) { if (!(fine && e.status === 409)) throw e; } };
   if (payload.length <= wholeUpTo) {
     try { return await put(kinds.whole, name, payload, takenIsFine); }
     catch (e) { if (!tooBig(e, payload.length) || payload.length <= PIECE_SIZES.at(-1)) throw e; }
   }
-  const sizes = PIECE_SIZES.filter((s) => s < payload.length), there = await held();
+  const sizes = PIECE_SIZES.filter((s) => s < payload.length && s <= pieceMax), there = await held();
   for (const [k, size] of sizes.entries()) {
     const pieces = []; let sent = 0;
     try {
@@ -116,10 +126,7 @@ async function getObject(raw, key, name, kinds) {
   const sealed = await raw.get(name); if (!sealed) return null;
   const open = (aad, n, bytes) => sealedCarrier({ get: async () => bytes }, key, { aad }).get(n);
   const whole = await open(kinds.whole, name, sealed); if (whole) return whole;
-  const list = await open(kinds.list, name, sealed); if (!list) return null;
-  let m; try { m = JSON.parse(new TextDecoder().decode(list)); } catch (e) { return null; }
-  // the list is written by whoever holds the key: it takes room only as its pieces arrive, and no piece twice, so it cannot ask for more than is there
-  if (!m || !Array.isArray(m.pieces) || !Number.isSafeInteger(m.size) || m.size < 0 || m.size > m.pieces.length * PIECE_SIZES[0] || !m.pieces.every(isFileObject) || new Set(m.pieces).size !== m.pieces.length) return null;
+  const list = await open(kinds.list, name, sealed), m = list && readList(list); if (!m) return null;
   const parts = []; let at = 0;
   for (const p of m.pieces) {
     const part = await open(kinds.piece, p, await raw.get(p));
@@ -135,9 +142,92 @@ async function getObject(raw, key, name, kinds) {
 /** put a file's payload on a route under `name`, in pieces if it is large or the route will not take it whole. `pieceName(size, index)` names
  *  a piece; `held` is what the route already lists, so a file partly sent carries on from there. Throws what the route threw if it will not
  *  take it. A name already taken is another device having just put the same file. */
-export const putFile = (raw, key, name, payload, { pieceName, held = new Set() }) => putObject(raw, key, name, payload, FILE, { wholeUpTo: WHOLE_MAX, takenIsFine: true, pieceName, held: async () => held });
+export const putFile = (raw, key, name, payload, { pieceName, held = new Set(), pieceMax = Infinity }) => putObject(raw, key, name, payload, FILE, { wholeUpTo: Math.min(WHOLE_MAX, pieceMax), takenIsFine: true, pieceName, held: async () => held, pieceMax });
 /** a file's payload from a route, whole or put back together. null if it is not there or cannot be opened with this key. */
 export const getFile = (raw, key, name) => getObject(raw, key, name, FILE);
+
+/** a file's payload on a route, read a part at a time: only the pieces that cover what is asked are fetched, and only the last `held` are kept.
+ *  Resolves to null if it is not there or cannot be opened with this key, else { size, pieces, read(from, to) }. A part cannot be checked against
+ *  the whole file's hash. Each piece is checked by its seal, which is bound to its name: whoever runs the route cannot alter or swap one, but a
+ *  holder of the key could. `onFetch(name, bytes)` is told of every object fetched. */
+export async function openFile(raw, key, name, { held = 16, onFetch = () => {} } = {}) {   // typed gap: a hand-set number of pieces kept
+  const fetched = async (n) => { const b = await raw.get(n); if (b) onFetch(n, b.length); return b; };
+  const open = (aad, n, bytes) => sealedCarrier({ get: async () => bytes }, key, { aad }).get(n);
+  const sealed = await fetched(name); if (!sealed) return null;
+  const whole = await open(FILE.whole, name, sealed);
+  if (whole) return { size: whole.length, pieces: 1, read: async (from, to) => whole.slice(Math.max(0, from), Math.max(0, to)) };
+  const list = await open(FILE.list, name, sealed), m = list && readList(list); if (!m) return null;
+  // every piece but the last is one size, so the size follows from how many there are
+  const step = PIECE_SIZES.find((s) => s < m.size && Math.ceil(m.size / s) === m.pieces.length); if (!step) return null;
+  const cache = new Map();   // piece index -> its plain bytes, on the way or here
+  const piece = (i) => {
+    let p = cache.get(i);
+    if (p) { cache.delete(i); cache.set(i, p); return p; }
+    p = (async () => {
+      for (let again = false; ; again = true) {   // a damaged one is asked for once more, of a reader that can ask elsewhere
+        const part = await fetched(m.pieces[i]), plain = part && await open(FILE.piece, m.pieces[i], part);
+        if (plain && plain.length === Math.min(step, m.size - i * step)) return plain;
+        await raw.forget?.(m.pieces[i]);
+        if (again || !raw.forget) throw Object.assign(new Error('a piece of it is missing or damaged there'), { broken: true });
+      }
+    })();
+    cache.set(i, p); p.catch(() => cache.delete(i));
+    if (cache.size > held) cache.delete(cache.keys().next().value);
+    return p;
+  };
+  return {
+    size: m.size, pieces: m.pieces.length,
+    async read(from, to) {
+      const a = Math.max(0, from), b = Math.min(m.size, to); if (b <= a) return new Uint8Array(0);
+      const first = Math.floor(a / step), parts = await Promise.all(Array.from({ length: Math.floor((b - 1) / step) - first + 1 }, (_, k) => piece(first + k)));
+      const out = new Uint8Array(b - a);
+      parts.forEach((part, k) => { const start = (first + k) * step, s = Math.max(a, start), e = Math.min(b, start + part.length); out.set(part.subarray(s - start, e - start), s - a); });
+      return out;
+    },
+  };
+}
+
+/** several places that may hold the same sealed objects, read as one (`get` and `forget` only). `sources` are { raw, backup, key }. Sources nothing
+ *  is known of are raced. After that the one expected to answer soonest is asked, counting what it is already being asked for, so reads in flight
+ *  spread over them; and once the wait is longer than that one and the next usually take together, the next is asked as well and the first answer
+ *  wins. A `backup` is asked only
+ *  when no other has the object. Whoever answers, the reader checks the seal and the name; `forget(name)` says what was given was damaged, and
+ *  that source is not asked for it again. `memory` keeps what is known of each `key` between readers. */
+const SAMPLES = 32, GIVE_UP_MS = 15_000;   // typed gaps: how many recent times are kept per source, and how long a silent one is waited for
+export function manyCarrier(sources, { memory = new Map(), clock = () => performance.now(), giveUpMs = GIVE_UP_MS } = {}) {
+  const known = sources.map((s, i) => { const k = s.key ?? i; return memory.get(k) || memory.set(k, { times: [], flying: 0, answered: 0 }).get(k); });
+  const bad = new Map(), served = new Map();   // name -> sources that gave a damaged one;  name -> the source whose answer was used
+  const time = (i) => { const t = [...known[i].times].sort((a, b) => a - b); return t.length ? t[t.length >> 1] : 0; };   // what it usually takes
+  const order = (name, backup) => sources.map((_, i) => i).filter((i) => !!sources[i].backup === backup && !bad.get(name)?.has(i))
+    .sort((a, b) => time(a) * (1 + known[a].flying) - time(b) * (1 + known[b].flying));
+  async function ask(i, name) {
+    const k = known[i], from = clock(); k.flying++;
+    try {
+      let silent; const bytes = await Promise.race([sources[i].raw.get(name), new Promise((_, no) => { silent = setTimeout(no, giveUpMs, new Error('no answer')); })]).finally(() => clearTimeout(silent));
+      if (!bytes) throw new Error('not there');
+      k.times.push(clock() - from); if (k.times.length > SAMPLES) k.times.shift();
+      return bytes;
+    } finally { k.flying--; }
+  }
+  const race = (list, name) => new Promise((resolve) => {
+    let next = 0, waiting = 0, done = false, late = null;
+    const finish = (bytes) => { done = true; clearTimeout(late); resolve(bytes); };
+    const start = () => {
+      if (done || next >= list.length) return false;
+      const i = list[next++]; waiting++;
+      clearTimeout(late); late = setTimeout(start, time(i) && time(i) + (next < list.length ? time(list[next]) : 0));
+      ask(i, name).then((bytes) => { if (!done) { served.set(name, i); known[i].answered++; finish(bytes); } }, () => { waiting--; if (!done && !start() && !waiting) finish(null); });
+      return true;
+    };
+    if (!start()) resolve(null);
+  });
+  return {
+    async get(name) { return (await race(order(name, false), name)) || race(order(name, true), name); },
+    forget(name) { const i = served.get(name); if (i !== undefined) (bad.get(name) || bad.set(name, new Set()).get(name)).add(i); },
+    /** what each source has done: how many answers were used, and how long it usually takes */
+    seen: () => sources.map((s, i) => ({ key: s.key ?? i, used: known[i].answered, typicalMs: Math.round(time(i)) })),
+  };
+}
 
 /** a space's log segments on a route: sealed as sealedCarrier seals them, and cut into pieces only when the route will not take one whole, so
  *  that one large entry cannot stop every later one. A name already taken is still refused (409): the sender steps past it. `tag` names the
