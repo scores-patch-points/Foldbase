@@ -12,6 +12,7 @@
     "app/gas/",
     "app/gas.mjs",
     "app/inbox-worker.mjs",
+    "app/box.mjs",
     "app/inbox-storage.mjs",
     "app/filen.mjs",
     "app/vendor/filen/",
