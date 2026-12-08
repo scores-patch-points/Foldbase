@@ -33,6 +33,9 @@ export const signBytes = (priv, bytes) => need().sign(priv, bytes);
 export const verifyBytes = (pub, bytes, sig) => { try { return need().verify(pub, bytes, sig); } catch (err) { return false; } };
 const keyMsg = (log, writer, pub) => enc(`pharos-key/1\n${log}\n${writer}\n${pub}`);
 const sigMsg = (log, ids) => enc(`pharos-sig/1\n${log}\n${[...ids].sort().join('\n')}`);
+// Signed messages are plain text with a newline between fields and nothing escaped. A value holding a newline would let one signature be
+// read as a different grant, so such a value is never signed and never accepted. The signed format itself is unchanged.
+export const isLine = (v) => typeof v === 'string' && !v.includes('\n');
 
 /** declare the two kinds this module weaves (idempotent) */
 export function ensureKinds(h) { declare(h, 'device-key', 'DEF·Pattern'); declare(h, 'signature', 'EVA·Pattern'); }
@@ -43,6 +46,7 @@ function declare(h, kind, cell) {
 
 /** weave a grant: `grantor` (a {pub, priv} that is a root or already authorized) lets `pub` speak as `writer` */
 export function grant(h, grantor, writer, pub) {
+  if (!isLine(writer) || !isLine(pub)) throw new core.PharosError('BAD_GRANT', 'writer and pub must be text without a newline');
   declare(h, 'device-key', 'DEF·Pattern');
   const sig = need().sign(grantor.priv, keyMsg(h.name, writer, pub));
   return core.weave(h, { cell: 'DEF·Pattern', kind: 'device-key', addr: `device-key:${writer}:${pub.slice(0, 16)}`, body: { writer, pub, grantedBy: grantor.pub, sig } });
@@ -80,7 +84,7 @@ export function verifyLog(h, { roots = {} } = {}) {
   const keys = new Map(); // pub -> Set(writer) or '*'
   for (const [pub, w] of Object.entries(roots)) keys.set(pub, new Set([w]));
   const mayRoot = (pub, writer) => { const k = keys.get(pub); return !!k && [...k].some((p) => covers(p, writer)); };
-  const grants = live.filter((e) => e.kind === 'device-key' && e.body && typeof e.body.pub === 'string');
+  const grants = live.filter((e) => e.kind === 'device-key' && e.body && isLine(e.body.writer) && isLine(e.body.pub));
   // fixpoint over grants: a grant counts once its grantor is authorized for that writer and the signature is right
   for (let changed = true; changed;) {
     changed = false;

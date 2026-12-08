@@ -10,7 +10,7 @@ export const provider = {
   generate() { return keyFrom(globalThis.crypto.getRandomValues(new Uint8Array(32))); },
   fromSeed(seedHex) { return keyFrom(unhex(seedHex)); },
   sign(priv, bytes) { return hex(ed.sign(unhex(priv.slice(0, 64)), bytes)); },
-  verify(pub, bytes, sig) { return ed.verify(unhex(pub), bytes, unhex(sig)); },
+  verify(pub, bytes, sig) { return ed.isHex(pub, 32) && ed.isHex(sig, 64) && ed.verify(unhex(pub), bytes, unhex(sig)); },
 };
 export const usePure = () => useCrypto(provider);
 export * from './identity.mjs';
