@@ -45,6 +45,10 @@ function bridgeAllowed(req) {
   if (process.env.EODB_BRIDGE_OPEN === '1') return true;
   const peer = String(req.socket.remoteAddress || '').replace('::ffff:', ''), host = String(req.headers.host || ''), origin = req.headers.origin;
   if (!['127.0.0.1', '::1'].includes(peer) || req.headers['x-forwarded-for']) return false;
+  // a plain GET from another page (an image, a script, a link) carries no Origin: the browser says where it comes from here instead
+  if (['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])) return false;
+  // NOT covered: something on this computer that forwards to this port without adding X-Forwarded-For (ssh -R, a TCP or onion tunnel, a reverse proxy with
+  // its default headers) looks like this computer itself, so strangers reach the bridges through it. Do not put such a forwarder in front of bridges.
   try { if (!LOCAL.has(new URL(`http://${host}`).hostname)) return false; return !origin || new URL(origin).host === host; } catch { return false; }
 }
 const refuse = (res) => { res.writeHead(403, { 'content-type': 'text/plain' }); res.end('this bridge answers only this computer'); };
