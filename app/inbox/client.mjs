@@ -1,5 +1,6 @@
 // inbox/client.mjs: the owner's side of a blind inbox (inbox/server.mjs). An inbox "account" is made on the device and kept in the space:
 // { server, id, secret, pub, priv, addresses: { <address>: { label } } }. The server is given only the public key and a fingerprint of the secret.
+// Read what a space holds with inboxAccounts(), never straight from the log: it decides whose word says where to send.
 import { newInboxKey, randomHex } from '../forms.mjs';
 
 const sha = async (s) => [...new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -14,6 +15,36 @@ export function serverOrigin(text) {
   let u; try { u = new URL(String(text).trim()); } catch { throw new Error('Enter the server address, like https://inbox.example.org'); }
   if (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname)) throw new Error('Use an https address.');
   return u.origin;
+}
+
+const bare = (server) => { try { return serverOrigin(server) === server; } catch { return false; } };
+const ID = /^[0-9a-f]{32}$/;   // regex-ok: id format
+const accountIn = (entry) => { try { const a = JSON.parse(entry.body.json); return a && ID.test(a.id) && a.id === entry.body.id && bare(a.server) ? a : null; } catch { return null; } };
+
+/** the inboxes a space holds, as ONE DEVICE may use them. An inbox entry says where devices send (form pages, storage passwords, a form's opening key),
+ *  and the log is data others write. A linked device does write these (publishing a form adds an address), so its entry counts for the addresses and for
+ *  whether the server is registered, but never for the server or the keys: those come from the maker's verified entry, or from this device's own (`own`).
+ *  Returns { use, offered }: `offered` are servers only a linked device named; this one does not send there unless the person here says so. */
+export function inboxAccounts(entries, own = () => false) {
+  const linked = (e) => String(e.writer || '').startsWith('guest.'), chose = (e) => own(e) || (e.ok !== false && !linked(e));
+  const byId = new Map(entries.map((e) => [e.id, e])), gone = new Set(), closed = new Set(), use = new Map(), offered = new Map();
+  // newest first, so withdrawing a withdrawal brings the thing back. A linked device's withdrawal does not undo what was chosen above it.
+  for (let i = entries.length - 1; i >= 0; i--) { const r = entries[i], t = r.op === 'retract' && !gone.has(r.id) && byId.get(r.body.of); if (t && (chose(r) || !chose(t))) gone.add(t.id); }
+  for (const e of entries) if (e.op === 'inbox+' && gone.has(e.id) && (own(e) || !linked(e))) closed.add(e.body.id);
+  for (const e of entries) {
+    if ((e.op !== 'inbox+' && e.op !== 'inbox=') || gone.has(e.id) || closed.has(e.body.id)) continue;
+    const a = accountIn(e), id = e.body.id; if (!a) continue;
+    if (chose(e)) { use.set(id, a); offered.delete(id); continue; }
+    const had = use.get(id);
+    if (had) use.set(id, { ...had, addresses: { ...had.addresses, ...a.addresses }, ...('alwaysOn' in a ? { alwaysOn: a.alwaysOn } : {}) });
+    // an address it used before is not news: a linked device that has not heard of a move yet still writes the old one
+    if (!had) offered.set(id, a);
+    else if (a.server !== had.server && !(had.also || []).includes(a.server)) offered.set(id, { ...use.get(id), server: a.server, also: [...new Set([had.server, ...(had.also || [])])].filter((x) => x !== a.server) });
+  }
+  // another inbox on a server already chosen here is no new place to send: it is used, after the ones above
+  const places = new Set([...use.values()].map((a) => a.server));
+  for (const [id, a] of offered) if (!use.has(id) && places.has(a.server)) { use.set(id, a); offered.delete(id); }
+  return { use: [...use.values()], offered: [...offered.values()] };
 }
 
 export async function newInbox({ server, operatorToken, fetcher = fetched }) {

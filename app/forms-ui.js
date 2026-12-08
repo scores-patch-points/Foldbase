@@ -17,8 +17,9 @@
   const formOf = (tb) => (D.forms || []).filter((x) => x.tb === tb).at(-1);
   const parse = (x) => { try { const c = JSON.parse(x.json); return c && c.def && c.look ? c : null; } catch { return null; } };
 
-  // the space's private inboxes are kept in the space, so every device (and a screenless one at home) can collect from them
-  const inboxes = () => (D.inboxes || []).map((x) => { try { return JSON.parse(x.json); } catch { return null; } }).filter(Boolean);
+  // the space's private inboxes are kept in the space, so every device (and a screenless one at home) can collect from them. Where they are is only
+  // taken from the maker's word or this device's own (inbox/client.mjs): a form is never shown, collected or sent anywhere else.
+  const inboxes = () => ENGINE.inboxAccounts().use;
   const inboxFor = (server) => inboxes().find((a) => a.server === server);
   const servers = () => inboxes().filter((a) => EODB_ALWAYS_ON.registered(a, location.hostname));
   // the one this form would go to: its own, else the one last used, else the first registered
@@ -120,7 +121,7 @@
   /* ---- publish ---- */
   const matrixLink = (c) => M.linkFor(new URL('./form.html', location.href).href, { hs: c.matrix.inbox.hs, room: c.matrix.room, key: c.matrix.key });
   function publishPanel() {
-    const c = FU.conf, matrix = viaOf(c) === 'matrix', up = published(c), account = chosen(), link = !up ? '' : matrix ? matrixLink(c) : c.server + '/f/' + FU.id;
+    const c = FU.conf, matrix = viaOf(c) === 'matrix', up = published(c), account = chosen(), elsewhere = up && !matrix && !inboxFor(c.server), link = !up || elsewhere ? '' : matrix ? matrixLink(c) : c.server + '/f/' + FU.id;
     let h;
     if (matrix && up) h = '<p class="note">This form was published through Matrix. Answers wait there, not on a server of yours. New forms need an always-on server.</p><div class="fu-acts"><button class="b p" data-do="move">Move it to my always-on server</button></div>';
     else if (!account) h = '<p class="note"><b>A form needs an always-on server to receive answers.</b> A phone or computer that sleeps cannot take them. Register one under My cloud: your own free Cloudflare is the easy one.</p><div class="fu-acts"><button class="b p" data-do="mycloud">Open My cloud</button></div>';
@@ -132,7 +133,8 @@
         (up ? '<div class="gt">AUTOMATION</div><div id="fu-auto"><p class="note">Checking…</p></div>' : '') +
         '<div class="gt">EXTRA STORAGE</div><div id="fu-storage"><p class="note">Checking…</p></div>';
     }
-    if (up && !matrix && !account) h += '<p class="note" style="color:var(--bad)">This form was published, but its server is no longer registered.</p>';
+    if (elsewhere) h += '<p class="note" style="color:var(--bad)">This form was published at <b>' + esc(c.server) + '</b>, which this device does not use, so its link is not shown. If that server is yours, add it under My cloud.</p>';
+    else if (up && !matrix && !account) h += '<p class="note" style="color:var(--bad)">This form was published, but its server is no longer registered.</p>';
     return h + (link ? '<div class="gt">LINK</div><div class="fu-row"><input class="txt" readonly id="fu-link" value="' + esc(link) + '"><button class="b" data-do="copy">Copy</button></div>' +
       '<div class="fu-acts"><button class="b" data-do="collect">Get answers</button>' + (matrix ? '' : '<button class="b" data-do="download">Download the page</button>') + '<button class="b g" data-do="unpublish">Close the form</button></div>' +
       '<p class="note">Answers also arrive by themselves about once a minute while Foldbase is open.</p>' : '');
@@ -382,7 +384,7 @@
   // where a published form's answers are waiting
   function source(formId, conf) {
     if (viaOf(conf) === 'matrix') return M.inboxOf({ inbox: conf.matrix.inbox, room: conf.matrix.room, formId });
-    const account = inboxFor(conf.server);
+    const account = inboxFor(conf.server) || inboxes().find((a) => a.addresses && a.addresses[formId]);   // moved by a linked device: still collected where this one knows it
     return account ? I.addressSource(account, formId) : null;
   }
   async function download() {
@@ -392,8 +394,8 @@
     } catch (e) { status(e.message); }
   }
   async function refreshStatus() {
-    const at = FU;
-    try { const s = await source(at.id, at.conf).status(at.id); if (FU === at) status((s.open ? 'The form is open.' : 'The form is closed.') + (s.inbox.length ? ' ' + s.inbox.length + ' answer' + (s.inbox.length === 1 ? '' : 's') + ' waiting.' : '')); } catch (e) { if (FU === at) status(e.message); }
+    const at = FU, from = source(at.id, at.conf); if (!from) return;
+    try { const s = await from.status(at.id); if (FU === at) status((s.open ? 'The form is open.' : 'The form is closed.') + (s.inbox.length ? ' ' + s.inbox.length + ' answer' + (s.inbox.length === 1 ? '' : 's') + ' waiting.' : '')); } catch (e) { if (FU === at) status(e.message); }
   }
 
   /* ---- answers into rows ---- */
