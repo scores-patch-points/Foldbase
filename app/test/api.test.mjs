@@ -251,3 +251,18 @@ test('from nothing through the API and the command: space, tables, rows, notes, 
   assert.equal(afterwards.code, 1);
   assert.match(afterwards.stderr, /cut this connection off/);
 });
+
+test('server.mjs answers only this computer unless asked, and makes and keeps its token', async () => {
+  const dir = path.join(tmp, 'plain-server');
+  const child = spawn(process.execPath, [path.join(here, '..', 'server.mjs'), '--dir', dir, '--passphrase', 'pw-for-this-test', '--port', '0'], { env: env({}), stdio: ['ignore', 'pipe', 'pipe'] });
+  closers.push(() => new Promise((r) => { if (child.exitCode !== null) return r(); child.on('exit', r); child.kill('SIGTERM'); }));
+  const line = await new Promise((resolve, reject) => { let out = ''; child.stdout.on('data', (d) => { out += d; const found = out.split('\n').find((l) => l.startsWith('eodb projection server')); if (found) resolve(found); }); child.on('exit', (c) => reject(new Error(`ended ${c}`))); });
+  const url = new URL(line.split(' ')[4]);
+  assert.equal(url.hostname, '127.0.0.1');
+  assert.match(line, /read-only/);
+  const token = fs.readFileSync(path.join(dir, 'api-token'), 'utf8').trim();
+  assert.equal((await ask(Number(url.port), { path: '/api/tables' })).status, 401);
+  assert.equal((await ask(Number(url.port), { path: '/api/tables', headers: { authorization: `Bearer ${token}` } })).status, 200);
+  const outward = Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal);
+  if (outward) await assert.rejects(new Promise((resolve, reject) => { const req = http.request({ host: outward.address, port: Number(url.port), path: '/health', agent: false, timeout: 3000 }, resolve); req.on('error', reject); req.on('timeout', () => req.destroy(new Error('no answer'))); req.end(); }), 'not on the network address');
+});
