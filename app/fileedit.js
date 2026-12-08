@@ -139,7 +139,7 @@ const MAKE = {
     me.url = URL.createObjectURL(new Blob([bytes], { type: MIME[extName(f.name)] || f.type }));
     p = lib.picture(body(me.el, 'epic'), { url: me.url, type: MIME[extName(f.name)] || f.type, onChange: me.changed }); await p.ready;
     if (p.type !== (MIME[extName(f.name)] || f.type)) { me.saveAs = f.name.slice(0, f.name.lastIndexOf('.')) + '.png'; say('Saves as ' + me.saveAs); }
-    me.api = p;
+    me.api = { async save() { if (!canReadCanvas()) throw new Error(CANVAS_HIDDEN); return p.save(); }, destroy() { if (p.destroy) p.destroy(); } };
   },
   async media(me, f, bytes) {
     const lib = await editorLib('edit'); if (VX !== me) return;

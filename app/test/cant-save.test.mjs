@@ -137,3 +137,19 @@ test('a browser that can save keeps its old behaviour: no question, updates by i
   assert.match(b.run('vPasskey()'), /Add a passkey/);
   assert.doesNotMatch(b.run('vSecurity()'), /erases/);
 }));
+
+// Firefox private windows, so every Tor Browser window: IndexedDB works, but all of it goes when the browser closes. It shows by refusing private files.
+test('a window that forgets on close says so once there is a space, and asks before closing what is only here', () => withIndexedDB({ value: {} }, async () => {
+  const b = browser();
+  b.ctx.navigator = { storage: { getDirectory: async () => { const e = new Error('blocked'); e.name = 'SecurityError'; throw e; } } };
+  const settle = () => new Promise((r) => setImmediate(r));
+  await b.firstVisit(); await settle();
+  assert.doesNotMatch(b.text(), /This window forgets/, 'nothing is kept yet');
+  await b.run('keepNow()'); await settle();
+  assert.match(b.text(), /This window forgets\.<\/b> What is here is erased when the browser closes\. To keep it, link another device/);
+  assert.equal(b.run("U.full='d1';docStat({id:'d1',kind:'sheet'},false)"), 'Saved for now');
+  assert.equal(b.leaving(), true, 'only this window has it');
+  assert.equal(await newVersion(b.startUpdates()), false, 'the update is offered rather than reloading into that question');
+  b.run('ENGINE.report=()=>({share:{pending:0}})');
+  assert.equal(b.leaving(), false, 'another device has all of it');
+}));
