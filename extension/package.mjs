@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(here, '..', 'app');
 
 const EXTENSION_FILES = ['manifest.json', 'background.js', 'content.js', 'popup.html', 'sidepanel.html', 'README.md'];
-const APP_FILES = ['engine.mjs', 'net.mjs', 'graph.mjs', 'naming.mjs', 'contact.mjs', 'direct.mjs', 'tabular.mjs'];
+const APP_FILES = ['engine.mjs', 'net.mjs', 'box.mjs', 'graph.mjs', 'naming.mjs', 'contact.mjs', 'direct.mjs', 'tabular.mjs'];
 const VENDOR_DIR = path.join(appRoot, 'vendor', 'pharos');
 
 // ---- a minimal ZIP (STORE, no compression) -------------------------------------------------------------------------

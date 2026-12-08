@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Foldbase</title>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./brand/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon-32.png"><link rel="apple-touch-icon" href="./brand/icon-180.png"><meta name="theme-color" content="#17171a"><meta name="apple-mobile-web-app-capable" content="yes">
+<script src="./accounts.js"></script>
 <script>if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});</script>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.5.3/papaparse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hyperformula@3.5.0/dist/hyperformula.full.min.js"></script>
@@ -13,6 +14,10 @@
 <script src="./people.js"></script>
 <script src="./drive.js"></script>
 <script src="./sources.js"></script>
+<script src="./always-on.js"></script>
+<script src="./forms-ui.js"></script>
+<script src="./pipe-address.js"></script>
+<script src="./cloud-ui.js"></script>
 <script src="./vendor/falsify.js"></script>
 <script type="module">import * as Murch from './vendor/pacing.js';window.Murch=Murch;</script>
 <script src="./config.js" onerror="void 0"></script>
@@ -25,6 +30,7 @@ import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Drive from './gdrive.mjs';window.EODB_DRIVE=Drive;
 import * as Link from './link.mjs';window.EODB_LINK=Link;
 import * as Chat from './vendor/chat/index.mjs';window.Chat=Chat;
+import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
 import * as B from './vendor/pharos/browser-store.mjs';
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
@@ -36,11 +42,21 @@ const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
   for(const idb of [db,db+'-meta'])   // a space is its data store (IndexedDB, or an OPFS folder) plus its key database ("-meta")
    try{await new Promise(r=>{const q=indexedDB.deleteDatabase(idb);q.onsuccess=q.onerror=q.onblocked=()=>r();});}catch{}
   try{await (await navigator.storage.getDirectory()).removeEntry('pharos-'+db,{recursive:true});}catch{}}
- try{localStorage.removeItem('eodb-drop');}catch{}}
+ for(const n of drop)try{await window.EODB_PURGE(n);}catch{}
+ try{for(const n of drop)localStorage.removeItem('eodb-passkey:'+n);localStorage.removeItem('eodb-drop');}catch{}}
 // spaces are host-level: each is its own pharos with its own keys and its own IndexedDB store, encrypted separately.
-const spaceName=()=>localStorage.getItem('eodb-space')||(JSON.parse(localStorage.getItem('eodb-spaces')||'[]')[0])||'Work';
+// Each tab keeps its own space (sessionStorage), so several can be open side by side; localStorage only says where a NEW tab starts. A link with
+// ?space=Name opens that one (if this device has it).
+{const q=new URLSearchParams(location.search),want=q.get('space');if(want!==null){let have=[];try{have=JSON.parse(localStorage.getItem('eodb-spaces')||'[]');}catch{}
+ if(have.includes(want))sessionStorage.setItem('eodb-space',want);q.delete('space');history.replaceState(null,'',location.pathname+(q.size?'?'+q:'')+location.hash);}}
+// ?framed=Name is an account kept open inside this app's own window (see accounts, below): it is that one, whatever the tab says
+const framed=new URLSearchParams(location.search).get('framed');
+const spaceName=()=>framed||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||(JSON.parse(localStorage.getItem('eodb-spaces')||'[]')[0])||'Work';
+import * as Passkey from './passkey.mjs';window.EODB_PASSKEY=Passkey;
+// is this the password of the open space? asked before a passkey is made to stand in for it
+window.EODB_CHECKPW=async(password)=>{const space=window.__SPACE||spaceName();try{const s=await B.openBrowserStore({name:space,backend:(await B.autoBackend('eodb-log-'+space)).backend,passphrase:password});s.close();return true;}catch(e){if(e&&e.code==='WRONG_PASSPHRASE')return false;throw e;}};
 const keymodeFor=async(space)=>{try{return await (await B.autoBackend('eodb-log-'+(space||spaceName()))).backend.getMeta('keymode');}catch{return null;}};
-const open=async(opts={})=>{const space=opts.space||spaceName();const log=await B.autoBackend('eodb-log-'+space),blobs=await B.autoBackend('eodb-blobs-'+space);window.__SPACE=space;
+const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,...rest}=opts;opts=rest;const log=unsaved?{backend:B.memoryBackend()}:await B.autoBackend('eodb-log-'+space),blobs=unsaved?{backend:B.memoryBackend()}:await B.autoBackend('eodb-blobs-'+space);window.__SPACE=space;if(!framed)sessionStorage.setItem('eodb-space',space);
  window.__ENGINE_READY=openSpace({name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,join,...opts}).then(e=>{window.ENGINE=e;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
@@ -57,12 +73,14 @@ import * as Relational from './relational.mjs';
 import * as Project from './project.mjs';
 import * as Opencode from './opencode.mjs';
 import * as Nodered from './nodered.mjs';
+import * as Places from './places.mjs';
 import * as AutoWorker from './worker.mjs';
 window.Automation=Automation;
 window.Relational=Relational;
 window.Project=Project;
 window.Opencode=Opencode;
 window.Nodered=Nodered;
+window.Places=Places;
 window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own, which editors need to start theirs
 </script>
 <script>
@@ -216,8 +234,8 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .cwrap{display:flex;flex:1;min-height:0;min-width:0}.cmain{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
 .srcp{flex:none;width:min(44%,540px);display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--s1)}
 .srch{display:flex;align-items:center;gap:2px;padding:10px 10px 10px 16px;border-bottom:1px solid var(--line)}.srct{flex:1;min-width:0;display:flex;flex-direction:column}.srct b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.srct small{color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.srcb{flex:1;min-height:0;overflow:auto;padding:10px 14px 40px}.srcc{position:relative;padding:8px 10px 8px 34px;margin:4px 0;border-radius:8px;white-space:pre-wrap;word-break:break-word;font-size:13.5px;line-height:1.5;color:var(--mut);cursor:pointer}.srcc:hover{background:var(--sel)}.srcc.on{color:var(--ink);background:var(--accbg);box-shadow:inset 3px 0 0 var(--acc)}.srcn{position:absolute;left:8px;top:9px;font-size:11px;color:var(--mut)}.srcc mark{background:rgba(255,200,0,.28);color:inherit;border-radius:3px;padding:0 1px}.srcgap{color:var(--mut);font-size:12px;padding:6px 10px}
-@media (max-width:800px){.srcp{position:fixed;inset:0 0 63px 0;width:auto;z-index:60;border-left:0}}
+.srch .flip{display:flex;transform:rotate(180deg)}.srch .cicon svg{width:18px;height:18px}.srcb{flex:1;min-height:0;overflow:auto;padding:10px 14px 40px}.srcc{position:relative;padding:8px 10px 8px 34px;margin:4px 0;border-radius:8px;white-space:pre-wrap;word-break:break-word;font-size:13.5px;line-height:1.5;color:var(--mut);cursor:pointer}.srcc:hover{background:var(--sel)}.srcc.on{color:var(--ink);background:var(--accbg);box-shadow:inset 3px 0 0 var(--acc)}.srcn{position:absolute;left:8px;top:9px;font-size:11px;color:var(--mut)}.srcc mark{background:rgba(255,200,0,.28);color:inherit;border-radius:3px;padding:0 1px}.srcgap{color:var(--mut);font-size:12px;padding:6px 10px}
+@media (max-width:800px){.srcp{position:fixed;inset:0 0 calc(63px + env(safe-area-inset-bottom)) 0;width:auto;z-index:60;border-left:0}.srch{padding-top:calc(10px + env(safe-area-inset-top))}.srch .cicon{width:40px;height:40px}}
 .cmsg.cs{max-width:100%;display:block}
 .cmsg.cs .cbody{background:none;border:0;border-radius:0;padding:0}
 #main .vfile>.vsrc,#main .vfile>.vmodes{flex:none}#main .vfile>.vsrc{flex:1;min-height:0}.vmodes{display:flex;gap:4px;padding:6px 10px;border-bottom:1px solid var(--line)}.vmodes button{border:1px solid var(--line2);background:none;color:var(--ink);border-radius:8px;padding:4px 14px;cursor:pointer;font:inherit}.vmodes button[aria-pressed=true]{background:var(--accbg);border-color:var(--acc);color:var(--acc)}.vhtml{flex:1;width:100%;min-height:60vh;border:0;background:#fff}.vsrc{flex:1;margin:0;padding:14px 16px;overflow:auto;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word}
@@ -233,6 +251,16 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .cmprow{border-top:1px solid var(--line)}.cmprow>summary{list-style:none;cursor:pointer;padding:6px 2px;width:auto}.cmprow>summary::-webkit-details-marker{display:none}.cmpc{display:flex;flex-direction:column;gap:2px;font:12.5px/1.45 ui-monospace,monospace;word-break:break-word}.cmpc small{color:var(--mut);font:11px system-ui}.cmpc.none{color:var(--mut);border:1px dashed var(--line2);border-radius:8px;padding:4px 8px;justify-content:center;font-family:system-ui}.cmpv{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:16px;text-align:center}.cmpv small{font-size:11px;color:var(--mut)}
 .cmprow.differs>summary{background:color-mix(in srgb,#f59e0b 14%,transparent)}.cmprow.a>summary,.cmprow.b>summary{background:color-mix(in srgb,#ef4444 12%,transparent)}.cmprow.a .cmpv,.cmprow.b .cmpv{font-size:12px}.cmpwhy{padding:2px 8px 10px;font-size:13px;color:var(--mut)}.cmpwhy p{margin:2px 0}
 .cexcerpt{margin:8px 0 0;padding:4px 10px;border-left:3px solid #b45309;color:var(--mut);font-size:13px}.cmodesel{font:inherit;font-size:13px;background:none;color:var(--ink);border:1px solid var(--line2);border-radius:14px;padding:3px 8px}.cmode{display:inline-block;margin:0 0 6px;padding:2px 10px;border-radius:10px;font-size:12px;font-weight:700;background:#b91c1c;color:#fff}.cmode.invent{background:#6d28d9}.creword{margin-top:10px;padding:8px 12px;border:1px dashed var(--line2);border-radius:10px;color:var(--mut)}.creword small{display:block;font-weight:600;margin-bottom:2px}
+.qcards{display:flex;flex-direction:column;gap:6px;margin:2px 0}
+.qcard{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:8px 12px;cursor:pointer;font:inherit}
+.qcard:hover,.qcard:focus-visible{border-color:var(--acc)}
+.qhead{display:flex;align-items:center;gap:7px;margin-bottom:4px;min-width:0}.qname{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.fav{flex:none;position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;overflow:hidden;font:700 11px system-ui;color:#fff;background:hsl(var(--h,220) 55% 42%)}.fav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#fff}.fav.kind{background:var(--sel);color:var(--mut)}.fav.kind svg{width:12px;height:12px}
+.qtext{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.qgap{font-size:13px;color:var(--mut);margin-bottom:6px}
+.qmore>summary{font-size:13px;color:var(--mut);cursor:pointer;padding:4px 2px;list-style:none}.qmore>summary::before{content:'+ '}.qmore[open]>summary::before{content:'– '}
+.cdetails{margin-top:6px}.cdetails>summary{font-size:12px;color:var(--mut);cursor:pointer;text-transform:none;letter-spacing:0}.cdetails .dsec{margin:8px 0}.cdetails .dsec>b{display:block;font-size:11px;color:var(--mut);margin-bottom:2px}
+.cmsg.cs .cbody:has(.qcards){width:100%}
 .csrc{margin-top:10px}.csrc summary{cursor:pointer}.csrcitem{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.csrcitem small{color:var(--mut);margin-left:6px}.csrcitem blockquote{margin:6px 0 0;color:var(--mut);font-size:13px;max-height:9em;overflow:auto;white-space:pre-wrap;border-left:2px solid var(--line2);padding-left:10px}.csrc .ck b{display:inline-block;min-width:18px;text-align:center;border-radius:9px;background:var(--accbg);color:var(--acc);margin-right:6px}
 .cbody{padding:9px 14px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
 .think{color:var(--mut);font-style:italic}
@@ -281,7 +309,17 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .bcrumbs .bc.on{color:var(--ink);font-weight:600;cursor:default}
 .bcrumbs .bc.on:hover{background:none}
 </style><style id="auto-css">
-.au-canvas{position:relative;overflow:auto;border:1px solid var(--line);border-radius:12px;background:linear-gradient(90deg,#fbfaf7 1px,transparent 1px)0 0/24px 24px,linear-gradient(#fbfaf7 1px,transparent 1px)0 0/24px 24px,#fff;min-height:360px;height:calc(100vh - 175px)}
+.au-page{max-width:720px}
+.au-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.au-note{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:12px}
+.au-pad{padding:8px 12px}
+.au-w+.au-w{border-top:1px solid var(--line)}
+.au-wh{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:none;border:0;text-align:left;color:var(--ink);font:inherit;cursor:pointer}
+.au-wh>span:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.au-wb{padding:0 12px 10px;display:flex;flex-direction:column;gap:2px}
+.au-line{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.au-warn{color:var(--bad)}
+.au-canvas{position:relative;overflow:auto;border:1px solid var(--line);border-radius:12px;background:linear-gradient(90deg,var(--s2) 1px,transparent 1px)0 0/24px 24px,linear-gradient(var(--s2) 1px,transparent 1px)0 0/24px 24px,var(--bg);min-height:360px;height:calc(100vh - 175px)}
 .au-node{position:absolute;z-index:2;width:184px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
 .au-node .h{display:flex;align-items:center;gap:7px;padding:7px 10px;cursor:grab;border-bottom:1px solid var(--line);font-weight:600}
 .au-node .h .x{margin-left:auto;cursor:pointer;color:var(--mut);font-size:13px}
@@ -293,13 +331,45 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .au-node .p.out .d{background:var(--acc);margin-left:auto}
 .au-node .p.in .d{margin-right:auto}
 .au-node .f{padding:3px 10px 8px}
-.au-node input,.au-node textarea,.au-node select{width:100%;font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--bg);color:var(--ink)}
+/* automations: one column, one pair of edges. Controls take the app's text size, labels 13px, section heads .gt */
+.content>#auto-canv{margin-top:0}
+#auto-canv.au-narrow{max-width:720px}
+#auto-canv .gt:first-child{margin-top:0!important}
+.au-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.au-form>.au-in{flex:1 1 160px;min-width:0}
+.au-form>.au-in:first-child{flex:1.3 1 210px}
+.au-form>.note{flex-basis:100%}
+.au-in{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:13px;color:var(--mut)}
+#auto-canv .au-form :is(input,select),#auto-canv .au-step :is(input:not([type=checkbox]),select,textarea){width:100%;height:36px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:6px 10px}
+#auto-canv .au-step textarea{height:auto;min-height:72px;resize:vertical}
+#auto-canv :is(.au-form,.au-steps) .b{min-height:36px;justify-content:center}
+.au-on{padding-top:2px!important;padding-bottom:2px!important}
+.au-on>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+.au-on>div+div{border-top:1px solid var(--line)}
+.au-on>div>span{display:flex;flex-direction:column;min-width:0}
+.au-on .tool{flex:none;margin-right:-9px;color:var(--mut)}
+.au-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px}
+.au-bar .gt,.au-bar .chips{margin:0!important;padding-top:0;padding-bottom:0}
+.au-steps{display:flex;flex-direction:column;align-items:stretch;padding-bottom:24px}
+.au-step{background:var(--card);border:1px solid var(--line);border-radius:12px;padding-bottom:2px}
+.au-step .h{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-bottom:1px solid var(--line);font-weight:600}
+.au-step .h .num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--sel);font-size:12px}
+.au-step .h .x{margin-left:auto;display:inline-grid;place-items:center;width:32px;height:32px;cursor:pointer;color:var(--mut)}
+.au-step .h .x:hover{color:var(--bad)}
+.au-step>.au-in,.au-step>.cb{padding:0 14px;margin:10px 0}
+.au-step .cb{display:flex;align-items:center;gap:8px}
+.au-step .ov{margin:10px 14px;padding:6px 8px;background:var(--sel);border-radius:6px;font:12px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto}
+.au-step .ov:empty{display:none}
+.au-arrow{text-align:center;color:var(--mut);padding:4px 0}
+.au-node input,.au-node textarea,.au-node select{width:100%;font:inherit;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--bg);color:var(--ink)}
 .au-node textarea{resize:vertical;min-height:34px}
 .au-node .cb{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2)}
 .au-node .cb input{width:auto}
 .au-node .ov{margin:2px 10px 8px;padding:5px 7px;background:var(--sel);border-radius:6px;font:11.5px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;max-height:110px;overflow:auto}
+.au-node .ov:empty{display:none}
 .au-svg{position:absolute;top:0;left:0;pointer-events:none;z-index:1}
 .au-pal{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+@media (max-width:800px){#auto-canv :is(.au-form,.au-step,.au-node) :is(input:not([type=checkbox]),select,textarea){font-size:16px}.au-step>.au-in,.au-step>.cb{padding:0 12px}.au-step .h{padding-left:12px}.au-step .ov{margin:10px 12px}}
 .net-canvas{position:relative;height:430px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:radial-gradient(circle at 50% 50%,#f3f1ea 0%,#faf9f6 70%)}
 .net-svg{position:absolute;left:0;top:0}
 .net-node{position:absolute;text-align:center;font-size:12px;z-index:2}
@@ -569,6 +639,10 @@ body.inchat .cchat{max-width:none;width:100%;margin:0;flex:1;min-height:0;displa
 body.inchat .cmsgs{flex:1;min-height:0;overflow-y:auto;margin:0;padding:20px 24px 8px;overscroll-behavior:contain}
 body.inchat .cmsgs>*{width:100%;max-width:768px;margin-left:auto;margin-right:auto}
 body.inchat .cmsg.cu{max-width:768px}
+/* a conversation: what you say sits on the right, what comes back on the left, each in its own bubble */
+body.inchat .cmsg.cu{justify-content:flex-end}
+body.inchat .cmsg.cu .cbody{max-width:78%}
+body.inchat .cmsg.cs .cbody{display:inline-block;max-width:85%;background:var(--s2);border-radius:18px 18px 18px 5px;padding:9px 14px}
 body.inchat .cinput{max-width:800px;margin:0 auto;padding:8px 20px 20px;flex:none}
 @media (max-width:800px){body.inchat section.main#main{height:calc(100dvh - 63px)}body.inchat .cmsgs{padding:14px 12px 6px}body.inchat .cinput{padding:6px 10px 10px}.chead{padding:6px 12px}}
 </style><style>.newgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.newgrid .b{min-height:56px;justify-content:center}.mrow{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer}.mrow span{flex:1}.mrow input{width:20px;height:20px}
@@ -628,7 +702,7 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
  .topwrap .bcrumbs{display:none!important}
  section.main{padding:0!important}.content{padding:8px 12px 136px!important}
  /* the bar already says which place this is: the heading stays for screen readers only */
- body:is([data-at=home],[data-at=notes],[data-at=files],[data-at=docs],[data-at=profile],[data-at=ws]) .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+ body:is([data-at=home],[data-at=notes],[data-at=files],[data-at=docs],[data-at=profile],[data-at=ws],[data-at=auto]) .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
  .content h1{font-size:18px!important;margin:0 0 4px}.content .sub{display:none}
  .ptitle{display:flex;align-items:center;gap:4px;margin:0 0 2px}.ptitle h1{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.ptitle .b{border:0;padding:0}
  .gt{margin:12px 0 4px!important}.card{padding:10px 12px;margin-bottom:8px;border-radius:10px}
@@ -652,7 +726,7 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
  .topwrap .bcrumbs{height:44px!important;padding:0 16px!important}
  #main .content,.content{padding:12px 16px 48px!important}
  /* the breadcrumb above already names these places */
- body:is([data-at=home],[data-at=notes],[data-at=files],[data-at=docs],[data-at=profile],[data-at=ws],[data-at=videos]) .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+ body:is([data-at=home],[data-at=notes],[data-at=files],[data-at=docs],[data-at=profile],[data-at=ws],[data-at=videos],[data-at=auto]) .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
  .content h1{font-size:20px;margin:0 0 8px}.content .sub{margin:0 0 10px}
  .chips{gap:6px;margin:0 0 8px}.chipb{min-height:30px;padding:0 12px;font-size:13px}
  .lrow{margin:0}.lmain{min-height:42px;padding:2px 8px;gap:10px}.lmain span{flex:1;flex-direction:row;gap:12px;align-items:baseline}.lmain b{flex:1}.lmain small{flex:none}.lmain svg{width:18px;height:18px}.lmore{width:36px}
@@ -662,7 +736,7 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
 }
 </style><style>
 #side .nhead{display:flex;align-items:center;padding-top:12px;padding-bottom:2px;padding-right:12px}.nsecgo{flex:1;text-align:left;background:none;border:0;padding:6px 0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;cursor:pointer}.nsecgo.on,.nsecgo:hover{color:var(--acc)}.nsecadd{background:none;border:0;color:var(--mut);cursor:pointer;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:8px}.nsecadd:hover{background:var(--sel)}
-#side .dbkids{margin-left:26px;border-left:1px solid var(--line2);padding-left:2px}#side .dbkids .it.sub{padding-left:10px!important;margin-left:0!important}#side .dbkids .add{color:var(--mut)}
+#side .dbkids{margin-left:26px;padding-left:2px}#side .dbkids .it.sub{padding-left:10px!important;margin-left:0!important}#side .dbkids .add{color:var(--mut)}
 #side .it .car{cursor:pointer}
 @media (max-width:800px){.nsecgo,.nsecadd{min-height:44px}.nsecadd{width:44px}}
 </style><style>.exp{position:relative;display:inline-block}.exp>summary{display:inline-flex;gap:6px;align-items:center;cursor:pointer;list-style:none}.exp>summary::-webkit-details-marker{display:none}.expmenu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:180px;max-height:50vh;overflow:auto;background:var(--s1);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:4px;display:flex;flex-direction:column}.expmenu button{text-align:left;background:none;border:0;color:var(--ink);font:inherit;padding:8px 10px;border-radius:6px;cursor:pointer}.expmenu button:hover{background:var(--sel)}
@@ -697,7 +771,7 @@ body{font-family:var(--sans)}h1,h2{letter-spacing:-.02em}
 @media (max-width:800px){.posters{grid-template-columns:1fr 1fr;gap:8px}.vbar .tool{min-height:44px}.vbar .tool span{display:inline}}
 body[data-at=videos] .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
 </style><style>
-#side .nkids{margin-left:14px;border-left:1px solid var(--line);padding-left:2px}
+#side .nkids{margin-left:14px;padding-left:2px}
 #side .navscroll>.nsec,#side .nhead{padding-top:12px;padding-bottom:2px}#side .navscroll .it{min-height:32px;padding-top:4px;padding-bottom:4px}
 .arow{border-bottom:1px solid var(--line);padding:8px 0}.ahead{display:flex;gap:10px;align-items:center}.alink{flex:1;min-width:0;text-align:left;background:none;border:0;color:var(--ink);font:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;padding:6px 0}.alink[disabled]{cursor:default}.ahead small{color:var(--mut)}.arow audio{width:100%;height:36px;margin-top:4px}
 body[data-at=audio] .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
@@ -792,7 +866,7 @@ function safeEntry(e){const b=e.body;if(!b||typeof b!=='object')return null;cons
  return {...e,body:o};}
 function refreshLog(){LOG.length=0;for(const e of ENGINE.view()){const x=safeEntry(e);if(x)LOG.push(x);}}
 const photoSrc=p=>/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(String(p||''))?p:'';   // regex-ok: data address format
-async function appendQ(op,body){if(ENGINE.mirror){mirrorNote();return {id:null,body};}const e=ENGINE.append(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
+async function appendQ(op,body){if(ENGINE.mirror){mirrorNote();return {id:null,body};}if(UNSAVED&&!SEEDING&&!await keepNow())return {id:null,body};const e=ENGINE.append(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
 async function act(op,body){const e=await appendQ(op,body);D=fold();render();return e;}
 const uid=p=>p+(++CNT);
 let mirrorTold=0;function mirrorNote(){if(Date.now()-mirrorTold<4000)return;mirrorTold=Date.now();alert('This device is a mirror: it shows the space but cannot change it.');}
@@ -802,7 +876,7 @@ function fold(upto){
  const dead=new Set();   // newest first, so withdrawing a withdrawal brings the thing back
  for(const e of L)if(e.op==='tomb+'&&e.body)dead.add(e.body.of);   // deleted for good: no retraction brings it back
  for(let i=L.length-1;i>=0;i--)if(L[i].op==='retract'&&!dead.has(L[i].id))dead.add(L[i].body.of);
-  const S={ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]};
+  const S={filen:'',forms:[],inboxes:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]};
  for(const e of L){if(e.op==='retract'||(dead.has(e.id)&&e.op!=='blk+'))continue;const b=e.body;
   const tb=()=>S.tb.find(x=>x.id===b.tb);
   switch(e.op){
@@ -817,7 +891,13 @@ function fold(upto){
    case 'tb+':S.tb.push({id:b.id,ws:b.ws,name:b.name,std:b.std,f:[],r:[],eid:e.id});break;
    case 'fld+':{const t=tb();if(t)t.f.push({id:b.id,n:b.n,t:b.t,m:b.m,to:b.to,x:b.x});break;}
    case 'fld=':{const t=tb();const f=t&&t.f.find(x=>x.id===b.id);if(f)Object.assign(f,b.set);break;}
-   case 'row+':{const t=tb();if(t)t.r.push({id:b.id,v:{...b.v},eid:e.id});break;}
+   // a form's answer collected by two devices at once is one row
+   case 'row+':{const t=tb();if(t&&!(String(b.id).startsWith('rsub_')&&t.r.some(r=>r.id===b.id)))t.r.push({id:b.id,v:{...b.v},eid:e.id});break;}
+   case 'filen=':S.filen=String(b.json||'');break;
+   case 'inbox+':S.inboxes.push({id:b.id,json:String(b.json||''),eid:e.id});break;
+   case 'inbox=':{const x=S.inboxes.find(f=>f.id===b.id);if(x)x.json=String(b.json||'');break;}
+   case 'form+':S.forms.push({id:b.id,tb:b.tb,json:String(b.json||''),eid:e.id});break;
+   case 'form=':{const x=S.forms.find(f=>f.id===b.id);if(x)x.json=String(b.json||'');break;}
    case 'rows+':{const t=tb();if(t)for(const r of b.rows)t.r.push({id:r.id,v:{...r.v},src:b.src,eid:e.id});break;}
    case 'cell=':{const t=tb();const r=t&&t.r.find(x=>x.id===b.rid);if(r)r.v[b.fid]=b.v;break;}
    case 'file+':S.files.push({...b,eid:e.id,seq:e.seq});break;
@@ -843,7 +923,8 @@ function fold(upto){
 /* ================= SEED (appended to the log like anything else) ================= */
 // A space starts with one empty database.
 async function putBlob(bytes,type){const h=await sha(bytes);BLOBS.set(h,{bytes,type});return h;}
-async function seedStart(){CNT=100;await appendQ('ws+',{id:'w1',name:'My database'});D=fold();}
+let SEEDING=false;
+async function seedStart(){CNT=100;SEEDING=true;try{await appendQ('ws+',{id:'w1',name:'My database'});}finally{SEEDING=false;}D=fold();}
 /* ================= UI state ================= */
 let U={dpanel:null,hist:null,share:false,cur:null,cb:null,focus:null,recmsg:'',open:null,view:null,qr:false,collapsed:{},chatId:null,draft:null,showAll:false,att:[],ws:'w1',sel:'home',tab:'data',mtab:'match',src:null,adding:null,edit:null,tt:null,virt:null,msg:'',pickCol:null,pickRel:'close',drop:'',fpanel:null,fhist:null,chatBackend:'model',oc:null};
 const W=()=>D.ws.find(w=>w.id===U.ws);
@@ -886,11 +967,22 @@ function unresolved(src){const s=srcOf(src);if(!s)return 0;const m=mapsFor(src);
 let AUTO={nodes:[],edges:[],conn:null,n:1};
 function autoDefs(){return (window.Automation&&window.Automation.NODE_TYPES)||{};}
 function autoField(n,f){const k=f[0],kind=f[1]||'text',ph=f[2]||'',opts=f[3]||[],v=n.fields[k]==null?'':n.fields[k];
+ if(kind==='table'||kind==='column'){const tables=(D&&D.tb)||[];
+  const list=kind==='table'?tables.map(t=>[t.id,((D.ws.find(w=>w.id===t.ws)||{}).name||'')+' \u203a '+t.name]):((tables.find(t=>t.id===n.fields.table)||{}).f||[]).map(c=>[c.id,(k==='match'?'update rows with the same ':'only where ')+c.n]);
+  return '<select data-k="'+k+'" aria-label="'+esc(k)+'"><option value="">'+esc(ph)+'</option>'+list.map(([id,label])=>'<option value="'+esc(id)+'"'+(v===id?' selected':'')+'>'+esc(label)+'</option>').join('')+(kind==='table'?'<option value="__new">+ New table\u2026</option>':n.fields.table?'<option value="__new">+ New column\u2026</option>':'')+'</select>';}
+ if(kind==='place'){const list=window.Places&&ENGINE?Places.places(ENGINE):[];
+  return '<select data-k="'+k+'" aria-label="'+esc(k)+'"><option value="">'+esc(ph)+'</option>'+list.map(x=>'<option value="'+x.id+'"'+(v===x.id?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'<option value="__new">+ New place\u2026</option></select>';}
  if(kind==='textarea')return '<textarea data-k="'+k+'" placeholder="'+esc(ph)+'">'+esc(v)+'</textarea>';
  if(kind==='select')return '<select data-k="'+k+'">'+opts.map(o=>'<option'+(v===o?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select>';
  if(kind==='checkbox')return '<label class="cb"><input type="checkbox" data-k="'+k+'"'+(v?' checked':'')+'> '+esc(ph||k)+'</label>';
  return '<input data-k="'+k+'" value="'+esc(v)+'" placeholder="'+esc(ph)+'">';}
-function autoAdd(t){const n={id:'a'+(AUTO.n++),type:t,x:40,y:40+30*AUTO.nodes.length,fields:{}};AUTO.nodes.push(n);drawAuto();}
+/* a new step takes the result of the one before it, unless its first input is a setting (an address, a body) */
+const AUTO_MAIN={http:'json'},AUTO_SETTING=['body','headers','url','to'];
+function autoAdd(t){const D=autoDefs(),c=AUTO.nodes.length,prev=AUTO.nodes[c-1];
+ const n={id:'a'+(AUTO.n++),type:t,x:40+230*(c%4),y:40+260*Math.floor(c/4),fields:{}};AUTO.nodes.push(n);
+ const port=((D[t]||{}).in||[])[0],pd=prev&&D[prev.type];
+ if(port&&pd&&!AUTO_SETTING.includes(port)){const out=pd.out.includes(port)?port:(AUTO_MAIN[prev.type]||pd.out[0]);if(out)AUTO.edges.push({from:prev.id,fromPort:out,to:n.id,toPort:port});}
+ drawAuto();}
 function autoAddRecipe(id){const c=(window.Automation&&window.Automation.CONNECTORS||[]).find(x=>x.id===id);if(!c)return;
  const SRC_OUT={rss:'items',ics:'events',email:'messages',http:'json',webhook:'data',text:'text',file:'bytes'};
  const base=40+240*(AUTO.nodes.length%4),y=40+180*Math.floor(AUTO.nodes.length/4);
@@ -919,7 +1011,7 @@ async function feedLand(id){const u=String((document.getElementById('feedurl')||
   {id:'k',type:'store',fields:{name:nm||(isIcs?'Calendar':'Feed'),ws:U.ws}},
  ],edges:[{from:'s',fromPort:isIcs?'events':'items',to:'t',toPort:'data'},{from:'t',fromPort:'rows',to:'k',toPort:'rows'}]};
  try{
-  const out=await ENGINE.runAutomation(graph,{fetch:fetch});
+  const out=await ENGINE.runAutomation(graph,autoCtx());
   const k=out.results&&out.results.k;const tid=k&&k.output&&k.output.tableId;
   refreshLog();D=fold();
   if(tid){closeM();goTb(tid);}
@@ -927,23 +1019,25 @@ async function feedLand(id){const u=String((document.getElementById('feedurl')||
  }catch(e){if(res){res.textContent='failed: '+(e&&e.message||e);res.style.color='var(--bad)';}}
 }
 function iconForConn(id){return {rss:'rss',ics:'calendar-blank',notion:'note-pencil',airtable:'table',github:'git-branch',todoist:'check-square',weather:'cloud',email:'envelope'}[id]||'plug';}
-function iconForNode(t){return {http:'link-simple',rss:'rss',file:'file-text',json:'file-code',transform:'magic-wand',store:'table',webhook:'arrow-right',model:'cpu',ics:'calendar-blank',email:'envelope',text:'text-aa'}[t]||'function';}
+function iconForNode(t){return {files:'archive',newfile:'archive',readfile:'file-text',send:'broadcast',rows:'table',upsert:'table',http:'link-simple',rss:'rss',file:'file-text',json:'file-code',transform:'magic-wand',store:'table',webhook:'arrow-right',model:'cpu',ics:'calendar-blank',email:'envelope',text:'text-aa'}[t]||'function';}
 /* the n8n-style node picker: one searchable, categorized list of every node type + connector. */
 function openNodePicker(){document.getElementById('sheet').innerHTML=
- '<div class="fh"><h2>Add node</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+
+ '<div class="fh"><h2>Add a step</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+
  '<input id="npq" placeholder="Search nodes… (e.g. rss, github, http)" oninput="nodePickFilter()" style="margin-bottom:12px">'+
  '<div id="nplist"></div>';
  document.getElementById('modal').classList.add('on');focusId('npq');nodePickFilter();}
 function nodePickFilter(){const q=String((document.getElementById('npq')||{}).value||'').toLowerCase();
  const D=autoDefs();const C=(window.Automation&&window.Automation.CONNECTORS)||[];
  let nodes=[];
- for(const [id,d] of Object.entries(D)){if(q&&!((id+' '+d.label).toLowerCase().includes(q)))continue;nodes.push({id,label:d.label,note:d.out&&d.out.length?('outputs: '+d.out.join(', ')):'',icon:iconForNode(id),kind:'node'});}
+ const theirs=[];
+ for(const [id,d] of Object.entries(D)){if(q&&!((id+' '+d.label+' '+(d.from||'')).toLowerCase().includes(q)))continue;(d.from?theirs:nodes).push({id,label:d.label,note:d.note||(d.out&&d.out.length?('outputs: '+d.out.join(', ')):''),icon:iconForNode(id),kind:'node'});}
  const cats=new Map();
  for(const c of C){if(q&&!((c.id+' '+c.label+' '+c.note).toLowerCase().includes(q)))continue;const k=c.cat||'Other';(cats.get(k)||cats.set(k,[]).get(k)).push(c);}
  const el=document.getElementById('nplist');if(!el)return;
  const row=(r)=>{const act=r.kind==='connector'?(r.quick?'openFeedModal(\''+r.id+'\')':'autoAddRecipe(\''+r.id+'\')'):'autoAdd(\''+r.id+'\')';return '<div class="res" onclick="closeM();'+act+'">'+ic(r.icon)+'<div><b>'+esc(r.label)+'</b>'+(r.note?'<small>'+esc(r.note)+'</small>':'')+'</div></div>';};
  let h=nodes.length?'<div class="gt">NODES</div>'+nodes.map(row).join(''):'';
  for(const [cat,list] of cats)h+='<div class="gt">'+esc(cat.toUpperCase())+'</div>'+list.map(c=>row({id:c.id,label:c.label,note:c.note,icon:iconForConn(c.id),quick:c.quick,kind:'connector'})).join('');
+ if(theirs.length)h+='<div class="gt">DAFTHUNK STEPS ('+theirs.length+')</div>'+theirs.map(row).join('');
  el.innerHTML=h||'<p class="note">No nodes match “'+esc(q)+'”.</p>';
 }
 function openNrImport(){document.getElementById('sheet').innerHTML=
@@ -964,20 +1058,160 @@ function nrImport(){const raw=(document.getElementById('nrjson')||{}).value||'';
 function autoRemove(id){AUTO.nodes=AUTO.nodes.filter(n=>n.id!==id);AUTO.edges=AUTO.edges.filter(e=>e.from!==id&&e.to!==id);drawAuto();}
 function autoPortCenter(id,port,dir){const el=document.getElementById('au-'+id);if(!el)return null;const p=el.querySelector('.p.'+dir+'[data-port="'+port+'"] .d');if(!p)return null;const r=p.getBoundingClientRect(),c=el.parentNode.getBoundingClientRect();return{x:r.left-c.left+r.width/2+el.parentNode.scrollLeft,y:r.top-c.top+r.height/2+el.parentNode.scrollTop};}
 function autoEdges(){const svg=document.getElementById('au-svg');if(!svg)return;svg.innerHTML='';for(const e of AUTO.edges){const a=autoPortCenter(e.from,e.fromPort,'out'),b=autoPortCenter(e.to,e.toPort,'in');if(!a||!b)continue;const l=document.createElementNS('http://www.w3.org/2000/svg','path');const mx=(a.x+b.x)/2;l.setAttribute('d','M '+a.x+' '+a.y+' C '+mx+' '+a.y+', '+mx+' '+b.y+', '+b.x+' '+b.y);l.setAttribute('stroke','var(--acc)');l.setAttribute('stroke-width','2');l.setAttribute('fill','none');svg.appendChild(l);}}
+/* two views of one automation: steps read top to bottom, or boxes and wires. Both edit the same nodes and edges. */
+function autoView(){return localStorage.getItem('eodb-auto-view')==='canvas'?'canvas':'steps';}
+function setAutoView(v){localStorage.setItem('eodb-auto-view',v);drawAuto();}
+/* when it runs. Switching it on saves this version, sets the trigger, and arms it on THIS device: a page does not run what others wrote unless told to. */
+/* what this device holds for a place, and never the log: a password, or the folder the person picked */
+function placeDb(mode,run){return new Promise((ok,no)=>{const o=indexedDB.open('eodb-places',1);o.onupgradeneeded=()=>o.result.createObjectStore('h');o.onerror=()=>no(o.error);
+ o.onsuccess=()=>{const t=o.result.transaction('h',mode),r=run(t.objectStore('h'));t.oncomplete=()=>{o.result.close();ok(r.result);};t.onerror=()=>{o.result.close();no(t.error);};};});}
+async function placeFolder(id){const h=await placeDb('readonly',s=>s.get(id));if(!h)return null;
+ if(h.queryPermission&&await h.queryPermission({mode:'readwrite'})!=='granted'){if(!navigator.userActivation||!navigator.userActivation.isActive||await h.requestPermission({mode:'readwrite'})!=='granted')throw new Error('press Run once to let this page write to that folder');}
+ return h;}
+const autoCtx=()=>({fetch:fetch.bind(window),folder:placeFolder,placeSecret:(id)=>localStorage.getItem('eodb-place-'+id)});
+function openNewPlace(done){const folders=!!window.showDirectoryPicker;
+ autoSheet('New place','<div class="field"><label class="note" for="au-new-name">Name</label><input class="txt" id="au-new-name" placeholder="e.g. Backup"></div>'+
+  '<div class="field"><label class="note" for="au-new-kind">It is</label><select class="txt" id="au-new-kind" onchange="document.getElementById(\'au-web\').style.display=this.value===\'web\'?\'\':\'none\'">'+(folders?'<option value="folder">a folder on this computer</option>':'')+'<option value="web">a web address (WebDAV or your own server)</option></select></div>'+
+  '<div id="au-web"'+(folders?' style="display:none"':'')+'><div class="field"><label class="note" for="au-new-url">Address</label><input class="txt" id="au-new-url" placeholder="https://\u2026"></div><div class="field"><label class="note" for="au-new-pass">user:password, if it asks (kept on this device only)</label><input class="txt" id="au-new-pass" type="password" autocomplete="off"></div></div>'+
+  '<p class="note">Whoever holds this place can read what you send there.</p>','Add place',async()=>{
+  const name=autoTyped('au-new-name'),kind=autoTyped('au-new-kind');if(!name)return autoSay('Give the place a name.');
+  let url='',handle=null;
+  try{if(kind==='web')url=Places.placeAddress(autoTyped('au-new-url'));else handle=await window.showDirectoryPicker({mode:'readwrite'});}catch(e){return autoSay(e&&e.name==='AbortError'?'No folder chosen.':e.message);}
+  const e=await appendQ('place+',{id:autoId('p'),name,kind,...(url?{url}:{}),...(handle?{folder:handle.name}:{})});if(!e.id)return closeM();
+  if(handle)await placeDb('readwrite',s=>s.put(handle,e.id));
+  const pass=kind==='web'?autoTyped('au-new-pass'):'';if(pass)localStorage.setItem('eodb-place-'+e.id,pass);
+  D=fold();closeM();done(e.id);});}
+/* ---- what goes where ---- */
+let WHERE={by:'place',open:'',q:''};
+const whereAgo=(t)=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago';};
+function whereRules(){return autoLive().map(t=>{const g=autoDef(t.body.auto);return g&&{name:g.name,when:autoWhenText(t.body),graph:g};}).filter(Boolean);}
+function whereSet(k,v){WHERE[k]=v;if(k==='by')WHERE.open='';render();}
+function vWhere(){const head=crumb(ic('broadcast')+' What goes where')+'<h1>What goes where</h1>';
+ if(!window.Places||!window.AutoWorker||!ENGINE)return head;
+ const map=Places.whereMap(ENGINE,whereRules()),routes=ENGINE.routeList?ENGINE.routeList():[];
+ const state=(c)=>'<span class="note'+(c.state==='up to date'?'':' au-warn')+'">'+esc(c.state)+' \u00b7 '+whereAgo(c.at)+'</span>';
+ const row=(id,title,sub,body)=>'<div class="au-w"><button class="au-wh" aria-expanded="'+(WHERE.open===id)+'" onclick="whereSet(\'open\',WHERE.open===\''+id+'\'?\'\':\''+id+'\')"><span><b>'+esc(title)+'</b><span class="note">'+sub+'</span></span><span aria-hidden="true">'+(WHERE.open===id?'\u2212':'+')+'</span></button>'+(WHERE.open===id?'<div class="au-wb">'+body+'</div>':'')+'</div>';
+ let h=head+'<div class="au-page"><div class="gt">YOUR OWN DEVICES</div><div class="card au-note"><span><b>Everything</b>, sealed on the way, so nothing in between can read it.</span><span class="note">'+(routes.length?'Through '+routes.map(r=>esc(r.uri.split(':')[0])+(r.ok===false?' (not reachable)':'')).join(', '):'No other device is linked yet: this is the only copy.')+'</span><button class="tool" onclick="U.sel=\'net\';render()">Devices and routes</button></div>';
+ h+='<div class="au-head"><div class="gt">COPIES SENT OUT \u00b7 READABLE THERE</div><div class="au-views">'+['place','thing'].map(b=>'<button class="b'+(WHERE.by===b?' p':'')+'" aria-pressed="'+(WHERE.by===b)+'" onclick="whereSet(\'by\',\''+b+'\')">By '+b+'</button>').join('')+'</div></div>';
+ if(WHERE.by==='place'){
+  h+=map.places.length?'<div class="card">'+map.places.map(p=>{const stale=p.copies.filter(c=>c.state!=='up to date').length;
+    const sub=(p.rules.length?p.rules.map(r=>esc(r.what)+', '+esc(r.when)).join(' \u00b7 '):'<span class="au-warn">nothing is set to go here</span>')+' \u00b7 '+p.copies.length+' sent'+(stale?' \u00b7 <span class="au-warn">'+stale+' behind</span>':'');
+    const body='<div class="note">'+(p.kind==='folder'?'Folder \u201c'+esc(p.folder||'')+'\u201d on one computer. If that folder syncs to a cloud, the cloud can read it too.':esc(p.url))+'</div>'+
+     p.rules.map(r=>'<div class="au-line"><span>'+esc(r.rule)+'</span><span class="note">'+esc(r.when)+'</span></div>').join('')+
+     (p.copies.length?p.copies.map(c=>'<div class="au-line"><span>'+esc(c.as)+'</span>'+state(c)+'</div>').join(''):'<div class="note">Nothing has been sent yet.</div>');
+    return row('p'+p.id,p.name,sub,body);}).join('')+'</div>':'<div class="card au-note">Nothing is sent anywhere. Add \u201cSend copies to a place\u201d to an automation to start.</div>';
+ }else{
+  const q=WHERE.q.trim().toLowerCase(),list=map.things.filter(t=>!q||t.name.toLowerCase().includes(q)).sort((a,b)=>b.copies.length-a.copies.length);
+  h+='<input class="txt" id="au-wq" aria-label="Find a thing" placeholder="Find a file, note or table" value="'+esc(WHERE.q)+'" onchange="whereSet(\'q\',this.value)">';
+  const name=(id)=>(map.places.find(p=>p.id===id)||{}).name||'a removed place';
+  h+='<div class="card">'+(list.length?list.slice(0,100).map((t,i)=>row('t'+i,t.name,'your devices'+(t.copies.length?' \u00b7 '+t.copies.map(c=>'<span class="'+(c.state==='up to date'?'':'au-warn')+'">'+esc(name(c.place))+'</span>').join(', '):' only'),
+    '<div class="au-line"><span>Your devices</span><span class="note">sealed on the way</span></div>'+t.copies.map(c=>'<div class="au-line"><span>'+esc(name(c.place))+'</span>'+state(c)+'</div>').join(''))).join(''):'<div class="au-note">Nothing matches.</div>')+'</div>';
+ }
+ if(map.gone.length)h+='<div class="gt">DELETED HERE, COPY STILL OUT THERE</div><div class="card">'+map.gone.map(c=>'<div class="au-line au-pad"><span>'+esc(c.name)+'</span><span class="note">'+esc((map.places.find(p=>p.id===c.place)||{}).name||'a removed place')+'</span></div>').join('')+'</div>';
+ return h+'</div>';}
+const autoArmed=()=>{try{return new Set(JSON.parse(localStorage.getItem('eodb-armed')||'[]'));}catch{return new Set();}};
+const autoArm=(id)=>localStorage.setItem('eodb-armed',JSON.stringify([...autoArmed(),id]));
+const autoLive=()=>window.AutoWorker&&ENGINE?AutoWorker.liveTriggers(ENGINE):[];
+function autoDef(id){return window.AutoWorker.automations(ENGINE).byId.get(id);}
+function autoWhenText(b){const tb=D&&D.tb.find(t=>t.id===b.tb);return b.type==='daily'?'every day at '+b.at:b.type==='poll'?'every hour':b.type==='file'?'when a file is added':b.type==='row'?'when a row is added to '+(tb?tb.name:'a table'):b.type==='button'?'a button on '+(tb?tb.name:'a table'):b.type;}
+function autoSetWhen(k,v){if(k==='tb'&&v==='__new'){drawAuto();return openNewTable(['Name'],id=>autoSetWhen('tb',id));}
+ AUTO.when={kind:'',at:'08:00',tb:'',...AUTO.when,[k]:v};
+ if(k==='kind'&&v==='row'&&!AUTO.nodes.some(n=>n.type==='newrow')){const first=AUTO.nodes.find(n=>(autoDefs()[n.type].in||[])[0]==='rows'&&!AUTO.edges.some(e=>e.to===n.id&&e.toPort==='rows'));
+  const n={id:'a'+(AUTO.n++),type:'newrow',x:40,y:320,fields:{}};AUTO.nodes.unshift(n);if(first)AUTO.edges.push({from:n.id,fromPort:'rows',to:first.id,toPort:'rows'});}
+ if(k==='kind'&&v==='file'&&!AUTO.nodes.some(n=>n.type==='newfile')){const first=AUTO.nodes.find(n=>(autoDefs()[n.type].in||[])[0]==='files'&&!AUTO.edges.some(e=>e.to===n.id&&e.toPort==='files'));
+  const n={id:'a'+(AUTO.n++),type:'newfile',x:40,y:320,fields:{}};AUTO.nodes.unshift(n);if(first)AUTO.edges.push({from:n.id,fromPort:'files',to:first.id,toPort:'files'});}
+ drawAuto();}
+function autoTurnOn(){const w=AUTO.when||{},say=(m)=>{AUTO.note=m;drawAuto();};
+ if(!AUTO.nodes.length)return say('Add a step first.');
+ const row=AUTO.nodes.find(n=>n.type==='newrow'),tb=w.kind==='row'?row&&row.fields.table:w.kind==='button'?w.tb:'';
+ if((w.kind==='row'||w.kind==='button')&&!tb)return say(w.kind==='row'?'Choose the table in "The new row".':'Choose the table for the button.');
+ const name=(AUTO.name||'').trim()||('automation '+(ENGINE.view().filter(e=>e.op==='auto+').length+1));AUTO.name=name;
+ for(const t of autoLive())if((autoDef(t.body.auto)||{}).name===name)ENGINE.append('retract',{of:t.id});   // the same name again replaces it
+ const def=ENGINE.append('auto+',{name,nodes:AUTO.nodes,edges:AUTO.edges});
+ const t=ENGINE.registerTrigger({auto:def.id,type:w.kind==='hour'?'poll':w.kind,intervalMs:w.kind==='hour'?3600000:null,at:w.kind==='daily'?(w.at||'08:00'):undefined,tb:tb||undefined,from:Date.now()});
+ autoArm(t.eid);AUTO.note='On: '+autoWhenText(t)+'.';refreshLog();D=fold();render();}
+function autoTurnOff(id){ENGINE.append('retract',{of:id});AUTO.note='';refreshLog();D=fold();render();}
+function autoWhenCard(){const w={kind:'',at:'08:00',tb:'',...AUTO.when},opt=(v,l)=>'<option value="'+v+'"'+(w.kind===v?' selected':'')+'>'+l+'</option>';
+ let h='<div class="gt">WHEN IT RUNS</div><div class="card au-form"><label class="au-in"><span>When</span><select aria-label="When it runs" onchange="autoSetWhen(\'kind\',this.value)">'+opt('','I press Run')+opt('daily','every day at\u2026')+opt('hour','every hour')+opt('row','a row is added')+opt('file','a file is added')+opt('button','I press a table button')+'</select></label>';
+ if(w.kind==='daily')h+='<label class="au-in"><span>Time of day</span><input type="time" aria-label="Time of day" value="'+esc(w.at)+'" onchange="autoSetWhen(\'at\',this.value)"></label>';
+ if(w.kind==='button')h+='<label class="au-in"><span>Table</span><select aria-label="Table with the button" onchange="autoSetWhen(\'tb\',this.value)"><option value="">choose a table</option>'+((D&&D.tb)||[]).map(t=>'<option value="'+t.id+'"'+(w.tb===t.id?' selected':'')+'>'+esc(t.name)+'</option>').join('')+'<option value="__new">+ New table\u2026</option></select></label>';
+ if(w.kind)h+='<label class="au-in"><span>Name</span><input aria-label="Name" placeholder="Optional" value="'+esc(AUTO.name||'')+'" oninput="AUTO.name=this.value"></label><button class="b p" onclick="autoTurnOn()">Turn on</button>';
+ if(AUTO.note)h+='<div class="note" role="status">'+esc(AUTO.note)+'</div>';
+ h+='</div>';
+ const live=autoLive(),mine=autoArmed(),all=automationsRunHere();
+ const on=live.length?'<div class="gt">TURNED ON</div><div class="card au-on">'+live.map(t=>'<div><span><b>'+esc((autoDef(t.body.auto)||{}).name||'automation')+'</b><span class="note">'+esc(autoWhenText(t.body))+(t.body.type!=='button'&&!all&&!mine.has(t.id)?' \u00b7 runs on another device':'')+'</span></span><button class="tool" onclick="autoTurnOff(\''+t.id+'\')">Turn off</button></div>').join('')+'</div>':'';
+ return on+h;}
+/* the buttons a table carries */
+function autoButtons(tb){return autoLive().filter(t=>t.body.type==='button'&&t.body.tb===tb).map(t=>'<button class="tool" onclick="autoPress(\''+t.id+'\')">'+ic('arrow-right')+'<span>'+esc((autoDef(t.body.auto)||{}).name||'Run')+'</span></button>').join('');}
+async function autoPress(id){const t=autoLive().find(x=>x.id===id),g=t&&autoDef(t.body.auto);if(!g)return;
+ if(!autoArmed().has(id)&&!confirm('"'+g.name+'" was made on another device. Run it here, using this device\'s network?'))return;
+ const r=await ENGINE.runAutomation(g,{...autoCtx(),triggerId:t.body.id});refreshLog();D=fold();render();
+ const bad=r.order.map(i=>r.results[i]).find(x=>!x.ok);snack(bad?g.name+' did not finish: '+bad.error:g.name+' ran');}
+function autoViewBar(){const v=autoView(),b=(id,label)=>'<button class="chipb'+(v===id?' on':'')+'" aria-pressed="'+(v===id)+'" onclick="setAutoView(\''+id+'\')">'+label+'</button>';
+ return autoWhenCard()+'<div class="au-bar"><div class="gt">STEPS</div><div class="chips" role="group" aria-label="View">'+b('steps','Steps')+b('canvas','Canvas')+'</div></div>';}
+/* what a step's setting is called on screen; any other shows its own name */
+const AUTO_LABEL={table:'Table',where:'Filter',is:'Equals',match:'Existing rows',url:'Address',ws:'Database',arg:'Details',op:'Change'};
+const autoLabel=k=>AUTO_LABEL[k]||k.charAt(0).toUpperCase()+k.slice(1);
+/* each step after what it takes from; otherwise in the order they were added */
+function autoOrder(){const left=[...AUTO.nodes],done=[];while(left.length){let i=left.findIndex(n=>AUTO.edges.every(e=>e.to!==n.id||done.some(d=>d.id===e.from)));if(i<0)i=0;done.push(left.splice(i,1)[0]);}return done;}
+function autoTake(id,port,value){AUTO.edges=AUTO.edges.filter(e=>!(e.to===id&&e.toPort===port));if(value){const [from,fromPort]=value.split('|');AUTO.edges.push({from,fromPort,to:id,toPort:port});}drawAuto();}
+function autoWireFields(el,n){el.querySelectorAll('[data-k]').forEach(f=>{const k=f.dataset.k;
+ const set=()=>{if(f.value==='__new'){f.value=n.fields[k]||'';if(k==='place')openNewPlace(id=>{n.fields.place=id;drawAuto();});else if(k==='table')openNewTable(autoColumnsFor(n),id=>autoPickTable(n,id));else openNewColumn(n.fields.table,id=>{n.fields[k]=id;drawAuto();});return;}
+  const v=f.type==='checkbox'?f.checked:f.value;if(k==='table'){if((n.fields.table||'')!==v)autoPickTable(n,v);}else n.fields[k]=v;};
+ f.addEventListener('input',set);f.addEventListener('change',set);});}
+function autoPickTable(n,id){n.fields.table=id;delete n.fields.where;delete n.fields.match;drawAuto();}
+/* a table made to receive another step's rows starts with that step's table's columns */
+function autoColumnsFor(n){const e=AUTO.edges.find(x=>x.to===n.id&&x.toPort==='rows'),from=e&&AUTO.nodes.find(x=>x.id===e.from),t=from&&D.tb.find(x=>x.id===from.fields.table);return t?t.f.map(f=>f.n):['Name'];}
+/* make a table, or a column, without leaving the builder */
+const autoId=(p)=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function autoSheet(title,body,label,go){document.getElementById('sheet').innerHTML='<div class="fh"><h2>'+title+'</h2><button class="b g" style="margin-left:auto" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div>'+body+'<div id="au-new-note" class="note" role="status" style="min-height:16px;margin-bottom:8px"></div><button class="b p" id="au-new-go">'+label+'</button>';
+ document.getElementById('sheet').querySelectorAll('.field').forEach(l=>{l.style.display='block';l.style.border='0';l.style.padding='0';l.style.marginBottom='10px';});document.getElementById('sheet').querySelectorAll('label.note').forEach(l=>l.style.display='block');document.getElementById('modal').classList.add('on');document.getElementById('au-new-go').onclick=go;
+ document.getElementById('sheet').querySelectorAll('input').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go();}}));focusId('au-new-name');}
+const autoTyped=(id)=>String((document.getElementById(id)||{}).value||'').trim();
+const autoSay=(m)=>{const el=document.getElementById('au-new-note');if(el)el.textContent=m;};
+function openNewTable(columns,done){const many=D.ws.length>1;
+ autoSheet('New table','<div class="field"><label class="note" for="au-new-name">Table name</label><input class="txt" id="au-new-name"></div><div class="field"><label class="note" for="au-new-cols">Columns, separated by commas</label><input class="txt" id="au-new-cols" value="'+esc(columns.join(', '))+'"></div>'+
+  (many?'<div class="field"><label class="note" for="au-new-ws">Database</label><select class="txt" id="au-new-ws">'+D.ws.map(w=>'<option value="'+w.id+'"'+(w.id===U.ws?' selected':'')+'>'+esc(w.name)+'</option>').join('')+'</select></div>':''),'Make table',async()=>{
+  const name=autoTyped('au-new-name'),cols=[...new Set(autoTyped('au-new-cols').split(',').map(c=>c.trim()).filter(Boolean))];
+  if(!name)return autoSay('Give the table a name.');if(!cols.length)return autoSay('Name at least one column.');
+  let ws=many?autoTyped('au-new-ws'):(D.ws[0]||{}).id;if(!ws){ws=autoId('w');await appendQ('ws+',{id:ws,name:'My database'});}
+  const id=autoId('t');await appendQ('tb+',{id,ws,name,std:null});for(const [i,c] of cols.entries())await appendQ('fld+',{tb:id,id:autoId('f')+i,n:c,t:'text'});
+  D=fold();side();closeM();done(id);});}
+function openNewColumn(tb,done){const t=D.tb.find(x=>x.id===tb);if(!t)return;
+ const types=FT.filter(x=>!x.c&&!['link','lookup','rollup','attach'].includes(x.id));
+ autoSheet('New column in '+esc(t.name),'<div class="field"><label class="note" for="au-new-name">Column name</label><input class="txt" id="au-new-name"></div><div class="field"><label class="note" for="au-new-type">Holds</label><select class="txt" id="au-new-type">'+types.map(x=>'<option value="'+x.id+'">'+esc(x.n)+'</option>').join('')+'</select></div>','Add column',async()=>{
+  const name=autoTyped('au-new-name');if(!name)return autoSay('Give the column a name.');
+  if(t.f.some(f=>f.n.trim().toLowerCase()===name.toLowerCase()))return autoSay('That table already has a column called '+name+'.');
+  const id=autoId('f');await appendQ('fld+',{tb,id,n:name,t:autoTyped('au-new-type')||'text'});D=fold();closeM();done(id);});}
+function drawSteps(box){const D=autoDefs(),order=autoOrder().filter(n=>D[n.type]);
+ let h=autoViewBar()+'<div class="au-steps">';
+ order.forEach((n,i)=>{const d=D[n.type],fields=d.fields||[],named=k=>fields.find(f=>f[0]===k);
+  const takes=d.in.map(p=>{const e=AUTO.edges.find(x=>x.to===n.id&&x.toPort===p),now=e?e.from+'|'+e.fromPort:'';
+   const from=order.slice(0,i).map((m,j)=>D[m.type].out.map(o=>'<option value="'+m.id+'|'+esc(o)+'"'+(now===m.id+'|'+o?' selected':'')+'>Step '+(j+1)+' \u00b7 '+esc(o)+'</option>').join('')).join('');
+   const own=!e&&named(p)?autoField(n,named(p)):'';
+   return (from||own)?'<label class="au-in"><span>'+esc(autoLabel(p))+(from?' from':'')+'</span>'+(from?'<select aria-label="'+esc(p)+' comes from" onchange="autoTake(\''+n.id+'\',\''+esc(p)+'\',this.value)"><option value="">'+(named(p)?'typed here':'nothing')+'</option>'+from+'</select>':'')+own+'</label>':'';}).join('');
+  const rest=fields.filter(f=>!d.in.includes(f[0])).map(f=>f[1]==='checkbox'?autoField(n,f):'<label class="au-in"><span>'+esc(autoLabel(f[0]))+'</span>'+autoField(n,f)+'</label>').join('');
+  h+=(i?'<div class="au-arrow">\u2193</div>':'')+'<div class="au-step" id="au-'+n.id+'"><div class="h"><b class="num">'+(i+1)+'</b>'+esc(d.label)+'<span class="x" role="button" aria-label="Remove step" onclick="autoRemove(\''+n.id+'\')">\u2715</span></div>'+takes+rest+'<div class="ov" id="au-out-'+n.id+'"></div></div>';});
+ h+=(order.length?'<div class="au-arrow">\u2193</div>':'')+'<button class="b" onclick="openNodePicker()">'+ic('plus')+' Add a step</button></div>';
+ box.innerHTML=h;
+ for(const n of order){const el=document.getElementById('au-'+n.id);if(el)autoWireFields(el,n);}}
 function drawAuto(){
  const D=autoDefs();
+ const box=document.getElementById('auto-canv');if(!box)return;
+ box.classList.toggle('au-narrow',autoView()==='steps');
+ if(autoView()==='steps')return drawSteps(box);
  let canv='<div class="au-canvas" id="au-canvas" onscroll="autoEdges()"><svg class="au-svg" id="au-svg"></svg>';
  for(const n of AUTO.nodes){const d=D[n.type];if(!d)continue;
   const ins=d.in.map(p=>'<div class="p in" data-port="'+p+'" title="'+esc(p)+'"><span class="d" data-node="'+n.id+'" data-port="'+p+'" data-dir="in"></span><span class="pl">'+esc(p)+'</span></div>').join('');
   const outs=d.out.map(p=>'<div class="p out" data-port="'+p+'" title="'+esc(p)+'"><span class="pl">'+esc(p)+'</span><span class="d" data-node="'+n.id+'" data-port="'+p+'" data-dir="out"></span></div>').join('');
   const fs=(d.fields||[]).map(f=>'<div class="f">'+autoField(n,f)+'</div>').join('');
-  canv+='<div class="au-node" id="au-'+n.id+'" style="left:'+n.x+'px;top:'+n.y+'px"><div class="h"><span class="dot"></span>'+esc(d.label)+'<span class="x" onclick="autoRemove(\''+n.id+'\')">\u2715</span></div><div>'+ins+outs+'</div>'+fs+'<div class="ov" id="au-out-'+n.id+'"></div></div>';
+  canv+='<div class="au-node" id="au-'+n.id+'" style="left:'+n.x+'px;top:'+n.y+'px"><div class="h"><span class="dot"></span>'+esc(d.label)+'<span class="x" role="button" aria-label="Remove step" onclick="autoRemove(\''+n.id+'\')">\u2715</span></div><div>'+ins+outs+'</div>'+fs+'<div class="ov" id="au-out-'+n.id+'"></div></div>';
  }
  canv+='</div>';
- const c=document.getElementById('auto-canv'); c.innerHTML=canv;
+ box.innerHTML=autoViewBar()+canv;
  for(const n of AUTO.nodes){const el=document.getElementById('au-'+n.id);if(!el)continue;
   el.querySelector('.h').addEventListener('mousedown',(ev)=>{const sx=ev.clientX,sy=ev.clientY,ox=n.x,oy=n.y;const mv=(e)=>{n.x=ox+e.clientX-sx;n.y=oy+e.clientY-sy;el.style.left=n.x+'px';el.style.top=n.y+'px';autoEdges();};const up=()=>{window.removeEventListener('mousemove',mv);window.removeEventListener('mouseup',up);};window.addEventListener('mousemove',mv);window.addEventListener('mouseup',up);});
-  el.querySelectorAll('input,textarea,select').forEach(f=>{const set=()=>{n.fields[f.dataset.k]=f.type==='checkbox'?f.checked:f.value;};f.addEventListener('input',set);f.addEventListener('change',set);});
+  autoWireFields(el,n);
   el.querySelectorAll('.d').forEach(p=>p.addEventListener('mousedown',(ev)=>{ev.stopPropagation();const dir=p.dataset.dir,id=p.dataset.node,port=p.dataset.port;
    if(dir==='out'){AUTO.conn={id,port};el.querySelectorAll('.d').forEach(x=>x.style.boxShadow=x===p?'0 0 0 3px var(--accbg)':'');}
    else if(AUTO.conn){if(!AUTO.edges.some(e=>e.from===AUTO.conn.id&&e.fromPort===AUTO.conn.port&&e.to===id&&e.toPort===port))AUTO.edges.push({from:AUTO.conn.id,fromPort:AUTO.conn.port,to:id,toPort:port});AUTO.conn=null;document.querySelectorAll('.d').forEach(x=>x.style.boxShadow='');autoEdges();}}));
@@ -985,14 +1219,23 @@ function drawAuto(){
  autoEdges();
  const svg=document.getElementById('au-svg');if(svg){let W=320,H=240;const cv=document.getElementById('au-canvas');if(cv){W=Math.max(W,cv.clientWidth);H=Math.max(H,cv.clientHeight);}for(const n of AUTO.nodes){const el=document.getElementById('au-'+n.id);if(!el)continue;W=Math.max(W,n.x+el.offsetWidth+60);H=Math.max(H,n.y+el.offsetHeight+60);}svg.style.width=W+'px';svg.style.height=H+'px';}
 }
+/* what a step did, short: a list of rows says how many and shows the first few */
+function autoResult(r){if(!r.ok)return r.error||'did not finish';const o=r.output||{};
+ if(Array.isArray(o.rows))return o.rows.length+(o.rows.length===1?' row':' rows')+(o.rows.length?'\n'+o.rows.slice(0,3).map(x=>Object.values(x).filter(v=>v!=null&&v!=='').join(' \u00b7 ')).join('\n')+(o.rows.length>3?'\n\u2026':''):'');
+ if(Array.isArray(o.files))return o.files.length+(o.files.length===1?' file':' files')+(o.files.length?'\n'+o.files.slice(0,4).map(f=>f.name).join('\n')+(o.files.length>4?'\n\u2026':''):'');
+ if(Array.isArray(o.sent))return o.sent.length+' sent, '+o.unchanged+' already there'+(o.failed.length?'\n'+o.failed.length+' did not go: '+o.failed[0].why:'');
+ if(typeof o.added==='number')return o.added+' added, '+o.updated+' updated'+(o.skipped.length?'\nnot written: '+o.skipped.join(', '):'');
+ return JSON.stringify(o,null,1);}
 async function autoRun(){
  const name=AUTO.name||('automation '+(ENGINE.view().filter(e=>e.op==='auto+').length+1));
- const res=await ENGINE.runAutomation({name,nodes:AUTO.nodes,edges:AUTO.edges},{fetch:fetch});
- for(const id of res.order){const r=res.results[id];const el=document.getElementById('au-out-'+id);if(!el)continue;el.textContent=JSON.stringify(r.output,null,1);el.style.color=r.ok?'var(--acc)':'var(--bad)';}
+ const res=await ENGINE.runAutomation({name,nodes:AUTO.nodes,edges:AUTO.edges},autoCtx());
+ refreshLog();D=fold();side();
+ for(const id of res.order){const r=res.results[id];const el=document.getElementById('au-out-'+id);if(!el)continue;el.textContent=autoResult(r);el.style.color=r.ok?'var(--acc)':'var(--bad)';}
 }
 function autoSave(){if(!AUTO.nodes.length)return;const name='automation '+(ENGINE.view().filter(e=>e.op==='auto+').length+1);ENGINE.append('auto+',{name,nodes:AUTO.nodes,edges:AUTO.edges});drawAuto();}
 function autoClear(){AUTO={nodes:[],edges:[],conn:null,n:1};drawAuto();}
-function autoLoad(w){AUTO={nodes:(w.body.nodes||[]).map(n=>({...n,fields:n.fields||{}})),edges:w.body.edges||[],conn:null,n:1+(w.body.nodes||[]).length};drawAuto();}
+function autoLoad(w){AUTO={nodes:(w.body.nodes||[]).map(n=>({...n,fields:n.fields||{}})),edges:w.body.edges||[],conn:null,n:1+(w.body.nodes||[]).length,name:w.body.name};
+ const t=autoLive().find(x=>x.body.auto===w.id);if(t)AUTO.when={kind:t.body.type==='poll'?'hour':t.body.type,at:t.body.at||'08:00',tb:t.body.tb||''};drawAuto();}
 function autoLoadById(id){const w=ENGINE.view().find(e=>e.id===id);if(w)autoLoad(w);}
 function vAuto(){return crumb(ic('git-branch')+' Automations')+'<h1>Automations</h1><div id="auto-canv"></div>';}
 /* ================= sql (the log as a conventional database) ================= */
@@ -1036,7 +1279,7 @@ function renderNetwork(){
 }
 function vNetwork(){
   const g=ENGINE.networkGraph(),devices=g.nodes.filter(n=>n.kind==='device'),routes=g.nodes.filter(n=>n.kind==='transport');
-  const kindName={relay:'Online relay',http:'Online relay',mailbox:'Mailbox',gdrive:'Google Drive',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
+  const kindName={relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',gdrive:'Google Drive',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
   const route=n=>{const t=String(n.label||''),k=t.split(/[\s:·]/)[0],host=(t.match(/https?:\/\/([^\/\s#]+)/)||[])[1]||'';return {name:kindName[k]||'Connection',host,ok:n.ok!==false};};
   const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,helpers=new Set(PIM().helpers.map(h=>String(h.dev).slice(0,8)));
   let h=crumb(ic('broadcast')+' Network')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>')+'</span></div>';
@@ -1078,7 +1321,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='home'?vHome():vTable();
+ const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='cloud'?vCloud():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='home'?vHome():vTable();
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1096,22 +1339,45 @@ function tabbar(){const t=document.getElementById('tabbar');if(!t)return;const o
  const tab=(on,go,i,n)=>'<button class="t'+(on?' on':'')+'"'+(on?' aria-current="page"':'')+' onclick="'+go+'">'+ic(i)+'<span>'+n+'</span></button>';
  t.innerHTML=tab(!NAVOPEN&&U.sel==='home',"goSection('home')",'house','Home')+main.map(x=>tab(here(x[0]),"goSection('"+x[0]+"')",x[1],x[0]==='docs'?'Docs':x[2])).join('')+tab(NAVOPEN,'toggleMenu()',NAVOPEN?'x':'list',NAVOPEN?'Close':'Menu');}
 function listSpaces(){try{return JSON.parse(localStorage.getItem('eodb-spaces')||'[]');}catch{return [];}}
-function currentSpace(){return localStorage.getItem('eodb-space')||listSpaces()[0]||'Work';}
-function createSpace(n){n=String(n||'').trim()||'New space';const s=listSpaces();if(!s.length&&currentSpace()!==n)s.push(currentSpace());if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}localStorage.setItem('eodb-space',n);return n;}
-function switchSpace(n){localStorage.setItem('eodb-space',n);location.reload();}
+// the space THIS tab has open: never another tab's, or removing and renaming would act on a space the person is not looking at
+function currentSpace(){return window.__SPACE||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||listSpaces()[0]||'Work';}
+const FRAMED=new URLSearchParams(location.search).get('framed');
+function pickSpace(n){localStorage.setItem('eodb-space',n);if(!FRAMED)sessionStorage.setItem('eodb-space',n);}
+/* ---- accounts: switching keeps every account you have unlocked open and running (syncing, collecting answers); each is the whole app in a frame of
+   its own, so one account's data never mixes with another's. The first one is this window itself. Nothing is locked by switching. ---- */
+const ACCOUNTS=new Map();   // space -> its frame
+const accountsHost=()=>{try{return FRAMED&&window.parent!==window&&window.parent.showAccount?window.parent:window;}catch{return window;}};
+const sealsAway=n=>localStorage.getItem('eodb-seal:'+n)==='on';
+function showAccount(n){const own=n===window.__SPACE;
+ const shown=[...ACCOUNTS].find(([,f])=>f.style.display!=='none');const leaving=shown?shown[0]:window.__SPACE;
+ if(leaving!==n&&sealsAway(leaving)){
+  if(leaving===window.__SPACE){pickSpace(n);location.reload();return;}   // this window's own account: only a reload forgets its key
+  ACCOUNTS.get(leaving).remove();ACCOUNTS.delete(leaving);
+ }
+ if(!own&&!ACCOUNTS.has(n)){const f=document.createElement('iframe');f.className='account';f.title='Account: '+n;f.allow='microphone; camera; clipboard-read; clipboard-write; fullscreen';
+  f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:200;background:var(--bg)';f.src=location.pathname+'?framed='+encodeURIComponent(n);document.body.appendChild(f);ACCOUNTS.set(n,f);}
+ for(const [name,f] of ACCOUNTS)f.style.display=name===n?'block':'none';
+ localStorage.setItem('eodb-space',n);closeM();}
+function dropAccount(n){const f=ACCOUNTS.get(n);if(f){f.remove();ACCOUNTS.delete(n);}showAccount(window.__SPACE);}
+function openSpaceInTab(n){window.open(location.pathname+'?space='+encodeURIComponent(n),'_blank','noopener');}
+function createSpace(n){n=String(n||'').trim()||'New space';const s=listSpaces();if(!s.length&&currentSpace()!==n)s.push(currentSpace());if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}pickSpace(n);return n;}
+function switchSpace(n){const host=accountsHost();document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on'));closeM();host.showAccount(n);}
 function openNewSpace(){document.getElementById('sheet').innerHTML=
  '<div class="fh"><h2>Create a new space</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+
  '<p class="note">A space is a whole separate store with its own keys and files — <b>not</b> a database inside this space. Give it a name and it opens fresh.</p>'+
  '<div class="field"><label class="note">Name</label><input id="nspace" placeholder="e.g. Work, Personal, Archive" onkeydown="if(event.key===\'Enter\')spaceCreate()"></div>'+
  '<button class="b p" onclick="spaceCreate()">'+ic('check')+' Create space</button>';
  document.getElementById('modal').classList.add('on');focusId('nspace');}
-function spaceCreate(){const n=String((document.getElementById('nspace')||{}).value||'').trim();if(!n)return;createSpace(n);location.reload();}
+function spaceCreate(){const n=String((document.getElementById('nspace')||{}).value||'').trim();if(!n)return;const s=listSpaces();if(!s.length)s.push(currentSpace());if(!s.includes(n))s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));switchSpace(n);}
 /** remove the current space from this device: it leaves the list now, and its stores are deleted on the next load. Copies on other devices stay. */
 function removeSpace(){const cur=currentSpace();
  if(!confirm('Remove "'+spaceLabel()+'" from this device? Everything stored here for it is deleted. Unless another device holds a copy, it cannot be recovered.'))return;
  const l=listSpaces().filter(x=>x!==cur);localStorage.setItem('eodb-spaces',JSON.stringify(l));
- if(l.length)localStorage.setItem('eodb-space',l[0]);else localStorage.removeItem('eodb-space');
+ sessionStorage.removeItem('eodb-space');if(localStorage.getItem('eodb-space')===cur){if(l.length)localStorage.setItem('eodb-space',l[0]);else localStorage.removeItem('eodb-space');}
  const drop=JSON.parse(localStorage.getItem('eodb-drop')||'[]');if(!drop.includes(cur))drop.push(cur);localStorage.setItem('eodb-drop',JSON.stringify(drop));
+ const host=accountsHost();
+ if(host!==window){host.dropAccount(cur);return;}   // an account in a frame: close it; its stores are deleted on the next load
+ for(const f of ACCOUNTS.values())f.remove();
  location.replace(location.pathname);}
 /* ---- the space's name: an entry in the log, so every linked device shows it. The stored (founding) name never changes. ---- */
 function labels(){try{return JSON.parse(localStorage.getItem('eodb-labels')||'{}');}catch{return {};}}
@@ -1149,6 +1415,7 @@ function crumbSegs(){
  else if(U.sel==='notes')push('Notes');
  else if(U.sel==='chat'){push('Ask',"U.sel='chat';render()");const c=curChat();if(c)push(c.title||'New chat');}
  else if(U.sel==='auto')push('Automations');
+ else if(U.sel==='where'){push('Automations');push('What goes where');}
  else if(U.sel==='sql')push('SQL');
  else if(U.sel==='videos')push('Videos');
  else if(U.sel==='audio')push('Audio');
@@ -1156,6 +1423,7 @@ function crumbSegs(){
  else if(U.sel==='net')push('Network');
  else if(U.sel==='profile')push('Settings');
  else if(U.sel==='log')push('Activity log');
+ else if(U.sel==='cloud')push('My cloud');
  else if(U.sel==='bin')push('Recycle bin');
  else if(U.sel==='actions')push('Actions');
  else if(U.sel==='compare'){push('Files',"U.sel='files';U.view=null;render()");push('Compare');}
@@ -1219,7 +1487,7 @@ function topCrumb(){const segs=crumbSegs(),n=segs.length;
 /* ---- sidebar head: space switcher, avatar, search, New ---- */
 function spaceMenu(){const cur=currentSpace();const l=listSpaces();if(!l.includes(cur))l.unshift(cur);
  let h='<div class="menu" id="spmenu" onclick="event.stopPropagation()"><div class="mh">Spaces</div>';
- for(const x of l)h+='<div class="mi'+(x===cur?' cur':'')+'" data-space="'+esc(x)+'" onclick="switchSpace(this.dataset.space)">'+(x===cur?ic('check'):'<span class="gap"></span>')+'<span>'+esc(spaceLabel(x))+'</span></div>';
+ for(const x of l)h+='<div class="mi'+(x===cur?' cur':'')+'" data-space="'+esc(x)+'" onclick="switchSpace(this.dataset.space)">'+(x===cur?ic('check'):'<span class="gap"></span>')+'<span>'+esc(spaceLabel(x))+'</span>'+(x===cur?'':'<button class="b g" style="margin-left:auto" title="Open in a new tab" aria-label="Open in a new tab" data-space="'+esc(x)+'" onclick="event.stopPropagation();openSpaceInTab(this.dataset.space)">'+ic('arrows-out-simple')+'</button>')+'</div>';
  h+='<div class="mi" onclick="renameSpace()">'+ic('note-pencil')+'<span>Rename this space\u2026</span></div>';
  h+='<div class="mi" onclick="openNewSpace()">'+ic('plus')+'<span>New space\u2026</span></div><div class="ms"></div>';
  h+='<div class="mi" onclick="removeSpace()">'+ic('trash')+'<span>Remove this space from this device\u2026</span></div>';
@@ -1259,7 +1527,7 @@ function jumpItems(){const J=[];const add=(icon,label,hint,run)=>J.push({icon,la
  add('archive','Files','Library',()=>{U.sel='files';render();});add('file-text','Documents','Library',()=>{U.sel='docs';render();});add('note-pencil','Notes','Library',()=>{U.sel='notes';render();});
  add('table','All tables','Data',()=>{U.sel='ws';render();});
  add('chat-circle-text','Ask','Tools',()=>{U.sel='chat';render();});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
- add('broadcast','Network','',()=>{U.sel='net';render();});add('sliders-horizontal','Settings','',()=>{U.sel='profile';render();});
+ add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Network','',()=>{U.sel='net';render();});add('sliders-horizontal','Settings','',()=>{U.sel='profile';render();});
  for(const w of D.ws){add('database',w.name,'Database',()=>goWs(w.id));
   for(const t of wsTables(w.id))add('table',t.name,w.name,()=>goTbIn(w.id,t.id));
   for(const d of wsDocs(w.id))add(d.kind==='note'?'note-pencil':'file-text',d.title,w.name,()=>{U.ws=w.id;U.sel='doc:'+d.id;render();});
@@ -1282,11 +1550,11 @@ function goTbIn(w,t){U.ws=w;goTb(t);}
 function toggleDb(id){U.cdb=U.cdb||{};U.cdb[id]=!U.cdb[id];render();}
 const wasRemoved=()=>{try{return !!(ENGINE.report().share||{}).removed;}catch{return false;}};
 const waiting=n=>n+' change'+(n===1?'':'s')+' not sent yet';
-function netStatus(){try{const r=ENGINE.report().share;if(!r)return '<span class="stat off">This device</span>';if(r.removed)return '<span class="stat warn">Removed</span>';if(r.pending)return '<span class="stat warn">'+waiting(r.pending)+'</span>';return r.routesUp>0&&!r.error?'<span class="stat">Connected</span>':'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}
+function netStatus(){try{const r=ENGINE.report().share;if(!r)return '<span class="stat off">This device</span>';if(r.removed)return '<span class="stat warn">Removed</span>';if(r.alone)return '<span class="stat warn">Waiting for the first device</span>';if(r.pending)return '<span class="stat warn">'+waiting(r.pending)+'</span>';return r.routesUp>0&&!r.error?'<span class="stat">Connected</span>':'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}
 function side(){
- if(U.sel==='auto'){
-  let h='<div class="brand">'+ic('git-branch')+'<div>Automations<small>nodes → graph → log</small></div></div>';
-  h+='<div style="padding:8px"><button class="b p" style="width:100%;justify-content:center" onclick="openNodePicker()">'+ic('plus')+' Add node</button><button class="b" style="width:100%;justify-content:center;margin-top:6px" onclick="openNrImport()">'+ic('download-simple')+' Import Node-RED flow</button></div>';
+ if(U.sel==='auto'||U.sel==='where'){
+  let h='<div class="brand">'+ic('git-branch')+'<div>Automations<small>Steps that run on your data</small></div></div>';
+  h+='<div style="padding:8px"><button class="b" style="width:100%;justify-content:center" onclick="openNodePicker()">'+ic('plus')+' Add a step</button><button class="b" style="width:100%;justify-content:center;margin-top:6px" onclick="openNrImport()">'+ic('download-simple')+' Import Node-RED flow</button><button class="b'+(U.sel==='where'?' p':'')+'" style="width:100%;justify-content:center;margin-top:6px" onclick="U.sel=U.sel===\'where\'?\'auto\':\'where\';render()">'+ic('broadcast')+(U.sel==='where'?' Back to the builder':' What goes where')+'</button></div>';
   h+='<div class="side-h">RUN</div>';
   h+='<div style="padding:0 8px;display:flex;gap:6px"><button class="b p" style="flex:1;justify-content:center" onclick="autoRun()">'+ic('arrow-right')+' Run</button><button class="b" onclick="autoSave()">'+ic('check')+' Save</button><button class="b" onclick="autoClear()">'+ic('eraser')+' Clear</button></div>';
   h+='<div class="side-h">SAVED</div>';
@@ -1332,7 +1600,7 @@ function side(){
   h=top+'<nav class="sidecrumbs" aria-label="Breadcrumb"><button onclick="nestOut()">'+esc(spaceLabel())+'</button>'+ic('caret-right')+'<span class="on" aria-current="page">'+SEC_NAME[U.nest]+'</span></nav>'
    +'<div class="navscroll nested">'+(U.nest==='data'&&!ENGINE.mirror?'<div class="it ni add" onclick="openNewDialog(\'database\')">'+ic('plus')+'<span class="lb">New database</span></div>':'')+B[U.nest]+'</div>';
  }else h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
- h+='<div class="side-foot">'+nav(U.sel==='bin',"U.sel='bin';render()",'trash','Recycle bin',binItems().length)+nav(U.sel==='actions',"U.sel='actions';render()",'clock-counter-clockwise','Actions')+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
+ h+='<div class="side-foot">'+nav(U.sel==='bin',"U.sel='bin';render()",'trash','Recycle bin',binItems().length)+nav(U.sel==='actions',"U.sel='actions';render()",'clock-counter-clockwise','Actions')+nav(U.sel==='cloud',"U.sel='cloud';render()",'hard-drives','My cloud')+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
  {const a=document.getElementById('side');a.className='nav';a.innerHTML=h;}}
 
 
@@ -1395,7 +1663,8 @@ function vTable(){const t=TB(U.sel);if(!t){U.sel='ws';return vWs();}
  const back=phone()?'<button class="b g" aria-label="Back to databases" onclick="U.sel=\'ws\';render()">'+ic('arrow-left')+'</button>':'';
  let h=crumb(ic('table')+' '+esc(t.name))+'<div class="tbar">'+back+'<h1><button class="tname" title="Rename" onclick="dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+(ENGINE.mirror?'':' '+ic('caret-down'))+'</button>'+(t.std?' <span class="chip c-n">follows '+esc(t.std)+'</span>':'')+'</h1><span class="grow1"></span>'+
   (sourced||U.tab==='prov'?'<button class="tool'+(U.tab==='prov'?' on':'')+'" onclick="U.tab=U.tab===\'prov\'?\'data\':\'prov\';render()">'+ic('git-branch')+'<span>Sources</span></button>':'')+
-  (ENGINE.mirror?'':'<button class="tool" onclick="fieldList(\''+t.id+'\')">'+ic('sliders-horizontal')+'<span>Fields</span></button>')+convertMenu('cvtb',t.id)+'</div>';
+  (ENGINE.mirror?'':'<button class="tool" onclick="openForm(\''+t.id+'\')">'+ic('list-checks')+'<span>Form</span></button>')+
+  (ENGINE.mirror?'':'<button class="tool" onclick="fieldList(\''+t.id+'\')">'+ic('sliders-horizontal')+'<span>Fields</span></button>')+autoButtons(t.id)+convertMenu('cvtb',t.id)+'</div>';
  return h+(U.tab==='prov'?vProv(t):phone()?vRecords(t):vData(t));}
 /* ---- fields are managed from the column headers, the way a base app does it ---- */
 function fieldList(tb){const t=TB(tb);bottomSheet('Fields',t.f.map(f=>srow(ft(f.t).i,esc(f.n),'fieldMenu(\''+tb+'\',\''+f.id+'\')')).join('')+srow('plus','Add field','openTypes()'));if(!phone())document.getElementById('modal').classList.remove('bottom');}
@@ -1533,7 +1802,7 @@ function vHistory(src){const k=U.tt==null?null:U.tt;const ml=D.mapLog.filter(e=>
 /* ================= LOG inspector and time travel ================= */
 function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id);return i<0?'?':'#'+(i+1);};
  switch(e.op){case 'ws+':return 'Database "'+b.name+'"';case 'tb+':return 'Table "'+b.name+'"';case 'fld+':return 'Field "'+b.n+'" ('+ft(b.t).n+')';case 'fld=':return 'Field changed: '+Object.keys(b.set).join(', ');
-  case 'row+':return 'Row added';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
+  case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'dev=':return b.alwaysOn?'A mirror marked as an always-on server':'Always-on mark removed from a mirror';
   case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
@@ -1986,6 +2255,7 @@ function bootScreen(h){const m=document.getElementById('main');if(m)m.innerHTML=
 function bootAnim(variant){const steps=BOOT_STEPS[variant]||[];
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+BOOT_TITLE[variant]+'</h2><div class="bsteps">'+steps.map((s,i)=>'<div class="bstep"><span class="bdot" id="bd'+i+'"></span>'+s+'</div>').join('')+'</div><div class="bstatus" id="bst">&#8230;</div></div></div>');}
 function bootDone(msg){document.querySelectorAll('.bstep .bdot').forEach(x=>x.classList.add('done'));const st=document.getElementById('bst');if(st)st.textContent=msg||'';}
+const openingSpace=()=>window.__SPACE||currentSpace();
 function askPassphrase(kind,premsg){return new Promise(resolve=>{
  const isSet=kind==='set';
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+(isSet?'Protect your space':'Unlock your space')+'</h2><p class="sub">'+(isSet?'Choose a password. It encrypts everything on this device and is never stored \u2014 without it, your data is unreadable.':'Enter your password to decrypt this space.')+'</p>'+(isSet?'<input id="bname" type="text" placeholder="Name your space (optional)"><input id="bpw" type="password" placeholder="Password" autocomplete="new-password"><input id="bpw2" type="password" placeholder="Confirm password" autocomplete="new-password">':'<input id="bpw" type="password" placeholder="Password" autocomplete="current-password">')+'<div class="berr" id="berr" style="display:none"></div><div class="acts"><button class="b p" id="bgo">'+(isSet?'Create my space':'Unlock')+'</button>'+(isSet?'<button class="b" id="bskip">Use this device only</button>':'')+'</div></div></div>');
@@ -1997,9 +2267,15 @@ function askPassphrase(kind,premsg){return new Promise(resolve=>{
   if(isSet){const v2=document.getElementById('bpw2').value;if(v!==v2){err('Passwords do not match');return;}if(v.length<8){err('Use at least 8 characters');return;}}
   resolve({passphrase:v});};
  document.getElementById('bgo').onclick=submit;
+ const pk=window.EODB_PASSKEY;
+ if(!isSet&&pk&&pk.supported()&&pk.record(openingSpace())){
+  const b=document.createElement('button');b.className='b p';b.id='bkey';b.innerHTML=ic('key')+' Unlock with passkey';document.querySelector('.bootcard .acts').prepend(b);document.getElementById('bgo').className='b';
+  b.onclick=async()=>{b.disabled=true;try{resolve({passphrase:await pk.open({space:openingSpace()})});}catch(e){err(e&&e.name==='NotAllowedError'?'The passkey was not used. Try again, or type your password.':e&&e.message||'The passkey did not work. Type your password.');b.disabled=false;}};
+ }
  document.getElementById('bpw').addEventListener('keydown',e=>{if(e.key==='Enter')submit();});
  if(isSet){const p=document.createElement('button');p.className='b g';p.style.marginTop='10px';p.textContent='I have a link from another device';p.onclick=pasteLink;document.querySelector('.bootcard').appendChild(p);}
  const sk=document.getElementById('bskip');if(sk)sk.onclick=()=>{named();resolve({skip:true});};
+ if(isSet&&UNSAVED){const n=document.createElement('button');n.className='b g';n.id='bnot';n.style.marginTop='4px';n.textContent='Not now (keep looking, nothing is saved)';n.onclick=()=>resolve({cancel:true});document.querySelector('.bootcard').appendChild(n);}
 });}
 /* ---- linking devices: a join link opened directly, sealed under a password (for email), or pasted into an installed app ---- */
 function goJoin(link){history.replaceState(null,'',location.pathname+location.search+'#join='+link);location.reload();}
@@ -2026,7 +2302,7 @@ function failOpen(){const err=window.__ENGINE_ERROR;const msg=err&&err.message||
 async function joinTarget(B){const base=B.joinSpace&&B.joinSpace();if(!base)return null;
  const taken=async n=>listSpaces().includes(n)||(await B.keymodeFor(n))!=null;
  let n=base,i=1;while(await taken(n))n=base+(i++===1?' (shared)':' (shared '+i+')');return n;}
-function rememberSpace(n,prev){try{const s=listSpaces();if(!s.length&&prev&&prev!==n)s.push(prev);if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}localStorage.setItem('eodb-space',n);}catch{}}
+function rememberSpace(n,prev){try{const s=listSpaces();if(!s.length&&prev&&prev!==n)s.push(prev);if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}pickSpace(n);}catch{}}
 async function boot(){
  const B=await waitBoot();
  if(B.file){return openSharedFile(B.file);}
@@ -2046,10 +2322,14 @@ async function boot(){
    }
   }
   else if(keymode===undefined){
-   const r=await askPassphrase('set');bootAnim('setup');ENGINE=await B.open(r.skip?{}:{passphrase:r.passphrase});if(!ENGINE)failOpen();
+   // not signed in on this device: straight in, with nothing saved. The password screen comes up when something is about to be kept.
+   ENGINE=await B.open({unsaved:true});if(!ENGINE)failOpen();UNSAVED=true;
   }
   else{bootAnim('unlock');ENGINE=await B.open({});if(!ENGINE)failOpen();}
  }
+ await afterOpen();}
+async function afterOpen(){
+ if(window.EODB_VAULT&&!UNSAVED)await EODB_VAULT.open(await ENGINE.vaultKey());   // this account's saved settings become readable only now
  const rep=ENGINE.report();bootDone('Unlocked \u00b7 encrypted on '+rep.backend+' \u00b7 '+rep.entries+' entries');
  refreshLog();
  const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=Math.max(100,CNT,...ids);   // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
@@ -2057,7 +2337,29 @@ async function boot(){
  if(ENGINE.role==='founder'&&ENGINE.sharing)ENGINE.share().then(l=>{U.shareLink=location.origin+location.pathname+'#join='+l;}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(warmSpeech,2500);
- ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();});storebar();}
+ ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();});storebar();
+ if(UNSAVED){guardUnsaved();render();}}
+/* ---- not signed in yet: nothing is kept. Anything that would have to be kept (a new item, a link, a route) asks first. ---- */
+let UNSAVED=false,SAVING=null,WAITING=[];
+function guardUnsaved(){
+ ENGINE.append=(op,body,of)=>{WAITING.push([op,body,of]);keepNow();return {id:null,body};};
+ for(const k of ['share','mirrorLink','addRoute','shareFile'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
+ if(!document.getElementById('unsaved')){const b=document.createElement('button');b.id='unsaved';b.textContent='Nothing is saved yet. Tap to save or sign in.';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;background:var(--s1);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:8px 16px;font:600 13px system-ui;cursor:pointer';b.onclick=()=>keepNow();document.body.appendChild(b);}}
+/** true once there is a real space to keep things in; false if the person chose not to */
+function keepNow(){if(!UNSAVED)return Promise.resolve(true);
+ return SAVING||(SAVING=(async()=>{
+  closeM();document.getElementById('formui')?.remove();
+  const r=await askPassphrase('set');
+  if(r.cancel){WAITING=[];SAVING=null;render();return false;}
+  const look=ENGINE,files=look.blobs.all();bootAnim('setup');
+  const B=await waitBoot();const real=await B.open(r.skip?{}:{passphrase:r.passphrase});if(!real)failOpen();
+  look.close();ENGINE=real;UNSAVED=false;document.getElementById('unsaved')?.remove();
+  for(const [hash,f] of files)ENGINE.blobs.put(hash,f.bytes,f.type);
+  const todo=WAITING;WAITING=[];LOG.length=0;
+  await afterOpen();
+  for(const [op,body,of] of todo)ENGINE.append(op,body,of);
+  refreshLog();D=fold();render();SAVING=null;return true;
+ })());}
 const DEFAULT_ROUTES=window.EODB_ROUTES||['relay:'+location.origin];
 const EODB_MODEL=window.EODB_MODEL||{url:'http://127.0.0.1:11434',model:'gemma2:2b'};
 /* ---- OpenCode remote: drive this machine's opencode over its HTTP API (Basic auth). Hidden behind ?dev in the URL. ---- */
@@ -2113,7 +2415,7 @@ const DATA_RULE=" You also have the user's local data. If the question is about 
 // arbitrarily long and only what the question touches is drawn, tight. Nothing is pre-built by hand.
 function prosifyFact(f){let t=(f.r||'').split(',')[0].replace(/^(Claude|In general|If|When|Keep|It is best|Avoid|Never|Always|There is)\s+/i,'').trim()||(f.r||'').split(',')[0].trim();if(f.quotes&&f.quotes.length)t+=' ('+f.quotes.join(', ')+')';return t;}
 function personaFor(q){const toks=askToks(q);const corpus=window.PERSONA_RULES||[];const sel=corpus.filter(f=>(f.tags||[]).includes('*')||(f.tags||[]).some(t=>toks.includes(t)));let out=[],total=0;for(const f of sel){const p=prosifyFact(f);if(total+p.length>600)break;out.push(p);total+=p.length;}return 'You are a warm, helpful assistant. '+out.join('; ')+'.';}
-function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.error&&!r.pending;const conn=r?'<span class="chip '+(up?'c-ok':'c-w')+'">'+(up?'connected':r.pending?waiting(r.pending):'reconnecting…')+'</span>':'';
+function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.error&&!r.pending&&!r.alone;const conn=r?'<span class="chip '+(up?'c-ok':'c-w')+'">'+(up?'connected':r.alone?'waiting for the first device':r.pending?waiting(r.pending):'reconnecting…')+'</span>':'';
  let h='<div class="gt">SHARING</div><div class="card">';
  if(ENGINE.role==='guest')h+='<div class="fh"><b>'+ic('users-three')+' You joined a shared space</b>'+conn+'</div><div class="note" style="margin-top:6px">What you change reaches everyone in the space, and what they change arrives here. '+ENGINE.peers().length+' device'+(ENGINE.peers().length===1?'':'s')+' so far.</div>';
  else if(ENGINE.role==='founder'){h+='<div class="fh"><b>'+ic('users-three')+' This space is shared</b>'+conn+'</div>';
@@ -2147,7 +2449,7 @@ async function openSharedFile(link){
  }catch(e){fail(String(e&&e.message||e));}
 }
 async function showSignIn(mirror){if(mirror!==true&&guard('ask')&&!confirm('A full-access code lets that device read and change everything. Show it? (A view-only mirror code is the safer choice.)'))return;U.codeMirror=mirror===true;const l=await ENGINE[U.codeMirror?'mirrorLink':'share']({routes:DEFAULT_ROUTES});U.shareLink=location.origin+location.pathname+'#join='+l;
- try{U.codeLink=location.origin+location.pathname+'#p='+await EODB_LINK.offerCode(l,location.origin);}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
+ try{U.codeLink=location.origin+location.pathname+'#p='+await EODB_LINK.offerCode(l,location.origin,await ENGINE.relayHeaders(location.origin));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
 let QR_CACHE=null,QR_FOR=null;async function drawQr(){if(!U.qr)return;const img=document.getElementById('qrimg');if(!img||!window.QRCodeLib)return;
  if(QR_FOR===U.codeLink&&QR_CACHE){if(img.src!==QR_CACHE)img.src=QR_CACHE;return;}
  try{QR_CACHE=await QRCodeLib.toDataURL(U.codeLink,{margin:4,width:720,errorCorrectionLevel:'M'});QR_FOR=U.codeLink;img.src=QR_CACHE;}catch(e){}}
@@ -2158,6 +2460,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  let h='<h1>Settings</h1>';
  h+='<div class="gt">SPACE NAME</div><div class="card"><div style="display:flex;gap:8px"><input id="setname" type="text" style="flex:1;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:var(--s2);border:1px solid var(--line2);border-radius:8px;padding:8px 12px" value="'+esc(spaceLabel())+'" onkeydown="if(event.key===\'Enter\')saveSpaceName(this.value)"><button class="b p" onclick="saveSpaceName(document.getElementById(\'setname\').value)">Save</button></div></div>';
  h+='<div class="gt">LINK ANOTHER DEVICE</div><div class="card">';
+ if(r.share&&r.share.alone)h+='<div class="note" style="margin-bottom:8px"><b>Nothing from the device that made this space has arrived here.</b> Open the app there. If it has removed a device since this one last synced, link this one again.</div>';
  if(ENGINE.mirror)h+='<div class="note">This device is a mirror of the space.</div>';
  else if(role==='guest')h+='<div class="note">You joined this space. Ask whoever shared it with you for their sign-in code, and open the link it points to.</div>';
  else if(U.qr)h+='<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><img id="qrimg" alt="Sign-in code" style="width:min(360px,100%);aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated"><div style="flex:1;min-width:260px"><div class="note">'+(U.codeMirror?'<b>Mirror code (view only).</b> ':'<b>Full access code.</b> ')+'Point the other device\'s camera at it, or open this link there. It works once, for ten minutes.</div><input readonly style="width:100%;margin-top:8px" value="'+esc(U.codeLink)+'" onclick="this.select()"><div class="fh" style="margin-top:8px"><button class="b p" onclick="navigator.clipboard.writeText(U.codeLink)">Copy link</button><button class="b" onclick="showSignIn('+!!U.codeMirror+')">New code</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
@@ -2171,6 +2474,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  h+=vRoutes();
  h+=vVideoRelay();
  h+=vSecurity();
+ h+=vPasskey();
  h+=vVersion();
  h+='<div class="gt">VOICE NOTES</div><div class="card"><label class="mrow">'+ic('microphone')+'<span>Transcribe on this device<div class="note">Downloads a speech model once (English), then works without sending audio anywhere.</div></span><input type="checkbox"'+(autoTranscribe()?' checked':'')+' onchange="setAutoTranscribe(this.checked)"></label></div>';
  h+='<div class="gt">MENU</div><div class="card"><div class="note" style="margin-bottom:8px">Choose what the menus show on this device.'+(matchMedia('(max-width:800px)').matches?' The first two that are on sit in the bottom bar, beside Home and Menu.':'')+'</div>'+SECTIONS.map(x=>'<label class="mrow">'+ic(x[1])+'<span>'+x[2]+'</span><input type="checkbox"'+(shows(x[0])?' checked':'')+' onchange="setShown(\''+x[0]+'\',this.checked)"></label>').join('')+'</div>';
@@ -2200,6 +2504,7 @@ function nickSave(id){const v=document.getElementById('nk').value.trim().slice(0
 const guard=k=>localStorage.getItem('eodb-'+k)==='on';
 const automationsRunHere=()=>localStorage.getItem('eodb-worker')==='on';
 const canLock=()=>!!window.ENGINE&&ENGINE.report().keymode==='passphrase';
+function setSeal(on){localStorage.setItem('eodb-seal:'+openingSpace(),on?'on':'off');render();}
 function setGuard(k,on){localStorage.setItem('eodb-'+k,on?'on':'off');render();}
 function setAutomationsHere(on){if(on&&!confirm('Automations written on ANY linked device will run on this one, using this device\'s network. Turn this on only if you trust every linked device.'))return render();localStorage.setItem('eodb-worker',on?'on':'off');render();}
 let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){awayAt=Date.now();return;}
@@ -2207,9 +2512,25 @@ let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidde
 function vSecurity(){const sw=(icon,title,why,on,change,off)=>'<label class="mrow'+(off?' off':'')+'">'+ic(icon)+'<span><b>'+title+'</b><div class="note">'+why+'</div></span><input type="checkbox" role="switch" '+(on?'checked ':'')+(off?'disabled ':'')+'onchange="'+change+'"></label>';
  return '<div class="gt">PROTECTION</div><div class="card"><div class="note" style="margin-bottom:6px">Everything is always encrypted. These add care, and each is off until you turn it on.</div>'+
  sw('lock-simple','Lock when I step away',canLock()?'If someone picks up this device: after 5 minutes away it asks for your password again.':'Not possible here: this space was made without a password. Make a new space with one to use this.',guard('lock')&&canLock(),'setGuard(\'lock\',this.checked)',!canLock())+
+ sw('lock-simple','Lock this account when I switch away',canLock()?'Its key is forgotten when you switch, so no other open account can reach it. You unlock it again to come back.':'Needs a password: make an account with one to use this.',sealsAway(openingSpace())&&canLock(),'setSeal(this.checked)',!canLock())+
  sw('shield-check','Double-check before giving full access','If you might tap the wrong button: asks before showing a code that lets a device change or delete things, and removes emailed links.',guard('ask'),'setGuard(\'ask\',this.checked)')+
  sw('eye-slash','Use no outside services','If you want nothing fetched or looked up elsewhere: no speech model download, and videos play from another device only on the same Wi-Fi.',guard('private'),'setGuard(\'private\',this.checked)')+
  sw('git-branch','Let linked devices run automations here','Off is safer. On: anything another linked device automates will also run on this one.',automationsRunHere(),'setAutomationsHere(this.checked)')+'</div>';}
+/* ---- passkeys: open this space with a fingerprint, face or security key instead of typing the password (see passkey.mjs) ---- */
+function vPasskey(){const pk=window.EODB_PASSKEY;if(!pk)return '';const r=pk.record(openingSpace());
+ let h='<div class="gt">PASSKEY</div><div class="card">';
+ if(!canLock())return h+'<div class="note">This space was made without a password, so it opens without asking. Passkeys are for spaces that have one.</div></div>';
+ if(!pk.supported())return h+'<div class="note">This browser does not offer passkeys here.</div></div>';
+ h+='<div class="note" style="margin-bottom:8px">Unlock with your fingerprint, face, screen lock or security key. Your password keeps working: keep it safe, because a lost passkey cannot be replaced without it. Anyone who can use your passkey can open this space.</div>';
+ if(r)h+=r.keys.map((k,i)=>'<div class="mrow">'+ic('key')+'<span><b>'+esc(k.label)+'</b><div class="note">Added '+esc(new Date(k.made).toLocaleDateString())+'</div></span><button class="b g" onclick="removePasskey('+i+')">Remove</button></div>').join('');
+ return h+'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="pkpw" class="txt" type="password" autocomplete="current-password" placeholder="Your password" style="flex:1;min-width:180px"><button class="b p" onclick="addPasskey()">'+(r?'Add another passkey':'Add a passkey')+'</button></div><div class="note" id="pkmsg" role="status" style="margin-top:6px">'+esc(U.pkmsg||'')+'</div></div>';}
+async function addPasskey(){const input=document.getElementById('pkpw'),say=t=>{U.pkmsg=t;const e=document.getElementById('pkmsg');if(e)e.textContent=t;},password=input.value;
+ if(!password)return say('Type your password first.');
+ try{if(!await EODB_CHECKPW(password))return say('That is not the password.');say('Follow your device\u2019s prompt\u2026');
+  const n=((EODB_PASSKEY.record(openingSpace())||{}).keys||[]).length+1;
+  await EODB_PASSKEY.add({space:openingSpace(),password,label:'Passkey '+n});U.pkmsg='Passkey added. Next time, choose \u201cUnlock with passkey\u201d.';render();
+ }catch(e){say(e&&e.name==='NotAllowedError'?'No passkey was made.':e&&e.name==='InvalidStateError'?'That passkey is already added.':e&&e.message||'No passkey was made.');}}
+function removePasskey(i){const r=EODB_PASSKEY.record(openingSpace());if(!r||!r.keys[i]||!confirm('Stop this passkey from opening the space? Delete it in your device\u2019s password settings too.'))return;EODB_PASSKEY.remove(openingSpace(),r.keys[i].id);U.pkmsg='';render();}
 /* ---- Videos: a library one device keeps and serves; the others browse it and play on demand (see media.mjs) ---- */
 const relayServer=()=>D&&D.relay&&EODB_PATHS.relayUrls(D.relay.urls.join(' '))?D.relay:null;
 const ICE=()=>guard('private')?[]:[{urls:'stun:stun.cloudflare.com:3478'},...(relayServer()?[relayServer()]:[])];   // with no outside services nothing is asked for a network address: same network only
@@ -2309,10 +2630,10 @@ function stopPlayer(){const v=document.getElementById('pvid');if(v){if(PLAYER&&v
  if(PLAYER&&PLAYER.url)URL.revokeObjectURL(PLAYER.url);PLAYER=null;const o=document.getElementById('player');if(o)o.remove();if(U.sel==='videos')render();}
 /* ---- backup routes: more than one place for the sealed objects to pass through ---- */
 const driveId=u=>u.slice(7);
-function routeName(u){if(u.startsWith('gdrive:'))return 'Your Google Drive';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
+function routeName(u){if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('gdrive:'))return 'Your Google Drive';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
 function vRoutes(){const L=ENGINE.routeList(),founder=ENGINE.role!=='guest',hasDrive=L.some(r=>r.uri.startsWith('gdrive:'));if(!founder&&!hasDrive)return '';if(hasDrive&&!guard('private'))EODB_DRIVE.prepare().catch(()=>{});
  let h='<div class="gt">BACKUP ROUTES</div><div class="card"><div class="note" style="margin-bottom:6px">Places your encrypted changes pass through. With two or more, one can fail without stopping syncing. None of them can read anything.</div>';
- h+=L.map((r,i)=>{const drive=r.uri.startsWith('gdrive:'),need=drive&&!EODB_DRIVE.savedToken(driveId(r.uri));return '<div class="mrow">'+ic(drive?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(need?'Sign in on this device to use it':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'</div></span>'+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&L.length>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">This space is only on this device so far.</div>';
+ h+=L.map((r,i)=>{const drive=r.uri.startsWith('gdrive:'),need=drive&&!EODB_DRIVE.savedToken(driveId(r.uri));return '<div class="mrow">'+ic(drive?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(need?'Sign in on this device to use it':r.needsKey?'Takes new spaces only from its owner':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'</div></span>'+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&r.needsKey?'<button class="b p" onclick="relayKey('+i+')">Enter owner key</button>':'')+(founder&&L.length>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">This space is only on this device so far.</div>';
  if(founder){if(!hasDrive)h+=guard('private')?'<div class="note" style="margin-top:10px">Google Drive is off while "Use no outside services" is on.</div>':'<details style="margin-top:10px" ontoggle="if(this.open)EODB_DRIVE.prepare().catch(()=>{})"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('upload-simple')+' Add your Google Drive</summary>'+driveSteps()+'</details>';
   h+='<details style="margin-top:10px"><summary class="b g" style="cursor:pointer">Add another relay</summary><div class="note" style="margin:8px 0">The address of another Foldbase relay you or someone you trust runs.</div><div style="display:flex;gap:8px"><input id="rurl" class="txt" placeholder="https://…"><button class="b p" onclick="addRelay()">Add</button></div></details>';}
  return h+'</div>';}
@@ -2331,6 +2652,8 @@ async function addRelay(){let v=document.getElementById('rurl').value.trim().rep
  let u;try{u=new URL(v);}catch{return alert('That is not a web address.');}if(u.protocol!=='https:')return alert('Use an https address.');
  try{const r=await fetch(u.origin+'/health',{signal:AbortSignal.timeout(6000)});if(!r.ok)throw new Error(r.status);}catch(e){return alert('No relay answered there.');}
  await ENGINE.addRoute('relay:'+u.origin,DEFAULT_ROUTES);refreshLog();D=fold();render();}
+async function relayKey(i){const r=ENGINE.routeList()[i];if(!r)return;const k=prompt('Paste the owner key of '+routeName(r.uri)+'. It stays on this device.');if(!k)return;
+ try{await ENGINE.setRelayKey(r.uri,k.trim());}catch(e){alert(e&&e.message||e);}render();}
 async function dropRoute(i){const r=ENGINE.routeList()[i];if(!r||!confirm('Stop using '+routeName(r.uri)+' from this device?'))return;try{await ENGINE.removeRoute(r.uri);}catch(e){alert(e&&e.message||e);}render();}
 /* ---- staying current: a deployed update is picked up by itself; earlier versions are on their own page ---- */
 let RUNNING=null;
@@ -2596,15 +2919,28 @@ function srcPanel(){const p=U.srcp;if(!p)return '';const d=srcChunks(p.addr);if(
  const n=d.chunks.length,at=Math.min(Math.max(1,p.at),n||1),lo=Math.max(0,at-1-4),hi=Math.min(n,at+5);
  const words=[...new Set(Chat.tokens(p.q||'').filter(w=>w.length>2))].map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));   // regex-ok: escaping the person's words for display
  const hl=t=>{let h=esc(t);if(words.length)h=h.replace(new RegExp('('+words.join('|')+')','gi'),'<mark>$1</mark>');return h;};
- return '<aside class="srcp" aria-label="Source"><div class="srch"><div class="srct"><b>'+srcLabel(p.addr)+'</b><small>'+esc(d.kind)+' · passage '+at+' of '+n+(p.how?' · '+esc(p.how):'')+'</small></div>'+
-  '<button class="cicon sm" title="Earlier passage" aria-label="Earlier passage" onclick="srcStep(-1)">'+ic('arrow-up')+'</button><button class="cicon sm" title="Later passage" aria-label="Later passage" onclick="srcStep(1)">'+ic('arrow-down')+'</button>'+
-  '<button class="cicon sm" title="Open" aria-label="Open" onclick="openSrc(\''+esc(p.addr)+'\')">'+ic('arrow-square-out')+'</button><button class="cicon sm" title="Close" aria-label="Close source" onclick="srcClose()">'+ic('x')+'</button></div>'+
-  '<div class="srcb">'+(lo>0?'<div class="srcgap">… '+lo+' earlier</div>':'')+d.chunks.slice(lo,hi).map((t,i)=>'<div class="srcc'+(lo+i+1===at?' on':'')+'" onclick="U.srcp.at='+(lo+i+1)+';render()"><span class="srcn">'+(lo+i+1)+'</span>'+hl(t)+'</div>').join('')+(hi<n?'<div class="srcgap">… '+(n-hi)+' later</div>':'')+'</div></aside>';}
+ return '<div class="srcp" role="complementary" aria-label="Source"><div class="srch"><div class="srct"><b>'+srcLabel(p.addr)+'</b><small>'+esc(d.kind)+' · passage '+at+' of '+n+(p.how?' · '+esc(p.how):'')+'</small></div>'+
+  '<button class="cicon sm" title="Earlier passage" aria-label="Earlier passage" onclick="srcStep(-1)"><span class="flip">'+ic('caret-down')+'</span></button><button class="cicon sm" title="Later passage" aria-label="Later passage" onclick="srcStep(1)">'+ic('caret-down')+'</button>'+
+  '<button class="cicon sm" title="Open" aria-label="Open" onclick="openSrc(\''+esc(p.addr)+'\')">'+ic('arrow-right')+'</button><button class="cicon sm" title="Close" aria-label="Close source" onclick="srcClose()">'+ic('x')+'</button></div>'+
+  '<div class="srcb">'+(lo>0?'<div class="srcgap">… '+lo+' earlier</div>':'')+d.chunks.slice(lo,hi).map((t,i)=>'<div class="srcc'+(lo+i+1===at?' on':'')+'" onclick="U.srcp.at='+(lo+i+1)+';render()"><span class="srcn">'+(lo+i+1)+'</span>'+hl(t)+'</div>').join('')+(hi<n?'<div class="srcgap">… '+(n-hi)+' later</div>':'')+'</div></div>';}
 function openSrc(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);
  if(k==='file'){const f=D.files.find(x=>x.hash===id);if(f){U.ws=f.ws;U.sel='files';U.open=id;U.view=id;}}
  else if(k==='doc'){const d=D.docs.find(x=>x.id===id);if(d){U.ws=d.ws;U.sel=d.kind==='note'?'notes':'doc:'+d.id;if(d.kind==='note'){render();return keepOpen(d.id);}}}
  else if(k==='tb'){const t=D.tb.find(x=>x.id===id);if(t){U.ws=t.ws;U.tab='data';U.sel=t.id;}}
  render();}
+/* ---- a picture for each source: the site it came from (read from the file itself, origin.mjs), else its kind of file. A site's own icon is only fetched
+   when "Site icons" is on, because asking a site for its icon tells that site you have something of theirs. ---- */
+let ORIGIN=null;import('./origin.mjs').then(m=>{ORIGIN=m;if(U.sel==='chat')render();}).catch(()=>{});
+const _origin=new Map();
+function originFor(hash){if(!ORIGIN)return '';if(_origin.has(hash))return _origin.get(hash);const f=D.files.find(x=>x.hash===hash);if(!f)return '';let html='';const b=BLOBS.get(hash);
+ if(b&&/\.x?html?$/i.test(f.name))html=new TextDecoder().decode(b.bytes.subarray(0,200000));const d=ORIGIN.originOf({html,text:chatFileText(f)});_origin.set(hash,d);return d;}
+const siteIcons=()=>localStorage.getItem('eodb.siteicons')==='on';
+function toggleSiteIcons(){localStorage.setItem('eodb.siteicons',siteIcons()?'off':'on');render();}
+function srcBadge(addr){const i=addr.indexOf(':'),k=addr.slice(0,i),id=addr.slice(i+1);
+ if(k==='file'){const d=originFor(id);if(d){const m=ORIGIN.monogram(d);return '<span class="fav" style="--h:'+m.hue+'" title="'+esc(d)+'">'+m.letter+(siteIcons()?'<img alt="" referrerpolicy="no-referrer" loading="lazy" src="https://'+esc(d)+'/favicon.ico" onerror="this.remove()">':'')+'</span>';}
+  const f=D.files.find(x=>x.hash===id);return '<span class="fav kind">'+ic(f?iconFor(fileKind(f)):'file')+'</span>';}
+ return '<span class="fav kind">'+ic(k==='tb'?'table':k==='doc'?'note-pencil':k==='mail'?'envelope':k==='cal'?'calendar-blank':k==='ct'?'address-book':'file')+'</span>';}
+const siteToggle=()=>'<button class="chipb talk'+(siteIcons()?' on':'')+'" aria-pressed="'+siteIcons()+'" onclick="toggleSiteIcons()" title="'+(siteIcons()?'Icons are fetched from the sites your files came from':'Fetch each site\u2019s own icon. This tells the site you asked.')+'">Site icons</button>';
 /* a citation shows the name of what it cites (the address stays in the link) */
 /* some saved files carry a leading "<2>" in their name; it is shown without it (the file keeps its name) */
 const shownName=n=>String(n||'').replace(/^(<\d+>\s*)+/,'');   // regex-ok: file name shape
@@ -2806,9 +3142,12 @@ function chatView(q,att){
 let CHATIX=null,CHATIXKEY='',CHATIXBUSY=false;
 // what Ask reads has changed: counted without the conversation's own entries, so saving a message does not make the kept index look old
 const chatKey=(()=>{let at=0,n=0,log=null;return()=>{if(log!==LOG){log=LOG;at=0;n=0;}for(;at<LOG.length;at++){const op=LOG[at].op;if(op!=='chat+'&&op!=='chatmsg+'&&op!=='chat=')n++;}return D?n+':'+D.files.length+':'+D.docs.length:'';};})();
-function chatReindex(){const k=chatKey();if(CHATIXKEY===k||CHATIXBUSY||!window.Chat||!Chat.makeIndexAsync)return;CHATIXBUSY=true;
- const view=chatView('',[]);Chat.makeIndexAsync(view).then(async ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;const f=await Chat.calibrateAsync(ix,Chat.retrieve,view);if(f!=null&&ix.floor==null)ix.floor=f;}}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
-setTimeout(()=>setInterval(chatReindex,3000),4000);
+// each file's text is read once, a few at a time, so opening Ask on a large space does not stop the page
+async function warmTexts(){let t=performance.now();for(const f of D.files){chatFileText(f);if(performance.now()-t>8){await new Promise(r=>setTimeout(r,0));t=performance.now();}}}
+function chatReindex(){if(U.sel!=='chat')return;   // only while Ask is open: nothing else needs the index, and building it costs the page time
+ const k=chatKey();if(CHATIXKEY===k||CHATIXBUSY||!window.Chat||!Chat.makeIndexAsync)return;CHATIXBUSY=true;
+ warmTexts().then(()=>{const view=chatView('',[]);return Chat.makeIndexAsync(view).then(async ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;const f=await Chat.calibrateAsync(ix,Chat.retrieve,view);if(f!=null&&ix.floor==null)ix.floor=f;}})}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
+setTimeout(()=>setInterval(chatReindex,1500),1500);
 /* speaking: when chosen, a model on this machine (Ollama) voices what Ask found; nothing leaves the device. By default, or without one, the quoted sentences are shown. */
 let TALKM=null,TALKSEEN=false;
 async function findTalker(){if(TALKSEEN)return;TALKSEEN=true;
@@ -2826,13 +3165,24 @@ async function ask(q,att,c,onChunk){
  const mech=mode==='tell'?mechAnswer(q,att):null;
  // a reply that is only the names of files whose names share a word with the question is the weakest kind: if what the files SAY answers it, say that
  const namesOnly=mech&&String(mech.answer).split('\n').every(l=>/^file: [^→]*$/.test(l.trim()));
- if(mech&&namesOnly){const r=await chat();if(r.cites&&r.cites.length)return r;}
+ // the real reader, when it runs beside the page: it reads the notes and the question. Where it has no answer, the page goes on as before, saying so first
+ let unread='';
+ if(mode==='tell'&&!(att&&att.length)&&await readerOn()){try{const r=await READER.ask(q,chatView(q,att),chatKey());
+   if(r.answered){const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);return {answer,cites:r.cites,checks:[{s:'read by the reader',standing:'supported'}],account:Chat.follows(answer,r.cites,'read by the reader')};}
+   unread=r.text;}catch(e){}}
+ const said=async(x)=>{if(!unread||!x.cites||!x.cites.length)return unread&&!(x.cites||[]).length?{...x,answer:unread}:x;return {...x,answer:unread+'\n\nText sharing words:\n'+x.answer};};
+ if(mech&&namesOnly){const r=await chat();if(r.cites&&r.cites.length)return said(r);}
  if(mech){if(onChunk)onChunk(mech.answer);return {answer:mech.answer,cites:[],checks:[{s:mech.steps.join(' → '),standing:'supported'}],account:Chat.follows(mech.answer,wsTables(U.ws).map(t=>'tb:'+t.id),mech.steps.join(' → '))};}
- return chat();}
+ if(!unread)return chat();
+ return said(await Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:null,mode,onToken:()=>{},index:ix}));}
+let READERUP=null,READERCHECK=0;
+async function readerOn(){if(localStorage.getItem('eodb.reader')==='off')return false;if(READERUP===null||(!READERUP&&Date.now()-READERCHECK>5000)){READERCHECK=Date.now();const was=READERUP;READERUP=await READER.available();if(was!==READERUP&&U.sel==='chat')setTimeout(()=>{const el=document.getElementById('cq');if(!asking&&!(el&&el.value))render();},0);}return READERUP;}
+function toggleReader(){localStorage.setItem('eodb.reader',localStorage.getItem('eodb.reader')==='off'?'on':'off');render();}
+const readerToggle=()=>{if(READERUP===null)readerOn();if(!READERUP&&localStorage.getItem('eodb.reader')!=='off')return '';const on=localStorage.getItem('eodb.reader')!=='off';return '<button class="chipb talk'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="toggleReader()" title="'+(on?'Questions are read by the reader on this computer':'Questions are matched by their words')+'">'+(on?'Reading':'Matching')+'</button>';};
 function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
 function vChat(){findTalker();const c=curChat();
- const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+modePick()+talkToggle()+ocToggle()+'</span></div>';
- return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic},header:hd})+'</div>'+srcPanel()+'</div>';}
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+modePick()+readerToggle()+siteToggle()+talkToggle()+ocToggle()+'</span></div>';
+ return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
 function cqKey(e){if(e.key==='Enter'&&!e.shiftKey){if(e.isComposing||e.keyCode===229)return;e.preventDefault();askSend();}}
@@ -2843,7 +3193,7 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  let c=curChat(),fresh=false;const att=U.att.slice();U.att=[];
  const user={role:'user',text:q,att};
  // the message is on the page before anything is stored or computed
- let box=document.getElementById('cmsgs');if(box){const w=box.querySelector('.welcome');if(w)w.remove();box.insertAdjacentHTML('beforeend',Chat.messageHtml(user,{esc,md,ic})+Chat.messageHtml({role:'sys',text:'',pending:true},{esc,md,ic}));box.scrollTop=box.scrollHeight;}
+ let box=document.getElementById('cmsgs');if(box){const w=box.querySelector('.welcome');if(w)w.remove();box.insertAdjacentHTML('beforeend',Chat.messageHtml(user,{esc,md,ic,badge:srcBadge})+Chat.messageHtml({role:'sys',text:'',pending:true},{esc,md,ic,badge:srcBadge}));box.scrollTop=box.scrollHeight;}
  const bubble=box&&[...box.querySelectorAll('.cmsg.cs .cbody')].pop();
  if(!c){const d=U.draft||{};const id=uid('c');await putEntry(Chat.chatEntry({id,title:Chat.titleOf(q),projectId:d.projectId,parentId:d.parentId}));D=fold();U.chatId=id;U.draft=null;c=curChat();fresh=true;}
  await putEntry(Chat.msgEntry(c.id,uid('m'),user));
@@ -2858,7 +3208,7 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  if(raf)cancelAnimationFrame(raf);
  const sys={role:'sys',text:r.answer,checks:(r.checks||[]).map(x=>({...x,s:nameAddrs(x.s)})),facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[],account:r.account||null,reworded:r.reworded||null};
  await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();U.askMode='tell';   // logged first; a lie or invention is asked for one reply at a time
- if(bubble)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
+ if(bubble)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic,badge:srcBadge}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
  if(sys.sources&&sys.sources.length){const t=sys.sources[0];U.srcp={addr:t.addr,at:t.at,q,how:t.how||''};render();setTimeout(()=>{const m=document.querySelector('.srcp .on');if(m)m.scrollIntoView({block:'center'});},30);}
  }finally{asking=false;focusId('cq');}}
 
@@ -2875,7 +3225,10 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
  render();storebar();setInterval(storebar,1000);setInterval(startServing,5000);startServing();ocAutoRedeem();startUpdates();wireBack();nameControls(document.body);
  // a tab is also a worker peer: every N seconds, fold the log and run any due poll/schedule trigger (while the tab is open).
  // The headless node / server run the same loop always-on; the log's claims keep them from double-running.
- const workerTick=()=>{if(automationsRunHere()&&window.ENGINE&&window.AutoWorker){window.AutoWorker.workerPass(window.ENGINE,{fetch:fetch}).catch(()=>{});}};
+ // everything, if the person said linked devices may run automations here; otherwise only what was switched on from this device
+ let ticking=false;
+ const workerTick=async()=>{if(ticking||!window.ENGINE||!window.AutoWorker)return;const only=automationsRunHere()?null:autoArmed();if(only&&!only.size)return;ticking=true;
+  try{const r=await window.AutoWorker.workerPass(window.ENGINE,autoCtx(),{only});if(r.poll.length||r.events.length){refreshLog();D=fold();side();}}catch(e){console.warn('automations:',e&&e.message||e);}finally{ticking=false;}};
  setInterval(workerTick,30000);
 })();
 

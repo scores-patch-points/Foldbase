@@ -38,7 +38,7 @@ test('a removed device is out; the others and a later one carry on', async () =>
   assert.ok(names(F).includes('from lost'), 'what it wrote while it belonged stays');
 
   // the lost device is modified: it tries to write with its old key, and to grant a new identity with the invite it still has
-  const old = parseJoin(link), inv = A.parseInvite(old.invite), me = I.generateKey(), K0 = N.sealedCarrier(N.httpCarrier(base), await N.importKey(old.key));
+  const old = parseJoin(link), inv = A.parseInvite(old.invite), me = I.generateKey(), K0 = N.sealedCarrier(N.httpCarrier(base, { spaceKey: old.key }), await N.importKey(old.key));
   A.grantCap(L._handle, I.keyFromSeed(inv.seed), { subject: me.pub, writer: L._handle.writer, scope: '*', rights: ['read', 'write'] });
   core.weave(L._handle, { cell: 'INS·Figure', kind: 'ws', addr: 'ws:evil', body: { id: 'evil', name: 'forged' } }); I.signNew(L._handle, me); await C.publish(L._handle, K0);
   await sync(F, K); assert.ok(!names(F).includes('forged') && !names(K).includes('forged'));
