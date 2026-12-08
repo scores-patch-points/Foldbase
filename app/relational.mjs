@@ -251,6 +251,8 @@ export function query(db, q) {
 }
 
 export function select(db, sql) { return query(db, new Parser(sql).parse()); }
+/** the parsed query, refusing what was not understood (select() itself ignores words left at the end) */
+export function parse(sql) { const p = new Parser(sql), q = p.parse(); if (p.peek()) throw new Error(`could not read the query from "${p.peek().v}" on`); return q; }
 
 // ----------------------------------------------------------------- export -------------------------------------------------------------
 export function toSQLite(db) {
