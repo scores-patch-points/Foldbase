@@ -215,7 +215,7 @@ async function saveSheet(me, now) {
   }
   if (!wrote) return;
   me.cells = now.cells; D = fold(); me.held = me.heldSig();
-  const st = document.getElementById('dstat'); if (st && ED === me) st.textContent = 'Saved';
+  const st = document.getElementById('dstat'); if (st && ED === me) st.textContent = savedWord();
 }
 async function newSheetDoc(title) {
   const id = uid('d'); await appendQ('doc+', { id, ws: U.ws, title: title || 'Untitled spreadsheet', kind: 'sheet' }); D = fold(); U.sel = 'doc:' + id; openFull(id);   // a new one is made to be written in
