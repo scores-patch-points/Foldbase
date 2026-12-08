@@ -84,7 +84,7 @@ test('the owner’s status report says what waits, what is synced and how automa
   const s = await setUp();
   await s.c.setAutomation(s.A, { name: 'send', graph: s.post });
   await s.send('{"n":1}', { 'Content-Type': 'application/json' });
-  await worker.fetch(new Request('http://localhost:1/o/x/1.seg', { method: 'PUT', body: 'sealed', headers: { 'x-relay-pass': 'ab'.repeat(32) } }), s.env);
+  await worker.fetch(new Request('http://localhost:1/o/x/1.seg', { method: 'PUT', body: 'sealed', headers: { 'x-relay-pass': 'ab'.repeat(32), 'x-relay-key': 'operator' } }), s.env);
   const r = await s.c.status();
   assert.deepEqual([r.waiting.n, r.sync.n, r.sync.bytes, r.addresses, r.automations.n, r.automations.runs, r.automations.failing, r.storage], [1, 1, 6, 1, 1, 1, 0, null]);
   assert.ok(r.stored > 0);

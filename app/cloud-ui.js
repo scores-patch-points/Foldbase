@@ -12,6 +12,10 @@
       return { server: u.origin, token: v.token };
     } catch (e) { return null; }
   };
+  // The cloud is the person's own, so only they start a space on it (box.mjs). The key for that is made from the code's secret.
+  const ownerKeyOf = async (found) => (await import('./box.mjs')).cloudOwnerKey(found.token);
+  // a connection code pasted where a relay asks for its owner's key: its key, if the code is for that very relay
+  window.cloudKeyFromCode = async (text, uri) => { const found = read(text); try { return found && found.server === new URL(uri.slice(uri.indexOf(':') + 1)).origin ? await ownerKeyOf(found) : null; } catch (e) { return null; } };
   function takeLink() {
     const h = new URLSearchParams(location.hash.slice(1)), code = h.get('cloud');
     if (code === null) return false;
@@ -244,7 +248,9 @@
   async function connect(found) {
     if (busy) return;
     if (!EODB_ALWAYS_ON.reachable(found.server, location.hostname)) { say = 'Others cannot reach that address, so it cannot receive anything. Use a public https address.'; return redraw(); }
-    busy = true; say = 'Connecting…'; redraw();
+    busy = true;
+    if (!await keepNow()) { busy = false; return redraw(); }   // saved first: the key for the cloud is kept inside this space, so there has to be one
+    U.sel = 'cloud'; say = 'Connecting…'; redraw();   // saving for the first time goes to Home: come back
     try {
       const had = accounts().find((a) => a.server === found.server);
       if (!had) {
@@ -252,6 +258,7 @@
         await appendQ('inbox+', { id: account.id, json: JSON.stringify({ ...account, alwaysOn: true, registered: new Date().toISOString() }) }); D = fold(); await ENGINE.settle();
       }
       localStorage.setItem('eodb-inbox-server', found.server);
+      await ENGINE.setRelayKey('relay:' + found.server, await ownerKeyOf(found));   // before syncing through it is turned on; when already connected, a newer code takes over
       pending = null; health = null; say = had ? 'Already connected.' : 'Connected and registered as an always-on server.';
       // wired in all the way: this space also syncs through it (locked), so other devices reach each other while one is off
       if (!had && ENGINE.role !== 'guest') { try { await ENGINE.addRoute('relay:' + found.server, DEFAULT_ROUTES); refreshLog(); D = fold(); say += ' This space now syncs through it.'; } catch (e) { say += ' Syncing through it can be turned on below.'; } }

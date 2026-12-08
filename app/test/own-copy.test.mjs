@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import worker from '../inbox-worker.mjs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
+import { cloudOwnerKey } from '../box.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'node:sqlite is not in this Node';
@@ -48,7 +49,7 @@ test('without an app version it is only the inbox', { skip }, async () => {
 test('two devices sync a space through it, and it holds nothing readable', { skip }, async () => {
   const env = { DB: d1(), OPERATOR_TOKEN: 'o' }, url = await node(env);
   const open = async (extra = {}) => { const s = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, ...extra }); opened.push(s); return s; };
-  const first = await open();
+  const first = await open(); await first.setRelayKey(`relay:${url}`, await cloudOwnerKey('o'));   // as the page does when the cloud is connected
   first.append('ws+', { id: 'w1', name: 'Home' }); first.append('tb+', { id: 't1', ws: 'w1', name: 'SECRET-TABLE' });
   const link = await first.share({ routes: [`relay:${url}`] }); await first.settle();
   const second = await open({ join: link });
@@ -59,7 +60,7 @@ test('two devices sync a space through it, and it holds nothing readable', { ski
 });
 
 test('a relay object cannot be overwritten, and a pairing drop is taken once', { skip }, async () => {
-  const url = await node({ DB: d1(), OPERATOR_TOKEN: 'o' }), headers = { 'x-relay-pass': 'ab'.repeat(32) }, put = (p, body) => fetch(url + p, { method: 'PUT', body, headers });
+  const url = await node({ DB: d1(), OPERATOR_TOKEN: 'o' }), headers = { 'x-relay-pass': 'ab'.repeat(32), 'x-relay-key': 'o' }, put = (p, body) => fetch(url + p, { method: 'PUT', body, headers });
   assert.equal((await put('/o/a/1.seg', 'one')).status, 201); assert.equal((await put('/o/a/1.seg', 'one')).status, 200); assert.equal((await put('/o/a/1.seg', 'two')).status, 409);
   const big = new Uint8Array(3_000_000).fill(7); assert.equal((await put('/o/big', big)).status, 201);
   assert.equal((await (await fetch(`${url}/o/big`, { headers })).arrayBuffer()).byteLength, big.length);

@@ -2690,8 +2690,8 @@ async function addRelay(){let v=document.getElementById('rurl').value.trim().rep
  let u;try{u=new URL(v);}catch{return alert('That is not a web address.');}if(u.protocol!=='https:')return alert('Use an https address.');
  try{const r=await fetch(u.origin+'/health',{signal:AbortSignal.timeout(6000)});if(!r.ok)throw new Error(r.status);}catch(e){return alert('No relay answered there.');}
  await ENGINE.addRoute('relay:'+u.origin,DEFAULT_ROUTES);refreshLog();D=fold();render();}
-async function relayKey(i){const r=ENGINE.routeList()[i];if(!r)return;const k=prompt('Paste the owner key of '+routeName(r.uri)+'. It stays on this device.');if(!k)return;
- try{await ENGINE.setRelayKey(r.uri,k.trim());}catch(e){alert(e&&e.message||e);}render();}
+async function relayKey(i){const r=ENGINE.routeList()[i];if(!r)return;const k=prompt('Paste the owner key of '+routeName(r.uri)+', or the connection code of your cloud. It stays on this device.');if(!k)return;
+ try{await ENGINE.setRelayKey(r.uri,await cloudKeyFromCode(k.trim(),r.uri)||k.trim());}catch(e){alert(e&&e.message||e);}render();}
 async function dropRoute(i){const r=ENGINE.routeList()[i];if(!r||!confirm('Stop using '+routeName(r.uri)+' from this device?'))return;try{await ENGINE.removeRoute(r.uri);}catch(e){alert(e&&e.message||e);}render();}
 /* ---- staying current: a deployed update is picked up by itself; earlier versions are on their own page ---- */
 let RUNNING=null;
