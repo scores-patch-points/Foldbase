@@ -56,11 +56,12 @@ export function scriptCarrier(session, { fresh = REST_MS, ...opts } = {}) {
   };
 }
 
-/** the Google Drive connection a space holds (the newest word wins; an empty one means disconnected) */
+/** the Google Drive connection a space holds (its maker's newest word wins; an empty one means disconnected). This says where a device will send, and the
+ *  log is data others write: a linked device's or unverified entry does not count, and the address must be a Google script link, nothing else. */
 export function scriptSession(entries) {
   let json = '';
-  for (const e of entries) if (e.op === 'gscript=') json = String(e.body.json || '');
-  try { const s = JSON.parse(json); return s && typeof s.url === 'string' && typeof s.key === 'string' ? s : null; } catch { return null; }
+  for (const e of entries) if (e.op === 'gscript=' && e.ok !== false && !String(e.writer || '').startsWith('guest.')) json = String(e.body.json || '');
+  try { const s = JSON.parse(json); return s && typeof s.key === 'string' && scriptAddress(s.url) === s.url ? s : null; } catch { return null; }
 }
 
 /** a route that finds its connection in the space itself, so neither link nor secret is ever part of the route or of a share link */

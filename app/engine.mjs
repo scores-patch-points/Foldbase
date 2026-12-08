@@ -186,7 +186,7 @@ function rememberVerified() {
    other devices' grants, or speak as the founder. Typed gap: the shape checks belong upstream in pharos (gate.mjs, access.mjs). */
 const HEX = (n) => (v) => typeof v === 'string' && v.length === n && /^[0-9a-f]+$/.test(v);   // regex-ok: key format
 const strs = (a, max) => Array.isArray(a) && a.length <= max && a.every((x) => typeof x === 'string' && x.length <= 512);
-const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey']);
+const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'gscript-set', 'filen-set']);   // the last two say where devices send
 /* A NEW KEY FOR THOSE WHO STAY. Taking a device away means everything written afterwards is sealed under a key it never receives. Each
    device publishes an ECDH public key (signed by its device key, so nobody can swap it); the founder seals the new space key to each one that
    stays, in a `rekey` entry signed by the account key. */

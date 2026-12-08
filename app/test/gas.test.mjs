@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import { scriptStore, scriptAddress, newKey } from '../gas.mjs';
 import { pretendGoogle } from './gas-standin.mjs';
 import { setUpGoogle, deploymentId } from '../setup/google.mjs';
-import { scriptRoute } from '../gas.mjs';
+import { scriptRoute, scriptSession } from '../gas.mjs';
+import { openSpace } from '../engine.mjs';
+import { server } from '../serve.mjs';
+import * as B from '../vendor/pharos/browser-store.mjs';
 import { prepare, openStorage, checkStorage } from '../inbox-storage.mjs';
 import { vetRoute } from '../route-policy.mjs';
 
@@ -78,4 +81,33 @@ test('as the cloud storage and as a route: a round trip, create-only, and the li
   assert.deepEqual(await route.list(), ['space/1.seg']);
   assert.deepEqual(await route.get('space/1.seg'), new Uint8Array([1]));
   assert.deepEqual(vetRoute('gscript:foldbase'), { ok: true }); assert.equal(vetRoute('gscript:other').ok, false);
+});
+
+test('a log entry cannot send a device elsewhere: only the maker’s verified entry, and only a Google script link', async () => {
+  const good = JSON.stringify({ url: 'https://script.google.com/macros/s/ABC/exec', key: 'k' }), entry = (json, extra = {}) => ({ op: 'gscript=', writer: 'maker', ok: true, body: { json }, ...extra });
+  assert.ok(scriptSession([entry(good)]));
+  const asked = [], route = scriptRoute(() => [entry(JSON.stringify({ url: 'http://192.168.1.1/admin', key: 'k' }))], { fetcher: async (u) => { asked.push(u); return new Response('{}'); } });
+  await assert.rejects(route.list(), /connect Google Drive again/);
+  assert.deepEqual(asked, [], 'nothing was sent anywhere');
+  for (const url of ['http://192.168.1.1/admin', 'https://evil.example/macros/s/A/exec', 'https://script.google.com/macros/s/A/exec?x=1', 'http://localhost/exec']) assert.equal(scriptSession([entry(JSON.stringify({ url, key: 'k' }))]), null, url);
+  const other = JSON.stringify({ url: 'https://script.google.com/macros/s/THEIRS/exec', key: 'k' });
+  for (const extra of [{ writer: 'guest.abc.x' }, { ok: false }]) assert.equal(scriptSession([entry(good), entry(other, extra)]).url.includes('THEIRS'), false);
+});
+
+test('a linked device’s connection entry is not taken into the maker’s log', async (t) => {
+  const opened = [];
+  t.after(() => { for (const x of opened) x.close(); server.closeAllConnections(); server.close(); });
+  const relay = await new Promise((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${server.address().port}`)));
+  const cells = JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8'));
+  const open = async (o = {}) => { const x = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, ...o }); opened.push(x); return x; };
+  const F = await open(); F.append('ws+', { id: 'a', name: 'one' });
+  const G = await open({ join: await F.share({ routes: [`relay:${relay}`] }) });
+  const json = JSON.stringify({ url: 'https://script.google.com/macros/s/ABC/exec', key: 'k' });
+  F.append('gscript=', { json }); await F.settle(); await F.syncOnce(); await G.syncOnce();
+  assert.equal(scriptSession(G.view())?.key, 'k', 'a linked device receives the maker’s connection');
+  G.append('gscript=', { json: JSON.stringify({ url: 'https://script.google.com/macros/s/THEIRS/exec', key: 'g' }) }); G.append('filen=', { json: '{"apiKey":"g","masterKeys":["x"]}' });
+  G.append('ws+', { id: 'g', name: 'from the guest' }); await G.settle(); await G.syncOnce(); await F.syncOnce();
+  assert.ok(F.view().some((e) => e.body?.name === 'from the guest'), 'the guest’s ordinary work still arrives');
+  assert.ok(!F.view().some((e) => e.op === 'filen=' || (e.op === 'gscript=' && e.body.json.includes('THEIRS'))));
+  assert.equal(scriptSession(F.view()).key, 'k');
 });
