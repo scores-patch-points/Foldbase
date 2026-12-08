@@ -1,7 +1,7 @@
 // versions.mjs: earlier versions of this app, taken straight from its public repository, and holding this device on one of them.
 // A version is a commit on the main branch. Its files are fetched from GitHub and each is checked against the git hash the commit names for
 // it, so what runs is exactly that commit. The copy is kept in this browser; your data is not touched.
-export const REPO = 'scores-patch-points/eodb';   // typed gap: the one repository this app is built from
+export const REPO = 'scores-patch-points/Foldbase';   // typed gap: the one repository this app is built from
 const API = `https://api.github.com/repos/${REPO}`, RAW = `https://raw.githubusercontent.com/${REPO}`;
 const PIN = 'eodb-pin', SHA = /^[0-9a-f]{40}$/;   // regex-ok: commit id
 /** what an earlier version lacks, by the date it was made; newest rule first */

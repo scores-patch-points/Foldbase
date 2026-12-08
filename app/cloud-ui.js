@@ -57,7 +57,7 @@
     redraw();
   }
 
-  const command = () => (['localhost', '127.0.0.1'].includes(location.hostname) ? 'node app/setup/wizard.mjs --app ' + location.origin + location.pathname : 'npx github:scores-patch-points/eodb --app ' + location.origin + location.pathname);
+  const command = () => (['localhost', '127.0.0.1'].includes(location.hostname) ? 'node app/setup/wizard.mjs --app ' + location.origin + location.pathname : 'npx github:scores-patch-points/Foldbase --app ' + location.origin + location.pathname);
   const card = (title, body) => '<div class="gt">' + title + '</div><div class="card">' + body + '</div>';
   const line = (id, placeholder, button, run, type) => '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="' + id + '" class="txt" style="flex:1;min-width:200px" placeholder="' + esc(placeholder) + '"' + (type ? ' type="' + type + '" autocomplete="off"' : '') + '><button class="b p" onclick="' + run + '">' + button + '</button></div>';
 
@@ -138,7 +138,7 @@
     const way = (n, title, note, body) => '<details style="margin-top:10px"' + (n === 1 ? ' open' : '') + '><summary><b>' + n + '. ' + title + '</b> <span class="note">' + note + '</span></summary><div style="margin-top:8px">' + body + '</div></details>';
     return card('GOOGLE DRIVE', '<div class="note">Free room in your own Drive. Everything is locked before it goes there. Easiest way first.</div>' +
       way(1, 'Copy and paste a script', 'nothing to install', '<a class="b" style="text-decoration:none" href="google-setup.html" target="_blank" rel="noopener">Open the steps</a>') +
-      way(2, 'Terminal', 'needs Node; asks Google for much more while setting up', '<div style="display:flex;gap:8px"><input id="gcmd" class="txt mono" readonly value="npx -p github:scores-patch-points/eodb foldbase-google" onclick="this.select()"><button class="b" onclick="cloudCopy(\'gcmd\')">Copy</button></div>') +
+      way(2, 'Terminal', 'needs Node; asks Google for much more while setting up', '<div style="display:flex;gap:8px"><input id="gcmd" class="txt mono" readonly value="npx -p github:scores-patch-points/Foldbase foldbase-google" onclick="this.select()"><button class="b" onclick="cloudCopy(\'gcmd\')">Copy</button></div>') +
       '<div id="googlebox" style="margin-top:12px">' + EODB_STORAGE.fields('gscript') + '<button class="b p" onclick="cloudGoogle(true)">Connect Google Drive</button></div>' +
       way(3, 'Your own Google app ID', 'the most steps; sign in about hourly, this space only', '<button class="b g" onclick="U.sel=\'profile\';render()">Go to Backup routes</button>'));
   }
