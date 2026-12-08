@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- only our own scripts run here: this page handles a new account's key -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' wss: https: ws://127.0.0.1:* ws://localhost:* http://127.0.0.1:* http://localhost:*; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Set up your own inbox</title>
+<link rel="stylesheet" href="./cloud-setup.css">
+</head>
+<body>
+<h1>Your own inbox</h1>
+<section id="ask">
+<p>This gives you a mailbox in a Cloudflare account that is <b>yours</b>. People can send you form answers and files while your computer is off. Form answers are locked in the sender’s browser, so only you can open them. Messages from other services arrive unlocked and are locked on arrival.</p>
+<p>Your browser talks to Cloudflare through our helper. The conversation is sealed from your browser all the way to Cloudflare: the helper sees your internet address and when you connected, not what was said.</p>
+<label>A name for it<input type="text" id="name" value="foldbase-inbox" maxlength="40"></label>
+<label class="tick"><input type="checkbox" id="own" checked> Also give me my own copy of Foldbase there. It stays at today’s version until you set it up again, and it helps your devices sync.</label>
+<label class="tick"><input type="checkbox" id="accept"> I accept Cloudflare’s <a href="https://www.cloudflare.com/terms/" target="_blank" rel="noopener">terms</a> and <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">privacy policy</a>.</label>
+<p><b>The free space is small: about 500 MB.</b> You can add more room from other services later.</p>
+<p>At the end you will have <b>one hour</b> to claim the account by signing up or signing in at Cloudflare. If you miss it, Cloudflare deletes it and you start again. <b>Keep this tab open until you have claimed it and copied what it shows.</b></p>
+<button id="go" disabled>Set it up</button>
+</section>
+<section id="working" hidden><p id="step" role="status">Starting…</p><p>This can take a minute.</p></section>
+<section id="done" hidden>
+<h2>1. Claim it now</h2><p><a class="b" id="claim" target="_blank" rel="noopener noreferrer">Claim my Cloudflare account</a></p><p id="by"></p>
+<p id="app" hidden>Your own Foldbase: <a id="appurl" target="_blank" rel="noopener noreferrer"></a></p>
+<div id="ready"><h2>2. Connect Foldbase</h2><p><a class="b" id="connect" target="_blank" rel="noopener">Open Foldbase and connect</a></p>
+<label>Or paste this connection code into <b>My cloud</b> (keep it private)<span class="row"><input readonly id="code"><button data-copy="code">Copy</button></span></label>
+<p id="slow" hidden>The inbox is installed but has not answered yet. Give it a few minutes.</p></div>
+</section>
+<p id="error" role="alert"></p>
+<script src="./config.js"></script>
+<script src="./pipe-address.js"></script>
+<script type="module" src="./cloud-setup.mjs"></script>
+</body>
+</html>
