@@ -14,7 +14,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
 const opened = [], relays = [];
-const open = async (extra = {}) => { const sp = await openSpace({ name: 'eodb', ...mk(), cells, autosync: false, syncMs: 3_600_000, ...extra }); opened.push(sp); return sp; };
+const open = async (extra = {}) => { const sp = await openSpace({ holdEverything: true, name: 'eodb', ...mk(), cells, autosync: false, syncMs: 3_600_000, ...extra }); opened.push(sp); return sp; };
 const relay = async (opts = {}) => { const r = await startRelay(opts); relays.push(r); return r; };
 test.after(async () => { for (const sp of opened) sp.close(); for (const r of relays) await r.close(); });
 

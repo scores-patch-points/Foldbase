@@ -39,6 +39,8 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '' } = {}) {
       const b = box ? boxes.get(box)?.get(name) : files.get(name);
       return b ? send(200, b, 'application/octet-stream') : send(404, 'no such object');
     }
+    // the only thing that is ever removed is a content key (a key/ object), by whoever holds the space's pass: everything else stays as it was put
+    if (req.method === 'DELETE' && name.startsWith('key/')) { if (!box) return refuse(401, NO_PASS); boxes.get(box)?.delete(name); return send(200, 'gone'); }
     if (req.method !== 'PUT') return refuse(405, 'method not allowed');
     if (!box) return refuse(401, NO_PASS);
     if (!mayStart()) return refuse(403, OWNER_ONLY);
@@ -65,7 +67,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '' } = {}) {
 
 export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey } = {}) {
   const calls = relayCalls({ maxBytes, ownerKey });
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, PUT, OPTIONS', 'access-control-allow-headers': '*', 'access-control-max-age': '600' };
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS', 'access-control-allow-headers': '*', 'access-control-max-age': '600' };
   const server = http.createServer((req, res) => {
     const send = (code, body, type = 'text/plain') => { res.writeHead(code, { ...cors, 'content-type': type }); res.end(body); };
     if (req.method === 'OPTIONS') return send(204, '');

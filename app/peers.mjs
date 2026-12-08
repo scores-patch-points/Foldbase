@@ -29,7 +29,8 @@ export const LIMITS = {
   calls: 4,              // introductions being made at once, each way
   candidates: 32,        // network addresses taken from another device's introduction
 };
-const wanted = (n) => typeof n === 'string' && n.length <= 200 && (isFileName(n) || !!parseName(n));   // a file piece or a log segment, nothing else
+const isKeyName = (n) => /^key\/[0-9a-f]{64}$/.test(n);   // regex-ok: object name format
+const wanted = (n) => typeof n === 'string' && n.length <= 200 && (isFileName(n) || isKeyName(n) || !!parseName(n));   // a file piece, a content key or a log segment, nothing else
 /** another device's introduction names the addresses this one will try: only so many are tried */
 const fewer = (sdp, most) => { let n = 0; return sdp.split('\n').filter((l) => !l.startsWith('a=candidate:') || ++n <= most).join('\n'); };
 function makeBox() {

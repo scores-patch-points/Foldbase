@@ -32,7 +32,7 @@ export function air() {
       }
     });
     p.open = async (extra = {}) => {
-      p.space = await openSpace({ name: p.name, ...p.store, cells, autosync: false, live: (key, earlier) => p.hub.live(p.name, key, earlier), ...extra });
+      p.space = await openSpace({ holdEverything: true, name: p.name, ...p.store, cells, autosync: false, live: (key, earlier) => p.hub.live(p.name, key, earlier), ...extra });
       spaces.push(p.space);
       return p.space;
     };
