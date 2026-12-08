@@ -90,14 +90,14 @@ export const APPS = [
   },
   {
     id: 'projection-server', label: 'Projection server (tables, SQL, export, webhooks)', role: 'peer', runtime: 'node', status: 'tested',
-    what: 'A peer that folds the log into tables and answers HTTP: /api/tables, /api/query (SQL), /api/export, /api/automations. Its one write path is POST /webhook/:path.',
+    what: 'A peer that answers HTTP over the space, with a token: tables, SQL, search, notes, files, forms, exports, automations; with --write also new tables, rows, notes, files, forms and links. Webhooks come in at POST /webhook/:path. Described at /openapi.json.',
     needs: ['Node 18+', 'a directory and a passphrase'],
     install: ['git clone the repo'],
-    run: ['node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --port 8852 [--worker]'],
+    run: ['node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --port 8852 [--worker] [--write]', 'curl -H "Authorization: Bearer $(cat ./srv/api-token)" http://127.0.0.1:8852/api/tables', 'npx -y -p github:scores-patch-points/Foldbase foldbase serve   # the same, with no clone and no passphrase to choose'],
     speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'filen', 'gscript'], serves: [],
-    writes: 'auto-event entries from webhooks, and the runs they trigger', joins: 'yes (--join)',
-    files: ['app/server.mjs', 'app/relational.mjs', 'app/worker.mjs'], tests: ['app/test/server.test.mjs', 'app/test/relational.test.mjs'],
-    limits: ['no direct or reticulum routes (the headless node has them)', 'the HTTP API has no auth of its own: put it behind one'],
+    writes: 'auto-event entries from webhooks, and the runs they trigger; with --write, what the assistant connection writes', joins: 'yes (--join)',
+    files: ['app/server.mjs', 'app/connect/api.mjs', 'app/connect/cli.mjs', 'app/relational.mjs', 'app/worker.mjs'], tests: ['app/test/server.test.mjs', 'app/test/api.test.mjs', 'app/test/relational.test.mjs'],
+    limits: ['no direct or reticulum routes (the headless node has them)', 'one token with full access to what the server may do: no per-person tokens or scopes', 'plain HTTP: put TLS in front of it before it leaves this computer or your network', 'webhooks are not rate limited'],
   },
   {
     id: 'assistant', label: 'Assistant connection (MCP server)', role: 'peer', runtime: 'node', status: 'tested',
@@ -163,7 +163,7 @@ export const APPS = [
     speaks: [], serves: [],
     writes: 'nothing yet: chats live in the page\'s memory, not in the log, so other apps cannot see them', joins: 'n/a (it is reached through a surface)',
     files: ['app/opencode.mjs', 'app/serve.mjs'], tests: ['app/test/opencode.test.mjs', 'app/test/ocproxy.test.mjs'],
-    limits: ['chat is not commensurable yet: it is page state, not entries'],
+    limits: ['chat is not commensurable yet: it is page state, not entries', 'the mail and OpenCode bridges trust whatever reaches them from this computer: a forwarder on it that adds no X-Forwarded-For (ssh -R, a raw TCP or onion tunnel, nginx with default headers) lets strangers use them'],
   },
   {
     id: 'email-bridge', label: 'Email bridge (IMAP/SMTP)', role: 'tool', runtime: 'node', status: 'tested',
@@ -174,7 +174,7 @@ export const APPS = [
     speaks: [], serves: [],
     writes: 'fetched messages as rows, through an automation', joins: 'n/a',
     files: ['app/mail.mjs', 'app/serve.mjs'], tests: ['app/test/connectors.test.mjs'],
-    limits: ['tested against a mock mail server, not a real provider'],
+    limits: ['tested against a mock mail server, not a real provider', 'the mail and OpenCode bridges trust whatever reaches them from this computer: a forwarder on it that adds no X-Forwarded-For (ssh -R, a raw TCP or onion tunnel, nginx with default headers) lets strangers use them'],
   },
   {
     id: 'mail-helper', label: 'Mail, calendar and contacts helper (a headless node with --pim)', role: 'tool', runtime: 'node', status: 'tested',
