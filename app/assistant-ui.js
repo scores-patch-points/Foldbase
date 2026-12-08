@@ -27,7 +27,7 @@
       '<div class="note" style="margin-top:6px"><b>It can see everything in this space</b>, including any mail, calendar or contacts kept here. What it reads goes to that assistant\'s AI service as part of your conversation.' +
       (ENGINE.report().share ? '' : ' Making the text puts an encrypted copy of this space on ' + esc(relayHost()) + ', so that the assistant can reach it.') + '</div>';
     if (!A.text) {
-      h += '<label class="mrow" style="margin-top:8px">' + ic('note-pencil') + '<span>Let it add and change things<div class="note">It cannot delete. The text will then hold a link that can edit this space, and whoever gets hold of that link can change or delete anything.</div></span><input type="checkbox" id="astwrite"' + (A.write ? ' checked' : '') + ' onchange="assistantWrite(this.checked)"></label>' +
+      h += '<label class="mrow" style="margin-top:8px">' + ic('note-pencil') + '<span>Let it add and change things<div class="note">It can change or empty values in your tables, but it cannot delete rows, notes or files. The text will then hold a link that can edit this space, and whoever gets hold of that link can change or delete anything.</div></span><input type="checkbox" id="astwrite"' + (A.write ? ' checked' : '') + ' onchange="assistantWrite(this.checked)"></label>' +
         '<div style="margin-top:10px"><button class="b p" id="astmake" onclick="assistantMake()"' + (A.busy ? ' disabled' : '') + '>' + ic('plus') + (A.busy ? ' Making it…' : ' Show the setup text') + '</button></div>';
     } else {
       const tab = TABS.find((t) => t[0] === A.tab);

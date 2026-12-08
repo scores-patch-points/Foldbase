@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
-import { materialize, parse, query as runSql } from '../relational.mjs';
+import { materialize, parse, query as runSql, MATCH_BUDGET } from '../relational.mjs';
 import { deadSet } from '../history.mjs';
 import * as F from '../forms.mjs';
 import { newInbox, inboxClient, serverOrigin } from '../inbox/client.mjs';
@@ -127,12 +127,10 @@ export function query(space, { sql, table, database, limit = 50, offset = 0 } = 
     name = t.name; columns = [ID_COLUMN, ...t.columns.map((c) => c.name)];
     rows = t.rows.map((r) => [r.id, ...t.columns.map((c) => r.v[c.id] ?? null)]);
   } else {
-    if (sql.length > 4000 || sql.split('%').length > 12) throw new Refused('that query is too long');
+    if (sql.length > 4000) throw new Refused('that query is too long');
     let q; try { q = parse(sql); } catch (e) { throw new Refused(`could not run that query: ${e.message}. Only SELECT is understood`); }
-    const db = withIds(m.tables);
-    const sizes = [q.from[0], ...q.joins.map((j) => j.token)].map((x) => db.tables.find((t) => t.name === x.name)?.rows.length || 1);
-    if (sizes.reduce((a, b) => a * b, 1) > 5e6) throw new Refused('that join compares too many rows: narrow it or query one table at a time');
-    let out; try { out = runSql(db, q); } catch (e) { throw new Refused(`could not run that query: ${e.message}`); }
+    if ((q.limit !== null && !Number.isInteger(q.limit)) || !Number.isInteger(q.offset)) throw new Refused('LIMIT and OFFSET take a whole number');
+    let out; try { out = runSql(withIds(m.tables), q, { budget: MATCH_BUDGET }); } catch (e) { throw new Refused(`could not run that query: ${e.message}`); }
     columns = out.columns;
     let found = out.rows;
     // runSql leaves ORDER BY, LIMIT and OFFSET aside for grouped results
@@ -146,8 +144,10 @@ export function query(space, { sql, table, database, limit = 50, offset = 0 } = 
   return { ...(name ? { table: name } : {}), columns, rows: page.items, total: page.total, ...(page.next_offset ? { next_offset: page.next_offset } : {}) };
 }
 
-const KIND_WORD = { note: 'note', doc: 'document', sheet: 'spreadsheet' };
-const BLOCK_MARK = { h1: '# ', h2: '## ', li: '- ', ol: '1. ', quote: '> ' };
+// looked up by what is in the data or the request, so they have nothing but their own words (not what every object has, such as "constructor")
+const words = (o) => Object.assign(Object.create(null), o);
+const KIND_WORD = words({ note: 'note', doc: 'document', sheet: 'spreadsheet' });
+const BLOCK_MARK = words({ h1: '# ', h2: '## ', li: '- ', ol: '1. ', quote: '> ' });
 function docText(d) {
   const lines = d.blocks.map((b) => (b.t === 'todo' ? `- [${b.done ? 'x' : ' '}] ${b.x}` : (BLOCK_MARK[b.t] || '') + b.x));
   for (const v of d.voice) if (v.text) lines.push(`[voice note, transcribed] ${v.text}`);
@@ -181,7 +181,12 @@ const TEXT_ENDINGS = ['.txt', '.md', '.markdown', '.csv', '.tsv', '.json', '.jso
 const TEXT_TYPES = new Set(['application/json', 'application/xml', 'application/x-ndjson', 'application/sql', 'application/yaml']);
 const looksTextual = (name, type) => type.startsWith('text/') || TEXT_TYPES.has(type) || TEXT_ENDINGS.some((e) => name.toLowerCase().endsWith(e));
 // a device fetches a file's contents only when asked (unless it was opened to hold everything), so what is here decides what can be told
-const fetched = (space, m, f) => space.blobs.has(f.hash) || !!(m.textOf.has(f.hash) && space.blobs.has(m.textOf.get(f.hash)));
+// the text of a PDF is kept apart from the PDF, and either may be here without the other
+function textHere(space, m, f) {
+  const read = m.textOf.get(f.hash);
+  if (read && space.blobs.has(read)) return true;
+  return space.blobs.has(f.hash) && (!read || looksTextual(f.name, f.type));
+}
 const mayHaveText = (m, f) => m.textOf.has(f.hash) || looksTextual(f.name, f.type);
 function fileText(space, m, f) {
   const decode = (bytes) => { try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; } };
@@ -192,7 +197,7 @@ function fileText(space, m, f) {
 }
 export function listFiles(space, { limit = 50, offset = 0 } = {}) {
   const m = model(space);
-  const all = [...m.files].reverse().map((f) => ({ id: f.id, name: f.name, size: f.size, type: f.type, database: m.databaseName(f.ws), added: f.added, text: fetched(space, m, f) ? fileText(space, m, f) !== null : mayHaveText(m, f), ...(space.blobs.has(f.hash) ? {} : { on_this_computer: false }) }));
+  const all = [...m.files].reverse().map((f) => ({ id: f.id, name: f.name, size: f.size, type: f.type, database: m.databaseName(f.ws), added: f.added, text: textHere(space, m, f) ? fileText(space, m, f) !== null : mayHaveText(m, f), ...(space.blobs.has(f.hash) ? {} : { on_this_computer: false }) }));
   const page = paged(all, offset, limit);
   return { files: page.items, total: page.total, ...(page.next_offset ? { next_offset: page.next_offset } : {}) };
 }
@@ -211,6 +216,7 @@ export async function readFile(space, { file, offset = 0, max_chars = 6000 }) {
   const m = model(space), read = m.textOf.get(f.hash);
   if (read && !space.blobs.has(read)) await space.fetchFile(read).catch(() => false);
   const text = fileText(space, m, f);
+  if (text === null && read && !space.blobs.has(read)) throw new Refused(`the text read out of "${f.name}" is not on this computer and could not be fetched yet`, 404);
   if (text === null) throw new Refused(space.blobs.has(f.hash) ? `"${f.name}" (${f.type || 'unknown type'}) has no text to read here. For a PDF or Word file, open it in the Foldbase app once and let it read it` : `"${f.name}" is not on this computer yet`, 404);
   return { id: f.id, name: f.name, type: f.type, ...chars(text, offset, max_chars) };
 }
@@ -230,7 +236,7 @@ export function search(space, { text, limit = 20, offset = 0 }) {
   }
   for (const d of m.docs) { const body = `${d.title}\n${docText(d)}`; if (has(lower(body))) hits.push({ type: KIND_WORD[d.kind] || d.kind, document: d.id, title: d.title, snippet: snippet(body) }); }
   for (const f of m.files) {
-    if (!fetched(space, m, f) && mayHaveText(m, f)) unread++;
+    if (!textHere(space, m, f) && mayHaveText(m, f)) unread++;
     const content = f.size > 2e6 && !m.textOf.has(f.hash) ? null : fileText(space, m, f), body = `${f.name}\n${content ?? ''}`;
     if (has(lower(body))) hits.push({ type: 'file', file: f.id, name: f.name, snippet: snippet(body) });
   }
@@ -286,7 +292,7 @@ function rowValues(t, given, where) {
   return v;
 }
 
-const TYPE_WORDS = { text: 'text', string: 'text', longtext: 'longtext', long_text: 'longtext', number: 'number', integer: 'number', currency: 'currency', percent: 'percent', rating: 'rating', checkbox: 'checkbox', boolean: 'checkbox', single: 'single', select: 'single', multi: 'multi', date: 'date', datetime: 'datetime', duration: 'duration', email: 'email', phone: 'phone', url: 'url', geo: 'geo', attach: 'attach', formula: 'formula', link: 'link' };
+const TYPE_WORDS = words({ text: 'text', string: 'text', longtext: 'longtext', long_text: 'longtext', number: 'number', integer: 'number', currency: 'currency', percent: 'percent', rating: 'rating', checkbox: 'checkbox', boolean: 'checkbox', single: 'single', select: 'single', multi: 'multi', date: 'date', datetime: 'datetime', duration: 'duration', email: 'email', phone: 'phone', url: 'url', geo: 'geo', attach: 'attach', formula: 'formula', link: 'link' });
 export const FIELD_TYPES = [...new Set(Object.values(TYPE_WORDS))];
 function fieldSpecs(m, fields, taken) {
   const seen = new Set(taken.map(lower));
@@ -372,7 +378,7 @@ export function writeDocument(space, { document, title, content = '', kind, data
   return { id, title: name, kind: kind === 'document' ? 'document' : 'note', database: db.name };
 }
 
-const TYPE_BY_ENDING = { '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv', '.tsv': 'text/tab-separated-values', '.json': 'application/json', '.html': 'text/html', '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.mp4': 'video/mp4', '.zip': 'application/zip', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+const TYPE_BY_ENDING = words({ '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv', '.tsv': 'text/tab-separated-values', '.json': 'application/json', '.html': 'text/html', '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.mp4': 'video/mp4', '.zip': 'application/zip', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 export async function addFile(space, { name, bytes, type, database }) {
   const clean = cleanName([...String(name ?? '')].map((c) => (c === '/' || c === '\\' ? '_' : c)).join(''), 'file');
   if (!bytes.length) throw new Refused('the file is empty');

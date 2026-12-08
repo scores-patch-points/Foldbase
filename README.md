@@ -42,7 +42,7 @@ The first start downloads Foldbase and can take a minute. If the assistant gives
 **What it can see:** everything in the space. What it reads goes to the assistant's AI service as part of your conversation. A sealed copy of the space is kept on your computer under `~/.foldbase`; the contents of a file are fetched when it is read.
 **To stop it:** in the app, Settings, Connect an assistant, **Cut off**. It gets nothing new after that; it keeps what it already had.
 
-**It is read-only.** To let it add and change things (it cannot delete), tick the box on the card, or use **Link a device that can edit** and add `"FOLDBASE_WRITE": "1"` beside the link. Anyone holding an editing link can change and delete everything, so treat it like a password.
+**It is read-only.** To let it add and change things (it can change or empty a value in a table; it cannot delete rows, notes or files), tick the box on the card, or use **Link a device that can edit** and add `"FOLDBASE_WRITE": "1"` beside the link. Anyone holding an editing link can change and delete everything, so treat it like a password.
 
 **From nothing, with no browser:**
 
@@ -50,9 +50,9 @@ The first start downloads Foldbase and can take a minute. If the assistant gives
 "env": { "FOLDBASE_WRITE": "1", "FOLDBASE_RELAY": "https://the-address-you-open-Foldbase-at" }
 ```
 
-Then: "Create a Foldbase space called Garden, add a table of plants, and give me a link to open it on my phone." The computer that makes a space holds its only owner key (in `~/.foldbase/spaces/default`): back that folder up.
+Then: "Create a Foldbase space called Garden, add a table of plants, and give me a link to open it on my phone." The computer that makes a space holds its only owner key (in `~/.foldbase/spaces/default`): back that folder up. The relay comes only from this setting; the assistant cannot name one.
 
-**Public forms** need a server that takes answers while your devices sleep: one connected under My cloud in the app, or your own `node app/inbox/server.mjs` with `FOLDBASE_INBOX_SERVER` and `FOLDBASE_INBOX_TOKEN`.
+**Public forms** need a server that takes answers while your devices sleep: one connected under My cloud in the app, or your own, run from a clone with `INBOX_OPERATOR_TOKEN=<a long secret> node app/inbox/server.mjs --datadir ./inbox` (it listens on `http://127.0.0.1:8793`), then set `FOLDBASE_INBOX_SERVER` to its address and `FOLDBASE_INBOX_TOKEN` to the same secret. People elsewhere can answer only once that server has a public https address.
 
 | Setting (environment) | |
 |---|---|
@@ -60,10 +60,10 @@ Then: "Create a Foldbase space called Garden, add a table of plants, and give me
 | `FOLDBASE_WRITE=1` | allow changes |
 | `FOLDBASE_DIR` | where this computer keeps its copy |
 | `FOLDBASE_PASSPHRASE` | seals that copy (otherwise made from the link, or kept beside the copy) |
-| `FOLDBASE_RELAY`, `FOLDBASE_RELAY_KEY` | for a space made here |
+| `FOLDBASE_RELAY`, `FOLDBASE_RELAY_KEY` | the relay for a space made here |
 | `FOLDBASE_APP_URL` | the web app's address, if not the relay's |
 | `FOLDBASE_INBOX_SERVER`, `FOLDBASE_INBOX_TOKEN` | for forms |
-| `FOLDBASE_FILES_DIR` | a folder the assistant may add files from (off unless set) |
+| `FOLDBASE_FILES_DIR` | a folder the assistant may add files from (off unless set; Foldbase's own folders are never read) |
 
 **Tools.** Always: `space_overview`, `query`, `search`, `list_documents`, `read_document`, `list_files`, `read_file`, `list_forms`. With changes allowed: `create_table`, `add_fields`, `add_rows`, `update_row`, `write_document` (new, or added to the end), `add_file`, `publish_form`, `collect_form_answers`, `get_link`. With no space yet: `create_space`, `join_space`.
 
@@ -75,12 +75,12 @@ Then: "Create a Foldbase space called Garden, add a table of plants, and give me
 
 ```sh
 alias foldbase='npx -y -p github:scores-patch-points/Foldbase foldbase'
-foldbase serve --write --dir ./garden        # says where its token is
+foldbase serve --write --dir ./garden --relay https://the-address-you-open-Foldbase-at   # says where its token is
 ```
 
 ```sh
 TOKEN=$(cat ./garden/api-token); API=http://127.0.0.1:8852; AUTH="Authorization: Bearer $TOKEN"
-curl -H "$AUTH" $API/api/space -d '{"name":"Garden","relay":"https://the-address-you-open-Foldbase-at"}'
+curl -H "$AUTH" $API/api/space -d '{"name":"Garden"}'
 curl -H "$AUTH" $API/api/tables -d '{"name":"Plants","fields":[{"name":"Name"},{"name":"Beds","type":"number"}]}'
 curl -H "$AUTH" $API/api/tables/Plants/rows -d '{"rows":[{"Name":"Basil","Beds":2}]}'
 curl -H "$AUTH" "$API/api/search?q=basil"
@@ -90,7 +90,7 @@ curl -H "$AUTH" $API/api/links -d '{"access":"view"}'
 
 `$API/openapi.json` describes everything. Without a server: `foldbase create`, `status`, `call <tool> '{...}'`, `add-file`, `link`, and for a space made on this computer `devices` and `cut-off` (`foldbase help`).
 
-**Who it answers.** Only requests with the token; only this computer unless started with `--host`; no web page unless named with `--allow-origin`; no host name but localhost, a bare address or one named with `--allow-host`. Read-only unless `--write`. Webhooks (`/webhook/<path>`) need no token: they are taken only for a path an automation listens on, never from a web page, up to 1 MB, and with `--webhook-secret` only when the sender shows it.
+**Who it answers.** Only requests with the token; only this computer unless started with `--host`; no web page unless named with `--allow-origin`; no host name but localhost, a bare address or one named with `--allow-host`. Read-only unless `--write`. Relays and inbox servers come only from your settings, never from a request. Webhooks (`/webhook/<path>`) write to the space: `foldbase serve` takes them only with `--write`, `app/server.mjs` takes them with or without it, as before. They need no token: they are taken only for a path an automation listens on, never from a web page, up to 1 MB, and with `--webhook-secret` only when the sender shows it.
 
 **If you ran `app/server.mjs` before:**
 

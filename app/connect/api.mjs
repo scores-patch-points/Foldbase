@@ -10,7 +10,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { select, toSQLite, toJSON } from '../relational.mjs';
+import { select, toSQLite, toJSON, MATCH_BUDGET } from '../relational.mjs';
 import { deadSet } from '../history.mjs';
 import { processEvents } from '../worker.mjs';
 import { convert } from '../project.mjs';
@@ -51,7 +51,7 @@ const rowsByName = (t, rows) => rows.map((r) => Object.fromEntries(t.columns.map
 const runSql = async (session, sql) => {
   if (!sql) throw new Refused('missing sql');
   const db = { tables: await tables(session) };
-  try { return select(db, String(sql)); } catch (e) { throw new Refused(e.message); }
+  try { return select(db, String(sql), { budget: MATCH_BUDGET }); } catch (e) { throw new Refused(e.message); }
 };
 // a file name in a header: a plain ASCII one with no quote to end it early, and the real name, in any script, beside it (RFC 6266)
 const attach = (name) => ({ 'content-disposition': `attachment; filename="${[...String(name)].map((c) => (c.charCodeAt(0) >= 32 && c.charCodeAt(0) < 127 && c !== '"' && c !== '\\' ? c : '_')).join('')}"; filename*=UTF-8''${encodeURIComponent(String(name).toWellFormed?.() ?? String(name)).split("'").join('%27').split('(').join('%28').split(')').join('%29').split('*').join('%2A')}` });
@@ -60,7 +60,7 @@ export const ROUTES = [
   { method: 'GET', path: '/health', open: true, summary: 'The server is up', run: ({ res }) => send(res, 200, 'ok', 'text/plain; charset=utf-8') },
   { method: 'GET', path: '/openapi.json', open: true, summary: 'This description', run: ({ res, auth }) => send(res, 200, openapi({ auth })) },
   { method: 'POST', path: '/api/space', summary: 'Create a space (needs --write), or join one with `link`; only where there is none yet',
-    body: { type: 'object', properties: { name: { type: 'string' }, relay: { type: 'string' }, link: { type: 'string' } } },
+    body: { type: 'object', properties: { name: { type: 'string' }, link: { type: 'string' } } },
     run: async ({ session, req, res }) => { const b = await jsonBody(req); send(res, 200, await (b.link ? callTool(session, 'join_space', { link: b.link }) : callTool(session, 'create_space', b))); } },
   { method: 'GET', path: '/api/overview', tool: 'space_overview' },
   { method: 'GET', path: '/api/tables', summary: 'Tables with their columns and row counts',
@@ -165,7 +165,7 @@ export function openapi({ auth = true } = {}) {
 }
 
 /* ---- the server ---- */
-export function apiServer(session, { ctx = {}, auth = true, token, allowOrigins = [], allowHosts = [], webhooks = true, webhookSecret = '', webhookAnyPath = false, log = () => {} } = {}) {
+export function apiServer(session, { ctx = {}, auth = true, token, allowOrigins = [], allowHosts = [], webhooks = true, webhooksNeedWrite = false, webhookSecret = '', webhookAnyPath = false, log = () => {} } = {}) {
   const key = auth ? token || newToken() : null;
   const originOf = (o) => { try { return new URL(o).origin; } catch { return null; } };
   const nameOf = (h) => { if (!h || h.includes('@') || h.includes('/')) return null; try { const n = new URL(`http://${h}`).hostname; return n.startsWith('[') ? n.slice(1, -1) : n; } catch { return null; } };
@@ -191,6 +191,7 @@ export function apiServer(session, { ctx = {}, auth = true, token, allowOrigins 
   const kept = (headers) => Object.fromEntries(Object.entries(headers).filter(([k, v]) => !['authorization', 'proxy-authorization', 'cookie', 'x-webhook-secret'].includes(k) && ![key, webhookSecret].some((s) => s && String(v).includes(s))));
 
   async function webhook(req, res, hook) {
+    if (webhooksNeedWrite && session.writeRefusal()) throw new Refused('a webhook writes to the space: this server takes them only when started with --write', 403);
     if (!webhooks) throw new Refused('not found', 404);
     if (req.method !== 'POST') throw new Refused('send a webhook with POST', 405);
     if (fromAnotherPage(req)) throw new Refused('webhooks are not taken from web pages', 403);
@@ -243,7 +244,7 @@ export async function apiOptions(flags, dir, env = process.env) {
   let token = env.FOLDBASE_TOKEN || '', tokenFile = null;
   if (auth && !token) {
     tokenFile = path.join(dir, 'api-token');
-    if (!fs.existsSync(tokenFile)) { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(tokenFile, `${newToken()}\n`, { mode: 0o600, flag: 'wx' }); }
+    if (!fs.existsSync(tokenFile)) { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); try { fs.writeFileSync(tokenFile, `${newToken()}\n`, { mode: 0o600, flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; } }
     token = fs.readFileSync(tokenFile, 'utf8').trim();
     if (token.length < 16) throw new Error(`${tokenFile} does not hold a usable token: delete it to make a new one`);
   }
