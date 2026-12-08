@@ -59,7 +59,7 @@ const attach = (name) => ({ 'content-disposition': `attachment; filename="${[...
 export const ROUTES = [
   { method: 'GET', path: '/health', open: true, summary: 'The server is up', run: ({ res }) => send(res, 200, 'ok', 'text/plain; charset=utf-8') },
   { method: 'GET', path: '/openapi.json', open: true, summary: 'This description', run: ({ res, auth }) => send(res, 200, openapi({ auth })) },
-  { method: 'POST', path: '/api/space', write: true, summary: 'Create a space, or join one with `link` (only where there is none yet)',
+  { method: 'POST', path: '/api/space', summary: 'Create a space (needs --write), or join one with `link`; only where there is none yet',
     body: { type: 'object', properties: { name: { type: 'string' }, relay: { type: 'string' }, link: { type: 'string' } } },
     run: async ({ session, req, res }) => { const b = await jsonBody(req); send(res, 200, await (b.link ? callTool(session, 'join_space', { link: b.link }) : callTool(session, 'create_space', b))); } },
   { method: 'GET', path: '/api/overview', tool: 'space_overview' },
