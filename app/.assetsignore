@@ -1,0 +1,16 @@
+# cloudflare/wrangler.toml publishes this whole folder as public static files, and wrangler does not read .gitignore.
+# Whatever must not be public goes here too (gitignore syntax). app/test/assetsignore.test.mjs checks it.
+
+# mailbox runtime: the at-rest master key and the stored objects, wherever the data folder was put
+master.key
+objects/
+
+# local route settings (may contain a mailbox token)
+/config.js
+
+# local environment and tool files
+.env*
+.dev.vars*
+.wrangler/
+.DS_Store
+*.log
