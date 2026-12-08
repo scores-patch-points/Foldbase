@@ -409,7 +409,7 @@ async function relay(env, request, u) {
 }
 
 /* ---- the owner's own copy of Foldbase: the files of one published version, and no other ---- */
-const APP_BASE = 'https://raw.githubusercontent.com/scores-patch-points/eodb';
+const APP_BASE = 'https://raw.githubusercontent.com/scores-patch-points/Foldbase';
 const TYPES = { html: 'text/html; charset=utf-8', mjs: 'text/javascript; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon', wasm: 'application/wasm', woff2: 'font/woff2', ttf: 'font/ttf', txt: 'text/plain; charset=utf-8' };
 async function appFile(env, u) {
   const commit = String(env.APP_COMMIT);
