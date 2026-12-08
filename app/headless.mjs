@@ -56,7 +56,7 @@ if (space.role !== 'guest' && routes.length) {
 // optional: write one identifying entry so the exchange is visible (e.g. --note "hello from hyphae-secure")
 if (flags.note) { space.append('ws+', { id: `w:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`, name: String(flags.note) }); await space.settle(); await space.syncOnce(); }
 
-space.onStatus(() => { const s = space.report().share; if (s) process.stdout.write(JSON.stringify({ routes: s.routes, routesUp: s.routesUp, last: s.last, error: s.error, quarantined: s.quarantined }) + '\n'); });
+space.onStatus(() => { const s = space.report().share; if (s) process.stdout.write(JSON.stringify({ routes: s.routes, routesUp: s.routesUp, last: s.last, error: s.error, quarantined: s.quarantined, ...(s.unsynced ? { unsynced: space.fileProblems().map((p) => `${p.name}: ${p.to === 'send' ? 'not stored on' : 'not fetched from'} ${p.where}, ${p.why}`) } : {}) }) + '\n'); });
 
 // remote control from Sideband or any LXMF client: --lxmf-bot --bot-allow <lxmf address>[,<address>...]  (silent to everyone not on the list)
 if (flags['lxmf-bot']) {
