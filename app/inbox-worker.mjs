@@ -376,7 +376,7 @@ async function relay(env, request, u) {
   const key = `${box}/${name}`;
   // a file link: the first thing ever put under that name, so a later put under it cannot take its place
   const had = box ? await q(db, 'SELECT name, size, outside FROM objects WHERE name = ?', key).first()
-    : await q(db, 'SELECT name, size, outside FROM objects WHERE name = ? OR name LIKE ? ORDER BY rowid LIMIT 1', name, `%/${name}`).first();
+    : await q(db, "SELECT name, size, outside FROM objects WHERE name = ? OR (substr(name, 65, 1) = '/' AND substr(name, 66) = ?) ORDER BY rowid LIMIT 1", name, name).first();   // not LIKE: D1 refuses a pattern over 50 bytes
   const fetchIt = async () => (had.outside ? (await storeOf(env, had.outside)).store.get(`sync-${await sha(had.name)}`) : take(db, `o:${had.name}`));
   if (method === 'GET') {
     if (!had) return fail(404, 'no such object');
