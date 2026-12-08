@@ -168,10 +168,11 @@ export function filenCarrier(session, opts) {
   };
 }
 
-/** the Filen connection a space holds (the newest word wins; an empty one means disconnected). Every device of the space can read it. */
+/** the Filen connection a space holds (its maker's newest word wins; an empty one means disconnected). Every device of the space can read it. A linked
+ *  device's or unverified entry does not count: it would choose whose account the others send to. */
 export function filenSession(entries) {
   let json = '';
-  for (const e of entries) if (e.op === 'filen=') json = String(e.body.json || '');
+  for (const e of entries) if (e.op === 'filen=' && e.ok !== false && !String(e.writer || '').startsWith('guest.')) json = String(e.body.json || '');
   try { const s = JSON.parse(json); return s && typeof s.apiKey === 'string' && Array.isArray(s.masterKeys) && s.masterKeys.length ? s : null; } catch { return null; }
 }
 

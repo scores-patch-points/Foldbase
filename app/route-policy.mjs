@@ -6,7 +6,7 @@
 // reachable from a log entry, no local-bridge or raw-socket scheme unless it names loopback, no scheme this node has no adapter for.
 // Not covered: DNS that resolves a public name to a private address later (rebinding); resolve-and-pin belongs in the carrier.
 
-const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum', 'gdrive', 'filen']);   // schemes a log entry may add
+const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum', 'gdrive', 'filen', 'gscript']);   // schemes a log entry may add
 import { CLIENT_ID } from './gdrive.mjs';
 const HEX32 = /^[0-9a-f]{32}$/;                                               // regex-ok: a destination hash, not language
 
@@ -27,6 +27,7 @@ export function vetRoute(uri, { origin = 'log', trusted = [] } = {}) {
   if (origin === 'link') return { ok: true };
   if (!LOGGABLE.has(scheme)) return { ok: false, why: `scheme "${scheme}" cannot be added from the log (only a share link or the owner may add it)` };
   if (scheme === 'filen') return uri === 'filen:foldbase' ? { ok: true } : { ok: false, why: 'filen route names something else' };   // only ever talks to Filen
+  if (scheme === 'gscript') return uri === 'gscript:foldbase' ? { ok: true } : { ok: false, why: 'gscript route names something else' };
   if (scheme === 'gdrive') return CLIENT_ID.test(uri.slice('gdrive:'.length)) ? { ok: true } : { ok: false, why: 'gdrive route is not a Google client id' };   // only ever talks to Google
   if (scheme === 'reticulum') {
     const dest = uri.slice('reticulum:'.length).split('?')[0];
