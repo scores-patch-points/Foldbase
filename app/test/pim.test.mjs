@@ -36,7 +36,7 @@ test('1. mail, events and contacts come into the space once, and the next pass a
   const r1 = await pimPass(s, dir, f.deps); assert.equal(r1.mail, 1); assert.deepEqual(r1.dav, { events: 1, contacts: 1 });
   const again = await pimPass(s, dir, f.deps); assert.equal(again.mail, 0); assert.deepEqual(again.dav, { events: 0, contacts: 0 });
   assert.deepEqual(f.calls.imap, [0, 4], 'the second read asked only for mail after the last one');
-  assert.equal(ops(s, 'mail+').length, 1); assert.equal(ops(s, 'mail+')[0].body.text, 'Hi there');
+  assert.equal(ops(s, 'mail+').length, 1); assert.equal(new TextDecoder().decode(await s.readSealed(ops(s, 'mail+')[0].body.part)), 'Hi there'); assert.ok(!JSON.stringify(s.view()).includes('Hi there'), 'the words are not in the log');
   assert.ok(![...JSON.stringify(s.view())].join('').includes('abcd efgh'), 'the app password is nowhere in the space');
   f.deps.dav = () => ({ pull: async () => ({ calendars: [], books: [], events: [{ uid: 'e1', title: 'Stand-up moved', start: '2026-12-15T15:00:00.000Z', end: '', allDay: false, place: '', notes: '', repeats: '', cancelled: false, calendar: 'Home' }], contacts: [] }) });
   assert.equal((await pimPass(s, dir, f.deps)).dav.events, 1, 'a changed event is a new entry; the old one stays in the log');

@@ -30,7 +30,7 @@ const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() }
 const opened = [], closers = [], temps = [];
 after(async () => { for (const s of opened) s.close(); for (const close of closers) await close(); for (const t of temps) fs.rmSync(t, { recursive: true, force: true }); });
 
-const open = async (o = {}, b = mk()) => { const s = await openSpace({ name: 'home', ...b, cells, autosync: false, ...o }); opened.push(s); return s; };
+const open = async (o = {}, b = mk()) => { const s = await openSpace({ holdEverything: true, name: 'home', ...b, cells, autosync: false, ...o }); opened.push(s); return s; };
 const sync = async (...all) => { for (const s of all) { await s.settle(); await s.syncOnce(); } };
 const add = (s, n) => s.append('ws+', { id: n.replaceAll(' ', '-'), name: n });
 const names = (s) => s.view().filter((e) => e.op === 'ws+').map((e) => e.body.name);
@@ -44,7 +44,8 @@ const listen = (server) => new Promise((res) => server.listen(0, '127.0.0.1', ()
 const stop = (server) => () => new Promise((res) => { server.closeAllConnections(); server.close(res); });
 
 async function memoryRelay({ port = 0, ownerKey } = {}) { const r = await startRelay({ port, ownerKey }); closers.push(() => r.close()); return r; }
-async function appRelay() { const url = await listen(appServer); closers.push(stop(appServer)); return { url }; }
+let appUrl = null;   // the app is one server: started once, used by every test of it
+async function appRelay() { if (!appUrl) { appUrl = await listen(appServer); closers.push(stop(appServer)); } return { url: appUrl }; }
 
 // D1 over SQLite. `upTo` stops at a migration, to play a database that has not had the later ones. D1 also refuses a LIKE or GLOB pattern over 50 bytes,
 // which SQLite here does not, so the stand-in refuses it too: a file link on My cloud failed on that while every test passed.
@@ -82,6 +83,16 @@ async function front(worker, env) {
 }
 
 for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay, 'serve.mjs': appRelay, 'Cloudflare Worker': workerRelay, 'My cloud': myCloud })) {
+  test(`${kind}: a content key can be removed, by the space's own devices, and nothing else can`, async () => {
+    const { url, ownersKey } = await start(), spaceKey = N.newSpaceKey(), key = `key/${'a'.repeat(64)}`, blob = `blob/${'b'.repeat(64)}`;
+    const mine = N.httpCarrier(url, { spaceKey, ownerKey: () => ownersKey }), stranger = N.httpCarrier(url);
+    await mine.putNew(key, new Uint8Array([1, 2, 3])); await mine.putNew(blob, new Uint8Array([4]));
+    await assert.rejects(stranger.del(key), 'someone with only the address removes nothing');
+    await assert.rejects(mine.del(blob), 'a file stays as it was put');
+    assert.deepEqual(await mine.get(key), new Uint8Array([1, 2, 3]));
+    await mine.del(key); assert.equal(await mine.get(key), null); assert.deepEqual(await mine.get(blob), new Uint8Array([4]));
+    await mine.del(key);   // again is no error
+  });
   test(`${kind}: someone with only the address can list, get and put nothing; a linked device, a mirror and a file link work`, async () => {
     const { url, db, ownersKey } = await start(); const routes = [`relay:${url}`];
     const F = await open(); add(F, 'start'); const h = addFile(F, 'quarterly figures', 'figures.txt');
