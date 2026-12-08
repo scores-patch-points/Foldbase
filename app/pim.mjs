@@ -93,6 +93,7 @@ function applyRules(space, rules, msgs) {
   }
 }
 /** what is in the person's inbox that the space does not have yet */
+const armored = (words) => String(words || '').trimStart().startsWith('-----BEGIN PGP MESSAGE-----');
 export async function pullMail(space, acct, state, deps) {
   if (!acct.mail) return 0;
   const have = latest(space, 'mail+'), got = await deps.imapFetch({ host: acct.mail.imap.host, port: acct.mail.imap.port, user: acct.mail.user, pass: acct.mail.pass, folder: 'INBOX', limit: 50, sinceUid: state.uidValidity && state.uid ? state.uid : 0, keepFiles: ATT_MAX });
@@ -106,8 +107,10 @@ export async function pullMail(space, acct, state, deps) {
       if (a.data && a.data.length <= budget && space.blobs) { budget -= a.data.length; o.hash = sha(a.data); space.blobs.put(o.hash, a.data, o.type); }
       return o;
     });
-    const body = { id, acct: acct.id, box: 'in', uid: m.uid, mid: m.messageId, re: m.inReplyTo, from: m.from, to: m.to, cc: m.cc, subj: m.subject, date: m.date, text: m.text, att };
-    space.append('mail+', body); fresh.push(body); n++;
+    // the log names the words and holds none of them: they are sealed under a key of their own, so the message can be deleted for good
+    const words = String(m.text || ''), part = await space.putSealed(new TextEncoder().encode(words));
+    const body = { id, acct: acct.id, box: 'in', uid: m.uid, mid: m.messageId, re: m.inReplyTo, from: m.from, to: m.to, cc: m.cc, subj: m.subject, date: m.date, part, pgp: armored(words), att };
+    space.append('mail+', body); fresh.push({ ...body, text: words }); n++;
   }
   applyRules(space, view(space).filter((e) => e.op === 'rule+').map((e) => e.body), fresh);
   state.uid = top; state.uidValidity = got.uidValidity; return n;
@@ -119,12 +122,14 @@ export async function sendMail(space, cfg, deps, wait = CLAIM_WAIT_MS) {
     if (b.acct && acct.id !== b.acct) continue;
     const files = (b.att || []).map((a) => ({ name: a.name, type: a.type, blob: space.blobs && space.blobs.get(a.hash) }));
     if (files.some((a) => !a.blob)) continue;   // a file that has not reached this device yet: the next pass
+    let words = b.text;
+    if (b.part) { try { words = new TextDecoder().decode(await space.readSealed(b.part)); } catch (e) { continue; } }   // its words have not reached this device yet: the next pass
     if (!(await claim(space, b.id, wait))) continue;
     try {
-      const r = await deps.smtpSend({ attachments: files.map((a) => ({ name: a.name, type: a.type, bytes: a.blob.bytes })), host: acct.mail.smtp.host, port: acct.mail.smtp.port, user: acct.mail.user, pass: acct.mail.pass, from: acct.mail.from || acct.mail.user, to: b.to, cc: b.cc || [], subject: b.subj, text: b.text, inReplyTo: b.re });
+      const r = await deps.smtpSend({ attachments: files.map((a) => ({ name: a.name, type: a.type, bytes: a.blob.bytes })), host: acct.mail.smtp.host, port: acct.mail.smtp.port, user: acct.mail.user, pass: acct.mail.pass, from: acct.mail.from || acct.mail.user, to: b.to, cc: b.cc || [], subject: b.subj, text: words, inReplyTo: b.re });
       if (!r.accepted) throw new Error(r.status || 'the server did not accept it');
       space.append('pim-done+', { of: b.id, ok: true, mid: r.messageId });
-      space.append('mail+', { id: idOf('m', mkey(acct, r.messageId)), acct: acct.id, box: 'sent', mid: r.messageId, re: b.re, from: acct.mail.from || acct.mail.user, to: b.to, cc: b.cc || [], subj: b.subj, date: new Date().toISOString(), text: b.text, att: (b.att || []).map((a) => ({ name: a.name, type: a.type })), enc: b.enc || '' }); sent++;
+      space.append('mail+', { id: idOf('m', mkey(acct, r.messageId)), acct: acct.id, box: 'sent', mid: r.messageId, re: b.re, from: acct.mail.from || acct.mail.user, to: b.to, cc: b.cc || [], subj: b.subj, date: new Date().toISOString(), part: b.part || await space.putSealed(new TextEncoder().encode(String(words || ''))), pgp: armored(words), att: (b.att || []).map((a) => ({ name: a.name, type: a.type })), enc: b.enc || '' }); sent++;
     } catch (err) { space.append('pim-done+', { of: b.id, ok: false, err: errText(err, cfg) }); failed++; }
   }
   return { sent, failed };

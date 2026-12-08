@@ -7,7 +7,7 @@ import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONL
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': '*',
   'Access-Control-Max-Age': '600',
 };
@@ -100,6 +100,12 @@ export default {
           : await env.DB.prepare('SELECT value FROM objects WHERE name = ?').bind(name).first()
             || await env.DB.prepare('SELECT value FROM boxed WHERE name = ? ORDER BY rowid LIMIT 1').bind(name).first();
         return !row || row.value == null ? say(404, 'no such object') : bytes(row.value);
+      }
+      // the only thing that is ever removed is a content key (a key/ object), by whoever holds the space's pass
+      if (request.method === 'DELETE' && name.startsWith('key/')) {
+        if (!box) return say(401, NO_PASS);
+        await env.DB.prepare('DELETE FROM boxed WHERE box = ? AND name = ?').bind(box, name).run();
+        return say(200, 'gone');
       }
       if (request.method === 'PUT') {
         if (!box) return say(401, NO_PASS);
