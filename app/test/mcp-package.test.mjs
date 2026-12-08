@@ -1,0 +1,37 @@
+// `npx -p github:scores-patch-points/Foldbase foldbase-mcp` installs only what package.json lists under "files". A module or data file left off that list
+// works from a clone and fails for everyone else, so the list is held to what the command really loads.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { importsOf } from '../../extension/package.mjs';
+
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const pkg = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'));
+const listed = (f) => pkg.files.some((entry) => (entry.endsWith('/') ? f.startsWith(entry) : f === entry));
+// read at run time, not imported
+const DATA = ['app/vendor/pharos/cells.json', 'app/vendor/node-names.json', 'app/vendor/forms/survey.core.min.js', 'app/vendor/forms/survey-js-ui.min.js', 'app/vendor/forms/survey-core.min.css'];
+
+function reached(entry) {
+  const seen = new Set(), todo = [entry];
+  while (todo.length) {
+    const f = todo.pop(); if (seen.has(f)) continue; seen.add(f);
+    for (const spec of importsOf(fs.readFileSync(path.join(repo, f), 'utf8'))) {
+      if (spec.startsWith('node:')) continue;
+      assert.ok(spec.startsWith('.'), `${f} imports "${spec}": the command has no dependencies`);
+      todo.push(path.posix.join(path.posix.dirname(f), spec));
+    }
+  }
+  return [...seen];
+}
+
+test('foldbase-mcp is a command, and everything it loads is in the package', () => {
+  const entry = pkg.bin['foldbase-mcp'];
+  assert.ok(entry, 'package.json names the command');
+  assert.ok(fs.readFileSync(path.join(repo, entry), 'utf8').startsWith('#!/usr/bin/env node\n'));
+  assert.ok(fs.statSync(path.join(repo, entry)).mode & 0o111, 'executable');
+  for (const f of [...reached(entry), ...DATA]) { assert.ok(fs.existsSync(path.join(repo, f)), f); assert.ok(listed(f), `${f} is loaded by foldbase-mcp but not in package.json "files"`); }
+  assert.ok(!pkg.dependencies && !pkg.devDependencies, 'no dependencies');
+  assert.equal(pkg.bin['foldbase-setup'], 'app/setup/wizard.mjs', 'the command a bare npx runs is unchanged');
+});

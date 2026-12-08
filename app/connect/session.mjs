@@ -3,6 +3,9 @@
 //
 // What this computer keeps is sealed (the same store the headless node uses). The passphrase is FOLDBASE_PASSPHRASE if set; else, for a space joined from
 // FOLDBASE_LINK, it is made from that link (nothing extra is written); else a random one is written beside the data, readable only by this user.
+//
+// A link is a share link (eodb-join:...) or the one-time address the app shows under "Link a view-only device" (#p=...). The one-time address is used up
+// the first time; what it gave is then in this computer's sealed copy, so the same setting goes on working.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +13,7 @@ import { createHash, randomBytes, webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { fsBackend } from '../fs-backend.mjs';
-import { readPasted } from '../link.mjs';
+import { readPasted, takeCode } from '../link.mjs';
 import { Refused, appAddress } from './data.mjs';
 
 globalThis.crypto ||= webcrypto;   // Node 18
@@ -21,13 +24,15 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 export const yes = (v) => ['1', 'true', 'yes', 'on'].includes(String(v ?? '').trim().toLowerCase());
 const within = (promise, ms) => { let t; return Promise.race([promise, new Promise((r) => { t = setTimeout(() => r({ error: 'timed out' }), ms); })]).finally(() => clearTimeout(t)); };
 
-/** what a person pasted (the link, or a whole web address holding it) -> the share link */
+/** what a person pasted (a link, or a web address holding one) -> { join } or, for a one-time address, { code, base } */
 export function readLink(text) {
   const got = readPasted(text);
-  if (got?.join) return got.join;
-  if (got) throw new Refused('that is a one-time or password-locked link, which only a person can open. Use a share link (eodb-join:...), such as the one "Connect an assistant" gives');
-  throw new Refused('that is not a Foldbase share link (they look like eodb-join:...)');
+  if (got?.join) return { join: got.join };
+  if (got?.code) { let base; try { base = new URL(String(text).trim()).origin; } catch { throw new Refused('paste the whole one-time address, starting with https://'); } return { code: got.code, base }; }
+  if (got) throw new Refused('that link is locked with a password, which only a person can type. In the app use "Link a view-only device" instead');
+  throw new Refused('that is not a Foldbase share link (eodb-join:..., or the address "Link a view-only device" gives)');
 }
+const linkId = (link) => { const l = readLink(link); return l.join || l.code; };
 /** a relay as a person writes it -> a route */
 export function toRoute(relay) {
   const s = String(relay ?? '').trim();
@@ -41,7 +46,7 @@ export function toRoute(relay) {
 export class Session {
   constructor(o = {}) {
     this.o = { write: false, who: 'AI assistant', syncMs: 5000, ...o };
-    if (this.o.link) this.o.link = readLink(this.o.link);
+    if (this.o.link) { this.o.link = String(this.o.link).trim(); readLink(this.o.link); }   // one that cannot be read is said at once
     this.space = o.space || null; this.owned = false; this.opening = null; this.lastSync = 0; this.named = false; this.queue = Promise.resolve();
   }
   /** settings come from the environment, where secrets do not show in a list of processes */
@@ -55,38 +60,44 @@ export class Session {
   /** a space someone else opened and will close (server.mjs) */
   static around(space, o = {}) { return new Session({ ...o, space }); }
 
-  get dir() { return path.resolve(this.o.dir || path.join(os.homedir(), '.foldbase', 'spaces', this.o.link ? sha(this.o.link).slice(0, 16) : 'default')); }
+  get dir() { return path.resolve(this.o.dir || path.join(os.homedir(), '.foldbase', 'spaces', this.o.link ? sha(linkId(this.o.link)).slice(0, 16) : 'default')); }
   held() { return fs.existsSync(path.join(this.dir, 'store', 'meta', 'keymode.json')); }
   hasSpace() { return !!(this.space || this.o.link || this.held()); }
 
-  keyFor(dir, had, join, derive) {
+  keyFor(dir, had, id, derive) {
     if (this.o.passphrase) return { passphrase: this.o.passphrase };
     const file = path.join(dir, 'passphrase');
     // a random or derived passphrase needs no stretching
     if (fs.existsSync(file)) return { passphrase: fs.readFileSync(file, 'utf8').trim(), iterations: 1000 };
-    if (join && derive) return { passphrase: sha(`foldbase-home/1|${join}`), iterations: 1000 };
+    if (id && derive) return { passphrase: sha(`foldbase-home/1|${id}`), iterations: 1000 };
     if (had) throw new Refused(`the copy in ${dir} is sealed with a passphrase that was not given: set FOLDBASE_PASSPHRASE (or FOLDBASE_LINK, if it was made from a link)`, 401);
     const passphrase = randomBytes(32).toString('base64url');
     fs.writeFileSync(file, `${passphrase}\n`, { mode: 0o600, flag: 'wx' });
     return { passphrase, iterations: 1000 };
   }
 
-  async _open({ join, name, derive }) {
+  async _open({ link, name, derive }) {
     const dir = this.dir, had = this.held(), madeDir = !fs.existsSync(dir);
     const making = ['store', 'blobs', 'foldbase.json', 'passphrase'].filter((n) => !fs.existsSync(path.join(dir, n)));
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const wanted = link ? readLink(link) : null, id = wanted ? wanted.join || wanted.code : null, mark = id ? sha(id).slice(0, 32) : null;
     const configFile = path.join(dir, 'foldbase.json');
     let config = {}; try { config = JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { /* none yet, or a headless node's folder */ }
-    const mark = join ? sha(join).slice(0, 32) : null;
-    if (join && had && config.link && config.link !== mark) throw new Refused(`${dir} already holds a different space: set FOLDBASE_DIR to another folder`, 409);
+    if (wanted && had && config.link && config.link !== mark) throw new Refused(`${dir} already holds a different space: set FOLDBASE_DIR to another folder`, 409);
+    let join = had ? undefined : wanted?.join, spent = false;
+    if (wanted?.code && !had) {
+      try { join = await takeCode(wanted.code, wanted.base); } catch (e) { throw new Refused(`the one-time link could not be used: ${e.message}`, 409); }
+      spent = true;
+    }
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const storeName = config.name || name || this.o.name || 'eodb';
     let space;
     try {
-      space = await openSpace({ name: storeName, backend: fsBackend(path.join(dir, 'store')), blobBackend: fsBackend(path.join(dir, 'blobs')), cells: vendored('pharos/cells.json'), names: vendored('node-names.json'), ...this.keyFor(dir, had, join, derive), join: had ? undefined : join, autosync: true, syncMs: this.o.syncMs });
-      if (join && had && space.role !== 'guest') { space.close(); throw new Refused(`${dir} holds a space of its own: set FOLDBASE_DIR to another folder`, 409); }
+      space = await openSpace({ name: storeName, backend: fsBackend(path.join(dir, 'store')), blobBackend: fsBackend(path.join(dir, 'blobs')), cells: vendored('pharos/cells.json'), names: vendored('node-names.json'), ...this.keyFor(dir, had, id, derive), join, autosync: true, syncMs: this.o.syncMs });
+      if (wanted && had && space.role !== 'guest') { space.close(); throw new Refused(`${dir} holds a space of its own: set FOLDBASE_DIR to another folder`, 409); }
     } catch (e) {
-      // a join that failed leaves nothing behind, so that it can be tried again
-      if (!had) { for (const n of making) fs.rmSync(path.join(dir, n), { recursive: true, force: true }); if (madeDir) try { fs.rmdirSync(dir); } catch { /* not empty */ } }
+      // a join that failed leaves nothing behind, so that it can be tried again; but a one-time link is spent, so what it gave is kept for the next try
+      if (!had && !spent) { for (const n of making) fs.rmSync(path.join(dir, n), { recursive: true, force: true }); if (madeDir) try { fs.rmdirSync(dir); } catch { /* not empty */ } }
+      else if (spent && !fs.existsSync(configFile)) fs.writeFileSync(configFile, JSON.stringify({ v: 1, name: storeName, link: mark }), { mode: 0o600 });
       throw e;
     }
     if (!fs.existsSync(configFile)) fs.writeFileSync(configFile, JSON.stringify({ v: 1, name: storeName, ...(mark ? { link: mark } : {}) }), { mode: 0o600 });
@@ -98,7 +109,7 @@ export class Session {
   async get() {
     if (this.space) return this.space;
     if (!this.hasSpace()) throw new Refused('there is no space here yet: create one (create_space) or join one with a share link (join_space, or set FOLDBASE_LINK)', 409);
-    return (this.opening ||= this._open({ join: this.o.link, derive: true }).finally(() => { this.opening = null; }));
+    return (this.opening ||= this._open({ link: this.o.link, derive: true }).finally(() => { this.opening = null; }));
   }
   async create({ name, relay } = {}) {
     const no = this.writeRefusal(); if (no) throw new Refused(no, 403);
@@ -114,7 +125,7 @@ export class Session {
   }
   async join(link) {
     if (this.hasSpace()) throw new Refused('there is already a space here: point FOLDBASE_DIR at an empty folder to join another', 409);
-    return this._open({ join: readLink(link), derive: false });
+    return this._open({ link, derive: false });
   }
   async shareThrough(route) {
     const space = await this.get();
