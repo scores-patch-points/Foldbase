@@ -69,7 +69,9 @@ function paintFind(msg) {
 const tint = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return 'hsl(' + h + ',32%,26%)'; };
 function pickFind(id) { const F = FIND, it = F.items.find((x) => x.id === id); if (!it) return; if (F.picked.has(id)) F.picked.delete(id); else F.picked.set(id, it); paintFind(); }
 async function addPicked() {
-  const F = FIND, picks = [...F.picked.values()]; if (!picks.length) return; addToFiles();   // back to the Add window, where each one's progress is shown
-  for (const it of picks) { const row = addRow(it.title, 'book-open'); await fetchLink(it.url, row, it.name); }
+  const F = FIND, picks = [...F.picked.values()]; if (!picks.length) return;
+  const where = await askWhere(picks.length === 1 ? picks[0].title : picks.length + ' items'); if (!where) return;
+  addToFiles();   // back to the Add window, where each one's progress is shown
+  for (const it of picks) { const row = addRow(it.title, 'book-open'); await fetchLink(it.url, row, it.name, where.nodes); }
   D = fold(); refreshFilesBehind();
 }
