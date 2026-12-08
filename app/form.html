@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- A form's definition comes from whoever made the link, and this page shares an origin with the app: no script runs here but our own files. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: data: blob:; font-src data:; media-src data: blob:; connect-src https: http://localhost:* http://127.0.0.1:*; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Form</title>
+<link rel="stylesheet" href="./vendor/forms/survey-core.min.css">
+<link rel="stylesheet" href="./form-page.css">
+</head>
+<body>
+<main id="form"></main>
+<div id="note" role="status">Opening the form…</div>
+<noscript>This form needs JavaScript: answers are encrypted in your browser before they are sent.</noscript>
+<script src="./vendor/forms/survey.core.min.js"></script>
+<script src="./vendor/forms/survey-js-ui.min.js"></script>
+<script type="module" src="./form-page.mjs"></script>
+</body>
+</html>
