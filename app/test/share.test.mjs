@@ -13,7 +13,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
 const opened = [], relays = [];
-const open = async (b, extra = {}) => { const sp = await openSpace({ name: 'eodb', ...b, cells, autosync: false, ...extra }); opened.push(sp); return sp; };
+const open = async (b, extra = {}) => { const sp = await openSpace({ holdEverything: true, name: 'eodb', ...b, cells, autosync: false, ...extra }); opened.push(sp); return sp; };
 const relay = async (port = 0) => { const r = await startRelay({ port }); relays.push(r); return r; };
 test.after(async () => { for (const sp of opened) sp.close(); for (const r of relays) await r.close(); });
 const BASE = [['ws+', { id: 'w1', name: 'Shared work' }], ['tb+', { id: 't1', ws: 'w1', name: 'T' }], ['fld+', { tb: 't1', id: 'f1', n: 'N', t: 'text' }], ['row+', { tb: 't1', id: 'r1', v: { f1: 'start' } }]];
@@ -127,7 +127,7 @@ test('12. two spaces on ONE server holding the same file each get their own copy
 
 
 test('13. the link names the space: a guest joins a founder whose space has another name than the guest\'s own (e.g. "Family archive" into a device on "Work")', async () => {
-  const r = await relay(); const A = await openSpace({ name: 'Family archive', ...mk(), cells, autosync: false }); opened.push(A);
+  const r = await relay(); const A = await openSpace({ holdEverything: true, name: 'Family archive', ...mk(), cells, autosync: false }); opened.push(A);
   for (const [op, body] of BASE) A.append(op, body);
   const link = await A.share({ routes: [`relay:${r.url}`] }); await A.settle();
   assert.equal(parseJoin(link).space, 'Family archive', 'the link carries the founder\'s space name');
@@ -139,7 +139,7 @@ test('13. the link names the space: a guest joins a founder whose space has anot
 });
 
 test('14. a link from before the name was carried still joins under a matching name, and under a different one says why it cannot', async () => {
-  const r = await relay(); const A = await openSpace({ name: 'Other', ...mk(), cells, autosync: false }); opened.push(A);
+  const r = await relay(); const A = await openSpace({ holdEverything: true, name: 'Other', ...mk(), cells, autosync: false }); opened.push(A);
   for (const [op, body] of BASE) A.append(op, body);
   const b = parseJoin(await A.share({ routes: [`relay:${r.url}`] })); await A.settle(); delete b.space;
   const old = `eodb-join:1:${Buffer.from(JSON.stringify(b)).toString('base64url')}`;

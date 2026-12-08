@@ -47,6 +47,7 @@ export function scriptCarrier(session, { fresh = REST_MS, ...opts } = {}) {
       return [...names].map((n) => decodeURIComponent(n.slice(6)));
     },
     get,
+    del: async (name) => { await store.del(fileName(name)); names?.delete(fileName(name)); },   // to the trash, which Google empties after 30 days
     async putNew(name, bytes) {
       const had = await get(name);
       if (had) { if (had.length === bytes.length && had.every((x, i) => x === bytes[i])) return; throw Object.assign(new Error(`${name} exists with different bytes; carriers never overwrite`), { status: 409 }); }

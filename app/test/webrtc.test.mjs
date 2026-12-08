@@ -22,7 +22,7 @@ const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos
 const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
 const FAST = { pollMs: 30, listenMs: 0, answerMs: 3000, callMs: 1500, waits: [0, 100, 300] };
 const opened = [], relays = [];
-const open = async (extra = {}) => { const sp = await openSpace({ name: 'eodb', ...mk(), cells, autosync: false, syncMs: 3_600_000, rtc: FAST, ...extra }); opened.push(sp); return sp; };
+const open = async (extra = {}) => { const sp = await openSpace({ holdEverything: true, name: 'eodb', ...mk(), cells, autosync: false, syncMs: 3_600_000, rtc: FAST, ...extra }); opened.push(sp); return sp; };
 const relay = async () => { const r = await startRelay(); relays.push(r); return r; };
 const stop = async (r) => { relays.splice(relays.indexOf(r), 1); await r.close(); };
 /** turned on, as the person does on each device */

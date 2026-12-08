@@ -16,7 +16,9 @@ const TYPE_SQLITE = { text: 'TEXT', longtext: 'TEXT', single: 'TEXT', email: 'TE
 /** fold a log view into current tables. `entries` is the page's LOG shape (op + body). Retractions and edits are applied in order. */
 export function materialize(entries) {
   const dead = deadSet(entries);   // the screen's own rule: a withdrawn withdrawal counts, and deleted-for-good stays gone
-  const tables = new Map();
+  const tables = new Map(), byId = new Map();   // table -> row id -> row, so a row is found without looking along the table
+  const rowsOf = (t) => byId.get(t) || byId.set(t, new Map()).get(t);
+  const add = (t, id, row) => { const m = rowsOf(t); if (!m.has(id)) { m.set(id, row); t.rows.push(row); } };
   for (const e of entries) {
     if (e.op === 'retract' || dead.has(e.id)) continue;
     const b = e.body;
@@ -26,9 +28,9 @@ export function materialize(entries) {
       case 'tb=': { const t = tables.get(b.id); if (t && b.name) t.name = String(b.name); break; }
       case 'fld+': { const t = table(); if (t && !t.columns.some((c) => c.id === b.id)) t.columns.push({ id: b.id, name: b.n, type: b.t || 'text', mapping: b.m || null, to: b.to || null }); break; }
       case 'fld=': { const t = table(); const c = t && t.columns.find((x) => x.id === b.id); if (c && b.set) { const s = b.set; if ('n' in s) c.name = s.n; if ('t' in s) c.type = s.t; if ('m' in s) c.mapping = s.m; if ('to' in s) c.to = s.to; } break; }
-      case 'row+': { const t = table(); if (t && !t.rows.some((x) => x.id === b.id)) t.rows.push({ id: b.id, v: { ...b.v } }); break; }
-      case 'rows+': { const t = table(); if (t) for (const r of b.rows || []) if (!t.rows.some((x) => x.id === r.id)) t.rows.push({ id: r.id, v: { ...r.v }, src: b.src || null }); break; }
-      case 'cell=': { const t = table(); const r = t && t.rows.find((x) => x.id === b.rid); if (r) r.v[b.fid] = b.v; break; }
+      case 'row+': { const t = table(); if (t) add(t, b.id, { id: b.id, v: { ...b.v } }); break; }
+      case 'rows+': { const t = table(); if (t) for (const r of b.rows || []) add(t, r.id, { id: r.id, v: { ...r.v }, src: b.src || null }); break; }
+      case 'cell=': { const t = table(); const r = t && rowsOf(t).get(b.rid); if (r) r.v[b.fid] = b.v; break; }
     }
   }
   return { tables: [...tables.values()] };
