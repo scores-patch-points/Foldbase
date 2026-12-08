@@ -30,7 +30,7 @@ function browser() {
   const heard = {}; let reloads = 0, updates = null;
   const ctx = vm.createContext({ addEventListener: (name, f) => { heard[name] = f; }, EODB_VERSIONS: { autoUpdate: (options) => { updates = options; } }, PLAYER: null, VIEW: {}, REC: null,
     guard: () => false, canLock: () => true, openingSpace: () => 'Work', sealsAway: () => false, automationsRunHere: () => false, esc: (x) => x,
-    window, document, B, openSpace: async () => engine(), sessionStorage: { setItem: nothing }, history: {}, location: { reload: () => { reloads++; } }, framed: null, join: undefined, nearby: null, cells: {}, names: [], spaceName: () => 'Work',
+    window, document, unlocked: nothing, B, openSpace: async () => engine(), sessionStorage: { setItem: nothing }, history: {}, location: { reload: () => { reloads++; } }, framed: null, join: undefined, nearby: null, cells: {}, names: [], spaceName: () => 'Work',
     waitBoot: async () => ({ open: (o) => vm.runInContext('open', ctx)(o) }), askPassphrase: async () => ({ passphrase: 'a long enough pass' }), failOpen: () => { throw new Error('open failed'); },
     bootDone: nothing, bootAnim: nothing, closeM: nothing, refreshLog: nothing, render: nothing, stuckChanged: nothing, warmSpeech: nothing, setTimeout: nothing, seedStart: async () => {}, fold: () => ({}), ic: () => '', wcount: () => 2, waiting: (n) => `${n} waiting` });
   vm.runInContext(`let ENGINE=null,D=null,CNT=0,unsentSince=0,savingSince=0;const LOG=[],U={};\n${source}`, ctx);
@@ -67,7 +67,7 @@ for (const [how, descriptor] of [['missing', null], ['throwing', { get() { throw
     assert.match(b.text(), WARNING);
     assert.match(b.text(), /Sign in/, 'there is still a way to sign in or link a device');
     assert.doesNotMatch(b.text(), /Nothing is saved yet/, 'it is not offered as something that can be saved');
-    assert.equal(await b.run('keepNow()'), true);
+    assert.equal(await b.run('keepNow(true)'), true);
     assert.equal(b.run('UNSAVED'), false);
     assert.match(b.text(), WARNING, 'setting a password saves nothing here, so it stays');
     assert.doesNotMatch(b.text(), /Sign in/);
@@ -76,7 +76,7 @@ for (const [how, descriptor] of [['missing', null], ['throwing', { get() { throw
 
 test('with indexedDB missing, nothing else on the page says the work is saved', () => withIndexedDB(null, async () => {
   const b = browser();
-  await b.firstVisit(); await b.run('keepNow()');
+  await b.firstVisit(); await b.run('keepNow(true)');
   assert.match(b.run("U.full='d1';docStat({id:'d1',kind:'doc'},false)"), /^Not saved · 2 words$/);
   assert.equal(b.run("docStat({id:'d1',kind:'sheet'},false)"), 'Not saved');
   b.run("ENGINE.report=()=>({damaged:[],gaps:[],unpersisted:0,share:{pending:3,error:'offline'}});storebar()");
@@ -88,7 +88,7 @@ test('a browser that can save gets no such warning', () => withIndexedDB({ value
   await b.firstVisit();
   assert.match(b.text(), /Nothing is saved yet/);
   assert.doesNotMatch(b.text(), /cannot save/);
-  await b.run('keepNow()');
+  await b.run('keepNow(true)');
   assert.equal(b.shown.size, 0, 'once there is a password, nothing is left to say');
   assert.equal(b.run("U.full='d1';docStat({id:'d1',kind:'sheet'},false)"), 'Saved');
 }));
@@ -97,7 +97,7 @@ test('where nothing can be saved, closing or reloading asks first once there is 
   const b = browser();
   await b.firstVisit();
   assert.equal(b.leaving(), false, 'nothing has been kept yet: no question');
-  await b.run('keepNow()');
+  await b.run('keepNow(true)');
   assert.equal(b.leaving(), true);
   b.run('lockNow()');
   assert.equal(b.reloads(), 1);
@@ -106,7 +106,7 @@ test('where nothing can be saved, closing or reloading asks first once there is 
 
 test('a device that joined by link is not told to link others, which only the maker can', () => withIndexedDB(null, async () => {
   const b = browser();
-  await b.firstVisit(); await b.run('keepNow()');
+  await b.firstVisit(); await b.run('keepNow(true)');
   b.run("ENGINE.role='guest';warnCantSave()");
   assert.match(b.text(), /open your link in a window that is not private/);
   assert.doesNotMatch(b.text(), /link another device/);
@@ -114,14 +114,14 @@ test('a device that joined by link is not told to link others, which only the ma
 
 test('a new version never reloads such a page by itself: it is offered, and says what updating costs', () => withIndexedDB(null, async () => {
   const b = browser();
-  await b.firstVisit(); await b.run('keepNow()');
+  await b.firstVisit(); await b.run('keepNow(true)');
   assert.equal(await newVersion(b.startUpdates()), false, 'a reload would erase everything');
   assert.match(b.shown.get('upbar').textContent, /Updating erases what is on this page/);
 }));
 
 test('nothing is offered as protecting a space that will not be there, and the locks say what they cost', () => withIndexedDB(null, async () => {
   const b = browser();
-  await b.firstVisit(); await b.run('keepNow()');
+  await b.firstVisit(); await b.run('keepNow(true)');
   assert.match(b.run('setScreenNote()'), /will not be here next time/);
   assert.doesNotMatch(b.run('vPasskey()'), /Add a passkey/);
   assert.match(b.run('vPasskey()'), /nothing here to open next time/);
@@ -130,7 +130,7 @@ test('nothing is offered as protecting a space that will not be there, and the l
 
 test('a browser that can save keeps its old behaviour: no question, updates by itself, passkeys offered', () => withIndexedDB({ value: {} }, async () => {
   const b = browser();
-  await b.firstVisit(); await b.run('keepNow()');
+  await b.firstVisit(); await b.run('keepNow(true)');
   assert.equal(b.leaving(), false);
   assert.equal(await newVersion(b.startUpdates()), true);
   assert.match(b.run('setScreenNote()'), /^Choose a password\./);
@@ -145,7 +145,7 @@ test('a window that forgets on close says so once there is a space, and asks bef
   const settle = () => new Promise((r) => setImmediate(r));
   await b.firstVisit(); await settle();
   assert.doesNotMatch(b.text(), /This window forgets/, 'nothing is kept yet');
-  await b.run('keepNow()'); await settle();
+  await b.run('keepNow(true)'); await settle();
   assert.match(b.text(), /This window forgets\.<\/b> What is here is erased when the browser closes\. To keep it, link another device/);
   assert.equal(b.run("U.full='d1';docStat({id:'d1',kind:'sheet'},false)"), 'Saved for now');
   assert.equal(b.leaving(), true, 'only this window has it');

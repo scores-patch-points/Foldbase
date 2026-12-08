@@ -71,3 +71,16 @@ test('what an older version left in the clear is sealed at the first unlock, and
   assert.ok(!JSON.stringify([...d.local.m]).includes('saved before'));
   assert.equal(work.localStorage.getItem('eodb-nicks'), '{"a":"saved before"}');
 });
+
+// the launch decides whether to ask for the password BEFORE anything is unlocked: a lock setting sealed with the account would read as unset there
+test('every setting that decides whether to ask for a password can be read before unlock, in every account', async () => {
+  for (const [space, framed] of [['Work', undefined], ['Home', 'Home']]) {
+    const d = device(), open = browser(d, framed);
+    await open.EODB_VAULT.open(new Uint8Array(32).fill(3));
+    const switches = ['eodb-lock', 'eodb-askpw', `eodb-seal:${space}`, `eodb-locked:${space}`];
+    for (const k of switches) open.localStorage.setItem(k, 'on');
+    await open.EODB_VAULT.settled();
+    const next = browser(d, framed);   // the page loaded again, still locked
+    for (const k of switches) assert.equal(next.localStorage.getItem(k), 'on', `${k} in ${space}`);
+  }
+});
