@@ -58,7 +58,7 @@ test('4. a rogue writer with the right key but no grant: its entries are quarant
   // a third device that knows the space key but fabricates its own account: it can publish sealed segments, but they do not count under the founder's root
   const rogue = await open(mk()); rogue.append('ws+', { id: 'evil', name: 'INJECTED' });
   const { sealedCarrier, httpCarrier, importKey } = await import('../net.mjs'); const C = await import('../vendor/pharos/carrier.mjs');
-  const carrier = sealedCarrier(httpCarrier(r.url), await importKey(j.key)); await rogue.settle(); await C.publish(rogue._handle, carrier);
+  const carrier = sealedCarrier(httpCarrier(r.url, { spaceKey: j.key }), await importKey(j.key)); await rogue.settle(); await C.publish(rogue._handle, carrier);
   await A.syncOnce(); await G.syncOnce();
   assert.ok(!A.view().some((e) => e.body && e.body.name === 'INJECTED'), 'not in the founder\'s view'); assert.ok(!G.view().some((e) => e.body && e.body.name === 'INJECTED'), 'nor the guest\'s');
 });
@@ -109,7 +109,7 @@ test('10. links are checked: malformed, incomplete and old single-relay forms', 
 
 test('11. a file object whose bytes do not match its hash is refused, even if sealed with the right key', async () => {
   const r = await relay(); const { A, G, link } = await pair([r.url]); const j = parseJoin(link);
-  const { sealedCarrier, httpCarrier, importKey } = await import('../net.mjs'); const carrier = sealedCarrier(httpCarrier(r.url), await importKey(j.key));
+  const { sealedCarrier, httpCarrier, importKey } = await import('../net.mjs'); const carrier = sealedCarrier(httpCarrier(r.url, { spaceKey: j.key }), await importKey(j.key));
   const real = new TextEncoder().encode('the real file'), h = sha(real); const fake = new TextEncoder().encode('SUBSTITUTED CONTENT'); const payload = new Uint8Array(1 + fake.length); payload.set(fake, 1);
   A.append('file+', { ws: 'w1', hash: h, name: 'x.txt', size: real.length, type: 'text/plain', at: 'now' }); await A.syncOnce();
   await carrier.putNew(await A.blobName(h), payload);                 // a hostile route (or member) serves other bytes under the real file's object name

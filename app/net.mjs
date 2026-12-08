@@ -4,20 +4,37 @@
 //                           checked. The relay (or whoever runs it) sees object names, sizes and timing, never contents.
 // Nothing here names or assumes a particular server: the relay address is data in the share link.
 import { PharosError, sha256 } from './vendor/pharos/core.mjs';
+import { PASS_HEADER, KEY_HEADER, OWNER_ONLY, passFor } from './box.mjs';
 const te = new TextEncoder();
 const httpErr = (r, what) => Object.assign(new Error(`relay ${what} failed: ${r.status}`), { status: r.status });
 // a route that is down must fail fast, not hang the whole sync: every request aborts after a short wait
 const TIMEOUT_MS = 5000;
 const fetchT = async (u, opts = {}) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), TIMEOUT_MS); try { return await fetch(u, { ...opts, signal: c.signal }); } finally { clearTimeout(t); } };
 
-export function httpCarrier(base) {
+// `spaceKey` (hex) opens this space's own box on the relay (box.mjs); without it only a shared file can be read there. `ownerKey()` gives the key a relay
+// may ask for before it starts a new box.
+export function httpCarrier(base, { spaceKey, ownerKey } = {}) {
   const url = (p) => base.replace(/\/+$/, '') + p;
+  let pass = null, plain = false;
+  const call = async (p, opts = {}) => {
+    const headers = spaceKey ? { [PASS_HEADER]: await (pass ||= passFor(spaceKey, base)) } : {}, key = opts.method === 'PUT' && ownerKey && ownerKey();
+    if (key) headers[KEY_HEADER] = key;
+    if (plain) { const r = await fetchT(url(p), opts); if (r.status !== 401) return r; plain = false; }   // 401: it has boxes now
+    try { return await fetchT(url(p), { ...opts, headers }); }
+    catch (e) {
+      // a cloud of someone's own from before boxes allows only some headers, so a browser stops a request carrying the pass before sending it: ask it the
+      // old way. Nothing is given away by this: a relay with boxes allows the header, and refuses what comes without it.
+      if (!spaceKey || e.name !== 'TypeError') throw e;
+      const r = await fetchT(url(p), opts); plain = r.status !== 401; return r;
+    }
+  };
   return {
-    async list() { const r = await fetchT(url('/o')); if (!r.ok) throw httpErr(r, 'list'); return r.json(); },
-    async get(name) { const r = await fetchT(url('/o/' + encodeURIComponent(name))); if (r.status === 404) return null; if (!r.ok) throw httpErr(r, 'get'); return new Uint8Array(await r.arrayBuffer()); },
+    async list() { const r = await call('/o'); if (!r.ok) throw httpErr(r, 'list'); return r.json(); },
+    async get(name) { const r = await call('/o/' + encodeURIComponent(name)); if (r.status === 404) return null; if (!r.ok) throw httpErr(r, 'get'); return new Uint8Array(await r.arrayBuffer()); },
     async putNew(name, bytes) {
-      const r = await fetchT(url('/o/' + encodeURIComponent(name)), { method: 'PUT', body: bytes });
+      const r = await call('/o/' + encodeURIComponent(name), { method: 'PUT', body: bytes });
       if (r.status === 409) throw Object.assign(new Error(`${name} exists with different bytes; carriers never overwrite`), { status: 409 });
+      if (r.status === 403) throw Object.assign(new Error(OWNER_ONLY), { status: 403 });
       if (!r.ok) throw httpErr(r, 'put');
     },
   };

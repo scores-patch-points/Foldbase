@@ -38,7 +38,7 @@ test('a mirror sees changes live, cannot write, and cannot talk its way into wri
   A.grantCap(M._handle, key, { subject: me.pub, writer: `${M._handle.writer}`, scope: '*', rights: ['read', 'write'] });
   core.weave(M._handle, { cell: 'INS·Figure', kind: 'ws', addr: 'ws:evil', body: { id: 'evil', name: 'forged' } });
   I.signNew(M._handle, me);
-  const relay = N.sealedCarrier(N.httpCarrier(base), await N.importKey(parseJoin(link).key));
+  const relay = N.sealedCarrier(N.httpCarrier(base, { spaceKey: parseJoin(link).key }), await N.importKey(parseJoin(link).key));
   const sent = await C.publish(M._handle, relay);
   assert.ok(sent.published > 0, 'the forged entries did reach the relay');
   await F.syncOnce();
