@@ -1,7 +1,10 @@
 Vendored, never edited: the portable modules of the pharos repository (scores-patch-points/pharos-prepublic), copied from its commit named below.
-Their sha256 hashes are in VENDOR.sha256 and checked by app/test/vendor.test.mjs: a mismatch means a file was edited or the copy is out of date.
-To update: copy the files from a newer pharos commit, regenerate VENDOR.sha256 (cd app/vendor/pharos && shasum -a 256 *.mjs cells.json > ../VENDOR.sha256), and change the commit below.
-pharos commit: 9ca6bd7940fd72307bc03f892e1f3fe3064c55ae
+pharos/ holds them (from its lib/, and cells.json) and pharos/vendor/ is its lib/vendor copied whole: the parts of @noble/curves and @noble/hashes 2.4.0 (MIT, Paul Miller, each with its LICENSE) that ed25519.mjs signs and verifies with.
+pharos/package.json is this app's, not pharos's: it marks noble's .js files as modules for Node. Keep it when copying.
+Their sha256 hashes (that file's too) are in VENDOR.sha256, named from pharos/, and checked by app/test/vendor.test.mjs: a mismatch means a file was edited or the copy is out of date.
+To update: copy the files and the lib/vendor folder from a newer pharos commit, replace the pharos lines of VENDOR.sha256 (cd app/vendor/pharos && find . -type f | sed 's|^\./||' | sort | xargs shasum -a 256 prints them; keep the other sections' lines), and change the commit below.
+One file is not that commit's: browser-store.mjs carries a change made here (14cb6e8: where there is no IndexedDB it keeps its encrypted store in memory) that pharos does not have. Do not copy pharos's over it until pharos has it.
+pharos commit: 4ace2623cf7f0dd7bc3ccd3d5837d6433e3c85f5
 
 Also vendored, never edited: the chat modules of the foldbase-chat repository (local repo ~/Downloads/workspace/foldbase-chat, not yet on a remote), copied to chat/ from its commit named below.
 Their hashes are in VENDOR.sha256 under the name chat/<file>. To update: copy the files from a newer foldbase-chat commit, regenerate those lines (shasum -a 256 chat/*.mjs), and change the commit below.

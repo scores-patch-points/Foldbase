@@ -12,6 +12,8 @@ const appRoot = path.resolve(here, '..', 'app');
 const EXTENSION_FILES = ['manifest.json', 'background.js', 'content.js', 'popup.html', 'sidepanel.html', 'README.md'];
 const APP_FILES = ['engine.mjs', 'net.mjs', 'box.mjs', 'graph.mjs', 'naming.mjs', 'contact.mjs', 'direct.mjs', 'tabular.mjs'];
 const VENDOR_DIR = path.join(appRoot, 'vendor', 'pharos');
+// all of it, however deep: ed25519.mjs imports from vendor/pharos/vendor, and those folders carry their licences
+const walk = (dir, at = '') => fs.readdirSync(path.join(dir, at), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(dir, `${at}${e.name}/`) : [at + e.name]));
 
 // ---- a minimal ZIP (STORE, no compression) -------------------------------------------------------------------------
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -44,7 +46,7 @@ export function buildExtension(outDir) {
   const entries = [];
   for (const f of EXTENSION_FILES) entries.push({ name: f, data: fs.readFileSync(path.join(here, f)) });
   for (const f of APP_FILES) entries.push({ name: f, data: fs.readFileSync(path.join(appRoot, f)) });
-  for (const f of fs.readdirSync(VENDOR_DIR)) if (/\.(mjs|json)$/.test(f)) entries.push({ name: 'vendor/pharos/' + f, data: fs.readFileSync(path.join(VENDOR_DIR, f)) });
+  for (const f of walk(VENDOR_DIR)) entries.push({ name: 'vendor/pharos/' + f, data: fs.readFileSync(path.join(VENDOR_DIR, f)) });
   fs.mkdirSync(outDir, { recursive: true });
   const out = path.join(outDir, 'eodb-extension.zip');
   fs.writeFileSync(out, zip(entries));
