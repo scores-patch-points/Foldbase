@@ -22,7 +22,9 @@ export function quoteCards(m, h) {
   const all = [...by], others = (m.cites || []).filter((at) => !by.has(at));
   const missing = acc.parts.filter((p) => p.standing === 'gap').map((p) => p.missing).filter(Boolean);
   const more = all.length - Math.min(all.length, CARDS) + others.length;
-  return (missing.length ? '<div class="qgap">Not found: ' + esc(missing.join(', ')) + '. Closest:</div>' : '') + '<div class="qcards">' + all.slice(0, CARDS).map(card).join('') + '</div>' +
+  // what the chat itself said stays on top: the cards under it are places in the files, not its answer
+  const said = acc.parts.find((p) => p.standing === 'gap' && p.said);
+  return (said ? h.md(said.text) : '') + (missing.length ? '<div class="qgap">Not found: ' + esc(missing.join(', ')) + '. Closest:</div>' : '') + '<div class="qcards">' + all.slice(0, CARDS).map(card).join('') + '</div>' +
     (more ? '<details class="qmore"><summary>' + more + ' more file' + (more === 1 ? '' : 's') + '</summary><div class="qcards">' + all.slice(CARDS).map(card).join('') +
       others.map((at) => '<button type="button" class="qcard" onclick="goSrc(\'' + esc(at) + '\')">' + head(at) + '</button>').join('') + '</div></details>' : '');
 }

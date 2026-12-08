@@ -2999,122 +2999,6 @@ function gradeAnswer(answer,facts){const F=window.Falsify;if(!F||!F.falsifyAnswe
  if(pg){const flat=pg.variance<1.5&&pg.sentences>=3;out.push({s:(flat?'\u26a0 flatline: no blink, no cut (Murch)':'\u2713 '+pg.blinkPoints.length+' blink'+(pg.blinkPoints.length===1?'':'s')+' where the thought turns \u00b7 variance '+pg.variance.toFixed(1)),standing:flat?'unsupported':'supported'});}
  return out;}
 
-// DEF the void: parse a question into what space it opens (slot, anchor, relation, kind).
-// The void is the shape of what's missing — what must be filled. (void-shape.js::declareVoid, nine operators)
-function defVoid(q){const t=String(q||'').trim().toLowerCase();const toks=askToks(t);
- let slot='thing',relation=null;
- const has=w=>t.split(' ').includes(w);
- if(has('how')&&has('many'))slot='quantity';
- else if(has('count')||has('number'))slot='quantity';
- else if(has('who')||has('whom')||has('whose'))slot='person';
- else if(has('when'))slot='time';
- else if(has('where'))slot='place';
- else if(has('why'))slot='reason';
- else if(has('how'))slot='manner';
- else if(has('what')||has('which')||has('list')||has('show')||has('find')||has('search')||has('cross')||has('cross-reference')||has('compare')||has('join'))slot='thing';
- const rels=['sum','total','average','avg','mean','max','min'];for(const r of rels)if(has(r)){relation=r;break;}
- return {slot,anchor:toks,relation,question:t};}
-// EVA against the void: does the ground fill the slot? Returns {filled, answer, steps}.
-// EVA against the void: does the ground fill the slot? The response type EMERGES from the slot + ground.
-// No hardcoded patterns — the void's slot determines what kind of answer is needed.
-function evaAgainst(v,att){const steps=[];const tbs=wsTables(U.ws),fl=D.files,ds=wsDocs(U.ws);const anchor=v.anchor||[];
- // SEG: segment the void's anchor into search terms
- const terms=anchor.filter(w=>w.length>2);
- // CON: connect the ground to the void — find what matches
- const ground=[];
- for(const tb of tbs)ground.push({type:'table',name:tb.name,rows:tb.r,fields:tb.f});
- for(const f of fl)ground.push({type:'file',name:f.name,size:f.size,kind:f.type,reads:READS(f.hash)});
- for(const d of ds)ground.push({type:'doc',name:d.title,kind:d.kind,text:blkText(d)});
- // SYN: synthesize the answer from the slot + connected ground
- if(v.slot==='quantity'){
-  const hasRel=v.relation&&['sum','total','average','avg','mean'].includes(v.relation);
-  if(hasRel){
-   for(const tb of tbs){const toks=v.anchor;const fld=tb.f.find(f=>toks.some(x=>f.n.toLowerCase().includes(x)));if(fld){const vals=tb.r.map(r=>Number(r.v[fld.id])).filter(n=>!isNaN(n));if(vals.length){const r=v.relation.startsWith('avg')||v.relation==='mean'?vals.reduce((a,b)=>a+b,0)/vals.length:vals.reduce((a,b)=>a+b,0);steps.push((v.relation.startsWith('avg')||v.relation==='mean'?'averaged':'summed')+' '+fld.n+' = '+r+' over '+vals.length+' rows');return {filled:true,answer:(v.relation.startsWith('avg')||v.relation==='mean'?'Average':'Total')+' '+fld.n+': '+r.toLocaleString()+' (over '+vals.length+' rows).',steps};}}}
-  }
-  // count: what is being counted?
-  const anchor=v.anchor.join(' ');
-  if(anchor.includes('file')){steps.push('counted '+fl.length+' files');return {filled:true,answer:fl.length+' file'+(fl.length===1?'':'s')+'.',steps};}
-  if(anchor.includes('table')){steps.push('counted '+tbs.length+' tables');return {filled:true,answer:tbs.length+' table'+(tbs.length===1?'':'s')+'.',steps};}
-  if(anchor.includes('doc')||anchor.includes('note')){const n=ds.length;steps.push('counted '+n+' docs/notes');return {filled:true,answer:n+' document'+(n===1?'':'s')+' and notes.',steps};}
-  // default: count rows in the named table
-  for(const tb of tbs){if(v.anchor.some(a=>tb.name.toLowerCase().includes(a))){steps.push('counted '+tb.r.length+' rows');return {filled:true,answer:tb.r.length+' row'+(tb.r.length===1?'':'s')+' in '+tb.name+'.',steps};}}
-  // count all rows only when rows are what is asked for: any other "how many" is a question for what the files say
-  if(!v.anchor.some(a=>a==='rows'||a==='records'))return {filled:false,answer:null,steps};
-  const totalRows=tbs.reduce((a,t)=>a+t.r.length,0);steps.push('counted '+totalRows+' rows across '+tbs.length+' tables');return {filled:true,answer:totalRows+' rows across '+tbs.length+' tables.',steps};
- }
- if(v.slot==='thing'){
-  // list: if the question asks to list/show, return what's there
-  const asksList=anchor.some(w=>['list','show','what','all'].includes(w));
-  if(asksList&&!terms.length){steps.push('listed database overview');return {filled:true,answer:W().name+': '+tbs.length+' tables, '+fl.length+' files, '+ds.length+' docs/notes.',steps};}
-  // search: if there are search terms, search the ground
-  if(terms.length){
-   const hits=[];
-   for(const g of ground){
-    if(g.type==='table')for(const r of g.rows){const v2=JSON.stringify(r.v);if(terms.some(t=>v2.toLowerCase().includes(t)))hits.push(g.name+': '+g.fields.map(f=>r.v[f.id]).filter(x=>x!=null).join(' | '));}
-    if(g.type==='file'){if(terms.some(t=>g.name.toLowerCase().includes(t)))hits.push('file: '+g.name);
-     const isCsv=/csv/i.test(g.kind)||g.name.toLowerCase().endsWith('.csv');if(isCsv){const sc=srcOf?srcOf(g.name):null;if(sc){const rows=sc.rows.filter(r=>terms.some(t=>r.join(' ').toLowerCase().includes(t)));if(rows.length)rows.forEach(r=>hits.push('file: '+g.name+' \u2192 '+r.join(' | ')));}}}
-   }
-   if(hits.length){steps.push('searched '+terms.join(', ')+' \u2192 '+hits.length+' hit'+(hits.length===1?'':'s'));return {filled:true,answer:hits.join('\n'),steps};}
-  }
-  // lookup: if the question names a specific thing
-  const named=ground.filter(g=>g.type!=='doc'&&terms.some(t=>g.name.toLowerCase().includes(t)));
-  if(named.length===1){steps.push('found '+named[0].type+' '+named[0].name);return {filled:true,answer:named[0].name+' ('+(named[0].rows?named[0].rows.length+' rows':named[0].size?fmtSize(named[0].size):'')+')',steps};}
- }
- return {filled:false,answer:null,steps};}
-function mechCross(q){const t=String(q||'').trim().toLowerCase();const tbs=D.tb;
- const mentioned=tbs.filter(tb=>t.includes(tb.name.toLowerCase()));
- if(mentioned.length<2)return null;
- const fields=mentioned.map(tb=>tb.f);let shared=null;
- // exact name match
- for(const f of fields[0]){if(fields.slice(1).every(fs=>fs.some(x=>x.n.toLowerCase()===f.n.toLowerCase()))){shared=f;break;}}
- if(!shared){
-  // standard term match
-  for(const f of fields[0]){if(f.m&&fields.slice(1).every(fs=>fs.some(x=>x.m===f.m))){shared=f;break;}}
- }
- if(!shared){
-  // semantic alias match
-  for(const f of fields[0]){
-   const key=f.n.toLowerCase();
-   const alias=CROSS_ALIAS[key];
-   if(alias&&fields.slice(1).every(fs=>fs.some(x=>x.n.toLowerCase()===alias))){shared=f;break;}
-  }
- }
- if(!shared){
-  // substring match
-  for(const f of fields[0]){
-   const key=f.n.toLowerCase();
-   if(fields.slice(1).every(fs=>fs.some(x=>{const xn=x.n.toLowerCase();return xn.includes(key)||key.includes(xn);}))){
-    shared=f;break;}
-  }
- }
- if(!shared)return {answer:'No shared field found between '+mentioned.map(t=>t.name).join(' and ')+'.',steps:['no join key'],mech:true};
- const fieldIn=(tb,name)=>tb.f.find(f=>f.n.toLowerCase()===name.toLowerCase())||tb.f.find(f=>{const a=f.n.toLowerCase(),b=name.toLowerCase();return a.includes(b)||b.includes(a);});
- const name0=shared.n, name1=CROSS_ALIAS[name0.toLowerCase()]||name0;
- const t0=mentioned[0],t1=mentioned[1];
- const f0=fieldIn(t0,name0), f1=fieldIn(t1,name1);
- if(!f0||!f1)return {answer:'Could not find join field in both tables.',steps:['no join field'],mech:true};
- const results=[];
- for(const r0 of t0.r){
-  const v0=r0.v[f0.id];const matches=t1.r.filter(r1=>r1.v[f1.id]===v0);
-  if(matches.length){
-   const agg0={},agg1={};
-   for(const f of t0.f){const vals=t0.r.filter(r=>r.v[f0.id]===v0).map(r=>Number(r.v[f.id])).filter(n=>!isNaN(n));if(vals.length)agg0[f.n]=vals.reduce((a,b)=>a+b,0);}
-   for(const f of t1.f){const vals=matches.map(r=>Number(r.v[f.id])).filter(n=>!isNaN(n));if(vals.length)agg1[f.n]=vals.reduce((a,b)=>a+b,0);}
-   results.push({key:v0,agg0,agg1,count:matches.length});
-  }
- }
- if(!results.length)return {answer:'No matching rows found between '+t0.name+' and '+t1.name+' on "'+shared.n+'".',steps:['join on '+shared.n+' \u2192 0 matches'],mech:true};
- const lines=['Cross-reference: '+t0.name+' \u2194 '+t1.name+' (join on "'+shared.n+'")'];
- for(const res of results){
-  const parts=[res.key+':'];
-  for(const [k,v] of Object.entries(res.agg0))parts.push(t0.name+'.'+k+'='+v);
-  for(const [k,v] of Object.entries(res.agg1))parts.push(t1.name+'.'+k+'='+v);
-  const a0=Object.values(res.agg0).find(v=>typeof v==='number');const a1=Object.values(res.agg1).find(v=>typeof v==='number');
-  if(a0&&a1&&a1>0){const ratio=a0/a1;if(ratio>2)parts.push('RATIO '+ratio.toFixed(1)+':1 \u2014 EXCEEDS 2:1');}
-  lines.push(parts.join(' | '));
- }
- return {answer:lines.join('\n'),steps:['joined '+t0.name+' \u2194 '+t1.name+' on "'+shared.n+'" \u2192 '+results.length+' match'+(results.length===1?'':'es')],mech:true};}
-
 // EVA: evaluate the mouth's output against the void (instruction rules). Returns {ok, violations}.
 function evaRules(answer){const v=[];const t=String(answer||'');
  if(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}]/u.test(t))v.push('emoji');
@@ -3155,7 +3039,6 @@ async function research(q){
  const answer=mouth?voice(mouth):(fallbackAnswer(q,facts));
  const checks=gradeAnswer(answer,facts);
  return {answer,facts,system:personaFor(q),user,checks,mouth};}
-function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
 /* ---- Ask: the chat is the vendored foldbase-chat modules (vendor/chat); this is the page's side of it ---- */
 // what Ask may read: the folded space only, so a retracted or deleted-for-good item is never in an answer
 const _ftext=new Map();
@@ -3173,44 +3056,53 @@ let CHATIX=null,CHATIXKEY='',CHATIXBUSY=false;
 const chatKey=(()=>{let at=0,n=0,log=null;return()=>{if(log!==LOG){log=LOG;at=0;n=0;}for(;at<LOG.length;at++){const op=LOG[at].op;if(op!=='chat+'&&op!=='chatmsg+'&&op!=='chat=')n++;}return D?n+':'+D.files.length+':'+D.docs.length:'';};})();
 // each file's text is read once, a few at a time, so opening Ask on a large space does not stop the page
 async function warmTexts(){let t=performance.now();for(const f of D.files){chatFileText(f);if(performance.now()-t>8){await new Promise(r=>setTimeout(r,0));t=performance.now();}}}
-function chatReindex(){if(U.sel!=='chat')return;   // only while Ask is open: nothing else needs the index, and building it costs the page time
- const k=chatKey();if(CHATIXKEY===k||CHATIXBUSY||!window.Chat||!Chat.makeIndexAsync)return;CHATIXBUSY=true;
- warmTexts().then(()=>{const view=chatView('',[]);return Chat.makeIndexAsync(view).then(async ix=>{if(ix){CHATIX=ix;CHATIXKEY=k;const f=await Chat.calibrateAsync(ix,Chat.retrieve,view);if(f!=null&&ix.floor==null)ix.floor=f;}})}).catch(()=>{}).finally(()=>{CHATIXBUSY=false;});}
-setTimeout(()=>setInterval(chatReindex,1500),1500);
-/* speaking: when chosen, a model on this machine (Ollama) voices what Ask found; nothing leaves the device. By default, or without one, the quoted sentences are shown. */
-let TALKM=null,TALKSEEN=false;
-async function findTalker(){if(TALKSEEN)return;TALKSEEN=true;
- try{const c=new AbortController(),t=setTimeout(()=>c.abort(),1500),r=await fetch(EODB_MODEL.url+'/api/tags',{signal:c.signal});clearTimeout(t);const names=((await r.json()).models||[]).map(m=>m.name).filter(n=>!/embed/i.test(n));
-  TALKM=[EODB_MODEL.model,'qwen2.5:7b','llama3.2:3b','gemma2:2b'].find(n=>names.includes(n))||names[0]||null;if(TALKM){EODB_MODEL.model=TALKM;if(U.sel==='chat')render();}}catch(e){TALKM=null;}}
-const talking=()=>!!TALKM&&localStorage.getItem('eodb.talk')==='on';   // quoting is the default; talking is chosen
+// Ask is a screen on the one chat (The Fold's), reached at ./reader/. It answers; the page answers nothing beside it, and says so when it is not there.
+// What the chat is given to read: the folded space only, each item under its own address so a reply can open it. With something attached, only that.
+// Tables are not given to it: told as sentences, its reader answers a row's question with another row's figure, so a table is a stated gap, not a guess.
+// a plain text file the app has not processed yet is still its own text
+function plainText(f){if(!String(f.type||'').startsWith('text/'))return '';const b=BLOBS.get(f.hash);try{return b?new TextDecoder().decode(b.bytes):'';}catch(e){return '';}}
+// Files and mail can be many and long, and the chat reads at its own pace: it is given only the passages that bear on the question (found by their words, which
+// only says where to look), with a few lines either side. Notes and documents it is given whole, and so is anything attached.
+const PASSAGES=5;   // typed gap: how many passages of files and mail one question brings to be read
+async function nearPassages(q,items){
+ if(!items.length)return [];
+ const files=items.map(d=>({hash:d.addr,name:'',text:d.paras.join('\n')}));
+ const view={docs:[],tables:[],files},index=await Chat.makeIndexAsync(view);
+ return Chat.retrieve(q,view,{index,limit:PASSAGES}).map(h=>{const at=Math.max(0,h.best||0);return {addr:h.addr.slice(5),paras:h.paras.slice(Math.max(0,at-1),at+2)};});}
+async function chatGiven(q,att){const all=chatSources(att);if(att&&att.length)return {docs:all};
+ const whole=all.filter(d=>d.addr.startsWith('doc:'));return {docs:whole.concat(await nearPassages(q,all.filter(d=>!d.addr.startsWith('doc:'))))};}
+function chatSources(att){
+ const want=att&&att.length?new Set(att.map(a=>(a.kind==='table'?'tb:':a.kind==='file'?'file:':'doc:')+a.id)):null,has=a=>!want||want.has(a),out=[];
+ // a note that is a title and one bare value under it ("the name of my pet" / "Harold") says its title: without it the value is about nothing
+ for(const d of D.docs){if(d.kind==='sheet'||!has('doc:'+d.id))continue;let paras=d.blocks.map(b=>b.x).filter(Boolean);
+  if(paras.length===1&&d.title&&!['.','!','?'].includes(paras[0].trim().slice(-1)))paras=[d.title+': '+paras[0].trim()];
+  out.push({addr:'doc:'+d.id,paras});}
+ for(const f of D.files){if(!has('file:'+f.hash))continue;const t=chatFileText(f)||plainText(f);if(t)out.push({addr:'file:'+f.hash,paras:String(t).split('\n')});}
+ if(!want)for(const m of PIM().mail){if(isArmored(m.text))continue;out.push({addr:'mail:'+m.id,paras:[m.subj?'The subject is '+m.subj+'.':''].concat(String(m.text||'').split('\n'))});}
+ return out;}
+const talking=()=>localStorage.getItem('eodb.talk')==='on';
 function toggleTalk(){localStorage.setItem('eodb.talk',talking()?'off':'on');render();}
-const modePick=()=>talking()?'<select class="cmodesel" aria-label="What to ask for" title="Tell: what the files say. Lie or invent: made up because you asked, and logged as that." onchange="U.askMode=this.value">'+[['tell','Tell'],['invent','Invent'],['lie','Lie']].map(([v,l])=>'<option value="'+v+'"'+((U.askMode||'tell')===v?' selected':'')+'>'+l+'</option>').join('')+'</select>':'';
-const talkToggle=()=>TALKM?'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'Replies are spoken by '+esc(TALKM)+' on this device. Select to quote instead.':'Replies are quoted sentences. Select to have '+esc(TALKM)+' on this device speak them.')+'">'+(talking()?'Talking':'Quoting')+'</button>':'';
-function chatModel(){return talking()?async(p,on)=>askModel(p.user,p.system,on):null;}
+const talkToggle=()=>'<button class="chipb talk'+(talking()?' on':'')+'" aria-pressed="'+talking()+'" onclick="toggleTalk()" title="'+(talking()?'A model on this computer words what the chat decided':'The chat answers in its own words')+'">'+(talking()?'Talking':'Plain')+'</button>';
+// where the chat has nothing, the places in the person's files that share the question's words are shown under what it said, as cards. They are not an answer.
+async function fileCards(q,view,said,onChunk){
+ const files=view.docs.filter(d=>d.addr.startsWith('file:')).map(d=>{const f=D.files.find(x=>'file:'+x.hash===d.addr);return {hash:d.addr.slice(5),name:f?f.name:'file',text:d.paras.join('\n')};});
+ if(!files.length)return null;
+ let found;try{found=await Chat.ask({q,view:{docs:[],tables:[],files}});}catch(e){return null;}
+ const places=(found.account&&found.account.parts||[]).filter(p=>p.at&&(p.standing==='excerpt'||p.standing==='stated'));
+ if(!places.length)return null;
+ if(onChunk)onChunk(said);
+ return {answer:said,cites:[],checks:[],sources:found.sources,account:{mode:'tell',asked:'person',parts:[{standing:'gap',said:true,text:said},...places],refused:[]}};}
 async function ask(q,att,c,onChunk){
- // every reply is accounted for (stated, follows, gap, or a lie or invention that was asked for), so there is no canned greeting here
- const mode=talking()&&U.askMode?U.askMode:'tell',ix=CHATIXKEY===chatKey()?CHATIX:null;
- const chat=()=>Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:chatModel(),mode,onToken:onChunk||(()=>{}),index:ix});
- const mech=mode==='tell'?mechAnswer(q,att):null;
- // a reply that is only the names of files whose names share a word with the question is the weakest kind: if what the files SAY answers it, say that
- const namesOnly=mech&&String(mech.answer).split('\n').every(l=>/^file: [^→]*$/.test(l.trim()));
- // the real reader, when it runs beside the page: it reads the notes and the question. Where it has no answer, the page goes on as before, saying so first
- let unread='';
- if(mode==='tell'&&!(att&&att.length)&&await readerOn()){try{const r=await READER.ask(q,chatView(q,att),chatKey());
-   if(r.answered){const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);return {answer,cites:r.cites,checks:[{s:'read by the reader',standing:'supported'}],account:Chat.follows(answer,r.cites,'read by the reader')};}
-   unread=r.text;}catch(e){}}
- const said=async(x)=>{if(!unread||!x.cites||!x.cites.length)return unread&&!(x.cites||[]).length?{...x,answer:unread}:x;return {...x,answer:unread+'\n\nText sharing words:\n'+x.answer};};
- if(mech&&namesOnly){const r=await chat();if(r.cites&&r.cites.length)return said(r);}
- if(mech){if(onChunk)onChunk(mech.answer);return {answer:mech.answer,cites:[],checks:[{s:mech.steps.join(' → '),standing:'supported'}],account:Chat.follows(mech.answer,wsTables(U.ws).map(t=>'tb:'+t.id),mech.steps.join(' → '))};}
- if(!unread)return chat();
- return said(await Chat.ask({q,view:chatView(q,att),history:c?c.msgs:[],model:null,mode,onToken:()=>{},index:ix}));}
-let READERUP=null,READERCHECK=0;
-async function readerOn(){if(localStorage.getItem('eodb.reader')==='off')return false;if(READERUP===null||(!READERUP&&Date.now()-READERCHECK>5000)){READERCHECK=Date.now();const was=READERUP;READERUP=await READER.available();if(was!==READERUP&&U.sel==='chat')setTimeout(()=>{const el=document.getElementById('cq');if(!asking&&!(el&&el.value))render();},0);}return READERUP;}
-function toggleReader(){localStorage.setItem('eodb.reader',localStorage.getItem('eodb.reader')==='off'?'on':'off');render();}
-const readerToggle=()=>{if(READERUP===null)readerOn();if(!READERUP&&localStorage.getItem('eodb.reader')!=='off')return '';const on=localStorage.getItem('eodb.reader')!=='off';return '<button class="chipb talk'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="toggleReader()" title="'+(on?'Questions are read by the reader on this computer':'Questions are matched by their words')+'">'+(on?'Reading':'Matching')+'</button>';};
-function mechAnswer(q,att){const v=defVoid(q);const r=evaAgainst(v,att);if(r.filled)return {answer:r.answer,steps:r.steps,mech:true};const cross=mechCross(q);if(cross)return cross;return null;}
-function vChat(){findTalker();const c=curChat();
- const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+modePick()+readerToggle()+siteToggle()+talkToggle()+ocToggle()+'</span></div>';
+ const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
+ if(!await READER.available())return gap('The chat is not running on this device.');
+ if(att&&att.some(a=>a.kind==='table'))return gap('The chat cannot read tables yet.');
+ const view=await chatGiven(q,att);
+ let r;try{r=await READER.ask(q,view,chatKey()+':'+(att||[]).map(a=>a.id).join(','),{voice:talking()});}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}
+ if(!r.answered){const said=r.text||'The chat gave no answer.';return await fileCards(q,{docs:chatSources(att)},said,onChunk)||gap(said);}
+ const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);
+ return {answer,cites:r.cites,checks:[],account:Chat.follows(answer,r.cites,'answered by the chat')};}
+function vChat(){const c=curChat();
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+talkToggle()+siteToggle()+'</span></div>';
  return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
@@ -3230,10 +3122,7 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  let text='',raf=0;const paint=()=>{raf=0;if(bubble){bubble.innerHTML=md(text);if(box)box.scrollTop=box.scrollHeight;}};
  const onTok=()=>{};   // nothing is shown until the reply and its account are in the log
  let r;
- if(U.chatBackend==='opencode'&&ocConfig()){const pm={role:'sys',text:'',pending:true};U.ocSess=U.ocSess||{};const sh={id:c.id,msgs:[pm],get ocSession(){return U.ocSess[c.id];},set ocSession(v){U.ocSess[c.id]=v;}};const o=await askOpencode(q,sh,onTok);
-   // what OpenCode says cannot be accounted for from the files: the files' own words are the reply, and its words sit beside them marked not verified
-   const own=await Chat.ask({q,view:chatView(q,att),index:CHATIXKEY===chatKey()?CHATIX:null});r={...own,reworded:{text:o.answer,standing:'not verified',by:'OpenCode'},tools:pm.tools||o.tools||[]};}
- else r=await ask(q,att,c,onTok);
+ r=await ask(q,att,c,onTok);
  if(raf)cancelAnimationFrame(raf);
  const sys={role:'sys',text:r.answer,checks:(r.checks||[]).map(x=>({...x,s:nameAddrs(x.s)})),facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[],account:r.account||null,reworded:r.reworded||null};
  await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();U.askMode='tell';   // logged first; a lie or invention is asked for one reply at a time
