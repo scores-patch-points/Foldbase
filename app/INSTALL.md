@@ -245,12 +245,13 @@ The app drives an OpenCode server; serve.mjs proxies /oc/* so a phone reaches it
 - **Needs:** an OpenCode server
 - **Joins a shared space:** n/a (it is reached through a surface)
 - **Writes:** nothing yet: chats live in the page's memory, not in the log, so other apps cannot see them
-- **Files:** `app/opencode.mjs`, `app/serve.mjs`; **tests:** `app/test/opencode.test.mjs`, `app/test/ocproxy.test.mjs`
-- **Limits:** chat is not commensurable yet: it is page state, not entries; the mail and OpenCode bridges trust whatever reaches them from this computer: a forwarder on it that adds no X-Forwarded-For (ssh -R, a raw TCP or onion tunnel, nginx with default headers) lets strangers use them
+- **Files:** `app/opencode.mjs`, `app/serve.mjs`, `app/connect/guard.mjs`; **tests:** `app/test/opencode.test.mjs`, `app/test/ocproxy.test.mjs`, `app/test/bridge.test.mjs`
+- **Limits:** chat is not commensurable yet: it is page state, not entries; the key to the mail and OpenCode bridges is one for the whole server, and travels in plain HTTP unless the address is HTTPS: do not use them over a network without a tunnel that encrypts
 
 Install:
 ```
 run OpenCode, then start serve.mjs with its address
+once in each browser that should use it, open the /pair/bridge link serve.mjs prints (or /pair/bridge, and paste what is in ~/.foldbase/bridge-token)
 ```
 Run:
 ```
@@ -265,12 +266,13 @@ serve.mjs sends and fetches mail with an app password it holds; the browser only
 - **Needs:** an app password (Gmail with 2FA, or Outlook)
 - **Joins a shared space:** n/a
 - **Writes:** fetched messages as rows, through an automation
-- **Files:** `app/mail.mjs`, `app/serve.mjs`; **tests:** `app/test/connectors.test.mjs`
-- **Limits:** tested against a mock mail server, not a real provider; the mail and OpenCode bridges trust whatever reaches them from this computer: a forwarder on it that adds no X-Forwarded-For (ssh -R, a raw TCP or onion tunnel, nginx with default headers) lets strangers use them
+- **Files:** `app/mail.mjs`, `app/serve.mjs`, `app/connect/guard.mjs`; **tests:** `app/test/connectors.test.mjs`, `app/test/bridge.test.mjs`
+- **Limits:** tested against a mock mail server, not a real provider; the key to the mail and OpenCode bridges is one for the whole server, and travels in plain HTTP unless the address is HTTPS: do not use them over a network without a tunnel that encrypts
 
 Install:
 ```
 set the environment, then start serve.mjs
+once in each browser that should use it, open the /pair/bridge link serve.mjs prints (or /pair/bridge, and paste what is in ~/.foldbase/bridge-token)
 ```
 Run:
 ```
