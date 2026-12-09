@@ -14,10 +14,12 @@ const dir = path.join(TMP, 'db');
 
 let s = null, base = '';
 const signNonce = (nonce) => crypto.sign(null, Buffer.from(nonce), crypto.createPrivateKey(fs.readFileSync(path.join(path.resolve(dir) + '.keys', 'device', 'alice.key'), 'utf8'))).toString('base64');
-const req = async (method, p, body, headers = {}) => {
+const bare = async (method, p, body, headers = {}) => {
   const res = await fetch(`http://127.0.0.1:${base}${p}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: res.status, body: await res.json() };
 };
+// the server answers nothing without a key (test-door.mjs holds the cases that show it): a read here shows the server's, a write shows who is writing
+const req = (method, p, body, headers = {}) => bare(method, p, body, headers.authorization || headers['x-signature'] ? headers : { authorization: `Bearer ${s.token}`, ...headers });
 
 test('api: setup and read surface', async () => {
   fs.rmSync(TMP, { recursive: true, force: true });
@@ -45,15 +47,16 @@ test('api: eoql and sql reads', async () => {
 });
 
 test('api: writes need a valid challenge signature', async () => {
-  const denied = await req('POST', '/say', { verb: 'add', addr: 'contact:bob', body: { name: 'Bob' } });
+  const denied = await bare('POST', '/say', { verb: 'add', addr: 'contact:bob', body: { name: 'Bob' } });
   assert.equal(denied.status, 401);
+  assert.equal((await req('POST', '/say', { verb: 'add', addr: 'contact:bob', body: { name: 'Bob' } })).status, 403, 'the server key reads and does not write');
 
   // a bad signature on a valid nonce is refused, and that nonce is spent
-  const chBad = await req('GET', '/challenge');
+  const chBad = await bare('GET', '/challenge');
   const bad = await req('POST', '/say', { verb: 'add', addr: 'contact:bob', body: { name: 'Bob' } }, { 'x-writer': 'alice', 'x-nonce': chBad.body.nonce, 'x-signature': 'not-a-signature' });
   assert.equal(bad.status, 403);
 
-  const chGood = await req('GET', '/challenge');
+  const chGood = await bare('GET', '/challenge');
   const good = await req('POST', '/say', { verb: 'add', addr: 'contact:bob', body: { name: 'Bob' } }, { 'x-writer': 'alice', 'x-nonce': chGood.body.nonce, 'x-signature': signNonce(chGood.body.nonce) });
   assert.equal(good.status, 200, JSON.stringify(good.body));
   assert.ok(good.body.id);
@@ -69,7 +72,7 @@ test('api: the authenticated write is visible to reads', async () => {
 });
 
 test('api: share discloses field-level, and permissions are readable', async () => {
-  const ch = await req('GET', '/challenge');
+  const ch = await bare('GET', '/challenge');
   const share = await req('POST', '/share', { to: 'bob', scope: { addr: 'contact:ana', fields: ['name'] } }, { 'x-writer': 'alice', 'x-nonce': ch.body.nonce, 'x-signature': signNonce(ch.body.nonce) });
   assert.equal(share.status, 200, JSON.stringify(share.body));
   assert.ok(share.body.id);

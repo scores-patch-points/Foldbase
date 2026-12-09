@@ -1,9 +1,19 @@
 #!/usr/bin/env node
 // api.mjs: an HTTP door over a pharos log — the "mini-site DB" surface as a query + write API.
-// Reads (EOQL, SQL, compile, catalog, formats, dialects, views, who) are open, standpoint-scoped, and never decrypt sealed bodies.
-// Writes (say, forget, view) require challenge-signature authentication against the writer's pinned device key (sign.mjs).
-// Binds 127.0.0.1 by default and does NOT terminate TLS: expose it only through a trusted network (Tailscale/WireGuard) or a
-// reverse proxy. The door holds no secret itself; it verifies against public keys only.
+//
+// WHO IS ANSWERED (the checks are app/connect/guard.mjs's, the ones the app's own API and serve.mjs's bridges use). Everything needs a key, wherever the
+// request seems to come from: anything on this computer that forwards to the port (ssh -R, a TCP or onion tunnel, a reverse proxy) makes a stranger look
+// local, so where a request comes from decides nothing. Three things open it, and each says who is asking:
+//   - the server's key, made once in <log>.keys/api-token (Authorization: Bearer, or the cookie /pair gives a browser). It reads; it does not write.
+//   - an API key (Authorization: Bearer eok_…, issued by POST /apikeys): reads, and writes unless it was issued read-only.
+//   - a challenge signature (GET /challenge, sign the nonce with the writer's device key, send x-writer / x-nonce / x-signature): reads and writes.
+// Only /health, /challenge and /pair (the page where a browser is given the key) need none. The Host header must be this computer (localhost), a bare IP
+// address, or a name given with --allow-host, so that a web site cannot point its own name here (DNS rebinding); a web page is never answered (there is no
+// CORS: nothing says "any origin"); and it listens on 127.0.0.1 unless told otherwise.
+//
+// A KEY OPENS EVERYTHING THAT IS NOT SEALED. `as` (a standpoint), grants (share, permissions, disclose) and the site's reader choose what a VIEW shows:
+// they are not access control. Whoever holds a key can ask for any standpoint, or read the log without one. Only sealing keeps content from a key-holder:
+// sealed bodies are never decrypted here.
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -15,18 +25,30 @@ import { lend, give as giveGrant, revoke, group, permissions, disclose } from '.
 import { renderSiteHtml } from './site.mjs';
 import * as SG from './sign.mjs';
 import * as AK from './apikeys.mjs';
+import { pageGuard, keptToken, same, bearer, shownKeys, pairingCookies, pairingPage, COOKIES } from '../app/connect/guard.mjs';
 
 let E = null;
 async function load() { if (!E) ({ E } = await libs()); }
 
 const MAX_BODY = 1024 * 1024;
 const NONCE_TTL_MS = 60_000;
+const COOKIE = COOKIES.facade;
+const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+
+/** what a person is told when a server starts. The link that gives a browser the key goes only to a terminal; a log gets where the key is kept. */
+export function startNote(s, host = '127.0.0.1') {
+  const at = `http://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : String(host).includes(':') ? `[${host}]` : host}:${s.port}`;
+  return { listening: at, ...(process.stdout.isTTY ? { pair: `${at}/pair#${encodeURIComponent(s.token)}` } : { key: s.tokenFile, pair: `${at}/pair` }) };
+}
 
 export async function serve(dir, opts = {}) {
   await load();
   dir = path.resolve(dir);
   const host = opts.host === undefined ? '127.0.0.1' : opts.host;
   const site = !!opts.site;
+  const tokenFile = path.join(dir + '.keys', 'api-token');
+  const token = opts.token || keptToken(tokenFile);   // the server's key
+  const guard = pageGuard({ allowHosts: opts.allowHosts || list(process.env.FOLDBASE_ALLOW_HOST), sameOrigin: true });
   const nonces = new Map();   // nonce -> expiry (transient, in memory: not the log, not a database)
   const www = opts.www ? path.resolve(opts.www) : null;
   const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
@@ -42,8 +64,8 @@ export async function serve(dir, opts = {}) {
     return true;
   };
 
-  const send = (res, code, obj) => { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(b), 'Cache-Control': 'no-store' }); res.end(b); };
-  const fail = (res, code, message) => send(res, code, { error: { code, message } });
+  const send = (res, code, obj, more = {}) => { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(b), 'Cache-Control': 'no-store', ...more }); res.end(b); };
+  const fail = (res, code, message) => send(res, code, { error: { code, message } }, code === 401 ? { 'WWW-Authenticate': 'Bearer' } : {});
 
   const readJson = (req) => new Promise((resolve, reject) => {
     const chunks = []; let size = 0;
@@ -54,17 +76,17 @@ export async function serve(dir, opts = {}) {
 
   // two ways to prove who you are: an API key (Authorization: Bearer eok_…, issued by POST /apikeys) or a challenge-signature
   // (GET /challenge, sign the nonce with your pinned device key, send x-writer / x-nonce / x-signature). Both yield a writer
-  // and a set of rights; a read-only key may read but not write.
+  // and a set of rights; a read-only key may read but not write. The server's key says no one's name, so it writes nothing.
   const authed = (req) => {
     const auth = req.headers['authorization'] || '';
     const bm = /^Bearer\s+(\S+)$/i.exec(auth);
-    if (bm) {
+    if (bm && !same(bm[1], token)) {
       const v = AK.verifyKey(dir, bm[1]);
       if (!v.ok) return { ok: false, code: 401, message: v.reason };
       return { ok: true, writer: v.writer, rights: v.rights, via: 'key' };
     }
     const writer = req.headers['x-writer'], nonce = req.headers['x-nonce'], sig = req.headers['x-signature'];
-    if (!writer || !nonce || !sig) return { ok: false, code: 401, message: 'authenticate with an API key (Authorization: Bearer eok_…) or a challenge signature (x-writer, x-nonce, x-signature from /challenge)' };
+    if (!writer || !nonce || !sig) return { ok: false, code: 401, message: 'a key is needed: the server key (Authorization: Bearer, from the api-token file in the .keys folder beside the log), an API key (Authorization: Bearer eok_…) or a challenge signature (x-writer, x-nonce, x-signature from /challenge); a browser opens /pair once' };
     const exp = nonces.get(String(nonce));
     if (exp === undefined || Date.now() > exp) return { ok: false, code: 401, message: 'nonce is unknown or expired; get a fresh one from /challenge' };
     nonces.delete(String(nonce));   // one-time use
@@ -72,10 +94,38 @@ export async function serve(dir, opts = {}) {
     return { ok: true, writer: String(writer), rights: ['read', 'write'], via: 'signature' };
   };
   const mayWrite = (a) => a.ok && Array.isArray(a.rights) && a.rights.includes('write');
+  // the door: the server's key (header, or the cookie a browser was given), or one of the two that name a writer. A signature is spent by the first look at it.
+  const door = (req) => (shownKeys(req, COOKIE).some((k) => same(k, token)) ? { ok: true, via: 'server key', rights: ['read'] } : authed(req));
+  const named = (asker, req) => {
+    if (asker.writer) return asker;
+    const a = authed(req);
+    return a.ok || asker.via !== 'server key' ? a : { ok: false, code: 403, message: 'the server key only reads: to write, use an API key (Authorization: Bearer eok_…) or sign a challenge' };
+  };
 
   const server = http.createServer(async (req, res) => {
     try {
       const url = (req.url || '').split('?')[0];
+      // who is answered at all: this computer's own names, never another web page
+      if (!guard.hostAllowed(req.headers.host)) return fail(res, 403, 'this server does not answer to that host name. If the name is yours, start it with --allow-host <name>');
+      if (guard.fromAnotherPage(req)) return fail(res, 403, 'this server does not answer another web page');
+      // what needs no key
+      if (req.method === 'GET' && url === '/health') return send(res, 200, { ok: true });
+      if (req.method === 'GET' && url === '/challenge') {
+        const n = crypto.randomBytes(32).toString('base64url'), now = Date.now();
+        for (const [k, expires] of nonces) if (now > expires) nonces.delete(k);   // a stranger can ask for these: the ones nobody used do not pile up
+        nonces.set(n, now + NONCE_TTL_MS);
+        return send(res, 200, { nonce: n, expiresInMs: NONCE_TTL_MS, sign: `crypto.sign(null, Buffer.from(nonce), devicePrivateKey)` });
+      }
+      if (url === '/pair') {
+        if (req.method === 'GET') return pairingPage(res, { endpoint: '/pair', title: 'EO///DB', done: 'This browser can now read from this server.', where: 'the api-token file in the .keys folder beside the log', links: [['/', 'Open the server']] });
+        if (req.method !== 'POST') return fail(res, 405, `no route ${req.method} ${url}`);
+        if (!same(bearer(req) ?? '', token)) return fail(res, 401, 'that is not the server key');
+        res.writeHead(204, { 'Cache-Control': 'no-store', 'Set-Cookie': pairingCookies(req, COOKIE, token) });
+        return res.end();
+      }
+      // everything else needs a key
+      const asker = door(req);
+      if (!asker.ok) return fail(res, asker.code, asker.message);
       if (req.method === 'GET') {
         if (site && url === '/') {
           const q = new URL(req.url, 'http://x');
@@ -85,9 +135,7 @@ export async function serve(dir, opts = {}) {
           return;
         }
         if (serveStatic(res, url)) return;
-        if (url === '/health') return send(res, 200, { ok: true });
-        if (url === '/') return send(res, 200, { routes: ['GET /health /formats /dialects /views /catalog /who /challenge /permissions /disclose /apikeys', 'POST /query /compile /say /forget /view /share /revoke /group /apikeys /apikeys/revoke'], auth: ['API key: Authorization: Bearer eok_…', 'challenge-signature: x-writer + x-nonce + x-signature'] });
-        if (url === '/challenge') { const n = crypto.randomBytes(32).toString('base64url'); nonces.set(n, Date.now() + NONCE_TTL_MS); return send(res, 200, { nonce: n, expiresInMs: NONCE_TTL_MS, sign: `crypto.sign(null, Buffer.from(nonce), devicePrivateKey)` }); }
+        if (url === '/') return send(res, 200, { routes: ['GET /health /formats /dialects /views /catalog /who /challenge /permissions /disclose /apikeys', 'POST /query /compile /say /forget /view /share /revoke /group /apikeys /apikeys/revoke'], auth: ['the server key: Authorization: Bearer <the api-token file beside the log>, reads only', 'API key: Authorization: Bearer eok_…', 'challenge-signature: x-writer + x-nonce + x-signature'] });
         if (url === '/formats') return send(res, 200, E.formats());
         if (url === '/dialects') return send(res, 200, E.dialects());
         if (url === '/views') { const h = openRead(dir); try { return send(res, 200, E.views.list(h)); } finally { E.close(h); } }
@@ -95,7 +143,7 @@ export async function serve(dir, opts = {}) {
         if (url === '/who') return send(res, 200, await who(dir));
         if (url === '/permissions') { const q = new URL(req.url, 'http://x'); const r = q.searchParams.get('reader'); if (!r) return fail(res, 400, '?reader=NAME is required'); return send(res, 200, await permissions(dir, r)); }
         if (url === '/disclose') { const q = new URL(req.url, 'http://x'); const r = q.searchParams.get('reader'), a = q.searchParams.get('addr'); if (!r || !a) return fail(res, 400, '?reader=NAME&addr=ADDR are required'); return send(res, 200, await disclose(dir, r, a)); }
-        if (url === '/apikeys') { const a = authed(req); if (!a.ok) return fail(res, a.code, a.message); return send(res, 200, AK.listKeys(dir)); }
+        if (url === '/apikeys') { const a = named(asker, req); if (!a.ok) return fail(res, a.code, a.message); return send(res, 200, AK.listKeys(dir)); }
         return send(res, 404, { error: { code: 'E_NOT_FOUND', message: `no route GET ${url}` } });
       }
       if (req.method !== 'POST') return send(res, 405, { error: { code: 'E_NOT_FOUND', message: `no route ${req.method} ${url}` } });
@@ -122,8 +170,8 @@ export async function serve(dir, opts = {}) {
         return send(res, 200, E.compile(body.query, { to: body.to, strict: !!body.strict }));
       }
 
-      // ---- writes: authenticated ----
-      const a = authed(req);
+      // ---- writes: by someone who is named ----
+      const a = named(asker, req);
       if (!a.ok) return fail(res, a.code, a.message);
       if (!mayWrite(a)) return fail(res, 403, 'this API key is read-only');
 
@@ -187,7 +235,7 @@ export async function serve(dir, opts = {}) {
     server.once('error', (e) => reject(e));
     server.listen(opts.port || 0, host, () => {
       const port = server.address().port;
-      resolve({ port, close: () => new Promise((r) => { server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); }) });
+      resolve({ port, address: server.address().address, token, tokenFile, close: () => new Promise((r) => { server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); }) });
     });
   });
 }
@@ -199,9 +247,9 @@ async function main(argv) {
     if (a.startsWith('--')) { const k = a.slice(2); const nxt = argv[i + 1]; if (nxt === undefined || nxt.startsWith('--')) flags[k] = true; else { flags[k] = nxt; i++; } continue; }
     pos.push(a);
   }
-  if (!flags.dir) { console.error('usage: node api.mjs --dir D [--port N] [--host H] [--www DIR]'); process.exit(2); }
-  const s = await serve(flags.dir, { port: flags.port ? Number(flags.port) : 0, host: flags.host, www: flags.www });
-  process.stdout.write(JSON.stringify({ listening: `${flags.host || '127.0.0.1'}:${s.port}`, note: 'bind 127.0.0.1 and reach it through a trusted network (Tailscale/WireGuard) or a reverse proxy' }) + '\n');
+  if (!flags.dir) { console.error('usage: node api.mjs --dir D [--port N] [--host H] [--allow-host NAME,…] [--www DIR]'); process.exit(2); }
+  const s = await serve(flags.dir, { port: flags.port ? Number(flags.port) : 0, host: flags.host, www: flags.www, allowHosts: flags['allow-host'] ? list(flags['allow-host']) : undefined });
+  process.stdout.write(JSON.stringify({ ...startNote(s, flags.host), note: 'every request needs a key; it listens on this computer only unless --host says otherwise, and does not terminate TLS: reach it through a trusted network (Tailscale/WireGuard) or a reverse proxy, with --allow-host for the name used' }) + '\n');
   const stop = async () => { await s.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   await new Promise(() => {});
