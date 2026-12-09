@@ -100,4 +100,11 @@ curl -H "$AUTH" $API/api/links -d '{"access":"view"}'
 - webhooks to a path no automation listens on are refused (`--webhook-any-path` for the old way); over 1 MB is refused; `Authorization` and `Cookie` headers are no longer kept
 - tables of deleted databases are no longer listed; a bad query answers 400, not 500; `/api/convert` notes nothing in the log without `--write`
 
-**`app/serve.mjs`** has mail and OpenCode bridges that trust whatever reaches them from this computer. Do not put a forwarder in front of it that adds no `X-Forwarded-For` (`ssh -R`, a raw TCP or onion tunnel, nginx with its default headers): strangers could use them through it.
+**`app/serve.mjs`: mail and OpenCode ask for a key.** They act with this computer's passwords, so a request is answered for the key it shows, wherever it seems to come from (a forwarder on the computer makes a stranger look local). Once in each browser that should use them, open the `/pair/bridge#...` link `serve.mjs` prints when you start it in a terminal; the browser then keeps the key as a cookie. Elsewhere (a phone through a tunnel, a server run as a service), open `/pair/bridge` at the address you use and paste what is in `~/.foldbase/bridge-token` (or set `EODB_BRIDGE_TOKEN`). The page and the relay need no key.
+
+**If you used mail or OpenCode through `app/serve.mjs` before:**
+
+- open `/pair/bridge` once in each browser, as above
+- a tunnel's host name needs `FOLDBASE_ALLOW_HOST=<name>`. `EODB_BRIDGE_OPEN=1` now means only "answer under any host name": the key is still asked
+- a web page served from somewhere else can no longer use them, with that setting or without
+- a program of your own sends `Authorization: Bearer <key>`. An email automation run by `app/server.mjs`, `app/headless.mjs` or `foldbase serve` reads the key by itself when the bridge is on the same computer and run by the same user; one aimed at a bridge on another computer is refused

@@ -1,6 +1,7 @@
 // api.mjs: a space over HTTP, behind server.mjs and `foldbase serve`.
 //
-// WHO IS ANSWERED. Everything under /api needs the token (Authorization: Bearer ...). A web page is refused unless its origin was named, and nothing ever
+// WHO IS ANSWERED (the checks are guard.mjs's, shared with serve.mjs).
+// Everything under /api needs the token (Authorization: Bearer ...). A web page is refused unless its origin was named, and nothing ever
 // says "any origin". The Host header must be this computer (localhost), a bare IP address, or a name that was allowed, so that a web site cannot point
 // its own name at this computer and talk to it (DNS rebinding). /health and /openapi.json say nothing about the space and need no token.
 //
@@ -8,8 +9,8 @@
 // on (so the path is the secret: make it long and random), never from a web page, only up to 1 MB, and, when a webhook secret is set, only with that
 // secret (X-Webhook-Secret, a Bearer header, or a GitHub-style X-Hub-Signature-256).
 import http from 'node:http';
-import net from 'node:net';
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac } from 'node:crypto';
+import { same, bearer, newToken, keptToken, pageGuard } from './guard.mjs';
 import { select, toSQLite, toJSON, MATCH_BUDGET } from '../relational.mjs';
 import { deadSet } from '../history.mjs';
 import { processEvents } from '../worker.mjs';
@@ -19,10 +20,7 @@ import { Refused } from './data.mjs';
 import { TOOLS, callTool } from './tools.mjs';
 
 const BODY_MAX = 15 * 1024 * 1024, HOOK_MAX = 1024 * 1024;   // typed gaps: hand-set sizes
-const digest = (s) => createHash('sha256').update(String(s)).digest();
-const same = (a, b) => timingSafeEqual(digest(a), digest(b));
-const bearer = (req) => { const h = String(req.headers.authorization || ''); return h.startsWith('Bearer ') ? h.slice(7) : null; };
-export const newToken = () => randomBytes(32).toString('base64url');
+export { newToken };
 
 function send(res, status, body, type = 'application/json; charset=utf-8', more = {}) {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...more });
@@ -167,13 +165,7 @@ export function openapi({ auth = true } = {}) {
 /* ---- the server ---- */
 export function apiServer(session, { ctx = {}, auth = true, token, allowOrigins = [], allowHosts = [], webhooks = true, webhooksNeedWrite = false, webhookSecret = '', webhookAnyPath = false, log = () => {} } = {}) {
   const key = auth ? token || newToken() : null;
-  const originOf = (o) => { try { return new URL(o).origin; } catch { return null; } };
-  const nameOf = (h) => { if (!h || h.includes('@') || h.includes('/')) return null; try { const n = new URL(`http://${h}`).hostname; return n.startsWith('[') ? n.slice(1, -1) : n; } catch { return null; } };
-  const origins = new Set(allowOrigins.map(originOf).filter((o) => o && o !== 'null'));
-  const hosts = new Set(allowHosts.map((h) => nameOf(String(h).trim())).filter(Boolean));
-  const hostAllowed = (header) => { const n = nameOf(header); return !!n && (n === 'localhost' || n.endsWith('.localhost') || net.isIP(n) !== 0 || hosts.has(n)); };
-  // a browser says which page is asking (Origin), or that it is another one (Sec-Fetch-Site); a program sends neither
-  const fromAnotherPage = (req) => (req.headers.origin !== undefined ? !origins.has(req.headers.origin) : ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site']));
+  const { hostAllowed, fromAnotherPage } = pageGuard({ allowOrigins, allowHosts });
 
   let looked = 0;
   async function listening(space, hook) {
@@ -238,16 +230,11 @@ export function apiServer(session, { ctx = {}, auth = true, token, allowOrigins 
 
 /** the settings a command line and the environment give an API server (server.mjs, `foldbase serve`). The token is made once and kept in the folder. */
 export async function apiOptions(flags, dir, env = process.env) {
-  const fs = await import('node:fs'), path = await import('node:path');
+  const path = await import('node:path');
   const list = (v) => (typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
   const auth = !flags['no-auth'];
   let token = env.FOLDBASE_TOKEN || '', tokenFile = null;
-  if (auth && !token) {
-    tokenFile = path.join(dir, 'api-token');
-    if (!fs.existsSync(tokenFile)) { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); try { fs.writeFileSync(tokenFile, `${newToken()}\n`, { mode: 0o600, flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; } }
-    token = fs.readFileSync(tokenFile, 'utf8').trim();
-    if (token.length < 16) throw new Error(`${tokenFile} does not hold a usable token: delete it to make a new one`);
-  }
+  if (auth && !token) { tokenFile = path.join(dir, 'api-token'); token = keptToken(tokenFile); }
   return {
     auth, token, tokenFile, allowOrigins: list(flags['allow-origin'] || env.FOLDBASE_ALLOW_ORIGIN), allowHosts: list(flags['allow-host'] || env.FOLDBASE_ALLOW_HOST),
     webhooks: !flags['no-webhooks'], webhookSecret: flags['webhook-secret'] === true ? '' : flags['webhook-secret'] || env.FOLDBASE_WEBHOOK_SECRET || '', webhookAnyPath: !!flags['webhook-any-path'],

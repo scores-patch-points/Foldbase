@@ -2513,7 +2513,7 @@ function ocSave(){const u=(document.getElementById('ocurl')||{}).value,p=(docume
  if(!u){closeM();return;}ocSet({url:u.trim(),password:p,username:'opencode',cwd:d.trim()||'.'});U.chatBackend='opencode';closeM();render();}
 function ocPanel(){const c=ocConfig()||{url:'http://127.0.0.1:4096',password:'',cwd:'.'};
  let h='<div class="fh"><h2>Connect to OpenCode</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>';
- h+='<p class="note">Run <span class="tag">OPENCODE_SERVER_PASSWORD=… opencode serve --cors localhost:8852</span>, or leave the URL as <span class="tag">/oc</span> to use this app\'s built-in proxy (server holds the password). Credentials stay in this browser only.</p>';
+ h+='<p class="note">Run <span class="tag">OPENCODE_SERVER_PASSWORD=… opencode serve --cors localhost:8852</span>, or leave the URL as <span class="tag">/oc</span> to use this app\'s built-in proxy (server holds the password; once in each browser, <a href="/pair/bridge" target="_blank" rel="noopener">give it the server\'s key</a>). Credentials stay in this browser only.</p>';
  h+='<div class="field"><label class="note">URL</label><input id="ocurl" value="'+esc(c.url)+'" placeholder="http://127.0.0.1:4096 or /oc"></div>';
  h+='<div class="field"><label class="note">Password</label><input id="ocpw" type="password" value="'+esc(c.password)+'" placeholder="OPENCODE_SERVER_PASSWORD (blank for /oc)"></div>';
  h+='<div class="field"><label class="note">Working directory</label><input id="occwd" value="'+esc(c.cwd||'.')+'" placeholder="."></div>';
