@@ -10,6 +10,7 @@ import { Session, yes } from './session.mjs';
 import { callTool, TOOLS } from './tools.mjs';
 import { Refused, addFile } from './data.mjs';
 import { apiServer, apiOptions } from './api.mjs';
+import { bridgeTokenFor } from './guard.mjs';
 
 const HELP = `foldbase: a Foldbase space from the command line.
 
@@ -101,7 +102,7 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
 
 async function serve(session, flags, env, out) {
   // a webhook writes to the space, so here it needs --write like any other change. (server.mjs, which people already run, takes them without.)
-  const api = { ...(await apiOptions(flags, session.dir, env)), webhooksNeedWrite: true };
+  const api = { ...(await apiOptions(flags, session.dir, env)), webhooksNeedWrite: true, ctx: { bridgeToken: (url) => bridgeTokenFor(url, env) } };
   const server = apiServer(session, api);
   const port = Number(flags.port || 8852), host = String(flags.host || '127.0.0.1');
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });

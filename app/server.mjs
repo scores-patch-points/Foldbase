@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { apiServer, apiOptions } from './connect/api.mjs';
+import { bridgeTokenFor } from './connect/guard.mjs';
 import { Session, yes } from './connect/session.mjs';
 import { openSpace } from './engine.mjs';
 import { fsBackend } from './fs-backend.mjs';
@@ -49,14 +50,15 @@ async function main() {
   const api = await apiOptions(flags, dir);
   const write = !!flags.write || yes(process.env.FOLDBASE_WRITE), e = process.env;
   // where links, forms and files come from (connect/session.mjs)
-  const server = createServer(space, {}, { ...api, write, settings: { relay: e.FOLDBASE_RELAY, appUrl: e.FOLDBASE_APP_URL, inbox: { server: e.FOLDBASE_INBOX_SERVER, token: e.FOLDBASE_INBOX_TOKEN }, filesDir: e.FOLDBASE_FILES_DIR } });
+  const ctx = { bridgeToken: bridgeTokenFor };   // so an email automation run here is let through serve.mjs's door
+  const server = createServer(space, ctx, { ...api, write, settings: { relay: e.FOLDBASE_RELAY, appUrl: e.FOLDBASE_APP_URL, inbox: { server: e.FOLDBASE_INBOX_SERVER, token: e.FOLDBASE_INBOX_TOKEN }, filesDir: e.FOLDBASE_FILES_DIR } });
   server.listen(port, host, () => console.log(`eodb projection server on http://${host}:${server.address().port} (${write ? 'reads and writes' : 'read-only, plus webhooks'}; ${api.auth ? `token in ${api.tokenFile || 'FOLDBASE_TOKEN'}` : 'NO TOKEN: anything that can reach it can use it'}; description at /openapi.json)`));
 
   // optional: this peer also acts as a worker — sync, claim due triggers / unhandled events, run, publish.
   if (flags.worker) {
     const { workerPass } = await import('./worker.mjs');
     const ms = Number(flags['worker-ms'] || 30_000);
-    const pass = async () => { try { const r = await workerPass(space, {}); if (r.poll.length || r.events.length || r.errors.length) process.stdout.write(JSON.stringify({ pass: r }) + '\n'); } catch (e) { process.stderr.write('worker pass: ' + (e && e.message || e) + '\n'); } };
+    const pass = async () => { try { const r = await workerPass(space, ctx); if (r.poll.length || r.events.length || r.errors.length) process.stdout.write(JSON.stringify({ pass: r }) + '\n'); } catch (e) { process.stderr.write('worker pass: ' + (e && e.message || e) + '\n'); } };
     await pass();
     setInterval(pass, ms);
   }

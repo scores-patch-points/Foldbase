@@ -283,15 +283,17 @@ const RUNNERS = {
   email: async ({ fields, inputs, ctx }) => {
     const server = String(fields.server || 'http://127.0.0.1:8852').replace(/\/+$/, '');
     const action = fields.action || 'fetch';
+    // serve.mjs asks for its key. A browser that was given it sends it by itself (a cookie); a program on that computer gets it from ctx.bridgeToken
+    const key = ctx.bridgeToken ? ctx.bridgeToken(server) : '', auth = key ? { authorization: `Bearer ${key}` } : {};
     if (action === 'send') {
       const payload = { to: inputs.to || fields.to, subject: inputs.subject || fields.subject, body: inputs.body || fields.body };
-      const r = await (ctx.fetch || fetch)(server + '/mail/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+      const r = await (ctx.fetch || fetch)(server + '/mail/send', { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify(payload) });
       if (!r.ok) throw new Error('mail send ' + r.status + (await r.text().catch(() => '')));
       const j = await r.json().catch(() => ({}));
       return { sent: j.sent ?? true };
     }
     const q = '?folder=' + encodeURIComponent(fields.folder || 'INBOX') + '&limit=' + encodeURIComponent(fields.limit || '20');
-    const r = await (ctx.fetch || fetch)(server + '/mail/fetch' + q);
+    const r = await (ctx.fetch || fetch)(server + '/mail/fetch' + q, { headers: auth });
     if (!r.ok) throw new Error('mail fetch ' + r.status + (await r.text().catch(() => '')));
     const j = await r.json();
     return { messages: j.messages || [] };
