@@ -2,10 +2,12 @@
   "name": "foldbase-setup",
   "version": "0.1.0",
   "private": true,
-  "description": "Set up your own Foldbase inbox: npx github:scores-patch-points/Foldbase",
+  "description": "Foldbase from the command line: foldbase-mcp (your space for an AI assistant), foldbase (your space from a shell, and its HTTP API) and foldbase-setup (your own inbox)",
   "bin": {
     "foldbase-setup": "app/setup/wizard.mjs",
-    "foldbase-google": "app/setup/google.mjs"
+    "foldbase-google": "app/setup/google.mjs",
+    "foldbase-mcp": "app/connect/mcp.mjs",
+    "foldbase": "app/connect/cli.mjs"
   },
   "files": [
     "app/setup/",
@@ -24,7 +26,28 @@
     "app/relational.mjs",
     "app/history.mjs",
     "app/project.mjs",
-    "app/vendor/dafthunk/"
+    "app/vendor/dafthunk/",
+    "app/connect/",
+    "app/engine.mjs",
+    "app/fs-backend.mjs",
+    "app/link.mjs",
+    "app/net.mjs",
+    "app/sealed.mjs",
+    "app/route-policy.mjs",
+    "app/space-file.mjs",
+    "app/peers.mjs",
+    "app/graph.mjs",
+    "app/naming.mjs",
+    "app/gdrive.mjs",
+    "app/direct.mjs",
+    "app/media.mjs",
+    "app/collector.mjs",
+    "app/forms-matrix.mjs",
+    "app/inbox/client.mjs",
+    "app/vendor/pharos/",
+    "app/vendor/forms/",
+    "app/vendor/node-names.json",
+    "app/worker.mjs"
   ],
   "engines": {
     "node": ">=18"

@@ -15,6 +15,7 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 | [Browser extension](#extension) | browser | surface | - | - | tested |
 | [Headless node (always on, no screen)](#headless-node) | node | peer | relay, http, mailbox, lora, direct, reticulum, lxmf, gdrive, filen, gscript | - | tested |
 | [Projection server (tables, SQL, export, webhooks)](#projection-server) | node | peer | relay, http, mailbox, lora, gdrive, filen, gscript | - | tested |
+| [Assistant connection (MCP server)](#assistant) | node | peer | relay, http, mailbox, lora, gdrive, filen, gscript | - | tested |
 | [Blind relay](#relay) | node | carrier | - | relay, http, lora | tested |
 | [Mailbox server](#mailbox) | node | carrier | - | mailbox | kit |
 | [Reticulum bridge (mesh, radio)](#reticulum-bridge) | node+python | carrier | reticulum | reticulum | tested |
@@ -112,13 +113,13 @@ add --worker to claim and run due automations
 ## Projection server (tables, SQL, export, webhooks)
 <a id="projection-server"></a>
 
-A peer that folds the log into tables and answers HTTP: /api/tables, /api/query (SQL), /api/export, /api/automations. Its one write path is POST /webhook/:path.
+A peer that answers HTTP over the space, with a token: tables, SQL, search, notes, files, forms, exports, automations; with --write also new tables, rows, notes, files, forms and links. Webhooks come in at POST /webhook/:path. Described at /openapi.json.
 
 - **Needs:** Node 18+; a directory and a passphrase
 - **Joins a shared space:** yes (--join)
-- **Writes:** auto-event entries from webhooks, and the runs they trigger
-- **Files:** `app/server.mjs`, `app/relational.mjs`, `app/worker.mjs`; **tests:** `app/test/server.test.mjs`, `app/test/relational.test.mjs`
-- **Limits:** no direct or reticulum routes (the headless node has them); the HTTP API has no auth of its own: put it behind one
+- **Writes:** auto-event entries from webhooks, and the runs they trigger; with --write, what the assistant connection writes
+- **Files:** `app/server.mjs`, `app/connect/api.mjs`, `app/connect/cli.mjs`, `app/relational.mjs`, `app/worker.mjs`; **tests:** `app/test/server.test.mjs`, `app/test/api.test.mjs`, `app/test/relational.test.mjs`
+- **Limits:** no direct or reticulum routes (the headless node has them); one token with full access to what the server may do: no per-person tokens or scopes; answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further; webhooks are not rate limited
 
 Install:
 ```
@@ -126,7 +127,29 @@ git clone the repo
 ```
 Run:
 ```
-node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --port 8852 [--worker]
+node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --port 8852 [--worker] [--write]
+curl -H "Authorization: Bearer $(cat ./srv/api-token)" http://127.0.0.1:8852/api/tables
+npx -y -p github:scores-patch-points/Foldbase foldbase serve   # the same, with no clone and no passphrase to choose
+```
+
+## Assistant connection (MCP server)
+<a id="assistant"></a>
+
+A space for an AI assistant over the Model Context Protocol: databases, tables, SQL, search, notes, files and forms. Read-only unless FOLDBASE_WRITE=1; nothing it offers deletes. Secrets come from the environment.
+
+- **Needs:** Node 18+ and git; an MCP client (Claude Desktop, Claude Code or another); a link to the space, or a relay to make a new one through
+- **Joins a shared space:** yes (FOLDBASE_LINK, or the join_space tool)
+- **Writes:** with FOLDBASE_WRITE=1: tables, fields, rows, cell values, notes, files, forms and collected answers, share links
+- **Files:** `app/connect/mcp.mjs`, `app/connect/tools.mjs`, `app/connect/data.mjs`, `app/connect/session.mjs`; **tests:** `app/test/mcp.test.mjs`, `app/test/mcp-package.test.mjs`
+- **Limits:** reads no text out of PDF or Word files and calculates no formulas: the app in a browser does both; run against a local relay and inbox on one computer, never against a hosted relay; tried with a test client, not yet inside Claude Desktop or another assistant
+
+Install:
+```
+nothing: the client runs it with npx (see README.md)
+```
+Run:
+```
+FOLDBASE_LINK="eodb-join:..." npx -y -p github:scores-patch-points/Foldbase foldbase-mcp
 ```
 
 ## Blind relay
@@ -223,7 +246,7 @@ The app drives an OpenCode server; serve.mjs proxies /oc/* so a phone reaches it
 - **Joins a shared space:** n/a (it is reached through a surface)
 - **Writes:** nothing yet: chats live in the page's memory, not in the log, so other apps cannot see them
 - **Files:** `app/opencode.mjs`, `app/serve.mjs`; **tests:** `app/test/opencode.test.mjs`, `app/test/ocproxy.test.mjs`
-- **Limits:** chat is not commensurable yet: it is page state, not entries
+- **Limits:** chat is not commensurable yet: it is page state, not entries; the mail and OpenCode bridges trust whatever reaches them from this computer: a forwarder on it that adds no X-Forwarded-For (ssh -R, a raw TCP or onion tunnel, nginx with default headers) lets strangers use them
 
 Install:
 ```
@@ -243,7 +266,7 @@ serve.mjs sends and fetches mail with an app password it holds; the browser only
 - **Joins a shared space:** n/a
 - **Writes:** fetched messages as rows, through an automation
 - **Files:** `app/mail.mjs`, `app/serve.mjs`; **tests:** `app/test/connectors.test.mjs`
-- **Limits:** tested against a mock mail server, not a real provider
+- **Limits:** tested against a mock mail server, not a real provider; the mail and OpenCode bridges trust whatever reaches them from this computer: a forwarder on it that adds no X-Forwarded-For (ssh -R, a raw TCP or onion tunnel, nginx with default headers) lets strangers use them
 
 Install:
 ```
