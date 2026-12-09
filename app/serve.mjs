@@ -14,13 +14,12 @@
 //   ngrok http <port>                  -> https://<host>.ngrok.app (all of it, over HTTPS)
 //   EODB_RELAY_KEY=<secret> node app/serve.mjs    -> the relay takes new spaces only from whoever holds that secret (box.mjs)
 import http from 'node:http';
-import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildExtension } from '../extension/package.mjs';
 import { smtpSend, imapFetch } from './mail.mjs';
-import { pageGuard, same, bearer, bridgeToken, bridgeTokenFile } from './connect/guard.mjs';
+import { pageGuard, same, bearer, shownKeys, cookiesWithout, pairingCookies, pairingPage, bridgeToken, bridgeTokenFile, COOKIES } from './connect/guard.mjs';
 import { relayCalls } from './relay.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -50,58 +49,30 @@ const send = (res, code, body, type = 'text/plain') => { res.writeHead(code, { .
 const guard = pageGuard({ allowHosts: String(process.env.FOLDBASE_ALLOW_HOST || '').split(','), sameOrigin: true });
 let kept = '';
 const theKey = () => (kept ||= bridgeToken());   // read when first needed, so a server nobody asks for a bridge writes nothing
-const COOKIE = 'foldbase-bridge';
-const cookies = (req) => String(req.headers.cookie || '').split(';').map((c) => c.trim()).filter(Boolean);
-const ourCookie = (c) => c.startsWith(`${COOKIE}=`);
-const decoded = (v) => { try { return decodeURIComponent(v); } catch { return ''; } };
+const COOKIE = COOKIES.bridge;
 /** null when the bridges may act for this request, else [status, why] */
 function bridgeRefusal(req) {
   const host = req.headers.host;
   if (!(process.env.EODB_BRIDGE_OPEN === '1' ? host : guard.hostAllowed(host))) return [403, 'this bridge does not answer to that host name. If the name is yours, start the server with FOLDBASE_ALLOW_HOST=<name>'];
   if (guard.fromAnotherPage(req)) return [403, 'this bridge does not answer another web page'];
-  const shown = [bearer(req), ...cookies(req).filter(ourCookie).map((c) => decoded(c.slice(COOKIE.length + 1)))].filter(Boolean);
-  if (!shown.some((s) => same(s, theKey()))) return [401, 'mail and OpenCode ask for the server\'s key: open /pair/bridge at this address once in this browser'];
+  if (!shownKeys(req, COOKIE).some((s) => same(s, theKey()))) return [401, 'mail and OpenCode ask for the server\'s key: open /pair/bridge at this address once in this browser'];
   return null;
 }
 /** an answer from a bridge: never kept, and never readable by another page */
 const say = (res, code, body, more = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...more }); res.end(JSON.stringify(body)); };
 
-// where a browser is given the key. The page holds no secret: the key arrives in the address after # (which is not sent to any server) or is pasted in
-const keyPage = (nonce) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Foldbase: mail and OpenCode</title>
-<style nonce="${nonce}">body{font:16px/1.5 system-ui,sans-serif;max-width:520px;margin:48px auto;padding:0 20px}input{width:100%;box-sizing:border-box;font:inherit;padding:8px;margin:6px 0}button{font:inherit;padding:8px 14px}[hidden]{display:none}</style></head><body>
-<h1>Mail and OpenCode</h1>
-<p id="say" role="status"></p>
-<form id="ask" hidden><label>The server's key (in the file ~/.foldbase/bridge-token on the computer that runs it, or its EODB_BRIDGE_TOKEN)<input id="key" type="password" autocomplete="off" required></label><button>Use it in this browser</button></form>
-<p id="go" hidden><a href="/">Open Foldbase</a> &middot; <a href="/?dev">Open it with OpenCode</a></p>
-<script nonce="${nonce}">
-const $ = (id) => document.getElementById(id);
-async function give(key) {
-  const r = await fetch('/pair/bridge', { method: 'POST', headers: { authorization: 'Bearer ' + key } });
-  $('say').textContent = r.ok ? 'This browser can now use mail and OpenCode here.' : (await r.json()).error;
-  $('ask').hidden = r.ok; $('go').hidden = !r.ok;
-}
-const tried = (key) => give(key).catch((e) => { $('say').textContent = e.message; $('ask').hidden = false; });
-$('ask').onsubmit = (e) => { e.preventDefault(); tried($('key').value.trim()); };
-const key = location.hash.slice(1);
-history.replaceState(null, '', location.pathname);
-if (key) tried(decodeURIComponent(key)); else $('ask').hidden = false;
-</script></body></html>`;
-
 /** /pair/bridge, /oc/* and /mail/*: everything that is behind the key */
 function bridges(req, res, u) {
   if (u.pathname === '/pair/bridge' && req.method === 'GET') {
-    const nonce = randomBytes(16).toString('base64');
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'` });
-    return res.end(keyPage(nonce));
+    return pairingPage(res, { endpoint: '/pair/bridge', title: 'Mail and OpenCode', done: 'This browser can now use mail and OpenCode here.', where: 'in the file ~/.foldbase/bridge-token on the computer that runs it, or its EODB_BRIDGE_TOKEN', links: [['/', 'Open Foldbase'], ['/?dev', 'Open it with OpenCode']] });
   }
   // why the key could not be read names this computer's folders: said here, not to whoever asked
   let no; try { no = bridgeRefusal(req); } catch (e) { console.error(`bridge key: ${e.message}`); no = [500, 'the server could not read its key']; }
   if (no) return say(res, no[0], { error: no[1] }, no[0] === 401 ? { 'www-authenticate': 'Bearer' } : {});
   if (u.pathname === '/pair/bridge') {
     if (req.method !== 'POST') return say(res, 405, { error: 'method' });
-    // the browser keeps it, no script can read it, it is not sent for another site, and only with the bridges' own addresses
-    const secure = String(req.headers.origin || '').startsWith('https:') ? '; Secure' : '';
-    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': ['/oc', '/mail'].map((at) => `${COOKIE}=${encodeURIComponent(theKey())}; Path=${at}; Max-Age=31536000; HttpOnly; SameSite=Strict${secure}`) });
+    // sent only with the bridges' own addresses
+    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail']) });
     return res.end();
   }
   if (u.pathname.startsWith('/oc/')) return proxyOc(req, res, OC_URL.replace(/\/+$/, '') + u.pathname.slice(3) + u.search);
@@ -114,7 +85,7 @@ function proxyOc(req, res, target) {
   const headers = { ...req.headers, host: new URL(OC_URL).host };
   // the key opens this server only: what it forwards to never sees it
   if (bearer(req) !== null && same(bearer(req), theKey())) delete headers.authorization;
-  const others = cookies(req).filter((c) => !ourCookie(c)).join('; ');
+  const others = cookiesWithout(req);
   if (others) headers.cookie = others; else delete headers.cookie;
   if (OC_PASS) headers.authorization = 'Basic ' + Buffer.from(`${OC_USER}:${OC_PASS}`).toString('base64');
   delete headers['content-length'];

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // mcp.mjs: an MCP server (stdio, JSON-RPC 2.0, line-delimited) exposing the EO///DB API as tools, so any MCP client
-// (opencode, Claude, a local assistant) can query and write the log seamlessly. Auth via EO_KEY / EO_URL env, or --dir --writer.
+// (opencode, Claude, a local assistant) can query and write the log seamlessly. The server answers nothing without a key: EO_KEY / EO_URL env (an API
+// key reads and writes; the server's own key reads), or --dir --writer (signed), or --dir alone for a server on this computer (reads).
 //   node mcp.mjs --url http://127.0.0.1:8853 --key eok_…
 import { makeClient } from './client.mjs';
 
@@ -8,7 +9,7 @@ const flags = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--
 const client = makeClient({ url: flags.url, key: flags.key, dir: flags.dir, writer: flags.writer });
 
 const TOOLS = [
-  { name: 'query', description: 'Run an EOQL query against the log (the native language). Use language:"sql" for SQL.', inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'EOQL or SQL text' }, language: { type: 'string', enum: ['eoql', 'sql'], description: 'default eoql' }, as: { type: 'string', description: 'standpoint (reader) to answer as' }, params: { type: 'object' } }, required: ['query'] } },
+  { name: 'query', description: 'Run an EOQL query against the log (the native language). Use language:"sql" for SQL.', inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'EOQL or SQL text' }, language: { type: 'string', enum: ['eoql', 'sql'], description: 'default eoql' }, as: { type: 'string', description: 'standpoint (reader) to answer as: a view of the log, not access control' }, params: { type: 'object' } }, required: ['query'] } },
   { name: 'say', description: 'Append a signed entry: a verb, an address, and a body.', inputSchema: { type: 'object', properties: { verb: { type: 'string' }, addr: { type: 'string' }, body: { type: 'object', description: 'JSON value (null for none)' }, seal: { type: 'boolean', description: 'seal the body end-to-end' } }, required: ['verb', 'addr'] } },
   { name: 'forget', description: 'Retract the live entry at an address (or permanently delete sealed bytes you own).', inputSchema: { type: 'object', properties: { addr: { type: 'string' }, permanent: { type: 'boolean' } }, required: ['addr'] } },
   { name: 'who', description: 'List the writers present in the log.', inputSchema: { type: 'object', properties: {} } },

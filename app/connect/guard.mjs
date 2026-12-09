@@ -1,4 +1,5 @@
-// guard.mjs: who a server on this computer answers, for all of them: the HTTP API (api.mjs) and serve.mjs's mail and OpenCode bridges. A SECRET decides.
+// guard.mjs: who a server on this computer answers, for all of them: the HTTP API (api.mjs), serve.mjs's mail and OpenCode bridges, and the facade's
+// HTTP door (facade/api.mjs). A SECRET decides.
 // Where a request seems to come from decides nothing: anything on the computer that forwards to a port (ssh -R, a TCP or onion tunnel, a reverse proxy)
 // makes a stranger look like the computer itself. The Host and page checks are there as well, for what a browser can be tricked into sending.
 import fs from 'node:fs';
@@ -39,13 +40,56 @@ export function pageGuard({ allowOrigins = [], allowHosts = [], sameOrigin = fal
   return { hostAllowed, fromAnotherPage };
 }
 
+/* ---- a browser is given a key once and keeps it as a cookie (a page cannot send a header when it opens another page) ---- */
+const cookiesOf = (req) => String(req.headers.cookie || '').split(';').map((c) => c.trim()).filter(Boolean);
+const decoded = (v) => { try { return decodeURIComponent(v); } catch { return ''; } };
+/** every secret a request shows: its Bearer header and the cookie called `name` */
+export const shownKeys = (req, name) => [bearer(req), ...cookiesOf(req).filter((c) => c.startsWith(`${name}=`)).map((c) => decoded(c.slice(name.length + 1)))].filter(Boolean);
+/** the cookies a key travels in. Browsers send a host's cookies to every port on it, so each is meant for its own server, and a proxy passes none on. */
+export const COOKIES = { bridge: 'foldbase-bridge', facade: 'eodb-api' };
+/** a request's Cookie header without the cookies a key travels in: what a proxy may pass on */
+export const cookiesWithout = (req) => cookiesOf(req).filter((c) => !Object.values(COOKIES).some((name) => c.startsWith(`${name}=`))).join('; ');
+/** the Set-Cookie lines that give a browser `token`: kept a year, no script can read it, it is not sent for another site, and only to the addresses in `paths` */
+export function pairingCookies(req, name, token, paths = ['/']) {
+  const secure = String(req.headers.origin || '').startsWith('https:') ? '; Secure' : '';
+  return paths.map((at) => `${name}=${encodeURIComponent(token)}; Path=${at}; Max-Age=31536000; HttpOnly; SameSite=Strict${secure}`);
+}
+/** the page where a browser is given the key. It holds no secret: the key arrives in the address after # (which no server is sent) or is pasted in.
+ *  `endpoint` is where the page posts it; `title`, `done`, `where` and `links` are the server's own words, never anything a visitor wrote. */
+export function pairingPage(res, { endpoint, title, done, where, links }) {
+  const nonce = randomBytes(16).toString('base64');
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'` });
+  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Foldbase: ${title}</title>
+<style nonce="${nonce}">body{font:16px/1.5 system-ui,sans-serif;max-width:520px;margin:48px auto;padding:0 20px}input{width:100%;box-sizing:border-box;font:inherit;padding:8px;margin:6px 0}button{font:inherit;padding:8px 14px}[hidden]{display:none}</style></head><body>
+<h1>${title}</h1>
+<p id="say" role="status"></p>
+<form id="ask" hidden><label>The server's key (${where})<input id="key" type="password" autocomplete="off" required></label><button>Use it in this browser</button></form>
+<p id="go" hidden>${links.map(([href, text]) => `<a href="${href}">${text}</a>`).join(' &middot; ')}</p>
+<script nonce="${nonce}">
+const $ = (id) => document.getElementById(id);
+async function give(key) {
+  const r = await fetch(${JSON.stringify(endpoint)}, { method: 'POST', headers: { authorization: 'Bearer ' + key } });
+  const why = r.ok ? '' : (await r.json().catch(() => ({}))).error;
+  $('say').textContent = r.ok ? ${JSON.stringify(done)} : (why && why.message) || why || 'The key was not accepted.';
+  $('ask').hidden = r.ok; $('go').hidden = !r.ok;
+}
+const tried = (key) => give(key).catch((e) => { $('say').textContent = e.message; $('ask').hidden = false; });
+$('ask').onsubmit = (e) => { e.preventDefault(); tried($('key').value.trim()); };
+const key = location.hash.slice(1);
+history.replaceState(null, '', location.pathname);
+if (key) tried(decodeURIComponent(key)); else $('ask').hidden = false;
+</script></body></html>`);
+}
+
 /* ---- the key to serve.mjs's mail and OpenCode bridges: EODB_BRIDGE_TOKEN, else kept beside Foldbase's other secrets, never in the served folder ---- */
 export const bridgeTokenFile = () => path.join(os.homedir(), '.foldbase', 'bridge-token');
 export const bridgeToken = (env = process.env) => env.EODB_BRIDGE_TOKEN || keptToken(bridgeTokenFile());
 
 const THIS_COMPUTER = new Set(['localhost', '127.0.0.1', '[::1]']);
+/** is this address on this computer? A key kept here is shown to no other address. */
+export const onThisComputer = (url) => { try { return THIS_COMPUTER.has(new URL(url).hostname); } catch { return false; } };
 /** what a program on this computer shows a bridge (an automation's email node, run by a worker): the key, and only to an address on this computer, so
  *  that a flow someone else wrote into the space cannot send it away. Reads the key; never makes one. */
 export function bridgeTokenFor(url, env = process.env) {
-  try { return THIS_COMPUTER.has(new URL(url).hostname) ? env.EODB_BRIDGE_TOKEN || fs.readFileSync(bridgeTokenFile(), 'utf8').trim() : ''; } catch { return ''; }
+  try { return onThisComputer(url) ? env.EODB_BRIDGE_TOKEN || fs.readFileSync(bridgeTokenFile(), 'utf8').trim() : ''; } catch { return ''; }
 }
