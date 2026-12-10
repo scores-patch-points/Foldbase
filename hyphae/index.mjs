@@ -1,0 +1,4 @@
+// hyphae: the substrate. How devices become nodes, nodes become accounts, accounts share pockets, and sealed bytes travel over anything that can hold them.
+// This file is the door: the seam test (test/seam.test.mjs) fails if anything reachable from it names a Foldbase file.
+export * from './account.mjs';
+export * from './commons.mjs';
