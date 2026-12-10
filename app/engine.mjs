@@ -32,6 +32,10 @@ import { deadSet } from './history.mjs';
 import * as BX from './box.mjs';
 import * as F from './space-file.mjs';
 import { peerLinks } from './peers.mjs';
+import { makeShadow, guard as guardShadow } from './commons-shadow.mjs';
+import { makePacer } from './commons-pace.mjs';
+import { makeLadder } from './commons-repair.mjs';
+import { labelOf } from './commons-trace.mjs';
 import * as G from './graph.mjs';
 import * as Tab from './tabular.mjs';
 import * as Rel from './relational.mjs';
@@ -257,7 +261,7 @@ export function admission(inner, h) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, commons = false, pace = false, repair = false } = {}) {
   if (!backend || !blobBackend || !cells) throw new Error('openSpace needs backend, blobBackend and cells');
   core.configure({ cells }); I.usePure(); rememberVerified();
   // both stores stretch the password, each with its own salt: done side by side, an unlock pays for one
@@ -368,6 +372,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // when the person makes one or opens one (exportFile, importFile).
   let inHand = null;   // the file being made or read right now
   const routeHealth = new Map(); // uri -> { ok, error, at }
+  // A private trace of this device's own routes, compared with what the typed rules do. SHADOW ONLY and OFF by default (`commons: true`): it records, it never decides, it is never
+  // written to the log or sent anywhere, and whatever it does inside it cannot reach the engine (guardShadow). See commons-shadow.mjs.
+  const shadow = commons ? guardShadow(commons === true ? makeShadow() : commons) : null, tnow = () => (globalThis.performance && globalThis.performance.now ? globalThis.performance.now() : Date.now());
+  // Per-route pacing of TIMER-DRIVEN passes (commons-pace.mjs), off by default (`pace: true` or `{ ceiling }`). It decides when to look at a route, never what to believe or what to write.
+  const pacer = pace ? makePacer(pace === true ? {} : pace) : null;
+  // A ladder for REPAIR (commons-repair.mjs), off by default (`repair: true`): a name sent to a route and never shown by it is re-sent less and less often. It touches only the repair path
+  // of a timer-driven pass: this device's own writes (deliver), and any pass someone asked for, are never held back.
+  const ladder = repair ? makeLadder(repair === true ? {} : repair) : null;
   const runsOn = new Map(); // relay uri -> 'cloudflare' | 'other', once it has said
   const relayBase = (uri) => (uri.startsWith('relay:') ? uri.slice(6) : uri.startsWith('http:') ? uri.slice(5) : '');
   // The connection type is invisible: a route is just a URI whose scheme names a transport that can store opaque blobs.
@@ -551,7 +563,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // What the page is told of a route: whether it answered, and why not. It counts what goes through the sealed carrier, as it always has: one file that will not go is told of as that file
   // (`stuck`), not as a route that is down.
   const track = (uri, c) => { const mark = (ok, err) => { if (err && err.status === 403 && boxedBase(uri) !== null) needsKey.add(uri); routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), at: Date.now() }); };
-    return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { try { const r = await c.list(); mark(true); return r; } catch (e) { mark(false, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); return r; } catch (e) { mark(false, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); return r; } catch (e) { mark(false, e); throw e; } } }; };
+    return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0; try { const r = await c.list(); mark(true); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
   const resetKeys = () => { spaceKey = null; spaceKeyHex = null; nameKey = null; blobNames.clear(); if (hub) hub.reset(); for (const uri of [...made.keys()]) if (boxedBase(uri) !== null) made.delete(uri); };   // a new key opens a new box, and connected devices meet again under it
   let blobApiRef = null;
   const syncState = { timer: null, busy: false, last: null, error: null, quarantined: 0, known: new Set(), policy: null };
@@ -805,9 +817,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     heldBy.set(r.uri, held);
     // a phone beside this one may have no other way to get what others wrote, so it is offered everything held here. A connected browser also
     // reaches the relay, and is sent this device's own and what came by file or from a connected device (`carried`).
-    return send(r.carrier, mine(r.live && !r.direct, custodyFor(r)).filter((e) => !held.has(e.id)), top, held, r.direct, canCheck ? (n) => note(r, n) : null);
+    // The repair ladder (commons-repair.mjs): an entry already sent to this route and not shown by it waits before it is sent again; the first send of an entry is never held back.
+    const watched = ladder && !r.live && !r.direct; if (watched) ladder.shown(r.uri, held);
+    return send(r.carrier, mine(r.live && !r.direct, custodyFor(r)).filter((e) => !held.has(e.id) && !(watched && ladder.waitingEntry(r.uri, e.id))), top, held, r.direct, canCheck ? (n) => note(r, n) : null, watched ? r.uri : null);
   }
-  async function send(carrier, missing, top, held, inMemory, onPut = null) {
+  async function send(carrier, missing, top, held, inMemory, onPut = null, ladderUri = null) {
     let sent = 0;
     while (sent < missing.length) {
       const batch = []; let size = 0;
@@ -817,6 +831,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // (a name holds six digits: past 999999 nobody can read it, so a name planted there starts the count again)
       for (let tries = 0; ; tries++) { if (top >= 999999) top = 0; name = `${h.writer}/${String(++top).padStart(6, '0')}-${batch.length}-${C.hash8(bytes)}.seg`; try { await carrier.putNew(name, bytes); break; } catch (e) { if (!(e && e.status === 409) || tries >= 64) throw e; } }
       used = Math.max(used, top); if (onPut) { try { await onPut(name); } catch (e) { /* only a note */ } }
+      if (ladder && ladderUri) ladder.sentEntries(ladderUri, batch.map((e) => e.id));
       if (held) { segmentIds.set(name, batch.map((e) => e.id)); if (inMemory) fleeting.add(name); for (const e of batch) held.add(e.id); } sent += batch.length;
     }
     return sent;
@@ -894,17 +909,18 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   /* Asked for while a pass is already running (an unlock starts one behind the screen), a caller gets the pass AFTER it, which sees everything
      it wrote: never an empty answer that looks like "nothing new". At most one pass waits. */
-  let running = null, queued = null;
+  let running = null, queued = null, queuedPaced = true;
   // `gate` (space.setGate): asked before each pass. If it says no, nothing is sent or fetched this time, and the pass says why. Set by a person who only wants to sync while their VPN is on.
   let syncGate = null;   // (not `gate`: that name is the pharos admission gate, imported above)
-  function syncOnce() {
+  function syncOnce(opts) {
     if (!share) return Promise.resolve(null);
-    if (syncGate) return Promise.resolve().then(syncGate).then((ok) => (ok ? syncPass() : { error: 'paused: not on your VPN', paused: true }), () => ({ error: 'paused: not on your VPN', paused: true }));
-    return syncPass();
+    if (syncGate) return Promise.resolve().then(syncGate).then((ok) => (ok ? syncPass(opts) : { error: 'paused: not on your VPN', paused: true }), () => ({ error: 'paused: not on your VPN', paused: true }));
+    return syncPass(opts);
   }
-  function syncPass() {
-    if (running) return (queued ||= running.then(() => { queued = null; return syncOnce(); }));
-    return (running = pass().finally(() => { running = null; }));
+  function syncPass(opts) {
+    const paced = !!(opts && opts.paced);
+    if (running) { queuedPaced = queued ? (queuedPaced && paced) : paced; return (queued ||= running.then(() => { queued = null; return syncOnce(queuedPaced ? { paced: true } : undefined); })); }   // someone who asked for a FULL pass is never given a paced one
+    return (running = pass({ paced }).finally(() => { running = null; }));
   }
   // a file by hand waits its turn: it and a sync pass never take from outside at the same time
   async function alone(work) {
@@ -939,13 +955,25 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   // a relay with boxes refuses a list that carries no pass; one still on the old code answers it
   const hasBoxes = async (uri) => { try { await N.httpCarrier(boxedBase(uri)).list(); return false; } catch (e) { return e.status === 401; } };
-  async function pass() {
+  async function pass(opts) {
     if (share.removed) { hangUp(); return { error: (syncState.error = 'this device was removed from the space') }; }
-    syncState.busy = true;
+    syncState.busy = true; let visited = [];
     try {
       await readChoice();   // direct connections may have been turned off, or on, in another window of this device
       const peers = direct(); if (peers) peers.tick(canIntroduce());   // meet devices not yet connected; they are used from the pass after
-      const rs = memory.order(await routes(), (r) => r.direct || r.live);   // the routes that answer well first, one that is waiting last: a slow or dead one never holds up the rest
+      if (ladder) ladder.begin(!!(opts && opts.paced));   // the ladder counts every timer-driven pass, including one pacing skips, so a wait is never longer than its passes; a pass someone asked for is let through whole
+      const everyRs = memory.order(await routes(), (r) => r.direct || r.live); let rs = everyRs;   // `rs` is what this pass visits; `everyRs` is every route there is
+      // PACING (commons-pace.mjs). Only a timer-driven pass (`syncOnce({ paced: true })`) may skip a route that is not due, and never while this device has entries nobody holds yet
+      // (a write is never paced) or a live link is up. A pass asked for with no options is always full. A quiet route is still visited at least every `ceiling` passes.
+      if (pacer && opts && opts.paced) {
+        pacer.begin();
+        if (rs.length && !rs.some((r) => r.direct || r.live) && undelivered() === 0) {
+          const due = rs.filter((r) => pacer.due(r.uri));
+          if (!due.length) return { published: 0, fetched: 0, quarantined: 0, routes: 0, skipped: true };
+          rs = due;
+        }
+      }
+      visited = rs;
       if (!rs.length) {
         if (behind.length) await handOver(rs);
         if (!handOnly()) throw new Error('no usable route to the other devices');
@@ -964,7 +992,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (share.refill) for (const uri of reached) if (await hasBoxes(uri)) { share.refill = false; await saveShare(); break; }   // other relays get it from this one below
       // A guest whose relays hold nothing from the device that made the space: that device has not filled its box yet, or it changed the key before there
       // were boxes and this one cannot learn the new one. Said, not left looking in step.
-      syncState.alone = guest && reached.length > 0 && !heard;
+      if (rs.length === everyRs.length) syncState.alone = guest && reached.length > 0 && !heard;   // only a pass that looked everywhere can say nobody is there
       await rememberSegments();
       const ringed = []; for (const r of rs.filter((x) => !x.direct)) ringed.push(...await ringFor(r));
       const got = await C.fetch(h, ringed.length ? T.union([...rs.filter((r) => !r.direct).map((r) => r.carrier), ...ringed], { minOk: 1 }) : all, { policy: syncState.policy, known: syncState.known });   // read under every epoch; only the current one is written to
@@ -974,21 +1002,21 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         if (more.entries && !mirror) { for (const id of entryIds()) if (!had.has(id)) carried.add(id); await keepIds('carried', carried); }
         got.entries += more.entries; if (more.segments) got.quarantined = more.quarantined;
       }
-      for (const r of rs) { try { await T.bridge(all, r.carrier); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything
+      for (const r of rs) { try { await T.bridge(all, ladder && !r.direct && !r.live ? ladder.gate(r.uri, r.carrier) : r.carrier); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything
       let blobsMoved = 0; for (const r of rs) { try { blobsMoved += await syncBlobs(r); } catch (e) { /* ditto */ } }                        // and so does every file kept there; one it will not take is noted (fileProblems)
       // what came from connected browsers is let go from memory once it is on disk; if it cannot be saved yet it is kept
       if (wired.length) { try { await store.flush(); if (blobApiRef) await blobApiRef.settled(); const here = new Set(await holds()); for (const r of wired) r.raw.letGo(here); } catch (e) { /* kept */ } }
-      if (!rs.some((r) => routeHealth.get(r.uri) && routeHealth.get(r.uri).ok)) throw new Error('every route failed');
+      if (!everyRs.some((r) => routeHealth.get(r.uri) && routeHealth.get(r.uri).ok)) throw new Error('every route failed');   // judged on EVERY route's last answer: a paced pass that happened to visit only a dead one has not found that all are
       syncState.last = Date.now(); syncState.error = null; syncState.quarantined = got.quarantined;
       if (got.entries) { recompute(); changed(); }
       if (dmState && !dmState.closed && !guest) await closeDm().catch(() => {});
       if (await followRekey(rs)) { recompute(); changed(); queueMicrotask(() => { syncOnce(); }); }
       else if (share.removed) { changed(); syncState.error = 'this device was removed from the space'; }
       else if (got.entries) ensureBox();
-      if (sendError && !sentSomewhere) syncState.error = `could not send: ${String(sendError.message || sendError)}`;
+      if (sendError && !sentSomewhere && rs.length === everyRs.length) syncState.error = `could not send: ${String(sendError.message || sendError)}`;   // a partial pass runs only when nothing waits to be sent, so a failure to reach the routes it visited loses nothing
       const unsynced = fileProblems();
       status(); return { published, fetched: got.entries, quarantined: got.quarantined, routes: rs.length, ...(syncState.error ? { error: syncState.error } : {}), ...(unsynced.length ? { unsynced } : {}) };
-    } catch (e) { syncState.error = String(e && e.message || e); status(); return { error: syncState.error }; } finally { syncState.busy = false; }
+    } catch (e) { syncState.error = String(e && e.message || e); status(); return { error: syncState.error }; } finally { syncState.busy = false; if (pacer) for (const r of visited) if (!r.direct && !r.live) pacer.visited(r.uri); }
   }
   // The long-term copy (mailstore.mjs): a mailbox route packs its loose messages into one pack when that saves more messages than it writes. Checked after each timed pass, which has
   // just listed the folder, so the check costs nothing more; one tidy at a time; a failure leaves the loose messages where they were and is tried again at the next pass.
@@ -998,7 +1026,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     try { for (const r of await routes()) { if (!r.raw || typeof r.raw.compact !== 'function') continue; try { out.push({ uri: r.uri, ...(auto ? await r.raw.compactIfDue() : await r.raw.compact({ force })) }); } catch (e) { out.push({ uri: r.uri, error: String((e && e.message) || e) }); } } } finally { tidying = null; }
     return out;
   })();
-  const startSync = (ms) => { if (!share || syncState.timer) return; syncState.timer = setInterval(() => { syncOnce().then(() => tidy({ auto: true })).catch(() => {}); }, ms); if (syncState.timer.unref) syncState.timer.unref(); };
+  const startSync = (ms) => { if (!share || syncState.timer) return; syncState.timer = setInterval(() => { syncOnce(pacer || ladder ? { paced: true } : undefined).then(() => tidy({ auto: true })).catch(() => {}); }, ms); if (syncState.timer.unref) syncState.timer.unref(); };
   const abandon = () => { shut = true; clearInterval(syncState.timer); hangUp(); stopListen(); store.close(); blobStore.close(); };   // an open that fails must not leave channels and timers running
   try {
   if (guest && core.entries(h).some((e) => e.kind === 'frame') && core.fold(h).entries.some((e) => e.kind === 'capability' && e.body && e.body.subject === dev.pub)) {
@@ -1261,7 +1289,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return list;
     },
     /** the network came back (the page's `online`), or the person asked: forget which routes did not answer, and sync now, so nothing waits out a backoff an outage caused */
-    networkBack() { memory.forget(); return syncOnce(); },
+    networkBack() { memory.forget(); if (pacer) pacer.force(); return syncOnce(); },
     /** bytes sent here by connected devices and still held in memory */
     directBytes() { return hub ? hub.held() : 0; },
     /** the devices connected browser to browser right now (their ids) */
@@ -1711,6 +1739,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     verify() { recompute(); return { counted: okSet.size, uncounted: A.verifyAccess(h, { roots }).uncounted }; },
     report() { const r = store.report(), b = blobStore.report(); const dmReport = dmState ? { expect: dmState.expect, closed: dmState.closed } : null; const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id)).length; return { dm: dmReport, repaired: repaired.size, backend: r.backend, encrypted: r.encrypted, keymode: r.keymode, unpersisted: r.unpersisted + b.unpersisted + failedWrites.size, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError || ([...failedWrites.values()][0] || null), entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined, pending: share.removed ? 0 : undelivered(), unsynced: new Set(fileProblems().map((p) => p.hash)).size, removed: !!share.removed, ...(handOnly() ? { byHand: true } : {}), ...(syncState.alone && !share.removed ? { alone: true } : {}) } : null }; },
     /** the raw connection snapshot for the dev graph: who, and which transports are up */
+    /** this device's own standings of its own routes (commons-standing.mjs), or null when the trace is off. Local to this device: it holds nothing about any other. */
+    commons() { return shadow ? shadow.report() : null; },
+    /** when this device will next look at each of its own routes (commons-pace.mjs), or null when pacing is off */
+    pace() { return pacer ? pacer.state().map((x) => ({ route: labelOf(x.uri), wait: x.wait, dueIn: x.dueIn })) : null; },
+    /** where repair is being held back on this device's own routes (commons-repair.mjs): names waiting, the most sends of one name, and whether the route is noted as suspect; or null when the ladder is off */
+    repair() { return ladder ? ladder.state().map((x) => ({ route: labelOf(x.uri), waiting: x.waiting, worst: x.worst, suspect: x.suspect })) : null; },
     network() { const devSelf = writer.split('.').slice(0, writer.startsWith('guest.') ? 2 : 1).join('.'); return { name, self: devSelf, selfName: deviceName, peers: space.peers(), names: space.deviceNames(), routes: [...routeHealth.entries()].map(([uri, h]) => ({ uri, scheme: uri.split(':')[0], ok: !!h.ok, error: h.error || null, at: h.at || null })) }; },
     /** the dev connection graph (graph.mjs): nodes + edges + serializers */
     networkGraph() { return G.networkGraph(this.network()); },
