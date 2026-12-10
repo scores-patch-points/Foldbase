@@ -7,13 +7,13 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor');
 const pins = fs.readFileSync(path.join(dir, 'VENDOR.sha256'), 'utf8').trim().split('\n').map((l) => l.split(/\s+/));
-const where = (name) => (name.startsWith('chat/') || name.startsWith('alhazen/') || name.startsWith('dafthunk/') || name.startsWith('forms/') || name.startsWith('pipe/') ? path.join(dir, name) : path.join(dir, 'pharos', name));
+const where = (name) => (name.startsWith('chat/') || name.startsWith('alhazen/') || name.startsWith('dafthunk/') || name.startsWith('forms/') || name.startsWith('pipe/') || name.startsWith('papaparse/') || name.startsWith('hyperformula/') ? path.join(dir, name) : path.join(dir, 'pharos', name));
 // every file under a folder, however deep, as 'a/b.js'
 const walk = (root, at = '') => fs.readdirSync(path.join(root, at), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(root, `${at}${e.name}/`) : [at + e.name]));
 test('every vendored file matches its sha256 pin, and every vendored file is pinned', () => {
   assert.ok(pins.length >= 7);
   for (const [hash, name] of pins) assert.equal(crypto.createHash('sha256').update(fs.readFileSync(where(name))).digest('hex'), hash, `${name} was edited or is out of date`);
-  const files = [...walk(path.join(dir, 'pharos')), ...fs.readdirSync(path.join(dir, 'chat')).map((f) => 'chat/' + f), ...fs.readdirSync(path.join(dir, 'alhazen')).map((f) => 'alhazen/' + f), ...fs.readdirSync(path.join(dir, 'dafthunk')).map((f) => 'dafthunk/' + f), ...fs.readdirSync(path.join(dir, 'forms')).map((f) => 'forms/' + f), ...fs.readdirSync(path.join(dir, 'pipe')).map((f) => 'pipe/' + f)].sort();
+  const files = [...walk(path.join(dir, 'pharos')), ...fs.readdirSync(path.join(dir, 'chat')).map((f) => 'chat/' + f), ...fs.readdirSync(path.join(dir, 'alhazen')).map((f) => 'alhazen/' + f), ...fs.readdirSync(path.join(dir, 'dafthunk')).map((f) => 'dafthunk/' + f), ...fs.readdirSync(path.join(dir, 'forms')).map((f) => 'forms/' + f), ...fs.readdirSync(path.join(dir, 'pipe')).map((f) => 'pipe/' + f), ...fs.readdirSync(path.join(dir, 'papaparse')).map((f) => 'papaparse/' + f), ...fs.readdirSync(path.join(dir, 'hyperformula')).map((f) => 'hyperformula/' + f)].sort();
   assert.deepEqual(pins.map((p) => p[1]).sort(), files);
 });
 test('the chat copy names the foldbase-chat commit it came from', () => {

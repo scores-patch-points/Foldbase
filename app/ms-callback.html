@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Signing in…</title>
+<!-- The page Microsoft sends the person back to after they sign in (register it as a single-page-app redirect address: <your address>/ms-callback.html).
+     It hands what is in its address to the app that opened it, and closes. It holds no code of its own beyond that, and sends nothing anywhere else. -->
+<p style="font:16px system-ui;margin:24px">Signing you in. You can close this window.</p>
+<script>
+  if (window.opener) window.opener.postMessage({ fbMsAuth: true, search: location.search }, location.origin);
+  window.close();
+</script>

@@ -30,7 +30,7 @@ const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() }
 const opened = [], closers = [], temps = [];
 after(async () => { for (const s of opened) s.close(); for (const close of closers) await close(); for (const t of temps) fs.rmSync(t, { recursive: true, force: true }); });
 
-const open = async (o = {}, b = mk()) => { const s = await openSpace({ name: 'home', ...b, cells, autosync: false, ...o }); opened.push(s); return s; };
+const open = async (o = {}, b = mk()) => { const s = await openSpace({ holdEverything: true, name: 'home', ...b, cells, autosync: false, ...o }); opened.push(s); return s; };
 const sync = async (...all) => { for (const s of all) { await s.settle(); await s.syncOnce(); } };
 const add = (s, n) => s.append('ws+', { id: n.replaceAll(' ', '-'), name: n });
 const names = (s) => s.view().filter((e) => e.op === 'ws+').map((e) => e.body.name);
@@ -44,7 +44,8 @@ const listen = (server) => new Promise((res) => server.listen(0, '127.0.0.1', ()
 const stop = (server) => () => new Promise((res) => { server.closeAllConnections(); server.close(res); });
 
 async function memoryRelay({ port = 0, ownerKey } = {}) { const r = await startRelay({ port, ownerKey }); closers.push(() => r.close()); return r; }
-async function appRelay() { const url = await listen(appServer); closers.push(stop(appServer)); return { url }; }
+let appUrl = null;   // the app is one server: started once, used by every test of it
+async function appRelay() { if (!appUrl) { appUrl = await listen(appServer); closers.push(stop(appServer)); } return { url: appUrl }; }
 
 // D1 over SQLite. `upTo` stops at a migration, to play a database that has not had the later ones. D1 also refuses a LIKE or GLOB pattern over 50 bytes,
 // which SQLite here does not, so the stand-in refuses it too: a file link on My cloud failed on that while every test passed.
@@ -82,6 +83,16 @@ async function front(worker, env) {
 }
 
 for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay, 'serve.mjs': appRelay, 'Cloudflare Worker': workerRelay, 'My cloud': myCloud })) {
+  test(`${kind}: a content key can be removed, by the space's own devices, and nothing else can`, async () => {
+    const { url, ownersKey } = await start(), spaceKey = N.newSpaceKey(), key = `key/${'a'.repeat(64)}`, blob = `blob/${'b'.repeat(64)}`;
+    const mine = N.httpCarrier(url, { spaceKey, ownerKey: () => ownersKey }), stranger = N.httpCarrier(url);
+    await mine.putNew(key, new Uint8Array([1, 2, 3])); await mine.putNew(blob, new Uint8Array([4]));
+    await assert.rejects(stranger.del(key), 'someone with only the address removes nothing');
+    await assert.rejects(mine.del(blob), 'a file stays as it was put');
+    assert.deepEqual(await mine.get(key), new Uint8Array([1, 2, 3]));
+    await mine.del(key); assert.equal(await mine.get(key), null); assert.deepEqual(await mine.get(blob), new Uint8Array([4]));
+    await mine.del(key);   // again is no error
+  });
   test(`${kind}: someone with only the address can list, get and put nothing; a linked device, a mirror and a file link work`, async () => {
     const { url, db, ownersKey } = await start(); const routes = [`relay:${url}`];
     const F = await open(); add(F, 'start'); const h = addFile(F, 'quarterly figures', 'figures.txt');
@@ -94,7 +105,7 @@ for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay, 'serve.mj
     const fileLink = await F.shareFile(h);
     assert.equal(textOf(await N.fetchSharedFile(fileLink)), 'quarterly figures', 'a file link needs no pass');
 
-    const pass = await BX.passFor(parseJoin(link).key, url), held = await listed(url, pass), segment = held.find((n) => n.endsWith('.seg'));
+    const pass = await BX.passFor(parseJoin(link).key, url), held = await listed(url, pass), segment = held.find((n) => n.endsWith('.seg') || n.startsWith('s1/'));   // a segment's name is sealed on the relay now
     assert.ok(segment, 'the space has its segments there');
     assert.equal((await call(url, '/o')).status, 401, 'no listing');
     assert.equal((await call(url, obj(segment))).status, 401, 'no download');
@@ -137,16 +148,18 @@ test('a removed device sees nothing written afterwards; those who stay follow in
   assert.ok(names(K).includes('after removal')); assert.equal(textOf(K.blobs.get(h)), 'a file added after removal');
   add(K, 'the stayer still writes'); await sync(K, F); assert.ok(names(F).includes('the stayer still writes'));
 
-  const newPass = await BX.passFor(parseJoin(await F.share({ routes })).key, r.url), old = await listed(r.url, oldPass), now = await listed(r.url, newPass);
+  const newKey = parseJoin(await F.share({ routes })).key, newPass = await BX.passFor(newKey, r.url), old = await listed(r.url, oldPass), now = await listed(r.url, newPass);
   assert.notEqual(newPass, oldPass);
-  const reader = N.sealedCarrier(N.httpCarrier(r.url, { spaceKey: oldKey }), await N.importKey(oldKey));
+  const reader = N.segmentCarrier(N.httpCarrier(r.url, { spaceKey: oldKey }), await N.importKey(oldKey), 'reader', N.nameSealer(oldKey));   // opens names as well as contents: with sealed names a bare sealedCarrier would read nothing and this would pass for nothing
   let seen = ''; for (const n of await reader.list()) { const bytes = await reader.get(n); if (bytes) seen += Buffer.from(bytes).toString('utf8'); }
   assert.ok(!seen.includes('after removal') && !seen.includes('the stayer still writes'), 'the old box holds nothing written since');
   assert.ok(!old.includes(await F.blobName(h)));
   for (const n of now) if (!old.includes(n)) assert.equal((await call(r.url, obj(n), { pass: oldPass })).status, 404, 'the new box is shut to the old pass');
   // segment numbers carry on into the new box: a name used again would be taken for the old one and never read
   const number = (n) => Number(n.split('/').at(-1).split('-')[0]), writer = (n) => n.slice(0, n.lastIndexOf('/'));
-  for (const n of now.filter((x) => x.endsWith('.seg'))) assert.ok(number(n) > Math.max(0, ...before.filter((o) => writer(o) === writer(n)).map(number)), `${n} is a new number`);
+  const real = async (list, key) => (await Promise.all(list.map((n) => (n.startsWith('s1/') ? N.nameSealer(key).open('seg', '', n) : n)))).filter(Boolean), was = await real(before, oldKey), is = (await real(now, newKey)).filter((x) => x.endsWith('.seg'));
+  assert.ok(is.length > 0 && was.some((x) => x.endsWith('.seg')), 'the names were opened: there are segments to count');
+  for (const n of is) assert.ok(number(n) > Math.max(0, ...was.filter((o) => writer(o) === writer(n)).map(number)), `${n} is a new number`);
   await sync(L, L); assert.equal(L.report().share.removed, true, 'it still learns that it is out');
 });
 
@@ -154,15 +167,16 @@ test('junk in the old box, under anyone\'s name and put there before or after th
   const r = await memoryRelay(), routes = [`relay:${r.url}`];
   const F = await open(); add(F, 'start'); const link = await F.share({ routes }), K = await open({ join: link }), L = await open({ join: link });
   await sync(K, L, F, K, L, F);
-  const key = parseJoin(link).key, raw = N.httpCarrier(r.url, { spaceKey: key }), sealed = N.sealedCarrier(raw, await N.importKey(key));
-  const writers = [...new Set((await raw.list()).map((n) => n.split('/')[0]))];
+  const key = parseJoin(link).key, raw = N.httpCarrier(r.url, { spaceKey: key }), aes = await N.importKey(key), sealed = N.sealedCarrier(raw, aes), seg = N.segmentCarrier(raw, aes, 'junk', N.nameSealer(key));
+  const writers = [...new Set((await seg.list()).filter((n) => n.endsWith('.seg')).map((n) => n.split('/')[0]))];   // the names are read with the key, as the one holding it can
   assert.ok(writers.some((w) => !w.startsWith('guest.')), 'the founder\'s name is among them');
   // what a removed device can do with the old key it keeps: junk not sealed at all, and sealed junk named exactly as its bytes say
   const junk = async (from, count) => {
     for (const w of writers) {
       for (let i = 0; i < count; i++) await raw.putNew(`${w}/${from - i}-1-deadbeef.seg`, new Uint8Array([i]));
       const bytes = new TextEncoder().encode(`not a segment ${from}`);
-      await sealed.putNew(`${w}/${from - count}-1-${C.hash8(bytes)}.seg`, bytes);
+      await sealed.putNew(`${w}/${from - count}-1-${C.hash8(bytes)}.seg`, bytes);   // named plainly, as before names were sealed
+      await seg.putNew(`${w}/${from - count - 1}-1-${C.hash8(bytes)}.seg`, bytes);   // and sealed as it is now
     }
   };
   await junk(999999, 40);   // before the removal, the highest number a name can carry
@@ -256,7 +270,7 @@ test('Cloudflare Worker: a file link made before boxes still opens, the rest of 
   const link = await F.share({ routes }); const fileLink = await F.shareFile(h), pass = await BX.passFor(parseJoin(link).key, w.url);
   w.db.exec('INSERT INTO objects (name, value) SELECT name, value FROM boxed'); w.db.exec('DELETE FROM boxed');   // where the old Worker kept things
   assert.equal(textOf(await N.fetchSharedFile(fileLink)), 'an old shared file');
-  const segment = w.db.prepare("SELECT name FROM objects WHERE name LIKE '%.seg' LIMIT 1").get().name;
+  const segment = w.db.prepare("SELECT name FROM objects WHERE name LIKE '%.seg' OR name LIKE 's1/%' LIMIT 1").get().name;
   assert.equal((await call(w.url, obj(segment))).status, 401);
   assert.equal((await call(w.url, obj(segment), { pass })).status, 404);
   await sync(F);
@@ -322,7 +336,7 @@ test('My cloud: a file link made before boxes still opens, the rest of what was 
   // as the cloud kept things before boxes: under the bare name
   w.cloudDb.exec("UPDATE objects SET name = substr(name, 66)"); w.cloudDb.exec("UPDATE pieces SET owner = 'o:' || substr(owner, 68) WHERE owner LIKE 'o:%'");
   assert.equal(textOf(await N.fetchSharedFile(fileLink)), 'an old shared file');
-  const segment = w.cloudDb.prepare("SELECT name FROM objects WHERE name LIKE '%.seg' LIMIT 1").get().name;
+  const segment = w.cloudDb.prepare("SELECT name FROM objects WHERE name LIKE '%.seg' OR name LIKE 's1/%' LIMIT 1").get().name;
   assert.equal((await call(w.url, obj(segment))).status, 401);
   assert.equal((await call(w.url, obj(segment), { pass })).status, 404);
   assert.deepEqual(await listed(w.url, pass), []);

@@ -3,7 +3,9 @@
 // end closes the other. `wire` keeps every message sent, so a test can see what actually travelled.
 export const MESSAGE_LIMIT = 256 * 1024;
 export const wire = [];
-let muted = false, each = 0;
+let muted = false, each = 0, failing = 0;
+/** the next `n` connections are answered and then never open: a network that got in the way after the two ends had agreed */
+export const failOpen = (n) => { failing = n; };
 /** a slow wire: each message takes this long to get across */
 export const slow = (ms) => { each = ms; };
 /** while muted, what is sent never arrives: a peer that has stopped answering */
@@ -42,6 +44,7 @@ export class StandinPeerConnection extends EventTarget {
     const other = described.get(d.sdp);
     if (!other) throw new Error('no such description');
     if (d.type === 'offer') return;
+    if (failing > 0) { failing--; return; }
     const mine = this.offering, theirs = new Channel(); mine.other = theirs; theirs.other = mine; other.channels.push(theirs);
     setImmediate(() => {
       for (const pc of [this, other]) { if (pc.connectionState === 'closed') return; pc.connectionState = 'connected'; }
@@ -57,4 +60,4 @@ export class StandinPeerConnection extends EventTarget {
   }
 }
 
-export function install() { globalThis.RTCPeerConnection = StandinPeerConnection; wire.length = 0; muted = false; each = 0; }
+export function install() { globalThis.RTCPeerConnection = StandinPeerConnection; wire.length = 0; muted = false; each = 0; failing = 0; }

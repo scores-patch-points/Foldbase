@@ -33,6 +33,14 @@ test('what one account saves, the other does not see; device settings are shared
   for (let i = 0; i < home.localStorage.length; i++) assert.notEqual(home.localStorage.getItem(home.localStorage.key(i)), 'w');
 });
 
+test('a closed "no lifeguard on duty" strip is remembered for the device, so it is still closed before any account opens and in every account', () => {
+  const d = device(), work = browser(d), home = browser(d, 'Home');
+  home.localStorage.setItem('eodb-nlgd', 'passkey,direct');
+  assert.equal(d.local.getItem('eodb-nlgd'), 'passkey,direct', 'it is kept as the browser keeps it, not in an account\'s own store');
+  assert.equal(work.localStorage.getItem('eodb-nlgd'), 'passkey,direct');
+  assert.equal(browser(d).localStorage.getItem('eodb-nlgd'), 'passkey,direct', 'and a fresh page sees it at once, before an account is unlocked');
+});
+
 test('extra databases are per account; the spaces’ own are left as they are', () => {
   const d = device(), work = browser(d), home = browser(d, 'Home');
   work.indexedDB.open('foldbase-media', 1); home.indexedDB.open('foldbase-media', 1); home.indexedDB.open('eodb-log-Home');
@@ -70,4 +78,17 @@ test('what an older version left in the clear is sealed at the first unlock, and
   assert.equal(d.local.getItem('eodb-nicks'), null);
   assert.ok(!JSON.stringify([...d.local.m]).includes('saved before'));
   assert.equal(work.localStorage.getItem('eodb-nicks'), '{"a":"saved before"}');
+});
+
+// the launch decides whether to ask for the password BEFORE anything is unlocked: a lock setting sealed with the account would read as unset there
+test('every setting that decides whether to ask for a password can be read before unlock, in every account', async () => {
+  for (const [space, framed] of [['Work', undefined], ['Home', 'Home']]) {
+    const d = device(), open = browser(d, framed);
+    await open.EODB_VAULT.open(new Uint8Array(32).fill(3));
+    const switches = ['eodb-lock', 'eodb-askpw', `eodb-seal:${space}`, `eodb-locked:${space}`];
+    for (const k of switches) open.localStorage.setItem(k, 'on');
+    await open.EODB_VAULT.settled();
+    const next = browser(d, framed);   // the page loaded again, still locked
+    for (const k of switches) assert.equal(next.localStorage.getItem(k), 'on', `${k} in ${space}`);
+  }
 });

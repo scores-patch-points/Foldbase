@@ -53,7 +53,7 @@ document.addEventListener('click', (e) => { const id = e.target.dataset && e.tar
 poll();
 </script></body></html>`;
 
-export const LIVE_APP = 'https://eodb.prometheoid.workers.dev/';
+export const LIVE_APP = 'https://foldbase.prometheoid.workers.dev/';
 export function startWizard({ setUp = setUpInbox, version = latestApp, onFinish = () => {}, port = 0, app = LIVE_APP } = {}) {
   const key = crypto.randomBytes(24).toString('hex');
   let status = { state: 'ask' };

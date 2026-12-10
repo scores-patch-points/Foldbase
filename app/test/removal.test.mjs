@@ -65,3 +65,16 @@ test('a device that was offline during the change catches up, and stopping stays
   add(F, 'private again'); await sync(F, S, S); assert.equal(S.report().share.removed, true); assert.ok(!names(S).includes('private again'));
   F.close(); const F2 = await open({ name: 'two' }, fb); assert.equal(F2.sharing, false, 'reopening does not make a new invitation');
 });
+
+test('a share link that was turned off stays off, even when its holder copies the grant back', async () => {
+  const routes = [`relay:${base}`], F = await open({ name: 'off' }); add(F, 'before');
+  const link = await F.share({ routes }), invite = core.entries(F._handle).find((e) => e.kind === 'capability' && e.body.writer === 'guest.*');
+  await F.unshare();   // the link's grant is revoked; unlike removing a device, the space key stays, so the holder can still sync
+  const L = await open({ name: 'off', join: link }); await sync(L);
+  assert.ok(names(L).includes('before'), 'control: the old link still reaches the space');
+  core.weave(L._handle, { cell: 'DEF·Pattern', kind: 'capability', addr: 'capability:copied', body: invite.body });   // takes no key
+  add(L, 'forged'); await sync(L); await F.settle();
+  const got = await F.syncOnce();
+  assert.ok(!names(F).includes('forged'), 'what it writes is not accepted');
+  assert.ok(got.quarantined > 0, 'control: what it wrote did arrive, and was held back');
+});

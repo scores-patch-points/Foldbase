@@ -3,4 +3,7 @@
 //   mailbox:<url>#<token>    a mailbox server (app/mailbox/mailbox.mjs); the part after # is its token, sent only in a header
 // Anyone who gets a share link also gets these routes (and the token), so use a token you are willing to share with everyone you invite.
 // window.EODB_PIPE = 'wss://pipe.example.org/';   // a blind pipe (app/pipe/server.mjs), so cloud-setup.html can set up an inbox from a browser
+//   gmail:<client id>        the person's own Gmail, as sealed messages in a hidden label (app/gmail.mjs); added from the app, not from here
+//   outlook:<tenant>/<application id>   the person's own Microsoft 365 / Outlook mailbox through Graph (app/outlook.mjs); jmap:api.fastmail.com   their Fastmail (app/jmap.mjs). Both are added from the app.
+// window.EODB_MS_APP = '11111111-2222-3333-4444-555555555555';   // your Microsoft application id (public, no secret): the first screen's "I kept this space in my email" uses it instead of asking
 window.EODB_ROUTES = ['mailbox:https://mail.example.org#PUT-THE-TOKEN-HERE'];

@@ -25,15 +25,17 @@ test('the /oc proxy forwards to opencode and injects Basic auth (same-origin, no
   const oc = await mockOpenCode();
   process.env.EODB_OPENCODE_URL = `http://127.0.0.1:${oc.address().port}`;
   process.env.EODB_OPENCODE_PASSWORD = PASS;
+  process.env.EODB_BRIDGE_TOKEN = 'the-key-of-this-test-server';
+  const headers = { authorization: `Bearer ${process.env.EODB_BRIDGE_TOKEN}` };   // who may use the proxy is bridge.test.mjs's business
   const { server } = await import('../serve.mjs');
   const port = await listen(server);
 
-  const info = await (await fetch(`http://127.0.0.1:${port}/oc/api/info`)).json();
+  const info = await (await fetch(`http://127.0.0.1:${port}/oc/api/info`, { headers })).json();
   assert.equal(info.authed, true, 'the proxy injected Basic auth');
-  const sess = await (await fetch(`http://127.0.0.1:${port}/oc/api/session`, { method: 'POST' })).json();
+  const sess = await (await fetch(`http://127.0.0.1:${port}/oc/api/session`, { method: 'POST', headers })).json();
   assert.equal(sess.id, 'sess1');
   assert.equal(sess.viaProxy, true);
 
   await shutdown(server); await shutdown(oc);
-  delete process.env.EODB_OPENCODE_URL; delete process.env.EODB_OPENCODE_PASSWORD;
+  delete process.env.EODB_OPENCODE_URL; delete process.env.EODB_OPENCODE_PASSWORD; delete process.env.EODB_BRIDGE_TOKEN;
 });

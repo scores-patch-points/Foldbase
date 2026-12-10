@@ -17,24 +17,26 @@ async function start() {
   const sp = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false });
   const server = createServer(sp);
   const port = await listen(server);
-  return { sp, server, base: `http://127.0.0.1:${port}` };
+  // every /api call carries the token the server made
+  const get = (url, init = {}) => fetch(url, { ...init, headers: { authorization: `Bearer ${server.apiToken}`, ...init.headers } });
+  return { sp, server, base: `http://127.0.0.1:${port}`, get };
 }
 
 test('the projection server serves tables, SQL and export from the log', async () => {
-  const { sp, server, base } = await start();
+  const { sp, server, base, get } = await start();
   sp.landTable({ name: 'Contracts', columns: ['vendor', 'amount'], rows: [{ vendor: 'Acme', amount: 1500 }, { vendor: 'Dell', amount: 86250 }], ws: 'w1' });
 
-  const tables = await (await fetch(`${base}/api/tables`)).json();
+  const tables = await (await get(`${base}/api/tables`)).json();
   assert.equal(tables.tables.length, 1);
   assert.equal(tables.tables[0].name, 'Contracts');
 
-  const q = await (await fetch(`${base}/api/query`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sql: 'SELECT vendor FROM Contracts WHERE amount > 5000' }) })).json();
+  const q = await (await get(`${base}/api/query`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sql: 'SELECT vendor FROM Contracts WHERE amount > 5000' }) })).json();
   assert.deepEqual(q.rows.map((x) => x.vendor), ['Dell']);
 
-  const sql = await (await fetch(`${base}/api/export.sql`)).text();
+  const sql = await (await get(`${base}/api/export.sql`)).text();
   assert.match(sql, /CREATE TABLE "Contracts"/);
 
-  const j = await (await fetch(`${base}/api/export.json`)).json();
+  const j = await (await get(`${base}/api/export.json`)).json();
   assert.equal(j.tables.Contracts.rows.length, 2);
 
   sp.close(); server.close();
