@@ -1,0 +1,106 @@
+// kinds.mjs: Foldbase's entry kinds. A kind is what a log entry IS to the person (a table, a row, a file, a document, a mail, a chat): its operation name (the one the page writes), the
+// kind and cell it is woven under, and how its address is made. The engine carries these without reading them: it takes this table (openSpace's `kinds`), weaves what the page appends,
+// and folds nothing of its own. What Hyphae itself needs (retraction, device marks, sealed invitations, the account's records, which bytes are kept where) is in hyphae/kinds.mjs.
+//
+// A descriptor is { op, kind, cell, addr(body, nonce) }. `addr` makes the entry's address from its body; `nonce()` is a time and a counter, for an entry that is always new.
+// Typed gap: the engine still READS some of these kinds by name (which entries hold file bytes, which are mail, which are tombstones, the tables and automations it builds): the seam
+// note (hyphae/SEAM.md) lists them. This table is the part that no longer lives in the engine.
+export const APP_KINDS = [
+  { op: 'ws+', kind: 'ws', cell: 'INS·Figure', addr: (b) => `ws:${b.id}` },
+  { op: 'tb+', kind: 'tb', cell: 'INS·Figure', addr: (b) => `tb:${b.id}` },
+  { op: 'fld+', kind: 'fld', cell: 'INS·Figure', addr: (b) => `fld:${b.tb}:${b.id}` },
+  { op: 'fld=', kind: 'fld-set', cell: 'DEF·Figure', addr: (b) => `fld:${b.tb}:${b.id}` },
+  { op: 'row+', kind: 'row', cell: 'INS·Figure', addr: (b) => `row:${b.tb}:${b.id}` },
+  { op: 'rows+', kind: 'rows', cell: 'INS·Figure', addr: (b, n) => `rows:${b.tb}:${n()}` },
+  { op: 'cell=', kind: 'cell-set', cell: 'DEF·Figure', addr: (b) => `cell:${b.tb}:${b.rid}:${b.fid}` },
+  { op: 'file+', kind: 'file', cell: 'INS·Figure', addr: (b, n) => `file:${b.hash || b.name}:${n()}` },
+  { op: 'doc+', kind: 'doc', cell: 'INS·Figure', addr: (b) => `doc:${b.id}` },
+  { op: 'doc=', kind: 'doc-set', cell: 'DEF·Figure', addr: (b) => `doc:${b.id}` },
+  { op: 'cmt+', kind: 'cmt', cell: 'INS·Figure', addr: (b) => `cmt:${b.doc}:${b.id}` },
+  { op: 'cmt=', kind: 'cmt-set', cell: 'DEF·Figure', addr: (b) => `cmt:${b.doc}:${b.id}` },
+  { op: 'share+', kind: 'share', cell: 'INS·Figure', addr: (b, n) => `share:${b.doc}:${n()}` },
+  // a voice note's transcript, with the time of each word; reading it again replaces it
+  { op: 'blk+', kind: 'blk', cell: 'INS·Figure', addr: (b) => `blk:${b.doc}:${b.id}` },
+  { op: 'blk=', kind: 'blk-set', cell: 'DEF·Figure', addr: (b) => `blk:${b.doc}:${b.id}` },
+  { op: 'tomb+', kind: 'tombstone', cell: 'NUL·Figure', addr: (b) => `tomb:${b.of}` },
+  { op: 'voice+', kind: 'voice', cell: 'INS·Figure', addr: (b, n) => `voice:${b.doc}:${n()}` },
+  { op: 'voice-t=', kind: 'voice-transcript', cell: 'DEF·Figure', addr: (b) => `voice-t:${b.hash}` },
+  { op: 'read', kind: 'read', cell: 'EVA·Figure', addr: (b, n) => `read:${b.hash}:${n()}` },
+  { op: 'map', kind: 'map', cell: 'CON·Figure', addr: (b) => `map:${b.src}:${b.col}` },
+  // a table's public form: its definition, look and inbox key
+  { op: 'form+', kind: 'form', cell: 'INS·Figure', addr: (b) => `form:${b.tb}:${b.id}` },
+  { op: 'form=', kind: 'form-set', cell: 'DEF·Figure', addr: (b) => `form:${b.tb}:${b.id}` },
+  // the space's link to the owner's own Google Drive script
+  { op: 'gscript=', kind: 'gscript-set', cell: 'DEF·Figure', addr: (b) => 'gscript:space' },
+  // the space's sign-in to the owner's Filen, for every device of the space
+  { op: 'filen=', kind: 'filen-set', cell: 'DEF·Figure', addr: (b) => 'filen:space' },
+  // a private inbox of this space: where it is, its keys and its addresses
+  { op: 'inbox+', kind: 'inbox', cell: 'INS·Figure', addr: (b) => `inbox:${b.id}` },
+  { op: 'inbox=', kind: 'inbox-set', cell: 'DEF·Figure', addr: (b) => `inbox:${b.id}` },
+  // somewhere copies are sent: name and address, never a secret
+  { op: 'auto+', kind: 'auto', cell: 'INS·Figure', addr: (b, n) => `auto:${n()}` },
+  { op: 'place+', kind: 'place', cell: 'INS·Figure', addr: (b) => `place:${b.id}` },
+  { op: 'auto-run+', kind: 'auto-run', cell: 'INS·Figure', addr: (b) => `auto-run:${b.id}` },
+  { op: 'auto-node+', kind: 'auto-node', cell: 'INS·Figure', addr: (b, n) => `auto-node:${n()}` },
+  { op: 'auto-trigger+', kind: 'auto-trigger', cell: 'INS·Figure', addr: (b) => `auto-trigger:${b.id}` },
+  { op: 'auto-event+', kind: 'auto-event', cell: 'INS·Figure', addr: (b, n) => `auto-event:${n()}` },
+  { op: 'auto-claim+', kind: 'auto-claim', cell: 'INS·Figure', addr: (b) => b.event ? `auto-claim:${b.trigger}:${b.event}` : `auto-claim:${b.trigger}` },
+  // a model run on another device of the space (app/infer.mjs): a request, a device saying which models it serves, its claim on a request, the answer
+  { op: 'infer+', kind: 'infer', cell: 'INS·Figure', addr: (b) => `infer:${b.id}` },
+  { op: 'infer-node=', kind: 'infer-node', cell: 'DEF·Figure', addr: (b) => `infer-node:${b.device}` },
+  { op: 'infer-claim+', kind: 'infer-claim', cell: 'INS·Figure', addr: (b) => `infer-claim:${b.req}` },
+  { op: 'infer-done+', kind: 'infer-done', cell: 'INS·Figure', addr: (b) => `infer-done:${b.req}` },
+  // branching histories (app/branches.mjs): a branch begins at the moment it is written, and a merge brings one line's entries into another
+  { op: 'branch+', kind: 'branch', cell: 'INS·Figure', addr: (b) => `branch:${b.id}` },
+  { op: 'branch-merge+', kind: 'branch-merge', cell: 'INS·Figure', addr: (b) => `branch-merge:${b.id}` },
+  { op: 'project+', kind: 'project', cell: 'INS·Figure', addr: (b) => `project:${b.id}` },
+  // Ask: a conversation, its messages (kept in order), and a rename or move
+  { op: 'chat+', kind: 'chat', cell: 'INS·Figure', addr: (b) => `chat:${b.id}` },
+  { op: 'chatmsg+', kind: 'chatmsg', cell: 'INS·Figure', addr: (b) => `chatmsg:${b.chat}:${b.id}` },
+  { op: 'chat=', kind: 'chat-set', cell: 'DEF·Figure', addr: (b) => `chat:${b.id}:set` },
+  { op: 'vfile+', kind: 'vfile', cell: 'INS·Figure', addr: (b) => `vfile:${b.project}:${b.sequence}` },
+  // a video a device serves: its title, length and poster; the file stays on that device
+  { op: 'media+', kind: 'media', cell: 'INS·Figure', addr: (b) => `media:${b.id}` },
+  // a database or table renamed
+  { op: 'ws=', kind: 'ws-set', cell: 'DEF·Figure', addr: (b) => `ws:${b.id}` },
+  { op: 'tb=', kind: 'tb-set', cell: 'DEF·Figure', addr: (b) => `tb:${b.id}` },
+  // a block moved; spreadsheet cells and tabs
+  { op: 'blkm=', kind: 'blk-move', cell: 'DEF·Figure', addr: (b) => `blk:${b.doc}:${b.id}:at` },
+  { op: 'shc=', kind: 'sheet-cells', cell: 'DEF·Figure', addr: (b, n) => `sheet:${b.doc}:${n()}` },
+  { op: 'shs=', kind: 'sheet-tabs', cell: 'DEF·Figure', addr: (b) => `sheet:${b.doc}:tabs` },
+  // the video relay of this space
+  { op: 'ice=', kind: 'ice-set', cell: 'DEF·Figure', addr: (b) => 'ice:relay' },
+  // mail, calendar and contacts: the helper device (app/pim.mjs) holds the app password and writes what it reads from the person's own provider as
+  // entries; a request to send or add is an entry too, and the helper writes back when it is done. A person's private key never appears here
+  // unsealed: it is kept under their own passphrase.
+  { op: 'mail+', kind: 'mail', cell: 'INS·Figure', addr: (b) => `mail:${b.id}` },
+  { op: 'mail-out+', kind: 'mail-out', cell: 'INS·Figure', addr: (b) => `mail-out:${b.id}` },
+  { op: 'cal+', kind: 'cal', cell: 'INS·Figure', addr: (b, n) => `cal:${b.id}:${n()}` },
+  { op: 'cal-out+', kind: 'cal-out', cell: 'INS·Figure', addr: (b) => `cal-out:${b.id}` },
+  { op: 'ct+', kind: 'contact', cell: 'INS·Figure', addr: (b, n) => `ct:${b.id}:${n()}` },
+  { op: 'ct-out+', kind: 'contact-out', cell: 'INS·Figure', addr: (b) => `ct-out:${b.id}` },
+  { op: 'pim-claim+', kind: 'pim-claim', cell: 'INS·Figure', addr: (b) => `pim-claim:${b.of}` },
+  { op: 'pim-done+', kind: 'pim-done', cell: 'INS·Figure', addr: (b) => `pim-done:${b.of}` },
+  { op: 'pgp+', kind: 'pgp-key', cell: 'INS·Figure', addr: (b) => `pgp:${b.fp}` },
+  { op: 'pgp-me=', kind: 'pgp-mine', cell: 'DEF·Figure', addr: (b) => 'pgp:mine' },
+  { op: 'mail-st+', kind: 'mail-state', cell: 'INS·Figure', addr: (b, n) => `mail-st:${b.of}:${n()}` },
+  { op: 'rule+', kind: 'mail-rule', cell: 'INS·Figure', addr: (b) => `rule:${b.id}` },
+  // a calendar: one kept here, or one followed by its web address
+  { op: 'calsrc+', kind: 'calendar-source', cell: 'INS·Figure', addr: (b) => `calsrc:${b.id}` },
+  // a folder in a Drive section; its new name; where an item sits; a link a helper is asked to fetch
+  { op: 'folder+', kind: 'folder', cell: 'INS·Figure', addr: (b) => `folder:${b.id}` },
+  { op: 'folder=', kind: 'folder-set', cell: 'DEF·Figure', addr: (b) => `folder:${b.id}:name` },
+  { op: 'in=', kind: 'placed-in', cell: 'DEF·Figure', addr: (b) => `in:${b.ref}` },
+  { op: 'pos=', kind: 'placed-at', cell: 'DEF·Figure', addr: (b) => `pos:${b.ref}` },
+  { op: 'ficon=', kind: 'folder-icon', cell: 'DEF·Figure', addr: (b) => `ficon:${b.ref}` },
+  { op: 'url-in+', kind: 'url-in', cell: 'INS·Figure', addr: (b) => `url-in:${b.id}` },
+  // pim-ok=: the founder approving (or taking back) a helper, with the key it was approved under (pim-trust.mjs); an account's sign-in sealed to the helper's key; what the helper reports about it; a helper announcing itself   // read / archived, newest wins; a rule about mail from one sender
+  { op: 'pim-cred+', kind: 'pim-cred', cell: 'INS·Figure', addr: (b, n) => `pim-cred:${b.id}:${n()}` },
+  { op: 'pim-key+', kind: 'pim-key', cell: 'INS·Figure', addr: (b, n) => `pim-key:${b.kid}:${b.to}:${n()}` },
+  { op: 'pim-acct=', kind: 'pim-acct', cell: 'DEF·Figure', addr: (b) => `pim-acct:${b.id}` },
+  { op: 'pim-helper=', kind: 'pim-helper', cell: 'DEF·Figure', addr: (b) => `pim-helper:${b.dev}` },
+  { op: 'pim-ok=', kind: 'pim-approve', cell: 'DEF·Figure', addr: (b) => `pim-ok:${b.dev}` },
+  // the browser (browser-core.mjs): a bookmark, a reading-list item or a page sent to a device; and a setting, what a site may do, or a device's open tabs
+  { op: 'browse+', kind: 'browse', cell: 'INS·Figure', addr: (b) => `browse:${b.k}:${b.id}` },
+  { op: 'browse=', kind: 'browse-set', cell: 'DEF·Figure', addr: (b) => `browse:${b.key}` },
+];
