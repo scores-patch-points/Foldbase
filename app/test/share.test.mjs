@@ -13,7 +13,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
 const opened = [], relays = [];
-const open = async (b, extra = {}) => { const sp = await openSpace({ holdEverything: true, name: 'eodb', ...b, cells, autosync: false, ...extra }); opened.push(sp); return sp; };
+const open = async (b, extra = {}) => { const sp = await openSpace({ holdEverything: true, name: 'eodb', ...b, cells, autosync: false, retryMs: 20, ...extra }); opened.push(sp); return sp; };
 const relay = async (port = 0) => { const r = await startRelay({ port }); relays.push(r); return r; };
 test.after(async () => { for (const sp of opened) sp.close(); for (const r of relays) await r.close(); });
 const BASE = [['ws+', { id: 'w1', name: 'Shared work' }], ['tb+', { id: 't1', ws: 'w1', name: 'T' }], ['fld+', { tb: 't1', id: 'f1', n: 'N', t: 'text' }], ['row+', { tb: 't1', id: 'r1', v: { f1: 'start' } }]];
@@ -69,7 +69,8 @@ test('5. several routes at once: one relay down changes nothing for the user; a 
   const port = new URL(r2.url).port; await r2.close(); relays.splice(relays.indexOf(r2), 1);
   A.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: 'while one route is down' }); const res = await A.syncOnce(); assert.ok(!res.error, 'sync still works'); await G.syncOnce();
   assert.equal(cell(G), 'while one route is down'); assert.ok(A.report().share.routesUp >= 1);
-  const r2b = await relay(Number(port)); await A.syncOnce();
+  const r2b = await relay(Number(port)); await A.networkBack();   // the route did not answer, so it is asked again after its wait; here the network is back, so at once (route-memory.mjs). A fixed sleep was fragile: the wait doubles with each miss
+  await A.syncOnce();
   assert.deepEqual([...r1.store.keys()].sort(), [...r2b.store.keys()].sort(), 'the returning route was repaired');
 });
 

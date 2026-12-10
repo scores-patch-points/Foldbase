@@ -15,6 +15,7 @@
 //   GET    /health                status + quota
 //   * reads are open by default because the bytes are sealed ciphertext; --private gates GET/list behind the token too
 import http from 'node:http';
+import { parseAllow, allows, clientAddress } from '../gate.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -98,8 +99,10 @@ export function serve(opts = {}) {
   const fail = (res, code, message) => send(res, code, { error: { code, message } });
   const authed = (req) => !!token && constEq(req.headers.authorization, `Bearer ${token}`);
 
+  const gate = parseAllow(opts.allowFrom || process.env.MAILBOX_ALLOW_FROM || '');   // only these addresses (your VPN's range): anything else is refused before it is looked at
   const server = http.createServer((req, res) => {
     try {
+      if (!allows(gate, clientAddress(req, { trustProxy: !!opts.trustProxy }))) { res.writeHead(403, cors ? CORS : {}); return res.end('This mailbox answers only on its own network.'); }
       if (cors && req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }   // CHANGE (2): the browser's preflight
       const u = (req.url || '').split('?')[0];
       const q = new URL(req.url || '/', 'http://x').searchParams;
@@ -178,7 +181,7 @@ async function main(argv) {
     if (a.startsWith('--')) { const k = a.slice(2); const nxt = argv[i + 1]; if (nxt === undefined || nxt.startsWith('--')) flags[k] = true; else { flags[k] = nxt; i++; } continue; }
   }
   if (flags.help) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--quota BYTES] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private.'); return; }
-  const s = await serve({ datadir: flags.datadir, token: flags.token, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors, maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
+  const s = await serve({ datadir: flags.datadir, token: flags.token, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors, allowFrom: typeof flags['allow-from'] === 'string' ? flags['allow-from'] : undefined, trustProxy: !!flags['trust-proxy'], maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
   process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, datadir: flags.datadir || './mailbox', note: 'expose through Cloudflare Tunnel / nginx; this server binds loopback' }) + '\n');
   const stop = async () => { await s.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);

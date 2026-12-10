@@ -56,16 +56,51 @@ const said = (kind, m) => `eodb-direct/1|${kind}|${m.from}|${m.to}|${m.nonce}|${
  * @param holds    async () -> names of the objects this device already has (so that they are not sent again)
  * @param ice      () -> ICE servers
  * @param gone     (link) -> void                            a connection ended
+ * @param arrived  (peer, name) -> void                      something was sent here over a connection: the owner may look at once, not at its next turn
  * Timings are hand-set (typed gap): how often an answer is looked for, how often this device looks for an offer to itself (each look is a
  * request to the relay), how long an answer is waited for, how long a call may take, and how long to leave a device that did not answer.
  */
-export function peerLinks({ self, members, verify, intro, holds, ice = () => [], gone = () => {}, pollMs = 700, listenMs = 5000, answerMs = 20000, callMs = 10000, waits = [0, 5000, 15000, 60000, 300000], limits = {} }) {
+/**
+ * How long to leave a device before calling it again, after `fails` failed calls in a row. Two kinds of failure, told apart because they mean different things:
+ *  - 'open':  the device ANSWERED and the connection still did not open. It is there and awake; the network between got in the way, usually for a moment. Call again soon, then double.
+ *  - 'quiet': no answer. It may be asleep, off, or not looking for notes. Calling again at once only repeats a long wait, and a device that comes back calls this one itself. Double from a longer start.
+ * Both double each time up to a ceiling. `waits`, when given, is one fixed list used for both (tests use it). Typed gaps, hand-set and not measured: the two starting waits and the ceiling. The
+ * old schedule was 5 s, 15 s, 60 s, then 300 s for every kind of failure.
+ */
+/**
+ * How long until this device next looks for a note left for it, after `step` looks since something changed: `firstMs`, then double, up to `capMs` (the old fixed interval). Each look is a request to
+ * every introducer, so looking often all the time would cost every relay; looking soon after something is likely to have changed (this device just started, or a new device of the space appeared) and
+ * then less and less often finds a waiting note in under a second and costs about two more looks than before in the first six seconds. Typed gap, hand-set: the first wait.
+ */
+export const listenWait = (step, firstMs = 400, capMs = 5000) => Math.min(capMs, firstMs * 2 ** step);
+export const retryWait = ({ kind, fails, waits = null, openMs = 1000, quietMs = 5000, capMs = 300000 }) =>
+  waits ? waits[Math.min(fails, waits.length - 1)] : Math.min(capMs, (kind === 'open' ? openMs : quietMs) * 2 ** Math.max(0, fails - 1));
+
+export function peerLinks({ self, members, verify, intro, holds, ice = () => [], gone = () => {}, arrived = () => {}, pollMs = 700, listenMs = 5000, listenFirstMs = 400, answerMs = 20000, callMs = 10000, waits = null, retryOpenMs = 1000, retryQuietMs = 5000, retryCapMs = 300000, limits = {} }) {
   const most = { ...LIMITS, ...limits };
   const me = self.pub.slice(0, 8);
+  // What each attempt did and why it failed, for the person to read ("Why isn't it connecting?"). The code below swallows errors on purpose (a device that does not answer is normal), so without this a failed
+  // meeting says nothing. Kept in memory only, the last 60 lines, never in the log or a link. Names are the device ids already shown elsewhere.
+  const events = []; const note = (text) => { events.push({ at: Date.now(), text: String(text).slice(0, 200) }); if (events.length > 60) events.shift(); };
   const links = new Map();    // `<device>.<tab>` -> link
   const boxes = new Map();    // device -> what it has sent here
   const trying = new Set(), tried = new Map();   // device -> { fails, next }
   let answering = false, answered = 0, listened = 0, era = 0, over = false, stop = new AbortController();
+  // LISTENING on its own clock. While a device of the space is not connected, this device looks for notes left for it by a timer of its own (not only when a sync pass happens to call tick), starting soon
+  // after something changed and slowing to `listenMs`. The timer runs only while there is someone to meet, and stops when all are here or there is no introducer.
+  let listenTimer = null, listenStep = 0, apartNow = '', meeting = false;
+  const stopListening = () => { clearTimeout(listenTimer); listenTimer = null; };
+  function armListen(fresh) {
+    if (over || !meeting || listenFirstMs >= listenMs) return;   // a first wait no shorter than the interval is the old behaviour: tick alone listens
+    if (fresh) { listenStep = 0; stopListening(); }
+    if (listenTimer) return;
+    listenTimer = setTimeout(() => {
+      listenTimer = null; if (over || !meeting) return;
+      if (!members().some((m) => !linked(m.id))) { meeting = false; apartNow = ''; return; }   // everyone is here: stop now, without waiting for the next pass to notice
+      listened = Date.now(); listenStep++; answer(); armListen(false);
+    }, listenWait(listenStep, listenFirstMs, listenMs));
+    listenTimer.unref?.();
+  }
   const linked = (id) => [...links.values()].some((l) => l.peer === id);
   const held = () => [...boxes.values()].reduce((n, box) => n + box.bytes(), 0);
 
@@ -74,6 +109,7 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
 
   function attach(peer, tab, channel, dialer, born) {
     if (born !== era || over) return channel.close();
+    note(`link open with ${peer}`);
     const key = `${peer}.${tab}`, had = links.get(key);
     // both called at once: keep the one the lower id made, which both ends can tell
     if (had) { if (had.dialer <= dialer) return channel.close(); links.delete(key); had.close(); }
@@ -89,7 +125,7 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
       set: (n, b) => {
         if (!wanted(n)) throw new Error('only sealed parts of the space are taken this way');
         if (box.count() >= most.objects || box.bytes() + b.length > most.box || held() + b.length > most.boxes) throw new Error('no room for more over this connection');
-        box.set(n, b);
+        box.set(n, b); try { arrived(peer, n); } catch (e) { /* a listener must not break the link */ }
       },
     });
     const remote = directCarrier(calling);
@@ -121,55 +157,88 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
       },
     };
     links.set(key, link);
-    channel.onClose(() => { if (links.get(key) === link) links.delete(key); if (!linked(peer)) boxes.delete(peer); gone(link); });
+    channel.onClose(() => { note(`link with ${peer} closed`); if (links.get(key) === link) links.delete(key); if (!linked(peer)) boxes.delete(peer); gone(link); });
   }
 
-  async function dial(who) {
-    trying.add(who.id); const born = era, nonce = rand();
+  /**
+   * Call a device. `io` is where the introduction goes: a relay's drop (the default, and what the timed meeting uses) or a person carrying it by hand (pairByHand). `wait` is how long an
+   * answer is waited for, `ctl.cancelled` ends the wait. By hand, a failure is thrown so the person is told why; the timed meeting keeps its own count of misses and tries again later.
+   */
+  async function dial(who, io = intro, wait = answerMs, ctl = {}) {
+    trying.add(who.id); const born = era, nonce = rand(), timed = io === intro;
+    let gotAnswer = false;   // outside the try, so the catch can tell a device that answered from one that did not (`answered`, in this scope, counts calls being answered: another thing)
     try {
       let hear, theirTab = null;
       const signaler = {
         onMessage: (f) => { hear = f; },
         async send({ offer }) {
           if (born !== era) throw new Error('stopped');
-          const via = await intro.put(`offer|${who.id}`, await pack(signed('offer', who.id, nonce, offer.sdp)));
-          for (const t0 = Date.now(); Date.now() - t0 < answerMs && born === era;) {
+          note(`calling ${who.id}${timed ? '' : ' by code'}`);
+          const via = await io.put(`offer|${who.id}`, await pack(signed('offer', who.id, nonce, offer.sdp)));
+          note(timed ? `left a note for ${who.id} (${via === 'nostr' ? 'on a Nostr relay' : 'on a relay of the space'})` : `made a code for ${who.id}`);
+          for (const t0 = Date.now(); Date.now() - t0 < wait && born === era && !ctl.cancelled;) {
             await sleep(pollMs);
-            const got = await intro.take(`answer|${nonce}`, via); if (!got) continue;
-            const a = await unpack(got.bytes); if (!trusted('answer', a, nonce, who)) continue;
-            theirTab = a.tab; return hear({ answer: { type: 'answer', sdp: fewer(a.sdp, most.candidates) } });
+            const got = await io.take(`answer|${nonce}`, via); if (!got) continue;
+            const a = await unpack(got.bytes); if (!trusted('answer', a, nonce, who)) { if (!timed) throw new Error('that reply is not from the device that was asked, or not for this code'); continue; }
+            note(`${who.id} answered`); gotAnswer = true; theirTab = a.tab; return hear({ answer: { type: 'answer', sdp: fewer(a.sdp, most.candidates) } });
           }
-          await intro.take(`offer|${who.id}`, via);   // not collected: take it back, so the drop is free
-          throw new Error('no answer');
+          await io.take(`offer|${who.id}`, via);   // not collected: take it back, so the drop is free
+          throw new Error(ctl.cancelled ? 'cancelled' : 'no answer');
         },
       };
-      const channel = await webrtcChannel({ signaler, initiator: true, config: { iceServers: ice() }, openMs: answerMs * 2, signal: stop.signal });
-      tried.set(who.id, { fails: 0, next: 0 });
+      const channel = await webrtcChannel({ signaler, initiator: true, config: { iceServers: ice() }, openMs: wait * 2, signal: stop.signal });
+      if (timed) tried.set(who.id, { fails: 0, next: 0 });
       attach(who.id, theirTab, channel, me, born);
+      return true;
     } catch (e) {
-      if (born === era) { const fails = (tried.get(who.id)?.fails || 0) + 1; tried.set(who.id, { fails, next: Date.now() + waits[Math.min(fails, waits.length - 1)] }); }
+      note(`the call to ${who.id} ended: ${e && e.message ? e.message : e}`);
+      if (!timed) throw e;
+      if (born === era) {
+        const fails = (tried.get(who.id)?.fails || 0) + 1, kind = gotAnswer ? 'open' : 'quiet', delay = retryWait({ kind, fails, waits, openMs: retryOpenMs, quietMs: retryQuietMs, capMs: retryCapMs });
+        tried.set(who.id, { fails, next: Date.now() + delay });
+        note(`will call ${who.id} again in ${delay < 1000 ? delay + ' ms' : Math.round(delay / 100) / 10 + ' s'} (${kind === 'open' ? 'it answered, so the network is the likely trouble' : 'it did not answer'})`);
+      }
+      return false;
     } finally { trying.delete(who.id); }
   }
 
+  /** read an introduction and check who it is from. Timed, anything wrong is just not answered; by hand (`say`), the person is told what is wrong with the code. */
+  async function receive(got, say = false) {
+    const born = era; let o;
+    try { o = await unpack(got.bytes); } catch (e) { if (say) throw new Error('that is not a code made by a device of this space'); return null; }
+    if (born !== era) return null;
+    const who = o && members().find((m) => m.pub === o.from);
+    if (o && !who) note('a note came from a device that holds no grant here: ignored');
+    if (say && o && o.to !== me) throw new Error('that code is for another device');
+    if (say && !who) throw new Error('that device does not hold a grant in this space on this device yet: let the two sync once first');
+    if (!who || !trusted('offer', o, o.nonce, who)) { if (who) note(`a note from ${who.id} did not check out (not signed for this device): ignored`); if (say) throw new Error('that code does not check out: it is not signed by that device for this one'); return null; }
+    note(`took a call from ${who.id}`);
+    return { o, who, got, born };
+  }
+  /** make the connection an introduction asks for, answering through `io`; resolves when the channel is open and attached */
+  function respond({ o, who, got, born }, io, wait) {
+    const signaler = {
+      onMessage: (f) => { queueMicrotask(() => f({ offer: { type: 'offer', sdp: fewer(o.sdp, most.candidates) } })); },
+      send: async ({ answer: a }) => { if (born === era) await io.put(`answer|${o.nonce}`, await pack(signed('answer', who.id, o.nonce, a.sdp)), got.via); },
+    };
+    answered++;
+    return webrtcChannel({ signaler, initiator: false, config: { iceServers: ice() }, openMs: wait, signal: stop.signal }).then((ch) => { attach(who.id, o.tab, ch, who.id, born); return true; }, (e) => { note(`answering ${who.id} failed: ${e && e.message ? e.message : e}`); throw e; }).finally(() => { answered--; });
+  }
   async function answer() {
     if (answering || answered >= most.calls) return; answering = true; const born = era;
     try {
       const got = await intro.take(`offer|${me}`); if (!got || born !== era) return;
-      const o = await unpack(got.bytes), who = members().find((m) => m.pub === o.from);
-      if (born !== era || !who || !trusted('offer', o, o.nonce, who)) return;
-      const signaler = {
-        onMessage: (f) => { queueMicrotask(() => f({ offer: { type: 'offer', sdp: fewer(o.sdp, most.candidates) } })); },
-        send: async ({ answer: a }) => { if (born === era) await intro.put(`answer|${o.nonce}`, await pack(signed('answer', who.id, o.nonce, a.sdp)), got.via); },
-      };
-      answered++;
-      webrtcChannel({ signaler, initiator: false, config: { iceServers: ice() }, openMs: answerMs, signal: stop.signal }).then((ch) => attach(who.id, o.tab, ch, who.id, born), () => {}).finally(() => { answered--; });
+      const read = await receive(got); if (!read) return;
+      respond(read, intro, answerMs).catch(() => {});
     } catch (e) { /* no relay to hear from, or not an introduction: asked again next time */ }
     finally { answering = false; }
   }
 
-  function drop() { era++; stop.abort(); stop = new AbortController(); listened = 0; for (const l of [...links.values()]) l.close(); links.clear(); boxes.clear(); tried.clear(); }
+  function drop() { era++; stop.abort(); stop = new AbortController(); listened = 0; stopListening(); listenStep = 0; apartNow = ''; meeting = false; for (const l of [...links.values()]) l.close(); links.clear(); boxes.clear(); tried.clear(); }
   return {
     links: () => [...links.values()],
+    /** what recent attempts did and why they failed: [{ at, text }], oldest first */
+    log: () => events.map((e) => ({ ...e })),
     /** bytes from connected devices still held in memory */
     held,
     /** look for devices not yet connected; never waits for them. `canMeet`: is there a relay to be introduced through? */
@@ -177,14 +246,42 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
       if (over) return;
       const all = members(), ids = new Set(all.map((m) => m.id));
       for (const l of [...links.values()]) if (!ids.has(l.peer)) l.close();   // its grant is gone
-      if (!canMeet) return;
+      if (!canMeet) { meeting = false; apartNow = ''; stopListening(); return; }
       const apart = all.filter((m) => !linked(m.id));
+      meeting = all.length > 0 && apart.length > 0; const apartKey = apart.map((m) => m.id).sort().join(',');
+      if (!meeting) { apartNow = ''; stopListening(); } else if (apartKey !== apartNow) { apartNow = apartKey; armListen(true); } else armListen(false);   // someone new to meet: look soon
       // a device just opened calls everyone once; after that the one with the lower id calls again. Only a few at a time, the least failed first:
       // every grant looks like a device to call, and anyone holding the share link can make grants.
       const due = apart.filter((m) => { const t = tried.get(m.id); return !trying.has(m.id) && (!t || (me < m.id && Date.now() >= t.next)); }).sort((a, b) => (tried.get(a.id)?.fails || 0) - (tried.get(b.id)?.fails || 0));
       for (const m of due) { if (trying.size >= most.calls || links.size >= most.links) break; dial(m); }
       // listen for calls: often while someone is missing, and now and then once all are here, for a second window or a reload of one of them
       if (all.length && Date.now() - listened >= (apart.length ? listenMs : Math.max(listenMs, answerMs / 2))) { listened = Date.now(); answer(); }
+    },
+    /**
+     * PAIR BY HAND, with no relay. Two devices that already hold each other's grants make a direct link by carrying two introductions between them (as text: a message, AirDrop, a note).
+     * The same signed offer and answer as the timed meeting, so a device with no grant here is refused; only who carries it is different. `offer` resolves to the bytes to carry over (the
+     * caller seals them: a code shows the sender's network addresses), `reply(bytes)` takes what comes back, and `done` settles when the link is open or says why not. Takes minutes, not seconds.
+     */
+    pairByHand(who, { waitMs = 600_000 } = {}) {
+      if (over) throw new Error('closed');
+      const member = typeof who === 'string' ? members().find((m) => m.id === who) : who;
+      if (!member) throw new Error('that device does not hold a grant in this space on this device yet: let the two sync once first');
+      if (linked(member.id)) throw new Error('already connected to that device');
+      if (trying.has(member.id)) throw new Error('a pairing with that device is already waiting');
+      let gotOffer, pending = null; const ctl = { cancelled: false }, offer = new Promise((r) => { gotOffer = r; });
+      const io = { put: async (label, bytes) => { gotOffer(bytes); return 'hand'; }, take: async (label) => { if (label.startsWith('answer|') && pending) { const bytes = pending; pending = null; return { bytes, via: 'hand' }; } return null; } };
+      const done = dial(member, io, waitMs, ctl); done.catch(() => {});
+      return { offer, reply: (bytes) => { pending = bytes; }, done, cancel: () => { ctl.cancelled = true; } };
+    },
+    /** the other end of pairByHand: take the introduction that was brought, and `answer` resolves to the bytes to carry back; `done` settles when the link is open */
+    async answerByHand(offerBytes, { waitMs = 600_000 } = {}) {
+      if (over) throw new Error('closed');
+      const read = await receive({ bytes: offerBytes, via: 'hand' }, true);
+      if (!read) throw new Error('that code could not be read');
+      if (linked(read.who.id)) throw new Error('already connected to that device');
+      let gotAnswer; const answer = new Promise((r) => { gotAnswer = r; });
+      const done = respond(read, { put: async (label, bytes) => { gotAnswer(bytes); return 'hand'; }, take: async () => null }, waitMs); done.catch(() => {});
+      return { answer, done, from: read.who.id };
     },
     /** forget every connection (the space key changed): they are made again under the new one */
     reset: drop,

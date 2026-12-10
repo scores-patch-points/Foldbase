@@ -87,7 +87,7 @@
     const route = 'relay:' + a.server, found = (ENGINE.routeList() || []).find((x) => x.uri === route);
     const dbs = (D.ws || []).map((w) => { const t = D.tb.filter((x) => x.ws === w.id); return row('database', esc(w.name), t.length + ' table' + (t.length === 1 ? '' : 's') + ' · ' + t.reduce((n, x) => n + x.r.length, 0) + ' rows'); }).join('');
     const r = health && health.report;
-    const others = (ENGINE.routeList() || []).filter((x) => x.uri !== route && !x.uri.startsWith('webrtc:')).map((x) => row(x.uri.startsWith('gdrive:') ? 'upload-simple' : 'broadcast', 'Also syncs through ' + esc(routeName(x.uri)), x.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(x.error || '') + '</span>' : x.ok ? 'Working' : 'Not tried yet')).join('');
+    const others = (ENGINE.routeList() || []).filter((x) => x.uri !== route && !x.uri.startsWith('webrtc:')).map((x) => row(x.uri.startsWith('gdrive:') || x.uri.startsWith('gmail:') ? 'upload-simple' : 'broadcast', 'Also syncs through ' + esc(routeName(x.uri)), x.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(x.error || '') + '</span>' : x.ok ? 'Working' : 'Not tried yet')).join('');
     if (!found) return card('SYNCED DATABASES', '<div class="note" style="margin-bottom:8px">None yet. Syncing through your cloud lets your devices reach each other while one is off. It carries everything in this space, locked: the cloud cannot read it.</div>' +
       (ENGINE.role === 'guest' ? '<div class="note">Only the device that made the space can add this.</div>' : '<button class="b p" onclick="cloudSync(true)">Sync this space through my cloud</button>') + others);
     return card('SYNCED DATABASES', row('broadcast', 'This space syncs through your cloud', (found.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(found.error || '') + '</span>' : found.ok ? 'Working' : 'Not tried yet') + (r ? ' · ' + r.sync.n + ' locked pieces, ' + size(r.sync.bytes) + ' of ' + size(r.sync.limit) : ''), '<button class="b g" onclick="cloudSync(false)">Stop</button>') + dbs + others);
@@ -127,7 +127,7 @@
     busy = false; redraw();
   };
 
-  // Google Drive, every way of getting there, easiest first. The first two end the same way: paste the script's link here.
+  // Google Drive. A space already connected through a script link is shown as it was; anything new goes through the person's own app ID.
   function googleCard() {
     let s = null; try { s = JSON.parse(D.gscript || 'null'); } catch (e) { s = null; }
     const route = (ENGINE.routeList() || []).find((x) => x.uri === 'gscript:foldbase');
@@ -135,12 +135,8 @@
     if (s) return card('GOOGLE DRIVE', row('archive', 'Connected', route && route.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(route.error || '') + '</span>' : 'Every device of this space syncs a locked copy to its folder.' + (cloudHas ? ' Your cloud stores there too.' : ''), '<button class="b g" onclick="cloudGoogle(false)">Disconnect</button>') +
       (mine() && health && health.report && !cloudHas ? '<button class="b p" onclick="cloudGoogleToCloud()">Let my cloud store there too</button>' : ''));
     if (ENGINE.role === 'guest') return '';
-    const way = (n, title, note, body) => '<details style="margin-top:10px"' + (n === 1 ? ' open' : '') + '><summary><b>' + n + '. ' + title + '</b> <span class="note">' + note + '</span></summary><div style="margin-top:8px">' + body + '</div></details>';
-    return card('GOOGLE DRIVE', '<div class="note">Free room in your own Drive. Everything is locked before it goes there. Easiest way first.</div>' +
-      way(1, 'Copy and paste a script', 'nothing to install', '<a class="b" style="text-decoration:none" href="google-setup.html" target="_blank" rel="noopener">Open the steps</a>') +
-      way(2, 'Terminal', 'needs Node; asks Google for much more while setting up', '<div style="display:flex;gap:8px"><input id="gcmd" class="txt mono" readonly value="npx -p github:scores-patch-points/Foldbase foldbase-google" onclick="this.select()"><button class="b" onclick="cloudCopy(\'gcmd\')">Copy</button></div>') +
-      '<div id="googlebox" style="margin-top:12px">' + EODB_STORAGE.fields('gscript') + '<button class="b p" onclick="cloudGoogle(true)">Connect Google Drive</button></div>' +
-      way(3, 'Your own Google app ID', 'the most steps; sign in about hourly, this space only', '<button class="b g" onclick="U.sel=\'profile\';render()">Go to Backup routes</button>'));
+    // Google Drive is reached only through the person's own app ID: one checklist and one button (index.html: googleWizardHtml)
+    return card('GOOGLE DRIVE', typeof googleWizardHtml === 'function' ? googleWizardHtml() : '');
   }
   window.cloudGoogle = async (yes) => {
     if (busy) return;
@@ -198,7 +194,8 @@
   // one button: accept, and everything else happens here
   window.cloudStart = async () => {
     if (frame || !pipeUp) return;
-    if (typeof WebAssembly === 'undefined') { say = 'Setting up needs a feature this browser has switched off. In Tor Browser, choose Standard under the shield icon, then try again.'; redraw(); return; }
+    const wasm = window.EODB_FEATURES.look().wasm;
+    if (!wasm.ok) { say = wasm.why; redraw(); return; }
     if (typeof UNSAVED !== 'undefined' && UNSAVED && !(await keepNow())) return;   // somewhere to keep the connection first
     say = ''; step = 'Starting'; redraw();
     const url = pipeUp + (pipeUp.includes('?') ? '&' : '?') + 'embed=1';
