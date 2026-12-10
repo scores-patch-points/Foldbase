@@ -21,6 +21,7 @@ The app's own copy keeps saying "network" until a decision is made; these words 
 
 - `account.mjs`, the Convener. `found`, `add` (the new device signs its own consent; the sponsor is written down), `bind` (a device says a pocket node is its own, with that pocket key's consent), `revoke` (one record; ends the device and so every node bound to it; `keptThrough` says how much of the device's own chain still counts), `fold` (the same answer from the same set of records, in any order), `nodeStatus`, `acceptsEvent`, `sponsees`.
 - `commons.mjs`, the Cartographer. `commons(me, states, pockets)`, `overlap`, `accountOf`.
+- `kinds.mjs`: the entry kinds Hyphae writes itself, and `kindTable`, which joins them to an app's (the engine takes `openSpace({ kinds })`). Foldbase's are in `app/kinds.mjs`.
 - `index.mjs`, the door. `SEAM.md`, what the check of the engine found.
 - `test/`: `node --test app/hyphae/test/*.test.mjs`. Needs only Node 20 or later. This folder sits under `app/`, next to `vendor/pharos`, because the page server serves only `app/`: a browser cannot load a module outside it (`/hyphae/index.mjs` returned 404 when the folder was at the top of the repo).
 - `pair.mjs`: how a node of the person's asks another pocket's founder to remove a node of the same account, with proof that names only that pocket's own keys. `pairText`, `halfPair`, `completePair`, `askBody`, `isPair`, `isAsk`, `pairs`, `asksThatCount`. Authority runs one way: from the node whose device let the other in.

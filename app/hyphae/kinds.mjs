@@ -1,0 +1,44 @@
+// kinds.mjs: the entry kinds Hyphae itself writes, and the table every space is built from.
+//
+// A KIND DESCRIPTOR is { op, kind, cell, addr(body, nonce) }: the operation name a writer uses, the kind and cell it is woven under, and how its address is made. `kindTable` joins any number
+// of lists of them (Hyphae's, then the app's) into what the engine uses: the operations, the kind each writes, and the address of an entry. The engine never lists an app's kinds itself.
+//
+// Hyphae's own: a retraction (nothing is ever edited), where a file's bytes are kept, what the founder says about a device, a sealed invitation, the space's display name, and the account's
+// records and its pairs and asks (accounts, pockets and the commons: account.mjs, pair.mjs).
+import { PharosError } from '../vendor/pharos/core.mjs';
+
+let uniq = 0;
+const nonce = () => `${Date.now().toString(36)}${(++uniq).toString(36)}`;   // a time and a counter: an entry that is always new
+
+/** join lists of kind descriptors into a table: { ops: { op: [kind, cell] }, kindOp: { kind: op }, has(op), addr(op, body) } */
+export function kindTable(...lists) {
+  const ops = Object.create(null), kindOp = Object.create(null), addrs = new Map();
+  for (const k of lists.flat()) {
+    if (!k || typeof k.op !== 'string' || typeof k.kind !== 'string' || typeof k.cell !== 'string' || typeof k.addr !== 'function') throw new PharosError('BAD_KIND', 'a kind needs { op, kind, cell, addr }');
+    if (ops[k.op]) throw new PharosError('BAD_KIND', `two kinds are written by "${k.op}"`);
+    if (kindOp[k.kind]) throw new PharosError('BAD_KIND', `"${k.op}" and "${kindOp[k.kind]}" both weave the kind "${k.kind}"`);
+    ops[k.op] = [k.kind, k.cell]; kindOp[k.kind] = k.op; addrs.set(k.op, k.addr);
+  }
+  return {
+    ops, kindOp, has: (op) => addrs.has(op),
+    addr(op, body) { const f = addrs.get(op); if (!f) throw new PharosError('UNKNOWN_OP', `unknown operation "${op}"`); return f(body, nonce); },
+  };
+}
+
+export const HYPHAE_KINDS = [
+  { op: 'retract', kind: 'retract', cell: 'NUL·Figure', addr: (b) => `retract:${b.of}` },
+  // which nodes a file's bytes are stored on; with none said, all of them
+  { op: 'keep=', kind: 'kept-at', cell: 'DEF·Figure', addr: (b) => `keep:${b.hash}` },
+  // what the founder says about a linked device: that a mirror is an always-on server
+  { op: 'dev=', kind: 'device-set', cell: 'DEF·Figure', addr: (b) => `device:${String(b.device).slice(0, 16)}` },
+  // an invitation to another space, sealed to ONE device's key (a DM, or an administrator's read access): the log shows that it exists and for whom, not what it says
+  { op: 'sinv+', kind: 'sealed-invite', cell: 'INS·Figure', addr: (b) => `sinv:${b.id}` },
+  // the space's display name; the log keeps the name it was founded under
+  { op: 'space=', kind: 'space-set', cell: 'DEF·Figure', addr: (b) => 'space:name' },
+  // Hyphae's own, not an app's (pair.mjs): one node of a person's asking, in a pocket someone else founded, for another of their nodes to be removed. They name pocket nodes only.
+  { op: 'acct-pair+', kind: 'acct-pair', cell: 'INS·Figure', addr: (b) => `acct-pair:${b.younger}:${b.elder}:${b.sigElder ? 'both' : 'half'}` },
+  { op: 'acct-ask+', kind: 'acct-ask', cell: 'INS·Figure', addr: (b) => `acct-ask:${b.node}` },
+  // the account's own log, in a space only the person's own devices are in (app/account-store.mjs): a record, and a new device's agreement to join
+  { op: 'acct-rec+', kind: 'acct-rec', cell: 'INS·Figure', addr: (b) => `acct-rec:${b.id}` },
+  { op: 'acct-join+', kind: 'acct-join', cell: 'INS·Figure', addr: (b) => `acct-join:${b.node}:${b.sponsor}` },
+];

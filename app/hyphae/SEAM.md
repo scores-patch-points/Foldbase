@@ -11,7 +11,7 @@ The build plan (M1) said: check the engine seam before promising the split. This
 | Where | What it shows | Side |
 |---|---|---|
 | `engine.mjs` imports | 41 relative imports. 8 are vendored pharos. 15 are routes and carriers (`gmail`, `gdrive`, `outlook`, `jmap`, `filen`, `gas`, `nostr`, `peers`, `route-policy`, `route-memory`, `net`, `box`, `space-file`, `beside`, `inbox/client`): Hyphae's by the plan. 10 are about what the bytes mean (`tabular`, `relational`, `graph`, `automation`, `project`, `branches`, `history`, `naming`, plus `syncmap`, `welcome` for the Devices screen): Foldbase's. 8 are neither clearly (`sealed`, `network-id`, `network-plan`, `commons-*`, `pacing`) | Mixed in one file |
-| `OPS`, `engine.mjs:54` | 82 operation names, each mapping to an entry kind. Almost all name a thing a person looks at or types: workspace, table, field, row, cell, file, doc, comment, block, form, chat, mail, calendar, contact, folder, browser bookmark. The kinds Hyphae itself needs are a short separate list, `INFRA` (12 kinds: frame, kind, signature, capability, device-key, recovery, locator, safe-copy, ack, device-name, box-key, rekey) | App kinds declared next to the log and sync code. **The app should declare them and Hyphae should carry them unseen** |
+| `OPS` and `addrOf` (were `engine.mjs:54` and `:118`) | **Moved (10 Dec 2026).** The 86 operations and the address of each entry are now descriptors: 77 in `app/kinds.mjs` (Foldbase's) and 9 in `app/hyphae/kinds.mjs` (retract, where a file's bytes are kept, device marks, sealed invitations, the space's name, and the account's four). `openSpace({ kinds })` takes the app's list; with none it is Foldbase's. `test/kinds.test.mjs` pins all 86 kinds, their cells and 258 addresses from the engine as it was | Cut. 43 other lines in `engine.mjs` still READ kinds by name: see "What is still in the engine" |
 | `pim-seal.mjs` | One file holds the key that only an account's own devices have (`put`, `maintain`, `rotate`, `holdsKey`: Hyphae's) and `CLEAR`, the list of which mail fields stay readable (`mail+: id, blobs`, and so on: Foldbase's) | Two jobs, one file |
 | `engine.mjs:229, 1566-1580` | "A space that holds mail is not opened to other people (setAudience)." A Hyphae rule written about mail. It should read: an account-private pocket never admits other accounts | Hyphae rule, app word |
 | `markMine`, `members()`, `memberCode`, `verifyMember` and the Devices screen words | The device marks are Hyphae's; their words on the Devices page are Foldbase's. Both sit in the same `space` object | Mixed |
@@ -23,11 +23,23 @@ The plan's five "wrong side" pieces all check out. The numbers above are new.
 
 `account.mjs` (the Convener) and `commons.mjs` (the Cartographer) are new and import only the vendored pharos. Nothing in them knows what a file, a folder or a mail is. `test/seam.test.mjs` walks the imports reachable from `index.mjs` and fails on any file under `app/` other than `app/vendor`, any package name, or any `import()` it cannot read. It was tested against an engine import it must refuse.
 
+## What is still in the engine
+
+Measured after the cut: `engine.mjs` names an entry kind on 43 lines outside the table. They are three groups, and each is a cut of its own:
+
+| Group | Lines | What it is | The cut |
+|---|---|---|---|
+| The file and blob subsystem | about 20 (`referencedHashes`, `bytesNamedBy`, `keyedContent`, `fileProblems`, `fileTrail`, `holdings`, the sweep of tombstones) | which entries hold bytes (`file+`, `voice+`, `read`, `mail+`, `mail-out+`, `tomb+`, `media+`), and `keep=` | give each kind a hook that says which hashes it holds (`blobs(body)`), so the engine asks the table instead of naming kinds |
+| Kinds that are Hyphae's | about 10 (`retract`, `dev=`, `sinv+`, `branch+`) | substrate behaviour that names its own kinds | nothing to cut: they are Hyphae's, and are now in its table |
+| App features built into the space object | about 13 (`landTable`, `importTable`, `landRows`, the automation log and runs, branches, holdings by kind) | methods of the engine that build tables, run automations and branch, using `append` | move them out to a wrapper the app puts around a space (`withApp(space)`), keeping `ENGINE.importTable` and the rest working for the page |
+
+The 10 app-meaning modules the engine imports (`tabular`, `relational`, `graph`, `automation`, `project`, `naming`, `branches`, `history`, `syncmap`, `welcome`) go with the third group. Until they do, the engine cannot be loaded with no Foldbase file in its imports; the default table (`import './kinds.mjs'`) is one more, and goes when callers pass their own.
+
 ## What would move, in the order that costs least
 
 Each is a change to `openSpace` or its neighbours, and each needs the app suite to pass before and after. None is done here.
 
-1. **Entry kinds.** Let `openSpace` take the kinds from the app (`kinds: OPS`), keep `INFRA` in Hyphae. The 82 stay where they are; the dependency flips.
+1. **Entry kinds. Done.** The table and the address function left the engine (it is 59 lines shorter, 2,031). Still to do for this item: the 43 lines of logic that read kinds by name (next section).
 2. **`pim-seal.mjs`.** Move the key-holding half behind a name that says "account-private"; leave `CLEAR` in the app and pass it in.
 3. **The audience rule.** Rename it for what it protects, and let the app say which of its kinds make a pocket account-private.
 4. **Device marks.** Keep the marks and the code check in Hyphae; leave the words in the Devices screen.

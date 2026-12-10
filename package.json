@@ -29,6 +29,8 @@
     "app/vendor/dafthunk/",
     "app/connect/",
     "app/engine.mjs",
+    "app/kinds.mjs",
+    "app/hyphae/kinds.mjs",
     "app/commons-clock.mjs",
     "app/commons-dmd.mjs",
     "app/commons-pace.mjs",

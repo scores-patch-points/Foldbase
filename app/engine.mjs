@@ -47,56 +47,16 @@ import * as Br from './branches.mjs';
 import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { deviceCode, sameCode, stillVerified } from './welcome.mjs';
+import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
+import { APP_KINDS } from './kinds.mjs';
 
 // the page's operation names  ->  [pharos kind, cell]. Creating things is INS; setting a value on an existing thing is DEF (so two devices setting the
 // same cell at once are reported as a held conflict, never silently resolved); a retraction is NUL; reading a file is EVA; linking a column to a
 // vocabulary term is CON.
-export const OPS = {
-  'ws+': ['ws', 'INS·Figure'], 'tb+': ['tb', 'INS·Figure'], 'fld+': ['fld', 'INS·Figure'], 'fld=': ['fld-set', 'DEF·Figure'],
-  'row+': ['row', 'INS·Figure'], 'rows+': ['rows', 'INS·Figure'], 'cell=': ['cell-set', 'DEF·Figure'],
-  'file+': ['file', 'INS·Figure'], 'doc+': ['doc', 'INS·Figure'], 'doc=': ['doc-set', 'DEF·Figure'],
-  'keep=': ['kept-at', 'DEF·Figure'],   // which nodes a file's bytes are stored on; with none said, all of them
-  'cmt+': ['cmt', 'INS·Figure'], 'cmt=': ['cmt-set', 'DEF·Figure'], 'share+': ['share', 'INS·Figure'],
-  'blk+': ['blk', 'INS·Figure'], 'blk=': ['blk-set', 'DEF·Figure'], 'tomb+': ['tombstone', 'NUL·Figure'], 'voice+': ['voice', 'INS·Figure'], 'voice-t=': ['voice-transcript', 'DEF·Figure'],   // a voice note's transcript, with the time of each word; reading it again replaces it
-  read: ['read', 'EVA·Figure'], map: ['map', 'CON·Figure'], retract: ['retract', 'NUL·Figure'],
-  'form+': ['form', 'INS·Figure'], 'form=': ['form-set', 'DEF·Figure'],   // a table's public form: its definition, look and inbox key
-  'gscript=': ['gscript-set', 'DEF·Figure'],   // the space's link to the owner's own Google Drive script
-  'filen=': ['filen-set', 'DEF·Figure'],   // the space's sign-in to the owner's Filen, for every device of the space
-  'inbox+': ['inbox', 'INS·Figure'], 'inbox=': ['inbox-set', 'DEF·Figure'],   // a private inbox of this space: where it is, its keys and its addresses
-  'auto+': ['auto', 'INS·Figure'], 'place+': ['place', 'INS·Figure'],   // somewhere copies are sent: name and address, never a secret
-  'auto-run+': ['auto-run', 'INS·Figure'], 'auto-node+': ['auto-node', 'INS·Figure'],
-  'auto-trigger+': ['auto-trigger', 'INS·Figure'], 'auto-event+': ['auto-event', 'INS·Figure'], 'auto-claim+': ['auto-claim', 'INS·Figure'],
-  // a model run on another device of the space (app/infer.mjs): a request, a device saying which models it serves, its claim on a request, the answer
-  'infer+': ['infer', 'INS·Figure'], 'infer-node=': ['infer-node', 'DEF·Figure'], 'infer-claim+': ['infer-claim', 'INS·Figure'], 'infer-done+': ['infer-done', 'INS·Figure'],
-  // branching histories (app/branches.mjs): a branch begins at the moment it is written, and a merge brings one line's entries into another
-  'branch+': ['branch', 'INS·Figure'], 'branch-merge+': ['branch-merge', 'INS·Figure'],
-  'project+': ['project', 'INS·Figure'],
-  'chat+': ['chat', 'INS·Figure'], 'chatmsg+': ['chatmsg', 'INS·Figure'], 'chat=': ['chat-set', 'DEF·Figure'],   // Ask: a conversation, its messages (kept in order), and a rename or move
-  'vfile+': ['vfile', 'INS·Figure'],
-  'media+': ['media', 'INS·Figure'],   // a video a device serves: its title, length and poster; the file stays on that device
-  'ws=': ['ws-set', 'DEF·Figure'], 'tb=': ['tb-set', 'DEF·Figure'],   // a database or table renamed
-  'blkm=': ['blk-move', 'DEF·Figure'], 'shc=': ['sheet-cells', 'DEF·Figure'], 'shs=': ['sheet-tabs', 'DEF·Figure'],   // a block moved; spreadsheet cells and tabs
-  'ice=': ['ice-set', 'DEF·Figure'],   // the video relay of this space
-  'space=': ['space-set', 'DEF·Figure'],   // the space's display name; the log keeps the name it was founded under
-  // mail, calendar and contacts: the helper device (app/pim.mjs) holds the app password and writes what it reads from the person's own provider as
-  // entries; a request to send or add is an entry too, and the helper writes back when it is done. A person's private key never appears here
-  // unsealed: it is kept under their own passphrase.
-  'mail+': ['mail', 'INS·Figure'], 'mail-out+': ['mail-out', 'INS·Figure'], 'cal+': ['cal', 'INS·Figure'], 'cal-out+': ['cal-out', 'INS·Figure'],
-  'ct+': ['contact', 'INS·Figure'], 'ct-out+': ['contact-out', 'INS·Figure'], 'pim-claim+': ['pim-claim', 'INS·Figure'], 'pim-done+': ['pim-done', 'INS·Figure'],
-  'pgp+': ['pgp-key', 'INS·Figure'], 'pgp-me=': ['pgp-mine', 'DEF·Figure'],
-  'mail-st+': ['mail-state', 'INS·Figure'], 'rule+': ['mail-rule', 'INS·Figure'],
-  'calsrc+': ['calendar-source', 'INS·Figure'],   // a calendar: one kept here, or one followed by its web address
-  'folder+': ['folder', 'INS·Figure'], 'folder=': ['folder-set', 'DEF·Figure'], 'in=': ['placed-in', 'DEF·Figure'], 'pos=': ['placed-at', 'DEF·Figure'], 'ficon=': ['folder-icon', 'DEF·Figure'], 'url-in+': ['url-in', 'INS·Figure'],   // a folder in a Drive section; its new name; where an item sits; a link a helper is asked to fetch
-  'pim-cred+': ['pim-cred', 'INS·Figure'], 'pim-key+': ['pim-key', 'INS·Figure'], 'pim-acct=': ['pim-acct', 'DEF·Figure'], 'pim-helper=': ['pim-helper', 'DEF·Figure'], 'pim-ok=': ['pim-approve', 'DEF·Figure'],   // pim-ok=: the founder approving (or taking back) a helper, with the key it was approved under (pim-trust.mjs); an account's sign-in sealed to the helper's key; what the helper reports about it; a helper announcing itself   // read / archived, newest wins; a rule about mail from one sender
-  'sinv+': ['sealed-invite', 'INS·Figure'],   // an invitation to another space, sealed to ONE device's key (a DM, or an administrator's read access): the log shows that it exists and for whom, not what it says
-  // Hyphae's own, not an app's (hyphae/pair.mjs): one node of a person's asking, in a pocket someone else founded, for another of their nodes to be removed. They name pocket nodes only.
-  'acct-pair+': ['acct-pair', 'INS·Figure'], 'acct-ask+': ['acct-ask', 'INS·Figure'],
-  // the account's own log, in a space only the person's own devices are in (app/account-store.mjs): a record, and a new device's agreement to join
-  'acct-rec+': ['acct-rec', 'INS·Figure'], 'acct-join+': ['acct-join', 'INS·Figure'],
-  'dev=': ['device-set', 'DEF·Figure'],   // what the founder says about a linked device: that a mirror is an always-on server
-  'browse+': ['browse', 'INS·Figure'], 'browse=': ['browse-set', 'DEF·Figure'],   // the browser (browser-core.mjs): a bookmark, a reading-list item or a page sent to a device; and a setting, what a site may do, or a device's open tabs
-};
-const KIND_OP = Object.fromEntries(Object.entries(OPS).map(([op, [kind]]) => [kind, op]));
+// The entry kinds: Hyphae's (hyphae/kinds.mjs) joined to Foldbase's (kinds.mjs). `openSpace({ kinds })` takes any list of descriptors in place of Foldbase's; with none given it is these. `OPS` is the default table,
+// kept as an export for the catalog and tests that read it.
+const DEFAULT_KINDS = kindTable(HYPHAE_KINDS, APP_KINDS);
+export const OPS = DEFAULT_KINDS.ops;
 const INFRA = new Set(['frame', 'kind', 'signature', 'capability', 'device-key', 'recovery', 'locator', 'safe-copy', 'ack', 'device-name', 'box-key', 'rekey']);
 
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -113,61 +73,6 @@ export function clean(v) {
   if (Array.isArray(v)) return v.map((x) => { const c = clean(x); return c === undefined ? null : c; });
   if (typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) { const c = clean(v[k]); if (c !== undefined) o[k] = c; } return o; }
   return null; // functions, symbols
-}
-let uniq = 0;
-function addrOf(op, b) {
-  const n = () => `${Date.now().toString(36)}${(++uniq).toString(36)}`;
-  switch (op) {
-    case 'ws+': return `ws:${b.id}`; case 'tb+': return `tb:${b.id}`; case 'place+': return `place:${b.id}`;
-    case 'fld+': case 'fld=': return `fld:${b.tb}:${b.id}`;
-    case 'form+': case 'form=': return `form:${b.tb}:${b.id}`;
-    case 'inbox+': case 'inbox=': return `inbox:${b.id}`;
-    case 'filen=': return 'filen:space';
-    case 'gscript=': return 'gscript:space';
-    case 'row+': return `row:${b.tb}:${b.id}`; case 'rows+': return `rows:${b.tb}:${n()}`;
-    case 'cell=': return `cell:${b.tb}:${b.rid}:${b.fid}`;
-    case 'file+': return `file:${b.hash || b.name}:${n()}`;
-    case 'doc+': case 'doc=': return `doc:${b.id}`;
-    case 'cmt+': case 'cmt=': return `cmt:${b.doc}:${b.id}`;
-    case 'share+': return `share:${b.doc}:${n()}`;
-    case 'blk+': case 'blk=': return `blk:${b.doc}:${b.id}`;
-    case 'voice+': return `voice:${b.doc}:${n()}`;
-    case 'voice-t=': return `voice-t:${b.hash}`;
-    case 'tomb+': return `tomb:${b.of}`;
-    case 'read': return `read:${b.hash}:${n()}`; case 'map': return `map:${b.src}:${b.col}`;
-    case 'auto+': return `auto:${n()}`;
-    case 'auto-run+': return `auto-run:${b.id}`;
-    case 'auto-node+': return `auto-node:${n()}`;
-    case 'auto-trigger+': return `auto-trigger:${b.id}`;
-    case 'auto-event+': return `auto-event:${n()}`;
-    case 'auto-claim+': return b.event ? `auto-claim:${b.trigger}:${b.event}` : `auto-claim:${b.trigger}`;
-    case 'infer+': return `infer:${b.id}`; case 'infer-node=': return `infer-node:${b.device}`;
-    case 'infer-claim+': return `infer-claim:${b.req}`; case 'infer-done+': return `infer-done:${b.req}`;
-    case 'branch+': return `branch:${b.id}`; case 'branch-merge+': return `branch-merge:${b.id}`;
-    case 'project+': return `project:${b.id}`;
-    case 'chat+': return `chat:${b.id}`; case 'chat=': return `chat:${b.id}:set`; case 'chatmsg+': return `chatmsg:${b.chat}:${b.id}`;
-    case 'vfile+': return `vfile:${b.project}:${b.sequence}`;
-    case 'media+': return `media:${b.id}`;
-    case 'keep=': return `keep:${b.hash}`;
-    case 'space=': return 'space:name';
-    case 'acct-rec+': return `acct-rec:${b.id}`; case 'acct-join+': return `acct-join:${b.node}:${b.sponsor}`;
-    case 'acct-pair+': return `acct-pair:${b.younger}:${b.elder}:${b.sigElder ? 'both' : 'half'}`; case 'acct-ask+': return `acct-ask:${b.node}`;
-    case 'dev=': return `device:${String(b.device).slice(0, 16)}`; case 'sinv+': return `sinv:${b.id}`;
-    case 'mail+': return `mail:${b.id}`; case 'mail-out+': return `mail-out:${b.id}`; case 'cal+': return `cal:${b.id}:${n()}`; case 'cal-out+': return `cal-out:${b.id}`;
-    case 'ct+': return `ct:${b.id}:${n()}`; case 'ct-out+': return `ct-out:${b.id}`; case 'pim-claim+': return `pim-claim:${b.of}`; case 'pim-done+': return `pim-done:${b.of}`;
-    case 'pgp+': return `pgp:${b.fp}`; case 'pgp-me=': return 'pgp:mine';
-    case 'mail-st+': return `mail-st:${b.of}:${n()}`; case 'rule+': return `rule:${b.id}`;
-    case 'calsrc+': return `calsrc:${b.id}`;
-    case 'folder+': return `folder:${b.id}`; case 'folder=': return `folder:${b.id}:name`; case 'in=': return `in:${b.ref}`; case 'pos=': return `pos:${b.ref}`; case 'ficon=': return `ficon:${b.ref}`; case 'url-in+': return `url-in:${b.id}`;
-    case 'pim-cred+': return `pim-cred:${b.id}:${n()}`; case 'pim-key+': return `pim-key:${b.kid}:${b.to}:${n()}`; case 'pim-acct=': return `pim-acct:${b.id}`; case 'pim-helper=': return `pim-helper:${b.dev}`; case 'pim-ok=': return `pim-ok:${b.dev}`;
-    case 'ice=': return 'ice:relay';
-    case 'browse+': return `browse:${b.k}:${b.id}`; case 'browse=': return `browse:${b.key}`;
-    case 'blkm=': return `blk:${b.doc}:${b.id}:at`;
-    case 'shc=': return `sheet:${b.doc}:${n()}`; case 'shs=': return `sheet:${b.doc}:tabs`;
-    case 'ws=': return `ws:${b.id}`; case 'tb=': return `tb:${b.id}`;
-    case 'retract': return `retract:${b.of}`;
-    default: throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
-  }
 }
 
 const b64u = (str) => { const by = new TextEncoder().encode(str); let bin = ''; for (const x of by) bin += String.fromCharCode(x); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -292,7 +197,9 @@ export function admission(inner, h) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null } = {}) {
+  // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
+  const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp;
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
   // changes it. It only ever narrows what is dialed (route-policy.mjs). It does not itself send anything through Tor: tor.mjs does that, for the process.
   const torOnly = !!(reach && reach.torOnly), refusedHere = (uri) => unreachableHere(uri, reach);
@@ -1314,7 +1221,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     append(op, body, of, { branch } = {}) {
       mustWrite();
       if (!OPS[op]) throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
-      body = clean(body); const [kind, cell] = OPS[op]; const spec = { cell, kind, addr: addrOf(op, body), body };
+      body = clean(body); const [kind, cell] = OPS[op]; const spec = { cell, kind, addr: K.addr(op, body), body };
       if (of && of.length) spec.of = of;
       if (op === 'retract') { spec.of = [body.of]; spec.body = { why: body.why || 'retract' }; }
       // the line this entry belongs to: the one open on this device when it is the person's data, or the one the caller names (a merge's record belongs to what it merges into)

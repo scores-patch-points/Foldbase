@@ -223,7 +223,7 @@ export const APPS = [
 export function contract() {
   return [
     { what: 'One log', how: 'Every app holds the same pharos log: content-addressed entries with a cell, a kind, an address and the causal frontier its writer had seen. The log is the database; tables, indexes and exports are deletable folds of it.', where: 'app/vendor/pharos/core.mjs' },
-    { what: 'One vocabulary of writes', how: `Every surface writes the same ${Object.keys(OPS).length} ops, each a pharos kind: ${Object.entries(OPS).map(([op, [kind]]) => `${op} (${kind})`).join(', ')}.`, where: 'app/engine.mjs OPS' },
+    { what: 'One vocabulary of writes', how: `Every surface writes the same ${Object.keys(OPS).length} ops, each a pharos kind: ${Object.entries(OPS).map(([op, [kind]]) => `${op} (${kind})`).join(', ')}.`, where: 'app/kinds.mjs and app/hyphae/kinds.mjs' },
     { what: 'One identity', how: 'An account key grants each device a capability; every entry is signed by its device and counts only if a grant chain reaches the account. A guest device is granted through the invite in the link.', where: 'app/engine.mjs, app/vendor/pharos/access.mjs' },
     { what: 'One seal', how: 'Everything leaves a device AES-256-GCM sealed under the space key, bound to its object name. Relays, mailboxes and bridges carry ciphertext and never hold the key.', where: 'app/net.mjs sealedCarrier' },
     { what: 'One carrier contract', how: `Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: ${ROUTES.filter((r) => r.status !== 'gap').map((r) => r.scheme).join(', ')}.`, where: 'app/net.mjs, app/direct.mjs, app/tcp.mjs' },
