@@ -7,9 +7,11 @@
 //   node tools/box-guard.mjs --json              the same list, for a program
 //   --quiet                                      say nothing when nothing is wrong (what the scheduled job uses, so its log does not grow)
 //   node tools/box-guard.mjs --print-launchd     print (do not install) a launchd job that runs `--kill` every 5 minutes
-//   other options: --min-seconds S (default 600), --min-cpu F (default 0.5), --only-pid N (look at that process alone; repeatable), --all (also list hogs that still have a parent)
+//   other options: --min-seconds S (default 600), --min-cpu F (default 0.1), --only-pid N (look at that process alone; repeatable), --all (also list hogs that still have a parent)
 //
-// WHAT COUNTS. A process is a HOG when it has used more than --min-cpu of a core on average since it started (cpu time / elapsed time), and has been running for at least --min-seconds. It is an ORPHAN when
+// WHAT COUNTS. A process is a HOG when it has used more than --min-cpu (a tenth) of a core on average since it started (cpu time / elapsed time), and has been running for at least --min-seconds. A tenth, not a half:
+// when the machine is overloaded, which is exactly when this matters, a busy loop gets only its share of the CPU (the eight loops of 10 Dec 2026 showed 30 to 40% each), so half a core would miss the very
+// case this exists for. The first end-to-end run of the installed job did: it let a real abandoned loop run for 20 minutes on a loaded machine. What keeps a low bar safe is the next rule: only a throwaway shape is ever stopped. It is an ORPHAN when
 // its parent is gone and init (pid 1) adopted it: whoever started it can no longer stop it. A hog that is an orphan and whose command is a throwaway load (a `node -e` busy loop, `yes`, `stress`, a
 // `python -c` loop) is CERTAIN: `--kill` stops it. A hog that is an orphan and is anything else is a SUSPECT: it is listed and never stopped without `--only-pid N --kill-suspect`, because it may be a
 // long job someone wants. A hog that still has a parent is left alone and shown only with --all.
@@ -17,8 +19,9 @@
 // WHY THIS EXISTS. Eight `node -e "while(true){}"` loops started by an experiment ran for five hours (10 Dec 2026) because the experiment's cleanup (`kill $pids`, in zsh) did nothing and said it did:
 // see tools/cpu-load.mjs, which runs a load experiment safely. This is the second layer: whatever strands a hog, it is found and, if it is certain, stopped.
 //
+// A tenth of a core, for ten minutes, from something whose parent is gone, is not an accident for a `node -e` busy loop; for anything else it is only listed.
 // It only looks at the current user's processes, never stops itself or its parent, and tells the truth about what it stopped: it checks afterwards and says which are still alive.
-// Typed gaps (ours, not measured): ten minutes, half a core, and the list of throwaway shapes below. Memory hogs are not looked for.
+// Typed gaps (ours, not measured): ten minutes, a tenth of a core, and the list of throwaway shapes below. Memory hogs are not looked for.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -56,7 +59,7 @@ export function parse(text) {
  * sort the rows into what is certain, what is only suspected, and (with `all`) the hogs that still have a parent.
  * `me` is { uid, pids: [pids never to touch] }.
  */
-export function classify(rows, { minSeconds = 600, minCpu = 0.5, me = { uid: -1, pids: [] }, only = null, all = false } = {}) {
+export function classify(rows, { minSeconds = 600, minCpu = 0.1, me = { uid: -1, pids: [] }, only = null, all = false } = {}) {
   const out = [];
   for (const r of rows) {
     if (r.pid <= 1 || r.uid !== me.uid || me.pids.includes(r.pid)) continue;
@@ -113,7 +116,7 @@ async function main() {
   if (has('--print-launchd')) { process.stdout.write(launchdJob({ every: val('--every', 300) })); return; }
   const only = a.flatMap((x, i) => (x === '--only-pid' ? [Number(a[i + 1])] : []));
   if (only.some((n) => !Number.isInteger(n) || n <= 1)) { console.error('box-guard: --only-pid needs a process id'); process.exit(2); }
-  const opts = { minSeconds: val('--min-seconds', 600), minCpu: val('--min-cpu', 0.5), me: { uid: process.getuid(), pids: [process.pid, process.ppid] }, only: only.length ? only : null, all: has('--all') };
+  const opts = { minSeconds: val('--min-seconds', 600), minCpu: val('--min-cpu', 0.1), me: { uid: process.getuid(), pids: [process.pid, process.ppid] }, only: only.length ? only : null, all: has('--all') };
   const every = has('--every') ? val('--every', 300) : 0;
   for (;;) {
     const found = classify(snapshot(), opts), certain = found.filter((p) => p.kind === 'certain');
