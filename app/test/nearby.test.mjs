@@ -184,6 +184,7 @@ test('12. a removal made while the relay is down still reaches those who stay, e
   const D = await d.open({ join: second });
   await settle(A, D, A);
   relay = await startRelay({ port });
+  await Promise.all([A.networkBack(), C.networkBack()]);   // the relay is back: a route that did not answer is tried again at once, not after its wait (route-memory.mjs). A fixed sleep here was flaky: the wait doubles with each miss
   await settle(A, C, A);
   addRow(A, 'r9', 'after the removal'); await settle(A, C, B);
   assert.ok(rows(C).includes('after the removal'), 'the phone that stayed moved to the new key');

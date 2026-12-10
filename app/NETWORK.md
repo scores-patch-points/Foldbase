@@ -1,71 +1,52 @@
-# The network: not spamming it, growing it, healing it
+# Networks, roles and the setup wizard
 
-Written 2026-12-09 from a prior-art search of the suite, two measurements and one test. The hub is empty: no coordinator, the log is the only shared medium, and every device acts from the traces it reads there. What follows says what was measured, what already exists, and what to build next. Split for every number: exploratory (one machine, one run each).
+What a person sees, and what is true underneath. The words below are the ones the app uses; they live in `app/network-ui.mjs` (`COPY`), and a test fails if a technical word gets into them.
 
-## What it costs today (measured)
+## The idea, in plain words
+- A **network** is a space and the devices in it. A **node** is one device in it.
+- A **dead drop** holds locked updates until each device collects them, so devices can stay in step even when nobody else is on.
+- A **server** is a device that stays on and keeps a full copy. Others sync with it whenever it is on.
+- **Personal storage** is a private copy only you use. It keeps your data safe; it does not keep other devices in step.
+- To let devices exchange changes when they are not on at the same time you need a dead drop or a server. Nobody has to keep everything: a server does, other devices keep what they use and fetch the rest when they open it.
+- A place can be either: the same Google Drive or Gmail can be your personal storage, or the dead drop for your own devices.
 
-- **An idle device asks its relay 2.4 times a second, about 207,000 a day.** The same for 2, 3 and 5 devices, because each polls on its own fixed timer (`startSync`, 2.5 s) and, before `pacing.mjs` (below), nothing ever slowed it. No push exists.
-- **One idle pass is six identical `GET /o` listings** (taking in, measuring gaps, passing on, keeping files each ask again). Six on a relay, six on a `lora:` route.
-- **On a `lora:` route the engine now lists once per pass** (`listedOnce` in `engine.mjs`; a write to the route forgets it): 6 requests become 1. On a relay it is held back: with it, one existing test (inference over a relay, a fixed 100 ms wait) failed 2 runs in 20 against 0 in 20 without. The cause is not found; until it is, a relay asks six times as before.
+## What there is on screen
+- **A badge** next to the network's name: a dot (green: everyone can stay in sync; amber: not yet; grey: only on this device) and this device's short ID. Tap it for the details.
+- **The details window:** the network's ID, this device's ID and role, how things stand, where the network is kept (each place with what it is for and whether it answers), who is in it (each device with its ID and role), and how to add someone (a link to copy or send).
+- **The wizard** (from the details window): who the network is for (just me, or me and other people) → how devices should meet (the Foldbase relay, Gmail, Google Drive, or a device that stays on) → an optional private backup → a summary. Gmail is explained in three short steps; the setup steps appear only when the person presses Set up.
 
-## What exists (file, commit read, who calls it)
+## IDs
+`app/network-id.mjs`. Both are 40 bits of a SHA-256 in Crockford base32, written XXXX-XXXX (no I, L, O or U).
+- The **network ID** comes from the network's root key: every device in it shows the same one.
+- The **node ID** comes from the device's key and the network's root key. A device already has a separate key in every network it is in, and the root key is mixed in as well, so the same computer shows a different node ID in each network.
+- They name; they do not prove. Anyone can make an ID and nothing trusts one. Another member works out a device's node ID from its public key alone, so the one it shows itself is the one the others see.
 
-| Piece | Where | Live? |
+## Where each fact lives
+| Fact | Where | Who can say it |
 |---|---|---|
-| Duty-cycle pacing and small frames for radio | `app/net.mjs` `politeCarrier` (1% airtime by default, a credit bucket) and `chunkedCarrier` (mtu 200), `app/test/lora.test.mjs` | yes: `lora:` routes |
-| Intake with a quarantine: an entry that does not count waits with a reason and is re-examined when more arrives | pharos `intake.mjs` (read at pharos-prepublic af74a4f), vendored | yes: every fetch goes through it |
-| Every route ends up holding everything (a device with two routes passes data between them) | `engine.mjs` `T.bridge` | yes; tested here by `app/test/hops.test.mjs` |
-| Activation index: reads leave a decaying trail, time passes only when something is read again, the half-life is found from the gaps | `app/cache.mjs` | the page opens with a cache; it only advises what to drop, and only for file reads |
-| Route vetting from the log | `app/route-policy.mjs` | yes |
-| "Remember the path that worked, try it first" | pharos `lib/reach.mjs` (fdf17a1), called only by `gu/lib/gu.mjs` | for finding checkouts, not routes |
-| Range reconciliation and paged pull | vendored `sync.mjs` `reconcile`, `pull` | **no caller** in `engine`, `net`, `peers`, `headless` or `serve` at 66e59a4. It needs a remote that answers range queries, which a blind relay does not |
-| Route memory (timing, misses) | `route-memory.mjs`, another session's uncommitted work on branch `ask-plain` (their report; not read by me) | not on `main` |
+| what a shared place is for | the log (a `locator` entry with `caps.role`), so every device sees it | the device that made the network |
+| what a place only this device has is for | this device's own secrets | this device |
+| what a device is (device or server) | the log (a `locator` entry in scope `node`, one per device) | each device, for itself only (checked: the entry's author must be the device it names) |
+| who the network is for | the log (scope `network`) | the device that made the network |
 
-**The contract for any trail** is amendment A9 in the archive (`pharos-test-ledgers-2026-11-14/ledgers/pharos-lazy/PREREG-A9.md`, archive e58b4e8, written before any code): a trail has **no authority**; it only decides where to look first; every pointer is verified; a wrong or missing one costs reading, never correctness; evaporation is a window that moves, nothing is deleted, and the window is found from measurement, not typed. Its tests include hostile trails (wrong offset, wrong head, another address) and a bound of 3 failed hints before reading without trails. I did not read its results.
+A joined device's own word about a shared place or about who the network is for is ignored, even on that device. Devices are counted, people are not (a second device and a second person look the same), so who the network is for is **said, not worked out**.
 
-**Gone:** penelope `organs/stigmergy.mjs` (a pheromone trail for weaving text; removed at 4b1dd29) and khora `native/heimdall/self-health.mjs` (event-loop lag and CPU as a health standing; removed at 5f16c872). The second is the nearest thing in the suite to a node watching itself.
+## Not built, or not known
+- **A Google Drive dead drop** (a public folder in each member's own Drive, holding only locked bytes, so several accounts work) is **named but not built**: see `gdrop` in `app/INSTALL.md`. The nearest piece is `gshare.mjs`. Not yet checked against Google: that a public folder can be listed and read from a browser with only an API key, and that a member can write only into a folder their own account made.
+- **The log is read in full by every device.** Files are fetched when opened, and only a server keeps all of them, but there are no per-person read scopes, so no device can skip part of the log.
+- **A server in a browser** keeps a full copy and syncs while the page is open. Nothing keeps the computer awake.
+- **Another device's role** is seen only once its entry is verified. An older network where the device that made it has not declared the `locator` kind may keep a joined device's role to itself (`setNodeRole` says which: `announced`).
+- **A relay on this computer** (an address like 127.0.0.1) can be reached only from this computer, so it starts as personal storage, not a dead drop. The founder can say otherwise.
+- **There is no desktop app in this repository.** A server is a browser with Foldbase open, or the command-line node (`app/headless.mjs`).
 
-## Ostrom's principles: a first reading (an assessment, not a test)
+Tests: `network-id`, `network-plan` (including the verdict checked against a second statement of the rule over 4,000 random networks), `network-roles` (through the real engine and a real relay), `network-ui` (the words), `network-wizard` (each action, against a stand-in engine).
 
-| | Principle | Reading |
-|---|---|---|
-| 1 | Clear boundaries | **Partial.** Grants, entries that count only if signed in scope, vetted routes. But a join link carries the space key, so whoever holds it is in |
-| 2 | Rules fit local conditions; costs match benefits | **Gap.** Every device polls on one fixed timer whatever its link or activity; no per-member cost. Another session reports that strangers can still store on a relay unless it has a key |
-| 3 | Those affected take part in changing the rules | **Gap.** Adding a route and removing a device are founder-only; a guest cannot even announce a route |
-| 4 | Monitoring, accountable to the users | **Strong in principle.** Every device can recompute every other device's state from the log (the sync rows). Missing: who is using how much |
-| 5 | Graduated sanctions | **Gap.** Quarantine (wait), refuse, remove with a new key. Nothing between: no slower probe for a noisy route, no rate limit on a noisy author |
-| 6 | Cheap conflict resolution | **Strong.** Conflicts are reported, never silently settled; branches merge with an explicit choice |
-| 7 | Right to organise recognised | **Partial.** Each space governs itself; relays are blind carriers that can only refuse service |
-| 8 | Nested enterprises | **Partial.** Spaces, routes in layers; no governance at each layer. Scoped keys are the prerequisite (`sharing-levels.md`) |
+Also: `NODE-ROLES.md` (every job a device can have, read off the cube, and the 18 roles made of them; `node-roles.mjs`, tested by `node-roles`) and, for keeping it in Gmail, `test/gmail-falsify.test.mjs` (what was attacked, what held, what did not; two typed gaps are `todo` tests that fail today). The network window now says when changes made elsewhere are missing (`networkSummary().missing`).
+- **Mail delivery between people** (each member's own mailbox, others only send): a prototype, `MAIL-DROP.md`. A mailbox is not a hidden place, and the tag after the plus is a filter, not a lock; what it gives is that nobody can delete another member's data and a device that only writes needs only a send-only permission. Not in the wizard or the plan, not wired to the engine (the founder-only rule for the addresses), no batching, never tried against Google.
+- **One Gmail login shared by a company** works (each team's space reads only itself; tested) and is a bad idea: anyone signed in can delete everyone's data, and it comes back only where the writer's device is still around. The wizard now says so for Gmail and Google Drive.
 
-## Radio (LoRa): a good neighbour, especially frugal
+Also: `ACCESS.md` (adding by mail, taking people out, members who connect in different ways, admins with private DMs, and the outside prior art; `welcome.mjs`, `test/access-over-mail.test.mjs`).
 
-Has: a duty-cycle limiter, small frames, parts cached, and now one listing per pass. Not yet: asking *whether anything changed* before listing (a conditional list, so an idle pass is one tiny request), never sending files over a shared radio, jitter so devices do not transmit in step, and an interval that follows how often news actually arrives.
+Also: `ENVELOPE.md` (everything sealed is now a one-use content key wrapped under the network's epoch key: `envelope.mjs`; an older build cannot read what this one writes).
 
-## Pacing the idle poll (built, default on)
-
-`app/pacing.mjs` decides how long the engine waits between looks, from what **this device** found. The device's own `syncMs` (2.5 s, 5 s on a headless node) is the ceiling: a device can only be slowed from it, never made to look faster, so a flood of fake arrivals cannot make it poll more than it chose to. The signal is private (nothing is kept on the relay and nothing is sent): a decaying count of passes that found news, its half-life found from the gaps between finds; the rate is the short average over the long average. A pass that fails is not counted. Written from the rule `tools/netsim` simulated (arm PR).
-
-**One setting, and it is generated.** The only thing anyone may set is `pace: { maxWait }`, the longest a quiet device waits (ms). When it is not declared it is generated from what the owner does: a person who writes soon after something arrives, sooner than chance (a null that slides the writes round the span and needs the observed median to beat every draw: no significance level), shows how long they wait, and the quiet device waits no longer than that, never less than its own interval. With no such evidence (no writes, a server, fewer than two lags) it is the declared safety ceiling, 4 intervals (10 s at 2.5 s). The same material gives how long a write holds the full rate: as long as replies to the owner's writes have been taking. The other numbers the first version had (fast, slow, gaps, cold-start half-life, offset, warm, hold) are no longer settings: the sweep (`tools/netsim/RESULTS.md`) found fast, gaps and the cold start idle and the rest dials that slide cost along the same frontier, so they are fixed inside the module in units of the device's own passes, and the minimum number of looks before "quiet" is the streaming DMD's own (two pairs). `pace: false` / `--no-pace` keeps the fixed rate.
-
-Measured on the real engine and real relays, at a tenth of real time, one run each, exploratory (`tools/netsim/engine-pacing.mjs`, `tools/netsim/results/engine-pacing-scale10-collapsed.md`):
-
-| two devices sharing a space | relay requests per second, fixed → paced | a change reaches the other device |
-|---|---|---|
-| silent | 5.08 → 2.14 over five minutes (2.92, 2.80, 2.00, 1.40 each minute, heading to a quarter) | no writes |
-| one write every 120 s | 5.04 → 3.16 (−37%) | 7.6 s against 2.8 s: **about 5 s later for a quiet device** |
-| one write every 30 s | 5.04 → 3.80 (−25%) | 4.1 s against 3.1 s median (7.6 s against 9.3 s at worst) |
-
-The fixed-rate arrival times are inflated by the scale (the engine's 120 ms signing delay is not scaled, so a fixed pass often misses a fresh write), so the real gap in the last two rows is a little larger than shown. The generated wait was verified on synthetic owners (30 of 30 regular ones seen; unrelated writers looked coupled about as often as the null's resolution says); it has **not** been seen with a real person yet, and a person who never writes leaves the ceiling in force. The saving is real only where a space is quiet; the price is that a device which has been quiet sees a change up to 4 times later than its own interval.
-
-## Through hops
-
-Tested (`app/test/hops.test.mjs`, real engines, three relays): Z reaches relay 1 only, B relays 1 and 2, A relays 2 and 3, G relay 3 only. A change at Z reaches G only after B and A each pass once, and the way back works; with the middle device absent the ends never meet. **This is the space's sealed log crossing the chain. It is not internet access for Z.** A gateway that fetches for Z is a different thing: an open proxy is exactly the "rich networking for a bad actor" to avoid. If it is ever built it should be off by default, members only, requests and answers as entries (as inference is), targets restricted with `internalHost`, size, time and rate limits per member, and every use in the log.
-
-## Build next, in order
-
-1. **A conditional list** on the relay (an ETag of the name set, answered 304): an idle pass on any route becomes one tiny request. Shows it wrong: a test where a device misses an update because it trusted a stale answer.
-2. **Find why the relay listing memo changes that test**, then turn it on for relays.
-3. **Pace the idle poll by recent activity. BUILT (`app/pacing.mjs`, wired into `startSync`; `pace: false` keeps the fixed rate; its one setting is `pace: { maxWait }`).** Per A9: an interval derived from the gaps between arrivals, floor set by the device's own setting, a ceiling declared as a typed gap; a trail only advises. Shows it wrong: a flood of fake arrivals that makes a device poll faster than its floor. Build it with `route-memory.mjs`, not beside it. The simulation (`tools/netsim/RESULTS.md`, exploratory) says a device's **private** signal (only what it found itself) carries the measured gain: 28% to 39% fewer requests at the same ceiling and about 15% lower p95 at equal cost. A shared trace on the relay added nothing for allocating polls between shelves, and led only at a low budget; per-shelf back-off and the three-failed-hints bound are worth keeping. It does not test emergent hubs.
-4. **A sanction ladder for routes and authors** between quarantine and removal.
-5. **Gateway for Z**: only after an explicit yes.
+Also: `dm.mjs` and `oversight.mjs` (conversations as spaces of their own, administrators let in visibly and never into a conversation; `test/dm.test.mjs`; see `ACCESS.md` section 4).

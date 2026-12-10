@@ -1,12 +1,14 @@
 {
   "manifest_version": 3,
   "name": "EODB",
-  "version": "0.1.0",
-  "description": "Your sealed, signed, local database. Chat with anything, capture anything, everywhere.",
-  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting", "sidePanel", "clipboardWrite"],
+  "version": "0.2.0",
+  "minimum_chrome_version": "114",
+  "description": "Your sealed, signed, local database, and a browser panel that shares its bookmarks and settings with the web and desktop apps. Chat with anything, capture anything, everywhere.",
+  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting", "sidePanel", "clipboardWrite", "downloads", "history"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
   "action": { "default_popup": "popup.html", "default_title": "EODB" },
   "content_scripts": [{ "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_idle" }],
-  "side_panel": { "default_path": "sidepanel.html" }
+  "side_panel": { "default_path": "sidepanel.html" },
+  "commands": { "open-browser": { "suggested_key": { "default": "Alt+Shift+B", "mac": "Alt+Shift+B" }, "description": "Open the browser panel" } }
 }

@@ -5,3 +5,10 @@ chrome.runtime.sendMessage({t:'status'}).then(r=>{
  }else{s.textContent='not booted yet';}
 }).catch(()=>s.textContent='cannot reach the background worker');
 document.getElementById('open').onclick=()=>chrome.tabs.create({url:chrome.runtime.getURL('sidepanel.html')});
+document.getElementById('panel').onclick=async()=>{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(tab)await chrome.sidePanel.open({windowId:tab.windowId});window.close();};
+// what the side panel's "read this page" did: captured only when asked, from the page you are on
+document.getElementById('read').onclick=async()=>{
+ const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+ const r=await chrome.tabs.sendMessage(tab.id,{t:'page'}).catch(()=>null);
+ document.getElementById('pg').textContent=r&&r.ok?(''+r.page.title+'\n'+r.page.url+'\n\n'+r.page.text):'(this page cannot be read)';
+};

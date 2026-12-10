@@ -33,6 +33,14 @@ test('what one account saves, the other does not see; device settings are shared
   for (let i = 0; i < home.localStorage.length; i++) assert.notEqual(home.localStorage.getItem(home.localStorage.key(i)), 'w');
 });
 
+test('a closed "no lifeguard on duty" strip is remembered for the device, so it is still closed before any account opens and in every account', () => {
+  const d = device(), work = browser(d), home = browser(d, 'Home');
+  home.localStorage.setItem('eodb-nlgd', 'passkey,direct');
+  assert.equal(d.local.getItem('eodb-nlgd'), 'passkey,direct', 'it is kept as the browser keeps it, not in an account\'s own store');
+  assert.equal(work.localStorage.getItem('eodb-nlgd'), 'passkey,direct');
+  assert.equal(browser(d).localStorage.getItem('eodb-nlgd'), 'passkey,direct', 'and a fresh page sees it at once, before an account is unlocked');
+});
+
 test('extra databases are per account; the spaces’ own are left as they are', () => {
   const d = device(), work = browser(d), home = browser(d, 'Home');
   work.indexedDB.open('foldbase-media', 1); home.indexedDB.open('foldbase-media', 1); home.indexedDB.open('eodb-log-Home');

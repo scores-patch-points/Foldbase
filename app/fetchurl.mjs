@@ -3,6 +3,8 @@
 // nothing here may be used to probe the helper's own surroundings.
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import { throughTor } from './tor.mjs';
+import { internalHost, isOnionHost } from './route-policy.mjs';
 
 export const URL_MAX = 20 * 1024 * 1024, URL_MS = 30000, URL_HOPS = 5;   // typed gap: the biggest download, how long it may take, how many redirects are followed
 const v4private = (a) => { const [x, y] = a.split('.').map(Number); return x === 10 || x === 127 || x === 0 || (x === 169 && y === 254) || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168) || (x === 100 && y >= 64 && y <= 127) || x >= 224; };
@@ -17,6 +19,8 @@ async function check(url, allowPrivate) {
   if (url.username || url.password) throw new Error('an address with a sign-in in it is not followed');
   if (allowPrivate) return;
   const host = url.hostname.replace(/^\[|\]$/g, '');   // regex-ok: address framing
+  // through Tor the name is Tor's to look up: asking here would tell this network what is being fetched
+  if (throughTor(host)) { if (net.isIP(host) ? isPrivate(host) : internalHost(host)) throw new Error('that address is inside a private network, so it is not fetched'); return; }
   const addrs = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true })).map((x) => x.address);
   if (!addrs.length || addrs.some(isPrivate)) throw new Error('that address is inside a private network, so it is not fetched');
 }
@@ -29,7 +33,11 @@ const nameFrom = (url, disp) => {
 /** -> { bytes, name, type, url }; throws with words a person can read */
 export async function fetchUrl(address, { fetch: f = globalThis.fetch, allowPrivate = false } = {}) {
   let url; try { url = new URL(address); } catch (e) { throw new Error('that is not a web address'); }
+  let onion = false;
   for (let hop = 0; hop <= URL_HOPS; hop++) {
+    // before anything is looked up: leaving Tor because an onion service said so would show it who asked
+    if (onion && !isOnionHost(url.hostname) && !throughTor(url.hostname)) throw new Error('a .onion address pointed to the ordinary web, which would show this device\'s address, so it is not followed');
+    onion ||= isOnionHost(url.hostname);
     await check(url, allowPrivate);
     const r = await f(url, { redirect: 'manual', headers: { 'user-agent': 'Foldbase', accept: '*/*' }, signal: AbortSignal.timeout(URL_MS) });
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { url = new URL(r.headers.get('location'), url); continue; }
