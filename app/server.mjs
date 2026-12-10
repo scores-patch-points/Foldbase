@@ -41,7 +41,7 @@ async function main() {
   const cells = JSON.parse(fs.readFileSync(path.join(here, 'vendor', 'pharos', 'cells.json'), 'utf8'));
   const names = JSON.parse(fs.readFileSync(path.join(here, 'vendor', 'node-names.json'), 'utf8'));
   const routes = (flags.routes ? String(flags.routes).split(',') : []).map((r) => r.trim()).filter(Boolean);
-  const space = await openSpace({ holdEverything: true, name: flags.name || 'eodb', backend: fsBackend(path.join(dir, 'store')), blobBackend: fsBackend(path.join(dir, 'blobs')), cells, names, passphrase, join: flags.join || undefined, autosync: true, syncMs: Number(flags['sync-ms'] || 5000), pace: !flags['no-pace'] });
+  const space = await openSpace({ holdEverything: true, name: flags.name || 'eodb', backend: fsBackend(path.join(dir, 'store')), blobBackend: fsBackend(path.join(dir, 'blobs')), cells, names, passphrase, join: flags.join || undefined, autosync: true, syncMs: Number(flags['sync-ms'] || 5000), idlePace: !!flags['idle-pace'] });
 
   // become part of the sync mesh: a founder shares (announcing routes), a guest already joined. Either way the server stays in sync.
   const relayKey = flags['relay-key'] || process.env.EODB_RELAY_KEY;   // for a relay that lets only its owner start a box (box.mjs): the first one in --routes

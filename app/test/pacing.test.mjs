@@ -111,22 +111,22 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
 const opened = [], relays = [];
-const open = async (x = {}) => { const sp = await openSpace({ name: 'eodb', ...mk(), cells, autosync: true, syncMs: 50, pace: true, ...x }); opened.push(sp); return sp; };   // a 50 ms pass: every window of the rule is in passes, so a test takes seconds
+const open = async (x = {}) => { const sp = await openSpace({ name: 'eodb', ...mk(), cells, autosync: true, syncMs: 50, idlePace: true, ...x }); opened.push(sp); return sp; };   // a 50 ms pass: every window of the rule is in passes, so a test takes seconds
 const counted = async () => { const r = await startRelay({ port: 0 }); r.n = 0; r.server.on('request', () => { r.n++; }); relays.push(r); return r; };
 test.after(async () => { for (const sp of opened) sp.close(); for (const r of relays) await r.close(); });
 const waitFor = async (f, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 15)); } return false; };
 const names = (d) => d.view().filter((e) => e.op === 'ws+').map((e) => e.body.name);
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('an idle device sends far fewer requests than one at a fixed rate, and says how often it is looking', async () => {
+test('an idle device with idlePace on sends far fewer requests than one at a fixed rate, and says how often it is looking', async () => {
   const [Rp, Rf] = [await counted(), await counted()];
-  const P = await open(), Fx = await open({ pace: false });
+  const P = await open(), Fx = await open({ idlePace: false });
   await P.share({ routes: [`relay:${Rp.url}`] }); await Fx.share({ routes: [`relay:${Rf.url}`] });
-  assert.equal(Fx.pace(), null, 'no pacing: no state');
-  assert.ok(await waitFor(() => P.pace() && P.pace().every >= 50 * PACE.ceilingShare, 20000), 'it found nothing and slowed to the ceiling');
-  assert.equal(P.pace().every, 50 * PACE.ceilingShare);
-  const [p0, f0, passes0] = [Rp.n, Rf.n, P.pace().passes]; await nap(2000);
-  const [dp, df, dpass] = [Rp.n - p0, Rf.n - f0, P.pace().passes - passes0];
+  assert.equal(Fx.idlePace(), null, 'no pacing: no state');
+  assert.ok(await waitFor(() => P.idlePace() && P.idlePace().every >= 50 * PACE.ceilingShare, 20000), 'it found nothing and slowed to the ceiling');
+  assert.equal(P.idlePace().every, 50 * PACE.ceilingShare);
+  const [p0, f0, passes0] = [Rp.n, Rf.n, P.idlePace().passes]; await nap(2000);
+  const [dp, df, dpass] = [Rp.n - p0, Rf.n - f0, P.idlePace().passes - passes0];
   assert.ok(dpass <= 2000 / (50 * PACE.ceilingShare) + 2, `the quiet device made ${dpass} passes in 2 s at a ceiling of ${50 * PACE.ceilingShare} ms`);
   assert.ok(dp < df * 0.8, `paced ${dp} against fixed ${df} (a loaded machine narrows the gap: a pass can take longer than the interval)`);
 });
@@ -137,27 +137,27 @@ test('a quiet device still gets a change, within about four of its own intervals
   const link = await A.share({ routes: [`relay:${R.url}`] }); await A.settle();
   const Bd = await open({ join: link });
   assert.ok(await waitFor(() => names(Bd).includes('start')), 'it arrived');
-  assert.ok(await waitFor(() => A.pace().every >= 50 * PACE.ceilingShare && Bd.pace().every >= 50 * PACE.ceilingShare, 20000), 'both are quiet (about seventy passes after the last find)');
+  assert.ok(await waitFor(() => A.idlePace().every >= 50 * PACE.ceilingShare && Bd.idlePace().every >= 50 * PACE.ceilingShare, 20000), 'both are quiet (about seventy passes after the last find)');
   A.append('ws+', { id: 'w1', name: 'after a quiet time' });
   const began = Date.now();
   assert.ok(await waitFor(() => names(Bd).includes('after a quiet time'), 5000), 'the quiet device got it');
   const took = Date.now() - began;
   assert.ok(took < 50 * PACE.ceilingShare * 8 + 600, `took ${took} ms for a device looking every ${50 * PACE.ceilingShare} ms`);
-  assert.ok(await waitFor(() => Bd.pace().level > 0), 'what it found is in its own record (the pass that found it records it a few steps after the data lands)');
+  assert.ok(await waitFor(() => Bd.idlePace().level > 0), 'what it found is in its own record (the pass that found it records it a few steps after the data lands)');
   // and its own write wakes it
   await nap(40);
   Bd.append('ws+', { id: 'w2', name: 'from the quiet one' });
-  assert.ok(Bd.pace().writes >= 1, 'its own write reached the pacer (soon() is the one place every local write passes)');
+  assert.ok(Bd.idlePace().writes >= 1, 'its own write reached the pacer (soon() is the one place every local write passes)');
   assert.ok(await waitFor(() => names(A).includes('from the quiet one'), 5000));
 });
 
 test('a pass that fails is not counted as a quiet one: a device whose route is down does not slow down for it', async () => {
   const R = await counted();
   const A = await open(); const link = await A.share({ routes: [`relay:${R.url}`] }); await A.settle();
-  await waitFor(() => A.pace().passes >= 6);
+  await waitFor(() => A.idlePace().passes >= 6);
   await R.close(); relays.splice(relays.indexOf(R), 1);
-  const before = A.pace().passes; await nap(400);
-  assert.ok(A.pace().passes - before <= 1, `passes counted while the relay was down: ${A.pace().passes - before}`);
-  assert.equal(A.pace().every, Math.round(50 / A.pace().factor), 'its state is unchanged by the failures');
+  const before = A.idlePace().passes; await nap(400);
+  assert.ok(A.idlePace().passes - before <= 1, `passes counted while the relay was down: ${A.idlePace().passes - before}`);
+  assert.equal(A.idlePace().every, Math.round(50 / A.idlePace().factor), 'its state is unchanged by the failures');
   assert.ok(link);
 });

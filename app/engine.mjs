@@ -1216,6 +1216,18 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
   };
   blobApiRef = blobApi;
+  /** the map of how in step each device is (syncmap.mjs). `everyone` is for tests only. */
+  function buildSyncMap(everyone) {
+      const net = space.network(), isApp = (e) => !INFRA.has(e.kind) && !!KIND_OP[e.kind];
+      // the devices the space has let in, from the grants in force: a device that has never written is still one of them
+      const mayWrite = new Map();   // device -> whether any grant of it carries the right to write
+      for (const c of capsNow) { const m = /^(guest\.)?([0-9a-f]{8})\.\*$/.exec(String(c.writer)); if (m) { const d = `${m[1] || ''}${m[2]}`; mayWrite.set(d, mayWrite.get(d) || (Array.isArray(c.rights) && c.rights.includes('write'))); } }   // regex-ok: the writer-name format of a grant, not language
+      // WHOSE devices: this one, and the mirrors the founder linked (the devices that are the owner's own; some are marked always-on servers). Another person's device is not listed and its id is not
+      // returned: the map must not be a way to learn who else is in a space. A device that writes is not listed unless it is this one, because nothing here says a writer is the owner's and not a collaborator's.
+      const own = new Set(net.self ? [net.self] : []); if (!everyone && !guest && share) for (const d of space.devices()) if (d.mirror) own.add(`guest.${d.id}`);
+      const known = [...mayWrite.keys()].filter((d) => everyone || own.has(d)), readOnly = [...mayWrite].filter(([d, w]) => !w && (everyone || own.has(d))).map(([d]) => d);   // a mirror writes almost nothing, so what it has seen cannot be read from here
+      return syncMap({ entries: core.entries(h), self: net.self, known, readOnly, names: net.names, isApp, report: space.report().share, routes: net.routes, only: everyone ? null : own });
+  }
   const space = {
     writer, rootPub: root ? root.pub : share.root, devicePub: dev.pub, name, logName, blobs: blobApi, sha, first,
     /** read parts of a file kept somewhere else without keeping it here: only the pieces that cover what is asked cross. Resolves to
@@ -1969,14 +1981,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       },
     },
     /** how far in step this device is with each other one, from the log alone (syncmap.mjs) */
-    syncMap() {
-      const net = space.network(), isApp = (e) => !INFRA.has(e.kind) && !!KIND_OP[e.kind];
-      // the devices the space has let in, from the grants in force: a device that has never written is still one of them
-      const mayWrite = new Map();   // device -> whether any grant of it carries the right to write
-      for (const c of capsNow) { const m = /^(guest\.)?([0-9a-f]{8})\.\*$/.exec(String(c.writer)); if (m) { const d = `${m[1] || ''}${m[2]}`; mayWrite.set(d, mayWrite.get(d) || (Array.isArray(c.rights) && c.rights.includes('write'))); } }   // regex-ok: the writer-name format of a grant, not language
-      const known = [...mayWrite.keys()], readOnly = [...mayWrite].filter(([, w]) => !w).map(([d]) => d);   // a mirror writes almost nothing, so what it has seen cannot be read from here
-      return syncMap({ entries: core.entries(h), self: net.self, known, readOnly, names: net.names, isApp, report: space.report().share, routes: net.routes });
-    },
+    syncMap() { return buildSyncMap(false); },
+    /** the same map with every device of the space in it, for tests of the levels with real devices. A screen must never call this: another person's device is not the person's to see. */
+    _syncMapEveryone() { return buildSyncMap(true); },
     /**
      * what this device keeps of the space's files, and what it reads from the devices that keep them when asked. The log is the same on every device; the
      * bytes need not be: a phone that holds no video library and streams it is not behind. `policy`: 'everything' for a device opened to keep every file (a

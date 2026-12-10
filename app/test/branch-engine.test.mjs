@@ -225,19 +225,19 @@ test('the sync map: a device is in step once its words show it saw everything, b
   const { all: [A, G] } = await world(2);
   await sync(A, G);
   const dev = (m, who) => m.devices.find((d) => d.device === who.network().self);
-  let m = A.syncMap();
+  let m = A._syncMapEveryone();
   assert.equal(dev(m, G).writes, 0, 'G has made no change of its own');
   assert.ok(dev(m, G).heardAt, 'but it has spoken: a joined device writes its own housekeeping, which shows what it had seen');
   assert.equal(dev(m, G).level, 'in-sync'); assert.equal(m.level, 'in-sync');
   A.append('ws+', { id: 'w3', name: 'more from A' }); A.append('ws+', { id: 'w4', name: 'and more' }); await sync(A, G);
-  m = A.syncMap();
+  m = A._syncMapEveryone();
   assert.equal(dev(m, G).level, 'behind'); assert.equal(dev(m, G).lag, 2, 'two changes it has not shown it saw'); assert.equal(m.level, 'behind');
   assert.deepEqual(dev(m, G).lagging.map((x) => x.kind), ['ws', 'ws']);
   G.append('ws+', { id: 'w5', name: 'G catches up' }); await sync(G, A);
-  m = A.syncMap();
+  m = A._syncMapEveryone();
   assert.equal(dev(m, G).level, 'in-sync'); assert.equal(dev(m, G).writes, 1);
-  assert.equal(G.syncMap().devices.find((d) => d.self).device, G.network().self, 'and each device sees itself as itself');
-  assert.ok(A.syncMap().network.routes >= 1 && A.syncMap().network.up >= 1, 'the routes it reaches are in the map');
+  assert.equal(G._syncMapEveryone().devices.find((d) => d.self).device, G.network().self, 'and each device sees itself as itself');
+  assert.ok(A._syncMapEveryone().network.routes >= 1 && A._syncMapEveryone().network.up >= 1, 'the routes it reaches are in the map');
 });
 
 test('a space with one device is solo: only itself is on the map', async () => {

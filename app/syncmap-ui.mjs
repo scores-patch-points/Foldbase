@@ -63,7 +63,7 @@ export function syncCard(map, h) {
     if (n.quarantined) bits.push(`${plural(n.quarantined, 'entry', 'entries')} held back as not trusted`);
     out += `<div class="note" style="margin:8px 0">${h.esc(bits.join(' · '))}</div>`;
   }
-  if (map.devices.length > 1) out += `<div class="note" style="margin:4px 0">${h.esc('Every device listed holds this space\u2019s key, so each can read everything in it. Keeping one client\u2019s data from someone means giving it its own space: reading only part of a space is not built yet.')}</div>`;
+  if (map.devices.length > 1) out += `<div class="note" style="margin:4px 0">${h.esc('Only your own devices are listed: this one, and the mirrors you linked. Every device in a space holds its key, so each can read everything in it. Keeping one client\u2019s data from someone means giving it its own space: reading only part of a space is not built yet.')}</div>`;
   out += `<div class="note" style="margin:4px 0 10px">${h.esc('Read from what each device has written: a device shows what it had seen only when it makes a change, so this is as of its last one.')}</div>`;
   return out;
 }
