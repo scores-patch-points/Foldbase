@@ -76,7 +76,7 @@ export const OPS = {
   'mail-st+': ['mail-state', 'INS·Figure'], 'rule+': ['mail-rule', 'INS·Figure'],
   'calsrc+': ['calendar-source', 'INS·Figure'],   // a calendar: one kept here, or one followed by its web address
   'folder+': ['folder', 'INS·Figure'], 'folder=': ['folder-set', 'DEF·Figure'], 'in=': ['placed-in', 'DEF·Figure'], 'pos=': ['placed-at', 'DEF·Figure'], 'ficon=': ['folder-icon', 'DEF·Figure'], 'url-in+': ['url-in', 'INS·Figure'],   // a folder in a Drive section; its new name; where an item sits; a link a helper is asked to fetch
-  'pim-cred+': ['pim-cred', 'INS·Figure'], 'pim-acct=': ['pim-acct', 'DEF·Figure'], 'pim-helper=': ['pim-helper', 'DEF·Figure'], 'pim-ok=': ['pim-approve', 'DEF·Figure'],   // pim-ok=: the founder approving (or taking back) a helper, with the key it was approved under (pim-trust.mjs); an account's sign-in sealed to the helper's key; what the helper reports about it; a helper announcing itself   // read / archived, newest wins; a rule about mail from one sender
+  'pim-cred+': ['pim-cred', 'INS·Figure'], 'pim-key+': ['pim-key', 'INS·Figure'], 'pim-acct=': ['pim-acct', 'DEF·Figure'], 'pim-helper=': ['pim-helper', 'DEF·Figure'], 'pim-ok=': ['pim-approve', 'DEF·Figure'],   // pim-ok=: the founder approving (or taking back) a helper, with the key it was approved under (pim-trust.mjs); an account's sign-in sealed to the helper's key; what the helper reports about it; a helper announcing itself   // read / archived, newest wins; a rule about mail from one sender
   'sinv+': ['sealed-invite', 'INS·Figure'],   // an invitation to another space, sealed to ONE device's key (a DM, or an administrator's read access): the log shows that it exists and for whom, not what it says
   'dev=': ['device-set', 'DEF·Figure'],   // what the founder says about a linked device: that a mirror is an always-on server
   'browse+': ['browse', 'INS·Figure'], 'browse=': ['browse-set', 'DEF·Figure'],   // the browser (browser-core.mjs): a bookmark, a reading-list item or a page sent to a device; and a setting, what a site may do, or a device's open tabs
@@ -139,7 +139,7 @@ function addrOf(op, b) {
     case 'mail-st+': return `mail-st:${b.of}:${n()}`; case 'rule+': return `rule:${b.id}`;
     case 'calsrc+': return `calsrc:${b.id}`;
     case 'folder+': return `folder:${b.id}`; case 'folder=': return `folder:${b.id}:name`; case 'in=': return `in:${b.ref}`; case 'pos=': return `pos:${b.ref}`; case 'ficon=': return `ficon:${b.ref}`; case 'url-in+': return `url-in:${b.id}`;
-    case 'pim-cred+': return `pim-cred:${b.id}:${n()}`; case 'pim-acct=': return `pim-acct:${b.id}`; case 'pim-helper=': return `pim-helper:${b.dev}`; case 'pim-ok=': return `pim-ok:${b.dev}`;
+    case 'pim-cred+': return `pim-cred:${b.id}:${n()}`; case 'pim-key+': return `pim-key:${b.kid}:${b.to}:${n()}`; case 'pim-acct=': return `pim-acct:${b.id}`; case 'pim-helper=': return `pim-helper:${b.dev}`; case 'pim-ok=': return `pim-ok:${b.dev}`;
     case 'ice=': return 'ice:relay';
     case 'browse+': return `browse:${b.k}:${b.id}`; case 'browse=': return `browse:${b.key}`;
     case 'blkm=': return `blk:${b.doc}:${b.id}:at`;
@@ -212,6 +212,8 @@ const callsInside = (body) => {
   if (hs === undefined) return false;
   try { const u = new URL(hs); return u.protocol !== 'https:' || internalHost(u.hostname); } catch { return true; }
 };
+// what a person's own mail accounts leave in a space (pim.mjs): a space with any of it is not opened to other people (setAudience)
+const PERSONAL_KINDS = new Set(['mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct']);
 const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'gscript-set', 'filen-set', 'ice-set']);   // the last three say where devices send
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';
@@ -606,7 +608,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return 'blob/' + hex(new Uint8Array(await globalThis.crypto.subtle.sign('HMAC', nameKey, new TextEncoder().encode(what))));
   };
   const blobName = async (hash) => blobNames.get(hash) || blobNames.set(hash, await keyedName(`blob|${hash}`)).get(hash);
-  const referencedHashes = () => { const out = new Set(); const walk = (v) => { if (typeof v === 'string') { if (/^[0-9a-f]{64}$/.test(v)) out.add(v); } else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object' && !(v instanceof Uint8Array)) Object.values(v).forEach(walk); }; for (const e of space.view()) { if (e.op === 'file+' || e.op === 'read' || e.op === 'voice+') walk(e.body); else { const h = keyedContent(e); if (h) out.add(h); } } return out; };
+  const referencedHashes = () => { const out = new Set(); const walk = (v) => { if (typeof v === 'string') { if (/^[0-9a-f]{64}$/.test(v)) out.add(v); } else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object' && !(v instanceof Uint8Array)) Object.values(v).forEach(walk); }; for (const e of space.view()) { if (e.op === 'file+' || e.op === 'read' || e.op === 'voice+') walk(e.body); else { const h = keyedContent(e); if (h) out.add(h); for (const x of sealedBlobs(e)) out.add(x); } } return out; };
 
   // WHERE A FILE IS STORED. A node is somewhere that can hold a copy: a route (r:<hash of its address>) or a device (d:<its id>). A `keep=` entry
   // names the nodes a file is stored on; with none, it is stored on all of them. A route not named is never sent it; a device not named does not
@@ -641,6 +643,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   /* CONTENT THAT CAN BE DELETED FOR GOOD (an email's text). The log names it and holds none of it. The bytes are sealed under a random key of their
      own and stored like any file: they may sit anywhere, even where nothing can be removed. The KEY is the one thing ever removed, so it is kept only
      by devices and on routes that can remove it (`del`). A tombstone destroys every copy of the key that honours it; the bytes left are unreadable. */
+  // a sealed mail entry (pim-seal.mjs) hides its words and attachments inside, and names the hashes of the bytes it holds outside, so that they travel and are erased like any file
+  const sealedBlobs = (e) => (e.body && Array.isArray(e.body.blobs) ? e.body.blobs.filter((x) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)) : []);   // regex-ok: a hash
   const keyedContent = (e) => ((e.op === 'mail+' || e.op === 'mail-out+') && e.body && e.body.part ? e.body.part.h : null);
   const contentKeys = new Map(), removable = new Map(), removed = new Set();
   const contentKey = async (h) => { if (!contentKeys.has(h)) { const k = await blobStore.getSecret(`content:${h}`); if (!SEAL.isLive(k)) return null; contentKeys.set(h, new Uint8Array(k)); } return contentKeys.get(h); };
@@ -891,13 +895,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   /** what the founder has said about devices, newest first: that a mirror is always on, and that a device is an administrator (it may read what administrators read: see oversight.mjs) */
   function deviceMarks() {
-    const retracted = new Set(core.entries(h).filter((e) => e.kind === 'retract').map((e) => e.of && e.of[0])), alwaysOn = new Map(), admin = new Map();
+    const retracted = new Set(core.entries(h).filter((e) => e.kind === 'retract').map((e) => e.of && e.of[0])), alwaysOn = new Map(), admin = new Map(), mine = new Map();
     for (const e of core.entries(h)) {
       if (e.kind !== 'device-set' || !e.body || String(e.by).startsWith('guest.') || retracted.has(e.id)) continue;
       if ('alwaysOn' in e.body) alwaysOn.set(e.body.device, e.body.alwaysOn === true);
       if ('admin' in e.body) admin.set(e.body.device, e.body.admin === true);
+      if ('mine' in e.body) mine.set(e.body.device, e.body.mine === true);   // only the maker's word counts (a guest's entry is skipped above)
     }
-    return { alwaysOn, admin };
+    return { alwaysOn, admin, mine };
   }
   /** the conversation closes once every device it was made for is in: the invitation is taken back, and each device that joined keeps a grant of its own */
   async function closeDm() {
@@ -1452,6 +1457,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async setAudience(who) {
       if (who !== 'me' && who !== 'others') throw new core.PharosError('BAD_AUDIENCE', 'a network is for me or for others too');
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the network can say who it is for');
+      // Whoever joins reads the whole history, and one key opens all of it. A space that holds someone's mail is never opened to others: to include people, make a space for that.
+      if (who === 'others' && core.entries(h).some((e) => PERSONAL_KINDS.has(e.kind))) throw Object.assign(new core.PharosError('HOLDS_MAIL', 'this space holds mail, calendar or contacts, and anyone who joins reads all of it. To include other people, start a new space for them: mail stays where only your own devices are.'), { gap: 'holds-mail' });
       Loc.announce(h, { scope: 'network', uri: 'network:audience', caps: { people: who } }); signNow(); if (share) await syncOnce(); return who;
     },
     /** what the badge, the details window and the wizard show: the IDs, this device's role, the places and devices with what each is for, and the verdict on whether everyone can stay in sync */
@@ -1460,7 +1467,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const places = space.routeList().filter((r) => !isDirect(r.uri) && !isHand(r.uri) && !String(r.error || '').startsWith('refused:')).map((r) => ({ uri: r.uri, ok: r.ok, local: !!r.local, error: r.error || null, role: roles[r.uri], label: placeName(r.uri) }));
       const marked = space.devices().filter((d) => d.alwaysOn && !nodes.some((n) => n.id === d.id)).map((d) => ({ id: d.id, nodeId: nodeIdOf(space.rootPub, d.pub), self: false, role: 'server', name: d.device || d.name || '' }));
       const everyone = [...nodes, ...marked];
-      return { ids: space.ids(), spaceName: name, deviceName, role: nodeRole, founder: !guest, mirror, audience, places, nodes: everyone, missing: core.status(h).dangling, members: space.members().map((m) => ({ pub: m.pub, id: m.id, name: m.name, self: m.self, admin: m.admin, verified: m.verified, changed: m.changed })), plan: networkPlan({ places, nodes: everyone, people: audience === 'others' ? 2 : 1, linked: !!share, byHand: handOnly() }) };
+      return { ids: space.ids(), spaceName: name, deviceName, role: nodeRole, founder: !guest, mirror, audience, places, nodes: everyone, missing: core.status(h).dangling, members: space.members().map((m) => ({ pub: m.pub, id: m.id, name: m.name, self: m.self, admin: m.admin, verified: m.verified, changed: m.changed, mine: m.mine })), plan: networkPlan({ places, nodes: everyone, people: audience === 'others' ? 2 : 1, linked: !!share, byHand: handOnly() }) };
     },
     /** stop using a route here (what it already holds stays there, sealed) */
     /**
@@ -1532,12 +1539,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** the devices that hold a grant here, other than this one: { id, pub, mirror, ready (can receive a new key), name, device, alwaysOn } */
     /** every device that has published a key to be written to with, and is part of this network (any member may ask): { pub, id, box, name, admin, self }. Whoever made the network is in it too. */
     members() {
-      const names = new Map(space.people().map((p) => [p.id, p])), { admin } = deviceMarks(), out = new Map();
+      const names = new Map(space.people().map((p) => [p.id, p])), { admin, mine } = deviceMarks(), out = new Map(), madeHere = new Set();
       for (const e of core.entries(h)) {
         if (e.kind !== 'box-key' || !boxKeyValid(h.name, e.body)) continue; const pub = e.body.device;
         if (!(pub === dev.pub || !String(e.by).startsWith('guest.') || capsNow.some((c) => c.subject === pub))) continue;   // a key counts only for a device that belongs
+        if (!String(e.by).startsWith('guest.')) madeHere.add(pub);   // the device that made the network publishes its own key as itself, not as a guest: it is the maker's, by being the maker
         const id = pub.slice(0, 8), m = { pub, id, box: e.body.box, name: (names.get(id) || {}).name || (names.get(id) || {}).device || '', admin: admin.get(pub) === true, self: pub === dev.pub };
-        out.set(pub, { ...m, verified: pub === dev.pub || stillVerified(verifiedMembers[pub], m), changed: !!verifiedMembers[pub] && !stillVerified(verifiedMembers[pub], m) });
+        const changed = !!verifiedMembers[pub] && !stillVerified(verifiedMembers[pub], m);
+        // MINE: the maker, or a device the maker named after its code was compared (markMine). A device whose key changed since is not named again until it is compared again.
+        out.set(pub, { ...m, verified: pub === dev.pub || stillVerified(verifiedMembers[pub], m), changed, mine: madeHere.has(pub) || (mine.get(pub) === true && !changed) });
       }
       return [...out.values()];
     },
@@ -1576,6 +1586,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         try { out.push({ id: e.body.id, purpose: e.body.purpose, link: await space.openSealed(e.body.sealed), by: e.by, at: e.at }); } catch (err) { /* sealed to an older key of this device: cannot be opened */ }
       }
       return out;
+    },
+    /** the maker says a device is theirs (the same person's), or no longer. Only a device whose code was compared can be named, and a device whose key has changed since is named again only
+     *  after it is compared again. What it buys is narrow: such a device may approve the helpers that hold the person's mail accounts, and is given the mail key to read it (pim-trust.mjs, pim-seal.mjs). A mirror of yours may be named to read your mail; it cannot approve anything. */
+    markMine(pub, on = true) {
+      if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the network can say that a device is yours');
+      const m = space.members().find((x) => x.pub === pub);
+      if (!m || m.self) throw new core.PharosError('NO_SUCH_MEMBER', 'that device has not published a key, or it is this one');
+      if (on && (!m.verified || m.changed)) throw Object.assign(new core.PharosError('UNVERIFIED', m.changed ? 'that device now has a different key from the one that was checked: compare its code again' : 'compare that device\u2019s code with the one it shows before you say it is yours'), { gap: 'unverified' });
+      return space.append('dev=', { device: pub, mine: !!on });
     },
     /** the founder says a device is an administrator, or no longer: it is what oversight.mjs reads, and it shows in the list of devices */
     markAdmin(pub, on = true) {
@@ -1834,7 +1853,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const v = space.view(), gone = new Set(v.filter((e) => e.op === 'tomb+' && e.body).map((e) => e.body.of));
     if (!gone.size) return 0;
     const held = new Map();
-    for (const e of v) { const hash = bytesNamedBy(e); if (hash) (held.get(hash) || held.set(hash, []).get(hash)).push(e.id); }
+    for (const e of v) for (const hash of [bytesNamedBy(e), ...sealedBlobs(e)]) if (hash) (held.get(hash) || held.set(hash, []).get(hash)).push(e.id);
     let n = 0;
     for (const [hash, ids] of held) if (ids.every((id) => gone.has(id)) && (blobs.has(hash) || !erasedHashes.has(hash))) {
       await blobStore.putSecret(`content:${hash}`, SEAL.destroyedKey); contentKeys.delete(hash);   // if it had a key of its own, that goes first

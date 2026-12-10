@@ -100,6 +100,7 @@ export const COPY = {
   people: {
     title: 'Check a device', intro: 'Before you start a private conversation with someone, check that the device is really theirs. A name does not prove it: anyone who runs the network can add a device and call it by someone\u2019s name.',
     checked: 'Checked', notChecked: 'Not checked', changed: 'Changed since you checked it', check: 'Check', again: 'Check again', unnamed: 'A device with no name', admin: 'Administrator', none: 'No one else is in this network yet.',
+    mine: 'Yours', makeMine: 'This is mine', notMine: 'Not mine', mineHelp: 'A device you mark as yours can approve the helpers that keep your mail. Check its code first, so a link that leaked cannot pass for it.',
   },
   check: {
     title: 'Check a device', device: (name, id = '') => `${name || 'A device with no name'}${id ? ` \u00b7 ${id}` : ''}`,
@@ -142,13 +143,13 @@ const how = (list, esc) => `<ol class="nhow">${list.map((x) => `<li>${esc(x)}</l
 
 /** the window that opens from the badge: which network and device this is, how it stands, where it is kept, who is in it, and how to add someone */
 /** the others in the network, and for each whether its code was checked: the list a person starts a check from. Nothing when there is no one else. */
-export function peopleHtml(members, h) {
+export function peopleHtml(members, h, { founder = false } = {}) {
   const { esc, ic } = H(h), P = COPY.people, others = (members || []).filter((m) => !m.self); if (!others.length) return '';
   const rows = others.map((m) => {
     const state = m.changed ? ['c-w', P.changed] : m.verified ? ['c-ok', P.checked] : ['', P.notChecked];
-    return `<div class="mrow">${ic('shield-check')}<span><b>${esc(m.name || P.unnamed)}</b>${m.admin ? ` <i class="chip" style="font-style:normal">${esc(P.admin)}</i>` : ''} <i class="chip ${state[0]}" style="font-style:normal">${esc(state[1])}</i><div class="note mono">${esc(m.id)}</div></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${m.verified && !m.changed ? `<button class="b p" type="button" onclick="startConversation('${esc(m.pub)}')">${esc(COPY.conversation.start)}</button>` : ''}<button class="b${m.verified ? ' g' : ''}" type="button" onclick="openCheck('${esc(m.pub)}')">${esc(m.verified ? P.again : P.check)}</button></span></div>`;
+    return `<div class="mrow">${ic('shield-check')}<span><b>${esc(m.name || P.unnamed)}</b>${m.admin ? ` <i class="chip" style="font-style:normal">${esc(P.admin)}</i>` : ''}${m.mine ? ` <i class="chip c-ok" style="font-style:normal">${esc(P.mine)}</i>` : ''} <i class="chip ${state[0]}" style="font-style:normal">${esc(state[1])}</i><div class="note mono">${esc(m.id)}</div></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${m.verified && !m.changed ? `<button class="b p" type="button" onclick="startConversation('${esc(m.pub)}')">${esc(COPY.conversation.start)}</button>` : ''}${founder && m.verified && !m.changed ? `<button class="b${m.mine ? ' g' : ''}" type="button" onclick="markMine('${esc(m.pub)}',${m.mine ? 'false' : 'true'})">${esc(m.mine ? P.notMine : P.makeMine)}</button>` : ''}<button class="b${m.verified ? ' g' : ''}" type="button" onclick="openCheck('${esc(m.pub)}')">${esc(m.verified ? P.again : P.check)}</button></span></div>`;
   }).join('');
-  return `<div class="gt">${esc(P.title)}</div><div class="note" style="margin-bottom:8px">${esc(P.intro)}</div>${rows}`;
+  return `<div class="gt">${esc(P.title)}</div><div class="note" style="margin-bottom:8px">${esc(P.intro)}${founder ? ' ' + esc(P.mineHelp) : ''}</div>${rows}`;
 }
 /** the invitations to private conversations waiting for this device: [{ id, who }] */
 export function invitesHtml(invites, h) {
@@ -190,7 +191,7 @@ export function detailsHtml(summary, { link = '', invites = [] } = {}, h) {
     + invitesHtml(invites, h) + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${esc(summary.deviceName)} · ${esc(roleName(summary.role))}</small></div></div>`
     + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn" style="margin:6px 0">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note" style="margin:6px 0">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
     + (summary.founder && !summary.mirror ? `<button class="b ${p.state === 'ready' ? 'g' : 'p'}" type="button" onclick="openWizard()">${esc(p.state === 'ready' ? D.change : D.setup)}</button>` : '')
-    + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h)}${add}${nearby}`;
+    + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h, { founder: summary.founder && !summary.mirror })}${add}${nearby}`;
 }
 
 /** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. */

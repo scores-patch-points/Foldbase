@@ -4,23 +4,44 @@
 'use strict';
 
 const CAL_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
+/* THE MAIL KEY (pim-seal.mjs). What carries mail, calendar or contacts is written sealed under a key only the person's own devices hold, and read open here if this device holds it.
+   Where no key was ever made (an older space, a space no helper has announced itself in) these are plain writes, as before. */
+async function pimPut(op, body) {
+  const S = window.PIM_SEAL; if (!S || !S.isSealedOp(op) || ENGINE.mirror) return appendQ(op, body);
+  if (UNSAVED && !SEEDING && !await keepNow()) return { id: null, body };
+  try { const e = await S.put(ENGINE, op, body); refreshLog(); return e; }
+  catch (e) { if (e && e.code === 'NO_PIM_KEY') { alert('This device does not have the key to your mail yet. On the device that made this space, open the network window, check this device\u2019s code, and choose \u201cThis is mine\u201d.'); return { id: null, body }; } throw e; }
+}
+async function pimAct(op, body) { const e = await pimPut(op, body); D = fold(); render(); return e; }
+let sealBusy = false, sealAt = '';
+/** take the key sealed to this device, and, on a device that is the maker's own, make it and hand it on; then draw again if anything came open */
+function sealKick() {
+  const S = window.PIM_SEAL; if (!S || !ENGINE || sealBusy) return;
+  const sig = LOG.length + ':' + S.version(ENGINE); if (sig === sealAt) return; sealAt = sig; sealBusy = true;
+  (async () => {
+    try { const a = await S.prime(ENGINE); let m = { made: 0, wrapped: 0 }; if (!ENGINE.mirror && isMine()) m = await S.maintain(ENGINE); if (a || m.made || m.wrapped) { refreshLog(); render(); } }
+    catch (e) { /* tried again at the next change */ } finally { sealBusy = false; }
+  })();
+}
 const PIM = (() => {
   let at = -1, v = null;
   return () => {
-    if (at === LOG.length && v) return v;
-    const gone = new Set(), done = {}, state = {}, byId = (op) => { const m = new Map(); for (const e of LOG) if (e.op === op && e.body && e.body.id) m.set(e.body.id, { ...e.body, eid: e.id }); return m; };
-    for (const e of LOG) { if (e.op === 'retract') gone.add(e.body.of); else if (e.op === 'pim-done+') done[e.body.of] = e.body; else if (e.op === 'mail-st+') state[e.body.of] = e.body.s; }
+    sealKick();
+    const LP = window.PIM_SEAL && ENGINE ? PIM_SEAL.openView(ENGINE, LOG) : LOG, sig = LOG.length + ':' + (window.PIM_SEAL && ENGINE ? PIM_SEAL.version(ENGINE) : 0);
+    if (at === sig && v) return v;
+    const gone = new Set(), done = {}, state = {}, byId = (op) => { const m = new Map(); for (const e of LP) if (e.op === op && e.body && e.body.id) m.set(e.body.id, { ...e.body, eid: e.id }); return m; };
+    for (const e of LP) { if (e.op === 'retract') gone.add(e.body.of); else if (e.op === 'pim-done+') done[e.body.of] = e.body; else if (e.op === 'mail-st+') state[e.body.of] = e.body.s; }
     const mail = [...byId('mail+').values()].filter((m) => !gone.has(m.eid)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const mout = [...byId('mail-out+').values()].filter((m) => !gone.has(m.eid));
     const cal = [...byId('cal+').values()].filter((e) => !gone.has(e.eid) && !e.cancelled), calOut = [...byId('cal-out+').values()].filter((e) => !gone.has(e.eid));
     const have = new Set(cal.map((e) => e.uid)); const events = [...cal, ...calOut.filter((e) => !have.has(e.id)).map((e) => ({ ...e, uid: e.id, pending: true, src: e.acct ? '' : e.src }))].map((e) => ({ ...e, sid: e.src || (e.acct || 'a0') + '|' + (e.cal || '') })).sort((a, b) => String(a.start).localeCompare(String(b.start)));
-    const sources = new Map(); for (const e of LOG) if (e.op === 'calsrc+' && !gone.has(e.id)) sources.set(e.body.id, { ...e.body, eid: e.id, writable: e.body.kind === 'local' });
+    const sources = new Map(); for (const e of LP) if (e.op === 'calsrc+' && !gone.has(e.id)) sources.set(e.body.id, { ...e.body, eid: e.id, writable: e.body.kind === 'local' });
     for (const e of events) if (!sources.has(e.sid) && !e.src) sources.set(e.sid, { id: e.sid, kind: 'caldav', name: e.cal || 'Calendar', acct: e.acct || 'a0', cal: e.cal || '', writable: true });
     for (const [i, x] of [...sources.values()].entries()) if (!x.color) x.color = CAL_COLORS[Math.abs([...x.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % CAL_COLORS.length];
     const ct = [...byId('ct+').values()].filter((c) => !gone.has(c.eid)), ctOut = [...byId('ct-out+').values()].filter((c) => !gone.has(c.eid)), haveC = new Set(ct.map((c) => c.uid));
     const contacts = [...ct, ...ctOut.filter((c) => !haveC.has(c.id)).map((c) => ({ ...c, uid: c.id, pending: true }))].sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    let mine = null; for (const e of LOG) if (e.op === 'pgp-me=') mine = e.body;
-    const keys = [...new Map(LOG.filter((e) => e.op === 'pgp+' && !gone.has(e.id)).map((e) => [e.body.fp, { ...e.body, eid: e.id }])).values()];
+    let mine = null; for (const e of LP) if (e.op === 'pgp-me=') mine = e.body;
+    const keys = [...new Map(LP.filter((e) => e.op === 'pgp+' && !gone.has(e.id)).map((e) => [e.body.fp, { ...e.body, eid: e.id }])).values()];
     const rules = [...byId('rule+').values()].filter((r) => !gone.has(r.eid));
     // a conversation is a message and the messages that answer it, through the ids mail carries (Message-ID, In-Reply-To)
     const byMid = new Map(mail.filter((m) => m.mid).map((m) => [m.mid, m])), rootOf = (m) => { let x = m, n = 0; while (x.re && byMid.has(x.re) && n++ < 50) x = byMid.get(x.re); return x.id; };
@@ -32,10 +53,10 @@ const PIM = (() => {
       .sort((a, b) => String(b.last.date).localeCompare(String(a.last.date)));
     const accts = new Map(), helpers = new Map();
     const subStatus = new Map();
-    for (const e of LOG) { if (e.op === 'pim-acct=' && !gone.has(e.id) && e.body.sub) subStatus.set(e.body.id, e.body); else if (e.op === 'pim-acct=' && !gone.has(e.id)) { if (e.body.removed) accts.delete(e.body.id); else accts.set(e.body.id, e.body); } else if (e.op === 'pim-helper=') helpers.set(e.body.dev, e.body); }
+    for (const e of LP) { if (e.op === 'pim-acct=' && !gone.has(e.id) && e.body.sub) subStatus.set(e.body.id, e.body); else if (e.op === 'pim-acct=' && !gone.has(e.id)) { if (e.body.removed) accts.delete(e.body.id); else accts.set(e.body.id, e.body); } else if (e.op === 'pim-helper=') helpers.set(e.body.dev, e.body); }
     for (const [id, a] of [...accts]) if (!a.ok && [...accts.values()].some((b) => b.ok && b.address === a.address)) accts.delete(id);   // an attempt that did not work, once the same address has worked
-    const asked = new Set(LOG.filter((e) => e.op === 'pim-cred+' && !e.body.rm).map((e) => e.body.id));
-    at = LOG.length; return (v = { mail, mout, done, events, contacts, mine, keys, rules, state, threads, accts, helpers: [...helpers.values()], asked, sources, subStatus });
+    const asked = new Set(LP.filter((e) => e.op === 'pim-cred+' && !e.body.rm).map((e) => e.body.id));
+    at = sig; return (v = { mail, mout, done, events, contacts, mine, keys, rules, state, threads, accts, helpers: [...helpers.values()], asked, sources, subStatus });
   };
 })();
 const strs = (a) => (Array.isArray(a) ? a : []).map(String);
@@ -68,8 +89,10 @@ function vMail() {
   let h = peopleHead('Mail', (ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="compose()">' + ic('plus') + ' Write</button>') + '<button class="tool icon" aria-label="Accounts" onclick="accountsSheet()">' + ic('user') + '</button><button class="tool icon" aria-label="Rules" onclick="rulesSheet()">' + ic('sliders-horizontal') + '</button><button class="tool icon" aria-label="Keys" onclick="keysSheet()">' + ic('key') + '</button>');
   h += '<div class="dtabs">' + TABS.map(([k, n]) => '<button class="dtab' + (box === k ? ' on' : '') + '" onclick="U.mbox=\'' + k + '\';render()">' + n + (k === 'in' && pools.in.some((t) => t.unread) ? ' <span class="dc">' + pools.in.filter((t) => t.unread).length + '</span>' : k === 'reply' && pools.reply.length ? ' <span class="dc">' + pools.reply.length + '</span>' : '') + '</button>').join('') + '</div>';
   if (P.accts.size > 1) h += '<div class="chips" style="padding:2px 0 6px"><button class="chipb' + (filt ? '' : ' on') + '" onclick="U.macct=\'\';render()">All</button>' + [...P.accts.values()].map((a) => '<button class="chipb' + (filt === a.id ? ' on' : '') + '" onclick="U.macct=\'' + a.id + '\';render()">' + esc(a.label || a.address) + '</button>').join('') + '</div>';
-  const seen = ENGINE.people().map((p) => p.name || p.device || 'a device');
-  if (P.mail.length && seen.length) h += '<div class="note vis">' + ic('eye') + ' Everything in this space is readable by ' + esc(seen.slice(0, 3).join(', ')) + (seen.length > 3 ? ' and ' + (seen.length - 3) + ' more' : '') + '. <button class="b" onclick="if(confirm(\'Open a new, empty space for mail? Your mail here stays where it is; set up the helper for the new space.\'))switchSpace(createSpace(\'Mail\'))">Use a space of its own</button></div>';
+  const seen = ENGINE.people().map((p) => p.name || p.device || 'a device'), S = window.PIM_SEAL, g = S && S.generation(ENGINE);
+  if (g && !S.holdsKey(ENGINE)) h += '<div class="alert">' + ic('lock-simple') + ' This device does not have the key to your mail, so it cannot read or send it. On the device that made this space, open the network window, check this device\u2019s code, and choose \u201cThis is mine\u201d.</div>';
+  else if (g) h += '<div class="note vis">' + ic('lock-simple') + ' Your mail is sealed: only your own devices that were marked as yours, and the helpers you approved, can read it. Mail from before it was sealed stays readable to anyone this space is shared with.</div>';
+  if (!g && P.mail.length && seen.length) h += '<div class="note vis">' + ic('eye') + ' Everything in this space is readable by ' + esc(seen.slice(0, 3).join(', ')) + (seen.length > 3 ? ' and ' + (seen.length - 3) + ' more' : '') + '. <button class="b" onclick="if(confirm(\'Open a new, empty space for mail? Your mail here stays where it is; set up the helper for the new space.\'))switchSpace(createSpace(\'Mail\'))">Use a space of its own</button></div>';
   if (waiting.length) h += '<div class="note vis">' + ic('hourglass') + ' ' + waiting.length + ' waiting for your mail helper to send ' + (waiting.length === 1 ? 'it' : 'them') + '. It must be running.</div>';
   for (const o of failed) h += '<div class="alert">' + ic('warning') + ' “' + esc(o.subj || '(no subject)') + '” was not sent: ' + esc(P.done[o.id].err || 'unknown') + '</div>';
   if (box === 'out') h += waiting.map((o) => '<div class="lrow"><div class="lmain mrow">' + avatar(strs(o.to)[0] || '?', o.enc ? 'lock-simple' : '') + '<span class="mt"><span class="l1"><b>To ' + esc(strs(o.to).map(nameOf).join(', ')) + '</b><time>sending…</time></span><em>' + esc(o.subj || '(no subject)') + '</em><small>' + esc(o.enc ? 'Encrypted' : String(o.text || '').replace(/\s+/g, ' ').slice(0, 90)) + '</small></span></div></div>').join('');   // regex-ok: tidy whitespace for display
@@ -86,7 +109,7 @@ const wordsOf = (m) => (!m.part ? String(m.text || '') : typeof TEXTS.get(m.id) 
 const armoredMail = (m) => !!m.pgp || isArmored(m.text);
 async function loadWords(m) {
   const have = wordsOf(m); if (have !== null) return have;
-  const words = new TextDecoder().decode(await ENGINE.readSealed(m.part)); TEXTS.set(m.id, words); return words;
+  const words = new TextDecoder().decode(await (window.PIM_SEAL ? PIM_SEAL.readPart(ENGINE, m.part) : ENGINE.readSealed(m.part))); TEXTS.set(m.id, words); return words;
 }
 function wantWords(m) {
   if (!m.part || TEXTS.has(m.id) || LOADING.has(m.id)) return;
@@ -105,12 +128,12 @@ async function deleteThread(id) {
 async function openThread(id) {
   U.mid = id; const t = PIM().threads.find((x) => x.id === id);
   if (t) for (const m of t.msgs) if (TEXTS.get(m.id) && TEXTS.get(m.id).gap) TEXTS.delete(m.id);   // opening it again asks again
-  if (t && !ENGINE.mirror) for (const m of t.inbound) if (!PIM().state[m.id] || PIM().state[m.id] === 'unread') await appendQ('mail-st+', { of: m.id, s: 'read' });
+  if (t && !ENGINE.mirror) for (const m of t.inbound) if (!PIM().state[m.id] || PIM().state[m.id] === 'unread') await pimPut('mail-st+', { of: m.id, s: 'read' });
   D = fold(); render();
 }
 async function archiveThread(id, on) {
   const t = PIM().threads.find((x) => x.id === id); if (!t || ENGINE.mirror) return;
-  for (const m of t.inbound) await appendQ('mail-st+', { of: m.id, s: on ? 'archived' : 'read' });
+  for (const m of t.inbound) await pimPut('mail-st+', { of: m.id, s: on ? 'archived' : 'read' });
   D = fold(); U.mid = null; render(); snack(on ? 'Archived' : 'Moved back to the inbox', 'Undo', () => archiveThread(id, !on));
 }
 function vThread(t) {
@@ -136,7 +159,7 @@ function vMessage(m) {
 }
 async function saveAtt(mid, i, decrypt) {
   const m = PIM().mail.find((x) => x.id === mid), a = m && m.att[i], b = a && BLOBS.get(a.hash); if (!b || ENGINE.mirror) return;
-  let bytes = b.bytes, name = a.name, type = a.type;
+  let bytes = a.k && window.PIM_SEAL ? await PIM_SEAL.openBytes(b.bytes, a.k) : b.bytes, name = a.name, type = a.type;   // an attachment sealed under its own key (pim-seal.mjs) is opened with it
   if (decrypt) {
     try { const how = confirm('OK: open it with your key.   Cancel: open it with a password.'), pass = askText(how ? 'Your key passphrase' : 'The password for this file'); if (pass == null) return;
       bytes = await (await cryptoLib()).decryptBytes(bytes, how ? { privateKey: PIM().mine.priv, passphrase: pass } : { password: pass }); name = name.replace(/\.(pgp|gpg|asc)$/i, '') || 'file'; type = ''; }   // regex-ok: a file extension
@@ -210,8 +233,8 @@ async function sendMailNow() {
         files = await sealFiles(lib, files, { password: pw });
       }
     }
-    const part = await ENGINE.putSealed(new TextEncoder().encode(String(text || '')));   // the request names the words, it does not hold them
-    await act('mail-out+', { id: uid('o'), acct: (document.getElementById('cfrom') || {}).value || '', to, cc: [], subj, part, pgp: isArmored(text), re: DRAFT ? DRAFT.re : '', enc, att: files }); closeM(); U.mid = null; U.mbox = 'out'; render();
+    const part = await (window.PIM_SEAL ? PIM_SEAL.putPart(ENGINE, new TextEncoder().encode(String(text || ''))) : ENGINE.putSealed(new TextEncoder().encode(String(text || ''))));   // the request names the words, it does not hold them
+    await pimAct('mail-out+', { id: uid('o'), acct: (document.getElementById('cfrom') || {}).value || '', to, cc: [], subj, part, pgp: isArmored(text), re: DRAFT ? DRAFT.re : '', enc, att: files }); closeM(); U.mid = null; U.mbox = 'out'; render();
   } catch (e) { say('Not sent: ' + (e && e.message || e)); b.disabled = false; }
 }
 
@@ -316,16 +339,16 @@ async function saveEvent(id) {
   const start = all ? day : new Date(day + 'T' + (from || '09:00')).toISOString(); let end = all ? '' : new Date(day + 'T' + (to || from || '10:00')).toISOString(); if (!all && end <= start) end = new Date(new Date(start).getTime() + 36e5).toISOString();
   const body = { id: id || uid('ev') + Date.now().toString(36), title, start, end, allDay: all, place: document.getElementById('eplace').value.trim(), notes: document.getElementById('enotes').value.trim(), repeats: '', cancelled: false };
   U.calnew = sid;
-  if (src.kind === 'local') await act('cal+', { ...body, uid: body.id, src: sid, cal: src.name });
-  else await act('cal-out+', { id: body.id, acct: src.acct, cal: src.cal, title, start, end, allDay: all, place: body.place, notes: body.notes });
+  if (src.kind === 'local') await pimAct('cal+', { ...body, uid: body.id, src: sid, cal: src.name });
+  else await pimAct('cal-out+', { id: body.id, acct: src.acct, cal: src.cal, title, start, end, allDay: all, place: body.place, notes: body.notes });
   closeM();
 }
 async function moveEvent(id, start, end, allDay, revert) {
   const e = PIM().events.find((x) => x.id === id), src = e && PIM().sources.get(e.sid); if (!e || !src || src.kind !== 'local' || ENGINE.mirror) return revert && revert();
   const iso = (d) => (allDay ? d.toLocaleDateString('en-CA') : d.toISOString());
-  await act('cal+', { id: e.id, uid: e.uid || e.id, src: e.sid, cal: src.name, title: e.title, start: iso(start), end: end ? iso(end) : '', allDay, place: e.place || '', notes: e.notes || '', repeats: e.repeats || '', cancelled: false });
+  await pimAct('cal+', { id: e.id, uid: e.uid || e.id, src: e.sid, cal: src.name, title: e.title, start: iso(start), end: end ? iso(end) : '', allDay, place: e.place || '', notes: e.notes || '', repeats: e.repeats || '', cancelled: false });
 }
-async function deleteEvent(id) { const e = PIM().events.find((x) => x.id === id); if (!e) return; await act('cal+', { ...e, cancelled: true, eid: undefined, sid: undefined, pending: undefined }); closeM(); snack('Deleted “' + String(e.title).slice(0, 30) + '”', 'Undo', () => act('cal+', { ...e, cancelled: false, eid: undefined, sid: undefined, pending: undefined })); }
+async function deleteEvent(id) { const e = PIM().events.find((x) => x.id === id); if (!e) return; await pimAct('cal+', { ...e, cancelled: true, eid: undefined, sid: undefined, pending: undefined }); closeM(); snack('Deleted “' + String(e.title).slice(0, 30) + '”', 'Undo', () => act('cal+', { ...e, cancelled: false, eid: undefined, sid: undefined, pending: undefined })); }
 
 /* ---- the calendars themselves ---- */
 function calendarsSheet() {
@@ -344,7 +367,7 @@ function addCalendarSheet(why) {
 const COLOR_PICK = (id) => '<div class="swatches" id="' + id + '">' + CAL_COLORS.map((c, i) => '<button type="button" class="sw' + (i ? '' : ' on') + '" data-c="' + c + '" style="background:' + c + '" aria-label="Colour ' + (i + 1) + '" onclick="for(const b of this.parentNode.children)b.classList.toggle(\'on\',b===this)"></button>').join('') + '</div>';
 const pickedColor = (id) => (document.querySelector('#' + id + ' .sw.on') || {}).dataset?.c || CAL_COLORS[0];
 function localSheet() { bottomSheet('A calendar kept here', '<input id="lname" class="txt" placeholder="Name, e.g. Home" aria-label="Name">' + COLOR_PICK('lcol') + '<button class="b p wide" style="margin-top:8px" onclick="saveLocal()">Make calendar</button>'); focusId('lname'); }
-async function saveLocal() { const name = document.getElementById('lname').value.trim(); if (!name) return; U.calnew = uid('c') + Date.now().toString(36); await appendQ('calsrc+', { id: U.calnew, kind: 'local', name, color: pickedColor('lcol') }); D = fold(); closeM(); render(); }
+async function saveLocal() { const name = document.getElementById('lname').value.trim(); if (!name) return; U.calnew = uid('c') + Date.now().toString(36); await pimPut('calsrc+', { id: U.calnew, kind: 'local', name, color: pickedColor('lcol') }); D = fold(); closeM(); render(); }
 function followSheet() {
   bottomSheet('Follow a link', '<input id="furl" class="txt" placeholder="webcal:// or https:// address" aria-label="Calendar address" inputmode="url" autocapitalize="off"><input id="fname" class="txt" placeholder="Name, e.g. Holidays" aria-label="Name" style="margin-top:8px">' + COLOR_PICK('fcol') +
     '<p class="note">Google: open the calendar’s settings and copy “Secret address in iCal format”. Outlook: Publish calendar, then copy the ICS link. It is looked at again every hour while this app is open.</p><div id="ferr" class="note" style="color:var(--bad)"></div><button class="b p wide" id="fok" onclick="saveFollow()">Follow</button>' + (hostFetch() ? '' : helperNote()));
@@ -357,7 +380,7 @@ async function saveFollow() {
   let text; try { text = await feedText(url); } catch (e) { if (b) b.disabled = false; return say(e.message || String(e)); }
   const { parseEvents } = await import('./dav.mjs'); if (!parseEvents(text).length) { if (b) b.disabled = false; return say('That address did not return a calendar with events in it.'); }
   const src = { id: uid('c') + Date.now().toString(36), kind: 'ics', name: name || new URL(url.replace(/^webcal/i, 'http')).hostname, url, color: pickedColor('fcol') };   // regex-ok: a web address scheme
-  await appendQ('calsrc+', src); D = fold();
+  await pimPut('calsrc+', src); D = fold();
   try { const plan = await syncSource(src, text); closeM(); render(); snack('Added ' + plan.add.length + ' events to “' + src.name + '”'); } catch (e) { closeM(); render(); snack('Followed, but reading it failed: ' + (e && e.message || e)); }
 }
 /* A calendar address is read by whoever can reach it: the desktop app hands the page a fetch that is not held to a site's browser rules; a plain
@@ -374,9 +397,9 @@ function synced() { try { return JSON.parse(localStorage.getItem('eodb-cal-synce
 async function syncSource(src, text) {
   const { planFeed } = await import('./subscribe.mjs'), { sha } = await import('./engine.mjs'), te = new TextEncoder();
   const held = PIM().events.filter((e) => e.sid === src.id), plan = planFeed({ text: text ?? await feedText(src.url), source: src, held, idOf: (t) => 'e' + sha(te.encode(t)).slice(0, 14) });
-  for (const body of plan.add) await appendQ('cal+', body);
+  for (const body of plan.add) await pimPut('cal+', body);
   for (const of of plan.retract) await appendQ('retract', { of, why: 'feed' });
-  await appendQ('pim-acct=', { id: src.id, label: src.name, address: new URL(String(src.url).replace(/^webcal/i, 'http')).host, ok: true, err: '', at: Date.now(), sub: true, count: plan.count });   // regex-ok: a web address scheme
+  await pimPut('pim-acct=', { id: src.id, label: src.name, address: new URL(String(src.url).replace(/^webcal/i, 'http')).host, ok: true, err: '', at: Date.now(), sub: true, count: plan.count });   // regex-ok: a web address scheme
   const m = synced(); m[src.id] = Date.now(); localStorage.setItem('eodb-cal-synced', JSON.stringify(m));
   D = fold(); return plan;
 }
@@ -386,7 +409,7 @@ async function refreshFollowed(force) {
     if (src.kind !== 'ics' || !src.url || (!force && Date.now() - (m[src.id] || 0) < SUB_MS)) continue;
     try { await syncSource(src); any = true; } catch (e) {
       const m2 = synced(); m2[src.id] = Date.now() - SUB_MS + 5 * 60 * 1000; localStorage.setItem('eodb-cal-synced', JSON.stringify(m2));   // try again in five minutes
-      await appendQ('pim-acct=', { id: src.id, label: src.name, address: String(src.url).slice(0, 60), ok: false, err: String(e && e.message || e), at: Date.now(), sub: true }); D = fold(); any = true;
+      await pimPut('pim-acct=', { id: src.id, label: src.name, address: String(src.url).slice(0, 60), ok: false, err: String(e && e.message || e), at: Date.now(), sub: true }); D = fold(); any = true;
     }
   }
   if (any) render();
@@ -404,8 +427,8 @@ async function importIcsFiles(files) {
     try {
       const { parseEvents } = await import('./dav.mjs'), evs = parseEvents(await f.text()).slice(0, 2000); if (!evs.length) { snack('No events in ' + f.name); continue; }
       const sid = uid('c') + Date.now().toString(36), name = f.name.replace(/\.[^.]+$/, '') || 'Imported';
-      await appendQ('calsrc+', { id: sid, kind: 'local', name, color: CAL_COLORS[Math.floor(Math.random() * CAL_COLORS.length)] });
-      for (const e of evs) await appendQ('cal+', { id: uid('ev') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid: e.uid, src: sid, cal: name, title: e.title, start: e.start, end: e.end, allDay: e.allDay, place: e.place, notes: e.notes, repeats: e.repeats, cancelled: e.cancelled });
+      await pimPut('calsrc+', { id: sid, kind: 'local', name, color: CAL_COLORS[Math.floor(Math.random() * CAL_COLORS.length)] });
+      for (const e of evs) await pimPut('cal+', { id: uid('ev') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid: e.uid, src: sid, cal: name, title: e.title, start: e.start, end: e.end, allDay: e.allDay, place: e.place, notes: e.notes, repeats: e.repeats, cancelled: e.cancelled });
       events += evs.length; made++;
     } catch (e) { snack('That file could not be read: ' + (e && e.message || e)); }
   }
@@ -430,7 +453,7 @@ function newContact() { bottomSheet('New contact', '<input id="nname" class="txt
 async function saveContact() {
   const name = document.getElementById('nname').value.trim(), mail = bare(document.getElementById('nmail').value), tel = document.getElementById('ntel').value.trim();
   if (!name) return (document.getElementById('nerr').textContent = 'A name.');
-  await act('ct-out+', { id: uid('ct') + Date.now().toString(36), name, emails: mail ? [mail] : [], phones: tel ? [tel] : [], org: '', notes: '', book: '' }); closeM();
+  await pimAct('ct-out+', { id: uid('ct') + Date.now().toString(36), name, emails: mail ? [mail] : [], phones: tel ? [tel] : [], org: '', notes: '', book: '' }); closeM();
 }
 
 /* ---- asking about all of it: Ask reads mail, events and contacts the way it reads files and tables ---- */
@@ -503,7 +526,7 @@ async function saveRule() {
     else { const t = TB(table); for (const [k, n] of [['from', 'from'], ['subject', 'subject'], ['date', 'date'], ['text', 'text']]) { const f = t && t.f.find((x) => String(x.n).toLowerCase() === n); if (f) fields[k] = f.id; } if (!Object.keys(fields).length) return (document.getElementById('rerr').textContent = 'That table has no From, Subject, Date or Text column.'); }
     rule.table = table; rule.fields = fields;
   }
-  await appendQ('rule+', rule); D = fold(); closeM(); render();
+  await pimPut('rule+', rule); D = fold(); closeM(); render();
 }
 
 /* ---- accounts: connect Gmail, iCloud, Fastmail, Yahoo, Outlook or any IMAP/SMTP server. The app password is sealed to the helper's key. ---- */
@@ -520,18 +543,25 @@ const PROV = {
    helper, so the password is typed once and any of them that is on keeps the mail coming; one approved later is given it by the others. */
 function helperStates() { return window.PIM_TRUST ? PIM_TRUST.helpersOf(ENGINE.view(), ENGINE.members()) : []; }
 function approvedHelpers() { return helperStates().filter((h) => h.approved); }
-const isFounder = () => ENGINE.role === 'founder';
+// who may approve a helper to hold mail accounts: the device that made the space, and a device it named as its own after comparing codes (Devices → check, then "this is mine")
+const isMine = () => ENGINE.role === 'founder' || (typeof ENGINE.members === 'function' && ENGINE.members().some((m) => m.self && m.mine));
+// a space for other people too holds no one's mail: whoever joins reads all of it (engine.setAudience, pim.mjs)
+const forOthers = () => typeof ENGINE.audience === 'function' && ENGINE.audience() !== 'me';
+const FOR_OTHERS = 'This space is for other people too, so your mail is not connected here: everyone who joins reads everything in it. Connect your mail in a space that only your own devices are in.';
 async function approveHelper(dev) {
-  const h = helperStates().find((x) => x.dev === dev); if (!h || !isFounder()) return;
+  const h = helperStates().find((x) => x.dev === dev); if (!h || !isMine()) return;
   if (!confirm('Let ' + (h.name || 'this device') + ' (' + h.dev.slice(0, 8) + ') hold your mail accounts?\n\nIt will be able to read your mail and send as you. Approve only a device that is yours.')) return;
   await appendQ('pim-ok=', { dev: h.dev, box: h.box, on: true }); D = fold(); accountsSheet();
 }
 async function revokeHelper(dev) {
-  if (!isFounder() || !confirm('Take back this device\'s access to your mail accounts?\n\nIt is asked to forget them. If the device is lost or is not yours, also make a new app password at your provider: a device that does not obey keeps what it already has.')) return;
-  await appendQ('pim-ok=', { dev, box: '', on: false }); D = fold(); accountsSheet();
+  if (!isMine() || !confirm('Take back this device\'s access to your mail accounts?\n\nIt is asked to forget them. If the device is lost or is not yours, also make a new app password at your provider: a device that does not obey keeps what it already has.')) return;
+  await appendQ('pim-ok=', { dev, box: '', on: false });
+  if (window.PIM_SEAL) await PIM_SEAL.rotate(ENGINE).catch(() => {});   // a helper taken back is given no new key: what it holds stays with it, what is written after is sealed under one it never gets
+  D = fold(); accountsSheet();
 }
 function helperNote() {
-  const all = helperStates(), ok = all.filter((h) => h.approved), wait = all.filter((h) => !h.approved), founder = isFounder();
+  if (forOthers()) return '';
+  const all = helperStates(), ok = all.filter((h) => h.approved), wait = all.filter((h) => !h.approved), founder = isMine();
   const who = (h) => esc(h.name || 'a helper') + ' (' + esc(String(h.dev).slice(0, 8)) + ')';
   let html = '';
   if (ok.length) html += '<div class="note">' + ic('check-circle') + ' An account you connect is sealed to ' + (ok.length > 1 ? 'each of these devices, and only they can open it' : 'this device, and only it can open it') + ': ' + ok.map((h) => '<b>' + who(h) + '</b>' + (founder ? ' <a onclick="revokeHelper(\'' + h.dev + '\')">stop sharing</a>' : '')).join(' · ') + '.</div>';
@@ -543,7 +573,7 @@ function accountsSheet() {
   const P = PIM();
   bottomSheet('Accounts',
     (P.accts.size ? [...P.accts.values()].map((a) => '<div class="ver"><span><b>' + esc(a.label || a.address) + '</b><br><small>' + esc(a.address) + ' · ' + (a.ok ? 'connected' + (a.dav ? ', with calendar and contacts' : '') : '<span style="color:var(--bad)">' + esc(a.err || 'not connected') + '</span>') + '</small></span>' + (ENGINE.mirror ? '' : '<button class="b g" aria-label="Remove ' + esc(a.address) + '" onclick="removeAccount(\'' + a.id + '\')">' + ic('trash') + '</button>') + '</div>').join('') : '<p class="note">No account connected yet.</p>') +
-    (ENGINE.mirror ? '' : '<div class="gt">ADD AN ACCOUNT</div><div class="provs">' + Object.entries(PROV).map(([k, p]) => '<button class="b" onclick="addAccount(\'' + k + '\')">' + ic('envelope') + ' ' + esc(p.name) + '</button>').join('') + '</div>') + helperNote());
+    (ENGINE.mirror ? '' : forOthers() ? '<div class="alert">' + ic('warning') + ' ' + esc(FOR_OTHERS) + '</div>' : '<div class="gt">ADD AN ACCOUNT</div><div class="provs">' + Object.entries(PROV).map(([k, p]) => '<button class="b" onclick="addAccount(\'' + k + '\')">' + ic('envelope') + ' ' + esc(p.name) + '</button>').join('') + '</div>') + helperNote());
 }
 function addAccount(kind) {
   const p = PROV[kind], other = kind === 'other';
@@ -559,7 +589,8 @@ function addAccount(kind) {
 }
 async function connectAccount(kind) {
   const say = (t, bad) => { const e = document.getElementById('aerr'); if (e) { e.textContent = t; e.style.color = bad ? 'var(--bad)' : 'var(--mut)'; } };
-  if (!isFounder()) return say('Only the person who made this space can connect an account, because only they can approve the device that keeps it.', true);
+  if (forOthers()) return say(FOR_OTHERS, true);
+  if (!isMine()) return say('Only the device that made this space, or one it has marked as yours, can connect an account, because only those can approve the device that keeps it.', true);
   const hs = approvedHelpers(); if (!hs.length) return say(helperStates().length ? 'Approve a helper first: it is listed below.' : 'Start a helper first: copy the command below and run it on the device that stays on.', true);
   const address = bare(document.getElementById('aaddr').value), pass = document.getElementById('apass').value.split(' ').join('').trim(), label = document.getElementById('alabel').value.trim() || address;
   if (!address || pass.length < 8) return say('An email address, and the app password you just made.', true);
@@ -572,7 +603,7 @@ async function connectAccount(kind) {
   }
   const id = uid('a') + Date.now().toString(36), b = document.getElementById('aok'); b.disabled = true; say(hs.length > 1 ? 'Sending it to your ' + hs.length + ' helpers…' : 'Sending it to your helper…');
   try {
-    for (const h of hs) await appendQ('pim-cred+', { id, to: h.dev, label, w: await ENGINE.sealFor(h.box, JSON.stringify(spec)) });   // one sealed copy each: a device opens only its own
+    for (const h of hs) await pimPut('pim-cred+', { id, to: h.dev, label, w: await ENGINE.sealFor(h.box, JSON.stringify(spec)) });   // one sealed copy each: a device opens only its own
     D = fold();
     say('Your helper is checking the sign-in with ' + (PROV[kind].name) + '…');
     for (let i = 0; i < 40; i++) {   // typed gap: how long this waits for the helper (it looks every minute)
@@ -585,6 +616,6 @@ async function connectAccount(kind) {
 }
 async function removeAccount(id) {
   const hs = approvedHelpers(); if (!hs.length || !confirm('Remove this account from your helpers? Mail already in your space stays.')) return;
-  for (const h of hs) await appendQ('pim-cred+', { id, to: h.dev, rm: true });
+  for (const h of hs) await pimPut('pim-cred+', { id, to: h.dev, rm: true });
   D = fold(); closeM(); snack('Asked your helpers to remove it');
 }
