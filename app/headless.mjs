@@ -4,6 +4,8 @@
 //
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --routes relay:https://relay.example      # found + share
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --join "eodb-join:1:…"                    # join an existing space
+//   ... --infer [--infer-model <name>] [--infer-url <url>] [--infer-api ollama|openai]   run a model for the space's other devices (infer.mjs; see below)
+//   ... --infer-proxy [11435]     answer as an Ollama on this computer only, with the models the space's devices serve (infer-proxy.mjs; what the Ask chat can be pointed at)
 //   ... --collect [--collect-ms 15000]      empty the space's inboxes into the space (collector.mjs); add --worker to run automations on arrivals
 //                                           (with --worker, a Cloudflare inbox leaves its automations to this node while it keeps visiting)
 //   ... --inbox-server https://inbox.example.org --inbox-address <label>      make a webhook address (EODB_INBOX_TOKEN opens the first inbox)
@@ -37,7 +39,7 @@ const space = await openSpace({
   blobBackend: fsBackend(path.join(dir, 'blobs')),
   cells, names, passphrase,
   join: flags.join || undefined,
-  autosync: true, syncMs: Number(flags.syncMs || 5000),
+  autosync: true, syncMs: Number(flags.syncMs || 5000), pace: !flags['no-pace'],   // --no-pace: look at the fixed rate always (pacing.mjs slows a device that finds nothing, up to 4 times)
   // Node-only routes: direct:tcp://host:port, reticulum:<destination hash>, lxmf:<address>?tag=<hex> (through THIS node's own LXMF daemon)
   adapters: { direct: directAdapter, reticulum: reticulumAdapter, lxmf: lxmfAdapterVia(String(flags['lxmf-bridge'] || process.env.EODB_LXMF_BRIDGE || '127.0.0.1:7772')) },
 });
@@ -79,6 +81,44 @@ if (flags.worker) {
   };
   await pass();
   setInterval(pass, ms);
+}
+
+// run a model for the other devices of the space (infer.mjs): they ask by writing an entry, this node runs the model on ITS computer and writes the
+// answer back. The address of the model runtime is only ever what is given here; a request cannot name one. Its key, if it needs one, is read from the
+// environment, never from an argument (a process list shows arguments) and never from the log.
+//   --infer                       serve; with the defaults: Ollama at http://127.0.0.1:11434
+//   --infer-model <name>          the model a request that names none gets (else the first the runtime lists)
+//   --infer-url <url>             where the runtime is (or $EODB_INFER_URL)
+//   --infer-api ollama|openai     which API the runtime speaks (openai: llama.cpp's server, LM Studio, vLLM...; default url http://127.0.0.1:8080/v1)
+//   --infer-ms <n>                how often to look for requests (default 2000)
+if (flags.infer) {
+  const { serve, ollama, openaiCompatible, T } = await import('./infer.mjs');
+  const api = String(flags['infer-api'] || 'ollama');
+  if (api !== 'ollama' && api !== 'openai') { console.error(`--infer-api is ollama or openai, not "${api}"`); process.exit(2); }
+  const url = flags['infer-url'] || process.env.EODB_INFER_URL || undefined, model = flags['infer-model'] || process.env.EODB_INFER_MODEL || '';
+  const generate = api === 'openai' ? openaiCompatible({ url, model, key: process.env.EODB_INFER_KEY || '' }) : ollama({ url, model });
+  process.stdout.write(JSON.stringify({ infer: { api, url: generate.url, model: model || null } }) + '\n');
+  let lastErrors = '';   // a runtime that is down fails every pass: say it when it starts and when it changes, not every two seconds
+  serve(space, {
+    generate, passMs: Number(flags['infer-ms'] || T.passMs),
+    onPass: (r) => {
+      const errors = r.errors.map((e) => e.error), said = JSON.stringify(errors), quiet = said === lastErrors && !r.advertised && !r.served.length; lastErrors = said;
+      if (!quiet && (r.advertised || r.served.length || errors.length)) process.stdout.write(JSON.stringify({ infer: { advertised: r.advertised, served: r.served, errors } }) + '\n');
+    },
+    onError: (e) => process.stderr.write('infer pass: ' + (e && e.message || e) + '\n'),
+  });
+}
+
+// answer as an Ollama on THIS computer (127.0.0.1 only) with the models the space's devices serve, so a program that talks to Ollama, the Ask chat among them
+// (FOLD_MOUTH_URL), uses another device's model with nothing changed but an address (infer-proxy.mjs). What is asked through it becomes entries of the space:
+// every member reads them and the log keeps them. It has no key, so it is never offered beyond this computer.
+//   --infer-proxy [port]          default port 11435
+if (flags['infer-proxy']) {
+  const { listenProxy } = await import('./infer-proxy.mjs');
+  const port = flags['infer-proxy'] === true ? 11435 : Number(flags['infer-proxy']);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) { console.error('--infer-proxy takes a port number (default 11435)'); process.exit(2); }
+  const proxy = await listenProxy(space, { port, onAsk: (a) => process.stdout.write(JSON.stringify({ inferProxy: a }) + '\n') });
+  process.stdout.write(JSON.stringify({ inferProxy: { url: proxy.url, note: 'what is asked through this address is written into the space: every member can read it, and the log keeps it' } }) + '\n');
 }
 
 // a webhook address of this space: anything posted to it ends up here (and in the space's Inbox table)

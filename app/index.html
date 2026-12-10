@@ -405,7 +405,8 @@ td input{font:inherit;padding:2px 6px;border:1px solid var(--acc);border-radius:
 .net-node.transport .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .net-node.transport.down .dot{background:var(--bad)}
 .nchip{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;font-weight:600;font-size:12px;line-height:1.7;white-space:nowrap}
-</style><style id="responsive">
+</style><style id="branch-css">#branchbar{position:fixed;left:10px;bottom:8px;max-width:calc(100% - 24px);display:flex;align-items:center;gap:8px;background:var(--warnbg);color:var(--ink);border:1px solid var(--warn);border-radius:8px;padding:4px 6px 4px 10px;font-size:12px;z-index:60}#branchbar .b{padding:2px 8px;font-size:12px}.smap text,.hmap text{font-family:inherit}</style>
+<style id="responsive">
 @media (max-width:800px){
  .app{flex-direction:column}
  aside{width:auto;position:sticky;top:0;z-index:30;padding:6px 10px;max-height:52px;overflow:hidden;border-right:0;border-bottom:1px solid var(--line)}
@@ -1313,6 +1314,7 @@ function vNetwork(){
   let h=crumb(ic('broadcast')+' Network')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>')+'</span></div>';
   h+='<div class="nstat '+(!linked||byHand?'solo':up?'ok':'bad')+'">'+ic(!linked?'lock-simple':byHand?'upload-simple':up?'check-circle':'warning')+'<div><b>'+(!linked?'Only on this device':byHand?'Moves by file':up?'Connected':'Not connected')+'</b><small>'+(byHand?'Changes travel when you save a sealed file and open it on another device.':!linked?'Nothing is shared yet. Add a device to use this space on your phone or another computer.':up?'Your devices are staying in step.':'Changes wait on this device until a connection is back.')+'</small></div></div>';
   h+=stuckList();
+  try{if(SM){h+=SM.syncCard(ENGINE.syncMap(),{esc,ic,ago});h+=SM.holdingsCard(ENGINE.holdings(),{esc,ic,ago});}}catch(e){console.warn('sync map:',e&&e.message||e);}
   h+='<div class="gt">YOUR DEVICES</div>'+devices.map(n=>'<div class="lrow"><div class="lmain ndev">'+nodeLabel(n.label)+'<span class="nme">'+(n.self?'<b>This device</b>':'Linked device')+(helpers.has(String(n.uuid||'').slice(0,8))?'<small>Reads and sends your mail</small>':'')+'</span></div></div>').join('');
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>';
   // mirrors write nothing, so they are never among the writers listed above: the founder lists them from the grants
@@ -1327,7 +1329,7 @@ function vNetwork(){
 }
 function markMirror(pub,on){try{ENGINE.markAlwaysOn(pub,on);}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 /* ================= render ================= */
-function render(){queueMicrotask(()=>{fab();nameControls(document.body);});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
+function render(){queueMicrotask(()=>{fab();nameControls(document.body);branchBar();});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
  render0();narrowNav();
  document.querySelectorAll('#main details').forEach((d,i)=>{if(open[i])d.open=true;});for(const id in held){const e=document.getElementById(id);if(e)e.value=held[id];}}
 let NAVOPEN=false;
@@ -1350,7 +1352,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='cloud'?vCloud():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='home'?vHome():vTable();
+ const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='cloud'?vCloud():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable();
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1454,6 +1456,7 @@ function crumbSegs(){
  else if(U.sel==='log')push('Activity log');
  else if(U.sel==='cloud')push('My cloud');
  else if(U.sel==='bin')push('Recycle bin');
+ else if(U.sel==='branches')push('Branches');
  else if(U.sel==='actions')push('Actions');
  else if(U.sel==='compare'){push('Files',"U.sel='files';U.view=null;render()");push('Compare');}
  else if(onDoc){const d=DOC(U.sel.slice(4));if(d){const isNote=d.kind==='note';push(isNote?'Notes':'Documents',isNote?"U.sel='notes';render()":"U.sel='docs';render()");push(d.title);}}
@@ -1629,7 +1632,7 @@ function side(){
   h=top+'<nav class="sidecrumbs" aria-label="Breadcrumb"><button onclick="nestOut()">'+esc(spaceLabel())+'</button>'+ic('caret-right')+'<span class="on" aria-current="page">'+SEC_NAME[U.nest]+'</span></nav>'
    +'<div class="navscroll nested">'+(U.nest==='data'&&!ENGINE.mirror?'<div class="it ni add" onclick="openNewDialog(\'database\')">'+ic('plus')+'<span class="lb">New database</span></div>':'')+B[U.nest]+'</div>';
  }else h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
- h+='<div class="side-foot">'+nav(U.sel==='bin',"U.sel='bin';render()",'trash','Recycle bin',binItems().length)+nav(U.sel==='actions',"U.sel='actions';render()",'clock-counter-clockwise','Actions')+nav(U.sel==='cloud',"U.sel='cloud';render()",'hard-drives','My cloud')+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
+ h+='<div class="side-foot">'+nav(U.sel==='bin',"U.sel='bin';render()",'trash','Recycle bin',binItems().length)+nav(U.sel==='actions',"U.sel='actions';render()",'clock-counter-clockwise','Actions')+nav(U.sel==='branches',"U.sel='branches';render()",'git-branch','Branches','',ENGINE.branch.open==='main'?'':'<span class="stat warn">On a branch</span>')+nav(U.sel==='cloud',"U.sel='cloud';render()",'hard-drives','My cloud')+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
  {const a=document.getElementById('side');a.className='nav';a.innerHTML=h;}}
 
 
@@ -2482,7 +2485,7 @@ function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save,
 /* ---- not signed in yet: nothing is kept. Anything that would have to be kept (a new item, a link, a route) asks first. ---- */
 let UNSAVED=false,SAVING=null,WAITING=[];
 function guardUnsaved(){
- ENGINE.append=(op,body,of)=>{WAITING.push([op,body,of]);keepNow();return {id:null,body};};
+ ENGINE.append=(op,body,of,opts)=>{WAITING.push([op,body,of,opts]);keepNow();return {id:null,body};};   // `opts` (which branch a write belongs to) is kept for the replay
  for(const k of ['share','mirrorLink','assistantLink','addRoute','shareFile','exportFile'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
  if(!window.EODB_CANT_SAVE&&!document.getElementById('unsaved')){const b=document.createElement('button');b.id='unsaved';b.textContent='Nothing is saved yet. Tap to save or sign in.';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;background:var(--s1);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:8px 16px;font:600 13px system-ui;cursor:pointer';b.onclick=()=>keepNow(true);document.body.appendChild(b);}}
 /** true once there is a real space to keep things in; false if the person chose not to */
@@ -2499,7 +2502,7 @@ function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
   const todo=WAITING;WAITING=[];LOG.length=0;
   await afterOpen();if(!ask)U.sel=was;   // stay where the person was
 
-  for(const [op,body,of] of todo)ENGINE.append(op,body,of);
+  for(const [op,body,of,opts] of todo)ENGINE.append(op,body,of,opts);
   refreshLog();D=fold();render();SAVING=null;return true;
  })());}
 const DEFAULT_ROUTES=window.EODB_ROUTES||['relay:'+location.origin];
@@ -2827,6 +2830,49 @@ function startUpdates(){window.EODB_CHECK=EODB_VERSIONS.autoUpdate({
  locked:()=>!!window.EODB_CANT_SAVE||!!window.EODB_TEMPORARY||ENGINE.report().keymode==='passphrase',   // a reload would ask for the password, or here erase everything: only the person starts that
  offer:offerUpdate});}
 const phone=()=>matchMedia('(max-width:800px)').matches;
+/* ---- branches: a line of work that starts from where the space is, goes its own way, and can be merged back (branches.mjs does the reading; syncmap-ui.js draws the map) ---- */
+let SM=null;import('./syncmap-ui.mjs').then(m=>{SM=m;if(U.sel==='net'||U.sel==='branches')render();}).catch(()=>{});
+// while a branch is open, everywhere says so: what is changed then stays on it
+function branchBar(){if(!ENGINE||!ENGINE.branch)return;let b=document.getElementById('branchbar');const open=ENGINE.branch.open;
+ if(open==='main'){if(b)b.remove();return;}
+ const x=ENGINE.branch.list().find(l=>l.id===open);if(!b){b=document.createElement('div');b.id='branchbar';document.body.appendChild(b);}
+ b.innerHTML=ic('git-branch')+'<span>On the branch <b>'+esc(x?x.name:open)+'</b>. Changes stay on it until it is merged.</span><button class="b g" onclick="openLine(\'main\')">Back to main</button>';}
+function openLine(id){try{ENGINE.branch.checkout(id);}catch(e){alert(e&&e.message||e);return;}U.mc=null;U.merged=null;refreshLog();D=fold();render();}
+async function newBranch(){const el=document.getElementById('bname'),name=(el&&el.value||'').trim();if(!name)return;
+ if(UNSAVED&&!await keepNow())return;   // like any change: until there is somewhere to keep the space, ask
+ try{await ENGINE.branch.create({name});}catch(e){alert(e&&e.message||e);return;}U.mc=null;U.merged=null;refreshLog();D=fold();render();}
+async function mergeLine(from,resolve){if(UNSAVED&&!await keepNow())return;const into=ENGINE.branch.open;
+ try{const r=await ENGINE.branch.merge({from,into,resolve});U.mc=null;U.merged={from,into,n:r.adopted,fixed:r.resolved};}
+ catch(e){if(e&&e.code==='CONFLICTS')U.mc={from,into,conflicts:e.conflicts};else{alert(e&&e.message||e);return;}}
+ refreshLog();D=fold();render();}
+async function dropLine(id){if(UNSAVED&&!await keepNow())return;if(!confirm('Take this branch back? Anything already merged stays. You can bring it back from the recycle bin.'))return;
+ try{await ENGINE.branch.remove(id);}catch(e){alert(e&&e.message||e);return;}U.mc=null;refreshLog();D=fold();render();}
+function resolveMerge(){const m=U.mc;if(!m)return;const pick={};
+ for(let i=0;i<m.conflicts.length;i++){const c=document.querySelector('input[name="mc'+i+'"]:checked');if(!c){alert('Choose a side for each place.');return;}pick[m.conflicts[i].addr]=c.value;}
+ mergeLine(m.from,pick);}
+const lineName=(L,id)=>id==='main'?'main':((L.find(l=>l.id===id)||{}).name||'a branch');
+function vBranches(){
+ const L=ENGINE.branch.list(),open=ENGINE.branch.open,cur=L.find(l=>l.id===open)||L[0],may=!ENGINE.mirror,here=lineName(L,open);
+ let h=crumb(ic('git-branch')+' Branches')+'<div class="phead"><h1>Branches</h1></div>';
+ h+='<div class="note" style="margin-bottom:10px">A branch is a line of work to try things on. What you change on it stays on it, on all your devices, until you merge it back. The data is never copied, and nothing is lost either way.</div>';
+ h+='<div class="nstat '+(open==='main'?'ok':'bad')+'">'+ic('git-branch')+'<div><b>'+(open==='main'?'You are on main':'You are on “'+esc(cur.name)+'”')+'</b><small>'+(open==='main'?'What you change is part of the space itself.':'What you change stays on this branch until you merge it.')+'</small></div></div>';
+ if(U.merged){const m=U.merged;h+='<div class="note" style="margin:8px 0"><b>Merged</b> “'+esc(lineName(L,m.from))+'” into '+esc(lineName(L,m.into))+': '+m.n+' change'+(m.n===1?'':'s')+' brought in'+(m.fixed?', '+m.fixed+' place'+(m.fixed===1?'':'s')+' settled by your choice':'')+'.</div>';}
+ if(SM){h+='<div class="gt">HISTORY</div>'+SM.historySvg(ENGINE.historyMap(),{esc,ic,ago},{open});
+  h+='<div class="note" style="margin:2px 0 8px">Each line is a branch; each mark, changes written on it. A blue curve is where a branch began, a green one where it was merged. The ◆ shows where each device\'s newest change is (white: this device).</div>';}
+ if(U.mc){const m=U.mc,byId=new Map(ENGINE.viewAll().map(e=>[e.id,e]));
+  h+='<div class="alert"><b>'+m.conflicts.length+' place'+(m.conflicts.length===1?' was':'s were')+' changed on both sides.</b> Choose which one to keep for each, then merge. Nothing has been merged yet.'
+   +m.conflicts.map((c,i)=>{const a=byId.get(c.from),b=byId.get(c.into);return '<div class="lrow" style="display:block;padding:8px 0"><div class="note">'+esc(a?sumE(a):c.addr)+'</div>'
+    +'<label style="display:block;margin:4px 0"><input type="radio" name="mc'+i+'" value="from"> Keep “'+esc(lineName(L,m.from))+'”: <span class="tag">'+esc(a?sumE(a):'')+'</span></label>'
+    +'<label style="display:block"><input type="radio" name="mc'+i+'" value="into"> Keep '+esc(lineName(L,m.into))+': <span class="tag">'+esc(b?sumE(b):'')+'</span></label></div>';}).join('')
+   +'<div style="margin-top:8px"><button class="b p" onclick="resolveMerge()">Merge with these choices</button> <button class="b g" onclick="U.mc=null;render()">Cancel</button></div></div>';}
+ h+='<div class="gt">LINES OF WORK</div>';
+ h+=L.map(l=>{const cmp=l.id===open?null:ENGINE.branch.compare(l.id,open),isMain=l.id==='main';
+  const diff=cmp?(cmp.adds.length?cmp.adds.length+' to bring in':'nothing to bring in')+(cmp.conflicts.length?' · '+cmp.conflicts.length+' changed on both sides':''):'open now';
+  const act=(l.id===open?'':'<button class="b g" onclick="openLine(\''+l.id+'\')">Open</button>')+(may&&cmp&&cmp.adds.length?'<button class="b p" onclick="mergeLine(\''+l.id+'\')">'+(isMain?'Bring in what main changed':'Merge into '+esc(here))+'</button>':'')+(may&&!isMain?'<button class="b g" title="Take this branch back" aria-label="Take this branch back" onclick="dropLine(\''+l.id+'\')">'+ic('trash')+'</button>':'');
+  return '<div class="lrow"><div class="lmain nrt"><i class="dot '+(l.id===open?'ok':'')+'"></i><span><b>'+esc(l.name)+'</b><small>'+(isMain?'The line everything started on':'Started from '+esc(lineName(L,l.parent)))+' · '+l.own+' change'+(l.own===1?'':'s')+' of its own · '+esc(diff)+'</small></span>'+act+'</div></div>';}).join('');
+ if(may)h+='<div class="gt">NEW BRANCH</div><div class="row"><input id="bname" class="in" style="flex:1;min-width:0" placeholder="Name it, e.g. “Budget draft”" onkeydown="if(event.key===\'Enter\')newBranch()"><button class="b p" onclick="newBranch()">'+ic('plus')+' Start a branch</button></div><div class="note" style="margin-top:4px">It starts from '+(open==='main'?'main':'“'+esc(here)+'”')+' as it is now, and opens at once.</div>';
+ else h+='<div class="note" style="margin-top:10px">This device is a mirror: it can look at branches but not make or merge them.</div>';
+ return h;}
 /* ---- the recycle bin, the actions, undo, and deleting for good (history.mjs does the reading; these append what it says) ---- */
 let H=null;import('./history.mjs').then(m=>{H=m;if(U.sel==='bin'||U.sel==='actions'||U.sel==='home')render();else side();}).catch(()=>{});
 const binItems=()=>H?H.bin(LOG,{isSuperseded:id=>superseded().has(id)}):[];

@@ -15,7 +15,7 @@ export function deadSet(L) {
 }
 export const tombstoned = (L) => new Set(L.filter((e) => e.op === 'tomb+' && e.body).map((e) => e.body.of));
 /** retractions the app makes on its own account (a followed calendar withdrawing an event, a calendar taking its events with it): not a person's deletion */
-const SYSTEM = new Set(['feed', 'cascade']);
+const SYSTEM = new Set(['feed', 'cascade', 'infer']);
 const bySystem = (e) => e.op === 'retract' && e.body && SYSTEM.has(e.body.why);
 
 const KIND_OF_DOC = { note: 'note', sheet: 'spreadsheet', doc: 'document' };
@@ -34,6 +34,7 @@ const ITEMS = {
   'auto+': (b) => ({ kind: 'automation', name: b.name }),
   'place+': (b) => ({ kind: 'place', name: b.name }),
   'chat+': (b) => ({ kind: 'conversation', name: b.title }),
+  'branch+': (b) => ({ kind: 'branch', name: b.name }),
 };
 export const isItem = (e) => !!ITEMS[e.op];
 export const itemOf = (e) => (e && ITEMS[e.op] ? { ...ITEMS[e.op](e.body || {}) } : null);
@@ -55,7 +56,7 @@ export function bin(L, { isSuperseded = () => false } = {}) {
 export const restore = (item) => ({ op: 'retract', body: { of: item.retractId, why: 'restore' } });
 
 // what a person sees in the actions: only what they did, not the machinery under it
-const QUIET = new Set(['chatmsg+', 'read', 'voice-t=', 'pim-claim+', 'pim-done+', 'pim-cred+', 'pim-acct=', 'pim-helper=', 'mail+', 'mail-out+', 'mail-st+', 'cal-out+', 'ct-out+', 'pgp+', 'pgp-me=', 'auto-run+', 'auto-claim+', 'auto-event+', 'ice=', 'pos=', 'space=', 'url-in+']);
+const QUIET = new Set(['chatmsg+', 'read', 'voice-t=', 'pim-claim+', 'pim-done+', 'pim-cred+', 'pim-acct=', 'pim-helper=', 'mail+', 'mail-out+', 'mail-st+', 'cal-out+', 'ct-out+', 'pgp+', 'pgp-me=', 'auto-run+', 'auto-claim+', 'auto-event+', 'infer+', 'infer-node=', 'infer-claim+', 'infer-done+', 'ice=', 'pos=', 'space=', 'url-in+']);
 const EDITS = new Set(['blk+', 'blk=', 'blkm=']);
 const WITHIN_MS = 90 * 1000;
 
@@ -67,6 +68,7 @@ function describe(e, byId) {
     if (t && t.op === 'retract') { const inner = byId.get(t.body.of); return { verb: b.why === 'restore' ? 'Restored' : 'Undid', what: inner && ITEMS[inner.op] ? named(itemOf(inner)) : 'a deletion' }; }
     return { verb: 'Deleted', what: t && ITEMS[t.op] ? named(itemOf(t)) : t ? 'a change' : 'something' };
   }
+  if (e.op === 'branch-merge+') { const nameOf = (id) => id === 'main' ? 'main' : (() => { for (const x of byId.values()) if (x.op === 'branch+' && x.body && x.body.id === id) return `“${String(x.body.name).slice(0, 48)}”`; return 'a branch'; })(); return { verb: 'Merged', what: `${nameOf(b.from)} into ${nameOf(b.into)}` }; }
   if (e.op === 'tomb+') return { verb: 'Deleted forever', what: b.kind ? `a ${b.kind}` : 'an item' };
   if (e.op === 'doc=') return { verb: b.archived === true ? 'Archived' : b.archived === false ? 'Brought back' : b.title !== undefined ? 'Renamed' : 'Changed', what: named(itemOf(byId.get(e.of && e.of[0])) || { kind: 'note', name: b.title }) };
   if (e.op === 'tb=' || e.op === 'ws=') return { verb: 'Renamed', what: named({ kind: e.op === 'tb=' ? 'table' : 'database', name: b.name }) };
