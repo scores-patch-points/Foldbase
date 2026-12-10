@@ -30,6 +30,7 @@
     "app/connect/",
     "app/engine.mjs",
     "app/kinds.mjs",
+    "app/space-app.mjs",
     "app/hyphae/kinds.mjs",
     "app/hyphae/bulk.mjs",
     "app/commons-clock.mjs",
