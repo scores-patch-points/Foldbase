@@ -10,15 +10,16 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 
 | App | Runs on | Role | Dials | Hosts | Status |
 |---|---|---|---|---|---|
-| [Web app (any browser)](#web-app) | browser | surface | relay, http, mailbox, lora, gdrive, filen, gscript, webrtc, file | - | tested |
-| [Android app (phone to phone, no internet)](#android-app) | android | surface | relay, http, mailbox, lora, gdrive, filen, gscript, nearby | - | kit |
+| [Web app (any browser)](#web-app) | browser | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, webrtc, file | - | tested |
+| [Android app (phone to phone, no internet)](#android-app) | android | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, nearby | - | kit |
 | [Browser extension](#extension) | browser | surface | - | - | tested |
-| [Headless node (always on, no screen)](#headless-node) | node | peer | relay, http, mailbox, lora, direct, reticulum, lxmf, gdrive, filen, gscript | - | tested |
-| [Projection server (tables, SQL, export, webhooks)](#projection-server) | node | peer | relay, http, mailbox, lora, gdrive, filen, gscript | - | tested |
-| [Assistant connection (MCP server)](#assistant) | node | peer | relay, http, mailbox, lora, gdrive, filen, gscript | - | tested |
+| [Headless node (always on, no screen)](#headless-node) | node | peer | relay, http, mailbox, lora, direct, reticulum, lxmf, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
+| [Projection server (tables, SQL, export, webhooks)](#projection-server) | node | peer | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
+| [Assistant connection (MCP server)](#assistant) | node | peer | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
 | [Blind relay](#relay) | node | carrier | - | relay, http, lora | tested |
 | [Mailbox server](#mailbox) | node | carrier | - | mailbox | kit |
 | [Reticulum bridge (mesh, radio)](#reticulum-bridge) | node+python | carrier | reticulum | reticulum | tested |
+| [Reticulum for the web app (a bridge on this computer)](#reticulum-mailbox-bridge) | node+python | carrier | reticulum | mailbox | tested |
 | [LXMF daemon (store-and-forward sync, phone remote control)](#lxmf-daemon) | node+python | carrier | lxmf | lxmf | tested |
 | [Coding agent (OpenCode) through the app](#coding-agent) | node | tool | - | - | tested |
 | [Email bridge (IMAP/SMTP)](#email-bridge) | node | tool | - | - | tested |
@@ -203,7 +204,7 @@ Carries the same sealed frames over Reticulum, so a space can span LoRa, Wi-Fi a
 - **Joins a shared space:** through a headless node
 - **Writes:** nothing: frames pass through unread
 - **Files:** `app/reticulum/bridge.py`, `app/reticulum/serve.mjs`, `app/reticulum/README.md`; **tests:** `app/test/reticulum.test.mjs`
-- **Limits:** browsers cannot use it (it needs the bridge); tested on one machine over loopback, never over radio or two hosts
+- **Limits:** a browser cannot dial it directly: it reaches it through the mailbox bridge below; tested on one machine over loopback, never over radio or two hosts
 
 Install:
 ```
@@ -213,6 +214,27 @@ Run:
 ```
 node app/reticulum/serve.mjs --rns-config ~/.reticulum      # the side that holds a store: prints reticulum:<hash>
 python3 app/reticulum/bridge.py connect --listen 127.0.0.1:7770   # every joining machine, then a headless node
+```
+
+## Reticulum for the web app (a bridge on this computer)
+<a id="reticulum-mailbox-bridge"></a>
+
+Lets the web app in a browser sync over Reticulum. A program on this computer takes the Reticulum link and speaks to the page as a mailbox, so the page needs no Reticulum code: its route is mailbox:http://127.0.0.1:<port>#<token>, kept for this device only (never in the log or a link).
+
+- **Needs:** Python with pip install rns; the Reticulum address of a store (printed by serve.mjs on the machine that holds it); a browser that lets a page reach 127.0.0.1 (Chrome and Firefox; Safari may refuse: run the app from this computer)
+- **Joins a shared space:** through the web app
+- **Writes:** nothing: it passes sealed objects through
+- **Files:** `app/reticulum/mailbox-bridge.mjs`, `app/carrier-http.mjs`, `app/index.html`; **tests:** `app/test/reticulum-mailbox.test.mjs`, `app/test/carrier-http.test.mjs`, `app/test/local-route.test.mjs`, `app/test/bridge-card.test.mjs`
+- **Limits:** not on a phone: there is no Python or Reticulum in a phone browser, and the Android app has no Reticulum (its radio is Bluetooth); tested over real Reticulum on one machine (rns 1.6.2, loopback; test 6 in reticulum.test.mjs) and against a stand-in for the Python side; never over radio or a second host. The first connection takes 25 to 110 s while the path to the store is found, and until then the bridge answers "try again"; no delete: the store at the far end is create-only, and it lives in memory; a page on https reaches 127.0.0.1 in Chrome and Firefox; Safari may refuse
+
+Install:
+```
+pip install rns
+```
+Run:
+```
+node app/reticulum/mailbox-bridge.mjs --dest <hash> --spawn --cors <the address the app is opened from>   # prints mailbox:http://127.0.0.1:8854#<token>
+then, in the app: Settings > Backup & Sharing > Bridge on this computer, and paste that line
 ```
 
 ## LXMF daemon (store-and-forward sync, phone remote control)
@@ -330,8 +352,12 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 | `mailbox` | mailbox server: token in a header, encrypted again at rest | browser, node | mailbox:https://host#<token> | tested |
 | `lora` | an HTTP relay behind a LoRa-class gateway: small frames, paced to a duty cycle | browser, node | lora:https://gateway?mtu=200&duty=0.01 | tested |
 | `gdrive` | your own Google Drive, in the app's private folder (needs your Google client id and sign-in) | browser, node | gdrive:<client id>.apps.googleusercontent.com | kit |
+| `gmail` | your own Gmail, as sealed messages in a hidden label that never reach the inbox; a large object is split across messages (needs your Google client id and sign-in) | browser, node | gmail:<client id>.apps.googleusercontent.com  (tested against a stand-in only, not yet against Gmail itself) | kit |
+| `outlook` | your own Microsoft 365 or Outlook.com mailbox, as sealed messages in a folder that never reaches the inbox, through Microsoft Graph (needs your Microsoft application id and sign-in) | browser, node | outlook:<tenant>/<application id>  (tested against a stand-in only, not yet against Microsoft itself) | kit |
+| `jmap` | your own Fastmail mailbox (or another listed JMAP host), as sealed messages in a folder that never reaches the inbox (needs an API token) | browser, node | jmap:api.fastmail.com  (tested against a stand-in only, not yet against Fastmail itself) | kit |
 | `filen` | one folder of your own Filen account (you sign in once; every device of the space uses it) | browser, node | filen:foldbase  (tested against a stand-in only, not yet against Filen itself) | kit |
 | `gscript` | a folder in your own Google Drive, through a small script you put in your account | browser, node | gscript:foldbase  (tested against a stand-in only, not yet against Google itself) | kit |
+| `gdrop` | a Google Drive dead drop: each member drops locked objects into a public folder in their own Google account, and everyone with the network's key reads them (needs your Google client id; reading needs no sign-in) | browser | gdrop:<client id>  (NOT BUILT. The nearest piece is gshare.mjs, which puts one locked file in your Drive with "anyone with the link". Not yet checked against Google: that a public folder can be listed and its files read from a browser with only an API key, and that a member can write only into a folder their own account made, which is all the narrow drive.file permission allows.) | gap |
 | `direct` | peer to peer over TCP, no relay | node | direct:tcp://host:port | tested |
 | `reticulum` | Reticulum (LoRa, Wi-Fi, TCP, I2P mesh) through a local Python bridge | node+python | reticulum:<32-hex destination hash> | tested |
 | `lxmf` | LXMF store-and-forward over Reticulum (members need not be online together) through a local Python daemon | node+python | lxmf:<32-hex LXMF address of a member>?tag=<32 hex>  (share link only, never announced in the log) | tested |
@@ -342,10 +368,10 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 ## Why they are commensurable
 
 - **One log.** Every app holds the same pharos log: content-addressed entries with a cell, a kind, an address and the causal frontier its writer had seen. The log is the database; tables, indexes and exports are deletable folds of it. (`app/vendor/pharos/core.mjs`)
-- **One vocabulary of writes.** Every surface writes the same 71 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), keep= (kept-at), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper), dev= (device-set). (`app/engine.mjs OPS`)
+- **One vocabulary of writes.** Every surface writes the same 72 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), keep= (kept-at), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper), sinv+ (sealed-invite), dev= (device-set). (`app/engine.mjs OPS`)
 - **One identity.** An account key grants each device a capability; every entry is signed by its device and counts only if a grant chain reaches the account. A guest device is granted through the invite in the link. (`app/engine.mjs, app/vendor/pharos/access.mjs`)
 - **One seal.** Everything leaves a device AES-256-GCM sealed under the space key, bound to its object name. Relays, mailboxes and bridges carry ciphertext and never hold the key. (`app/net.mjs sealedCarrier`)
-- **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, filen, gscript, direct, reticulum, lxmf, nearby, webrtc, file. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)
+- **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, direct, reticulum, lxmf, nearby, webrtc, file. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)
 - **One link.** eodb-join:1:<...> carries the space name, routes, space key, account key and invite. Any app that can open a space can join from it, whatever it calls the space locally. (`app/engine.mjs share, parseJoin`)
 - **One fold.** The log folds to named tables answerable by SQL, and projects to any of 7 formats (csv, json, jsonl, sqlite, postgres, mysql, markdown); each projection is itself recorded as an entry. (`app/relational.mjs, app/project.mjs`)
 - **One automation shape.** An automation is data: 103 node types and 13 ready connectors. Any peer can run it; the claim, the run and every node result are entries, so who did what is in the log. (`app/automation.mjs, app/worker.mjs`)

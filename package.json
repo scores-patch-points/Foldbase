@@ -47,7 +47,18 @@
     "app/vendor/pharos/",
     "app/vendor/forms/",
     "app/vendor/node-names.json",
-    "app/worker.mjs"
+    "app/worker.mjs",
+    "app/cache.mjs",
+    "app/envelope.mjs",
+    "app/gmail.mjs",
+    "app/jmap.mjs",
+    "app/mailstore.mjs",
+    "app/network-id.mjs",
+    "app/network-plan.mjs",
+    "app/nostr.mjs",
+    "app/outlook.mjs",
+    "app/route-memory.mjs",
+    "app/vendor/noble-secp256k1/"
   ],
   "engines": {
     "node": ">=18"

@@ -1,0 +1,156 @@
+// network-ui.mjs: the words and the screens for setting up a network: the badge that says which network and which device this is, the window with its details and how to add someone, and the
+// setup wizard. Plain HTML builders (no page, no engine), so each can be tested; the page supplies `esc` and `ic` and the actions behind the buttons.
+//
+// THE RULE FOR THE WORDS: say what a person can DO, not how it works underneath. Every sentence a person reads is in COPY, so a test can check the whole of it: it may not use the technical words in
+// JARGON (token, API, encrypt, sealed, route, key and the rest). "Locked" is the word for protected. What Gmail does for a person is said in three short steps, and nothing more about it until they
+// choose to set it up.
+import { ROLE_INFO, RULE } from './network-plan.mjs';
+
+/** words a person never has to read. The test fails if any appears in COPY. (Names of things people already know, like Gmail, Google Drive and relay, are fine.) */
+export const JARGON = ['oauth', 'api', 'token', 'json', 'encrypt', 'encrypted', 'encryption', 'sealed', 'segment', 'carrier', 'route', 'routes', 'protocol', 'webrtc', 'cors', 'hash', 'pharos', 'ciphertext',
+  'bearer', 'scope', 'client id', 'app id', 'key', 'keys', 'secret', 'credential', 'cipher', 'aes', 'ed25519', 'bridge', 'endpoint', 'http', 'https', 'url', 'sync engine', 'log'];
+
+const SETUP_ONCE = 'Setting it up takes about five minutes, once.';
+export const COPY = {
+  title: 'Set up your network', alreadySetUp: 'Already set up.',
+  badgeTip: (node) => `This device in this network: ${node}. Tap for details.`,
+  who: {
+    title: 'Who is this network for?',
+    me: { name: 'Just me', line: 'My own phone, laptop and other devices.' },
+    others: { name: 'Me and other people', line: 'Friends, family or a team.' },
+    note: 'You can change this later.',
+  },
+  meet: {
+    title: 'How should your devices meet?',
+    intro: 'Devices need a way to pass changes to each other, even when they are not on at the same time. Pick a dead drop, or a device that stays on. You can use more than one.',
+    rule: RULE,
+  },
+  places: {
+    relay: {
+      name: 'Foldbase relay', tag: 'Dead drop', line: 'A drop box we host. Your devices leave locked updates there and pick them up later. It cannot read anything.',
+      good: 'Works for you and for other people. Nothing to set up.', ready: 'Ready now.',
+    },
+    gmail: {
+      name: 'Gmail', tag: 'Dead drop or personal storage', line: 'Keep your data in your own Gmail.',
+      how: [
+        'Your changes are locked on your device first.',
+        'They are saved as messages under their own label in your Gmail. They skip your inbox, and nothing in them can be read.',
+        'Your other devices, signed in to the same Gmail, pick them up.',
+      ],
+      good: 'You already have it. You can find the pieces in All Mail, titled \u201cFoldbase locked data\u201d.', setup: SETUP_ONCE, more: 'Microsoft 365 and Fastmail work the same way.',
+      careful: 'Signing in lets Foldbase read and change the mail in that Gmail. It only touches its own label, so a Gmail you keep for this is the careful choice. If someone else gets into that Gmail they cannot read your data, but they can delete it.',
+      shared: 'Use your own account. If several people sign in to the same one, any of them can delete everyone\u2019s data. To share a network, meet through the Foldbase relay or a device that stays on.',
+      onlyYou: 'It lives in your own account, so it works for your own devices. To include other people, also use the Foldbase relay or a device that stays on.',
+    },
+    drive: {
+      name: 'Google Drive', tag: 'Dead drop or personal storage', line: 'Keep a locked copy in your own Google Drive.',
+      how: [
+        'Your changes are locked on your device first.',
+        'They are saved in a private folder in your Google Drive that only Foldbase can see.',
+        'Your other devices, signed in to the same Google account, pick them up.',
+      ],
+      good: 'Nothing new to sign up for.', setup: SETUP_ONCE,
+      shared: 'Use your own account. If several people sign in to the same one, any of them can delete everyone\u2019s data. To share a network, meet through the Foldbase relay or a device that stays on.',
+      onlyYou: 'It lives in your own account, so it works for your own devices. To include other people, also use the Foldbase relay or a device that stays on.',
+    },
+    server: {
+      name: 'A device that stays on', tag: 'Server', line: 'It keeps a full copy. Other devices sync with it whenever it is on.',
+      good: 'Nothing leaves your own devices.', caution: 'It only helps while it is on.',
+      browserHow: 'On this computer, leave this page open. It keeps a full copy while it is open.', programHow: 'On that computer, run this, then leave it on.',
+      options: {
+        browser: { name: 'This computer', line: 'Leave Foldbase open in a browser on a computer that stays on.' },
+        program: { name: 'A computer running the command-line program', line: 'It runs without a screen. Show me how.' },
+      },
+    },
+  },
+  backup: {
+    title: 'Keep a private backup too?', line: 'A backup is a safe copy that only you can use. Nothing depends on it.',
+    none: { name: 'No backup for now', line: 'You can add one any time.' },
+  },
+  done: {
+    title: 'All set', add: 'Add a device or person', close: 'Done',
+    nothing: 'Nothing is set up yet.',
+  },
+  details: {
+    title: 'This network', networkId: 'Network ID', thisDevice: 'This device', places: 'Where it is kept', devices: 'Devices',
+    add: 'Add a device or person', addLine: 'Anyone with this link can join, so share it only with people you trust.', copy: 'Copy link', send: 'Send…',
+    guest: 'Ask whoever made this network to add devices or people.', setup: 'Set up network', change: 'Change set-up', none: 'Nothing yet.',
+    working: 'Working', notWorking: 'Not answering', notTried: 'Not tried yet', here: 'This device', copyId: 'Copy',
+    missing: 'Some changes made on other devices are missing from the places you keep this network. Open Foldbase on those devices so they can put them back.',
+  },
+  buttons: { next: 'Next', back: 'Back', skip: 'Skip', choose: 'Choose', setUp: 'Set up', show: 'Show me how', cancel: 'Cancel' },
+};
+
+/** the order of the screens, and what each needs before the person can go on */
+export const STEPS = ['who', 'meet', 'backup', 'done'];
+export const wizardStart = (summary) => ({ step: 'who', who: summary && summary.audience === 'others' ? 'others' : 'me', meet: [], backup: null });
+export const canContinue = (s) => (s.step === 'who' ? s.who === 'me' || s.who === 'others' : s.step === 'meet' ? s.meet.length > 0 : true);
+export const nextStep = (s) => (canContinue(s) && STEPS.indexOf(s.step) < STEPS.length - 1 ? { ...s, step: STEPS[STEPS.indexOf(s.step) + 1] } : s);
+export const prevStep = (s) => (STEPS.indexOf(s.step) > 0 ? { ...s, step: STEPS[STEPS.indexOf(s.step) - 1] } : s);
+export const toggle = (list, x) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+
+const plainHelpers = { esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), ic: () => '' };
+const H = (h) => ({ ...plainHelpers, ...(h || {}) });
+const roleName = (role) => (ROLE_INFO[role] || ROLE_INFO.node).name;
+
+/** the small badge next to the network's name: a dot for how things stand, and this device's short ID */
+export function badgeHtml(summary, h) {
+  const { esc } = H(h), dot = summary.plan.dot;
+  return `<button class="netbadge nb-${dot}" type="button" onclick="openNetwork(event)" title="${esc(COPY.badgeTip(summary.ids.node))}" aria-label="${esc(COPY.badgeTip(summary.ids.node))}"><i class="dot"></i><span>${esc(summary.ids.nodeShort)}</span></button>`;
+}
+
+const how = (list, esc) => `<ol class="nhow">${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`;
+
+/** the window that opens from the badge: which network and device this is, how it stands, where it is kept, who is in it, and how to add someone */
+export function detailsHtml(summary, { link = '' } = {}, h) {
+  const { esc, ic } = H(h), D = COPY.details, p = summary.plan;
+  const places = p.places.length ? p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))} · ${esc(x.down ? D.notWorking : D.working)}</div></span></div>`).join('') : `<div class="note">${esc(D.none)}</div>`;
+  const devices = summary.nodes.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${esc(n.name || n.nodeId)}</b>${n.self ? ` <i class="chip c-ok" style="font-style:normal">${esc(D.here)}</i>` : ''}<div class="note">${esc(n.nodeId)} · ${esc(roleName(n.role))}</div></span></div>`).join('');
+  const add = summary.founder && !summary.mirror
+    ? `<div class="gt">${esc(D.add)}</div><div class="note" style="margin-bottom:8px">${esc(D.addLine)}</div>${link ? `<div style="display:flex;gap:8px"><input class="txt mono" readonly value="${esc(link)}" aria-label="${esc(D.add)}" onclick="this.select()"><button class="b" type="button" onclick="netCopyLink()">${esc(D.copy)}</button><button class="b p" type="button" onclick="netSendLink()">${esc(D.send)}</button></div>` : `<button class="b p" type="button" onclick="netMakeLink()">${esc(D.add)}</button>`}`
+    : `<div class="gt">${esc(D.add)}</div><div class="note">${esc(D.guest)}</div>`;
+  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(D.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="Close" onclick="closeM()">${ic('x')}</button></div>`
+    + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${esc(summary.deviceName)} · ${esc(roleName(summary.role))}</small></div></div>`
+    + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn" style="margin:6px 0">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note" style="margin:6px 0">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
+    + (summary.founder && !summary.mirror ? `<button class="b ${p.state === 'ready' ? 'g' : 'p'}" type="button" onclick="openWizard()">${esc(p.state === 'ready' ? D.change : D.setup)}</button>` : '')
+    + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${add}`;
+}
+
+const card = (id, c, state, esc, extra = '') => {
+  const on = state.meet.includes(id);
+  return `<div class="wcard${on ? ' on' : ''}"><button type="button" class="wpick" aria-pressed="${on}" onclick="wizPick('meet','${id}')"><b>${esc(c.name)}</b><span class="wtag">${esc(c.tag)}</span><span class="note">${esc(c.line)}</span></button>${on ? extra : ''}</div>`;
+};
+
+/** one screen of the wizard. `have` says what is already set up here: { relay, gmail, drive } as booleans. */
+export function wizardHtml(state, summary, have = {}, h) {
+  const { esc, ic } = H(h), C = COPY, B = C.buttons, others = state.who === 'others';
+  const nav = (back, next, nextLabel) => `<div class="note wwarn" id="wizerr" role="status"></div><div class="wnav">${back ? `<button class="b g" type="button" onclick="wizBack()">${esc(B.back)}</button>` : '<span></span>'}${next ? `<button class="b p" type="button" ${canContinue(state) ? '' : 'disabled'} onclick="wizNext()">${esc(nextLabel || B.next)}</button>` : ''}</div>`;
+  const head = (t) => `<div class="fh" style="margin-bottom:6px"><h2>${esc(t)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="Close" onclick="closeM()">${ic('x')}</button></div><div class="wdots" aria-hidden="true">${STEPS.map((s) => `<i class="${s === state.step ? 'on' : ''}"></i>`).join('')}</div>`;
+  const setup = (id, c) => (have[id] ? `<div class="note wready">${esc(C.alreadySetUp)}</div>` : `<div class="wmore"><button class="b p" type="button" onclick="wizSetup('${id}')">${esc(B.setUp)} ${esc(c.name)}</button><span class="note">${esc(c.setup || '')}</span><div id="wizsetup-${id}"></div></div>`);
+  if (state.step === 'who') {
+    return head(C.who.title) + ['me', 'others'].map((k) => `<button type="button" class="wpick wbig${state.who === k ? ' on' : ''}" aria-pressed="${state.who === k}" onclick="wizPick('who','${k}')"><b>${esc(C.who[k].name)}</b><span class="note">${esc(C.who[k].line)}</span></button>`).join('') + `<div class="note" style="margin-top:8px">${esc(C.who.note)}</div>` + nav(false, true);
+  }
+  if (state.step === 'meet') {
+    const P = C.places, mail = (id) => { const c = P[id]; return `<div class="wdetail"><div class="note">${esc(c.good)}</div>${how(c.how, esc)}${c.careful ? `<div class="note wwarn">${esc(c.careful)}</div>` : ''}${c.shared ? `<div class="note wwarn">${esc(c.shared)}</div>` : ''}${others ? `<div class="note wwarn">${esc(c.onlyYou)}</div>` : ''}${id === 'gmail' ? `<div class="note">${esc(P.gmail.more)}</div>` : ''}${setup(id, c)}</div>`; };
+    const server = `<div class="wdetail"><div class="note">${esc(P.server.good)} ${esc(P.server.caution)}</div>${['browser', 'program'].map((k) => `<button type="button" class="wpick wsmall${state.serverHow === k ? ' on' : ''}" onclick="wizServer('${k}')"><b>${esc(P.server.options[k].name)}</b><span class="note">${esc(P.server.options[k].line)}</span></button>`).join('')}<div id="wizserver"></div></div>`;
+    return head(C.meet.title) + `<div class="note" style="margin-bottom:8px">${esc(C.meet.intro)}</div>`
+      + card('relay', P.relay, state, esc, `<div class="wdetail"><div class="note">${esc(P.relay.good)}</div>${have.relay ? `<div class="note wready">${esc(P.relay.ready)}</div>` : ''}</div>`)
+      + card('gmail', P.gmail, state, esc, mail('gmail')) + card('drive', P.drive, state, esc, mail('drive')) + card('server', P.server, state, esc, server)
+      + `<div class="note" style="margin-top:8px">${esc(C.meet.rule)}</div>` + nav(true, true);
+  }
+  if (state.step === 'backup') {
+    const opt = (id, c) => `<button type="button" class="wpick wsmall${state.backup === id ? ' on' : ''}" aria-pressed="${state.backup === id}" onclick="wizPick('backup','${id}')"><b>${esc(c.name)}</b><span class="note">${esc(c.line)}</span></button>`;
+    return head(C.backup.title) + `<div class="note" style="margin-bottom:8px">${esc(C.backup.line)}</div>` + opt('drive', { name: C.places.drive.name, line: C.places.drive.line }) + opt('gmail', { name: C.places.gmail.name, line: C.places.gmail.line }) + opt('none', C.backup.none) + nav(true, true);
+  }
+  const p = summary.plan, rows = p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))}</div></span></div>`).join('') + p.servers.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${esc(n.name || n.nodeId)}</b><div class="note">${esc(roleName('server'))}</div></span></div>`).join('');
+  return head(C.done.title) + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${rows || `<div class="note">${esc(C.done.nothing)}</div>`}`
+    + `<div class="wnav"><button class="b g" type="button" onclick="wizBack()">${esc(B.back)}</button><button class="b" type="button" onclick="closeM();netMakeLink(true)">${esc(C.done.add)}</button><button class="b p" type="button" onclick="closeM()">${esc(C.done.close)}</button></div>`;
+}
+
+/** every sentence a person can read in this module, for the test that checks the words */
+export function allWords() {
+  const out = [];
+  const walk = (v) => { if (typeof v === 'string') out.push(v); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v).forEach(walk); else if (typeof v === 'function') out.push(v('XXXX-XXXX')); };
+  walk(COPY); for (const r of Object.values(ROLE_INFO)) { out.push(r.name, r.short); } out.push(RULE);
+  return out;
+}

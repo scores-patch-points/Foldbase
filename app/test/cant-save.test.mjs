@@ -32,7 +32,7 @@ function browser() {
     guard: () => false, canLock: () => true, openingSpace: () => 'Work', sealsAway: () => false, automationsRunHere: () => false, esc: (x) => x,
     window, document, unlocked: nothing, B, openSpace: async () => engine(), sessionStorage: { setItem: nothing }, history: {}, location: { reload: () => { reloads++; } }, framed: null, join: undefined, nearby: null, cells: {}, names: [], spaceName: () => 'Work',
     waitBoot: async () => ({ open: (o) => vm.runInContext('open', ctx)(o) }), askPassphrase: async () => ({ passphrase: 'a long enough pass' }), failOpen: () => { throw new Error('open failed'); },
-    bootDone: nothing, bootAnim: nothing, closeM: nothing, refreshLog: nothing, render: nothing, stuckChanged: nothing, warmSpeech: nothing, setTimeout: nothing, seedStart: async () => {}, fold: () => ({}), ic: () => '', wcount: () => 2, waiting: (n) => `${n} waiting` });
+    bootDone: nothing, bootAnim: nothing, closeM: nothing, refreshLog: nothing, render: nothing, nlgdBar: nothing /* the "no lifeguard" strip has nothing to do with saving; features.test.mjs covers the real one */, stuckChanged: nothing, warmSpeech: nothing, setTimeout: nothing, seedStart: async () => {}, fold: () => ({}), ic: () => '', wcount: () => 2, waiting: (n) => `${n} waiting` });
   vm.runInContext(`let ENGINE=null,D=null,CNT=0,unsentSince=0,savingSince=0;const LOG=[],U={};\n${source}`, ctx);
   const text = () => [...shown.values()].map((e) => `${e.textContent} ${e.innerHTML}`).join(' | ');
   const firstVisit = () => vm.runInContext('(async()=>{ENGINE=await open({unsaved:true});UNSAVED=true;await afterOpen();})()', ctx);
@@ -125,7 +125,7 @@ test('nothing is offered as protecting a space that will not be there, and the l
   assert.match(b.run('setScreenNote()'), /will not be here next time/);
   assert.doesNotMatch(b.run('vPasskey()'), /Add a passkey/);
   assert.match(b.run('vPasskey()'), /nothing here to open next time/);
-  assert.equal(b.run('vSecurity()').split('locking also erases this page').length - 1, 2, 'both locks say it');
+  assert.equal(b.run("vSecurity()+vSecurity('more')").split('locking also erases this page').length - 1, 2, 'both locks say it, whether on the page or under Advanced');
 }));
 
 test('a browser that can save keeps its old behaviour: no question, updates by itself, passkeys offered', () => withIndexedDB({ value: {} }, async () => {
@@ -135,7 +135,7 @@ test('a browser that can save keeps its old behaviour: no question, updates by i
   assert.equal(await newVersion(b.startUpdates()), true);
   assert.match(b.run('setScreenNote()'), /^Choose a password\./);
   assert.match(b.run('vPasskey()'), /Add a passkey/);
-  assert.doesNotMatch(b.run('vSecurity()'), /erases/);
+  assert.doesNotMatch(b.run("vSecurity()+vSecurity('more')"), /erases/);
 }));
 
 // Firefox private windows, so every Tor Browser window: IndexedDB works, but all of it goes when the browser closes. It shows by refusing private files.

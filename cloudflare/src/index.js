@@ -4,6 +4,9 @@
 // Each space has its own box, opened by a pass (app/box.mjs): without one nothing can be listed, read or put, apart from a shared file by its exact
 // name and a one-time pairing drop. With the secret RELAY_KEY set, only a request carrying it can start a NEW box; without it anyone may start their own.
 import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONLY } from '../../app/box.mjs';
+import { parseAllow, allows, clientAddress } from '../../app/gate.mjs';
+import { pull } from '../../app/pull.mjs';
+import { limits as limitsOf, fromVars, mayPut, mayPair } from '../../app/limits.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -18,7 +21,18 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS objects (name TEXT PRIMARY KEY, value BLOB)',
   'CREATE TABLE IF NOT EXISTS boxed (box TEXT NOT NULL, name TEXT NOT NULL, value BLOB, PRIMARY KEY (box, name))',
   'CREATE INDEX IF NOT EXISTS boxed_name ON boxed (name)',
+  // what each box holds and when it was last put into, so a put need not add up the box (app/limits.mjs). A box from before this table is counted once, on its next put.
+  'CREATE TABLE IF NOT EXISTS box_use (box TEXT PRIMARY KEY, bytes INTEGER NOT NULL, objects INTEGER NOT NULL, last INTEGER NOT NULL)',
 ];
+// the limits (app/limits.mjs) come from Worker variables: BOX_MB, MAX_BOXES, RELAY_MB, BOX_OBJECTS, MAX_PAIRS, IDLE_DAYS. Idle expiry is off unless set, so nothing is let go that the operator did not ask for.
+// Idle here means no put: a box that is only read is not counted as used. Counts are checked then written, so a burst of puts at once can pass a limit by a few objects.
+const limitsFor = (env) => limitsOf(fromVars(env));
+/** let go of boxes nothing has been put into for IDLE_DAYS, a few at a time, so a new space can come in; a device that still has the space puts it back */
+async function sweepIdle(env, L, now) {
+  if (!L.idleMs) return;
+  const { results } = await env.DB.prepare('SELECT box FROM box_use WHERE last < ? ORDER BY last LIMIT 20').bind(now - L.idleMs).all();
+  for (const r of results) await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(r.box)]);
+}
 const made = new WeakMap();   // the tables are made on first use too, so a deploy that skipped the migration still works
 function ready(env) {
   let p = made.get(env.DB);
@@ -50,10 +64,15 @@ function bytesEqual(a, b) {
   return true;
 }
 
+const GATES = new Map();   // ALLOW_FROM, read once per value
 export default {
   async fetch(request, env) {
+    // ALLOW_FROM (a Worker variable, e.g. "100.64.0.0/10"): only those addresses, as Cloudflare saw them. A value that is not a list of ranges refuses everything rather than letting it all in.
+    if (env.ALLOW_FROM) { let g = GATES.get(env.ALLOW_FROM); if (g === undefined) { try { g = parseAllow(env.ALLOW_FROM); } catch (e) { g = null; } GATES.set(env.ALLOW_FROM, g); } if (!g || !allows(g, clientAddress(request, { header: 'cf-connecting-ip' }))) return new Response('This relay answers only on its own network.', { status: 403 }); }
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    // /pull?u=<link>: a shared link fetched FOR the caller, from a short list of named platforms only (app/pull.mjs): the platform sees this Worker, not the person
+    if (url.pathname === '/pull' && request.method === 'GET') { const r = await pull(url.searchParams.get('u') || ''); return r.ok ? new Response(r.bytes, { headers: { ...CORS, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } }) : new Response(r.why, { status: r.status, headers: CORS }); }
     if (url.pathname === '/health') return new Response('ok', { headers: CORS });
     // says what it is, so the app can list its Cloudflare instances by name even on a custom domain; nothing about any space
     if (url.pathname === '/about') return new Response(JSON.stringify({ relay: 'foldbase', runs: 'cloudflare-worker' }), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -67,6 +86,8 @@ export default {
         if (!await mayStart(env, request, await boxOf(request.headers.get(PASS_HEADER)))) return new Response(OWNER_ONLY, { status: 403, headers: CORS });
         const body = await request.arrayBuffer();
         if (body.byteLength > PAIR_MAX) return new Response('too large', { status: 413, headers: CORS });
+        const L = limitsFor(env);
+        if (L.pairs) { const waiting = (await env.DB.prepare('SELECT COUNT(*) AS n FROM pairs').first()).n, no = mayPair(L, waiting); if (no) return new Response(no.why, { status: no.status, headers: CORS }); }
         const r = await env.DB.prepare('INSERT OR IGNORE INTO pairs (id, value, expires) VALUES (?, ?, ?)').bind(p[1], body, now + PAIR_MS).run();
         return r.meta.changes ? new Response('created', { status: 201, headers: CORS }) : new Response('taken', { status: 409, headers: CORS });
       }
@@ -85,6 +106,12 @@ export default {
       await ready(env);
 
       if (object[1] === undefined) {
+        // the people whose data it is can have the relay forget it: whoever holds the space's pass erases that box and the file links made from it (see app/relay.mjs for why, and its limits)
+        if (request.method === 'DELETE') {
+          if (!box) return say(401, NO_PASS);
+          await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(box)]);
+          return say(200, 'erased');
+        }
         if (request.method !== 'GET') return say(405, 'method not allowed');
         if (!box) return say(401, NO_PASS);
         const { results } = await env.DB.prepare('SELECT name FROM boxed WHERE box = ? ORDER BY name').bind(box).all();
@@ -104,7 +131,8 @@ export default {
       // the only thing that is ever removed is a content key (a key/ object), by whoever holds the space's pass
       if (request.method === 'DELETE' && name.startsWith('key/')) {
         if (!box) return say(401, NO_PASS);
-        await env.DB.prepare('DELETE FROM boxed WHERE box = ? AND name = ?').bind(box, name).run();
+        const gone = await env.DB.prepare('DELETE FROM boxed WHERE box = ? AND name = ? RETURNING LENGTH(value) AS n').bind(box, name).first();
+        if (gone) await env.DB.prepare('UPDATE box_use SET bytes = MAX(bytes - ?, 0), objects = MAX(objects - 1, 0) WHERE box = ?').bind(gone.n || 0, box).run();
         return say(200, 'gone');
       }
       if (request.method === 'PUT') {
@@ -113,8 +141,22 @@ export default {
         const body = await request.arrayBuffer();
         if (body.byteLength > MAX) return say(413, 'too large');
         const row = await env.DB.prepare('SELECT value FROM boxed WHERE box = ? AND name = ?').bind(box, name).first();
-        if (row && row.value != null) return bytesEqual(row.value, body) ? say(200, 'same') : say(409, 'exists with different bytes');
-        await env.DB.prepare('INSERT INTO boxed (box, name, value) VALUES (?, ?, ?)').bind(box, name, body).run();
+        if (row && row.value != null) return bytesEqual(row.value, body) ? say(200, 'same') : say(409, 'exists with different bytes');   // the same object again is no put: never refused for room
+        // limits (app/limits.mjs): what the box holds now (a box from before box_use is added up once), and what the whole relay holds when a limit on that is set
+        const L = limitsFor(env), now = Date.now();
+        let use = await env.DB.prepare('SELECT bytes, objects FROM box_use WHERE box = ?').bind(box).first();
+        if (!use) use = await env.DB.prepare('SELECT COALESCE(SUM(LENGTH(value)), 0) AS bytes, COUNT(*) AS objects FROM boxed WHERE box = ?').bind(box).first();
+        const isNew = !use.objects;
+        if (isNew) await sweepIdle(env, L, now);   // make room before saying no
+        const boxes = isNew && L.boxes ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM box_use').first()).n : 0;
+        const total = L.totalBytes ? (await env.DB.prepare('SELECT COALESCE(SUM(bytes), 0) AS n FROM box_use').first()).n : 0;
+        const no = mayPut(L, { size: body.byteLength, use, isNew, boxes, total });
+        if (no) return say(no.status, no.why);
+        await env.DB.batch([
+          env.DB.prepare('INSERT INTO boxed (box, name, value) VALUES (?, ?, ?)').bind(box, name, body),
+          env.DB.prepare('INSERT INTO box_use (box, bytes, objects, last) VALUES (?, ?, ?, ?) ON CONFLICT (box) DO UPDATE SET bytes = bytes + ?, objects = objects + 1, last = ?')
+            .bind(box, use.bytes + body.byteLength, use.objects + 1, now, body.byteLength, now),
+        ]);
         return say(201, 'created');
       }
       return say(405, 'method not allowed');

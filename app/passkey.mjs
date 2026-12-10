@@ -70,3 +70,35 @@ export async function open({ space, ...options }) {
   try { return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(k.iv), additionalData: bound(space, id) }, await lockingKey(prf, salt, 'decrypt'), unb64(k.ct))); }
   catch { throw fail('WRONG_PASSKEY', 'That passkey could not open this space. Use your password.'); }
 }
+
+// ---- a passkey for an account's list of spaces -------------------------------------------------------------------------------------------------------------------------
+// The record above lives on one device. For an ACCOUNT (the Google one that keeps a person's spaces) it is also put in the account itself, so that on a new device the
+// passkey (which a phone or a password manager syncs) can open the list without the passphrase. What is kept is only what a passkey can open: the passphrase, locked
+// under a key that only the authenticator can make. Whoever holds the account holds that, and can do nothing with it.
+const KEPT = 'passkey-';
+/** the record, to be kept in an account */
+export const exportRecord = (space, storage = globalThis.localStorage) => record(space, storage);
+/** take in a record that came from an account: its keys are added to what this device has. A record made with another salt cannot be joined to this one, so it is left out (returns how many keys were added). */
+export function importRecord(space, incoming, storage = globalThis.localStorage) {
+  if (!incoming || incoming.v !== 1 || !Array.isArray(incoming.keys) || typeof incoming.salt !== 'string' || typeof incoming.rpId !== 'string') return 0;
+  const have = record(space, storage);
+  if (have && (have.salt !== incoming.salt || have.rpId !== incoming.rpId)) return 0;
+  const keys = [...(have?.keys || [])]; let added = 0;
+  for (const k of incoming.keys) if (k && typeof k.id === 'string' && typeof k.iv === 'string' && typeof k.ct === 'string' && !keys.some((x) => x.id === k.id)) { keys.push({ id: k.id, label: String(k.label || 'Passkey').slice(0, 60), made: String(k.made || ''), iv: k.iv, ct: k.ct }); added++; }
+  if (added) storage.setItem(at(space), JSON.stringify({ v: 1, rpId: incoming.rpId, salt: incoming.salt, keys }));
+  return added;
+}
+/** put this device's record on the account (a carrier: list / get / putNew), as one more object */
+export async function saveToAccount(carrier, space, storage = globalThis.localStorage) {
+  const r = record(space, storage); if (!r) throw fail('NO_PASSKEY', 'No passkey is set up here yet.');
+  const name = `${KEPT}${[...random(8)].map((x) => x.toString(16).padStart(2, '0')).join('')}.fbp`;
+  await carrier.putNew(name, te.encode(JSON.stringify(r))); return name;
+}
+/** read every passkey record the account holds into this device; returns how many passkeys were new here */
+export async function loadFromAccount(carrier, space, storage = globalThis.localStorage) {
+  let added = 0;
+  for (const n of (await carrier.list()).filter((x) => x.startsWith(KEPT) && x.endsWith('.fbp'))) {
+    try { const b = await carrier.get(n); if (b) added += importRecord(space, JSON.parse(td.decode(b)), storage); } catch (e) { /* a damaged one is left out */ }
+  }
+  return added;
+}
