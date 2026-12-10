@@ -4,7 +4,10 @@
 /** a link for another device: a web address here, or one that opens the app from the other phone's camera */
 function joinUrl(link, key) {
   const part = '#' + (key || 'join') + '=' + link;
-  return window.EODB_SHELL ? 'foldbase://link' + part : location.origin + location.pathname + part;
+  if (window.EODB_SHELL) return 'foldbase://link' + part;
+  const base = linkBase();   // a page on this computer links through its hosted relay's address, never its own
+  if (!base) throw new Error(NO_LINK);
+  return base + part;
 }
 
 /** how the radio stands, as [what to say, what the button says or null] */
