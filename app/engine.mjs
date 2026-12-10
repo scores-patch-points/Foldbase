@@ -77,6 +77,7 @@ export const OPS = {
   'pim-cred+': ['pim-cred', 'INS·Figure'], 'pim-acct=': ['pim-acct', 'DEF·Figure'], 'pim-helper=': ['pim-helper', 'DEF·Figure'],   // an account's sign-in sealed to the helper's key; what the helper reports about it; a helper announcing itself   // read / archived, newest wins; a rule about mail from one sender
   'sinv+': ['sealed-invite', 'INS·Figure'],   // an invitation to another space, sealed to ONE device's key (a DM, or an administrator's read access): the log shows that it exists and for whom, not what it says
   'dev=': ['device-set', 'DEF·Figure'],   // what the founder says about a linked device: that a mirror is an always-on server
+  'browse+': ['browse', 'INS·Figure'], 'browse=': ['browse-set', 'DEF·Figure'],   // the browser (browser-core.mjs): a bookmark, a reading-list item or a page sent to a device; and a setting, what a site may do, or a device's open tabs
 };
 const KIND_OP = Object.fromEntries(Object.entries(OPS).map(([op, [kind]]) => [kind, op]));
 const INFRA = new Set(['frame', 'kind', 'signature', 'capability', 'device-key', 'recovery', 'locator', 'safe-copy', 'ack', 'device-name', 'box-key', 'rekey']);
@@ -138,6 +139,7 @@ function addrOf(op, b) {
     case 'folder+': return `folder:${b.id}`; case 'folder=': return `folder:${b.id}:name`; case 'in=': return `in:${b.ref}`; case 'pos=': return `pos:${b.ref}`; case 'ficon=': return `ficon:${b.ref}`; case 'url-in+': return `url-in:${b.id}`;
     case 'pim-cred+': return `pim-cred:${b.id}:${n()}`; case 'pim-acct=': return `pim-acct:${b.id}`; case 'pim-helper=': return `pim-helper:${b.dev}`;
     case 'ice=': return 'ice:relay';
+    case 'browse+': return `browse:${b.k}:${b.id}`; case 'browse=': return `browse:${b.key}`;
     case 'blkm=': return `blk:${b.doc}:${b.id}:at`;
     case 'shc=': return `sheet:${b.doc}:${n()}`; case 'shs=': return `sheet:${b.doc}:tabs`;
     case 'ws=': return `ws:${b.id}`; case 'tb=': return `tb:${b.id}`;

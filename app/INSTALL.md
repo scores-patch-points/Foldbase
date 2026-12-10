@@ -12,7 +12,7 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 |---|---|---|---|---|---|
 | [Web app (any browser)](#web-app) | browser | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, webrtc, file | - | tested |
 | [Android app (phone to phone, no internet)](#android-app) | android | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, nearby | - | kit |
-| [Browser extension](#extension) | browser | surface | - | - | tested |
+| [Browser extension](#extension) | browser | surface | relay | - | tested |
 | [Headless node (always on, no screen)](#headless-node) | node | peer | relay, http, mailbox, lora, direct, reticulum, lxmf, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
 | [Projection server (tables, SQL, export, webhooks)](#projection-server) | node | peer | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
 | [Assistant connection (MCP server)](#assistant) | node | peer | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
@@ -34,8 +34,8 @@ The full app: tables, files, documents, automations, chat, the log. Data is seal
 - **Needs:** a browser with WebCrypto (Chromium verified; Firefox and Safari not run); one URL that serves the page, and one route both devices can reach (a file carried between them counts)
 - **Joins a shared space:** opens a share link (#join=...) as a guest, or a sealed file with its password; stored under the space name the link carries
 - **Writes:** every op in the contract below, from its screens
-- **Files:** `app/index.html`, `app/serve.mjs`, `app/engine.mjs`, `app/peers.mjs`, `app/space-file.mjs`; **tests:** `app/test/share.test.mjs`, `app/test/engine.test.mjs`, `app/test/webrtc.test.mjs`, `app/test/space-file.test.mjs`
-- **Limits:** every member with the link reads everything (no per-person read scopes yet); two libraries (parsing, formulas) still load from a CDN; a direct connection is off until turned on on both devices, needs a relay to introduce them (there is no introduction by hand), and does not carry a file over 64 MB; a sealed file holds the whole space every time, and is built in memory
+- **Files:** `app/index.html`, `app/serve.mjs`, `app/engine.mjs`, `app/peers.mjs`, `app/space-file.mjs`, `app/browser-core.mjs`, `app/browser-ui.mjs`, `app/browser-host-framed.mjs`, `app/browser.html`; **tests:** `app/test/share.test.mjs`, `app/test/engine.test.mjs`, `app/test/webrtc.test.mjs`, `app/test/space-file.test.mjs`, `app/test/browser-core.test.mjs`
+- **Limits:** the Browser shows a page in a sandboxed frame, so a site that refuses to be framed stays blank (it can be opened in a browser tab), and find, zoom, printing, downloads and private tabs need the desktop app; every member with the link reads everything (no per-person read scopes yet); two libraries (parsing, formulas) still load from a CDN; a direct connection is off until turned on on both devices, needs a relay to introduce them (there is no introduction by hand), and does not carry a file over 64 MB; a sealed file holds the whole space every time, and is built in memory
 
 Install:
 ```
@@ -71,22 +71,23 @@ open it on both phones; share the space on one and open its code on the other (a
 ## Browser extension
 <a id="extension"></a>
 
-The same engine in a background service worker, with a content script that reads the page you are on when asked.
+The same engine in a background service worker, a content script that reads the page you are on when asked, and a browser panel (tabs, address bar, bookmarks, history, downloads) that is the same screen the web app and the desktop app show.
 
-- **Needs:** Chrome, Edge or Firefox
-- **Joins a shared space:** not yet: it opens a local space and never shares or joins
-- **Writes:** page readings into its own local space
-- **Files:** `extension/manifest.json`, `extension/background.js`, `extension/package.mjs`; **tests:** `extension/package.test.mjs`
-- **Limits:** local only: no routes, so it does not yet sync with the other apps; the full app UI is not mounted in the side panel
+- **Needs:** Chrome 114 or later, or Edge (Firefox has no side panel API)
+- **Joins a shared space:** a link from the app, pasted into the panel: it then holds that space instead of one of its own (boot.js connect)
+- **Writes:** page readings, and the browser's bookmarks, settings, site decisions and pages sent between devices, into the space it holds
+- **Files:** `extension/manifest.json`, `extension/background.js`, `extension/boot.js`, `extension/mount.js`, `extension/package.mjs`, `app/browser-host-chrome.mjs`, `app/browser-core.mjs`, `app/browser-ui.mjs`; **tests:** `extension/package.test.mjs`, `extension/boot.test.mjs`, `app/test/browser-host-chrome.test.mjs`
+- **Limits:** joining is by pasting a link, and was tried against a relay in a test, not against a second browser or a phone; only the relay route was tried from here; Chrome does not let an extension replace its own code: a newer build is found by comparing stamps and offered as a download to load again; find in page, private tabs, permission prompts and cookie settings are the browser's own: the panel does not offer them; the full app UI is not mounted in the side panel: the browser is
 
 Install:
 ```
 node extension/package.mjs          # writes extension/dist/eodb-extension.zip
-unzip it, then chrome://extensions > Developer mode > Load unpacked (Firefox: about:debugging > Load Temporary Add-on)
+unzip it, then chrome://extensions > Developer mode > Load unpacked
 ```
 Run:
 ```
-open the side panel: status, and "read this page"
+open the browser panel (Alt+Shift+B, or the toolbar button): tabs, bookmarks, history, downloads
+paste a link from the app (Devices, add a device) at the foot of the panel to join your space
 ```
 
 ## Headless node (always on, no screen)
@@ -368,7 +369,7 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 ## Why they are commensurable
 
 - **One log.** Every app holds the same pharos log: content-addressed entries with a cell, a kind, an address and the causal frontier its writer had seen. The log is the database; tables, indexes and exports are deletable folds of it. (`app/vendor/pharos/core.mjs`)
-- **One vocabulary of writes.** Every surface writes the same 72 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), keep= (kept-at), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper), sinv+ (sealed-invite), dev= (device-set). (`app/engine.mjs OPS`)
+- **One vocabulary of writes.** Every surface writes the same 74 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), keep= (kept-at), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper), sinv+ (sealed-invite), dev= (device-set), browse+ (browse), browse= (browse-set). (`app/engine.mjs OPS`)
 - **One identity.** An account key grants each device a capability; every entry is signed by its device and counts only if a grant chain reaches the account. A guest device is granted through the invite in the link. (`app/engine.mjs, app/vendor/pharos/access.mjs`)
 - **One seal.** Everything leaves a device AES-256-GCM sealed under the space key, bound to its object name. Relays, mailboxes and bridges carry ciphertext and never hold the key. (`app/net.mjs sealedCarrier`)
 - **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, direct, reticulum, lxmf, nearby, webrtc, file. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)
