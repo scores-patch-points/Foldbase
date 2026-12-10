@@ -78,6 +78,24 @@ export const COPY = {
     working: 'Working', notWorking: 'Not answering', notTried: 'Not tried yet', here: 'This device', copyId: 'Copy',
     missing: 'Some changes made on other devices are missing from the places you keep this network. Open Foldbase on those devices so they can put them back.',
   },
+  // adding a device that is beside this one, with two codes and nothing in between. Plain words: "a code", "straight to each other"; never a link, a server or a key.
+  beside: {
+    button: 'Add a device beside you', buttonLine: 'No internet needed. Show a code on this screen and scan it with the other device.', title: 'Add a device beside you',
+    steps: ['On the other device, open Foldbase and choose \u201cI have a link from another device\u201d.', 'Scan the code below with it, or paste it there.', 'It will show a code of its own. Scan that one here.'],
+    fine: 'The two devices connect straight to each other, so they need to be near each other, on the same Wi-Fi. Nothing goes through anyone else. While they are connected they can see each other\u2019s network address.',
+    vpn: 'If either device is using a VPN, this may not connect. Use \u201cAdd a device or person\u201d instead.', vpnAfter: 'If either device is using a VPN, turn it off for a minute and try again.',
+    theirs: 'Its code', scan: 'Scan its code', stopScan: 'Stop scanning', paste: 'Or paste its code here', pastePlaceholder: 'The code it shows', connect: 'Connect', cancel: 'Cancel',
+    waiting: 'Waiting for the other device\u2026', connecting: 'Connecting\u2026', connected: 'Connected. The other device is now part of this network.', failed: 'It did not connect',
+    notOurs: 'That is not a code made by this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste the code instead.',
+    copy: 'Copy the code', copied: 'Copied.', close: 'Close', making: 'Making the code\u2026',
+  },
+  // the new device's side: it has scanned or pasted the first code, and shows its own
+  join: {
+    title: 'I have a link from another device', line: 'Paste a link or a code from your other device, or scan its code with the camera.', scan: 'Scan a code', stopScan: 'Stop scanning', placeholder: 'Paste the link or code', go: 'Continue', cancel: 'Cancel',
+    notOurs: 'That is not a link or a code from this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste it instead.',
+    showTitle: 'Show this to the other device', showLine: 'On the device that showed you the first code, press \u201cScan its code\u201d and scan this one.', showCopy: 'Copy the code', showWaiting: 'Waiting for the other device\u2026',
+    failedTitle: 'It did not connect', failedLine: 'Start again from the other device: it shows a new code each time.',
+  },
   // checking a device: before a private conversation is started with someone, the two of them compare a short code by voice. Plain words: it is "a code", never a key.
   people: {
     title: 'Check a device', intro: 'Before you start a private conversation with someone, check that the device is really theirs. A name does not prove it: anyone who runs the network can add a device and call it by someone\u2019s name.',
@@ -167,11 +185,42 @@ export function detailsHtml(summary, { link = '', invites = [] } = {}, h) {
   const add = summary.founder && !summary.mirror
     ? `<div class="gt">${esc(D.add)}</div><div class="note" style="margin-bottom:8px">${esc(D.addLine)}</div>${link ? `<div style="display:flex;gap:8px"><input class="txt mono" readonly value="${esc(link)}" aria-label="${esc(D.add)}" onclick="this.select()"><button class="b" type="button" onclick="netCopyLink()">${esc(D.copy)}</button><button class="b p" type="button" onclick="netSendLink()">${esc(D.send)}</button></div>` : `<button class="b p" type="button" onclick="netMakeLink()">${esc(D.add)}</button>`}`
     : `<div class="gt">${esc(D.add)}</div><div class="note">${esc(D.guest)}</div>`;
+  const nearby = summary.founder && !summary.mirror ? `<div class="note" style="margin:10px 0 6px">${esc(COPY.beside.buttonLine)}</div><button class="b" type="button" onclick="besideOpen()">${esc(COPY.beside.button)}</button>` : '';
   return `<div class="fh" style="margin-bottom:6px"><h2>${esc(D.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="Close" onclick="closeM()">${ic('x')}</button></div>`
     + invitesHtml(invites, h) + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${esc(summary.deviceName)} · ${esc(roleName(summary.role))}</small></div></div>`
     + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn" style="margin:6px 0">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note" style="margin:6px 0">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
     + (summary.founder && !summary.mirror ? `<button class="b ${p.state === 'ready' ? 'g' : 'p'}" type="button" onclick="openWizard()">${esc(p.state === 'ready' ? D.change : D.setup)}</button>` : '')
-    + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h)}${add}`;
+    + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h)}${add}${nearby}`;
+}
+
+/** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. */
+export function besideHtml({ canScan = false } = {}, h) {
+  const { esc, ic } = H(h), C = COPY.beside;
+  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(C.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`
+    + `<ol class="nhow">${C.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
+    + `<div style="display:flex;justify-content:center"><img id="besideqr" alt="${esc(C.title)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>`
+    + `<div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap"><button class="b" type="button" onclick="besideCopy('first')">${esc(C.copy)}</button></div>`
+    + `<div class="gt">${esc(C.theirs)}</div>`
+    + (canScan ? `<div id="besidecam" hidden><video id="besidevideo" playsinline muted style="width:100%;max-height:260px;border-radius:8px;background:#000"></video></div><button class="b p" id="besidescan" type="button" onclick="besideScan()">${esc(C.scan)}</button>` : '')
+    + `<div class="note" style="margin-top:8px">${esc(C.paste)}</div><div style="display:flex;gap:8px;margin-top:4px"><input id="besidein" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.pastePlaceholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')besideReply()"><button class="b" type="button" onclick="besideReply()">${esc(C.connect)}</button></div>`
+    + `<div id="besidesays" role="status" aria-live="polite" style="margin-top:10px"><div class="note">${esc(C.waiting)}</div></div>`
+    + `<div class="note" style="margin-top:12px">${esc(C.fine)}</div><div class="note" style="margin-top:6px">${esc(C.vpn)}</div>`;
+}
+/** the new device's first screen: a box for the link or code, and the camera if this browser can use it */
+export function joinHtml({ canScan = false } = {}, h) {
+  const { esc, ic } = H(h), C = COPY.join;
+  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(C.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(C.cancel)}" onclick="joinClose()">${ic('x')}</button></div>`
+    + `<div class="note" style="margin-bottom:8px">${esc(C.line)}</div>`
+    + (canScan ? `<div id="joincam" hidden><video id="joinvideo" playsinline muted style="width:100%;max-height:260px;border-radius:8px;background:#000"></video></div><button class="b p" id="joinscan" type="button" onclick="joinScan()">${esc(C.scan)}</button>` : '')
+    + `<div style="display:flex;gap:8px;margin-top:8px"><input id="joinin" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.placeholder)}" aria-label="${esc(C.title)}" onkeydown="if(event.key==='Enter')joinGo()"><button class="b" type="button" onclick="joinGo()">${esc(C.go)}</button></div>`
+    + `<div id="joinsays" role="status" aria-live="polite" style="margin-top:10px"></div>`;
+}
+/** what the new device shows while the connection is made: its own code, to be scanned by the first device */
+export function besideShowHtml(h) {
+  const { esc } = H(h), C = COPY.join;
+  return `<div class="bootwrap"><div class="bootcard"><h2>${esc(C.showTitle)}</h2><p class="sub">${esc(C.showLine)}</p>`
+    + `<div style="display:flex;justify-content:center"><img id="besideqr2" alt="${esc(C.showTitle)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px"></div>`
+    + `<button class="b" type="button" style="margin-top:10px" onclick="besideCopy('reply')">${esc(C.showCopy)}</button><div class="note" id="besidesays2" role="status" style="margin-top:10px">${esc(C.showWaiting)}</div></div></div>`;
 }
 
 const card = (id, c, state, esc, extra = '') => {

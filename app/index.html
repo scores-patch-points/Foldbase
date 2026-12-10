@@ -34,6 +34,7 @@ import * as GHelp from './google-setup-help.mjs';window.EODB_GHELP=GHelp;
 import * as Guide from './security-guide.mjs';window.EODB_GUIDE=Guide;
 import * as Features from './features.mjs';window.EODB_FEATURES=Features;
 import * as NetUI from './network-ui.mjs';window.EODB_NETUI=NetUI;
+import * as BesideCode from './beside.mjs';window.EODB_BESIDE=BesideCode;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
 import * as Pull from './pull.mjs';window.EODB_PULL=Pull;
 import * as GShare from './gshare.mjs';window.EODB_GSHARE=GShare;
 import * as Media from './media.mjs';window.EODB_MEDIA=Media;
@@ -51,6 +52,7 @@ import * as B from './vendor/pharos/browser-store.mjs';
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
 const join=new URLSearchParams(location.hash.slice(1)).get('join')||undefined;
+const besideText=new URLSearchParams(location.hash.slice(1)).get('beside')||undefined;   // a device being added beside another: the first meeting happens inside the open (beside.mjs)
 const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
 // "Remove this space" queues the space's stores; they go before anything is opened (nothing holds them yet).
 {let drop=[];try{drop=JSON.parse(localStorage.getItem('eodb-drop')||'[]');}catch{}
@@ -85,7 +87,7 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  const [log,blobs]=unsaved?[{backend:B.memoryBackend()},{backend:B.memoryBackend()}]:kept;window.__SPACE=space;if(!framed)sessionStorage.setItem('eodb-space',space);
  // what is read from elsewhere is kept here, sealed, by how often and how lately it is read; the history stays on this device
  const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
- window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,join,rtc:{ice:()=>window.EODB_ICE?window.EODB_ICE():[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...opts}).then(e=>{window.ENGINE=e;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
+ window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,join,rtc:{ice:()=>window.EODB_ICE?window.EODB_ICE():[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText?{beside:{text:besideText,shown:t=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(besideText&&join)history.replaceState(null,'',location.pathname+location.search+'#join='+join);window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
@@ -2430,8 +2432,9 @@ function openSealedLink(token){
 async function openCodeLink(code,from){history.replaceState(null,'',location.pathname+location.search);
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub" id="cmsg">Collecting your link…</p></div></div>');
  try{goJoin(await EODB_LINK.takeCode(code,from||location.origin));}catch(x){document.getElementById('cmsg').textContent=x.message;}}
-function usePasted(text){const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL)try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
-function pasteLink(){const t=prompt('Paste the link from your other device');if(t&&!usePasted(t))alert('That is not a Foldbase link.');}
+function besideGo(text){const i=EODB_BESIDE.readInvite(text);if(!i)return false;history.replaceState(null,'',location.pathname+location.search+'#join='+i.link+'&beside='+String(text).replace(/\s+/g,''));location.reload();return true;}   // regex-ok: whitespace in a pasted code
+function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL)try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
+function pasteLink(){joinOpen();}
 function emailSheet(){openSheet('<div class="fh" style="margin-bottom:10px"><h2>Email a link to your phone</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div><div class="note" style="margin-bottom:10px">The email carries the link locked with this password. You type the password on the phone. Anyone who has both can open your space.</div><div class="field"><input id="epw" type="password" placeholder="Link password (8 or more characters)" autocomplete="new-password"><input id="epw2" type="password" placeholder="Type it again" autocomplete="new-password" style="margin-top:8px"></div><div class="fh" style="margin-top:10px"><button class="b p" onclick="makeEmailLink()">Make locked link</button></div><div id="eout"></div>');}
 async function makeEmailLink(){const a=document.getElementById('epw').value,b=document.getElementById('epw2').value,out=document.getElementById('eout');
  if(!mailShareOk())return;
@@ -2563,7 +2566,7 @@ function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save,
 let UNSAVED=false,SAVING=null,WAITING=[];
 function guardUnsaved(){
  ENGINE.append=(op,body,of)=>{WAITING.push([op,body,of]);keepNow();return {id:null,body};};
- for(const k of ['share','mirrorLink','assistantLink','addRoute','shareFile','exportFile'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
+ for(const k of ['share','mirrorLink','assistantLink','addRoute','shareFile','exportFile','besideStart'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
  if(!window.EODB_CANT_SAVE&&!document.getElementById('unsaved')){const b=document.createElement('button');b.id='unsaved';b.textContent='Nothing is saved yet. Tap to save or sign in.';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;background:var(--s1);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:8px 16px;font:600 13px system-ui;cursor:pointer';b.onclick=()=>keepNow(true);document.body.appendChild(b);}}
 /** true once there is a real space to keep things in; false if the person chose not to */
 // `ask`: the person pressed to sign in, so show the screen (password, or a link or file from another device). Saving alone never does.
@@ -3062,6 +3065,52 @@ async function checkDevice(pub){
   let ok=false;try{ok=await ENGINE.verifyMember(pub,box.value);}catch(e){ok=false;}
   NETC={};out.innerHTML=EODB_NETUI.checkResultHtml(ok,{esc,ic});
 }
+/* adding a device beside this one (beside.mjs; peers.mjs, inviteBeside): this device shows a code, the new one shows a code back, and the two connect straight to each other with no relay.
+   The code is a picture to scan (a phone camera, or this page's own camera where the browser can read one) or text to paste, so a camera is never required. */
+let BESIDE=null,BESIDE_REPLY='',BESIDE_CAM=null,JOIN_CAM=null;
+const besideSay=(t,bad)=>{const e=document.getElementById('besidesays');if(e)e.innerHTML='<div class="note'+(bad?' wwarn':'')+'">'+esc(t)+'</div>';};
+async function qrFor(text){try{return await qrUrl(text,{margin:2,width:560,errorCorrectionLevel:'M'});}catch(e){return await qrUrl(text,{margin:2,width:560,errorCorrectionLevel:'L'});}}
+function besideStop(){if(BESIDE_CAM){BESIDE_CAM.stop();BESIDE_CAM=null;}const h=BESIDE;BESIDE=null;if(h)h.cancel();}
+function besideClose(){besideStop();closeM();}
+async function besideOpen(){
+  const C=EODB_NETUI.COPY.beside,fd=feat().direct;
+  if(!fd.ok){alert(fd.why+' '+fd.instead);return;}
+  try{
+    besideStop();openSheet('<div class="note">'+esc(C.making)+'</div>');window.KEEP_CLOSE=besideStop;
+    const h=await ENGINE.besideStart();BESIDE=h;
+    openSheet(EODB_NETUI.besideHtml({canScan:EODB_SCAN.canScan()},{esc,ic}));window.KEEP_CLOSE=besideStop;
+    document.getElementById('besideqr').src=await qrFor(h.code);
+    h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.vpnAfter,true);});
+  }catch(e){besideStop();closeM();alert(C.failed+': '+(e&&e.message||e));}
+}
+async function besideReply(text){
+  const C=EODB_NETUI.COPY.beside,h=BESIDE;if(!h)return false;
+  const t=text!==undefined?text:((document.getElementById('besidein')||{}).value||'');
+  try{besideSay(C.connecting);await h.reply(t);return true;}catch(e){besideSay(e&&e.message||String(e),true);return false;}
+}
+async function besideScan(){
+  const C=EODB_NETUI.COPY.beside,cam=document.getElementById('besidecam'),video=document.getElementById('besidevideo'),btn=document.getElementById('besidescan');if(!video)return;
+  if(BESIDE_CAM){BESIDE_CAM.stop();BESIDE_CAM=null;cam.hidden=true;btn.textContent=C.scan;return;}
+  try{
+    cam.hidden=false;btn.textContent=C.stopScan;
+    BESIDE_CAM=await EODB_SCAN.startScan(video,async text=>{if(!/^FBH1\./.test(text.trim())){besideSay(C.notOurs,true);return false;}const ok=await besideReply(text);if(ok){cam.hidden=true;btn.textContent=C.scan;BESIDE_CAM=null;}return ok;});   // regex-ok: the prefix of our own code
+  }catch(e){cam.hidden=true;btn.textContent=C.scan;besideSay(e&&e.name==='NotAllowedError'?C.cameraRefused:C.noCamera,true);}
+}
+function besideCopy(which){const t=which==='reply'?BESIDE_REPLY:(BESIDE&&BESIDE.code)||'';if(t&&navigator.clipboard)navigator.clipboard.writeText(t).then(()=>{const e=document.getElementById(which==='reply'?'besidesays2':'besidesays');if(e)e.textContent=EODB_NETUI.COPY.beside.copied;});}
+/* the new device: a link or a code, pasted or scanned. A code made for adding a device carries the link, so the page opens the network from it and does the first meeting inside that open. */
+function joinStop(){if(JOIN_CAM){JOIN_CAM.stop();JOIN_CAM=null;}}
+function joinClose(){joinStop();closeM();}
+function joinSay(t){const e=document.getElementById('joinsays');if(e)e.innerHTML='<div class="note wwarn">'+esc(t)+'</div>';}
+function joinOpen(){openSheet(EODB_NETUI.joinHtml({canScan:EODB_SCAN.canScan()},{esc,ic}));window.KEEP_CLOSE=joinStop;const b=document.getElementById('joinin');if(b&&b.focus)b.focus();}
+function joinGo(text){const t=text!==undefined?text:((document.getElementById('joinin')||{}).value||'');if(!usePasted(t)){joinSay(EODB_NETUI.COPY.join.notOurs);return false;}joinStop();return true;}
+async function joinScan(){
+  const C=EODB_NETUI.COPY.join,cam=document.getElementById('joincam'),video=document.getElementById('joinvideo'),btn=document.getElementById('joinscan');if(!video)return;
+  if(JOIN_CAM){JOIN_CAM.stop();JOIN_CAM=null;cam.hidden=true;btn.textContent=C.scan;return;}
+  try{cam.hidden=false;btn.textContent=C.stopScan;JOIN_CAM=await EODB_SCAN.startScan(video,text=>{if(joinGo(text)){return true;}return false;});}
+  catch(e){cam.hidden=true;btn.textContent=C.scan;joinSay(e&&e.name==='NotAllowedError'?C.cameraRefused:C.noCamera);}
+}
+/** what the new device shows while the connection is made: its own code, to be read by the first device */
+window.EODB_BESIDE_SHOWN=async code=>{BESIDE_REPLY=code;bootScreen(EODB_NETUI.besideShowHtml({esc,ic}));const img=document.getElementById('besideqr2');if(img)img.src=await qrFor(code);};
 async function netMakeLink(){try{await shareSpace();}catch(e){alert('The link was not made: '+(e&&e.message||e));return;}if(U.shareLink)openNetwork();}
 function netCopyLink(){copyLink();}
 function netSendLink(){sendSpace();}
