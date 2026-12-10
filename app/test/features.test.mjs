@@ -29,6 +29,7 @@ test('passkeys: three different causes give three different reasons, and each sa
   assert.match(insecure.why, /secure page/); assert.match(address.why, /web name/);
   assert.equal(new Set([none.why, insecure.why, address.why]).size, 3, 'the reasons are not the same sentence');
   assert.equal(F.look(browser({ location: { hostname: 'localhost' } })).passkey.ok, true, 'localhost is a name');
+  assert.deepEqual([none.cause, noApi.cause, insecure.cause, address.cause], ['browser', 'browser', 'address', 'address'], 'a browser without passkeys is the browser\'s doing; a page it will not give them to is the address\'s');
 });
 
 test('direct connections and videos kept on another device: each needs what it needs, and says so', () => {
@@ -112,4 +113,43 @@ test('the page shows one strip, closes it for good, and shows it again only when
   ctx.nlgdBar(); assert.equal(bar, null, 'closed stays closed');
   g = browser({ RTCPeerConnection: undefined, PublicKeyCredential: undefined }); ctx.nlgdBar(); assert.ok(bar, 'a new thing switched off brings it back');
   g = browser(); ctx.nlgdBar(); assert.equal(bar, null, 'and it goes when nothing is switched off');
+});
+
+test('an address that cannot do something is not a limited browser: no strip, and Settings still lists it, as the address\'s', () => {
+  const at = (hostname, over = {}) => F.look(browser({ location: { hostname }, ...over }));
+  // the desktop app is opened at 127.0.0.1, and a bare address cannot have a passkey; the browser is fine
+  assert.equal(F.lifeguard(at('127.0.0.1')), null, 'no strip for an address');
+  assert.deepEqual(F.limits(at('127.0.0.1')).map((x) => [x.id, x.cause]), [['passkey', 'address']], 'but it is listed, with its cause');
+  assert.equal(F.lifeguard(at('192.168.1.20')), null, 'any bare address');
+  // a plain http page: a real browser hides passkeys, the worker and more from it, and that is the page's doing, not a browser that is limited
+  const plainHttp = at('192.168.1.20', { isSecureContext: false, PublicKeyCredential: undefined, navigator: { credentials: undefined, serviceWorker: undefined } });
+  assert.equal(F.lifeguard(plainHttp), null);
+  assert.deepEqual(F.limits(plainHttp).map((x) => [x.id, x.cause]), [['passkey', 'address'], ['video', 'address']]);
+  assert.match(plainHttp.passkey.why, /secure page/, 'and the reason names the page, not the browser');
+});
+
+test('a browser that really lacks things still gets the strip, and the address does not change that', () => {
+  for (const host of ['127.0.0.1', 'localhost', 'app.example.org']) {
+    const tor = F.look(browser({ location: { hostname: host }, PublicKeyCredential: undefined, RTCPeerConnection: undefined }));
+    assert.equal(F.lifeguard(tor).key, 'passkey,direct,video', host);
+  }
+  assert.equal(F.lifeguard(F.look(browser({ WebAssembly: undefined }))).key, 'wasm');
+  // both at once: only the browser's own are in what the strip says it is closed on
+  const both = F.look(browser({ location: { hostname: '127.0.0.1' }, RTCPeerConnection: undefined }));
+  assert.deepEqual(F.limits(both).map((x) => [x.id, x.cause]), [['passkey', 'address'], ['direct', 'browser'], ['video', 'browser']]);
+  assert.equal(F.lifeguard(both).key, 'direct,video');
+  assert.equal(F.lifeguard(both, 'direct,video'), null, 'closing it holds while only an address problem is added');
+});
+
+test('Settings separates what the browser lacks from what the address lacks', async () => {
+  const fs = await import('node:fs'), vm = await import('node:vm'), page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const a = page.indexOf('function vBrowser('); assert.ok(a >= 0); const src = page.slice(a, page.indexOf('\nfunction googleWarn', a));
+  const card = (g) => { const ctx = vm.createContext({ esc: String, ic: () => '', window: { EODB_FEATURES: { limits: () => F.limits(F.look(g)) } } }); vm.runInContext(src, ctx); return ctx.vBrowser(); };
+  const onlyAddress = card(browser({ location: { hostname: '127.0.0.1' } }));
+  assert.match(onlyAddress, /THIS ADDRESS/); assert.ok(!/THIS BROWSER/.test(onlyAddress), 'an address problem is not called a browser problem'); assert.match(onlyAddress, /Nothing is wrong with the browser/); assert.match(onlyAddress, /localhost/);
+  const onlyBrowser = card(browser({ RTCPeerConnection: undefined }));
+  assert.match(onlyBrowser, /THIS BROWSER/); assert.ok(!/THIS ADDRESS/.test(onlyBrowser));
+  const both = card(browser({ location: { hostname: '127.0.0.1' }, RTCPeerConnection: undefined }));
+  assert.ok(both.indexOf('THIS BROWSER') >= 0 && both.indexOf('THIS ADDRESS') > both.indexOf('THIS BROWSER'));
+  assert.equal(card(browser()), '', 'nothing off, nothing shown');
 });
