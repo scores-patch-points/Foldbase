@@ -88,7 +88,8 @@ test('who the network is for is said by the founder and seen by everyone, and de
 
 test('the summary has what the badge and the window show, and its verdict follows what the places and devices are for', async () => {
   const { A, J, uri } = await pair(), s = A.networkSummary();
-  assert.deepEqual(Object.keys(s).sort(), ['audience', 'deviceName', 'founder', 'ids', 'mirror', 'missing', 'nodes', 'places', 'plan', 'role', 'spaceName']);
+  assert.deepEqual(Object.keys(s).sort(), ['audience', 'deviceName', 'founder', 'ids', 'members', 'mirror', 'missing', 'nodes', 'places', 'plan', 'role', 'spaceName']);
+  assert.ok(Array.isArray(s.members) && s.members.every((m) => !('box' in m) && typeof m.verified === 'boolean'), 'the people the page is told of carry no key to be written to, only whether their code was checked');
   assert.equal(s.founder, true); assert.equal(J.networkSummary().founder, false); assert.equal(s.ids.node, A.ids().node); assert.equal(s.nodes.filter((n) => n.self).length, 1); assert.equal(s.nodes.length, 2);
   assert.equal(s.plan.state, 'needs-meeting-point', 'a relay on 127.0.0.1 can be reached only from this computer, so it starts as a bridge and not a meeting point'); assert.equal(s.places.find((p) => p.uri === uri).label.length > 0, true);
   await A.setPlaceRole(uri, 'dead-drop'); assert.equal(A.networkSummary().plan.state, 'ready', 'until the founder says every device can reach it'); assert.equal(A.networkSummary().plan.dot, 'ok');
