@@ -3266,11 +3266,13 @@ async function archiveNote(id,on){await act('doc=',{id,archived:on});snack(on?'N
 /* ---- home: everything, most recently changed first (the way a drive opens) ---- */
 function lastTouched(){const m=new Map();for(const e of LOG){const b=e.body||{};for(const k of [b.doc,b.tb,b.id,b.hash])if(k)m.set(k,e.ts);}return m;}
 const ago=ts=>{if(!ts)return '';const s=(Date.now()-ts)/1000;if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';return new Date(ts).toLocaleDateString([], {month:'short',day:'numeric'});};
-const KINDS=[['note','Notes','notes','note-pencil'],['doc','Documents','docs','file-text'],['sheet','Spreadsheets','sheets','grid-nine'],['table','Tables','tables','table'],['file','Files','files','archive']];
+const KINDS=[['note','Notes','notes','note-pencil'],['doc','Documents','docs','file-text'],['sheet','Spreadsheets','sheets','grid-nine'],['table','Tables','tables','table'],['file','Files','files','archive'],['video','Videos','videos','film-slate']];
 function homeItems(){const when=lastTouched(),out=[];
  for(const d of D.docs)if(!(d.kind==='note'&&d.archived))out.push({k:d.kind==='note'?'note':d.kind==='sheet'?'sheet':'doc',key:d.id,name:d.title||'Untitled',ts:when.get(d.id),eid:d.eid});
  for(const t of D.tb)out.push({k:'table',key:t.id,name:t.name,ts:when.get(t.id),eid:t.eid,extra:t.r.length+' record'+(t.r.length===1?'':'s')});
  for(const f of D.files)out.push({k:'file',key:f.hash,name:shownName(f.name),ts:when.get(f.hash),eid:f.eid,ws:f.ws});
+ // a video is not copied anywhere: it stays on the device that has it, and the others play it from there. Home shows it with where it is kept, as the Videos screen does.
+ for(const m of videos())out.push({k:'video',key:m.id,name:m.title||'Video',ts:when.get(m.id),eid:m.eid,extra:'on '+serverName(m.server),poster:posterSrc(m.poster)});
  return out.filter(x=>shows((KINDS.find(k=>k[0]===x.k))[2])).sort((a,b)=>(b.ts||0)-(a.ts||0));}
 /* Home is a desktop: an icon for each note, document, spreadsheet, table and file, and for the folders you make here. Drag an icon to put it
    where you like (that is a "pos=" entry, so it can be undone); drop it on a folder to put it inside; a folder opens in place. Icons you have
@@ -3298,7 +3300,7 @@ function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf
  const fl=kidsOf('home',cur),crumb=(id,t)=>'<button data-drop="'+id+'" onclick="goFolder(\'home\',\''+id+'\')">'+esc(t)+'</button>';
  const tile=(ref,i,kind,icon,name,sub,img)=>'<div class="dk" role="button" tabindex="0" data-ref="'+esc(ref)+'" data-k="'+kind+'" data-i="'+i+'" aria-label="'+esc(name)+(sub?', '+esc(sub):'')+'"><span class="dki'+(img?' img':'')+'">'+(img?'<img alt="" draggable="false" src="'+img+'">':ic(icon))+'</span><span class="dkn">'+esc(name)+'</span>'+
   (ENGINE.mirror?'':'<button class="dkm" aria-label="More for '+esc(name)+'" data-more="1">'+ic('dots')+'</button>')+'</div>';
- const auto=folderIcons(),tiles=fl.map((g,i)=>{const h=FIC().get('home:'+g.id);return tile('home:'+g.id,g.id,'folder',auto.get(g.id)||'folder',g.name,'folder',h?iconUrl(h):'');}).join('')+HS.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);return tile('home:'+x.key,i,'item',x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):k[3],x.name,k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):''));}).join('');
+ const auto=folderIcons(),tiles=fl.map((g,i)=>{const h=FIC().get('home:'+g.id);return tile('home:'+g.id,g.id,'folder',auto.get(g.id)||'folder',g.name,'folder',h?iconUrl(h):'');}).join('')+HS.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);return tile('home:'+x.key,i,'item',x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):k[3],x.name,k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):''),x.poster||'');}).join('');
  queueMicrotask(deskLayout);
  return '<h1>Home</h1>'+todayCard()+'<div class="chips">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'+
   '<div class="dbar"><nav class="dpath" aria-label="Folders">'+(cur?crumb('','Home')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join(''):'<b>Home</b>')+'</nav>'+
@@ -3347,13 +3349,14 @@ async function folderImageClear(id){closeM();const r=await act('ficon=',{ref:'ho
 function deskOpen(t){if(t.dataset.k==='folder')return goFolder('home',t.dataset.ref.slice(5));openItem(+t.dataset.i);}
 function deskMore(t){if(t.dataset.k==='folder')return folderMenu(t.dataset.ref.slice(5));itemSheet(+t.dataset.i);}
 function openItem(i){const x=homeShown()[i];if(!x)return;NAVOPEN=false;
+ if(x.k==='video'){U.sel='videos';render();window.scrollTo(0,0);videoSheet(x.key);return;}
  if(x.k==='table'){const t=TB(x.key);U.ws=t.ws;U.tab='data';U.sel=t.id;}else if(x.k==='file'){U.ws=x.ws;U.view=x.key;U.sel='files';}else{const d=DOC(x.key);U.ws=d.ws;if(x.k==='note'){U.sel='notes';render();return keepOpen(d.id);}U.sel='doc:'+d.id;}
  render();window.scrollTo(0,0);}
 function bottomSheet(title,body){openSheet('<div class="fh" style="margin-bottom:6px"><h2 class="shname">'+esc(title)+'</h2><button class="b g" aria-label="Close" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+body);document.getElementById('modal').classList.add('on','bottom');}
 const srow=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
 let PICK=null;
 function itemSheet(i){const x=homeShown()[i];if(!x)return;PICK=x;
- bottomSheet(x.name,srow('arrow-right','Open','closeM();openItem('+i+')')+(PICK.k==='file'?srow('git-branch','Compare with…','closeM();compareWith(PICK.key)'):'')+srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)')+(ENGINE.mirror?'':srow('folder','Move to a folder','closeM();moveSheet(\'home\',\'home:\'+PICK.key+\'\')'))+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
+ bottomSheet(x.name,srow('arrow-right','Open','closeM();openItem('+i+')')+(PICK.k==='file'?srow('git-branch','Compare with…','closeM();compareWith(PICK.key)'):'')+(PICK.k==='video'?'':srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)'))+(ENGINE.mirror?'':srow('folder','Move to a folder','closeM();moveSheet(\'home\',\'home:\'+PICK.key+\'\')'))+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
 function renameItem(){bottomSheet('Rename','<input id="rni" class="txt" aria-label="Name" value="'+esc(PICK.name)+'" onkeydown="if(event.key===\'Enter\')renameItemDone()"><button class="b p wide" onclick="renameItemDone()">Save</button>');focusId('rni');}
 async function renameItemDone(){const v=document.getElementById('rni').value.trim();closeM();if(v)await act('doc=',{id:PICK.key,title:v});}
 /* ---- a table on a phone: records as cards, a record as a form (the way a base app does it) ---- */
