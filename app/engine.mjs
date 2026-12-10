@@ -609,10 +609,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const sendsTo = (nodes, uri, node) => !nodes || nodes.includes(node || routeNode(uri));
 
   // A file that a route will not take, or will not give, is noted and the others carry on; `stuck` is what the person is told about.
-  const stuck = new Map(), wanted = new Set();   // `${uri} ${hash}` -> { uri, hash, to: 'send' | 'get', why, tries, until };  files asked for here
+  const stuck = new Map(), wanted = new Set(), absent = new Map();   // `${uri} ${hash}` -> { uri, hash, to: 'send' | 'get', why, tries, until };  files asked for here
   const RETRY_MS = [0, 30_000, 120_000, 600_000];   // typed gap: how long before a file that failed is tried again, longer each time
   const whyNot = (e) => (e.status === 413 ? 'it says this is too large, or it is full' : e.status ? `it answered with error ${e.status}` : e.name === 'AbortError' ? 'it took too long to answer' : e instanceof TypeError ? 'the connection to it failed' : String(e.message || e));
-  const noteStuck = (uri, hash, to, e) => { const k = `${uri} ${hash}`, tries = stuck.has(k) ? stuck.get(k).tries : 0; stuck.set(k, { uri, hash, to, why: whyNot(e), tries: tries + 1, until: Date.now() + RETRY_MS[Math.min(tries, RETRY_MS.length - 1)] }); };
+  const noteStuck = (uri, hash, to, e) => { const k = `${uri} ${hash}`; absent.delete(k); const tries = stuck.has(k) ? stuck.get(k).tries : 0; stuck.set(k, { uri, hash, to, why: whyNot(e), tries: tries + 1, until: Date.now() + RETRY_MS[Math.min(tries, RETRY_MS.length - 1)] }); };
   const waitingStill = (k) => stuck.has(k) && stuck.get(k).until > Date.now();
   const fileKeyOf = async (keyHex, hash) => N.importKey(await N.deriveFileKeyHex(keyHex, hash));
   const sourceMemory = new Map();   // what is known of each route's speed, kept between files
@@ -678,7 +678,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // A node never takes a file just because it can: only one asked for here, one a `keep=` entry stores on this device, one in a file handed
       // to it, or any if this device was opened to hold everything.
       if (!wanted.has(hash) && !(nodes ? nodes.includes(selfNode) : holdAll || isHand(uri))) { stuck.delete(k); continue; }
-      const n = await blobName(hash); if (!names.has(n)) { stuck.delete(k); continue; }
+      const n = await blobName(hash); if (!names.has(n)) { stuck.delete(k); if (wanted.has(hash)) absent.set(k, Date.now()); continue; }   // asked, and this place does not have it
+      absent.delete(k);
       if (waitingStill(k)) continue;
       try {
         const got = await N.getFile(raw, await fileKeyOf(keyHex, hash), n), tl = got ? got[0] : 0, bytes = got && got.slice(1 + tl);
@@ -709,6 +710,20 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const nameOf = (hash) => (names.has(hash) ? names.get(hash) : files.has(hash) ? null : readFrom.has(hash) ? (names.has(readFrom.get(hash)) ? `the text read from ${names.get(readFrom.get(hash))}` : null) : voice.has(hash) ? 'a voice note' : `file ${hash.slice(0, 8)}`);
     return [...stuck.values()].filter((x) => live.has(x.uri) && (x.to === 'send' ? b.has(x.hash) && sendsTo(placed(x.hash), x.uri) : !b.has(x.hash)))
       .map((x) => ({ hash: x.hash, name: nameOf(x.hash), uri: x.uri, where: placeName(x.uri), to: x.to, why: x.why })).filter((x) => x.name !== null);
+  };
+  /** what each place said when this file was asked for here: { have, wanted, asked: [{ uri, where, said }] }. Opening a file asks for it (fetchFile) and it stays asked for, so a place that has it later is taken from
+   *  without asking again; this says, meanwhile, who was asked and what they answered, so "no place has it" can name the places. A place that failed says why; one that could not be reached says so;
+   *  one that answered without the file says it does not have it. */
+  const fileTrail = (hash) => {
+    const asked = space.routeList().map((r) => {
+      if (r.uri === DIRECT) {
+        const failed = [...stuck.values()].find((x) => x.hash === hash && isDirect(x.uri)), none = [...absent.keys()].some((k) => k.endsWith(` ${hash}`) && isDirect(k.split(' ')[0]));
+        return { uri: r.uri, where: 'devices connected directly', said: failed ? failed.why : none ? 'do not have it' : r.peers ? 'were not asked yet' : 'none is connected right now' };
+      }
+      const k = `${r.uri} ${hash}`, f = stuck.get(k);
+      return { uri: r.uri, where: placeName(r.uri), said: f ? f.why : r.ok === false ? `could not be reached${r.error ? `: ${r.error}` : ''}` : absent.has(k) ? 'does not have it' : 'has not been asked yet' };
+    });
+    return { have: !!(blobApiRef && blobApiRef.has(hash)), wanted: wanted.has(hash), asked };
   };
   /* DELIVERY. Every open takes a new writer id, so "send what this writer has not sent" strands whatever an earlier session wrote and had
      not delivered. Instead: each route is asked what it holds from ANY of this device's lanes, and whatever this device authored and the route
@@ -1570,7 +1585,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** fetch a file that is not stored on this device. True once it is here. */
     async fetchFile(hash) { wanted.add(hash); for (const [k, x] of stuck) if (x.hash === hash) stuck.delete(k); await syncOnce(); return blobApi.has(hash); },
-    fileProblems,
+    fileProblems, fileTrail,
     /** the object name a file is stored under on routes (a keyed hash: opaque to the server, unique per space) */
     blobName: (hash) => blobName(hash),
     /** share ONE file as a short, read-only link. It carries only that file's key, never the space key, so the recipient can read this file and nothing else. */
