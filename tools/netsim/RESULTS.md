@@ -129,17 +129,28 @@ Attention over shelves (Gini) is 0.48–0.50 in every arm, the flat timer includ
 3. Do not build a shared trace on the relay for allocation: this model gives it no job. If it is built for a low-budget route (LoRa), the model says the lead is at a low budget, which is also where the cost matters most. Measure on a real route before building it.
 4. The model cannot answer: emergent hubs, for-whom equivalence classes, slack pruning (an idea from the DMD work, not built), a commons' ending where copies are single. Each needs a model rule that does not exist yet.
 
+## A rule with no averages at all does not hold the gain (arm LR, a negative result)
+
+If the sweep says most of the pacer's numbers are idle, can all of them go? Arm LR looks as seldom as the device has been quiet (the time since its own last difference: a find or its own publishing), never oftener than its ceiling and never seldomer than a quarter of it: no windows, no half-life, no level. Paired at equal cost against plain congestion control, 10 seeds (`results/lr-against-pr-10seeds.md`):
+
+| world | PR (the level rule), p95 against A | LR, p95 against A |
+|---|---|---|
+| standard | −15%, −14%, −5% (10, 9, 5 of 10 seeds better) | +4%, +1%, 0% (1, 2, 5 of 10 better) |
+| every device on 4 shelves | −12%, −14%, −16% (10 of 10 each) | +9%, +5%, +1% (0, 0, 2 of 10 better) |
+
+LR spends much less but lies on, or a little behind, the frontier of plain congestion control; PR's gain is real and comes from averaging over the device's history. A single "time since the last find" is one noisy sample of the device's rate. **Falsifier:** a world where LR beats A in most seeds; none found. So the averages stay, as fixed constants (the sweep says their values do not matter), and what is declared or generated is the one dial.
+
 ## On the real engine
 
-`app/pacing.mjs` is the rule of arm PR (plus a warm-up of 20 passes and a hold of 20 passes after the device's own write, which the model did not test) and `app/engine.mjs`'s sync loop uses it. `tools/netsim/engine-pacing.mjs` measures it with real engines and real relays at a tenth of real time (`results/engine-pacing-scale10.md`, one run each, exploratory):
+`app/pacing.mjs` is the rule of arm PR with the sweep's idle settings fixed inside it and one setting left, `maxWait`, generated from what the owner does when not declared. `tools/netsim/engine-pacing.mjs` measures it with real engines and real relays at a tenth of real time (`results/engine-pacing-scale10-collapsed.md`, one run each, exploratory; the first version's run is `results/engine-pacing-scale10.md`):
 
 | two devices sharing a space | relay requests / second, fixed → paced | change reaches the other device |
 |---|---|---|
-| silent | 5.10 → 2.44 over five minutes; per minute 4.42, 2.80, 1.90, 1.50 | |
-| one write every 120 s | 5.10 → 3.82 (−25%) | 10.2 s against 2.9 s |
-| one write every 30 s | 5.15 → 5.14 | 1.2 s against 3.0 s (an artifact of the scale: the engine's 120 ms signing delay is not scaled, so a fixed-rate pass often misses a fresh write) |
+| silent | 5.08 → 2.14 over five minutes; per minute 2.92, 2.80, 2.00, 1.40 | |
+| one write every 120 s | 5.04 → 3.16 (−37%) | 7.6 s against 2.8 s |
+| one write every 30 s | 5.04 → 3.80 (−25%) | 4.1 s against 3.1 s median |
 
-The model said about 30% fewer requests at the same ceiling and a longer tail; the engine says the same shape: up to 75% fewer in a silent space (heading there, not there after five minutes, because the first finds decay slowly), none in a busy one, and a quiet device sees a change later (about 7 s in the 120 s case). Both are far from the model's mix of spaces, so neither number predicts the other.
+The model said about 30% fewer requests at the same ceiling and a longer tail; the engine says the same shape: up to 75% fewer in a silent space (heading there: the first finds decay slowly), fewer in a moderately active one, and a quiet device sees a change later (about 5 s in the 120 s case). The fixed-rate arrival times are inflated by the scale (the 120 ms signing delay is not scaled), so the real gap is a little larger. The first version held the full rate for 20 passes after every write; the generated hold is 0 until replies have been seen, which is why this version saves more and waits a little longer.
 
 ## Which of the pacer's settings make a difference
 
@@ -158,7 +169,7 @@ Cost null: the largest change over 10 re-seeded draws is 4.5%, so the cost readi
 
 **What this cannot say.** The latency readings are noisy: the null's own spread is ±26% on p95 and ±52% on mean latency (the largest of 10 draws), so a setting would have to change latency at equal cost by more than that, in every seed, to be called a difference. None did, and effects of a few percent, which is where every point estimate sits, are below what this sweep can see. "No setting moves the frontier" therefore means "none by more than the seed noise", not "none at all". `warm` and `hold` are not in the model and were not swept; neither were A9's three failed hints and 60 ticks, nor the AIMD constants.
 
-**Reading it.** Of the six settings the model has, three are idle (fast, gaps, halfLifeStart: there is nothing to set, any value will do, and the list of things anyone sets can drop them) and two are one dial (gMin and offset: how much slower a quiet device may get, a preference that the material cannot supply; `slow` is a weak third). None is shown to be core.
+**Reading it.** Of the six settings the model has, three are idle (fast, gaps, halfLifeStart: there is nothing to set, any value will do, and the list of things anyone sets can drop them) and two are one dial (gMin and offset: how much slower a quiet device may get; `slow` is a weak third). None is shown to be core. `app/pacing.mjs` follows this: the idle ones are fixed inside it, the dial is its one setting, `maxWait`, and `warm` and `hold` (which the model cannot reach: start-up and writes are outside its metrics) became the streaming DMD's own minimum and the owner's own reply lag.
 
 ## Reproduce
 
@@ -169,6 +180,7 @@ node tools/netsim/run.mjs --nodes 1000 --ticks 1200 --seeds 10 --only paired
 node tools/netsim/run.mjs --nodes 1000 --ticks 1200 --seeds 10 --only paired-rich
 node tools/netsim/run.mjs --nodes 1000 --ticks 1200 --seeds 5 --only fair --rate 2
 node tools/netsim/run.mjs --nodes 1000 --ticks 1200 --seeds 10 --only sweep               # which typed gaps make a difference
+node tools/netsim/run.mjs --nodes 1000 --ticks 1200 --seeds 10 --only paired-lindy         # the parameter-free rule against the level rule
 node tools/netsim/engine-pacing.mjs --scale 10 --seconds 300                              # the pacer on the real engine
 ```
 
