@@ -14,7 +14,7 @@ import * as A from './vendor/pharos/access.mjs';
 import * as C from './vendor/pharos/carrier.mjs';
 import * as T from './vendor/pharos/transport.mjs';
 import * as Loc from './vendor/pharos/locator.mjs';
-import { vetRoute, hostsOf, isLoopbackRoute, internalHost } from './route-policy.mjs';
+import { vetRoute, hostsOf, isLoopbackRoute, internalHost, unreachableHere, routeHost, isOnionHost } from './route-policy.mjs';
 import { ids as networkIds, nodeId as nodeIdOf } from './network-id.mjs';
 import { plan as networkPlan } from './network-plan.mjs';
 import { routeMemory, unreachable } from './route-memory.mjs';
@@ -156,6 +156,7 @@ const b64uBytes = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g,
 const hexOf = (by) => [...by].map((x) => x.toString(16).padStart(2, '0')).join('');
 const GUEST = { writer: 'guest.*', scope: ['*'], rights: ['read', 'write'], until: null };
 const MIRROR = { ...GUEST, rights: ['read'] };   // a mirror may read everything and write nothing
+const TOR_WAIT_MS = 60_000;   // typed gap: how long one request over Tor is given (opening a way to an onion service alone can take many seconds)
 const inviteOf = (log, seed, pub, grant = GUEST) => `pharos-invite:1:${b64u(JSON.stringify({ log, seed, pub, ...grant }))}`;
 export function joinLink({ space, routes, key, root, invite, keys = [] }) {
   const i = A.parseInvite(invite), hex64 = (v) => /^[0-9a-f]{64}$/.test(v);   // regex-ok: key format
@@ -265,7 +266,11 @@ export function admission(inner, h) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, reach } = {}) {
+  // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
+  // changes it. It only ever narrows what is dialed (route-policy.mjs). It does not itself send anything through Tor: tor.mjs does that, for the process.
+  const torOnly = !!(reach && reach.torOnly), refusedHere = (uri) => unreachableHere(uri, reach);
+  const waitFor = (uri) => (reach && (torOnly || isOnionHost(routeHost(uri) || '')) ? TOR_WAIT_MS : undefined);
   if (!backend || !blobBackend || !cells) throw new Error('openSpace needs backend, blobBackend and cells');
   core.configure({ cells }); I.usePure(); rememberVerified();
   // both stores stretch the password, each with its own salt: done side by side, an unlock pays for one
@@ -384,7 +389,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // A relay, or a LoRa gateway in front of one, is spoken to with the pass of the space's key (`keyHex`: the current one, or the one before it while
   // handing over).
   const viaRelay = (uri, keyHex = share && share.key) => {
-    const base = boxedBase(uri), plain = N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)] });
+    const base = boxedBase(uri), plain = N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)], waitMs: waitFor(uri) });
     if (!uri.startsWith('lora:')) return plain;
     const p = new URLSearchParams(uri.split('?')[1] || ''); const mtu = Number(p.get('mtu')) || 200; const duty = p.has('duty') ? Number(p.get('duty')) : 0.01;
     return N.chunkedCarrier(N.politeCarrier(plain, { dutyCycle: duty }), { mtu });
@@ -392,7 +397,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const rawAdapters = {
     relay: (uri) => viaRelay(uri),
     http: (uri) => viaRelay(uri),
-    mailbox: (uri) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token); },   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
+    mailbox: (uri) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri) }); },   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
     lora: (uri) => viaRelay(uri),
     gdrive: (uri) => driveCarrier(uri.slice('gdrive:'.length)),   // the person's own Google Drive, in the app's private folder
     outlook: (uri) => outlookCarrier(uri.slice('outlook:'.length)),   // the person's own Microsoft 365 / Outlook mailbox, through Graph
@@ -408,7 +413,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // OFF until the person turns it on, on this device, for this space: devices connected this way see each other's network address. The choice is a
   // secret of this device's own store. Nothing in the log, a link, a file or from another device sets it, and until it is on nothing is dialled,
   // nothing is left for another device on a relay, and nobody's introduction is looked for.
-  const canDirect = !!rtc && typeof globalThis.RTCPeerConnection === 'function';
+  const canDirect = !!rtc && !torOnly && typeof globalThis.RTCPeerConnection === 'function';
   let hub = null, shut = false;
   let chosen = false, chosenAt = 0, saidOff = false, choiceSaved = Promise.resolve();
   const directOn = () => !shut && canDirect && chosen && !!share && !share.removed;
@@ -463,14 +468,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     catch (e) { return null; }
   };
   // any relay of the space will do to introduce two devices: none is special
-  const introducers = () => (share ? [...new Set([...share.routes, ...learnedVetted()])].filter((u) => !(share.dropped || []).includes(u)).map(relayBase).filter(Boolean) : []);
+  const introducers = () => (share ? [...new Set([...share.routes, ...learnedVetted()])].filter((u) => !(share.dropped || []).includes(u) && !refusedHere(u)).map(relayBase).filter(Boolean) : []);
   // A NOSTR RELAY AS AN INTRODUCER (`nostr:wss://…`). It holds nothing of the space and is no shelf: two devices that cannot reach one relay of the space's own can still find each other through a public one. The same sealed
   // introduction as a drop, left as an addressable event (kind 30078) under a name only the space's devices can work out, with an expiry, signed by a THROWAWAY key made for that one note, so a relay cannot link
   // two introductions to one device or one space. A relay cannot be made to forget it (a deletion is only a request), so each device remembers which events it has taken and never takes one twice, and one older than the
   // wait is never used. nostr.mjs.
   const nostrPool = new Map(), nostrTaken = new Set();
   const nostrAt = (url) => nostrPool.get(url) || nostrPool.set(url, Nostr.relay(url)).get(url);
-  const nostrRelays = () => (share ? [...new Set([...share.routes, ...learnedVetted()])].filter((u) => u.startsWith('nostr:') && !(share.dropped || []).includes(u)).map((u) => u.slice('nostr:'.length)) : []);
+  const nostrRelays = () => (share ? [...new Set([...share.routes, ...learnedVetted()])].filter((u) => u.startsWith('nostr:') && !(share.dropped || []).includes(u) && !refusedHere(u)).map((u) => u.slice('nostr:'.length)) : []);
   const canIntroduce = () => introducers().length > 0 || nostrRelays().length > 0;
   const nostrDrop = (url, label) => {
     const parts = async () => { const k = await spaceKeyHexOf(); return { d: hex(core.sha256(te.encode(`eodb-signal/1|${k}|${label}`))).slice(0, 32), key: await N.importKey(k) }; };
@@ -533,7 +538,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const trusted = hostsOf(share ? share.routes : []);
     for (const l of locs) {
       if (share && share.routes.includes(l.uri)) continue;                                  // already a link route: dialed as the person chose it
-      const e = by.get(l.id), why = !e ? 'unknown author' : String(e.by).startsWith('guest.') ? 'announced by a guest' : !okSet.has(e.id) ? 'announcement not verified by an owner-rooted grant' : (vetRoute(l.uri, { origin: 'log', trusted }).why || null);
+      const e = by.get(l.id), why = !e ? 'unknown author' : String(e.by).startsWith('guest.') ? 'announced by a guest' : !okSet.has(e.id) ? 'announcement not verified by an owner-rooted grant' : (vetRoute(l.uri, { origin: 'log', trusted, onion: reach && reach.onion }).why || refusedHere(l.uri));
       if (why) refusedLearned.set(l.uri, why); else { refusedLearned.delete(l.uri); out.push(l.uri); }
     }
     for (const [uri, why] of refusedLearned) routeHealth.set(uri, { ok: false, error: `refused: ${why}`, at: Date.now() });
@@ -569,12 +574,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const uris = [...new Set([...(share ? share.routes : []), ...learnedVetted(), ...(share ? localRoutes : []), ...(directOn() ? [DIRECT] : [])])].filter((u) => !(share && share.dropped && share.dropped.includes(u))), out = [];
     const key = share ? await getKey() : null;
     for (const uri of uris) { const scheme = uri.split(':')[0]; const make = rawAdapters[scheme]; if (!make || isHand(uri)) continue;
+      const no = refusedHere(uri); if (no) { routeHealth.set(uri, { ok: false, error: `refused: ${no}`, at: Date.now() }); continue; }   // a link's route too
       // connected browsers: devices, so they are sent to and taken from, but nothing stays there (`direct`: what they hold is in their memory)
       if (isDirect(uri)) { const peers = await make(uri); for (const l of peers ? peers.links() : []) out.push({ uri: l.uri, raw: l.raw, node: l.node, live: true, direct: true, carrier: track(l.uri, N.segmentCarrier(l.raw, key, keyId(share.key))) }); continue; }
       try { const made1 = made.get(uri) || guard(uri, await make(uri, share && share.key)); made.set(uri, made1); const sealer = share ? N.nameSealer(share.key) : null, raw = sealer ? N.sealedBlobNames(made1, sealer) : made1; out.push({ uri, raw, carrier: track(uri, key ? N.segmentCarrier(raw, key, keyId(share.key), sealer) : raw) }); } catch (e) { routeHealth.set(uri, { ok: false, error: String(e.message || e), at: Date.now() }); } }
     // `live(key)` names the routes that exist only while someone is there (nearby.mjs: a phone beside this one). They are never saved, put in a link or
     // learned from the log, and one that has gone is forgotten, so that it does not go on counting as connected.
-    if (live && share) {
+    if (live && share && !torOnly) {
       const met = await live(share.key, guest ? [] : (share.handover || []).map((x) => x.key)), here = met.filter((p) => !p.old);
       behind = met.filter((p) => p.old);   // met on an earlier key: given the news of the change (handOver) and nothing else
       for (const uri of liveSeen) if (!here.some((p) => p.uri === uri)) routeHealth.delete(uri);
@@ -946,7 +952,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return { opened, inside, fresh: new Set(fresh) };
   }
   // a relay with boxes refuses a list that carries no pass; one still on the old code answers it
-  const hasBoxes = async (uri) => { try { await N.httpCarrier(boxedBase(uri)).list(); return false; } catch (e) { return e.status === 401; } };
+  const hasBoxes = async (uri) => { try { await N.httpCarrier(boxedBase(uri), { waitMs: waitFor(uri) }).list(); return false; } catch (e) { return e.status === 401; } };
   async function pass() {
     if (share.removed) { hangUp(); return { error: (syncState.error = 'this device was removed from the space') }; }
     syncState.busy = true;
@@ -956,7 +962,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const rs = memory.order(await routes(), (r) => r.direct || r.live);   // the routes that answer well first, one that is waiting last: a slow or dead one never holds up the rest
       if (!rs.length) {
         if (behind.length) await handOver(rs);
-        if (!handOnly()) throw new Error('no usable route to the other devices');
+        if (!handOnly()) throw new Error(['no usable route to the other devices', ...new Set([...routeHealth.keys()].map(refusedHere).filter(Boolean))].join('; '));   // and why, where this node's own reach is the reason
         ensureBox(); signNow(); await store.flush(); syncState.error = null; status(); return { published: 0, fetched: 0, quarantined: 0, routes: 0, byHand: true };   // nothing to dial: it travels when a file does
       }
       // a connected browser holds what it was sent in memory only, so it is read after the others and never copied from
@@ -1300,6 +1306,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** turn direct connections on, or off, on this device. This is the only thing that sets it. */
     async setDirect(on) {
       if (!share) return;
+      if (on && torOnly) throw new core.PharosError('TOR_ONLY', 'Tor only: browser to browser connections are refused, because they show each side the other\'s network address');
       chosenAt++; chosen = !!on; saidOff = false; if (!on) hangUp();   // off takes effect at once, before it is saved
       const saved = choiceSaved.then(() => store.putSecret('direct', te.encode(on ? 'on' : 'off')));
       choiceSaved = saved.catch(() => { saidOff = !on; });   // an "off" that could not be saved still holds in this window
