@@ -144,31 +144,57 @@ class Parser {
 const toNumber = (v) => { if (typeof v === 'number') return v; if (typeof v === 'boolean') return v ? 1 : 0; const n = Number(String(v).replace(/[$,%\s]/g, '')); return String(v).trim() !== '' && Number.isFinite(n) ? n : null; };
 const cmp = (a, b) => { const na = toNumber(a), nb = toNumber(b); if (na !== null && nb !== null && na !== nb) return na > nb ? 1 : -1; const sa = String(a), sb = String(b); return sa > sb ? 1 : sa < sb ? -1 : 0; };
 const eq = (a, b) => cmp(a, b) === 0;
-const likeRe = (p) => new RegExp('^' + String(p).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 'i');
+// how much matching one query may ask of a server (joins, conditions, LIKE steps). typed gap: a hand-set line. The app's own screen passes no limit.
+export const MATCH_BUDGET = 2e8;
+const JOIN_COST = 40;   // typed gap: comparing a pair of rows costs about this many LIKE steps
+const spend = (work, n) => { if ((work.left -= n) < 0) throw new Error('that query takes too much matching: make it simpler, or narrow it'); };
+// LIKE without a regular expression: % is any run, _ any one character, case aside. It backs up only to the last %, so the work is at most the text's
+// length times the pattern's whatever the pattern; a regular expression made from the pattern could run for ever.
+const upper = (s) => { const u = s.toUpperCase(); return u.length === s.length ? u : Array.from({ length: s.length }, (_, i) => { const c = s[i].toUpperCase(); return c.length === 1 ? c : s[i]; }).join(''); };
+export function like(text, pattern, work = { left: Infinity }) {
+  const s = upper(String(text)), p = upper(String(pattern));
+  let i = 0, j = 0, star = -1, mark = 0;
+  spend(work, s.length);
+  while (i < s.length) {
+    spend(work, 1);
+    if (p[j] === '%') { star = j++; mark = i; }
+    else if (j < p.length && (p[j] === '_' || p[j] === s[i])) { i++; j++; }
+    else if (star >= 0) { j = star + 1; i = ++mark; }
+    else return false;
+  }
+  while (p[j] === '%') j++;
+  return j === p.length;
+}
 
-export function query(db, q) {
+export function query(db, q, { budget = Infinity } = {}) {
+  const work = { left: budget };
   const aliases = new Map();
   const byName = (name) => { const t = db.tables.find((x) => x.name === name); if (!t) throw new Error(`no table named "${name}"`); return t; };
   for (const f of q.from) aliases.set(f.alias, byName(f.name));
   for (const j of q.joins || []) aliases.set(j.token.alias, byName(j.token.name));
-  // resolve "x" or "alias.col" -> { table, column }
+  // resolve "x" or "alias.col" -> { table, column, alias }
   const resolveCol = (ref) => {
-    if (ref.includes('.')) { const [al, c] = ref.split('.'); const t = aliases.get(al); if (!t) throw new Error(`unknown alias "${al}"`); const col = t.columns.find((x) => x.name === c); if (!col) throw new Error(`no column "${c}" in "${t.name}"`); return { table: t, column: col }; }
-    for (const t of new Set(aliases.values())) { const col = t.columns.find((x) => x.name === ref); if (col) return { table: t, column: col }; }
+    if (ref.includes('.')) { const [al, c] = ref.split('.'); const t = aliases.get(al); if (!t) throw new Error(`unknown alias "${al}"`); const col = t.columns.find((x) => x.name === c); if (!col) throw new Error(`no column "${c}" in "${t.name}"`); return { table: t, column: col, alias: al }; }
+    for (const [alias, t] of aliases) { const col = t.columns.find((x) => x.name === ref); if (col) return { table: t, column: col, alias }; }
     throw new Error(`no column named "${ref}"`);
   };
-  // a joined row maps table NAME -> row object ({v}). Access a cell by column ref.
-  const cell = (joined, ref) => { const { table, column } = resolveCol(ref); const rr = joined.get(table.name); return rr ? rr.v[column.id] : null; };
+  // a joined row maps ALIAS -> row object ({v}), so a table joined to itself keeps both rows. Access a cell by column ref.
+  const cell = (joined, ref) => { const { column, alias } = resolveCol(ref); const rr = joined.get(alias); return rr ? rr.v[column.id] : null; };
 
   // FROM + JOINs -> joined rows
-  let rows = byName(q.from[0].name).rows.map((r) => { const m = new Map(); m.set(q.from[0].name, r); return m; });
+  let rows = byName(q.from[0].name).rows.map((r) => new Map([[q.from[0].alias, r]]));
   for (const j of q.joins || []) {
-    const jt = byName(j.token.name);
+    const jt = byName(j.token.name), as = j.token.alias;
+    // one side of ON names the table being joined: it may be written either way round
+    const joining = (ref) => ref.includes('.') && ref.split('.')[0] === as;
+    const [left, right] = joining(j.on.a) && !joining(j.on.b) ? [j.on.b, j.on.a] : [j.on.a, j.on.b];
+    const rightColumn = (!right.includes('.') && jt.columns.find((x) => x.name === right)) || resolveCol(right).column;
+    spend(work, rows.length * jt.rows.length * JOIN_COST);
     const next = [];
     for (const r of rows) {
       let matched = false;
-      for (const rr of jt.rows) { const a = cell(r, j.on.a), b = rr.v[resolveCol(j.on.b).column.id]; if (cmp(a, b) === 0) { const m = new Map(r); m.set(j.token.name, rr); next.push(m); matched = true; } }
-      if (!matched && j.kind === 'left') { const m = new Map(r); m.set(j.token.name, null); next.push(m); }
+      for (const rr of jt.rows) if (cmp(cell(r, left), rr.v[rightColumn.id]) === 0) { next.push(new Map(r).set(as, rr)); matched = true; }
+      if (!matched && j.kind === 'left') next.push(new Map(r).set(as, null));
     }
     rows = next;
   }
@@ -179,12 +205,13 @@ export function query(db, q) {
     if (c.and) { const fs = c.and.map(evCond); return (r) => fs.every((f) => f(r)); }
     if (c.or) { const fs = c.or.map(evCond); return (r) => fs.some((f) => f(r)); }
     return (r) => {
+      spend(work, 1);
       const a = cell(r, c.col);
       if (c.op === 'IS NULL') return a === null || a === undefined || a === '';
       if (c.op === 'IS NOT NULL') return !(a === null || a === undefined || a === '');
-      if (c.op === 'LIKE') return likeRe(c.val).test(String(a));
-      if (c.op === 'NOT LIKE') return !likeRe(c.val).test(String(a));
-      if (c.op === 'IN') return c.vals.some((v) => eq(a, v));
+      if (c.op === 'LIKE') return like(a, c.val, work);
+      if (c.op === 'NOT LIKE') return !like(a, c.val, work);
+      if (c.op === 'IN') { spend(work, c.vals.length); return c.vals.some((v) => eq(a, v)); }
       const b = c.type === 'number' ? Number(c.val) : c.val;
       if (c.op === '=') return eq(a, b);
       if (c.op === '!=' || c.op === '<>') return !eq(a, b);
@@ -209,12 +236,12 @@ export function query(db, q) {
     const outRows = groups.map(([gk, g]) => {
       const o = {};
       for (const s of labels) {
-        if (s.star) { const first = g[0]; for (const t of new Set(aliases.values())) if (first && first.get(t.name)) for (const c of t.columns) o[`${t.name}.${c.name}`] = first.get(t.name).v[c.id]; continue; }
+        if (s.star) { const first = g[0]; for (const [alias, t] of aliases) if (first && first.get(alias)) for (const c of t.columns) o[`${alias}.${c.name}`] = first.get(alias).v[c.id]; continue; }
         if (s.aggregate) {
           const argCol = typeof s.arg === 'string' ? s.arg : s.arg.col;
           let vals;
           if (s.arg === '*') vals = g.map(() => 1);
-          else { const { column } = resolveCol(argCol); vals = g.map((r) => { const rr = r.get(resolveCol(argCol).table.name); return rr ? rr.v[column.id] : null; }); if (s.arg && s.arg.distinct) vals = [...new Set(vals.map(String))].map((x) => (toNumber(x) !== null ? toNumber(x) : x)); }
+          else { const { column } = resolveCol(argCol); vals = g.map((r) => { const rr = r.get(resolveCol(argCol).alias); return rr ? rr.v[column.id] : null; }); if (s.arg && s.arg.distinct) vals = [...new Set(vals.map(String))].map((x) => (toNumber(x) !== null ? toNumber(x) : x)); }
           const nums = vals.map(toNumber);
           if (s.aggregate === 'COUNT') o[columns[labels.indexOf(s)]] = vals.length;
           else if (s.aggregate === 'SUM') o[columns[labels.indexOf(s)]] = nums.reduce((a, b) => a + (b || 0), 0);
@@ -224,7 +251,7 @@ export function query(db, q) {
           continue;
         }
         // plain column alongside a group by
-        const ref = s.column; const first = g[0]; const { column } = resolveCol(ref); const t = aliases.get(ref.includes('.') ? ref.split('.')[0] : q.from[0].alias); const rr = first && t ? first.get(t.name) : null; o[columns[labels.indexOf(s)]] = rr ? rr.v[column.id] : null;
+        const first = g[0]; const { column, alias } = resolveCol(s.column); const rr = first ? first.get(alias) : null; o[columns[labels.indexOf(s)]] = rr ? rr.v[column.id] : null;
       }
       return o;
     });
@@ -239,12 +266,19 @@ export function query(db, q) {
   let columns, outRows;
   const star = (q.select || []).some((s) => s.star);
   if (star) {
-    const all = []; for (const t of new Set(aliases.values())) for (const c of t.columns) all.push({ table: t, column: c });
-    columns = all.map(({ column }) => column.name);
-    outRows = rows.map((r) => { const o = {}; for (const { table, column } of all) { const rr = r.get(table.name); o[column.name] = rr ? rr.v[column.id] : null; } return o; });
+    const all = []; for (const [alias, t] of aliases) for (const c of t.columns) all.push({ alias, column: c });
+    // columns of one name (two tables' own ids, say) are each written with their table, never one over the other
+    const bare = all.map((a) => a.column.name);
+    columns = [];
+    for (const { alias, column } of all) {
+      let label = bare.indexOf(column.name) === bare.lastIndexOf(column.name) ? column.name : `${alias}.${column.name}`;
+      for (let n = 2; columns.includes(label); n++) label = `${alias}.${column.name} (${n})`;
+      columns.push(label);
+    }
+    outRows = rows.map((r) => Object.fromEntries(all.map(({ alias, column }, i) => { const rr = r.get(alias); return [columns[i], rr ? rr.v[column.id] : null]; })));
   } else {
     columns = q.select.map((s) => s.alias || s.column);
-    outRows = rows.map((r) => { const o = {}; for (const s of q.select) { const ref = s.column; const { column } = resolveCol(ref); const t = aliases.get(ref.includes('.') ? ref.split('.')[0] : q.from[0].alias); const rr = r.get(t.name); o[s.alias || s.column] = rr ? rr.v[column.id] : null; } return o; });
+    outRows = rows.map((r) => { const o = {}; for (const s of q.select) { const { column, alias } = resolveCol(s.column); const rr = r.get(alias); o[s.alias || s.column] = rr ? rr.v[column.id] : null; } return o; });
   }
   if (q.distinct) { const seen = new Set(); outRows = outRows.filter((r) => { const k = JSON.stringify(r); if (seen.has(k)) return false; seen.add(k); return true; }); }
 
@@ -252,7 +286,9 @@ export function query(db, q) {
   return { columns, rows: outRows };
 }
 
-export function select(db, sql) { return query(db, new Parser(sql).parse()); }
+export function select(db, sql, options) { return query(db, new Parser(sql).parse(), options); }
+/** the parsed query, refusing what was not understood (select() itself ignores words left at the end) */
+export function parse(sql) { const p = new Parser(sql), q = p.parse(); if (p.peek()) throw new Error(`could not read the query from "${p.peek().v}" on`); return q; }
 
 // ----------------------------------------------------------------- export -------------------------------------------------------------
 export function toSQLite(db) {
