@@ -23,7 +23,7 @@
     "@fullcalendar/rrule": "^6.1.22",
     "@fullcalendar/timegrid": "^6.1.22",
     "@mantine/core": "^8.3.11",
-    "@mantine/hooks": "^8.3.11",
+    "@mantine/hooks": "^9.8.3",
     "@univerjs/preset-sheets-core": "^1.6.3",
     "@univerjs/presets": "^1.6.3",
     "codemirror": "^6.0.2",
