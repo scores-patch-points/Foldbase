@@ -25,22 +25,23 @@ The plan's five "wrong side" pieces all check out. The numbers above are new.
 
 ## What is still in the engine
 
-Measured after the second cut (10 Dec 2026): `engine.mjs` is 2,019 lines, and names an entry kind on 34 lines outside the table (43 after the first cut; the table and the address function were the first). What was cut and what is left:
+Measured after the third cut (10 Dec 2026), all by the counter in `test/engine-ratchet.test.mjs`: `engine.mjs` is 1,940 lines, and names an entry kind on **20** lines outside the tables (42 at `577c68f` after the first cut; 34 after the second). That count is now a ratchet: the test fails if it rises, and fails once if it falls, so that the gain is kept. What was cut and what is left:
 
-| Group | Lines now | What it is | State |
-|---|---|---|---|
-| Which entries hold bytes outside the log, and where those bytes are kept | 0 (was about 9) | `referencedHashes`, `placements`, `bytesNamedBy`, `keyedContent`, the tombstone sweep | **Cut.** Each kind's descriptor says it in a `bulk` field (`named`, `keyed`, `scan`, `own`, `placedWith`) and `hyphae/bulk.mjs` answers from the table. `tomb+` moved to Hyphae's kinds. `test/bulk.test.mjs` carries the old code verbatim as an oracle and compares it with the new over 1,500 randomized logs and every kind |
-| Kinds that are Hyphae's | about 9 (`retract`, `dev=`, `keep=`, `sinv+`, `tomb+`) | substrate behaviour that names its own kinds | Nothing to cut: they are Hyphae's, and are in its table |
-| App-facing file features | about 9 (`file+` x5, `voice+` x2, `read`, `media+`) | naming a file in a list of problems, `holdings` by kind, opening a remote file, sharing one | Not cut: they are the app's, and move out with the next group |
-| App features built into the space object | about 16 (`tb+`, `fld+`, `rows+`, `cell=`, the automation kinds, `branch+`, `branch-merge+`) | `landTable`, `importTable`, `landRows`, the automation log and runs, branches | **Next cut.** Move them to a wrapper the app puts around a space (`withApp(space)`), keeping `ENGINE.importTable` and the rest working for the page |
+| Group | State |
+|---|---|
+| Which entries hold bytes outside the log, and where those bytes are kept | **Cut (second).** A `bulk` field on the kind's descriptor, answered by `hyphae/bulk.mjs`; `tomb+` moved to Hyphae's kinds. `test/bulk.test.mjs` carries the old code verbatim as an oracle over 1,500 random logs |
+| Tables, rows, SQL, export, and recording automations | **Cut (third).** `importTable`, `landTable`, `materialize`, `sql`, `convert`, `runAutomation`, `registerTrigger`, `automationLog` moved verbatim to `space-app.mjs` (`withApp(space)`), which `openSpace` applies by default. A space opened with its own `kinds` gets none of them; `extend` takes any list of such functions. The engine no longer imports `tabular`, `relational`, `automation` or `project`. `test/space-app.test.mjs` pins who has them |
+| Hyphae's own kinds still named (`retract`, `dev=`, `keep=`, `sinv+`, `tomb+`) | Meant to stay: they are the substrate's |
+| App-facing file features (`file+`, `voice+`, `read`, `media+`: naming a file in a list of problems, `holdings` by kind, opening a remote file, sharing one) | **Next.** The app's; they move to a wrapper with the file methods |
+| Branches (`branch+`, `branch-merge+`) | **Harder.** They are woven into `append` and `view` themselves (`Br.isBranchable`, the open line), not added after: they need a hook in the substrate's append, not a wrapper |
 
-The 10 app-meaning modules the engine imports (`tabular`, `relational`, `graph`, `automation`, `project`, `naming`, `branches`, `history`, `syncmap`, `welcome`) go with the last two groups. Until they do, the engine cannot be loaded with no Foldbase file in its imports; the default table (`import './kinds.mjs'`) is one more, and goes when callers pass their own.
+The 6 app-meaning modules the engine still imports (`graph`, `naming`, `branches`, `history`, `syncmap`, `welcome`) go with the last three rows. Until they do, the engine cannot be loaded with no Foldbase file in its imports; the default table (`import './kinds.mjs'`) and the default `extend` (`import './space-app.mjs'`) are two more, and go when callers pass their own.
 
 ## What would move, in the order that costs least
 
 Each is a change to `openSpace` or its neighbours, and each needs the app suite to pass before and after. None is done here.
 
-1. **Entry kinds. Done, in two cuts.** The table and the address function left the engine first (it was 2,090 lines, then 2,031). The second cut took the questions about bytes held outside the log (it is now 2,019). What is left is in the next section.
+1. **Entry kinds. Done, in three cuts, with the rest on a ratchet.** The table and the address function left the engine first (2,090 lines, then 2,031); the second cut took the questions about bytes held outside the log (2,019); the third took the table and automation methods (1,940). What is left is in the table above, and `test/engine-ratchet.test.mjs` keeps it from growing.
 2. **`pim-seal.mjs`.** Move the key-holding half behind a name that says "account-private"; leave `CLEAR` in the app and pass it in.
 3. **The audience rule.** Rename it for what it protects, and let the app say which of its kinds make a pocket account-private.
 4. **Device marks.** Keep the marks and the code check in Hyphae; leave the words in the Devices screen.
