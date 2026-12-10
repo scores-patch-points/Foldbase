@@ -38,6 +38,7 @@ import * as Rel from './relational.mjs';
 import * as Automation from './automation.mjs';
 import * as Project from './project.mjs';
 import { makeName } from './naming.mjs';
+import { deviceCode, sameCode, stillVerified } from './welcome.mjs';
 
 // the page's operation names  ->  [pharos kind, cell]. Creating things is INS; setting a value on an existing thing is DEF (so two devices setting the
 // same cell at once are reported as a held conflict, never silently resolved); a retraction is NUL; reading a file is EVA; linking a column to a
@@ -295,6 +296,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // that a link that leaked, or an administrator, cannot be added afterwards. Kept with this device's secrets.
   let dmState = null; try { const v = await store.getSecret('dm'); if (v) dmState = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   if (dm && !dmState) { dmState = { expect: Math.max(1, Number(dm.expect) || 1), closed: false }; await store.putSecret('dm', te.encode(JSON.stringify(dmState))); }
+  // Devices whose short code this person has compared with the person it belongs to, by voice: { devicePub: the key to be written to that was compared }. Kept with this device's secrets, never in the log: it is
+  // this device's judgement, and another device's word that a key is right would be no better than the log's.
+  let verifiedMembers = {}; try { const v = await store.getSecret('verified-members'); if (v) verifiedMembers = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   const mustWrite = () => { if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
   const root = guest ? null : await seedOf('root-seed'), dev = await seedOf('device-seed');
   const devId = dev.pub.slice(0, 8), tabId = tab || globalThis.crypto.getRandomValues(new Uint8Array(2)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
@@ -1467,14 +1471,26 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const e of core.entries(h)) {
         if (e.kind !== 'box-key' || !boxKeyValid(h.name, e.body)) continue; const pub = e.body.device;
         if (!(pub === dev.pub || !String(e.by).startsWith('guest.') || capsNow.some((c) => c.subject === pub))) continue;   // a key counts only for a device that belongs
-        const id = pub.slice(0, 8); out.set(pub, { pub, id, box: e.body.box, name: (names.get(id) || {}).name || (names.get(id) || {}).device || '', admin: admin.get(pub) === true, self: pub === dev.pub });
+        const id = pub.slice(0, 8), m = { pub, id, box: e.body.box, name: (names.get(id) || {}).name || (names.get(id) || {}).device || '', admin: admin.get(pub) === true, self: pub === dev.pub };
+        out.set(pub, { ...m, verified: pub === dev.pub || stillVerified(verifiedMembers[pub], m), changed: !!verifiedMembers[pub] && !stillVerified(verifiedMembers[pub], m) });
       }
       return [...out.values()];
     },
     /** put an invitation to ANOTHER space (a conversation, an administrator's read access) in this one's log, sealed to one device's key: everyone here can see that it exists and for which device, only that device can read it */
-    async sealInvite(toPub, link, purpose = 'dm') {
+    /** the short code of a device in this network, to read aloud to the person it belongs to (or to compare with the one they read) */
+    async memberCode(pub) { const m = space.members().find((x) => x.pub === pub); if (!m) throw new core.PharosError('NO_SUCH_MEMBER', 'that device has not published a key'); return deviceCode(m); },
+    /** this device's own code: the one to read to someone who is checking it */
+    async myCode() { const m = space.members().find((x) => x.self); if (!m) throw new core.PharosError('NO_KEY_YET', 'this device has not published its key yet: sync once'); return deviceCode(m); },
+    /** say that the code a person read out is this device's: kept, so that a conversation may be sealed to it. false if it is not the code of the key now published, and nothing is kept. */
+    async verifyMember(pub, typed) {
+      const m = space.members().find((x) => x.pub === pub); if (!m || m.self) return false;
+      if (!sameCode(typed, await deviceCode(m))) return false;
+      verifiedMembers = { ...verifiedMembers, [pub]: m.box }; await store.putSecret('verified-members', te.encode(JSON.stringify(verifiedMembers))); return true;
+    },
+    async sealInvite(toPub, link, purpose = 'dm', { allowUnverified = false } = {}) {
       mustWrite(); const m = space.members().find((x) => x.pub === toPub);
       if (!m) throw new core.PharosError('NO_SUCH_MEMBER', 'that device has not published a key it can be invited with');
+      if (purpose === 'dm' && !m.verified && !allowUnverified) throw Object.assign(new core.PharosError('UNVERIFIED', m.changed ? 'that device now has a different key from the one that was checked: compare its code again' : 'compare that device\u2019s code with the person before a conversation is sealed to it'), { pubs: [toPub] });
       if (!/^[a-z-]{1,24}$/.test(String(purpose))) throw new core.PharosError('BAD_PURPOSE', 'what the invitation is for is a short lowercase word');   // regex-ok: a label
       const sealed = await space.sealFor(m.box, link); const id = globalThis.crypto.randomUUID();
       await space.append('sinv+', { id, to: toPub, purpose, sealed }); return { id, to: toPub };
