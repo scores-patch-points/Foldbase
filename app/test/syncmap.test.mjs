@@ -123,3 +123,13 @@ test('a view-only mirror is not measured: it writes almost nothing by design, so
   assert.equal(withWriter.level, 'in-sync', 'a mirror does not drag a healthy space down');
   assert.equal(syncMap({ entries: w.E, self: A }).devices.find((d) => d.device === `guest.${B}`).level, 'behind', 'control: the same device without the read-only mark is what it used to be');
 });
+
+test('`only` lists the person\'s own devices and nobody else: another device is not a row and its id is not in the result anywhere', () => {
+  const w = world();
+  w.write(`${A}.t1`); w.write(`${B}.t1`); w.write(`${C}.t1`); w.write(`${A}.t1`);
+  const all = syncMap({ entries: w.E, self: A }), own = syncMap({ entries: w.E, self: A, only: [A, B] });
+  assert.deepEqual(all.devices.map((d) => d.device).sort(), [A, B, C]);
+  assert.deepEqual(own.devices.map((d) => d.device).sort(), [A, B], 'C is not the person\'s');
+  assert.ok(!JSON.stringify(own).includes(C), 'the id of a device that is not theirs appears nowhere in the result (heads and lagging included)');
+  assert.ok(lv(own, B).lag >= 0 && own.counts.unheard === 0);
+});

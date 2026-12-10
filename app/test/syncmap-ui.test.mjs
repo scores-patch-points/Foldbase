@@ -83,7 +83,7 @@ test('the files card says what is here and where the rest is read from, and neve
 test('the sync card says once that every listed device can read everything in the space, and that part of a space cannot be kept from someone', () => {
   const m = map([dev('bbbbbbbb', 'in-sync', { share: 1, lag: 0 })]);
   const html = syncCard(m, h);
-  assert.ok(html.includes('each can read everything in it') && html.includes('its own space'));
+  assert.ok(html.includes('each can read everything in it') && html.includes('its own space') && html.includes('Only your own devices'));
   assert.ok(!syncCard(map([]), h).includes('each can read everything'), 'alone: nothing to say');
 });
 

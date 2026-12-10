@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // engine-pacing.mjs: pacing.mjs measured on the REAL engine with real relays (not the model), at a tenth of real time so five minutes take thirty seconds.
 //   node tools/netsim/engine-pacing.mjs [--scale 10] [--seconds 300]
-// Two devices share a space through a counting relay. One scenario is paced (the engine's default) and one is at a fixed rate (`pace: false`), each in its own space on its own relay.
+// Two devices share a space through a counting relay. One scenario is paced (`idlePace: true`) and one is at the fixed rate, each in its own space on its own relay.
 // pacing.mjs counts in PASSES, so the only thing scaled is the length of a pass (syncMs 2500 / scale). "Real time" below is wall time times the scale. A write is made by device A, and "arrival" is how long until device B can see it.
 // Split: EXPLORATORY (one machine, a local relay, no network delay, one run of each).
 import fs from 'node:fs';
@@ -20,7 +20,7 @@ const names = (d) => d.view().filter((e) => e.op === 'ws+').map((e) => e.body.na
 
 async function scenario(title, paced, writeEveryRealS) {
   const R = await startRelay({ port: 0 }); let n = 0; R.server.on('request', () => { n++; });
-  const open = (x = {}) => openSpace({ name: 'eodb', ...mk(), cells, autosync: true, syncMs, pace: paced, ...x });
+  const open = (x = {}) => openSpace({ name: 'eodb', ...mk(), cells, autosync: true, syncMs, idlePace: paced, ...x });
   const A = await open(); A.append('ws+', { id: 'w0', name: 'start' });
   const link = await A.share({ routes: [`relay:${R.url}`] }); await A.settle();
   const Bd = await open({ join: link });

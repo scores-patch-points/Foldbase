@@ -41,7 +41,10 @@ export function ancestors(byId, starts) {
  * seen as well as its data does. `isApp(entry)` says which count as the person's own changes when numbers are shown (default: all).
  * `known` names devices the space has let in, so one that has never written is shown (as unheard) and not left out. `names` maps a device id to what the person calls it. `report` is the engine's report().share (routes, pending...), `routes` its network().routes.
  */
-export function syncMap({ entries = [], self = '', known = [], readOnly = [], names = {}, isApp = () => true, report = null, routes = [], shown = 5 } = {}) {
+export function syncMap({ entries = [], self = '', known = [], readOnly = [], names = {}, isApp = () => true, report = null, routes = [], shown = 5, only = null } = {}) {
+  // `only`: the devices that are the person's OWN (this one, and the mirrors they linked). When it is given nobody else is listed and nobody else's id leaves this function: another person's device is not
+  // the person's to see, and the map must not be a way to learn who else is in a space.
+  const mineOnly = only ? new Set(only) : null, hide = (d) => (!mineOnly || mineOnly.has(d) ? d : null);
   const byId = new Map(entries.map((e) => [e.id, e]));
   const app = entries.filter(isApp), appIds = new Set(app.map((e) => e.id));
   const nameOf = (d) => names[d] || names[String(d).replace(/^guest\./, '')] || '';
@@ -58,7 +61,7 @@ export function syncMap({ entries = [], self = '', known = [], readOnly = [], na
   const heads = entries.filter((e) => !referenced.has(e.id));
 
   const readOnlySet = new Set(readOnly), devices = [];
-  const ids = new Set([...byDevice.keys(), ...known, ...(self ? [self] : [])]);
+  const ids = mineOnly ? new Set([...mineOnly].filter(Boolean)) : new Set([...byDevice.keys(), ...known, ...(self ? [self] : [])]);
   for (const device of ids) {
     const mine = byDevice.get(device) || [], theirsApp = mine.filter(isApp);
     const known = ancestors(byId, mine.map((e) => e.id));   // all it had seen, as far as its own words prove
@@ -71,7 +74,7 @@ export function syncMap({ entries = [], self = '', known = [], readOnly = [], na
       device, name: nameOf(device), self: isSelf, level,
       writes: theirsApp.length, heardAt: newest ? when(newest) : null, heardId: newest ? newest.id : null,
       seen: app.length - lagged.length, of: app.length, share: app.length ? (app.length - lagged.length) / app.length : 1,
-      lag: lagged.length, lagging: lagged.slice(-shown).reverse().map((e) => ({ id: e.id, by: deviceOf(e.by), at: when(e), kind: e.kind })),
+      lag: lagged.length, lagging: lagged.slice(-shown).reverse().map((e) => ({ id: e.id, by: hide(deviceOf(e.by)), at: when(e), kind: e.kind })),
       missing: missingIds.length,
     });
   }
@@ -86,7 +89,7 @@ export function syncMap({ entries = [], self = '', known = [], readOnly = [], na
 
   return {
     self, level, counts, entries: app.length,
-    heads: heads.map((e) => ({ id: e.id, by: deviceOf(e.by), at: when(e) })),
+    heads: heads.map((e) => ({ id: e.id, by: hide(deviceOf(e.by)), at: when(e) })),
     forked: heads.length > 1,
     missing: named.size,
     devices,
