@@ -1470,7 +1470,7 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
 const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Data'],['chat','chat-circle-text','Ask'],['auto','git-branch','Automations'],['sql','code','SQL'],['net','broadcast','Devices'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser']];
-function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true},p);}
+function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:!!(window.foldbaseHost&&window.foldbaseHost.browser)},p);}   // the Browser is on where a host brings a real Chromium (the desktop app), and a choice under Settings > Menu elsewhere
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
 function goSection(k){U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
@@ -3850,6 +3850,8 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
 /* The Browser. The same files as the desktop app and the extension (browser-core.mjs, browser-ui.mjs); this page adds only the host that shows a page in a sandboxed frame.
    It lives in a layer of its own, outside #main: render() rewrites #main whenever the log changes, and a page open in a frame would be lost each time. */
 let BZ=null,BZ_SPACE=null;
+// the desktop app hands its browser over after this page has loaded: draw the menu again so the Browser appears
+window.addEventListener('foldbase-host',()=>{if(ENGINE&&D)render();});
 async function openBrowser(){
  let layer=document.getElementById('bz-layer');
  if(!layer){layer=document.createElement('div');layer.id='bz-layer';layer.style.cssText='position:fixed;inset:0;z-index:60;background:var(--bg)';document.body.append(layer);}
@@ -3858,9 +3860,11 @@ async function openBrowser(){
  if(BZ&&BZ_SPACE!==ENGINE){BZ.destroy();BZ=null;}
  if(BZ)return;
  try{
-  const [ui,host]=await Promise.all([import('./browser-ui.mjs'),import('./browser-host-framed.mjs')]);
+  // the desktop app hands the page a host that owns a real Chromium (window.foldbaseHost.browser); anywhere else the page can only frame what allows framing
+  const hosted=window.foldbaseHost&&window.foldbaseHost.browser;
+  const [ui,framed]=await Promise.all([import('./browser-ui.mjs'),hosted?null:import('./browser-host-framed.mjs')]);
   BZ_SPACE=ENGINE;
-  BZ=ui.mountBrowser({root:layer,host:host.framedHost(),space:ENGINE||undefined,device:ENGINE?ENGINE.devicePub:'',name:ENGINE?ENGINE.deviceName:'This device',onExit:closeBrowser});
+  BZ=ui.mountBrowser({root:layer,host:hosted||framed.framedHost(),space:ENGINE||undefined,device:ENGINE?ENGINE.devicePub:'',name:ENGINE?ENGINE.deviceName:'This device',onExit:closeBrowser});
  }catch(err){layer.hidden=true;alert('The Browser could not start: '+(err&&err.message||err));}
 }
 function closeBrowser(){const l=document.getElementById('bz-layer');if(l)l.hidden=true;}

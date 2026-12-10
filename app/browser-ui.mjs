@@ -169,13 +169,19 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     } else if (ev.t === 'tabs') apply({ t: 'sync', tabs: ev.tabs, active: ev.active });
     else if (ev.t === 'open') { if (C.classify(ev.url).kind === 'web') apply({ t: 'open', url: ev.url, background: ev.background }); }
     else if (ev.t === 'closed') apply({ t: 'close', id: ev.id });
-    else if (ev.t === 'permission') { prompts.push(ev); paint(); }
+    else if (ev.t === 'permission') { // what this site was told before answers at once; only a first time asks
+      const said = C.permissionFor(folded.sites, ev.origin, ev.permission);
+      if (said === 'ask') { prompts.push(ev); paint(); } else host.answer?.(ev.request, said === 'allow');
+    }
     else if (ev.t === 'download') { downloads = [ev.item, ...downloads.filter((d) => d.id !== ev.item.id)]; if (ev.item.state === 'progress' && !panel) notice = { text: `Downloading ${ev.item.name}…` }; paint(); }
     else if (ev.t === 'found') { found = ev; paintFind(); }
     else if (ev.t === 'command') command(ev.name, ev.arg);
     else if (ev.t === 'sync') { folded = data.get(); paint(); }
   });
-  const offData = data.onChange(() => { folded = data.get(); paint(); });
+  let told = null; // what the host was last told about keeping the profile
+  const configure = () => { const keep = settings().keep; if (keep !== told) { told = keep; host.configure?.({ keep }); } };
+  configure();
+  const offData = data.onChange(() => { folded = data.get(); configure(); paint(); });
 
   // ---- commands: one list, reached from the keyboard, the menu and the host (a key pressed inside a page the host draws) ------------------------
   function command(name, arg) {
@@ -191,7 +197,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       case 'find': if (!has('find')) return; findOpen = true; paintFind(); return findEl.querySelector('input')?.select();
       case 'bookmark': return t?.url && toggleBookmark(t);
       case 'later': return t?.url && save(C.write.later(t));
-      case 'zoom-in': case 'zoom-out': case 'zoom-reset': return t && has('zoom') && host.zoom(t.id, name.slice(5));
+      case 'zoom-in': case 'zoom-out': case 'zoom-reset': return t && has('zoom') && host.zoom(t.id, name.slice(5), C.zoomStep(t.zoom, name.slice(5)));
       case 'print': return t && has('print') && host.print(t.id);
       case 'next': case 'prev': { const i = b.tabs.findIndex((x) => x.id === b.active), n = b.tabs.length; return n && apply({ t: 'select', id: b.tabs[(i + (name === 'next' ? 1 : n - 1)) % n].id }); }
       case 'select': return b.tabs[arg === 9 ? b.tabs.length - 1 : arg - 1] && apply({ t: 'select', id: b.tabs[arg === 9 ? b.tabs.length - 1 : arg - 1].id });
@@ -407,6 +413,6 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
 
   return {
     command, state: () => ({ tabs: b.tabs, active: b.active, panel: shown(), settings: settings(), bookmarks: folded.bookmarks }),
-    destroy() { for (const t of Object.values(timers)) clearTimeout(t); doc.removeEventListener('keydown', onKey, true); globalThis.removeEventListener?.('resize', onScroll); ro?.disconnect(); off?.(); offData(); data.close(); closeMenu(); root.replaceChildren(); },
+    destroy() { for (const t of Object.values(timers)) clearTimeout(t); doc.removeEventListener('keydown', onKey, true); globalThis.removeEventListener?.('resize', onScroll); ro?.disconnect(); off?.(); offData(); data.close(); closeMenu(); host.dispose?.(); root.replaceChildren(); },
   };
 }
