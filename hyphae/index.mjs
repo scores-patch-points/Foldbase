@@ -2,3 +2,4 @@
 // This file is the door: the seam test (test/seam.test.mjs) fails if anything reachable from it names a Foldbase file.
 export * from './account.mjs';
 export * from './commons.mjs';
+export * from './pair.mjs';

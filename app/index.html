@@ -2841,6 +2841,7 @@ function setGuard(k,on){localStorage.setItem('eodb-'+k,on?'on':'off');if(on&&(k=
 function setAutomationsHere(on){if(on&&!confirm('Automations written on ANY linked device will run on this one, using this device\'s network. Turn this on only if you trust every linked device.'))return render();localStorage.setItem('eodb-worker',on?'on':'off');render();}
 /* the network came back: routes that did not answer during the outage are tried at once, not after their wait (route-memory.mjs) */
 window.addEventListener('online',()=>{if(window.ENGINE&&ENGINE.networkBack)ENGINE.networkBack().catch(()=>{});});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&window.ENGINE&&ENGINE.networkBack)ENGINE.networkBack().catch(()=>{});});   // coming back to the app (a phone unlocked, a tab opened again): do not wait out a back-off that began while it was away
 let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){awayAt=Date.now();return;}
  if(guard('lock')&&awayAt&&Date.now()-awayAt>5*60*1000&&canLock())lockNow();});   // back after a while: ask for the password again
 function vSecurity(part){const sw=(icon,title,why,on,change,off)=>'<label class="mrow'+(off?' off':'')+'">'+ic(icon)+'<span><b>'+title+'</b><div class="note">'+why+'</div></span><input type="checkbox" role="switch" '+(on?'checked ':'')+(off?'disabled ':'')+'onchange="'+change+'"></label>';

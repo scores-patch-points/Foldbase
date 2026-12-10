@@ -23,20 +23,24 @@ The app's own copy keeps saying "network" until a decision is made; these words 
 - `commons.mjs`, the Cartographer. `commons(me, states, pockets)`, `overlap`, `accountOf`.
 - `index.mjs`, the door. `SEAM.md`, what the check of the engine found.
 - `test/`: `node --test hyphae/test/*.test.mjs`. Needs only Node 20 or later.
-- Outside this folder, on Foldbase's side of the line: `app/account-pockets.mjs` (`bindNode`, `revokedIn`, `enforce`) joins an account to a pocket, and `signBinding` in `app/engine.mjs` is the one thing a pocket key signs for it. Its tests are `app/test/account-pockets.test.mjs`.
+- `pair.mjs`: how a node of the person's asks another pocket's founder to remove a node of the same account, with proof that names only that pocket's own keys. `pairText`, `halfPair`, `completePair`, `askBody`, `isPair`, `isAsk`, `pairs`, `asksThatCount`. Authority runs one way: from the node whose device let the other in.
+- Outside this folder, on Foldbase's side of the line: `app/account-pockets.mjs` (`bindNode`, `tend`, `honorAsks`, and the steps inside them) joins an account to a pocket, and `signStatement` in `app/engine.mjs` is the one thing a pocket key signs for it (a binding, a pair or an ask about itself, and nothing else). Its tests are `app/test/account-pockets.test.mjs`.
 
 ## Where M1 stands against its gate
 
 | Gate item | State |
 |---|---|
-| Add a second device, revoke it, and every node rejects its later events | **Holds in the account** (`account.test.mjs` 2, 3, 4, 6, 16) **and in a pocket the account's own device founded**, on real spaces over a relay (`account-pockets.test.mjs` 1). **Not yet in a pocket someone else founded**: its founder has to act, and nothing carries the request |
+| Add a second device, revoke it, and every node rejects its later events | **Holds in the account** (`account.test.mjs` 2, 3, 4, 6, 16), **in a pocket the account's own device founded** (`account-pockets.test.mjs` 1) **and in a pocket someone else founded** (3), on real spaces over a relay. In the second case a node of the person's asks and the founder, who is not in the account, removes the node. Where no pair exists the person tells the founder by hand (`needsHand`, test 7) |
 | The commons lists exactly the accounts that share a pocket with this one | **Holds** over pockets given as lists of pocket node keys (`commons.test.mjs` 1) |
 | Hyphae loads with no Foldbase file in its imports | **Holds for what is in this folder** (`seam.test.mjs`). The engine itself is not split: see `SEAM.md` |
 | CI runs the app tests | **Not done.** CI runs this folder's tests and the parse check; the app suite is not in it |
 
 ## Typed gaps
 
-- Only the device that founded a pocket can remove a device from it (engine `removeDevices`). In a pocket another account founded, `enforce` returns the nodes to ask its founder about (`askFounder`); nothing sends that ask. Until it does, a revoked device stays in that pocket.
+- Only the device that founded a pocket can remove a device from it (engine `removeDevices`). In a pocket another account founded, a paired node writes an ask and the founder's device has to run `honorAsks`. Nothing calls `tend` or `honorAsks` on a timer yet: the app's sync pass has to.
+- A pair is made when the younger node joins, and needs the elder's device online at some point afterwards to countersign. If it never was, or if the elder is the node that was lost, nothing in the pocket can prove the two are one person, and the person tells the founder by hand.
+- A stolen elder can ask for its younger nodes to be removed. That is the account's own gap (a stolen device can lock the person out) at pocket scale. A lost younger node cannot remove the elder.
+- A pocket sees that two of its nodes are one person's, and that one was removed at its sibling's request. It sees nothing of any other pocket, the device keys or the account id.
 - What a pocket keeps of a removed node's earlier entries is the pocket's own rule (the founder vouches for what it had seen). The account's `keptThrough` governs only the device's own key.
 - Any active node may revoke any other. A stolen device can lock the person out. The way back is a recovery key above the device keys, with a delay the other devices can cancel, which is not built.
 - Two nodes that revoke each other at once are both out, because nobody can tell which was right.
