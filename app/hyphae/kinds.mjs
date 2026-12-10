@@ -3,30 +3,32 @@
 // A KIND DESCRIPTOR is { op, kind, cell, addr(body, nonce) }: the operation name a writer uses, the kind and cell it is woven under, and how its address is made. `kindTable` joins any number
 // of lists of them (Hyphae's, then the app's) into what the engine uses: the operations, the kind each writes, and the address of an entry. The engine never lists an app's kinds itself.
 //
-// Hyphae's own: a retraction (nothing is ever edited), where a file's bytes are kept, what the founder says about a device, a sealed invitation, the space's display name, and the account's
+// Hyphae's own (ten): a retraction (nothing is ever edited), erasing for good, where a file's bytes are kept, what the founder says about a device, a sealed invitation, the space's display name, and the account's
 // records and its pairs and asks (accounts, pockets and the commons: account.mjs, pair.mjs).
 import { PharosError } from '../vendor/pharos/core.mjs';
 
 let uniq = 0;
 const nonce = () => `${Date.now().toString(36)}${(++uniq).toString(36)}`;   // a time and a counter: an entry that is always new
 
-/** join lists of kind descriptors into a table: { ops: { op: [kind, cell] }, kindOp: { kind: op }, has(op), addr(op, body) } */
+/** join lists of kind descriptors into a table: { ops: { op: [kind, cell] }, kindOp: { kind: op }, has(op), descriptor(op), addr(op, body) }. A descriptor may carry a `bulk` field (bulk.mjs). */
 export function kindTable(...lists) {
-  const ops = Object.create(null), kindOp = Object.create(null), addrs = new Map();
+  const ops = Object.create(null), kindOp = Object.create(null), addrs = new Map(), descriptors = new Map();
   for (const k of lists.flat()) {
     if (!k || typeof k.op !== 'string' || typeof k.kind !== 'string' || typeof k.cell !== 'string' || typeof k.addr !== 'function') throw new PharosError('BAD_KIND', 'a kind needs { op, kind, cell, addr }');
     if (ops[k.op]) throw new PharosError('BAD_KIND', `two kinds are written by "${k.op}"`);
     if (kindOp[k.kind]) throw new PharosError('BAD_KIND', `"${k.op}" and "${kindOp[k.kind]}" both weave the kind "${k.kind}"`);
-    ops[k.op] = [k.kind, k.cell]; kindOp[k.kind] = k.op; addrs.set(k.op, k.addr);
+    ops[k.op] = [k.kind, k.cell]; kindOp[k.kind] = k.op; addrs.set(k.op, k.addr); descriptors.set(k.op, k);
   }
   return {
-    ops, kindOp, has: (op) => addrs.has(op),
+    ops, kindOp, has: (op) => addrs.has(op), descriptor: (op) => descriptors.get(op) || null,
     addr(op, body) { const f = addrs.get(op); if (!f) throw new PharosError('UNKNOWN_OP', `unknown operation "${op}"`); return f(body, nonce); },
   };
 }
 
 export const HYPHAE_KINDS = [
   { op: 'retract', kind: 'retract', cell: 'NUL·Figure', addr: (b) => `retract:${b.of}` },
+  // erase for good: what a tombstone points at is destroyed on every copy that honours it (hyphae/bulk.mjs tombTargets). Forgetting is Hyphae's job; which entries to tombstone is the app's.
+  { op: 'tomb+', kind: 'tombstone', cell: 'NUL·Figure', addr: (b) => `tomb:${b.of}` },
   // which nodes a file's bytes are stored on; with none said, all of them
   { op: 'keep=', kind: 'kept-at', cell: 'DEF·Figure', addr: (b) => `keep:${b.hash}` },
   // what the founder says about a linked device: that a mirror is an always-on server
