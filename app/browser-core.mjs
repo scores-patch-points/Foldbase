@@ -299,7 +299,7 @@ export function suggest(q, { bookmarks = [], tabs = [], history = [] } = {}, lim
 export const HOST_METHODS = ['features', 'surface', 'open', 'close', 'show', 'navigate', 'action', 'subscribe'];
 export const FEATURES = ['tabs', 'private', 'find', 'zoom', 'downloads', 'permissions', 'cookies', 'print', 'history', 'bookmarks', 'clear', 'send'];
 // Optional host members the UI uses when the feature is named: mount(hole), bounds({x,y,width,height,visible}), list() -> { tabs, active }, find(id, text, {forward, next}),
-// findStop(id), select(id)/move(id, to)/pin(id, on) (a host that owns its tabs, surface false), history(q, limit) -> rows and clearHistory() (feature 'history': the host keeps the history itself), zoom(id, 'in'|'out'|'reset'), print(id), answer(request, allow), download(id, 'cancel'|'open'|'show'), clear({cookies, cache}), about (a line or lines), note (a line for the new tab page).
+// findStop(id), select(id)/move(id, to)/pin(id, on) (a host that owns its tabs, surface false), history(q, limit) -> rows and clearHistory() (feature 'history': the host keeps the history itself), zoom(id, 'in'|'out'|'reset', factor) (the factor to land on, already stepped), configure({ keep }) (whether a normal tab keeps its profile), dispose() (the screen is gone: close every page), print(id), answer(request, allow), download(id, 'cancel'|'open'|'show'), clear({cookies, cache}), about (a line or lines), note (a line for the new tab page).
 
 /** what a host still has to provide to be usable; empty when it is complete */
 export const missing = (host) => HOST_METHODS.filter((m) => host == null || host[m] === undefined);

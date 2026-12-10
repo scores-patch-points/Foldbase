@@ -6,7 +6,8 @@
 //   toRows(value, opts)                     -> { columns, rows }   the ingest primitive: JSON -> table rows
 //   parseRss(xml)                           -> { title, description, items }
 //
-// ctx = { fetch, space, askModel, fs, triggerData, log }. Nodes only use what they name; a deterministic graph needs no model.
+// ctx = { fetch, space, askModel, fs, triggerData, log }. Nodes only use what they name; a deterministic graph needs no model. The `model` node uses ctx.askModel
+// when the caller has a model on this device, and otherwise asks a device of the space that serves one (infer.mjs).
 // A node's inputs come from upstream edges; its `fields` are its literal parameters (the n8n "parameters" panel).
 
 import { DAFTHUNK_NODES, DAFTHUNK_RUNNERS } from './dafthunk.mjs';
@@ -32,6 +33,7 @@ export const NODE_TYPES = {
   file: { label: 'File (URL or path)', in: ['url', 'bytes'], out: ['bytes', 'name', 'type'], fields: [['url', 'text', 'https://… or ./data.csv'], ['path', 'text', 'local path (headless)']] },
   json: { label: 'Parse JSON', in: ['text'], out: ['data'], fields: [['text', 'textarea', 'or wire text in']] },
   transform: { label: 'Transform rows', in: ['data'], out: ['rows', 'columns'], fields: [['op', 'select', 'flatten', ['flatten', 'pick', 'filter', 'rename']], ['arg', 'text', 'columns/keys to pick, or col=value']] },
+  model: { label: 'Ask a model', in: ['prompt', 'system'], out: ['answer', 'model', 'node'], fields: [['prompt', 'textarea', 'what to ask (or wire text in)'], ['system', 'text', 'how it should answer'], ['model', 'text', 'a model name (blank: the one a device offers first)']] },
   store: { label: 'Store to table', in: ['rows', 'columns', 'name'], out: ['tableId', 'count'], fields: [['name', 'text', 'table name'], ['ws', 'text', 'w1'], ['append', 'checkbox', 'append to existing table']] },
   webhook: { label: 'Webhook', in: [], out: ['data'], fields: [] },
   ...DAFTHUNK_NODES,
@@ -318,6 +320,17 @@ const RUNNERS = {
   transform: async ({ fields, inputs }) => {
     const { columns, rows } = transform(inputs.data !== undefined ? inputs.data : [], { op: fields.op || 'flatten', arg: fields.arg || '' });
     return { rows, columns };
+  },
+  // A model on this device if the caller gave one (ctx.askModel); otherwise a device of the space that serves models, asked through the log (infer.mjs).
+  // The prompt and the answer are entries of the space either way the run is recorded (auto-node+), and the second way they are entries of their own too.
+  model: async ({ fields, inputs, ctx }) => {
+    const prompt = String(inputs.prompt !== undefined ? inputs.prompt : fields.prompt || ''), system = String(inputs.system !== undefined ? inputs.system : fields.system || '');
+    if (!prompt) throw new Error('the model node needs something to ask: write it in the node or wire text into it');
+    if (ctx.askModel) return { answer: String(await ctx.askModel(prompt, system, { model: fields.model || '' }) || '').trim(), model: fields.model || '', node: 'this device' };
+    if (!ctx.space) throw new Error('the model node needs a space to ask through, or a model on this device');
+    const { ask } = await import('./infer.mjs');
+    const r = await ask(ctx.space, { prompt, system, model: String(fields.model || '').trim() });
+    return { answer: r.text.trim(), model: r.model, node: r.node };
   },
   store: async ({ fields, inputs, ctx }) => {
     if (!ctx.space || !ctx.space.landTable) throw new Error('store node needs ctx.space.landTable');

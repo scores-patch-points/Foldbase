@@ -29,6 +29,13 @@
     "app/vendor/dafthunk/",
     "app/connect/",
     "app/engine.mjs",
+    "app/commons-clock.mjs",
+    "app/commons-dmd.mjs",
+    "app/commons-pace.mjs",
+    "app/commons-repair.mjs",
+    "app/commons-shadow.mjs",
+    "app/commons-standing.mjs",
+    "app/commons-trace.mjs",
     "app/fs-backend.mjs",
     "app/link.mjs",
     "app/net.mjs",
@@ -60,7 +67,12 @@
     "app/outlook.mjs",
     "app/route-memory.mjs",
     "app/vendor/noble-secp256k1/",
-    "app/welcome.mjs"
+    "app/welcome.mjs",
+    "app/infer.mjs",
+    "app/infer-proxy.mjs",
+    "app/branches.mjs",
+    "app/syncmap.mjs",
+    "app/pacing.mjs"
   ],
   "engines": {
     "node": ">=18"
