@@ -12,12 +12,19 @@ const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 const te = new TextEncoder();
 const norm = (s) => String(s).toLowerCase().replace(/[^a-z2-7]/g, '');   // regex-ok: letters of a code a person typed, not language
 
-/** the short code that stands for a request: made from the device key and the drop address together */
-export async function codeOf({ box, drop }) {
-  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(`foldbase-welcome/1|${String(box).toLowerCase()}|${String(drop).trim().toLowerCase()}`)));
+const shortCode = async (text) => {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(text)));
   let bits = 0, acc = 0, out = ''; for (const b of d) { acc = (acc << 8) | b; bits += 8; while (bits >= 5 && out.length < 16) { out += B32[(acc >> (bits - 5)) & 31]; bits -= 5; } if (out.length >= 16) break; }
   return out.match(/.{4}/g).join('-');   // regex-ok: grouping a code in fours
-}
+};
+/** the short code that stands for a request: made from the device key and the drop address together */
+export const codeOf = ({ box, drop }) => shortCode(`foldbase-welcome/1|${String(box).toLowerCase()}|${String(drop).trim().toLowerCase()}`);
+/** the short code that stands for a device in a network: made from the device's own key and the key it published to be written to. Two people compare it by voice before one seals anything to the other. */
+export const deviceCode = ({ pub, box }) => shortCode(`foldbase-device/1|${String(pub).toLowerCase()}|${String(box).toLowerCase()}`);
+/** a code a person typed, in any case and with any gaps, against a code */
+export const sameCode = (typed, code) => norm(code).length === 16 && norm(typed) === norm(code);
+/** is it still the key that was compared? A device that publishes another key to be written to is not the device whose code was compared, whatever its name. `record` is the key that was verified. */
+export const stillVerified = (record, member) => !!record && !!member && record === member.box;
 /** what the person's device sends to whoever is inviting them (it is not secret, and it must be checked) */
 export async function request(space, drop) { const box = space.boxPublic; if (!box) throw new Error('this device has no key to be invited with'); const r = { box, drop }; return { ...r, code: await codeOf(r) }; }
 /** the founder's side. `code` is what the person read out, not what the request says about itself. Refuses a request that does not match it. Returns the sealed invitation, which may travel by mail. */

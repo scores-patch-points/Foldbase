@@ -35,6 +35,7 @@
     "app/sealed.mjs",
     "app/route-policy.mjs",
     "app/space-file.mjs",
+    "app/beside.mjs",
     "app/peers.mjs",
     "app/graph.mjs",
     "app/naming.mjs",
@@ -58,7 +59,8 @@
     "app/nostr.mjs",
     "app/outlook.mjs",
     "app/route-memory.mjs",
-    "app/vendor/noble-secp256k1/"
+    "app/vendor/noble-secp256k1/",
+    "app/welcome.mjs"
   ],
   "engines": {
     "node": ">=18"

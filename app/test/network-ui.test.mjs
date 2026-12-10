@@ -88,7 +88,7 @@ test('a device that joined cannot add people or change the set-up, only see; and
 test('every button in the markup calls something the page defines, and these are all of them', () => {
   const html = [wizardHtml({ step: 'who', who: 'me', meet: [], backup: null }, summary()), wizardHtml({ step: 'meet', who: 'me', meet: ['relay', 'gmail', 'drive', 'server'], serverHow: 'browser', backup: null }, summary()), wizardHtml({ step: 'backup', who: 'me', meet: ['relay'], backup: null }, summary()), wizardHtml({ step: 'done', who: 'me', meet: ['relay'], backup: null }, summary()), detailsHtml(summary(), { link: 'x' }), detailsHtml(summary(), {}), badgeHtml(summary())].join('\n');
   const called = new Set([...html.matchAll(/on(?:click|change)="([^"]+)"/g)].flatMap((m) => [...m[1].replace(/this\.\w+\(\)/g, '').matchAll(/([A-Za-z]+)\(/g)].map((x) => x[1])));   // regex-ok: finding the function names in our own markup
-  assert.deepEqual([...called].sort(), ['closeM', 'netCopyLink', 'netMakeLink', 'netSendLink', 'openNetwork', 'openWizard', 'wizBack', 'wizNext', 'wizPick', 'wizServer', 'wizSetup']);
+  assert.deepEqual([...called].sort(), ['besideOpen', 'closeM', 'netCopyLink', 'netMakeLink', 'netSendLink', 'openNetwork', 'openWizard', 'wizBack', 'wizNext', 'wizPick', 'wizServer', 'wizSetup']);
 });
 
 test('the network window says so when changes made elsewhere are missing from the places it is kept, and says nothing otherwise', () => {

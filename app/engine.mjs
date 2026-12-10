@@ -32,12 +32,14 @@ import { deadSet } from './history.mjs';
 import * as BX from './box.mjs';
 import * as F from './space-file.mjs';
 import { peerLinks } from './peers.mjs';
+import * as Beside from './beside.mjs';
 import * as G from './graph.mjs';
 import * as Tab from './tabular.mjs';
 import * as Rel from './relational.mjs';
 import * as Automation from './automation.mjs';
 import * as Project from './project.mjs';
 import { makeName } from './naming.mjs';
+import { deviceCode, sameCode, stillVerified } from './welcome.mjs';
 
 // the page's operation names  ->  [pharos kind, cell]. Creating things is INS; setting a value on an existing thing is DEF (so two devices setting the
 // same cell at once are reported as a held conflict, never silently resolved); a retraction is NUL; reading a file is EVA; linking a column to a
@@ -267,7 +269,7 @@ export function admission(inner, h) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null } = {}) {
   if (!backend || !blobBackend || !cells) throw new Error('openSpace needs backend, blobBackend and cells');
   core.configure({ cells }); I.usePure(); rememberVerified();
   // both stores stretch the password, each with its own salt: done side by side, an unlock pays for one
@@ -305,6 +307,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // that a link that leaked, or an administrator, cannot be added afterwards. Kept with this device's secrets.
   let dmState = null; try { const v = await store.getSecret('dm'); if (v) dmState = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   if (dm && !dmState) { dmState = { expect: Math.max(1, Number(dm.expect) || 1), closed: false }; await store.putSecret('dm', te.encode(JSON.stringify(dmState))); }
+  // Devices whose short code this person has compared with the person it belongs to, by voice: { devicePub: the key to be written to that was compared }. Kept with this device's secrets, never in the log: it is
+  // this device's judgement, and another device's word that a key is right would be no better than the log's.
+  let verifiedMembers = {}; try { const v = await store.getSecret('verified-members'); if (v) verifiedMembers = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   const mustWrite = () => { if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
   const root = guest ? null : await seedOf('root-seed'), dev = await seedOf('device-seed');
   const devId = dev.pub.slice(0, 8), tabId = tab || globalThis.crypto.getRandomValues(new Uint8Array(2)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
@@ -425,9 +430,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const direct = () => (directOn() ? hub || (hub = peerLinks({
     self: { pub: dev.pub, tab: tabId, sign: (text) => I.signBytes(dev.priv, te.encode(text)) },
     verify: (pub, text, sig) => HEX(128)(sig) && I.verifyBytes(pub, te.encode(text), sig),
-    members, intro, holds, ice: () => (rtc.ice ? rtc.ice() : []), arrived: () => wake(),
+    members, intro, holds, ice: () => (rtc.ice ? rtc.ice() : []), arrived: () => wake(), linked: () => wake(),   // a new connection is used at once: what the other device lacks is sent now, not at the next timed pass
     gone: (link) => { routeHealth.delete(link.uri); for (const [k, x] of stuck) if (x.uri === link.uri) stuck.delete(k); status(); },
-    ...Object.fromEntries(['pollMs', 'listenMs', 'listenFirstMs', 'answerMs', 'callMs', 'waits', 'retryOpenMs', 'retryQuietMs', 'retryCapMs'].filter((k) => rtc[k] !== undefined).map((k) => [k, rtc[k]])),
+    ...Object.fromEntries(['pollMs', 'listenMs', 'listenFirstMs', 'answerMs', 'callMs', 'waits', 'retryOpenMs', 'retryQuietMs', 'retryCapMs', 'limits'].filter((k) => rtc[k] !== undefined).map((k) => [k, rtc[k]])),
   })) : null);
   const hangUp = () => { if (hub) { hub.close(); hub = null; } };
   // the other devices that hold a grant here
@@ -753,6 +758,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const mine = (everything, custody) => { const seen = new Set(), all = everything || (custody === undefined ? (!guest && share && (share.rotated || share.refill)) : custody); return core.entries(h).filter((e) => (all || String(e.by).startsWith(MINE) || carried.has(e.id)) && !seen.has(e.id) && seen.add(e.id)); };
   // a space with no way to reach it but a file passed by hand. A route someone else wrote into the log counts only if this device would dial it.
   const handOnly = () => !!share && share.routes.length > 0 && share.routes.every(isHand) && learnedVetted().every((u) => isHand(u) || (share.dropped || []).includes(u));
+  // a network reached only by devices connecting straight to each other (beside.mjs) has nothing to dial until one has connected: that is waiting for a device, not a fault
+  const waitingForDevices = () => !!share && directOn() && ![...new Set([...share.routes, ...learnedVetted(), ...localRoutes])].some((u) => !isHand(u) && !isDirect(u) && !(share.dropped || []).includes(u));
   const delivered = () => { const out = new Set(); if (heldBy.size) for (const s of heldBy.values()) for (const id of s) out.add(id); else for (const ids of segmentIds.values()) for (const id of ids) out.add(id); return out; };
   // "not yet sent" is about this device's own work: what it was handed by another device is passed on, but that device has it already
   const undelivered = () => { const have = handOnly() ? inAFile : delivered(); return mine().filter((e) => !INFRA.has(e.kind) && !carried.has(e.id) && !have.has(e.id)).length; };
@@ -973,7 +980,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const rs = memory.order(await routes(), (r) => r.direct || r.live);   // the routes that answer well first, one that is waiting last: a slow or dead one never holds up the rest
       if (!rs.length) {
         if (behind.length) await handOver(rs);
-        if (!handOnly()) throw new Error('no usable route to the other devices');
+        if (!handOnly() && !waitingForDevices()) throw new Error('no usable route to the other devices');
         ensureBox(); signNow(); await store.flush(); syncState.error = null; status(); return { published: 0, fetched: 0, quarantined: 0, routes: 0, byHand: true };   // nothing to dial: it travels when a file does
       }
       // a connected browser holds what it was sent in memory only, so it is read after the others and never copied from
@@ -1038,11 +1045,24 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       frame = core.entries(h).some((e) => e.kind === 'frame');
       if (!frame) throw new core.PharosError('BAD_FILE', 'this file does not hold the space its link is for');
     }
-    for (let attempt = 0; attempt < 6 && !frame; attempt++) {
+    // FIRST MEETING BESIDE ANOTHER DEVICE (beside.mjs). This device has the link and nothing else: no relay, and so not the founder's frame it must have before it can open. So it meets the device that
+    // is showing the code first, here, and the frame comes over that connection. `beside.shown(text)` is given the code to show back, and what comes next may take as long as the person takes to scan it.
+    let tries = 6;
+    if (beside && !file) {
+      const i = Beside.readInvite(beside.text);
+      if (!i || parseJoin(i.link).key !== share.key) throw new core.PharosError('BAD_CODE', 'that code is not for the network in this link');
+      chosen = true; await store.putSecret('direct', te.encode('on'));   // opening a network this way is the choice to let devices connect straight
+      const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
+      const j = await peers.joinBeside(i.offer, i.secret, { waitMs: beside.waitMs || 600_000 });
+      if (beside.shown) beside.shown(await handSeal('beside-answer', await j.answer));
+      await j.done;
+      tries = beside.tries || 60;   // the other device sends what it holds when it sees the link: that can take longer than a relay's first answer
+    }
+    for (let attempt = 0; attempt < tries && !frame; attempt++) {
       const r = await syncOnce();
       routeErr = r && r.error ? r.error : null; quarantinedSeen += (r && r.quarantined) || 0;
       frame = core.entries(h).some((e) => e.kind === 'frame');
-      if (!frame && attempt < 5) await new Promise((res) => setTimeout(res, 500));
+      if (!frame && attempt < tries - 1) await new Promise((res) => setTimeout(res, 500));
     }
     if (!frame) {
       if (routeErr) throw new core.PharosError('NO_ROUTE', `cannot reach the shared space: ${routeErr}`);
@@ -1312,6 +1332,23 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const a = await peers.answerByHand(bytes);
       return { code: await handSeal('answer', await a.answer), done: a.done, from: a.from };
     },
+    /**
+     * ADD A DEVICE BESIDE THIS ONE, no relay, nothing synced before (peers.mjs, inviteBeside; beside.mjs). Returns `code`, the text to show (a QR code), `reply(text)` for the code the new device
+     * shows back, `done` (settles when the two are connected, or says why not) and `cancel`. Pressing this is the choice to let devices connect straight (they see each other's network address), so it
+     * turns that on for this device. A network with no other way in gets the direct route in its link, so that the new device can open it at all.
+     */
+    async besideStart() {
+      if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made a network can add a device to it');
+      await makeShare(share && share.routes.some((r) => !isHand(r)) ? [] : [DIRECT]); startSync(syncMs);   // as share() does, without its first pass: a network with nothing but this device has nothing to reach
+      const link = joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, keys: share.oldKeys || [] });
+      if (!directOn()) await space.setDirect(true);
+      const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
+      const secret = hex(globalThis.crypto.getRandomValues(new Uint8Array(16))), inv = peers.inviteBeside(secret), offer = await inv.offer;
+      return {
+        code: Beside.inviteText({ link, secret, offer }), done: inv.done, cancel: inv.cancel,
+        reply: async (text) => { const b = await handOpen('beside-answer', text); if (!b) throw new Error('that is not the reply to this code, or it is from another network'); await inv.reply(b); },
+      };
+    },
     /** has the person turned direct connections on here? (false until they do, and where the browser has none) */
     get directOn() { return directOn(); },
     /** turn direct connections on, or off, on this device. This is the only thing that sets it. */
@@ -1416,7 +1453,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const places = space.routeList().filter((r) => !isDirect(r.uri) && !isHand(r.uri) && !String(r.error || '').startsWith('refused:')).map((r) => ({ uri: r.uri, ok: r.ok, local: !!r.local, error: r.error || null, role: roles[r.uri], label: placeName(r.uri) }));
       const marked = space.devices().filter((d) => d.alwaysOn && !nodes.some((n) => n.id === d.id)).map((d) => ({ id: d.id, nodeId: nodeIdOf(space.rootPub, d.pub), self: false, role: 'server', name: d.device || d.name || '' }));
       const everyone = [...nodes, ...marked];
-      return { ids: space.ids(), spaceName: name, deviceName, role: nodeRole, founder: !guest, mirror, audience, places, nodes: everyone, missing: core.status(h).dangling, plan: networkPlan({ places, nodes: everyone, people: audience === 'others' ? 2 : 1, linked: !!share, byHand: handOnly() }) };
+      return { ids: space.ids(), spaceName: name, deviceName, role: nodeRole, founder: !guest, mirror, audience, places, nodes: everyone, missing: core.status(h).dangling, members: space.members().map((m) => ({ pub: m.pub, id: m.id, name: m.name, self: m.self, admin: m.admin, verified: m.verified, changed: m.changed })), plan: networkPlan({ places, nodes: everyone, people: audience === 'others' ? 2 : 1, linked: !!share, byHand: handOnly() }) };
     },
     /** stop using a route here (what it already holds stays there, sealed) */
     /**
@@ -1492,14 +1529,34 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const e of core.entries(h)) {
         if (e.kind !== 'box-key' || !boxKeyValid(h.name, e.body)) continue; const pub = e.body.device;
         if (!(pub === dev.pub || !String(e.by).startsWith('guest.') || capsNow.some((c) => c.subject === pub))) continue;   // a key counts only for a device that belongs
-        const id = pub.slice(0, 8); out.set(pub, { pub, id, box: e.body.box, name: (names.get(id) || {}).name || (names.get(id) || {}).device || '', admin: admin.get(pub) === true, self: pub === dev.pub });
+        const id = pub.slice(0, 8), m = { pub, id, box: e.body.box, name: (names.get(id) || {}).name || (names.get(id) || {}).device || '', admin: admin.get(pub) === true, self: pub === dev.pub };
+        out.set(pub, { ...m, verified: pub === dev.pub || stillVerified(verifiedMembers[pub], m), changed: !!verifiedMembers[pub] && !stillVerified(verifiedMembers[pub], m) });
       }
       return [...out.values()];
     },
     /** put an invitation to ANOTHER space (a conversation, an administrator's read access) in this one's log, sealed to one device's key: everyone here can see that it exists and for which device, only that device can read it */
-    async sealInvite(toPub, link, purpose = 'dm') {
+    /** make this space a conversation: a new space, before it is shared, that closes itself once `expect` devices are in. The page makes a space for the conversation and then says so here. */
+    async beDm(expect = 1) {
+      if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made a space can make it a conversation');
+      if (share || dmState) throw new core.PharosError('DM_TOO_LATE', 'a space becomes a conversation before it is shared, and only once');
+      dmState = { expect: Math.max(1, Number(expect) || 1), closed: false }; await store.putSecret('dm', te.encode(JSON.stringify(dmState))); await store.flush(); return { ...dmState };   // flushed: the page may swap this engine for another on the same store straight after
+    },
+    /** the places a link to this space carries (none until it is shared): what a conversation made from here is shared through */
+    shareRoutes() { return share ? linkRoutes().filter((r) => !isHand(r)) : []; },
+    /** the short code of a device in this network, to read aloud to the person it belongs to (or to compare with the one they read) */
+    async memberCode(pub) { const m = space.members().find((x) => x.pub === pub); if (!m) throw new core.PharosError('NO_SUCH_MEMBER', 'that device has not published a key'); return deviceCode(m); },
+    /** this device's own code: the one to read to someone who is checking it */
+    async myCode() { const m = space.members().find((x) => x.self); if (!m) throw new core.PharosError('NO_KEY_YET', 'this device has not published its key yet: sync once'); return deviceCode(m); },
+    /** say that the code a person read out is this device's: kept, so that a conversation may be sealed to it. false if it is not the code of the key now published, and nothing is kept. */
+    async verifyMember(pub, typed) {
+      const m = space.members().find((x) => x.pub === pub); if (!m || m.self) return false;
+      if (!sameCode(typed, await deviceCode(m))) return false;
+      verifiedMembers = { ...verifiedMembers, [pub]: m.box }; await store.putSecret('verified-members', te.encode(JSON.stringify(verifiedMembers))); return true;
+    },
+    async sealInvite(toPub, link, purpose = 'dm', { allowUnverified = false } = {}) {
       mustWrite(); const m = space.members().find((x) => x.pub === toPub);
       if (!m) throw new core.PharosError('NO_SUCH_MEMBER', 'that device has not published a key it can be invited with');
+      if (purpose === 'dm' && !m.verified && !allowUnverified) throw Object.assign(new core.PharosError('UNVERIFIED', m.changed ? 'that device now has a different key from the one that was checked: compare its code again' : 'compare that device\u2019s code with the person before a conversation is sealed to it'), { pubs: [toPub] });
       if (!/^[a-z-]{1,24}$/.test(String(purpose))) throw new core.PharosError('BAD_PURPOSE', 'what the invitation is for is a short lowercase word');   // regex-ok: a label
       const sealed = await space.sealFor(m.box, link); const id = globalThis.crypto.randomUUID();
       await space.append('sinv+', { id, to: toPub, purpose, sealed }); return { id, to: toPub };
