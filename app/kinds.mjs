@@ -13,7 +13,7 @@ export const APP_KINDS = [
   { op: 'row+', kind: 'row', cell: 'INS·Figure', addr: (b) => `row:${b.tb}:${b.id}` },
   { op: 'rows+', kind: 'rows', cell: 'INS·Figure', addr: (b, n) => `rows:${b.tb}:${n()}` },
   { op: 'cell=', kind: 'cell-set', cell: 'DEF·Figure', addr: (b) => `cell:${b.tb}:${b.rid}:${b.fid}` },
-  { op: 'file+', kind: 'file', cell: 'INS·Figure', addr: (b, n) => `file:${b.hash || b.name}:${n()}` },
+  { op: 'file+', kind: 'file', cell: 'INS·Figure', addr: (b, n) => `file:${b.hash || b.name}:${n()}`, bulk: { named: (b) => b.hash, scan: true, own: (b) => b.hash } },
   { op: 'doc+', kind: 'doc', cell: 'INS·Figure', addr: (b) => `doc:${b.id}` },
   { op: 'doc=', kind: 'doc-set', cell: 'DEF·Figure', addr: (b) => `doc:${b.id}` },
   { op: 'cmt+', kind: 'cmt', cell: 'INS·Figure', addr: (b) => `cmt:${b.doc}:${b.id}` },
@@ -22,10 +22,9 @@ export const APP_KINDS = [
   // a voice note's transcript, with the time of each word; reading it again replaces it
   { op: 'blk+', kind: 'blk', cell: 'INS·Figure', addr: (b) => `blk:${b.doc}:${b.id}` },
   { op: 'blk=', kind: 'blk-set', cell: 'DEF·Figure', addr: (b) => `blk:${b.doc}:${b.id}` },
-  { op: 'tomb+', kind: 'tombstone', cell: 'NUL·Figure', addr: (b) => `tomb:${b.of}` },
-  { op: 'voice+', kind: 'voice', cell: 'INS·Figure', addr: (b, n) => `voice:${b.doc}:${n()}` },
+  { op: 'voice+', kind: 'voice', cell: 'INS·Figure', addr: (b, n) => `voice:${b.doc}:${n()}`, bulk: { named: (b) => b.hash, scan: true } },
   { op: 'voice-t=', kind: 'voice-transcript', cell: 'DEF·Figure', addr: (b) => `voice-t:${b.hash}` },
-  { op: 'read', kind: 'read', cell: 'EVA·Figure', addr: (b, n) => `read:${b.hash}:${n()}` },
+  { op: 'read', kind: 'read', cell: 'EVA·Figure', addr: (b, n) => `read:${b.hash}:${n()}`, bulk: { scan: true, placedWith: (b) => (b.textHash ? { hash: b.textHash, from: b.hash } : null) } },
   { op: 'map', kind: 'map', cell: 'CON·Figure', addr: (b) => `map:${b.src}:${b.col}` },
   // a table's public form: its definition, look and inbox key
   { op: 'form+', kind: 'form', cell: 'INS·Figure', addr: (b) => `form:${b.tb}:${b.id}` },
@@ -73,8 +72,8 @@ export const APP_KINDS = [
   // mail, calendar and contacts: the helper device (app/pim.mjs) holds the app password and writes what it reads from the person's own provider as
   // entries; a request to send or add is an entry too, and the helper writes back when it is done. A person's private key never appears here
   // unsealed: it is kept under their own passphrase.
-  { op: 'mail+', kind: 'mail', cell: 'INS·Figure', addr: (b) => `mail:${b.id}` },
-  { op: 'mail-out+', kind: 'mail-out', cell: 'INS·Figure', addr: (b) => `mail-out:${b.id}` },
+  { op: 'mail+', kind: 'mail', cell: 'INS·Figure', addr: (b) => `mail:${b.id}`, bulk: { named: (b) => (b.part ? b.part.h : null), keyed: (b) => (b.part ? b.part.h : null) } },
+  { op: 'mail-out+', kind: 'mail-out', cell: 'INS·Figure', addr: (b) => `mail-out:${b.id}`, bulk: { named: (b) => (b.part ? b.part.h : null), keyed: (b) => (b.part ? b.part.h : null) } },
   { op: 'cal+', kind: 'cal', cell: 'INS·Figure', addr: (b, n) => `cal:${b.id}:${n()}` },
   { op: 'cal-out+', kind: 'cal-out', cell: 'INS·Figure', addr: (b) => `cal-out:${b.id}` },
   { op: 'ct+', kind: 'contact', cell: 'INS·Figure', addr: (b, n) => `ct:${b.id}:${n()}` },

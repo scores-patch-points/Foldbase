@@ -819,8 +819,8 @@ test('3. the operations that are always new end in a nonce and the rest do not',
   for (const op of Object.keys(GOLDEN).filter((o) => !fresh.includes(o))) assert.equal(table.addr(op, full), table.addr(op, full), `${op} is the same each time`);
 });
 
-test('4. Hyphae writes nine kinds of its own, and Foldbase none of those', () => {
-  assert.deepEqual(HYPHAE_KINDS.map((k) => k.op).sort(), ['acct-ask+', 'acct-join+', 'acct-pair+', 'acct-rec+', 'dev=', 'keep=', 'retract', 'sinv+', 'space='].sort());
+test('4. Hyphae writes ten kinds of its own (erasing for good among them, since the second cut), and Foldbase none of those', () => {
+  assert.deepEqual(HYPHAE_KINDS.map((k) => k.op).sort(), ['acct-ask+', 'acct-join+', 'acct-pair+', 'acct-rec+', 'dev=', 'keep=', 'retract', 'sinv+', 'space=', 'tomb+'].sort());
   const app = new Set(APP_KINDS.map((k) => k.op));
   for (const k of HYPHAE_KINDS) assert.equal(app.has(k.op), false, k.op);
   assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 86);

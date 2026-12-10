@@ -48,6 +48,7 @@ import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { deviceCode, sameCode, stillVerified } from './welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
+import { bulkOf } from './hyphae/bulk.mjs';
 import { APP_KINDS } from './kinds.mjs';
 
 // the page's operation names  ->  [pharos kind, cell]. Creating things is INS; setting a value on an existing thing is DEF (so two devices setting the
@@ -199,7 +200,7 @@ export function admission(inner, h) {
 }
 export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
-  const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp;
+  const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
   // changes it. It only ever narrows what is dialed (route-policy.mjs). It does not itself send anything through Tor: tor.mjs does that, for the process.
   const torOnly = !!(reach && reach.torOnly), refusedHere = (uri) => unreachableHere(uri, reach);
@@ -571,27 +572,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return 'blob/' + hex(new Uint8Array(await globalThis.crypto.subtle.sign('HMAC', nameKey, new TextEncoder().encode(what))));
   };
   const blobName = async (hash) => blobNames.get(hash) || blobNames.set(hash, await keyedName(`blob|${hash}`)).get(hash);
-  const referencedHashes = () => { const out = new Set(); const walk = (v) => { if (typeof v === 'string') { if (/^[0-9a-f]{64}$/.test(v)) out.add(v); } else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object' && !(v instanceof Uint8Array)) Object.values(v).forEach(walk); }; for (const e of space.viewAll()) { if (e.op === 'file+' || e.op === 'read' || e.op === 'voice+') walk(e.body); else { const h = keyedContent(e); if (h) out.add(h); for (const x of sealedBlobs(e)) out.add(x); } } return out; };
+  const referencedHashes = () => BK.referenced(space.viewAll());
 
   // WHERE A FILE IS STORED. A node is somewhere that can hold a copy: a route (r:<hash of its address>) or a device (d:<its id>). A `keep=` entry
   // names the nodes a file is stored on; with none, it is stored on all of them. A route not named is never sent it; a device not named does not
   // fetch it unless asked. Whoever added it holds it anyway.
   const routeNode = (uri) => `r:${sha(te.encode(`eodb-node/1|${uri}`)).slice(0, 16)}`, selfNode = `d:${devId}`;
   /** hash -> the nodes it is stored on, or null for all. The text read out of a file is stored where the file is. */
-  const placements = () => {
-    const view = space.viewAll(), gone = new Set(view.filter((e) => e.op === 'retract').map((e) => e.body.of)), kept = new Map(), files = new Set(), readFrom = new Map();
-    for (const e of view) {
-      if (e.op === 'keep=' && !gone.has(e.id)) kept.set(e.body.hash, Array.isArray(e.body.nodes) ? e.body.nodes : null);
-      else if (e.op === 'file+') files.add(e.body.hash);
-      else if (e.op === 'read' && e.body.textHash) (readFrom.get(e.body.textHash) || readFrom.set(e.body.textHash, new Set()).get(e.body.textHash)).add(e.body.hash);
-    }
-    return (hash) => {
-      if (kept.has(hash)) return kept.get(hash);
-      if (files.has(hash) || !readFrom.has(hash)) return null;
-      const all = new Set(); for (const from of readFrom.get(hash)) { const nodes = kept.get(from); if (!nodes) return null; for (const n of nodes) all.add(n); }
-      return [...all];
-    };
-  };
+  const placements = () => BK.placements(space.viewAll());
   const sendsTo = (nodes, uri, node) => !nodes || nodes.includes(node || routeNode(uri));
 
   // A file that a route will not take, or will not give, is noted and the others carry on; `stuck` is what the person is told about.
@@ -607,13 +595,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const clearWaits = (uri) => { for (const x of stuck.values()) if (!uri || x.uri === uri) x.until = 0; };
   const fileKeyOf = async (keyHex, hash) => N.importKey(await N.deriveFileKeyHex(keyHex, hash));
   const sourceMemory = new Map();   // what is known of each route's speed, kept between files
-  const bytesNamedBy = (e) => (!e.body ? null : e.op === 'file+' || e.op === 'voice+' ? e.body.hash : (e.op === 'mail+' || e.op === 'mail-out+') && e.body.part ? e.body.part.h : null);
+  const bytesNamedBy = BK.named;
   /* CONTENT THAT CAN BE DELETED FOR GOOD (an email's text). The log names it and holds none of it. The bytes are sealed under a random key of their
      own and stored like any file: they may sit anywhere, even where nothing can be removed. The KEY is the one thing ever removed, so it is kept only
      by devices and on routes that can remove it (`del`). A tombstone destroys every copy of the key that honours it; the bytes left are unreadable. */
   // a sealed mail entry (pim-seal.mjs) hides its words and attachments inside, and names the hashes of the bytes it holds outside, so that they travel and are erased like any file
-  const sealedBlobs = (e) => (e.body && Array.isArray(e.body.blobs) ? e.body.blobs.filter((x) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)) : []);   // regex-ok: a hash
-  const keyedContent = (e) => ((e.op === 'mail+' || e.op === 'mail-out+') && e.body && e.body.part ? e.body.part.h : null);
+  const sealedBlobs = BK.sealed;
+  const keyedContent = BK.keyed;
   const contentKeys = new Map(), removable = new Map(), removed = new Set();
   const contentKey = async (h) => { if (!contentKeys.has(h)) { const k = await blobStore.getSecret(`content:${h}`); if (!SEAL.isLive(k)) return null; contentKeys.set(h, new Uint8Array(k)); } return contentKeys.get(h); };
   const keyObject = async (h) => `key/${(await keyedName(`content-key|${h}`)).slice('blob/'.length)}`;
@@ -2011,7 +1999,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   // a tombstone anywhere in the log (made here, or arriving by sync) means: destroy this copy. A file that several items hold is kept until every one of them is tombstoned.
   space.sweepTombstones = async () => {
-    const v = space.viewAll(), gone = new Set(v.filter((e) => e.op === 'tomb+' && e.body).map((e) => e.body.of));
+    const v = space.viewAll(), gone = BK.tombTargets(v);
     if (!gone.size) return 0;
     const held = new Map();
     for (const e of v) for (const hash of [bytesNamedBy(e), ...sealedBlobs(e)]) if (hash) (held.get(hash) || held.set(hash, []).get(hash)).push(e.id);
