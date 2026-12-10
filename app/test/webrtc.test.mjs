@@ -257,6 +257,13 @@ const marked = (who) => ({ ...FAST, ice: () => [{ urls: `turn:${who}.invalid:347
 const by = (made, who) => made.filter((u) => u === `turn:${who}.invalid:3478`).length;
 /** the drop another device would leave an introduction for `to` in (engine.mjs, `drop`) */
 const inbox = (link, to) => sha(new TextEncoder().encode(`eodb-signal/1|${parseJoin(link).key}|direct|offer|${to}`)).slice(0, 32);
+/** what the requests to the relay's drops were, by whose introduction inbox each touched: for a failing assertion to say, so that nobody has to match hashes by hand.
+ *  An answer inbox is named by a one-time number, so every other inbox reads as "an answer inbox". `devices` is { A, G, ... } */
+const said = (seen, r, link, devices) => {
+  const name = {}; for (const [who, s] of Object.entries(devices)) name[inbox(link, id(s))] = `the introduction inbox of ${who}`;
+  const n = {}; for (const d of seen.drops(r)) { const [method, h] = d.split(' '); const k = `${method} ${name[h] || 'an answer inbox'}`; n[k] = (n[k] || 0) + 1; }
+  return Object.entries(n).map(([k, c]) => `${k} x${c}`).join('; ') || 'nothing at the drops';
+};
 const passes = async (spaces, n = 15) => { for (let i = 0; i < n; i++) { for (const s of spaces) { await s.settle(); await s.syncOnce(); } await sleep(30); } };
 
 test('19. off by default: nothing is dialled and nothing is signalled until this device turns it on', async (t) => {
@@ -273,16 +280,19 @@ test('19. off by default: nothing is dialled and nothing is signalled until this
 
 test('20. one device turning it on does not make another dial, answer or look for it', async (t) => {
   const seen = watch(t);
-  const r = await relay(); const A = await open({ rtc: marked('a') }); add(A, 'start'); const link = await A.share({ routes: [`relay:${r.url}`] }); await A.settle();
+  // A waits a long time for an answer. After `answerMs` a caller takes its own unanswered offer back out of the other's inbox (peers.mjs, dial): a GET of G's inbox that is A's, and which this
+  // test cannot tell from G looking. With the usual 3 seconds the test failed whenever its 25 passes took longer than that (a slow machine), which looked like G looking and was not.
+  const r = await relay(); const A = await open({ rtc: { ...marked('a'), answerMs: 600_000 } }); add(A, 'start'); const link = await A.share({ routes: [`relay:${r.url}`] }); await A.settle();
   const G = await open({ join: link, rtc: marked('g') });
   await passes([G, A], 3);
   await on(A);
   await passes([A, G], 25);
+  const did = () => `the requests were: ${said(seen, r, link, { A, G })}`;
   assert.ok(by(seen.made, 'a') > 0, 'the one that turned it on is calling');
-  assert.ok(seen.drops(r).includes(`PUT ${inbox(link, id(G))}`), 'and has left an introduction for the other');
+  assert.ok(seen.drops(r).includes(`PUT ${inbox(link, id(G))}`), `and has left an introduction for the other. ${did()}`);
   assert.equal(by(seen.made, 'g'), 0, 'which makes no peer connection');
-  assert.ok(!seen.drops(r).includes(`GET ${inbox(link, id(G))}`), 'does not look for the introduction left for it');
-  assert.ok(!seen.drops(r).includes(`PUT ${inbox(link, id(A))}`), 'and leaves none');
+  assert.ok(!seen.drops(r).includes(`GET ${inbox(link, id(G))}`), `does not look for the introduction left for it. ${did()}. Only the caller, giving up after its answer wait, can take its own offer back`);
+  assert.ok(!seen.drops(r).includes(`PUT ${inbox(link, id(A))}`), `and leaves none. ${did()}`);
   assert.equal(G.directOn, false); assert.deepEqual(G.directPeers(), []); assert.deepEqual(A.directPeers(), []);
 });
 
