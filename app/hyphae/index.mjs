@@ -4,3 +4,5 @@ export * from './account.mjs';
 export * from './commons.mjs';
 export * from './pair.mjs';
 export * from './kinds.mjs';
+export * from './bulk.mjs';
+export * from './latest.mjs';
