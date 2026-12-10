@@ -74,7 +74,7 @@ export const OPS = {
   'mail-st+': ['mail-state', 'INS·Figure'], 'rule+': ['mail-rule', 'INS·Figure'],
   'calsrc+': ['calendar-source', 'INS·Figure'],   // a calendar: one kept here, or one followed by its web address
   'folder+': ['folder', 'INS·Figure'], 'folder=': ['folder-set', 'DEF·Figure'], 'in=': ['placed-in', 'DEF·Figure'], 'pos=': ['placed-at', 'DEF·Figure'], 'ficon=': ['folder-icon', 'DEF·Figure'], 'url-in+': ['url-in', 'INS·Figure'],   // a folder in a Drive section; its new name; where an item sits; a link a helper is asked to fetch
-  'pim-cred+': ['pim-cred', 'INS·Figure'], 'pim-acct=': ['pim-acct', 'DEF·Figure'], 'pim-helper=': ['pim-helper', 'DEF·Figure'],   // an account's sign-in sealed to the helper's key; what the helper reports about it; a helper announcing itself   // read / archived, newest wins; a rule about mail from one sender
+  'pim-cred+': ['pim-cred', 'INS·Figure'], 'pim-acct=': ['pim-acct', 'DEF·Figure'], 'pim-helper=': ['pim-helper', 'DEF·Figure'], 'pim-ok=': ['pim-approve', 'DEF·Figure'],   // pim-ok=: the founder approving (or taking back) a helper, with the key it was approved under (pim-trust.mjs); an account's sign-in sealed to the helper's key; what the helper reports about it; a helper announcing itself   // read / archived, newest wins; a rule about mail from one sender
   'sinv+': ['sealed-invite', 'INS·Figure'],   // an invitation to another space, sealed to ONE device's key (a DM, or an administrator's read access): the log shows that it exists and for whom, not what it says
   'dev=': ['device-set', 'DEF·Figure'],   // what the founder says about a linked device: that a mirror is an always-on server
 };
@@ -136,7 +136,7 @@ function addrOf(op, b) {
     case 'mail-st+': return `mail-st:${b.of}:${n()}`; case 'rule+': return `rule:${b.id}`;
     case 'calsrc+': return `calsrc:${b.id}`;
     case 'folder+': return `folder:${b.id}`; case 'folder=': return `folder:${b.id}:name`; case 'in=': return `in:${b.ref}`; case 'pos=': return `pos:${b.ref}`; case 'ficon=': return `ficon:${b.ref}`; case 'url-in+': return `url-in:${b.id}`;
-    case 'pim-cred+': return `pim-cred:${b.id}:${n()}`; case 'pim-acct=': return `pim-acct:${b.id}`; case 'pim-helper=': return `pim-helper:${b.dev}`;
+    case 'pim-cred+': return `pim-cred:${b.id}:${n()}`; case 'pim-acct=': return `pim-acct:${b.id}`; case 'pim-helper=': return `pim-helper:${b.dev}`; case 'pim-ok=': return `pim-ok:${b.dev}`;
     case 'ice=': return 'ice:relay';
     case 'blkm=': return `blk:${b.doc}:${b.id}:at`;
     case 'shc=': return `sheet:${b.doc}:${n()}`; case 'shs=': return `sheet:${b.doc}:tabs`;
