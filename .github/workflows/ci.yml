@@ -17,3 +17,7 @@ jobs:
       - name: every source parses
         shell: bash
         run: for f in facade/*.mjs; do node --check "$f"; done
+      # hyphae/ imports only the vendored pharos (hyphae/test/seam.test.mjs fails if it does not), so its tests need no sibling repo either
+      - name: hyphae tests
+        shell: bash
+        run: node --test hyphae/test/*.test.mjs
