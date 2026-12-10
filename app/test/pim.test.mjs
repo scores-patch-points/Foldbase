@@ -104,11 +104,14 @@ const twoDevices = async () => {
 };
 const empty = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pim-')); dirs.push(d); return d; };
 const sealFor = async (A, H, payload) => A.sealFor(H.boxPublic, JSON.stringify(payload));
+/** the founder approves a helper that has announced itself, under the key the space verified for it (the page does this on a click) */
+const approve = async (A, H, ...others) => { const m = A.members().find((x) => x.pub === H.devicePub); A.append('pim-ok=', { dev: H.devicePub, box: m.box, on: true }); await A.syncOnce(); for (const x of [H, ...others]) await x.syncOnce(); };
 
 test('7. an account sent from the app arrives sealed: the helper opens it, checks the sign-in, keeps it, and says so without the password', async () => {
   const { A, H } = await twoDevices(), dir = empty(), f = fakes(); const checks = [];
   f.deps.imapCheck = async (o) => { checks.push(['imap', o.host, o.user]); }; f.deps.smtpCheck = async (o) => { checks.push(['smtp', o.host, o.port]); };
   await pimPass(H, dir, f.deps); await A.syncOnce();   // the helper announces itself
+  await approve(A, H);
   const helper = A.view().find((e) => e.op === 'pim-helper=' && e.body.dev === H.devicePub); assert.ok(helper, 'the app can see a helper and its key');
   const w = await A.sealFor(helper.body.box, JSON.stringify({ address: 'me@gmail.com', pass: 'abcd efgh ijkl mnop'.split(' ').join(''), label: 'Personal', provider: 'gmail' }));
   A.append('pim-cred+', { id: 'acct1', to: H.devicePub, label: 'Personal', w }); await A.syncOnce(); await H.syncOnce();
@@ -122,7 +125,7 @@ test('7. an account sent from the app arrives sealed: the helper opens it, check
 
 test('8. a sign-in that does not work is reported, with the reason, and nothing is kept', async () => {
   const { A, H } = await twoDevices(), dir = empty(), f = fakes(); f.deps.imapCheck = async (o) => { throw new Error(`IMAP sign-in -> NO [AUTHENTICATIONFAILED] for ${o.pass}`); }; f.deps.smtpCheck = async () => {};
-  await pimPass(H, dir, f.deps); await A.syncOnce();
+  await pimPass(H, dir, f.deps); await A.syncOnce(); await approve(A, H);
   const w = await A.sealFor(A.view().find((e) => e.op === 'pim-helper=').body.box, JSON.stringify({ address: 'me@fastmail.com', pass: 'SECRETPASS', provider: 'fastmail' }));
   A.append('pim-cred+', { id: 'bad', to: H.devicePub, w }); await A.syncOnce(); await H.syncOnce();
   const r = await pimPass(H, dir, f.deps); assert.equal(r.accounts.failed, 1);
@@ -134,7 +137,7 @@ test('9. servers entered by hand work; a bad host name or port is refused; two a
   const { A, H } = await twoDevices(), dir = empty();
   const mailBy = { 'one@x.org': [{ uid: 1, messageId: 'same@x', inReplyTo: '', from: 'Ada <ada@y.org>', to: ['one@x.org'], cc: [], subject: 'to one', date: '2026-12-01T10:00:00.000Z', text: 'a', attachments: [] }], 'two@z.org': [{ uid: 1, messageId: 'same@x', inReplyTo: '', from: 'Ada <ada@y.org>', to: ['two@z.org'], cc: [], subject: 'to two', date: '2026-12-01T10:00:00.000Z', text: 'b', attachments: [] }] };
   const f = fakes(); f.deps.imapCheck = async () => {}; f.deps.smtpCheck = async () => {}; f.deps.imapFetch = async (o) => ({ uidValidity: 1, messages: (mailBy[o.user] || []).filter((m) => m.uid > o.sinceUid) });
-  await pimPass(H, dir, f.deps); await A.syncOnce(); const box = A.view().find((e) => e.op === 'pim-helper=').body.box;
+  await pimPass(H, dir, f.deps); await A.syncOnce(); await approve(A, H); const box = A.view().find((e) => e.op === 'pim-helper=').body.box;
   assert.throws(() => accountFrom({ address: 'a@b.org', pass: 'x', imap: { host: 'bad host!', port: 993 }, smtp: { host: 'smtp.b.org', port: 465 } }), /servers/);
   assert.throws(() => accountFrom({ address: 'a@b.org', pass: 'x', imap: { host: 'imap.b.org', port: 99999 }, smtp: { host: 'smtp.b.org', port: 465 } }), /servers/);
   for (const [id, a, extra] of [['one', 'one@x.org', { imap: { host: 'mail.x.org', port: 993 }, smtp: { host: 'mail.x.org', port: 587 } }], ['two', 'two@z.org', { imap: { host: 'imap.z.org', port: 993 }, smtp: { host: 'smtp.z.org', port: 465 } }]])

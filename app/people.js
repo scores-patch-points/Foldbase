@@ -516,11 +516,28 @@ const PROV = {
   caldav: { name: 'Calendar account (CalDAV)', page: '', note: 'iCloud: https://caldav.icloud.com/ · Fastmail: https://caldav.fastmail.com/ · Nextcloud: your server’s /remote.php/dav address. Use an app password if there is one.' },
   other: { name: 'Other mail server', page: '', note: 'Any provider that offers IMAP and SMTP. Use an app password if it has them.' },
 };
-function theHelper() { const P = PIM(); return U.helper ? P.helpers.find((h) => h.dev === U.helper) || P.helpers[0] : P.helpers[P.helpers.length - 1]; }
+/* Which devices may hold the accounts (pim-trust.mjs): only helpers the founder approved, each under the key it was approved with. An account is sealed to every approved
+   helper, so the password is typed once and any of them that is on keeps the mail coming; one approved later is given it by the others. */
+function helperStates() { return window.PIM_TRUST ? PIM_TRUST.helpersOf(ENGINE.view(), ENGINE.members()) : []; }
+function approvedHelpers() { return helperStates().filter((h) => h.approved); }
+const isFounder = () => ENGINE.role === 'founder';
+async function approveHelper(dev) {
+  const h = helperStates().find((x) => x.dev === dev); if (!h || !isFounder()) return;
+  if (!confirm('Let ' + (h.name || 'this device') + ' (' + h.dev.slice(0, 8) + ') hold your mail accounts?\n\nIt will be able to read your mail and send as you. Approve only a device that is yours.')) return;
+  await appendQ('pim-ok=', { dev: h.dev, box: h.box, on: true }); D = fold(); accountsSheet();
+}
+async function revokeHelper(dev) {
+  if (!isFounder() || !confirm('Take back this device\'s access to your mail accounts?\n\nIt is asked to forget them. If the device is lost or is not yours, also make a new app password at your provider: a device that does not obey keeps what it already has.')) return;
+  await appendQ('pim-ok=', { dev, box: '', on: false }); D = fold(); accountsSheet();
+}
 function helperNote() {
-  const P = PIM(), h = theHelper();
-  if (!h) return '<div class="alert">' + ic('warning') + ' No helper is running yet. On a device of yours that stays on (it can be this computer), run the command below, then come back.<div style="margin-top:6px"><button class="b" onclick="copyHelper()">' + ic('link') + ' Copy the helper command</button> <span id="hmsg" class="note"></span></div></div>';
-  return '<div class="note">' + ic('check-circle') + ' Sealed to <b>' + esc(h.name || 'your helper') + '</b> (' + esc(String(h.dev).slice(0, 8)) + (P.helpers.length > 1 ? ', ' + P.helpers.length + ' helpers are running: ' + P.helpers.map((x) => '<a onclick="U.helper=\'' + x.dev + '\';accountsSheet()">' + esc(x.name || x.dev.slice(0, 8)) + '</a>').join(' · ') : '') + '). Only that device can open it.</div>';
+  const all = helperStates(), ok = all.filter((h) => h.approved), wait = all.filter((h) => !h.approved), founder = isFounder();
+  const who = (h) => esc(h.name || 'a helper') + ' (' + esc(String(h.dev).slice(0, 8)) + ')';
+  let html = '';
+  if (ok.length) html += '<div class="note">' + ic('check-circle') + ' An account you connect is sealed to ' + (ok.length > 1 ? 'each of these devices, and only they can open it' : 'this device, and only it can open it') + ': ' + ok.map((h) => '<b>' + who(h) + '</b>' + (founder ? ' <a onclick="revokeHelper(\'' + h.dev + '\')">stop sharing</a>' : '')).join(' · ') + '.</div>';
+  for (const h of wait) html += '<div class="alert">' + ic('warning') + ' <b>' + who(h) + '</b> is running and has asked to hold your accounts' + (h.rekeyed ? ' (it has a new key since you approved it)' : '') + '. Approve it only if it is one of your own devices. ' + (founder ? '<button class="b" onclick="approveHelper(\'' + h.dev + '\')">' + ic('check') + ' Approve</button>' : 'Only the person who made this space can approve a device.') + '</div>';
+  if (!all.length) html += '<div class="alert">' + ic('warning') + ' No helper is running yet. On a device of yours that stays on (it can be this computer), run the command below, then come back.<div style="margin-top:6px"><button class="b" onclick="copyHelper()">' + ic('link') + ' Copy the helper command</button> <span id="hmsg" class="note"></span></div></div>';
+  return html;
 }
 function accountsSheet() {
   const P = PIM();
@@ -542,7 +559,8 @@ function addAccount(kind) {
 }
 async function connectAccount(kind) {
   const say = (t, bad) => { const e = document.getElementById('aerr'); if (e) { e.textContent = t; e.style.color = bad ? 'var(--bad)' : 'var(--mut)'; } };
-  const h = theHelper(); if (!h) return say('Start a helper first: copy the command below and run it on the device that stays on.', true);
+  if (!isFounder()) return say('Only the person who made this space can connect an account, because only they can approve the device that keeps it.', true);
+  const hs = approvedHelpers(); if (!hs.length) return say(helperStates().length ? 'Approve a helper first: it is listed below.' : 'Start a helper first: copy the command below and run it on the device that stays on.', true);
   const address = bare(document.getElementById('aaddr').value), pass = document.getElementById('apass').value.split(' ').join('').trim(), label = document.getElementById('alabel').value.trim() || address;
   if (!address || pass.length < 8) return say('An email address, and the app password you just made.', true);
   const spec = { address, pass, label, provider: kind === 'other' || kind === 'caldav' ? '' : kind };
@@ -552,9 +570,10 @@ async function connectAccount(kind) {
     if (!imap || !smtp) return say('Both servers, as the provider lists them.', true);
     spec.imap = { host: imap, port: port('aimapp') || 993 }; spec.smtp = { host: smtp, port: port('asmtpp') || 465 }; if (dav) spec.dav = { url: dav };
   }
-  const id = uid('a') + Date.now().toString(36), b = document.getElementById('aok'); b.disabled = true; say('Sending it to your helper…');
+  const id = uid('a') + Date.now().toString(36), b = document.getElementById('aok'); b.disabled = true; say(hs.length > 1 ? 'Sending it to your ' + hs.length + ' helpers…' : 'Sending it to your helper…');
   try {
-    const w = await ENGINE.sealFor(h.box, JSON.stringify(spec)); await appendQ('pim-cred+', { id, to: h.dev, label, w }); D = fold();
+    for (const h of hs) await appendQ('pim-cred+', { id, to: h.dev, label, w: await ENGINE.sealFor(h.box, JSON.stringify(spec)) });   // one sealed copy each: a device opens only its own
+    D = fold();
     say('Your helper is checking the sign-in with ' + (PROV[kind].name) + '…');
     for (let i = 0; i < 40; i++) {   // typed gap: how long this waits for the helper (it looks every minute)
       await new Promise((r) => setTimeout(r, 2000)); refreshLog(); D = fold(); const st = PIM().accts.get(id);
@@ -565,6 +584,7 @@ async function connectAccount(kind) {
   } catch (e) { b.disabled = false; say('Could not send it: ' + (e && e.message || e), true); }
 }
 async function removeAccount(id) {
-  const h = theHelper(); if (!h || !confirm('Remove this account from the helper? Mail already in your space stays.')) return;
-  await appendQ('pim-cred+', { id, to: h.dev, rm: true }); D = fold(); closeM(); snack('Asked the helper to remove it');
+  const hs = approvedHelpers(); if (!hs.length || !confirm('Remove this account from your helpers? Mail already in your space stays.')) return;
+  for (const h of hs) await appendQ('pim-cred+', { id, to: h.dev, rm: true });
+  D = fold(); closeM(); snack('Asked your helpers to remove it');
 }

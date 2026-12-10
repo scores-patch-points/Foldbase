@@ -13,6 +13,7 @@ import { fetchUrl as realFetchUrl } from './fetchurl.mjs';
 import { parseEvents } from './dav.mjs';
 import { imapFetch as realImap, smtpSend as realSmtp, imapCheck as realImapCheck, smtpCheck as realSmtpCheck } from './mail.mjs';
 import { dav as realDav } from './dav.mjs';
+import { approvals, mayDeliver, specOf } from './pim-trust.mjs';
 
 const te = new TextEncoder();
 export const idOf = (prefix, s) => prefix + sha(te.encode(String(s))).slice(0, 14);
@@ -192,14 +193,31 @@ export function announce(space) {
   if (!space.boxPublic || (mine && mine.body.box === space.boxPublic && mine.body.name === (space.deviceName || ''))) return;
   space.append('pim-helper=', { dev: space.devicePub, box: space.boxPublic, name: space.deviceName || '' });
 }
+/** Is this device approved to hold accounts, under the key it has now? An approval names a device and the key it was approved with (pim-trust.mjs). */
+export function approvedHere(space) { const a = approvals(view(space)).get(space.devicePub); return !!a && a.box === space.boxPublic; }
+
+/**
+ * Take the accounts sent to this device. Only an approved helper takes any, and only from the founder's devices or another approved helper passing one on:
+ * an entry anyone else wrote is ignored, not answered (an answer would be a way to write false things on the account's status). A helper whose approval
+ * was taken back forgets the accounts the space gave it, and keeps any that its own person set up here by hand.
+ */
 export async function takeAccounts(space, dir, deps) {
-  const seen = new Set(view(space).filter((e) => e.op === 'pim-acct=').map((e) => `${e.body.id}|${e.body.cred || ''}`)), out = { added: 0, failed: 0, removed: 0 };
-  for (const e of view(space).filter((x) => x.op === 'pim-cred+' && x.body.to === space.devicePub)) {
-    const b = e.body; if (seen.has(`${b.id}|${e.id}`)) continue;
+  const out = { added: 0, failed: 0, removed: 0, refused: 0 }, L = view(space), appr = approvals(L);
+  if (!approvedHere(space)) {
+    const was = L.some((e) => e.op === 'pim-ok=' && e.body?.dev === space.devicePub && e.body.on === true);
+    if (was) for (const a of loadConfig(dir).accounts.filter((x) => x.via === 'space')) { dropAccount(dir, a.id); space.append('pim-acct=', { id: a.id, label: '', address: '', ok: false, err: '', removed: true, at: Date.now(), cred: 'revoked' }); out.removed++; }
+    return { ...out, approved: false };
+  }
+  const seen = new Set(L.filter((e) => e.op === 'pim-acct=').map((e) => `${e.body.id}|${e.body.cred || ''}`)), taken = new Set();
+  for (const e of L.filter((x) => x.op === 'pim-cred+' && x.body.to === space.devicePub)) {
+    const b = e.body;
+    if (!mayDeliver(e, appr)) { out.refused++; continue; }
+    if (b.rm) taken.add(b.id); else if (taken.has(b.id)) continue; // a removal stands: an account passed on late does not bring it back
+    if (seen.has(`${b.id}|${e.id}`)) continue;
     if (b.rm) { dropAccount(dir, b.id); space.append('pim-acct=', { id: b.id, label: '', address: '', ok: false, err: '', removed: true, at: Date.now(), cred: e.id }); out.removed++; continue; }
     let acct;
     try {
-      const p = JSON.parse(await space.openSealed(b.w)); acct = accountFrom({ ...p, id: b.id });
+      const p = JSON.parse(await space.openSealed(b.w)); acct = { ...accountFrom({ ...p, id: b.id }), via: 'space' };
       if (acct.mail) {
         await deps.imapCheck({ host: acct.mail.imap.host, port: acct.mail.imap.port, user: acct.mail.user, pass: acct.mail.pass, ...(deps.checkOpts || {}) });
         await deps.smtpCheck({ host: acct.mail.smtp.host, port: acct.mail.smtp.port, user: acct.mail.user, pass: acct.mail.pass, ...(deps.checkOpts || {}) });
@@ -210,15 +228,39 @@ export async function takeAccounts(space, dir, deps) {
   return out;
 }
 
+/**
+ * Pass the accounts this helper was given on to the other approved helpers, once each: sealed to the key each was approved with, which must also be the key
+ * the space verified for that device. This is how a helper approved later gets the accounts without the password being typed again. Only accounts that came
+ * through the space are passed on (one set up by hand on this device stays here), and an account that has been removed is not.
+ */
+export async function shareAccounts(space, dir) {
+  const L = view(space), appr = approvals(L), mine = appr.get(space.devicePub);
+  if (!mine || mine.box !== space.boxPublic) return 0;
+  const members = space.members(), sent = new Set(L.filter((e) => e.op === 'pim-cred+' && e.body && !e.body.rm).map((e) => `${e.body.id}|${e.body.to}`));
+  const removed = new Set(L.filter((e) => e.op === 'pim-cred+' && e.body && e.body.rm).map((e) => e.body.id));
+  let n = 0;
+  for (const a of loadConfig(dir).accounts) {
+    if (a.via !== 'space' || removed.has(a.id)) continue;
+    for (const [dev, ok] of appr) {
+      const key = `${a.id}|${dev}`, m = members.find((x) => x.pub === dev);
+      if (dev === space.devicePub || sent.has(key) || !m || m.box !== ok.box) continue;
+      space.append('pim-cred+', { id: a.id, to: dev, label: a.label, w: await space.sealFor(ok.box, JSON.stringify(specOf(a))), fwd: true });
+      sent.add(key); n++;
+    }
+  }
+  return n;
+}
+
 /** one pass: take new accounts, carry out requests, read each provider, publish. Each part of each account fails alone. */
 export async function pimPass(space, dir, deps = {}) {
   const d = { fetchUrl: realFetchUrl, imapFetch: realImap, smtpSend: realSmtp, imapCheck: realImapCheck, smtpCheck: realSmtpCheck, dav: realDav, ...deps }, out = {}, state = loadState(dir);
   try { await space.syncOnce(); } catch (e) { /* offline: act on what is here */ }
   try { announce(space); } catch (e) { /* the space is not ready to take it */ }
   try { out.accounts = await takeAccounts(space, dir, d); } catch (e) { out.accountsError = errText(e); }
+  try { out.shared = await shareAccounts(space, dir); } catch (e) { out.sharedError = errText(e); }
   try { out.urls = await takeUrls(space, d, d.claimWaitMs); } catch (e) { out.urlsError = errText(e); }
   try { out.subs = await syncSubs(space, state, d); } catch (e) { out.subsError = errText(e); }
-  const cfg = loadConfig(dir); if (!cfg.accounts.length) { saveState(dir, state); try { await space.syncOnce(); } catch (e) { /* later */ } return { ...out, error: 'no account yet: add one in Mail → Accounts' }; }
+  const cfg = loadConfig(dir); if (!cfg.accounts.length) { saveState(dir, state); try { await space.syncOnce(); } catch (e) { /* later */ } return { ...out, error: approvedHere(space) ? 'no account yet: add one in Mail → Accounts' : 'waiting to be approved: in Mail → Accounts, approve this device' }; }
   const last = state.status || (state.status = {});
   const note = (a, ok, err) => { const k = ok ? 'ok' : err; if (last[a.id] !== k) { last[a.id] = k; status(space, a, ok, err); } };
   try { out.sent = await sendMail(space, cfg, d, d.claimWaitMs); } catch (e) { out.sentError = errText(e, cfg); }
