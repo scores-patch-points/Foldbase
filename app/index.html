@@ -545,7 +545,7 @@ body.immersive #main .vfile{height:100dvh}
 /* networks: the badge, the details window and the setup wizard */
 .netbadge{display:inline-flex;align-items:center;gap:5px;flex:none;border:1px solid var(--line2);background:var(--s2);color:var(--ink2);border-radius:999px;padding:2px 8px;font:600 11px/1.4 ui-monospace,Menlo,monospace;cursor:pointer}.netbadge:hover{background:var(--sel2)}
 .netbadge .dot{width:7px;height:7px;border-radius:50%;background:var(--mut)}.netbadge.nb-ok .dot{background:var(--ok,#3fb950)}.netbadge.nb-warn .dot{background:var(--warn,#d29922)}
-.nstat.warn{background:var(--warnbg)}.netid{display:flex;gap:22px;flex-wrap:wrap;margin:6px 0 10px}.netid>div{display:flex;flex-direction:column}.netid b{font-size:15px}.netid small{color:var(--mut)}
+.nstat.warn{background:var(--warnbg)}.codebig{font-size:22px;font-weight:700;letter-spacing:.08em;text-align:center;padding:12px 14px;border-radius:12px;background:var(--s2);border:1px solid var(--line2);user-select:all;word-break:break-all}.netid{display:flex;gap:22px;flex-wrap:wrap;margin:6px 0 10px}.netid>div{display:flex;flex-direction:column}.netid b{font-size:15px}.netid small{color:var(--mut)}
 .wdots{display:flex;gap:6px;margin:0 0 10px}.wdots i{width:22px;height:4px;border-radius:2px;background:var(--line2)}.wdots i.on{background:var(--acc)}
 .wpick{display:flex;flex-direction:column;gap:3px;align-items:flex-start;width:100%;text-align:left;background:var(--s1);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;cursor:pointer;color:var(--ink);font:inherit;margin-bottom:8px}.wpick b{font-size:15px}
 .wpick.on,.wcard.on>.wpick{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}.wbig{min-height:64px}.wsmall{padding:9px 12px;margin:6px 0 0}.wtag{font-size:11.5px;color:var(--acc);font-weight:600}
@@ -3003,6 +3003,17 @@ let NETC={};
 function netSummary(){const now=Date.now();if(NETC.v&&NETC.d===D&&now-NETC.t<4000)return NETC.v;try{NETC={v:ENGINE.networkSummary(),t:now,d:D};}catch(e){NETC={v:NETC.v||null,t:now,d:D};}return NETC.v;}
 function netBadge(){try{const s=netSummary();return s?EODB_NETUI.badgeHtml(s,{esc,ic}):'';}catch(e){return '';}}
 function openNetwork(ev){if(ev)ev.stopPropagation();NETC={};const s=netSummary();if(!s)return;openSheet(EODB_NETUI.detailsHtml(s,{link:U.shareLink||''},{esc,ic}));}
+/* checking a device: its code on this screen, the other person's typed in. The engine keeps the answer on this device only (verifyMember). */
+async function openCheck(pub){
+  const m=((netSummary()||{}).members||[]).find(x=>x.pub===pub);if(!m)return;
+  let mine=null;try{mine=await ENGINE.myCode();}catch(e){/* not shared yet: the screen says so */}
+  openSheet(EODB_NETUI.checkHtml(m,{mine},{esc,ic}));const box=document.getElementById('checkcode');if(box&&box.focus)box.focus();
+}
+async function checkDevice(pub){
+  const box=document.getElementById('checkcode'),out=document.getElementById('checkresult');if(!box||!out)return;
+  let ok=false;try{ok=await ENGINE.verifyMember(pub,box.value);}catch(e){ok=false;}
+  NETC={};out.innerHTML=EODB_NETUI.checkResultHtml(ok,{esc,ic});
+}
 async function netMakeLink(){try{await shareSpace();}catch(e){alert('The link was not made: '+(e&&e.message||e));return;}if(U.shareLink)openNetwork();}
 function netCopyLink(){copyLink();}
 function netSendLink(){sendSpace();}

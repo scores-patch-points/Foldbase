@@ -1395,7 +1395,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const places = space.routeList().filter((r) => !isDirect(r.uri) && !isHand(r.uri) && !String(r.error || '').startsWith('refused:')).map((r) => ({ uri: r.uri, ok: r.ok, local: !!r.local, error: r.error || null, role: roles[r.uri], label: placeName(r.uri) }));
       const marked = space.devices().filter((d) => d.alwaysOn && !nodes.some((n) => n.id === d.id)).map((d) => ({ id: d.id, nodeId: nodeIdOf(space.rootPub, d.pub), self: false, role: 'server', name: d.device || d.name || '' }));
       const everyone = [...nodes, ...marked];
-      return { ids: space.ids(), spaceName: name, deviceName, role: nodeRole, founder: !guest, mirror, audience, places, nodes: everyone, missing: core.status(h).dangling, plan: networkPlan({ places, nodes: everyone, people: audience === 'others' ? 2 : 1, linked: !!share, byHand: handOnly() }) };
+      return { ids: space.ids(), spaceName: name, deviceName, role: nodeRole, founder: !guest, mirror, audience, places, nodes: everyone, missing: core.status(h).dangling, members: space.members().map((m) => ({ pub: m.pub, id: m.id, name: m.name, self: m.self, admin: m.admin, verified: m.verified, changed: m.changed })), plan: networkPlan({ places, nodes: everyone, people: audience === 'others' ? 2 : 1, linked: !!share, byHand: handOnly() }) };
     },
     /** stop using a route here (what it already holds stays there, sealed) */
     /**

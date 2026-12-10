@@ -78,6 +78,18 @@ export const COPY = {
     working: 'Working', notWorking: 'Not answering', notTried: 'Not tried yet', here: 'This device', copyId: 'Copy',
     missing: 'Some changes made on other devices are missing from the places you keep this network. Open Foldbase on those devices so they can put them back.',
   },
+  // checking a device: before a private conversation is started with someone, the two of them compare a short code by voice. Plain words: it is "a code", never a key.
+  people: {
+    title: 'Check a device', intro: 'Before you start a private conversation with someone, check that the device is really theirs. A name does not prove it: anyone who runs the network can add a device and call it by someone\u2019s name.',
+    checked: 'Checked', notChecked: 'Not checked', changed: 'Changed since you checked it', check: 'Check', again: 'Check again', unnamed: 'A device with no name', admin: 'Administrator', none: 'No one else is in this network yet.',
+  },
+  check: {
+    title: 'Check a device', device: (name, id = '') => `${name || 'A device with no name'}${id ? ` \u00b7 ${id}` : ''}`,
+    steps: ['Ask them to open this screen on their device. They will see their own code.', 'They read it to you, in person or on a call. Do not ask for it in a message: someone else could answer.', 'Type what they read below, then check.'],
+    yours: 'Your code', yoursHelp: 'Read this to them when they ask for it, so they can check you the same way.', theirs: 'Their code', placeholder: 'xxxx-xxxx-xxxx-xxxx', button: 'Check',
+    ok: 'It matches. This is their device. You can start a private conversation with it.', bad: 'That is not this device\u2019s code. Do not start a private conversation with it. Ask them to read it again and check the name. If it still does not match, this is not the device it says it is.',
+    notReady: 'This device has not shared its code yet. Open the app once more, wait a moment, then try again.', back: 'Back to the network', close: 'Close',
+  },
   buttons: { next: 'Next', back: 'Back', skip: 'Skip', choose: 'Choose', setUp: 'Set up', show: 'Show me how', cancel: 'Cancel' },
 };
 
@@ -102,6 +114,32 @@ export function badgeHtml(summary, h) {
 const how = (list, esc) => `<ol class="nhow">${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`;
 
 /** the window that opens from the badge: which network and device this is, how it stands, where it is kept, who is in it, and how to add someone */
+/** the others in the network, and for each whether its code was checked: the list a person starts a check from. Nothing when there is no one else. */
+export function peopleHtml(members, h) {
+  const { esc, ic } = H(h), P = COPY.people, others = (members || []).filter((m) => !m.self); if (!others.length) return '';
+  const rows = others.map((m) => {
+    const state = m.changed ? ['c-w', P.changed] : m.verified ? ['c-ok', P.checked] : ['', P.notChecked];
+    return `<div class="mrow">${ic('shield-check')}<span><b>${esc(m.name || P.unnamed)}</b>${m.admin ? ` <i class="chip" style="font-style:normal">${esc(P.admin)}</i>` : ''} <i class="chip ${state[0]}" style="font-style:normal">${esc(state[1])}</i><div class="note mono">${esc(m.id)}</div></span><button class="b${m.verified ? ' g' : ''}" type="button" onclick="openCheck('${esc(m.pub)}')">${esc(m.verified ? P.again : P.check)}</button></div>`;
+  }).join('');
+  return `<div class="gt">${esc(P.title)}</div><div class="note" style="margin-bottom:8px">${esc(P.intro)}</div>${rows}`;
+}
+/** the screen for checking one device: your own code to read out, a box for theirs. `mine` is this device's code (null if it has none yet). */
+export function checkHtml(member, { mine = null } = {}, h) {
+  const { esc, ic } = H(h), C = COPY.check;
+  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(C.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(C.close)}" onclick="closeM()">${ic('x')}</button></div>`
+    + `<div class="card" style="margin-bottom:10px"><b>${esc(C.device(member.name, member.id))}</b></div>`
+    + `<ol class="nhow">${C.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
+    + `<div class="gt">${esc(C.theirs)}</div><div style="display:flex;gap:8px"><input id="checkcode" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.placeholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')checkDevice('${esc(member.pub)}')"><button class="b p" type="button" onclick="checkDevice('${esc(member.pub)}')">${esc(C.button)}</button></div>`
+    + `<div id="checkresult" role="status" aria-live="polite" style="margin-top:10px"></div>`
+    + `<div class="gt">${esc(C.yours)}</div>${mine ? `<div class="codebig mono" aria-label="${esc(C.yours)}">${esc(mine)}</div><div class="note">${esc(C.yoursHelp)}</div>` : `<div class="note">${esc(C.notReady)}</div>`}`;
+}
+/** what the check said: shown under the box, and read out to a screen reader */
+export function checkResultHtml(ok, h) {
+  const { esc, ic } = H(h), C = COPY.check;
+  return ok ? `<div class="nstat ok">${ic('shield-check')}<div><b>${esc(C.ok)}</b></div></div><button class="b" type="button" onclick="openNetwork()">${esc(C.back)}</button>`
+    : `<div class="nstat warn">${ic('warning')}<div><b>${esc(C.bad)}</b></div></div>`;
+}
+
 export function detailsHtml(summary, { link = '' } = {}, h) {
   const { esc, ic } = H(h), D = COPY.details, p = summary.plan;
   const places = p.places.length ? p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))} · ${esc(x.down ? D.notWorking : D.working)}</div></span></div>`).join('') : `<div class="note">${esc(D.none)}</div>`;
@@ -113,7 +151,7 @@ export function detailsHtml(summary, { link = '' } = {}, h) {
     + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${esc(summary.deviceName)} · ${esc(roleName(summary.role))}</small></div></div>`
     + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn" style="margin:6px 0">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note" style="margin:6px 0">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
     + (summary.founder && !summary.mirror ? `<button class="b ${p.state === 'ready' ? 'g' : 'p'}" type="button" onclick="openWizard()">${esc(p.state === 'ready' ? D.change : D.setup)}</button>` : '')
-    + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${add}`;
+    + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h)}${add}`;
 }
 
 const card = (id, c, state, esc, extra = '') => {
