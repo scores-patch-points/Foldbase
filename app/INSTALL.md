@@ -10,15 +10,16 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 
 | App | Runs on | Role | Dials | Hosts | Status |
 |---|---|---|---|---|---|
-| [Web app (any browser)](#web-app) | browser | surface | relay, http, mailbox, lora, gdrive, filen, gscript, webrtc, file | - | tested |
-| [Android app (phone to phone, no internet)](#android-app) | android | surface | relay, http, mailbox, lora, gdrive, filen, gscript, nearby | - | kit |
-| [Browser extension](#extension) | browser | surface | - | - | tested |
-| [Headless node (always on, no screen)](#headless-node) | node | peer | relay, http, mailbox, lora, direct, reticulum, lxmf, gdrive, filen, gscript | - | tested |
-| [Projection server (tables, SQL, export, webhooks)](#projection-server) | node | peer | relay, http, mailbox, lora, gdrive, filen, gscript | - | tested |
-| [Assistant connection (MCP server)](#assistant) | node | peer | relay, http, mailbox, lora, gdrive, filen, gscript | - | tested |
+| [Web app (any browser)](#web-app) | browser | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, webrtc, file | - | tested |
+| [Android app (phone to phone, no internet)](#android-app) | android | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, nearby | - | kit |
+| [Browser extension](#extension) | browser | surface | relay | - | tested |
+| [Headless node (always on, no screen)](#headless-node) | node | peer | relay, http, mailbox, lora, direct, reticulum, lxmf, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
+| [Projection server (tables, SQL, export, webhooks)](#projection-server) | node | peer | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
+| [Assistant connection (MCP server)](#assistant) | node | peer | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
 | [Blind relay](#relay) | node | carrier | - | relay, http, lora | tested |
 | [Mailbox server](#mailbox) | node | carrier | - | mailbox | kit |
 | [Reticulum bridge (mesh, radio)](#reticulum-bridge) | node+python | carrier | reticulum | reticulum | tested |
+| [Reticulum for the web app (a bridge on this computer)](#reticulum-mailbox-bridge) | node+python | carrier | reticulum | mailbox | tested |
 | [LXMF daemon (store-and-forward sync, phone remote control)](#lxmf-daemon) | node+python | carrier | lxmf | lxmf | tested |
 | [Coding agent (OpenCode) through the app](#coding-agent) | node | tool | - | - | tested |
 | [Email bridge (IMAP/SMTP)](#email-bridge) | node | tool | - | - | tested |
@@ -33,8 +34,8 @@ The full app: tables, files, documents, automations, chat, the log. Data is seal
 - **Needs:** a browser with WebCrypto (Chromium verified; Firefox and Safari not run); one URL that serves the page, and one route both devices can reach (a file carried between them counts)
 - **Joins a shared space:** opens a share link (#join=...) as a guest, or a sealed file with its password; stored under the space name the link carries
 - **Writes:** every op in the contract below, from its screens
-- **Files:** `app/index.html`, `app/serve.mjs`, `app/engine.mjs`, `app/peers.mjs`, `app/space-file.mjs`, `app/syncmap.mjs`, `app/pacing.mjs`, `app/syncmap-ui.mjs`, `app/branches.mjs`, `app/BRANCHES.md`; **tests:** `app/test/share.test.mjs`, `app/test/engine.test.mjs`, `app/test/webrtc.test.mjs`, `app/test/space-file.test.mjs`, `app/test/syncmap.test.mjs`, `app/test/branches.test.mjs`, `app/test/branch-engine.test.mjs`
-- **Limits:** every member with the link reads everything (no per-person read scopes yet); branches: a device on a version from before branches shows what was written on a branch as ordinary changes in main, so update every device of a space before branching in it (app/BRANCHES.md); two libraries (parsing, formulas) still load from a CDN; a direct connection is off until turned on on both devices, needs a relay to introduce them (there is no introduction by hand), and does not carry a file over 64 MB; a sealed file holds the whole space every time, and is built in memory
+- **Files:** `app/index.html`, `app/serve.mjs`, `app/engine.mjs`, `app/peers.mjs`, `app/space-file.mjs`, `app/browser-core.mjs`, `app/browser-ui.mjs`, `app/browser-host-framed.mjs`, `app/browser.html`, `app/syncmap.mjs`, `app/pacing.mjs`, `app/syncmap-ui.mjs`, `app/branches.mjs`, `app/BRANCHES.md`; **tests:** `app/test/share.test.mjs`, `app/test/engine.test.mjs`, `app/test/webrtc.test.mjs`, `app/test/space-file.test.mjs`, `app/test/browser-core.test.mjs`, `app/test/syncmap.test.mjs`, `app/test/branches.test.mjs`, `app/test/branch-engine.test.mjs`
+- **Limits:** the Browser shows a page in a sandboxed frame, so a site that refuses to be framed stays blank (it can be opened in a browser tab), and find, zoom, printing, downloads and private tabs need the desktop app; every member with the link reads everything (no per-person read scopes yet); two libraries (parsing, formulas) still load from a CDN; a direct connection is off until turned on on both devices, needs a relay to introduce them (there is no introduction by hand), and does not carry a file over 64 MB; a sealed file holds the whole space every time, and is built in memory; branches: a device on a version from before branches shows what was written on a branch as ordinary changes in main, so update every device of a space before branching in it (app/BRANCHES.md)
 
 Install:
 ```
@@ -70,33 +71,34 @@ open it on both phones; share the space on one and open its code on the other (a
 ## Browser extension
 <a id="extension"></a>
 
-The same engine in a background service worker, with a content script that reads the page you are on when asked.
+The same engine in a background service worker, a content script that reads the page you are on when asked, and a browser panel (tabs, address bar, bookmarks, history, downloads) that is the same screen the web app and the desktop app show.
 
-- **Needs:** Chrome, Edge or Firefox
-- **Joins a shared space:** not yet: it opens a local space and never shares or joins
-- **Writes:** page readings into its own local space
-- **Files:** `extension/manifest.json`, `extension/background.js`, `extension/package.mjs`; **tests:** `extension/package.test.mjs`
-- **Limits:** local only: no routes, so it does not yet sync with the other apps; the full app UI is not mounted in the side panel
+- **Needs:** Chrome 114 or later, or Edge (Firefox has no side panel API)
+- **Joins a shared space:** a link from the app, pasted into the panel: it then holds that space instead of one of its own (boot.js connect)
+- **Writes:** page readings, and the browser's bookmarks, settings, site decisions and pages sent between devices, into the space it holds
+- **Files:** `extension/manifest.json`, `extension/background.js`, `extension/boot.js`, `extension/mount.js`, `extension/package.mjs`, `app/browser-host-chrome.mjs`, `app/browser-core.mjs`, `app/browser-ui.mjs`; **tests:** `extension/package.test.mjs`, `extension/boot.test.mjs`, `app/test/browser-host-chrome.test.mjs`
+- **Limits:** joining is by pasting a link, and was tried against a relay in a test, not against a second browser or a phone; only the relay route was tried from here; Chrome does not let an extension replace its own code: a newer build is found by comparing stamps and offered as a download to load again; find in page, private tabs, permission prompts and cookie settings are the browser's own: the panel does not offer them; the full app UI is not mounted in the side panel: the browser is
 
 Install:
 ```
 node extension/package.mjs          # writes extension/dist/eodb-extension.zip
-unzip it, then chrome://extensions > Developer mode > Load unpacked (Firefox: about:debugging > Load Temporary Add-on)
+unzip it, then chrome://extensions > Developer mode > Load unpacked
 ```
 Run:
 ```
-open the side panel: status, and "read this page"
+open the browser panel (Alt+Shift+B, or the toolbar button): tabs, bookmarks, history, downloads
+paste a link from the app (Devices, add a device) at the foot of the panel to join your space
 ```
 
 ## Headless node (always on, no screen)
 <a id="headless-node"></a>
 
-A space on disk, sealed under a passphrase, syncing for as long as it runs. With --worker it also runs automations that are due.
+A space on disk, sealed under a passphrase, syncing for as long as it runs. With --worker it also runs automations that are due. It is the one app here that can use Tor, or use nothing but Tor ([A node on Tor](#tor)).
 
 - **Needs:** Node 18+; a directory and a passphrase
 - **Joins a shared space:** yes (--join)
 - **Writes:** automation runs, node results and landed rows (with --worker); --note writes one marker entry; notes from allow-listed LXMF senders (with --lxmf-bot); with --infer, what models it serves, its claim on a request and the answer; with --infer-proxy, what is asked of it, as requests
-- **Files:** `app/headless.mjs`, `app/fs-backend.mjs`, `app/peek.mjs`, `app/infer.mjs`, `app/infer-proxy.mjs`; **tests:** `app/test/headless.test.mjs`, `app/test/worker.test.mjs`, `app/test/infer.test.mjs`, `app/test/infer-headless.test.mjs`, `app/test/infer-proxy.test.mjs`
+- **Files:** `app/headless.mjs`, `app/fs-backend.mjs`, `app/peek.mjs`, `app/tor.mjs`, `app/infer.mjs`, `app/infer-proxy.mjs`; **tests:** `app/test/headless.test.mjs`, `app/test/worker.test.mjs`, `app/test/tor.test.mjs`, `app/test/infer.test.mjs`, `app/test/infer-headless.test.mjs`, `app/test/infer-proxy.test.mjs`
 - **Limits:** a space it founds is named "eodb" unless --name is given (a joined space takes the link's name); with --infer: a request and its answer are entries of the space, so every member reads them and the log keeps them (a withdrawal hides them, it does not erase); the answer arrives whole, not word by word, and takes as long as the sync routes do (seconds, not milliseconds); with --infer-proxy, everything the Ask chat is asked to word (the passages it is working with) is written into the space, which the chat's own local-only reader otherwise never does
 
 Install:
@@ -108,6 +110,7 @@ Run:
 node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:1:..."          # join a space
 node app/headless.mjs --dir ./node --passphrase "$PW" --routes relay:https://host   # found one and print its link
 add --worker to claim and run due automations
+add --tor to also reach .onion addresses, or --tor-only to reach nothing except through Tor
 add --infer [--infer-model gemma2:2b] to run a model on this computer for the space's other devices (Ollama at 127.0.0.1:11434; --infer-api openai for llama.cpp, LM Studio, vLLM)
 add --infer-proxy [11435] to answer as an Ollama on this computer only, with the models the space's devices serve: point the Ask chat at it with FOLD_MOUTH_URL=http://127.0.0.1:11435 (app/infer-proxy.mjs)
 ```
@@ -205,7 +208,7 @@ Carries the same sealed frames over Reticulum, so a space can span LoRa, Wi-Fi a
 - **Joins a shared space:** through a headless node
 - **Writes:** nothing: frames pass through unread
 - **Files:** `app/reticulum/bridge.py`, `app/reticulum/serve.mjs`, `app/reticulum/README.md`; **tests:** `app/test/reticulum.test.mjs`
-- **Limits:** browsers cannot use it (it needs the bridge); tested on one machine over loopback, never over radio or two hosts
+- **Limits:** a browser cannot dial it directly: it reaches it through the mailbox bridge below; tested on one machine over loopback, never over radio or two hosts
 
 Install:
 ```
@@ -215,6 +218,27 @@ Run:
 ```
 node app/reticulum/serve.mjs --rns-config ~/.reticulum      # the side that holds a store: prints reticulum:<hash>
 python3 app/reticulum/bridge.py connect --listen 127.0.0.1:7770   # every joining machine, then a headless node
+```
+
+## Reticulum for the web app (a bridge on this computer)
+<a id="reticulum-mailbox-bridge"></a>
+
+Lets the web app in a browser sync over Reticulum. A program on this computer takes the Reticulum link and speaks to the page as a mailbox, so the page needs no Reticulum code: its route is mailbox:http://127.0.0.1:<port>#<token>, kept for this device only (never in the log or a link).
+
+- **Needs:** Python with pip install rns; the Reticulum address of a store (printed by serve.mjs on the machine that holds it); a browser that lets a page reach 127.0.0.1 (Chrome and Firefox; Safari may refuse: run the app from this computer)
+- **Joins a shared space:** through the web app
+- **Writes:** nothing: it passes sealed objects through
+- **Files:** `app/reticulum/mailbox-bridge.mjs`, `app/carrier-http.mjs`, `app/index.html`; **tests:** `app/test/reticulum-mailbox.test.mjs`, `app/test/carrier-http.test.mjs`, `app/test/local-route.test.mjs`, `app/test/bridge-card.test.mjs`
+- **Limits:** not on a phone: there is no Python or Reticulum in a phone browser, and the Android app has no Reticulum (its radio is Bluetooth); tested over real Reticulum on one machine (rns 1.6.2, loopback; test 6 in reticulum.test.mjs) and against a stand-in for the Python side; never over radio or a second host. The first connection takes 25 to 110 s while the path to the store is found, and until then the bridge answers "try again"; no delete: the store at the far end is create-only, and it lives in memory; a page on https reaches 127.0.0.1 in Chrome and Firefox; Safari may refuse
+
+Install:
+```
+pip install rns
+```
+Run:
+```
+node app/reticulum/mailbox-bridge.mjs --dest <hash> --spawn --cors <the address the app is opened from>   # prints mailbox:http://127.0.0.1:8854#<token>
+then, in the app: Settings > Backup & Sharing > Bridge on this computer, and paste that line
 ```
 
 ## LXMF daemon (store-and-forward sync, phone remote control)
@@ -284,13 +308,13 @@ EODB_MAIL_USER=you@example.com EODB_MAIL_PASS=<app password> node app/serve.mjs 
 ## Mail, calendar and contacts helper (a headless node with --pim)
 <a id="mail-helper"></a>
 
-A device of yours that stays on reads and sends your mail (IMAP/SMTP) and syncs calendars and contacts (CalDAV/CardDAV), and writes them into the space as entries; messages, events and contacts you add are requests it carries out and answers. In the app: Comms and events -> Mail -> Accounts opens the provider's app-password page, takes the password and seals it to the helper's key, so it is never in the log in the clear. Many accounts; Gmail, iCloud, Fastmail, Yahoo, Outlook.com or any IMAP/SMTP server. Mail can be sent plain or encrypted (OpenPGP, to a key or a password, files too). Small attachments are kept as files; conversations, archive, rules by sender and person pages are folded from the log. The same device follows calendars by their web address (.ics or webcal, looked at again every hour) and fetches web links added to Files when the browser cannot read the site (never an address inside a private network; at most 20 MB). In Files, one Add window takes files, folders, links, pasted text, and sources found in open catalogs (Open Textbook Library, Open Library public-domain books, Wikipedia); searching a catalog tells that catalog what was searched for.
+A device of yours that stays on reads and sends your mail (IMAP/SMTP) and syncs calendars and contacts (CalDAV/CardDAV), and writes them into the space as entries; messages, events and contacts you add are requests it carries out and answers. In the app: Comms and events -> Mail -> Accounts opens the provider's app-password page, takes the password and seals it to each helper you have approved, so it is never in the log in the clear and is typed once; a helper that is started from the app's own link is approved once, in the same sheet, before it holds anything, and an approved helper passes the accounts on to one approved later. Many accounts; Gmail, iCloud, Fastmail, Yahoo, Outlook.com or any IMAP/SMTP server. Mail can be sent plain or encrypted (OpenPGP, to a key or a password, files too). Small attachments are kept as files; conversations, archive, rules by sender and person pages are folded from the log. The same device follows calendars by their web address (.ics or webcal, looked at again every hour) and fetches web links added to Files when the browser cannot read the site (never an address inside a private network; at most 20 MB). In Files, one Add window takes files, folders, links, pasted text, and sources found in open catalogs (Open Textbook Library, Open Library public-domain books, Wikipedia); searching a catalog tells that catalog what was searched for.
 
-- **Needs:** an app password (Gmail needs 2-step verification first); a device that stays on, joined to the space
+- **Needs:** an app password (Gmail needs 2-step verification first); a device that stays on, joined to the space, and approved as a helper by the device that made the space
 - **Joins a shared space:** yes (--join)
 - **Writes:** mail, events, contacts, attachments (as files), account status; sends the mail and adds the events and contacts the space asks for
-- **Files:** `app/pim.mjs`, `app/pim-setup.mjs`, `app/mail.mjs`, `app/mime.mjs`, `app/dav.mjs`, `app/fetchurl.mjs`, `app/headless.mjs`, `app/people.js`, `app/drive.js`, `app/sources.js`; **tests:** `app/test/pim.test.mjs`, `app/test/mail.test.mjs`, `app/test/dav.test.mjs`, `app/test/crypto.test.mjs`, `app/test/fetchurl.test.mjs`
-- **Limits:** tested against stand-in mail and calendar servers on one machine, not a real provider; Gmail calendars and contacts need OAuth, so they are not offered with an app password; a space has one key: anyone linked into the space can read its mail, so keep mail in a space of its own; anyone who can write to the space could send an account to the helper (the app shows which device it seals to); two helpers that cannot reach each other can both send the same request; new mail is looked for about once a minute, not pushed; a followed calendar shows repeating events but not changes to single occurrences of them; events on a CalDAV server can be added from the app, not edited or deleted there
+- **Files:** `app/pim.mjs`, `app/pim-trust.mjs`, `app/pim-setup.mjs`, `app/mail.mjs`, `app/mime.mjs`, `app/dav.mjs`, `app/fetchurl.mjs`, `app/headless.mjs`, `app/people.js`, `app/drive.js`, `app/sources.js`; **tests:** `app/test/pim.test.mjs`, `app/test/pim-trust.test.mjs`, `app/test/mail.test.mjs`, `app/test/dav.test.mjs`, `app/test/crypto.test.mjs`, `app/test/fetchurl.test.mjs`
+- **Limits:** tested against stand-in mail and calendar servers on one machine, not a real provider; Gmail calendars and contacts need OAuth, so they are not offered with an app password; a space has one key: anyone linked into the space can read its mail, so keep mail in a space of its own; only the device that made the space can approve a helper, so only it can connect an account (who owns which device is not modelled yet); taking an approval back asks a helper to forget what it was given; a device that does not obey keeps it, so for a lost device make a new app password; a device is named in the space by the first 8 characters of its key, and an account an approved helper passes on is recognised by that name (the approval itself pins the whole key); two helpers that cannot reach each other can both send the same request; new mail is looked for about once a minute, not pushed; a followed calendar shows repeating events but not changes to single occurrences of them; events on a CalDAV server can be added from the app, not edited or deleted there
 
 Install:
 ```
@@ -321,6 +345,64 @@ Run:
 the imported flow runs like any automation (by hand, or by a --worker node)
 ```
 
+## A node on Tor
+<a id="tor"></a>
+
+Only the headless node offers this. The web page, the projection server and the extension have no Tor setting (a page opened in Tor Browser is on Tor because the browser is). The node needs Tor running on the same computer; it uses its SOCKS port, 127.0.0.1:9050 unless `--tor-socks` says otherwise (Tor Browser's port is 9150).
+
+The choice is made on each node, for that node: its command line, kept in `<dir>/tor.json` for later starts. Nothing in the shared log, a link, a file or from another device changes it. `--tor off` removes it. A flag about Tor that is misspelled stops the node: it never starts without what was asked.
+
+```
+node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:..." --tor-only   # nothing except through Tor
+node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:..." --tor        # can also reach .onion addresses
+node app/headless.mjs --dir ./node --passphrase "$PW" --tor off                           # no Tor again
+```
+
+- **Can use Tor (`--tor`).** Addresses ending in `.onion` go through Tor and are never looked up from this computer. Everything else connects as before. This does not hide the node: anyone who can write to the space can have it contact a server of theirs.
+- **Tor only (`--tor-only`).** Every connection goes through Tor or does not happen, and names are looked up by Tor. While Tor is down the node waits, and does not start worker, mail or inbox passes. Refused, by name: direct links, WebRTC, nearby, Reticulum and LXMF (the bot too), UDP, listening for connections, addresses on this computer or the local network (the email step's usual bridge on 127.0.0.1 is one), and starting other programs.
+- A Tor only node syncs with ordinary nodes through a relay both can reach. An ordinary https relay is enough: it sees a Tor address.
+
+### What it does not do
+
+- Start a Tor only node with a new `--dir`. A device that has ever synced without Tor has shown that relay its address beside its device id, which is in the name of everything it sends.
+- Tor hides where a connection comes from, not who is making it: signing in to your mail, Google or Filen account over Tor tells that provider it is you. Many providers refuse or question sign-ins from Tor.
+- Over plain `http://` to an ordinary (not `.onion`) address, the Tor exit can read what is not already sealed: tokens and sign-ins included. Use https.
+- All connections share Tor circuits (no isolation per destination), so one exit may see both the relay and, say, the mail server.
+- The node cannot tell whether the port it was given is Tor. Another SOCKS proxy there would be used in its place.
+- Other programs are not held. `server.mjs` and `peek.mjs` refuse a Tor only directory; anything else you point at it connects directly.
+- Tried against a stand-in SOCKS port in the tests, and by hand against real Tor (`node app/test/tor-live.mjs`: check.torproject.org, and three nodes on one computer through an onion service). Not tried: mail or calendar providers over Tor, long running, or Linux and Windows.
+
+### A relay as an onion service
+
+To publish the relay as an onion service, run it on this computer only and let Tor bring visitors to it. Shut its bridges: the mail and OpenCode bridges act with the logins of this computer and ask for a key, and an onion service hands every visitor on from this computer, so they are better not there at all.
+
+```
+EODB_NO_BRIDGES=1 EODB_RELAY_KEY=<long random value> node app/serve.mjs 8852     # 127.0.0.1 only
+
+# in torrc (Linux: /etc/tor/torrc, Homebrew: /opt/homebrew/etc/tor/torrc), then restart tor
+HiddenServiceDir /var/lib/tor/foldbase/
+HiddenServicePort 80 127.0.0.1:8852
+# the address is then in /var/lib/tor/foldbase/hostname; the route is  relay:http://<that address>
+```
+
+Only nodes started with `--tor` or `--tor-only` use a `.onion` route. A relay keeps a space apart for each address it is reached by, so members meet only if they name it the same way, or if one device uses both addresses and carries between them: for ordinary and Tor members of one space, give a `--tor` node both, `--routes relay:http://<address>.onion,relay:https://<host>`. With an owner key, each address needs it once, and `--relay-key` goes to the first route only: start once with each address first. Keep `HiddenServiceDir` private: whoever holds it can be that address.
+
+### The firewall
+
+The guard inside the program is not as strong as the machine's firewall. It holds what this program does through Node; it does not hold code that breaks out of it, a fault in Node itself, or any other program. For a stronger hold, run the node as a user of its own and let that user reach nothing but Tor's port (Tor runs as another user). Linux with nftables (an example, not tried here):
+
+```
+table inet foldbase {
+  chain out {
+    type filter hook output priority 0; policy accept;
+    meta skuid "foldbase" ip daddr 127.0.0.1 tcp dport 9050 accept
+    meta skuid "foldbase" reject
+  }
+}
+```
+
+This does not cover a name looked up for the program by another service, such as systemd-resolved asked over its local socket.
+
 ## Routes
 
 A route is how two apps reach each other. Each is the same three calls on sealed bytes, so any mix works: a space can use several at once and every device writes to all of them.
@@ -332,8 +414,12 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 | `mailbox` | mailbox server: token in a header, encrypted again at rest | browser, node | mailbox:https://host#<token> | tested |
 | `lora` | an HTTP relay behind a LoRa-class gateway: small frames, paced to a duty cycle | browser, node | lora:https://gateway?mtu=200&duty=0.01 | tested |
 | `gdrive` | your own Google Drive, in the app's private folder (needs your Google client id and sign-in) | browser, node | gdrive:<client id>.apps.googleusercontent.com | kit |
+| `gmail` | your own Gmail, as sealed messages in a hidden label that never reach the inbox; a large object is split across messages (needs your Google client id and sign-in) | browser, node | gmail:<client id>.apps.googleusercontent.com  (tested against a stand-in only, not yet against Gmail itself) | kit |
+| `outlook` | your own Microsoft 365 or Outlook.com mailbox, as sealed messages in a folder that never reaches the inbox, through Microsoft Graph (needs your Microsoft application id and sign-in) | browser, node | outlook:<tenant>/<application id>  (tested against a stand-in only, not yet against Microsoft itself) | kit |
+| `jmap` | your own Fastmail mailbox (or another listed JMAP host), as sealed messages in a folder that never reaches the inbox (needs an API token) | browser, node | jmap:api.fastmail.com  (tested against a stand-in only, not yet against Fastmail itself) | kit |
 | `filen` | one folder of your own Filen account (you sign in once; every device of the space uses it) | browser, node | filen:foldbase  (tested against a stand-in only, not yet against Filen itself) | kit |
 | `gscript` | a folder in your own Google Drive, through a small script you put in your account | browser, node | gscript:foldbase  (tested against a stand-in only, not yet against Google itself) | kit |
+| `gdrop` | a Google Drive dead drop: each member drops locked objects into a public folder in their own Google account, and everyone with the network's key reads them (needs your Google client id; reading needs no sign-in) | browser | gdrop:<client id>  (NOT BUILT. The nearest piece is gshare.mjs, which puts one locked file in your Drive with "anyone with the link". Not yet checked against Google: that a public folder can be listed and its files read from a browser with only an API key, and that a member can write only into a folder their own account made, which is all the narrow drive.file permission allows.) | gap |
 | `direct` | peer to peer over TCP, no relay | node | direct:tcp://host:port | tested |
 | `reticulum` | Reticulum (LoRa, Wi-Fi, TCP, I2P mesh) through a local Python bridge | node+python | reticulum:<32-hex destination hash> | tested |
 | `lxmf` | LXMF store-and-forward over Reticulum (members need not be online together) through a local Python daemon | node+python | lxmf:<32-hex LXMF address of a member>?tag=<32 hex>  (share link only, never announced in the log) | tested |
@@ -344,10 +430,10 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 ## Why they are commensurable
 
 - **One log.** Every app holds the same pharos log: content-addressed entries with a cell, a kind, an address and the causal frontier its writer had seen. The log is the database; tables, indexes and exports are deletable folds of it. (`app/vendor/pharos/core.mjs`)
-- **One vocabulary of writes.** Every surface writes the same 77 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), keep= (kept-at), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), infer+ (infer), infer-node= (infer-node), infer-claim+ (infer-claim), infer-done+ (infer-done), branch+ (branch), branch-merge+ (branch-merge), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper), dev= (device-set). (`app/engine.mjs OPS`)
+- **One vocabulary of writes.** Every surface writes the same 81 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), keep= (kept-at), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), infer+ (infer), infer-node= (infer-node), infer-claim+ (infer-claim), infer-done+ (infer-done), branch+ (branch), branch-merge+ (branch-merge), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper), pim-ok= (pim-approve), sinv+ (sealed-invite), dev= (device-set), browse+ (browse), browse= (browse-set). (`app/engine.mjs OPS`)
 - **One identity.** An account key grants each device a capability; every entry is signed by its device and counts only if a grant chain reaches the account. A guest device is granted through the invite in the link. (`app/engine.mjs, app/vendor/pharos/access.mjs`)
 - **One seal.** Everything leaves a device AES-256-GCM sealed under the space key, bound to its object name. Relays, mailboxes and bridges carry ciphertext and never hold the key. (`app/net.mjs sealedCarrier`)
-- **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, filen, gscript, direct, reticulum, lxmf, nearby, webrtc, file. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)
+- **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, direct, reticulum, lxmf, nearby, webrtc, file. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)
 - **One link.** eodb-join:1:<...> carries the space name, routes, space key, account key and invite. Any app that can open a space can join from it, whatever it calls the space locally. (`app/engine.mjs share, parseJoin`)
 - **One fold.** The log folds to named tables answerable by SQL, and projects to any of 7 formats (csv, json, jsonl, sqlite, postgres, mysql, markdown); each projection is itself recorded as an entry. (`app/relational.mjs, app/project.mjs`)
 - **One automation shape.** An automation is data: 104 node types and 13 ready connectors. Any peer can run it; the claim, the run and every node result are entries, so who did what is in the log. (`app/automation.mjs, app/worker.mjs`)

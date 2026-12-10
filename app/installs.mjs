@@ -24,10 +24,18 @@ export const ROUTES = [
     address: 'lora:https://gateway?mtu=200&duty=0.01' },
   { scheme: 'gdrive', carrier: 'your own Google Drive, in the app\'s private folder (needs your Google client id and sign-in)', runtimes: ['browser', 'node'], file: 'app/gdrive.mjs', test: 'app/test/gdrive.test.mjs', status: 'kit',
     address: 'gdrive:<client id>.apps.googleusercontent.com' },
+  { scheme: 'gmail', carrier: 'your own Gmail, as sealed messages in a hidden label that never reach the inbox; a large object is split across messages (needs your Google client id and sign-in)', runtimes: ['browser', 'node'], file: 'app/gmail.mjs', test: 'app/test/gmail.test.mjs', status: 'kit',
+    address: 'gmail:<client id>.apps.googleusercontent.com  (tested against a stand-in only, not yet against Gmail itself)' },
+  { scheme: 'outlook', carrier: 'your own Microsoft 365 or Outlook.com mailbox, as sealed messages in a folder that never reaches the inbox, through Microsoft Graph (needs your Microsoft application id and sign-in)', runtimes: ['browser', 'node'], file: 'app/outlook.mjs', test: 'app/test/mailstore.test.mjs', status: 'kit',
+    address: 'outlook:<tenant>/<application id>  (tested against a stand-in only, not yet against Microsoft itself)' },
+  { scheme: 'jmap', carrier: 'your own Fastmail mailbox (or another listed JMAP host), as sealed messages in a folder that never reaches the inbox (needs an API token)', runtimes: ['browser', 'node'], file: 'app/jmap.mjs', test: 'app/test/mailstore.test.mjs', status: 'kit',
+    address: 'jmap:api.fastmail.com  (tested against a stand-in only, not yet against Fastmail itself)' },
   { scheme: 'filen', carrier: 'one folder of your own Filen account (you sign in once; every device of the space uses it)', runtimes: ['browser', 'node'], file: 'app/filen.mjs', test: 'app/test/filen.test.mjs', status: 'kit',
     address: 'filen:foldbase  (tested against a stand-in only, not yet against Filen itself)' },
   { scheme: 'gscript', carrier: 'a folder in your own Google Drive, through a small script you put in your account', runtimes: ['browser', 'node'], file: 'app/gas.mjs', test: 'app/test/gas.test.mjs', status: 'kit',
     address: 'gscript:foldbase  (tested against a stand-in only, not yet against Google itself)' },
+  { scheme: 'gdrop', carrier: 'a Google Drive dead drop: each member drops locked objects into a public folder in their own Google account, and everyone with the network\'s key reads them (needs your Google client id; reading needs no sign-in)', runtimes: ['browser'], file: 'app/gshare.mjs', test: null, status: 'gap',
+    address: 'gdrop:<client id>  (NOT BUILT. The nearest piece is gshare.mjs, which puts one locked file in your Drive with "anyone with the link". Not yet checked against Google: that a public folder can be listed and its files read from a browser with only an API key, and that a member can write only into a folder their own account made, which is all the narrow drive.file permission allows.)' },
   { scheme: 'direct', carrier: 'peer to peer over TCP, no relay', runtimes: ['node'], file: 'app/tcp.mjs', test: 'app/test/tcp.test.mjs', status: 'tested',
     address: 'direct:tcp://host:port' },
   { scheme: 'reticulum', carrier: 'Reticulum (LoRa, Wi-Fi, TCP, I2P mesh) through a local Python bridge', runtimes: ['node+python'], file: 'app/tcp.mjs', test: 'app/test/reticulum.test.mjs', status: 'tested',
@@ -50,10 +58,10 @@ export const APPS = [
     needs: ['a browser with WebCrypto (Chromium verified; Firefox and Safari not run)', 'one URL that serves the page, and one route both devices can reach (a file carried between them counts)'],
     install: ['nothing to install: open the page (add it to the home screen on a phone)'],
     run: ['node app/serve.mjs 8852            # the page and a blind relay on one origin', 'ngrok http 8852                     # or any HTTPS tunnel: one URL reaches both'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'filen', 'gscript', 'webrtc', 'file'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript', 'webrtc', 'file'], serves: [],
     writes: 'every op in the contract below, from its screens', joins: 'opens a share link (#join=...) as a guest, or a sealed file with its password; stored under the space name the link carries',
-    files: ['app/index.html', 'app/serve.mjs', 'app/engine.mjs', 'app/peers.mjs', 'app/space-file.mjs', 'app/syncmap.mjs', 'app/pacing.mjs', 'app/syncmap-ui.mjs', 'app/branches.mjs', 'app/BRANCHES.md'], tests: ['app/test/share.test.mjs', 'app/test/engine.test.mjs', 'app/test/webrtc.test.mjs', 'app/test/space-file.test.mjs', 'app/test/syncmap.test.mjs', 'app/test/branches.test.mjs', 'app/test/branch-engine.test.mjs'],
-    limits: ['every member with the link reads everything (no per-person read scopes yet)', 'branches: a device on a version from before branches shows what was written on a branch as ordinary changes in main, so update every device of a space before branching in it (app/BRANCHES.md)', 'two libraries (parsing, formulas) still load from a CDN', 'a direct connection is off until turned on on both devices, needs a relay to introduce them (there is no introduction by hand), and does not carry a file over 64 MB', 'a sealed file holds the whole space every time, and is built in memory'],
+    files: ['app/index.html', 'app/serve.mjs', 'app/engine.mjs', 'app/peers.mjs', 'app/space-file.mjs', 'app/browser-core.mjs', 'app/browser-ui.mjs', 'app/browser-host-framed.mjs', 'app/browser.html', 'app/syncmap.mjs', 'app/pacing.mjs', 'app/syncmap-ui.mjs', 'app/branches.mjs', 'app/BRANCHES.md'], tests: ['app/test/share.test.mjs', 'app/test/engine.test.mjs', 'app/test/webrtc.test.mjs', 'app/test/space-file.test.mjs', 'app/test/browser-core.test.mjs', 'app/test/syncmap.test.mjs', 'app/test/branches.test.mjs', 'app/test/branch-engine.test.mjs'],
+    limits: ['the Browser shows a page in a sandboxed frame, so a site that refuses to be framed stays blank (it can be opened in a browser tab), and find, zoom, printing, downloads and private tabs need the desktop app', 'every member with the link reads everything (no per-person read scopes yet)', 'two libraries (parsing, formulas) still load from a CDN', 'a direct connection is off until turned on on both devices, needs a relay to introduce them (there is no introduction by hand), and does not carry a file over 64 MB', 'a sealed file holds the whole space every time, and is built in memory', 'branches: a device on a version from before branches shows what was written on a branch as ordinary changes in main, so update every device of a space before branching in it (app/BRANCHES.md)'],
   },
   {
     id: 'android-app', label: 'Android app (phone to phone, no internet)', role: 'surface', runtime: 'android', status: 'kit',
@@ -61,31 +69,31 @@ export const APPS = [
     needs: ['Android 10 or later with Bluetooth Low Energy, on both phones', 'to build: the Android SDK and a JDK, as Android Studio installs them (no Gradle, no downloads)'],
     install: ['android/build.sh                    # android/build/foldbase-debug.apk', 'adb install -r android/build/foldbase-debug.apk'],
     run: ['open it on both phones; share the space on one and open its code on the other (android/README.md)'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'filen', 'gscript', 'nearby'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript', 'nearby'], serves: [],
     writes: 'every op in the contract below, from its screens', joins: 'opens a foldbase://link code from another phone\'s screen, or a pasted link',
     files: ['android/README.md', 'android/build.sh', 'app/nearby.mjs', 'app/nearby-ui.js'], tests: ['app/test/nearby.test.mjs', 'android/test/shell.test.mjs'],
     limits: ['not yet run on a phone or an emulator', 'syncs nearby only while the app is on screen', 'saving files out of the app, recording voice notes and one-file links do not work in it yet'],
   },
   {
     id: 'extension', label: 'Browser extension', role: 'surface', runtime: 'browser', status: 'tested',
-    what: 'The same engine in a background service worker, with a content script that reads the page you are on when asked.',
-    needs: ['Chrome, Edge or Firefox'],
-    install: ['node extension/package.mjs          # writes extension/dist/eodb-extension.zip', 'unzip it, then chrome://extensions > Developer mode > Load unpacked (Firefox: about:debugging > Load Temporary Add-on)'],
-    run: ['open the side panel: status, and "read this page"'],
-    speaks: [], serves: [],
-    writes: 'page readings into its own local space', joins: 'not yet: it opens a local space and never shares or joins',
-    files: ['extension/manifest.json', 'extension/background.js', 'extension/package.mjs'], tests: ['extension/package.test.mjs'],
-    limits: ['local only: no routes, so it does not yet sync with the other apps', 'the full app UI is not mounted in the side panel'],
+    what: 'The same engine in a background service worker, a content script that reads the page you are on when asked, and a browser panel (tabs, address bar, bookmarks, history, downloads) that is the same screen the web app and the desktop app show.',
+    needs: ['Chrome 114 or later, or Edge (Firefox has no side panel API)'],
+    install: ['node extension/package.mjs          # writes extension/dist/eodb-extension.zip', 'unzip it, then chrome://extensions > Developer mode > Load unpacked'],
+    run: ['open the browser panel (Alt+Shift+B, or the toolbar button): tabs, bookmarks, history, downloads', 'paste a link from the app (Devices, add a device) at the foot of the panel to join your space'],
+    speaks: ['relay'], serves: [],
+    writes: 'page readings, and the browser\'s bookmarks, settings, site decisions and pages sent between devices, into the space it holds', joins: 'a link from the app, pasted into the panel: it then holds that space instead of one of its own (boot.js connect)',
+    files: ['extension/manifest.json', 'extension/background.js', 'extension/boot.js', 'extension/mount.js', 'extension/package.mjs', 'app/browser-host-chrome.mjs', 'app/browser-core.mjs', 'app/browser-ui.mjs'], tests: ['extension/package.test.mjs', 'extension/boot.test.mjs', 'app/test/browser-host-chrome.test.mjs'],
+    limits: ['joining is by pasting a link, and was tried against a relay in a test, not against a second browser or a phone; only the relay route was tried from here', 'Chrome does not let an extension replace its own code: a newer build is found by comparing stamps and offered as a download to load again', 'find in page, private tabs, permission prompts and cookie settings are the browser\'s own: the panel does not offer them', 'the full app UI is not mounted in the side panel: the browser is'],
   },
   {
     id: 'headless-node', label: 'Headless node (always on, no screen)', role: 'peer', runtime: 'node', status: 'tested',
-    what: 'A space on disk, sealed under a passphrase, syncing for as long as it runs. With --worker it also runs automations that are due.',
+    what: 'A space on disk, sealed under a passphrase, syncing for as long as it runs. With --worker it also runs automations that are due. It is the one app here that can use Tor, or use nothing but Tor ([A node on Tor](#tor)).',
     needs: ['Node 18+', 'a directory and a passphrase'],
     install: ['git clone the repo (no npm install: no dependencies)'],
-    run: ['node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:1:..."          # join a space', 'node app/headless.mjs --dir ./node --passphrase "$PW" --routes relay:https://host   # found one and print its link', 'add --worker to claim and run due automations', 'add --infer [--infer-model gemma2:2b] to run a model on this computer for the space\'s other devices (Ollama at 127.0.0.1:11434; --infer-api openai for llama.cpp, LM Studio, vLLM)', 'add --infer-proxy [11435] to answer as an Ollama on this computer only, with the models the space\'s devices serve: point the Ask chat at it with FOLD_MOUTH_URL=http://127.0.0.1:11435 (app/infer-proxy.mjs)'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'direct', 'reticulum', 'lxmf', 'gdrive', 'filen', 'gscript'], serves: [],
+    run: ['node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:1:..."          # join a space', 'node app/headless.mjs --dir ./node --passphrase "$PW" --routes relay:https://host   # found one and print its link', 'add --worker to claim and run due automations', 'add --tor to also reach .onion addresses, or --tor-only to reach nothing except through Tor', 'add --infer [--infer-model gemma2:2b] to run a model on this computer for the space\'s other devices (Ollama at 127.0.0.1:11434; --infer-api openai for llama.cpp, LM Studio, vLLM)', 'add --infer-proxy [11435] to answer as an Ollama on this computer only, with the models the space\'s devices serve: point the Ask chat at it with FOLD_MOUTH_URL=http://127.0.0.1:11435 (app/infer-proxy.mjs)'],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'direct', 'reticulum', 'lxmf', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript'], serves: [],
     writes: 'automation runs, node results and landed rows (with --worker); --note writes one marker entry; notes from allow-listed LXMF senders (with --lxmf-bot); with --infer, what models it serves, its claim on a request and the answer; with --infer-proxy, what is asked of it, as requests', joins: 'yes (--join)',
-    files: ['app/headless.mjs', 'app/fs-backend.mjs', 'app/peek.mjs', 'app/infer.mjs', 'app/infer-proxy.mjs'], tests: ['app/test/headless.test.mjs', 'app/test/worker.test.mjs', 'app/test/infer.test.mjs', 'app/test/infer-headless.test.mjs', 'app/test/infer-proxy.test.mjs'],
+    files: ['app/headless.mjs', 'app/fs-backend.mjs', 'app/peek.mjs', 'app/tor.mjs', 'app/infer.mjs', 'app/infer-proxy.mjs'], tests: ['app/test/headless.test.mjs', 'app/test/worker.test.mjs', 'app/test/tor.test.mjs', 'app/test/infer.test.mjs', 'app/test/infer-headless.test.mjs', 'app/test/infer-proxy.test.mjs'],
     limits: ['a space it founds is named "eodb" unless --name is given (a joined space takes the link\'s name)', 'with --infer: a request and its answer are entries of the space, so every member reads them and the log keeps them (a withdrawal hides them, it does not erase); the answer arrives whole, not word by word, and takes as long as the sync routes do (seconds, not milliseconds); with --infer-proxy, everything the Ask chat is asked to word (the passages it is working with) is written into the space, which the chat\'s own local-only reader otherwise never does'],
   },
   {
@@ -94,7 +102,7 @@ export const APPS = [
     needs: ['Node 18+', 'a directory and a passphrase'],
     install: ['git clone the repo'],
     run: ['node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --port 8852 [--worker] [--write]', 'curl -H "Authorization: Bearer $(cat ./srv/api-token)" http://127.0.0.1:8852/api/tables', 'npx -y -p github:scores-patch-points/Foldbase foldbase serve   # the same, with no clone and no passphrase to choose'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'filen', 'gscript'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript'], serves: [],
     writes: 'auto-event entries from webhooks, and the runs they trigger; with --write, what the assistant connection writes', joins: 'yes (--join)',
     files: ['app/server.mjs', 'app/connect/api.mjs', 'app/connect/cli.mjs', 'app/relational.mjs', 'app/worker.mjs'], tests: ['app/test/server.test.mjs', 'app/test/api.test.mjs', 'app/test/relational.test.mjs'],
     limits: ['no direct or reticulum routes (the headless node has them)', 'one token with full access to what the server may do: no per-person tokens or scopes', 'answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further', 'webhooks are not rate limited'],
@@ -105,7 +113,7 @@ export const APPS = [
     needs: ['Node 18+ and git', 'an MCP client (Claude Desktop, Claude Code or another)', 'a link to the space, or a relay to make a new one through'],
     install: ['nothing: the client runs it with npx (see README.md)'],
     run: ['FOLDBASE_LINK="eodb-join:..." npx -y -p github:scores-patch-points/Foldbase foldbase-mcp'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'filen', 'gscript'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript'], serves: [],
     writes: 'with FOLDBASE_WRITE=1: tables, fields, rows, cell values, notes, files, forms and collected answers, share links', joins: 'yes (FOLDBASE_LINK, or the join_space tool)',
     files: ['app/connect/mcp.mjs', 'app/connect/tools.mjs', 'app/connect/data.mjs', 'app/connect/session.mjs'], tests: ['app/test/mcp.test.mjs', 'app/test/mcp-package.test.mjs'],
     limits: ['reads no text out of PDF or Word files and calculates no formulas: the app in a browser does both', 'run against a local relay and inbox on one computer, never against a hosted relay', 'tried with a test client, not yet inside Claude Desktop or another assistant'],
@@ -141,7 +149,18 @@ export const APPS = [
     speaks: ['reticulum'], serves: ['reticulum'],
     writes: 'nothing: frames pass through unread', joins: 'through a headless node',
     files: ['app/reticulum/bridge.py', 'app/reticulum/serve.mjs', 'app/reticulum/README.md'], tests: ['app/test/reticulum.test.mjs'],
-    limits: ['browsers cannot use it (it needs the bridge)', 'tested on one machine over loopback, never over radio or two hosts'],
+    limits: ['a browser cannot dial it directly: it reaches it through the mailbox bridge below', 'tested on one machine over loopback, never over radio or two hosts'],
+  },
+  {
+    id: 'reticulum-mailbox-bridge', label: 'Reticulum for the web app (a bridge on this computer)', role: 'carrier', runtime: 'node+python', status: 'tested',
+    what: 'Lets the web app in a browser sync over Reticulum. A program on this computer takes the Reticulum link and speaks to the page as a mailbox, so the page needs no Reticulum code: its route is mailbox:http://127.0.0.1:<port>#<token>, kept for this device only (never in the log or a link).',
+    needs: ['Python with pip install rns', 'the Reticulum address of a store (printed by serve.mjs on the machine that holds it)', 'a browser that lets a page reach 127.0.0.1 (Chrome and Firefox; Safari may refuse: run the app from this computer)'],
+    install: ['pip install rns'],
+    run: ['node app/reticulum/mailbox-bridge.mjs --dest <hash> --spawn --cors <the address the app is opened from>   # prints mailbox:http://127.0.0.1:8854#<token>', 'then, in the app: Settings > Backup & Sharing > Bridge on this computer, and paste that line'],
+    speaks: ['reticulum'], serves: ['mailbox'],
+    writes: 'nothing: it passes sealed objects through', joins: 'through the web app',
+    files: ['app/reticulum/mailbox-bridge.mjs', 'app/carrier-http.mjs', 'app/index.html'], tests: ['app/test/reticulum-mailbox.test.mjs', 'app/test/carrier-http.test.mjs', 'app/test/local-route.test.mjs', 'app/test/bridge-card.test.mjs'],
+    limits: ['not on a phone: there is no Python or Reticulum in a phone browser, and the Android app has no Reticulum (its radio is Bluetooth)', 'tested over real Reticulum on one machine (rns 1.6.2, loopback; test 6 in reticulum.test.mjs) and against a stand-in for the Python side; never over radio or a second host. The first connection takes 25 to 110 s while the path to the store is found, and until then the bridge answers "try again"', 'no delete: the store at the far end is create-only, and it lives in memory', 'a page on https reaches 127.0.0.1 in Chrome and Firefox; Safari may refuse'],
   },
   {
     id: 'lxmf-daemon', label: 'LXMF daemon (store-and-forward sync, phone remote control)', role: 'carrier', runtime: 'node+python', status: 'tested',
@@ -178,14 +197,14 @@ export const APPS = [
   },
   {
     id: 'mail-helper', label: 'Mail, calendar and contacts helper (a headless node with --pim)', role: 'tool', runtime: 'node', status: 'tested',
-    what: 'A device of yours that stays on reads and sends your mail (IMAP/SMTP) and syncs calendars and contacts (CalDAV/CardDAV), and writes them into the space as entries; messages, events and contacts you add are requests it carries out and answers. In the app: Comms and events -> Mail -> Accounts opens the provider\'s app-password page, takes the password and seals it to the helper\'s key, so it is never in the log in the clear. Many accounts; Gmail, iCloud, Fastmail, Yahoo, Outlook.com or any IMAP/SMTP server. Mail can be sent plain or encrypted (OpenPGP, to a key or a password, files too). Small attachments are kept as files; conversations, archive, rules by sender and person pages are folded from the log. The same device follows calendars by their web address (.ics or webcal, looked at again every hour) and fetches web links added to Files when the browser cannot read the site (never an address inside a private network; at most 20 MB). In Files, one Add window takes files, folders, links, pasted text, and sources found in open catalogs (Open Textbook Library, Open Library public-domain books, Wikipedia); searching a catalog tells that catalog what was searched for.',
-    needs: ['an app password (Gmail needs 2-step verification first)', 'a device that stays on, joined to the space'],
+    what: 'A device of yours that stays on reads and sends your mail (IMAP/SMTP) and syncs calendars and contacts (CalDAV/CardDAV), and writes them into the space as entries; messages, events and contacts you add are requests it carries out and answers. In the app: Comms and events -> Mail -> Accounts opens the provider\'s app-password page, takes the password and seals it to each helper you have approved, so it is never in the log in the clear and is typed once; a helper that is started from the app\'s own link is approved once, in the same sheet, before it holds anything, and an approved helper passes the accounts on to one approved later. Many accounts; Gmail, iCloud, Fastmail, Yahoo, Outlook.com or any IMAP/SMTP server. Mail can be sent plain or encrypted (OpenPGP, to a key or a password, files too). Small attachments are kept as files; conversations, archive, rules by sender and person pages are folded from the log. The same device follows calendars by their web address (.ics or webcal, looked at again every hour) and fetches web links added to Files when the browser cannot read the site (never an address inside a private network; at most 20 MB). In Files, one Add window takes files, folders, links, pasted text, and sources found in open catalogs (Open Textbook Library, Open Library public-domain books, Wikipedia); searching a catalog tells that catalog what was searched for.',
+    needs: ['an app password (Gmail needs 2-step verification first)', 'a device that stays on, joined to the space, and approved as a helper by the device that made the space'],
     install: ['join the space as a headless node (see above), then in the app: Mail -> Accounts (or `node app/pim-setup.mjs --dir ./node` on the helper itself)'],
     run: ['node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:..." --pim'],
     speaks: [], serves: [],
     writes: 'mail, events, contacts, attachments (as files), account status; sends the mail and adds the events and contacts the space asks for', joins: 'yes (--join)',
-    files: ['app/pim.mjs', 'app/pim-setup.mjs', 'app/mail.mjs', 'app/mime.mjs', 'app/dav.mjs', 'app/fetchurl.mjs', 'app/headless.mjs', 'app/people.js', 'app/drive.js', 'app/sources.js'], tests: ['app/test/pim.test.mjs', 'app/test/mail.test.mjs', 'app/test/dav.test.mjs', 'app/test/crypto.test.mjs', 'app/test/fetchurl.test.mjs'],
-    limits: ['tested against stand-in mail and calendar servers on one machine, not a real provider', 'Gmail calendars and contacts need OAuth, so they are not offered with an app password', 'a space has one key: anyone linked into the space can read its mail, so keep mail in a space of its own', 'anyone who can write to the space could send an account to the helper (the app shows which device it seals to)', 'two helpers that cannot reach each other can both send the same request', 'new mail is looked for about once a minute, not pushed', 'a followed calendar shows repeating events but not changes to single occurrences of them', 'events on a CalDAV server can be added from the app, not edited or deleted there'],
+    files: ['app/pim.mjs', 'app/pim-trust.mjs', 'app/pim-setup.mjs', 'app/mail.mjs', 'app/mime.mjs', 'app/dav.mjs', 'app/fetchurl.mjs', 'app/headless.mjs', 'app/people.js', 'app/drive.js', 'app/sources.js'], tests: ['app/test/pim.test.mjs', 'app/test/pim-trust.test.mjs', 'app/test/mail.test.mjs', 'app/test/dav.test.mjs', 'app/test/crypto.test.mjs', 'app/test/fetchurl.test.mjs'],
+    limits: ['tested against stand-in mail and calendar servers on one machine, not a real provider', 'Gmail calendars and contacts need OAuth, so they are not offered with an app password', 'a space has one key: anyone linked into the space can read its mail, so keep mail in a space of its own', 'only the device that made the space can approve a helper, so only it can connect an account (who owns which device is not modelled yet)', 'taking an approval back asks a helper to forget what it was given; a device that does not obey keeps it, so for a lost device make a new app password', 'a device is named in the space by the first 8 characters of its key, and an account an approved helper passes on is recognised by that name (the approval itself pins the whole key)', 'two helpers that cannot reach each other can both send the same request', 'new mail is looked for about once a minute, not pushed', 'a followed calendar shows repeating events but not changes to single occurrences of them', 'events on a CalDAV server can be added from the app, not edited or deleted there'],
   },
   {
     id: 'node-red-flows', label: 'Node-RED flows', role: 'tool', runtime: 'browser', status: 'tested',
@@ -214,6 +233,60 @@ export function contract() {
   ];
 }
 
+/** A node on Tor: only the headless node offers it, because only there can the whole process be held to it (app/tor.mjs). */
+export const TOR = {
+  intro: [
+    'Only the headless node offers this. The web page, the projection server and the extension have no Tor setting (a page opened in Tor Browser is on Tor because the browser is). The node needs Tor running on the same computer; it uses its SOCKS port, 127.0.0.1:9050 unless `--tor-socks` says otherwise (Tor Browser\'s port is 9150).',
+    'The choice is made on each node, for that node: its command line, kept in `<dir>/tor.json` for later starts. Nothing in the shared log, a link, a file or from another device changes it. `--tor off` removes it. A flag about Tor that is misspelled stops the node: it never starts without what was asked.',
+  ],
+  run: [
+    'node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:..." --tor-only   # nothing except through Tor',
+    'node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:..." --tor        # can also reach .onion addresses',
+    'node app/headless.mjs --dir ./node --passphrase "$PW" --tor off                           # no Tor again',
+  ],
+  modes: [
+    '**Can use Tor (`--tor`).** Addresses ending in `.onion` go through Tor and are never looked up from this computer. Everything else connects as before. This does not hide the node: anyone who can write to the space can have it contact a server of theirs.',
+    '**Tor only (`--tor-only`).** Every connection goes through Tor or does not happen, and names are looked up by Tor. While Tor is down the node waits, and does not start worker, mail or inbox passes. Refused, by name: direct links, WebRTC, nearby, Reticulum and LXMF (the bot too), UDP, listening for connections, addresses on this computer or the local network (the email step\'s usual bridge on 127.0.0.1 is one), and starting other programs.',
+    'A Tor only node syncs with ordinary nodes through a relay both can reach. An ordinary https relay is enough: it sees a Tor address.',
+  ],
+  limits: [
+    'Start a Tor only node with a new `--dir`. A device that has ever synced without Tor has shown that relay its address beside its device id, which is in the name of everything it sends.',
+    'Tor hides where a connection comes from, not who is making it: signing in to your mail, Google or Filen account over Tor tells that provider it is you. Many providers refuse or question sign-ins from Tor.',
+    'Over plain `http://` to an ordinary (not `.onion`) address, the Tor exit can read what is not already sealed: tokens and sign-ins included. Use https.',
+    'All connections share Tor circuits (no isolation per destination), so one exit may see both the relay and, say, the mail server.',
+    'The node cannot tell whether the port it was given is Tor. Another SOCKS proxy there would be used in its place.',
+    'Other programs are not held. `server.mjs` and `peek.mjs` refuse a Tor only directory; anything else you point at it connects directly.',
+    'Tried against a stand-in SOCKS port in the tests, and by hand against real Tor (`node app/test/tor-live.mjs`: check.torproject.org, and three nodes on one computer through an onion service). Not tried: mail or calendar providers over Tor, long running, or Linux and Windows.',
+  ],
+  onion: [
+    'To publish the relay as an onion service, run it on this computer only and let Tor bring visitors to it. Shut its bridges: the mail and OpenCode bridges act with the logins of this computer and ask for a key, and an onion service hands every visitor on from this computer, so they are better not there at all.',
+  ],
+  onionRun: [
+    'EODB_NO_BRIDGES=1 EODB_RELAY_KEY=<long random value> node app/serve.mjs 8852     # 127.0.0.1 only',
+    '',
+    '# in torrc (Linux: /etc/tor/torrc, Homebrew: /opt/homebrew/etc/tor/torrc), then restart tor',
+    'HiddenServiceDir /var/lib/tor/foldbase/',
+    'HiddenServicePort 80 127.0.0.1:8852',
+    '# the address is then in /var/lib/tor/foldbase/hostname; the route is  relay:http://<that address>',
+  ],
+  onionAfter: [
+    'Only nodes started with `--tor` or `--tor-only` use a `.onion` route. A relay keeps a space apart for each address it is reached by, so members meet only if they name it the same way, or if one device uses both addresses and carries between them: for ordinary and Tor members of one space, give a `--tor` node both, `--routes relay:http://<address>.onion,relay:https://<host>`. With an owner key, each address needs it once, and `--relay-key` goes to the first route only: start once with each address first. Keep `HiddenServiceDir` private: whoever holds it can be that address.',
+  ],
+  firewall: [
+    'The guard inside the program is not as strong as the machine\'s firewall. It holds what this program does through Node; it does not hold code that breaks out of it, a fault in Node itself, or any other program. For a stronger hold, run the node as a user of its own and let that user reach nothing but Tor\'s port (Tor runs as another user). Linux with nftables (an example, not tried here):',
+  ],
+  firewallRule: [
+    'table inet foldbase {',
+    '  chain out {',
+    '    type filter hook output priority 0; policy accept;',
+    '    meta skuid "foldbase" ip daddr 127.0.0.1 tcp dport 9050 accept',
+    '    meta skuid "foldbase" reject',
+    '  }',
+    '}',
+  ],
+  firewallAfter: ['This does not cover a name looked up for the program by another service, such as systemd-resolved asked over its local socket.'],
+};
+
 const code = (s) => '`' + s + '`';
 /** INSTALL.md, generated. */
 export function renderMarkdown() {
@@ -235,6 +308,11 @@ export function renderMarkdown() {
     if (a.limits.length) L.push(`- **Limits:** ${a.limits.join('; ')}`);
     L.push('', 'Install:', '```', ...a.install, '```', 'Run:', '```', ...a.run, '```', '');
   }
+  const fence = (lines) => ['```', ...lines, '```'], bullets = (lines) => lines.map((x) => `- ${x}`);
+  L.push('## A node on Tor', '<a id="tor"></a>', '', ...TOR.intro.flatMap((x) => [x, '']), ...fence(TOR.run), '', ...bullets(TOR.modes), '');
+  L.push('### What it does not do', '', ...bullets(TOR.limits), '');
+  L.push('### A relay as an onion service', '', ...TOR.onion, '', ...fence(TOR.onionRun), '', ...TOR.onionAfter, '');
+  L.push('### The firewall', '', ...TOR.firewall, '', ...fence(TOR.firewallRule), '', ...TOR.firewallAfter, '');
   L.push('## Routes', '', 'A route is how two apps reach each other. Each is the same three calls on sealed bytes, so any mix works: a space can use several at once and every device writes to all of them.', '');
   L.push('| Scheme | Carrier | Runs in | Address | Status |', '|---|---|---|---|---|');
   for (const r of ROUTES) L.push(`| ${code(r.scheme)} | ${r.carrier} | ${r.runtimes.join(', ')} | ${r.address} | ${r.status} |`);

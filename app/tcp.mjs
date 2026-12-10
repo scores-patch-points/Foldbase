@@ -4,6 +4,7 @@
 import net from 'node:net';
 import { directCarrier } from './direct.mjs';
 import { chunkedCarrier } from './net.mjs';
+import { torDial, torMode, torOnlyRefusal } from './tor.mjs';
 
 function channelOverSocket(socket) {
   let buf = Buffer.alloc(0), onMsg = null, ended = false; const onEnd = [];
@@ -41,6 +42,8 @@ export function tcpServer({ port = 0, host = '127.0.0.1' } = {}, onChannel) {
 
 /** connect to a peer's direct listener and return its channel. */
 export function tcpChannel(host, port) {
+  const viaTor = torDial(host, port);   // a .onion peer, or anything at all when this node is Tor only (tor.mjs)
+  if (viaTor) return viaTor.then(channelOverSocket);
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host, port });
     socket.once('error', reject);
@@ -50,6 +53,7 @@ export function tcpChannel(host, port) {
 
 /** a `direct:` route adapter (Node): `direct:tcp://host:port` connects and returns a directCarrier. */
 export async function directAdapter(uri) {
+  if (torMode() === 'only') throw torOnlyRefusal('a direct connection to another device', 'it is not made over Tor');
   const rest = uri.slice('direct:'.length);
   if (rest.startsWith('tcp://')) {
     const u = new URL(rest);
@@ -65,6 +69,7 @@ const RNS_CALL_MS = 120000;  // a call on a slow radio path may take minutes; pa
  *  no IP, no DNS. The adapter speaks only to a LOCAL bridge (app/reticulum/bridge.py connect), which holds the Reticulum side; it sends one
  *  `dial` frame, waits for `up`, and from then on the socket is an ordinary direct channel. Without a bridge it fails with a message that says how to start one. */
 export function reticulumAdapter(uri) {
+  if (torMode() === 'only') return Promise.reject(torOnlyRefusal('the Reticulum bridge', 'it sends over its own networks, not through Tor'));
   if (!rnsLinks.has(uri)) {
     const p = dialReticulum(uri);
     rnsLinks.set(uri, p);
@@ -114,6 +119,7 @@ const lxmfLinks = new Map();
  *  delivery takes, and an object shows only once all its parts are in (chunkedCarrier). The tag is a secret carried by the share link: it is
  *  how members recognise each other, so the route is only ever taken from a link, never from the log (route-policy.mjs). */
 export function lxmfAdapter(uri) {
+  if (torMode() === 'only') return Promise.reject(torOnlyRefusal('the LXMF daemon', 'it sends over its own networks, not through Tor'));
   if (!lxmfLinks.has(uri)) {
     const [addr, q] = uri.slice('lxmf:'.length).split('?'); const p = new URLSearchParams(q || '');
     const tag = p.get('tag') || '';

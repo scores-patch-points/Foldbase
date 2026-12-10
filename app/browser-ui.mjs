@@ -1,0 +1,412 @@
+// browser-ui.mjs: the browser's screen, the same file on every surface: tabs, address bar with suggestions, find, bookmarks, history, downloads, settings,
+// site permissions. It holds no page itself: it asks the HOST (browser-core.mjs) to open, show and move pages, and draws what the host reports.
+// Everything a page or a peer supplies (a title, an address, a bookmark's name) goes in with textContent, never as markup.
+//
+//   const ui = mountBrowser({ root, host, space, store, device, name })    ui.command('newtab'), ui.state(), ui.destroy()
+//
+// `space` is the app's engine, when there is one: bookmarks, settings and site decisions then sync to every device of the space as they are made.
+// With none, the same entries are kept in `store` (localStorage fits). History stays on the device either way, and nothing at all is kept for a private tab.
+import * as C from './browser-core.mjs';
+
+const CSS = `
+.bz{--bg:#17171a;--s:#1c1c20;--s2:#26262c;--line:#2e2e33;--fg:#f4f4f6;--mut:#9d9da8;--acc:#8ab4ff;--priv:#b69cff;--bad:#ff8a80;position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:var(--bg);color:var(--fg);font:14px/1.4 Inter,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color-scheme:dark}
+@media (prefers-color-scheme:light){.bz{--bg:#f6f6f8;--s:#fff;--s2:#ececf0;--line:#d8d8de;--fg:#17171a;--mut:#5f5f6a;--acc:#1a5fd0;--priv:#6b3fd0;--bad:#c0392b;color-scheme:light}}
+.bz [hidden]{display:none!important}
+.bz button,.bz input,.bz select{font:inherit;color:inherit}
+.bz button{background:none;border:0;border-radius:6px;cursor:pointer;padding:0}
+.bz button:hover:not(:disabled){background:var(--s2)}.bz button:disabled{opacity:.35;cursor:default}
+.bz :focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.bz-tabs{display:flex;align-items:flex-end;gap:2px;padding:6px 8px 0;overflow-x:auto;scrollbar-width:none;background:var(--bg)}
+.bz-tab{display:flex;align-items:center;gap:6px;min-width:44px;max-width:220px;flex:1 1 160px;height:32px;padding:0 6px 0 10px;border-radius:8px 8px 0 0;color:var(--mut);cursor:default;user-select:none;border:1px solid transparent;border-bottom:0}
+.bz-tab[aria-selected=true]{background:var(--s);color:var(--fg);border-color:var(--line)}
+.bz-tab.pinned{flex:0 0 40px;min-width:40px;padding:0 8px}.bz-tab.pinned .tt,.bz-tab.pinned .x{display:none}
+.bz-tab.private{box-shadow:inset 0 2px var(--priv)}.bz-tab.over{outline:2px dashed var(--acc)}
+.bz-tab .ic{flex:none;width:16px;height:16px;border-radius:4px;background:var(--s2);font-size:10px;line-height:16px;text-align:center;object-fit:cover;overflow:hidden}
+.bz-tab .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bz-tab .x{flex:none;width:20px;height:20px;line-height:20px;text-align:center;color:var(--mut)}
+.bz-new{flex:none;width:30px;height:30px;margin:0 0 2px 4px;color:var(--mut);font-size:18px}
+.bz-bar{display:flex;align-items:center;gap:2px;padding:6px 8px;background:var(--s);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.bz-bar>button{flex:none;width:30px;height:30px;font-size:17px}
+.bz-addr{position:relative;flex:1;min-width:0;margin:0 4px}
+.bz-addr input{box-sizing:border-box;width:100%;height:32px;padding:0 12px;background:var(--bg);border:1px solid var(--line);border-radius:16px;outline:0}
+.bz-addr input:focus{border-color:var(--acc)}
+.bz-sug{position:absolute;left:0;right:0;top:36px;z-index:5;background:var(--s);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 8px 24px #0006}
+.bz-sug div{display:flex;gap:8px;padding:7px 12px;cursor:pointer;white-space:nowrap}.bz-sug div[aria-selected=true],.bz-sug div:hover{background:var(--s2)}
+.bz-sug .u{color:var(--mut);overflow:hidden;text-overflow:ellipsis}.bz-sug .k{color:var(--mut);font-size:11px;margin-left:auto;align-self:center}
+.bz-find,.bz-note{display:flex;align-items:center;gap:6px;padding:5px 12px;background:var(--s);border-bottom:1px solid var(--line);font-size:13px}
+.bz-find input{height:26px;padding:0 8px;background:var(--bg);border:1px solid var(--line);border-radius:6px;outline:0}
+.bz-note .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.bz-note button,.bz-find button{padding:3px 10px;border:1px solid var(--line)}
+.bz-note.warn{border-left:3px solid var(--bad)}
+.bz-bm{display:flex;gap:2px;padding:3px 8px;overflow:hidden;background:var(--s);border-bottom:1px solid var(--line);font-size:13px}
+.bz-bm button{flex:none;max-width:170px;padding:3px 9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bz-body{position:relative;flex:1;min-height:0;overflow:auto}
+.bz-hole{position:absolute;inset:0;background:#fff}
+.bz-panel{box-sizing:border-box;max-width:860px;margin:0 auto;padding:20px 20px 40px}
+.bz-panel h2{margin:0 0 12px;font-size:18px}.bz-panel h3{margin:22px 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.bz-row{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:var(--s)}
+.bz-row .main{flex:1;min-width:0;cursor:pointer}.bz-row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bz-mut{color:var(--mut);font-size:12.5px}.bz-row .u{color:var(--mut);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bz-row button,.bz-panel .btn{padding:4px 10px;border:1px solid var(--line)}
+.bz-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.bz-tile{height:64px;padding:8px 10px;border:1px solid var(--line)!important;background:var(--s);text-align:left;overflow:hidden}
+.bz-bar2{height:6px;background:var(--s2);border-radius:3px;overflow:hidden;margin-top:5px}.bz-bar2>i{display:block;height:100%;background:var(--acc)}
+.bz-set{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.bz-set .main{flex:1}.bz-set select{padding:4px;background:var(--s);border:1px solid var(--line);border-radius:6px}
+.bz-menu{position:absolute;z-index:9;min-width:230px;padding:5px;background:var(--s);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0006}
+.bz-menu button{display:flex;width:100%;gap:18px;padding:6px 10px;text-align:left;justify-content:space-between}.bz-menu .k{color:var(--mut)}.bz-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.bz-empty{padding:24px;color:var(--mut)}
+`;
+
+const ICON_OK = /^(?:data:image\/(?:png|jpeg|gif|webp|x-icon|svg\+xml);|https:\/\/)/; // regex-ok: where an icon may come from
+const mod = (e) => (e.metaKey || e.ctrlKey) && !e.altKey;
+const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || ''); // regex-ok: platform name
+const KEY = () => (isMac() ? '⌘' : 'Ctrl+');
+
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('aria-') && v != null) { n.setAttribute(k, String(v)); continue; }
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (k === 'role' || k.startsWith('data-')) n.setAttribute(k, v === true ? 'true' : v);
+    else n[k] = v;
+  }
+  n.append(...kids.flat().filter((x) => x != null && x !== false));
+  return n;
+}
+const btn = (label, text, onclick, extra = {}) => el('button', { type: 'button', 'aria-label': label, title: label, text, onclick, ...extra });
+const host_of = (url) => { try { return new URL(url).host; } catch { return url; } };
+const ago = (t) => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
+const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} KB` : `${n || 0} B`);
+
+/** this device's own small store: localStorage where there is one, else memory for as long as the page lives */
+function ownStore() {
+  const mem = new Map();
+  try { const l = globalThis.localStorage; l.getItem('bz'); return { get: (k) => l.getItem(k), set: (k, v) => l.setItem(k, v) }; } catch { return { get: (k) => mem.get(k) ?? null, set: (k, v) => void mem.set(k, v) }; }
+}
+
+export function mountBrowser({ root, host, space, store, device = '', name = 'This device', onExit }) {
+  const gaps = C.missing(host);
+  if (gaps.length) { root.replaceChildren(el('div', { class: 'bz-empty', text: `This surface cannot show web pages yet: its host lacks ${gaps.join(', ')}.` })); return { command() {}, state: () => null, destroy() {} }; }
+  const doc = root.ownerDocument;
+  if (!doc.getElementById('bz-style')) doc.head.append(el('style', { id: 'bz-style', text: CSS }));
+  const has = (f) => host.features.includes(f);
+  const mine = store || ownStore();
+  const data = C.dataOf({ space, store: mine });
+  // a space this device may only read (a mirror) refuses a write: say so instead of failing quietly
+  const save = (w) => { try { data.write(w); } catch (e) { notice = { text: `Not saved: ${e.message}`, warn: true }; paint(); } };
+  const read = (k, d) => { try { return JSON.parse(mine.get(k) || 'null') ?? d; } catch { return d; } };
+
+  let b = C.newBrowser(), folded = data.get(), history = read('bz-history', []), seen = new Set(read('bz-seen', []));
+  let panel = null, menu = null, sugg = [], pick = -1, downloads = [], prompts = [], findOpen = false, found = null, notice = null, filter = '';
+  const offers = new Map(); // tab id -> the plain address to offer if https fails
+  const timers = {};
+  const later = (k, ms, f) => { clearTimeout(timers[k]); timers[k] = setTimeout(f, ms); };
+  const settings = () => folded.settings;
+  const tab = () => C.activeTab(b);
+  const shown = () => panel || (tab() && !tab().url && host.surface ? 'newtab' : null) || (!host.surface && !panel ? 'tabs' : null);
+
+  // ---- the skeleton: built once; painting fills the parts that change ---------------------------------------------------------------------------
+  const tabsEl = el('div', { class: 'bz-tabs', role: 'tablist' });
+  const back = btn('Back', '‹', () => act('back')), fwd = btn('Forward', '›', () => act('forward')), reload = btn('Reload', '↻', () => act(tab()?.loading ? 'stop' : 'reload'));
+  const input = el('input', { type: 'text', placeholder: 'Search or enter an address', spellcheck: false, autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Address', role: 'combobox', 'aria-expanded': 'false' });
+  const suggEl = el('div', { class: 'bz-sug', role: 'listbox', hidden: true });
+  const star = btn('Bookmark this page', '☆', () => command('bookmark')), more = btn('Menu', '⋮', (e) => openMenu(e.currentTarget));
+  const ext = btn('Open in a browser tab', '↗', () => tab() && host.external?.(tab().id)); // a frame that was refused is blank and cannot say so
+  const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '⌂', onExit) : null, back, fwd, reload, el('div', { class: 'bz-addr' }, input, suggEl), ext, star, more);
+  const noteEl = el('div'), findEl = el('div', { hidden: true }), bmEl = el('div', { hidden: true });
+  const hole = el('div', { class: 'bz-hole' }), panelEl = el('div', { class: 'bz-panel' });
+  const body = el('div', { class: 'bz-body' }, hole, panelEl);
+  root.replaceChildren(el('div', { class: 'bz' }, tabsEl, barEl, noteEl, findEl, bmEl, body));
+  const shell = root.firstChild;
+
+  // ---- tabs: the state is the core's; the host is told what changed -----------------------------------------------------------------------------
+  const loadable = (url) => { const h = settings().httpsFirst ? C.httpsFirst(url) : { url, upgraded: false }; return h; };
+  function apply(a) {
+    const prev = b;
+    b = C.reduce(b, a);
+    if (a.t !== 'sync') {
+      for (const t of b.tabs) if (!prev.tabs.some((p) => p.id === t.id)) { const h = t.url ? loadable(t.url) : { url: '' }; if (h.offer) offers.set(t.id, h.offer); host.open({ id: t.id, url: h.url, private: t.private }); }
+      for (const p of prev.tabs) if (!b.tabs.some((t) => t.id === p.id)) { host.close(p.id); offers.delete(p.id); }
+    }
+    if (!host.surface) { // a host that owns its tabs (the browser's own) is told what was done to them; it answers with what they now are
+      if (a.t === 'select') host.select?.(a.id);
+      else if (a.t === 'move') host.move?.(a.id, b.tabs.findIndex((t) => t.id === a.id));
+      else if (a.t === 'pin') host.pin?.(a.id, !!a.on);
+    }
+    if (a.t === 'select' || a.t === 'open' || a.t === 'close') panel = null; // moving between tabs leaves a panel; a host telling us what its tabs are does not
+    sync();
+    paint();
+    later('session', 400, saveSession);
+    later('announce', 3000, announce);
+  }
+  const visibleId = () => (shown() || menu || sugg.length ? null : b.active); // a native page view paints over the DOM, so it steps aside for anything drawn over it
+  const sync = () => { if (host.surface) host.show(visibleId()); };
+  const act = (what) => { const t = tab(); if (t) { if (what === 'reload') offers.delete(t.id); host.action(t.id, what); } };
+  const newTab = (opts = {}) => apply({ t: 'open', url: opts.url ?? '', private: !!opts.private, background: !!opts.background });
+
+  function go(text, { fresh = false } = {}) {
+    const c = C.classify(text, { search: settings().search });
+    if (c.kind === 'empty') return;
+    if (c.kind === 'internal') { if (c.page === 'newtab') return newTab(); panel = c.page; sync(); return paint(); }
+    if (c.kind === 'blocked') { notice = { text: c.why, warn: true }; return paint(); }
+    notice = null; panel = null;
+    const t = tab();
+    if (!t || fresh) return newTab({ url: c.url, private: t?.private });
+    const h = loadable(c.url);
+    if (h.offer) offers.set(t.id, h.offer); else offers.delete(t.id);
+    apply({ t: 'update', id: t.id, patch: { url: h.url, loading: true, error: null } });
+    host.navigate(t.id, h.url);
+  }
+
+  // ---- what the host says happens -----------------------------------------------------------------------------------------------------------
+  const off = host.subscribe((ev) => {
+    if (ev.t === 'tab') {
+      apply({ t: 'update', id: ev.id, patch: ev.patch });
+      const t = b.tabs.find((x) => x.id === ev.id);
+      // a page that failed to load was not visited
+      if (t && ev.patch.loading === false && !t.error && !t.private && settings().keep && t.url) { history = C.visit(history, t); later('history', 800, () => mine.set('bz-history', JSON.stringify(history))); }
+    } else if (ev.t === 'tabs') apply({ t: 'sync', tabs: ev.tabs, active: ev.active });
+    else if (ev.t === 'open') { if (C.classify(ev.url).kind === 'web') apply({ t: 'open', url: ev.url, background: ev.background }); }
+    else if (ev.t === 'closed') apply({ t: 'close', id: ev.id });
+    else if (ev.t === 'permission') { prompts.push(ev); paint(); }
+    else if (ev.t === 'download') { downloads = [ev.item, ...downloads.filter((d) => d.id !== ev.item.id)]; if (ev.item.state === 'progress' && !panel) notice = { text: `Downloading ${ev.item.name}…` }; paint(); }
+    else if (ev.t === 'found') { found = ev; paintFind(); }
+    else if (ev.t === 'command') command(ev.name, ev.arg);
+    else if (ev.t === 'sync') { folded = data.get(); paint(); }
+  });
+  const offData = data.onChange(() => { folded = data.get(); paint(); });
+
+  // ---- commands: one list, reached from the keyboard, the menu and the host (a key pressed inside a page the host draws) ------------------------
+  function command(name, arg) {
+    const t = tab();
+    switch (name) {
+      case 'newtab': return newTab();
+      case 'newprivate': return has('private') && newTab({ private: true });
+      case 'closetab': return t && apply({ t: 'close', id: t.id });
+      case 'reopen': return apply({ t: 'reopen' });
+      case 'address': input.focus(); return input.select();
+      case 'back': case 'forward': case 'reload': case 'stop': return act(name);
+      case 'hardreload': return t && host.action(t.id, 'hardReload');
+      case 'find': if (!has('find')) return; findOpen = true; paintFind(); return findEl.querySelector('input')?.select();
+      case 'bookmark': return t?.url && toggleBookmark(t);
+      case 'later': return t?.url && save(C.write.later(t));
+      case 'zoom-in': case 'zoom-out': case 'zoom-reset': return t && has('zoom') && host.zoom(t.id, name.slice(5));
+      case 'print': return t && has('print') && host.print(t.id);
+      case 'next': case 'prev': { const i = b.tabs.findIndex((x) => x.id === b.active), n = b.tabs.length; return n && apply({ t: 'select', id: b.tabs[(i + (name === 'next' ? 1 : n - 1)) % n].id }); }
+      case 'select': return b.tabs[arg === 9 ? b.tabs.length - 1 : arg - 1] && apply({ t: 'select', id: b.tabs[arg === 9 ? b.tabs.length - 1 : arg - 1].id });
+      case 'panel': panel = arg; sync(); return paint();
+      case 'open': return go(arg, { fresh: true });
+      default:
+    }
+  }
+  const toggleBookmark = (t) => { const have = folded.bookmarks.find((x) => x.url === C.httpsFirst(t.url).offer || x.url === t.url); save(have ? C.write.remove(have.id, 'unbookmark') : C.write.bookmark(t)); };
+
+  doc.addEventListener('keydown', onKey, true);
+  function onKey(e) {
+    if (!root.contains(doc.activeElement) && doc.activeElement !== doc.body) return;
+    const k = e.key.toLowerCase();
+    if (e.key === 'Escape') { if (sugg.length || menu) { sugg = []; closeMenu(); paint(); } else if (findOpen) { findOpen = false; found = null; tab() && host.findStop?.(tab().id); paintFind(); } return; }
+    if (!mod(e)) return;
+    const table = { t: e.shiftKey ? 'reopen' : 'newtab', n: e.shiftKey ? 'newprivate' : null, w: 'closetab', l: 'address', f: 'find', r: e.shiftKey ? 'hardreload' : 'reload', d: 'bookmark', p: 'print', '[': 'back', ']': 'forward', '=': 'zoom-in', '+': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset', y: 'panel:history', j: 'panel:downloads' };
+    let c = table[k];
+    if (/^[1-9]$/.test(k)) { e.preventDefault(); return command('select', Number(k)); } // regex-ok: a key name
+    if (!c) return;
+    e.preventDefault();
+    if (c.startsWith('panel:')) command('panel', c.slice(6)); else command(c);
+  }
+
+  // ---- painting -----------------------------------------------------------------------------------------------------------------------------
+  function paint() {
+    paintTabs(); paintBar(); paintNote(); paintFind(); paintBookmarks(); paintPanel();
+    hole.hidden = !host.surface; hole.style.display = host.surface && !shown() ? '' : 'none';
+    if (host.surface) host.bounds?.({ ...rectOf(hole), visible: !shown() && !menu && !sugg.length });
+  }
+  const rectOf = (n) => { const r = n.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => host.surface && host.bounds?.({ ...rectOf(hole), visible: !shown() && !menu && !sugg.length })) : null;
+  ro?.observe(hole);
+  const onScroll = () => host.surface && host.bounds?.({ ...rectOf(hole), visible: !shown() && !menu && !sugg.length });
+  globalThis.addEventListener?.('resize', onScroll);
+
+  function paintTabs() {
+    tabsEl.replaceChildren(...b.tabs.map((t, i) => {
+      const icon = t.icon && ICON_OK.test(t.icon) ? el('img', { class: 'ic', src: t.icon, alt: '' }) : el('span', { class: 'ic', text: (host_of(t.url)[0] || '+').toUpperCase() });
+      const n = el('div', { class: `bz-tab${t.pinned ? ' pinned' : ''}${t.private ? ' private' : ''}`, role: 'tab', 'aria-selected': t.id === b.active, tabIndex: 0, draggable: true, title: t.title || t.url,
+        onclick: () => apply({ t: 'select', id: t.id }), onauxclick: (e) => e.button === 1 && apply({ t: 'close', id: t.id }),
+        onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apply({ t: 'select', id: t.id }); } },
+        oncontextmenu: (e) => { e.preventDefault(); openMenu(n, tabMenu(t), e); },
+        ondragstart: (e) => { e.dataTransfer.setData('text/x-bz-tab', t.id); e.dataTransfer.effectAllowed = 'move'; },
+        ondragover: (e) => { if (e.dataTransfer.types.includes('text/x-bz-tab')) { e.preventDefault(); n.classList.add('over'); } }, ondragleave: () => n.classList.remove('over'),
+        ondrop: (e) => { e.preventDefault(); n.classList.remove('over'); const id = e.dataTransfer.getData('text/x-bz-tab'); if (id && id !== t.id) apply({ t: 'move', id, to: i }); } },
+      icon, el('span', { class: 'tt', text: t.title || (t.url ? host_of(t.url) : 'New tab') + (t.private ? ' (private)' : '') }),
+      t.audible ? el('span', { text: t.muted ? '🔇' : '🔊', 'aria-label': t.muted ? 'Muted' : 'Playing sound' }) : null,
+      btn('Close tab', '×', (e) => { e.stopPropagation(); apply({ t: 'close', id: t.id }); }, { class: 'x' }));
+      return n;
+    }), has('tabs') ? btn('New tab', '+', () => command('newtab'), { class: 'bz-new' }) : null);
+  }
+  const tabMenu = (t) => [
+    [t.pinned ? 'Unpin tab' : 'Pin tab', '', () => apply({ t: 'pin', id: t.id, on: !t.pinned })], ['Duplicate', '', () => apply({ t: 'duplicate', id: t.id })],
+    t.audible && has('tabs') ? [t.muted ? 'Unmute site' : 'Mute site', '', () => host.action(t.id, t.muted ? 'unmute' : 'mute')] : null,
+    ['Close tab', `${KEY()}W`, () => apply({ t: 'close', id: t.id })], ['Close other tabs', '', () => apply({ t: 'closeOthers', id: t.id })], b.closed.length ? ['Reopen closed tab', `${KEY()}⇧T`, () => apply({ t: 'reopen' })] : null,
+    t.url && has('send') && Object.keys(folded.devices).length ? ['Send to another device…', '', () => { panel = 'send'; paint(); sync(); }] : null,
+  ].filter(Boolean);
+
+  function paintBar() {
+    const t = tab();
+    if (sugg.length && doc.activeElement !== input) { sugg = []; pick = -1; } // suggestions belong to a field that is being typed in
+    back.disabled = !t?.canBack; fwd.disabled = !t?.canForward; reload.disabled = !t?.url;
+    reload.textContent = t?.loading ? '×' : '↻'; reload.title = t?.loading ? 'Stop' : 'Reload'; reload.setAttribute('aria-label', reload.title);
+    if (doc.activeElement !== input) input.value = t?.url || ''; // the page's address, unless this is being typed in (asked of the document: a focus event is not sent to a window that is not in front)
+    const marked = t && folded.bookmarks.some((x) => x.url === t.url);
+    star.textContent = marked ? '★' : '☆'; star.title = marked ? 'Remove bookmark' : 'Bookmark this page'; star.setAttribute('aria-label', star.title); star.disabled = !t?.url; star.hidden = !has('bookmarks');
+    ext.hidden = !host.external || !t?.url;
+    suggEl.hidden = !sugg.length; input.setAttribute('aria-expanded', String(!!sugg.length));
+    suggEl.replaceChildren(...sugg.map((s, i) => el('div', { role: 'option', 'aria-selected': i === pick, onmousedown: (e) => { e.preventDefault(); pickSuggestion(s); } }, el('span', { text: s.title || host_of(s.url) }), el('span', { class: 'u', text: host_of(s.url) }), el('span', { class: 'k', text: s.kind }))));
+  }
+  const pickSuggestion = (s) => { sugg = []; pick = -1; input.blur(); go(s.url); };
+
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('blur', () => { sugg = []; pick = -1; paintBar(); sync(); input.value = tab()?.url || ''; });
+  input.addEventListener('input', () => { const q = input.value; sugg = C.suggest(q, { bookmarks: folded.bookmarks, tabs: b.tabs, history }); pick = -1; paintBar(); sync(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!sugg.length) return; e.preventDefault(); pick = e.key === 'ArrowDown' ? (pick + 1 >= sugg.length ? -1 : pick + 1) : pick === -1 ? sugg.length - 1 : pick - 1; paintBar(); }
+    else if (e.key === 'Enter') { e.preventDefault(); const s = sugg[pick]; const fresh = e.altKey || mod(e); if (s) { sugg = []; input.blur(); return go(s.url, { fresh }); } const text = input.value; sugg = []; input.blur(); go(text, { fresh }); } // read it first: leaving the field puts the page's address back in it
+    else if (e.key === 'Escape') { sugg = []; input.value = tab()?.url || ''; input.blur(); }
+  });
+
+  function paintNote() {
+    const t = tab(), bars = [];
+    for (const p of prompts.slice(0, 1)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `${host_of(p.origin)} wants to ${C.PERMISSION_WORDS[p.permission] || p.permission}` }),
+      btn('Allow', 'Allow', () => answer(p, true, false)), btn('Always allow', 'Always', () => answer(p, true, true)), btn('Block', 'Block', () => answer(p, false, false)), btn('Never', 'Never', () => answer(p, false, true))));
+    if (t && offers.has(t.id) && t.error) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: `${host_of(offers.get(t.id))} does not offer a secure connection. Open it without one?` }),
+      btn('Open without https', 'Continue', () => { const plain = offers.get(t.id); offers.delete(t.id); apply({ t: 'update', id: t.id, patch: { error: null, loading: true } }); host.navigate(t.id, plain); }, {}), btn('Stay', 'Stay', () => { offers.delete(t.id); paint(); })));
+    else if (t?.error) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: `Could not load the page: ${t.error}` }), btn('Try again', 'Try again', () => act('reload'))));
+    for (const s of C.sentTo(folded, device, seen).slice(0, 1)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `Sent to this device: ${s.title || host_of(s.url)}` }),
+      btn('Open', 'Open', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); go(s.url, { fresh: true }); }), btn('Dismiss', 'Dismiss', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); paint(); })));
+    if (notice) bars.push(el('div', { class: `bz-note${notice.warn ? ' warn' : ''}` }, el('span', { class: 'grow', text: notice.text }), btn('Close', '×', () => { notice = null; paint(); })));
+    noteEl.replaceChildren(...bars);
+  }
+  const answer = (p, allow, remember) => {
+    prompts = prompts.filter((x) => x !== p);
+    host.answer?.(p.request, allow);
+    if (remember) save(C.write.site(p.origin, p.permission, allow ? 'allow' : 'deny'));
+    paint();
+  };
+
+  function paintFind() {
+    findEl.hidden = !findOpen;
+    if (!findOpen) return findEl.replaceChildren();
+    const q = findEl.querySelector('input'), had = q?.value || '';
+    const field = q || el('input', { type: 'search', placeholder: 'Find in page', 'aria-label': 'Find in page', oninput: (e) => (e.target.value ? tab() && host.find(tab().id, e.target.value, { forward: true }) : tab() && host.findStop?.(tab().id)),
+      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); tab() && host.find(tab().id, e.target.value, { forward: !e.shiftKey, next: true }); } } });
+    field.value = had;
+    findEl.className = 'bz-find';
+    findEl.replaceChildren(field, el('span', { class: 'bz-mut', text: found && field.value ? `${found.active || 0}/${found.matches || 0}` : '' }),
+      btn('Previous match', '↑', () => tab() && host.find(tab().id, field.value, { forward: false, next: true })), btn('Next match', '↓', () => tab() && host.find(tab().id, field.value, { forward: true, next: true })),
+      btn('Close find', '×', () => { findOpen = false; found = null; tab() && host.findStop?.(tab().id); paintFind(); }));
+  }
+
+  function paintBookmarks() {
+    const list = folded.bookmarks.slice(0, 12);
+    bmEl.hidden = !list.length || !has('bookmarks'); bmEl.className = 'bz-bm';
+    bmEl.replaceChildren(...list.map((m) => btn(m.url, m.title || host_of(m.url), (e) => go(m.url, { fresh: e.metaKey || e.ctrlKey || e.button === 1 }), { title: m.url })));
+  }
+
+  // ---- panels: the browser's own pages ------------------------------------------------------------------------------------------------------
+  const row = (title, sub, open, ...actions) => el('div', { class: 'bz-row' }, el('div', { class: 'main', onclick: open }, el('div', { class: 't', text: title }), el('div', { class: 'u', text: sub })), ...actions);
+  const toggle = (key, label, hint) => el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: label }), hint ? el('div', { class: 'bz-mut', text: hint }) : null),
+    el('input', { type: 'checkbox', checked: !!settings()[key], 'aria-label': label, onchange: (e) => save(C.write.setting(key, e.target.checked)) }));
+  const choose = (key, label, opts, hint) => el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: label }), hint ? el('div', { class: 'bz-mut', text: hint }) : null),
+    el('select', { 'aria-label': label, onchange: (e) => save(C.write.setting(key, e.target.value)) }, ...opts.map(([v, t]) => el('option', { value: v, text: t, selected: settings()[key] === v }))));
+
+  function paintPanel() {
+    const which = shown();
+    panelEl.hidden = !which;
+    if (!which) return panelEl.replaceChildren();
+    const open = (url) => go(url, {});
+    const parts = {
+      newtab: () => [el('h2', { text: 'New tab' }),
+        folded.bookmarks.length ? [el('h3', { text: 'Bookmarks' }), el('div', { class: 'bz-tiles' }, ...folded.bookmarks.slice(0, 12).map((m) => el('button', { class: 'bz-tile', type: 'button', onclick: () => open(m.url) }, el('div', { text: m.title || host_of(m.url) }), el('div', { class: 'bz-mut', text: host_of(m.url) }))))] : [],
+        history.length && settings().keep ? [el('h3', { text: 'Recent' }), ...history.slice(0, 6).map((v) => row(v.title || host_of(v.url), host_of(v.url), () => open(v.url)))] : [],
+        Object.entries(folded.devices).filter(([id]) => id !== device.slice(0, 16)).map(([id, d]) => [el('h3', { text: `Open on ${d.name || 'another device'}` }), ...d.tabs.slice(0, 6).map((t) => row(t.title || host_of(t.url), host_of(t.url), () => open(t.url)))]),
+        host.surface && host.note ? el('p', { class: 'bz-mut', text: host.note }) : []],
+      tabs: () => [el('h2', { text: 'Tabs' }), ...(b.tabs.length ? b.tabs.map((t) => row(t.title || host_of(t.url) || 'New tab', t.url, () => apply({ t: 'select', id: t.id }), btn('Close tab', '×', () => apply({ t: 'close', id: t.id })))) : [el('div', { class: 'bz-empty', text: 'No tabs open.' })]),
+        folded.bookmarks.length ? [el('h3', { text: 'Bookmarks' }), ...folded.bookmarks.slice(0, 8).map((m) => row(m.title || host_of(m.url), host_of(m.url), () => open(m.url)))] : []],
+      bookmarks: () => [el('h2', { text: 'Bookmarks' }), ...(folded.bookmarks.length ? folded.bookmarks.map((m) => row(m.title || host_of(m.url), m.url, () => open(m.url), btn('Remove bookmark', 'Remove', () => save(C.write.remove(m.id, 'unbookmark'))))) : [el('div', { class: 'bz-empty', text: 'Nothing bookmarked yet. The ☆ in the address bar keeps a page here, on every device of this space.' })]),
+        el('h3', { text: 'Reading list' }), ...(folded.later.length ? folded.later.map((m) => row(m.title || host_of(m.url), m.url, () => { open(m.url); save(C.write.remove(m.id, 'read')); }, btn('Remove from reading list', 'Remove', () => save(C.write.remove(m.id, 'read'))))) : [el('div', { class: 'bz-mut', text: 'Empty.' })])],
+      history: () => {
+        const own = has('history') && host.history, list = el('div');
+        const row1 = (v) => row(v.title || host_of(v.url), `${host_of(v.url)} · ${ago(v.last)}${v.count > 1 ? ` · ${v.count} visits` : ''}`, () => open(v.url));
+        const fill = async () => {
+          const q = filter.toLowerCase();
+          const rows = own ? await host.history(filter, 200).catch(() => []) : history.filter((v) => !q || v.url.toLowerCase().includes(q) || v.title.toLowerCase().includes(q)).slice(0, 200);
+          list.replaceChildren(...(rows.length ? rows.map(row1) : [el('div', { class: 'bz-empty', text: 'Nothing here.' })]));
+        };
+        fill();
+        return [el('h2', { text: 'History' }), el('p', { class: 'bz-mut', text: own ? 'This is your browser\'s own history, as it keeps it.' : 'Kept on this device only, never written to your space. Private tabs leave nothing here.' }),
+          el('input', { type: 'search', placeholder: 'Search history', value: filter, 'aria-label': 'Search history', oninput: (e) => { filter = e.target.value; fill(); } }),
+          el('p', {}, btn('Clear history', 'Clear history', async () => { if (own) await host.clearHistory?.(); history = []; mine.set('bz-history', '[]'); paint(); }, { class: 'btn' })), list];
+      },
+      downloads: () => [el('h2', { text: 'Downloads' }), ...(downloads.length ? downloads.map((d) => el('div', { class: 'bz-row' }, el('div', { class: 'main' }, el('div', { class: 't', text: d.name }), el('div', { class: 'u', text: `${host_of(d.url || '')} · ${d.state === 'progress' ? `${size(d.received)}${d.total ? ` of ${size(d.total)}` : ''}` : d.state}` }),
+          d.state === 'progress' && d.total ? el('div', { class: 'bz-bar2' }, el('i', { style: `width:${Math.min(100, Math.round((d.received / d.total) * 100))}%` })) : null),
+          d.state === 'progress' ? btn('Cancel download', 'Cancel', () => host.download?.(d.id, 'cancel')) : d.state === 'done' ? [btn('Open', 'Open', () => host.download?.(d.id, 'open')), btn('Show in folder', 'Show', () => host.download?.(d.id, 'show'))] : null)) : [el('div', { class: 'bz-empty', text: has('downloads') ? 'Nothing downloaded yet.' : 'This surface hands downloads to the browser itself.' })])],
+      send: () => [el('h2', { text: 'Send this page to another device' }), ...Object.entries(folded.devices).map(([id, d]) => row(d.name || id.slice(0, 8), id.slice(0, 8), () => { const t = tab(); if (t) save(C.write.send({ to: id, url: t.url, title: t.title })); panel = null; notice = { text: `Sent to ${d.name || 'the device'}.` }; sync(); paint(); }))],
+      settings: () => [el('h2', { text: 'Settings' }),
+        choose('search', 'Search engine', Object.keys(C.SEARCH).map((k) => [k, k[0].toUpperCase() + k.slice(1)])),
+        toggle('httpsFirst', 'Try https first', 'A plain http address is tried over https; you are asked before it falls back. This machine and your own network are left alone.'),
+        has('cookies') ? choose('thirdPartyCookies', 'Third-party cookies', [['block', 'Blocked'], ['allow', 'Allowed']], 'Applied to every page this browser shows.') : [],
+        toggle('keep', 'Keep history and sign-ins', 'Off: nothing is kept after the browser closes, as the first Foldbase browser behaved. Private tabs always keep nothing.'),
+        choose('startup', 'On start', [['newtab', 'Open a new tab'], ['restore', 'Reopen the tabs from last time']]),
+        has('send') ? toggle('sendTabs', 'Let my other devices list my open tabs', 'Off by default: what is written to the space cannot be un-written, only hidden. Private tabs are never listed.') : [],
+        el('h3', { text: 'What sites may do' }),
+        ...(Object.keys(folded.sites).length ? Object.entries(folded.sites).flatMap(([o, perms]) => Object.entries(perms).map(([p, v]) => row(host_of(o), `${v === 'allow' ? 'Allowed' : 'Blocked'}: ${C.PERMISSION_WORDS[p] || p}`, () => {}, btn('Ask again', 'Ask again', () => save(C.write.site(o, p, null)))))) : [el('div', { class: 'bz-mut', text: 'Every site is asked before it uses your camera, microphone, location or notifications. Nothing is allowed ahead of time.' })]),
+        has('clear') ? [el('h3', { text: 'Browsing data' }), el('p', {}, btn('Clear cookies and cache', 'Clear cookies and cache', async () => { await host.clear({ cookies: true, cache: true }); notice = { text: 'Cookies and cache cleared.' }; paint(); }, { class: 'btn' }))] : [],
+        host.about ? [el('h3', { text: 'About this browser' }), ...[].concat(host.about).map((l) => el('div', { class: 'bz-mut', text: l }))] : []],
+    };
+    panelEl.replaceChildren(...(parts[which] || parts.newtab)().flat(Infinity).filter(Boolean));
+  }
+
+  // ---- what carries over a restart, and what the space is told ---------------------------------------------------------------------------------
+  function saveSession() { if (settings().startup === 'restore' && settings().keep) mine.set('bz-session', JSON.stringify({ tabs: b.tabs.filter((t) => !t.private && t.url).map((t) => ({ url: t.url, pinned: t.pinned })), active: b.tabs.findIndex((t) => t.id === b.active) })); }
+  let lastAnnounced = '';
+  function announce() {
+    if (!settings().sendTabs || !device || !space) return;
+    const w = C.write.tabs(device, name, b.tabs.filter((t) => !t.private && t.url));
+    const key = JSON.stringify(w.body.v.tabs);
+    if (key === lastAnnounced) return;
+    lastAnnounced = key; save(w);
+  }
+
+  // ---- start ------------------------------------------------------------------------------------------------------------------------------------
+  if (host.surface) host.mount?.(hole);
+  const session = settings().startup === 'restore' && settings().keep ? read('bz-session', null) : null;
+  if (host.surface && has('tabs')) {
+    if (session?.tabs?.length) { for (const t of session.tabs) b = C.reduce(b, { t: 'open', url: t.url, pinned: t.pinned, background: true }); b = C.reduce(b, { t: 'select', id: b.tabs[Math.max(0, session.active)]?.id ?? b.tabs[0].id }); for (const t of b.tabs) host.open({ id: t.id, url: loadable(t.url).url, private: false }); }
+    else apply({ t: 'open', url: '' });
+  }
+  host.list?.().then((r) => r && apply({ t: 'sync', tabs: r.tabs, active: r.active })).catch(() => {});
+  paint(); sync();
+
+  function openMenu(anchor, items, ev) {
+    closeMenu();
+    const list = items || [
+      ['New tab', `${KEY()}T`, () => command('newtab')], has('private') ? ['New private tab', `${KEY()}⇧N`, () => command('newprivate')] : null, b.closed.length ? ['Reopen closed tab', `${KEY()}⇧T`, () => command('reopen')] : null, 'hr',
+      has('find') ? ['Find in page', `${KEY()}F`, () => command('find')] : null, has('zoom') ? ['Zoom in', `${KEY()}+`, () => command('zoom-in')] : null, has('zoom') ? ['Zoom out', `${KEY()}−`, () => command('zoom-out')] : null, has('zoom') ? ['Actual size', `${KEY()}0`, () => command('zoom-reset')] : null, has('print') ? ['Print…', `${KEY()}P`, () => command('print')] : null,
+      tab()?.url ? ['Save to reading list', '', () => command('later')] : null, 'hr',
+      has('bookmarks') ? ['Bookmarks', '', () => command('panel', 'bookmarks')] : null, ['History', `${KEY()}Y`, () => command('panel', 'history')], has('downloads') ? ['Downloads', `${KEY()}J`, () => command('panel', 'downloads')] : null, ['Settings', '', () => command('panel', 'settings')],
+    ];
+    const m = el('div', { class: 'bz-menu', role: 'menu' }, ...list.filter(Boolean).map((i) => (i === 'hr' ? el('hr') : el('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); i[2](); } }, el('span', { text: i[0] }), el('span', { class: 'k', text: i[1] })))));
+    const r = anchor.getBoundingClientRect(), hostRect = shell.getBoundingClientRect();
+    m.style.top = `${(ev ? ev.clientY : r.bottom) - hostRect.top + 4}px`;
+    m.style.left = `${Math.max(4, Math.min((ev ? ev.clientX : r.right - 230) - hostRect.left, hostRect.width - 240))}px`;
+    shell.append(m); menu = m; sync();
+    later('menuaway', 0, () => doc.addEventListener('mousedown', away, true));
+  }
+  function away(e) { if (menu && !menu.contains(e.target)) closeMenu(); }
+  function closeMenu() { if (!menu) return; menu.remove(); menu = null; doc.removeEventListener('mousedown', away, true); sync(); if (host.surface) host.bounds?.({ ...rectOf(hole), visible: !shown() && !sugg.length }); }
+
+  return {
+    command, state: () => ({ tabs: b.tabs, active: b.active, panel: shown(), settings: settings(), bookmarks: folded.bookmarks }),
+    destroy() { for (const t of Object.values(timers)) clearTimeout(t); doc.removeEventListener('keydown', onKey, true); globalThis.removeEventListener?.('resize', onScroll); ro?.disconnect(); off?.(); offData(); data.close(); closeMenu(); root.replaceChildren(); },
+  };
+}

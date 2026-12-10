@@ -5,10 +5,17 @@
 // A vetted route is never "safe", only "not a way to make this node reach somewhere it did not mean to": no private or loopback address
 // reachable from a log entry, no local-bridge or raw-socket scheme unless it names loopback, no scheme this node has no adapter for.
 // Not covered: DNS that resolves a public name to a private address later (rebinding); resolve-and-pin belongs in the carrier.
+//
+// A program that runs a node may also say what THIS node can reach: `{ onion, torOnly }` (headless.mjs --tor / --tor-only, tor.mjs). Only the program
+// says it, from its own command line and files; nothing in the log, a link or another device does. It narrows both origins (unreachableHere). The page
+// says nothing, and what it dials is as above: a browser resolves names itself (Tor Browser reaches .onion without being told).
 
-const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum', 'gdrive', 'filen', 'gscript']);   // schemes a log entry may add
+const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum', 'nostr', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript']);   // schemes a log entry may add
 import { CLIENT_ID } from './gdrive.mjs';
+import { parseRoute as outlookRoute } from './outlook.mjs';
+import { HOSTS as JMAP_HOSTS } from './jmap.mjs';
 const HEX32 = /^[0-9a-f]{32}$/;                                               // regex-ok: a destination hash, not language
+const ONION_V3 = /^([a-z0-9-]+\.)*[a-z2-7]{56}\.onion\.?$/;                   // regex-ok: onion address format
 
 const v4 = (h) => { const p = h.split('.'); return p.length === 4 && p.every((x) => x !== '' && String(Number(x)) === x && Number(x) < 256) ? p.map(Number) : null; };
 /** true when a host is a loopback, private, link-local, metadata or otherwise internal address or name */
@@ -21,14 +28,68 @@ export function internalHost(host) {
   return /^\d+$/.test(h) || /^0x/.test(h);   // regex-ok: numeric-host spellings (decimal/hex IPv4), not language
 }
 
-/** vet one route. Returns { ok: true } or { ok: false, why }. `trusted` are hosts already named by the share link (a log entry may repeat them). */
-export function vetRoute(uri, { origin = 'log', trusted = [] } = {}) {
+/** is this route an address on THIS computer, and so one only this device can use? Only a mailbox, relay or http route to 127.0.0.1, localhost or [::1] counts. Such a route is never announced or shared (engine.mjs addLocalRoute). */
+export function isLoopbackRoute(uri) {
+  const m = /^(mailbox|relay|http):(.*)$/s.exec(String(uri)); if (!m) return false;   // regex-ok: a route's scheme, not language
+  let u; try { u = new URL(m[2].split('#')[0]); } catch { return false; }
+  return (u.protocol === 'http:' || u.protocol === 'https:') && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname) && !u.username && !u.password;
+}
+
+/** a Tor onion service name: only Tor can find it, and asking DNS for it only tells the network it was wanted */
+export const isOnionHost = (host) => String(host).toLowerCase().replace(/\.+$/, '').endsWith('.onion');   // regex-ok: a trailing dot on a host name
+
+/** the host a route would dial, for the schemes whose address is a URL; null for the others (or an address that does not parse) */
+export function routeHost(uri) {
+  const at = String(uri).indexOf(':'), scheme = String(uri).slice(0, at), rest = String(uri).slice(at + 1);
+  if (!['relay', 'http', 'mailbox', 'lora', 'direct'].includes(scheme)) return null;
+  try { return new URL(rest.split('#')[0]).hostname || null; } catch { return null; }
+}
+
+const NOT_OVER_TOR = {
+  direct: 'a direct connection to another device is not made over Tor',
+  webrtc: 'browser to browser connections show each side the other\'s network address',
+  nearby: 'a phone beside this one is reached by radio, not through Tor',
+  reticulum: 'the Reticulum bridge sends over its own networks, not through Tor',
+  lxmf: 'the LXMF daemon sends over its own networks, not through Tor',
+};
+const OVER_TOR = new Set(['relay', 'http', 'mailbox', 'lora', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript', 'file']);   // web requests (fetch), or a file carried by hand. nostr (a WebSocket) is not in it: not known to go through Tor
+
+/** why THIS node will not use a route at all, whoever named it; null when it may. `reach` is `{ onion, torOnly }`, or nothing for a node that says nothing. */
+export function unreachableHere(uri, reach) {
+  if (!reach) return null;
   const scheme = String(uri).split(':')[0];
+  if (reach.torOnly) {
+    if (Object.hasOwn(NOT_OVER_TOR, scheme)) return `Tor only: ${NOT_OVER_TOR[scheme]}`;
+    if (!OVER_TOR.has(scheme)) return `Tor only: "${scheme}" is not known to go through Tor`;
+  }
+  const host = routeHost(uri);
+  if (host === null) return null;
+  if (!reach.onion && isOnionHost(host)) return 'a .onion address needs Tor, and this node does not use it';
+  if (reach.torOnly && internalHost(host)) return 'Tor only: Tor cannot reach an address on this computer or this network, and it is not connected to directly';
+  return null;
+}
+
+/** vet one route. Returns { ok: true } or { ok: false, why }. `trusted` are hosts already named by the share link (a log entry may repeat them).
+ *  `onion` is true on a node that can use Tor, false on one that cannot, and left out where the browser decides. */
+export function vetRoute(uri, { origin = 'log', trusted = [], onion } = {}) {
+  const scheme = String(uri).split(':')[0];
+  const dials = routeHost(uri);
+  if (onion === false && dials !== null && isOnionHost(dials)) return { ok: false, why: 'a .onion address needs Tor, and this node does not use it' };
   if (origin === 'link') return { ok: true };
   if (!LOGGABLE.has(scheme)) return { ok: false, why: `scheme "${scheme}" cannot be added from the log (only a share link or the owner may add it)` };
   if (scheme === 'filen') return uri === 'filen:foldbase' ? { ok: true } : { ok: false, why: 'filen route names something else' };   // only ever talks to Filen
   if (scheme === 'gscript') return uri === 'gscript:foldbase' ? { ok: true } : { ok: false, why: 'gscript route names something else' };
   if (scheme === 'gdrive') return CLIENT_ID.test(uri.slice('gdrive:'.length)) ? { ok: true } : { ok: false, why: 'gdrive route is not a Google client id' };   // only ever talks to Google
+  if (scheme === 'gmail') return CLIENT_ID.test(uri.slice('gmail:'.length)) ? { ok: true } : { ok: false, why: 'gmail route is not a Google client id' };   // only ever talks to Google
+  if (scheme === 'outlook') return outlookRoute(uri.slice('outlook:'.length)) ? { ok: true } : { ok: false, why: 'outlook route is not a Microsoft tenant and application id' };   // only ever talks to Microsoft
+  if (scheme === 'jmap') return JMAP_HOSTS.has(uri.slice('jmap:'.length)) ? { ok: true } : { ok: false, why: 'jmap route names a host Foldbase does not talk to' };   // only a listed mail host
+  if (scheme === 'nostr') {   // an introduction relay: it holds nothing of the space, but a log entry must not point this device at an address on its own network
+    let u; try { u = new URL(uri.slice('nostr:'.length)); } catch { return { ok: false, why: 'nostr route is not a parseable URL' }; }
+    if (u.protocol !== 'wss:') return { ok: false, why: 'a nostr relay named in the log must be wss://' };
+    if (u.username || u.password) return { ok: false, why: 'credentials in a route URL are not allowed from the log' };
+    if (internalHost(u.hostname) && !trusted.includes(u.host)) return { ok: false, why: `internal address ${u.hostname} cannot be added from the log` };
+    return { ok: true };
+  }
   if (scheme === 'reticulum') {
     const dest = uri.slice('reticulum:'.length).split('?')[0];
     if (!HEX32.test(dest)) return { ok: false, why: 'reticulum route is not a 32-hex destination hash' };
@@ -40,6 +101,7 @@ export function vetRoute(uri, { origin = 'log', trusted = [] } = {}) {
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false, why: `protocol ${u.protocol} not allowed from the log` };
   if (u.username || u.password) return { ok: false, why: 'credentials in a route URL are not allowed from the log' };
   if (internalHost(u.hostname) && !trusted.includes(u.host)) return { ok: false, why: `internal address ${u.hostname} cannot be added from the log` };
+  if (onion && isOnionHost(u.hostname) && !ONION_V3.test(u.hostname)) return { ok: false, why: 'that is not a whole .onion address' };
   return { ok: true };
 }
 

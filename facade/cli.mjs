@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// cli.mjs: talk to the EO///DB API from the shell. Auth is an API key (--key or $EO_KEY) or a challenge-signature (--dir --writer).
+// cli.mjs: talk to the EO///DB API from the shell. The server answers nothing without a key: an API key (--key or $EO_KEY), a challenge-signature
+// (--dir --writer), or, to read from a server on this computer, --dir alone (it reads the server's key kept beside the log).
 //   node cli.mjs --key eok_… query 'SEG(sources)'
 //   node cli.mjs --dir DB --writer alice say add contact:ana '{"name":"Ana"}'
 //   node cli.mjs --dir DB --writer alice apikeys issue --name "my script" --readonly
-//   node cli.mjs --dir DB serve --port 8853
+//   node cli.mjs --dir DB serve --port 8853 [--allow-host NAME,…]     says where the server's key is kept (in a terminal: the link that gives a browser it)
 import { makeClient } from './client.mjs';
-import { serve } from './api.mjs';
+import { serve, startNote } from './api.mjs';
 
 const out = (x) => process.stdout.write((typeof x === 'string' ? x : JSON.stringify(x, null, 2)) + '\n');
 const die = (m) => { process.stderr.write(String(m) + '\n'); process.exit(2); };
@@ -32,12 +33,12 @@ async function main(argv) {
     pos.push(a);
   }
   const [cmd, ...rest] = pos;
-  if (!cmd) die('usage: node cli.mjs [--url U] [--key eok_… | --dir D --writer W] <serve|query|say|forget|who|catalog|views|formats|permissions|disclose|share|revoke|group|apikeys> …');
+  if (!cmd) die('usage: node cli.mjs [--url U] [--key K | --dir D [--writer W]] <serve|query|say|forget|who|catalog|views|formats|permissions|disclose|share|revoke|group|apikeys> …');
 
   if (cmd === 'serve') {
     if (!flags.dir) die('serve needs --dir');
-    const s = await serve(flags.dir, { port: flags.port ? Number(flags.port) : 0, host: flags.host, www: flags.www, site: !!flags.site });
-    out({ listening: `http://${flags.host || '127.0.0.1'}:${s.port}`, note: 'bind 127.0.0.1 and reach it through a trusted network or a reverse proxy' });
+    const s = await serve(flags.dir, { port: flags.port ? Number(flags.port) : 0, host: flags.host, www: flags.www, site: !!flags.site, allowHosts: flags['allow-host'] ? String(flags['allow-host']).split(',').map((x) => x.trim()).filter(Boolean) : undefined });
+    out({ ...startNote(s, flags.host), note: 'every request needs a key; it listens on this computer only unless --host says otherwise: reach it through a trusted network or a reverse proxy, with --allow-host for the name used' });
     const stop = async () => { await s.close(); process.exit(0); };
     process.on('SIGINT', stop); process.on('SIGTERM', stop);
     return new Promise(() => {});

@@ -206,3 +206,12 @@ test('the maker’s inbox is still known after the space is opened again, and on
   assert.deepEqual(inboxAccounts([entry(account, { ok: false })]).use, [], 'an entry that does not verify is not the maker’s');
   assert.deepEqual(inboxAccounts([entry(account, { writer: 'guest.abcd.1' })]).use, [], 'nor is a linked device’s');
 });
+
+test('a linked device’s form cannot make the maker’s collector call an address inside a network; its other form work arrives', async () => {
+  const maker = await node(); maker.append('ws+', { id: 'w', name: 'W' });
+  const linked = await node({ join: await maker.share({ routes: [`relay:${await relay()}`] }) });
+  const form = (id, hs) => linked.append('form+', { id: id.repeat(32), tb: 't', json: JSON.stringify(hs ? { via: 'matrix', matrix: { room: '!r:x', inbox: { hs, token: 't', userId: '@g:x' } } } : { title: 'plain' }) });
+  form('a', 'http://192.168.1.1/admin'); form('b', 'https://10.0.0.5'); form('c', 'http://matrix.example.org'); form('d', 'https://matrix.example.org'); form('e', null);
+  await linked.settle(); await linked.syncOnce(); await maker.syncOnce();
+  assert.deepEqual(maker.view().filter((x) => x.op === 'form+').map((x) => x.body.id[0]).sort(), ['d', 'e']);
+});

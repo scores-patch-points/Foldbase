@@ -69,7 +69,8 @@ test('the pages run no script of their own text, and the scripts they name are p
     const html = data.toString('utf8'), tags = html.split('<script').slice(1);
     assert.ok(tags.length, `${name} has a script`);
     for (const tag of tags) {
-      const src = tag.startsWith(' src="') ? tag.slice(6, tag.indexOf('"', 6)) : null;
+      // a classic script, or a module (the browser panel imports the app's files): either way only from a file, never written into the page
+      const src = (/^(?: type="module")? src="([^"]+)"$/.exec(tag.slice(0, tag.indexOf('>'))) || [])[1] ?? null;   // regex-ok: markup
       assert.ok(src && entries.has(src), `${name}: an extension page may only run a script from a file in the package`);
       assert.ok(tag.slice(tag.indexOf('>') + 1, tag.indexOf('</script>')).trim() === '', `${name}: no script text beside src`);
     }
