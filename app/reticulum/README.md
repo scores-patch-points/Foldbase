@@ -21,6 +21,14 @@ node app/headless.mjs --dir ./d --passphrase "$PW" --join "eodb-join:1:..."
 ```
 `?bridge=host:port` on the route, or `EODB_RNS_BRIDGE`, names a different local bridge. `--allow <identity hex>` (serve) with `--identify` (connect) admits only listed identities. Reticulum interfaces (LoRa/RNode, AutoInterface, TCP, I2P) are configured in the usual `~/.reticulum/config`, not here.
 
+## Licence of what this runs
+`rns` and `lxmf` are under the Reticulum License (MIT-style, read 2026-12-09 from the project's LICENSE), with two conditions: they may not be used in any system that includes, among its functions, the ability to purposefully do harm to human beings, and may not be used, directly or indirectly, in creating an AI, machine-learning or language-model training dataset, including any use that contributes to the training or development of such a model. Foldbase is not used for AI training (the owner, 2026-12-09), so this stays an optional dependency: nothing here installs them, and the Python side is only run when a person starts it. The word "indirectly" is the part to respect: keep data that travels over Reticulum out of any training set. This is not legal advice.
+
+## The first connection to a new address can take minutes, once
+Reticulum 1.6.1 makes every new address do a one-time proof-of-work before it may announce (`Transport.DESTINATION_VALUE`, 25.0), and nobody can find the address until it is done. Exploratory, one machine, loopback, Python 3.15, 2026-12-09, a fresh address each time: the first dial took 2 s (once), 17 s, 19 s, 28 s, 129 s, and three times it was still working at the bridge's 30 s dial limit, which answered "no path". Reticulum keeps the finished stamp by address in its storage folder, so it is paid once per identity: with the same identity and folder the next dials took 0.42, 0.44, 0.45 and 0.52 s.
+
+So the address has to survive a restart. `serve` now keeps its identity in the `--rns-config` folder it was given (`eodb-identity`, private key, owner only), or in `--identity FILE`, and says while it waits ("announced: the one-time proof-of-work took N s"). With neither, the address is new on every start, so it waits every time and a route made from it stops working at the next restart: `serve` says that too, and nothing is written to the person's own `~/.reticulum`. A first-ever dial can still answer "no path" (the `connect --timeout` of 30 s is shorter than a first stamp can take): it now says to try again shortly, and the engine's route memory does. Test 7 checks that the address survives a restart.
+
 ## Tested (`app/test/reticulum.test.mjs`, `rns` 1.6.1, one machine)
 Run: `EODB_RNS_PYTHON=<python with rns> node --test --test-force-exit app/test/reticulum.test.mjs` (`--test-force-exit` so a dead link fails at the 60 s test timeout instead of holding the process open).
 
@@ -70,4 +78,17 @@ Bugs found while making these pass, all fixed: Reticulum logged to stdout and co
 - The store is in memory (a restart empties it) and is a single serving peer, not a mesh of equals. Many-to-many is the next step: each node serving and dialing the others, with announced routes recorded as locator entries.
 - `--allow` (bridge.py) is written but has no test.
 - LXMF: no forged-signature test (an unverifiable message is held and then dropped, but no test forges one); no test with Sideband itself (`lxmf_send.py` stands in); propagation-node stamp costs at default (16) were fast here, slower on a phone; no measure of many members (only two plus an outsider).
-- Python is required beside Node; the browser app cannot use this route (it needs the bridge).
+- Python is required beside Node; a browser cannot dial this route itself. For the web app there is `mailbox-bridge.mjs`, below.
+- The phone: no Python or Reticulum runs in a phone browser, and the Android app's radio is Bluetooth, not Reticulum. Not wired.
+
+## For the web app: a bridge on this computer
+A browser cannot open a Reticulum link, so `mailbox-bridge.mjs` runs on the same computer, holds the link, and speaks to the page as a mailbox (`app/carrier-http.mjs`, the same layer `rclone-bridge.mjs` uses):
+```
+node app/reticulum/mailbox-bridge.mjs --dest <32-hex hash of the store> --spawn --cors https://your-app-address
+#   route (keep it private; shown once): mailbox:http://127.0.0.1:8854#<token>
+```
+`--spawn` starts the Python side (`bridge.py connect`) too. In the app, Settings > Backup & Sharing > Bridge on this computer: paste the route. The engine keeps it for this device only (`addLocalRoute`): it is never written to the log, put in a link or shown to another member, because they could not use a 127.0.0.1 address and the token is nobody else's. Deleting is not offered (the store is create-only).
+
+Tested (2026-12-09). Against a stand-in for the Python side that speaks the same dial-and-frames protocol (`app/test/reticulum-mailbox.test.mjs`): the real adapter, the chunked carrier, the HTTP layer, the app's own mailbox client and engine (a founder writes, a joiner reads, the far store holds only ciphertext), the page card in headless Chrome, and each safeguard broken on purpose. And over REAL Reticulum (`reticulum.test.mjs` test 6; `rns` 1.6.2, Python 3.15.2, macOS arm64, two instances over a loopback TCP interface, one machine): a 3 MiB object put and read back through the bridge, arriving at the far store in parts.
+
+The real run found a bug the stand-in could not: the first dial over a real mesh took 25 to 110 s (the path to the store has to be found) while the app's mailbox client gives up after about 5 s, so early calls aborted and then came back as 502. The bridge now dials at startup and keeps trying, and answers 503 "try again" at once while it is not connected; the page adds a bridge that is still connecting and says so. Reticulum's path discovery is slow and varies from run to run on this machine (test 1 alone took 5, 25 and 8 s; in whole-file runs it took 12 s and, more than once, over 57 s, past its 60 s limit; test 4 alone took 72 and 30 s). A first connection can take well over a minute. Test 5 needs no shared instance to be running, and on macOS a shared instance is one fixed local port, so test 4 now stops the ones it started.
