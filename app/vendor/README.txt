@@ -4,6 +4,12 @@ pharos/package.json is this app's, not pharos's: it marks noble's .js files as m
 Their sha256 hashes (that file's too) are in VENDOR.sha256, named from pharos/, and checked by app/test/vendor.test.mjs: a mismatch means a file was edited or the copy is out of date.
 To update: copy the files and the lib/vendor folder from a newer pharos commit, replace the pharos lines of VENDOR.sha256 (cd app/vendor/pharos && find . -type f | sed 's|^\./||' | sort | xargs shasum -a 256 prints them; keep the other sections' lines), and change the commit below.
 pharos commit: af74a4f881cf968d739c50cf5f6a733295a0cc48
+ONE LOCAL PATCH, the only exception to "never edited": pharos/core.mjs is upstream's core at the commit above plus tools/upstream/kept-view/core.patch (10 Dec 2026). The patch keeps the view between writes: a write rebuilt the whole causal order, so it cost about 12 times more at 4,000 entries than at 250 (measured, app/hyphae/PHAROS.md).
+Upstream's own core is kept unchanged as tools/upstream/kept-view/fixtures/core-before-kept-view.mjs.
+pharos core.mjs upstream sha256 (before the patch): 3c5941c6cb8421646c8a231160e546648876e2b684ec97f0c4dfbf27bfa55a57
+kept-view patch sha256: 36cbf911bedfd99506f656260e608501217ba08496e07c0bca740b43b23fbc2b
+app/test/vendor-patch.test.mjs rebuilds core.mjs from that fixture and the patch and fails on any difference; app/test/kept-view.test.mjs drives the two through the same random logs, with a writer racing in between, and fails on any difference in what they say.
+To update: copy upstream's lib/core.mjs over the fixture, apply the patch (drop it if upstream has taken it), and replace core.mjs, its line in VENDOR.sha256, and the two hashes above. The patch is not sent upstream: that is the owner's decision.
 
 Also vendored, never edited: the chat modules of The Fold (github.com/scores-patch-points/the-fold, folder foldbase-chat/), copied to chat/ from its commit named below.
 Their hashes are in VENDOR.sha256 under the name chat/<file>. To update: copy the files from a newer commit of the-fold's foldbase-chat/, regenerate those lines (shasum -a 256 chat/*.mjs), and change the commit below.

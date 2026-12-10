@@ -381,18 +381,20 @@ function load(h) {
   const entries = new Map();
   const corrupt = [];
   const writers = [];
+  const stamps = []; // what each stream looked like when it was read: a kept view is good only while these still hold
   let frames = false;
   const files = h.store.list();
   for (const f of files) {
     let c;
     try { c = parseFile(h.store, f); } catch (err) { continue; } // vanished between listing and reading
+    stamps.push([f, c.gen, c.size, c.stamp]);
     for (const e of c.ents) if (!entries.has(e.id)) entries.set(e.id, e);
     corrupt.push(...c.corrupt.map((x) => ({ ...x })));
     if (c.pending) corrupt.push({ ...c.pending });
     if (c.frames) frames = true;
     writers.push({ writer: f.slice(0, -EXT.length), file: f, entries: c.ents.length });
   }
-  return { entries, corrupt, writers, frames };
+  return { entries, corrupt, writers, frames, stamps };
 }
 
 // ---- causal order, retraction, conflicts -----------------------------------
@@ -427,8 +429,57 @@ function causalOrder(entries) {
   return out;
 }
 
+// THE KEPT VIEW. Building the view sorts the whole log into causal order, and weave asks for it on every write, so a write cost more the longer the log
+// (measured on the vendored copy: 1.1 ms a write at 250 entries, 13.5 ms at 4,000, about 70% of it in this sort). The view is kept on the handle and handed
+// back while every stream still looks as it did when the view was built (same names, same gen, size and stamp). weave then extends it with its own entry
+// instead of dropping it: a woven entry's `seen` is the whole frontier, so it comes after every entry already here and is the new frontier by itself.
+// Anything else (another writer's bytes, a merge, a retraction, which can revive an earlier one) changes a stamp or is not extended, and the next call builds it again.
+const KEPT = new WeakMap(); // handle -> { stamps: 'f|gen|size|stamp;...', view }
+const stampKey = (stamps) => stamps.map((x) => x.join('|')).join(';');
+function liveStamps(h) {
+  const out = [];
+  for (const f of h.store.list()) { try { const st = h.store.stat(f); out.push([f, st.gen, st.size, st.stamp]); } catch (err) { /* vanished: the key will not match */ } }
+  return out;
+}
 function viewOf(h) {
-  const { entries, corrupt, writers } = load(h);
+  const k = KEPT.get(h);
+  if (k && k.key === stampKey(liveStamps(h))) return k.view;
+  const view = buildView(h);
+  KEPT.set(h, { key: stampKey(view.stamps), view });
+  return view;
+}
+/** after weave appended its own entry: keep the view, extended by that entry, if nothing else changed; else forget it */
+function keepExtended(h, before, entry) {
+  const k = KEPT.get(h);
+  if (!k || k.view !== before || entry.kind === 'retract' || entry.kind === 'frame') { KEPT.delete(h); return; }   // a retraction can revive an earlier one, and a frame changes what weave allows: build again
+  const f = h.writer + EXT;
+  let c;
+  try { c = parseFile(h.store, f); } catch (err) { KEPT.delete(h); return; }
+  const w = before.writers.findIndex((x) => x.file === f), have = w < 0 ? 0 : before.writers[w].entries;
+  if (w < 0 || c.ents.length !== have + 1 || c.ents[c.ents.length - 1].id !== entry.id || c.corrupt.length || c.pending) { KEPT.delete(h); return; }
+  // The other streams keep the stamps they had when the view was built, so a write by someone else between the view and the append (or a stream that appeared) makes the next call build it again.
+  // in place: order, entries and idx are the view's own and are never handed out (entries() and watch give copies); what IS handed out (frontier, writers) is replaced, not changed
+  const kept = c.ents[c.ents.length - 1]; // the entry as read back from the bytes, exactly what a rebuild would hold (not the object weave hands to its caller)
+  before.order.push(kept); before.entries.set(kept.id, kept); before.idx.set(kept.id, before.order.length - 1);
+  if (before.kindsMap && kept.kind === 'kind' && isObj(kept.body) && typeof kept.body.name === 'string' && !before.kindsMap.has(kept.body.name)) before.kindsMap.set(kept.body.name, { name: kept.body.name, cell: kept.body.cell, schema: kept.body.schema, id: kept.id });
+  if (before.byAddr) (before.byAddr.get(kept.addr) || before.byAddr.set(kept.addr, []).get(kept.addr)).push(kept);
+  before.frontier = [entry.id];
+  before.writers = before.writers.map((x, i) => (i === w ? { ...x, entries: x.entries + 1 } : x));
+  before.stamps = before.stamps.map((x) => (x[0] === f ? [f, c.gen, c.size, c.stamp] : x));
+  KEPT.set(h, { key: stampKey(before.stamps), view: before });
+}
+
+// Three things weave used to find by walking every entry on every write. Each is built from the view the first time it is asked for and kept current by keepExtended;
+// a rebuilt view starts without them. They give exactly what the walks gave (same entries, same order).
+function frameKnown(v) { if (v.hasFrame === undefined) v.hasFrame = [...v.entries.values()].some((e) => e.kind === 'frame'); return v.hasFrame; }
+function kindsKnown(v) { if (!v.kindsMap) v.kindsMap = declaredKinds(v); return v.kindsMap; }
+function entriesAt(v, addr) {
+  if (!v.byAddr) { v.byAddr = new Map(); for (const e of v.entries.values()) (v.byAddr.get(e.addr) || v.byAddr.set(e.addr, []).get(e.addr)).push(e); }
+  return v.byAddr.get(addr) || [];
+}
+
+function buildView(h) {
+  const { entries, corrupt, writers, stamps } = load(h);
   const order = causalOrder(entries);
   const referenced = new Set();
   let dangling = 0;
@@ -448,7 +499,7 @@ function viewOf(h) {
     }
   }
   retractions.reverse();
-  return { entries, order, idx, frontier, retracted, retractions, corrupt, writers, dangling };
+  return { entries, order, idx, frontier, retracted, retractions, corrupt, writers, dangling, stamps };
 }
 
 // Marks every ancestor of `from` (stopping below topological index `lo`) in `seen`. Iterative: chains are long.
@@ -514,11 +565,11 @@ export function weave(h, input) {
   canonical(body); canonical(basis); // reject non-JSON early
 
   const v = viewOf(h);
-  const kinds = declaredKinds(v);
+  const kinds = kindsKnown(v);
   const decl = kinds.get(kind) || (BOOT[kind] ? { name: kind, cell: BOOT[kind] } : null);
   if (!decl) throw new PharosError('UNDECLARED_KIND', `kind ${kind} is not declared in this pharos`);
   if (decl.cell !== cell) throw new PharosError('KIND_CELL_MISMATCH', `kind ${kind} is declared at ${decl.cell}, not ${cell}`);
-  const hasFrame = [...v.entries.values()].some((e) => e.kind === 'frame');
+  const hasFrame = frameKnown(v);
   if (kind === 'frame' && hasFrame) throw new PharosError('FRAME_EXISTS', 'this pharos already has a frame');
   if (kind !== 'frame' && !hasFrame) throw new PharosError('NO_FRAME', 'the first entry of a pharos is its frame');
   for (const id of of) if (!v.entries.has(id)) throw new PharosError('UNKNOWN_OF', `of references unknown entry ${id}`);
@@ -548,17 +599,18 @@ export function weave(h, input) {
     }
     return false;
   };
-  for (const e of v.entries.values()) {
+  for (const e of entriesAt(v, addr)) {
     if (e.addr !== addr || e.cell !== cell || e.kind !== kind || e.by !== h.by || v.retracted.has(e.id)) continue;
     if (canonical({ cell: e.cell, kind: e.kind, addr: e.addr, body: e.body, of: e.of, basis: e.basis, by: e.by }) === key && !superseded(e)) return e;
   }
   const entry = { v: 1, cell, kind, addr, body, of: ofSorted, basis, seen: v.frontier, by: h.by, at: new Date().toISOString() };
   entry.id = entryId(entry);
   append(h, [entry]);
+  keepExtended(h, v, entry);
   return entry;
 }
 
-export function entries(h) { return viewOf(h).order; }
+export function entries(h) { return viewOf(h).order.slice(); } // a copy: the kept view's own list changes as the log grows
 
 export function fold(h, filter = {}) {
   const v = viewOf(h);
@@ -624,7 +676,7 @@ export function watch(h, opts, fn) {
   const seen = new Set(Array.isArray(since) ? since : since === 'beginning' ? [] : load(h).entries.keys());
   const poll = () => {
     let n = 0;
-    for (const e of viewOf(h).order) {
+    for (const e of viewOf(h).order.slice()) {
       if (seen.has(e.id)) continue;
       seen.add(e.id);
       if ((cell && e.cell !== cell) || (kind && e.kind !== kind)) continue;

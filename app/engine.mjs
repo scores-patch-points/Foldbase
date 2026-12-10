@@ -1213,9 +1213,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const line = branch !== undefined ? branch : Br.isBranchable(op) && !(op === 'retract' && !branchableTarget(body.of)) ? openBranch : null;
       if (line && line !== Br.MAIN) spec.basis = { br: line };
       const e = core.weave(h, spec); mineIds.add(e.id); soon();
-      // it was woven after everything held, so its place is the number of app entries held: counted, not folded again
-      let seq = 0; const counted = new Set();
-      for (const f of h.store.list()) for (const x of core.streamInfo(h, f).ents) if (!counted.has(x.id) && !INFRA.has(x.kind) && KIND_OP[x.kind]) { counted.add(x.id); seq++; }
+      // it was woven after everything held, so its place is the number of app entries held: counted, not folded again. One pass over the entries the log holds (each once);
+      // this used to re-read every stream and keep a Set of every id, which was 39% of the time of a write at 4,000 entries (measured, PHAROS.md)
+      let seq = 0;
+      for (const x of core.entries(h)) if (!INFRA.has(x.kind) && KIND_OP[x.kind]) seq++;
       return shape(e, seq);
     },
     /** the inboxes this device may send to, and those only a linked device chose (inbox/client.mjs) */
