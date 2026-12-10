@@ -89,6 +89,8 @@ export const OPS = {
   'folder+': ['folder', 'INS·Figure'], 'folder=': ['folder-set', 'DEF·Figure'], 'in=': ['placed-in', 'DEF·Figure'], 'pos=': ['placed-at', 'DEF·Figure'], 'ficon=': ['folder-icon', 'DEF·Figure'], 'url-in+': ['url-in', 'INS·Figure'],   // a folder in a Drive section; its new name; where an item sits; a link a helper is asked to fetch
   'pim-cred+': ['pim-cred', 'INS·Figure'], 'pim-key+': ['pim-key', 'INS·Figure'], 'pim-acct=': ['pim-acct', 'DEF·Figure'], 'pim-helper=': ['pim-helper', 'DEF·Figure'], 'pim-ok=': ['pim-approve', 'DEF·Figure'],   // pim-ok=: the founder approving (or taking back) a helper, with the key it was approved under (pim-trust.mjs); an account's sign-in sealed to the helper's key; what the helper reports about it; a helper announcing itself   // read / archived, newest wins; a rule about mail from one sender
   'sinv+': ['sealed-invite', 'INS·Figure'],   // an invitation to another space, sealed to ONE device's key (a DM, or an administrator's read access): the log shows that it exists and for whom, not what it says
+  // Hyphae's own, not an app's (hyphae/pair.mjs): one node of a person's asking, in a pocket someone else founded, for another of their nodes to be removed. They name pocket nodes only.
+  'acct-pair+': ['acct-pair', 'INS·Figure'], 'acct-ask+': ['acct-ask', 'INS·Figure'],
   'dev=': ['device-set', 'DEF·Figure'],   // what the founder says about a linked device: that a mirror is an always-on server
   'browse+': ['browse', 'INS·Figure'], 'browse=': ['browse-set', 'DEF·Figure'],   // the browser (browser-core.mjs): a bookmark, a reading-list item or a page sent to a device; and a setting, what a site may do, or a device's open tabs
 };
@@ -146,6 +148,7 @@ function addrOf(op, b) {
     case 'media+': return `media:${b.id}`;
     case 'keep=': return `keep:${b.hash}`;
     case 'space=': return 'space:name';
+    case 'acct-pair+': return `acct-pair:${b.younger}:${b.elder}:${b.sigElder ? 'both' : 'half'}`; case 'acct-ask+': return `acct-ask:${b.node}`;
     case 'dev=': return `device:${String(b.device).slice(0, 16)}`; case 'sinv+': return `sinv:${b.id}`;
     case 'mail+': return `mail:${b.id}`; case 'mail-out+': return `mail-out:${b.id}`; case 'cal+': return `cal:${b.id}:${n()}`; case 'cal-out+': return `cal-out:${b.id}`;
     case 'ct+': return `ct:${b.id}:${n()}`; case 'ct-out+': return `ct-out:${b.id}`; case 'pim-claim+': return `pim-claim:${b.of}`; case 'pim-done+': return `pim-done:${b.of}`;
@@ -416,6 +419,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // when the person makes one or opens one (exportFile, importFile).
   let inHand = null;   // the file being made or read right now
   const routeHealth = new Map(); // uri -> { ok, error, at }
+  const listFailed = new Set();   // places whose last LISTING failed: when one answers again, what was waiting out a retry for it is tried at once (clearWaits)
   // A private trace of this device's own routes, compared with what the typed rules do. SHADOW ONLY and OFF by default (`commons: true`): it records, it never decides, it is never
   // written to the log or sent anywhere, and whatever it does inside it cannot reach the engine (guardShadow). See commons-shadow.mjs.
   const shadow = commons ? guardShadow(commons === true ? makeShadow() : commons) : null, tnow = () => (globalThis.performance && globalThis.performance.now ? globalThis.performance.now() : Date.now());
@@ -607,7 +611,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // What the page is told of a route: whether it answered, and why not. It counts what goes through the sealed carrier, as it always has: one file that will not go is told of as that file
   // (`stuck`), not as a route that is down.
   const track = (uri, c) => { const mark = (ok, err) => { if (err && err.status === 403 && boxedBase(uri) !== null) needsKey.add(uri); routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), at: Date.now() }); };
-    return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0; try { const r = await c.list(); mark(true); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
+    return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0; try { const r = await c.list(); mark(true); if (listFailed.delete(uri)) clearWaits(uri); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); listFailed.add(uri); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
   const resetKeys = () => { spaceKey = null; spaceKeyHex = null; nameKey = null; blobNames.clear(); if (hub) hub.reset(); for (const uri of [...made.keys()]) if (boxedBase(uri) !== null) made.delete(uri); };   // a new key opens a new box, and connected devices meet again under it
   let blobApiRef = null;
   const syncState = { timer: null, busy: false, last: null, error: null, quarantined: 0, known: new Set(), policy: null };
@@ -683,9 +687,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // A file that a route will not take, or will not give, is noted and the others carry on; `stuck` is what the person is told about.
   const stuck = new Map(), wanted = new Set(), absent = new Map();   // `${uri} ${hash}` -> { uri, hash, to: 'send' | 'get', why, tries, until };  files asked for here
   const RETRY_MS = [0, 30_000, 120_000, 600_000];   // typed gap: how long before a file that failed is tried again, longer each time
+  // A failure that passes by itself (no connection, a timeout, a place that answers 503) is tried again soon and then every two minutes; one that will not (too large, a copy that cannot be opened) keeps the long wait above.
+  // typed gap: both are hand-set. Measured 10 Dec 2026, one transient failure for 160 s: the file arrived 592 s after the place worked again (a file the person opened) and 593 s (one this device was sending) on the long wait alone.
+  const RETRY_TRANSIENT_MS = [0, 5_000, 15_000, 30_000, 60_000, 120_000];
   const whyNot = (e) => (e.status === 413 ? 'it says this is too large, or it is full' : e.status ? `it answered with error ${e.status}` : e.name === 'AbortError' ? 'it took too long to answer' : e instanceof TypeError ? 'the connection to it failed' : String(e.message || e));
-  const noteStuck = (uri, hash, to, e) => { const k = `${uri} ${hash}`; absent.delete(k); const tries = stuck.has(k) ? stuck.get(k).tries : 0; stuck.set(k, { uri, hash, to, why: whyNot(e), tries: tries + 1, until: Date.now() + RETRY_MS[Math.min(tries, RETRY_MS.length - 1)] }); };
+  const noteStuck = (uri, hash, to, e) => { const k = `${uri} ${hash}`; absent.delete(k); const tries = stuck.has(k) ? stuck.get(k).tries : 0; stuck.set(k, { uri, hash, to, why: whyNot(e), tries: tries + 1, until: Date.now() + (unreachable(e) ? RETRY_TRANSIENT_MS : RETRY_MS)[Math.min(tries, (unreachable(e) ? RETRY_TRANSIENT_MS : RETRY_MS).length - 1)] }); };
   const waitingStill = (k) => stuck.has(k) && stuck.get(k).until > Date.now();
+  /** a wait for a file was set by failures; when the cause has gone (the person is back online, or the place answered a listing again) it ends, and the file is tried on the next pass. `uri`: only that place's. */
+  const clearWaits = (uri) => { for (const x of stuck.values()) if (!uri || x.uri === uri) x.until = 0; };
   const fileKeyOf = async (keyHex, hash) => N.importKey(await N.deriveFileKeyHex(keyHex, hash));
   const sourceMemory = new Map();   // what is known of each route's speed, kept between files
   const bytesNamedBy = (e) => (!e.body ? null : e.op === 'file+' || e.op === 'voice+' ? e.body.hash : (e.op === 'mail+' || e.op === 'mail-out+') && e.body.part ? e.body.part.h : null);
@@ -1435,7 +1444,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return list;
     },
     /** the network came back (the page's `online`), or the person asked: forget which routes did not answer, and sync now, so nothing waits out a backoff an outage caused */
-    networkBack() { memory.forget(); if (pacer) pacer.force(); return syncOnce(); },
+    networkBack() { memory.forget(); clearWaits(); if (pacer) pacer.force(); return syncOnce(); },
     /** bytes sent here by connected devices and still held in memory */
     directBytes() { return hub ? hub.held() : 0; },
     /** the devices connected browser to browser right now (their ids) */
@@ -1679,14 +1688,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** the places a link to this space carries (none until it is shared): what a conversation made from here is shared through */
     shareRoutes() { return share ? linkRoutes().filter((r) => !isHand(r)) : []; },
     /**
-     * this device's key in this space agrees to be bound to a device of an account (hyphae/account.mjs bindText: tag, account id, device key, and THIS key). It signs
-     * that one statement and nothing else, so no caller can have the key vouch for anything the space or the log would read: the tag, four lines, hex ids, and this
-     * key as the last of them are all checked. The account log is kept on the person's own devices and never written into a space.
+     * this device's key in this space signs ONE of three fixed statements about itself, and nothing else (hyphae/account.mjs bindText, hyphae/pair.mjs pairText and askText):
+     * that it is bound to a device of an account; that it is paired with another node of the same account; that it asks for a node it is paired over to be removed.
+     * The tag, the line count, hex ids, and this key in a place the statement says it may stand are all checked, so no caller can have the key vouch for anything the
+     * space or the log would read. The account log is kept on the person's own devices and never written into a space.
      */
-    signBinding(text) {
-      const [tag, acct, device, node, ...more] = String(text).split('\n');
-      const hex64 = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);   // regex-ok: a key's hex format
-      if (tag !== 'hyphae-account-bind/1' || more.length || !hex64(acct) || !hex64(device) || node !== dev.pub) throw new core.PharosError('NOT_A_BINDING', 'this key signs only a statement that it is bound to a device of an account');
+    signStatement(text) {
+      const lines = String(text).split('\n'), hex64 = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);   // regex-ok: a key's hex format
+      const SHAPES = { 'hyphae-account-bind/1': { n: 4, self: [3] }, 'hyphae-pair/1': { n: 3, self: [1, 2] }, 'hyphae-ask/1': { n: 3, self: [1] } };
+      const shape = SHAPES[lines[0]];
+      if (!shape || lines.length !== shape.n || !lines.slice(1).every(hex64) || !shape.self.some((i) => lines[i] === dev.pub)) throw new core.PharosError('NOT_A_STATEMENT', 'this key signs only a statement that it is bound to an account, paired with a node of the same account, or asking to remove one');
       return I.signBytes(dev.priv, te.encode(text));
     },
     /** the short code of a device in this network, to read aloud to the person it belongs to (or to compare with the one they read) */

@@ -36,5 +36,5 @@ Each is a change to `openSpace` or its neighbours, and each needs the app suite 
 ## Not done
 
 - The full app suite (192 test files) was not run, so its baseline on this machine is unknown. `pim-trust` and `accounts` were run and pass.
-- Accounts reach the engine in one place: `signBinding` (11 lines, `engine.mjs`), and the glue in `app/account-pockets.mjs`, which calls the existing `removeDevices`. A pocket's founder device can enforce a revocation; any other device can only say whom to ask. The account log itself is never written into a pocket (`account-pockets.test.mjs` 5).
+- Accounts reach the engine in three small places in `engine.mjs`: `signStatement` (one method: a pocket key signs a binding, a pair or an ask about itself and nothing else), and two entry kinds, `acct-pair+` and `acct-ask+`, which are Hyphae's own and name pocket nodes only. They are in `OPS`, the table this note says should flip to the app; two more entries there is a small step the wrong way. The rest is `app/account-pockets.mjs`, which calls the existing `removeDevices`. The account log itself is never written into a pocket (`account-pockets.test.mjs` 10).
 - Node IDs are still made by `network-id.mjs` from the device key and the network's root key. The account lists node keys, not these short IDs.
