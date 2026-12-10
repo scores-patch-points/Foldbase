@@ -1458,8 +1458,8 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
  document.getElementById('modal').classList.add('on');focusId('rsn');}
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
-const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Data'],['chat','chat-circle-text','Ask'],['auto','git-branch','Automations'],['sql','code','SQL'],['net','broadcast','Devices'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts']];
-function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true},p);}
+const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Data'],['chat','chat-circle-text','Ask'],['auto','git-branch','Automations'],['sql','code','SQL'],['net','broadcast','Devices'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser']];
+function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true},p);}
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
 function goSection(k){U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
@@ -1642,6 +1642,7 @@ function side(){
  if(shows('chat')){   // Ask sits right under Home; while it is open its conversations are listed beneath it
   h+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Ask',D.chats.length);
  }
+ if(shows('browser'))h+=nav(false,"openBrowser()",'globe','Browser');   // the browser opens over the page, not in it (see openBrowser)
  const S={},B={};let SEC='';
  {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length){B.people='<div class="nkids">'+people.join('')+'</div>';S.people='<div class="nsec">Comms and events</div>'+B.people;}}
  // Drive: the kinds of thing, across the whole space. Data: databases, each holding its tables.
@@ -3691,5 +3692,23 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
   try{const r=await window.AutoWorker.workerPass(window.ENGINE,autoCtx(),{only});if(r.poll.length||r.events.length){refreshLog();D=fold();side();}}catch(e){console.warn('automations:',e&&e.message||e);}finally{ticking=false;}};
  setInterval(workerTick,30000);
 })();
+
+/* The Browser. The same files as the desktop app and the extension (browser-core.mjs, browser-ui.mjs); this page adds only the host that shows a page in a sandboxed frame.
+   It lives in a layer of its own, outside #main: render() rewrites #main whenever the log changes, and a page open in a frame would be lost each time. */
+let BZ=null,BZ_SPACE=null;
+async function openBrowser(){
+ let layer=document.getElementById('bz-layer');
+ if(!layer){layer=document.createElement('div');layer.id='bz-layer';layer.style.cssText='position:fixed;inset:0;z-index:60;background:var(--bg)';document.body.append(layer);}
+ layer.hidden=false;
+ // the app opens a space that keeps nothing first and swaps in the real one when it is saved or signed in to, and Switch space opens another: bookmarks belong to a space, so follow it
+ if(BZ&&BZ_SPACE!==ENGINE){BZ.destroy();BZ=null;}
+ if(BZ)return;
+ try{
+  const [ui,host]=await Promise.all([import('./browser-ui.mjs'),import('./browser-host-framed.mjs')]);
+  BZ_SPACE=ENGINE;
+  BZ=ui.mountBrowser({root:layer,host:host.framedHost(),space:ENGINE||undefined,device:ENGINE?ENGINE.devicePub:'',name:ENGINE?ENGINE.deviceName:'This device',onExit:closeBrowser});
+ }catch(err){layer.hidden=true;alert('The Browser could not start: '+(err&&err.message||err));}
+}
+function closeBrowser(){const l=document.getElementById('bz-layer');if(l)l.hidden=true;}
 
 </script></body></html>
