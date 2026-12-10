@@ -30,7 +30,7 @@ function browser() {
   const heard = {}; let reloads = 0, updates = null;
   const ctx = vm.createContext({ addEventListener: (name, f) => { heard[name] = f; }, EODB_VERSIONS: { autoUpdate: (options) => { updates = options; } }, PLAYER: null, VIEW: {}, REC: null,
     guard: () => false, canLock: () => true, openingSpace: () => 'Work', sealsAway: () => false, automationsRunHere: () => false, esc: (x) => x,
-    window, document, unlocked: nothing, B, openSpace: async () => engine(), sessionStorage: { setItem: nothing }, history: {}, location: { reload: () => { reloads++; } }, framed: null, join: undefined, nearby: null, cells: {}, names: [], spaceName: () => 'Work',
+    window, document, unlocked: nothing, B, openSpace: async () => engine(), sessionStorage: { setItem: nothing }, history: {}, location: { reload: () => { reloads++; } }, framed: null, join: undefined, besideText: undefined, nearby: null, cells: {}, names: [], spaceName: () => 'Work',
     waitBoot: async () => ({ open: (o) => vm.runInContext('open', ctx)(o) }), askPassphrase: async () => ({ passphrase: 'a long enough pass' }), failOpen: () => { throw new Error('open failed'); },
     bootDone: nothing, bootAnim: nothing, closeM: nothing, refreshLog: nothing, render: nothing, nlgdBar: nothing /* the "no lifeguard" strip has nothing to do with saving; features.test.mjs covers the real one */, stuckChanged: nothing, warmSpeech: nothing, setTimeout: nothing, seedStart: async () => {}, fold: () => ({}), ic: () => '', wcount: () => 2, waiting: (n) => `${n} waiting` });
   vm.runInContext(`let ENGINE=null,D=null,CNT=0,unsentSince=0,savingSince=0;const LOG=[],U={};\n${source}`, ctx);
