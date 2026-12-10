@@ -9,6 +9,11 @@ Upstream's own core is kept unchanged as tools/upstream/kept-view/fixtures/core-
 pharos core.mjs upstream sha256 (before the patch): 3c5941c6cb8421646c8a231160e546648876e2b684ec97f0c4dfbf27bfa55a57
 kept-view patch sha256: 36cbf911bedfd99506f656260e608501217ba08496e07c0bca740b43b23fbc2b
 app/test/vendor-patch.test.mjs rebuilds core.mjs from that fixture and the patch and fails on any difference; app/test/kept-view.test.mjs drives the two through the same random logs, with a writer racing in between, and fails on any difference in what they say.
+A SECOND LOCAL PATCH, pharos/browser-store.mjs (10 Dec 2026): upstream's browser store plus tools/upstream/store-buffer/store.patch. A stream is a buffer with room to spare that doubles when full, where it copied the whole stream into a new array on every append (25% of a write at 4,000 entries, measured).
+Upstream's own is kept unchanged as tools/upstream/store-buffer/fixtures/browser-store-before.mjs (with a one-line core.mjs beside it so its import resolves).
+pharos browser-store.mjs upstream sha256 (before the patch): 9fc091733f216a2cf5845ec5408e95343e1882a55415264ac791a5d1d7b5d496
+store-buffer patch sha256: ac01cca68bd851596fc87a46e4ca6c439376fdefaea872de86891f89dc52640c
+app/test/vendor-patch.test.mjs rebuilds browser-store.mjs from the fixture and the patch; app/test/store-buffer.test.mjs drives the two through the same random operations over two tabs and fails on any difference, and on a store that copies the stream again.
 To update: copy upstream's lib/core.mjs over the fixture, apply the patch (drop it if upstream has taken it), and replace core.mjs, its line in VENDOR.sha256, and the two hashes above. The patch is not sent upstream: that is the owner's decision.
 
 Also vendored, never edited: the chat modules of The Fold (github.com/scores-patch-points/the-fold, folder foldbase-chat/), copied to chat/ from its commit named below.

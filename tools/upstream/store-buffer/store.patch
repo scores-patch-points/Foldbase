@@ -1,0 +1,49 @@
+--- a/lib/browser-store.mjs
++++ b/lib/browser-store.mjs
+@@ -152,7 +152,14 @@
+   const streams = new Map();   // stream name -> { bytes: Uint8Array, id, nextSeq, known: Set<seq> , chunks: number }
+   const queue = new Map();     // stream name -> [Uint8Array] not yet persisted
+   const damaged = [], gaps = []; let lastError = null, flushing = null, scheduled = false; const watchers = new Set();
+-  const grab = (n) => { let s = streams.get(n); if (!s) streams.set(n, s = { bytes: new Uint8Array(0), id: null, nextSeq: 1, seen: new Set(), stamp: 0 }); return s; };
++  // A stream is a buffer with room to spare (`buf`, of which `len` bytes are the stream). An append fills the room and, when it is full, copies once into one twice as large, so the cost of an append does not
++  // follow the size of the stream (it used to copy the whole stream into a new array every time: 25% of a write at 4,000 entries). Nothing outside reads `buf` beyond `len`.
++  const grab = (n) => { let s = streams.get(n); if (!s) streams.set(n, s = { buf: new Uint8Array(0), len: 0, id: null, nextSeq: 1, seen: new Set(), stamp: 0 }); return s; };
++  const fill = (s, bytes) => {
++    const need = s.len + bytes.length;
++    if (need > s.buf.length) { const bigger = new Uint8Array(Math.max(need, s.buf.length * 2, 1024)); bigger.set(s.buf.subarray(0, s.len)); s.buf = bigger; }
++    s.buf.set(bytes, s.len); s.len = need;
++  };
+ 
+   async function ingest(streamIdHex, recs) {
+     const bySeq = new Map(); let nameOf = null;
+@@ -163,7 +170,7 @@
+       } catch (err) { damaged.push({ stream: streamIdHex, seq: c.seq, why: 'decrypt failed: tampered, moved, or wrong key' }); }
+     }
+     for (const [seq, { nm, bytes }] of [...bySeq].sort((a, b) => a[0] - b[0])) {
+-      const s = grab(nm); s.id = streamIdHex; if (s.seen.has(seq)) continue; s.seen.add(seq); s.bytes = concat([s.bytes, bytes]); s.stamp++; s.nextSeq = Math.max(s.nextSeq, seq + 1);
++      const s = grab(nm); s.id = streamIdHex; if (s.seen.has(seq)) continue; s.seen.add(seq); fill(s, bytes); s.stamp++; s.nextSeq = Math.max(s.nextSeq, seq + 1);
+     }
+     return nameOf;
+   }
+@@ -211,9 +218,9 @@
+     id: `browser:${name}`, dir: null,
+     ensure() {},
+     list() { return [...streams.keys()].sort(); },
+-    stat(n) { const s = streams.get(n); if (!s) throw new Error(`no stream ${n}`); return { size: s.bytes.length, gen: 0, stamp: s.stamp }; },
+-    read(n, from, to) { return streams.get(n).bytes.slice(from, to); },
+-    append(n, bytes) { const s = grab(n); s.bytes = concat([s.bytes, bytes]); s.stamp++; (queue.get(n) || queue.set(n, []).get(n)).push(new Uint8Array(bytes)); schedule(); },
++    stat(n) { const s = streams.get(n); if (!s) throw new Error(`no stream ${n}`); return { size: s.len, gen: 0, stamp: s.stamp }; },
++    read(n, from, to) { const s = streams.get(n); return s.buf.slice(from, to === undefined ? s.len : Math.min(to, s.len)); },   // a copy of the range, never of the spare room
++    append(n, bytes) { const s = grab(n); fill(s, bytes); s.stamp++; (queue.get(n) || queue.set(n, []).get(n)).push(new Uint8Array(bytes)); schedule(); },
+     watch(cb) { watchers.add(cb); return () => watchers.delete(cb); },
+     flush,
+     /** keep a small secret (an account seed, a token) encrypted beside the data, bound to its name; null if absent */
+@@ -222,7 +229,7 @@
+     /** stop background retries and cross-tab listening */
+     close() { clearTimeout(retryTimer); },
+     /** read what other stores have written since (their chunks), into memory */
+-    async refresh() { const before = [...streams.values()].reduce((n, s) => n + s.bytes.length, 0); await load(false); if ([...streams.values()].reduce((n, s) => n + s.bytes.length, 0) !== before) for (const w of watchers) try { w(); } catch (e) { /* a watcher must not break refresh */ } },
++    async refresh() { const before = [...streams.values()].reduce((n, s) => n + s.len, 0); await load(false); if ([...streams.values()].reduce((n, s) => n + s.len, 0) !== before) for (const w of watchers) try { w(); } catch (e) { /* a watcher must not break refresh */ } },
+     /** call refresh() whenever another tab announces a write (BroadcastChannel); returns a stop function */
+     listen(channelName = `pharos:${name}`) { if (typeof BroadcastChannel === 'undefined') return () => {}; const bc = new BroadcastChannel(channelName); bc.onmessage = () => { store.refresh().catch(() => {}); }; store._announce = () => { try { bc.postMessage(1); } catch (e) { /* closed */ } }; return () => { store._announce = null; bc.close(); }; },
+     report() { const pending = [...queue.values()].reduce((n, parts) => n + parts.length, 0); return { encrypted: true, backend: backend.kind || 'custom', keymode: mode || (passphrase ? 'passphrase' : 'device'), streams: streams.size, unpersisted: pending, damaged: damaged.slice(), gaps: gaps.slice(), lastError: lastError && String(lastError.message || lastError) }; },

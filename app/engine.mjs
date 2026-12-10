@@ -1143,6 +1143,23 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const known = [...mayWrite.keys()].filter((d) => everyone || own.has(d)), readOnly = [...mayWrite].filter(([d, w]) => !w && (everyone || own.has(d))).map(([d]) => d);   // a mirror writes almost nothing, so what it has seen cannot be read from here
       return syncMap({ entries: core.entries(h), self: net.self, known, readOnly, names: net.names, isApp, report: space.report().share, routes: net.routes, only: everyone ? null : own });
   }
+  // HOW MANY APP ENTRIES THE LOG HOLDS, which is the place a write is given. Derived, and checked against the streams every time: each stream is read only past where it was last read (a stream that grew
+  // by our own signatures, or by another device's entries, costs only its new tail), an id is counted once however many streams carry it, and a stream that was replaced, shrank or went is a reason to count
+  // from nothing. This used to be a pass over every entry on every write (17% of a write at 4,000 entries, measured) and before that a Set of every id (39%): a write's cost should not follow the log's size.
+  const held = { at: new Map(), ids: new Set(), n: 0 };
+  const heldCount = () => {
+    let read = 0;
+    for (const f of h.store.list()) {
+      let c; try { c = core.streamInfo(h, f); } catch (err) { continue; }   // vanished between listing and reading
+      read++;
+      const was = held.at.get(f);
+      if (was && (was.ents !== c.ents || c.ents.length < was.n)) { held.at.clear(); held.ids.clear(); held.n = 0; return heldCount(); }   // replaced or shorter: not the stream we counted
+      for (let i = was ? was.n : 0; i < c.ents.length; i++) { const x = c.ents[i]; if (!INFRA.has(x.kind) && KIND_OP[x.kind] && !held.ids.has(x.id)) { held.ids.add(x.id); held.n++; } }
+      held.at.set(f, { ents: c.ents, n: c.ents.length });
+    }
+    if (held.at.size !== read) { held.at.clear(); held.ids.clear(); held.n = 0; return heldCount(); }   // a stream we had counted is gone (after the clear the sizes agree, so this ends)
+    return held.n;
+  };
   const space = {
     writer, rootPub: root ? root.pub : share.root, devicePub: dev.pub, name, logName, blobs: blobApi, sha, first,
     /** read parts of a file kept somewhere else without keeping it here: only the pieces that cover what is asked cross. Resolves to
@@ -1213,11 +1230,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const line = branch !== undefined ? branch : Br.isBranchable(op) && !(op === 'retract' && !branchableTarget(body.of)) ? openBranch : null;
       if (line && line !== Br.MAIN) spec.basis = { br: line };
       const e = core.weave(h, spec); mineIds.add(e.id); soon();
-      // it was woven after everything held, so its place is the number of app entries held: counted, not folded again. One pass over the entries the log holds (each once);
-      // this used to re-read every stream and keep a Set of every id, which was 39% of the time of a write at 4,000 entries (measured, PHAROS.md)
-      let seq = 0;
-      for (const x of core.entries(h)) if (!INFRA.has(x.kind) && KIND_OP[x.kind]) seq++;
-      return shape(e, seq);
+      // it was woven after everything held, so its place is the number of app entries held: counted, not folded again (heldCount, below)
+      return shape(e, heldCount());
     },
     /** the inboxes this device may send to, and those only a linked device chose (inbox/client.mjs) */
     inboxAccounts() { return inboxAccounts(space.viewAll(), (e) => mineIds.has(e.id)); },
