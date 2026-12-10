@@ -58,7 +58,7 @@ A run on a synthetic 3-file project (45,000 bytes of source): the brief covering
 db say add contact:ana '{"name":"Ana"}' --dir ./data --writer me
 db get contact:ana --dir ./data [--history]
 db ask 'SEG(sources; kinds: ["contact"])' --dir ./data --card
-db ask '...' --as w1,w2                     # standpoint: only these writers are visible
+db ask '...' --as w1,w2                     # standpoint: only these writers are visible (a view, not a lock: see below)
 db ask '...' --horizon writer:w2            # only what w2's latest entry could have known
 db ask '...' --cached                       # reuse the answer while the log is unchanged (expressway)
 db compare '...' --as w1 --vs w2            # what only one standpoint sees
@@ -77,6 +77,22 @@ db verify --dir ./data                      # audit signatures (ordinary reads n
 ```
 
 A directory's store is detected from what is in it. A new directory is `plain` unless you set `DB_STORE=lazy` (`init` uses lazy). Your later statement of the same kind at the same address supersedes your earlier one; saying identical content again does nothing.
+
+## A standpoint is a view, not a lock
+
+`--as`, `--horizon`, a grant (`share`, `permissions`, `disclose`) and the reader a site is shown to decide **what a view shows**. They do not stop anyone from reading more: whoever can ask the log, through a key (below) or by reading its files, can choose any standpoint or none. The one thing that keeps content from someone who can read the log is sealing (`--seal`): sealed bodies are never decrypted by the server.
+
+## The HTTP door (`api.mjs`, `cli.mjs serve`, `db site serve`)
+
+The server answers nothing without a key, wherever a request seems to come from (a forwarder on the computer, such as `ssh -R` or a tunnel, makes a stranger look local, so that decides nothing). Three things open it:
+
+- **the server's key**, made once in `<log>.keys/api-token` and kept there. It reads, and does not write.
+- **an API key** (`eok_...`, from `cli.mjs apikeys issue`): reads, and writes unless it was issued `--readonly`.
+- **a signed challenge** (`--dir D --writer W`): reads and writes.
+
+Only `/health`, `/challenge` and `/pair` need none. The `Host` header must be this computer (`localhost`, an address, or a name given with `--allow-host`), a web page is never answered (there is no CORS), and it listens on `127.0.0.1` unless `--host` says otherwise. It does not do TLS: reach it from elsewhere through Tailscale, WireGuard or a reverse proxy, and name the host.
+
+A **browser** is given the server's key once, at `/pair` (`cli.mjs serve` and `db site serve` print the link in a terminal; a log gets only where the key is kept), and then reads the site. A program sends `Authorization: Bearer <key>`; with `--dir` alone, `cli.mjs` and `mcp.mjs` read the key beside the log when the server is on the same computer.
 
 ## Two stores
 
@@ -101,6 +117,7 @@ DB_STORE=plain|lazy PHAROS_SRC=... node --test test.mjs test-vault.mjs test-stig
 - **Managing them (5):** `vfmanage.mjs` weaves `vfile-pin` (DEF·Figure) and `vfile-evict` (SEG·Figure) entries; Proteus reads them by kind, drops only cached chunks nothing else needs, and answers with `vfile-evicted`. `db vf status|plan|sweep|pin|unpin|evict|withdraw`. A pinned file refuses an evict request; a pending request is not duplicated; an answered one can be asked again (each request carries a nonce, because the identical request twice is one entry). **The policy is stated, not learned:** `plan` keeps the newest 3 files per project (`--keep-last N`) and proposes the rest. Checked end to end in separate processes: Proteus built two files sharing a chunk, EODB pinned one and evicted the other, Proteus dropped only the unshared chunk, EODB read the acknowledgement. EODB does not know the cache sizes or when a file was last PLAYED; the policy uses ledger order only. I used new kinds, not the pharos's `keep` and `strike`, which mean a person's mark on a statement (and `strike`'s cell is an open question in the pharos notes).
 - **SIG marks (16; adds `ask`/`get`/`trace` deposits, a difference-driven clock, evaporation):** off by default and nothing is created; with marks on a read records one mark of each SIG kind, each at its own cell; marks never change an answer or the log; trail strength is deterministic; the held-out check (pure function) promotes, demotes or leaves undecided as designed; a promoted verdict overrides an estimate that says scan, a demoted one overrides an estimate that says direct, and the rows stay right; only the reader's own marks count; every fifth read runs both paths and records both costs; a forced strategy is never overridden; a mark that cannot be written is reported and the answer is unaffected.
 - **Read-time index (13):** the cached frontier equals heads worked out independently; a scan after one more write reads only the new bytes; saved state is reused and rebuilds to the same thing; a torn last line is not read, and a shrunk file or rewritten tail forces a rebuild; a memoised answer is reused only while the log is unchanged and always equals the uncached answer; reading by kind returns the same rows as a full scan; a walk along an `of` chain reaches the same ancestors as the query engine; the index never changes any answer.
+- **The HTTP door (`test-door.mjs`, 8 tests, not among the 109; `test-api`, `test-apikeys`, `test-cli` and `test-mcp` go through it too; each file on its own with `PHAROS_SRC=... node --test facade/test-door.mjs`; passing on 2026-12-08 against a pharos clone of 2026-12-07, lazy store only):** a stranger through a byte-for-byte forwarder, with any claim about himself, reads and writes nothing; a name pointed at this computer (DNS rebinding) and another web page are refused even with the right key; the server's key reads and does not write, an API key and a signature name a writer, a signature is spent by its first look; a browser is given the key once and then reads the site; the socket opened is `127.0.0.1`; a client shows its kept key to this computer only; the command line says where the key is kept and prints the link only in a terminal.
 - **Bugs the tests found and I fixed:** releasing a claim used to hide every session's claim at that address; two quick successive `set`s were ordered by clock time on the lazy store.
 
 ## Scale, measured on one machine (a probe, not a benchmark)

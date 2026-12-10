@@ -87,13 +87,13 @@ test('a browser given the key once uses both bridges as before, and what they fo
   for (const c of jar) assert.ok(c.includes('; HttpOnly; SameSite=Strict') && !c.includes('Secure'), c);
 
   // what the browser then sends by itself
-  const cookie = `${jar[0].split(';')[0]}; other=1`;
+  const cookie = `${jar[0].split(';')[0]}; eodb-api=the-key-of-another-server; other=1`;   // a browser sends a host's cookies to every port on it
   const r = await ask(port, '/oc/api/info', { headers: { host, cookie, 'sec-fetch-site': 'same-origin' } });
   assert.equal(r.status, 200);
   const got = opencode.seen.at(-1).headers;
   assert.equal(got.authorization, `Basic ${Buffer.from('opencode:this-computers-password').toString('base64')}`);
   assert.equal(got.cookie, 'other=1');
-  assert.ok(!JSON.stringify(got).includes(key()));
+  assert.ok(!JSON.stringify(got).includes(key()) && !JSON.stringify(got).includes('the-key-of-another-server'), 'no key, of this server or another of ours, goes on to OpenCode');
   assert.equal((await ask(port, '/mail/fetch', { headers: { host, ...withKey() } })).status, 503, 'past the door: mail is not set up here');
   // a program says it in a header instead
   assert.equal((await ask(port, '/oc/api/info', { headers: { host, authorization: `Bearer ${key()}` } })).status, 200);
