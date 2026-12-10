@@ -36,10 +36,12 @@
 //   - `keptThrough` is the revoker's word. When two nodes revoke the same node at once, the smaller one is used (the safer one).
 //   - The module trusts sequence numbers it is given for events (acceptsEvent). That a node's entries up to that number are the ones the revoker saw is the
 //     per-writer hash chain's job (pharos); this module does not read a pocket's log.
-import * as core from '../app/vendor/pharos/core.mjs';
-import { signBytes, verifyBytes, isLine } from '../app/vendor/pharos/identity.mjs';
+import * as core from '../vendor/pharos/core.mjs';
+import { signBytes, verifyBytes, isLine } from '../vendor/pharos/identity.mjs';
 
 const enc = (s) => new TextEncoder().encode(s);
+/** a key here is { pub, priv } (a raw key) or { pub, sign(bytes) -> hex } (a signer: the engine holds the private key and signs only the statements it allows) */
+const sigOf = (key, bytes) => (typeof key.sign === 'function' ? key.sign(bytes) : signBytes(key.priv, bytes));
 const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, '0')).join('');
 const HEX = (n) => (s) => typeof s === 'string' && s.length === n && /^[0-9a-f]+$/.test(s);   // regex-ok: a key's or an id's hex format
 const isPub = HEX(64), isSig = HEX(128), isId = HEX(64);
@@ -49,6 +51,8 @@ export class AccountError extends Error { constructor(code, message) { super(mes
 
 const joinText = (acct, node, by) => `hyphae-account-join/1\n${acct}\n${node}\n${by}`;
 /** what a pocket key signs to say "I am on device `device` of account `acct`" */
+/** does this proof show that `node` agreed to join `acct` under `sponsor`? (what `consent` makes; checked by add, and by whoever must tell a real offer from junk) */
+export const joinProofOk = (acct, node, sponsor, proof) => isId(acct) && isPub(node) && isPub(sponsor) && isSig(proof) && verifyBytes(node, enc(joinText(acct, node, sponsor)), proof);
 export const bindText = (acct, device, pocketNode) => `hyphae-account-bind/1\n${acct}\n${device}\n${pocketNode}`;
 const text = (r) => `hyphae-account/1\n${r.op}\n${r.acct ?? ''}\n${[...r.prev].sort().join(',')}\n${r.node}\n${r.by}\n${r.label ?? ''}\n${r.proof ?? ''}\n${r.keptThrough ?? ''}`;
 const idOf = (r) => { const { id, ...rest } = r; return hex(core.sha256(enc(core.canonical(rest)))); };
@@ -82,7 +86,7 @@ export function problem(r) {
 
 function mint(fields, key) {
   const r = { v: 1, acct: null, prev: [], label: null, proof: null, keptThrough: null, ...fields, by: key.pub };
-  r.sig = signBytes(key.priv, enc(text(r)));
+  r.sig = sigOf(key, enc(text(r)));
   r.id = idOf(r);
   return r;
 }
@@ -91,7 +95,7 @@ function mint(fields, key) {
 export const found = (key, { label = null } = {}) => mint({ op: 'found', node: key.pub, label }, key);
 
 /** what a new node signs to say "I agree to join account `acct`, sponsored by `sponsorPub`". It is handed to the sponsor, who puts it in the add. */
-export const consent = (acct, sponsorPub, nodeKey) => signBytes(nodeKey.priv, enc(joinText(acct, nodeKey.pub, sponsorPub)));
+export const consent = (acct, sponsorPub, nodeKey) => sigOf(nodeKey, enc(joinText(acct, nodeKey.pub, sponsorPub)));
 
 /** an active node adds a node, with that node's own proof of consent. `log` is every record the signer holds. */
 export function add(log, signerKey, { node, proof, label = null }) {
@@ -121,7 +125,7 @@ export function revoke(log, signerKey, target, { keptThrough = null } = {}) {
 }
 
 /** what a pocket key signs to say it is on device `devicePub` of account `acct`; the key itself makes it (a test with a raw key, or the engine's own signBinding) */
-export const bindProof = (acct, devicePub, pocketKey) => signBytes(pocketKey.priv, enc(bindText(acct, devicePub, pocketKey.pub)));
+export const bindProof = (acct, devicePub, pocketKey) => sigOf(pocketKey, enc(bindText(acct, devicePub, pocketKey.pub)));
 
 /**
  * an active device says a pocket node is its own: `proof` is that pocket key's signature over bindText (bindProof, or the engine's signBinding).

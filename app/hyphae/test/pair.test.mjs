@@ -3,7 +3,7 @@
 // could remove the elder; an ask that counts without a pair under it, or under a different elder; the same key signing both halves.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { usePure, generateKey, signBytes } from '../../app/vendor/pharos/identity-pure.mjs';
+import { usePure, generateKey, signBytes } from '../../vendor/pharos/identity-pure.mjs';
 import * as P from '../pair.mjs';
 
 usePure();

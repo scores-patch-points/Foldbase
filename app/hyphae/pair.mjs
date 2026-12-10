@@ -18,7 +18,7 @@
 //   - If the elder is the one lost, the younger cannot ask: the person tells the founder, by hand. So does a person whose nodes were never paired (the elder was
 //     offline when the younger joined). `needsHand` in app/account-pockets.mjs lists them.
 //   - The pocket sees that two of its nodes are one person's. It already sees both devices by name; it learns nothing about any other pocket.
-import { verifyBytes } from '../app/vendor/pharos/identity.mjs';
+import { verifyBytes } from '../vendor/pharos/identity.mjs';
 
 const enc = (s) => new TextEncoder().encode(s);
 const isPub = (s) => typeof s === 'string' && s.length === 64 && /^[0-9a-f]+$/.test(s);   // regex-ok: a key's hex format

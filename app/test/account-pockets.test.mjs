@@ -15,7 +15,7 @@ import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as I from '../vendor/pharos/identity-pure.mjs';
-import * as H from '../../hyphae/index.mjs';
+import * as H from '../hyphae/index.mjs';
 import { bindNode, revokedIn, offerPairs, completePairs, askRemovals, honorAsks, tend } from '../account-pockets.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));

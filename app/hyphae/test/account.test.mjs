@@ -5,7 +5,7 @@
 // charge; a node added by a revoked one outliving the revocation that reaches it; a device name readable from the records.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { usePure, generateKey } from '../../app/vendor/pharos/identity-pure.mjs';
+import { usePure, generateKey } from '../../vendor/pharos/identity-pure.mjs';
 import * as A from '../account.mjs';
 
 usePure();

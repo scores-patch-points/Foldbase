@@ -5,7 +5,7 @@
 // a device key (which must never be in a pocket) being read as a pocket's member.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { usePure, generateKey } from '../../app/vendor/pharos/identity-pure.mjs';
+import { usePure, generateKey } from '../../vendor/pharos/identity-pure.mjs';
 import * as A from '../account.mjs';
 import { commons, overlap, accountOf } from '../commons.mjs';
 
