@@ -35,6 +35,7 @@
     "app/sealed.mjs",
     "app/route-policy.mjs",
     "app/space-file.mjs",
+    "app/beside.mjs",
     "app/peers.mjs",
     "app/graph.mjs",
     "app/naming.mjs",

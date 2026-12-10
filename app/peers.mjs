@@ -28,6 +28,7 @@ export const LIMITS = {
   perDevice: 4,          // windows of one device at once
   calls: 4,              // introductions being made at once, each way
   candidates: 32,        // network addresses taken from another device's introduction
+  pendingMs: 300_000,    // a device met beside this one (beside.mjs) is kept this long before its grant arrives, then let go
 };
 const isKeyName = (n) => /^key\/[0-9a-f]{64}$/.test(n);   // regex-ok: object name format
 const wanted = (n) => typeof n === 'string' && n.length <= 200 && (isFileName(n) || isKeyName(n) || !!parseName(n));   // a file piece, a content key or a log segment, nothing else
@@ -47,6 +48,16 @@ const SILENT = 'the other device stopped answering';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rand = () => [...globalThis.crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const said = (kind, m) => `eodb-direct/1|${kind}|${m.from}|${m.to}|${m.nonce}|${m.tab}|${m.sdp}`;
+// FIRST MEETING, BESIDE EACH OTHER: what is signed, and the one-time secret that stands in for a grant the other side cannot have yet (beside.mjs)
+const besideSaid = (kind, m) => `eodb-beside/1|${kind}|${m.from}|${m.to}|${m.nonce}|${m.tab}|${m.mac || ''}|${m.sdp}`;
+const HEX16 = /^[0-9a-f]{32}$/, HEX64 = /^[0-9a-f]{64}$/, HEX8 = /^[0-9a-f]{8}$/, HEX16B = /^[0-9a-f]{16}$/;   // regex-ok: id and key formats
+const unhex = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));   // regex-ok: hex format
+const hmacHex = async (secret, text) => {
+  const k = await globalThis.crypto.subtle.importKey('raw', unhex(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return [...new Uint8Array(await globalThis.crypto.subtle.sign('HMAC', k, new TextEncoder().encode(text)))].slice(0, 16).map((x) => x.toString(16).padStart(2, '0')).join('');
+};
+const sameText = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+const shapeOk = (m) => !!m && typeof m.nonce === 'string' && HEX16B.test(m.nonce) && typeof m.sdp === 'string' && m.sdp.length <= 65536 && typeof m.tab === 'string' && /^[0-9a-z]{1,32}$/.test(m.tab) && typeof m.from === 'string' && HEX64.test(m.from) && typeof m.sig === 'string';   // regex-ok: id format
 
 /**
  * @param self     { pub, tab, sign(text) -> hex }           this device
@@ -76,13 +87,14 @@ export const listenWait = (step, firstMs = 400, capMs = 5000) => Math.min(capMs,
 export const retryWait = ({ kind, fails, waits = null, openMs = 1000, quietMs = 5000, capMs = 300000 }) =>
   waits ? waits[Math.min(fails, waits.length - 1)] : Math.min(capMs, (kind === 'open' ? openMs : quietMs) * 2 ** Math.max(0, fails - 1));
 
-export function peerLinks({ self, members, verify, intro, holds, ice = () => [], gone = () => {}, arrived = () => {}, pollMs = 700, listenMs = 5000, listenFirstMs = 400, answerMs = 20000, callMs = 10000, waits = null, retryOpenMs = 1000, retryQuietMs = 5000, retryCapMs = 300000, limits = {} }) {
+export function peerLinks({ self, members, verify, intro, holds, ice = () => [], gone = () => {}, arrived = () => {}, linked: opened = () => {}, pollMs = 700, listenMs = 5000, listenFirstMs = 400, answerMs = 20000, callMs = 10000, waits = null, retryOpenMs = 1000, retryQuietMs = 5000, retryCapMs = 300000, limits = {} }) {
   const most = { ...LIMITS, ...limits };
   const me = self.pub.slice(0, 8);
   // What each attempt did and why it failed, for the person to read ("Why isn't it connecting?"). The code below swallows errors on purpose (a device that does not answer is normal), so without this a failed
   // meeting says nothing. Kept in memory only, the last 60 lines, never in the log or a link. Names are the device ids already shown elsewhere.
   const events = []; const note = (text) => { events.push({ at: Date.now(), text: String(text).slice(0, 200) }); if (events.length > 60) events.shift(); };
   const links = new Map();    // `<device>.<tab>` -> link
+  const pending = new Map();  // device id -> { pub, at }: met beside this one, its grant not here yet (beside.mjs); its connection is not closed for want of one, for `pendingMs`
   const boxes = new Map();    // device -> what it has sent here
   const trying = new Set(), tried = new Map();   // device -> { fails, next }
   let answering = false, answered = 0, listened = 0, era = 0, over = false, stop = new AbortController();
@@ -156,7 +168,7 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
         try { await call(remote.putNew(n, bytes), bytes.length); } catch (e) { if (e.code === 'EXISTS') e.status = 409; throw e; }
       },
     };
-    links.set(key, link);
+    links.set(key, link); try { opened(peer); } catch (e) { /* a listener must not break the link */ }
     channel.onClose(() => { note(`link with ${peer} closed`); if (links.get(key) === link) links.delete(key); if (!linked(peer)) boxes.delete(peer); gone(link); });
   }
 
@@ -234,7 +246,7 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
     finally { answering = false; }
   }
 
-  function drop() { era++; stop.abort(); stop = new AbortController(); listened = 0; stopListening(); listenStep = 0; apartNow = ''; meeting = false; for (const l of [...links.values()]) l.close(); links.clear(); boxes.clear(); tried.clear(); }
+  function drop() { era++; stop.abort(); stop = new AbortController(); listened = 0; stopListening(); listenStep = 0; apartNow = ''; meeting = false; for (const l of [...links.values()]) l.close(); links.clear(); boxes.clear(); tried.clear(); pending.clear(); }
   return {
     links: () => [...links.values()],
     /** what recent attempts did and why they failed: [{ at, text }], oldest first */
@@ -245,7 +257,8 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
     tick(canMeet = true) {
       if (over) return;
       const all = members(), ids = new Set(all.map((m) => m.id));
-      for (const l of [...links.values()]) if (!ids.has(l.peer)) l.close();   // its grant is gone
+      for (const [id, p] of pending) if (ids.has(id) || Date.now() - p.at > most.pendingMs) pending.delete(id);   // its grant came, or it did not
+      for (const l of [...links.values()]) if (!ids.has(l.peer) && !pending.has(l.peer)) l.close();   // its grant is gone
       if (!canMeet) { meeting = false; apartNow = ''; stopListening(); return; }
       const apart = all.filter((m) => !linked(m.id));
       meeting = all.length > 0 && apart.length > 0; const apartKey = apart.map((m) => m.id).sort().join(',');
@@ -282,6 +295,73 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
       let gotAnswer; const answer = new Promise((r) => { gotAnswer = r; });
       const done = respond(read, { put: async (label, bytes) => { gotAnswer(bytes); return 'hand'; }, take: async () => null }, waitMs); done.catch(() => {});
       return { answer, done, from: read.who.id };
+    },
+    /**
+     * FIRST MEETING, BESIDE EACH OTHER: a new device and one of the space, with no relay and nothing synced before. The pairing by hand above needs both to hold each other's grants, and a new device
+     * holds none. Here the person in front of both is the proof: this device shows an introduction and a one-time `secret` on its screen (a QR code, beside.mjs), and the new device can answer only
+     * if it has seen them, because its reply carries a MAC made with the secret over what it says (its device key, the network addresses it offers, the offer it answers). That stands where the grant
+     * would. It is single use and it ends after `waitMs`. What is not checked: that the screen was not photographed (the link beside it already holds the space key). The new device is let stay
+     * connected while its grant is not here (`pending`), so that its first writes can arrive over the link; what it writes is checked like anything else, by its signature and by the space's own rules.
+     * `offer` resolves to the bytes to show, `reply(bytes)` takes what the other device shows back (and says at once why it will not), `done` settles with the other device's id when the link is open.
+     */
+    inviteBeside(secret, { waitMs = 600_000 } = {}) {
+      if (over) throw new Error('closed');
+      if (typeof secret !== 'string' || !HEX16.test(secret)) throw new Error('a one-time secret is 32 hex characters');
+      const born = era, nonce = rand(), ctl = { cancelled: false };
+      let gotOffer, hear, answerIn = null, who = null, theirTab = null, used = false;
+      const offer = new Promise((r) => { gotOffer = r; });
+      const signaler = {
+        onMessage: (f) => { hear = f; },
+        async send({ offer: o }) {
+          const m = { from: self.pub, to: '*', nonce, tab: self.tab, sdp: o.sdp }; m.sig = self.sign(besideSaid('offer', m));
+          note('showing a code for a new device beside this one'); gotOffer(await pack(m));
+          for (const t0 = Date.now(); Date.now() - t0 < waitMs && born === era && !ctl.cancelled;) {
+            await sleep(pollMs);
+            if (!answerIn) continue;
+            const a = answerIn; answerIn = null; who = { id: a.from.slice(0, 8), pub: a.from }; theirTab = a.tab;
+            note(`${who.id} answered the code`); return hear({ answer: { type: 'answer', sdp: fewer(a.sdp, most.candidates) } });
+          }
+          throw new Error(ctl.cancelled ? 'cancelled' : 'no reply');
+        },
+      };
+      const done = webrtcChannel({ signaler, initiator: true, config: { iceServers: ice() }, openMs: waitMs * 2, signal: stop.signal })
+        .then((ch) => { pending.set(who.id, { pub: who.pub, at: Date.now() }); attach(who.id, theirTab, ch, me, born); return who.id; }, (e) => { note(`the code for a new device ended: ${e && e.message ? e.message : e}`); throw e; });
+      done.catch(() => {});
+      return {
+        offer, done, cancel: () => { ctl.cancelled = true; },
+        async reply(bytes) {
+          if (used) throw new Error('this code has already been answered');
+          let a; try { a = await unpack(bytes); } catch (e) { throw new Error('that is not a reply to a code made here'); }
+          if (!shapeOk(a) || typeof a.mac !== 'string' || a.to !== me || a.nonce !== nonce) throw new Error('that is not the reply to this code');
+          if (a.from === self.pub) throw new Error('that reply was made on this device');
+          if (!sameText(a.mac, await hmacHex(secret, besideSaid('answer', { ...a, mac: '' })))) throw new Error('that reply was not made from the code on this screen');
+          if (!verify(a.from, besideSaid('answer', a), a.sig)) throw new Error('that reply is not signed by the device it names');
+          used = true; answerIn = a;
+        },
+      };
+    },
+    /** the new device's end: take the introduction that was shown and the secret beside it; `answer` resolves to the bytes to show back, and `done` settles with the other device's id when the link is open */
+    async joinBeside(offerBytes, secret, { waitMs = 600_000 } = {}) {
+      if (over) throw new Error('closed');
+      if (typeof secret !== 'string' || !HEX16.test(secret)) throw new Error('that code has no one-time secret in it');
+      let o; try { o = await unpack(offerBytes); } catch (e) { throw new Error('that is not a code made for adding a device'); }
+      if (!shapeOk(o) || o.to !== '*') throw new Error('that is not a code made for adding a device');
+      if (o.from === self.pub) throw new Error('that code was made on this device');
+      if (!verify(o.from, besideSaid('offer', o), o.sig)) throw new Error('that code is not signed by the device it names');
+      const who = { id: o.from.slice(0, 8), pub: o.from }, born = era; let gotAnswer; const answer = new Promise((r) => { gotAnswer = r; });
+      const signaler = {
+        onMessage: (f) => { queueMicrotask(() => f({ offer: { type: 'offer', sdp: fewer(o.sdp, most.candidates) } })); },
+        send: async ({ answer: a }) => {
+          const m = { from: self.pub, to: who.id, nonce: o.nonce, tab: self.tab, sdp: a.sdp, mac: '' };
+          m.mac = await hmacHex(secret, besideSaid('answer', m)); m.sig = self.sign(besideSaid('answer', m));
+          if (born === era) gotAnswer(await pack(m));
+        },
+      };
+      note(`took a code from ${who.id}, a device beside this one`);
+      const done = webrtcChannel({ signaler, initiator: false, config: { iceServers: ice() }, openMs: waitMs, signal: stop.signal })
+        .then((ch) => { pending.set(who.id, { pub: who.pub, at: Date.now() }); attach(who.id, o.tab, ch, who.id, born); return who.id; }, (e) => { note(`joining beside ${who.id} failed: ${e && e.message ? e.message : e}`); throw e; });
+      done.catch(() => {});
+      return { answer, done, from: who.id };
     },
     /** forget every connection (the space key changed): they are made again under the new one */
     reset: drop,
