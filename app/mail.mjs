@@ -6,6 +6,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 import { Buffer } from 'node:buffer';
 import { parseMessage, buildMessage, emailOf } from './mime.mjs';
+import { torDial } from './tor.mjs';
 
 // ---- a tiny byte-level reader over a socket (IMAP/SMTP are line protocols; IMAP also has {N} literals) -------
 function lineReader(sock) {
@@ -37,7 +38,16 @@ function lineReader(sock) {
 /** close politely, and cut the line if the other side does not */
 const closeSoon = (sock) => { try { sock.end(); } catch (e) { /* closed */ } setTimeout(() => sock.destroy(), 1000).unref(); };
 function connect(host, port, tlsOpts, plain) {
+  const viaTor = torDial(host, port);   // null unless this node sends this connection through Tor (tor.mjs)
   return new Promise((resolve, reject) => {
+    if (viaTor) {
+      viaTor.then((raw) => {
+        if (plain) return resolve(raw);
+        const sock = tls.connect({ socket: raw, servername: host, ...tlsOpts });
+        sock.once('secureConnect', () => resolve(sock)); sock.on('error', reject);
+      }).catch(reject);
+      return;
+    }
     const mod = plain ? net : tls;
     const sock = plain ? net.connect({ host, port }) : tls.connect({ host, port, servername: host, ...tlsOpts });
     sock.once('connect', () => resolve(sock));
