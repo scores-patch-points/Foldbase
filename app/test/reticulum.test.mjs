@@ -24,6 +24,17 @@ const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eodb-rns-'));
 const procs = [], opened = [], servers = [];
+// A serving address that is new on every run pays Reticulum's one-time proof-of-work on every run (17 s to over 2 minutes in Python), and a test that waits 60 s for it fails about half the time.
+// So the serving side of tests 1 and 6 is one identity and storage folder KEPT between runs, warmed once here: a machine pays it once, and the dial then takes under a second.
+const warm = path.join(os.tmpdir(), 'eodb-rns-warm-serve');
+const warmed = () => { try { return fs.readdirSync(path.join(warm, 'storage', 'stamps')).length > 0; } catch { return false; } };
+test.before(async () => {
+  if (skip || warmed()) return;
+  const wirePort = await freePort(), p = spawn(py, [bridge, 'serve', '--rns-config', rnsConfig(warm, `    type = TCPServerInterface\n    listen_ip = 127.0.0.1\n    listen_port = ${wirePort}`), '--target', '127.0.0.1:1'], { stdio: ['ignore', 'ignore', 'ignore'] });
+  const end = Date.now() + 10 * 60 * 1000; while (Date.now() < end && !warmed()) await new Promise((r) => setTimeout(r, 500));
+  p.kill(); await new Promise((r) => { if (p.exitCode !== null || p.signalCode) return r(); p.on('exit', () => r()); });
+  if (!warmed()) throw new Error('the serving address did not finish its one-time proof-of-work in 10 minutes');
+}, { timeout: 11 * 60 * 1000 });
 test.after(async () => { for (const sp of opened) sp.close(); for (const p of procs) p.kill(); for (const s of servers) await s.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 function rnsConfig(dir, iface, { shared = false } = {}) {
@@ -52,7 +63,7 @@ test('1. a space syncs across two Reticulum instances by destination hash, and t
   const wire = await freePort();
   const store = new Map();
   const target = await tcpServer({ port: 0 }, (ch) => directServer(ch, store)); servers.push(target);
-  const aCfg = rnsConfig(path.join(tmp, 'a'), `    type = TCPServerInterface\n    listen_ip = 127.0.0.1\n    listen_port = ${wire}`);
+  const aCfg = rnsConfig(warm, `    type = TCPServerInterface\n    listen_ip = 127.0.0.1\n    listen_port = ${wire}`);
   const bCfg = rnsConfig(path.join(tmp, 'b'), `    type = TCPClientInterface\n    target_host = 127.0.0.1\n    target_port = ${wire}`);
 
   const serve = spawn(py, [bridge, 'serve', '--rns-config', aCfg, '--target', `127.0.0.1:${target.port}`], { stdio: ['ignore', 'pipe', 'inherit'] }); procs.push(serve);
@@ -113,6 +124,8 @@ test('4. both bridges ATTACH to running rnsd shared instances (no Reticulum setu
   const J = await openSpace({ name: 'eodb', ...mk(), cells, autosync: false, join: link, adapters: { reticulum: reticulumAdapter } }); opened.push(J);
   await J.syncOnce(); await J.settle();
   assert.ok(J.view().some((e) => e.op === 'ws+' && e.body.name === 'via-shared-instance'));
+  // test 5 needs no shared instance to be running. On macOS a shared instance is one fixed local port, so the ones this test started must be gone before the next test.
+  for (const p of procs.splice(0)) p.kill(); await new Promise((r) => setTimeout(r, 1000));
 });
 
 test('5. --require-shared refuses to start when no shared instance is running, and says what to start', { skip, timeout: 60000 }, async () => {
@@ -120,4 +133,39 @@ test('5. --require-shared refuses to start when no shared instance is running, a
   const r = spawnSync(py, [bridge, 'connect', '--rns-config', cfg, '--require-shared', '--listen', `127.0.0.1:${await freePort()}`], { encoding: 'utf8', timeout: 30000 });
   assert.equal(r.status, 3);
   assert.match(r.stderr, /no shared Reticulum instance is running|refused/);
+});
+
+test('6. the mailbox bridge: the web app\'s own mailbox client reaches a real Reticulum store, with the Python side started by --spawn', { skip, timeout: 180000 }, async () => {
+  const wire = await freePort(), store = new Map();
+  const target = await tcpServer({ port: 0 }, (ch) => directServer(ch, store)); servers.push(target);
+  const aCfg = rnsConfig(warm, `    type = TCPServerInterface\n    listen_ip = 127.0.0.1\n    listen_port = ${wire}`);
+  const bCfg = rnsConfig(path.join(tmp, 'mb-b'), `    type = TCPClientInterface\n    target_host = 127.0.0.1\n    target_port = ${wire}`);
+  const serve = spawn(py, [bridge, 'serve', '--rns-config', aCfg, '--target', `127.0.0.1:${target.port}`], { stdio: ['ignore', 'pipe', 'inherit'] }); procs.push(serve);
+  const dest = await firstLine(serve);
+  const { startReticulumBridge } = await import('../reticulum/mailbox-bridge.mjs'), { mailboxCarrier } = await import('../net.mjs');
+  const b = await startReticulumBridge({ dest, bridge: `127.0.0.1:${await freePort()}`, token: 'tok', cors: [], spawnPython: { python: py, rnsConfig: bCfg } }); servers.push({ close: () => b.close() });
+  assert.ok(await b.waitUp(120000), 'the bridge found the store over real Reticulum (the first dial has taken about 30 s)');
+  const mb = mailboxCarrier(b.url, b.token), bytes = new Uint8Array(3 * 1024 * 1024 + 5).map((_, i) => (i * 7) & 255);
+  await mb.putNew('s1/real', bytes);
+  assert.deepEqual(await mb.list(), ['s1/real']);
+  const back = await mb.get('s1/real'); assert.equal(back.length, bytes.length); assert.deepEqual([...back.slice(0, 32)], [...bytes.slice(0, 32)]);
+  assert.ok([...store.keys()].some((k) => k.startsWith('s1/real/')), 'it arrived at the far store across Reticulum, in parts');
+});
+
+// A new address makes Reticulum do a one-time proof-of-work before it may announce (17 s to over 2 minutes in Python, measured 2026-12-09 on rns 1.6.1; with the identity kept, the next start dialed in 0.4 s).
+// So the address must survive a restart: that is what makes the work a one-time cost, and a route made from it keep working. Starting the proof-of-work is not waited for here.
+test('7. a serving bridge keeps its address across restarts: in the Reticulum folder it was given, or in the identity file it was given', { skip, timeout: 60000 }, async () => {
+  const target = await tcpServer({ port: 0 }, (ch) => directServer(ch, new Map())); servers.push(target);
+  const gone = (p) => new Promise((res) => { if (p.exitCode !== null || p.signalCode) return res(); p.on('exit', () => res()); });
+  const start = async (cfg, ...extra) => { const p = spawn(py, [bridge, 'serve', '--rns-config', cfg, '--target', `127.0.0.1:${target.port}`, ...extra], { stdio: ['ignore', 'pipe', 'pipe'] }); procs.push(p); p.stderr.resume(); const addr = await firstLine(p); p.kill(); await gone(p); return addr; };
+  const iface = async () => `    type = TCPServerInterface\n    listen_ip = 127.0.0.1\n    listen_port = ${await freePort()}`;
+  const kept = rnsConfig(path.join(tmp, 'kept'), await iface());
+  const a1 = await start(kept), a2 = await start(kept);
+  assert.match(a1, /^[0-9a-f]{32}$/); assert.equal(a2, a1, 'the same address after a restart, with no flag but the folder');
+  assert.ok(fs.existsSync(path.join(kept, 'eodb-identity')), 'the identity is kept in the folder it was given');
+  assert.equal(fs.statSync(path.join(kept, 'eodb-identity')).mode & 0o077, 0, 'and only its owner can read the private key');
+  const other = rnsConfig(path.join(tmp, 'other'), await iface()), file = path.join(tmp, 'named-identity');
+  const b1 = await start(other, '--identity', file), b2 = await start(other, '--identity', file);
+  assert.equal(b2, b1, 'and the same with an identity file named'); assert.notEqual(b1, a1, 'a different identity is a different address');
+  assert.ok(!fs.existsSync(path.join(other, 'eodb-identity')), 'a named identity file is used, and none is made in the folder');
 });

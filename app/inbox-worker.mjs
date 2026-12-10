@@ -388,6 +388,15 @@ async function relay(env, request, u) {
     if (!had) return fail(404, 'no such object');
     try { return raw(await fetchIt()); } catch (e) { await mark(db, had.outside, e); return fail(502, 'your extra storage did not give it back'); }
   }
+  // the only thing that is ever removed is a content key (a key/ object), by whoever holds the space's pass
+  if (method === 'DELETE' && name.startsWith('key/')) {
+    if (had) {
+      if (had.outside) { try { await (await storeOf(env, had.outside)).store.del(`sync-${await sha(had.name)}`); } catch (e) { await mark(db, had.outside, e); return fail(502, 'your extra storage did not remove it'); } }
+      await q(db, 'DELETE FROM pieces WHERE owner = ?', `o:${had.name}`).run();
+      await q(db, 'DELETE FROM objects WHERE name = ?', had.name).run();
+    }
+    return json(200, { gone: true });
+  }
   if (method !== 'PUT') return fail(405, 'no route');
   if (!await mayStart()) return fail(403, OWNER_ONLY);
   const body = await read(request, LIMITS.relayObject);
@@ -409,7 +418,7 @@ async function relay(env, request, u) {
 }
 
 /* ---- the owner's own copy of Foldbase: the files of one published version, and no other ---- */
-const APP_BASE = 'https://raw.githubusercontent.com/scores-patch-points/eodb';
+const APP_BASE = 'https://raw.githubusercontent.com/scores-patch-points/Foldbase';
 const TYPES = { html: 'text/html; charset=utf-8', mjs: 'text/javascript; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon', wasm: 'application/wasm', woff2: 'font/woff2', ttf: 'font/ttf', txt: 'text/plain; charset=utf-8' };
 async function appFile(env, u) {
   const commit = String(env.APP_COMMIT);

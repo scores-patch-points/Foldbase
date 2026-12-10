@@ -10,14 +10,16 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 
 | App | Runs on | Role | Dials | Hosts | Status |
 |---|---|---|---|---|---|
-| [Web app (any browser)](#web-app) | browser | surface | relay, http, mailbox, lora, gdrive, filen, gscript, webrtc, file | - | tested |
-| [Android app (phone to phone, no internet)](#android-app) | android | surface | relay, http, mailbox, lora, gdrive, filen, gscript, nearby | - | kit |
+| [Web app (any browser)](#web-app) | browser | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, webrtc, file | - | tested |
+| [Android app (phone to phone, no internet)](#android-app) | android | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, nearby | - | kit |
 | [Browser extension](#extension) | browser | surface | - | - | tested |
-| [Headless node (always on, no screen)](#headless-node) | node | peer | relay, http, mailbox, lora, direct, reticulum, lxmf, gdrive, filen, gscript | - | tested |
-| [Projection server (tables, SQL, export, webhooks)](#projection-server) | node | peer | relay, http, mailbox, lora, gdrive, filen, gscript | - | tested |
+| [Headless node (always on, no screen)](#headless-node) | node | peer | relay, http, mailbox, lora, direct, reticulum, lxmf, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
+| [Projection server (tables, SQL, export, webhooks)](#projection-server) | node | peer | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
+| [Assistant connection (MCP server)](#assistant) | node | peer | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
 | [Blind relay](#relay) | node | carrier | - | relay, http, lora | tested |
 | [Mailbox server](#mailbox) | node | carrier | - | mailbox | kit |
 | [Reticulum bridge (mesh, radio)](#reticulum-bridge) | node+python | carrier | reticulum | reticulum | tested |
+| [Reticulum for the web app (a bridge on this computer)](#reticulum-mailbox-bridge) | node+python | carrier | reticulum | mailbox | tested |
 | [LXMF daemon (store-and-forward sync, phone remote control)](#lxmf-daemon) | node+python | carrier | lxmf | lxmf | tested |
 | [Coding agent (OpenCode) through the app](#coding-agent) | node | tool | - | - | tested |
 | [Email bridge (IMAP/SMTP)](#email-bridge) | node | tool | - | - | tested |
@@ -112,13 +114,13 @@ add --worker to claim and run due automations
 ## Projection server (tables, SQL, export, webhooks)
 <a id="projection-server"></a>
 
-A peer that folds the log into tables and answers HTTP: /api/tables, /api/query (SQL), /api/export, /api/automations. Its one write path is POST /webhook/:path.
+A peer that answers HTTP over the space, with a token: tables, SQL, search, notes, files, forms, exports, automations; with --write also new tables, rows, notes, files, forms and links. Webhooks come in at POST /webhook/:path. Described at /openapi.json.
 
 - **Needs:** Node 18+; a directory and a passphrase
 - **Joins a shared space:** yes (--join)
-- **Writes:** auto-event entries from webhooks, and the runs they trigger
-- **Files:** `app/server.mjs`, `app/relational.mjs`, `app/worker.mjs`; **tests:** `app/test/server.test.mjs`, `app/test/relational.test.mjs`
-- **Limits:** no direct or reticulum routes (the headless node has them); the HTTP API has no auth of its own: put it behind one
+- **Writes:** auto-event entries from webhooks, and the runs they trigger; with --write, what the assistant connection writes
+- **Files:** `app/server.mjs`, `app/connect/api.mjs`, `app/connect/cli.mjs`, `app/relational.mjs`, `app/worker.mjs`; **tests:** `app/test/server.test.mjs`, `app/test/api.test.mjs`, `app/test/relational.test.mjs`
+- **Limits:** no direct or reticulum routes (the headless node has them); one token with full access to what the server may do: no per-person tokens or scopes; answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further; webhooks are not rate limited
 
 Install:
 ```
@@ -126,7 +128,29 @@ git clone the repo
 ```
 Run:
 ```
-node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --port 8852 [--worker]
+node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --port 8852 [--worker] [--write]
+curl -H "Authorization: Bearer $(cat ./srv/api-token)" http://127.0.0.1:8852/api/tables
+npx -y -p github:scores-patch-points/Foldbase foldbase serve   # the same, with no clone and no passphrase to choose
+```
+
+## Assistant connection (MCP server)
+<a id="assistant"></a>
+
+A space for an AI assistant over the Model Context Protocol: databases, tables, SQL, search, notes, files and forms. Read-only unless FOLDBASE_WRITE=1; nothing it offers deletes. Secrets come from the environment.
+
+- **Needs:** Node 18+ and git; an MCP client (Claude Desktop, Claude Code or another); a link to the space, or a relay to make a new one through
+- **Joins a shared space:** yes (FOLDBASE_LINK, or the join_space tool)
+- **Writes:** with FOLDBASE_WRITE=1: tables, fields, rows, cell values, notes, files, forms and collected answers, share links
+- **Files:** `app/connect/mcp.mjs`, `app/connect/tools.mjs`, `app/connect/data.mjs`, `app/connect/session.mjs`; **tests:** `app/test/mcp.test.mjs`, `app/test/mcp-package.test.mjs`
+- **Limits:** reads no text out of PDF or Word files and calculates no formulas: the app in a browser does both; run against a local relay and inbox on one computer, never against a hosted relay; tried with a test client, not yet inside Claude Desktop or another assistant
+
+Install:
+```
+nothing: the client runs it with npx (see README.md)
+```
+Run:
+```
+FOLDBASE_LINK="eodb-join:..." npx -y -p github:scores-patch-points/Foldbase foldbase-mcp
 ```
 
 ## Blind relay
@@ -180,7 +204,7 @@ Carries the same sealed frames over Reticulum, so a space can span LoRa, Wi-Fi a
 - **Joins a shared space:** through a headless node
 - **Writes:** nothing: frames pass through unread
 - **Files:** `app/reticulum/bridge.py`, `app/reticulum/serve.mjs`, `app/reticulum/README.md`; **tests:** `app/test/reticulum.test.mjs`
-- **Limits:** browsers cannot use it (it needs the bridge); tested on one machine over loopback, never over radio or two hosts
+- **Limits:** a browser cannot dial it directly: it reaches it through the mailbox bridge below; tested on one machine over loopback, never over radio or two hosts
 
 Install:
 ```
@@ -190,6 +214,27 @@ Run:
 ```
 node app/reticulum/serve.mjs --rns-config ~/.reticulum      # the side that holds a store: prints reticulum:<hash>
 python3 app/reticulum/bridge.py connect --listen 127.0.0.1:7770   # every joining machine, then a headless node
+```
+
+## Reticulum for the web app (a bridge on this computer)
+<a id="reticulum-mailbox-bridge"></a>
+
+Lets the web app in a browser sync over Reticulum. A program on this computer takes the Reticulum link and speaks to the page as a mailbox, so the page needs no Reticulum code: its route is mailbox:http://127.0.0.1:<port>#<token>, kept for this device only (never in the log or a link).
+
+- **Needs:** Python with pip install rns; the Reticulum address of a store (printed by serve.mjs on the machine that holds it); a browser that lets a page reach 127.0.0.1 (Chrome and Firefox; Safari may refuse: run the app from this computer)
+- **Joins a shared space:** through the web app
+- **Writes:** nothing: it passes sealed objects through
+- **Files:** `app/reticulum/mailbox-bridge.mjs`, `app/carrier-http.mjs`, `app/index.html`; **tests:** `app/test/reticulum-mailbox.test.mjs`, `app/test/carrier-http.test.mjs`, `app/test/local-route.test.mjs`, `app/test/bridge-card.test.mjs`
+- **Limits:** not on a phone: there is no Python or Reticulum in a phone browser, and the Android app has no Reticulum (its radio is Bluetooth); tested over real Reticulum on one machine (rns 1.6.2, loopback; test 6 in reticulum.test.mjs) and against a stand-in for the Python side; never over radio or a second host. The first connection takes 25 to 110 s while the path to the store is found, and until then the bridge answers "try again"; no delete: the store at the far end is create-only, and it lives in memory; a page on https reaches 127.0.0.1 in Chrome and Firefox; Safari may refuse
+
+Install:
+```
+pip install rns
+```
+Run:
+```
+node app/reticulum/mailbox-bridge.mjs --dest <hash> --spawn --cors <the address the app is opened from>   # prints mailbox:http://127.0.0.1:8854#<token>
+then, in the app: Settings > Backup & Sharing > Bridge on this computer, and paste that line
 ```
 
 ## LXMF daemon (store-and-forward sync, phone remote control)
@@ -222,12 +267,13 @@ The app drives an OpenCode server; serve.mjs proxies /oc/* so a phone reaches it
 - **Needs:** an OpenCode server
 - **Joins a shared space:** n/a (it is reached through a surface)
 - **Writes:** nothing yet: chats live in the page's memory, not in the log, so other apps cannot see them
-- **Files:** `app/opencode.mjs`, `app/serve.mjs`; **tests:** `app/test/opencode.test.mjs`, `app/test/ocproxy.test.mjs`
-- **Limits:** chat is not commensurable yet: it is page state, not entries
+- **Files:** `app/opencode.mjs`, `app/serve.mjs`, `app/connect/guard.mjs`; **tests:** `app/test/opencode.test.mjs`, `app/test/ocproxy.test.mjs`, `app/test/bridge.test.mjs`
+- **Limits:** chat is not commensurable yet: it is page state, not entries; the key to the mail and OpenCode bridges is one for the whole server, and travels in plain HTTP unless the address is HTTPS: do not use them over a network without a tunnel that encrypts
 
 Install:
 ```
 run OpenCode, then start serve.mjs with its address
+once in each browser that should use it, open the /pair/bridge link serve.mjs prints (or /pair/bridge, and paste what is in ~/.foldbase/bridge-token)
 ```
 Run:
 ```
@@ -242,12 +288,13 @@ serve.mjs sends and fetches mail with an app password it holds; the browser only
 - **Needs:** an app password (Gmail with 2FA, or Outlook)
 - **Joins a shared space:** n/a
 - **Writes:** fetched messages as rows, through an automation
-- **Files:** `app/mail.mjs`, `app/serve.mjs`; **tests:** `app/test/connectors.test.mjs`
-- **Limits:** tested against a mock mail server, not a real provider
+- **Files:** `app/mail.mjs`, `app/serve.mjs`, `app/connect/guard.mjs`; **tests:** `app/test/connectors.test.mjs`, `app/test/bridge.test.mjs`
+- **Limits:** tested against a mock mail server, not a real provider; the key to the mail and OpenCode bridges is one for the whole server, and travels in plain HTTP unless the address is HTTPS: do not use them over a network without a tunnel that encrypts
 
 Install:
 ```
 set the environment, then start serve.mjs
+once in each browser that should use it, open the /pair/bridge link serve.mjs prints (or /pair/bridge, and paste what is in ~/.foldbase/bridge-token)
 ```
 Run:
 ```
@@ -305,8 +352,12 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 | `mailbox` | mailbox server: token in a header, encrypted again at rest | browser, node | mailbox:https://host#<token> | tested |
 | `lora` | an HTTP relay behind a LoRa-class gateway: small frames, paced to a duty cycle | browser, node | lora:https://gateway?mtu=200&duty=0.01 | tested |
 | `gdrive` | your own Google Drive, in the app's private folder (needs your Google client id and sign-in) | browser, node | gdrive:<client id>.apps.googleusercontent.com | kit |
+| `gmail` | your own Gmail, as sealed messages in a hidden label that never reach the inbox; a large object is split across messages (needs your Google client id and sign-in) | browser, node | gmail:<client id>.apps.googleusercontent.com  (tested against a stand-in only, not yet against Gmail itself) | kit |
+| `outlook` | your own Microsoft 365 or Outlook.com mailbox, as sealed messages in a folder that never reaches the inbox, through Microsoft Graph (needs your Microsoft application id and sign-in) | browser, node | outlook:<tenant>/<application id>  (tested against a stand-in only, not yet against Microsoft itself) | kit |
+| `jmap` | your own Fastmail mailbox (or another listed JMAP host), as sealed messages in a folder that never reaches the inbox (needs an API token) | browser, node | jmap:api.fastmail.com  (tested against a stand-in only, not yet against Fastmail itself) | kit |
 | `filen` | one folder of your own Filen account (you sign in once; every device of the space uses it) | browser, node | filen:foldbase  (tested against a stand-in only, not yet against Filen itself) | kit |
 | `gscript` | a folder in your own Google Drive, through a small script you put in your account | browser, node | gscript:foldbase  (tested against a stand-in only, not yet against Google itself) | kit |
+| `gdrop` | a Google Drive dead drop: each member drops locked objects into a public folder in their own Google account, and everyone with the network's key reads them (needs your Google client id; reading needs no sign-in) | browser | gdrop:<client id>  (NOT BUILT. The nearest piece is gshare.mjs, which puts one locked file in your Drive with "anyone with the link". Not yet checked against Google: that a public folder can be listed and its files read from a browser with only an API key, and that a member can write only into a folder their own account made, which is all the narrow drive.file permission allows.) | gap |
 | `direct` | peer to peer over TCP, no relay | node | direct:tcp://host:port | tested |
 | `reticulum` | Reticulum (LoRa, Wi-Fi, TCP, I2P mesh) through a local Python bridge | node+python | reticulum:<32-hex destination hash> | tested |
 | `lxmf` | LXMF store-and-forward over Reticulum (members need not be online together) through a local Python daemon | node+python | lxmf:<32-hex LXMF address of a member>?tag=<32 hex>  (share link only, never announced in the log) | tested |
@@ -317,10 +368,10 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 ## Why they are commensurable
 
 - **One log.** Every app holds the same pharos log: content-addressed entries with a cell, a kind, an address and the causal frontier its writer had seen. The log is the database; tables, indexes and exports are deletable folds of it. (`app/vendor/pharos/core.mjs`)
-- **One vocabulary of writes.** Every surface writes the same 71 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), keep= (kept-at), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper), dev= (device-set). (`app/engine.mjs OPS`)
+- **One vocabulary of writes.** Every surface writes the same 72 ops, each a pharos kind: ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), keep= (kept-at), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), tomb+ (tombstone), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), retract (retract), form+ (form), form= (form-set), gscript= (gscript-set), filen= (filen-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), ice= (ice-set), space= (space-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), rule+ (mail-rule), calsrc+ (calendar-source), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-acct= (pim-acct), pim-helper= (pim-helper), sinv+ (sealed-invite), dev= (device-set). (`app/engine.mjs OPS`)
 - **One identity.** An account key grants each device a capability; every entry is signed by its device and counts only if a grant chain reaches the account. A guest device is granted through the invite in the link. (`app/engine.mjs, app/vendor/pharos/access.mjs`)
 - **One seal.** Everything leaves a device AES-256-GCM sealed under the space key, bound to its object name. Relays, mailboxes and bridges carry ciphertext and never hold the key. (`app/net.mjs sealedCarrier`)
-- **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, filen, gscript, direct, reticulum, lxmf, nearby, webrtc, file. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)
+- **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, direct, reticulum, lxmf, nearby, webrtc, file. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)
 - **One link.** eodb-join:1:<...> carries the space name, routes, space key, account key and invite. Any app that can open a space can join from it, whatever it calls the space locally. (`app/engine.mjs share, parseJoin`)
 - **One fold.** The log folds to named tables answerable by SQL, and projects to any of 7 formats (csv, json, jsonl, sqlite, postgres, mysql, markdown); each projection is itself recorded as an entry. (`app/relational.mjs, app/project.mjs`)
 - **One automation shape.** An automation is data: 103 node types and 13 ready connectors. Any peer can run it; the claim, the run and every node result are entries, so who did what is in the log. (`app/automation.mjs, app/worker.mjs`)

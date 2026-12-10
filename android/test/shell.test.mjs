@@ -68,7 +68,7 @@ function fakePhone(args) {
   phone.hub.attach((m) => { const b = Buffer.from(m, 'utf8'), h = Buffer.alloc(4); h.writeUInt32BE(b.length); child.stdin.write(Buffer.concat([h, b])); });
   return phone;
 }
-const open = (phone, store, extra = {}) => openSpace({ name: 'eodb', ...store, cells, autosync: false, live: (key, earlier) => phone.hub.live('eodb', key, earlier), ...extra });
+const open = (phone, store, extra = {}) => openSpace({ holdEverything: true, name: 'eodb', ...store, cells, autosync: false, live: (key, earlier) => phone.hub.live('eodb', key, earlier), ...extra });
 const store = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
 
 test('two apps sync through the real shell code: join, rows both ways, a 1.2 MB file, and the link ending', { skip, timeout: 120_000 }, async (t) => {

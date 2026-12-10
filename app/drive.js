@@ -67,9 +67,9 @@ window.dropIn = (op, body) => {
 };
 
 /* ---- where a file is stored: asked when one is added, whenever there is somewhere besides this device (engine.mjs: nodes, keepAt) ---- */
-const PLACE_KIND = { relay: 'Relay', http: 'Relay', mailbox: 'Mailbox', gdrive: 'Google Drive', direct: 'Direct link', reticulum: 'Radio mesh', lxmf: 'Radio mesh', lora: 'Radio gateway' };
+const PLACE_KIND = { relay: 'Relay', http: 'Relay', mailbox: 'Mailbox', gdrive: 'Google Drive', gmail: 'Gmail', direct: 'Direct link', reticulum: 'Radio mesh', lxmf: 'Radio mesh', lora: 'Radio gateway' };
 const nodeTitle = (n) => (n.kind === 'device' ? personName({ id: n.dev, name: n.name, device: n.device }) : n.name.endsWith('.workers.dev') ? 'Cloudflare relay' : PLACE_KIND[n.type] || 'Connection');
-const nodeSub = (n) => (n.kind === 'device' ? (n.mirror ? 'View-only mirror' : 'Linked device') : n.type === 'gdrive' ? 'Your own Drive' : n.name);
+const nodeSub = (n) => (n.kind === 'device' ? (n.mirror ? 'View-only mirror' : 'Linked device') : n.type === 'gdrive' ? 'Your own Drive' : n.type === 'gmail' ? 'Your own Gmail' : n.name);
 /** the ticks: this device (when it holds the file), the places, then the other devices, which are only reached through a place */
 function whereBoxes(nodes, off, here) {
   const row = (n) => '<label class="whr"><input type="checkbox" data-kind="' + n.kind + '" value="' + esc(n.id) + '"' + (off.has(n.id) ? '' : ' checked') + '><span><b>' + esc(nodeTitle(n)) + '</b><small>' + esc(nodeSub(n)) + '</small></span></label>';

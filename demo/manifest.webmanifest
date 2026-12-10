@@ -1,5 +1,5 @@
 {
-  "name": "eodb",
+  "name": "Foldbase",
   "short_name": "eodb",
   "description": "A local-first surface: ingest content, read it deterministically, build automations. No account needed.",
   "start_url": "/eodb-clone/demo/landing/landing.html",

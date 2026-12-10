@@ -1,0 +1,109 @@
+// The people whose data it is can have a relay forget it: whoever holds a space's pass erases that box, nobody else's, and nobody without a pass erases anything. Asked of relay.mjs and the real
+// Cloudflare Worker alike (its D1 database played by SQLite), and then through the engine: leaving a relay can ask it to forget the space, and the space carries on everywhere else.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import * as L from '../limits.mjs';
+import * as BX from '../box.mjs';
+import * as N from '../net.mjs';
+import { startRelay } from '../relay.mjs';
+import { openSpace } from '../engine.mjs';
+import * as B from '../vendor/pharos/browser-store.mjs';
+import worker from '../../cloudflare/src/index.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const cells = JSON.parse(fs.readFileSync(path.join(root, 'app', 'vendor', 'pharos', 'cells.json'), 'utf8'));
+const closers = [], opened = [];
+after(async () => { for (const s of opened) s.close(); for (const c of closers) await c(); });
+const listen = (server) => new Promise((res) => server.listen(0, '127.0.0.1', () => res(`http://127.0.0.1:${server.address().port}`)));
+const stop = (server) => () => new Promise((res) => { server.closeAllConnections(); server.close(res); });
+const PASS = (c) => c.repeat(64), seg = (i) => `w/${String(i).padStart(6, '0')}-1-aaaaaaaa.seg`;
+const put = (url, pass, name, n) => fetch(`${url}/o/${encodeURIComponent(name)}`, { method: 'PUT', body: new Uint8Array(n).fill(7), headers: { [BX.PASS_HEADER]: pass } });
+const erase = (url, pass) => fetch(`${url}/o`, { method: 'DELETE', headers: pass ? { [BX.PASS_HEADER]: pass } : {} });
+const listed = async (url, pass) => (await fetch(`${url}/o`, { headers: { [BX.PASS_HEADER]: pass } })).json();
+
+function d1() {
+  const db = new DatabaseSync(':memory:'), dir = path.join(root, 'cloudflare', 'migrations');
+  for (const f of fs.readdirSync(dir).sort()) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
+  const prepare = (sql, args = []) => ({
+    bind: (...a) => prepare(sql, a.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))),
+    first: async () => db.prepare(sql).get(...args) || null, all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+  });
+  return { db, prepare, batch: async (list) => { for (const s of list) await s.run(); } };
+}
+async function memory(vars = {}) { const r = await startRelay({ limits: L.fromVars(vars) }); closers.push(() => r.close()); return { url: r.url, held: () => [...r.boxes.values()].reduce((n, m) => n + m.size, 0) }; }   // objects in all boxes (r.store merges names, so two spaces using one name count once)
+async function cloudflare(vars = {}) {
+  const DB = d1(), server = http.createServer(async (req, res) => {
+    const chunks = []; for await (const c of req) chunks.push(c);
+    const headers = Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k));
+    const a = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body: req.method === 'PUT' ? Buffer.concat(chunks) : undefined }), { DB, ...vars });
+    res.writeHead(a.status, Object.fromEntries(a.headers)); res.end(Buffer.from(await a.arrayBuffer()));
+  });
+  const url = await listen(server); closers.push(stop(server));
+  return { url, held: () => DB.db.prepare('SELECT COUNT(*) AS n FROM boxed').get().n };
+}
+
+for (const [kind, start] of Object.entries({ 'relay.mjs': memory, 'Cloudflare Worker': cloudflare })) {
+  test(`${kind}: the space's pass erases that box and nothing else; no pass, or someone else's, erases nothing of it`, async () => {
+    const { url, held } = await start(), A = PASS('a'), B = PASS('b'), file = `blob/${'e'.repeat(64)}`;
+    assert.equal((await put(url, A, seg(1), 20)).status, 201); assert.equal((await put(url, A, file, 20)).status, 201); assert.equal((await put(url, B, seg(1), 20)).status, 201);
+    assert.equal((await fetch(`${url}/o/${encodeURIComponent(file)}`)).status, 200, 'a file link opens with no pass');
+    assert.equal((await erase(url)).status, 401, 'with no pass nothing is erased'); assert.equal(held(), 3);
+    assert.equal((await erase(url, 'not-a-pass')).status, 401);
+    assert.equal((await erase(url, PASS('c'))).status, 200, 'a pass that opens no box has nothing to erase'); assert.equal(held(), 3, 'and touches nobody else\'s');
+    const r = await erase(url, A); assert.equal(r.status, 200); assert.equal(await r.text(), 'erased');
+    assert.deepEqual(await listed(url, A), [], 'the box is empty'); assert.equal(held(), 1, 'only the other space is left');
+    assert.equal((await fetch(`${url}/o/${encodeURIComponent(file)}`)).status, 404, 'and a file link made from it is gone');
+    assert.deepEqual(await listed(url, B), [seg(1)], 'the other space is untouched');
+    assert.equal((await erase(url, A)).status, 200, 'again is no error');
+    assert.equal((await put(url, A, seg(1), 20)).status, 201, 'and the box can be started again');
+  });
+  test(`${kind}: erasing gives back the room the space took`, async () => {
+    const { url } = await start({ BOX_MB: String(100 / L.MB), MAX_BOXES: '1' }), A = PASS('a'), B = PASS('b');
+    assert.equal((await put(url, A, seg(1), 90)).status, 201); assert.equal((await put(url, A, seg(2), 90)).status, 507, 'the box is full');
+    assert.equal((await put(url, B, seg(1), 10)).status, 507, 'and the relay is full of boxes');
+    await erase(url, A);
+    assert.equal((await put(url, B, seg(1), 10)).status, 201, 'room for another space'); assert.equal((await put(url, A, seg(1), 90)).status, 507, 'only one box allowed here: the first to ask has it');
+  });
+}
+
+// ---- through the engine ----
+const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
+const open = async (o = {}) => { const s = await openSpace({ holdEverything: true, name: 'home', ...mk(), cells, autosync: false, syncMs: 3_600_000, ...o }); opened.push(s); return s; };
+const relay = async () => { const r = await startRelay(); closers.push(() => r.close()); return r; };
+const names = (s) => s.view().filter((e) => e.op === 'ws+').map((e) => e.body.name);
+
+test('leaving a relay can ask it to forget the space: it holds nothing of it, and the space carries on through the other', async () => {
+  const r1 = await relay(), r2 = await relay(), A = await open();
+  const link = await A.share({ routes: [`relay:${r1.url}`, `relay:${r2.url}`] }); A.append('ws+', { id: 'w1', name: 'mine' }); await A.syncOnce(); await A.syncOnce();
+  const J = await open({ join: link }); await J.syncOnce();
+  assert.ok(r1.store.size > 0 && r2.store.size > 0, 'both relays hold it');
+  const out = await A.removeRoute(`relay:${r1.url}`, { erase: true });
+  assert.deepEqual(out, { erased: true }); assert.equal(r1.store.size, 0, 'the relay it left holds nothing of the space');
+  assert.deepEqual(A.routeList().map((x) => x.uri), [`relay:${r2.url}`], 'and it is not used any more');
+  A.append('ws+', { id: 'w2', name: 'after leaving' }); await A.syncOnce(); await A.syncOnce(); assert.equal(r1.store.size, 0, 'nothing went back');
+  await J.syncOnce(); await J.syncOnce(); assert.deepEqual(names(J), ['mine', 'after leaving'], 'the other device carries on through the other relay'); assert.deepEqual(names(A), ['mine', 'after leaving'], 'and the data never left the person');
+});
+
+test('leaving without asking it to forget keeps nothing from the person: it only stops using the relay', async () => {
+  const r1 = await relay(), r2 = await relay(), A = await open();
+  await A.share({ routes: [`relay:${r1.url}`, `relay:${r2.url}`] }); A.append('ws+', { id: 'w1', name: 'x' }); await A.syncOnce();
+  const held = r1.store.size; assert.equal(await A.removeRoute(`relay:${r1.url}`), undefined); assert.equal(r1.store.size, held, 'it keeps what it had: it was not asked');
+});
+
+test('erasing a relay that is still in use is undone by the next sync, and a place that cannot be asked says so', async () => {
+  const r1 = await relay(), A = await open({ adapters: { odd: () => ({ list: async () => [], get: async () => null, putNew: async () => {} }), old: (uri, key) => { const c = N.httpCarrier(uri.slice(4), { spaceKey: key }); return { list: () => c.list(), get: (n) => c.get(n), putNew: (n, b) => c.putNew(n, b), erase: async () => { throw Object.assign(new Error('relay erase failed: 405'), { status: 405 }); } }; } } });
+  await A.share({ routes: [`relay:${r1.url}`, 'odd:somewhere', `old:${r1.url}`] }); A.append('ws+', { id: 'w1', name: 'x' }); await A.syncOnce();
+  assert.deepEqual(await A.eraseFrom(`relay:${r1.url}`), { erased: true }); assert.equal(r1.store.size, 0);
+  await A.syncOnce(); assert.ok(r1.store.size > 0, 'still a route, so it was filled again: to leave, remove the route');
+  const odd = await A.eraseFrom('odd:somewhere'); assert.equal(odd.erased, false); assert.match(odd.why, /cannot be asked to forget/);
+  const old = await A.eraseFrom(`old:${r1.url}`); assert.equal(old.erased, false); assert.match(old.why, /older code/);
+  assert.equal((await A.eraseFrom('relay:http://127.0.0.1:1')).erased, false, 'a route this space does not have');
+  const out = await A.removeRoute('odd:somewhere', { erase: true }); assert.equal(out.erased, false, 'the route is dropped even when it could not be asked: leaving is the person\'s call');
+  assert.ok(!A.routeList().some((x) => x.uri === 'odd:somewhere'));
+});

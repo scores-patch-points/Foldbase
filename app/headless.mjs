@@ -31,6 +31,7 @@ if (!passphrase) { console.error('headless node needs a passphrase (--passphrase
 const routes = (flags.routes ? String(flags.routes).split(',') : []).map((r) => r.trim()).filter(Boolean);
 
 const space = await openSpace({
+  holdEverything: true,   // an always-on node is where copies are kept
   name: flags.name || 'eodb',
   backend: fsBackend(path.join(dir, 'store')),
   blobBackend: fsBackend(path.join(dir, 'blobs')),
@@ -70,9 +71,10 @@ if (flags['lxmf-bot']) {
 // Any number of devices can do this; the claims in the shared log are the coordination.
 if (flags.worker) {
   const { workerPass } = await import('./worker.mjs');
+  const { bridgeTokenFor } = await import('./connect/guard.mjs');   // so an email automation run here is let through serve.mjs's door
   const ms = Number(flags['worker-ms'] || 30_000);
   const pass = async () => {
-    try { const r = await workerPass(space, {}); if (r.poll.length || r.events.length || r.errors.length) process.stdout.write(JSON.stringify({ pass: r }) + '\n'); }
+    try { const r = await workerPass(space, { bridgeToken: bridgeTokenFor }); if (r.poll.length || r.events.length || r.errors.length) process.stdout.write(JSON.stringify({ pass: r }) + '\n'); }
     catch (e) { process.stderr.write('worker pass: ' + (e && e.message || e) + '\n'); }
   };
   await pass();

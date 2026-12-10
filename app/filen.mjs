@@ -160,6 +160,7 @@ export function filenCarrier(session, opts) {
   return {
     list: async () => (await f.list()).filter((n) => n.startsWith('route-')).map((n) => decodeURIComponent(n.slice(6))),
     get: (name) => f.get(file(name)),
+    del: (name) => f.del(file(name)),
     async putNew(name, bytes) {
       const had = await f.get(file(name));
       if (had) { if (had.length === bytes.length && had.every((x, i) => x === bytes[i])) return; throw Object.assign(new Error(`${name} exists with different bytes; carriers never overwrite`), { status: 409 }); }
