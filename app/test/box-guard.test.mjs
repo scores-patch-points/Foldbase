@@ -54,6 +54,9 @@ test('3. the rules: only a busy, long-running orphan counts, an experiment\'s is
   assert.deepEqual(kinds([row({ ppid: 777 })], { all: true }), ['5000:attached'], 'but can be shown');
   assert.deepEqual(kinds([row({ elapsed: 300, cpu: 290 })]), [], 'under ten minutes');
   assert.deepEqual(kinds([row({ cpu: 100 })]), [], 'an idle one (3% of a core)');
+  assert.deepEqual(kinds([row({ cpu: 1260 })]), ['5000:certain'], 'a busy loop on an overloaded machine, which got 35% of a core (the eight of 10 Dec 2026 got 30 to 40%): still found');
+  assert.deepEqual(kinds([row({ cpu: 359 })]), [], 'just under a tenth of a core over the hour: left alone');
+  assert.deepEqual(kinds([row({ cpu: 361 })]), ['5000:certain'], 'just over: found');
   assert.deepEqual(kinds([row({ uid: 0 })]), [], 'another user\'s');
   assert.deepEqual(kinds([row({ pid: 900 }), row({ pid: 901 }), row({ pid: 1 }), row({ pid: 0 })]), [], 'never itself, its parent, or pid 1');
   assert.deepEqual(kinds([row({}), row({ pid: 5001 })], { only: [5001] }), ['5001:certain'], 'only the ones asked for');
