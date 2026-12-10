@@ -44,7 +44,7 @@ import * as Automation from './automation.mjs';
 import * as Project from './project.mjs';
 import { makeName } from './naming.mjs';
 import * as Br from './branches.mjs';
-import { syncMap } from './syncmap.mjs';
+import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { deviceCode, sameCode, stillVerified } from './welcome.mjs';
 
@@ -1222,9 +1222,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // the devices the space has let in, from the grants in force: a device that has never written is still one of them
       const mayWrite = new Map();   // device -> whether any grant of it carries the right to write
       for (const c of capsNow) { const m = /^(guest\.)?([0-9a-f]{8})\.\*$/.exec(String(c.writer)); if (m) { const d = `${m[1] || ''}${m[2]}`; mayWrite.set(d, mayWrite.get(d) || (Array.isArray(c.rights) && c.rights.includes('write'))); } }   // regex-ok: the writer-name format of a grant, not language
-      // WHOSE devices: this one, and the mirrors the founder linked (the devices that are the owner's own; some are marked always-on servers). Another person's device is not listed and its id is not
-      // returned: the map must not be a way to learn who else is in a space. A device that writes is not listed unless it is this one, because nothing here says a writer is the owner's and not a collaborator's.
-      const own = new Set(net.self ? [net.self] : []); if (!everyone && !guest && share) for (const d of space.devices()) if (d.mirror) own.add(`guest.${d.id}`);
+      // WHOSE devices (the person's, in their words: a device they set up themselves and can prove is theirs by a code that one device shows and the other is given): this one; the mirrors the founder linked
+      // (some are marked always-on servers); and any device whose code the person has checked on THIS one (members()/verifyMember: a code made from the device's key, kept here, and void if its key changes).
+      // Another person's device is not listed and its id is not returned: the map must not be a way to learn who else is in a space. A device that writes is not listed until its code has been checked.
+      const own = new Set(net.self ? [net.self] : []);
+      if (!everyone) {
+        if (!guest && share) for (const d of space.devices()) if (d.mirror) own.add(`guest.${d.id}`);
+        const present = new Set([...mayWrite.keys(), ...core.entries(h).map((e) => syncDeviceOf(e.by))]);   // the form a device's name takes in the log: a joined device is guest.<id>, the one that made the space is <id>
+        for (const m of space.members()) if (!m.self && m.verified && !m.changed) for (const k of [m.id, `guest.${m.id}`]) if (present.has(k)) own.add(k);
+      }
       const known = [...mayWrite.keys()].filter((d) => everyone || own.has(d)), readOnly = [...mayWrite].filter(([d, w]) => !w && (everyone || own.has(d))).map(([d]) => d);   // a mirror writes almost nothing, so what it has seen cannot be read from here
       return syncMap({ entries: core.entries(h), self: net.self, known, readOnly, names: net.names, isApp, report: space.report().share, routes: net.routes, only: everyone ? null : own });
   }
