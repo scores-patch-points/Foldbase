@@ -13,6 +13,7 @@
 //   EODB_OPENCODE_URL=http://127.0.0.1:4096 EODB_OPENCODE_PASSWORD=pw node app/serve.mjs 8852
 //   ngrok http <port>                  -> https://<host>.ngrok.app (all of it, over HTTPS)
 //   EODB_RELAY_KEY=<secret> node app/serve.mjs    -> the relay takes new spaces only from whoever holds that secret (box.mjs)
+//   EODB_NO_BRIDGES=1 node app/serve.mjs          -> the OpenCode and mail bridges answer nobody (say this behind a Tor onion service)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -65,6 +66,8 @@ const say = (res, code, body, more = {}) => { res.writeHead(code, { 'content-typ
 
 /** /pair/bridge, /oc/* and /mail/*: everything that is behind the key */
 function bridges(req, res, u) {
+  // EODB_NO_BRIDGES=1 shuts them whatever key is held: behind a Tor onion service every visitor is handed on from this machine, so the bridges are better not there at all
+  if (process.env.EODB_NO_BRIDGES === '1') return say(res, 403, { error: 'the bridges are shut on this server (EODB_NO_BRIDGES=1)' });
   if (u.pathname === '/pair/bridge' && req.method === 'GET') {
     return pairingPage(res, { endpoint: '/pair/bridge', title: 'Mail and OpenCode', done: 'This browser can now use mail and OpenCode here.', where: 'in the file ~/.foldbase/bridge-token on the computer that runs it, or its EODB_BRIDGE_TOKEN', links: [['/', 'Open Foldbase'], ['/?dev', 'Open it with OpenCode']] });
   }

@@ -6,6 +6,7 @@
 // carried verbatim as data (a note's text). Nothing here reads meaning into the text.
 //   help | status | recent [n] | note <text>
 import { tcpChannel } from './tcp.mjs';
+import { torMode, torOnlyRefusal } from './tor.mjs';
 
 const NOTES_DOC = 'lxmf-notes';
 const RATE = { perMinute: 30 };
@@ -45,6 +46,7 @@ export const COMMANDS = {
 
 /** attach a bot to `space` through the local daemon at `bridge`. `allow`: LXMF addresses (32 hex) that may command it; at least one. */
 export async function startLxmfBot(space, { bridge = process.env.EODB_LXMF_BRIDGE || '127.0.0.1:7772', allow = [] } = {}) {
+  if (torMode() === 'only') throw torOnlyRefusal('the LXMF bot', 'the LXMF daemon sends over its own networks, not through Tor');
   const allowed = new Set(allow.map((a) => String(a).trim().toLowerCase()).filter((a) => a.length === 32));
   if (!allowed.size) throw new Error('lxmf bot: give at least one allowed LXMF address (--bot-allow). It never answers someone who merely messages it.');
   const [host, port] = bridge.split(':');
