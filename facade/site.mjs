@@ -2,6 +2,7 @@
 // The site definition is itself an entry (kind "site", cell DEF·Pattern): { title, pages: [{ path, title, view|kind|query }] }.
 // Rendering runs each page's query and discloses every row to the reader (default "*" = the public standpoint), so one log
 // yields a different site per reader. Bodies are objects; a scalar body is disclosed whole (no field redaction).
+// The reader is a view, not a lock: the server answers only to a key, but a key reads everything that is not sealed, and `?as=` names any reader.
 import { libs, openRead } from './store.mjs';
 import { ask } from './db.mjs';
 import { disclose } from './grant.mjs';
