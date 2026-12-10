@@ -128,3 +128,13 @@ test('a key that changes after it was checked is not the key that was checked; t
   assert.equal(stillVerified('aa', { box: 'aa' }), true); assert.equal(stillVerified('aa', { box: 'bb' }), false, 'a different key to be written to'); assert.equal(stillVerified(undefined, { box: 'aa' }), false, 'never checked'); assert.equal(stillVerified('aa', null), false);
   assert.equal(sameCode('ABCD EFGH IJKL MNOP', 'abcd-efgh-ijkl-mnop'), true); assert.equal(sameCode('abcd-efgh-ijkl-mnoq', 'abcd-efgh-ijkl-mnop'), false); assert.equal(sameCode('', ''), false, 'an empty code is not a code');
 });
+
+test('a new space can be made a conversation before it is shared and not after, once, and only by the device that made it; what a link carries can be asked', async () => {
+  const { routes, alice } = await network();
+  const fresh = await open(); assert.deepEqual(fresh.shareRoutes(), [], 'nothing to share through until it is shared');
+  assert.deepEqual(await fresh.beDm(2), { expect: 2, closed: false }); assert.deepEqual(fresh.report().dm, { expect: 2, closed: false });
+  await assert.rejects(() => fresh.beDm(1), (e) => e.code === 'DM_TOO_LATE', 'once'); await fresh.share({ routes }); assert.deepEqual(fresh.shareRoutes(), routes);
+  const shared = await open(); await shared.share({ routes }); await assert.rejects(() => shared.beDm(1), (e) => e.code === 'DM_TOO_LATE', 'not after it was shared');
+  const guestLink = await shared.share({ routes }), joined = await open({ join: guestLink }); await assert.rejects(() => joined.beDm(1), (e) => e.code === 'NOT_FOUNDER'); void alice;
+  assert.deepEqual((await open()).shareRoutes(), []);
+});

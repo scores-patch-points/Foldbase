@@ -545,7 +545,8 @@ body.immersive #main .vfile{height:100dvh}
 /* networks: the badge, the details window and the setup wizard */
 .netbadge{display:inline-flex;align-items:center;gap:5px;flex:none;border:1px solid var(--line2);background:var(--s2);color:var(--ink2);border-radius:999px;padding:2px 8px;font:600 11px/1.4 ui-monospace,Menlo,monospace;cursor:pointer}.netbadge:hover{background:var(--sel2)}
 .netbadge .dot{width:7px;height:7px;border-radius:50%;background:var(--mut)}.netbadge.nb-ok .dot{background:var(--ok,#3fb950)}.netbadge.nb-warn .dot{background:var(--warn,#d29922)}
-.nstat.warn{background:var(--warnbg)}.codebig{font-size:22px;font-weight:700;letter-spacing:.08em;text-align:center;padding:12px 14px;border-radius:12px;background:var(--s2);border:1px solid var(--line2);user-select:all;word-break:break-all}.netid{display:flex;gap:22px;flex-wrap:wrap;margin:6px 0 10px}.netid>div{display:flex;flex-direction:column}.netid b{font-size:15px}.netid small{color:var(--mut)}
+.nstat.warn{background:var(--warnbg)}.netbadge.nb-ask{border-color:var(--accent,#7c5cff)}.netbadge.nb-ask .dot{background:var(--accent,#7c5cff);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#7c5cff) 30%,transparent)}
+.codebig{font-size:22px;font-weight:700;letter-spacing:.08em;text-align:center;padding:12px 14px;border-radius:12px;background:var(--s2);border:1px solid var(--line2);user-select:all;word-break:break-all}.netid{display:flex;gap:22px;flex-wrap:wrap;margin:6px 0 10px}.netid>div{display:flex;flex-direction:column}.netid b{font-size:15px}.netid small{color:var(--mut)}
 .wdots{display:flex;gap:6px;margin:0 0 10px}.wdots i{width:22px;height:4px;border-radius:2px;background:var(--line2)}.wdots i.on{background:var(--acc)}
 .wpick{display:flex;flex-direction:column;gap:3px;align-items:flex-start;width:100%;text-align:left;background:var(--s1);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;cursor:pointer;color:var(--ink);font:inherit;margin-bottom:8px}.wpick b{font-size:15px}
 .wpick.on,.wcard.on>.wpick{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}.wbig{min-height:64px}.wsmall{padding:9px 12px;margin:6px 0 0}.wtag{font-size:11.5px;color:var(--acc);font-weight:600}
@@ -1427,6 +1428,12 @@ function showAccount(n){const own=n===window.__SPACE;
   f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:200;background:var(--bg)';f.src=location.pathname+'?framed='+encodeURIComponent(n);document.body.appendChild(f);ACCOUNTS.set(n,f);}
  for(const [name,f] of ACCOUNTS)f.style.display=name===n?'block':'none';
  localStorage.setItem('eodb-space',n);closeM();}
+/* a space opened in a frame of its own WITHOUT being shown unless asked: a conversation is made in the background, and joined from an invitation. `hash` (a join link) goes in the frame's address, where the app reads it at boot. */
+function openAccountFrame(n,hash,show){
+ if(!ACCOUNTS.has(n)){const f=document.createElement('iframe');f.className='account';f.title='Account: '+n;f.allow='microphone; camera; clipboard-read; clipboard-write; fullscreen';
+  f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:200;background:var(--bg);display:none';f.src=location.pathname+'?framed='+encodeURIComponent(n)+(hash||'');document.body.appendChild(f);ACCOUNTS.set(n,f);}
+ if(show)showAccount(n);return ACCOUNTS.get(n);}
+function closeAccountFrame(n){const f=ACCOUNTS.get(n);if(f){f.remove();ACCOUNTS.delete(n);}}
 function dropAccount(n){const f=ACCOUNTS.get(n);if(f){f.remove();ACCOUNTS.delete(n);}showAccount(window.__SPACE);}
 function openSpaceInTab(n){window.open(location.pathname+'?space='+encodeURIComponent(n),'_blank','noopener');}
 function createSpace(n){n=String(n||'').trim()||'New space';const s=listSpaces();if(!s.length&&currentSpace()!==n)s.push(currentSpace());if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}pickSpace(n);return n;}
@@ -3001,8 +3008,49 @@ function routeName(u){if(u.startsWith('nostr:'))return 'Introduction relay ('+u.
 /* networks: which network and which device this is (a small badge), its details and how to add someone, and the setup wizard (network-ui.mjs, network-plan.mjs). The engine says what is true; this only shows it and asks. */
 let NETC={};
 function netSummary(){const now=Date.now();if(NETC.v&&NETC.d===D&&now-NETC.t<4000)return NETC.v;try{NETC={v:ENGINE.networkSummary(),t:now,d:D};}catch(e){NETC={v:NETC.v||null,t:now,d:D};}return NETC.v;}
-function netBadge(){try{const s=netSummary();return s?EODB_NETUI.badgeHtml(s,{esc,ic}):'';}catch(e){return '';}}
-function openNetwork(ev){if(ev)ev.stopPropagation();NETC={};const s=netSummary();if(!s)return;openSheet(EODB_NETUI.detailsHtml(s,{link:U.shareLink||''},{esc,ic}));}
+function netBadge(){try{const s=netSummary();if(!s)return '';refreshInvites();return EODB_NETUI.badgeHtml({...s,pendingInvites:NETINV.length},{esc,ic});}catch(e){return '';}}
+function openNetwork(ev){if(ev)ev.stopPropagation();NETC={};NETINVAT=0;refreshInvites();const s=netSummary();if(!s)return;openSheet(EODB_NETUI.detailsHtml(s,{link:U.shareLink||'',invites:NETINV},{esc,ic}));}
+/* private conversations: a space of its own for two. Started from a device whose code was checked (the engine refuses otherwise); the other person sees an invitation in their network window and accepts it. */
+let NETINV=[],NETINVAT=0,NETINVBUSY=false;
+const CONV_TAKEN='eodb-conv-taken';
+function convTaken(){try{return JSON.parse(localStorage.getItem(CONV_TAKEN)||'[]');}catch(e){return [];}}
+function convName(base){const have=new Set(listSpaces());let n=base,i=2;while(have.has(n))n=base+' '+i++;return n;}
+function convRegister(name){const l=listSpaces();if(!l.length)l.push(currentSpace());if(!l.includes(name))l.push(name);localStorage.setItem('eodb-spaces',JSON.stringify(l));}
+function convForget(name){localStorage.setItem('eodb-spaces',JSON.stringify(listSpaces().filter(x=>x!==name)));try{const d=JSON.parse(localStorage.getItem('eodb-drop')||'[]');if(!d.includes(name))d.push(name);localStorage.setItem('eodb-drop',JSON.stringify(d));}catch(e){/* none */}}
+async function frameEngine(f,ms){const t0=Date.now();while(Date.now()-t0<(ms||30000)){try{const E=f.contentWindow.ENGINE;if(E&&E.role&&typeof E.beDm==='function')return E;}catch(e){/* not there yet */}await new Promise(r=>setTimeout(r,200));}throw new Error('the new space did not open');}
+async function startConversation(pub){
+  const V=EODB_NETUI.COPY.conversation,m=((netSummary()||{}).members||[]).find(x=>x.pub===pub);
+  if(!m||!m.verified||m.changed){alert(V.notChecked);return;}
+  const host=accountsHost(),name=convName('Private '+Math.random().toString(16).slice(2,6)),me=((netSummary()||{}).members||[]).find(x=>x.self),label=[me&&me.name,m.name].filter(Boolean).join(' & ')||V.label;convRegister(name);   // the name a joined space keeps is its founder's, so it says nothing about either person; the label does
+  try{
+    const f=host.openAccountFrame(name,'',false);let E=await frameEngine(f);
+    // a new space keeps nothing until something has to be kept, and the first thing that does (the link) swaps in the real engine: what was set on the placeholder would be lost with it. So it is made real first.
+    if(f.contentWindow.keepNow){if(!await f.contentWindow.keepNow())throw new Error('the new space could not be kept');E=await frameEngine(f);}
+    await E.beDm(1);const routes=ENGINE.shareRoutes();if(!routes.length)throw new Error('this network has no place to meet yet');
+    const link=await E.share({routes});await ENGINE.sealInvite(pub,link,'dm');
+    try{await E.append('space=',{name:label});}catch(e){/* the name is only a label */}
+    NETC={};openSheet(EODB_NETUI.conversationStartedHtml(m.name,name,{esc,ic}));
+  }catch(e){convForget(name);try{host.closeAccountFrame(name);}catch(x){/* gone */}alert(V.failed+': '+(e&&e.message||e));}
+}
+function openConversation(name){closeM();switchSpace(name);}
+function refreshInvites(){
+  const now=Date.now();if(NETINVBUSY||now-NETINVAT<4000)return;NETINVBUSY=true;NETINVAT=now;
+  (async()=>{try{
+    const taken=new Set(convTaken()),people=((netSummary()||{}).members||[]);
+    const list=(await ENGINE.invitesForMe()).filter(i=>i.purpose==='dm'&&!taken.has(i.id)).map(i=>{const lane=String(i.by).split('.'),id8=lane[0]==='guest'?lane[1]:lane[0],m=people.find(x=>x.id===id8);return{id:i.id,link:i.link,who:(m&&m.name)||''};});
+    const changed=list.map(x=>x.id).join()!==NETINV.map(x=>x.id).join();NETINV=list;if(changed&&typeof render==='function')render();
+  }catch(e){/* not ready yet */}finally{NETINVBUSY=false;}})();
+}
+async function acceptConversation(id){
+  const V=EODB_NETUI.COPY.conversation,inv=NETINV.find(x=>x.id===id);if(!inv)return;
+  try{
+    // the space takes the name its founder gave it, made unique on this device (joinTarget, at boot): the frame is given that very name, and nothing is registered ahead of it, or it would find the name taken
+    const B=await waitBoot(),base=(B.spaceOf&&B.spaceOf(inv.link))||'Shared';let name=base,i=1;
+    while(listSpaces().includes(name)||(await B.keymodeFor(name))!=null)name=base+(i++===1?' (shared)':' (shared '+i+')');
+    closeM();accountsHost().openAccountFrame(name,'#join='+inv.link,true);
+    const taken=convTaken();taken.push(id);localStorage.setItem(CONV_TAKEN,JSON.stringify(taken));NETINV=NETINV.filter(x=>x.id!==id);NETC={};
+  }catch(e){alert(V.acceptFailed+': '+(e&&e.message||e));}
+}
 /* checking a device: its code on this screen, the other person's typed in. The engine keeps the answer on this device only (verifyMember). */
 async function openCheck(pub){
   const m=((netSummary()||{}).members||[]).find(x=>x.pub===pub);if(!m)return;

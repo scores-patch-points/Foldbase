@@ -1477,6 +1477,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return [...out.values()];
     },
     /** put an invitation to ANOTHER space (a conversation, an administrator's read access) in this one's log, sealed to one device's key: everyone here can see that it exists and for which device, only that device can read it */
+    /** make this space a conversation: a new space, before it is shared, that closes itself once `expect` devices are in. The page makes a space for the conversation and then says so here. */
+    async beDm(expect = 1) {
+      if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made a space can make it a conversation');
+      if (share || dmState) throw new core.PharosError('DM_TOO_LATE', 'a space becomes a conversation before it is shared, and only once');
+      dmState = { expect: Math.max(1, Number(expect) || 1), closed: false }; await store.putSecret('dm', te.encode(JSON.stringify(dmState))); await store.flush(); return { ...dmState };   // flushed: the page may swap this engine for another on the same store straight after
+    },
+    /** the places a link to this space carries (none until it is shared): what a conversation made from here is shared through */
+    shareRoutes() { return share ? linkRoutes().filter((r) => !isHand(r)) : []; },
     /** the short code of a device in this network, to read aloud to the person it belongs to (or to compare with the one they read) */
     async memberCode(pub) { const m = space.members().find((x) => x.pub === pub); if (!m) throw new core.PharosError('NO_SUCH_MEMBER', 'that device has not published a key'); return deviceCode(m); },
     /** this device's own code: the one to read to someone who is checking it */

@@ -90,6 +90,14 @@ export const COPY = {
     ok: 'It matches. This is their device. You can start a private conversation with it.', bad: 'That is not this device\u2019s code. Do not start a private conversation with it. Ask them to read it again and check the name. If it still does not match, this is not the device it says it is.',
     notReady: 'This device has not shared its code yet. Open the app once more, wait a moment, then try again.', back: 'Back to the network', close: 'Close',
   },
+  // a private conversation: a space of its own for two, started from a device whose code was checked, and accepted by the other person from an invitation in their network window
+  conversation: {
+    label: 'Private conversation', start: 'Start a private conversation', startedTitle: 'Private conversation started', started: (name) => `It is a space of its own that only you and ${name || 'they'} can open. ${name || 'They'} will see an invitation in the network window the next time the app is open.`,
+    open: 'Open it', close: 'Close', failed: 'The conversation was not started', notChecked: 'Check this device\u2019s code first.',
+    invitesTitle: 'Invitations', invitedYou: (who) => `${who || 'Someone'} invited you to a private conversation.`, someone: 'Someone', accept: 'Accept',
+    inviteHelp: 'It opens as a space of its own. Only the two of you can read it, not the people who run this network.', acceptFailed: 'The invitation could not be opened',
+    badgeTip: 'A private conversation is waiting for you.',
+  },
   buttons: { next: 'Next', back: 'Back', skip: 'Skip', choose: 'Choose', setUp: 'Set up', show: 'Show me how', cancel: 'Cancel' },
 };
 
@@ -108,7 +116,8 @@ const roleName = (role) => (ROLE_INFO[role] || ROLE_INFO.node).name;
 /** the small badge next to the network's name: a dot for how things stand, and this device's short ID */
 export function badgeHtml(summary, h) {
   const { esc } = H(h), dot = summary.plan.dot;
-  return `<button class="netbadge nb-${dot}" type="button" onclick="openNetwork(event)" title="${esc(COPY.badgeTip(summary.ids.node))}" aria-label="${esc(COPY.badgeTip(summary.ids.node))}"><i class="dot"></i><span>${esc(summary.ids.nodeShort)}</span></button>`;
+  const tip = COPY.badgeTip(summary.ids.node) + (summary.pendingInvites ? ` ${COPY.conversation.badgeTip}` : '');
+  return `<button class="netbadge nb-${dot}${summary.pendingInvites ? ' nb-ask' : ''}" type="button" onclick="openNetwork(event)" title="${esc(tip)}" aria-label="${esc(tip)}"><i class="dot"></i><span>${esc(summary.ids.nodeShort)}</span></button>`;
 }
 
 const how = (list, esc) => `<ol class="nhow">${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`;
@@ -119,9 +128,20 @@ export function peopleHtml(members, h) {
   const { esc, ic } = H(h), P = COPY.people, others = (members || []).filter((m) => !m.self); if (!others.length) return '';
   const rows = others.map((m) => {
     const state = m.changed ? ['c-w', P.changed] : m.verified ? ['c-ok', P.checked] : ['', P.notChecked];
-    return `<div class="mrow">${ic('shield-check')}<span><b>${esc(m.name || P.unnamed)}</b>${m.admin ? ` <i class="chip" style="font-style:normal">${esc(P.admin)}</i>` : ''} <i class="chip ${state[0]}" style="font-style:normal">${esc(state[1])}</i><div class="note mono">${esc(m.id)}</div></span><button class="b${m.verified ? ' g' : ''}" type="button" onclick="openCheck('${esc(m.pub)}')">${esc(m.verified ? P.again : P.check)}</button></div>`;
+    return `<div class="mrow">${ic('shield-check')}<span><b>${esc(m.name || P.unnamed)}</b>${m.admin ? ` <i class="chip" style="font-style:normal">${esc(P.admin)}</i>` : ''} <i class="chip ${state[0]}" style="font-style:normal">${esc(state[1])}</i><div class="note mono">${esc(m.id)}</div></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${m.verified && !m.changed ? `<button class="b p" type="button" onclick="startConversation('${esc(m.pub)}')">${esc(COPY.conversation.start)}</button>` : ''}<button class="b${m.verified ? ' g' : ''}" type="button" onclick="openCheck('${esc(m.pub)}')">${esc(m.verified ? P.again : P.check)}</button></span></div>`;
   }).join('');
   return `<div class="gt">${esc(P.title)}</div><div class="note" style="margin-bottom:8px">${esc(P.intro)}</div>${rows}`;
+}
+/** the invitations to private conversations waiting for this device: [{ id, who }] */
+export function invitesHtml(invites, h) {
+  const { esc, ic } = H(h), V = COPY.conversation; if (!invites || !invites.length) return '';
+  return `<div class="gt">${esc(V.invitesTitle)}</div><div class="note" style="margin-bottom:8px">${esc(V.inviteHelp)}</div>` + invites.map((i) => `<div class="mrow">${ic('chat-circle-text')}<span><b>${esc(V.invitedYou(i.who))}</b></span><button class="b p" type="button" onclick="acceptConversation('${esc(i.id)}')">${esc(V.accept)}</button></div>`).join('');
+}
+/** what is shown once a conversation has been started: where it is, and the way in */
+export function conversationStartedHtml(name, spaceName, h) {
+  const { esc, ic } = H(h), V = COPY.conversation;
+  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(V.startedTitle)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(V.close)}" onclick="closeM()">${ic('x')}</button></div>`
+    + `<div class="nstat ok">${ic('shield-check')}<div><b>${esc(V.started(name))}</b></div></div><button class="b p" type="button" onclick="openConversation('${esc(spaceName)}')">${esc(V.open)}</button>`;
 }
 /** the screen for checking one device: your own code to read out, a box for theirs. `mine` is this device's code (null if it has none yet). */
 export function checkHtml(member, { mine = null } = {}, h) {
@@ -140,7 +160,7 @@ export function checkResultHtml(ok, h) {
     : `<div class="nstat warn">${ic('warning')}<div><b>${esc(C.bad)}</b></div></div>`;
 }
 
-export function detailsHtml(summary, { link = '' } = {}, h) {
+export function detailsHtml(summary, { link = '', invites = [] } = {}, h) {
   const { esc, ic } = H(h), D = COPY.details, p = summary.plan;
   const places = p.places.length ? p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))} · ${esc(x.down ? D.notWorking : D.working)}</div></span></div>`).join('') : `<div class="note">${esc(D.none)}</div>`;
   const devices = summary.nodes.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${esc(n.name || n.nodeId)}</b>${n.self ? ` <i class="chip c-ok" style="font-style:normal">${esc(D.here)}</i>` : ''}<div class="note">${esc(n.nodeId)} · ${esc(roleName(n.role))}</div></span></div>`).join('');
@@ -148,7 +168,7 @@ export function detailsHtml(summary, { link = '' } = {}, h) {
     ? `<div class="gt">${esc(D.add)}</div><div class="note" style="margin-bottom:8px">${esc(D.addLine)}</div>${link ? `<div style="display:flex;gap:8px"><input class="txt mono" readonly value="${esc(link)}" aria-label="${esc(D.add)}" onclick="this.select()"><button class="b" type="button" onclick="netCopyLink()">${esc(D.copy)}</button><button class="b p" type="button" onclick="netSendLink()">${esc(D.send)}</button></div>` : `<button class="b p" type="button" onclick="netMakeLink()">${esc(D.add)}</button>`}`
     : `<div class="gt">${esc(D.add)}</div><div class="note">${esc(D.guest)}</div>`;
   return `<div class="fh" style="margin-bottom:6px"><h2>${esc(D.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="Close" onclick="closeM()">${ic('x')}</button></div>`
-    + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${esc(summary.deviceName)} · ${esc(roleName(summary.role))}</small></div></div>`
+    + invitesHtml(invites, h) + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${esc(summary.deviceName)} · ${esc(roleName(summary.role))}</small></div></div>`
     + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn" style="margin:6px 0">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note" style="margin:6px 0">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
     + (summary.founder && !summary.mirror ? `<button class="b ${p.state === 'ready' ? 'g' : 'p'}" type="button" onclick="openWizard()">${esc(p.state === 'ready' ? D.change : D.setup)}</button>` : '')
     + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h)}${add}`;
