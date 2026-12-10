@@ -10,7 +10,7 @@ The rule: nothing here knows what a file or a folder is. Hyphae speaks pocket an
 |---|---|---|
 | Device | Physical hardware | Built |
 | Node | A device's identity in one pocket, with its own key. One computer shows a different ID in each pocket | Built (`app/network-id.mjs`) |
-| **Account** | A person's signed set of nodes | **Built here**: `account.mjs`, as its own log. Not yet read by the engine |
+| **Account** | A person's signed set of nodes. It is signed by one DEVICE key per device (kept in the account's own log, never in a pocket), and each pocket node is bound to its device by a `bind` record | **Built here**: `account.mjs`. Read by the engine only through `app/account-pockets.mjs` |
 | Pocket | Accounts that share data directly. A DM is a pocket of two | Built under another name (network, space) |
 | **Commons** | The web of who one account shares pockets with. Derived, never stored, private to the account that derives it, one hop wide | **Built here**: `commons.mjs` |
 | Route | Anything that carries or stores sealed bytes: a relay, Drive, Nostr, a radio link | Built |
@@ -19,22 +19,25 @@ The app's own copy keeps saying "network" until a decision is made; these words 
 
 ## What is here
 
-- `account.mjs`, the Convener. `found`, `add` (the new node signs its own consent; the sponsor is written down), `revoke` (one record; `keptThrough` says how much of the node's own chain still counts), `fold` (the same answer from the same set of records, in any order), `acceptsEvent`, `sponsees`.
+- `account.mjs`, the Convener. `found`, `add` (the new device signs its own consent; the sponsor is written down), `bind` (a device says a pocket node is its own, with that pocket key's consent), `revoke` (one record; ends the device and so every node bound to it; `keptThrough` says how much of the device's own chain still counts), `fold` (the same answer from the same set of records, in any order), `nodeStatus`, `acceptsEvent`, `sponsees`.
 - `commons.mjs`, the Cartographer. `commons(me, states, pockets)`, `overlap`, `accountOf`.
 - `index.mjs`, the door. `SEAM.md`, what the check of the engine found.
 - `test/`: `node --test hyphae/test/*.test.mjs`. Needs only Node 20 or later.
+- Outside this folder, on Foldbase's side of the line: `app/account-pockets.mjs` (`bindNode`, `revokedIn`, `enforce`) joins an account to a pocket, and `signBinding` in `app/engine.mjs` is the one thing a pocket key signs for it. Its tests are `app/test/account-pockets.test.mjs`.
 
 ## Where M1 stands against its gate
 
 | Gate item | State |
 |---|---|
-| Add a second device, revoke it, and every node rejects its later events | **Holds at the account level** (`account.test.mjs` 2, 3, 4, 6). Not yet wired into a pocket: no engine code reads an account |
-| The commons lists exactly the accounts that share a pocket with this one | **Holds** over pockets given as lists of node keys (`commons.test.mjs` 1) |
+| Add a second device, revoke it, and every node rejects its later events | **Holds in the account** (`account.test.mjs` 2, 3, 4, 6, 16) **and in a pocket the account's own device founded**, on real spaces over a relay (`account-pockets.test.mjs` 1). **Not yet in a pocket someone else founded**: its founder has to act, and nothing carries the request |
+| The commons lists exactly the accounts that share a pocket with this one | **Holds** over pockets given as lists of pocket node keys (`commons.test.mjs` 1) |
 | Hyphae loads with no Foldbase file in its imports | **Holds for what is in this folder** (`seam.test.mjs`). The engine itself is not split: see `SEAM.md` |
 | CI runs the app tests | **Not done.** CI runs this folder's tests and the parse check; the app suite is not in it |
 
 ## Typed gaps
 
+- Only the device that founded a pocket can remove a device from it (engine `removeDevices`). In a pocket another account founded, `enforce` returns the nodes to ask its founder about (`askFounder`); nothing sends that ask. Until it does, a revoked device stays in that pocket.
+- What a pocket keeps of a removed node's earlier entries is the pocket's own rule (the founder vouches for what it had seen). The account's `keptThrough` governs only the device's own key.
 - Any active node may revoke any other. A stolen device can lock the person out. The way back is a recovery key above the device keys, with a delay the other devices can cancel, which is not built.
 - Two nodes that revoke each other at once are both out, because nobody can tell which was right.
 - A node that was revoked is revoked for good. A device that returns comes back as a new node with a new key.

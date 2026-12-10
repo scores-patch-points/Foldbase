@@ -1,7 +1,12 @@
 // account.mjs: the Convener (INS·Pattern). An ACCOUNT is one signed record that lists a person's nodes, joinable and revocable as a unit.
 //
 // Hyphae's words (see README.md): a device holds one NODE per pocket, each with its own key; an account is a signed set of nodes; a pocket is
-// accounts connected directly; the commons is each account's private view across its pockets (commons.mjs). Nothing in here knows what a file,
+// accounts connected directly; the commons is each account's private view across its pockets (commons.mjs).
+//
+// TWO KINDS OF KEY. The account is signed by DEVICE keys: one per device, made once, kept in the account's own private log and never written into any pocket. Each
+// pocket gives that device a separate NODE key, so one computer cannot be matched across pockets. The account joins the two with a `bind` record: "this pocket
+// node is on this device". The pocket key signs its own consent to it. That is what makes revoking one step: ending a device ends every node bound to it, in
+// every pocket, and no pocket ever sees the list of a person's nodes, because the account log does not go into a pocket. Nothing in here knows what a file,
 // a folder or a mail is. It knows keys, signatures, and which of them are one person's.
 //
 // THE RECORDS. An account is a small log of signed records, each citing the records its writer had seen (`prev`), so order is ancestry and never a clock.
@@ -10,6 +15,8 @@
 //            The sponsor is written down: it is the record of who let whom in, which pruning a person and everyone they let in will need (the Pruner).
 //   revoke   an active node ends a node: itself, or another. One record, one step. `keptThrough` says how many of that node's own entries (by sequence number,
 //            as the revoker saw them) still count; everything it wrote after that does not.
+//   bind     an active device says that a pocket node is its own, with that pocket key's signature over the statement. The bound node is active while its
+//            device is. What a pocket keeps of a removed node's earlier entries is the pocket's own rule, not the account's, so a pocket node has no `keptThrough`.
 // A label for a device is sealed by the caller and carried as an opaque string, so a holder of the log sees no device name. Hyphae never seals or opens one.
 //
 // WHAT COUNTS. Everything is computed from the whole set of records, never from the order they arrived in. A record counts iff
@@ -41,6 +48,8 @@ const MAX_LABEL = 400;
 export class AccountError extends Error { constructor(code, message) { super(message); this.name = 'AccountError'; this.code = code; } }
 
 const joinText = (acct, node, by) => `hyphae-account-join/1\n${acct}\n${node}\n${by}`;
+/** what a pocket key signs to say "I am on device `device` of account `acct`" */
+export const bindText = (acct, device, pocketNode) => `hyphae-account-bind/1\n${acct}\n${device}\n${pocketNode}`;
 const text = (r) => `hyphae-account/1\n${r.op}\n${r.acct ?? ''}\n${[...r.prev].sort().join(',')}\n${r.node}\n${r.by}\n${r.label ?? ''}\n${r.proof ?? ''}\n${r.keptThrough ?? ''}`;
 const idOf = (r) => { const { id, ...rest } = r; return hex(core.sha256(enc(core.canonical(rest)))); };
 
@@ -48,7 +57,7 @@ const idOf = (r) => { const { id, ...rest } = r; return hex(core.sha256(enc(core
 function shapeProblem(r) {
   if (!r || typeof r !== 'object') return 'not a record';
   if (r.v !== 1) return 'unknown version';
-  if (!['found', 'add', 'revoke'].includes(r.op)) return 'unknown operation';
+  if (!['found', 'add', 'revoke', 'bind'].includes(r.op)) return 'unknown operation';
   if (!isPub(r.node) || !isPub(r.by) || !isSig(r.sig)) return 'bad key or signature';
   if (!Array.isArray(r.prev) || !r.prev.every(isId)) return 'bad citation';
   if (r.label !== null && !(isLine(r.label) && r.label.length <= MAX_LABEL)) return 'bad label';
@@ -57,6 +66,7 @@ function shapeProblem(r) {
   if (!isId(r.acct)) return 'bad account id';
   if (r.prev.length === 0) return 'cites nothing';
   if (r.op === 'add') return isSig(r.proof) && r.keptThrough === null ? null : 'an add needs the new node\'s proof';
+  if (r.op === 'bind') return isSig(r.proof) && r.keptThrough === null && r.label === null ? null : 'a bind needs the pocket node\'s proof';
   return r.proof === null && r.label === null ? null : 'a revoke carries no proof or label';
 }
 
@@ -66,6 +76,7 @@ export function problem(r) {
   if (r.id !== idOf(r)) return 'id does not match content';
   if (!verifyBytes(r.by, enc(text(r)), r.sig)) return 'bad signature';
   if (r.op === 'add' && !verifyBytes(r.node, enc(joinText(r.acct, r.node, r.by)), r.proof)) return 'the new node did not agree';
+  if (r.op === 'bind' && !verifyBytes(r.node, enc(bindText(r.acct, r.by, r.node)), r.proof)) return 'the pocket node did not agree';
   return null;
 }
 
@@ -86,7 +97,7 @@ export const consent = (acct, sponsorPub, nodeKey) => signBytes(nodeKey.priv, en
 export function add(log, signerKey, { node, proof, label = null }) {
   const st = fold(log);
   need(st, signerKey.pub, 'add');
-  if (st.nodes.has(node)) throw new AccountError('KNOWN_NODE', 'that node is already in this account (a revoked key is never taken back: use a new key)');
+  if (st.nodes.has(node) || st.pocketNodes.has(node)) throw new AccountError('KNOWN_NODE', 'that node is already in this account (a revoked key is never taken back: use a new key)');
   const r = mint({ op: 'add', acct: st.acct, prev: st.heads, node, label, proof }, signerKey);
   const bad = problem(r); if (bad) throw new AccountError('BAD_RECORD', bad);
   return r;
@@ -109,6 +120,23 @@ export function revoke(log, signerKey, target, { keptThrough = null } = {}) {
   return r;
 }
 
+/** what a pocket key signs to say it is on device `devicePub` of account `acct`; the key itself makes it (a test with a raw key, or the engine's own signBinding) */
+export const bindProof = (acct, devicePub, pocketKey) => signBytes(pocketKey.priv, enc(bindText(acct, devicePub, pocketKey.pub)));
+
+/**
+ * an active device says a pocket node is its own: `proof` is that pocket key's signature over bindText (bindProof, or the engine's signBinding).
+ * Once bound, the node is active for as long as the device is, and revoking the device ends it in whatever pocket it is in.
+ */
+export function bind(log, deviceKey, { pocketNode, proof }) {
+  const st = fold(log);
+  need(st, deviceKey.pub, 'bind a pocket node');
+  if (st.nodes.has(pocketNode)) throw new AccountError('KNOWN_NODE', 'that key is one of this account\'s devices: a pocket node has a key of its own');
+  if (st.pocketNodes.has(pocketNode)) throw new AccountError('KNOWN_NODE', 'that pocket node is already bound');
+  const r = mint({ op: 'bind', acct: st.acct, prev: st.heads, node: pocketNode, proof }, deviceKey);
+  const bad = problem(r); if (bad) throw new AccountError('BAD_RECORD', bad);
+  return r;
+}
+
 function need(st, pub, what) {
   const n = st.nodes.get(pub);
   if (!n || n.status !== 'active') throw new AccountError('NOT_ACTIVE', `only an active node of this account may ${what}`);
@@ -116,7 +144,9 @@ function need(st, pub, what) {
 
 /**
  * read an account out of a set of records, in any order and with any extras (another account's records, forged ones, ones whose parents have not arrived).
- * @returns { acct, founder, nodes: Map<pub, {pub, status:'active'|'revoked', sponsor, addedBy, label, keptThrough, revokedBy:[id], contested}>,
+ * @returns { acct, founder,
+ *            nodes: Map<devicePub, {pub, status:'active'|'revoked', sponsor, addedBy, label, keptThrough, revokedBy:[id], contested}>,
+ *            pocketNodes: Map<pocketPub, {pub, device, status, bindId, contested}>,
  *            counted:Map<id,record>, rejected:Map<id,why>, pending:[id], heads:[id] }
  */
 export function fold(records, { acct = null } = {}) {
@@ -214,9 +244,21 @@ export function fold(records, { acct = null } = {}) {
   }
   for (const n of nodes.values()) if (n.status === 'revoked' && n.keptThrough < 0) n.keptThrough = null;
 
+  // pocket nodes: each is active while the device it was bound to is. A node bound to two devices (its key agreed to both) is revoked as soon as either is: the safe reading.
+  const pocketNodes = new Map();
+  for (const r of recs) {
+    if (r.op !== 'bind' || !counted.has(r.id) || nodes.has(r.node)) continue;
+    const dev = nodes.get(r.by), have = pocketNodes.get(r.node);
+    if (!have) pocketNodes.set(r.node, { pub: r.node, device: r.by, status: dev.status, bindId: r.id, contested: false });
+    else if (have.device !== r.by) { have.contested = true; if (dev.status === 'revoked') have.status = 'revoked'; }
+  }
+
   const cited = new Set(recs.flatMap((r) => r.prev));
-  return { acct: id, founder: root.node, nodes, counted, rejected, pending: [...pending].sort(), heads: recs.filter((r) => !cited.has(r.id)).map((r) => r.id) };
+  return { acct: id, founder: root.node, nodes, pocketNodes, counted, rejected, pending: [...pending].sort(), heads: recs.filter((r) => !cited.has(r.id)).map((r) => r.id) };
 }
+
+/** 'active' or 'revoked' for a key this account knows, whether it is a device's own key or a pocket node bound to one; null for a key it does not know */
+export const nodeStatus = (state, pub) => state.pocketNodes.get(pub)?.status ?? state.nodes.get(pub)?.status ?? null;
 
 /** does an entry written by node `by` at sequence number `seq` in its own chain count for this account? An active node's always does; a revoked node's only up to what the revoker kept. */
 export function acceptsEvent(state, { by, seq }) {

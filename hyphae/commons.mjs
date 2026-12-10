@@ -6,14 +6,15 @@
 //     returns that account's view. A pocket the account is not in is ignored even if it is handed in, so a caller cannot learn another account's links through it.
 //   - An account sees its own commons, plus (overlap) what another account shares with it through pockets they are both in. Nothing reaches a friend of a friend:
 //     the commons stops at one hop, which is the plan's default and the only thing a pocket's own members can honestly compute.
-//   - A node counts toward an account only while that account lists it as active. A revoked node is not a member of anything on its account's behalf.
+//   - A pocket's members are POCKET NODES, keys of the pocket's own. They belong to an account only through a `bind` record (account.mjs), and only while the device
+//     they are bound to is active. A pocket never sees a device key, so it cannot match one person's nodes across pockets; the account does that privately.
 //
 // A node that no account claims (a device from before accounts existed) is reported as `unclaimed`, never given an account of its own: inventing one
 // would put a person on the map that nobody signed for. A node that two accounts both list as active is `contested` and counts for neither.
 
-/** which account lists this node as active: { acct } for exactly one, { contested:[acct...] } for several, {} for none. `states` is a Map or array of fold() results. */
+/** which account has this pocket node bound to an active device: { acct } for exactly one, { contested:[acct...] } for several, {} for none. `states` is a Map or array of fold() results. */
 export function accountOf(states, pub) {
-  const hits = [...(states instanceof Map ? states.values() : states)].filter((s) => s.nodes.get(pub)?.status === 'active').map((s) => s.acct);
+  const hits = [...(states instanceof Map ? states.values() : states)].filter((s) => s.pocketNodes.get(pub)?.status === 'active').map((s) => s.acct);
   if (hits.length === 1) return { acct: hits[0] };
   return hits.length ? { contested: hits.sort() } : {};
 }
@@ -22,7 +23,7 @@ export function accountOf(states, pub) {
  * the commons of account `me`.
  * @param me      the account id whose view this is
  * @param states  fold() results for the accounts that can be read from here (at least `me`'s)
- * @param pockets [{ id, nodes: [pub...] }]: pockets, each with the node keys that are members. Only those that hold an active node of `me` are used.
+ * @param pockets [{ id, nodes: [pub...] }]: pockets, each with the pocket node keys that are members. Only those that hold an active node of `me` are used.
  * @returns { accounts: Map<acct, { pockets:[id...] }>, unclaimed:[{pocket, node}], contested:[{pocket, node, accounts}], pockets:[id...] }
  */
 export function commons(me, states, pockets) {
@@ -32,7 +33,7 @@ export function commons(me, states, pockets) {
   const out = { accounts: new Map(), unclaimed: [], contested: [], pockets: [] };
   for (const p of pockets || []) {
     const nodes = [...new Set(p.nodes || [])];
-    if (!nodes.some((n) => mine.nodes.get(n)?.status === 'active')) continue;   // not my pocket: not part of my view
+    if (!nodes.some((n) => mine.pocketNodes.get(n)?.status === 'active')) continue;   // not my pocket: not part of my view
     out.pockets.push(p.id);
     for (const n of nodes) {
       const who = accountOf(all, n);
