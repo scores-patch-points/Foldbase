@@ -13,7 +13,7 @@ const key = () => generateKey();
 /** `sponsor` adds `node`: the new node signs its consent, and the sponsor (holding `log`) writes the add */
 const join = (log, sponsor, node, extra = {}) => A.add(log, sponsor, { node: node.pub, proof: A.consent(A.fold(log).acct, sponsor.pub, node), ...extra });
 const shuffled = (list, seed) => { const a = [...list]; let s = seed >>> 0; const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const summary = (st) => JSON.stringify({ nodes: [...st.nodes.values()].map((n) => [n.pub, n.status, n.keptThrough, n.contested]).sort(), counted: [...st.counted.keys()].sort(), rejected: [...st.rejected.keys()].sort(), pending: st.pending });
+const summary = (st) => JSON.stringify({ nodes: [...st.nodes.values()].map((n) => [n.pub, n.status, n.keptThrough, n.contested]).sort(), pockets: [...st.pocketNodes.values()].map((n) => [n.pub, n.device, n.status, n.contested]).sort(), counted: [...st.counted.keys()].sort(), rejected: [...st.rejected.keys()].sort(), pending: st.pending });
 const expectCode = (fn, code) => assert.throws(fn, (e) => e instanceof A.AccountError && e.code === code, `expected ${code}`);
 
 test('1. an account is founded by one node, a second is added with its own consent, and who let whom in is written down', () => {
@@ -185,4 +185,71 @@ test('14. who let whom in is a record a later pruning can follow, one step or al
   assert.deepEqual(new Set(A.sponsees(st, phone.pub)), new Set([laptop.pub, tablet.pub, watch.pub]));
   assert.deepEqual(A.sponsees(st, laptop.pub, { deep: false }), [tablet.pub]);
   assert.deepEqual(A.sponsees(st, watch.pub), []);
+});
+
+// ---- pocket nodes: one device, many pockets, one revoke ----
+const bindTo = (log, device, pocket = key()) => { const st = A.fold(log); return { pocket, rec: A.bind(log, device, { pocketNode: pocket.pub, proof: A.bindProof(st.acct, device.pub, pocket) }) }; };
+
+test('15. a device binds each pocket node it holds, with that pocket key\'s own consent', () => {
+  const phone = key(), pocket = key(), other = key();
+  const f = A.found(phone), { rec } = bindTo([f], phone, pocket);
+  const st = A.fold([f, rec]);
+  assert.equal(st.pocketNodes.get(pocket.pub).device, phone.pub);
+  assert.equal(A.nodeStatus(st, pocket.pub), 'active');
+  assert.equal(A.nodeStatus(st, phone.pub), 'active');
+  assert.equal(A.nodeStatus(st, other.pub), null);
+  expectCode(() => A.bind([f], phone, { pocketNode: pocket.pub, proof: A.bindProof(f.id, phone.pub, other) }), 'BAD_RECORD');            // someone else's signature
+  expectCode(() => A.bind([f], phone, { pocketNode: pocket.pub, proof: A.bindProof(f.id, key().pub, pocket) }), 'BAD_RECORD');           // consent to a different device
+  expectCode(() => A.bind([f], phone, { pocketNode: pocket.pub, proof: A.bindProof(key().pub, phone.pub, pocket) }), 'BAD_RECORD');      // consent to a different account
+  expectCode(() => A.bind([f, rec], phone, { pocketNode: pocket.pub, proof: A.bindProof(f.id, phone.pub, pocket) }), 'KNOWN_NODE');
+  expectCode(() => A.bind([f], phone, { pocketNode: phone.pub, proof: A.bindProof(f.id, phone.pub, phone) }), 'KNOWN_NODE');             // a device key is not a pocket node
+});
+
+test('16. THE GATE, one step: revoking a device ends every pocket node bound to it, in every pocket', () => {
+  const phone = key(), laptop = key();
+  const f = A.found(phone), a = join([f], phone, laptop);
+  let log = [f, a]; const pockets = [];
+  for (let i = 0; i < 3; i++) { const { pocket, rec } = bindTo(log, laptop); pockets.push(pocket.pub); log = [...log, rec]; }
+  const mine = bindTo(log, phone); log = [...log, mine.rec];
+  const before = A.fold(log);
+  for (const p of pockets) assert.equal(A.nodeStatus(before, p), 'active');
+  const r = A.revoke(log, phone, laptop);                                  // ONE record
+  const after = A.fold([...log, r]);
+  for (const p of pockets) assert.equal(A.nodeStatus(after, p), 'revoked', 'every pocket node of the laptop is out');
+  assert.equal(A.nodeStatus(after, mine.pocket.pub), 'active', 'the phone\'s own node is untouched');
+  assert.equal(r.prev.length > 0 && JSON.stringify(r).includes(pockets[0]), false, 'the revoke does not name a pocket: no pocket learns which others the device is in');
+});
+
+test('17. a revoked device cannot bind a new pocket node, even from an old copy of the records', () => {
+  const phone = key(), laptop = key();
+  const f = A.found(phone), a = join([f], phone, laptop), r = A.revoke([f, a], phone, laptop);
+  expectCode(() => bindTo([f, a, r], laptop), 'NOT_ACTIVE');
+  const planted = bindTo([f, a], laptop);                                  // the laptop, still holding the old records, binds a node of the thief's
+  const st = A.fold([f, a, r, planted.rec]);
+  assert.equal(st.pocketNodes.has(planted.pocket.pub), false);
+  assert.match(st.rejected.get(planted.rec.id), /revoked/);
+});
+
+test('18. a pocket node bound before the revoker saw the device out stays out too, and the answer does not depend on order', () => {
+  const phone = key(), laptop = key();
+  const f = A.found(phone), a = join([f], phone, laptop);
+  const early = bindTo([f, a], laptop), seen = A.revoke([f, a, early.rec], phone, laptop);   // the revoker had seen the bind
+  const late = bindTo([f, a], laptop);                                                      // this one it had not
+  const all = [f, a, early.rec, seen, late.rec], want = summary(A.fold(all));
+  const st = A.fold(all);
+  assert.equal(A.nodeStatus(st, early.pocket.pub), 'revoked', 'counted, but the device is out, so the node is');
+  assert.equal(st.pocketNodes.has(late.pocket.pub), false, 'a bind the revoker had not seen does not count');
+  for (let seed = 1; seed <= 60; seed++) assert.equal(summary(A.fold(shuffled(all, seed))), want, `order ${seed}`);
+});
+
+test('19. a pocket node whose key agreed to two devices is out as soon as either is', () => {
+  const phone = key(), laptop = key(), pocket = key();
+  const f = A.found(phone), a = join([f], phone, laptop);
+  const b1 = A.bind([f, a], phone, { pocketNode: pocket.pub, proof: A.bindProof(f.id, phone.pub, pocket) });
+  const b2 = A.bind([f, a], laptop, { pocketNode: pocket.pub, proof: A.bindProof(f.id, laptop.pub, pocket) });   // concurrent: neither saw the other
+  const st = A.fold([f, a, b1, b2]);
+  assert.equal(st.pocketNodes.get(pocket.pub).contested, true);
+  const gone = A.fold([f, a, b1, b2, A.revoke([f, a, b1, b2], phone, laptop)]);
+  assert.equal(A.nodeStatus(gone, pocket.pub), 'revoked');
+  for (let seed = 1; seed <= 20; seed++) assert.equal(summary(A.fold(shuffled([f, a, b1, b2], seed))), summary(st));
 });

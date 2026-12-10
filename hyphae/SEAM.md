@@ -36,5 +36,5 @@ Each is a change to `openSpace` or its neighbours, and each needs the app suite 
 ## Not done
 
 - The full app suite (192 test files) was not run, so its baseline on this machine is unknown. `pim-trust` and `accounts` were run and pass.
-- No account record is written into a real pocket yet. Accounts exist as their own signed log; nothing in `engine.mjs` reads them. Wiring revocation into a pocket (revoke the account's node there, make a new key epoch) is the next step and touches the engine.
+- Accounts reach the engine in one place: `signBinding` (11 lines, `engine.mjs`), and the glue in `app/account-pockets.mjs`, which calls the existing `removeDevices`. A pocket's founder device can enforce a revocation; any other device can only say whom to ask. The account log itself is never written into a pocket (`account-pockets.test.mjs` 5).
 - Node IDs are still made by `network-id.mjs` from the device key and the network's root key. The account lists node keys, not these short IDs.

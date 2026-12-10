@@ -1678,6 +1678,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** the places a link to this space carries (none until it is shared): what a conversation made from here is shared through */
     shareRoutes() { return share ? linkRoutes().filter((r) => !isHand(r)) : []; },
+    /**
+     * this device's key in this space agrees to be bound to a device of an account (hyphae/account.mjs bindText: tag, account id, device key, and THIS key). It signs
+     * that one statement and nothing else, so no caller can have the key vouch for anything the space or the log would read: the tag, four lines, hex ids, and this
+     * key as the last of them are all checked. The account log is kept on the person's own devices and never written into a space.
+     */
+    signBinding(text) {
+      const [tag, acct, device, node, ...more] = String(text).split('\n');
+      const hex64 = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);   // regex-ok: a key's hex format
+      if (tag !== 'hyphae-account-bind/1' || more.length || !hex64(acct) || !hex64(device) || node !== dev.pub) throw new core.PharosError('NOT_A_BINDING', 'this key signs only a statement that it is bound to a device of an account');
+      return I.signBytes(dev.priv, te.encode(text));
+    },
     /** the short code of a device in this network, to read aloud to the person it belongs to (or to compare with the one they read) */
     async memberCode(pub) { const m = space.members().find((x) => x.pub === pub); if (!m) throw new core.PharosError('NO_SUCH_MEMBER', 'that device has not published a key'); return deviceCode(m); },
     /** this device's own code: the one to read to someone who is checking it */
