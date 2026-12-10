@@ -17,7 +17,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildExtension } from '../extension/package.mjs';
+import { buildExtension, stampOf } from '../extension/package.mjs';
 import { smtpSend, imapFetch } from './mail.mjs';
 import { pageGuard, same, bearer, shownKeys, cookiesWithout, pairingCookies, pairingPage, bridgeToken, bridgeTokenFile, COOKIES } from './connect/guard.mjs';
 import { relayCalls } from './relay.mjs';
@@ -26,7 +26,7 @@ import { parseAllow, allows, clientAddress } from './gate.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '', limits: fromVars(process.env, 'EODB_') });   // the same boxes, passes, pairing drops and limits (limits.mjs) as relay.mjs
-let extensionZip = null;
+const extensionZips = new Map();   // origin -> its package, each built once: the package says where it came from, so an installed copy can ask whether a newer one exists
 const OC_URL = process.env.EODB_OPENCODE_URL || 'http://127.0.0.1:4096';
 const OC_USER = process.env.EODB_OPENCODE_USERNAME || 'opencode';
 const OC_PASS = process.env.EODB_OPENCODE_PASSWORD || '';
@@ -131,11 +131,15 @@ const server = http.createServer((req, res) => {
   if (u.pathname === '/pair/bridge' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/')) return bridges(req, res, u);
   if (req.method === 'OPTIONS') return send(res, 204, '');
   if (u.pathname === '/health') return send(res, 200, 'ok');
-  if (u.pathname === '/extension.zip') {   // build + serve the downloadable extension, once
-    if (!extensionZip) { const r = buildExtension(path.join(dir, '..', 'extension', 'dist')); extensionZip = fs.readFileSync(r.file); }
-    res.writeHead(200, { ...CORS, 'content-type': 'application/zip', 'content-length': extensionZip.length, 'content-disposition': 'attachment; filename="eodb-extension.zip"' });
-    return res.end(extensionZip);
+  const publicOrigin = () => process.env.EODB_PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
+  if (u.pathname === '/extension.zip') {   // build + serve the downloadable extension, once per address it is asked at
+    const origin = publicOrigin();
+    if (!extensionZips.has(origin)) { const r = buildExtension(path.join(dir, '..', 'extension', 'dist'), { origin }); extensionZips.set(origin, fs.readFileSync(r.file)); }
+    const zip = extensionZips.get(origin);
+    res.writeHead(200, { ...CORS, 'content-type': 'application/zip', 'content-length': zip.length, 'content-disposition': 'attachment; filename="eodb-extension.zip"' });
+    return res.end(zip);
   }
+  if (u.pathname === '/extension.json') return send(res, 200, JSON.stringify({ stamp: stampOf() }), 'application/json');   // what an installed copy compares itself with; read fresh, so it is current as the app's files change
   if (relay.handle(req, res, u, (code, body, type) => send(res, code, body, type))) return;
   // static
   const p = u.pathname === '/' ? '/index.html' : u.pathname;

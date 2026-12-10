@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Browser · Foldbase</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
+<style>html,body{margin:0;height:100%;background:#17171a}#bz{position:fixed;inset:0}</style>
+<!-- The browser on a page of its own: the same files as the Browser inside the app (browser-core.mjs, browser-ui.mjs), with a host that shows pages in sandboxed frames.
+     With no space open here, bookmarks and settings are kept in this browser's own storage in the same shape, so a space can adopt them later. -->
+<div id="bz"></div>
+<script type="module">
+import { mountBrowser } from './browser-ui.mjs';
+import { framedHost } from './browser-host-framed.mjs';
+window.BROWSER = mountBrowser({ root: document.getElementById('bz'), host: framedHost() });
+const go = new URLSearchParams(location.search).get('open');
+if (go) window.BROWSER.command('open', go);
+</script>
