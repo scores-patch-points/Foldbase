@@ -47,7 +47,11 @@
     "app/vendor/pharos/",
     "app/vendor/forms/",
     "app/vendor/node-names.json",
-    "app/worker.mjs"
+    "app/worker.mjs",
+    "app/infer.mjs",
+    "app/branches.mjs",
+    "app/syncmap.mjs",
+    "app/pacing.mjs"
   ],
   "engines": {
     "node": ">=18"
