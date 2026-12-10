@@ -16,6 +16,7 @@
 <script src="./sources.js"></script>
 <script src="./always-on.js"></script>
 <script src="./forms-ui.js"></script>
+<script src="./assistant-ui.js"></script>
 <script src="./pipe-address.js"></script>
 <script src="./cloud-ui.js"></script>
 <script src="./nearby-ui.js"></script>
@@ -2555,7 +2556,7 @@ function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save,
 let UNSAVED=false,SAVING=null,WAITING=[];
 function guardUnsaved(){
  ENGINE.append=(op,body,of)=>{WAITING.push([op,body,of]);keepNow();return {id:null,body};};
- for(const k of ['share','mirrorLink','addRoute','shareFile','exportFile'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
+ for(const k of ['share','mirrorLink','assistantLink','addRoute','shareFile','exportFile'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
  if(!window.EODB_CANT_SAVE&&!document.getElementById('unsaved')){const b=document.createElement('button');b.id='unsaved';b.textContent='Nothing is saved yet. Tap to save or sign in.';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;background:var(--s1);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:8px 16px;font:600 13px system-ui;cursor:pointer';b.onclick=()=>keepNow(true);document.body.appendChild(b);}}
 /** true once there is a real space to keep things in; false if the person chose not to */
 // `ask`: the person pressed to sign in, so show the screen (password, or a link or file from another device). Saving alone never does.
@@ -2586,7 +2587,7 @@ function ocSave(){const u=(document.getElementById('ocurl')||{}).value,p=(docume
  if(!u){closeM();return;}ocSet({url:u.trim(),password:p,username:'opencode',cwd:d.trim()||'.'});U.chatBackend='opencode';closeM();render();}
 function ocPanel(){const c=ocConfig()||{url:'http://127.0.0.1:4096',password:'',cwd:'.'};
  let h='<div class="fh"><h2>Connect to OpenCode</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>';
- h+='<p class="note">Run <span class="tag">OPENCODE_SERVER_PASSWORD=… opencode serve --cors localhost:8852</span>, or leave the URL as <span class="tag">/oc</span> to use this app\'s built-in proxy (server holds the password). Credentials stay in this browser only.</p>';
+ h+='<p class="note">Run <span class="tag">OPENCODE_SERVER_PASSWORD=… opencode serve --cors localhost:8852</span>, or leave the URL as <span class="tag">/oc</span> to use this app\'s built-in proxy (server holds the password; once in each browser, <a href="/pair/bridge" target="_blank" rel="noopener">give it the server\'s key</a>). Credentials stay in this browser only.</p>';
  h+='<div class="field"><label class="note">URL</label><input id="ocurl" value="'+esc(c.url)+'" placeholder="http://127.0.0.1:4096 or /oc"></div>';
  h+='<div class="field"><label class="note">Password</label><input id="ocpw" type="password" value="'+esc(c.password)+'" placeholder="OPENCODE_SERVER_PASSWORD (blank for /oc)"></div>';
  h+='<div class="field"><label class="note">Working directory</label><input id="occwd" value="'+esc(c.cwd||'.')+'" placeholder="."></div>';
@@ -2694,6 +2695,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  h+='</details>';
   h+='</div>';
  P.link=h;h='';
+ P.assistant=window.vAssistant?vAssistant():'';
  P.byfile=vByFile();
  P.devices=vDevices();
  P.nearby=vNearby();
@@ -2721,7 +2723,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  // Settings in sections: a person sees one at a time. Profile & Login, Devices, Backup & Sharing, Security, Appearance, Advanced.
  const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','sliders-horizontal']];
  const nav='<div class="setnav" role="tablist" aria-label="Settings sections">'+SECS.map(([k,l,i])=>'<button role="tab" aria-selected="'+(sec===k)+'" class="'+(sec===k?'on':'')+'" onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></button>').join('')+'</div>';
- const body={profile:P.name+P.you+P.access+P.passkey,devices:P.link+P.devices+P.nearby+P.direct+P.video+P.device+P.people,backup:P.routes+vBridge()+vSharing()+P.byfile,security:vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+P.menu,more:P.voice+P.version+(P.ext||'')}[sec]||'';
+ const body={profile:P.name+P.you+P.access+P.passkey,devices:P.link+P.assistant+P.devices+P.nearby+P.direct+P.video+P.device+P.people,backup:P.routes+vBridge()+vSharing()+P.byfile,security:vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+P.menu,more:P.voice+P.version+(P.ext||'')}[sec]||'';
  return '<h1>Settings</h1>'+nav+body;}
 function setSec(k){U.setsec=k;render();}
 /* Appearance: the theme (the app already follows the device; this lets a person choose) */

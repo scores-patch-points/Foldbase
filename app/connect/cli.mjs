@@ -1,0 +1,118 @@
+#!/usr/bin/env node
+// cli.mjs: the app from a shell, with no browser and no assistant. The same operations the MCP server and the HTTP API have (tools.mjs), and the few
+// things only the person who made a space should do: see the linked devices and cut one off.
+//
+//   npx -y -p github:scores-patch-points/Foldbase foldbase help
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Session, yes } from './session.mjs';
+import { callTool, TOOLS } from './tools.mjs';
+import { Refused, addFile } from './data.mjs';
+import { apiServer, apiOptions } from './api.mjs';
+import { bridgeTokenFor } from './guard.mjs';
+
+const HELP = `foldbase: a Foldbase space from the command line.
+
+  foldbase status                          what is here
+  foldbase create [--name N] [--relay URL] --write
+                                           a new space (with a relay, other devices can open it)
+  foldbase join [LINK]                     open an existing one (or FOLDBASE_LINK)
+  foldbase link [--edit] --write           a link that opens it elsewhere (view only unless --edit)
+  foldbase tools                           the operations and what each takes
+  foldbase call TOOL ['{json}' | -]        run one (- reads the JSON from standard input); changes need --write
+  foldbase add-file PATH [--database D] --write
+  foldbase devices                         the devices linked to a space made here
+  foldbase cut-off DEVICE-ID --write       cut one off: it gets nothing new, and links made before stop working
+  foldbase serve [--port 8852] [--host 127.0.0.1] [--write] [--relay URL] [--no-auth] [--allow-host NAME] [--allow-origin URL]
+                                           the HTTP API (token in <folder>/api-token; description at /openapi.json).
+                                           Webhooks are taken only with --write
+
+  --dir FOLDER   where this computer keeps the space (default ~/.foldbase/spaces/default, or one per FOLDBASE_LINK)
+  --write        allow changes (or FOLDBASE_WRITE=1)
+Secrets come from the environment: FOLDBASE_LINK, FOLDBASE_PASSPHRASE, FOLDBASE_RELAY_KEY, FOLDBASE_INBOX_TOKEN, FOLDBASE_TOKEN.`;
+
+const SWITCHES = new Set(['write', 'edit', 'no-auth', 'no-webhooks', 'webhook-any-path', 'help']);
+function parse(argv) {
+  const flags = {}, words = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) { words.push(a); continue; }
+    const k = a.slice(2);
+    if (SWITCHES.has(k)) flags[k] = true; else { if (argv[i + 1] === undefined) throw new Refused(`--${k} needs a value`); flags[k] = argv[++i]; }
+  }
+  return { flags, words };
+}
+
+export async function run(argv, { env = process.env, out = (v) => process.stdout.write(`${typeof v === 'string' ? v : JSON.stringify(v, null, 2)}\n`) } = {}) {
+  const { flags, words } = parse(argv), [command = 'help', ...rest] = words;
+  if (flags.help || command === 'help') return out(HELP);
+  if (command === 'tools') return out(TOOLS.map((t) => ({ name: t.name, changes: !!t.write, description: t.description, takes: Object.keys(t.inputSchema.properties), needs: t.inputSchema.required || [] })));
+
+  const write = !!flags.write || yes(env.FOLDBASE_WRITE);
+  // a server left running keeps the files too, as server.mjs does; an assistant or a one-off command fetches what it reads
+  const session = Session.fromEnv(env, { write, who: command === 'serve' ? 'API' : 'Command line', holdEverything: command === 'serve', ...(flags.dir ? { dir: flags.dir } : {}), ...(flags.relay ? { relay: flags.relay } : {}) });
+  if (command === 'serve') return serve(session, flags, env, out);
+  const allowed = () => { const no = session.writeRefusal(); if (no) throw new Refused(no, 403); };
+  const maker = async () => { const space = await session.fresh(); if (space.role === 'guest') throw new Refused('only the computer or device that made this space manages its devices'); return space; };
+  try {
+    if (command === 'status') {
+      if (!session.hasSpace()) return out({ space: null, folder: session.dir });
+      const overview = await callTool(session, 'space_overview');
+      return out({ folder: session.dir, made_here: session.space.role !== 'guest', ...overview });
+    }
+    if (command === 'create') return out(await callTool(session, 'create_space', { name: flags.name }));
+    if (command === 'join') {
+      const link = rest[0] || session.o.link;
+      if (!link) throw new Refused('give the link, or set FOLDBASE_LINK');
+      // a link from the settings opens its own folder; one typed here goes where the space would be kept
+      if (!session.o.link) return out(await callTool(session, 'join_space', { link }));
+      return out(await callTool(session, 'space_overview'));
+    }
+    if (command === 'link') return out(await callTool(session, 'get_link', { access: flags.edit ? 'edit' : 'view' }));
+    if (command === 'call') {
+      const [name, given] = rest;
+      if (!name) throw new Refused('which tool? `foldbase tools` lists them');
+      const text = given === '-' ? fs.readFileSync(0, 'utf8') : given || '{}';
+      let args; try { args = JSON.parse(text); } catch { throw new Refused('the arguments are not JSON'); }
+      return out(await callTool(session, name, args));
+    }
+    if (command === 'add-file') {
+      if (!rest[0]) throw new Refused('which file?');
+      allowed();
+      const space = await session.fresh(); allowed();
+      const added = await addFile(space, { name: path.basename(rest[0]), bytes: new Uint8Array(fs.readFileSync(rest[0])), database: flags.database });
+      session.nameMe();
+      return out({ ...added, ...(await session.saved()) });
+    }
+    if (command === 'devices') {
+      const space = await maker();
+      return out({ devices: space.devices().map((d) => ({ id: d.id, name: d.name || d.device || '', access: d.mirror ? 'view only' : 'can edit', ...(d.assistant ? { assistant: true } : {}) })) });
+    }
+    if (command === 'cut-off') {
+      allowed();
+      const space = await maker(), d = space.devices().find((x) => x.id === rest[0]);
+      if (!d) throw new Refused('give a device id from `foldbase devices`');
+      const done = await space.removeDevices([d.pub]);
+      return out({ cut_off: d.id, removed: done.removed, still_linked: done.kept, note: 'It keeps what it already had. Links and codes made before no longer work.', ...(await session.saved()) });
+    }
+    throw new Refused(`there is no command "${command}". \`foldbase help\` lists them`);
+  } finally { await session.close(); }
+}
+
+async function serve(session, flags, env, out) {
+  // a webhook writes to the space, so here it needs --write like any other change. (server.mjs, which people already run, takes them without.)
+  const api = { ...(await apiOptions(flags, session.dir, env)), webhooksNeedWrite: true, ctx: { bridgeToken: (url) => bridgeTokenFor(url, env) } };
+  const server = apiServer(session, api);
+  const port = Number(flags.port || 8852), host = String(flags.host || '127.0.0.1');
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
+  out({ listening: `http://${host}:${server.address().port}`, changes_allowed: !!session.o.write, token: api.auth ? api.tokenFile || 'FOLDBASE_TOKEN' : 'NONE: anything that can reach it can use it', description: '/openapi.json', ...(session.hasSpace() ? {} : { space: 'none yet: POST /api/space' }) });
+  if (session.hasSpace()) session.one(() => session.get()).catch((e) => process.stderr.write(`foldbase: ${e.message}\n`));
+  const stop = async () => { server.closeAllConnections(); server.close(); await session.close(); process.exit(0); };
+  process.on('SIGINT', stop); process.on('SIGTERM', stop);
+  return server;
+}
+
+if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+  run(process.argv.slice(2)).catch((e) => { process.stderr.write(`foldbase: ${e.name === 'Refused' ? e.message : e.stack || e}\n`); process.exit(1); });
+}

@@ -1497,9 +1497,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (guest || !share) return [];
       const boxes = new Map(); for (const e of core.entries(h)) if (e.kind === 'box-key' && boxKeyValid(h.name, e.body)) boxes.set(e.body.device, e.body.box);
       const known = new Map(space.people().map((p) => [p.id, p])), out = new Map();
+      const forAssistants = new Set(Object.values(share.assistant || {}).map((x) => x.pub));
       for (const c of A.verifyAccess(h, { roots }).caps) {
         const m = /^guest\.([0-9a-f]{8})\.\*$/.exec(c.writer); if (!m || !String(c.subject).startsWith(m[1])) continue;   // regex-ok: writer format
         const x = out.get(c.subject) || { id: m[1], pub: c.subject, mirror: true, box: boxes.get(c.subject) || null, ready: boxes.has(c.subject), name: (known.get(m[1]) || {}).name || '', device: (known.get(m[1]) || {}).device || '' };
+        if (forAssistants.has(c.grantedBy) || (share.assistants || []).includes(c.subject)) { x.assistant = true; x.device ||= 'AI assistant'; }
         if (c.rights.includes('write')) x.mirror = false; out.set(c.subject, x);
       }
       // the newest always-on mark the founder has not retracted; a device that can edit may write the entry, and it is not counted
@@ -1525,7 +1527,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && x.body.grantedBy === root.pub && (x.body.writer === 'guest.*' || dead.has(x.body.subject)))) A.revoke(h, root, e.id, 'device removed');
       const old = new Set(share.skip || []);
       for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
-      share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING) };
+      share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), assistants: keep.filter((d) => d.assistant).map((d) => d.pub) };
       await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
       signNow(); recompute(); startSync(syncMs); await syncOnce(); changed();
       return { removed: gone.length, kept: keep.length };
@@ -1533,7 +1535,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** stop sharing: every other device is removed, and no link is made again until one is asked for */
     async stopSharing() { return space.removeDevices(space.devices().map((d) => d.pub)); },
     /** stop admitting new devices through the link (devices already admitted stay until their grant is revoked) */
-    async unshare() { if (!share || guest || !share.inviteEntry) return false; A.revoke(h, root, share.inviteEntry, 'share link revoked'); share.inviteEntry = null; if (share.mirrorEntry) { A.revoke(h, root, share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
+    async unshare() { if (!share || guest || !share.inviteEntry) return false; for (const x of Object.values(share.assistant || {})) A.revoke(h, root, x.entry, 'assistant link revoked'); share.assistant = null; A.revoke(h, root, share.inviteEntry, 'share link revoked'); share.inviteEntry = null; if (share.mirrorEntry) { A.revoke(h, root, share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
+    /** a link made for an AI assistant or another program (app/connect): view only unless `write`. It is an invitation of its own, so the devices that came
+     *  in by it are known (devices().assistant) and can be cut off with removeDevices, which also ends every link made before. */
+    async assistantLink({ routes: rs = [], write = false } = {}) {
+      await space.share({ routes: rs });
+      const slot = write ? 'write' : 'read'; share.assistant ||= {};
+      if (!share.assistant[slot]) { const inv = A.createInvite(h, root, { scope: '*', rights: write ? ['read', 'write'] : ['read'], writer: 'guest.*' }); share.assistant[slot] = { invite: inv.link, entry: inv.entryId, pub: inv.pub }; await saveShare(); signNow(); await syncOnce(); }
+      return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.assistant[slot].invite });
+    },
+    /** has a link for assistants been handed out that still opens the space? */
+    get assistantOffered() { return !!(share && !guest && Object.keys(share.assistant || {}).length); },
     /** this device as a node that can hold a file */
     nodeId: selfNode,
     /** everywhere else a file can be stored: the routes ({ id, kind: 'place', type, name, uri, ok }) and the other devices ({ id, kind: 'device', dev, mirror, name, device }) */
