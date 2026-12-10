@@ -2,6 +2,7 @@
 // A minimal STORE-method zip writer (no dependencies). The zip is what the web app serves as "/extension.zip".
 //   node extension/package.mjs            -> writes extension/dist/eodb-extension.zip
 //   import { buildExtension }             -> { file, files }
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(here, '..', 'app');
 
-const EXTENSION_FILES = ['manifest.json', 'background.js', 'content.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.js', 'README.md'];
+const EXTENSION_FILES = ['manifest.json', 'background.js', 'boot.js', 'mount.js', 'content.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.js', 'README.md'];
 // licences travel with the code they cover. app/filen.mjs is AGPL-3.0, and the engine imports it.
 const BESIDE = { 'filen.mjs': ['vendor/filen/LICENSE', 'vendor/filen/NOTICE.md'], 'vendor/dafthunk/anywhere.mjs': ['vendor/dafthunk/LICENSE', 'vendor/dafthunk/README.txt'] };
 const IMPORT = /(?:^|[\n;}])\s*(?:import|export)\b[^;'"()=]*?\bfrom\s*['"]([^'"]+)['"]|(?:^|[\n;}])\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]/g;   // regex-ok: import paths in source
@@ -62,17 +63,32 @@ function zip(entries) {
   return Buffer.concat([...parts, ...central, eocd]);
 }
 
-export function buildExtension(outDir) {
+/** every file of the package, as { name, data }: the extension's own, and each app file they reach */
+function collect() {
   const entries = [];
   for (const f of EXTENSION_FILES) entries.push({ name: f, data: fs.readFileSync(path.join(here, f)) });
   const wanted = reached();
   for (const f of walk(VENDOR_DIR)) wanted.add('vendor/pharos/' + f);   // with it cells.json, which is read rather than imported, and noble's licences
   for (const [file, beside] of Object.entries(BESIDE)) if (wanted.has(file)) for (const f of beside) wanted.add(f);
   for (const f of [...wanted].sort()) entries.push({ name: f, data: fs.readFileSync(path.join(appRoot, f)) });
+  return entries;
+}
+
+/** a short stamp of what is in the package: its file names and bytes, nothing else (not when it was built, not where from), so the same code always has the same stamp */
+export function stampOf(entries = collect()) {
+  const h = crypto.createHash('sha256');
+  for (const { name, data } of [...entries].sort((a, b) => (a.name < b.name ? -1 : 1))) { h.update(`${name}\0${data.length}\0`); h.update(data); }
+  return h.digest('hex').slice(0, 12);
+}
+
+/** `origin` is where the app that serves this package is, so an installed copy can ask it whether a newer one exists (boot.js `newerBuild`); a package built by hand has none */
+export function buildExtension(outDir, { origin } = {}) {
+  const entries = collect(), stamp = stampOf(entries);
+  entries.push({ name: 'build.json', data: Buffer.from(JSON.stringify({ stamp, ...(origin ? { origin } : {}) })) });
   fs.mkdirSync(outDir, { recursive: true });
   const out = path.join(outDir, 'eodb-extension.zip');
   fs.writeFileSync(out, zip(entries));
-  return { file: out, files: entries.length };
+  return { file: out, files: entries.length, stamp };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
