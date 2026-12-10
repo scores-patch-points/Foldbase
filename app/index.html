@@ -2751,7 +2751,10 @@ function nlgdClose(){const b=document.getElementById('nlgd');if(!b)return;try{lo
 /* what this browser has (features.mjs): found by looking at what it has, never by asking whether it is Tor Browser */
 function feat(){return window.EODB_FEATURES.look();}
 function vBrowser(){const L=window.EODB_FEATURES.limits();if(!L.length)return '';
- return '<div class="gt">THIS BROWSER</div><div class="card"><div class="note" style="margin-bottom:8px">Foldbase checked what this browser can do. These are switched off here; the rest works. Foldbase makes no promises about hiding you.</div>'+L.map(x=>'<div class="mrow">'+ic('shield-check')+'<span><b>'+esc(x.title)+'</b><div class="note">'+esc(x.why+(x.instead?' '+x.instead:''))+'</div></span></div>').join('')+'</div>';}
+ // two different things: the browser lacks it (nothing on the page changes that), or the browser has it but not at this page's address (open it by another address)
+ const row=x=>'<div class="mrow">'+ic('shield-check')+'<span><b>'+esc(x.title)+'</b><div class="note">'+esc(x.why+(x.instead?' '+x.instead:''))+'</div></span></div>',B=L.filter(x=>x.cause==='browser'),A=L.filter(x=>x.cause==='address');
+ return (B.length?'<div class="gt">THIS BROWSER</div><div class="card"><div class="note" style="margin-bottom:8px">Foldbase checked what this browser can do. These are switched off here; the rest works. Foldbase makes no promises about hiding you.</div>'+B.map(row).join('')+'</div>':'')
+  +(A.length?'<div class="gt">THIS ADDRESS</div><div class="card"><div class="note" style="margin-bottom:8px">The browser can do these, but not at the address this page is opened by. Nothing is wrong with the browser; the rest works.</div>'+A.map(row).join('')+'</div>':'');}
 function googleWarn(){const w=feat().google.warn;return w?'<div class="note" role="note" style="margin:8px 0">'+esc(w)+'</div>':'';}
 /* the security guide (security-guide.mjs): a badge for each way of keeping or sharing, and the table behind them */
 function sbadge(id,compact){const G=window.EODB_GUIDE,o=G&&G.option(id);if(!o)return '';const b=G.badge(o),f=Math.round(b.score);
