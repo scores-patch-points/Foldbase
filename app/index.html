@@ -2108,7 +2108,7 @@ function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
   '<button class="b g" onclick="downloadFile(\''+hash+'\')" title="Download" aria-label="Download">'+ic('download-simple')+'</button></div>';
  const b=BLOBS.get(hash);const av=(f.type||'').startsWith('video/')?'video':(f.type||'').startsWith('audio/')?'audio':'';
   if(!b&&av&&ENGINE.report().share&&navigator.serviceWorker&&navigator.serviceWorker.controller)return streamView(hash,f,head,av);
-  if(!b)return '<div class="vfile">'+head+'<div style="padding:16px">'+(ENGINE.report().share?'<p class="note">This file is not on this device.</p><button class="b p" onclick="fetchHere(\''+hash+'\')">'+ic('download-simple')+' Download it here</button>'+(U.msg?'<p class="note">'+esc(U.msg)+'</p>':'')+whereLine(f):'<p class="note">No bytes stored for this file.</p>')+'</div></div>';
+  if(!b)return ENGINE.report().share?missingView(hash,f,head):'<div class="vfile">'+head+'<div style="padding:16px"><p class="note">No bytes stored for this file.</p></div></div>';
  let banner='';if(U.fhist!=null)banner='<div class="alert" style="margin:0 0 10px">'+ic('clock-counter-clockwise')+' Viewing as of entry #'+U.fhist+'. <button class="b p" onclick="U.fhist=null;render()">Back to now</button></div>';
  if(U.vedit===hash)return vFileEdit(f);
  const type=b.type||'',kind=viewKind(f,b.bytes);let body='';
@@ -2138,8 +2138,19 @@ function changeWhere(hash){const nodes=ENGINE.nodes(),at=ENGINE.keptAt(hash);
 function saveWhere(hash){const chosen=whereChosen(document.getElementById('chw')),mine=ENGINE.blobs.has(hash)||(ENGINE.keptAt(hash)||[]).includes(ENGINE.nodeId);
  try{ENGINE.keepAt(hash,chosen&&[...(mine?[ENGINE.nodeId]:[]),...chosen]);}catch(e){alert(e&&e.message||e);}
  closeM();refreshLog();D=fold();render();paintWhere();ENGINE.syncOnce().then(()=>{render();paintWhere();});}
-async function fetchHere(hash){U.msg='Downloading…';render();let ok=false;try{ok=await ENGINE.fetchFile(hash);}catch(e){console.warn(e);}
- U.msg=ok?'':'It could not be downloaded: no place has given it yet.';render();}
+async function fetchHere(hash){U.fetching=hash;U.msg='Downloading…';render();let ok=false;try{ok=await ENGINE.fetchFile(hash);}catch(e){console.warn(e);}
+ U.fetching=null;U.msg=ok?'':'It could not be downloaded yet.';render();}
+/* A file that is not on this device. Opening it is asking for it: it is asked for once, it stays asked for (so it is taken as soon as any place has it, and this page draws it then), and while it has not
+   come the page says who was asked and what each answered, not a bare "no place has it". Streaming a file you view is this, with the copy kept: the same as keeping it. */
+function missingView(hash,f,head){
+ const asked=(U.asked||=new Set());if(!asked.has(hash)){asked.add(hash);setTimeout(()=>fetchHere(hash),0);}
+ U.missing=hash;const t=ENGINE.fileTrail(hash),none=!t.asked.length,waiting=!none&&(U.fetching===hash||t.asked.every(a=>/not been asked yet$|were not asked yet$/.test(a.said)));   // regex-ok: our own status wording, not language
+ return '<div class="vfile">'+head+'<div style="padding:16px">'+(waiting?'<p class="note" role="status">Getting it from your other devices…</p>'
+  :none?'<p class="note">This file is not on this device, and this device is not connected to any place that could have it.</p>'
+  :'<p class="note">This file is not on this device yet, and no place has given it. It will appear here by itself as soon as one does.</p>'+t.asked.map(a=>'<div class="stk">'+esc(a.where)+': '+esc(a.said)+'</div>').join('')+'<p class="note">A file added on another device is sent when that device syncs: open Foldbase there and it will follow.</p><button class="b" onclick="fetchHere(\''+hash+'\')">'+ic('arrows-clockwise')+' Try again now</button>')+whereLine(f)+'</div></div>';}
+/* a file this page is waiting for: when it arrives, or when what the places say changes, the viewer is drawn again */
+function fileArrived(){const h=U.missing;if(!h||U.view!==h)return;if(ENGINE.blobs.has(h)){U.missing=null;U.msg='';D=fold();render();return;}   // the message of an earlier failed try must not sit under the file that is now here
+ const sig=JSON.stringify(ENGINE.fileTrail(h).asked);if(sig!==U.missingSig){U.missingSig=sig;render();}}
 // redraw when what did not get through changes, so the person hears of it without having to look
 function stuckChanged(){const sig=JSON.stringify(ENGINE.fileProblems().map(p=>[p.hash,p.uri,p.why]));if(sig===(U.stuckSig||'[]'))return;U.stuckSig=sig;D=fold();render();paintWhere();}
 function vReading(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';const rs=READS(hash);
@@ -2537,7 +2548,7 @@ async function afterOpen(){
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share().then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
- ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();});storebar();warnCantSave();
+ ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
  storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}});
  if(UNSAVED){guardUnsaved();render();}}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
