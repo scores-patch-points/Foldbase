@@ -105,8 +105,26 @@ class Pipe:
             pass
 
 
+def report_stamp(dest):
+    """Reticulum (1.6.1 measured) makes every new address do a one-time proof-of-work before it may announce (Transport.DESTINATION_VALUE): 17 s to over 2 minutes in Python, and nobody can
+    find the address until it is done. It is kept by address, in the Reticulum storage folder, so it is paid once per identity and storage: a second start answers in under a second. This says
+    so while it waits, so a long first start is not mistaken for a broken one."""
+    if not getattr(RNS.Transport, "STAMP_DESTINATIONS", False):
+        return                                           # a Reticulum release without announce stamps: nothing to wait for
+    began, said = time.time(), False
+    while getattr(dest, "stamp", None) is None:
+        if not said and time.time() - began > 1.0:
+            said = True
+            log("this address has not announced yet: Reticulum asks every new address for a one-time proof-of-work first (seconds to a few minutes). It is kept with the identity, so the next start is instant")
+        time.sleep(0.25)
+    if said:
+        log("announced: the one-time proof-of-work took %.0f s" % (time.time() - began))
+
+
 def serve(args, identity):
     dest = RNS.Destination(identity, RNS.Destination.IN, RNS.Destination.SINGLE, APP, *ASPECTS)
+    if getattr(args, "fresh_identity", False):
+        log("no --identity and no --rns-config: this address is new on every start, so it waits for the one-time proof-of-work each time, and a route made from it stops working at the next restart. Pass --identity FILE to keep it")
     host, port = args.target.rsplit(":", 1)
     allow = {bytes.fromhex(h) for h in (args.allow or [])}
 
@@ -132,6 +150,7 @@ def serve(args, identity):
 
     dest.set_link_established_callback(on_link)
     dest.announce()
+    threading.Thread(target=report_stamp, args=(dest,), daemon=True).start()
     log("serving destination", RNS.prettyhexrep(dest.hash), "-> tcp", args.target)
     print(dest.hash.hex(), flush=True)                   # the one line a host reads: the address to put in a route
     while True:
@@ -159,7 +178,7 @@ def connect(args, identity):
                 while not RNS.Transport.has_path(dest_hash) and time.time() < end:
                     time.sleep(0.1)
             if not RNS.Transport.has_path(dest_hash):
-                raise TimeoutError("no path to %s (it has not been announced where we can hear it)" % dest_hash.hex())
+                raise TimeoutError("no path to %s (it has not been announced where we can hear it; a new address first does a one-time proof-of-work, from seconds to a few minutes, so try again shortly)" % dest_hash.hex())
             remote = RNS.Identity.recall(dest_hash)
             out = RNS.Destination(remote, RNS.Destination.OUT, RNS.Destination.SINGLE, APP, *ASPECTS)
             up = threading.Event()
@@ -209,7 +228,7 @@ def main():
     for name in ("serve", "connect"):
         s = sub.add_parser(name)
         s.add_argument("--rns-config", help="Reticulum config dir (default: the usual ~/.reticulum)")
-        s.add_argument("--identity", help="identity file (created if missing); default: a fresh one each run")
+        s.add_argument("--identity", help="identity file (created if missing). Default: eodb-identity inside the folder named by --rns-config, so the address and its one-time proof-of-work are kept; with neither, a fresh identity each run and nothing written")
         s.add_argument("--loglevel", type=int, default=RNS.LOG_WARNING)
         s.add_argument("--require-shared", action="store_true",
                        help="attach to an already-running Reticulum shared instance (rnsd, Sideband, MeshChat) and refuse to start without one")
@@ -224,7 +243,11 @@ def main():
     c.add_argument("--identify", action="store_true", help="identify to the serving side (needed when it has --allow)")
     args = p.parse_args()
     start_reticulum(args)
-    ident = load_identity(args.identity)
+    # an identity that is kept is a stable address (a route made from it still works after a restart) and a one-time proof-of-work paid once. Only in a folder the caller named: nothing is written to the
+    # person's own ~/.reticulum without --identity.
+    path = args.identity or (os.path.join(args.rns_config, "eodb-identity") if args.rns_config else None)
+    args.fresh_identity = path is None
+    ident = load_identity(path)
     if args.mode == "serve":
         serve(args, ident)
     else:

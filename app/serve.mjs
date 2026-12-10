@@ -14,9 +14,11 @@ import { fileURLToPath } from 'node:url';
 import { buildExtension } from '../extension/package.mjs';
 import { smtpSend, imapFetch } from './mail.mjs';
 import { relayCalls } from './relay.mjs';
+import { fromVars } from './limits.mjs';
+import { parseAllow, allows, clientAddress } from './gate.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '' });   // the same boxes, passes and pairing drops as relay.mjs
+const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '', limits: fromVars(process.env, 'EODB_') });   // the same boxes, passes, pairing drops and limits (limits.mjs) as relay.mjs
 let extensionZip = null;
 const OC_URL = process.env.EODB_OPENCODE_URL || 'http://127.0.0.1:4096';
 const OC_USER = process.env.EODB_OPENCODE_USERNAME || 'opencode';
@@ -86,7 +88,10 @@ function mail(req, res, u) {
   return send(res, 405, JSON.stringify({ error: 'method' }), 'application/json');
 }
 
+// EODB_ALLOW_FROM="100.64.0.0/10" (your own VPN's range): anything from elsewhere is refused before it is looked at. A typo is an error here, never a quiet hole. See gate.mjs.
+const GATE = parseAllow(process.env.EODB_ALLOW_FROM || ''), TRUST_PROXY = process.env.EODB_TRUST_PROXY === '1';
 const server = http.createServer((req, res) => {
+  if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
   const bridge = u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/');
   if (bridge && !bridgeAllowed(req)) return refuse(res);

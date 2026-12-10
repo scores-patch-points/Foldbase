@@ -17,14 +17,14 @@ export function savedToken(clientId) { try { const t = JSON.parse(store().getIte
 export function forgetToken(clientId) { try { store().removeItem(`eodb-gdrive-${clientId}`); } catch (e) { /* nothing kept */ } }
 
 let loading = null;
-const loadGoogle = () => (loading ||= new Promise((res, rej) => { if (globalThis.google?.accounts?.oauth2) return res(); const s = document.createElement('script'); s.src = GIS; s.onload = res; s.onerror = () => { loading = null; rej(new Error('Google sign-in could not be loaded')); }; document.head.appendChild(s); }));
+const loadGoogle = () => (loading ||= new Promise((res, rej) => { if (globalThis.google?.accounts?.oauth2) return res(); const s = document.createElement('script'); s.src = GIS; s.onload = res; s.onerror = () => { loading = null; rej(Object.assign(new Error('Google sign-in could not be loaded'), { code: 'no_script' })); }; document.head.appendChild(s); }));
 /** load Google's script ahead of the tap, so the sign-in window opens from the tap itself and is not blocked */
 export const prepare = () => loadGoogle();
 export async function signIn(clientId) {
   await loadGoogle();
   return new Promise((res, rej) => {
     const c = globalThis.google.accounts.oauth2.initTokenClient({ client_id: clientId, scope: SCOPE,
-      callback: (r) => { if (r.error) return rej(new Error(r.error_description || r.error)); store().setItem(`eodb-gdrive-${clientId}`, JSON.stringify({ token: r.access_token, until: Date.now() + (Number(r.expires_in || 3600) - 60) * 1000 })); res(r.access_token); },
+      callback: (r) => { if (r.error) return rej(Object.assign(new Error(r.error_description ? `${r.error}: ${r.error_description}` : r.error), { code: r.error })); store().setItem(`eodb-gdrive-${clientId}`, JSON.stringify({ token: r.access_token, until: Date.now() + (Number(r.expires_in || 3600) - 60) * 1000 })); res(r.access_token); },
       error_callback: (e) => rej(new Error(e.type === 'popup_closed' ? 'The Google window was closed' : e.type === 'popup_failed_to_open' ? 'The browser blocked the Google window: allow pop-ups and try again' : e.message || e.type)) });
     c.requestAccessToken();
   });
@@ -74,5 +74,10 @@ export function driveCarrier(clientId, { token = () => savedToken(clientId), api
     if (!r.ok && r.status !== 404) throw Object.assign(new Error(`Google Drive would not delete (${r.status})`), { status: r.status });
     ids.delete(name);
   }
-  return { list, get, putNew, del };
+  /** the id of this account's private folder: it is not the same in any other account, so it salts the names of what is kept here (net.mjs, sealed names). It is not sent anywhere. */
+  async function account() {
+    const r = await call('/drive/v3/files/appDataFolder?fields=id'); if (!r.ok) throw new Error(`Google Drive would not say whose folder this is (${r.status})`);
+    const id = (await r.json()).id; if (!id) throw new Error('Google Drive gave no folder id'); return id;
+  }
+  return { list, get, putNew, del, account };
 }

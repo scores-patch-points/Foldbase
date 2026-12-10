@@ -1,0 +1,92 @@
+// recovery.mjs: how a space is opened again on a new device from a route that only holds ciphertext (Gmail, Drive, any carrier).
+//
+// The route holds sealed segments, which nobody can read without the space key. The space key is in a share link. So the device that has the space writes
+// ONE more object to the route: its full-access share link, locked under a passphrase the person chooses. On a new device, signing in to the route (for
+// Gmail: "Sign in with Google") shows that the object exists; the passphrase opens it; the link opens the space. Signing in proves access to the ciphertext. Only the
+// passphrase unlocks it, so the account's owner, Google and anyone who can sign in as them see nothing readable.
+//
+// The strength of all of it is the passphrase's: anyone who gets the object can try passphrases offline, as fast as their hardware allows. The key is made from it with
+// PBKDF2-SHA512 at 600,000 rounds (WebCrypto has no memory-hard function); a long passphrase is what protects it. Typed gap: that count is a stated default, not measured.
+const te = new TextEncoder(), td = new TextDecoder();
+const MAGIC = te.encode('FBR1'), AAD = te.encode('foldbase-recovery/1'), ITER = 600_000, PREFIX = 'recovery-';
+
+async function keyFrom(passphrase, salt, iterations) {
+  const base = await crypto.subtle.importKey('raw', te.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-512', salt, iterations }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+const u32 = (n) => new Uint8Array([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+const readU32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+
+/** a share link, locked under a passphrase: magic, rounds, salt, iv, then AES-GCM */
+export async function wrapLink(link, passphrase, { iterations = ITER } = {}) {
+  if (!String(passphrase || '').length) throw new Error('A recovery key needs a passphrase.');
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD }, await keyFrom(passphrase, salt, iterations), te.encode(String(link))));
+  const out = new Uint8Array(4 + 4 + 16 + 12 + ct.length); out.set(MAGIC); out.set(u32(iterations), 4); out.set(salt, 8); out.set(iv, 24); out.set(ct, 36);
+  return out;
+}
+/** the link, or an error that says only "wrong passphrase, or damaged": it does not say which */
+export async function unwrapLink(bytes, passphrase) {
+  const bad = new Error('That passphrase did not open the recovery key (or the key is damaged).');
+  if (!(bytes instanceof Uint8Array) || bytes.length < 37 || !MAGIC.every((x, i) => bytes[i] === x)) throw bad;
+  const iterations = readU32(bytes, 4); if (iterations < 1000 || iterations > 10_000_000) throw bad;
+  try { return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(24, 36), additionalData: AAD }, await keyFrom(String(passphrase), bytes.subarray(8, 24), iterations), bytes.subarray(36))); } catch (e) { throw bad; }
+}
+
+/** an entry of the keyring: a space's link with what the person needs to recognise it, locked under the passphrase. The label and role are inside the lock: the mailbox cannot read them. */
+export const wrapEntry = (entry, passphrase, opts) => wrapLink(JSON.stringify({ v: 1, link: entry.link, label: entry.label || '', role: entry.role || '', saved: new Date().toISOString() }), passphrase, opts);
+export async function unwrapEntry(bytes, passphrase) {
+  const text = await unwrapLink(bytes, passphrase);
+  try { const j = JSON.parse(text); if (j && typeof j.link === 'string') return j; } catch (e) { /* an older key held the bare link */ }
+  return { v: 0, link: text, label: '', role: '', saved: '' };
+}
+const nameOf = () => `${PREFIX}${[...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, '0')).join('')}.fbk`;
+/** put a recovery key on a route (a carrier: list / get / putNew) */
+export async function save(carrier, link, passphrase, opts) { const name = nameOf(); await carrier.putNew(name, await wrapLink(link, passphrase, opts)); return name; }
+/** put a space on the keyring: one more locked object on the route (a carrier) */
+export async function saveEntry(carrier, entry, passphrase, opts) { const name = nameOf(); await carrier.putNew(name, await wrapEntry(entry, passphrase, opts)); return name; }
+/** open every entry the passphrase opens: { entries: [{ name, label, role, link, saved }], locked } where locked counts the ones it did not open (saved under another passphrase, or damaged) */
+export async function openAll(carrier, passphrase) {
+  passphrase = normalizeRecoveryKey(passphrase) || passphrase;   // a recovery key typed with spaces or in lower case still opens what it locks
+  const names = await find(carrier), entries = []; let locked = 0;
+  for (const name of names) { try { const b = await carrier.get(name); if (!b) { locked++; continue; } entries.push({ name, ...(await unwrapEntry(b, passphrase)) }); } catch (e) { locked++; } }
+  return { entries: entries.sort((x, y) => String(y.saved).localeCompare(String(x.saved))), locked };
+}
+// ---- the recovery key: a long random key the person keeps (a file, a printout, a password manager), which opens the same entries as the passphrase does ----------------------
+// It is a SECOND lock on the same entry, not a copy of the passphrase. The account holds one more locked object per entry, and the key itself is never put there.
+const RK_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // 32 symbols with no I, O, 0 or 1, so a key read off paper is not misread
+const RK_ROUNDS = 1000;   // the fewest rounds a reader accepts: a 160-bit random key cannot be guessed, so more rounds add nothing, and it opens at once
+/** a new recovery key: 160 random bits, written FBRK-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX */
+export function newRecoveryKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32)); let t = '';
+  for (let i = 0; i < 32; i++) t += RK_ALPHABET[bytes[i] & 31];   // 32 symbols, so a byte's low five bits are even
+  return 'FBRK-' + [0, 1, 2, 3, 4, 5, 6, 7].map((g) => t.slice(g * 4, g * 4 + 4)).join('-');
+}
+/** the key in its one written form, or null if the text is not a recovery key. Spaces, dashes and case do not matter. */
+export function normalizeRecoveryKey(text) {
+  const clean = [...String(text || '').toUpperCase()].filter((c) => c !== '-' && c !== ' ' && c !== '\n' && c !== '\r' && c !== '\t').join('');
+  if (clean.length !== 36 || !clean.startsWith('FBRK') || ![...clean.slice(4)].every((c) => RK_ALPHABET.includes(c))) return null;
+  const t = clean.slice(4); return 'FBRK-' + [0, 1, 2, 3, 4, 5, 6, 7].map((g) => t.slice(g * 4, g * 4 + 4)).join('-');
+}
+/** lock a space's entry under a recovery key, on a route (a carrier) */
+export async function saveEntryUnderKey(carrier, entry, key) {
+  const k = normalizeRecoveryKey(key); if (!k) throw new Error('That is not a recovery key.');
+  return saveEntry(carrier, entry, k, { iterations: RK_ROUNDS });
+}
+/** the file a person downloads and keeps: the key, in words, with what it is for */
+export function recoveryKeyFile(key, { label = '', when = new Date() } = {}) {
+  return ['Foldbase recovery key', '', `Space: ${label || 'My space'}`, `Made: ${when.toISOString().slice(0, 10)}`, '', `RECOVERY KEY: ${key}`, '',
+    'What it is for: if you forget your passphrase or lose your passkey, this key opens your space.',
+    'On a new device choose Continue with Google (or the account you used), sign in, and when asked for your passphrase choose "Use a recovery key" and enter this key.', '',
+    'Keep this file somewhere private: a password manager, or printed and put away.',
+    'Anyone who has this key and can sign in to your account can open your space. Foldbase cannot recover it for you, and it is not kept anywhere but here.', ''].join('\n');
+}
+/** the recovery keys a route holds */
+export async function find(carrier) { return (await carrier.list()).filter((n) => n.startsWith(PREFIX) && n.endsWith('.fbk')); }
+/** open the space's link with the passphrase: tries each recovery key the route holds (a person may have saved more than one) */
+export async function restore(carrier, passphrase) {
+  const names = await find(carrier); if (!names.length) throw new Error('No recovery key was found there. Save one first, from the device that has the space.');
+  let last = null;
+  for (const n of names) { try { const b = await carrier.get(n); if (b) return (await unwrapEntry(b, passphrase)).link; } catch (e) { last = e; } }
+  throw last || new Error('No recovery key could be read.');
+}
