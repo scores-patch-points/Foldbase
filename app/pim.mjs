@@ -13,7 +13,8 @@ import { fetchUrl as realFetchUrl } from './fetchurl.mjs';
 import { parseEvents } from './dav.mjs';
 import { imapFetch as realImap, smtpSend as realSmtp, imapCheck as realImapCheck, smtpCheck as realSmtpCheck } from './mail.mjs';
 import { dav as realDav } from './dav.mjs';
-import { approvals, mayDeliver, specOf } from './pim-trust.mjs';
+import { approvals, mayDeliver, ownedPubs, specOf } from './pim-trust.mjs';
+import * as Seal from './pim-seal.mjs';
 
 const te = new TextEncoder();
 export const idOf = (prefix, s) => prefix + sha(te.encode(String(s))).slice(0, 14);
@@ -52,7 +53,7 @@ export const configFor = (address, pass) => { const p = providerOf(address); ret
 const loadState = (dir) => { try { return JSON.parse(fs.readFileSync(stateFile(dir), 'utf8')); } catch (e) { return {}; } };
 const saveState = (dir, s) => fs.writeFileSync(stateFile(dir), JSON.stringify(s));
 
-const view = (space) => space.view();
+const view = (space) => Seal.openView(space);   // the log as this device may read it: what carries mail is sealed under the mail key (pim-seal.mjs), and comes open here only if this device holds it
 const latest = (space, op) => { const m = new Map(); for (const e of view(space)) if (e.op === op && e.body && e.body.id) m.set(e.body.id, e); return m; };
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
 const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));   // entries come back with their keys in another order
@@ -83,9 +84,9 @@ export function ruleFor(rules, from) {
   const a = String(from || '').toLowerCase(), dom = a.includes('@') ? a.slice(a.lastIndexOf('@')) : '';
   return rules.filter((r) => r.from && (r.from.toLowerCase() === a || r.from.toLowerCase() === dom));
 }
-function applyRules(space, rules, msgs) {
+async function applyRules(space, rules, msgs) {
   for (const m of msgs) for (const r of ruleFor(rules, emailOf(m.from))) {
-    if (r.do === 'archive') space.append('mail-st+', { of: m.id, s: 'archived' });
+    if (r.do === 'archive') await Seal.put(space, 'mail-st+', { of: m.id, s: 'archived' });
     else if (r.do === 'table' && r.table && r.fields) {
       const v = {}; const put = (k, x) => { if (r.fields[k]) v[r.fields[k]] = x; };
       put('from', m.from); put('subject', m.subj); put('date', m.date); put('text', String(m.text || '').replace(/\s+/g, ' ').slice(0, 500));   // regex-ok: tidy whitespace
@@ -103,17 +104,22 @@ export async function pullMail(space, acct, state, deps) {
     const id = idOf('m', mkey(acct, m.messageId || `${got.uidValidity}:${m.uid}`)); top = Math.max(top, m.uid);
     if (have.has(id)) continue;
     let budget = ATT_TOTAL;
-    const att = (m.attachments || []).map((a) => {
+    const att = [];
+    for (const a of m.attachments || []) {
       const o = { name: a.name, type: typeOk(a.type), size: a.size };
-      if (a.data && a.data.length <= budget && space.blobs) { budget -= a.data.length; o.hash = sha(a.data); space.blobs.put(o.hash, a.data, o.type); }
-      return o;
-    });
+      if (a.data && a.data.length <= budget && space.blobs) {
+        budget -= a.data.length;
+        if (Seal.generation(space)) { const p = await Seal.putPart(space, a.data); o.hash = p.h; o.k = p.k; }   // under a key of its own, which is inside the sealed entry (pim-seal.mjs)
+        else { o.hash = sha(a.data); space.blobs.put(o.hash, a.data, o.type); }
+      }
+      att.push(o);
+    }
     // the log names the words and holds none of them: they are sealed under a key of their own, so the message can be deleted for good
-    const words = String(m.text || ''), part = await space.putSealed(new TextEncoder().encode(words));
+    const words = String(m.text || ''), part = await Seal.putPart(space, new TextEncoder().encode(words));
     const body = { id, acct: acct.id, box: 'in', uid: m.uid, mid: m.messageId, re: m.inReplyTo, from: m.from, to: m.to, cc: m.cc, subj: m.subject, date: m.date, part, pgp: armored(words), att };
-    space.append('mail+', body); fresh.push({ ...body, text: words }); n++;
+    await Seal.put(space, 'mail+', body); fresh.push({ ...body, text: words }); n++;
   }
-  applyRules(space, view(space).filter((e) => e.op === 'rule+').map((e) => e.body), fresh);
+  await applyRules(space, view(space).filter((e) => e.op === 'rule+').map((e) => e.body), fresh);
   state.uid = top; state.uidValidity = got.uidValidity; return n;
 }
 export async function sendMail(space, cfg, deps, wait = CLAIM_WAIT_MS) {
@@ -124,13 +130,15 @@ export async function sendMail(space, cfg, deps, wait = CLAIM_WAIT_MS) {
     const files = (b.att || []).map((a) => ({ name: a.name, type: a.type, blob: space.blobs && space.blobs.get(a.hash) }));
     if (files.some((a) => !a.blob)) continue;   // a file that has not reached this device yet: the next pass
     let words = b.text;
-    if (b.part) { try { words = new TextDecoder().decode(await space.readSealed(b.part)); } catch (e) { continue; } }   // its words have not reached this device yet: the next pass
+    if (b.part) { try { words = new TextDecoder().decode(await Seal.readPart(space, b.part)); } catch (e) { continue; } }   // its words have not reached this device yet: the next pass
+    if (!Seal.ready(space)) continue;   // a key is in use here and this device lacks it: the sent copy could not be written, so it does not send what it could not keep (the next pass)
     if (!(await claim(space, b.id, wait))) continue;
     try {
       const r = await deps.smtpSend({ attachments: files.map((a) => ({ name: a.name, type: a.type, bytes: a.blob.bytes })), host: acct.mail.smtp.host, port: acct.mail.smtp.port, user: acct.mail.user, pass: acct.mail.pass, from: acct.mail.from || acct.mail.user, to: b.to, cc: b.cc || [], subject: b.subj, text: words, inReplyTo: b.re });
       if (!r.accepted) throw new Error(r.status || 'the server did not accept it');
       space.append('pim-done+', { of: b.id, ok: true, mid: r.messageId });
-      space.append('mail+', { id: idOf('m', mkey(acct, r.messageId)), acct: acct.id, box: 'sent', mid: r.messageId, re: b.re, from: acct.mail.from || acct.mail.user, to: b.to, cc: b.cc || [], subj: b.subj, date: new Date().toISOString(), part: b.part || await space.putSealed(new TextEncoder().encode(String(words || ''))), pgp: armored(words), att: (b.att || []).map((a) => ({ name: a.name, type: a.type })), enc: b.enc || '' }); sent++;
+      sent++;   // it left: what follows is the copy for the Sent box, and a copy that cannot be kept never makes a sent message a failed one
+      try { await Seal.put(space, 'mail+', { id: idOf('m', mkey(acct, r.messageId)), acct: acct.id, box: 'sent', mid: r.messageId, re: b.re, from: acct.mail.from || acct.mail.user, to: b.to, cc: b.cc || [], subj: b.subj, date: new Date().toISOString(), part: b.part || await Seal.putPart(space, new TextEncoder().encode(String(words || ''))), pgp: armored(words), att: (b.att || []).map((a) => ({ name: a.name, type: a.type })), enc: b.enc || '' }); } catch (copyErr) { if (!copyErr || copyErr.code !== 'NO_PIM_KEY') throw copyErr; }   // this device does not hold the key that came into use meanwhile: the send stands
     } catch (err) { space.append('pim-done+', { of: b.id, ok: false, err: errText(err, cfg) }); failed++; }
   }
   return { sent, failed };
@@ -139,8 +147,8 @@ export async function syncDav(space, acct, deps, wait = CLAIM_WAIT_MS) {
   if (!acct.dav) return { events: 0, contacts: 0 };
   const server = deps.dav({ url: acct.dav.url, user: acct.dav.user, pass: acct.dav.pass, allowInsecure: !!acct.dav.allowInsecure }), got = await server.pull();
   const haveE = latest(space, 'cal+'), haveC = latest(space, 'ct+'); let events = 0, contacts = 0;
-  for (const ev of got.events) { const id = idOf('e', mkey(acct, `${ev.calendar}\u0000${ev.uid}`)), body = { id, acct: acct.id, uid: ev.uid, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, place: ev.place, notes: ev.notes, repeats: ev.repeats, cancelled: ev.cancelled, cal: ev.calendar }; if (!haveE.has(id) || !same(haveE.get(id).body, body)) { space.append('cal+', body); events++; } }
-  for (const c of got.contacts) { const id = idOf('c', mkey(acct, `${c.book}\u0000${c.uid || c.name}`)), body = { id, acct: acct.id, uid: c.uid, name: c.name, emails: c.emails, phones: c.phones, org: c.org, notes: c.notes, book: c.book }; if (!haveC.has(id) || !same(haveC.get(id).body, body)) { space.append('ct+', body); contacts++; } }
+  for (const ev of got.events) { const id = idOf('e', mkey(acct, `${ev.calendar}\u0000${ev.uid}`)), body = { id, acct: acct.id, uid: ev.uid, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, place: ev.place, notes: ev.notes, repeats: ev.repeats, cancelled: ev.cancelled, cal: ev.calendar }; if (!haveE.has(id) || !same(haveE.get(id).body, body)) { await Seal.put(space, 'cal+', body); events++; } }
+  for (const c of got.contacts) { const id = idOf('c', mkey(acct, `${c.book}\u0000${c.uid || c.name}`)), body = { id, acct: acct.id, uid: c.uid, name: c.name, emails: c.emails, phones: c.phones, org: c.org, notes: c.notes, book: c.book }; if (!haveC.has(id) || !same(haveC.get(id).body, body)) { await Seal.put(space, 'ct+', body); contacts++; } }
   const calHref = (name) => (got.calendars.find((c) => c.name === name) || got.calendars[0] || {}).href, bookHref = (name) => (got.books.find((b) => b.name === name) || got.books[0] || {}).href;
   const mine = (b) => (b.acct ? b.acct === acct.id : true);
   for (const e of view(space).filter((x) => x.op === 'cal-out+')) { const b = e.body; if (!mine(b) || !(await claim(space, b.id, wait))) continue;
@@ -176,17 +184,17 @@ export async function syncSubs(space, state, deps, now = Date.now()) {
       const r = await deps.fetchUrl(String(b.url).replace(/^webcal/i, 'http'), deps.fetchOpts || {});   // regex-ok: a web address scheme
       const feed = parseEvents(new TextDecoder().decode(r.bytes)).slice(0, SUB_MAX), have = new Map(view(space).filter((e) => e.op === 'cal+' && e.body.src === b.id).map((e) => [e.body.id, e]));
       const keep = new Set();
-      for (const ev of feed) { const id = idOf('e', `${b.id}\u0000${ev.uid}\u0000${ev.start}`); keep.add(id); const body = { id, src: b.id, uid: ev.uid, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, place: ev.place, notes: ev.notes, repeats: ev.repeats, cancelled: ev.cancelled, cal: b.name }; if (!have.has(id) || !same(have.get(id).body, body)) { space.append('cal+', body); events++; } }
+      for (const ev of feed) { const id = idOf('e', `${b.id}\u0000${ev.uid}\u0000${ev.start}`); keep.add(id); const body = { id, src: b.id, uid: ev.uid, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, place: ev.place, notes: ev.notes, repeats: ev.repeats, cancelled: ev.cancelled, cal: b.name }; if (!have.has(id) || !same(have.get(id).body, body)) { await Seal.put(space, 'cal+', body); events++; } }
       const live = new Map(); for (const e of have.values()) if (!gone.has(e.id)) live.set(e.body.id, e);
       for (const [id, e] of live) if (!keep.has(id)) space.append('retract', { of: e.id });
-      last[b.id] = now; space.append('pim-acct=', { id: b.id, label: b.name, address: new URL(r.url).host, ok: true, err: '', at: now, sub: true, count: feed.length });
-    } catch (err) { last[b.id] = now - (deps.subMs ?? SUB_MS) + 5 * 60 * 1000; space.append('pim-acct=', { id: b.id, label: b.name, address: String(b.url).slice(0, 60), ok: false, err: errText(err), at: now, sub: true }); }
+      last[b.id] = now; await Seal.put(space, 'pim-acct=', { id: b.id, label: b.name, address: new URL(r.url).host, ok: true, err: '', at: now, sub: true, count: feed.length });
+    } catch (err) { last[b.id] = now - (deps.subMs ?? SUB_MS) + 5 * 60 * 1000; await Seal.put(space, 'pim-acct=', { id: b.id, label: b.name, address: String(b.url).slice(0, 60), ok: false, err: errText(err), at: now, sub: true }); }
   }
   return { events };
 }
 
 /* ---- accounts arriving from the app: the sign-in is sealed to this device's key, so it was never in the log in the clear ---- */
-const status = (space, a, ok, err, extra = {}) => space.append('pim-acct=', { id: a.id, label: a.label || a.address || '', address: a.address || (a.mail && a.mail.user) || '', ok, err: err || '', at: Date.now(), mail: !!a.mail, dav: !!a.dav, ...extra });
+const status = async (space, a, ok, err, extra = {}) => Seal.put(space, 'pim-acct=', { id: a.id, label: a.label || a.address || '', address: a.address || (a.mail && a.mail.user) || '', ok, err: err || '', at: Date.now(), mail: !!a.mail, dav: !!a.dav, ...extra });
 /** announce this device as somewhere an account can be sent to */
 export function announce(space) {
   const mine = view(space).filter((e) => e.op === 'pim-helper=' && e.body.dev === space.devicePub).at(-1);
@@ -194,7 +202,10 @@ export function announce(space) {
   space.append('pim-helper=', { dev: space.devicePub, box: space.boxPublic, name: space.deviceName || '' });
 }
 /** Is this device approved to hold accounts, under the key it has now? An approval names a device and the key it was approved with (pim-trust.mjs). */
-export function approvedHere(space) { const a = approvals(view(space)).get(space.devicePub); return !!a && a.box === space.boxPublic; }
+const ownedOf = (space) => ownedPubs(typeof space.members === 'function' ? space.members() : []);
+/** a space opened to other people holds no one's mail: whoever joins reads all of it (engine setAudience refuses to open a space that already holds some). A helper that finds it so keeps out. */
+const forOthers = (space) => typeof space.audience === 'function' && space.audience() !== 'me';
+export function approvedHere(space) { if (forOthers(space)) return false; const a = approvals(view(space), ownedOf(space)).get(space.devicePub); return !!a && a.box === space.boxPublic; }
 
 /**
  * Take the accounts sent to this device. Only an approved helper takes any, and only from the founder's devices or another approved helper passing one on:
@@ -202,19 +213,19 @@ export function approvedHere(space) { const a = approvals(view(space)).get(space
  * was taken back forgets the accounts the space gave it, and keeps any that its own person set up here by hand.
  */
 export async function takeAccounts(space, dir, deps) {
-  const out = { added: 0, failed: 0, removed: 0, refused: 0 }, L = view(space), appr = approvals(L);
+  const out = { added: 0, failed: 0, removed: 0, refused: 0 }, L = view(space), owned = ownedOf(space), appr = approvals(L, owned);
   if (!approvedHere(space)) {
     const was = L.some((e) => e.op === 'pim-ok=' && e.body?.dev === space.devicePub && e.body.on === true);
-    if (was) for (const a of loadConfig(dir).accounts.filter((x) => x.via === 'space')) { dropAccount(dir, a.id); space.append('pim-acct=', { id: a.id, label: '', address: '', ok: false, err: '', removed: true, at: Date.now(), cred: 'revoked' }); out.removed++; }
+    if (was) for (const a of loadConfig(dir).accounts.filter((x) => x.via === 'space')) { dropAccount(dir, a.id); await Seal.put(space, 'pim-acct=', { id: a.id, label: '', address: '', ok: false, err: '', removed: true, at: Date.now(), cred: 'revoked' }); out.removed++; }
     return { ...out, approved: false };
   }
   const seen = new Set(L.filter((e) => e.op === 'pim-acct=').map((e) => `${e.body.id}|${e.body.cred || ''}`)), taken = new Set();
   for (const e of L.filter((x) => x.op === 'pim-cred+' && x.body.to === space.devicePub)) {
     const b = e.body;
-    if (!mayDeliver(e, appr)) { out.refused++; continue; }
+    if (!mayDeliver(e, appr, owned)) { out.refused++; continue; }
     if (b.rm) taken.add(b.id); else if (taken.has(b.id)) continue; // a removal stands: an account passed on late does not bring it back
     if (seen.has(`${b.id}|${e.id}`)) continue;
-    if (b.rm) { dropAccount(dir, b.id); space.append('pim-acct=', { id: b.id, label: '', address: '', ok: false, err: '', removed: true, at: Date.now(), cred: e.id }); out.removed++; continue; }
+    if (b.rm) { dropAccount(dir, b.id); await Seal.put(space, 'pim-acct=', { id: b.id, label: '', address: '', ok: false, err: '', removed: true, at: Date.now(), cred: e.id }); out.removed++; continue; }
     let acct;
     try {
       const p = JSON.parse(await space.openSealed(b.w)); acct = { ...accountFrom({ ...p, id: b.id }), via: 'space' };
@@ -222,8 +233,8 @@ export async function takeAccounts(space, dir, deps) {
         await deps.imapCheck({ host: acct.mail.imap.host, port: acct.mail.imap.port, user: acct.mail.user, pass: acct.mail.pass, ...(deps.checkOpts || {}) });
         await deps.smtpCheck({ host: acct.mail.smtp.host, port: acct.mail.smtp.port, user: acct.mail.user, pass: acct.mail.pass, ...(deps.checkOpts || {}) });
       } else await deps.dav({ url: acct.dav.url, user: acct.dav.user, pass: acct.dav.pass, allowInsecure: !!acct.dav.allowInsecure }).check();
-      putAccount(dir, acct); status(space, acct, true, '', { cred: e.id }); out.added++;
-    } catch (err) { status(space, acct || { id: b.id, label: b.label || '' }, false, errText(err, { accounts: acct ? [acct] : [] }) || 'it did not open', { cred: e.id }); out.failed++; }
+      putAccount(dir, acct); await status(space, acct, true, '', { cred: e.id }); out.added++;
+    } catch (err) { await status(space, acct || { id: b.id, label: b.label || '' }, false, errText(err, { accounts: acct ? [acct] : [] }) || 'it did not open', { cred: e.id }); out.failed++; }
   }
   return out;
 }
@@ -234,7 +245,7 @@ export async function takeAccounts(space, dir, deps) {
  * through the space are passed on (one set up by hand on this device stays here), and an account that has been removed is not.
  */
 export async function shareAccounts(space, dir) {
-  const L = view(space), appr = approvals(L), mine = appr.get(space.devicePub);
+  const L = view(space), appr = approvals(L, ownedOf(space)), mine = appr.get(space.devicePub);
   if (!mine || mine.box !== space.boxPublic) return 0;
   const members = space.members(), sent = new Set(L.filter((e) => e.op === 'pim-cred+' && e.body && !e.body.rm).map((e) => `${e.body.id}|${e.body.to}`));
   const removed = new Set(L.filter((e) => e.op === 'pim-cred+' && e.body && e.body.rm).map((e) => e.body.id));
@@ -244,7 +255,7 @@ export async function shareAccounts(space, dir) {
     for (const [dev, ok] of appr) {
       const key = `${a.id}|${dev}`, m = members.find((x) => x.pub === dev);
       if (dev === space.devicePub || sent.has(key) || !m || m.box !== ok.box) continue;
-      space.append('pim-cred+', { id: a.id, to: dev, label: a.label, w: await space.sealFor(ok.box, JSON.stringify(specOf(a))), fwd: true });
+      await Seal.put(space, 'pim-cred+', { id: a.id, to: dev, label: a.label, w: await space.sealFor(ok.box, JSON.stringify(specOf(a))), fwd: true });
       sent.add(key); n++;
     }
   }
@@ -255,19 +266,23 @@ export async function shareAccounts(space, dir) {
 export async function pimPass(space, dir, deps = {}) {
   const d = { fetchUrl: realFetchUrl, imapFetch: realImap, smtpSend: realSmtp, imapCheck: realImapCheck, smtpCheck: realSmtpCheck, dav: realDav, ...deps }, out = {}, state = loadState(dir);
   try { await space.syncOnce(); } catch (e) { /* offline: act on what is here */ }
+  if (forOthers(space)) return { error: 'this space is for other people too, so no mail is read into it: whoever joins reads all of it. Use a space that only your own devices are in.' };
   try { announce(space); } catch (e) { /* the space is not ready to take it */ }
+  // the mail key (pim-seal.mjs): take the one sealed to this device, make one if this device is the maker's own and mail is in use, and hand it to the devices now entitled
+  try { await Seal.prime(space); const m = await Seal.maintain(space); if (m.made || m.wrapped) { await space.syncOnce().catch(() => {}); await Seal.prime(space); } } catch (e) { out.keyError = errText(e); }
+  if (Seal.generation(space) && !Seal.holdsKey(space)) return { ...out, error: 'waiting for the mail key: a device of yours that is marked as yours gives it on its next look' };
   try { out.accounts = await takeAccounts(space, dir, d); } catch (e) { out.accountsError = errText(e); }
   try { out.shared = await shareAccounts(space, dir); } catch (e) { out.sharedError = errText(e); }
   try { out.urls = await takeUrls(space, d, d.claimWaitMs); } catch (e) { out.urlsError = errText(e); }
   try { out.subs = await syncSubs(space, state, d); } catch (e) { out.subsError = errText(e); }
   const cfg = loadConfig(dir); if (!cfg.accounts.length) { saveState(dir, state); try { await space.syncOnce(); } catch (e) { /* later */ } return { ...out, error: approvedHere(space) ? 'no account yet: add one in Mail → Accounts' : 'waiting to be approved: in Mail → Accounts, approve this device' }; }
   const last = state.status || (state.status = {});
-  const note = (a, ok, err) => { const k = ok ? 'ok' : err; if (last[a.id] !== k) { last[a.id] = k; status(space, a, ok, err); } };
+  const note = async (a, ok, err) => { const k = ok ? 'ok' : err; if (last[a.id] !== k) { last[a.id] = k; await status(space, a, ok, err); } };
   try { out.sent = await sendMail(space, cfg, d, d.claimWaitMs); } catch (e) { out.sentError = errText(e, cfg); }
   out.mail = 0; out.dav = { events: 0, contacts: 0 };
   for (const a of cfg.accounts) {
     const st = (state[a.id] ||= a.id === 'a0' && state.uid ? { uid: state.uid, uidValidity: state.uidValidity } : {});
-    try { out.mail += await pullMail(space, a, st, d); note(a, true, ''); } catch (e) { out.mailError = errText(e, cfg); note(a, false, out.mailError); }
+    try { out.mail += await pullMail(space, a, st, d); await note(a, true, ''); } catch (e) { out.mailError = errText(e, cfg); await note(a, false, out.mailError).catch(() => {}); }
     try { const r = await syncDav(space, a, d, d.claimWaitMs); out.dav.events += r.events; out.dav.contacts += r.contacts; } catch (e) { out.davError = errText(e, cfg); }
   }
   saveState(dir, state);

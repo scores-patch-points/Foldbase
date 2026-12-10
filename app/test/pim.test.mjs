@@ -48,6 +48,8 @@ test('2. a requested message is sent once, and two helpers on one space do not b
   const Bs = await open({ join: link, passphrase: 'pw2', iterations: 1000 });
   const phone = await open({ join: link, passphrase: 'pw3', iterations: 1000 });
   phone.append('mail-out+', { id: 'o1', to: ['grace@navy.mil'], cc: [], subj: 'Hi', text: 'hello', re: '' }); await phone.syncOnce(); await A.syncOnce(); await Bs.syncOnce();
+  // the phone is the person's own: named as such (after its code was compared), because once a mail key exists only the maker's own devices can ask for a send (pim-seal.mjs)
+  assert.equal(await A.verifyMember(phone.devicePub, await phone.myCode()), true); A.markMine(phone.devicePub, true); await A.syncOnce(); await Bs.syncOnce();
   const fa = fakes(), fb = fakes(), da = home(), db = home();
   await Promise.all([pimPass(A, da, fa.deps), pimPass(Bs, db, fb.deps)]); await A.syncOnce(); await Bs.syncOnce(); await pimPass(A, da, fa.deps); await pimPass(Bs, db, fb.deps);
   assert.equal(fa.calls.sent.length + fb.calls.sent.length, 1, 'sent exactly once across both helpers');
