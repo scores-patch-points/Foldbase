@@ -66,6 +66,8 @@ export async function openBytes(box, kHex) {
 }
 
 /* ---- who holds the key, and the key's life in a space ---- */
+// the key's wraps and approvals are read from the whole log, whichever branch is open: a branch that lacks them must not look like a space with no key (and make a second one)
+const everything = (space) => (typeof space.viewAll === 'function' ? space.viewAll() : space.view());
 const STATE = new WeakMap();
 const st = (space) => { let s = STATE.get(space); if (!s) STATE.set(space, s = { keys: new Map(), tried: new Set(), opened: new Map(), version: 0 }); return s; };
 /** bumps whenever something was opened: a page that builds its screens from the log builds them again */
@@ -82,7 +84,7 @@ function wraps(L, owned, appr) {
 }
 const generationOf = (ws) => ws.reduce((g, w) => (!g || w.n > g.n || (w.n === g.n && w.kid > g.kid) ? { kid: w.kid, n: w.n } : g), null);
 /** the key now in use in this space: { kid, n }, or null while none was ever made (mail is written as it always was) */
-export function generation(space, L = space.view()) { const { owned, appr } = holders(space, L); return generationOf(wraps(L, owned, appr)); }
+export function generation(space, L = everything(space)) { const { owned, appr } = holders(space, L); return generationOf(wraps(L, owned, appr)); }
 /** may this device write what carries mail right now? True where no key was ever made, and where this device holds the one in use. */
 export const ready = (space) => { const g = generation(space); return !g || st(space).keys.has(g.kid); };
 /** does this device hold the key now in use? (false while none was ever made) */
@@ -90,7 +92,7 @@ export const holdsKey = (space) => { const g = generation(space); return !!g && 
 const inUse = (L) => L.some((e) => isSealedOp(e.op) || e.op === 'pim-ok=' || e.op === 'pim-helper=');
 
 /** take the keys sealed to this device, and open what they open. Async because the browser's cipher is; what it opened is then read, synchronously, by openView. */
-export async function prime(space, L = space.view()) {
+export async function prime(space, L = everything(space)) {
   const s = st(space); let changed = false; const { owned, appr } = holders(space, L);
   for (const w of wraps(L, owned, appr)) {
     const at = `${w.id}|${space.boxPublic}`;
@@ -112,7 +114,7 @@ export async function prime(space, L = space.view()) {
  * stay, but once one exists only those an entitled device wrote do: a stranger who holds the link cannot put a made-up message in front of the person.
  */
 export function openView(space, L = space.view()) {
-  const s = st(space), { owned, appr } = holders(space, L), keyMade = generationOf(wraps(L, owned, appr)) !== null;
+  const s = st(space), A = everything(space), { owned, appr } = holders(space, A), keyMade = generationOf(wraps(A, owned, appr)) !== null;
   const mine = (e) => mayDeliver(e, appr, owned) || (e.ok === true && [...appr.keys()].some((d) => d.startsWith(writerId(e.writer))));
   const out = [];
   for (const e of L) {
@@ -126,7 +128,7 @@ export function openView(space, L = space.view()) {
 /** write an entry; one that carries mail is sealed under the key in use. Where no key was ever made it is written as before. Where one exists and this device lacks it, nothing is written. */
 export async function put(space, op, body, of) {
   if (!isSealedOp(op)) return space.append(op, body, of);
-  const L = space.view(), g = generation(space, L); if (!g) return space.append(op, body, of);
+  const L = everything(space), g = generation(space, L); if (!g) return space.append(op, body, of);
   if (op === 'mail+' || op === 'mail-out+') {   // the hashes of the bytes it holds are named outside, so the engine moves them like any file (they open only with the keys inside)
     const blobs = [body.part && body.part.k && body.part.h, ...(body.att || []).filter((a) => a && a.k && a.hash).map((a) => a.hash)].filter(Boolean);
     if (blobs.length) body = { ...body, blobs };
@@ -142,7 +144,7 @@ export async function put(space, op, body, of) {
  * (every key it holds, so a device added later can read what came before) to each device now entitled and lacking it. Returns what it did.
  */
 export async function maintain(space) {
-  const out = { made: 0, wrapped: 0 }, L = space.view(); if (!inUse(L)) return out;
+  const out = { made: 0, wrapped: 0 }, L = everything(space); if (!inUse(L)) return out;
   await prime(space, L);
   const s = st(space), { owned, appr, rows } = holders(space, L), ws = wraps(L, owned, appr);
   if (!generationOf(ws)) {
@@ -162,7 +164,7 @@ export async function maintain(space) {
 
 /** a new key, given to the devices that are entitled now and to no one taken out: what is written from here on is sealed under it. Only a maker's own device that holds the key can. */
 export async function rotate(space) {
-  const L = space.view(), s = st(space); await prime(space, L);
+  const L = everything(space), s = st(space); await prime(space, L);
   const { owned, appr } = holders(space, L), g = generationOf(wraps(L, owned, appr));
   if (!g || !owned.has(space.devicePub) || !s.keys.has(g.kid)) throw Object.assign(new Error('only a device of yours that holds the mail key can make a new one'), { code: 'NO_PIM_KEY' });
   const keyHex = hex(rand(32)), kid = await kidOf(keyHex); s.keys.set(kid, keyHex);
