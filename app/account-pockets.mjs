@@ -15,7 +15,7 @@
 //     founder, who removes it on the Devices screen. That is the one thing the design cannot do for them.
 // Typed gaps: removeDevices keeps what the removed device wrote before (the founder vouches for it), so the account's `keptThrough` plays no part here. Nothing calls
 // `tend` or `honorAsks` on a timer yet: the app's sync pass has to.
-import * as H from '../hyphae/index.mjs';
+import * as H from './hyphae/index.mjs';
 
 /** the log record that binds this space's key to `deviceKey`'s account: the pocket key consents (signStatement), the device signs. Returns the record to append to the account's log. */
 export function bindNode(space, log, deviceKey) {

@@ -13,6 +13,18 @@ export const JARGON = ['oauth', 'api', 'token', 'json', 'encrypt', 'encrypted', 
 const SETUP_ONCE = 'Setting it up takes about five minutes, once.';
 export const COPY = {
   title: 'Set up your network', alreadySetUp: 'Already set up.',
+  // my own devices as one account (app/account-store.mjs): one step to take a lost device out of every network it is in
+  account: {
+    title: 'My devices, as one',
+    intro: 'Link your own phone, laptop and other devices so Foldbase knows they are all you. Taking one away is then a single step, in every network it is in.',
+    start: 'Link my devices', join: 'I already linked one: add this device', starting: 'Setting it up…', failed: 'Could not set it up',
+    you: 'This device', unnamed: 'One of my devices', gone: 'Removed', waiting: 'Waiting to be added',
+    remove: 'Remove', removeAsk: (name) => `Remove ${name || 'this device'} from your devices? It stops working in every network you share, and this cannot be undone.`,
+    add: 'Add another of my devices', open: 'Open my devices',
+    addHelp: 'Open this on the other device, then compare its short code here and mark it as yours. Nothing else to do.',
+    joinHelp: 'Paste the link from your other device.', joinGo: 'Add this device',
+    count: (n) => (n === 1 ? '1 device' : `${n} devices`),
+  },
   badgeTip: (node) => `This device in this network: ${node}. Tap for details.`,
   who: {
     title: 'Who is this network for?',
@@ -256,6 +268,37 @@ export function wizardHtml(state, summary, have = {}, h) {
 }
 
 /** every sentence a person can read in this module, for the test that checks the words */
+/**
+ * the card on the Devices screen for the person's own devices as one account.
+ * view: { have: an account is set up here, ready: its network is open, busy, error, devices: [{ pub, name, self, status }] }
+ * The page supplies accountStart(), accountJoinAsk(), accountAdd(), accountOpen(), accountRemove(pub, name).
+ */
+export function accountHtml(view, h) {
+  const { esc, ic } = H(h), A = COPY.account, v = view || {};
+  let out = `<div class="gt">${esc(A.title.toUpperCase())}</div>`;
+  if (v.error) out += `<div class="note" style="color:var(--bad,#c0392b)">${esc(A.failed)}: ${esc(v.error)}</div>`;
+  if (!v.have) {
+    out += `<div class="note" style="margin-bottom:8px">${esc(A.intro)}</div>`;
+    if (v.busy) return out + `<div class="note">${esc(A.starting)}</div>`;
+    return out + `<button class="b nadd" onclick="accountStart()">${ic('link')} ${esc(A.start)}</button> <button class="b nadd" onclick="accountJoinAsk()">${ic('plus')} ${esc(A.join)}</button>`;
+  }
+  const list = (v.devices || []).slice().sort((a, b) => Number(b.self) - Number(a.self) || (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
+  if (!v.ready || !list.length) return out + `<div class="note">${esc(A.waiting)}</div><button class="b nadd" onclick="accountOpen()">${ic('broadcast')} ${esc(A.open)}</button>`;
+  const active = list.filter((d) => d.status === 'active').length;
+  out += `<div class="note" style="margin-bottom:8px">${esc(A.count(active))}</div>`;
+  out += list.map((d) => {
+    // this device, when it has no name, is called what it is; another device with no name is not called that. The tag says which is this one only when the name does not already.
+    const name = d.name || (d.self ? A.you : A.unnamed), tag = d.self ? (d.name ? ` <i class="chip c-ok" style="font-style:normal">${esc(A.you)}</i>` : '') : d.status !== 'active' ? ` <i class="chip" style="font-style:normal">${esc(A.gone)}</i>` : '';
+    const rm = !d.self && d.status === 'active' ? `<button class="b" onclick="accountRemove('${esc(d.pub)}')">${esc(A.remove)}</button>` : '';
+    return `<div class="lrow"><div class="lmain ndev">${ic('device-mobile')}<span><b>${esc(name)}</b>${tag}</span></div>${rm}</div>`;
+  }).join('');
+  return out + `<button class="b nadd" onclick="accountAdd()">${ic('plus')} ${esc(A.add)}</button> <button class="b nadd" onclick="accountOpen()">${ic('broadcast')} ${esc(A.open)}</button>`;
+}
+/** the sheet that shows the link to open on another device */
+export function accountAddHtml(link, h) {
+  const { esc } = H(h), A = COPY.account;
+  return `<div class="gt">${esc(A.add)}</div><div class="note" style="margin-bottom:8px">${esc(A.addHelp)}</div><textarea readonly rows="4" style="width:100%" onclick="this.select()">${esc(link)}</textarea>`;
+}
 export function allWords() {
   const out = [];
   const walk = (v) => { if (typeof v === 'string') out.push(v); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v).forEach(walk); else if (typeof v === 'function') out.push(v('XXXX-XXXX')); };

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const hyphae = path.resolve(here, '..'), repo = path.resolve(hyphae, '..');
+const hyphae = path.resolve(here, '..'), repo = path.resolve(hyphae, '..', '..');
 const vendor = path.join(repo, 'app', 'vendor');
 
 /** every module specifier a source names: static imports, re-exports, and dynamic import() with a literal; a dynamic import with anything else is returned as `null` */

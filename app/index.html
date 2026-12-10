@@ -34,6 +34,7 @@ import * as GHelp from './google-setup-help.mjs';window.EODB_GHELP=GHelp;
 import * as Guide from './security-guide.mjs';window.EODB_GUIDE=Guide;
 import * as Features from './features.mjs';window.EODB_FEATURES=Features;
 import * as NetUI from './network-ui.mjs';window.EODB_NETUI=NetUI;
+import * as AccountStore from './account-store.mjs';window.EODB_ACCOUNT=AccountStore;import {honorAsks as honorAsksFn} from './account-pockets.mjs';window.EODB_HONOR=honorAsksFn;
 import * as BesideCode from './beside.mjs';window.EODB_BESIDE=BesideCode;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
 import * as Pull from './pull.mjs';window.EODB_PULL=Pull;
 import * as GShare from './gshare.mjs';window.EODB_GSHARE=GShare;
@@ -1360,6 +1361,7 @@ function vNetwork(){
   try{if(SM){h+=SM.syncCard(ENGINE.syncMap(),{esc,ic,ago});h+=SM.holdingsCard(ENGINE.holdings(),{esc,ic,ago});}}catch(e){console.warn('sync map:',e&&e.message||e);}
   h+='<div class="gt">YOUR DEVICES</div>'+devices.map(n=>'<div class="lrow"><div class="lmain ndev">'+nodeLabel(n.label)+'<span class="nme">'+(n.self?'<b>This device</b>':'Linked device')+(helpers.has(String(n.uuid||'').slice(0,8))?'<small>Reads and sends your mail</small>':'')+'</span></div></div>').join('');
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="U.setsec=\'devices\';U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>';
+  try{h+=accountCard();}catch(e){console.warn('my devices:',e&&e.message||e);}
   // mirrors write nothing, so they are never among the writers listed above: the founder lists them from the grants
   if(ENGINE.role==='founder'){const M=ENGINE.devices().filter(d=>d.mirror);
     h+='<div class="gt">YOUR MIRRORS</div>'+(M.map(d=>'<div class="lrow"><div class="lmain nrt">'+ic('eye')+'<span><b>'+esc(personName(d))+'</b>'+(d.alwaysOn?'<i class="chip c-b" style="font-style:normal;flex:none">Always-on server</i>':'')+'<small>View only</small></span><button class="b g" title="Name this mirror" aria-label="Name this mirror" onclick="nickSheet(\''+d.id+'\')">'+ic('note-pencil')+'</button><button class="b g" data-pub="'+esc(d.pub)+'" onclick="markMirror(this.dataset.pub,'+!d.alwaysOn+')">'+(d.alwaysOn?'Remove mark':'Mark as always-on')+'</button></div></div>').join('')||'<div class="note">No view-only devices are linked.</div>');}
@@ -3061,6 +3063,37 @@ async function startConversation(pub){
     NETC={};openSheet(EODB_NETUI.conversationStartedHtml(m.name,name,{esc,ic}));
   }catch(e){convForget(name);try{host.closeAccountFrame(name);}catch(x){/* gone */}alert(V.failed+': '+(e&&e.message||e));}
 }
+/* my own devices as one account (app/account-store.mjs). The account's list of devices lives in a network of its own that only my devices are in, opened in a frame the way a conversation is: it is saved and shared between my devices by the sync a network already has. */
+const ACCT_KEY='foldbase-account-space';let ACCT={busy:false,error:null},ACCT_SIG='';
+const acctName=()=>localStorage.getItem(ACCT_KEY);
+function acctEngine(){const n=acctName(),f=n&&ACCOUNTS.get(n);try{const E=f&&f.contentWindow&&f.contentWindow.ENGINE;return E&&E.role&&typeof E.signStatement==='function'?E:null;}catch(e){return null;}}
+function accountCard(){if(ENGINE.mirror||!window.EODB_ACCOUNT)return '';if(!acctName()&&!(ENGINE.report().share))return '';   // it needs a place to meet: shown once this network is shared, or once an account is set up
+  let devices=[];const E=acctEngine();try{if(E)devices=EODB_ACCOUNT.devices(E);}catch(e){console.warn('my devices:',e&&e.message||e);}
+  return EODB_NETUI.accountHtml({have:!!acctName(),ready:!!E,busy:ACCT.busy,error:ACCT.error,devices},{esc,ic});}
+async function accountOpenFrame(name,hash){const f=openAccountFrame(name,hash||'',false);let E=await frameEngine(f);
+  if(!hash&&f.contentWindow.keepNow){if(!await f.contentWindow.keepNow())throw new Error('the new network could not be kept');E=await frameEngine(f);}   // a new network keeps nothing until something has to be kept: it is made real first, as for a conversation
+  return E;}
+async function accountStart(){if(ACCT.busy)return;ACCT={busy:true,error:null};render();const name='My devices '+Math.random().toString(16).slice(2,6);
+  try{const E=await accountOpenFrame(name);const routes=ENGINE.shareRoutes();if(!routes.length)throw new Error('this network has no place to meet yet');
+    await E.share({routes});EODB_ACCOUNT.createAccount(E);localStorage.setItem(ACCT_KEY,name);ACCT={busy:false,error:null};}
+  catch(e){try{closeAccountFrame(name);}catch(x){/* gone */}ACCT={busy:false,error:String(e&&e.message||e)};}
+  render();}
+function accountJoinAsk(){const l=prompt(EODB_NETUI.COPY.account.joinHelp,'');if(l&&l.trim())accountJoin(l.trim());}
+async function accountJoin(link){if(ACCT.busy)return;ACCT={busy:true,error:null};render();
+  try{const name=window.__EODB_BOOT.spaceOf(link);if(!name)throw new Error('that is not a link to your devices');await accountOpenFrame(name,'#join='+link);localStorage.setItem(ACCT_KEY,name);ACCT={busy:false,error:null};}
+  catch(e){ACCT={busy:false,error:String(e&&e.message||e)};}
+  render();}
+async function accountAdd(){const E=acctEngine();if(!E)return;try{const link=await E.share({routes:ENGINE.shareRoutes()});openSheet(EODB_NETUI.accountAddHtml(link,{esc,ic}));}catch(e){ACCT.error=String(e&&e.message||e);render();}}
+function accountOpen(){const n=acctName();if(n){openAccountFrame(n,'',false);showAccount(n);}}
+async function accountRemove(pub){const E=acctEngine();if(!E)return;const d=EODB_ACCOUNT.devices(E).find(x=>x.pub===pub);if(!confirm(EODB_NETUI.COPY.account.removeAsk(d&&d.name)))return;
+  try{EODB_ACCOUNT.revokeDevice(E,pub);ACCT.error=null;await accountTick();}catch(e){ACCT.error=String(e&&e.message||e);}render();}
+/* one pass for this device, now and every few seconds: offer to join, add devices I marked as mine, bind this device to each network it is in, pair, and act on removals. Founders also act on requests from a person's other devices. */
+async function accountTick(){const n=acctName();if(!n||!window.EODB_ACCOUNT||!window.ENGINE)return;if(!ACCOUNTS.has(n)){openAccountFrame(n,'',false);return;}
+  const E=acctEngine();if(!E)return;const pockets=[ENGINE];for(const [name,f] of ACCOUNTS){if(name===n)continue;try{const X=f.contentWindow.ENGINE;if(X&&typeof X.signStatement==='function')pockets.push(X);}catch(e){/* not open yet */}}
+  try{await EODB_ACCOUNT.tendAccount(E,pockets);for(const p of pockets){try{if(p.networkSummary().founder)await EODB_HONOR(p);}catch(e){/* that network is not ready */}}}catch(e){console.warn('my devices:',e&&e.message||e);}
+  let sig='';try{sig=JSON.stringify(EODB_ACCOUNT.devices(E).map(d=>[d.pub,d.status,d.name]));}catch(e){/* none yet */}
+  if(sig!==ACCT_SIG){ACCT_SIG=sig;if(U.sel==='net')render();}}
+setInterval(()=>{accountTick().catch(()=>{});},8000);
 function openConversation(name){closeM();switchSpace(name);}
 function refreshInvites(){
   const now=Date.now();if(NETINVBUSY||now-NETINVAT<4000)return;NETINVBUSY=true;NETINVAT=now;

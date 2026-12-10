@@ -1,0 +1,112 @@
+// account-store.mjs: where an account's log lives, and how a person's devices come to share it.
+//
+// The account log (hyphae/account.mjs) is the list of a person's devices, and it must never reach a pocket someone else is in: it names every device key, which are the same
+// in every pocket the device is in. So it is kept in a space of its own that only the person's own devices belong to: the ACCOUNT SPACE. A space already does what a log needs:
+// the engine saves it on every device (OPFS or IndexedDB in a browser, a folder on a node) and syncs it between them over whatever routes they share. Nothing new is stored.
+//
+// The account's device key is the device's own key in the account space (a pocket has a separate key per device, so a device cannot be matched across pockets by it). The engine
+// signs account records with it for this module (signStatement), and only those: no other statement can be made with it.
+//
+// ADDING A DEVICE is the step Foldbase already asks for when a device is marked as the person's: the new device joins the account space, the person compares its short code
+// on the first device and marks it (engine markMine), and that is all. The new device writes its agreement to join (`offerJoin`); a device that finds it marked as the person's
+// writes the `add` (`sponsorJoins`). Nobody types anything else.
+//
+// Typed gaps:
+//   - Only the device that made the account space can mark a device as the person's (engine markMine), so a new device is let in only when that device has done it; the other
+//     devices then sponsor it. If the first device is lost before a second is marked, nothing here can add one: the recovery key above device keys is the plan's answer, not built.
+//   - This module is the whole of it: no screen starts an account or shows "my devices" yet, and no timer calls `tendAccount`.
+import * as H from './hyphae/index.mjs';
+import { tend } from './account-pockets.mjs';
+
+export class AccountStoreError extends Error { constructor(code, message) { super(message); this.name = 'AccountStoreError'; this.code = code; } }
+const REC = 'acct-rec+', JOIN = 'acct-join+';
+const bodies = (space, op) => space.view().filter((e) => e.op === op).map((e) => e.body);   // counted or not: every record and every agreement checks itself by signature
+
+/** the signer for this device's key in the account space: the engine holds the key and signs only account statements */
+export const signerOf = (space) => ({ pub: space.devicePub, sign: (bytes) => space.signStatement(new TextDecoder().decode(bytes)) });
+
+const mustBePrivate = (space) => { if (space.audience() !== 'me') throw new AccountStoreError('NOT_PRIVATE', 'an account lives in a space for your own devices only'); };
+
+/** the account's records, as this device holds them */
+export const records = (space) => bodies(space, REC);
+
+/** just this account's records: another record in the space (a rival founding, say) must not make the account's own functions think there are two accounts */
+const own = (space) => { const id = accountOf(space); return id ? records(space).filter((r) => r && (r.id === id || r.acct === id)) : []; };
+
+/** which account this space is for: the first `found` that was signed by a device the person owns here (the one that made the space, or one it marked). A device that merely joined cannot start a rival. */
+export function accountOf(space) {
+  const mine = new Set(space.members().filter((m) => m.mine).map((m) => m.pub));
+  const f = records(space).find((r) => r && r.op === 'found' && !H.problem(r) && mine.has(r.by));
+  return f ? f.id : null;
+}
+
+/** the account as this device reads it, or null when the space has none yet (a device that has not synced) */
+export function stateOf(space) { const id = accountOf(space); return id ? H.fold(records(space), { acct: id }) : null; }
+
+/** start the account: the first device writes the founding record. Only the device that made the space can. */
+export function createAccount(space) {
+  mustBePrivate(space);
+  if (!space.networkSummary().founder) throw new AccountStoreError('NOT_FOUNDER', 'only the device that made this space starts the account');
+  if (accountOf(space)) throw new AccountStoreError('HAS_ACCOUNT', 'this space already has an account');
+  const rec = H.found(signerOf(space)); space.append(REC, rec); return rec;
+}
+
+/** a device that joined the account space says it agrees to be added, to each active device that could add it. Returns the devices offered to. Safe to call again. */
+export function offerJoin(space) {
+  const st = stateOf(space); if (!st) return [];
+  const me = space.devicePub; if (st.nodes.has(me)) return [];
+  // only an offer whose proof checks counts as made: anyone in the space can write an entry that names this device, and junk must not stand in the way of the real one
+  const offered = new Set(bodies(space, JOIN).filter((b) => b && b.node === me && H.joinProofOk(st.acct, me, b.sponsor, b.proof)).map((b) => b.sponsor)), out = [];
+  for (const sponsor of H.activeNodes(st)) {
+    if (offered.has(sponsor)) continue;
+    space.append(JOIN, { acct: st.acct, node: me, sponsor, proof: H.consent(st.acct, sponsor, signerOf(space)) });
+    out.push(sponsor);
+  }
+  return out;
+}
+
+/** an active device adds each device that offered itself to it, once the person has marked that device as theirs. Returns the devices added. */
+export function sponsorJoins(space) {
+  const st = stateOf(space), me = space.devicePub; if (!st || st.nodes.get(me)?.status !== 'active') return [];
+  const members = new Map(space.members().map((m) => [m.pub, m])), log = [...own(space)], out = [];
+  for (const b of bodies(space, JOIN)) {
+    if (!b || b.acct !== st.acct || b.sponsor !== me || st.nodes.has(b.node) || out.includes(b.node)) continue;
+    if (!members.get(b.node)?.mine) continue;                       // not marked as the person's: an agreement alone adds nobody
+    try { const rec = H.add(log, signerOf(space), { node: b.node, proof: b.proof }); space.append(REC, rec); log.push(rec); out.push(b.node); }
+    catch (e) { if (!(e instanceof H.AccountError) || !['BAD_RECORD', 'KNOWN_NODE'].includes(e.code)) throw e; }     // a proof that does not check, or a node already known: ignored. Anything else is a fault, not junk.
+  }
+  return out;
+}
+
+/** this device says that its key in `pocketSpace` is its own, in the account's log (the pocket key signs its consent). Returns the record, or null when it already has. */
+export function bindPocket(accountSpace, pocketSpace) {
+  const st = stateOf(accountSpace), me = accountSpace.devicePub;
+  if (!st || st.nodes.get(me)?.status !== 'active') throw new AccountStoreError('NOT_IN_ACCOUNT', 'this device is not an active device of the account');
+  if (st.pocketNodes.has(pocketSpace.devicePub)) return null;
+  const rec = H.bind(own(accountSpace), signerOf(accountSpace), { pocketNode: pocketSpace.devicePub, proof: pocketSpace.signStatement(H.bindText(st.acct, me, pocketSpace.devicePub)) });
+  accountSpace.append(REC, rec); return rec;
+}
+
+/** put a device out of the account in one step: every pocket node bound to it goes with it, in every pocket. `pub` is the device's key in the account space. */
+export function revokeDevice(space, pub, opts) { const rec = H.revoke(own(space), signerOf(space), pub, opts); space.append(REC, rec); return rec; }
+
+/** the person's devices as this device sees them: [{ pub, name, self, status, sponsor }] */
+export function devices(space) {
+  const st = stateOf(space); if (!st) return [];
+  const named = new Map(space.members().map((m) => [m.pub, m]));
+  return [...st.nodes.values()].map((n) => ({ pub: n.pub, name: named.get(n.pub)?.name || '', self: n.pub === space.devicePub, status: n.status, sponsor: n.sponsor }));
+}
+
+/**
+ * one pass for a device of the account: offer to join, add devices marked as the person's, bind this device to every pocket it is in, pair, and act on revocations (account-pockets
+ * `tend`). Idempotent. The app's sync pass is meant to call it; nothing does yet.
+ * @returns { offered:[pub], sponsored:[pub], bound:[pub], pockets:[{ pocket, paired, removed, asked, needsHand, refused? }] }
+ */
+export async function tendAccount(accountSpace, pockets = []) {
+  const out = { offered: offerJoin(accountSpace), sponsored: sponsorJoins(accountSpace), bound: [], pockets: [] };
+  const st = stateOf(accountSpace); if (!st) return out;
+  if (st.nodes.get(accountSpace.devicePub)?.status === 'active') for (const p of pockets) if (bindPocket(accountSpace, p)) out.bound.push(p.devicePub);
+  const now = stateOf(accountSpace);
+  for (const p of pockets) out.pockets.push({ pocket: p.devicePub, ...(await tend(p, now)) });
+  return out;
+}

@@ -91,6 +91,8 @@ export const OPS = {
   'sinv+': ['sealed-invite', 'INS·Figure'],   // an invitation to another space, sealed to ONE device's key (a DM, or an administrator's read access): the log shows that it exists and for whom, not what it says
   // Hyphae's own, not an app's (hyphae/pair.mjs): one node of a person's asking, in a pocket someone else founded, for another of their nodes to be removed. They name pocket nodes only.
   'acct-pair+': ['acct-pair', 'INS·Figure'], 'acct-ask+': ['acct-ask', 'INS·Figure'],
+  // the account's own log, in a space only the person's own devices are in (app/account-store.mjs): a record, and a new device's agreement to join
+  'acct-rec+': ['acct-rec', 'INS·Figure'], 'acct-join+': ['acct-join', 'INS·Figure'],
   'dev=': ['device-set', 'DEF·Figure'],   // what the founder says about a linked device: that a mirror is an always-on server
   'browse+': ['browse', 'INS·Figure'], 'browse=': ['browse-set', 'DEF·Figure'],   // the browser (browser-core.mjs): a bookmark, a reading-list item or a page sent to a device; and a setting, what a site may do, or a device's open tabs
 };
@@ -148,6 +150,7 @@ function addrOf(op, b) {
     case 'media+': return `media:${b.id}`;
     case 'keep=': return `keep:${b.hash}`;
     case 'space=': return 'space:name';
+    case 'acct-rec+': return `acct-rec:${b.id}`; case 'acct-join+': return `acct-join:${b.node}:${b.sponsor}`;
     case 'acct-pair+': return `acct-pair:${b.younger}:${b.elder}:${b.sigElder ? 'both' : 'half'}`; case 'acct-ask+': return `acct-ask:${b.node}`;
     case 'dev=': return `device:${String(b.device).slice(0, 16)}`; case 'sinv+': return `sinv:${b.id}`;
     case 'mail+': return `mail:${b.id}`; case 'mail-out+': return `mail-out:${b.id}`; case 'cal+': return `cal:${b.id}:${n()}`; case 'cal-out+': return `cal-out:${b.id}`;
@@ -230,7 +233,7 @@ const callsInside = (body) => {
   try { const u = new URL(hs); return u.protocol !== 'https:' || internalHost(u.hostname); } catch { return true; }
 };
 // what a person's own mail accounts leave in a space (pim.mjs): a space with any of it is not opened to other people (setAudience)
-const PERSONAL_KINDS = new Set(['mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct']);
+const PERSONAL_KINDS = new Set(['mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
 const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'gscript-set', 'filen-set', 'ice-set']);   // the last three say where devices send
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';
@@ -1585,7 +1588,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (who !== 'me' && who !== 'others') throw new core.PharosError('BAD_AUDIENCE', 'a network is for me or for others too');
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the network can say who it is for');
       // Whoever joins reads the whole history, and one key opens all of it. A space that holds someone's mail is never opened to others: to include people, make a space for that.
-      if (who === 'others' && core.entries(h).some((e) => PERSONAL_KINDS.has(e.kind))) throw Object.assign(new core.PharosError('HOLDS_MAIL', 'this space holds mail, calendar or contacts, and anyone who joins reads all of it. To include other people, start a new space for them: mail stays where only your own devices are.'), { gap: 'holds-mail' });
+      if (who === 'others' && core.entries(h).some((e) => PERSONAL_KINDS.has(e.kind))) throw Object.assign(new core.PharosError('HOLDS_MAIL', 'this space holds your mail, calendar, contacts or the list of your own devices, and anyone who joins reads all of it. To include other people, start a new space for them: mail stays where only your own devices are.'), { gap: 'holds-mail' });
       Loc.announce(h, { scope: 'network', uri: 'network:audience', caps: { people: who } }); signNow(); if (share) await syncOnce(); return who;
     },
     /** what the badge, the details window and the wizard show: the IDs, this device's role, the places and devices with what each is for, and the verdict on whether everyone can stay in sync */
@@ -1688,16 +1691,25 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** the places a link to this space carries (none until it is shared): what a conversation made from here is shared through */
     shareRoutes() { return share ? linkRoutes().filter((r) => !isHand(r)) : []; },
     /**
-     * this device's key in this space signs ONE of three fixed statements about itself, and nothing else (hyphae/account.mjs bindText, hyphae/pair.mjs pairText and askText):
-     * that it is bound to a device of an account; that it is paired with another node of the same account; that it asks for a node it is paired over to be removed.
-     * The tag, the line count, hex ids, and this key in a place the statement says it may stand are all checked, so no caller can have the key vouch for anything the
-     * space or the log would read. The account log is kept on the person's own devices and never written into a space.
+     * this device's key in this space signs one of a few fixed statements about itself, and nothing else (hyphae/account.mjs, hyphae/pair.mjs): that it is bound to a device of an
+     * account; that it is paired with another node of the same account; that it asks for a node it is paired over to be removed; that it agrees to join an account; and an
+     * account record it writes as a device of that account. Each statement's tag, line count and shape are checked, and this key must stand where the statement says the signer
+     * does, so no caller can have the key vouch for anything the space or the log would read.
      */
     signStatement(text) {
-      const lines = String(text).split('\n'), hex64 = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);   // regex-ok: a key's hex format
-      const SHAPES = { 'hyphae-account-bind/1': { n: 4, self: [3] }, 'hyphae-pair/1': { n: 3, self: [1, 2] }, 'hyphae-ask/1': { n: 3, self: [1] } };
-      const shape = SHAPES[lines[0]];
-      if (!shape || lines.length !== shape.n || !lines.slice(1).every(hex64) || !shape.self.some((i) => lines[i] === dev.pub)) throw new core.PharosError('NOT_A_STATEMENT', 'this key signs only a statement that it is bound to an account, paired with a node of the same account, or asking to remove one');
+      const lines = String(text).split('\n'), id = (x) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x), sig = (x) => typeof x === 'string' && /^[0-9a-f]{128}$/.test(x);   // regex-ok: a key's, an id's and a signature's hex format
+      const ids = (from) => lines.slice(from).every(id), n = lines.length;
+      const prevs = (x) => x === '' || x.split(',').every(id);
+      const OK = {
+        'hyphae-account-bind/1': () => n === 4 && ids(1) && lines[3] === dev.pub,
+        'hyphae-pair/1': () => n === 3 && ids(1) && (lines[1] === dev.pub || lines[2] === dev.pub),
+        'hyphae-ask/1': () => n === 3 && ids(1) && lines[1] === dev.pub,
+        'hyphae-account-join/1': () => n === 4 && ids(1) && lines[2] === dev.pub,
+        // op, account, citations, node, signer, label, proof, keptThrough
+        'hyphae-account/1': () => n === 9 && ['found', 'add', 'revoke', 'bind'].includes(lines[1]) && (lines[2] === '' || id(lines[2])) && prevs(lines[3]) && id(lines[4]) && lines[5] === dev.pub
+          && lines[6].length <= 400 && (lines[7] === '' || sig(lines[7])) && /^[0-9]{0,15}$/.test(lines[8]),   // regex-ok: a number's format
+      };
+      if (!OK[lines[0]] || !OK[lines[0]]()) throw new core.PharosError('NOT_A_STATEMENT', 'this key signs only a statement about itself and an account: a binding, a pair, an ask, an agreement to join, or its own account record');
       return I.signBytes(dev.priv, te.encode(text));
     },
     /** the short code of a device in this network, to read aloud to the person it belongs to (or to compare with the one they read) */
