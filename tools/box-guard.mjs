@@ -5,6 +5,7 @@
 //   node tools/box-guard.mjs --kill              stop the ones that are certainly an abandoned experiment
 //   node tools/box-guard.mjs --every 300 --kill  keep doing that, every 300 s, until stopped
 //   node tools/box-guard.mjs --json              the same list, for a program
+//   --quiet                                      say nothing when nothing is wrong (what the scheduled job uses, so its log does not grow)
 //   node tools/box-guard.mjs --print-launchd     print (do not install) a launchd job that runs `--kill` every 5 minutes
 //   other options: --min-seconds S (default 600), --min-cpu F (default 0.5), --only-pid N (look at that process alone; repeatable), --all (also list hogs that still have a parent)
 //
@@ -19,6 +20,7 @@
 // It only looks at the current user's processes, never stops itself or its parent, and tells the truth about what it stopped: it checks afterwards and says which are still alive.
 // Typed gaps (ours, not measured): ten minutes, half a core, and the list of throwaway shapes below. Memory hogs are not looked for.
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -84,13 +86,20 @@ export async function stop(list, { graceMs = 2000 } = {}) {
 const age = (s) => (s >= 86400 ? `${Math.floor(s / 86400)}d${Math.floor((s % 86400) / 3600)}h` : s >= 3600 ? `${Math.floor(s / 3600)}h${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m${Math.floor(s % 60)}s`);
 const line = (p) => `${String(p.pid).padStart(7)}  ${age(p.elapsed).padStart(7)}  ${(p.avgCpu * 100).toFixed(0).padStart(4)}%  ${p.kind.padEnd(8)}  ${p.command.slice(0, 80)}`;
 
-export function launchdJob({ node = process.execPath, script = fileURLToPath(import.meta.url), every = 300 } = {}) {
+/** the path to node a scheduled job should use: a stable link to the one running now (Homebrew's /opt/homebrew/bin/node) rather than its versioned home (…/Cellar/node/24.10.0/bin/node), which a later upgrade removes */
+export function stableNode({ execPath = process.execPath, candidates = ['/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node'] } = {}) {
+  const real = (p) => { try { return fs.realpathSync(p); } catch (e) { return null; } };
+  const me = real(execPath);
+  return candidates.find((c) => me && real(c) === me) || execPath;
+}
+
+export function launchdJob({ node = stableNode(), script = fileURLToPath(import.meta.url), every = 300 } = {}) {
   const log = `${os.homedir()}/Library/Logs/box-guard.log`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>com.foldbase.box-guard</string>
-  <key>ProgramArguments</key><array><string>${node}</string><string>${script}</string><string>--kill</string></array>
+  <key>ProgramArguments</key><array><string>${node}</string><string>${script}</string><string>--kill</string><string>--quiet</string></array>
   <key>StartInterval</key><integer>${every}</integer>
   <key>RunAtLoad</key><true/>
   <key>StandardOutPath</key><string>${log}</string>
@@ -112,7 +121,7 @@ async function main() {
     if (has('--json')) console.log(JSON.stringify({ at: new Date().toISOString(), found, ...(victims.length ? await stop(victims) : {}) }));
     else {
       const stamp = every ? `${new Date().toISOString()} ` : '';
-      if (!found.length) console.log(`${stamp}box-guard: nothing is hogging this machine`);
+      if (!found.length) { if (!has('--quiet')) console.log(`${stamp}box-guard: nothing is hogging this machine`); }
       else { console.log(`${stamp}box-guard: ${found.length} hogging process${found.length === 1 ? '' : 'es'} (pid, age, average cpu, kind, command)`); for (const p of found) console.log(line(p)); }
       if (victims.length) { const r = await stop(victims); console.log(`${stamp}box-guard: stopped ${r.stopped.length} (${r.stopped.join(' ')})${r.stillAlive.length ? `; STILL ALIVE: ${r.stillAlive.join(' ')}` : ''}`); }
       else if (found.some((p) => p.kind === 'certain')) console.log(`${stamp}box-guard: run with --kill to stop the certain ones`);

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { seconds, parse, classify, launchdJob } from '../../tools/box-guard.mjs';
+import { seconds, parse, classify, launchdJob, stableNode } from '../../tools/box-guard.mjs';
 
 const TOOL = fileURLToPath(new URL('../../tools/box-guard.mjs', import.meta.url));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
@@ -111,5 +111,20 @@ test('8. it will not run on nonsense, and it can print the launchd job without i
   const job = guard('--print-launchd', '--every', '120').stdout;
   assert.match(job, /<string>com\.foldbase\.box-guard<\/string>/); assert.match(job, /<integer>120<\/integer>/); assert.match(job, /<string>--kill<\/string>/);
   assert.ok(job.includes(TOOL), 'it names this script');
-  assert.equal(launchdJob({ node: '/n', script: '/s.mjs', every: 60 }).includes('<string>/n</string><string>/s.mjs</string><string>--kill</string>'), true);
+  assert.equal(launchdJob({ node: '/n', script: '/s.mjs', every: 60 }).includes('<string>/n</string><string>/s.mjs</string><string>--kill</string><string>--quiet</string>'), true, 'it asks to be quiet when nothing is wrong');
+});
+
+test('9. a scheduled job points at a path to node that survives an upgrade, not at its versioned home', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'box-guard-node-')), versioned = path.join(dir, 'Cellar', 'node', '1.0', 'bin', 'node'), stable = path.join(dir, 'bin', 'node');
+  try {
+    fs.mkdirSync(path.dirname(versioned), { recursive: true }); fs.mkdirSync(path.dirname(stable), { recursive: true });
+    fs.writeFileSync(versioned, '#!/bin/sh\n'); fs.symlinkSync(versioned, stable);
+    assert.equal(stableNode({ execPath: versioned, candidates: [stable] }), stable, 'a link that leads to the running node is preferred');
+    assert.equal(stableNode({ execPath: versioned, candidates: [path.join(dir, 'nope')] }), versioned, 'with none, the running one');
+    const other = path.join(dir, 'other'); fs.writeFileSync(other, 'x');
+    assert.equal(stableNode({ execPath: versioned, candidates: [other] }), versioned, 'a link to some other program is not used');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const q = guard('--quiet', '--only-pid', '2147483000');
+  assert.equal(q.stdout, '', 'quiet: nothing printed when nothing is wrong'); assert.equal(q.status, 0);
+  assert.match(guard('--only-pid', '2147483000').stdout, /nothing is hogging/, 'and not quiet by default');
 });
