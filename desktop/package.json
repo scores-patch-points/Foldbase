@@ -1,0 +1,9 @@
+{
+  "name": "foldbase-desktop",
+  "version": "0.1.0",
+  "description": "Foldbase in a window of its own, with a real Chromium for Browse",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": { "start": "electron .", "test": "node --test ../app/test/desktop-host.test.mjs" },
+  "devDependencies": { "electron": "^45.7.0" }
+}

@@ -1,0 +1,82 @@
+'use strict';
+// Foldbase in a window of its own. It runs Foldbase's own server inside this process (app/serve.mjs, on this computer only), shows the page in a window, and gives the
+// page a real Chromium to browse with (browser-host.cjs): so Browse here is a web browser, with tabs, sign-ins that stay, downloads, find, and every site, not a frame.
+// The bridges the page uses (VLC, search, canon, Panini) are the server's, and this window is already given their key, so there is nothing to pair.
+const { app, BrowserWindow, Menu, ipcMain, session, shell, desktopCapturer } = require('electron');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { createBrowsers } = require('./browser-host.cjs');
+const { isWebUrl } = require('./browser-rules.cjs');
+
+const PORT = Number(process.env.FOLDBASE_PORT || 8893);   // typed gap: the port of this app's own server. The page's data is kept per address, so it is the same one every launch.
+const PATHS = ['/oc', '/mail', '/panini', '/search', '/canon', '/prepare', '/vlc'];   // the bridges' own addresses: the key is sent only with these
+if (process.env.FOLDBASE_DEBUG_PORT) app.commandLine.appendSwitch('remote-debugging-port', String(Number(process.env.FOLDBASE_DEBUG_PORT)));   // a developer's aid; loopback only
+
+let origin = '', win = null;
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
+async function startServer() {
+  const { server } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'serve.mjs')).href);
+  for (let port = PORT; port < PORT + 10; port++) {
+    const up = await new Promise((resolve) => { const bad = () => resolve(false), ok = () => { server.off('error', bad); resolve(true); }; server.once('error', bad); server.once('listening', ok); server.listen(port, '127.0.0.1'); });
+    if (up) return port;
+  }
+  throw new Error(`no free port from ${PORT} to ${PORT + 9}`);
+}
+/** this window is given the server's key as the cookie the pairing page would have made, so the bridges answer it */
+async function pair(url) {
+  const { bridgeToken, COOKIES } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'connect', 'guard.mjs')).href);
+  const key = process.env.EODB_BRIDGE_TOKEN || bridgeToken();
+  for (const p of PATHS) await session.defaultSession.cookies.set({ url, name: COOKIES.bridge, value: encodeURIComponent(key), path: p, httpOnly: true, sameSite: 'strict', expirationDate: Math.floor(Date.now() / 1000) + 31536000 });
+}
+
+const browsers = createBrowsers({ emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); } });
+const from = (e) => BrowserWindow.fromWebContents(e.sender);
+const H = 'foldbase:browser:';
+ipcMain.handle(H + 'open', (e, t) => browsers.open(from(e), { id: String(t.id), url: String(t.url || ''), isPrivate: !!t.private }));
+ipcMain.handle(H + 'close', (e, id) => browsers.close(from(e), String(id)));
+ipcMain.handle(H + 'show', (e, id) => browsers.show(from(e), String(id)));
+ipcMain.handle(H + 'bounds', (e, b) => browsers.bounds(from(e), { x: +b.x || 0, y: +b.y || 0, width: +b.width || 0, height: +b.height || 0, visible: !!b.visible }));
+ipcMain.handle(H + 'navigate', (e, id, url) => browsers.navigate(from(e), String(id), String(url)));
+ipcMain.handle(H + 'action', (e, id, a) => browsers.action(from(e), String(id), String(a)));
+ipcMain.handle(H + 'find', (e, id, text, forward, next) => browsers.find(from(e), String(id), String(text), !!forward, !!next));
+ipcMain.handle(H + 'zoom', (e, id, f) => browsers.zoom(from(e), String(id), +f));
+ipcMain.handle(H + 'answer', (_e, request, allow) => browsers.answer(String(request), !!allow));
+ipcMain.handle(H + 'download', (_e, id, action) => browsers.download(String(id), String(action)));
+ipcMain.handle(H + 'clear', (_e, cookies, cache) => browsers.clear(!!cookies, !!cache));
+ipcMain.handle(H + 'configure', (e, keep) => browsers.configure(from(e), !!keep));
+ipcMain.handle(H + 'dispose', (e) => browsers.dispose(from(e)));
+
+function makeWindow() {
+  win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true } });
+  const wc = win.webContents;
+  wc.setWindowOpenHandler(({ url }) => { if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
+  wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
+  win.on('closed', () => { win = null; });
+  win.loadURL(`${origin}/index.html`);
+}
+
+function menu() {
+  const mac = process.platform === 'darwin';   // no accelerators that the Browser's own keys need (reload, close tab, find): those go to the page's screen
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(mac ? [{ role: 'appMenu' }] : []),
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: 'View', submenu: [{ label: 'Reload Foldbase', accelerator: 'CmdOrCtrl+Shift+Alt+R', click: () => win && win.webContents.reloadIgnoringCache() }, { role: 'toggleDevTools' }, { role: 'togglefullscreen' }] },
+    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(mac ? [{ type: 'separator' }, { role: 'front' }] : [{ role: 'quit' }])] },
+  ]));
+}
+
+app.whenReady().then(async () => {
+  app.setName('Foldbase');
+  const port = await startServer(); origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
+  await pair(origin); console.log('Foldbase: the bridges\' key is in this window\'s session');
+  const own = (contents) => contents.getURL().startsWith(origin);   // the permissions below are for Foldbase's own window; a page in a tab is asked about through the screen
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => callback(own(contents) && ['media', 'display-capture', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'notifications'].includes(permission)));
+  session.defaultSession.setPermissionCheckHandler((contents, permission) => !!contents && own(contents) && ['media', 'clipboard-sanitized-write', 'fullscreen'].includes(permission));
+  // recording the screen from Foldbase (capture.js): the system's own picker where there is one, else the first screen
+  session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => { desktopCapturer.getSources({ types: ['screen', 'window'] }).then((s) => callback(s.length ? { video: s[0] } : {})).catch(() => callback({})); }, { useSystemPicker: true });
+  menu(); makeWindow(); console.log('Foldbase: window opened');
+  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) makeWindow(); });
+}).catch((e) => { console.error('Foldbase could not start:', e && e.stack || e); app.exit(1); });
+app.on('window-all-closed', () => app.quit());   // the server is part of this app: closing the last window ends it
