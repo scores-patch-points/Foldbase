@@ -1,0 +1,18 @@
+[Unit]
+Description=Refuse new uploads while the local disk is nearly full (no cold store needed)
+
+[Service]
+Type=oneshot
+User=matrix-synapse
+Group=matrix-synapse
+# Typed gap: the owner's numbers, not measured. Derivation of the defaults: reserve = what can arrive between two looks (30 s x 125 MB/s, the nominal
+# 1 Gbit link, about 3.5 GiB) + room for the database to work in (about 2 GiB) = 6 GiB; resume = reserve + 2 GiB so the flag does not flap.
+ExecStart=/usr/bin/python3 -I /usr/local/sbin/foldbase-disk-guard.py --path /var/lib/matrix-synapse --path /var/lib/postgresql --flag /var/lib/matrix-synapse/transit-full-disk --reserve-bytes 6442450944 --resume-bytes 8589934592
+Nice=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/matrix-synapse
+IPAddressDeny=any
+CapabilityBoundingSet=
