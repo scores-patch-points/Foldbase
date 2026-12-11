@@ -21,6 +21,9 @@
 <script src="./enginepin.js"></script>
 <script src="./webcache.js"></script>
 <script src="./pageread.js"></script>
+<script src="./mentions.js"></script>
+<script src="./marks.js"></script>
+<script src="./connections.js"></script>
 <script src="./wikiprofile.js"></script>
 <script src="./panini.js"></script>
 <script src="./searchpage.js"></script>
@@ -105,7 +108,7 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  // what is read from elsewhere is kept here, sealed, by how often and how lately it is read; the history stays on this device
  const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
  window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,join,rtc:{ice:()=>window.EODB_ICE?window.EODB_ICE():[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText?{beside:{text:besideText,shown:t=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(besideText&&join)history.replaceState(null,'',location.pathname+location.search+'#join='+join);window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
-import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;
+import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
 // the space a share link names (the founder's own name for it); null for a link made before links carried it, or a malformed one (the open reports that)
@@ -523,6 +526,9 @@ body.ex-open #main{margin-right:min(420px,100vw)}body.ex-open #bz-layer{right:mi
 #pr-text{overflow:auto;padding:22px 28px 60px;max-width:760px;line-height:1.7;font-size:16px}#pr-panel{overflow:auto;padding:16px;border-left:1px solid var(--line);background:var(--s1)}
 #pr-panel .pn-c{padding:6px 0}#pr-panel .pn-ws{display:flex;flex-wrap:wrap;gap:6px}#pr-panel .pn-w{display:inline-flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:13px}#pr-panel .pn-w small{color:var(--mut)}
 #pr-panel .wp-c{padding:8px 0;border-top:1px solid var(--line)}#pr-panel a.b{text-decoration:none;display:inline-flex}
+#ex-marks{position:fixed;inset:0;z-index:60;pointer-events:none}#ex-marks .ex-mk{position:fixed;pointer-events:auto;box-sizing:border-box;background:none;border:0;border-bottom:2px dotted var(--mut);padding:0;margin:0;cursor:pointer;border-radius:2px}#ex-marks .ex-mk.ref{border-bottom:2px solid var(--acc)}#ex-marks .ex-mk:hover,#ex-marks .ex-mk.on{background:color-mix(in srgb,var(--acc) 22%,transparent)}
+#pr-panel .pr-addr{margin-left:6px;color:var(--mut);font:11px ui-monospace,Menlo,monospace;white-space:nowrap}
+#cn-layer{position:fixed;inset:0;z-index:56;background:var(--bg);display:flex;flex-direction:column}body.ex-open #cn-layer{right:min(420px,100vw)}#cn-layer .cn-head{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}#cn-layer .cn-head b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cn-layer .cn-head small{flex:1;color:var(--mut)}#cn-layer .cn-host{position:relative;flex:1;min-height:0}body.cn-open #ex-marks{display:none}
 #pr-panel h3{margin:0 0 6px}#pr-panel h4{margin:14px 0 6px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}#pr-panel .b{margin:0 4px 4px 0}
 .pr-s{cursor:pointer;border-radius:4px}.pr-s:hover,.pr-s:focus-visible,.pr-s.on{background:var(--sel);outline:none}
 .pr-m{background:none;color:inherit;border-bottom:1px dotted var(--mut);cursor:pointer}.pr-m.ref{border-bottom:2px solid var(--acc)}.pr-m:hover{background:var(--accbg)}
