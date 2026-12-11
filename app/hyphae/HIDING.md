@@ -1,5 +1,10 @@
 # Hiding who talks to whom: only when it can work
 
+> **PINNED, 10 Dec 2026, on the owner's word: set aside to build the rest of the system, and to be returned to.** Nothing here is wired into the app. What exists is a simulation-only prototype (`app/hiding.mjs`, its tests, the measurements below); no cover traffic is sent, no real data is used, and the results are exploratory.
+> **To resume, in this order:** (1) the long-watching leak: how many observed messages until a watcher's conclusion about each member's usual partner stops changing, with a DMD window (`commons-dmd.mjs dmdWindow`), because per-message unlinkability is not the whole question; (2) turn a real pocket's own log (who wrote when) into a trace, which needs a decision on what a message and a recipient are in a shared log; (3) pocket broadcast and the names each device fetches, which cover does not hide; (4) a decision on how large a leak is worth hiding (`leakFraction` is returned, no threshold is set); (5) only then a privacy profile in `network-plan.mjs` and wizard copy (`say()` has drafts), and a preregistered run on real material, since the present numbers are exploratory.
+> **Open question left for the owner:** which watcher to assume. The default is one at a single mix who knows the delay; the plan says nothing stops one who sees both ends.
+
+
 The owner's rule, 10 Dec 2026: "If only a few people are using this network, it's a waste of time to try to obfuscate who is talking to whom. We should only try to obfuscate when the network is rich enough to hide patterns within a DMD." DMD is the suite's "difference that makes a difference": a number is set from the material, never typed in (`app/commons-dmd.mjs`).
 
 ## What the build plan says (READ, the section "Hiding who is connected from a network watcher", and "What is not built")
