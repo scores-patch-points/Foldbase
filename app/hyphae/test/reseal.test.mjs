@@ -94,6 +94,19 @@ test('2. an object nobody locked again is unchanged byte for byte, and locking o
   assert.equal(JSON.stringify(g1.card), g1card, 'nor was the old card'); assert.ok(same(await open(g1, b), plain), 'and the old lock still opens for its readers');
 });
 
+test('the ring the engine reads with: the lock this device holds maps to a key that opens the object, a withdrawn reader is not in the new lock\'s ring, and a stranger has nothing', async () => {
+  const [a, b, c, x] = [person('a'), person('b'), person('c'), person('x')], plain = rnd(700);
+  const g1 = await lock(plain, [a, b, c]);
+  const ra = await S.lockRing([g1.card], { unwrap: a.unwrap });
+  assert.equal(ra.size, 1); assert.ok(ra.has(g1.card.lock));
+  assert.ok(same(await E.open(g1.object, { key: ra.get(g1.card.lock), ...ctx, name: 'blob/0002' }), plain), 'control: the ring\'s key opens the object');
+  assert.equal((await S.lockRing([g1.card], { unwrap: x.unwrap })).size, 0, 'control: a stranger\'s unwrap opens no wrap, so no lock is in its ring');
+  const g2 = await lockAgain(g1, a, [a, b]);
+  const rc = await S.lockRing([g1.card, g2.card], { unwrap: c.unwrap });
+  assert.equal(rc.size, 1, 'c still holds the first lock it had, so one lock is in its ring');
+  assert.ok(rc.has(g1.card.lock) && !rc.has(g2.card.lock), 'but not the new one: a withdrawn reader is not in the new lock\'s ring');
+});
+
 test('3. the honest limit: a reader whose access was withdrawn still opens what it already has, and the old object stays until someone erases it', async () => {
   const [a, c] = [person('a'), person('c')], plain = rnd(400), g1 = await lock(plain, [a, c]), copy = new Uint8Array(g1.object);
   assert.ok(same(await open(g1, c), plain), 'control: c opens the first lock before it is withdrawn');
