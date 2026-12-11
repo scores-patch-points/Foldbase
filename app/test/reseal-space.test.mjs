@@ -13,6 +13,7 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import * as I from '../vendor/pharos/identity-pure.mjs';
 import * as E from '../envelope.mjs';
+import * as N from '../net.mjs';
 import * as S from '../hyphae/reseal.mjs';
 
 const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -72,6 +73,15 @@ test('the ENGINE builds a lock ring from the lock= entries in its log and opens 
   const ring = await alice.lockRing();
   assert.ok(ring instanceof Map && ring.has(g1.card.lock), 'the engine maps the lock id this device can open');
   assert.ok(same(await E.open(g1.object, { key: ring.get(g1.card.lock), ...ctx, name: 'blob/0002' }), plain), 'and the ring key opens the object');
+});
+
+test('the ENGINE reads a locked object off a route by its card name and opens it with the lock ring', async () => {
+  const { dana, alice, wrapTo, relay, link } = await network(), plain = rnd(400);
+  const g1 = await S.lockObject(plain, { space: 'net', addr: 'docs/plan', name: 'blob/0002', from: null, ...ctx, readers: [dana, alice].map((s) => wrapTo(dana, s)), sign: signer, at: new Date().toISOString() });
+  dana.append('lock=', g1.card); await dana.settle(); await sync(alice, dana);
+  await N.httpCarrier(relay.url, { spaceKey: parseJoin(link).key }).putNew(g1.card.name, g1.object);
+  const got = await alice.readLocked(g1.card.name);
+  assert.ok(same(got, plain), 'the engine fetches the locked object from the route and opens it with the lock it holds');
 });
 
 test('2. the object and the card made with real devices\' keys hold no key (nor does the log of the device that made them: nothing writes them there, which is the typed gap), and a card signed by another key does not count', async () => {

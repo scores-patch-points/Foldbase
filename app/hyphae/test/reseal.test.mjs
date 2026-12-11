@@ -371,9 +371,6 @@ test('a reader learns from the log alone that an object has a new lock: the lock
   const d = kindTable(HYPHAE_KINDS).descriptor(S.LOCK_KIND.op);
   assert.deepEqual(latestRuleOf(d), { rule: 'descent', how: 'declared' }, 'the lock card is read by descent');
 });
-test('typed gap: the engine opens a locked object when it reads a route', { todo: 'the engine builds its ring from the epoch keys only; a ring from the cards this device can unwrap is not built (SCOPES.md item 2)' }, () => {
-  assert.fail('no lock ring in the engine');
-});
 test('typed gap: a device signs a card with its own device key', { todo: 'signStatement signs only a short fixed list of statements (a binding, a pair, an ask, a join, a splice, an account record); a lock card would be one more (one line in the engine). The tests sign with a key of their own' }, () => {
   assert.fail('signStatement does not sign a lock card');
 });
