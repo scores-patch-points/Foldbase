@@ -11,7 +11,7 @@ try { EX_ON = localStorage.getItem(EX_KEY) === '1'; } catch (e) { /* off */ }
 
 /* ---- what was clicked: its text, and what to call it ---- */
 const EX_BLOCK = '.sp-r, .blk, .be, .jr, p, li, td, th, h1, h2, h3, h4, .note, .mrow, .pr-q, .bz-tile, .bz-bm button, [role="button"], button';   // typed gap: a hand-picked list of the page's own blocks of text; anything else clicked is read as the nearest of these
-const EX_PASS = '#side, #tabbar, #ex-panel, #sheet, #modal, #snack, .modal, #sp-layer .pr-head, #pr-layer .pr-head, #bz-layer .bz-tabs, #bz-layer .bz-bar';   // the page's own ways of going somewhere or closing something: they work as always
+const EX_PASS = '#side, #tabbar, #ex-panel, #ex-marks, #sheet, #modal, #snack, .modal, #sp-layer .pr-head, #pr-layer .pr-head, #bz-layer .bz-tabs, #bz-layer .bz-bar';   // the page's own ways of going somewhere or closing something: they work as always
 const EX_KINDS = { note: 'A note', doc: 'A document', sheet: 'A spreadsheet', table: 'A table', file: 'A file', video: 'A video', audio: 'A recording' };
 /** the text of a thing the page keeps (a note, a document, a table, a file), from the page's own state: { title, text, source } or null */
 function exObject(k, key) {
@@ -20,7 +20,7 @@ function exObject(k, key) {
     let text = it.name || '';
     if (it.k === 'note' || it.k === 'doc' || it.k === 'sheet') { const d = typeof DOC === 'function' ? DOC(it.key) : null; if (d && Array.isArray(d.blocks)) text = [it.name, ...d.blocks.map((b) => (b && b.x) || '')].filter(Boolean).join('\n'); }
     else if (it.k === 'table') { const t = D.tb.find((x) => x.id === it.key); if (t && Array.isArray(t.f)) text = [it.name, ...t.f.map((f) => (f && (f.name || f.n)) || '')].filter(Boolean).join('\n'); }
-    return { title: it.name || 'Untitled', text, source: (EX_KINDS[it.k] || 'Something') + ' in your space' };
+    return { title: it.name || 'Untitled', text, source: (EX_KINDS[it.k] || 'Something') + ' in your space', id: it.k + ':' + it.key };
   } catch (e) { return null; }
 }
 /** what the click was on: a thing the page keeps, else the block of text it was in */
@@ -28,9 +28,11 @@ function exTarget(el) {
   if (!el || typeof el.closest !== 'function') return null;
   const obj = el.closest('[data-menu]');
   if (obj && obj.getAttribute('data-menu') === 'item') { const t = exObject(obj.getAttribute('data-k'), obj.getAttribute('data-key') || ''); if (t) return t; }
-  const blk = el.closest(EX_BLOCK), text = String((blk && (blk.innerText || blk.textContent)) || '').replace(/\s+/g, ' ').trim();   // regex-ok: white space in text taken from the screen, not read
+  const blk = el.closest(EX_BLOCK);
+  let flat = null; try { if (blk && blk.ownerDocument && typeof mkFlatten === 'function') flat = mkFlatten(blk); } catch (e) { flat = null; }   // the block's visible text with where each character came from (marks.js), so the names can be marked in place
+  const text = flat && flat.text ? flat.text : String((blk && (blk.innerText || blk.textContent)) || '').replace(/\s+/g, ' ').trim();   // regex-ok: white space in text taken from the screen, not read
   if (!text) return null;
-  return { title: text.length > 60 ? text.slice(0, 57) + '…' : text, text: text.slice(0, 20000), source: 'on this screen' };
+  return { title: text.length > 60 ? text.slice(0, 57) + '…' : text, text: text.slice(0, 20000), source: 'on this screen', id: typeof prId === 'function' ? prId(text) : '', block: flat && flat.text ? blk : null, flat: flat && flat.text ? flat : null };
 }
 /** whether a click is the mode's to take: not on the page's ways of going somewhere, and inside the Browser only on what it lists (its bookmarks and tiles), not on its bars */
 function exTakes(el) {
@@ -50,14 +52,15 @@ function toggleExplore() { setExplore(!EX_ON); }
 /* ---- the panel ---- */
 function exPanel() { let p = document.getElementById('ex-panel'); if (!p) { p = document.createElement('div'); p.id = 'ex-panel'; p.setAttribute('role', 'complementary'); p.setAttribute('aria-label', 'What this is about'); document.body.appendChild(p); } return p; }
 function exOpen(t) {
-  if (typeof exploreRead !== 'function' || !exploreRead(t.title, t.text, t.source)) return false;
+  if (typeof exploreRead !== 'function' || !exploreRead(t.title, t.text, t.source, t.id, t.flat ? t.flat.breaks : null)) return false;
   EX_TEXT = t.text; const p = exPanel(); p.hidden = false; document.body.classList.add('ex-open');
   p.innerHTML = '<div class="ex-head"><b>' + exEsc(t.title) + '</b><small>' + exEsc(t.source) + '</small><button type="button" class="b g" aria-label="Close the panel" onclick="exClose()">' + exIcon('x') + '</button></div>'
     + '<aside id="pr-panel" aria-live="polite">' + prPanelHtml(null) + '</aside><div class="ex-foot"><button type="button" class="b g" onclick="exAsPage()">Open as a page</button></div>';
   if (typeof browserPlace === 'function') browserPlace();
+  if (t.flat && t.block && typeof mkShow === 'function') mkShow(t.block, t.flat, (typeof PR !== 'undefined' && PR && PR.mentions) || []); else if (typeof mkClear === 'function') mkClear();   // the names, marked where they stand
   return true;
 }
-function exClose() { const p = document.getElementById('ex-panel'); if (p) p.hidden = true; if (typeof document !== 'undefined' && document.body) document.body.classList.remove('ex-open'); if (typeof browserPlace === 'function') browserPlace(); }
+function exClose() { if (typeof mkClear === 'function') mkClear(); const p = document.getElementById('ex-panel'); if (p) p.hidden = true; if (typeof document !== 'undefined' && document.body) document.body.classList.remove('ex-open'); if (typeof browserPlace === 'function') browserPlace(); }
 function exAsPage() { if (typeof PR !== 'undefined' && PR && typeof openRead === 'function') { exClose(); openRead(PR.title, EX_TEXT, PR.source); } }
 const exEsc = (s) => (typeof esc === 'function' ? esc(s) : String(s));
 

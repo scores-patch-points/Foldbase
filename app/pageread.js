@@ -19,14 +19,37 @@ const PR_NAMES = 12;   // typed gap: a hand-set number of names listed in the pa
 const PR_SENTS = 8;    // typed gap: a hand-set number of sentences listed there
 const PR_KEEP = 60;   // typed gap: a hand-set number of pages remembered, so the store cannot grow without end
 
+/** where each sentence begins in `text`: a plain search for the sentence the reader gave, starting at the reader's own offset (never before the end of the one found before it; the offset can stand a character early after white space), then from that end. null where it is not found. */
+function prAlign(text, sentences) {
+  const t = String(text || ''); let end = 0; const out = [];
+  for (const s of sentences) {
+    const w = String(s.text || ''); let i = w ? t.indexOf(w, Math.max(end, Number(s.offset) || 0)) : -1;
+    if (i < 0 && w) i = t.indexOf(w, end);
+    if (i < 0) { out.push(null); continue; }
+    out.push(i); end = i + w.length;
+  }
+  return out;
+}
+/** the sentences cut again at the page's own block boundaries (`breaks`: the offsets in the text where one block of the screen ended and the next began). TYPED GAP, upstream: the reader's splitSentences does not end a sentence at a line break or a block boundary, so a heading with no full stop runs into the next line and the names come out glued ("Sets Sail Some"); the page knows where its blocks end, so it says so here, until the reader does. */
+function prCut(text, sentences, breaks) {
+  if (!breaks || !breaks.length) return sentences;
+  const at = prAlign(text, sentences), out = [];
+  sentences.forEach((s, i) => {
+    if (at[i] === null) { out.push({ ...s, order: out.length }); return; }
+    let from = at[i]; const end = at[i] + s.text.length;
+    for (const c of [...breaks.filter((b) => b > from && b < end), end]) { const piece = text.slice(from, c); if (piece.trim()) out.push({ text: piece, offset: from, order: out.length }); from = c + 1; }
+  });
+  return out;
+}
 /** read a text through the reader: { sentences [{ text, offset, order }], surfaces [{ surface, mentions, sentences }], where (for each sentence, the surfaces in it), admitted (surface -> referent id), gaps } */
-function prRead(text, K) {
-  const sentences = K.splitSentences(String(text || '')), surfaces = K.extractSurfaces(sentences), found = surfaces.map((s) => s.surface);
+function prRead(text, K, breaks) {
+  const sentences = prCut(String(text || ''), K.splitSentences(String(text || '')), breaks), surfaces = K.extractSurfaces(sentences), found = surfaces.map((s) => s.surface);
   const where = sentences.map((s) => found.filter((f) => prHas(s.text, f)));
   const d = K.discoverReferents(surfaces), admitted = new Map();
   for (const e of d.events || []) if (e.type === 'DEF.admit') admitted.set(e.surface, e.referent_id);
   for (const e of d.events || []) if (e.type !== 'DEF.admit' && e.surface && e.referent_id) admitted.set(e.surface, e.referent_id);   // other names the reader bound to a referent
-  return { sentences, surfaces, where, admitted, gaps: (d.gaps || []).map((g) => ({ reason: g.reason, referent: g.referent, detail: g.detail })), key: (s) => String(K.diaNorm ? K.diaNorm(s) : s).toLowerCase() };
+  const why = new Map(); for (const e of d.events || []) if (e.surface && e.provenance) why.set(e.surface, { basis: e.provenance.basis || '', tier: e.provenance.tier || '', giver: e.provenance.giver || '' });   // what the reader gave as its reason for each binding
+  return { sentences, surfaces, where, admitted, why, gaps: (d.gaps || []).map((g) => ({ reason: g.reason, referent: g.referent, detail: g.detail })), key: (s) => String(K.diaNorm ? K.diaNorm(s) : s).toLowerCase() };
 }
 /** whether a surface the reader gave is in a sentence, as a whole word or phrase: a plain search, with a letter on either side ruling it out */
 function prAt(sentence, surface, from = 0) {
@@ -38,13 +61,20 @@ function prAt(sentence, surface, from = 0) {
   return -1;
 }
 const prHas = (sentence, surface) => prAt(sentence, surface) >= 0;
-/** a sentence cut into plain and marked parts: [{ text, surface? }]. The longest surface wins where two overlap. */
-function prMarks(sentence, surfaces) {
-  const spans = [];
-  for (const s of [...surfaces].sort((a, b) => b.length - a.length)) for (let i = prAt(sentence, s); i >= 0; i = prAt(sentence, s, i + s.length)) if (!spans.some((x) => i < x.end && i + s.length > x.start)) spans.push({ start: i, end: i + s.length, surface: s });
-  spans.sort((a, b) => a.start - b.start);
+/** the places in a sentence where the surfaces the reader gave stand, none overlapping another: [{ start, end, surface, inside }]. Where two overlap, a name the reader admitted as a referent wins over one it did not, and then the longer wins; a shorter name wholly inside the winner is kept in `inside`, so it is not lost. */
+function prSpans(sentence, surfaces, admitted) {
+  const rank = (s) => (admitted && admitted.has && admitted.has(s) ? 1 : 0), all = [];
+  for (const s of surfaces) for (let i = prAt(sentence, s); i >= 0; i = prAt(sentence, s, i + s.length)) all.push({ start: i, end: i + s.length, surface: s });
+  all.sort((a, b) => rank(b.surface) - rank(a.surface) || (b.end - b.start) - (a.end - a.start) || a.start - b.start);
+  const kept = [];
+  for (const x of all) { if (!kept.some((k) => x.start < k.end && x.end > k.start)) kept.push({ ...x, inside: [] }); }
+  for (const x of all) { const w = kept.find((k) => k !== x && x.start >= k.start && x.end <= k.end && (x.start !== k.start || x.end !== k.end) && x.surface !== k.surface); if (w && !w.inside.includes(x.surface)) w.inside.push(x.surface); }
+  return kept.sort((a, b) => a.start - b.start);
+}
+/** a sentence cut into plain and marked parts: [{ text, surface? }]. Which name wins where two overlap is prSpans's rule. */
+function prMarks(sentence, surfaces, admitted) {
   const out = []; let at = 0;
-  for (const x of spans) { if (x.start > at) out.push({ text: sentence.slice(at, x.start) }); out.push({ text: sentence.slice(x.start, x.end), surface: x.surface }); at = x.end; }
+  for (const x of prSpans(sentence, surfaces, admitted)) { if (x.start > at) out.push({ text: sentence.slice(at, x.start) }); out.push({ text: sentence.slice(x.start, x.end), surface: x.surface }); at = x.end; }
   if (at < sentence.length) out.push({ text: sentence.slice(at) });
   return out;
 }
@@ -56,14 +86,15 @@ function prFirstView(R) {
     + (R.sentences.length ? '<h4>Sentences</h4>' + R.sentences.slice(0, PR_SENTS).map((x, i) => '<div class="pr-q" role="button" tabindex="0" onclick="prPick(\'s\',' + i + ')">' + prEsc(x.text.slice(0, 160)) + '</div>').join('') + (R.sentences.length > PR_SENTS ? '<p class="note">and ' + (R.sentences.length - PR_SENTS) + ' more</p>' : '') : '<p class="note">Nothing here to read.</p>');
 }
 /** everything the panel says about one surface: how the reader treats it, where it is, what it is with, and the reader's own gaps */
-function prProfile(read, surface, others = []) {
+function prProfile(read, surface, others = [], apart = new Set()) {
   const k = read.key(surface), id = read.admitted.get(surface) || null, boundId = typeof wpBound === 'function' && wpBound(k) ? wpBound(k).id : null;   // an item you confirmed this name is
-  const names = id ? [...read.admitted].filter(([, v]) => v === id).map(([s]) => s) : [surface];   // every name the reader bound to this referent
+  const bound = id ? [...read.admitted].filter(([, v]) => v === id).map(([s]) => s) : [surface];   // every name the reader bound to this referent
+  const isApart = (s) => !!id && s !== surface && apart.has(id + '|' + read.key(s)), names = bound.filter((s) => !isApart(s));   // less the ones you said are not the same (mentions.js keeps those entries)
   const nameSet = new Set(names), at = []; read.sentences.forEach((s, i) => { if (read.where[i].some((f) => nameSet.has(f))) at.push(i); });
   const withCount = new Map(); for (const i of at) for (const f of read.where[i]) if (!nameSet.has(f)) withCount.set(f, (withCount.get(f) || 0) + 1);
   const seen = (read.surfaces.find((s) => s.surface === surface) || {}).mentions || at.length;
   return {
-    surface, referent: id, names, mentions: seen, sentences: at, with: [...withCount].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, n]) => ({ name, n })),
+    surface, referent: id, names, apart: bound.filter(isApart), mentions: seen, sentences: at, with: [...withCount].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, n]) => ({ name, n })),
     elsewhere: others.filter((p) => p.keys.includes(k) || (boundId && (p.bound || []).includes(boundId))).map((p) => ({ title: p.title, source: p.source, via: p.keys.includes(k) ? 'name' : 'confirmed' })), gaps: id ? read.gaps.filter((g) => g.referent === id) : [],
   };
 }
@@ -94,48 +125,53 @@ let PR = null;   // { title, source, read, picked }
 const prEsc = (s) => (typeof esc === 'function' ? esc(s) : String(s));
 function prHtml(read) {
   return read.sentences.map((s, i) => '<span class="pr-s" data-i="' + i + '" tabindex="0" role="button" onclick="prPick(\'s\',' + i + ')" onkeydown="if(event.key===\'Enter\')prPick(\'s\',' + i + ')">'
-    + prMarks(s.text, read.where[i]).map((p) => (p.surface ? '<mark class="pr-m' + (read.admitted.has(p.surface) ? ' ref' : '') + '" onclick="event.stopPropagation();prPick(\'n\',this.dataset.n)" data-n="' + prEsc(p.surface) + '">' + prEsc(p.text) + '</mark>' : prEsc(p.text))).join('') + '</span> ').join('');
+    + prMarks(s.text, read.where[i], read.admitted).map((p) => (p.surface ? '<mark class="pr-m' + (read.admitted.has(p.surface) ? ' ref' : '') + '" onclick="event.stopPropagation();prPick(\'n\',this.dataset.n)" data-n="' + prEsc(p.surface) + '">' + prEsc(p.text) + '</mark>' : prEsc(p.text))).join('') + '</span> ').join('');
 }
 function prPanelHtml(pick) {
   const R = PR.read, others = prStoreRead().filter((p) => !(p.title === PR.title && p.source === PR.source));
-  if (!pick) return '<h3>' + prEsc(PR.title) + '</h3>' + (PR.page ? '<p class="note">Click any sentence, or a marked name, to see what is known about it.</p>' : prFirstView(R)) + '<p class="note">'+ R.sentences.length + ' sentences, ' + R.surfaces.length + ' names seen.</p>' + (typeof pnStatusHtml === 'function' ? pnStatusHtml(PR) : '') + prGaps(R.gaps);
+  if (!pick) return '<h3>' + prEsc(PR.title) + '</h3>' + (PR.page ? '<p class="note">Click any sentence, or a marked name, to see what is known about it.</p>' : prFirstView(R)) + '<p class="note">'+ R.sentences.length + ' sentences, ' + R.surfaces.length + ' names seen.</p>' + (typeof cnButtonHtml === 'function' ? cnButtonHtml(R) : '') + (typeof pnStatusHtml === 'function' ? pnStatusHtml(PR) : '') + prGaps(R.gaps);
   if (pick.k === 's') {
     const i = pick.v, names = R.where[i], s = R.sentences[i];
     return '<h3>Sentence ' + (i + 1) + '</h3><p>' + prEsc(s.text) + '</p>' + (names.length ? '<h4>Names in it</h4>' + names.map((n) => '<button class="b" onclick="prPick(\'n\',this.dataset.n)" data-n="' + prEsc(n) + '">' + prEsc(n) + '</button>').join(' ') : '<p class="note">The reader found no name in this sentence.</p>') + (typeof pnSentenceHtml === 'function' ? pnSentenceHtml(PR, i) : '');
   }
-  const P = prProfile(R, pick.v, others);
+  const P = prProfile(R, pick.v, others, typeof mnApart === 'function' ? mnApart() : new Set());
   return '<h3>' + prEsc(P.surface) + '</h3><p class="note">' + (P.referent ? 'A referent the reader admitted: ' + prEsc(P.names.join(', ')) : 'A name seen ' + P.mentions + (P.mentions === 1 ? ' time' : ' times') + '. The reader has not admitted it as a referent yet.') + '</p>'
-    + '<h4>On this page (' + P.sentences.length + ')</h4>' + P.sentences.slice(0, 8).map((i) => '<div class="pr-q" role="button" tabindex="0" onclick="prJump(' + i + ')">' + prEsc(R.sentences[i].text.slice(0, 160)) + '</div>').join('') + (P.sentences.length > 8 ? '<p class="note">and ' + (P.sentences.length - 8) + ' more</p>' : '')
+    + (typeof mnFoldHtml === 'function' ? mnFoldHtml(P, R) : '')
+    + '<h4>On this page (' + P.sentences.length + ')</h4>' + P.sentences.slice(0, 8).map((i) => '<div class="pr-q" role="button" tabindex="0" onclick="prJump(' + i + ')">' + prEsc(R.sentences[i].text.slice(0, 160)) + prAddr(i, P.names) + '</div>').join('') + (P.sentences.length > 8 ? '<p class="note">and ' + (P.sentences.length - 8) + ' more</p>' : '')
     + (P.with.length ? '<h4>Seen with</h4>' + P.with.slice(0, 10).map((w) => '<button class="b" onclick="prPick(\'n\',this.dataset.n)" data-n="' + prEsc(w.name) + '">' + prEsc(w.name) + ' <small>' + w.n + '</small></button>').join(' ') : '')
+    + (typeof cnButtonHtml === 'function' ? cnButtonHtml(R) : '')
     + (typeof wpSectionHtml === 'function' ? wpSectionHtml(P, R) : '')
     + (typeof canonHtml === 'function' ? canonHtml(P) : '')
     + (P.elsewhere.length ? '<h4>Also in pages you read before</h4>' + P.elsewhere.map((p) => '<div class="pr-q">' + prEsc(p.title) + ' <small>' + prEsc(p.source) + (p.via === 'confirmed' ? ' \u00b7 same item, as you confirmed' : '') + '</small></div>').join('') : '')
     + prGaps(P.gaps);
 }
+/** the address of the first mention of any of these names in sentence i, as a small tag (nothing where the sentence has no span): source:start-end in the text it was read from */
+const prAddr = (i, names) => { const m = ((PR && PR.mentions) || []).find((x) => x.sentence === i && (names.includes(x.surface) || (x.inside || []).some((n) => names.includes(n)))); return m && typeof mnAddr === 'function' ? ' <small class="pr-addr">' + prEsc(mnAddr(m)) + '</small>' : ''; };
 const prGaps = (gaps) => (gaps.length ? '<h4>What the reader cannot do yet</h4>' + gaps.map((g) => '<p class="note">' + prEsc(String(g.reason || '').split('_').join(' ')) + '</p>').join('') : '');
 /** open the reading of a text as a page. `source` says where the text came from, shown beside the title. */
 /** read a text and make it what the panel is about (PR): the reader, the remembered page, Panini's reading where this computer has it. False when it cannot be read. Both the page view (openRead) and the explore panel (exploreRead) start here. */
-function prBegin(title, text, source, { out = false, page = false } = {}) {
+function prBegin(title, text, source, { out = false, page = false, id = '', breaks = null } = {}) {
   if (!window.KhoraText) { alert('The reader is not loaded in this page, so nothing can be read.'); return false; }
-  let read; try { read = prRead(text, window.KhoraText); } catch (e) { alert('The reader could not read this: ' + (e && e.message || e)); return false; }
-  PR = { title, source, read, picked: null, out, page }; prRemember(title, source, read, out);
+  let read; try { read = prRead(text, window.KhoraText, breaks); } catch (e) { alert('The reader could not read this: ' + (e && e.message || e)); return false; }
+  PR = { title, source, read, picked: null, out, page, id: String(id || prId(title)) }; prRemember(title, source, read, out);
+  PR.mentions = typeof mnMentions === 'function' ? mnMentions(read, String(text), PR.id) : [];   // where each name stands in this text (mentions.js)
   if (typeof prPaniniStart === 'function') prPaniniStart(PR, String(text));   // Panini's reading, where this computer has it
   if (out) { PR_TEXT.set(prId(title), { title, text: String(text) }); webKeep('page:' + prId(title), text); }
   return true;
 }
 /** open the reading of a text as a page. `source` says where the text came from, shown beside the title. */
-function openRead(title, text, source, { out = false } = {}) {
+function openRead(title, text, source, { out = false, id = '' } = {}) {
   let layer = document.getElementById('pr-layer'); if (!layer) { layer = document.createElement('div'); layer.id = 'pr-layer'; document.body.append(layer); }
-  if (!prBegin(title, text, source, { out, page: true })) return;
+  if (!prBegin(title, text, source, { out, page: true, id })) return;
   layer.hidden = false;
   layer.innerHTML = '<div class="pr-head"><button class="b g" aria-label="Close" onclick="closeRead()">' + ic('arrow-left') + '</button><b>' + prEsc(title) + '</b><small>' + prEsc(source) + '</small></div><div class="pr-body"><article id="pr-text">' + prHtml(PR.read) + '</article><aside id="pr-panel" aria-live="polite">' + prPanelHtml(null) + '</aside></div>';
 }
 /** the reading of something clicked in explore mode: no page beside it, only the panel (explore.js draws that, with the id pr-panel so that picking and repainting work as they do here) */
-function exploreRead(title, text, source) { return prBegin(title, text, source); }
+function exploreRead(title, text, source, id = '', breaks = null) { return prBegin(title, text, source, { id, breaks }); }
 /** draw the panel again for what is picked: after something asynchronous finishes */
-function prRepaint() { const e = document.getElementById('pr-panel'); if (e && PR) e.innerHTML = prPanelHtml(PR.picked); }
+function prRepaint() { const e = document.getElementById('pr-panel'); if (e && PR) e.innerHTML = prPanelHtml(PR.picked); if (typeof cnSync === 'function') cnSync(); }
 function closeRead() { const l = document.getElementById('pr-layer'); if (l) l.hidden = true; }
-function prPick(kind, v) { if (!PR) return; PR.picked = { k: kind, v: kind === 's' ? Number(v) : v }; document.getElementById('pr-panel').innerHTML = prPanelHtml(PR.picked); document.querySelectorAll('#pr-text .pr-s.on').forEach((e) => e.classList.remove('on')); if (kind === 's') { const e = document.querySelector('#pr-text .pr-s[data-i="' + v + '"]'); if (e) e.classList.add('on'); } }
+function prPick(kind, v) { if (!PR) return; PR.picked = { k: kind, v: kind === 's' ? Number(v) : v }; document.getElementById('pr-panel').innerHTML = prPanelHtml(PR.picked); document.querySelectorAll('#pr-text .pr-s.on').forEach((e) => e.classList.remove('on')); if (kind === 's') { const e = document.querySelector('#pr-text .pr-s[data-i="' + v + '"]'); if (e) e.classList.add('on'); } if (typeof mkSync === 'function') mkSync(); if (typeof cnSync === 'function') cnSync(); }
 function prJump(i) { const e = document.querySelector('#pr-text .pr-s[data-i="' + i + '"]'); if (e) { e.scrollIntoView({ block: 'center' }); prPick('s', i); } else prPick('s', i); }   // with no page beside the panel (explore), the sentence is shown in the panel
 /** the plain text of a Wikipedia article, asked for by title through the cache (the API allows a page to ask: no proxy, nothing else sent) */
 async function prWikipedia(title) {
