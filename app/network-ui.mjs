@@ -1,5 +1,5 @@
 // network-ui.mjs: the words and the screens for setting up a network: the badge that says which network and which device this is, the window with its details and how to add someone, and the
-// setup wizard. Plain HTML builders (no page, no engine), so each can be tested; the page supplies `esc` and `ic` and the actions behind the buttons.
+// setup wizard. Plain HTML builders (no page, no engine), so each can be tested; the page supplies `esc` and `ic` (and, for the add-a-device sheet, `qr`, its picture-maker) and the actions behind the buttons.
 //
 // THE RULE FOR THE WORDS: say what a person can DO, not how it works underneath. Every sentence a person reads is in COPY, so a test can check the whole of it: it may not use the technical words in
 // JARGON (token, API, encrypt, sealed, route, key and the rest). "Locked" is the word for protected. What Gmail does for a person is said in three short steps, and nothing more about it until they
@@ -22,6 +22,10 @@ export const COPY = {
     remove: 'Remove', removeAsk: (name) => `Remove ${name || 'this device'} from your devices? It stops working in every network you share, and this cannot be undone.`,
     add: 'Add another of my devices', open: 'Open my devices',
     addHelp: 'Open this on the other device, then compare its short code here and mark it as yours. Nothing else to do.',
+    addScan: 'Scan this picture with the other device, or open the link below on it. Then compare its short code here and mark it as yours. Nothing else to do.',
+    addPicture: 'A square picture. Scan it with the other device to add it to your devices. The same link is written out below it.',
+    addNoPicture: 'No picture could be made here, so use the link below.',
+    addCare: 'Only show this to your own device: anyone who opens it can join.',
     joinHelp: 'Paste the link from your other device.', joinGo: 'Add this device',
     count: (n) => (n === 1 ? '1 device' : `${n} devices`),
   },
@@ -294,10 +298,21 @@ export function accountHtml(view, h) {
   }).join('');
   return out + `<button class="b nadd" onclick="accountAdd()">${ic('plus')} ${esc(A.add)}</button> <button class="b nadd" onclick="accountOpen()">${ic('broadcast')} ${esc(A.open)}</button>`;
 }
-/** the sheet that shows the link to open on another device */
-export function accountAddHtml(link, h) {
-  const { esc } = H(h), A = COPY.account;
-  return `<div class="gt">${esc(A.add)}</div><div class="note" style="margin-bottom:8px">${esc(A.addHelp)}</div><textarea readonly rows="4" style="width:100%" onclick="this.select()">${esc(link)}</textarea>`;
+/**
+ * the sheet that shows how to add another of the person's own devices: a picture of the link to scan with the new device, and the same link as text.
+ * The link is a BEARER SECRET (whoever holds it can join), so it goes only to what this person reads: the picture is drawn here, on this device, by `h.qr` (the page's own picture-maker, handed in like `esc`
+ * and `ic`; async), which is given the link as it is (never the escaped copy: that would scan as a different link) and nothing else; it is never logged, put in an address or sent. `h.qr` must give back
+ * a picture to show IN the page (a `data:image/` source): anything else, an error, or no `h.qr`, leaves no picture, and the sheet says so; the text link is there either way.
+ * A refusal is not logged: its message could carry the link. Typed gap: how large a picture a phone can still read is not measured here: a link that fits is drawn, one the generator refuses is not.
+ */
+export async function accountAddHtml(link, h) {
+  const { esc } = H(h), A = COPY.account, qr = h && h.qr;
+  let src = '';
+  try { src = qr ? await qr(link) : ''; } catch (e) { src = ''; }   // no picture: said on the sheet below, never logged
+  const pic = typeof src === 'string' && src.startsWith('data:image/') ? src : '';
+  return `<div class="gt">${esc(A.add)}</div><div class="note" style="margin-bottom:8px">${esc(pic ? A.addScan : A.addHelp)}</div>`
+    + (pic ? `<div style="display:flex;justify-content:center"><img alt="${esc(A.addPicture)}" src="${esc(pic)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>` : `<div class="note" style="margin-bottom:8px">${esc(A.addNoPicture)}</div>`)
+    + `<div class="note" style="margin:8px 0">${esc(A.addCare)}</div><textarea readonly rows="4" style="width:100%" onclick="this.select()">${esc(link)}</textarea>`;
 }
 export function allWords() {
   const out = [];
