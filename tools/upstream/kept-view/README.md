@@ -5,6 +5,8 @@ Everything below was run on 10 Dec 2026 on one machine. The speed figures are fr
 
 > **Read this as a bridge.** The owner's rule is to fold backward on a referent once the schema (what counts as latest, per kind) is known, not to keep a faster forward sort of the whole log (`app/hyphae/PHAROS.md` section 1b). This patch removes a measured cost today and its by-address index is a first referent lookup, but the portable core has no `schema()`, `askHeads` or `latestOf` yet; they exist only in the `pharos` lineage. Do not send this upstream as the answer without that decision.
 
+> **Correction, 10 Dec 2026.** The speed tables below were taken on a one-kind mini space that wrote a fresh address on every write. On the app's own default space, writing ONE cell repeatedly was not flat: 0.8 ms of CPU a write at 250 edits, 9.9 ms at 4,000, 83% in `weave`'s duplicate check re-serializing every earlier entry at the address. The patch now also keeps what has been said at each address by content (`saidAt`), and `superseded` looks only at the entries at the address. On the default space the write is 0.11 to 0.24 ms at every size from 250 to 16,000 entries, for one hot cell and for spread edits. `app/test/write-cost.test.mjs` guards it (13.3 times worse on the code before this change).
+
 ## The problem (MEASURED, see `app/hyphae/PHAROS.md`)
 
 `weave` asks for the view on every write, and the view sorts the whole log into causal order every time it is asked. A write cost 0.18 to 0.21 ms at 250 entries and 2.2 to 2.9 ms at 4,000 on an idle machine (about 12 times more); a profile under load put about 70% of it in `causalOrder`, `viewOf`, `preds` and `load`.

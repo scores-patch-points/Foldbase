@@ -463,6 +463,7 @@ function keepExtended(h, before, entry) {
   before.order.push(kept); before.entries.set(kept.id, kept); before.idx.set(kept.id, before.order.length - 1);
   if (before.kindsMap && kept.kind === 'kind' && isObj(kept.body) && typeof kept.body.name === 'string' && !before.kindsMap.has(kept.body.name)) before.kindsMap.set(kept.body.name, { name: kept.body.name, cell: kept.body.cell, schema: kept.body.schema, id: kept.id });
   if (before.byAddr) (before.byAddr.get(kept.addr) || before.byAddr.set(kept.addr, []).get(kept.addr)).push(kept);
+  if (before.said && before.said.has(kept.addr)) { const m = before.said.get(kept.addr), k = contentKey(kept); (m.get(k) || m.set(k, []).get(k)).push(kept); }
   before.frontier = [entry.id];
   before.writers = before.writers.map((x, i) => (i === w ? { ...x, entries: x.entries + 1 } : x));
   before.stamps = before.stamps.map((x) => (x[0] === f ? [f, c.gen, c.size, c.stamp] : x));
@@ -476,6 +477,16 @@ function kindsKnown(v) { if (!v.kindsMap) v.kindsMap = declaredKinds(v); return 
 function entriesAt(v, addr) {
   if (!v.byAddr) { v.byAddr = new Map(); for (const e of v.entries.values()) (v.byAddr.get(e.addr) || v.byAddr.set(e.addr, []).get(e.addr)).push(e); }
   return v.byAddr.get(addr) || [];
+}
+
+// What has been said at an address, by content: the entries there keyed by their content key, built when a write first comes to that address and kept current by keepExtended. weave asks "has this
+// exact thing been said already?" without reading the history of the address: that cost a write the LENGTH OF THAT HISTORY (measured on the app's own space: 0.8 ms at 250 edits of one cell, 9.9 ms at 4,000).
+const contentKey = (e) => canonical({ cell: e.cell, kind: e.kind, addr: e.addr, body: e.body, of: e.of, basis: e.basis, by: e.by });
+function saidAt(v, addr) {
+  if (!v.said) v.said = new Map();
+  let m = v.said.get(addr);
+  if (!m) { m = new Map(); for (const e of entriesAt(v, addr)) { const k = contentKey(e); (m.get(k) || m.set(k, []).get(k)).push(e); } v.said.set(addr, m); }
+  return m;
 }
 
 function buildView(h) {
@@ -590,18 +601,17 @@ export function weave(h, input) {
   // Not a no-op once a later live entry at the same addr+cell has changed the value (x=1, x=2, x=1 is a revert).
   const superseded = (e) => {
     const lo = v.idx.get(e.id), mine = canonical(e.body);
-    for (let i = lo + 1; i < v.order.length; i++) {
-      const c = v.order[i];
-      if (c.addr !== e.addr || c.cell !== e.cell || c.kind === 'retract' || v.retracted.has(c.id) || canonical(c.body) === mine) continue;
+    for (const c of entriesAt(v, e.addr)) {   // only what is at this address can supersede it (it used to walk every entry after it in the order)
+      if (v.idx.get(c.id) <= lo || c.cell !== e.cell || c.kind === 'retract' || v.retracted.has(c.id) || canonical(c.body) === mine) continue;
       const anc = new Set();
       walkBack(v, c.id, lo, anc);
       if (anc.has(e.id)) return true;
     }
     return false;
   };
-  for (const e of entriesAt(v, addr)) {
+  for (const e of (saidAt(v, addr).get(key) || [])) {
     if (e.addr !== addr || e.cell !== cell || e.kind !== kind || e.by !== h.by || v.retracted.has(e.id)) continue;
-    if (canonical({ cell: e.cell, kind: e.kind, addr: e.addr, body: e.body, of: e.of, basis: e.basis, by: e.by }) === key && !superseded(e)) return e;
+    if (!superseded(e)) return e;
   }
   const entry = { v: 1, cell, kind, addr, body, of: ofSorted, basis, seen: v.frontier, by: h.by, at: new Date().toISOString() };
   entry.id = entryId(entry);
