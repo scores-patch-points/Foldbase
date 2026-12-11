@@ -12,6 +12,7 @@ import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import * as I from '../vendor/pharos/identity-pure.mjs';
+import * as E from '../envelope.mjs';
 import * as S from '../hyphae/reseal.mjs';
 
 const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -61,6 +62,16 @@ test('1. ON REAL DEVICES: Carol is withdrawn from one object. She is still in th
   for (const [n, s] of Object.entries(all)) assert.equal(countKind(s, 'rekey'), 0, `${n} has no key change in its log`);
   assert.equal(parseJoin(await dana.share({ routes })).key, key0, 'the network\'s key is the one it was');
   assert.equal(route.size, 2, 'control: two locks were made');
+});
+
+test('the ENGINE builds a lock ring from the lock= entries in its log and opens a locked object with the ring key', async () => {
+  const { dana, alice, wrapTo } = await network(), plain = rnd(400);
+  const g1 = await S.lockObject(plain, { space: 'net', addr: 'docs/plan', name: 'blob/0002', from: null, ...ctx, readers: [dana, alice].map((s) => wrapTo(dana, s)), sign: signer, at: new Date().toISOString() });
+  dana.append('lock=', g1.card); await dana.settle(); await sync(alice, dana);
+  assert.ok(core.entries(alice._handle).some((e) => e.kind === 'lock'), 'control: the card travelled as a log entry and alice has it');
+  const ring = await alice.lockRing();
+  assert.ok(ring instanceof Map && ring.has(g1.card.lock), 'the engine maps the lock id this device can open');
+  assert.ok(same(await E.open(g1.object, { key: ring.get(g1.card.lock), ...ctx, name: 'blob/0002' }), plain), 'and the ring key opens the object');
 });
 
 test('2. the object and the card made with real devices\' keys hold no key (nor does the log of the device that made them: nothing writes them there, which is the typed gap), and a card signed by another key does not count', async () => {
