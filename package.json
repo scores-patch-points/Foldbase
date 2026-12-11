@@ -29,6 +29,7 @@
     "app/vendor/dafthunk/",
     "app/connect/",
     "app/engine.mjs",
+    "app/viewkept.mjs",
     "app/kinds.mjs",
     "app/space-app.mjs",
     "app/hyphae/kinds.mjs",

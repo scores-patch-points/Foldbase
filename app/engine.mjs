@@ -40,6 +40,7 @@ import { labelOf } from './commons-trace.mjs';
 import * as G from './graph.mjs';
 import { makeName } from './naming.mjs';
 import * as Br from './branches.mjs';
+import { keptList } from './viewkept.mjs';
 import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { openWitness } from './witness.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
@@ -306,9 +307,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      epoch (the key ring) would let a removed device that wrote under its old key put rows in front of the devices that stayed. */
   let refused = new Set();
   const NOT_ALLOWED = ['signer not authorized', 'key may not speak as this writer', 'key has no write right', "outside the key's scope", 'capability not yet valid', 'capability expired'];
-  const recompute = () => { const v = A.verifyAccess(h, { roots }); capsNow = v.caps; okSet = new Set(v.counted); refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why)).map((u) => u.id)); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write')); saveVerified(); };
+  // the page's LOG, kept between calls and extended at the end (viewkept.mjs): `viewAll` and `view` were an object for every entry of the log each time they were asked. stale(): who is refused or has vouched changed; touched(ids): signing did.
+  const keptAll = keptList({ entries: () => core.entries(h), include: (e) => !INFRA.has(e.kind) && !!KIND_OP[e.kind] && !refused.has(e.id), shape: (e, seq) => shape(e, seq), count: (x) => x.op === 'branch+' });
+  const recompute = () => { keptAll.stale(); const v = A.verifyAccess(h, { roots }); capsNow = v.caps; okSet = new Set(v.counted); refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why)).map((u) => u.id)); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write')); saveVerified(); };
   const signNow = () => { if (!core.entries(h).some((e) => e.kind === 'frame')) return 0;   // a guest has no frame until it has received the founder's
-    const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } } return r.signed; };
+    const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) { for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } keptAll.touched(e.body.ids); } } return r.signed; };
   signNow(); recompute();
   // left unsigned by a tab that closed at once: before anything has come from the network, an unsigned entry under this device's name was written here
   for (const e of core.entries(h)) if (!sigOf.has(e.id) && String(e.by).startsWith(guest ? `guest.${devId}.` : `${devId}.`)) mineIds.add(e.id);
@@ -1277,18 +1280,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** the page's LOG as the open line of the history shows it: with no branches this is every entry, as it always was */
     view() {
       const all = space.viewAll();
-      if (!all.some((e) => e.op === 'branch+')) return all;
+      if (!keptAll.counted()) return all;   // no branch has been made: the log is the one line
       if (viewKept.n === all.length && viewKept.open === openBranch) return viewKept.out;
       if (openBranch !== Br.MAIN && !Br.branchesOf(all).has(openBranch)) { openBranch = Br.MAIN; keepOpen(); }   // the branch was taken back elsewhere: back to main
       viewKept = { n: all.length, open: openBranch, out: Br.viewOf(all, openBranch, graphOf()) };
       return viewKept.out;
     },
     /** every entry of every line, whichever is open: what keeping files and deleting for good must read, so no branch's bytes are ever let go */
-    viewAll() {
-      const out = []; let i = 0;
-      for (const e of core.entries(h)) { if (INFRA.has(e.kind) || !KIND_OP[e.kind] || refused.has(e.id)) continue; out.push(shape(e, ++i)); }
-      return out;
-    },
+    viewAll() { return keptAll.list(); },
     /** every entry in causal order (any kind) — the raw log for SEGging a saliency region */
     raw() { return core.entries(h); },
     /** the grants in force now, as the last check of the log left them (read only; hyphae/splice.mjs reads who is in a pocket from these) */
@@ -2008,7 +2007,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** signing or saving progressed (flags and counts changed, the data did not) */
     onStatus(f) { statusListeners.add(f); return () => statusListeners.delete(f); },
     close() { shut = true; clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); stopListen(); store.close(); blobStore.close(); },
-    _handle: h, _store: store,
+    _handle: h, _store: store, _kept: keptAll,
   };
   /** who let each of `list` (space.devices()) in. A device's grant leads back, key by key, to a link the founder made (a link's holder may make links from it, so there can be several steps); that link
    *  is a member's (share.sponsors.links) or nobody's (null). A grant from the root itself names no link, so what a removal wrote down (share.sponsors.entered) is read too. */
