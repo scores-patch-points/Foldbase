@@ -221,6 +221,36 @@ test('a branch taken back is in the bin, and bringing it back brings its work ba
   A.branch.checkout(b.id); assert.equal(rows(A).r1, 'x');
 });
 
+test('a branch taken back and restored is there on a fresh engine over the same log too (a restore is a withdrawal of the withdrawal)', async () => {
+  const b = mk();
+  const A = await open({}, b);
+  A.append('ws+', { id: 'w1', name: 'W' }); A.append('tb+', { id: 't1', ws: 'w1', name: 'T' }); A.append('fld+', { tb: 't1', id: 'f1', n: 'N', t: 'text' });
+  const br = await A.branch.create({ name: 'oops' });
+  await A.branch.remove(br.id);
+  const item = bin(A.view()).find((i) => i.kind === 'branch');
+  const r = restore(item); A.append(r.op, r.body); await A.settle();
+  assert.deepEqual(A.branch.list().map((x) => x.name), ['main', 'oops'], 'the running engine has it');
+  const F = await open({}, b);
+  assert.deepEqual(F.branch.list().map((x) => x.name), ['main', 'oops'], 'a fresh engine over the same log has it too (access.mjs: effective retractions only)');
+});
+
+test('a withdrawal this device signs takes the entry out at once, matching a fresh engine (signNow applies the same rule as verifyAccess)', async () => {
+  const b = mk();
+  const A = await open({}, b);
+  A.append('ws+', { id: 'w1', name: 'W' }); A.append('tb+', { id: 't1', ws: 'w1', name: 'T' }); A.append('fld+', { tb: 't1', id: 'f1', n: 'N', t: 'text' });
+  A.append('row+', { tb: 't1', id: 'gone', v: { f1: 1 } });
+  const gone = A.viewAll().find((e) => e.op === 'row+' && e.body.id === 'gone');
+  assert.equal(gone.ok, false, 'control: written, not yet signed, so not counted');
+  A.append('retract', { of: gone.id });
+  await A.settle();   // signs the withdrawal; signNow must take the target out, not only add the retraction
+  const running = A.viewAll().find((e) => e.op === 'row+' && e.body.id === 'gone');
+  const F = await open({}, b);
+  const fresh = F.viewAll().find((e) => e.op === 'row+' && e.body.id === 'gone');
+  assert.equal(running.ok, false, 'the running engine has the withdrawn entry out, without a recompute being asked');
+  assert.equal(fresh.ok, false, 'a fresh engine agrees');
+  assert.equal(running.ok, fresh.ok, 'the two agree');
+});
+
 test('the sync map: a device is in step once its words show it saw everything, behind as soon as there is more it has not shown it saw, and in step again when it writes', async () => {
   const { all: [A, G] } = await world(2);
   await sync(A, G);
