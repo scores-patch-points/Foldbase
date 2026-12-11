@@ -183,6 +183,7 @@ th{font-weight:600;color:var(--mut);font-size:12.5px;background:var(--s2)}
 .tag{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--sel);border-radius:5px;padding:1px 6px}
 button.b,a.b{font:inherit;border:1px solid var(--line);background:var(--s1);border-radius:8px;padding:6px 11px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}a.b{color:inherit;text-decoration:none;white-space:nowrap}
 button.b:hover,a.b:hover{border-color:var(--line2)}button.p,a.b.p{background:var(--acc);color:var(--bg);border-color:var(--acc)}button.g{border:0;background:none;color:var(--mut);padding:6px 8px}#side .sidecrumbs{display:flex;align-items:center;gap:2px;padding:8px 10px 2px;font-size:13px;color:var(--mut);flex-wrap:wrap}#side .sidecrumbs button{background:none;border:0;padding:5px 7px;border-radius:7px;color:var(--mut);font:inherit;cursor:pointer;max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#side .sidecrumbs button:hover{background:var(--sel);color:var(--ink)}#side .sidecrumbs svg{width:11px;height:11px;flex:none}#side .sidecrumbs .on{color:var(--ink);font-weight:600;padding:5px 7px}@media (max-width:800px){#side .sidecrumbs button,#side .sidecrumbs .on{min-height:44px;display:inline-flex;align-items:center}}.content>h1+*{margin-top:12px}.step .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.step .links a.b{margin-top:0}section.main>.topwrap,section.main>.content{max-width:960px;width:100%;margin-left:auto;margin-right:auto}section.main>.content:has(.vfile,.fed,.edroot){max-width:none}
+button.btn{font:inherit;border:1px solid var(--line);background:var(--s1);color:var(--ink);border-radius:8px;padding:6px 11px;cursor:pointer}button.btn:hover{border-color:var(--line2)}.mrow>select{width:auto;flex:none;max-width:44%}   /* the buttons of the join-two-networks sheet (splice-ui.mjs), and the choice beside a rule (rules-ui.mjs) */
 .field{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--s1)}.field.done{background:var(--s2)}
 .fh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.fname{font-weight:600;font-family:ui-monospace,Menlo,monospace}
 .samples{color:var(--mut);font-size:13px;margin:4px 0 8px}
@@ -1505,6 +1506,7 @@ function vNetwork(){
   h+='<div class="gt">YOUR DEVICES</div>'+devices.map(n=>'<div class="lrow"><div class="lmain ndev">'+nodeLabel(n.label)+'<span class="nme">'+(n.self?'<b>This device</b>':'Linked device')+(helpers.has(String(n.uuid||'').slice(0,8))?'<small>Reads and sends your mail</small>':'')+'</span></div></div>').join('');
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="U.setsec=\'devices\';U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>';
   try{h+=accountCard();}catch(e){console.warn('my devices:',e&&e.message||e);}
+  h+=netMore();
   // mirrors write nothing, so they are never among the writers listed above: the founder lists them from the grants
   if(ENGINE.role==='founder'){const M=ENGINE.devices().filter(d=>d.mirror);
     h+='<div class="gt">YOUR MIRRORS</div>'+(M.map(d=>'<div class="lrow"><div class="lmain nrt">'+ic('eye')+'<span><b>'+esc(personName(d))+'</b>'+(d.alwaysOn?'<i class="chip c-b" style="font-style:normal;flex:none">Always-on server</i>':'')+'<small>View only</small></span><button class="b g" title="Name this mirror" aria-label="Name this mirror" onclick="nickSheet(\''+d.id+'\')">'+ic('note-pencil')+'</button><button class="b g" data-pub="'+esc(d.pub)+'" onclick="markMirror(this.dataset.pub,'+!d.alwaysOn+')">'+(d.alwaysOn?'Remove mark':'Mark as always-on')+'</button></div></div>').join('')||'<div class="note">No view-only devices are linked.</div>');}
@@ -2049,7 +2051,7 @@ function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id
   case 'keep=':return 'Where "'+((D.files.find(f=>f.hash===b.hash)||{}).name||String(b.hash).slice(0,8))+'" is stored: '+(b.nodes?'only where chosen':'everywhere');
   case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'gscript=':return 'Google Drive connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'dev=':return b.alwaysOn?'A mirror marked as an always-on server':'Always-on mark removed from a mirror';
-  case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
+  case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'rule=':return (RUI&&RUI.historyLine(b))||'Rule changed';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
  let h='<div class="crumb">'+ic('hard-drives')+' Spaces '+ic('caret-right')+' '+ic('scroll')+' Activity log</div><h1>Activity log</h1>';
  h+='<div class="row"><div class="grow"><div class="card"><div class="fh"><b>'+ic('key')+' This device\'s key</b><span class="chip '+(ENGINE.report().unsigned?'c-w':'c-ok')+'">'+(ENGINE.report().unsigned?ENGINE.report().unsigned+' signing':ic('shield-check')+' all signed')+'</span></div><div class="note" style="margin-top:6px">Writer <span class="tag">'+esc(ENGINE.writer)+'</span>, Ed25519 through a device-key grant. Every entry is content-addressed (SHA-256), signed, and '+(window.EODB_CANT_SAVE?'held only in this page’s memory: this browser cannot save':'saved encrypted on this device ('+esc(ENGINE.report().backend)+')')+'. Another tab sees your changes live; a cell edited in two places at once keeps both edits in the log.</div></div>';
@@ -2722,7 +2724,7 @@ async function afterOpen(){
  const rep=ENGINE.report();bootDone('Unlocked \u00b7 encrypted on '+rep.backend+' \u00b7 '+rep.entries+' entries');
  refreshLog();
  const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=Math.max(100,CNT,...ids);   // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
- if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
+ if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(typeof rulesStart==='function')await rulesStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share().then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
@@ -3214,7 +3216,7 @@ function netDot(){try{const s=netSummary();if(!s)return '';refreshInvites();cons
 function thisDeviceCard(extra){const nb=netBadge();if(!nb)return '';let name='';try{name=netSummary().deviceName||'';}catch(e){}
  return '<div class="gt">THIS DEVICE</div><div class="card"><div class="mrow">'+ic('broadcast')+'<span><b>'+esc(name||'This device')+'</b><div class="note">The short code is the one to read out when you add or check a device.</div></span>'+nb+netStatus(true)+'<button class="b" onclick="U.sel=\'net\';render()">Network</button></div>'+(extra||'')+'</div>';}
 function netBadge(){try{const s=netSummary();if(!s)return '';refreshInvites();return EODB_NETUI.badgeHtml({...s,pendingInvites:NETINV.length},{esc,ic});}catch(e){return '';}}
-function openNetwork(ev){if(ev)ev.stopPropagation();NETC={};NETINVAT=0;refreshInvites();const s=netSummary();if(!s)return;openSheet(EODB_NETUI.detailsHtml(s,{link:U.shareLink||'',invites:NETINV},{esc,ic}));}
+function openNetwork(ev){if(ev)ev.stopPropagation();NETC={};NETINVAT=0;refreshInvites();const s=netSummary();if(!s)return;openSheet(EODB_NETUI.detailsHtml(s,{link:U.shareLink||'',invites:NETINV},{esc,ic})+(typeof sheetMore==='function'?sheetMore():''));}
 /* private conversations: a space of its own for two. Started from a device whose code was checked (the engine refuses otherwise); the other person sees an invitation in their network window and accepts it. */
 let NETINV=[],NETINVAT=0,NETINVBUSY=false;
 const CONV_TAKEN='eodb-conv-taken';
@@ -3242,7 +3244,7 @@ const ACCT_KEY='foldbase-account-space';let ACCT={busy:false,error:null},ACCT_SI
 const acctName=()=>localStorage.getItem(ACCT_KEY);
 function acctEngine(){const n=acctName(),f=n&&ACCOUNTS.get(n);try{const E=f&&f.contentWindow&&f.contentWindow.ENGINE;return E&&E.role&&typeof E.signStatement==='function'?E:null;}catch(e){return null;}}
 function accountCard(){if(ENGINE.mirror||!window.EODB_ACCOUNT)return '';if(!acctName()&&!(ENGINE.report().share))return '';   // it needs a place to meet: shown once this network is shared, or once an account is set up
-  let devices=[];const E=acctEngine();try{if(E)devices=EODB_ACCOUNT.devices(E);}catch(e){console.warn('my devices:',e&&e.message||e);}
+  let devices=[];const E=acctEngine();try{if(E)devices=EODB_ACCOUNT.devices(E).filter(d=>!d.recovery);}catch(e){console.warn('my devices:',e&&e.message||e);}
   return EODB_NETUI.accountHtml({have:!!acctName(),ready:!!E,busy:ACCT.busy,error:ACCT.error,devices},{esc,ic});}
 async function accountOpenFrame(name,hash){const f=openAccountFrame(name,hash||'',false);let E=await frameEngine(f);
   if(!hash&&f.contentWindow.keepNow){if(!await f.contentWindow.keepNow())throw new Error('the new network could not be kept');E=await frameEngine(f);}   // a new network keeps nothing until something has to be kept: it is made real first, as for a conversation
@@ -3268,6 +3270,62 @@ async function accountTick(){const n=acctName();if(!n||!window.EODB_ACCOUNT||!wi
   let sig='';try{sig=JSON.stringify(EODB_ACCOUNT.devices(E).map(d=>[d.pub,d.status,d.name]));}catch(e){/* none yet */}
   if(sig!==ACCT_SIG){ACCT_SIG=sig;if(U.sel==='net')render();}}
 setInterval(()=>{accountTick().catch(()=>{});},8000);
+/* ---- rules for a space, a recovery phrase, and joining two networks: more on the Devices screens. rules-ui.mjs, recovery-ui.mjs and splice-ui.mjs hold the words and the screens; rules-space.mjs, account-recovery.mjs and splice-pockets.mjs are the parts that touch a space. Each loads on its own, so one that fails to load takes nothing else with it. ---- */
+let RS=null,RUI=null,RCU=null,RCA=null,SPP=null,SPU=null,RCV={},PHRASE=null,SPLICE_ON=false;
+const lazyNet=(p,set)=>p.then(m=>{set(m);if(U.sel==='net')render();}).catch(()=>{});
+lazyNet(import('./rules-space.mjs'),m=>RS=m);lazyNet(import('./rules-ui.mjs'),m=>RUI=m);lazyNet(import('./recovery-ui.mjs'),m=>RCU=m);lazyNet(import('./account-recovery.mjs'),m=>RCA=m);lazyNet(import('./splice-pockets.mjs'),m=>SPP=m);lazyNet(import('./splice-ui.mjs'),m=>SPU=m);
+const acctOf=()=>{try{const h=accountsHost();return h.acctEngine?h.acctEngine():acctEngine();}catch(e){return null;}};   // the account's own space, from the window that holds it
+const netRefresh=()=>{NETC={};D=fold();if(document.getElementById('modal').classList.contains('on'))openNetwork();else render();};
+async function rulesDo(f){try{await f();}catch(e){alert(e&&e.message||e);}netRefresh();}
+function sheetMore(){return rulesCard()+spliceCard();}
+function netMore(){let h='';for(const f of [recoveryCard,rulesCard,defaultsCard])try{h+=f();}catch(e){console.warn('devices:',e&&e.message||e);}return h;}
+function rulesCard(){if(!RS||!RUI||!ENGINE)return '';try{return RUI.rulesHtml(RS.viewOf(ENGINE),{esc,ic});}catch(e){console.warn('rules:',e&&e.message||e);return '';}}
+function defaultsCard(){const E=acctOf();if(!RS||!RUI||!E||ENGINE.mirror)return '';
+  try{if(!E.members().some(m=>m.self&&m.mine))return '';return RUI.defaultsHtml({defaults:Object.fromEntries(Object.entries(RS.defaultsOf(E)).map(([r,x])=>[r,x.value]))},{esc,ic});}catch(e){console.warn('rules:',e&&e.message||e);return '';}}
+function setRule(r,v){return rulesDo(()=>RS.setRule(ENGINE,r,v));}
+function letInDevice(p){return rulesDo(()=>RS.letIn(ENGINE,p));}
+async function removeDevice(p){const d=RS.viewOf(ENGINE).waiting.find(x=>x.pub===p);if(!confirm(RUI.COPY.waiting.removeAsk(d&&d.name)))return;await rulesDo(()=>removeNow(p));}
+function setDefaultRule(r,v){const E=acctOf();if(!E)return;try{RS.setDefault(E,r,v);}catch(e){alert(e&&e.message||e);}netRefresh();}
+async function rulesStart(){try{RS=RS||await import('./rules-space.mjs');await RS.copyDefaults(acctOf(),ENGINE);}catch(e){console.warn('rules:',e&&e.message||e);}}   // a new space gets the person's starting rules, written before it is first shared
+/* the recovery phrase: shown once, in a sheet, and held only while that sheet is open (never in storage, the log, a note or the console) */
+const recoveryBox=seed=>EODB_HTTP(relayOfPage(),{spaceKey:seed});   // the box a phrase opens is on the page's relay, as klBox does it
+function recoveryCard(){if(!RCU||!RCA||ENGINE.mirror||!window.EODB_ACCOUNT)return '';const C=RCU.COPY.recovery,E=acctOf();
+  if(!acctName())return '<div class="gt">'+esc(C.title.toUpperCase())+'</div><button class="b" onclick="recoveryAsk()">'+esc(C.use.title)+'</button>';
+  if(!E||!EODB_ACCOUNT.devices(E).some(d=>!d.recovery))return '';
+  return RCU.recoveryCardHtml({have:RCA.recoveryState(E).have,canMake:E.networkSummary().founder,busy:RCV.busy,error:RCV.error},{esc,ic});}
+function recoveryForget(clear){PHRASE=null;if(clear){const s=document.getElementById('sheet');if(s)s.innerHTML='';}}
+function phraseShown(){const s=document.getElementById('sheet');if(PHRASE&&s&&s.querySelector('textarea[readonly]'))return PHRASE;PHRASE=null;return null;}
+async function recoveryMake(){const E=acctOf();if(!E||RCV.busy)return;RCV={busy:true};render();
+  try{const r=await RCA.makeRecovery(E,recoveryBox);RCV={};PHRASE=r.phrase;window.KEEP_CLOSE=()=>recoveryForget(true);openSheet(RCU.phraseSheetHtml(PHRASE,{esc,ic}));}
+  catch(e){RCV={error:e&&e.message||String(e)};}
+  render();}
+async function recoveryCopy(){const p=phraseShown();if(!p)return;try{await navigator.clipboard.writeText(p);snack(RCU.COPY.recovery.copied);}catch(e){alert(e&&e.message||e);}}
+function recoverySave(){const p=phraseShown();if(p)saveFile('Foldbase recovery phrase.txt',RCU.phraseFile(p));}
+function recoveryKept(){recoveryForget(true);closeM();}
+function recoveryEnd(){const E=acctOf();if(!E||!confirm(RCU.COPY.recovery.endAsk))return;try{RCA.endRecovery(E);RCV={};}catch(e){RCV={error:e&&e.message||String(e)};}render();}
+function recoveryAsk(){RCV={};openSheet(RCU.recoverFormHtml(RCV,{esc,ic}));const b=document.getElementById('recoverPhrase');if(b&&b.focus)b.focus();}
+async function recoveryGo(){const el=document.getElementById('recoverPhrase'),text=el?el.value:'';if(RCV.busy)return;RCV={busy:true};openSheet(RCU.recoverFormHtml(RCV,{esc,ic}));let name=null;
+  try{const r=await RCA.recoverAccount({phrase:text,carrierFor:recoveryBox,join:async link=>{name=window.__EODB_BOOT.spaceOf(link);if(!name)throw new Error(RCU.COPY.recovery.errors.NOT_FOUND);return accountOpenFrame(name,'#join='+link);}});
+    localStorage.setItem(ACCT_KEY,name);ACCT={busy:false,error:null};RCV={};
+    for(const o of r.others)try{const n=window.__EODB_BOOT.spaceOf(o.link);if(n){convRegister(n);accountsHost().openAccountFrame(n,'#join='+o.link,false);}}catch(e){/* that one is not opened */}
+    openSheet(RCU.recoveredHtml(r,{esc,ic}));accountTick().catch(()=>{});render();}
+  catch(e){RCV={error:e&&e.message||String(e)};if(e&&e.space&&name)try{closeAccountFrame(name);}catch(x){/* gone */}
+    openSheet(RCU.recoverFormHtml(RCV,{esc,ic}));const b=document.getElementById('recoverPhrase');if(b)b.value=text;}}
+/* joining two networks: the sheet's buttons carry data-splice */
+function spliceHeld(){const h=accountsHost(),all=new Set([ENGINE,h.ENGINE]);try{for(const f of h.document.querySelectorAll('iframe.account'))all.add(f.contentWindow.ENGINE);}catch(e){/* a frame not open yet */}return [...all].filter(x=>x&&x.rootPub&&typeof x.standing==='function'&&typeof x.audience==='function');}
+function spliceCard(){if(!SPP||!SPU||!ENGINE)return '';
+  if(!SPLICE_ON){SPLICE_ON=true;document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('[data-splice]');if(b)return spliceDo(b);});}   // one listener acts on the sheet's buttons, put in place the first time the sheet is drawn
+  try{const held=spliceHeld(),names=new Map(held.map(x=>[x.rootPub,spaceLabel(x.name)]));return SPU.spliceHtml(SPU.modelOf(SPP.joinedView(held),ENGINE.rootPub,r=>names.get(r)||String(r).slice(0,8)),{esc},{can:ENGINE.networkSummary().founder});}
+  catch(e){console.warn('join:',e&&e.message||e);return '';}}
+async function spliceDo(b){const act=b.dataset.splice,box=()=>document.querySelector('[data-splice-text]'),text=()=>(box()||{}).value||'',say=t=>{const x=box();if(x)x.value=t;try{navigator.clipboard.writeText(t);}catch(e){/* it is in the box to copy */}};
+  try{
+    if(act==='copy')say(SPP.partyText(ENGINE));
+    else if(act==='offer')say(SPP.offer(ENGINE,text()));
+    else if(act==='answer'){const t=SPP.answer(ENGINE,text());openNetwork();say(t);}   // drawn again so that it says "Joined", then the finished agreement goes in the box to send back
+    else if(act==='accept'){SPP.accept(ENGINE,text());openNetwork();}
+    else if(act==='settle'){const pk=SPP.joinedView(spliceHeld()).pockets.find(p=>p.roots.includes(ENGINE.rootPub)),c=pk&&pk.clashes.find(x=>x.key===b.dataset.key);if(c)await SPP.giveWay(ENGINE,c);openNetwork();}
+  }catch(e){alert(e&&e.message||e);}}
+/* ---- end of rules, recovery phrase and joining two networks ---- */
 function openConversation(name){closeM();switchSpace(name);}
 function refreshInvites(){
   const now=Date.now();if(NETINVBUSY||now-NETINVAT<4000)return;NETINVBUSY=true;NETINVAT=now;
