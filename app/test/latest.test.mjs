@@ -13,10 +13,10 @@ import { APP_KINDS } from '../kinds.mjs';
 const rules = latestRules(kindTable(HYPHAE_KINDS, APP_KINDS));
 const withRule = (r) => [...rules].filter(([, x]) => x.rule === r).map(([op]) => op);
 
-test('1. every one of the 89 kinds has a rule (73 derived as descent, 14 derived as all; the founder\'s rule declared descent; the writer\'s head declared `at`), and none is a gap', () => {
-  assert.equal(rules.size, 89);
+test('1. every one of the 90 kinds has a rule (74 derived as descent, 14 derived as all; the founder\'s rule declared descent; the writer\'s head declared `at`), and none is a gap', () => {
+  assert.equal(rules.size, 90);
   assert.deepEqual([...rules].filter(([, x]) => x.gap).map(([op, x]) => `${op}: ${x.why}`), []);
-  assert.equal(withRule('descent').length, 74); assert.equal(withRule('all').length, 14);
+  assert.equal(withRule('descent').length, 75); assert.equal(withRule('all').length, 14);
   assert.deepEqual(withRule('at'), ['head='], '`at` is never derived: it needs a declaration. One kind declares it, the Witness\'s head (hyphae/kinds.mjs), and the reader that honours it is witness.mjs `headsOf`: the greatest number, wherever the log places it');
   assert.equal(rules.get('head=').how, 'declared');
 });

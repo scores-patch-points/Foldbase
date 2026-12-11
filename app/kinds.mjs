@@ -102,4 +102,6 @@ export const APP_KINDS = [
   // the browser (browser-core.mjs): a bookmark, a reading-list item or a page sent to a device; and a setting, what a site may do, or a device's open tabs
   { op: 'browse+', kind: 'browse', cell: 'INS·Figure', addr: (b) => `browse:${b.k}:${b.id}` },
   { op: 'browse=', kind: 'browse-set', cell: 'DEF·Figure', addr: (b) => `browse:${b.key}` },
+  // who says a name is, or is not, the referent the reader bound it to (mentions.js): ONE kind in ONE cell (pharos refuses a kind in two), with a polarity, as janus writes same_referent. A writer saying it again at the same address is that writer changing what it said; the author is the entry's own writer, never a field of the body.
+  { op: 'same=', kind: 'same_referent', cell: 'CON·Figure', addr: (b) => `same:${b.key}` },
 ];
