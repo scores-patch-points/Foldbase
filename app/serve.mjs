@@ -67,6 +67,9 @@ const say = (res, code, body, more = {}) => { res.writeHead(code, { 'content-typ
 /** preparing a video the page hands over (a copy to prepare in the background, kept for a player to use too); made when first asked for, so a copy installed without it still starts: it answers /prepare/* with "not here" */
 let PREPARE = null;
 const prepareRoutes = async () => (PREPARE ||= import('./prepare-routes.mjs').then((m) => m.makePrepareRoutes({ env: process.env })));
+/** a watch link: one video shown to whoever holds the link (/w/<token>), by the token alone and nothing else of this server; made when first asked for, so a copy installed without it still starts */
+let WATCH = null;
+const watchPublic = async () => (WATCH ||= import('./watch-serve.mjs').then((m) => m.makeWatchPublic({ env: process.env })));
 /** /pair/bridge, /oc/*, /mail/* and /prepare/*: everything that is behind the key */
 function bridges(req, res, u) {
   // EODB_NO_BRIDGES=1 shuts them whatever key is held: behind a Tor onion service every visitor is handed on from this machine, so the bridges are better not there at all
@@ -136,6 +139,7 @@ const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
   if (u.pathname === '/pair/bridge' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
+  if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
   if (u.pathname === '/health') return send(res, 200, 'ok');
   const publicOrigin = () => process.env.EODB_PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
