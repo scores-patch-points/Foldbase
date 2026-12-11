@@ -29,11 +29,27 @@ so putting it back is exact.
 
 `node app/e2e/browser-agent.mjs` drives the whole thing in a real browser: it starts `serve.mjs`, starts headless Chrome, and —
 with no space made first, the way a new person's first question goes — presses the Agent chip, is refused a plain remote address,
-gives it a local one, asks, watches the answer land visibly in the chat, finds the file it wrote in OPFS, and puts the change back —
-23 checks, no Playwright, no dependency. The no-space-first shape matters: storing the first question makes the space mid-send, and
-the run proves the answer is shown, not just stored (asking re-renders the chat when its bubble left the page). It also proves the
-model saw the tool result and that the key travelled only as a Bearer header. Chrome is looked for at `CHROME`, the usual macOS
-place, or on `PATH`; without one it skips. It is not part of `node --test`.
+gives it a local one, asks, watches the answer land visibly in the chat, finds the file it wrote in OPFS, keeps it in the space,
+and puts the workspace change back — 27 checks, no Playwright, no dependency. The no-space-first shape matters: storing the first
+question makes the space mid-send, and the run proves the answer is shown, not just stored (asking re-renders the chat when its
+bubble left the page). It also proves what rests in OPFS is ciphertext (the raw bytes hold none of the text), that the adopted
+copy in the space survives the workspace undo, that the model saw the tool result, and that the key travelled only as a Bearer
+header. Chrome is looked for at `CHROME`, the usual macOS place, or on `PATH`; without one it skips. It is not part of
+`node --test`.
+
+## Sealed at rest, adopted when ready
+
+The workspace is sealed before it touches the disk: `agent-seal.mjs` wraps the workspace so every write is AES-GCM ciphertext
+with a fresh IV, and anything never sealed is refused rather than read. File names stay visible; what is in them does not.
+
+The key (`agent-key.mjs`) is one random 256-bit key per workspace. Before any space exists there is no passphrase and no key but
+the device's own, so the seal holds against file-level snooping, backups, or another app reading the browser's folders — and not
+against anyone holding the unlocked device. Once a space opens, the key is wrapped under the space's own key and the raw copy
+deleted: from then on the workspace opens only with the space. A workspace sealed under another space is refused by name.
+
+Adopting (the Agent panel's **Keep in the space**) copies workspace files into the space as versioned files — same bytes a change
+to an existing file would make, so history, sync and undo there work as they always have. The workspace stays where it is; undoing
+a workspace change afterwards leaves the adopted copy untouched. Adopting is explicit and on demand: nothing moves until asked.
 
 ## What it cannot do
 

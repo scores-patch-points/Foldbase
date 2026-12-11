@@ -129,6 +129,8 @@ import * as Opencode from './opencode.mjs';
 import * as OcFind from './oc-find.mjs';
 import * as Agent from './agent.mjs';
 import * as AgentFs from './agent-fs.mjs';
+import * as AgentSeal from './agent-seal.mjs';
+import * as AgentKey from './agent-key.mjs';
 import * as Nodered from './nodered.mjs';
 import * as Places from './places.mjs';
 import * as AutoWorker from './worker.mjs';
@@ -139,6 +141,8 @@ window.Opencode=Opencode;
 window.OcFind=OcFind;
 window.Agent=Agent;
 window.AgentFs=AgentFs;
+window.AgentSeal=AgentSeal;
+window.AgentKey=AgentKey;
 window.Nodered=Nodered;
 window.Places=Places;
 window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own, which editors need to start theirs
@@ -2853,11 +2857,12 @@ function agentUse(){let s=null;try{s=JSON.parse(localStorage.getItem('eodb-agent
 function agentPanel(){const c=agentCfg();
  let h='<div class="fh"><h2>Coding agent in this page</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>';
  h+='<p class="note">Runs here: no server, no binary, no install, and it updates when the app does (agent v'+esc(window.Agent?window.Agent.VERSION:'?')+'). It reads, searches, writes and edits text in this browser\'s workspace. It cannot run a shell, a test or git — a browser has no process.</p>';
+ h+='<p class="note">Sealed on this device: what rests in the workspace is ciphertext, held by this browser until a space opens, then under the space\'s own key. File names stay visible; what is in them does not. Keep in the space adopts the files into the space, where they are versioned and synced like any other file.</p>';
  h+='<div class="field"><label class="note">Model address (anything OpenAI-shaped: OpenAI, Ollama, Groq, OpenRouter)</label><input id="agurl" value="'+esc(c.url)+'" placeholder="http://127.0.0.1:11434/v1"></div>';
  h+='<div class="field"><label class="note">Model</label><input id="agmodel" value="'+esc(c.model)+'" placeholder="qwen2.5-coder:7b"></div>';
  h+='<div class="field"><label class="note">Key (kept in this browser only)</label><input id="agkey" type="password" value="'+esc(c.key||'')+'"></div>';
  h+='<div class="field"><label class="note">Workspace folder (in this browser)</label><input id="agroot" value="'+esc(c.root||'workspace')+'"></div>';
- h+='<div class="fh" style="margin-top:2px"><button class="b p" onclick="agentSave()">'+ic('check')+' Use it</button><button class="b" onclick="agentWorkspace()">'+ic('search')+' Look in the workspace</button>'+(AGENT_CHANGES.length?'<button class="b" onclick="agentUndo()">Put back the last change ('+AGENT_CHANGES.length+')</button>':'')+'</div>';
+ h+='<div class="fh" style="margin-top:2px"><button class="b p" onclick="agentSave()">'+ic('check')+' Use it</button><button class="b" onclick="agentWorkspace()">'+ic('search')+' Look in the workspace</button><button class="b" onclick="agentAdopt()">'+ic('archive')+' Keep in the space</button>'+(AGENT_CHANGES.length?'<button class="b" onclick="agentUndo()">Put back the last change ('+AGENT_CHANGES.length+')</button>':'')+'</div>';
  if(U.agentSays)h+='<p class="note">'+esc(U.agentSays)+'</p>';
  if(U.chatBackend==='agent')h+='<p class="note">On. Ask in the chat; what it changes is listed under the answer, and can be put back here.</p>';
  return h;}
@@ -2870,25 +2875,60 @@ function agentSave(){const u=(document.getElementById('agurl')||{}).value||'',m=
  const at=window.OcFind&&window.OcFind.place(u.trim());
  if(at&&!at.encrypted){U.agentSays=u.trim()+' is not encrypted, so it was not used: the task and the files it reads would be readable on the way. Use https, an .onion address, or a model on this computer.';openAgentPanel();return;}
  agentSet({url:u.trim(),model:m.trim(),key:k,root:r.trim()||'workspace'});U.agentSays='';setBackend('agent');closeM();}
+async function agentAdopt(){const c=agentCfg();
+ if(window.ENGINE&&window.ENGINE.mirror){U.agentSays='This device is a mirror: it shows the space but cannot keep anything in it.';openAgentPanel();return;}
+ try{
+  const fs=await agentSealedFs(c.root||'workspace');
+  const files=[];const walk=async(dir)=>{for(const e of await fs.list(dir)){const at=dir?dir+'/'+e.name:e.name;if(e.dir)await walk(at);else files.push(at);}};
+  await walk('');
+  if(!files.length){U.agentSays='the workspace is empty: nothing to keep';openAgentPanel();return;}
+  let kept=0,there=0;const ws=U.ws;
+  for(const p of files){
+   const bytes=new TextEncoder().encode(await fs.read(p));
+   const h=await sha(bytes);
+   const same=D.files.find(f=>f.ws===ws&&f.name===p);
+   if(same&&same.hash===h){there++;continue;}   // already kept, byte for byte
+   const type=(window.MIME&&window.extName&&window.MIME[window.extName(p)])||'';
+   await putBlob(bytes,type);
+   if(same){const e=await appendQ('file+',{ws,hash:h,name:p,size:bytes.length,type,at:'Today',prev:same.eid});await appendQ('retract',{of:same.eid});try{await ingest({ws,hash:h,name:p,type,eid:e.id});}catch(x){}}
+   else{const e=await appendQ('file+',{ws,hash:h,name:p,size:bytes.length,type,at:'Today'});try{await ingest({ws,hash:h,name:p,type,eid:e.id});}catch(x){}}
+   kept++;
+  }
+  D=fold();U.agentSays=kept?('kept '+kept+' file'+(kept===1?'':'s')+' in the space'+(there?' ('+there+' already there)':'')):'everything in the workspace is already in the space';
+ }catch(e){U.agentSays='The workspace could not be kept in the space: '+String(e&&e.message||e);}
+ openAgentPanel();}
+window.agentAdopt=agentAdopt;
 async function agentWorkspace(){const c=agentCfg();
- try{const fs=await window.AgentFs.opfsFs(c.root||'workspace');const items=await fs.list('');const use=await fs.usage();
+ try{const fs=await agentSealedFs(c.root||'workspace');const items=await fs.list('');const use=await fs.usage();
   U.agentSays=(items.length?items.slice(0,40).map(e=>e.dir?e.name+'/':e.name+' ('+fmtSize(e.size)+')').join(' · '):'the workspace is empty')+(use.quota?' · '+fmtSize(use.used)+' of '+fmtSize(use.quota)+' used':'');
  }catch(e){U.agentSays=String(e&&e.message||e);}
  openAgentPanel();}
 async function agentUndo(){const c=agentCfg();
- try{const fs=await window.AgentFs.opfsFs(c.root||'workspace');let n=0;
+ try{const fs=await agentSealedFs(c.root||'workspace');let n=0;
   for(const ch of AGENT_CHANGES.slice().reverse()){try{await window.Agent.undo(fs,ch);n++;}catch(e){}}
   AGENT_CHANGES=[];U.agentSays='put back '+n+' change'+(n===1?'':'s');
  }catch(e){U.agentSays=String(e&&e.message||e);}
  openAgentPanel();}
 window.agentSave=agentSave;window.agentWorkspace=agentWorkspace;window.agentUndo=agentUndo;
+/** the workspace, sealed: what rests in this browser is ciphertext, opened with the workspace key — held by this device until a
+ *  space opens, wrapped under the space's own key after. Names stay visible; the substance is what is sealed. */
+async function agentSealedFs(root){
+ const r=String(root||agentCfg().root||'workspace');
+ const raw=await window.AgentFs.opfsFs(r);
+ const spaceId=(typeof UNSAVED!=='undefined'&&UNSAVED)?'none':((typeof currentSpace==='function'&&currentSpace())||'none');
+ const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
+ let vault=null;
+ try{if(typeof UNSAVED!=='undefined'&&!UNSAVED&&window.ENGINE&&window.ENGINE.vaultKey)vault=await window.ENGINE.vaultKey();}catch(e){}
+ return window.AgentSeal.sealed(raw,await window.AgentKey.openKey({store,root:r,spaceId,vaultKeyBytes:vault}));
+}
+window.agentSealedFs=agentSealedFs;
 /** the chat, answered by the agent in this page: the model is called from here and the tools work on the browser's workspace */
 async function askAgent(q,att,onChunk){
  const cfg=agentCfg();const said=[],tools=[];
  const no=t=>({answer:t,mech:true,agent:true,tools,account:{mode:'tell',asked:'agent',parts:[{text:t,standing:'gap'}],refused:[]}});
  if(!window.Agent)return no('The agent is not loaded on this page.');
- let fs;try{fs=await window.AgentFs.opfsFs(cfg.root||'workspace');}
- catch(e){return no('The agent has no workspace in this browser: '+String(e&&e.message||e)+' Open the Agent panel for its address and model.');}
+ let fs;try{fs=await agentSealedFs(cfg.root||'workspace');}
+ catch(e){return no('The agent cannot open its workspace here: '+String(e&&e.message||e));}
  try{
   const r=await window.Agent.run({provider:{url:cfg.url,key:cfg.key,model:cfg.model,stream:true},fs,task:q,maxSteps:20,
    onText:t=>{said.push(t);if(onChunk)onChunk(t);},
