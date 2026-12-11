@@ -84,7 +84,10 @@ const watchPublic = async () => (WATCH ||= import('./watch-serve.mjs').then((m) 
 /** VLC as the player (the file is copied once to a private cache and VLC is started on it, then controlled through its remote-control socket); made when first asked for, so a copy installed without it still starts */
 let VLC = null;
 const vlc = async () => (VLC ||= import('./vlc-bridge.mjs').then((m) => ({ ...m, one: m.makeVlc() })));
-/** /pair/bridge, /oc/*, /mail/*, /panini/*, /search/*, /canon/*, /prepare/* and /vlc/*: everything that is behind the key */
+/** reading a scanned page: a local service that runs pdftoppm and tesseract and Alhazen's looks (scan-bridge.mjs); made when first asked for, so a copy installed without the tools still starts */
+let SCAN = null;
+const scan = async () => (SCAN ||= import('./scan-bridge.mjs').then((m) => ({ ...m, one: m.makeScan() })));
+/** /pair/bridge, /oc/*, /mail/*, /panini/*, /search/*, /canon/*, /prepare/*, /scan/* and /vlc/*: everything that is behind the key */
 function bridges(req, res, u) {
   // EODB_NO_BRIDGES=1 shuts them whatever key is held: behind a Tor onion service every visitor is handed on from this machine, so the bridges are better not there at all
   if (process.env.EODB_NO_BRIDGES === '1') return say(res, 403, { error: 'the bridges are shut on this server (EODB_NO_BRIDGES=1)' });
@@ -97,12 +100,13 @@ function bridges(req, res, u) {
   if (u.pathname === '/pair/bridge') {
     if (req.method !== 'POST') return say(res, 405, { error: 'method' });
     // sent only with the bridges' own addresses
-    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/panini', '/search', '/canon', '/prepare', '/vlc']) });
+    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/panini', '/search', '/canon', '/prepare', '/scan', '/vlc']) });
     return res.end();
   }
   if (u.pathname.startsWith('/oc/')) return proxyOc(req, res, OC_URL.replace(/\/+$/, '') + u.pathname.slice(3) + u.search);
   if (u.pathname === '/mail/send' || u.pathname === '/mail/fetch') return mail(req, res, u);
   if (u.pathname.startsWith('/prepare/')) return prepareRoutes().then((route) => route(req, res, u, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no video preparing' }));
+  if (u.pathname.startsWith('/scan/')) return scan().then((m) => m.scanRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no scan bridge' }));
   if (u.pathname.startsWith('/vlc/')) return vlc().then((m) => m.vlcRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no VLC bridge' }));
   if (u.pathname.startsWith('/canon/')) return canon().then((m) => m.canonRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no canon bridge' }));
   if (u.pathname.startsWith('/search/')) return search().then((m) => m.searchRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no search bridge' }));
@@ -156,7 +160,7 @@ const GATE = parseAllow(process.env.EODB_ALLOW_FROM || ''), TRUST_PROXY = proces
 const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
-  if (u.pathname === '/pair/bridge' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
+  if (u.pathname === '/pair/bridge' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
   if (u.pathname === '/health') return send(res, 200, 'ok');
