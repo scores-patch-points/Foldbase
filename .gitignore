@@ -37,3 +37,4 @@ tools/editors/node_modules/
 # built APKs and intermediates; a locally made debug key
 android/build/
 android/debug.keystore
+.claude/

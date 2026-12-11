@@ -3,4 +3,6 @@ modules:
     config:
       account_bytes: 1073741824                 # 1 GB held per account (the owner, 2026-12-11: first 5 GB, then 1 GB)
       window_ms: 604800000                      # 7 days: the longest an upload can live here
-      full_flag: /var/lib/matrix-synapse/transit-full
+      full_flags:                               # either file means transit is full: the offload job sets the first, the disk guard the second
+        - /var/lib/matrix-synapse/transit-full
+        - /var/lib/matrix-synapse/transit-full-disk

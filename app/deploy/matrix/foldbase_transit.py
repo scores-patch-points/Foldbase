@@ -2,7 +2,8 @@
 
   * An ACCOUNT may hold at most `account_bytes` (1 GB) of uploads nobody has collected yet. The count is what Synapse still stores for the uploader over `window_ms`
     (the longest an upload can live), so an upload that is delivered and deleted stops counting at once.
-  * When transit storage is full (the offload job sets the `full_flag` file when the cold store and the local disk are out of room), every new upload is refused
+  * When transit storage is full (the offload job sets one flag file when the cold store and the local disk are out of room, and disk-guard.py sets another when the
+    local disk is nearly full), every new upload is refused
     with Synapse's own "limit exceeded" answer; the app turns that into "transit storage is full, connect live".
   * A signed-in account says "delivered" for the uploads it has received (POST /_synapse/client/foldbase/delivered {"media_ids": [...]}), and they are deleted
     at once: once a file is on the person's device, it is not kept here.
@@ -31,12 +32,15 @@ class Transit:
 
     @staticmethod
     def parse_config(config: dict) -> dict:
-        cfg = {"account_bytes": 1024**3, "window_ms": 7 * 24 * 3600 * 1000, "full_flag": "/var/lib/matrix-synapse/transit-full"}
+        cfg = {"account_bytes": 1024**3, "window_ms": 7 * 24 * 3600 * 1000,
+               "full_flags": ["/var/lib/matrix-synapse/transit-full", "/var/lib/matrix-synapse/transit-full-disk"]}      # either one means full
         cfg.update(config or {})
+        if "full_flag" in cfg:      # the older single-file setting still works
+            cfg["full_flags"] = list(cfg["full_flags"]) + [cfg.pop("full_flag")]
         return cfg
 
     async def _limits(self, user_id: str):
-        if os.path.exists(self._cfg["full_flag"]):
+        if any(os.path.exists(f) for f in self._cfg["full_flags"]):
             return [MediaUploadLimit(max_bytes=0, time_period_ms=self._cfg["window_ms"])]      # full: nothing new is taken, for anyone
         return [MediaUploadLimit(max_bytes=self._cfg["account_bytes"], time_period_ms=self._cfg["window_ms"])]
 
