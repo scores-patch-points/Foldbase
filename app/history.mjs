@@ -57,7 +57,7 @@ export function bin(L, { isSuperseded = () => false } = {}) {
 export const restore = (item) => ({ op: 'retract', body: { of: item.retractId, why: 'restore' } });
 
 // what a person sees in the actions: only what they did, not the machinery under it
-const QUIET = new Set(['sinv+', 'chatmsg+', 'read', 'voice-t=', 'pim-claim+', 'pim-done+', 'pim-cred+', 'pim-key+', 'pim-acct=', 'pim-helper=', 'pim-ok=', 'mail+', 'mail-out+', 'mail-st+', 'cal-out+', 'ct-out+', 'pgp+', 'pgp-me=', 'auto-run+', 'auto-claim+', 'auto-event+', 'infer+', 'infer-node=', 'infer-claim+', 'infer-done+', 'ice=', 'browse=', 'pos=', 'space=', 'url-in+']);
+const QUIET = new Set(['sinv+', 'chatmsg+', 'read', 'voice-t=', 'pim-claim+', 'pim-done+', 'pim-cred+', 'pim-key+', 'pim-acct=', 'pim-helper=', 'pim-ok=', 'mail+', 'mail-out+', 'mail-st+', 'cal-out+', 'ct-out+', 'pgp+', 'pgp-me=', 'auto-run+', 'auto-claim+', 'auto-event+', 'infer+', 'infer-node=', 'infer-claim+', 'infer-done+', 'ice=', 'browse=', 'pos=', 'space=', 'url-in+', 'rule=']);
 const EDITS = new Set(['blk+', 'blk=', 'blkm=']);
 const WITHIN_MS = 90 * 1000;
 
