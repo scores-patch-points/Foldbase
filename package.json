@@ -78,6 +78,7 @@
     "app/infer-proxy.mjs",
     "app/branches.mjs",
     "app/syncmap.mjs",
+    "app/witness.mjs",
     "app/pacing.mjs"
   ],
   "engines": {

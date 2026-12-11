@@ -32,6 +32,11 @@ import * as S from './mail-standins.mjs';
 
 const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const ID = '123-abc.apps.googleusercontent.com', opened = [], servers = [];
+// `autosync: false` stops the engine waking itself on a change, but `share()` still starts the pass timer (every `syncMs`, 2.5 s by default) and each tick also tidies the mailbox. Two tests here ("a piece deleted", "a piece CHANGED")
+// say what a fresh device sees BEFORE the writer has had a pass, so a tick that lands while the fresh device is still reading puts the piece back first. Measured 10 Dec 2026 with a 250 ms mailbox, on the code before the
+// Witness and after it alike: both tests failed ("5, expected 4"); with none they passed. On a loaded machine the same thing happened on some whole-file runs. So the writers here are driven by hand, as
+// test/sync-gaps.test.mjs drives its own (`syncMs` of an hour: the timer never fires within a test).
+const HAND = 3_600_000;
 after(() => { for (const s of opened) s.close(); for (const s of servers) { s.closeAllConnections(); s.close(); } });
 const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => { servers.push(s); r(`http://127.0.0.1:${s.address().port}`); }));
 const unb = (raw) => Buffer.from(raw.replaceAll('-', '+').replaceAll('_', '/'), 'base64').toString('latin1');
@@ -39,7 +44,7 @@ const unb = (raw) => Buffer.from(raw.replaceAll('-', '+').replaceAll('_', '/'), 
 /** a founder with a mailbox of its own; `joiner(wrap)` opens a fresh second device that knows only the link and reaches the mailbox through `wrap(carrier)` */
 async function world({ shard = 4000, g = S.gmail() } = {}) {
   const api = (g._api ||= await listen(g.server)), carrier = () => gmailCarrier(ID, { token: () => 'ok', api, fresh: 0, shard });
-  const open = async (x) => { const s = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, ...x }); opened.push(s); return s; };
+  const open = async (x) => { const s = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, syncMs: HAND, ...x }); opened.push(s); return s; };
   const A = await open({ adapters: { gmail: carrier } }), link = await A.share({ routes: [`gmail:${ID}`] });
   const joiner = (wrap, via = carrier) => open({ join: link, adapters: { gmail: () => (wrap ? wrap(via()) : via()) } });
   return { g, A, link, carrier, joiner, open, api };
@@ -177,16 +182,30 @@ test('a piece CHANGED in the mailbox is put back by its writer, as a deleted one
   } finally { Date.now = realNow; }
 });
 
+test('the writer in these worlds makes no pass of its own, so a slow mailbox cannot let it put back a deleted or changed piece before a fresh device has read', async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const g = S.gmail(), w = await world({ g }); w.A.append('ws+', { id: 'q1', name: 'QUIET-1' }); await w.A.settle(); await w.A.syncOnce();
+  const last = w.A.report().share.last, wrote = g.messages.length;
+  await wait(2800);   // longer than the engine's own pass interval (2.5 s), which starts when the space is shared
+  assert.equal(w.A.report().share.last, last, 'no pass ran on its own'); assert.equal(g.messages.length, wrote, 'and nothing was written');
+  // the same two scenarios as the tests above, with a mailbox that answers as one over the internet does (250 ms a call): a fresh device still reads it as it stood when the piece went
+  const five = async () => { const x = await world({ g: S.gmail() }), marks = [0]; for (let i = 1; i <= 5; i++) { x.A.append('ws+', { id: `s${i}`, name: `SLOW-${i}` }); await x.A.settle(); await x.A.syncOnce(); marks.push(x.g.messages.length); } return { x, marks }; };
+  const d = await five(); d.x.g.messages.splice(d.marks[2], d.marks[3] - d.marks[2]); d.x.g.latency.ms = 250;
+  const j1 = await d.x.joiner(null); await sync(j1); assert.equal(names(j1).length, 4, 'a deleted piece: one short, until the writer has a pass');
+  const c = await five(); await change(c.x.g, c.marks[2]); c.x.g.latency.ms = 250;
+  const j2 = await c.x.joiner(null); await sync(j2); assert.equal(names(j2).length, 4, 'a changed piece: one short, until the writer has a pass');
+});
+
 test('a place that cannot say whether a piece changed: the writer reads its own pieces again, one a minute, and sends back the one that no longer opens (and a place that can say is not read at all while nothing changes)', async () => {
   const realNow = Date.now.bind(Date); let skew = 0; Date.now = () => realNow() + skew;
   try {
     const g = S.gmail(), w = await world({ g }), marks = [0], reads = { n: 0 };
     const mute = (c) => { const { version, ...rest } = c; return { ...rest, get: async (n) => { reads.n++; return c.get(n); } }; };   // a carrier with no version, that counts what is read from it
-    const A = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, adapters: { gmail: () => mute(w.carrier()) } }); opened.push(A);
+    const A = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, syncMs: HAND, adapters: { gmail: () => mute(w.carrier()) } }); opened.push(A);
     const link = await A.share({ routes: [`gmail:${ID}`] });
     for (let i = 1; i <= 5; i++) { A.append('ws+', { id: `h${i}`, name: `HEAL-${i}` }); await A.settle(); await A.syncOnce(); marks.push(g.messages.length); }
     await change(g, marks[2], { inPlace: true });
-    const open = (x) => openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, adapters: { gmail: w.carrier }, ...x });
+    const open = (x) => openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, syncMs: HAND, adapters: { gmail: w.carrier }, ...x });
     const j0 = await open({ join: link }); opened.push(j0); await sync(j0); assert.equal(names(j0).length, 4);
     for (let i = 0; i < 12; i++) { skew += 61 * 1000; await A.syncOnce(); }   // twelve minutes, a pass each: one of its pieces is read again at each
     assert.ok(A.report().repaired >= 1, 'it found the changed one'); const j = await open({ join: link }); opened.push(j); await sync(j); assert.equal(names(j).length, 5);
@@ -198,7 +217,7 @@ test('a place that CAN say what changed is not read to find out: with nothing ch
   const realNow = Date.now.bind(Date); let skew = 0; Date.now = () => realNow() + skew;
   try {
     const g = S.gmail(), w = await world({ g }), reads = { n: 0 }, count = (c) => ({ ...c, get: async (n) => { reads.n++; return c.get(n); } });
-    const A = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, adapters: { gmail: () => count(w.carrier()) } }); opened.push(A); await A.share({ routes: [`gmail:${ID}`] });
+    const A = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, syncMs: HAND, adapters: { gmail: () => count(w.carrier()) } }); opened.push(A); await A.share({ routes: [`gmail:${ID}`] });
     for (let i = 1; i <= 4; i++) { A.append('ws+', { id: `q${i}`, name: `QUIET-${i}` }); await A.settle(); await A.syncOnce(); }
     reads.n = 0; for (let i = 0; i < 10; i++) { skew += 2 * 60 * 1000; await A.syncOnce(); }
     assert.equal(reads.n, 0, 'twenty minutes of passes, and not one of its own pieces was read: the mailbox said none had changed'); assert.equal(A.report().repaired, 0);

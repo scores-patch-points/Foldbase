@@ -41,6 +41,7 @@ import * as G from './graph.mjs';
 import { makeName } from './naming.mjs';
 import * as Br from './branches.mjs';
 import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
+import { openWitness } from './witness.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { deviceCode, sameCode, stillVerified } from './welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
@@ -714,6 +715,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const fleeting = new Set();   // segment names seen only on a connected device
   try { const v = await store.getSecret('segments'); if (v) for (const [n, ids] of JSON.parse(td.decode(v))) segmentIds.set(n, ids); } catch (e) { /* only a cache: read them again */ }
   let segmentsSaved = segmentIds.size;
+  const witness = await openWitness({ get: () => store.getSecret('witness'), put: (b) => store.putSecret('witness', b), label: placeName });   // witness.mjs: what this device has READ of each writer's log, kept with its other small state
   // What came here by hand, or straight from another device, may not be on any server: this device passes it on as if it were its own.
   const idSet = async (label) => { const out = new Set(); try { const v = await store.getSecret(label); if (v) for (const id of JSON.parse(td.decode(v))) out.add(id); } catch (e) { /* none */ } return out; };
   const carried = await idSet('carried'), inAFile = await idSet('in-a-file');
@@ -940,6 +942,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   // a relay with boxes refuses a list that carries no pass; one still on the old code answers it
   const hasBoxes = async (uri) => { try { await N.httpCarrier(boxedBase(uri), { waitMs: waitFor(uri) }).list(); return false; } catch (e) { return e.status === 401; } };
+  // the places there are, as the network window counts them (routeList), without the object it is a method of: a pass can run while the space is still being opened. `ok` is null for a place not yet asked.
+  const placesNow = () => (!share ? [] : [...new Set([...share.routes, ...learned(), ...localRoutes])].filter((u) => !isHand(u) && !isDirect(u) && !(share.dropped || []).includes(u)).map((uri) => ({ uri, ok: routeHealth.has(uri) ? !!routeHealth.get(uri).ok : null, refused: String(routeHealth.get(uri)?.error || '').startsWith('refused:') })).filter((r) => !r.refused));
   async function pass(opts) {
     if (share.removed) { hangUp(); return { error: (syncState.error = 'this device was removed from the space') }; }
     syncState.busy = true; let visited = [];
@@ -980,14 +984,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (rs.length === everyRs.length) syncState.alone = guest && reached.length > 0 && !heard;   // only a pass that looked everywhere can say nobody is there
       await rememberSegments();
       const ringed = []; for (const r of rs.filter((x) => !x.direct)) ringed.push(...await ringFor(r));
-      const got = await C.fetch(h, ringed.length ? T.union([...rs.filter((r) => !r.direct).map((r) => r.carrier), ...ringed], { minOk: 1 }) : all, { policy: syncState.policy, known: syncState.known });   // read under every epoch; only the current one is written to
+      const reading = witness.watch(ringed.length ? T.union([...rs.filter((r) => !r.direct).map((r) => r.carrier), ...ringed], { minOk: 1 }) : all, syncState.known);
+      const got = await C.fetch(h, reading.carrier, { policy: syncState.policy, known: reading.known });   // read under every epoch; only the current one is written to
+      const places = placesNow();
+      await witness.after({ epoch: keyId(share.key), full: rs.length === everyRs.length, asked: places.length, answered: places.filter((r) => r.ok === true && !listFailed.has(r.uri)).length });
       // then from connected browsers, by the same check. What only they had is passed on from here to the routes that keep things.
       if (wired.length) {
         const had = entryIds(), more = await C.fetch(h, T.union(wired.map((r) => r.carrier)), { policy: syncState.policy, known: syncState.known });
         if (more.entries && !mirror) { for (const id of entryIds()) if (!had.has(id)) carried.add(id); await keepIds('carried', carried); }
         got.entries += more.entries; if (more.segments) got.quarantined = more.quarantined;
       }
-      for (const r of rs) { try { await T.bridge(all, ladder && !r.direct && !r.live ? ladder.gate(r.uri, r.carrier) : r.carrier); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything
+      for (const r of rs) { try { witness.bridged(r.uri, await T.bridge(all, ladder && !r.direct && !r.live ? ladder.gate(r.uri, r.carrier) : r.carrier), !r.direct && !r.live); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything; a place that was behind is told of by witness.state()
       let blobsMoved = 0; for (const r of rs) { try { blobsMoved += await syncBlobs(r); } catch (e) { /* ditto */ } }                        // and so does every file kept there; one it will not take is noted (fileProblems)
       // what came from connected browsers is let go from memory once it is on disk; if it cannot be saved yet it is kept
       if (wired.length) { try { await store.flush(); if (blobApiRef) await blobApiRef.settled(); const here = new Set(await holds()); for (const r of wired) r.raw.letGo(here); } catch (e) { /* kept */ } }
@@ -1797,6 +1804,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** how often this device is looking now (pacing.mjs), or null when it looks at a fixed rate */
     idlePace() { return syncState.idler ? syncState.idler.state() : null; },
+    /** what this device has read of each writer's log, and what it found at the places: the pieces it read that none of them holds any more (`lost`), and the places that were behind and were topped up (`healed`) */
+    witness() { return witness.state(); },
     syncOnce, get role() { return guest ? 'guest' : share ? 'founder' : 'solo'; },   // live: a solo space becomes a founder's the moment it is shared
     /** devices seen in the log (the writer id before the tab part) */
     peers() { const d = new Set(); for (const e of core.entries(h)) if (!INFRA.has(e.kind) && KIND_OP[e.kind]) d.add(e.by.split('.').slice(0, e.by.startsWith('guest.') ? 2 : 1).join('.')); return [...d]; },
