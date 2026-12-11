@@ -1,0 +1,103 @@
+// oc-local.mjs: the OpenCode server this app talks to — found before it is made.
+//
+// The page drives an OpenCode server over HTTP (opencode.mjs); serve.mjs proxies it at /oc/*, so a phone or another tab
+// reaches it through the app's own origin and the app holds the password. Until now that server had to be started by
+// hand and its address passed in EODB_OPENCODE_URL, or the page sat at "opencode unreachable". This finds one instead:
+//
+//   1. EODB_OPENCODE_URL says where it is (with EODB_OPENCODE_PASSWORD and EODB_OPENCODE_USERNAME): used as given.
+//   2. A server already running on this computer writes service.json beside wherever it was started, and each app
+//      keeps one; the first of those that answers /api/info is used, and its password comes from that file, so
+//      nothing has to be typed. The chat in the page and the coding agent are then the same server: one set of
+//      sessions, one model, one workspace.
+//   3. Otherwise the copy bundled beside this app (app/vendor/opencode/bin/opencode, or EODB_OPENCODE_BIN) is
+//      started once, in ~/.foldbase/opencode, and kept for as long as this server runs.
+//
+// A service.json is never trusted: a file that cannot be read, names no address, or whose server does not answer
+// with that password is skipped, and the next is tried. When nothing answers and no copy is bundled, the error names
+// both ways to give it one — it never starts something at an address nobody named.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const tidy = (u) => String(u || '').replace(/\/+$/, '');
+
+/** the files a running server may have written. EODB_OPENCODE_SERVICE names one; the rest are where this computer's servers and apps keep theirs. */
+export function serviceFiles({ env = process.env, cwd = process.cwd(), home = os.homedir() } = {}) {
+  return [...new Set([
+    env.EODB_OPENCODE_SERVICE,
+    path.join(cwd, 'service.json'),
+    path.join(home, '.local', 'state', 'opencode', 'service.json'),
+    path.join(home, '.local', 'share', 'opencode', 'service.json'),
+    path.join(home, 'Library', 'Application Support', 'ai.opencode.desktop', 'opencode', 'service.json'),
+    path.join(home, 'Library', 'Application Support', 'ai.opencode.desktop.dev', 'opencode', 'service.json'),
+  ].filter(Boolean))];
+}
+
+/** what a service.json says, or null when it says nothing usable. The password may be empty: a server on a private address may ask for none. */
+export function readService(file) {
+  let s;
+  try { s = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+  if (!s || typeof s.url !== 'string' || !/^https?:\/\//.test(s.url)) return null;
+  return { url: tidy(s.url), user: 'opencode', password: typeof s.password === 'string' ? s.password : '', version: s.version, id: s.id, where: file };
+}
+
+/** does the server at this address answer with this password? A wrong password or a closed port is a no, not an error. */
+export async function answers(server, { fetchImpl = fetch, timeoutMs = 1500 } = {}) {
+  const headers = { 'ngrok-skip-browser-warning': '1' };
+  if (server.password) headers.authorization = 'Basic ' + Buffer.from(`${server.user || 'opencode'}:${server.password}`).toString('base64');
+  try {
+    const r = await fetchImpl(tidy(server.url) + '/api/info', { headers, signal: AbortSignal.timeout(timeoutMs) });
+    return r.ok;
+  } catch { return false; }
+}
+
+const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+
+/** the running server that answers, with its password from its own file. When several answer, the file written last wins: that is
+ *  the server started most recently, and so the one a person is most likely looking at. */
+export async function discover(opts = {}) {
+  const answering = [];
+  for (const file of serviceFiles(opts)) {
+    const s = readService(file);
+    if (s && await answers(s, opts)) answering.push(s);
+  }
+  if (!answering.length) return null;
+  answering.sort((a, b) => mtime(b.where) - mtime(a.where));
+  return { ...answering[0], source: 'found' };
+}
+
+/** where a copy of OpenCode bundled with this app would be. */
+export const bundledBinary = ({ env = process.env } = {}) => env.EODB_OPENCODE_BIN || path.join(here, 'vendor', 'opencode', 'bin', 'opencode');
+
+/** start the bundled copy once, in its own folder, and wait for it to say where it is. */
+export async function startBundled({ env = process.env, home = os.homedir(), fetchImpl = fetch, spawnImpl = spawn, waitMs = 20000, stepMs = 250 } = {}) {
+  const bin = bundledBinary({ env });
+  if (!fs.existsSync(bin)) throw new Error(`no OpenCode server answers on this computer, and none is bundled at ${bin}: put a copy there or set EODB_OPENCODE_BIN, or start one and set EODB_OPENCODE_URL`);
+  const work = path.join(home, '.foldbase', 'opencode');
+  fs.mkdirSync(work, { recursive: true, mode: 0o700 });
+  // env is what this process has plus what was asked: a bundled copy still needs PATH and HOME to run at all
+  const child = spawnImpl(bin, ['serve', '--service'], { cwd: work, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let last = '';   // the last thing it said, for the error if it never comes up
+  const note = (b) => { last = String(b).trim().split('\n').pop() || last; };
+  child.stdout?.on('data', note); child.stderr?.on('data', note);
+  const stop = () => { try { child.kill('SIGTERM'); } catch { /* already gone */ } };
+  const deadline = Date.now() + waitMs;
+  while (Date.now() < deadline) {
+    const s = readService(path.join(work, 'service.json'));
+    if (s && await answers(s, { fetchImpl })) return { ...s, source: 'bundled', child, stop };
+    if (child.exitCode !== null) break;
+    await new Promise((r) => setTimeout(r, stepMs));
+  }
+  stop();
+  throw new Error(`the bundled OpenCode server did not come up in ${Math.round(waitMs / 1000)} s${last ? `: ${last}` : ''}`);
+}
+
+/** the server this app will use: the one named, the one already running, else the one bundled. */
+export async function resolveOc(opts = {}) {
+  const env = opts.env || process.env;
+  if (env.EODB_OPENCODE_URL) return { url: tidy(env.EODB_OPENCODE_URL), user: env.EODB_OPENCODE_USERNAME || 'opencode', password: env.EODB_OPENCODE_PASSWORD || '', source: 'EODB_OPENCODE_URL' };
+  return (await discover(opts)) || startBundled(opts);
+}

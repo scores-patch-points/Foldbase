@@ -33,6 +33,8 @@ spaces/
 app/version.json
 # the extension package is built (node extension/package.mjs), never committed: a stored copy goes stale and ships old code
 extension/dist/
+# the bundled OpenCode binary: large, per platform, and stale copies are worse than none (app/vendor/opencode/README.txt)
+app/vendor/opencode/bin/
 tools/editors/node_modules/
 # built APKs and intermediates; a locally made debug key
 android/build/

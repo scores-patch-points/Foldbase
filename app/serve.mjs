@@ -10,12 +10,14 @@
 // The page and the relay are for everyone, as before.
 //
 //   node app/serve.mjs [port]          -> http://127.0.0.1:<port>   (page + relay + opencode proxy); EODB_HOST=0.0.0.0 opens it to the network
-//   EODB_OPENCODE_URL=http://127.0.0.1:4096 EODB_OPENCODE_PASSWORD=pw node app/serve.mjs 8852
+//   EODB_OPENCODE_URL=http://127.0.0.1:4096 EODB_OPENCODE_PASSWORD=pw node app/serve.mjs 8852   (optional: without it the server
+//   already running here is found, else the copy bundled at app/vendor/opencode/bin/opencode is started — see oc-local.mjs)
 //   ngrok http <port>                  -> https://<host>.ngrok.app (all of it, over HTTPS)
 //   EODB_RELAY_KEY=<secret> node app/serve.mjs    -> the relay takes new spaces only from whoever holds that secret (box.mjs)
 //   EODB_NO_BRIDGES=1 node app/serve.mjs          -> the OpenCode and mail bridges answer nobody (say this behind a Tor onion service)
 import http from 'node:http';
 import fs from 'node:fs';
+import { resolveOc } from './oc-local.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildExtension, stampOf } from '../extension/package.mjs';
@@ -29,9 +31,11 @@ import os from 'node:os';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '', limits: fromVars(process.env, 'EODB_') });   // the same boxes, passes, pairing drops and limits (limits.mjs) as relay.mjs
 const extensionZips = new Map();   // origin -> its package, each built once: the package says where it came from, so an installed copy can ask whether a newer one exists
-const OC_URL = process.env.EODB_OPENCODE_URL || 'http://127.0.0.1:4096';
-const OC_USER = process.env.EODB_OPENCODE_USERNAME || 'opencode';
-const OC_PASS = process.env.EODB_OPENCODE_PASSWORD || '';
+// the OpenCode server: the one named by EODB_OPENCODE_URL, the one already running on this computer, else the copy bundled
+// beside the app (oc-local.mjs). Found once, when the first /oc request arrives, so a server nobody uses opens nothing.
+const OC_ENV = { ...process.env };   // read as this server loads, as its other settings are: a change to the environment later is not a change to what it uses
+let OC = null;
+const opencode = async () => (OC ||= await resolveOc({ env: OC_ENV }));
 // email: the server holds the app password; the browser only ever names "fetch" or "send".
 const MAIL = {
   host: process.env.EODB_MAIL_HOST || 'smtp.gmail.com',
@@ -103,7 +107,7 @@ function bridges(req, res, u) {
     res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/panini', '/search', '/canon', '/prepare', '/scan', '/vlc']) });
     return res.end();
   }
-  if (u.pathname.startsWith('/oc/')) return proxyOc(req, res, OC_URL.replace(/\/+$/, '') + u.pathname.slice(3) + u.search);
+  if (u.pathname.startsWith('/oc/')) return opencode().then((oc) => proxyOc(req, res, oc, u)).catch((e) => say(res, 503, { error: 'no OpenCode server: ' + e.message }));
   if (u.pathname === '/mail/send' || u.pathname === '/mail/fetch') return mail(req, res, u);
   if (u.pathname.startsWith('/prepare/')) return prepareRoutes().then((route) => route(req, res, u, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no video preparing' }));
   if (u.pathname.startsWith('/scan/')) return scan().then((m) => m.scanRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no scan bridge' }));
@@ -114,14 +118,15 @@ function bridges(req, res, u) {
   return say(res, 404, { error: 'not found' });
 }
 
-/** proxy /oc/* to the OpenCode server, injecting Basic auth and streaming (SSE) responses through unchanged. */
-function proxyOc(req, res, target) {
-  const headers = { ...req.headers, host: new URL(OC_URL).host };
+/** proxy /oc/* to the OpenCode server (found or bundled), injecting Basic auth and streaming (SSE) responses through unchanged. */
+function proxyOc(req, res, oc, u) {
+  const target = oc.url.replace(/\/+$/, '') + u.pathname.slice(3) + u.search;
+  const headers = { ...req.headers, host: new URL(oc.url).host };
   // the key opens this server only: what it forwards to never sees it
   if (bearer(req) !== null && same(bearer(req), theKey())) delete headers.authorization;
   const others = cookiesWithout(req);
   if (others) headers.cookie = others; else delete headers.cookie;
-  if (OC_PASS) headers.authorization = 'Basic ' + Buffer.from(`${OC_USER}:${OC_PASS}`).toString('base64');
+  if (oc.password) headers.authorization = 'Basic ' + Buffer.from(`${oc.user || 'opencode'}:${oc.password}`).toString('base64');
   delete headers['content-length'];
   const preq = http.request(target, { method: req.method, headers }, (pres) => {
     const back = Object.fromEntries(Object.entries(pres.headers).filter(([k]) => !k.startsWith('access-control-')));
@@ -181,6 +186,9 @@ const server = http.createServer((req, res) => {
   fs.readFile(f, (err, data) => { if (err) return send(res, 404, 'not found'); send(res, 200, data, MIME[path.extname(f).toLowerCase()] || 'application/octet-stream'); });
 });
 
+// the bundled OpenCode server is this server's child, so it goes when this one does; a found one is not ours to stop
+for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { OC?.stop?.(); process.exit(0); });
+
 export { server };
 
 if (process.argv[1] && process.argv[1].endsWith('serve.mjs')) {
@@ -195,5 +203,8 @@ if (process.argv[1] && process.argv[1].endsWith('serve.mjs')) {
       console.log(process.stdout.isTTY ? `mail and OpenCode ask for a key. Once in each browser that should use them, open (at the address you use for Foldbase):\n  ${at}/pair/bridge#${encodeURIComponent(key)}`
         : `mail and OpenCode ask for a key (${where}): once in each browser that should use them, open ${at}/pair/bridge and paste it`);
     } catch (e) { console.log(`mail and OpenCode are off: the key could not be made (${e.message})`); }
+    // where OpenCode came from, said once at start; the bundled one is started now rather than at the first request
+    opencode().then((oc) => console.log(`OpenCode: ${oc.source === 'found' ? 'the server already running on this computer' : oc.source === 'bundled' ? 'the copy bundled with this app' : 'EODB_OPENCODE_URL'}, at ${oc.url}`))
+      .catch((e) => console.log(`OpenCode is off until one can be reached: ${e.message}`));
   });
 }

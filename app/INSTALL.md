@@ -310,22 +310,23 @@ python3 app/reticulum/lxmf_send.py --identity ~/.eodb/me --to <node address> --t
 ## Coding agent (OpenCode) through the app
 <a id="coding-agent"></a>
 
-The app drives an OpenCode server; serve.mjs proxies /oc/* so a phone reaches it through the same origin, and the server holds the password.
+The app drives an OpenCode server; serve.mjs finds the one already running here (its service.json) or starts the bundled copy, and proxies /oc/* so a phone reaches it through the same origin with the password kept on the server. The chat in the page and the coding agent share that one server.
 
-- **Needs:** an OpenCode server
+- **Needs:** an OpenCode server — found, or the copy bundled at app/vendor/opencode/bin/opencode (or EODB_OPENCODE_BIN); nothing has to be started by hand
 - **Joins a shared space:** n/a (it is reached through a surface)
 - **Writes:** nothing yet: chats live in the page's memory, not in the log, so other apps cannot see them
-- **Files:** `app/opencode.mjs`, `app/serve.mjs`, `app/connect/guard.mjs`; **tests:** `app/test/opencode.test.mjs`, `app/test/ocproxy.test.mjs`, `app/test/bridge.test.mjs`
-- **Limits:** chat is not commensurable yet: it is page state, not entries; the key to the mail and OpenCode bridges is one for the whole server, and travels in plain HTTP unless the address is HTTPS: do not use them over a network without a tunnel that encrypts
+- **Files:** `app/opencode.mjs`, `app/oc-local.mjs`, `app/oc-find.mjs`, `app/serve.mjs`, `app/connect/guard.mjs`, `app/OPENCODE.md`; **tests:** `app/test/opencode.test.mjs`, `app/test/oc-local.test.mjs`, `app/test/oc-find.test.mjs`, `app/test/ocproxy.test.mjs`, `app/test/bridge.test.mjs`
+- **Limits:** chat is not commensurable yet: it is page state, not entries; the key to the mail and OpenCode bridges is one for the whole server, and travels in plain HTTP unless the address is HTTPS: do not use them over a network without a tunnel that encrypts; a page with no server of its own cannot start a process or read service.json: it reaches only a server started with --cors for its origin
 
 Install:
 ```
-run OpenCode, then start serve.mjs with its address
+node app/serve.mjs 8852   # finds a running OpenCode, else starts the bundled one
 once in each browser that should use it, open the /pair/bridge link serve.mjs prints (or /pair/bridge, and paste what is in ~/.foldbase/bridge-token)
 ```
 Run:
 ```
-EODB_OPENCODE_URL=http://127.0.0.1:4096 EODB_OPENCODE_PASSWORD=... node app/serve.mjs 8852
+EODB_OPENCODE_URL=http://127.0.0.1:4096 EODB_OPENCODE_PASSWORD=... node app/serve.mjs 8852   # only to pin a particular one
+opencode serve --cors <page host:port> with OPENCODE_SERVER_PASSWORD, for a page that has no server of its own
 ```
 
 ## Email bridge (IMAP/SMTP)

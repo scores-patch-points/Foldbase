@@ -126,6 +126,7 @@ import * as Automation from './automation.mjs';
 import * as Relational from './relational.mjs';
 import * as Project from './project.mjs';
 import * as Opencode from './opencode.mjs';
+import * as OcFind from './oc-find.mjs';
 import * as Nodered from './nodered.mjs';
 import * as Places from './places.mjs';
 import * as AutoWorker from './worker.mjs';
@@ -133,6 +134,7 @@ window.Automation=Automation;
 window.Relational=Relational;
 window.Project=Project;
 window.Opencode=Opencode;
+window.OcFind=OcFind;
 window.Nodered=Nodered;
 window.Places=Places;
 window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own, which editors need to start theirs
@@ -2787,6 +2789,20 @@ const EODB_MODEL=window.EODB_MODEL||{url:'http://127.0.0.1:11434',model:'gemma2:
 const isDev=()=>new URLSearchParams(location.search).has('dev');
 function ocConfig(){if(!isDev())return null;try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&s.url)return s;}catch{}
  return {url:'/oc',password:'',username:'opencode',cwd:''};}
+// Browser-only: nothing can be started and no service.json can be read here, so the page asks a few addresses instead (oc-find.mjs).
+// This finds one that answers, keeps it in this browser, and says what to do when the answer is "locked" or "nothing at all".
+let OC_FIND='';
+async function ocFind(quiet){
+ if(!window.OcFind)return;
+ OC_FIND='Looking…';if(!quiet&&document.getElementById('sheet').classList.contains('on'))openOcPanel();
+ const pw=(document.getElementById('ocpw')||{}).value||'';const cwd=(document.getElementById('occwd')||{}).value||'.';
+ let r;try{r=await window.OcFind.findOc({password:pw});}catch(e){OC_FIND='The search could not run: '+(e&&e.message||e);if(!quiet)openOcPanel();return;}
+ if(r.found){const v=r.found.info&&r.found.info.version?' (version '+r.found.info.version+')':'';
+  ocSet({url:r.found.url,password:r.found.password,username:'opencode',cwd});U.chatBackend='opencode';OC_FIND='Found OpenCode at '+r.found.url+v+'.';
+  closeM();render();return;}
+ if(r.locked.length){OC_FIND='An OpenCode answers at '+r.locked[0]+', but it asks for a password or a pairing code. Paste one below, or make a code there with: opencode pair';}
+ else{OC_FIND='Nothing answered. Start one on this computer (OPENCODE_SERVER_PASSWORD=… opencode serve --cors '+location.host+'), or open this page from app/serve.mjs, whose /oc needs no CORS.';}
+ if(!quiet)openOcPanel();}
 function ocSet(c){try{localStorage.setItem('eodb-opencode',JSON.stringify(c));}catch{}}
 function ocSave(){const u=(document.getElementById('ocurl')||{}).value,p=(document.getElementById('ocpw')||{}).value,d=(document.getElementById('occwd')||{}).value;
  if(!u){closeM();return;}ocSet({url:u.trim(),password:p,username:'opencode',cwd:d.trim()||'.'});U.chatBackend='opencode';closeM();render();}
@@ -2796,7 +2812,8 @@ function ocPanel(){const c=ocConfig()||{url:'http://127.0.0.1:4096',password:'',
  h+='<div class="field"><label class="note">URL</label><input id="ocurl" value="'+esc(c.url)+'" placeholder="http://127.0.0.1:4096 or /oc"></div>';
  h+='<div class="field"><label class="note">Password</label><input id="ocpw" type="password" value="'+esc(c.password)+'" placeholder="OPENCODE_SERVER_PASSWORD (blank for /oc)"></div>';
  h+='<div class="field"><label class="note">Working directory</label><input id="occwd" value="'+esc(c.cwd||'.')+'" placeholder="."></div>';
- h+='<button class="b p" onclick="ocSave()">'+ic('check')+' Connect</button>';
+ h+='<div class="fh" style="margin-top:2px"><button class="b p" onclick="ocSave()">'+ic('check')+' Connect</button><button class="b" onclick="ocFind()">'+ic('search')+' Look for one on this computer</button></div>';
+ if(OC_FIND)h+='<p class="note">'+esc(OC_FIND)+'</p>';
  h+='<div class="gt">Pair this device (no password)</div>';
  h+='<p class="note">On the connected machine run <span class="tag">opencode pair</span>, or generate a link below, then paste the code or link here.</p>';
  h+='<div class="mini" style="margin:0"><input id="occod" placeholder="code, or /auth/connect/… link" onkeydown="if(event.key===\'Enter\')ocRedeem()"><button class="b p" onclick="ocRedeem()">'+ic('check')+' Redeem</button></div>';
@@ -2814,7 +2831,9 @@ async function ocPair(){const cfg=ocConfig();if(!cfg)return;
   el.innerHTML='<div class="field" style="margin-top:10px"><label class="note">Pairing link (open on the other device):</label><div class="mono" style="word-break:break-all">'+esc(link)+'</div></div>'+(window.QRCodeLib?'<div style="text-align:center;margin-top:8px"><img id="ocqr" alt="QR" style="width:180px;height:180px;border-radius:8px;border:1px solid var(--line)"></div>':'');
   if(window.QRCodeLib){try{const img=document.getElementById('ocqr');img.src=await qrUrl(link,{margin:2,width:480,errorCorrectionLevel:'M'});}catch(e){}}
  }catch(e){alert('Could not generate a pairing code: '+(e&&e.message||e));}}
-async function ocAutoRedeem(){if(!isDev())return;const m=/#(?:[^&]*&)?oc=([A-Za-z0-9_-]+)/.exec(location.hash);if(!m||ocConfig())return;
+async function ocAutoRedeem(){if(!isDev())return;const m=/#(?:[^&]*&)?oc=([A-Za-z0-9_-]+)/.exec(location.hash);
+ if(!m){try{if(!JSON.parse(localStorage.getItem('eodb-opencode')||'null'))ocFind(true);}catch(e){ocFind(true);}return;}
+ if(ocConfig())return;   // already connected: a code in the address does not replace it
  const cfg={url:ocConfig()?ocConfig().url:'/oc'};try{const r=await window.Opencode.connect({url:cfg.url},m[1]);ocSet({url:cfg.url,password:r.token,username:'opencode',cwd:'.'});U.chatBackend='opencode';history.replaceState(null,'',location.pathname+location.search);}catch(e){}}
 /* ---- askOpenCode: one continuing session per chat thread, streamed deltas ---- */
 async function askOpencode(q,c,onChunk){const cfg=ocConfig();if(!cfg)return {answer:'OpenCode is not connected. Use the OpenCode button in the header to connect it.',mech:true,oc:true};
