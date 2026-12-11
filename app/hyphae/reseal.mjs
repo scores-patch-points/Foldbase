@@ -115,6 +115,23 @@ export async function openLocked(object, card, { unwrap, aad, name } = {}) {
   } catch (e) { return null; }
 }
 
+/** the ring the engine reads a locked object with: from the `lock=` cards it holds, the ones this device's own key can unwrap give a lock id to the key of that lock. A card whose wraps this device cannot
+ *  open (a reader who was withdrawn, or another reader's card) is simply not in the ring, so an object it must not read stays closed. Returns Map<lock id hex, CryptoKey>. */
+export async function lockRing(cards, { unwrap } = {}) {
+  const ring = new Map();
+  if (typeof unwrap !== 'function') return ring;
+  for (const card of cards || []) {
+    if (!card || typeof card.lock !== 'string' || !Array.isArray(card.wraps)) continue;
+    for (const w of card.wraps) {
+      let L; try { L = await unwrap(unb64u(w)); } catch (e) { continue; }
+      if (!(L instanceof Uint8Array) || L.length !== 32 || await lockIdOf(L) !== card.lock) continue;
+      ring.set(card.lock, await keyOf(L));
+      break;
+    }
+  }
+  return ring;
+}
+
 /** lock an object again: open it with the reader's own key, and make the next lock for `readers` (who are the readers NOW) at `next.name`. null if this reader cannot open it: only a reader of the old lock can lock it again. */
 export async function relock(object, card, { unwrap, aad, name, next, readers, sign, at } = {}) {
   if (!next || typeof next.name !== 'string') bad('BAD_LOCK', 'say what the new object is called (next.name)');
