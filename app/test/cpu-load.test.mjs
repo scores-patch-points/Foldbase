@@ -14,11 +14,12 @@ const until = async (fn, ms = 6000) => { const t = Date.now(); while (Date.now()
 const strays = [];   // whatever a failing test leaves, so the test run itself never strands one
 test.after(() => { for (const p of strays) try { process.kill(p, 'SIGKILL'); } catch (e) { /* gone */ } });
 
-test('1. the workers are gone when the command ends, and its output and exit code come through', () => {
+test('1. the workers are gone when the command ends, and its output and exit code come through', async () => {
   const r = spawnSync(process.execPath, [TOOL, '--cores', '2', '--seconds', '30', '--', process.execPath, '-e', "process.stdout.write('hello'); process.exit(7)"], { encoding: 'utf8' });
   const pids = pidsOf(r.stderr); strays.push(...pids);
   assert.equal(pids.length, 2); assert.equal(r.stdout, 'hello'); assert.equal(r.status, 7);
-  for (const p of pids) assert.equal(alive(p), false, `worker ${p} is gone`);
+  // polled, not looked at once: on Linux a process that was just killed is a zombie until it is reaped, and `kill -0` still finds it (found by the first CI run, on Node 20)
+  assert.ok(await until(() => pids.every((p) => !alive(p)), 3000), `the workers are gone: ${pids.filter(alive).join(', ')} still there`);
 });
 
 test('2. a signal to the tool stops the workers and the command at once', async () => {
@@ -43,12 +44,13 @@ test('3. THE POINT: killed outright, the tool leaves nothing behind that outlive
   spawnSync('pkill', ['-f', 'sleep 60']);                               // the orphaned `sleep`, which is the command\'s, not the tool\'s
 });
 
-test('4. no command, or a command that does not exist, starts no workers that stay', () => {
+test('4. no command, or a command that does not exist, starts no workers that stay', async () => {
   const a = spawnSync(process.execPath, [TOOL, '--cores', '2'], { encoding: 'utf8' });
   assert.equal(a.status, 2); assert.match(a.stderr, /usage/); assert.deepEqual(pidsOf(a.stderr), []);
   const b = spawnSync(process.execPath, [TOOL, '--cores', '2', '--seconds', '30', '--', '/no/such/command'], { encoding: 'utf8' });
   const pids = pidsOf(b.stderr); strays.push(...pids);
   assert.equal(b.status, 127);
-  for (const p of pids) assert.equal(alive(p), false, `worker ${p} is gone`);
+  // polled, not looked at once: on Linux a process that was just killed is a zombie until it is reaped, and `kill -0` still finds it (found by the first CI run, on Node 20)
+  assert.ok(await until(() => pids.every((p) => !alive(p)), 3000), `the workers are gone: ${pids.filter(alive).join(', ')} still there`);
   assert.equal(spawnSync(process.execPath, [TOOL, '--seconds', 'soon', '--', 'true'], { encoding: 'utf8' }).status, 2, 'a ceiling that is not a number is refused');
 });

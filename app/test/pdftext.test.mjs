@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // the PDF engine uses Uint8Array.toHex where a browser has it; node's own copy of it is not in every version
 if (!Uint8Array.prototype.toHex) Uint8Array.prototype.toHex = function () { return [...this].map((b) => b.toString(16).padStart(2, '0')).join(''); };
+// and Promise.try, which Node 22 lacks (found by the first CI run on Node 22: "Promise.try is not a function"); the browsers that run the viewer have it (Chrome 128, Firefox 134, Safari 18.2)
+if (!Promise.try) Promise.try = function (fn, ...args) { return new Promise((resolve) => resolve(fn(...args))); };
 const { pdfText } = await import('../vendor/editors/pdf-text.js');
 
 // a two-page PDF written by hand: Helvetica text, no compression, an exact xref

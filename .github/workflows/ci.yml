@@ -25,12 +25,17 @@ jobs:
   # THE APP SUITE: about 1,450 tests, about two minutes on an idle laptop. A test that needs a tool the runner lacks (rclone, the Python Reticulum modules) skips and says so.
   # NOT YET RUN ON GITHUB'S RUNNERS. Written 10 Dec 2026 from local runs on Node 24 (1,463 tests, 1 timing flake while the machine was loaded, 20 skipped); the first run here on Node 20 and 22, on Linux,
   # will say what differs. Ubuntu only to begin with: macOS runners were short of capacity when the portable job last ran, and a timing test that is red for that reason says nothing about the code.
+  # FIRST RUN, 11 Dec 2026 (the commit that put this job in): Node 22 passed except two PDF tests (the vendored viewer calls Promise.try, which Node 22 lacks; the test now supplies it); Node 20 said "WS is not a
+  # constructor" ten times (Node 20 has no global WebSocket unless started with --experimental-websocket; Node 22 has one) and then died before printing a summary, so what else Node 20 would have shown is not known
+  # until it runs again. A killed process is briefly a zombie on Linux, which one test mistook for a live one (it now waits). The flag below is for the Nostr client and its tests; a child process a test starts does not get it.
   app:
     name: app suite (node ${{ matrix.node }})
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        include:
+          - { node: 20, flags: '--experimental-websocket' }
+          - { node: 22, flags: '' }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,4 +43,4 @@ jobs:
         with: { node-version: "${{ matrix.node }}" }
       - name: app, hyphae and extension tests
         shell: bash
-        run: node --test --test-timeout=180000 app/test/*.test.mjs app/hyphae/test/*.test.mjs extension/*.test.mjs
+        run: node ${{ matrix.flags }} --test --test-reporter=spec --test-timeout=180000 app/test/*.test.mjs app/hyphae/test/*.test.mjs extension/*.test.mjs
