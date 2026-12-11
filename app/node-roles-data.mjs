@@ -46,7 +46,7 @@ export const DUTY_FACTS = {
   'INS·Pattern': J('gap', 'founder', null, 'Groups of people and devices are nominated in cube-roles.md and not built.'),
   'SEG·Ground': J('partly', 'anyone', ['engine.mjs', 'holdEverything'], 'Applies to files. Every device still reads the whole record.'),
   'SEG·Figure': J('built', 'founder', ['engine.mjs', 'removeDevices']),
-  'SEG·Pattern': J('gap', 'founder', null, 'Removing someone does not remove what they let in: owner-authority.md designs it, nothing builds it.'),
+  'SEG·Pattern': J('partly', 'founder', ['engine.mjs', 'async prune('], 'Works only in a network you made, with a link made for each member (a design the owner has not confirmed). Cutting a member off also cuts off their other devices that you can see are theirs, and everyone who came in by a link made for any of them. Not built: a screen for it, a network someone else made, and a device of theirs that was never paired.'),
   'CON·Ground': J('built', 'anyone', ['engine.mjs', 'addLocalRoute']),
   'CON·Figure': J('built', 'founder', ['engine.mjs', 'async share(']),
   'CON·Pattern': J('partly', 'anyone', ['engine.mjs', 'networkSummary'], 'Shows the devices and places this device knows of, not who can reach whom.'),

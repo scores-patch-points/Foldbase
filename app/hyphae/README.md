@@ -26,6 +26,7 @@ The app's own copy keeps saying "network" until a decision is made; these words 
 - `index.mjs`, the door. `SEAM.md`, what the check of the engine found.
 - `test/`: `node --test app/hyphae/test/*.test.mjs`. Needs only Node 20 or later. This folder sits under `app/`, next to `vendor/pharos`, because the page server serves only `app/`: a browser cannot load a module outside it (`/hyphae/index.mjs` returned 404 when the folder was at the top of the repo).
 - `pair.mjs`: how a node of the person's asks another pocket's founder to remove a node of the same account, with proof that names only that pocket's own keys. `pairText`, `halfPair`, `completePair`, `askBody`, `isPair`, `isAsk`, `pairs`, `asksThatCount`. Authority runs one way: from the node whose device let the other in.
+- `prune.mjs`: the Pruner's closure, pure. `samePerson(pairBodies)` and `pruneSet(seeds, { nodes, sponsorsOf, kin })`: a person's nodes, the nodes proved to be theirs, and everything any of them let in, to a fixed point. How the engine feeds it, and its limits, are in the section below.
 - `app/account-store.mjs` keeps the log: it lives in an ACCOUNT SPACE that only the person's own devices belong to, so the engine's own save and sync carry it and nothing new is stored. A device is added by the step Foldbase already asks for, marking it as theirs after comparing its code: `createAccount`, `offerJoin`, `sponsorJoins`, `bindPocket`, `revokeDevice`, `devices`, `tendAccount`. Tests: `app/test/account-store.test.mjs`.
 - Outside this folder, on Foldbase's side of the line: `app/account-pockets.mjs` (`bindNode`, `tend`, `honorAsks`, and the steps inside them) joins an account to a pocket, and `signStatement` in `app/engine.mjs` is the one thing a pocket key signs for it (a binding, a pair or an ask about itself, and nothing else). Its tests are `app/test/account-pockets.test.mjs`.
 
@@ -37,6 +38,30 @@ The app's own copy keeps saying "network" until a decision is made; these words 
 | The commons lists exactly the accounts that share a pocket with this one | **Holds** over pockets given as lists of pocket node keys (`commons.test.mjs` 1) |
 | Hyphae loads with no Foldbase file in its imports | **Holds for what is in this folder** (`seam.test.mjs`). The engine itself is not split: see `SEAM.md` |
 | CI runs the app tests | **Not done.** CI runs this folder's tests and the parse check; the app suite is not in it |
+
+## The Pruner: take a person out with everything they let in (SEG·Pattern)
+
+**Status: one design, chosen by the main session as the safest, NOT confirmed by the owner. Small and reversible: nothing is written to the pocket's log, no new kind of entry. Nothing here has run on two real devices.**
+
+Why a record had to be made. A pocket keeps no record of who let whom in. Every guest enters through a bearer link that the FOUNDER made, a guest's grant says only which link it came through, and the link passes through any number of hands. A removal (`removeDevices`) then re-grants every device that stays directly from the root, which overwrites even that. So the record cannot be read off the grants afterwards.
+
+How it works: ONE LINK PER SPONSOR, MADE BY THE FOUNDER.
+- `space.sponsorLink({ for: <member's node key> })` (engine) makes a link for a member who is already in. Asking again gives the same one. `for` left out is the founder's own link (`share`), and so are the mirror and assistant links: a device that comes in by those is the founder's, and pruning never touches the founder's.
+- A device is attributed to a link by the link's own key, not by who clicked. Its grant leads back, key by key, to a link the founder made (a holder who makes a link from a link is followed up to the founder's), and the founder's record says whose that link is. So X gives the link to Y and Y gives it to Z, and all three are X's.
+- Just before a removal re-grants the devices that stay, their attribution is written down (`entered`), so it survives the removal. A device that holds two links is attributed to both: it goes if either sponsor does.
+- `space.lineage()` says who let each device in: `[{ pub, sponsors: [pub | null], known }]` (`null` is the founder). A device the record cannot place is `known: false` and is never guessed at.
+- `space.prune(pubs, { kin })` takes `pubs`, the nodes `kin` says are the same person's, and every device that came in by a link made for any of them, again and again until nothing is new (`pruneSet`, `prune.mjs`, pure), and hands them to `removeDevices` as ONE batch: one new key, every link made before ends, and what a removed device wrote while it belonged stays (as `removeDevices` keeps it). Nothing left to remove makes no new key, so pruning twice does nothing more. It returns `{ removed, kept, pruned, unattributed }`; `unattributed` are devices that stay and that nothing says who let in, so they may have come in through the person pruned.
+- `prunePerson(space, node)` (`account-pockets.mjs`) is the call: it reads the pocket's pairs (`samePerson`, from `acct-pair+` entries both nodes signed) as `kin`.
+- Where it is kept: the founder's device, in the engine's `share` secret (`share.sponsors = { links, entered }`, saved by `saveShare` with the invite, the mirror link and the assistant links). It is not in the pocket's log, is not synced, and is read by nobody else. `unshare` ends the links made for members as it ends the assistant links.
+- Tests: `app/test/prune.test.mjs` (the falsifier first: X's link forwarded X to Y to Z, a founder's own entrant W, Y's second device, a link made for Y and for Y's second device), `app/hyphae/test/prune.test.mjs`.
+
+Limits, said plainly:
+- Only the founder's device can do it. A pocket someone else founded cannot be pruned through this path. The ask path (`acct-ask+`) carries one node at a time, so a branch needs a new ask kind: a typed gap, not built.
+- If the founder's device is lost, the record is lost. A pocket pruned before this existed, or a conversation that closed (every device is then granted from the root), has no record: `lineage()` says `known: false`, and `prune` names those devices in `unattributed` instead of guessing.
+- It is only as good as the links used. A person who forwards the FOUNDER's own link (or the mirror or an assistant link) brings in devices that are the founder's and are not pruned with them. A link for a member must be made before the people it admits come in, and the member must already be in (a person not yet in has no key to name). One link per sponsor means everyone who comes in by it is that sponsor's, innocent or not: that is the design, not a defect.
+- A person's other devices are found only through pairs, which the person's own devices write (`offerPairs`, `completePairs`). The founder cannot see an unpaired device of the same person, and a person's device the founder does not know is theirs stays.
+- What a removed device already read it keeps (the new key protects what is written afterwards). Everything it wrote while it belonged stays.
+- No screen yet, and `index.html` is not touched. `prune` and `sponsorLink` are engine calls.
 
 ## Typed gaps
 
