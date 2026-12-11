@@ -346,15 +346,17 @@ test('14. the cost of one re-lock is that one object once, plus a wrap for each 
 test('13. no second crypto and no new dependency: reseal.mjs imports only the envelope and the vendored pharos, and calls no cipher of its own', () => {
   const src = fs.readFileSync(path.join(here, '..', 'reseal.mjs'), 'utf8'), code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');   // regex-ok: comments in source text
   const imports = [...code.matchAll(/^import\s[^'"`;]*?\bfrom\s*(['"])(.+?)\1/gm)].map((m) => m[2]).sort();   // regex-ok: module syntax in source text
-  assert.deepEqual(imports, ['../envelope.mjs', '../vendor/pharos/access.mjs', '../vendor/pharos/identity.mjs'], 'envelope.mjs is Hyphae\'s by the plan and pure; it still sits in app/, so index.mjs does not export this file (the seam test)');
+  assert.deepEqual(imports, ['../envelope.mjs', '../vendor/pharos/access.mjs', '../vendor/pharos/identity.mjs', './kinds.mjs'], 'envelope.mjs is Hyphae\'s by the plan and pure; it still sits in app/, so index.mjs does not export this file (the seam test). ./kinds.mjs is Hyphae\'s own kind table, for LOCK_KIND');
   assert.deepEqual(['.encrypt(', '.decrypt(', 'deriveKey', 'deriveBits', 'generateKey', 'wrapKey', 'unwrapKey', 'createCipher', 'PBKDF2', 'ECDH'].filter((w) => code.includes(w)), [], 'every cipher is the envelope\'s or the reader\'s own wrap function');
   assert.ok(code.includes('E.seal(') && code.includes('E.open('), 'control: it does use the envelope');
   assert.equal(/\bfrom\s*['"]\.\.\/(engine|net|kinds)\.mjs/.test(code), false, 'and it does not reach into the engine');   // regex-ok: module syntax in source text
 });
 
 // ---- typed gaps: what is not built, said as tests that fail today and say why ----
-test('typed gap: a reader learns from the log alone that an object has a new lock', { todo: 'the lock kind is not in the kind table: where a card is kept (a log entry like the mail key\'s pim-key+, or a route object) is the owner\'s to pick (SCOPES.md, "What the engine would have to change")' }, () => {
+test('a reader learns from the log alone that an object has a new lock: the lock kind is in the table and says what latest means', () => {
   assert.ok(kindTable(HYPHAE_KINDS).has(S.LOCK_KIND.op), 'no lock kind in the table');
+  const d = kindTable(HYPHAE_KINDS).descriptor(S.LOCK_KIND.op);
+  assert.deepEqual(latestRuleOf(d), { rule: 'descent', how: 'declared' }, 'the lock card is read by descent');
 });
 test('typed gap: the engine opens a locked object when it reads a route', { todo: 'the engine builds its ring from the epoch keys only; a ring from the cards this device can unwrap is not built (SCOPES.md item 2)' }, () => {
   assert.fail('no lock ring in the engine');

@@ -3,9 +3,9 @@
 // A KIND DESCRIPTOR is { op, kind, cell, addr(body, nonce) }: the operation name a writer uses, the kind and cell it is woven under, and how its address is made. `kindTable` joins any number
 // of lists of them (Hyphae's, then the app's) into what the engine uses: the operations, the kind each writes, and the address of an entry. The engine never lists an app's kinds itself.
 //
-// Hyphae's own (thirteen): a retraction (nothing is ever edited), erasing for good, where a file's bytes are kept, what the founder says about a device, a sealed invitation, the space's display name, one of the founder's rules
-// for the pocket (rules.mjs), the account's records and its pairs and asks (accounts, pockets and the commons: account.mjs, pair.mjs), the agreement of two founders to join their pockets (splice.mjs), and a writer's newest
-// HEAD (the Witness: app/witness.mjs).
+// Hyphae's own (fourteen): a retraction (nothing is ever edited), erasing for good, where a file's bytes are kept, what the founder says about a device, a sealed invitation, the space's display name, one of the founder's rules
+// for the pocket (rules.mjs), the account's records and its pairs and asks (accounts, pockets and the commons: account.mjs, pair.mjs), the agreement of two founders to join their pockets (splice.mjs), a writer's newest
+// HEAD (the Witness: app/witness.mjs), and the Resealer's lock card (reseal.mjs).
 import { PharosError } from '../vendor/pharos/core.mjs';
 import { RULE_KIND } from './rules.mjs';
 
@@ -29,6 +29,10 @@ export function kindTable(...lists) {
 
 /** the operation a writer's head is written by (app/witness.mjs writes it; the engine names none of it) */
 export const HEAD_OP = 'head=';
+
+/** the Resealer's lock card (reseal.mjs): ONE object locked for the readers named on it, cited by the lock it replaces. It is the same shape as the mail key's `pim-key+` (a key + per-reader wraps + a generation), read
+ *  by descent: each card cites the one before it (`prev`), so the newest head is the projection, and the whole chain of re-locks — who locked it, when, how the readers shrank — stays in the log as its own history. */
+export const LOCK_KIND = { op: 'lock=', kind: 'lock', cell: 'REC·Figure', addr: (b) => `lock:${b.addr}`, latest: 'descent' };
 
 export const HYPHAE_KINDS = [
   { op: 'retract', kind: 'retract', cell: 'NUL·Figure', addr: (b) => `retract:${b.of}` },
@@ -58,4 +62,6 @@ export const HYPHAE_KINDS = [
   // DECLARED HERE (schema first): the address is the writer lane, so every head of one writer is at one address, and the newest is the greatest `seq` there (`at`: by the writer's own number, its clock). It is NOT `descent`,
   // though each head is written after the one before: a head whose frontier names an entry that is gone (a lost piece: the case this is for) is placed before the older heads by the log's order (witness-head.test.mjs 4).
   { op: HEAD_OP, kind: 'ack', cell: 'EVA·Pattern', addr: (b) => `ack:${b.writer}`, latest: 'at' },
+  // the Resealer's lock card (see LOCK_KIND above): one referent per object address, the newest by descent; the chain of re-locks is the log's own history of who could read it and when.
+  LOCK_KIND,
 ];
