@@ -1,0 +1,40 @@
+# Foldbase Matrix: TLS, and only the client and media API reach Synapse. Everything else (federation, keys, admin) is "not found".
+# No access log is written (Caddy writes none unless asked), so this machine keeps no trail of who connected.
+{
+	admin off
+	log {
+		level ERROR
+	}
+	servers {
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
+matrix.foldbase.org {
+	@delivered path /_synapse/client/foldbase/delivered
+	handle @delivered {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy 127.0.0.1:8008
+	}
+	@api path /_matrix/client/* /_matrix/media/*
+	handle @api {
+		request_body {
+			max_size 70MB
+		}
+		reverse_proxy 127.0.0.1:8008
+	}
+	handle {
+		respond "Not found" 404
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}

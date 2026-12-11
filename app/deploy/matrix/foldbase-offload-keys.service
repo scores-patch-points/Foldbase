@@ -1,0 +1,7 @@
+[Unit]
+Description=Rotate what is older than the policy says, finish earlier rotations, retire drained cold stores
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/offload-keys housekeeping
+Nice=10

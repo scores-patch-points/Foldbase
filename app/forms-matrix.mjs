@@ -61,7 +61,7 @@ export function client(account, fetcher = (...a) => globalThis.fetch(...a)) {
     send: (id, type, content, txn) => json('PUT', `${room(id)}/send/${enc(type)}/${enc(txn)}`, content),
     join: (id) => json('POST', `${room(id)}/join`, {}),
     leave: async (id) => { await json('POST', `${room(id)}/leave`, {}); await json('POST', `${room(id)}/forget`, {}); },
-    sync: () => json('GET', `/_matrix/client/v3/sync?timeout=0&filter=${enc(JSON.stringify({ room: { timeline: { limit: 10 } }, presence: { types: [] } }))}`),
+    sync: (since) => json('GET', `/_matrix/client/v3/sync?timeout=0&filter=${enc(JSON.stringify({ room: { timeline: { limit: 10 } }, presence: { types: [] } }))}${since ? `&since=${enc(since)}` : ''}`),      // `since` makes the second look a NEW question: a server may answer an identical one from its cache (Synapse does, for two minutes)
   };
 }
 
@@ -97,9 +97,10 @@ export function inboxOf({ inbox, room: formRoom, formId }) {
       for (const [id] of invited) {
         try { await c.join(id); joined++; } catch (e) { if (e.status === 429) break; }   // the rest wait for next time
       }
-      if (joined) s = await c.sync();
+      const rooms = { ...(s.rooms?.join || {}) };      // rooms joined before, and then the ones joined just now: asked for as what changed since the first look, never as the same question twice
+      if (joined) Object.assign(rooms, (await c.sync(s.next_batch)).rooms?.join || {});
       const items = [];
-      for (const [id, v] of Object.entries(s.rooms?.join || {})) {
+      for (const [id, v] of Object.entries(rooms)) {
         const events = [...(v.state?.events || []), ...(v.timeline?.events || [])];
         if (nameIn(events) !== REPLY_ROOM(formId)) continue;
         const e = (v.timeline?.events || []).find((x) => x.type === REPLY_EVENT && x.sender !== inbox.userId);

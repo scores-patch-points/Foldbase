@@ -1,0 +1,65 @@
+# Foldbase: a Matrix server that keeps almost nothing, for almost no time. Loaded after the package's own files (conf.d/), so these keys win.
+# What it is for: introductions and short-lived accounts (see foldbase-transport-addendum.md, section 4, Matrix). It is not storage.
+public_baseurl: https://matrix.foldbase.org/
+listeners:
+  - port: 8008
+    tls: false
+    type: http
+    x_forwarded: true
+    bind_addresses: ['127.0.0.1']
+    resources:
+      - names: [client]      # no federation resource: the server-to-server API is not served at all
+        compress: false
+database:
+  name: psycopg2
+  args:
+    user: matrix-synapse
+    database: synapse
+    host: /var/run/postgresql
+    cp_min: 2
+    cp_max: 6
+log_config: /etc/matrix-synapse/log-foldbase.yaml
+# no federation, no notaries, no stats
+federation_domain_whitelist: []
+trusted_key_servers: []
+suppress_key_server_warning: true
+allow_public_rooms_over_federation: false
+report_stats: false
+# silent sign-up, the way the app makes a throwaway account (forms-matrix.mjs register() accepts only m.login.dummy), and limited per address
+enable_registration: true
+enable_registration_without_verification: true
+allow_guest_access: false
+rc_registration: {per_second: 0.05, burst_count: 3}
+rc_login: {address: {per_second: 0.2, burst_count: 5}, account: {per_second: 0.2, burst_count: 5}, failed_attempts: {per_second: 0.1, burst_count: 3}}
+rc_message: {per_second: 0.5, burst_count: 10}
+rc_joins: {local: {per_second: 0.2, burst_count: 10}, remote: {per_second: 0.01, burst_count: 3}}
+rc_invites: {per_room: {per_second: 0.3, burst_count: 10}, per_user: {per_second: 0.1, burst_count: 10}}
+# nothing is searched, previewed, announced or listed
+presence: {enabled: false}
+url_preview_enabled: false
+enable_search: false
+user_directory: {enabled: false}
+# what is kept, and for how long (the ceiling is the owner's policy: foldbase-transport-addendum.md; one number each, in sweep.json too)
+max_upload_size: 64M      # one sealed piece; the app splits a bigger file into pieces (the owner's number, not measured)
+user_ips_max_age: 1d
+delete_stale_devices_after: 2d
+redaction_retention_period: 1d
+forgotten_room_retention_period: 1d
+retention:
+  enabled: true
+  default_policy:
+    max_lifetime: 7d
+  allowed_lifetime_max: 7d
+  purge_jobs:
+    - longest_max_lifetime: 7d
+      interval: 6h
+media_retention:
+  local_media_lifetime: 7d
+  remote_media_lifetime: 1d
+caches:
+  global_factor: 0.5
+  sync_response_cache_duration: 0s      # the default (2m) answers an identical /sync from memory; this server has too little traffic to need that
+# calls and device video through our own TURN relay (coturn on this machine), with credentials that last an hour
+turn_uris: ['turn:matrix.foldbase.org:3478?transport=udp', 'turn:matrix.foldbase.org:3478?transport=tcp']
+turn_user_lifetime: 1h
+turn_allow_guests: false

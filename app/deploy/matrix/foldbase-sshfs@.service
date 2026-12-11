@@ -1,0 +1,20 @@
+[Unit]
+Description=Cold store %i: the encrypted folder on the remote machine (ciphertext only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/foldbase-offload/remote.env
+EnvironmentFile=/etc/foldbase-offload/ids.env
+ExecStartPre=-/bin/umount -l /srv/offload/cipher-%i
+ExecStart=/usr/bin/sshfs -f -p ${COLD_PORT} -o allow_other,uid=${SYNAPSE_UID},gid=${SYNAPSE_GID},reconnect,ServerAliveInterval=10,ServerAliveCountMax=3,ConnectTimeout=10,BatchMode=yes,IdentitiesOnly=yes,IdentityFile=/etc/foldbase-offload/private/ssh/id_ed25519,StrictHostKeyChecking=yes,UserKnownHostsFile=/etc/foldbase-offload/known_hosts ${COLD_USER}@${COLD_HOST}:/data/%i /srv/offload/cipher-%i
+ExecStartPost=/bin/sh -c 'for i in $(seq 1 30); do mountpoint -q /srv/offload/cipher-%i && exit 0; sleep 1; done; exit 1'
+ExecStopPost=-/bin/umount -l /srv/offload/cipher-%i
+Restart=on-failure
+RestartSec=20
+TimeoutStartSec=45
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

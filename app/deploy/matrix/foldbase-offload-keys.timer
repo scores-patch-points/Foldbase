@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily key housekeeping (rotation age is policy.json, the owner's number)
+
+[Timer]
+OnCalendar=*-*-* 04:50:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,1 @@
+{ "base": "http://127.0.0.1:8008", "token_file": "/etc/matrix-sweep/token", "server_name": "foldbase.org", "visitor_prefix": "form-", "ttl_hours": 168, "max_per_run": 500 }
