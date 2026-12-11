@@ -315,11 +315,12 @@ The app drives an OpenCode server; serve.mjs finds the one already running here 
 - **Needs:** an OpenCode server — found, or the copy bundled at app/vendor/opencode/bin/opencode (or EODB_OPENCODE_BIN); nothing has to be started by hand
 - **Joins a shared space:** n/a (it is reached through a surface)
 - **Writes:** nothing yet: chats live in the page's memory, not in the log, so other apps cannot see them
-- **Files:** `app/opencode.mjs`, `app/oc-local.mjs`, `app/oc-find.mjs`, `app/serve.mjs`, `app/connect/guard.mjs`, `app/OPENCODE.md`; **tests:** `app/test/opencode.test.mjs`, `app/test/oc-local.test.mjs`, `app/test/oc-find.test.mjs`, `app/test/ocproxy.test.mjs`, `app/test/bridge.test.mjs`
+- **Files:** `app/opencode.mjs`, `app/oc-local.mjs`, `app/oc-find.mjs`, `app/serve.mjs`, `app/connect/guard.mjs`, `app/OPENCODE.md`, `app/vendor/opencode/README.txt`, `app/vendor/opencode/install.mjs`; **tests:** `app/test/opencode.test.mjs`, `app/test/oc-local.test.mjs`, `app/test/oc-find.test.mjs`, `app/test/ocproxy.test.mjs`, `app/test/bridge.test.mjs`, `app/test/vendor-opencode.test.mjs`
 - **Limits:** chat is not commensurable yet: it is page state, not entries; the key to the mail and OpenCode bridges is one for the whole server, and travels in plain HTTP unless the address is HTTPS: do not use them over a network without a tunnel that encrypts; a page with no server of its own cannot start a process or read service.json: it reaches only a server started with --cors for its origin; a device in the pocket is preferred over this computer (EODB_OPENCODE_POCKET, or a #oc=<url>#<code> link), and an address on another machine is refused unless it is https or an .onion: plain http off this computer would send the prompts in the clear
 
 Install:
 ```
+node app/vendor/opencode/install.mjs --from /path/to/opencode   # optional: the copy to fall back to
 node app/serve.mjs 8852   # finds a running OpenCode, else starts the bundled one
 once in each browser that should use it, open the /pair/bridge link serve.mjs prints (or /pair/bridge, and paste what is in ~/.foldbase/bridge-token)
 ```

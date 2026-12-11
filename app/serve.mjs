@@ -224,6 +224,10 @@ if (process.argv[1] && process.argv[1].endsWith('serve.mjs')) {
       const key = theKey(), where = process.env.EODB_BRIDGE_TOKEN ? 'EODB_BRIDGE_TOKEN' : bridgeTokenFile();
       console.log(process.stdout.isTTY ? `mail and OpenCode ask for a key. Once in each browser that should use them, open (at the address you use for Foldbase):\n  ${at}/pair/bridge#${encodeURIComponent(key)}`
         : `mail and OpenCode ask for a key (${where}): once in each browser that should use them, open ${at}/pair/bridge and paste it`);
+      // a browser given this device's own address and key: the link a page on another host opens (FOLDBASE_ALLOW_ORIGIN there names its origin)
+      const pub = (process.env.EODB_PUBLIC_ORIGIN || '').replace(/\/+$/, '');
+      if (process.stdout.isTTY && /^https:/i.test(pub)) console.log(`  a page on another host can reach this device with: #oc=${encodeURIComponent(pub + '/oc')}#${encodeURIComponent(key)}`);
+      if (process.env.FOLDBASE_ALLOW_ORIGIN) console.log(`  pages on ${process.env.FOLDBASE_ALLOW_ORIGIN} may use /oc from another host`);
     } catch (e) { console.log(`mail and OpenCode are off: the key could not be made (${e.message})`); }
     // where OpenCode came from, said once at start; the bundled one is started now rather than at the first request
     opencode().then((oc) => console.log(`OpenCode: ${oc.source === 'found' ? 'the server already running on this computer' : oc.source === 'bundled' ? 'the copy bundled with this app' : 'EODB_OPENCODE_URL'}, at ${oc.url}`))

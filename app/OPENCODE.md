@@ -26,8 +26,11 @@ unencrypted ones, and `resolveOc()` in `oc-local.mjs` throws rather than use one
 1. the address in `EODB_OPENCODE_URL` (with `EODB_OPENCODE_PASSWORD`, `EODB_OPENCODE_USERNAME`);
 2. the server already running on this computer — each writes `service.json` where it was started, and the newest file whose
    `/api/info` answers is used, password included, so nothing is typed;
-3. the copy bundled at `app/vendor/opencode/bin/opencode` (or `EODB_OPENCODE_BIN`), started once in `~/.foldbase/opencode` and
-   stopped when the server stops (`oc-local.mjs`).
+3. the copy bundled at `app/vendor/opencode/bin/opencode` (or `EODB_OPENCODE_BIN`), started in `~/.foldbase/opencode` on a port
+   this server picks and with a password it makes — not left to write a `service.json` of its own, which a copy started with
+   `--service` in a fresh folder may never do — and stopped, with the server it starts, when this server stops (`oc-local.mjs`).
+
+Put a copy there once with `node app/vendor/opencode/install.mjs --from <path or https url>`; `--check` says which one is there.
 
 The page then uses `/oc`: same origin, the password kept on the server, no CORS at all. Open `/pair/bridge` once in each browser
 to give it the server's key.
