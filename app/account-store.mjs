@@ -14,7 +14,7 @@
 // Typed gaps:
 //   - Only the device that made the account space can mark a device as the person's (engine markMine), so a new device is let in only when that device has done it; the other
 //     devices then sponsor it. If the first device is lost before a second is marked, nothing here can add one: the recovery key above device keys is the plan's answer, not built.
-//   - This module is the whole of it: no screen starts an account or shows "my devices" yet, and no timer calls `tendAccount`.
+//   - The page drives this: the "My devices, as one" card starts an account and shows the devices, and `accountTick` (index.html, every 8 s) calls `tendAccount` and `honorAsks`. A device with no page (the command line, the MCP server) does not tick: nothing there calls either.
 import * as H from './hyphae/index.mjs';
 import { tend } from './account-pockets.mjs';
 
