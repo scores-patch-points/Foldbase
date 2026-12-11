@@ -939,24 +939,47 @@ function safeEntry(e){const b=e.body;if(!b||typeof b!=='object')return null;cons
  if(o.bn)o.bn=safeBlock(o.bn);
  if(from)o.src=from;
  return {...e,body:o};}
-function refreshLog(){LOG.length=0;for(const e of ENGINE.view()){const x=safeEntry(e);if(x)LOG.push(x);}}
+/* The page's LOG is the engine's view with each entry made safe once, and making them safe was the larger part of an action's cost (1.7 microseconds an entry, 55 ms of the 70 at 32,000 entries). So it is KEPT: while the view has only grown at the end,
+   what was made safe stays and only the new entries go through safeEntry. The old part is the same when each position holds the same id at the same seq. An id is the hash of everything an entry says (core.mjs entryId, checked when it is taken in), so the same id
+   is the same entry, whatever happened to the rest of the log; a seq is the entry's position, which a foreign entry taken in at the middle shifts. What can change under the same id is ok and sig (who has vouched for it since), and they are copied over.
+   An entry taken in at the middle or left out (a grant taken away), another branch, or a LOG that is not what this made, rebuilds it all, as before. Nothing but this and the clear in keepNow writes LOG; the clear shows as a different length. test/page-fold-incremental.test.mjs holds the oracle. */
+const LOGKEPT={ids:[],seqs:[],out:[],nLog:0};   // the last view, by position: its id, its seq, and the safe entry made of it (null where it was left out)
+function refreshLog(){const V=ENGINE.view(),n0=LOGKEPT.ids.length;let keep=V.length>=n0&&LOG.length===LOGKEPT.nLog;
+ for(let i=0;keep&&i<n0;i++){const v=V[i];if(v.id!==LOGKEPT.ids[i]||v.seq!==LOGKEPT.seqs[i])keep=false;else{const x=LOGKEPT.out[i];if(x){x.ok=v.ok;x.sig=v.sig;}}}
+ if(!keep){LOG.length=LOGKEPT.ids.length=LOGKEPT.seqs.length=LOGKEPT.out.length=0;}
+ for(let i=LOGKEPT.ids.length;i<V.length;i++){const v=V[i],x=safeEntry(v);LOGKEPT.ids.push(v.id);LOGKEPT.seqs.push(v.seq);LOGKEPT.out.push(x);if(x)LOG.push(x);}
+ LOGKEPT.nLog=LOG.length;}
 const photoSrc=p=>/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(String(p||''))?p:'';   // regex-ok: data address format
 async function appendQ(op,body){if(ENGINE.mirror){mirrorNote();return {id:null,body};}if(UNSAVED&&!SEEDING&&!await keepNow())return {id:null,body};const e=ENGINE.append(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
 async function act(op,body){const e=await appendQ(op,body);D=fold();render();return e;}
 const uid=p=>p+(++CNT);
 let mirrorTold=0;function mirrorNote(){if(Date.now()-mirrorTold<4000)return;mirrorTold=Date.now();alert('This device is a mirror: it shows the space but cannot change it.');}
 /* ================= FOLD: state = fold(log) ================= */
-function fold(upto){
- const L=LOG.slice(0,upto==null?LOG.length:upto);
- const dead=new Set();   // newest first, so withdrawing a withdrawal brings the thing back
- for(const e of L)if(e.op==='tomb+'&&e.body)dead.add(e.body.of);   // deleted for good: no retraction brings it back
+/* The state is rebuilt from the log after every action. It used to be the whole log each time (0.4 to 0.6 microseconds an entry, so 13 to 20 ms at 32,000 entries). A fold is a LEFT fold: what an entry does depends on the entries before it and
+   on 'dead' (what is withdrawn or deleted for good, found newest first from the retracts and tomb+ entries, and from nothing else), and on nothing after it. So the fold KEEPS what it built, and when the log has only GROWN AT THE END since (each entry
+   it folded is, at its position, the very object that is there now) and none of the new entries is a retract or a tomb+ (the only two that can change what an earlier entry means: 'dead' stays as it was), it applies the new entries onto the kept state and
+   nothing else. Anything else is folded whole, as before: an entry taken in at the middle or left out, a new retract or tomb+, a history view (fold(upto)), no kept fold yet, a fold that threw.
+   Why the objects can be compared: refreshLog keeps the safe entry it made of an entry for as long as that entry is still at its position, and only ever writes ok and sig into it, which fold does not read. An entry is its own hash (core.mjs entryId: everything it says,
+   checked when it was taken in), and the only things about it that depend on the rest of the log are its seq (its position) and ok and sig.
+   What is kept is the state BEFORE the last phase, because that phase looks at the whole log again: a block whose own entry is dead stays in its document's list (in ALL, apart from the document's visible list) while entries are applied, since a later one may be placed
+   after it; a table whose database is not there yet may be given one later; a reply keeps the words it quoted until the log says they are deleted. foldShow does the last phase again on every call, for what it needs, and hands out a NEW top-level state with its own copies of
+   the lists (a list held across an await is never changed under its holder); the tables, rows, documents and blocks inside are shared with the previous state and updated in place (nothing in this page writes into them, and nothing is keyed on them: only the top-level D is,
+   by netSummary). test/page-fold-incremental.test.mjs holds the oracle. The by-id indexes live beside the state (never in it) and are kept with it. */
+let FOLDED=null;
+function foldDead(L){const dead=new Set();let tomb=false;   // newest first, so withdrawing a withdrawal brings the thing back
+ for(const e of L)if(e.op==='tomb+'&&e.body){dead.add(e.body.of);tomb=true;}   // deleted for good: no retraction brings it back
  for(let i=L.length-1;i>=0;i--)if(L[i].op==='retract'&&!dead.has(L[i].id))dead.add(L[i].body.of);
-  const S={gscript:'',filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]};
- // By-id indexes, kept BESIDE the state and never in it (nothing outside fold sees them), so that finding a table, a row, a field, a document or a block does not scan an array: a cell edit used to cost the number
- // of rows in its table. The first one added is the one a scan would have found; where block ids repeat in a document the scan is still used there. test/page-fold.test.mjs holds the old fold as the oracle.
- const WSI=new Map(),TBI=new Map(),DI=new Map(),RI=new WeakMap(),FI=new WeakMap(),BI=new WeakMap(),BDUP=new WeakSet();
+ return {dead,tomb};}
+// By-id indexes, kept BESIDE the state and never in it (nothing outside fold sees them), so that finding a table, a row, a field, a document or a block does not scan an array: a cell edit used to cost the number
+// of rows in its table. The first one added is the one a scan would have found; where block ids repeat in a document the scan is still used there. test/page-fold.test.mjs holds the old fold as the oracle.
+function foldBegin(dead,tomb,L){return {dead,tomb,ents:L,
+ S:{gscript:'',filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]},
+ WSI:new Map(),TBI:new Map(),DI:new Map(),RI:new WeakMap(),FI:new WeakMap(),BI:new WeakMap(),BDUP:new WeakSet(),
+ ALL:new WeakMap(),   // a document -> all its blocks in order, the dead ones too; the document's own blocks list is the visible ones (foldShow)
+ SHOW:new Set()};}   // the documents whose blocks changed since foldShow last made their visible list
+function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
  const idx=(W,o)=>W.get(o)||W.set(o,new Map()).get(o),first=(m,k,v)=>{if(!m.has(k))m.set(k,v);};
- for(const e of L){if(e.op==='retract'||(dead.has(e.id)&&e.op!=='blk+'))continue;const b=e.body;
+ for(let at=from;at<L.length;at++){const e=L[at];if(e.op==='retract'||(dead.has(e.id)&&e.op!=='blk+'))continue;const b=e.body;
   const tb=()=>TBI.get(b.tb);
   switch(e.op){
     case 'space=':S.name=String(b.name||'');break;
@@ -979,25 +1002,44 @@ function fold(upto){
    case 'rows+':{const t=tb();if(t)for(const r of b.rows){const x={id:r.id,v:{...r.v},src:b.src,eid:e.id};t.r.push(x);first(idx(RI,t),r.id,x);}break;}
    case 'cell=':{const t=tb();const r=t&&idx(RI,t).get(b.rid);if(r)r.v[b.fid]=b.v;break;}
    case 'file+':S.files.push({...b,eid:e.id,seq:e.seq});break;
-    case 'blkm=':{const d=DI.get(b.doc);if(d){const i=d.blocks.findIndex(x=>x.id===b.id);if(i>=0){const [m]=d.blocks.splice(i,1);const j=b.after?d.blocks.findIndex(x=>x.id===b.after):-1;if(b.after&&j<0)d.blocks.push(m);else d.blocks.splice(j+1,0,m);}}break;}
+    case 'blkm=':{const d=DI.get(b.doc);if(d){const A=ALL.get(d),i=A.findIndex(x=>x.id===b.id);if(i>=0){const [m]=A.splice(i,1);const j=b.after?A.findIndex(x=>x.id===b.after):-1;if(b.after&&j<0)A.push(m);else A.splice(j+1,0,m);SHOW.add(d);}}break;}
     case 'shs=':{const d=DI.get(b.doc);if(d){d.sheet=d.sheet||{tabs:{},cells:{}};for(const t of b.tabs||[])if(/^[\w-]{1,80}$/.test(t.id))d.sheet.tabs[t.id]={...(d.sheet.tabs[t.id]||{}),...t};if(Array.isArray(b.resources))d.sheet.resources=b.resources;}break;}   // regex-ok: id format
     case 'shc=':{const d=DI.get(b.doc);if(d){d.sheet=d.sheet||{tabs:{},cells:{}};for(const [sid,r,c,v] of b.cells||[])if(/^[\w-]{1,80}$/.test(sid))d.sheet.cells[sid+'|'+(+r)+'|'+(+c)]=v;}break;}   // regex-ok: id format
-    case 'doc+':{const d={id:b.id,ws:b.ws,title:b.title,kind:b.kind||'doc',projectId:b.projectId||null,blocks:[],voice:[],cmts:[],shares:[],eid:e.id,seq:e.seq,ts:e.ts};S.docs.push(d);first(DI,b.id,d);break;}
+    case 'doc+':{const d={id:b.id,ws:b.ws,title:b.title,kind:b.kind||'doc',projectId:b.projectId||null,blocks:[],voice:[],cmts:[],shares:[],eid:e.id,seq:e.seq,ts:e.ts};S.docs.push(d);ALL.set(d,[]);first(DI,b.id,d);break;}
     case 'doc=':{const d=DI.get(b.id);if(d){if(b.title!=null)d.title=b.title;if(b.font)d.font=b.font;if('projectId' in b)d.projectId=b.projectId;for(const k of ['color','pinned','archived','labels'])if(k in b)d[k]=b[k];}break;}
    case 'cmt+':{const d=DI.get(b.doc);if(d)d.cmts.push({...b,seq:e.seq});break;}
    case 'cmt=':{const d=DI.get(b.doc);const c=d&&d.cmts.find(x=>x.id===b.id);if(c)c.resolved=b.resolved;break;}
    case 'share+':{const d=DI.get(b.doc);if(d)d.shares.push({who:b.who,role:b.role});break;}
-   case 'blk+':{const d=DI.get(b.doc);if(d){const nb={id:b.id,bn:b.bn||null,t:b.t||'p',x:b.x||'',h:b.h||null,done:false,eid:e.id,dead:dead.has(e.id)};{const bm=idx(BI,d);if(bm.has(b.id))BDUP.add(d);else bm.set(b.id,nb);}const i=b.after?d.blocks.findIndex(x=>x.id===b.after):-1;if(b.after&&i<0)d.blocks.push(nb);else d.blocks.splice(i+1,0,nb);}break;}
-   case 'blk=':{const d=DI.get(b.doc);const k=d&&(BDUP.has(d)?d.blocks.find(x=>x.id===b.id):idx(BI,d).get(b.id));if(k){if('bn' in b)k.bn=b.bn;else if(b.x!=null||b.t)k.bn=null;if(b.x!=null)k.x=b.x;if('h' in b)k.h=b.h;if(b.t)k.t=b.t;if(b.done!=null)k.done=b.done;}break;}
+   case 'blk+':{const d=DI.get(b.doc);if(d){const A=ALL.get(d),nb={id:b.id,bn:b.bn||null,t:b.t||'p',x:b.x||'',h:b.h||null,done:false,eid:e.id,dead:dead.has(e.id)};{const bm=idx(BI,d);if(bm.has(b.id))BDUP.add(d);else bm.set(b.id,nb);}const i=b.after?A.findIndex(x=>x.id===b.after):-1;if(b.after&&i<0)A.push(nb);else A.splice(i+1,0,nb);SHOW.add(d);}break;}
+   case 'blk=':{const d=DI.get(b.doc);const k=d&&(BDUP.has(d)?ALL.get(d).find(x=>x.id===b.id):idx(BI,d).get(b.id));if(k){if('bn' in b)k.bn=b.bn;else if(b.x!=null||b.t)k.bn=null;if(b.x!=null)k.x=b.x;if('h' in b)k.h=b.h;if(b.t)k.t=b.t;if(b.done!=null)k.done=b.done;}break;}
    case 'voice+':{const d=DI.get(b.doc);if(d)d.voice.push({hash:b.hash,secs:b.secs,mime:b.mime});break;}
    case 'voice-t=':{const d=DI.get(b.doc),v=d&&d.voice.find(x=>x.hash===b.hash);if(v){v.words=b.words;v.tmodel=b.model;}break;}
    case 'read':(S.reads[b.hash]=S.reads[b.hash]||[]).push({...b,eid:e.id,seq:e.seq});break;
    case 'map':{(S.maps[b.src]=S.maps[b.src]||{})[b.col]={...b,n:e.seq,eid:e.id};S.mapLog.push({...b,n:e.seq,ts:e.ts});break;}
-  }}
- S.docs.forEach(d=>{d.blocks=d.blocks.filter(x=>!x.dead);});
- S.tb=S.tb.filter(t=>S.ws.some(w=>w.id===t.ws));   // a database that is gone takes its tables out of view
- if(window.Chat&&Chat.forget)S.chats=Chat.forget(S.chats,Chat.goneAddrs(LOG));   // a reply stops showing words of anything since deleted for good
+  }}}
+// the last phase, again on every call: blocks marked dead are left out, a table whose workspace is gone is taken out of view, a reply stops showing words of anything since deleted for good
+function foldShow(K,whole){const R=K.S;
+ for(const d of K.SHOW)d.blocks=K.ALL.get(d).filter(x=>!x.dead);K.SHOW.clear();
+ const S={...R,forms:R.forms.slice(),ws:R.ws.slice(),files:R.files.slice(),docs:R.docs.slice(),media:R.media.slice(),projects:R.projects.slice(),mapLog:R.mapLog.slice()};
+ S.tb=R.tb.filter(t=>S.ws.some(w=>w.id===t.ws));   // a database that is gone takes its tables out of view
+ S.chats=R.chats;
+ // goneAddrs reads the whole LOG (a pass over it, 2 ms at 32,000 entries) and is empty when there is no tomb+ in it: when this is the whole log and the fold saw none, asking is skipped; with no chats there is nothing to forget
+ if(window.Chat&&Chat.forget&&R.chats.length)S.chats=Chat.forget(R.chats,whole&&!K.tomb?new Set():Chat.goneAddrs(LOG));   // a reply stops showing words of anything since deleted for good
+ if(S.chats===R.chats)S.chats=R.chats.slice();
  return S;}
+function fold(upto){
+ const whole=upto==null,K0=FOLDED;
+ if(whole&&K0){const E=K0.ents,n=E.length;let same=n<=LOG.length;
+  for(let i=0;same&&i<n;i++)if(LOG[i]!==E[i])same=false;   // still the very objects, in the same places
+  for(let i=n;same&&i<LOG.length;i++){const op=LOG[i].op;if(op==='retract'||op==='tomb+')same=false;}   // and what came after them cannot change what they meant
+  if(same){FOLDED=null;for(let i=n;i<LOG.length;i++)E.push(LOG[i]);foldRun(K0,E,n);const S=foldShow(K0,true);FOLDED=K0;fold.stats.incremental++;return S;}}
+ if(whole)FOLDED=null;   // what was kept is not this log: until this fold is done there is none
+ const L=LOG.slice(0,whole?LOG.length:upto),{dead,tomb}=foldDead(L),K=foldBegin(dead,tomb,L);
+ foldRun(K,L,0);
+ const S=foldShow(K,whole);
+ if(whole){FOLDED=K;fold.stats.whole++;}else fold.stats.history++;
+ return S;}
+fold.stats={whole:0,incremental:0,history:0};   // how each call was done: the oracle's test reads it
 /* ================= SEED (appended to the log like anything else) ================= */
 // A space starts with one empty database.
 async function putBlob(bytes,type){const h=await sha(bytes);BLOBS.set(h,{bytes,type});return h;}
