@@ -8,7 +8,7 @@ The owner's rule, 10 Dec 2026: "If only a few people are using this network, it'
 - **Not solved:** "Whether any of this holds for a three-person pocket. With few people and little traffic, cover traffic has little to hide in." This rule settles it.
 - The wizard never promises anonymity and says what each protection costs. Not built: padding, delay, cover traffic ("Batching exists and is off by default"); nothing in Foldbase hides who is connected from a capable watcher. No privacy profile exists yet in `app/network-plan.mjs` (checked: no profile, hidden, observer or watcher words), so there is nothing for this to gate today.
 
-## The rule, in two parts (my reading: to be confirmed)
+## The rule, in two parts (my reading: to be confirmed; see "What this changes in the rule" below for what measuring it showed)
 Cover for pair-hiding is spent only when both hold, and otherwise it is a typed gap, not a setting:
 1. **There is a pattern to hide.** What a watcher learns about who talks to whom is informative over what it already knew. In a three-person pocket the graph is nearly a triangle: that A talks to B tells the watcher almost nothing.
 2. **The network can hide it.** Adding cover changes the watcher's best inference by more than the material's own spread (the bootstrap spread, as `derivedEqual` takes its tolerance in `commons-dmd.mjs`). If it does not, cover makes no difference, and the answer is `not_enough_to_hide_in`: no cover is sent, the person's data is not spent, and the wizard says so in plain words and still does not promise anonymity.
@@ -18,7 +18,36 @@ So the number is not "N members". It is whether cover makes a difference to the 
 Fixed-size padding and batching hide what is sent (size, timing), cost little at any size, and are not gated by this rule. Only pair-hiding (cover, mixing) is.
 A caution against reading the rule as "small means never": a tiny pocket can hide pairs cheaply with constant-rate padding on every link (three links for three people), but it gains little because the pair is almost already known. The gate weighs value against cost, not member count alone.
 
+## Built (10 Dec 2026): `app/hiding.mjs`, `app/test/hiding.test.mjs`
+- **The model, a stated default** (not the only one): one mix; sealed equal-size messages; an exponential delay; cover from every member to random others at a multiple of that member's own real rate; a watcher at the mix who sees every message go in and come out and knows the delay. It wants the recipient of each real message. Its prior is what volume alone told it (who receives most).
+- **The gate** `coverMakesADifference(trace, { members, meanDelay })`: the watcher's advantage over its prior, with its own noise taken from the material (`bootstrapSpread` of `commons-dmd.mjs`, as `derivedEqual` takes its tolerance), is measured without cover and then at each level of a declared ladder (cheapest first, 0.25 to 8 times the real rate, five independent draws of delay and cover averaged per level). Answers: `worth` at the cheapest level that brings the watcher back to its prior within its own noise; `no_pattern_to_hide` (watching teaches nothing); `not_enough_to_hide_in` (no level on the ladder hides it); `insufficient_traffic`.
+- `coverByDelay` gives the verdict at each wait the person might accept, because the plan says delay and cover trade against each other. `say()` is the plain-words answer: it states the cost and the limit, and a test fails if it says secure, safe or anonymous.
+- Tests: 8, and six breaks of the gate turn them red (a watcher that ignores timing, a pattern always found, cover never added, the ladder searched dearest first, delays out of order, copy that promises).
+
+## Measured (EXPLORATORY: generated traffic, this model, one run per cell, three seeds)
+Same pocket, 20 members, everyone talking to everyone, a two-minute mean delay, cover needed to bring the watcher back to its prior (`N` = more than the ladder's 8 times; 0 = timing teaches the watcher nothing):
+
+| each member sends | seed 7 | seed 8 | seed 9 |
+|---|---|---|---|
+| once in 50 minutes | N | N | N |
+| once in 20 minutes | N | N | 8 |
+| once in 10 minutes | N | 8 | 4 |
+| once in 5 minutes | 8 | 4 | 2 |
+| once in 2 minutes | 2 | 2 | 1 |
+| once a minute | 2 | 1 | 0 |
+| twice a minute | 1 | 0 | 0 |
+
+A quiet pocket (20 members, one message per 50 minutes each) by how long a message may be held: 2 minutes, not hidden; 20 minutes, 4 to 8 times cover; 100 minutes, 0.5 to 2 times; 500 minutes or more, no cover, because timing says nothing.
+
+## What this changes in the rule
+1. **Richness is not head-count.** It is how many messages are in flight together compared with the number of possible recipients. A quiet 20-person pocket cannot be hidden at a short delay; a busy one can, cheaply. The verdict moves with traffic, not with the number of members.
+2. **Delay is the cheap lever for a quiet pocket.** A pocket whose messages are hours apart can wait hours: no extra data, only slower messages, which is what the plan already says an asynchronous model helps with.
+3. **My earlier falsifier was wrong.** I wrote that a three-person pocket where everyone talks to everyone must get "no difference". It does not reliably: with three members the verdict changed with the traffic realisation (cover 0.25, not enough, and 2 on three seeds), because a heavy favourite makes the prior high (0.73 here) and the watcher's edge small and unstable. The honest reading is "few people means the prior is already high and the verdict is unstable", not "never".
+
 ## Not built, and what would show it wrong
-- No adversary model is chosen. A watcher at one relay and a watcher who sees both ends need different tests; the plan says nothing stops the second.
-- No measurement has been run. The first step is an exploratory simulation on generated traffic (labelled so) of the cover benefit against pocket size and how sparse the conversations are, and then the same gate on a real device's trace once one exists.
-- **Falsifier:** for a three-member pocket where everyone talks to everyone, the gate must answer "no difference"; for a large sparse network it must answer "difference" at a bandwidth cost the wizard can state. If the gate says "difference" for the three-person pocket, the rule or the adversary model is wrong.
+- **One recipient per message.** A Foldbase pocket write goes to every member through a shared place, and a watcher there also sees which names each device fetches, a link cover traffic does not remove. This answers the plan's question about cover against timing, and nothing wider.
+- **Long watching is not measured.** A watcher who adds up its guesses over thousands of messages learns each member's usual partner whatever cover does to any one message (the statistical disclosure attack). How long that takes is the next thing to measure, and it is the same kind of question as a DMD window: how many observed messages until the watcher's conclusion stops changing.
+- **Materiality is not decided.** "Beyond its own noise" is about noise, not size: on a long trace a leak of one point is detectable. `leakFraction` (how far from its prior to certainty the watcher gets) is returned so the size is visible; a threshold on it is a decision about what is at stake, not something the traffic can say.
+- **Real material is not wired.** The gate takes a trace of (time, from, to). What a pocket's own log gives (who wrote when) needs a decision about what counts as a message and a recipient in a shared log; nothing derives a trace from it yet. The ladder, the delays tried and the five draws are ours, declared, not measured.
+- **Not in the wizard.** No copy is wired into `network-plan.mjs` or the setup wizard, and no privacy profile exists there.
+- **Falsifier now:** a pocket made busy enough must need less cover than the same pocket quiet (test 2, on two seeds); a gate that finds a pattern where timing carries nothing is wrong (test 4); and when the same quiet pocket is given a longer wait its cost must not rise (test 3).
