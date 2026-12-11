@@ -39,6 +39,7 @@
     "app/hyphae/prune.mjs",
     "app/hyphae/rules.mjs",
     "app/hyphae/pair.mjs",
+    "app/hyphae/reseal.mjs",
     "app/commons-clock.mjs",
     "app/commons-dmd.mjs",
     "app/commons-immune.mjs",

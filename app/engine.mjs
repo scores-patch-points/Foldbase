@@ -45,6 +45,7 @@ import * as Br from './branches.mjs';
 import { keptList } from './viewkept.mjs';
 import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { openWitness } from './witness.mjs';
+import * as E from './envelope.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { deviceCode, sameCode, stillVerified } from './welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
@@ -1778,6 +1779,36 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async lockRing() {
       const cards = core.entries(h).filter((e) => e.kind === 'lock').map((e) => e.body);
       return Reseal.lockRing(cards, { unwrap: Reseal.deviceWrap(space).unwrap });
+    },
+    /** open a locked object off a route by its card's name: fetch the bytes at `cardName` from the routes that hold them (a plain name falls back when it is not sealed), and open the lock this device holds. null if it is not there or will not open. */
+    async readLocked(cardName, { aad = 'eodb-file/1' } = {}) {
+      const ring = await space.lockRing();
+      if (!ring.size) return null;
+      const ringFn = (e) => ring.get(e) || null;
+      const rs = await routes();
+      for (const r of rs) {
+        if (!r.raw || typeof r.raw.get !== 'function') continue;
+        let bytes; try { bytes = await r.raw.get(cardName); } catch (e) { continue; }
+        if (!bytes || !E.isEnvelope(bytes)) continue;
+        const plain = await E.open(bytes, { ring: ringFn, aad, name: cardName });
+        if (plain) return plain;
+      }
+      return null;
+    },
+    /** open a locked object off a route by its card's name: fetch the bytes at `cardName` from the routes that hold them, and open the lock this device holds (from the `lock=` cards in the log). null if it is not there or will not open. */
+    async readLocked(cardName, { aad = 'eodb-file/1' } = {}) {
+      const ring = await space.lockRing();
+      if (!ring.size) return null;
+      const ringFn = (e) => ring.get(e) || null;
+      const rs = await routes();
+      for (const r of rs) {
+        if (!r.raw || typeof r.raw.get !== 'function') continue;
+        let bytes; try { bytes = await r.raw.get(cardName); } catch (e) { continue; }
+        if (!bytes || !E.isEnvelope(bytes)) continue;
+        const plain = await E.open(bytes, { ring: ringFn, aad, name: cardName });
+        if (plain) return plain;
+      }
+      return null;
     },
     /** say that a linked mirror is an always-on server, or stop saying it. It is the founder's word: a mirror can write nothing, this included. */
     markAlwaysOn(pub, on) {
