@@ -13,8 +13,8 @@
 //     younger, `completePairs` on the elder (whose device checks, in the account log, that the younger's device is one it let in). Neither entry names the account.
 //   - Where no pair exists (the elder was offline when the younger joined, or the elder is the one lost) the node is listed under `needsHand`: the person tells the
 //     founder, who removes it on the Devices screen. That is the one thing the design cannot do for them.
-// Typed gaps: removeDevices keeps what the removed device wrote before (the founder vouches for it), so the account's `keptThrough` plays no part here. Nothing calls
-// `tend` or `honorAsks` on a timer yet: the app's sync pass has to.
+// Typed gaps: removeDevices keeps what the removed device wrote before (the founder vouches for it), so the account's `keptThrough` plays no part here. The page calls `tend` (through `tendAccount`) and
+// `honorAsks` every 8 s (index.html `accountTick`); a device with no page does not, so a pocket founded on a headless device is not tended.
 import * as H from './hyphae/index.mjs';
 
 /** the log record that binds this space's key to `deviceKey`'s account: the pocket key consents (signStatement), the device signs. Returns the record to append to the account's log. */
