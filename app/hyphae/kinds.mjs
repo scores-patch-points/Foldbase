@@ -3,8 +3,9 @@
 // A KIND DESCRIPTOR is { op, kind, cell, addr(body, nonce) }: the operation name a writer uses, the kind and cell it is woven under, and how its address is made. `kindTable` joins any number
 // of lists of them (Hyphae's, then the app's) into what the engine uses: the operations, the kind each writes, and the address of an entry. The engine never lists an app's kinds itself.
 //
-// Hyphae's own (twelve): a retraction (nothing is ever edited), erasing for good, where a file's bytes are kept, what the founder says about a device, a sealed invitation, the space's display name, one of the founder's rules
-// for the pocket (rules.mjs), the account's records and its pairs and asks (accounts, pockets and the commons: account.mjs, pair.mjs), and the agreement of two founders to join their pockets (splice.mjs).
+// Hyphae's own (thirteen): a retraction (nothing is ever edited), erasing for good, where a file's bytes are kept, what the founder says about a device, a sealed invitation, the space's display name, one of the founder's rules
+// for the pocket (rules.mjs), the account's records and its pairs and asks (accounts, pockets and the commons: account.mjs, pair.mjs), the agreement of two founders to join their pockets (splice.mjs), and a writer's newest
+// HEAD (the Witness: app/witness.mjs).
 import { PharosError } from '../vendor/pharos/core.mjs';
 import { RULE_KIND } from './rules.mjs';
 
@@ -25,6 +26,9 @@ export function kindTable(...lists) {
     addr(op, body) { const f = addrs.get(op); if (!f) throw new PharosError('UNKNOWN_OP', `unknown operation "${op}"`); return f(body, nonce); },
   };
 }
+
+/** the operation a writer's head is written by (app/witness.mjs writes it; the engine names none of it) */
+export const HEAD_OP = 'head=';
 
 export const HYPHAE_KINDS = [
   { op: 'retract', kind: 'retract', cell: 'NUL·Figure', addr: (b) => `retract:${b.of}` },
@@ -49,4 +53,9 @@ export const HYPHAE_KINDS = [
   { op: 'acct-join+', kind: 'acct-join', cell: 'INS·Figure', addr: (b) => `acct-join:${b.node}:${b.sponsor}` },
   // two founders' agreement to join their pockets (splice.mjs): the whole record, both signed, one per pair of pockets (the address is the pair's two roots, so writing it again is the same record)
   { op: 'splice+', kind: 'splice', cell: 'SYN·Ground', addr: (b) => `splice:${[b.parties?.[0]?.root, b.parties?.[1]?.root].sort().join(':')}` },
+  // The Witness (app/witness.mjs): a writer's newest HEAD, signed as itself, put in a lane of its own beside its data: "my newest piece is number N, under this key". It is the kind pharos-prepublic calls `ack`
+  // (lib/status.mjs: the cell and the address `ack:<writer>`), with the body that says only this: not the heads of everything held, which is the Witness's later step (who is behind). WHAT COUNTS AS LATEST IS
+  // DECLARED HERE (schema first): the address is the writer lane, so every head of one writer is at one address, and the newest is the greatest `seq` there (`at`: by the writer's own number, its clock). It is NOT `descent`,
+  // though each head is written after the one before: a head whose frontier names an entry that is gone (a lost piece: the case this is for) is placed before the older heads by the log's order (witness-head.test.mjs 4).
+  { op: HEAD_OP, kind: 'ack', cell: 'EVA·Pattern', addr: (b) => `ack:${b.writer}`, latest: 'at' },
 ];

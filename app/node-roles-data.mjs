@@ -58,7 +58,7 @@ export const DUTY_FACTS = {
   'DEF·Pattern': J('gap', 'founder', null, 'Leases and delegation are designed in owner-authority.md and not built.'),
   'EVA·Ground': J('partly', 'anyone', ['vendor/pharos/core.mjs', 'findConflicts'], 'Clashes are shown. A person settles them.'),
   'EVA·Figure': J('built', 'anyone', ['engine.mjs', 'okSet']),
-  'EVA·Pattern': J('partly', 'anyone', ['engine.mjs', 'missing: core.status(h).dangling'], 'A fresh device is told when a change cites one it cannot find. A device that has already read a writer\u2019s newest piece says so when no place it can reach holds it any more (witness.mjs), and a place that was behind (it was always topped up) is now named, with how many pieces it lacked. A NEW device still cannot see a missing newest piece: nothing it has read names one it never saw.'),
+  'EVA·Pattern': J('partly', 'anyone', ['engine.mjs', 'missing: core.status(h).dangling'], 'A fresh device is told when a change cites one it cannot find. A device that has already read a writer\u2019s newest piece says so when no place it can reach holds it any more (witness.mjs), and a place that was behind (it was always topped up) is now named, with how many pieces it lacked. A NEW device now can, from the writer\u2019s signed head (put in a lane of its own beside its data, at the end of a pass that wrote): it says so when the head is there and the piece is not. Detection, not a guarantee: a head deleted with its piece leaves nothing.'),
   'REC·Ground': J('built', 'founder', ['engine.mjs', "'dev='"]),
   'REC·Figure': J('gap', 'anyone', null, 'One file or note cannot be locked again on its own.'),
   'REC·Pattern': J('built', 'founder', ['engine.mjs', 'handOver']),

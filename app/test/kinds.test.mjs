@@ -1,5 +1,5 @@
 // The entry kinds (hyphae/kinds.mjs and kinds.mjs): what each operation weaves, and the address it gives an entry. Pinned from the engine as it was when the table still lived in engine.mjs
-// (10 Dec 2026, before the cut): all 86 operations, each with the kind and cell it writes, and the address of an entry made from three bodies (every field set, none set, and every field but the
+// (10 Dec 2026, before the cut): all 86 operations (and since: the Splicer's agreement, the founder's rule, and `head=`, the writer's signed head: witness.mjs, 11 Dec 2026), each with the kind and cell it writes, and the address of an entry made from three bodies (every field set, none set, and every field but the
 // ones that decide a branch: an event on a claim, a second signature on a pair). An address ends in a time and a counter for an entry that is always new; only its shape is pinned.
 // What would show it wrong: a kind that moved and changed its address (an entry written after the cut would not be found where the ones before it are); an operation that was lost or gained; two
 // operations weaving one kind; the engine knowing a kind it was not given.
@@ -493,6 +493,15 @@ const GOLDEN = {
    "thin": "ice:relay"
   }
  },
+ "head=": {
+  "kind": "ack",
+  "cell": "EVA·Pattern",
+  "addr": {
+   "full": "ack:v_writer",
+   "empty": "ack:undefined",
+   "thin": "ack:v_writer"
+  }
+ },
  "space=": {
   "kind": "space-set",
   "cell": "DEF·Figure",
@@ -809,14 +818,14 @@ const GOLDEN = {
   }
  }
 };
-const KEYS = ['id', 'tb', 'rid', 'fid', 'hash', 'name', 'doc', 'ws', 'of', 'src', 'col', 'auto', 'trigger', 'event', 'run', 'node', 'device', 'kid', 'to', 'w', 'req', 'dev', 'project', 'sequence', 'chat', 'ref', 'key', 'k', 'fp', 'sponsor', 'younger', 'elder', 'sigElder', 'textHash', 'label', 'rule'];
+const KEYS = ['id', 'tb', 'rid', 'fid', 'hash', 'name', 'doc', 'ws', 'of', 'src', 'col', 'auto', 'trigger', 'event', 'run', 'node', 'device', 'kid', 'to', 'w', 'req', 'dev', 'project', 'sequence', 'chat', 'ref', 'key', 'k', 'fp', 'sponsor', 'younger', 'elder', 'sigElder', 'textHash', 'label', 'rule', 'writer'];
 const full = Object.fromEntries(KEYS.map((k) => [k, `v_${k}`]));
 const without = (...ks) => Object.fromEntries(Object.entries(full).filter(([k]) => !ks.includes(k)));
 const VARIANTS = { full, empty: {}, thin: without('event', 'sigElder', 'nodes') };
 const table = kindTable(HYPHAE_KINDS, APP_KINDS);
 const norm = (a, again) => (a === again ? a : a.replace(/:[0-9a-z]+$/, ':<n>'));   // regex-ok: a nonce at the end of an address
 
-test('1. the table has the same 88 operations (the 86 it had, the Splicer\'s agreement and the founder\'s rule), each weaving the kind and cell it did before the cut', () => {
+test('1. the table has the same 89 operations (the 86 it had, the Splicer\'s agreement, the founder\'s rule and the writer\'s head), each weaving the kind and cell it did before the cut', () => {
   assert.deepEqual(Object.keys(table.ops).sort(), Object.keys(GOLDEN).sort());
   for (const [op, g] of Object.entries(GOLDEN)) assert.deepEqual(table.ops[op], [g.kind, g.cell], op);
   assert.deepEqual(Object.keys(OPS).sort(), Object.keys(GOLDEN).sort(), 'and the default OPS the catalog reads is the same table');
@@ -827,7 +836,7 @@ test('2. every operation gives an entry the address it gave before the cut, for 
   for (const [op, g] of Object.entries(GOLDEN)) for (const [vn, body] of Object.entries(VARIANTS)) {
     assert.equal(norm(table.addr(op, body), table.addr(op, body)), g.addr[vn], `${op} (${vn})`); n++;
   }
-  assert.equal(n, 88 * 3);
+  assert.equal(n, 89 * 3);
 });
 
 test('3. the operations that are always new end in a nonce and the rest do not', () => {
@@ -837,11 +846,11 @@ test('3. the operations that are always new end in a nonce and the rest do not',
   for (const op of Object.keys(GOLDEN).filter((o) => !fresh.includes(o))) assert.equal(table.addr(op, full), table.addr(op, full), `${op} is the same each time`);
 });
 
-test('4. Hyphae writes twelve kinds of its own (erasing for good among them, since the second cut; the founder\'s rule since the rules list; the founders\' agreement since the Splicer), and Foldbase none of those', () => {
-  assert.deepEqual(HYPHAE_KINDS.map((k) => k.op).sort(), ['acct-ask+', 'acct-join+', 'acct-pair+', 'acct-rec+', 'dev=', 'keep=', 'retract', 'rule=', 'sinv+', 'space=', 'splice+', 'tomb+'].sort());
+test('4. Hyphae writes thirteen kinds of its own (erasing for good among them, since the second cut; the founder\'s rule since the rules list; the founders\' agreement since the Splicer; the writer\'s head since the Witness\'s second step), and Foldbase none of those', () => {
+  assert.deepEqual(HYPHAE_KINDS.map((k) => k.op).sort(), ['acct-ask+', 'acct-join+', 'acct-pair+', 'acct-rec+', 'dev=', 'head=', 'keep=', 'retract', 'rule=', 'sinv+', 'space=', 'splice+', 'tomb+'].sort());
   const app = new Set(APP_KINDS.map((k) => k.op));
   for (const k of HYPHAE_KINDS) assert.equal(app.has(k.op), false, k.op);
-  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 88);
+  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 89);
 });
 
 test('5. a table refuses what would make two entries mean one thing', () => {

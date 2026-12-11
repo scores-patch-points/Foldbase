@@ -186,6 +186,6 @@ test('a space whose first relay is full still syncs through the second: no loop,
   await F.settle(); await F.syncOnce(); await F.syncOnce();
   const G = await open({ join: link }); await G.settle(); await G.syncOnce();
   assert.equal(G.view().filter((e) => e.op === 'ws+').length, 6, 'a device joining sees everything, from the relay that has room');
-  assert.ok(puts > 0 && puts < 20, `the full relay was tried ${puts} times: a handful, not a loop`);
+  assert.ok(puts > 0 && puts < 30, `the full relay was tried ${puts} times: a handful, not a loop`);   // 13 measured before the Witness's head; 21 after: the head is one more name beside each piece for a full relay to refuse at each pass. The bound was 20; a loop would be many times this
   assert.ok([...full.relay.boxes.values()].every((m) => [...m.values()].reduce((n, b) => n + b.length, 0) <= 100), 'and it never held more than its limit');
 });

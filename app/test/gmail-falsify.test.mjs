@@ -10,9 +10,10 @@
 //   - A different Gmail account with the same link finds nothing: the names kept there are salted with the account.
 //   - Every call Foldbase makes to Gmail stays inside its own label; nothing searches the mailbox.
 //   - A piece deleted from the mailbox, or changed in it, is put back by the device that wrote it.
+//   - The NEWEST piece deleted from the mailbox while its head is left is told by a device that never read it (the writer's signed head: witness.mjs, witness-head.test.mjs).
 // WHAT DOES NOT HOLD (typed gaps, recorded as `todo` tests: they fail today, and the day they pass the gap is closed)
-//   - The NEWEST piece being gone cannot be told from there being nothing newer: no later entry cites it.
-// (A piece CHANGED in the mailbox used to be a gap too: the writer took the listed name to be held. It now checks its own pieces again and sends back one that no longer opens.)
+//   - None open here now. What is left of the newest-piece gap is a limit, pinned in the same test below: whoever deletes the head WITH the piece leaves nothing to tell (detection, not a guarantee).
+// (A piece CHANGED in the mailbox used to be a gap too: the writer took the listed name to be held. It now checks its own pieces again and sends back one that no longer opens. The newest piece was the other.)
 // WHAT IS SEEN, NOT HIDDEN (pinned so the wizard's words stay honest): how big each change is, how many there are, and when they were made.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { gmailCarrier, SCOPE, LABEL } from '../gmail.mjs';
 import { readShard } from '../mailstore.mjs';
-import { isEnvelope } from '../envelope.mjs';
+import { isEnvelope, HEAD } from '../envelope.mjs';
 import * as Rec from '../recovery.mjs';
 import { COPY } from '../network-ui.mjs';
 import * as core from '../vendor/pharos/core.mjs';
@@ -68,8 +69,10 @@ test('nothing in the mailbox is readable: no word of an entry, a file name, a fi
   assert.ok(g.messages.length > 3, 'something was written');
   for (const m of M) { assert.ok(!seen.includes(m), `${m} is not in the mailbox`); assert.ok(!seen.includes(Buffer.from(m).toString('base64').slice(0, 12)), `${m} is not in it even as base64`); }
   assert.ok(entropy(all.bytes) > 7.95, `the attachments look random: ${entropy(all.bytes).toFixed(3)} bits a byte`);
-  const seenBlocks = new Set(); let repeats = 0; for (let i = 0; i + 16 <= all.bytes.length; i += 16) { const k = all.bytes.subarray(i, i + 16).toString('hex'); if (seenBlocks.has(k)) repeats++; seenBlocks.add(k); }
-  assert.equal(repeats, 0, 'five thousand letters A in the entry, and no 16-byte block repeats in what is stored');
+  // Each object opens with a public header (`FBE2`, the key's id, the wrap: envelope.mjs HEAD), which is the same in every object of one key BY DESIGN. Counted over the whole of what is stored, a block that fell on that id repeated
+  // whenever two objects started at the right offset (1 in 16 each): rare with 4 objects, likelier with the head beside each piece (8). So the blocks are counted in what each object seals, and the header is not part of that.
+  const seenBlocks = new Set(); let repeats = 0, counted = 0; for (const o of all.objects) for (let i = HEAD; i + 16 <= o.length; i += 16) { const k = o.subarray(i, i + 16).toString('hex'); counted++; if (seenBlocks.has(k)) repeats++; seenBlocks.add(k); }
+  assert.ok(counted > 400, `control: there are blocks to compare (${counted}): the 5,000 letters are sealed in there`); assert.equal(repeats, 0, 'five thousand letters A in the entry, and no 16-byte block repeats in what is stored');
   assert.ok(all.objects.length >= 3 && all.objects.every((o) => isEnvelope(o)), 'every stored object is in the envelope: a content key of its own');
   for (const [what, from, to] of [['wrap IV', 20, 32], ['wrapped content key', 32, 80], ['payload IV', 80, 92]]) { const f = all.objects.map((b) => b.subarray(from, to).toString('hex')); assert.equal(new Set(f).size, f.length, `no two stored objects share a ${what}`); }
   assert.deepEqual([...new Set(all.headers.match(/Subject: [^\r]*/g).map((s) => s.replace(/\d+/g, 'N')))], ['Subject: Foldbase locked data: DO NOT DELETE (piece N of N)'], 'one subject, whatever was written');
@@ -224,10 +227,21 @@ test('a place that CAN say what changed is not read to find out: with nothing ch
   } finally { Date.now = realNow; }
 });
 
-test('typed gap: the NEWEST piece being gone can be told from there being nothing newer', { todo: 'no later entry cites it, so a fresh device sees a shorter history and nothing is missing from where it stands' }, async () => {
+test('the NEWEST piece deleted from the mailbox is told by a device that never read it, because the writer\'s head names it; and it is not told when the head was deleted with it (the limit)', async () => {
   const g = S.gmail(), w = await world({ g }); for (let i = 1; i <= 4; i++) { w.A.append('ws+', { id: `t${i}`, name: `TAIL-${i}` }); await w.A.settle(); await w.A.syncOnce(); }
-  const before = g.messages.length; w.A.append('ws+', { id: 't5', name: 'TAIL-5' }); await w.A.settle(); await w.A.syncOnce(); g.messages.splice(before);   // the writer is never heard from again
-  const j = await w.joiner(null); await sync(j); assert.equal(names(j).length, 4); assert.ok(j.networkSummary().missing > 0, 'a fresh device has no way to know');
+  const before = g.messages.length; w.A.append('ws+', { id: 't5', name: 'TAIL-5' }); await w.A.settle(); await w.A.syncOnce();   // the writer is never heard from again
+  const added = g.messages.slice(before), owner = []; for (const m of added) owner.push((await readShard(unb(m.raw))).name);
+  const objects = [...new Set(owner)]; assert.equal(objects.length, 2, 'the last pass put two objects: the new piece, and after it the head that names it, in a lane of its own');
+  const all = await w.joiner(null); await sync(all); assert.equal(names(all).length, 5, 'control: with both there, a new device reads all five changes'); assert.deepEqual(all.witness().lost, [], 'and says nothing is gone'); assert.ok(all.witness().heads[w.A.writer] >= 1, 'it did read the head');
+  const nameOf = new Map(added.map((m, i) => [m.id, owner[i]]));   // by the message's own id, not its place: dropping one object moves the places of the rest
+  const drop = (name) => { let n = 0; for (let i = g.messages.length - 1; i >= 0; i--) if (nameOf.get(g.messages[i].id) === name) { g.messages.splice(i, 1); n++; } return n; };   // every message of the object of that name (what a fresh device wrote after is not in `nameOf`)
+  const parts = (name) => owner.filter((n) => n === name).length;
+  assert.equal(drop(objects[0]), parts(objects[0]), 'the piece is gone from the mailbox, every message of it'); assert.ok(parts(objects[1]) >= 1, 'and its head is not');
+  const j = await w.joiner(null); await sync(j); assert.equal(names(j).length, 4, 'a fresh device sees a history one change shorter');
+  const t = j.witness(); assert.equal(t.judged, true, `it asked the only place and was answered (${t.why})`); assert.deepEqual(t.lost.map((x) => [x.writer, x.from]), [[w.A.writer, 'head']], 'and says that writer\'s newest piece is gone, told by its head, not by having read it');
+  assert.ok(j.networkSummary().missing > 0, 'the network window\'s own counter sees it too: the head\'s frontier cites what went with the piece');
+  assert.equal(drop(objects[1]), parts(objects[1]), 'now the head is gone as well');
+  const k = await w.joiner(null); await sync(k); assert.equal(names(k).length, 4, 'control: the same shorter history'); assert.deepEqual(k.witness().lost, [], 'and nothing to go by: whoever deletes the head with the piece leaves no trace for a device that never read either (detection, not a guarantee)');
 });
 
 test('the copy kept in the mailbox for another device (the recovery entry) holds no link in the clear, refuses a changed byte, and refuses an entry that claims almost no key stretching', async () => {
@@ -242,7 +256,7 @@ test('the copy kept in the mailbox for another device (the recovery entry) holds
 test('a courier that holds no key can carry a network between two places only if the places name things alike: the same address, yes; two Google accounts, no', async () => {
   const copy = async (from, to) => { let n = 0; for (const name of await from.list()) { const b = await from.get(name); if (b) { await to.putNew(name, b); n++; } } return n; };
   const w = await built(4), other = S.gmail({ email: 'second-account@example.invalid' }), apiO = await listen(other.server), mkO = () => gmailCarrier(ID, { token: () => 'ok', api: apiO, fresh: 0, shard: 4000 });
-  assert.equal(await copy(w.carrier(), mkO()), 5, 'every piece, copied as it is, by something that cannot open any of them');
+  assert.equal(await copy(w.carrier(), mkO()), 10, 'every piece, copied as it is, by something that cannot open any of them: the five pieces, and the five heads that name them (each pass that wrote put one beside its piece)');
   await assert.rejects(() => w.joiner(null, mkO), (e) => e.code === 'NOT_PUBLISHED', 'a member who can reach only the second account finds nothing: the names there are for that account');
   const A = S.gmail({ email: 'same@example.invalid' }), Bm = S.gmail({ email: 'same@example.invalid' }), w2 = await world({ g: A }), apiB = await listen(Bm.server), mkB = () => gmailCarrier(ID, { token: () => 'ok', api: apiB, fresh: 0, shard: 4000 });
   for (let i = 1; i <= 4; i++) { w2.A.append('ws+', { id: `c${i}`, name: `COURIER-${i}` }); await w2.A.settle(); await w2.A.syncOnce(); }
