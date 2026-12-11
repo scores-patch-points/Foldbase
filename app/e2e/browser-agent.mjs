@@ -180,14 +180,26 @@ try {
   const msgs = String(await ev('document.getElementById("cmsgs").textContent'));
   ok('the tools it ran are shown as activity', /activity \(1\)/.test(msgs) && /write_file hello\.txt/.test(msgs), JSON.stringify(msgs.replace(/\s+/g, ' ').slice(-200)));
 
-  const fileText = await ev('AgentFs.opfsFs("e2e").then(f=>f.read("hello.txt"))');
-  ok("the file is in this browser's OPFS workspace", fileText === 'written by the agent in a browser', JSON.stringify(fileText));
+  const fileText = await ev('agentSealedFs("e2e").then(f=>f.read("hello.txt"))');
+  ok("the file opens through the seal in this browser's workspace", fileText === 'written by the agent in a browser', JSON.stringify(fileText));
+  const rawBytes = await ev('AgentFs.opfsFs("e2e").then(f=>f.read("hello.txt"))');
+  ok('what rests in OPFS is ciphertext, not the text', typeof rawBytes === 'string' && !rawBytes.includes('written by the agent'), JSON.stringify(String(rawBytes).slice(0, 60)));
 
   ok('the model was called twice (task, then tool result)', modelHits === 2, 'hits=' + modelHits);
   ok('the request is an OpenAI chat-completions one with tools', seen[0]?.url === '/v1/chat/completions' && seen[0]?.body?.model === 'fake' && (seen[0]?.body?.tools || []).length === 5, 'url=' + seen[0]?.url + ' tools=' + (seen[0]?.body?.tools || []).length);
   ok('the key went as a Bearer header', seen[0]?.auth === 'Bearer e2e-key', String(seen[0]?.auth));
   const toolMsg = (seen[1]?.body?.messages || []).find((m) => m.role === 'tool');
   ok('the tool result went back to the model', !!toolMsg && /wrote hello\.txt/.test(toolMsg.content || ''), JSON.stringify(toolMsg?.content));
+
+  // keep it in the space: adopted as a versioned file, like any other
+  await ev('(()=>{const b=[...document.querySelectorAll(".chead button")].find(x=>/Agent/.test(x.textContent));b.click();return true;})()');
+  await waitFor(() => ev('!!document.getElementById("agurl")'), 10000);
+  const keepLabel = String(await ev('(()=>{const b=[...document.querySelectorAll("#sheet button")].find(x=>/Keep in the space/.test(x.textContent));return b?b.textContent.trim():"none";})()'));
+  ok('the panel offers to keep the workspace in the space', /Keep in the space/.test(keepLabel), JSON.stringify(keepLabel));
+  await ev('(()=>{const b=[...document.querySelectorAll("#sheet button")].find(x=>/Keep in the space/.test(x.textContent));b.click();return true;})()');
+  await waitFor(() => ev('(()=>{try{return !!D.files.find(x=>x.name==="hello.txt");}catch{return false;}})()'), 15000);
+  const keptText = await ev('(()=>{const f=D.files.find(x=>x.name==="hello.txt");return f?fileText(f.hash):null;})()');
+  ok('the file is adopted into the space with its text', keptText === 'written by the agent in a browser', JSON.stringify(keptText));
 
   // put it back from the panel's own button
   await ev('(()=>{const b=[...document.querySelectorAll(".chead button")].find(x=>/Agent/.test(x.textContent));b.click();return true;})()');
@@ -197,6 +209,8 @@ try {
   await ev('(()=>{const b=[...document.querySelectorAll("#sheet button")].find(x=>/Put back/.test(x.textContent));b.click();return true;})()');
   await waitFor(async () => { try { await ev('AgentFs.opfsFs("e2e").then(f=>f.read("hello.txt"))'); return false; } catch { return true; } }, 10000);
   ok('the file is gone after putting it back', true, JSON.stringify(await ev('U.agentSays')));
+  const keptAfterUndo = await ev('(()=>{const f=D.files.find(x=>x.name==="hello.txt");return f?fileText(f.hash):null;})()');
+  ok('the adopted copy in the space survives the undo', keptAfterUndo === 'written by the agent in a browser', JSON.stringify(keptAfterUndo));
 
   // and the loop's own refusal, before a request is made
   const before = modelHits;
