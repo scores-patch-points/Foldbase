@@ -25,6 +25,14 @@ and edited is listed under the answer as activity. The Agent panel has **Look in
 The choice of answerer is remembered across reloads (`eodb-backend`), and each change is kept with the text that was there before,
 so putting it back is exact.
 
+## Proving it
+
+`node app/e2e/browser-agent.mjs` drives the whole thing in a real browser: it starts `serve.mjs`, starts headless Chrome, makes a
+space, presses the Agent chip, is refused a plain remote address, gives it a local one, asks a question, watches the answer stream
+in, finds the file it wrote in OPFS, and puts the change back — 22 checks, no Playwright, no dependency. It also proves the model
+saw the tool result and that the key travelled only as a Bearer header. Chrome is looked for at `CHROME`, the usual macOS place,
+or on `PATH`; without one it skips. It is not part of `node --test`.
+
 ## What it cannot do
 
 A page has no process, so there is no shell, no `npm test`, no `git`, and no compiler. It reads, searches, writes and edits text.
