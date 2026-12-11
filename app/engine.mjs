@@ -716,7 +716,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const fleeting = new Set();   // segment names seen only on a connected device
   try { const v = await store.getSecret('segments'); if (v) for (const [n, ids] of JSON.parse(td.decode(v))) segmentIds.set(n, ids); } catch (e) { /* only a cache: read them again */ }
   let segmentsSaved = segmentIds.size;
-  const witness = await openWitness({ get: () => store.getSecret('witness'), put: (b) => store.putSecret('witness', b), label: placeName });   // witness.mjs: what this device has READ of each writer's log, kept with its other small state
+  const witness = await openWitness({ get: () => store.getSecret('witness'), put: (b) => store.putSecret('witness', b), label: placeName, writer: h.writer, entries: () => core.entries(h), sign: () => signNow(), remember: async (n, ids, r) => { segmentIds.set(n, ids); if (r.carrier.verify !== false) await note(r, n); },
+    weave: (op, body) => { mustWrite(); const [kind, cell] = OPS[op]; return core.weave(h, { cell, kind, addr: K.addr(op, body), body }); } });   // witness.mjs: what this device has READ of each writer's log, kept with its other small state; and its newest head (what it says of its own lane), made there, not woken for
   // What came here by hand, or straight from another device, may not be on any server: this device passes it on as if it were its own.
   const idSet = async (label) => { const out = new Set(); try { const v = await store.getSecret(label); if (v) for (const id of JSON.parse(td.decode(v))) out.add(id); } catch (e) { /* none */ } return out; };
   const carried = await idSet('carried'), inAFile = await idSet('in-a-file');
@@ -977,7 +978,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await handOver(rs);
       // a send that fails must not stop this device receiving: it is reported at the end
       let published = 0, sendError = null, sentSomewhere = false; const reached = []; heard = false;
-      for (const r of rs) { try { published = Math.max(published, await deliver(r)); sentSomewhere = true; if (boxedBase(r.uri) !== null) reached.push(r.uri); } catch (e) { heldBy.has(r.uri) || heldBy.set(r.uri, new Set()); sendError = e; } }
+      for (const r of rs) { try { published = Math.max(published, await deliver(r.direct || r.live ? r : witness.tap(r, keyId(share.key)))); sentSomewhere = true; if (boxedBase(r.uri) !== null) reached.push(r.uri); } catch (e) { heldBy.has(r.uri) || heldBy.set(r.uri, new Set()); sendError = e; } }
+      await witness.head({ epoch: keyId(share.key) });   // a new data piece went to a place that keeps: its writer's newest head, in a lane beside it (witness.mjs; never throws)
       // `refill` is spent only on a relay that has boxes: one still on the old code takes it all, and its boxes would start empty once it is updated
       if (share.refill) for (const uri of reached) if (await hasBoxes(uri)) { share.refill = false; await saveShare(); break; }   // other relays get it from this one below
       // A guest whose relays hold nothing from the device that made the space: that device has not filled its box yet, or it changed the key before there

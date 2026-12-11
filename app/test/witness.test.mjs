@@ -5,8 +5,9 @@
 //
 // WHAT THIS DOES NOT DO, pinned below so nobody reads more into it:
 //   - It is detection of a loss, not a guarantee. A piece's number is part of its name and a name can be forged by anyone who holds the space key; a place can show an old listing.
-//   - A FRESH device that never read the newest piece still cannot tell it is gone: nothing it holds names it. That stays the typed gap in gmail-falsify.test.mjs ("the NEWEST piece being
-//     gone can be told from there being nothing newer", todo) and test 8 here pins it, so the day the head is signed (the plan's later step) this goes red and the todo can be closed.
+//   - A FRESH device that never read the newest piece could not tell it is gone: nothing it held named it. The writer's signed HEAD (the second step: witness-head.test.mjs) names it, in an object of its own,
+//     so test 8 here, which pinned "it says nothing" and was written to go red the day a head was signed, now says it IS told when the head outlives the piece, and pins the limit that is left: it is not
+//     when the head went with the piece. The typed gap in gmail-falsify.test.mjs is closed with it.
 //   - No place is told which one lost it: only that none of the places reached holds it.
 // Real Gmail was never tried; none of this ran against it.
 import { test } from 'node:test';
@@ -134,13 +135,21 @@ test('7. a new key starts a new record: pieces the old key sealed are in another
   assert.equal(K.witness().read[L.writer], undefined, 'what was read under the old key is not carried into the new one');
 });
 
-test('8. a FRESH device cannot tell: it never read the newest piece, nothing it holds names it, and it says nothing is lost (the typed gap in gmail-falsify.test.mjs stays todo)', async () => {
+test('8. a FRESH device that never read the newest piece IS told, since the second step: the writer\'s head names it. It is still not told when the head went with the piece (the limit, pinned)', async () => {
   const r = await relay(), A = await open(), link = await A.share({ routes: [`relay:${r.url}`] }), Old = await open({ join: link });
   await rounds(3, A, Old); await writeOne(A, [r], 'f1'); const [tail] = await writeOne(A, [r], 'f2'); await Old.syncOnce();
-  drop(r, tail);
+  assert.equal(segs(tail).length, 2, 'the pass put two objects: the piece, and (after it) the head that names it, in a lane of its own');
+  const [piece, head] = tail;   // in the order they were put: the data first
+  drop(r, [piece]);
   const Fresh = await open({ join: link }); await rounds(3, Fresh);
   assert.ok(names(Fresh).includes('f1') && !names(Fresh).includes('f2'), 'it sees a history one change shorter');
-  assert.deepEqual(Fresh.witness().lost, [], 'and has no way to know: nothing it read cites the newest piece, and it read none of that writer past it');
-  assert.equal(Fresh.networkSummary().missing, 0, 'the network window agrees: nothing is missing from where it stands');
-  await Old.syncOnce(); assert.equal(Old.witness().lost.length, 1, 'the device that had read it can: the same deletion, told by one and not the other');
+  const w = Fresh.witness(); assert.equal(w.judged, true);
+  assert.deepEqual(w.lost.map((x) => [x.writer, x.from]), [[A.writer, 'head']], 'and, unlike before, says the newest piece of that writer is gone, and that it was told so by a head');
+  assert.ok(Fresh.networkSummary().missing > 0, 'the network window agrees: the head cites what went with the piece');
+  await Old.syncOnce(); assert.equal(Old.witness().lost.length, 1, 'the device that had read it said so before, and still does');
+  drop(r, [head]);   // the head goes too
+  const Late = await open({ join: link }); await rounds(3, Late);
+  assert.ok(names(Late).includes('f1') && !names(Late).includes('f2'), 'control: a device that comes now sees the same shorter history');
+  assert.deepEqual(Late.witness().lost, [], 'and has nothing to go by: whoever deletes both leaves no trace for a device that never read either (detection, not a guarantee)');
+  // (the old counter may still see it, if a device that had read the piece wrote afterwards: its entries cite what went with the piece. Here `Old` did, so it is not asserted either way: what is pinned is the witness.)
 });
