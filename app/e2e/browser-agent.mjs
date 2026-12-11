@@ -4,8 +4,8 @@
 //
 // It starts serve.mjs, starts Chrome headless with a fresh profile, and drives the page over the DevTools protocol (Node's own
 // WebSocket; no Playwright, no dependency). A small OpenAI-shaped server stands in for the model and answers with SSE, so what is
-// proven is the whole path: a person presses the Agent chip, gives it an address, asks a question, watches the answer stream in,
-// and finds the file it wrote in this browser's workspace — then puts the change back.
+// proven is the whole path: with no space made first, a person presses the Agent chip, gives it an address, asks a question,
+// watches the answer land visibly in the chat, and finds the file it wrote in this browser's workspace — then puts the change back.
 //
 // Chrome is found at CHROME, /Applications/Google Chrome.app, or on PATH as chromium / google-chrome / chrome. With none, it says
 // so and exits 0: this is an e2e, not part of "node --test".
@@ -140,12 +140,10 @@ try {
   ok('the app boots with the agent module loaded', true, 'agent v' + (await ev('Agent.VERSION')));
   await ev('window.__err="";addEventListener("unhandledrejection",e=>{window.__err=String(e.reason&&e.reason.stack||e.reason)});true');
 
-  // a fresh browser keeps nothing until a space exists: make one through its own form
-  await ev('keepNow(true); true');
-  await waitFor(() => ev('!!document.getElementById("bpw")'), 10000);
-  await ev('(()=>{document.getElementById("bpw").value="e2e-passphrase";document.getElementById("bpw2").value="e2e-passphrase";document.getElementById("bgo").click();return true;})()');
-  await waitFor(() => ev('typeof UNSAVED !== "undefined" && UNSAVED === false'), 40000);
-  ok('a space is created, so what the agent does can be kept', true);
+  // no space is made first: the first ask happens the way a new person's would, with nothing kept yet.
+  // Storing it makes the space itself (the app's own rule for any change), mid-send — which used to leave the answer stored but invisible.
+  await waitFor(() => ev('typeof UNSAVED !== "undefined" && typeof curChat === "function" && !!ENGINE'), 30000);
+  ok('a fresh browser starts with no space yet', (await ev('UNSAVED')) === true);
 
   // into the chat the way a person gets there
   await ev('U.sel="chat";render();');
@@ -175,8 +173,9 @@ try {
   // ask: type and send in one go, the way a keystroke and a click are
   const sent = await ev('(()=>{const e=document.getElementById("cq");e.value="make a hello.txt in the workspace";e.dispatchEvent(new Event("input",{bubbles:true}));const b=document.getElementById("csend");const wasDisabled=b.disabled;b.click();return {wasDisabled,asking:typeof asking!=="undefined"?asking:"?"};})()');
   ok('the send button accepted the question', !!sent && sent.wasDisabled === false && sent.asking === true, JSON.stringify(sent));
-  await waitFor(() => ev('(document.getElementById("cmsgs").textContent||"").includes("Done: I wrote hello.txt.")'), 45000);
+  await waitFor(() => ev('(document.getElementById("cmsgs").textContent||"").includes("Done: I wrote hello.txt.")'), 60000);
   ok('the agent answered in the chat', true);
+  ok('asking made the space the answer is kept in', (await ev('UNSAVED')) === false);
 
   const msgs = String(await ev('document.getElementById("cmsgs").textContent'));
   ok('the tools it ran are shown as activity', /activity \(1\)/.test(msgs) && /write_file hello\.txt/.test(msgs), JSON.stringify(msgs.replace(/\s+/g, ' ').slice(-200)));
