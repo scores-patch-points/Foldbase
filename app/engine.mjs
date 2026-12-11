@@ -51,6 +51,7 @@ import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
 import { bulkOf } from './hyphae/bulk.mjs';
 import { pruneSet } from './hyphae/prune.mjs';
 import * as Rules from './hyphae/rules.mjs';
+import * as Reseal from './hyphae/reseal.mjs';
 import { APP_KINDS } from './kinds.mjs';
 import { withApp } from './space-app.mjs';
 import { serveFiles as serveSpaceFiles, listFiles as listSpaceFiles } from './file-gateway.mjs';
@@ -1773,6 +1774,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     get boxPublic() { return boxPub; },
     async sealFor(boxHex, text) { if (!HEX(130)(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text)))); },
     async openSealed(w) { if (!boxPrivate) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await unwrapKey(boxPrivate, w))); },
+    /** the lock ids this device can open, from the `lock=` cards in the log: Map<lockId hex, CryptoKey>, for reading a locked object off a route. Rebuilt when asked (lock cards are rare). */
+    async lockRing() {
+      const cards = core.entries(h).filter((e) => e.kind === 'lock').map((e) => e.body);
+      return Reseal.lockRing(cards, { unwrap: Reseal.deviceWrap(space).unwrap });
+    },
     /** say that a linked mirror is an always-on server, or stop saying it. It is the founder's word: a mirror can write nothing, this included. */
     markAlwaysOn(pub, on) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can mark a mirror');
