@@ -25,17 +25,16 @@ jobs:
   # THE APP SUITE: about 1,450 tests, about two minutes on an idle laptop. A test that needs a tool the runner lacks (rclone, the Python Reticulum modules) skips and says so.
   # NOT YET RUN ON GITHUB'S RUNNERS. Written 10 Dec 2026 from local runs on Node 24 (1,463 tests, 1 timing flake while the machine was loaded, 20 skipped); the first run here on Node 20 and 22, on Linux,
   # will say what differs. Ubuntu only to begin with: macOS runners were short of capacity when the portable job last ran, and a timing test that is red for that reason says nothing about the code.
-  # FIRST RUN, 11 Dec 2026 (the commit that put this job in): Node 22 passed except two PDF tests (the vendored viewer calls Promise.try, which Node 22 lacks; the test now supplies it); Node 20 said "WS is not a
-  # constructor" ten times (Node 20 has no global WebSocket unless started with --experimental-websocket; Node 22 has one) and then died before printing a summary, so what else Node 20 would have shown is not known
-  # until it runs again. A killed process is briefly a zombie on Linux, which one test mistook for a live one (it now waits). The flag below is for the Nostr client and its tests; a child process a test starts does not get it.
+  # THE APP SUITE on Node 22 and Node 24 (24 is what it is developed on). Node 22, 11 Dec 2026, after the fixes of the first run: 1,467 tests, 1,437 pass, 0 fail, 26 skipped, 4 typed gaps, 265 s.
+  # Node 20 is not in this job: it reached end of life in April 2026, and its run dies while loading the vendored PDF viewer (app/vendor/editors/pdf-text.js, one minified line, so the log lost the error text; the
+  # cause was not read). It stays in the portable job above, where it passes. Earlier findings, kept so they are not rediscovered: Node 22 lacks Promise.try (the PDF test supplies it); Node 20 has no global WebSocket
+  # unless started with --experimental-websocket (nostr.mjs now says so in words); a killed process is briefly a zombie on Linux (the cpu-load test waits).
   app:
     name: app suite (node ${{ matrix.node }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { node: 20, flags: '--experimental-websocket' }
-          - { node: 22, flags: '' }
+        node: [22, 24]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,4 +42,4 @@ jobs:
         with: { node-version: "${{ matrix.node }}" }
       - name: app, hyphae and extension tests
         shell: bash
-        run: node ${{ matrix.flags }} --test --test-reporter=spec --test-timeout=180000 app/test/*.test.mjs app/hyphae/test/*.test.mjs extension/*.test.mjs
+        run: node --test --test-reporter=spec --test-timeout=180000 app/test/*.test.mjs app/hyphae/test/*.test.mjs extension/*.test.mjs
