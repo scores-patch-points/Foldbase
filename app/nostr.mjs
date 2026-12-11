@@ -61,6 +61,7 @@ export function relay(url, { WebSocket: WS = globalThis.WebSocket, openMs = 5000
     if (ws && ws.readyState === 1) return Promise.resolve(ws);
     if (opening) return opening;
     return (opening = new Promise((resolve, reject) => {
+      if (typeof WS !== 'function') { opening = null; return reject(new Error('no WebSocket in this Node: use Node 22 or later, or Node 20.10 or later started with --experimental-websocket')); }   // said in words, not "WS is not a constructor"
       let s; try { s = new WS(url); } catch (e) { opening = null; return reject(e); }
       const t = setTimeout(() => { try { s.close(); } catch (e) { /* gone */ } opening = null; reject(new Error('the relay did not open')); }, openMs);
       s.onopen = () => { clearTimeout(t); ws = s; opening = null; resolve(s); };
