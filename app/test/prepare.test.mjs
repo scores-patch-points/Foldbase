@@ -1,11 +1,14 @@
-// the app's seam to Slate's prepare/1: off by default, kept on this device keyed by hash and version, a missing tool is a named gap, and (when the tools are here) it prepares a real clip without touching it
+// the app's seam to Slate's prepare/1: on unless the owner turned it off, kept on this device keyed by hash and version, a missing tool is a named gap, and (when the tools are here) it prepares a real clip without touching it
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
-import { enabled, preparedDir, toolPaths, status, size, rungFile, remove, prepareFile, PREPARE_VERSION, PrepareError, transcriptDir, whisperPaths, transcribeFile, loadWords, loadEdits, saveEdits } from '../prepare.mjs';
-import { cuesFromWords, edit } from '../captions.mjs';
+import { enabled, offBecause, preparedDir, toolPaths, status, size, rungFile, remove, prepareFile, PREPARE_VERSION, PrepareError, transcriptDir, whisperPaths, transcribeFile, loadWords, loadEdits, saveEdits } from '../prepare.mjs';
+import { cuesFromWords, edit } from '../captions.mjs'; import { writeSettings } from '../prepare-settings.mjs';
 const SHA = 'cd'.repeat(32), tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'fb-prepare-'));
-test('it is off unless FOLDBASE_PREPARE=1, and off writes nothing', async () => {
-  assert.equal(enabled({}), false); assert.equal(enabled({ FOLDBASE_PREPARE: '0' }), false); assert.equal(enabled({ FOLDBASE_PREPARE: '1' }), true);
-  const home = tmp(); const r = await prepareFile({ file: '/no/such.mp4', sha256: SHA, env: { FOLDBASE_HOME: home } }); assert.deepEqual(r, { state: 'off' }); assert.deepEqual(fs.readdirSync(home), []);
+test('it is on unless the owner turned it off (the setting, or FOLDBASE_PREPARE=0), a settings file that cannot be read is off, and off writes nothing', async () => {
+  const home = tmp(), env = { FOLDBASE_HOME: home }; assert.equal(enabled(env), true); assert.equal(offBecause(env), null); assert.equal(enabled({ ...env, FOLDBASE_PREPARE: '1' }), true);
+  assert.equal(enabled({ ...env, FOLDBASE_PREPARE: '0' }), false); assert.match(offBecause({ ...env, FOLDBASE_PREPARE: '0' }), /FOLDBASE_PREPARE=0/);
+  writeSettings(home, { ingest: false }); assert.equal(enabled(env), false); assert.equal(offBecause(env), 'turned off in Settings');
+  const r = await prepareFile({ file: '/no/such.mp4', sha256: SHA, env }); assert.deepEqual(r, { state: 'off' }); assert.equal(fs.existsSync(path.join(home, 'prepared')), false, 'off writes no prepared data');
+  writeSettings(home, { ingest: true }); assert.equal(enabled(env), true); fs.writeFileSync(path.join(home, 'prepare-settings.json'), '{not json'); assert.equal(enabled(env), false, 'a file that cannot be read is never taken as on'); assert.match(offBecause(env), /settings file is not readable/);
 });
 test('prepared data is kept per video hash and per process version, on this device', () => {
   const env = { FOLDBASE_HOME: '/h' }; const d = preparedDir(SHA, { env }); assert.equal(d, `/h/prepared/${SHA}/${PREPARE_VERSION.replace('/', '-')}`); assert.match(PREPARE_VERSION, /^prepare\/\d+$/);
