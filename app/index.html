@@ -127,6 +127,8 @@ import * as Relational from './relational.mjs';
 import * as Project from './project.mjs';
 import * as Opencode from './opencode.mjs';
 import * as OcFind from './oc-find.mjs';
+import * as Agent from './agent.mjs';
+import * as AgentFs from './agent-fs.mjs';
 import * as Nodered from './nodered.mjs';
 import * as Places from './places.mjs';
 import * as AutoWorker from './worker.mjs';
@@ -135,6 +137,8 @@ window.Relational=Relational;
 window.Project=Project;
 window.Opencode=Opencode;
 window.OcFind=OcFind;
+window.Agent=Agent;
+window.AgentFs=AgentFs;
 window.Nodered=Nodered;
 window.Places=Places;
 window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own, which editors need to start theirs
@@ -1152,6 +1156,8 @@ let SEEDING=false;
 async function seedStart(){CNT=100;SEEDING=true;try{await appendQ('ws+',{id:'w1',name:'My database'});}finally{SEEDING=false;}D=fold();}
 /* ================= UI state ================= */
 let U={dpanel:null,hist:null,share:false,cur:null,cb:null,focus:null,recmsg:'',open:null,view:null,qr:false,collapsed:{},chatId:null,draft:null,showAll:false,att:[],ws:'w1',sel:'home',tab:'data',mtab:'match',src:null,adding:null,edit:null,tt:null,virt:null,msg:'',pickCol:null,pickRel:'close',drop:'',fpanel:null,fhist:null,chatBackend:'model',oc:null};
+// which answerer the chat uses is kept: it is a choice about this browser, and it should survive a reload
+try{const b=localStorage.getItem('eodb-backend');if(b==='agent'||b==='opencode'||b==='model')U.chatBackend=b;}catch{}
 const W=()=>D.ws.find(w=>w.id===U.ws);
 const TB=id=>D.tb.find(t=>t.id===id);
 const wsTables=w=>D.tb.filter(t=>t.ws===w);
@@ -2832,6 +2838,68 @@ function ocPanel(){const c=ocConfig()||{url:'http://127.0.0.1:4096',password:'',
  if(c&&c.password)h+='<div style="margin-top:10px"><button class="b" onclick="ocPair()">'+ic('link')+' Generate pairing link for another device</button><div id="ocpair"></div></div>';
  return h;}
 function openOcPanel(){document.getElementById('sheet').innerHTML=ocPanel();document.getElementById('modal').classList.add('on');}
+
+/* ---- the coding agent in this page: no server, no binary, no install — the model is called from here, the workspace is this browser's ---- */
+const agentCfg=()=>{try{const s=JSON.parse(localStorage.getItem('eodb-agent')||'null');if(s&&s.url&&s.model)return s;}catch{}
+ return {url:'http://127.0.0.1:11434/v1',key:'',model:'qwen2.5-coder:7b',root:'workspace'};};
+function agentSet(c){try{localStorage.setItem('eodb-agent',JSON.stringify(c));}catch{}}
+let AGENT_CHANGES=[];
+function setBackend(x){U.chatBackend=x;try{localStorage.setItem('eodb-backend',x);}catch{}render();}
+function agentChip(){const on=U.chatBackend==='agent';
+ return '<button class="chipb'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="'+(on?'openAgentPanel()':'agentUse()')+'" title="A coding agent that runs in this page: no server, no install">'+ic('code')+' Agent'+(on?' · on':'')+'</button>';}
+function agentUse(){let s=null;try{s=JSON.parse(localStorage.getItem('eodb-agent')||'null');}catch{}
+ if(!s||!s.url||!s.model)return openAgentPanel();   // nothing saved yet: the panel asks for the one thing it needs
+ setBackend('agent');}
+function agentPanel(){const c=agentCfg();
+ let h='<div class="fh"><h2>Coding agent in this page</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>';
+ h+='<p class="note">Runs here: no server, no binary, no install, and it updates when the app does (agent v'+esc(window.Agent?window.Agent.VERSION:'?')+'). It reads, searches, writes and edits text in this browser\'s workspace. It cannot run a shell, a test or git — a browser has no process.</p>';
+ h+='<div class="field"><label class="note">Model address (anything OpenAI-shaped: OpenAI, Ollama, Groq, OpenRouter)</label><input id="agurl" value="'+esc(c.url)+'" placeholder="http://127.0.0.1:11434/v1"></div>';
+ h+='<div class="field"><label class="note">Model</label><input id="agmodel" value="'+esc(c.model)+'" placeholder="qwen2.5-coder:7b"></div>';
+ h+='<div class="field"><label class="note">Key (kept in this browser only)</label><input id="agkey" type="password" value="'+esc(c.key||'')+'"></div>';
+ h+='<div class="field"><label class="note">Workspace folder (in this browser)</label><input id="agroot" value="'+esc(c.root||'workspace')+'"></div>';
+ h+='<div class="fh" style="margin-top:2px"><button class="b p" onclick="agentSave()">'+ic('check')+' Use it</button><button class="b" onclick="agentWorkspace()">'+ic('search')+' Look in the workspace</button>'+(AGENT_CHANGES.length?'<button class="b" onclick="agentUndo()">Put back the last change ('+AGENT_CHANGES.length+')</button>':'')+'</div>';
+ if(U.agentSays)h+='<p class="note">'+esc(U.agentSays)+'</p>';
+ if(U.chatBackend==='agent')h+='<p class="note">On. Ask in the chat; what it changes is listed under the answer, and can be put back here.</p>';
+ return h;}
+function openAgentPanel(){document.getElementById('sheet').innerHTML=agentPanel();document.getElementById('modal').classList.add('on');}
+window.openAgentPanel=openAgentPanel;window.agentUse=agentUse;window.agentChip=agentChip;
+function agentSave(){const u=(document.getElementById('agurl')||{}).value||'',m=(document.getElementById('agmodel')||{}).value||'';
+ const k=(document.getElementById('agkey')||{}).value||'',r=(document.getElementById('agroot')||{}).value||'workspace';
+ if(!u.trim()||!m.trim()){U.agentSays='A model address and a name are needed.';openAgentPanel();return;}
+ // the same rule the rest keeps: an address on another machine is used only when it is encrypted
+ const at=window.OcFind&&window.OcFind.place(u.trim());
+ if(at&&!at.encrypted){U.agentSays=u.trim()+' is not encrypted, so it was not used: the task and the files it reads would be readable on the way. Use https, an .onion address, or a model on this computer.';openAgentPanel();return;}
+ agentSet({url:u.trim(),model:m.trim(),key:k,root:r.trim()||'workspace'});U.agentSays='';setBackend('agent');closeM();}
+async function agentWorkspace(){const c=agentCfg();
+ try{const fs=await window.AgentFs.opfsFs(c.root||'workspace');const items=await fs.list('');const use=await fs.usage();
+  U.agentSays=(items.length?items.slice(0,40).map(e=>e.dir?e.name+'/':e.name+' ('+fmtSize(e.size)+')').join(' · '):'the workspace is empty')+(use.quota?' · '+fmtSize(use.used)+' of '+fmtSize(use.quota)+' used':'');
+ }catch(e){U.agentSays=String(e&&e.message||e);}
+ openAgentPanel();}
+async function agentUndo(){const c=agentCfg();
+ try{const fs=await window.AgentFs.opfsFs(c.root||'workspace');let n=0;
+  for(const ch of AGENT_CHANGES.slice().reverse()){try{await window.Agent.undo(fs,ch);n++;}catch(e){}}
+  AGENT_CHANGES=[];U.agentSays='put back '+n+' change'+(n===1?'':'s');
+ }catch(e){U.agentSays=String(e&&e.message||e);}
+ openAgentPanel();}
+window.agentSave=agentSave;window.agentWorkspace=agentWorkspace;window.agentUndo=agentUndo;
+/** the chat, answered by the agent in this page: the model is called from here and the tools work on the browser's workspace */
+async function askAgent(q,att,onChunk){
+ const cfg=agentCfg();const said=[],tools=[];
+ const no=t=>({answer:t,mech:true,agent:true,tools,account:{mode:'tell',asked:'agent',parts:[{text:t,standing:'gap'}],refused:[]}});
+ if(!window.Agent)return no('The agent is not loaded on this page.');
+ let fs;try{fs=await window.AgentFs.opfsFs(cfg.root||'workspace');}
+ catch(e){return no('The agent has no workspace in this browser: '+String(e&&e.message||e)+' Open the Agent panel for its address and model.');}
+ try{
+  const r=await window.Agent.run({provider:{url:cfg.url,key:cfg.key,model:cfg.model,stream:true},fs,task:q,maxSteps:20,
+   onText:t=>{said.push(t);if(onChunk)onChunk(t);},
+   onTool:t=>tools.push((t.ok?'\u2713 ':'\u2717 ')+t.name+(t.path?' '+t.path:'')+(t.text?' \u2014 '+String(t.text).split('\n')[0].slice(0,140):''))});
+  AGENT_CHANGES=r.changes||[];
+  let answer=(r.text||said.join('')).trim();
+  if(r.stopped==='budget')answer+='\n\nStopped at the step budget after '+r.steps+' rounds. Say where to go next and it will continue.';
+  if(!answer)answer='(no text \u2014 see activity)';
+  return {answer,mech:true,agent:true,tools,changes:r.changes||[],statements:[],account:{mode:'tell',asked:'agent',parts:[{text:answer.slice(0,140),standing:'stated'}],refused:[]}};
+ }catch(e){return no('The agent could not answer: '+String(e&&e.message||e));}}
+window.askAgent=askAgent;
 async function ocRedeem(){const url=String((document.getElementById('ocurl')||{}).value||'').trim().replace(/\/+$/,''),raw=(document.getElementById('occod')||{}).value||'';
  const m=/auth\/connect\/([A-Za-z0-9_-]+)/.exec(raw);const code=m?m[1]:String(raw).trim().split('/').filter(Boolean).pop();
  if(!url||!code)return;
@@ -4170,6 +4238,7 @@ async function fileCards(q,view,said,onChunk){
  if(onChunk)onChunk(said);
  return {answer:said,cites:[],checks:[],sources:found.sources,account:{mode:'tell',asked:'person',parts:[{standing:'gap',said:true,text:said},...places],refused:[]}};}
 async function ask(q,att,c,onChunk){
+ if(U.chatBackend==='agent')return await askAgent(q,att,onChunk);
  const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
  if(!await READER.available())return gap('The chat is not running on this device.');
  if(att&&att.some(a=>a.kind==='table'))return gap('The chat cannot read tables yet.');
@@ -4179,7 +4248,7 @@ async function ask(q,att,c,onChunk){
  const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);
  return {answer,cites:r.cites,checks:[],account:Chat.follows(answer,r.cites,'answered by the chat')};}
 function vChat(){const c=curChat();
- const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+talkToggle()+siteToggle()+'</span></div>';
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+talkToggle()+agentChip()+siteToggle()+'</span></div>';
  return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
@@ -4197,7 +4266,8 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  await putEntry(Chat.msgEntry(c.id,uid('m'),user));
  if(fresh)side();
  let text='',raf=0;const paint=()=>{raf=0;if(bubble){bubble.innerHTML=md(text);if(box)box.scrollTop=box.scrollHeight;}};
- const onTok=()=>{};   // nothing is shown until the reply and its account are in the log
+ // the reader answers once, so nothing is shown until the reply and its account are in the log; the agent speaks as it works
+ const onTok=(t)=>{if(U.chatBackend!=='agent'||!t)return;text+=t;paint();};
  let r;
  r=await ask(q,att,c,onTok);
  if(raf)cancelAnimationFrame(raf);

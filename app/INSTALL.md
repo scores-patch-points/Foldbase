@@ -24,6 +24,7 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 | [Reticulum for the web app (a bridge on this computer)](#reticulum-mailbox-bridge) | node+python | carrier | reticulum | mailbox | tested |
 | [LXMF daemon (store-and-forward sync, phone remote control)](#lxmf-daemon) | node+python | carrier | lxmf | lxmf | tested |
 | [Coding agent (OpenCode) through the app](#coding-agent) | node | tool | - | - | tested |
+| [Coding agent in the page (no server)](#browser-agent) | browser | tool | - | - | tested |
 | [Email bridge (IMAP/SMTP)](#email-bridge) | node | tool | - | - | tested |
 | [Mail, calendar and contacts helper (a headless node with --pim)](#mail-helper) | node | tool | - | - | tested |
 | [Node-RED flows](#node-red-flows) | browser | tool | - | - | tested |
@@ -330,6 +331,27 @@ EODB_OPENCODE_POCKET=https://pocket.example EODB_OPENCODE_PASSWORD=... node app/
 EODB_OPENCODE_URL=http://127.0.0.1:4096 EODB_OPENCODE_PASSWORD=... node app/serve.mjs 8852   # this computer, or a named one (https or .onion only)
 FOLDBASE_ALLOW_ORIGIN=https://app.example node app/serve.mjs 8852   # a copy of the page on another origin may use this device's /oc
 opencode serve --cors <page host:port> with OPENCODE_SERVER_PASSWORD, for a page that has no server of its own
+```
+
+## Coding agent in the page (no server)
+<a id="browser-agent"></a>
+
+A coding agent that runs in the page: it calls a model over fetch and changes files in this browser's workspace (OPFS). No binary, no server, no install — the page and the agent are one version, so it updates when the app does.
+
+- **Needs:** a model that speaks the OpenAI chat-completions shape with tools, and its key: OpenAI, Ollama on this computer, Groq, OpenRouter…
+- **Joins a shared space:** n/a
+- **Writes:** text files in this browser's OPFS workspace (agent-fs.mjs); each change is listed under the answer and can be put back from the Agent panel
+- **Files:** `app/agent.mjs`, `app/agent-fs.mjs`, `app/BROWSER-AGENT.md`; **tests:** `app/test/agent.test.mjs`, `app/test/agent-fs.test.mjs`
+- **Limits:** no shell, tests, git or compiler: a browser has no process; a model on another machine is used only over https or an .onion (a plain address is refused, not warned about); the workspace is this browser's OPFS: another browser or device has a different one; the model key is kept in this browser's storage
+
+Install:
+```
+open the app and press Agent in the chat header
+give it the model address, the model name and the key (kept in this browser only)
+```
+Run:
+```
+ask in the chat: it reads, searches, writes and edits files in this browser's workspace and lists each change under the answer
 ```
 
 ## Email bridge (IMAP/SMTP)

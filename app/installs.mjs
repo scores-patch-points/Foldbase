@@ -210,6 +210,17 @@ export const APPS = [
     limits: ['chat is not commensurable yet: it is page state, not entries', 'the key to the mail and OpenCode bridges is one for the whole server, and travels in plain HTTP unless the address is HTTPS: do not use them over a network without a tunnel that encrypts', 'a page with no server of its own cannot start a process or read service.json: it reaches only a server started with --cors for its origin', 'a device in the pocket is preferred over this computer (EODB_OPENCODE_POCKET, or a #oc=<url>#<code> link), and an address on another machine is refused unless it is https or an .onion: plain http off this computer would send the prompts in the clear'],
   },
   {
+    id: 'browser-agent', label: 'Coding agent in the page (no server)', role: 'tool', runtime: 'browser', status: 'tested',
+    what: 'A coding agent that runs in the page: it calls a model over fetch and changes files in this browser\'s workspace (OPFS). No binary, no server, no install — the page and the agent are one version, so it updates when the app does.',
+    needs: ['a model that speaks the OpenAI chat-completions shape with tools, and its key: OpenAI, Ollama on this computer, Groq, OpenRouter…'],
+    install: ['open the app and press Agent in the chat header', 'give it the model address, the model name and the key (kept in this browser only)'],
+    run: ['ask in the chat: it reads, searches, writes and edits files in this browser\'s workspace and lists each change under the answer'],
+    speaks: [], serves: [],
+    writes: 'text files in this browser\'s OPFS workspace (agent-fs.mjs); each change is listed under the answer and can be put back from the Agent panel', joins: 'n/a',
+    files: ['app/agent.mjs', 'app/agent-fs.mjs', 'app/BROWSER-AGENT.md'], tests: ['app/test/agent.test.mjs', 'app/test/agent-fs.test.mjs'],
+    limits: ['no shell, tests, git or compiler: a browser has no process', 'a model on another machine is used only over https or an .onion (a plain address is refused, not warned about)', 'the workspace is this browser\'s OPFS: another browser or device has a different one', 'the model key is kept in this browser\'s storage'],
+  },
+  {
     id: 'email-bridge', label: 'Email bridge (IMAP/SMTP)', role: 'tool', runtime: 'node', status: 'tested',
     what: 'serve.mjs sends and fetches mail with an app password it holds; the browser only names "send" or "fetch". The email automation node uses it.',
     needs: ['an app password (Gmail with 2FA, or Outlook)'],
