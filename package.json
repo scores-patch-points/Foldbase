@@ -33,6 +33,8 @@
     "app/space-app.mjs",
     "app/hyphae/kinds.mjs",
     "app/hyphae/bulk.mjs",
+    "app/hyphae/prune.mjs",
+    "app/hyphae/pair.mjs",
     "app/commons-clock.mjs",
     "app/commons-dmd.mjs",
     "app/commons-pace.mjs",
