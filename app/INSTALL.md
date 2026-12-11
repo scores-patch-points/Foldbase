@@ -316,7 +316,7 @@ The app drives an OpenCode server; serve.mjs finds the one already running here 
 - **Joins a shared space:** n/a (it is reached through a surface)
 - **Writes:** nothing yet: chats live in the page's memory, not in the log, so other apps cannot see them
 - **Files:** `app/opencode.mjs`, `app/oc-local.mjs`, `app/oc-find.mjs`, `app/serve.mjs`, `app/connect/guard.mjs`, `app/OPENCODE.md`; **tests:** `app/test/opencode.test.mjs`, `app/test/oc-local.test.mjs`, `app/test/oc-find.test.mjs`, `app/test/ocproxy.test.mjs`, `app/test/bridge.test.mjs`
-- **Limits:** chat is not commensurable yet: it is page state, not entries; the key to the mail and OpenCode bridges is one for the whole server, and travels in plain HTTP unless the address is HTTPS: do not use them over a network without a tunnel that encrypts; a page with no server of its own cannot start a process or read service.json: it reaches only a server started with --cors for its origin
+- **Limits:** chat is not commensurable yet: it is page state, not entries; the key to the mail and OpenCode bridges is one for the whole server, and travels in plain HTTP unless the address is HTTPS: do not use them over a network without a tunnel that encrypts; a page with no server of its own cannot start a process or read service.json: it reaches only a server started with --cors for its origin; a device in the pocket is preferred over this computer (EODB_OPENCODE_POCKET, or a #oc=<url>#<code> link), and an address on another machine is refused unless it is https or an .onion: plain http off this computer would send the prompts in the clear
 
 Install:
 ```
@@ -325,7 +325,9 @@ once in each browser that should use it, open the /pair/bridge link serve.mjs pr
 ```
 Run:
 ```
-EODB_OPENCODE_URL=http://127.0.0.1:4096 EODB_OPENCODE_PASSWORD=... node app/serve.mjs 8852   # only to pin a particular one
+EODB_OPENCODE_POCKET=https://pocket.example EODB_OPENCODE_PASSWORD=... node app/serve.mjs 8852   # a device in the pocket, preferred
+EODB_OPENCODE_URL=http://127.0.0.1:4096 EODB_OPENCODE_PASSWORD=... node app/serve.mjs 8852   # this computer, or a named one (https or .onion only)
+FOLDBASE_ALLOW_ORIGIN=https://app.example node app/serve.mjs 8852   # a copy of the page on another origin may use this device's /oc
 opencode serve --cors <page host:port> with OPENCODE_SERVER_PASSWORD, for a page that has no server of its own
 ```
 

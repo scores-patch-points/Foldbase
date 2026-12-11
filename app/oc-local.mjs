@@ -20,6 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { place } from './oc-find.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tidy = (u) => String(u || '').replace(/\/+$/, '');
@@ -95,9 +96,23 @@ export async function startBundled({ env = process.env, home = os.homedir(), fet
   throw new Error(`the bundled OpenCode server did not come up in ${Math.round(waitMs / 1000)} s${last ? `: ${last}` : ''}`);
 }
 
-/** the server this app will use: the one named, the one already running, else the one bundled. */
+/** an address reached from another machine carries the prompts, the files read and the answers: it is used only encrypted. */
+function requireSealed(url, what) {
+  const p = place(url);
+  if (!p.encrypted) throw new Error(`${what} names ${url}, which is not encrypted: what is said to it would be readable on the way. Use https, an .onion address, or a server on this computer`);
+}
+
+/** the server this app will use: a device in the pocket first (EODB_OPENCODE_POCKET), then the one named, then the one already
+ *  running here, else the one bundled. A pocket device is reached end to end, so it is preferred: the prompts never touch this
+ *  computer, and nothing here is kept. */
 export async function resolveOc(opts = {}) {
   const env = opts.env || process.env;
-  if (env.EODB_OPENCODE_URL) return { url: tidy(env.EODB_OPENCODE_URL), user: env.EODB_OPENCODE_USERNAME || 'opencode', password: env.EODB_OPENCODE_PASSWORD || '', source: 'EODB_OPENCODE_URL' };
-  return (await discover(opts)) || startBundled(opts);
+  for (const [url, source] of [[env.EODB_OPENCODE_POCKET, 'EODB_OPENCODE_POCKET'], [env.EODB_OPENCODE_URL, 'EODB_OPENCODE_URL']]) {
+    if (!url) continue;
+    requireSealed(url, source);
+    return { url: tidy(url), user: env.EODB_OPENCODE_USERNAME || 'opencode', password: env.EODB_OPENCODE_PASSWORD || '', source };
+  }
+  const found = await discover(opts);
+  if (found) { requireSealed(found.url, 'the server running on this computer'); return found; }
+  return startBundled(opts);
 }
