@@ -121,17 +121,38 @@ test('typed gap: editing one byte of a large file sends the whole file again', {
   assert.ok(sent < v2.length / 2, `a one-byte edit sent ${sent} bytes of a ${v2.length}-byte file`);
 });
 
-test('typed gap: a file listed here whose bytes are not here is drawn like any other file', { todo: 'index.html drow() draws every file row the same way and never asks whether the bytes are held; the open screen is honest ("This file is not on this device yet"), the list is not' }, () => {
+test('a file listed here whose bytes are not here is drawn as not here, in words, and a file that is here (or a document) is not', () => {
   const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const from = page.indexOf('function drow(x){'), to = page.indexOf("</div>';}", from) + "</div>';}".length;
   assert.ok(from > 0 && to > from, 'the row function was found');
-  const row = (held) => {
+  const row = (held, entry = { t: 'file', hash: 'h1', name: 'a.txt', size: 3, ws: 'w1' }) => {
     const BLOBS = new Map(held ? [['h1', { bytes: new Uint8Array(3) }]] : []);
     const ctx = vm.createContext({ BLOBS, D: { ws: [] }, ic: () => '', iconFor: () => '', fileKind: () => 'binary', esc: (s) => String(s), fmtSize: (n) => `${n} B`, moveBtn: () => '' });
-    vm.runInContext(`${page.slice(from, to)}; globalThis.out = drow({ t: 'file', hash: 'h1', name: 'a.txt', size: 3, ws: 'w1' });`, ctx);
+    vm.runInContext(`${page.slice(from, to)}; globalThis.out = drow(${JSON.stringify(entry)});`, ctx);
     return ctx.out;
   };
-  assert.notEqual(row(true), row(false), 'the row of a file that is here and the row of one that is not are the same string');
+  assert.notEqual(row(true), row(false), 'the row of a file that is here and the row of one that is not must differ');
+  assert.match(row(false), /not on this device/); assert.match(row(false), /class="drow away"/);
+  assert.doesNotMatch(row(true), /not on this device|away/, 'a file that is here is drawn as before');
+  assert.doesNotMatch(row(false, { t: 'note', id: 'n1', name: 'a note', ws: 'w1' }), /not on this device|away/, 'a document has no bytes to be missing');
+  assert.match(row(false), /3 B/, 'and the size is still shown');
+});
+
+test('Home lists a file whose bytes are not here as not here, the way it lists a video with where it is kept', () => {
+  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const from = page.indexOf('function homeItems(){'), end = ".sort((a,b)=>(b.ts||0)-(a.ts||0));}", to = page.indexOf(end, from) + end.length;
+  assert.ok(from > 0 && to > from, 'the Home builder was found');
+  const KINDS = [['note', 'Notes', 'notes'], ['doc', 'Documents', 'docs'], ['sheet', 'Spreadsheets', 'sheets'], ['table', 'Tables', 'tables'], ['file', 'Files', 'files'], ['video', 'Videos', 'videos']];
+  const items = (held) => {
+    const BLOBS = new Map(held.map((h) => [h, { bytes: new Uint8Array(1) }]));
+    const ctx = vm.createContext({ BLOBS, KINDS, D: { docs: [{ id: 'd1', title: 'A doc', kind: 'doc', eid: 'e0' }], tb: [], files: [{ hash: 'h1', name: 'here.txt', eid: 'e1', ws: 'w1' }, { hash: 'h2', name: 'away.txt', eid: 'e2', ws: 'w1' }] }, lastTouched: () => new Map(), shownName: (n) => n, videos: () => [], shows: () => true });
+    vm.runInContext(`${page.slice(from, to)}; globalThis.out = homeItems();`, ctx);
+    return ctx.out;
+  };
+  const got = items(['h1']), by = Object.fromEntries(got.map((x) => [x.name, x]));
+  assert.equal(by['away.txt'].extra, 'not on this device'); assert.equal(by['here.txt'].extra, undefined, 'a file that is here has nothing to add');
+  assert.equal(by['A doc'].extra, undefined, 'a document has no bytes to be missing');
+  assert.equal(items(['h1', 'h2']).find((x) => x.name === 'away.txt').extra, undefined, 'and once its bytes arrive it is listed as any other');
 });
 
 test('a change that arrives before the one it cites is kept and counted as missing, and is whole once the earlier one comes', async () => {

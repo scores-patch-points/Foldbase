@@ -21,3 +21,21 @@ jobs:
       - name: hyphae tests
         shell: bash
         run: node --test app/hyphae/test/*.test.mjs
+
+  # THE APP SUITE: about 1,450 tests, about two minutes on an idle laptop. A test that needs a tool the runner lacks (rclone, the Python Reticulum modules) skips and says so.
+  # NOT YET RUN ON GITHUB'S RUNNERS. Written 10 Dec 2026 from local runs on Node 24 (1,463 tests, 1 timing flake while the machine was loaded, 20 skipped); the first run here on Node 20 and 22, on Linux,
+  # will say what differs. Ubuntu only to begin with: macOS runners were short of capacity when the portable job last ran, and a timing test that is red for that reason says nothing about the code.
+  app:
+    name: app suite (node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ matrix.node }}" }
+      - name: app, hyphae and extension tests
+        shell: bash
+        run: node --test --test-timeout=180000 app/test/*.test.mjs app/hyphae/test/*.test.mjs extension/*.test.mjs
