@@ -1,5 +1,6 @@
-// The local changes to vendored code (app/vendor/README.txt): pharos/core.mjs is upstream's core plus tools/upstream/kept-view/core.patch, and pharos/browser-store.mjs is upstream's plus tools/upstream/store-buffer/store.patch.
-// This proves each is exactly that and nothing else: upstream's file, kept as a fixture, is the pinned one; the patch is the pinned one; and applying the patch to the fixture gives the vendored file, byte for byte.
+// The local changes to vendored code (app/vendor/README.txt): pharos/core.mjs is upstream's core plus tools/upstream/kept-view/core.patch plus tools/upstream/lazy-conflicts/core.patch (the second applied to the result of the first),
+// and pharos/browser-store.mjs is upstream's plus tools/upstream/store-buffer/store.patch.
+// This proves each is exactly that and nothing else: upstream's file, kept as a fixture, is the pinned one; each patch is the pinned one; and applying the patches to the fixture in order gives the vendored file, byte for byte.
 // What would show it wrong: a hand edit of a vendored file that is not in its patch; a patch that no longer applies to upstream's file; a fixture that is not upstream's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,23 +32,27 @@ export function applyPatch(src, diff) {
   return out.join('\n');
 }
 
+// A patch applied to the result of another has `produces`: the fixture of the next one (which is pinned in turn), and the vendored file is pinned only after the last.
 const PATCHED = [
-  { file: 'core.mjs', up: 'pharos core.mjs upstream sha256', patchPin: 'kept-view patch sha256', fixture: '../../tools/upstream/kept-view/fixtures/core-before-kept-view.mjs', patch: '../../tools/upstream/kept-view/core.patch' },
+  { file: 'core.mjs', up: 'pharos core.mjs upstream sha256', patchPin: 'kept-view patch sha256', fixture: '../../tools/upstream/kept-view/fixtures/core-before-kept-view.mjs', patch: '../../tools/upstream/kept-view/core.patch', produces: '../../tools/upstream/lazy-conflicts/fixtures/core-before-lazy-conflicts.mjs' },
+  { file: 'core.mjs', up: 'pharos core.mjs with the kept view only sha256', patchPin: 'lazy-conflicts patch sha256', fixture: '../../tools/upstream/lazy-conflicts/fixtures/core-before-lazy-conflicts.mjs', patch: '../../tools/upstream/lazy-conflicts/core.patch' },
   { file: 'browser-store.mjs', up: 'pharos browser-store.mjs upstream sha256', patchPin: 'store-buffer patch sha256', fixture: '../../tools/upstream/store-buffer/fixtures/browser-store-before.mjs', patch: '../../tools/upstream/store-buffer/store.patch' },
 ];
 for (const P of PATCHED) {
-  const fixture = read(P.fixture), patch = read(P.patch), vendored = read(`../vendor/pharos/${P.file}`);
-  test(`${P.file}: the fixture is upstream's file as pinned, the patch is the pinned patch, and the vendored file is the pinned patched file`, () => {
+  const fixture = read(P.fixture), patch = read(P.patch), vendored = read(`../vendor/pharos/${P.file}`), expected = P.produces ? read(P.produces) : vendored, name = `${P.file} (${P.patchPin.replace(' sha256', '')})`;
+  test(`${name}: the fixture is the file as pinned, the patch is the pinned patch, and what it makes is the pinned file`, () => {
     assert.equal(sha(fixture), pinned(P.up), 'the fixture is not the file the vendor README names');
     assert.equal(sha(patch), pinned(P.patchPin), 'the patch changed without the README');
-    const pin = fs.readFileSync(new URL('../vendor/VENDOR.sha256', import.meta.url), 'utf8').split('\n').find((l) => l.endsWith(`  ${P.file}`));
-    assert.equal(sha(vendored), pin.split(/\s+/)[0], `${P.file} does not match its pin`);
+    if (!P.produces) {   // the last patch of a file makes the vendored file, which VENDOR.sha256 pins
+      const pin = fs.readFileSync(new URL('../vendor/VENDOR.sha256', import.meta.url), 'utf8').split('\n').find((l) => l.endsWith(`  ${P.file}`));
+      assert.equal(sha(vendored), pin.split(/\s+/)[0], `${P.file} does not match its pin`);
+    }
   });
-  test(`${P.file}: upstream's file with the patch applied is the vendored file, byte for byte`, () => {
-    assert.equal(applyPatch(fixture, patch), vendored);
+  test(`${name}: the fixture with the patch applied is the next file, byte for byte${P.produces ? ' (the fixture of the next patch)' : ' (the vendored file)'}`, () => {
+    assert.equal(applyPatch(fixture, patch), expected);
   });
-  test(`${P.file}: the applier is not lenient: a patch that does not belong to the text fails, and so does one with a changed line`, () => {
-    const ctx = patch.split('\n').find((l, i, a) => l.startsWith(' ') && l.trim().length > 12 && a.slice(0, i).some((x) => x.startsWith('@@'))).slice(1);   // a line a hunk depends on
+  test(`${name}: the applier is not lenient: a patch that does not belong to the text fails, and so does one with a changed line`, () => {
+    const ctx = patch.split('\n').find((l, i, a) => l.startsWith(' ') && l.trim().length > 12 && a.slice(0, i).some((x) => x.startsWith('@@')) && fixture.split(l.slice(1)).length === 2).slice(1);   // a line a hunk depends on, that is in the text once (or the edit below could land elsewhere)
     assert.ok(fixture.includes(ctx));
     assert.throws(() => applyPatch(fixture.replace(ctx, `${ctx} // edited`), patch), /context|removed/);
     assert.throws(() => applyPatch(fixture, patch.replace(/^-([^-].*)$/m, '-NOT THAT LINE')), /removed line/);   // regex-ok: mutating our own patch text

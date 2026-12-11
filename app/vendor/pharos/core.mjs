@@ -626,10 +626,11 @@ export function fold(h, filter = {}) {
   const v = viewOf(h);
   const ok = (x) => (!filter.cell || x.cell === filter.cell) && (!filter.kind || x.kind === filter.kind) && (!filter.addr || x.addr === filter.addr);
   const live = v.order.filter((e) => e.kind !== 'retract' && !v.retracted.has(e.id));
+  let conflicts = null; // found when asked for, over the live entries taken here: walking back from the newest entry of every address with differing bodies costs the length of the log for each (tools/upstream/lazy-conflicts)
   return {
     entries: live.filter(ok),
     retractions: v.retractions,
-    conflicts: findConflicts(v, live).filter((c) => (!filter.cell || c.cell === filter.cell) && (!filter.addr || c.addr === filter.addr)),
+    get conflicts() { return conflicts || (conflicts = findConflicts(v, live).filter((c) => (!filter.cell || c.cell === filter.cell) && (!filter.addr || c.addr === filter.addr))); },
     corrupt: v.corrupt,
     frontier: v.frontier,
   };
@@ -670,9 +671,10 @@ export function ground(h) {
 export function status(h) {
   const v = viewOf(h);
   const live = v.order.filter((e) => e.kind !== 'retract' && !v.retracted.has(e.id));
+  let conflicts = null; // as in fold: found when asked for
   return {
     name: h.name, dir: h.dir, entries: v.entries.size, live: live.length, retracted: v.retracted.size,
-    writers: v.writers, frontier: v.frontier, conflicts: findConflicts(v, live).length,
+    writers: v.writers, frontier: v.frontier, get conflicts() { return conflicts === null ? (conflicts = findConflicts(v, live).length) : conflicts; },
     corrupt: v.corrupt.length, dangling: v.dangling,
     frames: v.order.filter((e) => e.kind === 'frame').length,
   };
