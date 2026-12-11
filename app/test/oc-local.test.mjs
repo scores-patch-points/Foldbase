@@ -67,20 +67,22 @@ test('EODB_OPENCODE_URL is used as given, without anything being probed or start
   assert.deepEqual([oc.url, oc.password, oc.source], ['http://127.0.0.1:4096', 'pw', 'EODB_OPENCODE_URL']);
 });
 
-/** a stand-in for the bundled binary: serves /api/info with a password and writes its own service.json where it was started */
-function fakeBinary(dir, { password = 'pw-bundled', body = null } = {}) {
+/** a stand-in for the bundled binary: answers on the port it is told and takes the password it is given, as the real one does */
+function fakeBinary(dir, { body = null } = {}) {
   const bin = path.join(dir, 'opencode');
   fs.writeFileSync(bin, body || [
     '#!/usr/bin/env node',
-    "import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';",
-    `const pw = '${password}';`,
+    "const http = require('node:http');",
+    'const a = process.argv.slice(2);',
+    "const at = Number(a[a.indexOf('--port') + 1] || 0);",
+    "const pw = process.env.OPENCODE_SERVER_PASSWORD || 'pw-bundled';",
     'const s = http.createServer((req, res) => {',
     "  const ok = req.headers.authorization === 'Basic ' + Buffer.from('opencode:' + pw).toString('base64');",
     "  if (!ok) return res.writeHead(401).end('{}');",
     "  if (req.url === '/api/info') return res.end(JSON.stringify({ version: '2.0.29' }));",
     '  res.writeHead(404).end();',
     '});',
-    "s.listen(0, '127.0.0.1', () => fs.writeFileSync(path.join(process.cwd(), 'service.json'), JSON.stringify({ id: 'x', version: '2.0.29', url: 'http://127.0.0.1:' + s.address().port, password: pw })));",
+    "s.listen(at, '127.0.0.1');",
     "for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => s.close(() => process.exit(0)));",
   ].join('\n'), { mode: 0o755 });
   return bin;
@@ -92,9 +94,9 @@ test('with nothing running the bundled copy is started, says where it is, and is
   const oc = await resolveOc({ env: { EODB_OPENCODE_BIN: bin }, home: dir, cwd: dir, waitMs: 8000 });
   t.after(() => oc.stop());
   assert.equal(oc.source, 'bundled');
-  assert.equal(oc.password, 'pw-bundled');
-  assert.equal(await answers(oc), true, 'the started server answers');
-  assert.ok(fs.existsSync(path.join(dir, '.foldbase', 'opencode', 'service.json')), 'it was started in its own folder');
+  assert.match(oc.password, /^[A-Za-z0-9_-]{20,}$/, 'a password is made for it, not typed by anyone');
+  assert.equal(await answers(oc), true, 'the started server answers at the address it was told');
+  assert.ok(fs.existsSync(path.join(dir, '.foldbase', 'opencode')), 'it was started in its own folder');
   oc.stop();
   for (let i = 0; i < 40 && oc.child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 50));
   assert.notEqual(oc.child.exitCode, null, 'the child is gone when asked');
@@ -108,7 +110,9 @@ test('a bundled copy that will not come up fails with what it last said, and is 
 
 test('nothing running and nothing bundled: the error names both ways to give it one', async () => {
   const dir = tmp('oc-none-');
-  await assert.rejects(() => resolveOc({ env: {}, cwd: dir, home: dir, waitMs: 500 }), (e) => /EODB_OPENCODE_BIN/.test(e.message) && /EODB_OPENCODE_URL/.test(e.message));
+  // pointed at a copy that is not there, so this holds whether or not one was installed on this computer
+  const nowhere = path.join(dir, 'no-copy-here');
+  await assert.rejects(() => resolveOc({ env: { EODB_OPENCODE_BIN: nowhere }, cwd: dir, home: dir, waitMs: 500 }), (e) => /EODB_OPENCODE_BIN/.test(e.message) && /EODB_OPENCODE_URL/.test(e.message));
 });
 
 test("the files looked at are the named one first, then this computer's own", () => {
@@ -135,5 +139,35 @@ test('an .onion pocket device counts as encrypted; a plain one does not', async 
   const onion = await resolveOc({ env: { EODB_OPENCODE_POCKET: 'http://abc123.onion' }, cwd: tmp('oc-onion-'), home: tmp('oc-onion-home-') });
   assert.equal(onion.url, 'http://abc123.onion');
   await assert.rejects(() => resolveOc({ env: { EODB_OPENCODE_POCKET: 'http://192.168.1.9:4096' }, cwd: tmp('oc-lan-'), home: tmp('oc-lan-home-') }), /not encrypted/);
+});
+
+
+test('stopping the bundled copy stops the server it started, not just the launcher', async (t) => {
+  const dir = tmp('oc-tree-');
+  const live = await serve('pw-tree');
+  t.after(() => shut(live.s));
+  const pidFile = path.join(dir, 'forked.pid');
+  // a stand-in that forks a child of its own (as the real one does), writes its service.json, and then just waits
+  const body = [
+    '#!/usr/bin/env node',
+    "const { spawn } = require('node:child_process');",
+    "const http = require('node:http');",
+    "const fs = require('node:fs');",
+    'const a = process.argv.slice(2);',
+    "const at = Number(a[a.indexOf('--port') + 1] || 0);",
+    "const kid = spawn('sleep', ['60'], { stdio: 'ignore' });",
+    'fs.writeFileSync(' + JSON.stringify(pidFile) + ', String(kid.pid));',
+    "http.createServer((q, r) => r.end('{}')).listen(at, '127.0.0.1');",
+    'setInterval(() => {}, 1000);',
+  ].join('\n');
+  const bin = fakeBinary(dir, { body });
+  const oc = await startBundled({ env: { EODB_OPENCODE_BIN: bin }, home: dir, waitMs: 5000 });
+  assert.equal(oc.source, 'bundled');
+  const forked = Number(fs.readFileSync(pidFile, 'utf8'));
+  assert.ok(forked > 0);
+  oc.stop();
+  let gone = false;
+  for (let i = 0; i < 60 && !gone; i++) { await new Promise((r) => setTimeout(r, 50)); try { process.kill(forked, 0); } catch { gone = true; } }
+  assert.equal(gone, true, 'the server it started went with it');
 });
 

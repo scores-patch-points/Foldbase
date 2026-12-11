@@ -78,3 +78,32 @@ test('pair() mints a code (authed); connect() redeems it without auth', async ()
   assert.equal(r.token, 'tok123');
   await shutdown(s);
 });
+
+test('a plain address on another machine is refused before anything is sent, whoever the caller is', async (t) => {
+  let asked = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => { asked++; return { ok: true, status: 200, json: async () => ({}) }; };
+  t.after(() => { globalThis.fetch = real; });
+  const plain = { url: 'http://10.0.0.5:4096', username: 'opencode', password: 'pw' };
+  for (const go of [
+    () => info(plain),
+    () => createSession(plain),
+    () => prompt(plain, 's', 'hi'),
+    () => pair(plain),
+    () => connect(plain, 'code'),
+  ]) await assert.rejects(go, /not encrypted/);
+  assert.equal(asked, 0, 'nothing left this computer');
+});
+
+test('the same driver still talks to this computer and to an encrypted address', async (t) => {
+  const seen = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { seen.push([url, init.headers.authorization]); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+  t.after(() => { globalThis.fetch = real; });
+  await info({ url: 'http://127.0.0.1:4096', password: 'pw' });
+  await info({ url: 'https://pocket.example', password: 'pw' });
+  await info({ url: 'http://abc.onion', password: 'pw' });
+  assert.equal(seen.length, 3);
+  assert.equal(seen[1][0], 'https://pocket.example/api/info');
+});
+

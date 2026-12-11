@@ -10,7 +10,8 @@
 //      nothing has to be typed. The chat in the page and the coding agent are then the same server: one set of
 //      sessions, one model, one workspace.
 //   3. Otherwise the copy bundled beside this app (app/vendor/opencode/bin/opencode, or EODB_OPENCODE_BIN) is
-//      started once, in ~/.foldbase/opencode, and kept for as long as this server runs.
+//      started in ~/.foldbase/opencode on a port picked and a password made here, and stopped with this server.
+//      It is told where to answer rather than trusted to write a service.json: that is asked of /api/info.
 //
 // A service.json is never trusted: a file that cannot be read, names no address, or whose server does not answer
 // with that password is skipped, and the next is tried. When nothing answers and no copy is bundled, the error names
@@ -18,6 +19,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import net from 'node:net';
+import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { place } from './oc-find.mjs';
@@ -74,21 +77,43 @@ export async function discover(opts = {}) {
 export const bundledBinary = ({ env = process.env } = {}) => env.EODB_OPENCODE_BIN || path.join(here, 'vendor', 'opencode', 'bin', 'opencode');
 
 /** start the bundled copy once, in its own folder, and wait for it to say where it is. */
-export async function startBundled({ env = process.env, home = os.homedir(), fetchImpl = fetch, spawnImpl = spawn, waitMs = 20000, stepMs = 250 } = {}) {
+/** a port nothing is listening on, asked of the system and then let go: the copy is told exactly where to answer */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
+  });
+}
+
+export async function startBundled({ env = process.env, home = os.homedir(), fetchImpl = fetch, spawnImpl = spawn, waitMs = 20000, stepMs = 250, port } = {}) {
   const bin = bundledBinary({ env });
   if (!fs.existsSync(bin)) throw new Error(`no OpenCode server answers on this computer, and none is bundled at ${bin}: put a copy there or set EODB_OPENCODE_BIN, or start one and set EODB_OPENCODE_URL`);
   const work = path.join(home, '.foldbase', 'opencode');
   fs.mkdirSync(work, { recursive: true, mode: 0o700 });
+  // told where to answer, rather than left to write a service.json somewhere of its own choosing: a copy started with --service
+  // in a fresh folder can attach to something else, or write nothing at all. A port we chose and a password we made are read back
+  // by asking /api/info, which is the only thing that proves a server is there.
+  const at = port || await freePort();
+  const password = randomBytes(24).toString('base64url');
+  const url = `http://127.0.0.1:${at}`;
   // env is what this process has plus what was asked: a bundled copy still needs PATH and HOME to run at all
-  const child = spawnImpl(bin, ['serve', '--service'], { cwd: work, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  // its own process group: the copy starts a server of its own, and stopping the one we launched has to stop that one too
+  const own = process.platform !== 'win32';
+  const child = spawnImpl(bin, ['serve', '--hostname', '127.0.0.1', '--port', String(at)], { cwd: work, env: { ...process.env, ...env, OPENCODE_SERVER_PASSWORD: password }, stdio: ['ignore', 'pipe', 'pipe'], detached: own });
   let last = '';   // the last thing it said, for the error if it never comes up
   const note = (b) => { last = String(b).trim().split('\n').pop() || last; };
   child.stdout?.on('data', note); child.stderr?.on('data', note);
-  const stop = () => { try { child.kill('SIGTERM'); } catch { /* already gone */ } };
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    try { if (own && child.pid) process.kill(-child.pid, 'SIGTERM'); else child.kill('SIGTERM'); } catch { /* already gone */ }
+  };
+  const oc = { url, user: 'opencode', password, source: 'bundled', child, stop };
   const deadline = Date.now() + waitMs;
   while (Date.now() < deadline) {
-    const s = readService(path.join(work, 'service.json'));
-    if (s && await answers(s, { fetchImpl })) return { ...s, source: 'bundled', child, stop };
+    if (await answers(oc, { fetchImpl })) return oc;
     if (child.exitCode !== null) break;
     await new Promise((r) => setTimeout(r, stepMs));
   }
