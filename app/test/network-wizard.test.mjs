@@ -95,5 +95,12 @@ test('the badge and the details window come from the engine\'s summary; a failin
   assert.match(a.ctx.netBadge(), /netbadge nb-ok.*WXYZ/s, 'a relay is a dead drop: green'); const personal = app({ places: [{ uri: 'relay:https://r.example', ok: true, role: 'personal' }], linked: true }); assert.match(personal.ctx.netBadge(), /nb-warn/, 'the same relay as personal storage is not a meeting point: amber'); assert.match(app().ctx.netBadge(), /nb-solo/, 'nothing shared: grey'); a.ctx.openNetwork(); assert.match(a.text(), /This network/); assert.match(a.text(), /ABCD-1234/);
   a.ctx.U.shareLink = 'https://app.example/#join=abc'; a.ctx.openNetwork(); assert.ok(a.sheet().includes('value="https://app.example/#join=abc"'));
   const broken = app(); vm.runInContext('ENGINE.networkSummary=()=>{throw new Error("not ready")}', broken.ctx); assert.equal(broken.ctx.netBadge(), ''); broken.ctx.openNetwork(); assert.equal(broken.sheet(), '', 'and nothing opens');
-  assert.ok(page.includes("+netBadge()\n  +'<button class=\"topbtn\""), 'the badge sits next to the network\'s name in the page header');
+  const head = page.slice(page.indexOf('function spaceHead(){'), page.indexOf("spaceMenu()+'</div>';}", page.indexOf('function spaceHead(){')));
+  assert.ok(head.length > 100 && !head.includes('netBadge()'), 'the device badge is no longer in the page header beside the space name');
+  const foot = page.slice(page.indexOf(`h+='<div class="side-foot">'`)); const footEnd = foot.slice(0, foot.indexOf("'</div>';"));
+  assert.ok(footEnd.includes("'Recycle bin'") && footEnd.includes("'Settings'") && !footEnd.includes("'Devices'"), 'the sidebar\'s foot has no Devices row any more: Devices is a part of Settings');
+  assert.ok(page.includes("devices:P.device+P.link+") && page.includes("h+=thisDeviceCard(sign)||"), 'Settings > Devices opens on this device (one card: its badge, how it stands, how it signs, and the way into the network map)');
+  assert.ok(page.includes("'sliders-horizontal','Settings','',netDot()"), 'Settings carries a dot only when the network needs a look, so a waiting private conversation is still seen from the sidebar');
+  assert.ok(page.includes("SECTIONS.filter(x=>x[0]!=='net').map("), 'and the menu choices do not offer a Devices entry that would show nothing');
+  assert.ok(page.includes("NAVOPEN?'Close':'Menu',!NAVOPEN&&(NETINV.length>0?'a private conversation is waiting'"), 'on a phone the Menu tab says a private conversation is waiting, since the badge is now inside the menu (and, after it, that nothing is saved yet)');
 });

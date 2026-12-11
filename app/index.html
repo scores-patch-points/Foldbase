@@ -13,6 +13,22 @@
 <script src="./fileedit.js"></script>
 <script src="./people.js"></script>
 <script src="./drive.js"></script>
+<script src="./viewmode.js"></script>
+<script src="./presence.js"></script>
+<script src="./contextmenu.js"></script>
+<script src="./spacetint.js"></script>
+<script src="./sidehide.js"></script>
+<script src="./enginepin.js"></script>
+<script src="./webcache.js"></script>
+<script src="./pageread.js"></script>
+<script src="./wikiprofile.js"></script>
+<script src="./panini.js"></script>
+<script src="./searchpage.js"></script>
+<script src="./bookmarks.js"></script>
+<script src="./setuppaths.js"></script>
+<script src="./explore.js"></script>
+<script src="./vlc.js"></script>
+<script src="./capture.js"></script>
 <script src="./sources.js"></script>
 <script src="./always-on.js"></script>
 <script src="./forms-ui.js"></script>
@@ -271,6 +287,7 @@ summary.adv-sum{font-size:15px;font-weight:600;color:var(--ink)}
  #tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--s1);border-top:1px solid var(--line);z-index:40;padding-bottom:env(safe-area-inset-bottom)}
  #tabbar .t{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 0 8px;font-size:11px;color:var(--mut);border:0;background:none;cursor:pointer;min-height:54px}
  #tabbar .t svg{width:22px;height:22px}
+ #tabbar .t{position:relative}#tabbar .tdot{position:absolute;top:8px;left:calc(50% + 6px);width:8px;height:8px;border-radius:50%;background:var(--accent,#7c5cff)}
  #tabbar .t.on{color:var(--acc)}
  section.main{padding-bottom:110px}
  body.viewing aside:where(#side){display:none}
@@ -472,6 +489,83 @@ summary.adv-sum{font-size:15px;font-weight:600;color:var(--ink)}
 .drow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);cursor:pointer}
 .drow:last-child{border-bottom:0}
 .drow.away .dnm,.drow.away .dic{opacity:.6}
+.dsub{display:block;font-weight:400;font-size:12px;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+.setdot{flex:none;width:8px;height:8px;margin-left:auto;border-radius:50%;background:var(--warn,#d29922)}.setdot.ask{background:var(--accent,#7c5cff)}
+/* the home page's cards (bookmarks.js) */
+.widgets{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin:0 0 14px}
+.wcard{border:1px solid var(--line);border-radius:var(--r-md);background:var(--s1);padding:12px 14px;min-width:0}.wcard.wsearch{grid-column:1/-1;padding:0 14px}
+.wchip{border:1px solid var(--line2);background:var(--s1);color:var(--ink);border-radius:999px;padding:0 12px;min-height:30px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;font-size:13px;cursor:pointer}.wchip:hover,.wchip:focus-visible{background:var(--sel);outline:none}.wchip.wmore{color:var(--mut)}
+@media (max-width:800px){.wchip{min-height:44px}}
+.wsearch form{display:flex;gap:10px;align-items:center}.wsearch input{flex:1;min-width:0;font:inherit;font-size:16px;border:0;background:none;color:var(--ink);outline:none;height:48px}
+/* the app's own search results (searchpage.js) */
+#sp-layer{position:fixed;inset:0;z-index:55;background:var(--bg);display:flex;flex-direction:column}#sp-layer[hidden]{display:none}#sp-layer .pr-head{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.setmore{margin:14px 0}.setmore>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--mut);font-size:13px;font-weight:600}.setlead{margin:2px 2px 14px}
+.sp-eng{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}.sp-eng small{color:var(--mut);margin-right:2px}
+.sp-f{flex:1;display:flex;gap:8px;align-items:center}.sp-f input{flex:1;min-width:0;font:inherit;font-size:16px;border:0;background:none;color:var(--ink);outline:none;height:44px}
+.sp-body{flex:1;overflow:auto;padding:6px 20px 60px;max-width:820px;width:100%}.sp-body h4{margin:16px 0 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.sp-r{padding:8px 0;border-bottom:1px solid var(--line)}.sp-t{border:0;background:none;color:var(--acc);font:inherit;font-weight:600;font-size:16px;text-align:left;padding:0;cursor:pointer;min-height:32px}.sp-t:hover{text-decoration:underline}.sp-u{color:var(--mut);font-size:12.5px}
+/* a page that is clickable everywhere (pageread.js) */
+#capbar{position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:66;display:flex;align-items:center;gap:10px;background:var(--s1);border:1px solid var(--line2);border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.28);padding:6px 10px 6px 14px}#capbar[hidden]{display:none}#capbar b{font-weight:600}#capbar #cap-t{font-variant-numeric:tabular-nums;color:var(--mut)}.cap-dot{width:10px;height:10px;border-radius:50%;background:var(--bad);animation:cap-pulse 1.2s ease-in-out infinite}.cap-dot.paused{animation:none;background:var(--mut)}@keyframes cap-pulse{50%{opacity:.35}}
+@media (max-width:800px){#capbar{top:auto;bottom:calc(70px + env(safe-area-inset-bottom));flex-wrap:wrap;border-radius:14px}}
+#vlcbar{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:64;width:min(560px,calc(100vw - 24px));background:var(--s1);border:1px solid var(--line2);border-radius:14px;box-shadow:0 14px 36px rgba(0,0,0,.28);padding:10px 12px;display:flex;flex-direction:column;gap:8px}#vlcbar[hidden]{display:none}
+#vlcbar .vb-top{display:flex;align-items:center;gap:8px}#vlcbar .vb-top b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#vlcbar .vb-top small{color:var(--mut)}#vlcbar .vb-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#vlcbar .vb-seek{flex:1;min-width:120px}#vlcbar .vb-t{font-size:12px;color:var(--mut);white-space:nowrap}#vlcbar .vb-vol{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut)}#vlcbar .vb-note{margin:0;font-size:12px}
+@media (max-width:800px){#vlcbar{bottom:calc(70px + env(safe-area-inset-bottom))}}
+body.explore #main :is(.sp-r,.blk,p,li,td,th,.mrow,.pr-q,[data-menu]):hover,body.explore #bz-layer :is(.bz-tile,.bz-bm button):hover{outline:2px solid var(--acc);outline-offset:2px;cursor:crosshair}
+#ex-panel{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);z-index:65;background:var(--s1);border-left:1px solid var(--line);display:flex;flex-direction:column}#ex-panel[hidden]{display:none}
+#ex-panel .ex-head{display:flex;gap:10px;align-items:center;padding:10px 54px 10px 14px;border-bottom:1px solid var(--line)}#ex-panel .ex-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ex-panel .ex-head small{color:var(--mut);white-space:nowrap}
+#ex-panel #pr-panel{flex:1;min-height:0;border-left:0;overflow:auto;padding:16px}#ex-panel .ex-foot{padding:10px 14px;border-top:1px solid var(--line)}
+body.ex-open #main{margin-right:min(420px,100vw)}body.ex-open #bz-layer{right:min(420px,100vw)!important}
+@media (max-width:800px){#ex-panel{top:auto;height:62vh;width:100%;border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0}body.ex-open #main{margin-right:0}body.ex-open #bz-layer{right:0!important}#ex-panel .ex-head{padding-right:14px}}
+#pr-layer{position:fixed;inset:0;z-index:55;background:var(--bg);display:flex;flex-direction:column}#pr-layer[hidden]{display:none}
+#pr-layer .pr-head{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}#pr-layer .pr-head small{color:var(--mut);margin-left:auto}
+#pr-layer .pr-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+#pr-text{overflow:auto;padding:22px 28px 60px;max-width:760px;line-height:1.7;font-size:16px}#pr-panel{overflow:auto;padding:16px;border-left:1px solid var(--line);background:var(--s1)}
+#pr-panel .pn-c{padding:6px 0}#pr-panel .pn-ws{display:flex;flex-wrap:wrap;gap:6px}#pr-panel .pn-w{display:inline-flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:13px}#pr-panel .pn-w small{color:var(--mut)}
+#pr-panel .wp-c{padding:8px 0;border-top:1px solid var(--line)}#pr-panel a.b{text-decoration:none;display:inline-flex}
+#pr-panel h3{margin:0 0 6px}#pr-panel h4{margin:14px 0 6px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}#pr-panel .b{margin:0 4px 4px 0}
+.pr-s{cursor:pointer;border-radius:4px}.pr-s:hover,.pr-s:focus-visible,.pr-s.on{background:var(--sel);outline:none}
+.pr-m{background:none;color:inherit;border-bottom:1px dotted var(--mut);cursor:pointer}.pr-m.ref{border-bottom:2px solid var(--acc)}.pr-m:hover{background:var(--accbg)}
+.pr-q{padding:6px 8px;border-radius:8px;cursor:pointer;font-size:13.5px;color:var(--ink2)}.pr-q:hover{background:var(--sel)}
+@media (max-width:800px){#pr-layer .pr-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 42vh}#pr-panel{border-left:0;border-top:1px solid var(--line)}}
+/* hiding the left panel (sidehide.js): a computer only; the buttons that bring it back stay below the Browser (z 60) so its own bar is never covered */
+.sidehidebtn{display:none}.sidehide-row{display:none!important}.sidehide-row kbd{margin-left:auto;color:var(--mut);font:inherit;font-size:12px}#sidebtns,#sideedge{display:none}
+@media (min-width:801px){
+ .sidehidebtn{display:inline-flex;align-items:center;justify-content:center;font-size:20px;line-height:1}.sidehide-row{display:flex!important}
+ body.sidehide aside#side{display:none}
+ body.sidehide.sidepeek aside#side{display:flex;position:fixed;left:0;top:0;bottom:0;height:auto;z-index:70;box-shadow:14px 0 40px rgba(0,0,0,.35)}
+ body.sidehide #sidebtns{display:flex;position:fixed;left:10px;top:10px;z-index:30;gap:6px}body.sidehide.sidepeek #sidebtns{display:none}
+ #sidebtns button{width:36px;height:36px;border:1px solid var(--line2);border-radius:10px;background:var(--s1);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}#sidebtns button[hidden]{display:none}#sidebtns #sidesearch{width:auto;padding:0 14px;gap:8px;font:inherit;font-size:13px;color:var(--mut)}
+ body.in-browse #sidebtns{z-index:66}body.in-browse #sidesearch,body.in-browse #sidebz{display:none}body.sidehide.in-browse #bz-layer .bz-tabs{padding-left:54px}body.in-browse #sideedge{z-index:67}
+ body.sidehide #sideedge{display:block;position:fixed;left:0;top:0;bottom:0;width:6px;z-index:31}body.sidehide.sidepeek #sideedge{display:none}
+ body.sidehide .bcrumbs{padding-left:96px}
+}
+/* a tint for each space, set on the page by spacetint.js as --th (hue) and --ts (strength) */
+:root{--th:212;--ts:.07;--tint:hsl(var(--th) 68% 52%)}
+html:not([data-tint="none"]) aside#side{background:linear-gradient(180deg,color-mix(in srgb,var(--tint) calc(var(--ts)*180%),var(--bg)),color-mix(in srgb,var(--tint) calc(var(--ts)*70%),var(--bg)))}
+#side .it.on,#side .menu .mi.cur{background:color-mix(in srgb,var(--tint) calc(var(--ts)*220%),var(--sel))}
+html[data-tint="none"] body::before{display:none}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:2px;background:var(--tint);opacity:.85;z-index:200;pointer-events:none}
+@media (max-width:800px){#tabbar{background:color-mix(in srgb,var(--tint) calc(var(--ts)*100%),var(--s1))}}
+.sdot.none{background:var(--mut);box-shadow:none}.swatch.none{background:var(--s2);border-color:var(--line2)}.swatch.none.on{border-color:var(--ink)}
+.sdot{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:hsl(var(--th) 68% 52%);box-shadow:0 0 0 2px color-mix(in srgb,hsl(var(--th) 68% 52%) 25%,transparent)}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 12px}.swatch{width:44px;height:44px;border-radius:50%;border:2px solid transparent;background:hsl(var(--th) 68% 52%);cursor:pointer;padding:0}.swatch.on{border-color:var(--ink);box-shadow:0 0 0 3px var(--s1) inset}
+.hue{display:flex;align-items:center;gap:12px;margin:4px 0 12px}.hue input{flex:1;height:28px;-webkit-appearance:none;appearance:none;background:none}
+.hue input::-webkit-slider-runnable-track{height:14px;border-radius:999px;background:linear-gradient(90deg,hsl(0 68% 52%),hsl(60 68% 52%),hsl(120 68% 52%),hsl(180 68% 52%),hsl(240 68% 52%),hsl(300 68% 52%),hsl(359 68% 52%))}
+.hue input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-6px;border-radius:50%;background:hsl(var(--th) 68% 52%);border:3px solid var(--s1);box-shadow:0 0 0 1px var(--ink)}
+.hue input::-moz-range-track{height:14px;border-radius:999px;background:linear-gradient(90deg,hsl(0 68% 52%),hsl(60 68% 52%),hsl(120 68% 52%),hsl(180 68% 52%),hsl(240 68% 52%),hsl(300 68% 52%),hsl(359 68% 52%))}
+.hue input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:hsl(var(--th) 68% 52%);border:3px solid var(--s1);box-shadow:0 0 0 1px var(--ink)}
+.pres{display:inline-flex;align-items:center;flex:none}.presl{display:inline-flex}.presi{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin-left:-6px;border-radius:50%;border:2px solid var(--bg);background:var(--accbg,var(--sel2));color:var(--acc);font:600 12px/1 inherit;font-style:normal}.presl .presi:first-child{margin-left:0}.presi.more{background:var(--s2);color:var(--mut)}
+.vmode{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden;flex:none}.vmode .vm{border:0;background:none;color:var(--mut);font:600 12.5px/1 inherit;padding:0 12px;min-height:34px;cursor:pointer}.vmode .vm.on{background:var(--sel2);color:var(--ink)}.vmode .vm:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+@media (max-width:800px){.vmode .vm{min-height:44px;padding:0 14px}}
+.vtw{overflow-x:auto;background:var(--s1);border:1px solid var(--line);border-radius:var(--r-md)}
+.vtable{width:100%;border-collapse:collapse;font-size:13.5px}.vtable th,.vtable td{text-align:left;padding:0 14px;height:48px;border-bottom:1px solid var(--line);white-space:nowrap}.vtable tbody tr:last-child>*{border-bottom:0}
+.vtable thead th{font-size:12px;font-weight:600;color:var(--mut);height:40px;background:var(--s2);position:sticky;top:0}
+.vtable .vth{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;min-height:40px}.vtable .vth:hover{color:var(--ink)}
+.vtable .vtr{cursor:pointer}.vtable .vtr:hover,.vtable .vtr:focus-visible{background:var(--s2);outline:none}.vtable .vtr.away .vtx,.vtable .vtr.away .vic{opacity:.6}
+.vtable .vname{font-weight:600;min-width:180px;max-width:360px;position:sticky;left:0;z-index:1;background:var(--s1)}.vtable .vtr:hover .vname,.vtable .vtr:focus-visible .vname{background:var(--s2)}.vtable thead th:first-child{position:sticky;left:0;z-index:2}.vtable .vwrap{display:flex;align-items:center;gap:10px;min-width:0}.vtable .vic{color:var(--acc);font-size:18px;flex:none;width:24px;text-align:center}.vtable .vtx{overflow:hidden;text-overflow:ellipsis}
+.vtable .v-size,.vtable .v-secs,.vtable .v-time{color:var(--dim);font-variant-numeric:tabular-nums}
+.dwhy{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.drow .pill{flex:none;font-size:12px}.pill.arr{background:var(--bluebg)}.pill.stk{background:var(--warnbg)}   /* not .b or .c: .b is the button class, with a 44px touch height */
 .drow:hover{background:var(--s2)}
 .dic{color:var(--acc);font-size:18px;width:24px;text-align:center;flex:none}
 .dnm{flex:1;font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -567,7 +661,8 @@ body.immersive #main .vfile{height:100dvh}
 .swatches{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.swatches .sw{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}.swatches .sw.on{border-color:var(--fg);box-shadow:0 0 0 2px var(--bg) inset}
 .srow small{display:block;color:var(--mut);font-weight:400}
 /* Drive folders and the icon buttons */
-.dbar{display:flex;align-items:center;gap:8px;margin:0 0 6px;min-height:44px}.dpath{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow-x:auto;white-space:nowrap;font-size:14px;color:var(--mut)}.dpath b{color:var(--fg);font-weight:600;padding:6px 6px}.dpath button{border:0;background:none;color:inherit;font:inherit;padding:6px 6px;border-radius:8px;cursor:pointer}.dpath button:hover{background:var(--sel)}.dpath i{display:inline-flex;font-style:normal}.dpath svg{width:12px;height:12px}
+.dbar{display:flex;align-items:center;gap:8px;margin:0 0 6px;min-height:44px}.dtrail{margin:0 0 4px -6px;flex:none}.dtools{justify-content:space-between;gap:12px;margin:0 0 12px;min-height:44px}.dtools .chips{flex:1;min-width:0;margin:0!important}.dtools .itools{margin-left:auto}
+.dpath{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow-x:auto;white-space:nowrap;font-size:14px;color:var(--mut)}.dpath b{color:var(--fg);font-weight:600;padding:6px 6px}.dpath button{border:0;background:none;color:inherit;font:inherit;padding:6px 6px;border-radius:8px;cursor:pointer}.dpath button:hover{background:var(--sel)}.dpath i{display:inline-flex;font-style:normal}.dpath svg{width:12px;height:12px}
 .itools{display:flex;gap:8px;align-items:center;flex:none}.ibtn{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;border:0;background:var(--sel);color:var(--fg);cursor:pointer;padding:0;transition:background .12s}.ibtn:hover{background:var(--sel2)}.ibtn svg{width:21px;height:21px}.ibtn.solid{background:var(--fg);color:var(--bg)}.ibtn.solid:hover{background:var(--fg);opacity:.88}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:2px 0 10px}.ftile{position:relative;display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--s1)}.fgo{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:0 4px 0 12px;min-height:48px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.fgo svg{flex:none;width:20px;height:20px;color:var(--mut)}.fgo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmore{flex:none;width:40px;height:40px;border:0;background:none;color:var(--mut);cursor:pointer;border-radius:50%}.fmore svg{width:16px;height:16px}.fmore:hover{background:var(--sel)}
 .dmv{flex:none;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer;padding:0;opacity:.0}.dmv svg{width:16px;height:16px}.dmv:hover{background:var(--sel);color:var(--fg)}.drow:hover .dmv,.card:hover>.dmv,.kcard:hover .dmv,.lrow:hover .dmv,.arow:hover .dmv,.dmv:focus-visible{opacity:1}.card>.dmv{position:absolute;right:8px;top:8px}
@@ -631,7 +726,7 @@ body.immersive #main .vfile{height:100dvh}
 #side .sw .menu{left:16px;right:16px;top:calc(100% - 4px)}
 #side .menu.on{display:block}
 .menu .mh{font-size:11px;letter-spacing:.08em;font-weight:600;color:var(--mut);padding:8px 10px 4px;text-transform:uppercase}
-.menu .mi{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:8px;cursor:pointer;color:var(--ink);font-size:14.5px}
+.menu .mi{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:8px;cursor:pointer;color:var(--ink);font-size:14.5px;font-weight:500;line-height:1.3}.menu .mi.cur{font-weight:600}.menu .mi span{min-width:0}   /* the menu sits inside the space button, which is bold: its items are their own weight, not that one's */
 .menu .mi:hover{background:var(--sel)}
 .menu .mi svg{color:var(--mut);flex:none}
 .menu .mi .gap{width:1.15em;flex:none}
@@ -676,7 +771,7 @@ section.main#main{padding:0;background:var(--canvas);min-width:0}
 .content .wrap tbody tr:last-child td{border-bottom:0}
 .content .wrap tbody tr:hover td{background:var(--sel)}
 .content .types .ty{border-radius:12px;padding:12px 14px}
-.empty{border:1px dashed var(--line2);border-radius:14px;padding:26px;background:var(--s1);color:var(--mut);max-width:560px}
+.empty{border:1px dashed var(--line2);border-radius:14px;padding:26px;background:var(--s1);color:var(--mut);max-width:none;width:100%;box-sizing:border-box;text-align:center}.empty .acts{display:flex;justify-content:center;gap:8px}
 .empty p{margin:0 0 14px}
 body.indoc .content{padding:0}
 #main .gd{margin:0;height:calc(100vh - var(--topH) - var(--nlgd-h,0px))}
@@ -723,6 +818,7 @@ body.inchat .cinput{max-width:800px;margin:0 auto;padding:8px 20px 20px;flex:non
 .gtop{flex-wrap:nowrap!important}.more{position:absolute;right:10px;top:56px;z-index:25;background:var(--s1);border:1px solid var(--line2);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.35);padding:6px;display:flex;flex-direction:column;min-width:210px}.more button{display:flex;gap:10px;align-items:center;background:none;border:0;color:var(--ink);font:inherit;padding:11px 12px;text-align:left;border-radius:8px;cursor:pointer}.more button:hover{background:var(--sel)}
 .gd.voice .gtool,.gd.voice .gout{display:none}.gd.voice .paper{min-height:220px;padding:22px 24px;box-shadow:none;border-radius:12px}.gd.voice .vcard{margin-bottom:12px}
 .ktake label.b{border:1px solid var(--line2);border-radius:8px;display:inline-flex;gap:6px;align-items:center;min-height:40px;padding:0 12px}
+.modal.ctx.on{display:block;background:transparent;padding:0}.modal.ctx .sheet{position:fixed;width:min(300px,92vw);max-height:70vh;padding:6px;border:1px solid var(--line2);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.3)}.modal.ctx .sheet .fh{margin:0 0 2px;padding:2px 8px}.modal.ctx .sheet .fh button{display:none}.modal.ctx .sheet .shname{font-size:12px;font-weight:600;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}[data-menu]{-webkit-touch-callout:none}
 .modal.bottom.on{align-items:flex-end;padding:0}.modal.bottom .sheet{width:100%;max-width:520px;margin:0 auto;border-radius:18px 18px 0 0;padding-bottom:calc(22px + env(safe-area-inset-bottom))}
 @media (max-width:800px){.modal.bottom .sheet{max-width:none}#storebar{bottom:calc(66px + env(safe-area-inset-bottom))!important}
 .gtool{flex-wrap:nowrap!important;overflow-x:auto;margin:6px 8px;border-radius:12px;flex:none}.gtool .tb{flex:none;width:38px;height:38px}.gtool select{flex:none}.gcanvas{padding:12px 10px 110px}.paper{padding:18px 14px}}
@@ -844,10 +940,10 @@ body{font-family:var(--sans)}h1,h2{letter-spacing:-.02em}
 body[data-at=videos] .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
 </style><style>
 #side .nkids{margin-left:14px;padding-left:2px}
-#side .navscroll>.nsec,#side .nhead{padding-top:12px;padding-bottom:2px}#side .navscroll .it{min-height:32px;padding-top:4px;padding-bottom:4px}
+#side .navscroll>.nsec,#side .nhead{padding-top:12px;padding-bottom:2px}#side .navscroll .it,#side .navpin .it{min-height:32px;padding-top:4px;padding-bottom:4px}#side .navpin{flex:none;padding:2px 0 6px}
 .arow{border-bottom:1px solid var(--line);padding:8px 0}.ahead{display:flex;gap:10px;align-items:center}.alink{flex:1;min-width:0;text-align:left;background:none;border:0;color:var(--ink);font:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;padding:6px 0}.alink[disabled]{cursor:default}.ahead small{color:var(--mut)}.arow audio{width:100%;height:36px;margin-top:4px}
 body[data-at=audio] .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
-@media (max-width:800px){#side .navscroll .it{min-height:44px}.alink{min-height:44px}}
+@media (max-width:800px){#side .navscroll .it,#side .navpin .it{min-height:44px}.alink{min-height:44px}}
 </style><style>.tname{display:inline-flex;gap:6px;align-items:center;background:none;border:0;padding:4px 6px;margin-left:-6px;border-radius:8px;font:inherit;color:inherit;cursor:pointer;max-width:100%}.tname:hover{background:var(--sel)}.tname svg{width:14px;height:14px;color:var(--mut)}
 .rowmore{flex:none;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;background:none;border:0;border-radius:6px;color:var(--mut);cursor:pointer;opacity:0}.rowmore svg{width:16px;height:16px}#side .it:hover .rowmore,.rowmore:focus-visible{opacity:1}.rowmore:hover{background:var(--sel2)}
 @media (max-width:800px){.rowmore{opacity:1;width:44px;height:44px;margin:-10px -8px -10px 0}.tname{min-height:44px}}
@@ -858,7 +954,7 @@ body[data-at=audio] .content h1{position:absolute;width:1px;height:1px;overflow:
 /* the app's own aside rules are held to its sidebar: the editors have asides of their own */
 @media (max-width:800px){
  html body.navopen #side.nav{height:calc(100dvh - 63px - env(safe-area-inset-bottom))!important;max-height:calc(100dvh - 63px - env(safe-area-inset-bottom))!important;padding-bottom:6px!important}
- html body:not(.navopen) #side.nav>.navscroll,html body:not(.navopen) #side.nav>.side-foot{visibility:hidden}
+ html body:not(.navopen) #side.nav>.navscroll,html body:not(.navopen) #side.nav>.navpin,html body:not(.navopen) #side.nav>.side-foot{visibility:hidden}
 }
 .edroot .bn-editor:focus-visible,.edroot .bn-editor :focus-visible{outline:none}
 @media (max-width:800px){.edroot.ed-doc .bn-editor{padding-inline:18px}.gd.sheetdoc #main,.edroot.ed-sheet{min-height:60vh}}
@@ -1421,7 +1517,7 @@ function vNetwork(){
 }
 function markMirror(pub,on){try{ENGINE.markAlwaysOn(pub,on);}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 /* ================= render ================= */
-function render(){queueMicrotask(()=>{fab();nameControls(document.body);branchBar();});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
+function render(){queueMicrotask(()=>{fab();nameControls(document.body);branchBar();if(typeof applySpaceTint==='function')applySpaceTint();if(typeof applySide==='function')applySide();if(typeof browserSync==='function')browserSync();if(typeof exSync==='function')exSync();if(typeof presenceTick==='function'&&(PRES_BOUND!==ENGINE||presenceDoc()!==PRES.mine()))presenceTick();});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
  render0();narrowNav();
  document.querySelectorAll('#main details').forEach((d,i)=>{if(open[i])d.open=true;});for(const id in held){const e=document.getElementById(id);if(e)e.value=held[id];}}
 let NAVOPEN=false;
@@ -1444,7 +1540,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='cloud'?vCloud():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable();
+ const view=U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='cloud'?vCloud():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable();
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1458,9 +1554,9 @@ function fab(){if(!D)return;let f=document.getElementById('fab');if(!f){f=docume
  const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts'].includes(U.sel)||(!!TB(U.sel)&&TB(U.sel).f.length>0);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
 function tabbar(){const t=document.getElementById('tabbar');if(!t)return;const onDoc=/^doc:/.test(U.sel),kind=onDoc?(DOC(U.sel.slice(4))||{}).kind:null;
  const here=k=>!NAVOPEN&&(k==='tables'?U.sel==='ws'||!!TB(U.sel):k==='docs'?U.sel==='docs'||kind==='doc':k==='notes'?U.sel==='notes'||kind==='note':U.sel===k);
- const main=SECTIONS.filter(x=>x[0]!=='net'&&x[0]!=='videos'&&x[0]!=='audio'&&x[0]!=='sheets'&&shows(x[0])).slice(0,2);
- const tab=(on,go,i,n)=>'<button class="t'+(on?' on':'')+'"'+(on?' aria-current="page"':'')+' onclick="'+go+'">'+ic(i)+'<span>'+n+'</span></button>';
- t.innerHTML=tab(!NAVOPEN&&U.sel==='home',"goSection('home')",'house','Home')+main.map(x=>tab(here(x[0]),"goSection('"+x[0]+"')",x[1],x[0]==='docs'?'Docs':x[2])).join('')+tab(NAVOPEN,'toggleMenu()',NAVOPEN?'x':'list',NAVOPEN?'Close':'Menu');}
+ const main=['chat','browser'].filter(shows).map(k=>SECTIONS.find(x=>x[0]===k));   // Home, Chat, Browse and the Menu: the rest is in the Menu
+ const tab=(on,go,i,n,ask)=>'<button class="t'+(on?' on':'')+'"'+(on?' aria-current="page"':'')+(ask?' aria-label="'+n+', '+ask+'"':'')+' onclick="'+go+'">'+ic(i)+(ask?'<i class="tdot" aria-hidden="true"></i>':'')+'<span>'+n+'</span></button>';
+ t.innerHTML=tab(!NAVOPEN&&U.sel==='home',"goSection('home')",'house','Home')+main.map(x=>tab(here(x[0]),"goSection('"+x[0]+"')",x[1],x[0]==='docs'?'Docs':x[2])).join('')+tab(NAVOPEN,'toggleMenu()',NAVOPEN?'x':'list',NAVOPEN?'Close':'Menu',!NAVOPEN&&(NETINV.length>0?'a private conversation is waiting':UNSAVED?'nothing is saved yet':''));}
 function listSpaces(){try{return JSON.parse(localStorage.getItem('eodb-spaces')||'[]');}catch{return [];}}
 // the space THIS tab has open: never another tab's, or removing and renaming would act on a space the person is not looking at
 function currentSpace(){return window.__SPACE||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||listSpaces()[0]||'Work';}
@@ -1518,8 +1614,8 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
  document.getElementById('modal').classList.add('on');focusId('rsn');}
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
-const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Data'],['chat','chat-circle-text','Ask'],['auto','git-branch','Automations'],['sql','code','SQL'],['net','broadcast','Devices'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser']];
-function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:!!(window.foldbaseHost&&window.foldbaseHost.browser)},p);}   // the Browser is on where a host brings a real Chromium (the desktop app), and a choice under Settings > Menu elsewhere
+const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Data'],['chat','chat-circle-text','Chat'],['auto','git-branch','Automations'],['sql','code','SQL'],['net','broadcast','Devices'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browse']];
+function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true},p);}   // Home, Chat and Browse are the three places, on everywhere; Settings > Menu can hide one
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
 function goSection(k){U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
@@ -1542,7 +1638,8 @@ function crumbSegs(){
  else if(U.sel==='ws')push('All tables');
  else if(U.sel==='docs')push('Documents');
  else if(U.sel==='notes')push('Notes');
- else if(U.sel==='chat'){push('Ask',"U.sel='chat';render()");const c=curChat();if(c)push(c.title||'New chat');}
+ else if(U.sel==='chat'){push('Chat',"U.sel='chat';render()");const c=curChat();if(c)push(c.title||'New chat');}
+ else if(U.sel==='browser')push('Browse');
  else if(U.sel==='auto')push('Automations');
  else if(U.sel==='where'){push('Automations');push('What goes where');}
  else if(U.sel==='sql')push('SQL');
@@ -1617,17 +1714,19 @@ function topCrumb(){const segs=crumbSegs(),n=segs.length;
 /* ---- sidebar head: space switcher, avatar, search, New ---- */
 function spaceMenu(){const cur=currentSpace();const l=listSpaces();if(!l.includes(cur))l.unshift(cur);
  let h='<div class="menu" id="spmenu" onclick="event.stopPropagation()"><div class="mh">Spaces</div>';
- for(const x of l)h+='<div class="mi'+(x===cur?' cur':'')+'" data-space="'+esc(x)+'" onclick="switchSpace(this.dataset.space)">'+(x===cur?ic('check'):'<span class="gap"></span>')+'<span>'+esc(spaceLabel(x))+'</span>'+(x===cur?'':'<button class="b g" style="margin-left:auto" title="Open in a new tab" aria-label="Open in a new tab" data-space="'+esc(x)+'" onclick="event.stopPropagation();openSpaceInTab(this.dataset.space)">'+ic('arrows-out-simple')+'</button>')+'</div>';
+ for(const x of l)h+='<div class="mi'+(x===cur?' cur':'')+'" data-space="'+esc(x)+'" onclick="switchSpace(this.dataset.space)">'+(x===cur?ic('check'):'<span class="gap"></span>')+(typeof spaceDot==='function'?spaceDot(x):'')+'<span>'+esc(spaceLabel(x))+'</span>'+(x===cur?'':'<button class="b g" style="margin-left:auto" title="Open in a new tab" aria-label="Open in a new tab" data-space="'+esc(x)+'" onclick="event.stopPropagation();openSpaceInTab(this.dataset.space)">'+ic('arrows-out-simple')+'</button>')+'</div>';
  h+='<div class="mi" onclick="renameSpace()">'+ic('note-pencil')+'<span>Rename this space\u2026</span></div>';
+ if(typeof spaceLookSheet==='function')h+='<div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));spaceLookSheet()">'+ic('sliders-horizontal')+'<span>Color and look\u2026</span></div>';
  h+='<div class="mi" onclick="openNewSpace()">'+ic('plus')+'<span>New space\u2026</span></div><div class="ms"></div>';
- h+='<div class="mi" onclick="removeSpace()">'+ic('trash')+'<span>Remove this space from this device\u2026</span></div>';
+ h+='<div class="mi" onclick="removeSpace()">'+ic('trash')+'<span>Remove from this device\u2026</span></div>';
  return h+'</div>';}
 function spaceTap(ev){if(!matchMedia('(max-width:800px)').matches)return menuToggle('spmenu',ev);ev.stopPropagation();NAVOPEN=false;render();
  const row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="closeM();'+run+'">'+(icon?ic(icon):'<span class="gap"></span>')+'<span>'+label+'</span></button>';const cur=currentSpace(),l=listSpaces();if(!l.includes(cur))l.unshift(cur);
- openSheet('<div class="fh" style="margin-bottom:6px"><h2>Spaces</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(listSpaces()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this space','renameSpace()')+row('plus','New space','openNewSpace()')+row('trash','Remove from this device','removeSpace()',' danger'));
+ openSheet('<div class="fh" style="margin-bottom:6px"><h2>Spaces</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',(typeof spaceDot==='function'?spaceDot(x):'')+esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(listSpaces()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this space','renameSpace()')+(typeof spaceLookSheet==='function'?row('sliders-horizontal','Color and look','spaceLookSheet()'):'')+row('plus','New space','openNewSpace()')+row('trash','Remove from this device','removeSpace()',' danger'));
  document.getElementById('modal').classList.add('on','bottom');}
 function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.username||'').trim().charAt(0).toUpperCase();}catch{}
- return '<div class="brand sw"><button class="swbtn" onclick="spaceTap(event)" title="Switch space"><span class="logo">'+MARK+'</span><span class="nm">'+esc(spaceLabel())+'</span><span class="chev">'+ic('caret-down')+'</span></button>'+netBadge()
+ return '<div class="brand sw"><button class="swbtn" onclick="spaceTap(event)" title="Switch space"><span class="logo">'+MARK+'</span>'+(typeof spaceDot==='function'?spaceDot(currentSpace()):'')+'<span class="nm">'+esc(spaceLabel())+'</span><span class="chev">'+ic('caret-down')+'</span></button>'
+  +'<button class="topbtn sidehidebtn" aria-label="Hide the sidebar" title="Hide the sidebar (Ctrl+\\)" onclick="toggleSide()">«</button>'
   +'<button class="topbtn" aria-label="Search" onclick="openJump()">'+ic('magnifying-glass')+'</button>'
   +'<button class="avatar" onclick="goSection(\'profile\')" title="Settings" aria-label="Settings">'+(init?esc(init):ic('user'))+'</button>'+spaceMenu()+'</div>';}
 function newMenu(){const mi=(k,i,l)=>'<div class="mi" onclick="newItem(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></div>';
@@ -1656,7 +1755,7 @@ let JUMP=[],JSEL=0;
 function jumpItems(){const J=[];const add=(icon,label,hint,run)=>J.push({icon,label,hint,run});
  add('archive','Files','Library',()=>{U.sel='files';render();});add('file-text','Documents','Library',()=>{U.sel='docs';render();});add('note-pencil','Notes','Library',()=>{U.sel='notes';render();});
  add('table','All tables','Data',()=>{U.sel='ws';render();});
- add('chat-circle-text','Ask','Tools',()=>{U.sel='chat';render();});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
+ add('chat-circle-text','Chat','Tools',()=>{U.sel='chat';render();});add('globe','Browse','Tools',()=>{openBrowser();});add('eye','Explore: click into anything','Mode',()=>{toggleExplore();});add('globe','Browse settings: home page and search engine','Browse',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
  add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Network','',()=>{U.sel='net';render();});add('sliders-horizontal','Settings','',()=>{U.sel='profile';render();});
  for(const w of D.ws){add('database',w.name,'Database',()=>goWs(w.id));
   for(const t of wsTables(w.id))add('table',t.name,w.name,()=>goTbIn(w.id,t.id));
@@ -1664,12 +1763,17 @@ function jumpItems(){const J=[];const add=(icon,label,hint,run)=>J.push({icon,la
   for(const f of wsFiles(w.id))add('archive',f.name,w.name,()=>{U.ws=w.id;U.sel='files';U.open=f.hash;render();});}
  const off={Files:'files',Documents:'docs',Notes:'notes','All tables':'tables',Ask:'chat',Automations:'auto',SQL:'sql',Network:'net'};
  return J.filter(i=>!(i.hint==='Library'||i.hint==='Tools'||i.hint==='Data'||i.hint==='')||!off[i.label]||shows(off[i.label]));}
-function jumpList(q){const all=jumpItems(),x=String(q||'').trim().toLowerCase();
- JUMP=(x?all.filter(i=>i.label.toLowerCase().includes(x)||String(i.hint).toLowerCase().includes(x)):all).slice(0,40);if(JSEL>=JUMP.length)JSEL=0;
+function jumpMatches(q){const all=jumpItems(),x=String(q||'').trim().toLowerCase();return x?all.filter(i=>i.label.toLowerCase().includes(x)||String(i.hint).toLowerCase().includes(x)):all;}   // the palette's own list, also the first lane of the search page
+function jumpList(q){
+ JUMP=jumpMatches(q).slice(0,40);
+ const w=webRow(q),rr=readRow(q);if(w){if(w.web==='address')JUMP.unshift(w);else JUMP.push(w);}
+ if(rr){if(rr.read==='address')JUMP.splice(w&&w.web==='address'?1:0,0,rr);else JUMP.push(rr);}   // an address goes first so Enter opens it; a search is last, but is all there is when nothing here matches
+ const sr=typeof streamRow==='function'?streamRow(q):null;if(sr)JUMP.unshift(sr);   // an address of a stream goes first, so Enter plays it
+if(JSEL>=JUMP.length)JSEL=0;
  document.getElementById('jr').innerHTML=JUMP.length?JUMP.map((i,n)=>'<div class="jr'+(n===JSEL?' on':'')+'" onclick="jumpRun('+n+')">'+ic(i.icon)+'<span>'+esc(i.label)+'</span><small>'+esc(i.hint)+'</small></div>').join(''):'<p class="note" style="padding:10px">Nothing matches.</p>';}
 function jumpRun(n){const i=JUMP[n];if(!i)return;closeM();NAVOPEN=false;i.run();}
 function openJump(){JSEL=0;
- document.getElementById('sheet').innerHTML='<div class="jump"><div class="jumpin">'+ic('magnifying-glass')+'<input id="jq" type="text" placeholder="Search or jump to\u2026" autocomplete="off"></div><div id="jr" class="jumpres"></div></div>';
+ document.getElementById('sheet').innerHTML='<div class="jump"><div class="jumpin">'+ic('magnifying-glass')+'<input id="jq" type="text" placeholder="Search, jump to, or enter an address\u2026" autocomplete="off"></div><div id="jr" class="jumpres"></div></div>';
  document.getElementById('modal').classList.add('on');jumpList('');const q=document.getElementById('jq');
  q.oninput=()=>{JSEL=0;jumpList(q.value);};
  q.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();JSEL=(JSEL+(e.key==='ArrowDown'?1:-1)+JUMP.length)%Math.max(1,JUMP.length);jumpList(q.value);}
@@ -1680,7 +1784,7 @@ function goTbIn(w,t){U.ws=w;goTb(t);}
 function toggleDb(id){U.cdb=U.cdb||{};U.cdb[id]=!U.cdb[id];render();}
 const wasRemoved=()=>{try{return !!(ENGINE.report().share||{}).removed;}catch{return false;}};
 const waiting=n=>n+' change'+(n===1?'':'s')+' not sent yet';
-function netStatus(){try{const r=ENGINE.report().share;if(!r)return '<span class="stat off">This device</span>';if(r.removed)return '<span class="stat warn">Removed</span>';if(r.byHand)return '<span class="stat off">By file</span>';if(r.alone)return '<span class="stat warn">Waiting for the first device</span>';if(r.pending)return '<span class="stat warn">'+waiting(r.pending)+'</span>';if(r.unsynced)return '<span class="stat warn">'+r.unsynced+' file'+(r.unsynced===1?'':'s')+' not synced</span>';return r.routesUp>0&&!r.error?'<span class="stat">Connected</span>':'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}
+function netStatus(badged){try{const r=ENGINE.report().share;if(!r)return badged?'':'<span class="stat off">This device</span>';if(r.removed)return '<span class="stat warn">Removed</span>';if(r.byHand)return '<span class="stat off">By file</span>';if(r.alone)return '<span class="stat warn">Waiting for the first device</span>';if(r.pending)return '<span class="stat warn">'+waiting(r.pending)+'</span>';if(r.unsynced)return '<span class="stat warn">'+r.unsynced+' file'+(r.unsynced===1?'':'s')+' not synced</span>';return r.routesUp>0&&!r.error?(badged?'':'<span class="stat">Connected</span>'):'<span class="stat warn">Reconnecting\u2026</span>';}catch{return '';}}   // beside the device badge, whose dot already says connected, the word is dropped so the row's own name fits
 function side(){
  if(U.sel==='auto'||U.sel==='where'){
   let h='<div class="brand">'+ic('git-branch')+'<div>Automations<small>Steps that run on your data</small></div></div>';
@@ -1695,15 +1799,16 @@ function side(){
   return;
  }
  const onDoc=/^doc:/.test(U.sel);
- const nav=(on,go,icon,label,n,extra)=>'<div class="it ni'+(on?' on':'')+'" onclick="'+go+'">'+ic(icon)+'<span class="lb">'+label+'</span>'+(n?'<span class="n">'+n+'</span>':'')+(extra||'')+'</div>';
+ const nav=(on,go,icon,label,n,extra,cls)=>'<div class="it ni'+(on?' on':'')+(cls?' '+cls:'')+'" onclick="'+go+'">'+ic(icon)+'<span class="lb">'+label+'</span>'+(n?'<span class="n">'+n+'</span>':'')+(extra||'')+'</div>';
  const kindOn=k=>U.sel===k+'s'||(onDoc&&(DOC(U.sel.slice(4))||{}).kind===(k==='doc'?'doc':'note'));
- const top=spaceHead()+'<button class="searchbox" onclick="openJump()">'+ic('magnifying-glass')+'<span>Search or jump to</span><kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318K':'Ctrl K')+'</kbd></button>'+newMenu();let h=top;
- h+='<div class="navscroll">';
+ const top=spaceHead()+'<button class="searchbox" onclick="openJump()">'+ic('magnifying-glass')+'<span>Search or enter URL</span><kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318K':'Ctrl K')+'</kbd></button>'+newMenu();let h=top;
+ h+='<div class="navpin">';   // the three places never scroll out of view; what is below them scrolls
  h+=nav(U.sel==='home',"U.sel='home';render()",'house','Home');
  if(shows('chat')){   // Ask sits right under Home; while it is open its conversations are listed beneath it
-  h+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Ask',D.chats.length);
+  h+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Chat',D.chats.length);
  }
- if(shows('browser'))h+=nav(false,"openBrowser()",'globe','Browser');   // the browser opens over the page, not in it (see openBrowser)
+ if(shows('browser'))h+=nav(U.sel==='browser',"openBrowser()",'globe','Browse');   // Browse is a place like Home and Chat: the page leaves the menu in view (see openBrowser)
+ h+='</div><div class="navscroll">';
  const S={},B={};let SEC='';
  {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length){B.people='<div class="nkids">'+people.join('')+'</div>';S.people='<div class="nsec">Comms and events</div>'+B.people;}}
  // Drive: the kinds of thing, across the whole space. Data: databases, each holding its tables.
@@ -1717,8 +1822,8 @@ function side(){
  // databases hold tables: each database is a heading of its own with its tables under it
  let DH='';if(shows('tables'))DH='<div class="nsec nhead"><button class="nsecgo'+(U.sel==='ws'?' on':'')+'" onclick="U.sel=\'ws\';nestIn(\'data\')">Data</button><button class="nsecadd" aria-label="New database" onclick="openNewDialog(\'database\')">'+ic('plus')+'</button></div>';
  for(const w of shows('tables')?D.ws:[]){const shut=(U.cdb||{})[w.id],T=wsTables(w.id);
-  SEC+='<div class="it ni db'+(shut?' shut':'')+'" onclick="goWs(\''+w.id+'\')"><span class="car" role="button" aria-label="'+(shut?'Show':'Hide')+' tables" aria-expanded="'+!shut+'" onclick="event.stopPropagation();toggleDb(\''+w.id+'\')">'+ic('caret-down')+'</span>'+ic('database')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'ws\',\''+w.id+'\')">'+esc(w.name)+'</span>'+(T.length?'<span class="n">'+T.length+'</span>':'')+moreBtn('ws',w.id,w.name)+'</div>';
-  if(!shut)SEC+='<div class="dbkids">'+(T.map(t=>'<div class="it ni sub'+(U.sel===t.id?' on':'')+'" onclick="goTbIn(\''+w.id+'\',\''+t.id+'\')">'+ic('table')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+'</span>'+(t.r.length?'<span class="n">'+t.r.length+'</span>':'')+moreBtn('tb',t.id,t.name)+'</div>').join('')||(ENGINE.mirror?'':'<div class="it ni sub add" onclick="U.ws=\''+w.id+'\';openNewDialog(\'table\')">'+ic('plus')+'<span class="lb">New table</span></div>'))+'</div>';}
+  SEC+='<div class="it ni db'+(shut?' shut':'')+'" data-menu="data" data-key="ws:'+w.id+'" onclick="goWs(\''+w.id+'\')"><span class="car" role="button" aria-label="'+(shut?'Show':'Hide')+' tables" aria-expanded="'+!shut+'" onclick="event.stopPropagation();toggleDb(\''+w.id+'\')">'+ic('caret-down')+'</span>'+ic('database')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'ws\',\''+w.id+'\')">'+esc(w.name)+'</span>'+(T.length?'<span class="n">'+T.length+'</span>':'')+moreBtn('ws',w.id,w.name)+'</div>';
+  if(!shut)SEC+='<div class="dbkids">'+(T.map(t=>'<div class="it ni sub'+(U.sel===t.id?' on':'')+'" data-menu="data" data-key="tb:'+t.id+'" onclick="goTbIn(\''+w.id+'\',\''+t.id+'\')">'+ic('table')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+'</span>'+(t.r.length?'<span class="n">'+t.r.length+'</span>':'')+moreBtn('tb',t.id,t.name)+'</div>').join('')||(ENGINE.mirror?'':'<div class="it ni sub add" onclick="U.ws=\''+w.id+'\';openNewDialog(\'table\')">'+ic('plus')+'<span class="lb">New table</span></div>'))+'</div>';}
  B.data=SEC;S.data=DH+SEC;SEC='';
  let TH='';if(shows('auto')||shows('sql'))TH='<div class="nsec">Tools</div>';
  SEC+=(shows('auto')?nav(U.sel==='auto',"U.sel='auto';render()",'git-branch','Automations'):'')+(shows('sql')?nav(U.sel==='sql',"U.sel='sql';render()",'code','SQL'):'');B.tools=SEC;S.tools=TH+SEC;
@@ -1731,7 +1836,7 @@ function side(){
   h=top+'<nav class="sidecrumbs" aria-label="Breadcrumb"><button onclick="nestOut()">'+esc(spaceLabel())+'</button>'+ic('caret-right')+'<span class="on" aria-current="page">'+SEC_NAME[U.nest]+'</span></nav>'
    +'<div class="navscroll nested">'+(U.nest==='data'&&!ENGINE.mirror?'<div class="it ni add" onclick="openNewDialog(\'database\')">'+ic('plus')+'<span class="lb">New database</span></div>':'')+B[U.nest]+'</div>';
  }else h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
- h+='<div class="side-foot">'+nav(U.sel==='bin',"U.sel='bin';render()",'trash','Recycle bin',binItems().length)+nav(U.sel==='actions',"U.sel='actions';render()",'clock-counter-clockwise','Actions')+nav(U.sel==='branches',"U.sel='branches';render()",'git-branch','Branches','',ENGINE.branch.open==='main'?'':'<span class="stat warn">On a branch</span>')+nav(U.sel==='cloud',"U.sel='cloud';render()",'hard-drives','My cloud')+(shows('net')?nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices','',netStatus()):'')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings')+'</div>';
+ h+='<div class="side-foot">'+(UNSAVED?nav(false,"keepNow(true)",'warning','Nothing is saved yet','','<span class="stat warn">Save</span>'):'')+nav(U.sel==='bin',"U.sel='bin';render()",'trash','Recycle bin',binItems().length)+nav(U.sel==='actions',"U.sel='actions';render()",'clock-counter-clockwise','Actions')+nav(U.sel==='branches',"U.sel='branches';render()",'git-branch','Branches','',ENGINE.branch.open==='main'?'':'<span class="stat warn">On a branch</span>')+nav(U.sel==='cloud',"U.sel='cloud';render()",'hard-drives','My cloud')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings','',netDot())+nav(false,"toggleSide()",'arrow-left','Hide sidebar','','<kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318\\':'Ctrl \\')+'</kbd>','sidehide-row')+'</div>';
  {const a=document.getElementById('side');a.className='nav';a.innerHTML=h;}}
 
 
@@ -1792,11 +1897,11 @@ function fileHashOf(v){const x=String(v||'').trim();if(!x)return null;const fs=D
 function vTable(){const t=TB(U.sel);if(!t){U.sel='ws';return vWs();}
  if(U.tab!=='prov')U.tab='data';const sourced=t.r.some(r=>r.src);
  const back=phone()?'<button class="b g" aria-label="Back to databases" onclick="U.sel=\'ws\';render()">'+ic('arrow-left')+'</button>':'';
- let h=crumb(ic('table')+' '+esc(t.name))+'<div class="tbar">'+back+'<h1><button class="tname" title="Rename" onclick="dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+(ENGINE.mirror?'':' '+ic('caret-down'))+'</button>'+(t.std?' <span class="chip c-n">follows '+esc(t.std)+'</span>':'')+'</h1><span class="grow1"></span>'+
+ let h=crumb(ic('table')+' '+esc(t.name))+'<div class="tbar">'+back+'<h1><button class="tname" title="Rename" onclick="dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+(ENGINE.mirror?'':' '+ic('caret-down'))+'</button>'+(t.std?' <span class="chip c-n">follows '+esc(t.std)+'</span>':'')+'</h1><span class="grow1"></span>'+(U.tab==='prov'?'':viewToggle('data',phone()?'objects':'table'))+
   (sourced||U.tab==='prov'?'<button class="tool'+(U.tab==='prov'?' on':'')+'" onclick="U.tab=U.tab===\'prov\'?\'data\':\'prov\';render()">'+ic('git-branch')+'<span>Sources</span></button>':'')+
   (ENGINE.mirror?'':'<button class="tool" onclick="openForm(\''+t.id+'\')">'+ic('list-checks')+'<span>Form</span></button>')+
   (ENGINE.mirror?'':'<button class="tool" onclick="fieldList(\''+t.id+'\')">'+ic('sliders-horizontal')+'<span>Fields</span></button>')+autoButtons(t.id)+convertMenu('cvtb',t.id)+'</div>';
- return h+(U.tab==='prov'?vProv(t):phone()?vRecords(t):vData(t));}
+ return h+(U.tab==='prov'?vProv(t):viewMode('data',phone()?'objects':'table')==='table'?vData(t):vRecords(t));}
 /* ---- fields are managed from the column headers, the way a base app does it ---- */
 function fieldList(tb){const t=TB(tb);bottomSheet('Fields',t.f.map(f=>srow(ft(f.t).i,esc(f.n),'fieldMenu(\''+tb+'\',\''+f.id+'\')')).join('')+srow('plus','Add field','openTypes()'));if(!phone())document.getElementById('modal').classList.remove('bottom');}
 function fieldMenu(tb,fid){D=fold();const t=TB(tb),f=t&&t.f.find(x=>x.id===fid);if(!f||ENGINE.mirror)return;const on='\''+tb+'\',\''+fid+'\'';
@@ -1821,7 +1926,7 @@ function renameField(tb,id,v){v=String(v||'').trim();if(v)act('fld=',{tb,id,set:
 function openTypes(){bottomSheet('Add field','<input id="ftq" class="txt" aria-label="Find a field type" placeholder="Find a field type" oninput="const q=this.value.toLowerCase();for(const b of document.querySelectorAll(\'#ftl .fty\'))b.hidden=!b.textContent.toLowerCase().includes(q)"><div class="ftys" id="ftl">'+FT.map(o=>'<button class="fty" title="'+esc(o.d)+'" onclick="addField(\''+o.id+'\')">'+ic(o.i)+'<span>'+o.n+'</span></button>').join('')+'</div>');
  if(!phone())document.getElementById('modal').classList.remove('bottom');focusId('ftq');}
 async function addField(id){const t=TB(U.sel),x=ft(id);closeM();U.tab='data';const fid=uid('f');await act('fld+',{tb:t.id,id:fid,n:x.n+' '+(t.f.length+1),t:id,x:id==='formula'?'1+1':undefined});fieldMenu(t.id,fid);const e=document.getElementById('fnm');if(e){e.focus();e.select();}}
-function closeM(){const f=window.KEEP_CLOSE;window.KEEP_CLOSE=null;document.getElementById('modal').classList.remove('on','bottom');if(f)f();}
+function closeM(){const f=window.KEEP_CLOSE;window.KEEP_CLOSE=null;document.getElementById('modal').classList.remove('on','bottom','ctx');if(typeof ctxReset==='function')ctxReset();if(f)f();}
 function vProv(t){const bySrc={};t.r.forEach(r=>{const k=r.src?r.src.name:'Entered by hand';(bySrc[k]=bySrc[k]||[]).push(r);});
  return ''+(Object.keys(bySrc).length?Object.entries(bySrc).map(([k,v])=>'<div class="card" style="margin-bottom:8px"><b>'+ic(v[0].src?'file-csv':'user')+' '+esc(k)+'</b><div class="note">'+v.length+' rows'+(v[0].src?' · log entry '+v[0].eid.slice(0,10)+'…':'')+'</div></div>').join(''):'<p class="note">No rows yet.</p>');}
 /* ================= FILES: pure bucket + Proteus virtual files ================= */
@@ -1831,7 +1936,13 @@ function drow(x){const ico=x.t==='file'?ic(iconFor(fileKind(x))):ic(x.t==='note'
  const ws=esc((D.ws.find(w=>w.id===x.ws)||{}).name||'');
  const here=x.t!=='file'||BLOBS.has(x.hash);   // a file listed here whose bytes are not here is drawn as that, the same question the open screen asks, so a row does not look openable when it is not yet
  const meta=x.t==='file'?fmtSize(x.size||0)+(here?'':' · not on this device'):x.t==='note'?'note':x.t==='sheet'?'spreadsheet':'document';
- return '<div class="drow'+(here?'':' away')+'" onclick="'+open+'"><span class="dic">'+ico+'</span><div class="dnm">'+esc(x.name)+'</div><div class="dmeta">'+meta+'</div>'+(x.t==='file'?moveBtn('files',x.hash):'')+'</div>';}
+ // a file that is here says nothing more (quiet when well); one that is not says where it stands, from what the engine knows: on its way, stuck and why, or only named so far
+ const st=here?null:fileStateOf(x.hash),stuck=st&&st.state==='stuck',why=stuck?(st.where?'not downloaded from '+st.where+': '+st.why:st.why):'';
+ const pill=st?'<span class="pill'+(st.state==='arriving'?' arr':stuck?' stk':'')+'">'+(st.state==='arriving'?'Arriving':stuck?'Stuck':'Listed only')+'</span>':'';
+ // a row that is not here keeps its details under the name, so a phone still has room for the name beside the state; a row that is here is drawn as before
+ return '<div class="drow'+(here?'':' away')+'" onclick="'+open+'" data-menu="item" data-k="'+x.t+'" data-key="'+esc(x.t==='file'?x.hash:x.id)+'"'+(x.t==='file'?' data-sec="files"':' data-sec=""')+'><span class="dic">'+ico+'</span><div class="dnm">'+esc(x.name)+(here?'':'<small class="dsub">'+meta+'</small>'+(why?'<small class="dsub dwhy" title="'+esc(why)+'">'+esc(why)+'</small>':''))+'</div>'+(here?'<div class="dmeta">'+meta+'</div>':'')+pill+(x.t==='file'?moveBtn('files',x.hash):'')+'</div>';}
+let FSTATES={};   // where each file not on this device stands (ENGINE.fileStates), read once each time the list is drawn: it walks the log
+const fileStateOf=h=>FSTATES[h]||{state:'listed'};
 function vFiles(){
  if(U.view)return vFileView(U.view);
  const tab=U.ftab||'all';
@@ -1847,11 +1958,11 @@ function vFiles(){
  let h='<h1 style="margin:0 0 6px">Files</h1>'+driveBar('files',(ENGINE.mirror?'':'<button class="ibtn solid" title="Add" aria-label="Add to Files" onclick="addToFiles()">'+ic('plus')+'</button>'),true);
  h+='<div class="dtabs">'+TABS.map(([k,i,n,c])=>'<button class="dtab'+(tab===k?' on':'')+'" onclick="U.ftab=\''+k+'\';render()">'+ic(i)+' '+n+' <span class="dc">'+c+'</span></button>').join('')+'</div>';
  if(U.drop)h+='<div class="note" style="margin-bottom:10px">'+esc(U.drop)+'</div>';
- h+=stuckList();
+ h+=stuckList();FSTATES=ENGINE.fileStates();
  if(tab==='trash'){
   h+=trash.length?'<div class="dlist">'+trash.map(x=>'<div class="drow"><span class="dic">'+(x.t==='file'?ic(iconFor(fileKind(x))):ic(x.t==='note'?'note-pencil':'file-text'))+'</span><div class="dnm">'+esc(x.name)+'</div><div class="dmeta">'+esc((D.ws.find(w=>w.id===x.ws)||{}).name||'')+' · '+fmtSize(x.size||0)+'</div><div class="dact"><button class="b" onclick="restoreFile(\''+x.retractId+'\')">'+ic('arrow-counter-clockwise')+' Restore</button></div></div>').join('')+'</div>':'<p class="note">Trash is empty. Deleting a file or document retracts it here, where it can be restored.</p>';
  }else{
-  h+=list.length?'<div class="dlist">'+list.map(drow).join('')+'</div>':'<p class="note">No files or documents yet. Drop files here or upload.</p>';
+  h+=list.length?vmBody('files',()=>vmFilesRows(list),()=>'<div class="dlist">'+list.map(drow).join('')+'</div>'):'<p class="note">No files or documents yet. Drop files here or upload.</p>';
  }
  return h;}
 function restoreFile(id){act('retract',{of:id});U.ftab='trash';render();}
@@ -2215,7 +2326,8 @@ function missingView(hash,f,head){
 function fileArrived(){const h=U.missing;if(!h||U.view!==h)return;if(ENGINE.blobs.has(h)){U.missing=null;U.msg='';D=fold();render();return;}   // the message of an earlier failed try must not sit under the file that is now here
  const sig=JSON.stringify(ENGINE.fileTrail(h).asked);if(sig!==U.missingSig){U.missingSig=sig;render();}}
 // redraw when what did not get through changes, so the person hears of it without having to look
-function stuckChanged(){const sig=JSON.stringify(ENGINE.fileProblems().map(p=>[p.hash,p.uri,p.why]));if(sig===(U.stuckSig||'[]'))return;U.stuckSig=sig;D=fold();render();paintWhere();}
+function stuckChanged(){const sig=JSON.stringify([ENGINE.fileProblems().map(p=>[p.hash,p.uri,p.why]),U.sel==='files'&&!U.view?ENGINE.fileStates():null]);   // the row states are read only while the Files list is on screen: that is the one place they are drawn
+ if(sig===(U.stuckSig||'[[],null]'))return;U.stuckSig=sig;D=fold();render();paintWhere();}
 function vReading(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';const rs=READS(hash);
  let h='<div class="card" style="margin-top:12px"><div class="fh"><b>'+ic(iconFor(rs.length?rs[rs.length-1].kind:'binary'))+' '+esc(f.name)+'</b>'+(rs.length?tierChip(rs[rs.length-1].tier):'')+'<div class="acts"><button class="b" onclick="readAgain(\''+hash+'\')">'+ic('arrows-clockwise')+' Read again with the other setting</button><button class="b g" onclick="U.open=null;render()">'+ic('x')+'</button></div></div>';
  if(!rs.length)return h+'<p class="note">No reading yet.</p></div>';
@@ -2260,7 +2372,7 @@ function vDocs(kind){const isN=kind==='note',L=wsDocs(U.ws,kind).slice().reverse
    (REC?'<button class="b" style="border-color:#c0392b;color:#c0392b" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="b" onclick="recStart()">'+ic('microphone')+' Record a voice note</button>')+
    '<label class="b" style="cursor:pointer">'+ic('file-audio')+' Attach an audio file<input id="af" type="file" accept="audio/*,video/mp4,video/webm" style="display:none" onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note" style="margin-top:6px">'+esc(U.recmsg)+'</div>':'')+'</div>';}
  else h+='<div class="card"><div class="mini"><input id="nd" type="text" placeholder="Title of a new document" onkeydown="if(event.key===\'Enter\')createDoc()"><button class="b p" onclick="createDoc()">'+ic('plus')+' New document</button></div></div>';
- h+='<div class="gt" style="margin-top:14px">'+(isN?'NOTES':'DOCUMENTS')+' ('+L.length+')</div>'+(L.map(d=>'<div class="card" style="margin-bottom:8px;cursor:pointer;position:relative" onclick="U.sel=\'doc:'+d.id+'\';render()">'+moveBtn(isN?'notes':'docs',d.id)+'<b>'+ic(d.voice.length?'microphone':isN?'note-pencil':'file-text')+' '+esc(d.title)+'</b>'+(d.voice.length?' <span class="chip c-p">'+ic('microphone')+' voice '+(d.voice[0].secs!=null?d.voice[0].secs+' s':'')+'</span>':'')+(blkText(d)&&blkText(d)!==d.title?'<div class="note">'+esc(blkText(d).slice(0,140))+'</div>':'')+'</div>').join('')||'<p class="note">Nothing here yet.</p>');
+ h+='<div class="gt" style="margin-top:14px">'+(isN?'NOTES':'DOCUMENTS')+' ('+L.length+')</div>'+(viewMode(isN?'notes':'docs')==='table'&&L.length?objTable(isN?'notes':'docs',vmDocRows(L,isN?'notes':'docs')):L.map(d=>'<div class="card" style="margin-bottom:8px;cursor:pointer;position:relative" data-menu="item" data-k="'+(isN?'note':'doc')+'" data-key="'+d.id+'" data-sec="'+(isN?'notes':'docs')+'" onclick="U.sel=\'doc:'+d.id+'\';render()">'+moveBtn(isN?'notes':'docs',d.id)+'<b>'+ic(d.voice.length?'microphone':isN?'note-pencil':'file-text')+' '+esc(d.title)+'</b>'+(d.voice.length?' <span class="chip c-p">'+ic('microphone')+' voice '+(d.voice[0].secs!=null?d.voice[0].secs+' s':'')+'</span>':'')+(blkText(d)&&blkText(d)!==d.title?'<div class="note">'+esc(blkText(d).slice(0,140))+'</div>':'')+'</div>').join('')||'<p class="note">Nothing here yet.</p>');
  return h;}
 /* ================= NOTES BOARD: cards over the same note documents (colour, pin, archive and labels are 'doc=' entries; checklist items are blocks) ================= */
 const KC={none:'',red:'rgba(240,80,80,.20)',orange:'rgba(245,140,40,.20)',yellow:'rgba(240,200,30,.20)',green:'rgba(70,190,100,.20)',teal:'rgba(40,180,180,.20)',blue:'rgba(70,140,255,.20)',purple:'rgba(160,110,240,.22)',pink:'rgba(235,100,170,.20)'};
@@ -2270,9 +2382,10 @@ const klabels=d=>d.labels||[];
 function kcard(d){const bs=d.blocks.filter(b=>b.x||b.t==='todo'),first=blkText(d);
  let body=bs.slice(0,8).map(b=>b.t==='todo'?'<label class="kchk'+(b.done?' done':'')+'" onclick="event.stopPropagation()"><input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:\''+d.id+'\',id:\''+b.id+'\',done:this.checked})"><span>'+esc(b.x)+'</span></label>':'<div class="ktx">'+esc(b.x.length>400?b.x.slice(0,400)+'…':b.x)+'</div>').join('')+(bs.length>8?'<div class="note">+'+(bs.length-8)+' more</div>':'');
  const title=d.title&&!first.startsWith(d.title)?d.title:'';
- return '<div class="kcard" style="'+kbg(d.color)+'" onclick="keepOpen(\''+d.id+'\')">'+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(title?'':'<div class="note">Empty note</div>'))+(d.voice.length?'<div class="chip c-p">'+ic('microphone')+' voice note</div>':'')+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+'<div class="kacts" onclick="event.stopPropagation()">'+moveBtn('notes',d.id)+'<button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',pinned:'+!d.pinned+'})">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="archiveNote(\''+d.id+'\','+!d.archived+')">'+(d.archived?'Unarchive':'Archive')+'</button></div></div>';}
+ return '<div class="kcard" style="'+kbg(d.color)+'" data-menu="item" data-k="note" data-key="'+d.id+'" data-sec="notes" onclick="keepOpen(\''+d.id+'\')">'+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(title?'':'<div class="note">Empty note</div>'))+(d.voice.length?'<div class="chip c-p">'+ic('microphone')+' voice note</div>':'')+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+'<div class="kacts" onclick="event.stopPropagation()">'+moveBtn('notes',d.id)+'<button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',pinned:'+!d.pinned+'})">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="archiveNote(\''+d.id+'\','+!d.archived+')">'+(d.archived?'Unarchive':'Archive')+'</button></div></div>';}
 function kgrid(){const q=(U.kq||'').toLowerCase(),arch=!!U.karch;
  const L=wsDocs(U.ws,'note').slice().reverse().filter(d=>inHere('notes',d.id)&&!!d.archived===arch&&(!U.klab||klabels(d).includes(U.klab))&&(!q||(d.title+' '+blkText(d)+' '+klabels(d).join(' ')).toLowerCase().includes(q)));
+ if(viewMode('notes')==='table'&&L.length)return objTable('notes',vmDocRows(L,'notes'));   // the same filtered notes, as rows
  const sec=(t,l)=>l.length?(t?'<div class="gt">'+t+'</div>':'')+'<div class="kgrid">'+l.map(kcard).join('')+'</div>':'';
  const p=L.filter(d=>d.pinned),o=L.filter(d=>!d.pinned);
  return sec(p.length?'PINNED':'',p)+sec(p.length?'OTHERS':'',o)||'<p class="note">'+(q||U.klab?'No matching notes.':arch?'Nothing archived.':'No notes yet.')+'</p>';}
@@ -2315,7 +2428,7 @@ function vDoc(id){const live=DOC(id);if(!live){U.sel='docs';return vDocs('doc');
  const S=U.hist?fold(U.hist):D,d=S.docs.find(x=>x.id===id)||live,ro=!!U.hist,isN=d.kind==='note';
  const btn=(cmd,icn,tip)=>'<button class="tb" title="'+tip+'" onmousedown="event.preventDefault();fmt(\''+cmd+'\')">'+ic(icn)+'</button>';
  const open=d.cmts.filter(c=>!c.parent&&!c.resolved).length;
- let h='<div class="gd'+(d.voice.length?' voice':'')+(d.kind==='sheet'?' sheetdoc':'')+'"><div class="gtop"><button class="b g" title="Back" aria-label="Back" onclick="docBack(\''+(isN?'notes':d.kind==='sheet'?'sheets':'docs')+'\')">'+ic('arrow-left')+'</button><div style="flex:1;min-width:0"><input class="dtitle" '+(ro?'disabled ':'')+'value="'+esc(d.title)+'" onchange="act(\'doc=\',{id:\''+d.id+'\',title:this.value})"><div class="note" id="dstat">'+docStat(d,ro)+'</div></div>'+
+ let h='<div class="gd'+(d.voice.length?' voice':'')+(d.kind==='sheet'?' sheetdoc':'')+'"><div class="gtop"><button class="b g" title="Back" aria-label="Back" onclick="docBack(\''+(isN?'notes':d.kind==='sheet'?'sheets':'docs')+'\')">'+ic('arrow-left')+'</button><div style="flex:1;min-width:0"><input class="dtitle" '+(ro?'disabled ':'')+'value="'+esc(d.title)+'" onchange="act(\'doc=\',{id:\''+d.id+'\',title:this.value})"><div class="note" id="dstat">'+docStat(d,ro)+'</div></div>'+'<span id="pres" class="pres">'+(ro?'':presenceHtml(d.id))+'</span>'+
   '<button class="b g" title="More" aria-label="More" onclick="U.more=!U.more;render()">'+ic('dots')+'</button></div>';
  if(U.more)h+='<div class="more"><button onclick="U.more=false;U.dpanel=U.dpanel===\'hist\'?null:\'hist\';U.hist=null;render()">'+ic('clock-counter-clockwise')+' Version history</button><button onclick="commentHere()">'+ic('chat-text')+' Comments'+(open?' ('+open+')':'')+'</button></div>';
  if(U.share)h+=sharePop(d);
@@ -2612,7 +2725,7 @@ async function afterOpen(){
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share().then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
- ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
+ if(typeof presenceTick==='function')presenceTick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
  storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}});
  if(UNSAVED){guardUnsaved();render();}}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
@@ -2633,7 +2746,8 @@ let UNSAVED=false,SAVING=null,WAITING=[];
 function guardUnsaved(){
  ENGINE.append=(op,body,of,opts)=>{WAITING.push([op,body,of,opts]);keepNow();return {id:null,body};};   // `opts` (which branch a write belongs to) is kept for the replay
  for(const k of ['share','mirrorLink','assistantLink','addRoute','shareFile','exportFile','besideStart'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
- if(!window.EODB_CANT_SAVE&&!document.getElementById('unsaved')){const b=document.createElement('button');b.id='unsaved';b.textContent='Nothing is saved yet. Tap to save or sign in.';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;background:var(--s1);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:8px 16px;font:600 13px system-ui;cursor:pointer';b.onclick=()=>keepNow(true);document.body.appendChild(b);}}
+ // nothing floats over the page for this: the sidebar's foot says it (and a phone's Menu tab carries a dot), so no content is covered; saving is still asked for by whatever would need it (keepNow)
+}
 /** true once there is a real space to keep things in; false if the person chose not to */
 // `ask`: the person pressed to sign in, so show the screen (password, or a link or file from another device). Saving alone never does.
 function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
@@ -2789,7 +2903,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  P.version=vVersion();
  h+='<div class="gt">VOICE NOTES</div><div class="card"><label class="mrow">'+ic('microphone')+'<span>Transcribe on this device<div class="note">Downloads a speech model once (English), then works without sending audio anywhere.</div></span><input type="checkbox"'+(autoTranscribe()?' checked':'')+' onchange="setAutoTranscribe(this.checked)"></label></div>';
  P.voice=h;h='';
- h+='<div class="gt">MENU</div><div class="card"><div class="note" style="margin-bottom:8px">Choose what the menus show on this device.'+(matchMedia('(max-width:800px)').matches?' The first two that are on sit in the bottom bar, beside Home and Menu.':'')+'</div>'+SECTIONS.map(x=>'<label class="mrow">'+ic(x[1])+'<span>'+x[2]+'</span><input type="checkbox"'+(shows(x[0])?' checked':'')+' onchange="setShown(\''+x[0]+'\',this.checked)"></label>').join('')+'</div>';
+ h+='<div class="gt">MENU</div><div class="card"><div class="note" style="margin-bottom:8px">Choose what the menus show on this device.'+(matchMedia('(max-width:800px)').matches?' Home, Chat and Browse sit in the bottom bar, beside Menu.':'')+'</div>'+SECTIONS.filter(x=>x[0]!=='net').map(x=>'<label class="mrow">'+ic(x[1])+'<span>'+x[2]+'</span><input type="checkbox"'+(shows(x[0])?' checked':'')+' onchange="setShown(\''+x[0]+'\',this.checked)"></label>').join('')+'</div>';
  P.menu=h;h='';
  h+='<div class="gt">YOU</div><div class="card"><div style="display:flex;gap:14px;align-items:center">';
  h+=(photoSrc(p.photo)?'<img src="'+esc(photoSrc(p.photo))+'" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:1px solid var(--line)">':'<div style="width:64px;height:64px;border-radius:50%;background:var(--s2);display:flex;align-items:center;justify-content:center;color:var(--mut)">'+ic('user')+'</div>');
@@ -2797,16 +2911,19 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  h+='<button class="b" onclick="openProfileEdit()">'+ic('note-pencil')+' Edit profile</button>';
  h+='</div></div>';
  P.you=h;h='';
- h+='<div class="gt">THIS DEVICE</div><div class="card"><div class="fh"><b>'+ic('key')+' '+nodeLabel(ENGINE.deviceName)+'</b><span class="tag">'+esc(ENGINE.writer)+'</span>'+(r.unsigned?'<span class="chip c-w">'+r.unsigned+' signing</span>':'<span class="chip c-ok">'+ic('shield-check')+' all signed</span>')+'</div><div class="note" style="margin-top:6px">Signed with Ed25519 through a device-key grant, stored encrypted on '+esc(r.backend)+'.</div></div>';
+ {const sign='<div class="fh" style="margin-top:10px"><span class="tag">'+esc(ENGINE.writer)+'</span>'+(r.unsigned?'<span class="chip c-w">'+r.unsigned+' signing</span>':'<span class="chip c-ok">'+ic('shield-check')+' all signed</span>')+'</div><div class="note" style="margin-top:6px">Signed with Ed25519 through a device-key grant, stored encrypted on '+esc(r.backend)+'.</div>';
+  h+=thisDeviceCard(sign)||'<div class="gt">THIS DEVICE</div><div class="card"><div class="fh"><b>'+ic('key')+' '+nodeLabel(ENGINE.deviceName)+'</b></div>'+sign+'</div>';}   // ONE card for this device: the network's name and short code, and how it signs; where there is no network card, its name and how it signs
  P.device=h;h='';
  P.people=vPeople();
  if(!window.EODB_SHELL)h+='<div class="gt">BROWSER EXTENSION</div><div class="card"><div class="note">Run this space in a background worker, and read any page you\'re on. Download, unzip, then load unpacked at chrome://extensions.</div><div style="margin-top:10px"><a class="b p" style="text-decoration:none" href="/extension.zip" download>'+ic('download-simple')+' Download the extension</a></div></div>';
  P.ext=h;h='';
  // Settings in sections: a person sees one at a time. Profile & Login, Devices, Backup & Sharing, Security, Appearance, Advanced.
- const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','sliders-horizontal']];
+ const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
  const nav='<div class="setnav" role="tablist" aria-label="Settings sections">'+SECS.map(([k,l,i])=>'<button role="tab" aria-selected="'+(sec===k)+'" class="'+(sec===k?'on':'')+'" onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></button>').join('')+'</div>';
- const body={profile:P.name+P.you+P.access+P.passkey,devices:P.link+P.assistant+P.devices+P.nearby+P.direct+P.video+P.device+P.people,backup:P.routes+vBridge()+vSharing()+P.byfile,security:vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+P.menu,more:P.voice+P.version+(P.ext||'')}[sec]||'';
- return '<h1>Settings</h1>'+nav+body;}
+ const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
+ const body={profile:P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
+ const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
+ return '<h1>Settings</h1>'+nav+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body;}
 function setSec(k){U.setsec=k;render();}
 /* Appearance: the theme (the app already follows the device; this lets a person choose) */
 function vLook(){let cur='system';try{cur=localStorage.getItem('eodb-theme')||'system';}catch(e){cur='system';}
@@ -2979,7 +3096,10 @@ const LINKHOW=new Map();
 window.EODB_ICE=()=>guard('private')?[]:(relayServer()?[relayServer()]:[]);   // no outside address server: the same network, or through your own video relay
 function directWords(){const n=ENGINE.directPeers().length;return !ENGINE.directOn?'Off':n?'Connected to '+n+(n===1?' device':' devices'):ENGINE.routeList().some(r=>r.uri==='webrtc:peers')?'Waiting for another device that has this on':'Needs a relay to meet through, or a code';}
 function vDirect(){const s=ENGINE.report().share;if(!s||s.removed||s.byHand)return '';const fd=feat().direct;if(!fd.ok)return '<div class="gt">STRAIGHT BETWEEN DEVICES</div><div class="card"><div class="note">'+esc(fd.why+' '+fd.instead)+'</div></div>';const on=ENGINE.directOn;
- return '<div class="gt">STRAIGHT BETWEEN DEVICES</div><div class="card"><div class="mrow">'+ic('arrows-left-right')+'<span><b id="directsays">'+esc(directWords())+'</b><div class="note">Two devices that both have this on, and can reach each other, usually on the same network, also send changes straight across. They meet through your relay, which cannot read anything. This is set for this device only.</div><div class="note" id="directreveals" style="margin-top:4px">Turning it on lets the other devices in this space, and its video relay if it has one, see this device\u2019s network address.</div></span><button class="b'+(on?' g':' p')+'" onclick="toggleDirect('+!on+')">'+(on?'Turn off':'Turn on')+'</button></div>'+(on?handBlock():'')+'</div>';}
+ return '<div class="gt">STRAIGHT BETWEEN DEVICES</div><div class="card"><div class="mrow">'+ic('arrows-left-right')+'<span><b id="directsays">'+esc(directWords())+'</b><div class="note">Two devices that both have this on, and can reach each other, usually on the same network, also send changes straight across. They meet through your relay, which cannot read anything. This is set for this device only.</div><div class="note" id="directreveals" style="margin-top:4px">Turning it on lets the other devices in this space, and its video relay if it has one, see this device\u2019s network address.</div></span><button class="b'+(on?' g':' p')+'" onclick="toggleDirect('+!on+')">'+(on?'Turn off':'Turn on')+'</button></div>'+(on?handBlock():'')+presenceSetting(on)+'</div>';}
+/** the one place the person is told what presence is and is not, and can turn it off for this device */
+function presenceSetting(direct){const on=presenceOn();
+ return '<div class="mrow" style="margin-top:12px">'+ic('users-three')+'<span><b>Show others when I have a document open</b><div class="note">Devices connected straight to this one see which document you are in, while you are in it. It is sent only over those connections: it is not saved, not in the history, and not on any relay, and it stops when you leave or close the page. '+(direct?'You see the same from them.':'It works only while straight connections are on, above.')+' Nobody showing here does not mean nobody is there: a device that is not connected straight to this one cannot be seen.</div></span><button class="b'+(on?' g':' p')+'" onclick="setPresence('+!on+')">'+(on?'Turn off':'Turn on')+'</button></div>';}
 async function toggleDirect(on){await ENGINE.setDirect(on);render();}
 /* pairing by code: two devices that have synced once connect straight across with no relay by carrying two codes between them (a message, AirDrop, a note) */
 function directLogHtml(){const L=ENGINE.directLog().slice(-12);if(!L.length)return '';return '<details style="margin-top:12px"><summary class="note" style="cursor:pointer">Why isn\u2019t it connecting?</summary><div class="note" style="margin-top:6px;word-break:break-word">'+L.map(e=>esc(new Date(e.at).toLocaleTimeString()+'  '+e.text)).join('<br>')+'</div></details>';}
@@ -3026,17 +3146,17 @@ async function mediaRange(sv,id,start,end){
 if('serviceWorker' in navigator){navigator.serviceWorker.addEventListener('message',async e=>{const m=e.data;if(!m||m.type!=='media-range'||!e.ports[0])return;
  try{const r=m.server==='00000000'?await fileRange(m.id,m.start,m.end):await mediaRange(m.server,m.id,m.start,m.end);e.ports[0].postMessage(r,[r.bytes]);}catch(x){playerSays(String(x&&x.message||x));e.ports[0].postMessage({error:String(x&&x.message||x)});}});navigator.serviceWorker.startMessages();}
 function vVideos(){queueMicrotask(()=>{warmLinks();for(const [sv,p] of LINKS)p.then(c=>LINKHOW.set(sv,c.how)).catch(()=>{});});const L=videos().filter(m=>inHere('videos',m.id)),p=progress(),mine=L.filter(m=>m.server===myServer()),linked=!!ENGINE.report().share,folder=!!window.showDirectoryPicker;
- const card=m=>'<button class="vcardx" onclick="videoSheet(\''+m.id+'\')"><span class="poster">'+(posterSrc(m.poster)?'<img src="'+posterSrc(m.poster)+'" alt="">':ic('film-slate'))+(m.secs?'<i>'+clock(m.secs)+'</i>':'')+(p[m.id]&&p[m.id].d?'<u style="width:'+Math.min(100,Math.round(p[m.id].t/p[m.id].d*100))+'%"></u>':'')+'</span><b>'+esc(m.title)+'</b><small>'+esc('on '+serverName(m.server))+'</small></button>';
+ const card=m=>'<button class="vcardx" data-menu="video" data-key="'+m.id+'" onclick="videoSheet(\''+m.id+'\')"><span class="poster">'+(posterSrc(m.poster)?'<img src="'+posterSrc(m.poster)+'" alt="">':ic('film-slate'))+(m.secs?'<i>'+clock(m.secs)+'</i>':'')+(p[m.id]&&p[m.id].d?'<u style="width:'+Math.min(100,Math.round(p[m.id].t/p[m.id].d*100))+'%"></u>':'')+'</span><b>'+esc(m.title)+'</b><small>'+esc('on '+serverName(m.server))+'</small></button>';
  const going=L.filter(m=>p[m.id]).sort((a,b)=>p[b.id].at-p[a.id].at);
  let h=crumb(ic('film-slate')+' Videos')+'<h1>Videos</h1>'+driveBar('videos');
- if(!ENGINE.mirror)h+='<div class="vbar"><label class="tool solid">'+ic('plus')+' Add videos<input id="vadd" type="file" accept="video/*,.mkv" multiple hidden onchange="addVideos([...this.files]);this.value=\'\'"></label>'+(folder?'<button class="tool" onclick="addFolder()">'+ic('folder-open')+' Add a folder</button>':'')+(mine.length?'<span class="note">'+(linked?(window.RTCPeerConnection?'This device serves '+mine.length+' · <span id="viewers">'+viewerWords()+'</span>. Keep Foldbase open here.':'This browser cannot send videos to your other devices.'):'<a href="#" onclick="U.sel=\'profile\';render();return false">Link a device</a> to watch these elsewhere.')+'</span>':'')+'</div>';
+ if(!ENGINE.mirror)h+='<div class="vbar"><label class="tool solid">'+ic('plus')+' Add videos<input id="vadd" type="file" accept="video/*,.mkv" multiple hidden onchange="addVideos([...this.files]);this.value=\'\'"></label>'+(folder?'<button class="tool" onclick="addFolder()">'+ic('folder-open')+' Add a folder</button>':'')+(typeof capButtons==='function'?capButtons():'')+(mine.length?'<span class="note">'+(linked?(window.RTCPeerConnection?'This device serves '+mine.length+' · <span id="viewers">'+viewerWords()+'</span>. Keep Foldbase open here.':'This browser cannot send videos to your other devices.'):'<a href="#" onclick="U.sel=\'profile\';render();return false">Link a device</a> to watch these elsewhere.')+'</span>':'')+'</div>';
  if(U.vmsg)h+='<div class="note" style="margin-bottom:8px">'+esc(U.vmsg)+'</div>';
- if(going.length)h+='<div class="gt">CONTINUE WATCHING</div><div class="shelf">'+going.map(card).join('')+'</div>';
- h+=L.length?'<div class="gt">LIBRARY</div><div class="posters">'+L.slice().reverse().map(card).join('')+'</div>':'<div class="empty"><p>No videos yet.'+(ENGINE.mirror?'':' Add some on the computer that will keep them; your other devices can then watch.')+'</p></div>';
+ if(going.length&&viewMode('videos')!=='table')h+='<div class="gt">CONTINUE WATCHING</div><div class="shelf">'+going.map(card).join('')+'</div>';
+ h+=L.length?vmBody('videos',()=>vmVideoRows(L.slice().reverse()),()=>'<div class="gt">LIBRARY</div><div class="posters">'+L.slice().reverse().map(card).join('')+'</div>'):'<div class="empty"><p>No videos yet.'+(ENGINE.mirror?'':' Add some on the computer that will keep them; your other devices can then watch.')+'</p></div>';
  return h;}
-function videoSheet(id){const m=videos().find(x=>x.id===id);if(!m)return;const at=(progress()[id]||{}).t,here=m.server===myServer();
+function videoSheet(id){const m=videos().find(x=>x.id===id);if(!m)return;const at=(progress()[id]||{}).t,here=m.server===myServer(),vl=here&&typeof vlcUsable==='function'&&vlcUsable()&&vlcPref()==='vlc';
  bottomSheet(m.title,(posterSrc(m.poster)?'<img class="bigposter" src="'+posterSrc(m.poster)+'" alt="">':'')+'<p class="note">'+[clock(m.secs),m.size?fmtSize(m.size):'', 'on '+serverName(m.server),here?'':howWords(LINKHOW.get(m.server))].filter(Boolean).map(esc).join(' · ')+(m.playable===false?'<br>This kind of file may not play in a browser: MP4 (H.264) and WebM do.':'')+'</p>'+
-  '<button class="b p wide" onclick="closeM();play(\''+id+'\','+(at||0)+')">'+ic('play')+(at?' Resume at '+clock(at):' Play')+'</button>'+(at?'<button class="b wide" onclick="closeM();play(\''+id+'\',0)">Play from the start</button>':'')+
+  '<button class="b p wide" onclick="closeM();play(\''+id+'\','+(at||0)+')">'+ic('play')+(at?' Resume at '+clock(at):' Play')+(vl?' in VLC':'')+'</button>'+(at?'<button class="b wide" onclick="closeM();play(\''+id+'\',0)">Play from the start</button>':'')+(vl?'<button class="b wide" onclick="closeM();playApp(\''+id+'\','+(at||0)+')">Play in the app</button>':'')+
   (ENGINE.mirror?'':'<button class="srow" onclick="closeM();moveSheet(\'videos\',\''+id+'\')">'+ic('folder')+'<span>Move to a folder</span></button>')+(here&&window.showDirectoryPicker?'<button class="srow" onclick="allowFolder()">'+ic('folder-open')+'<span>Allow folder access again</span></button>':'')+(ENGINE.mirror?'':'<button class="srow danger" onclick="closeM();removeVideo(\''+id+'\')">'+ic('trash')+'<span>Remove from the library</span></button>'));
  if(!phone())document.getElementById('modal').classList.remove('bottom');}
 function removeVideo(id){const m=videos().find(x=>x.id===id);if(m)trash(m.eid,m.title);}   // the file itself stays, so Undo can bring it back
@@ -3056,7 +3176,7 @@ async function addFolder(){let dir;try{dir=await window.showDirectoryPicker();}c
 async function allowFolder(){closeM();const ok=await EODB_MEDIA.allow(videos().filter(m=>m.server===myServer()).map(m=>m.id));U.vmsg=ok?'Access allowed.':'Access was not allowed.';render();}
 /* the player sits outside the page, so a sync never interrupts it */
 function playerSays(t){const e=document.getElementById('pmsg');if(e)e.textContent=t;}
-async function play(id,from){const m=videos().find(x=>x.id===id);if(!m)return;stopPlayer();
+async function play(id,from){const m=videos().find(x=>x.id===id);if(!m)return;if(typeof vlcTry==='function'&&await vlcTry(m,from))return;stopPlayer();
  const o=document.createElement('div');o.id='player';o.innerHTML='<div class="phead"><button class="b" aria-label="Close player" onclick="stopPlayer()">'+ic('arrow-left')+'</button><b>'+esc(m.title)+'</b></div><video id="pvid" controls autoplay playsinline></video><div id="pmsg" role="status"></div>';document.body.appendChild(o);
  const v=document.getElementById('pvid');let url='';PLAYER={id};
  v.addEventListener('loadedmetadata',()=>{if(from&&from<v.duration-5)v.currentTime=from;});v.addEventListener('playing',()=>playerSays(''));v.addEventListener('waiting',()=>playerSays('Loading…'));
@@ -3087,6 +3207,11 @@ function routeName(u){if(u.startsWith('nostr:'))return 'Introduction relay ('+u.
 /* networks: which network and which device this is (a small badge), its details and how to add someone, and the setup wizard (network-ui.mjs, network-plan.mjs). The engine says what is true; this only shows it and asks. */
 let NETC={};
 function netSummary(){const now=Date.now();if(NETC.v&&NETC.d===D&&now-NETC.t<4000)return NETC.v;try{NETC={v:ENGINE.networkSummary(),t:now,d:D};}catch(e){NETC={v:NETC.v||null,t:now,d:D};}return NETC.v;}
+/** a dot on Settings, only when the network needs a look (reconnecting, waiting, or a private conversation waiting): nothing when all is well */
+function netDot(){try{const s=netSummary();if(!s)return '';refreshInvites();const ask=NETINV.length>0;if(s.plan.dot==='ok'&&!ask)return '';return '<i class="setdot'+(ask?' ask':'')+'" role="img" aria-label="'+(ask?'A private conversation is waiting':'The network needs a look')+'"></i>';}catch(e){return '';}}
+/** Settings > Devices opens on this device: its short code (the one to read out when adding or checking a device), how it stands, and the way into the network map */
+function thisDeviceCard(extra){const nb=netBadge();if(!nb)return '';let name='';try{name=netSummary().deviceName||'';}catch(e){}
+ return '<div class="gt">THIS DEVICE</div><div class="card"><div class="mrow">'+ic('broadcast')+'<span><b>'+esc(name||'This device')+'</b><div class="note">The short code is the one to read out when you add or check a device.</div></span>'+nb+netStatus(true)+'<button class="b" onclick="U.sel=\'net\';render()">Network</button></div>'+(extra||'')+'</div>';}
 function netBadge(){try{const s=netSummary();if(!s)return '';refreshInvites();return EODB_NETUI.badgeHtml({...s,pendingInvites:NETINV.length},{esc,ic});}catch(e){return '';}}
 function openNetwork(ev){if(ev)ev.stopPropagation();NETC={};NETINVAT=0;refreshInvites();const s=netSummary();if(!s)return;openSheet(EODB_NETUI.detailsHtml(s,{link:U.shareLink||'',invites:NETINV},{esc,ic}));}
 /* private conversations: a space of its own for two. Started from a device whose code was checked (the engine refuses otherwise); the other person sees an invitation in their network window and accepts it. */
@@ -3548,14 +3673,14 @@ function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf
  const chip=(id,t)=>'<button class="chipb'+(f===id?' on':'')+'" aria-pressed="'+(f===id)+'" onclick="U.hf=\''+id+'\';render()">'+t+'</button>';
  HS=all.filter(x=>(f==='all'||x.k===f)&&inHere('home','home:'+x.key)).slice(0,300);
  const fl=kidsOf('home',cur),crumb=(id,t)=>'<button data-drop="'+id+'" onclick="goFolder(\'home\',\''+id+'\')">'+esc(t)+'</button>';
- const tile=(ref,i,kind,icon,name,sub,img)=>'<div class="dk" role="button" tabindex="0" data-ref="'+esc(ref)+'" data-k="'+kind+'" data-i="'+i+'" aria-label="'+esc(name)+(sub?', '+esc(sub):'')+'"><span class="dki'+(img?' img':'')+'">'+(img?'<img alt="" draggable="false" src="'+img+'">':ic(icon))+'</span><span class="dkn">'+esc(name)+'</span>'+
+ const tile=(ref,i,kind,icon,name,sub,img)=>'<div class="dk" role="button" tabindex="0" data-menu="desk" data-hold="no" data-ref="'+esc(ref)+'" data-k="'+kind+'" data-i="'+i+'" aria-label="'+esc(name)+(sub?', '+esc(sub):'')+'"><span class="dki'+(img?' img':'')+'">'+(img?'<img alt="" draggable="false" src="'+img+'">':ic(icon))+'</span><span class="dkn">'+esc(name)+'</span>'+
   (ENGINE.mirror?'':'<button class="dkm" aria-label="More for '+esc(name)+'" data-more="1">'+ic('dots')+'</button>')+'</div>';
  const auto=folderIcons(),tiles=fl.map((g,i)=>{const h=FIC().get('home:'+g.id);return tile('home:'+g.id,g.id,'folder',auto.get(g.id)||'folder',g.name,'folder',h?iconUrl(h):'');}).join('')+HS.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);return tile('home:'+x.key,i,'item',x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):k[3],x.name,k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):''),x.poster||'');}).join('');
  queueMicrotask(deskLayout);
- return '<h1>Home</h1>'+todayCard()+'<div class="chips">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'+
-  '<div class="dbar"><nav class="dpath" aria-label="Folders">'+(cur?crumb('','Home')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join(''):'<b>Home</b>')+'</nav>'+
-  (ENGINE.mirror?'':'<span class="itools"><button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'home\')">'+ic('folder-plus')+'</button></span>')+'</div>'+
-  (tiles?'<div class="desk" id="desk">'+tiles+'</div>':'<div class="empty"><p>'+(cur?'This folder is empty.':f==='all'?'Nothing here yet.':'No '+KINDS.find(k=>k[0]===f)[1].toLowerCase()+' yet.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}
+ return '<h1>Home</h1>'+todayCard()+(typeof homeWidgetsHtml==='function'?homeWidgetsHtml():'')+(cur?'<nav class="dpath dtrail" aria-label="Folders">'+crumb('','Home')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join('')+'</nav>':'')+   // the folder you are in, only when you are in one: at the top it would say "Home" a second time
+  '<div class="dbar dtools"><div class="chips">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'+   // what to show on the left, how to show it on the right: one toolbar, not two rows
+  '<span class="itools">'+viewToggle('home')+(ENGINE.mirror?'':'<button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'home\')">'+ic('folder-plus')+'</button>')+'</span></div>'+
+  (viewMode('home')==='table'&&(tiles||fl.length)?objTable('home',vmHomeRows(HS,fl)):tiles?'<div class="desk" id="desk">'+tiles+'</div>':'<div class="empty"><p>'+(cur?'This folder is empty.':f==='all'?'Nothing here yet.':'No '+KINDS.find(k=>k[0]===f)[1].toLowerCase()+' yet.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}
 const homeShown=()=>HS;
 /* putting the icons where they go; this runs after every draw and when the window changes size */
 function deskLayout(){const d=document.getElementById('desk');if(!d||!DK)return;const w=d.clientWidth,els=[...d.children];if(!w)return;
@@ -3598,15 +3723,21 @@ async function folderImage(id,files){const f=files&&files[0];if(!f)return;closeM
 async function folderImageClear(id){closeM();const r=await act('ficon=',{ref:'home:'+id,hash:null});snack('Folder icon back to automatic','Undo',()=>act('retract',{of:r.id}));}
 function deskOpen(t){if(t.dataset.k==='folder')return goFolder('home',t.dataset.ref.slice(5));openItem(+t.dataset.i);}
 function deskMore(t){if(t.dataset.k==='folder')return folderMenu(t.dataset.ref.slice(5));itemSheet(+t.dataset.i);}
-function openItem(i){const x=homeShown()[i];if(!x)return;NAVOPEN=false;
+function openItem(i){const x=homeShown()[i];if(x)openItemObj(x);}
+function openItemObj(x){NAVOPEN=false;if(x.k==='audio'){if(x.doc){U.sel='doc:'+x.doc;render();window.scrollTo(0,0);}return;}
  if(x.k==='video'){U.sel='videos';render();window.scrollTo(0,0);videoSheet(x.key);return;}
  if(x.k==='table'){const t=TB(x.key);U.ws=t.ws;U.tab='data';U.sel=t.id;}else if(x.k==='file'){U.ws=x.ws;U.view=x.key;U.sel='files';}else{const d=DOC(x.key);U.ws=d.ws;if(x.k==='note'){U.sel='notes';render();return keepOpen(d.id);}U.sel='doc:'+d.id;}
  render();window.scrollTo(0,0);}
 function bottomSheet(title,body){openSheet('<div class="fh" style="margin-bottom:6px"><h2 class="shname">'+esc(title)+'</h2><button class="b g" aria-label="Close" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+body);document.getElementById('modal').classList.add('on','bottom');}
 const srow=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
 let PICK=null;
-function itemSheet(i){const x=homeShown()[i];if(!x)return;PICK=x;
- bottomSheet(x.name,srow('arrow-right','Open','closeM();openItem('+i+')')+(PICK.k==='file'?srow('git-branch','Compare with…','closeM();compareWith(PICK.key)'):'')+(PICK.k==='video'?'':srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)'))+(ENGINE.mirror?'':srow('folder','Move to a folder','closeM();moveSheet(\'home\',\'home:\'+PICK.key+\'\')'))+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
+/** a note or document of yours, as the text of a page: its blocks, one to a line */
+function readItem(x){const d=D.docs.find(y=>y.id===x.key);if(d)openRead(d.title||x.name||'Untitled',d.blocks.map(b=>b.x||'').filter(Boolean).join('\n'),'Your '+(d.kind==='note'?'note':'document'));}
+function itemSheet(i){const x=homeShown()[i];if(x)itemMenu(x,'home');}
+/** the actions of any note, document, spreadsheet, table, file, video or recording, from its More button or a right-click or a hold. `sec` is where it sits for Move ('home' on Home; '' for no Move). */
+let PICK_SEC='';
+function itemMenu(x,sec){PICK=x;PICK_SEC=sec;
+ bottomSheet(x.name,srow('arrow-right','Open','closeM();openItemObj(PICK)')+(x.k==='file'?srow('git-branch','Compare with…','closeM();compareWith(PICK.key)'):'')+(x.k==='video'||x.k==='audio'?'':srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)'))+((x.k==='note'||x.k==='doc')&&typeof openRead==='function'?srow('file-text','Read as a page','closeM();readItem(PICK)'):'')+(ENGINE.mirror||!sec?'':srow('folder','Move to a folder','closeM();moveSheet(PICK_SEC,PICK_SEC===\'home\'?\'home:\'+PICK.key:PICK.key)'))+(ENGINE.mirror?'':((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash','Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
 function renameItem(){bottomSheet('Rename','<input id="rni" class="txt" aria-label="Name" value="'+esc(PICK.name)+'" onkeydown="if(event.key===\'Enter\')renameItemDone()"><button class="b p wide" onclick="renameItemDone()">Save</button>');focusId('rni');}
 async function renameItemDone(){const v=document.getElementById('rni').value.trim();closeM();if(v)await act('doc=',{id:PICK.key,title:v});}
 /* ---- a table on a phone: records as cards, a record as a form (the way a base app does it) ---- */
@@ -3639,7 +3770,7 @@ function audioItems(){if(!D)return [];const used=new Set(),out=[];for(const d of
  for(const f of D.files)if(!used.has(f.hash)&&isAudio(f))out.push({hash:f.hash,mime:f.type,title:f.name,eid:f.eid});return out.reverse();}
 function vAudio(){const L=audioItems().filter(x=>inHere('audio',x.hash));let h=crumb(ic('file-audio')+' Audio')+'<h1>Audio</h1>'+driveBar('audio');
  if(!ENGINE.mirror)h+='<div class="vbar">'+(REC?'<button class="tool" style="color:var(--bad)" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="tool solid" onclick="recStart()">'+ic('microphone')+' Record</button>')+'<label class="tool">'+ic('upload-simple')+' Add audio<input type="file" accept="audio/*" hidden onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note">'+esc(U.recmsg)+'</div>':'');
- return h+(L.map(x=>'<div class="arow"><div class="ahead">'+moveBtn('audio',x.hash)+'<button class="alink" '+(x.doc?'onclick="U.sel=\'doc:'+x.doc+'\';render()"':'disabled')+'>'+esc(x.title)+'</button>'+(x.secs!=null?'<small>'+clock(x.secs)+'</small>':'')+(ENGINE.mirror?'':'<button class="lmore" aria-label="Delete '+esc(x.title)+'" onclick="trash(\''+x.eid+'\',\''+'recording'+'\')">'+ic('trash')+'</button>')+'</div>'+voicePlayer(x.hash,x.mime,'')+'</div>').join('')||'<div class="empty"><p>No audio yet.</p></div>');}
+ return h+(viewMode('audio')==='table'&&L.length?objTable('audio',vmAudioRows(L)):L.map(x=>'<div class="arow" data-menu="item" data-k="audio" data-key="'+x.hash+'" data-sec="audio"><div class="ahead">'+moveBtn('audio',x.hash)+'<button class="alink" '+(x.doc?'onclick="U.sel=\'doc:'+x.doc+'\';render()"':'disabled')+'>'+esc(x.title)+'</button>'+(x.secs!=null?'<small>'+clock(x.secs)+'</small>':'')+(ENGINE.mirror?'':'<button class="lmore" aria-label="Delete '+esc(x.title)+'" onclick="trash(\''+x.eid+'\',\''+'recording'+'\')">'+ic('trash')+'</button>')+'</div>'+voicePlayer(x.hash,x.mime,'')+(typeof vlcAudioBtn==='function'?vlcAudioBtn(x):'')+'</div>').join('')||'<div class="empty"><p>No audio yet.</p></div>');}
 /* ---- renaming a database or a table: click its name (or ⋯ beside it, or double-click it in the sidebar) ---- */
 function dataMenu(kind,id){if(ENGINE.mirror)return;const x=kind==='ws'?D.ws.find(w=>w.id===id):TB(id);if(!x)return;const what=kind==='ws'?'database':'table';
  bottomSheet(kind==='ws'?'Database':'Table','<input id="dmn" class="txt" aria-label="Name of the '+what+'" value="'+esc(x.name)+'" onkeydown="if(event.key===\'Enter\')dataRename(\''+kind+'\',\''+id+'\')"><button class="b p wide" onclick="dataRename(\''+kind+'\',\''+id+'\')">Rename</button>'+
@@ -3748,14 +3879,14 @@ function toggleSiteIcons(){localStorage.setItem('eodb.siteicons',siteIcons()?'of
 function srcBadge(addr){const i=addr.indexOf(':'),k=addr.slice(0,i),id=addr.slice(i+1);
  if(k==='file'){const d=originFor(id);if(d){const m=ORIGIN.monogram(d);return '<span class="fav" style="--h:'+m.hue+'" title="'+esc(d)+'">'+m.letter+(siteIcons()?'<img alt="" referrerpolicy="no-referrer" loading="lazy" src="https://'+esc(d)+'/favicon.ico" onerror="this.remove()">':'')+'</span>';}
   const f=D.files.find(x=>x.hash===id);return '<span class="fav kind">'+ic(f?iconFor(fileKind(f)):'file')+'</span>';}
- return '<span class="fav kind">'+ic(k==='tb'?'table':k==='doc'?'note-pencil':k==='mail'?'envelope':k==='cal'?'calendar-blank':k==='ct'?'address-book':'file')+'</span>';}
+ return '<span class="fav kind">'+ic(k==='tb'?'table':k==='doc'?'note-pencil':k==='mail'?'envelope':k==='cal'?'calendar-blank':k==='ct'?'address-book':k==='page'?'globe':'file')+'</span>';}
 const siteToggle=()=>'<button class="chipb talk'+(siteIcons()?' on':'')+'" aria-pressed="'+siteIcons()+'" onclick="toggleSiteIcons()" title="'+(siteIcons()?'Icons are fetched from the sites your files came from':'Fetch each site\u2019s own icon. This tells the site you asked.')+'">Site icons</button>';
 /* a citation shows the name of what it cites (the address stays in the link) */
 /* some saved files carry a leading "<2>" in their name; it is shown without it (the file keeps its name) */
 const shownName=n=>String(n||'').replace(/^(<\d+>\s*)+/,'');   // regex-ok: file name shape
-function srcLabel(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);let n='';try{if(k==='file'){const f=D.files.find(x=>x.hash===id);n=f&&f.name;}else if(k==='doc'){const d=D.docs.find(x=>x.id===id);n=d&&d.title;}else if(k==='tb'){const t=D.tb.find(x=>x.id===id);n=t&&t.name;}}catch(e){}return esc(shownName(n||a).slice(0,60));}
+function srcLabel(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);let n='';try{if(k==='file'){const f=D.files.find(x=>x.hash===id);n=f&&f.name;}else if(k==='doc'){const d=D.docs.find(x=>x.id===id);n=d&&d.title;}else if(k==='tb'){const t=D.tb.find(x=>x.id===id);n=t&&t.name;}else if(k==='page'){const p=typeof PR_TEXT!=='undefined'&&PR_TEXT.get(id.split('.')[0]);n=p&&p.title;}}catch(e){}return esc(shownName(n||a).slice(0,60));}
 function md(s){if(!s)return'';const codes=[];let t=String(s).replace(/```([\s\S]*?)```/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});t=esc(t);
- t=t.replace(/\[((?:file|tb|doc|cell|mail|cal|ct):[A-Za-z0-9._-]+)\]/g,(m,a)=>'<a class="src" onclick="goSrc(\''+a+'\')" title="'+srcLabel(a)+'" aria-label="Open '+srcLabel(a)+'">↗ source</a>');
+ t=t.replace(/\[((?:file|tb|doc|cell|mail|cal|ct|page):[A-Za-z0-9._-]+)\]/g,(m,a)=>'<a class="src" onclick="goSrc(\''+a+'\')" title="'+srcLabel(a)+'" aria-label="Open '+srcLabel(a)+'">↗ source</a>');
  t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
  t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');t=t.replace(/__([^_]+)__/g,'<b>$1</b>');
  t=t.replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
@@ -3829,6 +3960,7 @@ function chatView(q,att){
  const files=D.files.map(f=>({hash:f.hash,name:shownName(f.name),text:chatFileText(f)}));
  const extra=[];try{for(const x of mailFacts(()=>1,q))extra.push({addr:x.addr,kind:x.addr.split(':')[0],title:'',text:x.str});}catch(e){}
  for(const [i,f] of attachFacts(att).entries())extra.push({addr:(att[i]?att[i].kind==='doc'?'doc:':att[i].kind==='table'?'tb:':'file:':'file:')+(att[i]?att[i].id:''),kind:'attached',title:att[i]?att[i].name:'',text:f,pin:true});
+ for(const p of (typeof prAskPassages==='function'?prAskPassages():[]))extra.push(p);   // pages read from outside, kept on this device: Ask can answer from them and cite them
  return {docs,tables,files,extra};}
 /* the index Ask reads: built in slices in the background once the page is idle, and again when the space changes, so a large space answers in a blink */
 let CHATIX=null,CHATIXKEY='',CHATIXBUSY=false;
@@ -3936,10 +4068,27 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
 let BZ=null,BZ_SPACE=null;
 // the desktop app hands its browser over after this page has loaded: draw the menu again so the Browser appears
 window.addEventListener('foldbase-host',()=>{if(ENGINE&&D)render();});
+/** Browse is a place like Home and Chat: U.sel is 'browser', the sidebar (or the phone's tab bar) stays in view, and the Browser fills the rest. Going anywhere else hides it; closing it goes back to where you were. */
+let BZ_BACK='home',BZ_P=null;
 async function openBrowser(){
+ if(U.sel!=='browser'){BZ_BACK=U.sel||'home';U.view=null;U.open=null;NAVOPEN=false;U.sel='browser';render();window.scrollTo(0,0);}
+ return browserMount();
+}
+/** where the Browser's layer sits: right of the sidebar on a computer, above the tab bar on a phone */
+function browserPlace(){const l=document.getElementById('bz-layer');if(!l)return;const side=document.getElementById('side'),tb=document.getElementById('tabbar');
+ const sv=side&&side.offsetParent!==null&&side.offsetWidth>0&&getComputedStyle(side).position!=='fixed'?side.getBoundingClientRect().right:0,bv=tb&&tb.offsetParent!==null?tb.offsetHeight:0;
+ l.style.left=sv+'px';l.style.bottom=bv+'px';}
+/** after every render: the layer shows when Browse is where you are (and the phone's Menu is not open), and is put away when you are anywhere else */
+function browserSync(){const l=document.getElementById('bz-layer');document.body.classList.toggle('in-browse',U.sel==='browser'&&!NAVOPEN);
+ if(U.sel==='browser'&&!NAVOPEN){if(!l||l.hidden||!BZ)browserMount();else browserPlace();}
+ else if(l&&!l.hidden)l.hidden=true;}
+window.addEventListener('resize',()=>{if(U.sel==='browser')browserPlace();});
+function browserMount(){
+ if(BZ_P)return BZ_P;
+ return BZ_P=(async()=>{
  let layer=document.getElementById('bz-layer');
- if(!layer){layer=document.createElement('div');layer.id='bz-layer';layer.style.cssText='position:fixed;inset:0;z-index:60;background:var(--bg)';document.body.append(layer);}
- layer.hidden=false;
+ if(!layer){layer=document.createElement('div');layer.id='bz-layer';layer.style.cssText='position:fixed;top:0;right:0;left:0;bottom:0;z-index:60;background:var(--bg)';document.body.append(layer);}
+ layer.hidden=false;browserPlace();
  // the app opens a space that keeps nothing first and swaps in the real one when it is saved or signed in to, and Switch space opens another: bookmarks belong to a space, so follow it
  if(BZ&&BZ_SPACE!==ENGINE){BZ.destroy();BZ=null;}
  if(BZ)return;
@@ -3948,9 +4097,36 @@ async function openBrowser(){
   const hosted=window.foldbaseHost&&window.foldbaseHost.browser;
   const [ui,framed]=await Promise.all([import('./browser-ui.mjs'),hosted?null:import('./browser-host-framed.mjs')]);
   BZ_SPACE=ENGINE;
-  BZ=ui.mountBrowser({root:layer,host:hosted||framed.framedHost(),space:ENGINE||undefined,device:ENGINE?ENGINE.devicePub:'',name:ENGINE?ENGINE.deviceName:'This device',onExit:closeBrowser});
+  BZ=ui.mountBrowser({root:layer,host:hosted||framed.framedHost(),space:ENGINE||undefined,device:ENGINE?ENGINE.devicePub:'',name:ENGINE?ENGINE.deviceName:'This device',importBookmarks:typeof bmPickFile==='function'&&!ENGINE.mirror?bmPickFile:null});
  }catch(err){layer.hidden=true;alert('The Browser could not start: '+(err&&err.message||err));}
+ })().finally(()=>{BZ_P=null;});
 }
-function closeBrowser(){const l=document.getElementById('bz-layer');if(l)l.hidden=true;}
+function closeBrowser(){const l=document.getElementById('bz-layer');if(l)l.hidden=true;if(U.sel==='browser'){U.sel=BZ_BACK&&BZ_BACK!=='browser'?BZ_BACK:'home';render();}}
+/** an address or a web search typed in the search box, or chosen from the home page or a bookmark. It opens in the app's own Browser, in a new tab there, and nowhere else: the desktop app's Chromium where there is one, and the framed Browser
+ *  elsewhere, which says so beside a site that refuses to be framed and offers it in a browser tab of its own. Nothing is sent anywhere until Enter is pressed on this row. */
+let BZC=null;import('./browser-core.mjs').then(m=>{BZC=m;}).catch(()=>{});
+/** "Read as a page": a Wikipedia article by title or address, opened as a page that is clickable everywhere (pageread.js). Only the title is sent, and only on Enter. */
+/** a setting of the Browser (its search engine, its home page), as the space has it: the same ones its own Settings panel changes */
+function bzSetting(k){try{return BZC.fold(ENGINE.view()).settings[k];}catch(e){try{return BZC.settingsOf({})[k];}catch(e2){return undefined;}}}
+const bzOpts=()=>{const s=bzSetting('search');return s?{search:s}:{};};
+/** an address of a stream (rtsp, rtmp, udp, or a .m3u8 or .mpd playlist): played in VLC, since a browser cannot show most of them; offered first, so Enter plays it */
+function streamRow(q){const a=typeof vlcStreamAddress==='function'?vlcStreamAddress(q):null;if(!a)return null;let host='stream';try{host=new URL(a).host;}catch(e){}
+ return {icon:'play',label:'Play the stream from '+host+' in VLC',hint:typeof vlcKnown==='function'&&vlcKnown()?'Stream':'Needs the Foldbase app and VLC',web:'stream',run:()=>vlcStream(a)};}
+function readRow(q){const t=String(q||'').trim();if(!t||!BZC||typeof readWikipedia!=='function')return null;const c=BZC.classify(t,bzOpts());
+ if(c.kind==='web'){let u;try{u=new URL(c.url);}catch(e){return null;}
+  if(u.hostname==='en.wikipedia.org'&&u.pathname.startsWith('/wiki/')){const title=decodeURIComponent(u.pathname.slice(6)).split('_').join(' ');return {icon:'file-text',label:'Read \u201c'+title+'\u201d as a page',hint:'Clickable page',read:'address',run:()=>readWikipedia(title)};}
+  return null;}
+ if(c.kind==='search')return {icon:'file-text',label:'Read \u201c'+t.slice(0,60)+'\u201d as a page',hint:'From Wikipedia',read:'search',run:()=>readWikipedia(t)};
+ return null;}
+function webRow(q){const t=String(q||'').trim();if(!t||!BZC)return null;const c=BZC.classify(t,bzOpts());
+ if(c.kind==='web'){let host=t;try{host=new URL(c.url).host;}catch(e){}return {icon:'globe',label:'Open '+host,hint:'Web address',web:'address',run:()=>webGo(t)};}
+ if(c.kind==='search')return {icon:'magnifying-glass',label:'Search the web for \u201c'+t.slice(0,60)+'\u201d',hint:'Web search',web:'search',run:()=>webGo(t)};
+ return null;}
+async function webGo(text){const c=BZC?BZC.classify(text,bzOpts()):{kind:'empty'};if(c.kind!=='web'&&c.kind!=='search'){if(c.why)alert(c.why);return;}
+ // a search, where the app has no real Chromium to show a search engine in: its results are drawn by the app (searchpage.js), because a search engine refuses a frame and the Browser would show a blank
+ if(c.kind==='search'&&!(window.foldbaseHost&&window.foldbaseHost.browser)&&typeof openSearch==='function'){openSearch(text);return;}
+ await openBrowser();if(!(BZ&&BZ.command))return;
+ const st=BZ.state?BZ.state():null,blank=!!(st&&st.tabs&&st.tabs.length===1&&!st.tabs[0].url);   // the Browser starts with one empty tab: the address takes its place, not a second tab beside it
+ BZ.command('open',text);if(blank){BZ.command('select',1);BZ.command('closetab');}}   // always in the app's own Browser, a new tab there: the Browser itself offers a browser tab of its own for a site that will not be shown in a frame
 
 </script></body></html>

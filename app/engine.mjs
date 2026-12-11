@@ -373,6 +373,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // nothing is left for another device on a relay, and nobody's introduction is looked for.
   const canDirect = !!rtc && !torOnly && typeof globalThis.RTCPeerConnection === 'function';
   let hub = null, shut = false;
+  // LIVE NOTES. What devices connected directly tell each other while they are connected (who has a document open), heard now or never: not in the log, not in a file, not on a relay, not kept here.
+  // `peer` is the device the connection was made with (its introduction is signed); what the note says about itself is the other device's word and is read as that.
+  const liveListeners = new Set();
+  const liveIn = (peer, tab, note) => { if (!note || typeof note !== 'object' || Array.isArray(note)) return; for (const f of [...liveListeners]) { try { f({ peer, tab, note }); } catch (e) { /* a listener must not stop the others */ } } };
   let chosen = false, chosenAt = 0, saidOff = false, choiceSaved = Promise.resolve();
   const directOn = () => !shut && canDirect && chosen && !!share && !share.removed;
   // asked again at every pass, so that turning it off in one window closes the others' connections too
@@ -386,7 +390,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const direct = () => (directOn() ? hub || (hub = peerLinks({
     self: { pub: dev.pub, tab: tabId, sign: (text) => I.signBytes(dev.priv, te.encode(text)) },
     verify: (pub, text, sig) => HEX(128)(sig) && I.verifyBytes(pub, te.encode(text), sig),
-    members, intro, holds, ice: () => (rtc.ice ? rtc.ice() : []), arrived: () => wake(), linked: () => wake(),   // a new connection is used at once: what the other device lacks is sent now, not at the next timed pass
+    members, intro, holds, ice: () => (rtc.ice ? rtc.ice() : []), arrived: () => wake(), live: liveIn, linked: () => wake(),   // a new connection is used at once: what the other device lacks is sent now, not at the next timed pass
     gone: (link) => { routeHealth.delete(link.uri); for (const [k, x] of stuck) if (x.uri === link.uri) stuck.delete(k); status(); },
     ...Object.fromEntries(['pollMs', 'listenMs', 'listenFirstMs', 'answerMs', 'callMs', 'waits', 'retryOpenMs', 'retryQuietMs', 'retryCapMs', 'limits'].filter((k) => rtc[k] !== undefined).map((k) => [k, rtc[k]])),
   })) : null);
@@ -699,12 +703,33 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const asked = space.routeList().map((r) => {
       if (r.uri === DIRECT) {
         const failed = [...stuck.values()].find((x) => x.hash === hash && isDirect(x.uri)), none = [...absent.keys()].some((k) => k.endsWith(` ${hash}`) && isDirect(k.split(' ')[0]));
-        return { uri: r.uri, where: 'devices connected directly', said: failed ? failed.why : none ? 'do not have it' : r.peers ? 'were not asked yet' : 'none is connected right now' };
+        return { uri: r.uri, where: 'devices connected directly', kind: failed ? 'failed' : none ? 'absent' : r.peers ? 'not-asked' : 'unreachable', said: failed ? failed.why : none ? 'do not have it' : r.peers ? 'were not asked yet' : 'none is connected right now' };
       }
       const k = `${r.uri} ${hash}`, f = stuck.get(k);
-      return { uri: r.uri, where: placeName(r.uri), said: f ? f.why : r.ok === false ? `could not be reached${r.error ? `: ${r.error}` : ''}` : absent.has(k) ? 'does not have it' : 'has not been asked yet' };
+      return { uri: r.uri, where: placeName(r.uri), kind: f ? 'failed' : r.ok === false ? 'unreachable' : absent.has(k) ? 'absent' : 'not-asked', said: f ? f.why : r.ok === false ? `could not be reached${r.error ? `: ${r.error}` : ''}` : absent.has(k) ? 'does not have it' : 'has not been asked yet' };
     });
     return { have: !!(blobApiRef && blobApiRef.has(hash)), wanted: wanted.has(hash), asked };
+  };
+  /** where each file whose bytes are not here stands, for a list to say in words: { [hash]: { state, why? } }. A file that is here is left out (it is ready). Read from the same things the pass reads, never kept apart:
+   *    arriving  this device will take it (asked for, kept on this device, or this device holds everything) and no place has refused it or been found without it
+   *    stuck     it will be taken and cannot be now: a place failed (`why` says how), or every place asked is out of reach or does not have it, or no place is connected at all
+   *    listed    named in the log and not asked for here: it comes when it is opened, or when someone keeps it on this device
+   *  Not known: how much of a file has come. A file is taken whole, so there is no "2 of 3" to report, and none is made up. */
+  const fileStates = () => {
+    const b = blobApiRef; if (!b) return {};
+    const placed = placements(), problems = new Map(); for (const p of fileProblems()) if (p.to === 'get' && !problems.has(p.hash)) problems.set(p.hash, p);
+    const out = {};
+    for (const hash of referencedHashes()) {
+      if (b.has(hash) || erasedHashes.has(hash)) continue;
+      const nodes = placed(hash);
+      if (!(wanted.has(hash) || (nodes ? nodes.includes(selfNode) : holdAll))) { out[hash] = { state: 'listed' }; continue; }
+      const p = problems.get(hash); if (p) { out[hash] = { state: 'stuck', where: p.where, why: p.why }; continue; }
+      const asked = fileTrail(hash).asked;
+      if (!asked.length) out[hash] = { state: 'stuck', why: 'this device is not connected to any place that could have it' };
+      else if (asked.every((a) => a.kind === 'absent' || a.kind === 'unreachable')) out[hash] = { state: 'stuck', why: asked.every((a) => a.kind === 'unreachable') ? 'no place can be reached right now' : 'no place that can be reached has it yet' };
+      else out[hash] = { state: 'arriving' };
+    }
+    return out;
   };
   /* DELIVERY. Every open takes a new writer id, so "send what this writer has not sent" strands whatever an earlier session wrote and had
      not delivered. Instead: each route is asked what it holds from ANY of this device's lanes, and whatever this device authored and the route
@@ -1372,6 +1397,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     directBytes() { return hub ? hub.held() : 0; },
     /** the devices connected browser to browser right now (their ids) */
     directPeers() { return hub ? [...new Set(hub.links().map((l) => l.peer))] : []; },
+    /** live notes between devices connected directly: `send(note)` puts a small object on every link and returns how many (0 when direct connections are off or nobody is connected: nothing is kept for later);
+     *  `on(cb)` hears `{ peer, tab, note }` from the others and returns how to stop */
+    live: { send: (note) => (hub ? hub.live(note) : 0), on: (cb) => { liveListeners.add(cb); return () => liveListeners.delete(cb); } },
     /** what recent attempts to connect straight to another device did, and why they failed: [{ at, text }] (in memory only) */
     directLog() { return hub ? hub.log() : []; },
     /**
@@ -1802,7 +1830,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** fetch a file that is not stored on this device. True once it is here. */
     async fetchFile(hash) { wanted.add(hash); for (const [k, x] of stuck) if (x.hash === hash) stuck.delete(k); await syncOnce(); return blobApi.has(hash); },
-    fileProblems, fileTrail,
+    fileProblems, fileTrail, fileStates,
     /** the object name a file is stored under on routes (a keyed hash: opaque to the server, unique per space) */
     blobName: (hash) => blobName(hash),
     /** share ONE file as a short, read-only link. It carries only that file's key, never the space key, so the recipient can read this file and nothing else. */

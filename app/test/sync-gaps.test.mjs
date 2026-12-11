@@ -125,9 +125,9 @@ test('a file listed here whose bytes are not here is drawn as not here, in words
   const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const from = page.indexOf('function drow(x){'), to = page.indexOf("</div>';}", from) + "</div>';}".length;
   assert.ok(from > 0 && to > from, 'the row function was found');
-  const row = (held, entry = { t: 'file', hash: 'h1', name: 'a.txt', size: 3, ws: 'w1' }) => {
+  const row = (held, entry = { t: 'file', hash: 'h1', name: 'a.txt', size: 3, ws: 'w1' }, state = { state: 'listed' }) => {
     const BLOBS = new Map(held ? [['h1', { bytes: new Uint8Array(3) }]] : []);
-    const ctx = vm.createContext({ BLOBS, D: { ws: [] }, ic: () => '', iconFor: () => '', fileKind: () => 'binary', esc: (s) => String(s), fmtSize: (n) => `${n} B`, moveBtn: () => '' });
+    const ctx = vm.createContext({ BLOBS, D: { ws: [] }, ic: () => '', iconFor: () => '', fileKind: () => 'binary', esc: (s) => String(s), fmtSize: (n) => `${n} B`, moveBtn: () => '', fileStateOf: () => state });
     vm.runInContext(`${page.slice(from, to)}; globalThis.out = drow(${JSON.stringify(entry)});`, ctx);
     return ctx.out;
   };
@@ -136,6 +136,51 @@ test('a file listed here whose bytes are not here is drawn as not here, in words
   assert.doesNotMatch(row(true), /not on this device|away/, 'a file that is here is drawn as before');
   assert.doesNotMatch(row(false, { t: 'note', id: 'n1', name: 'a note', ws: 'w1' }), /not on this device|away/, 'a document has no bytes to be missing');
   assert.match(row(false), /3 B/, 'and the size is still shown');
+});
+
+test('a file row says where a missing file stands: arriving, stuck and why, or listed only; a file that is here, and a document, say nothing more', () => {
+  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const from = page.indexOf('function drow(x){'), to = page.indexOf("</div>';}", from) + "</div>';}".length;
+  const row = (held, state, entry = { t: 'file', hash: 'h1', name: 'a.txt', size: 3, ws: 'w1' }) => {
+    const BLOBS = new Map(held ? [['h1', { bytes: new Uint8Array(3) }]] : []);
+    const ctx = vm.createContext({ BLOBS, D: { ws: [] }, ic: () => '', iconFor: () => '', fileKind: () => 'binary', esc: (s) => String(s), fmtSize: (n) => `${n} B`, moveBtn: () => '', fileStateOf: () => state });
+    vm.runInContext(`${page.slice(from, to)}; globalThis.out = drow(${JSON.stringify(entry)});`, ctx);
+    return ctx.out;
+  };
+  assert.match(row(false, { state: 'arriving' }), /<span class="pill arr">Arriving<\/span>/);
+  const stuck = row(false, { state: 'stuck', where: 'Dropbox', why: 'the place refused it (503)' });
+  assert.match(stuck, /<span class="pill stk">Stuck<\/span>/); assert.match(stuck, /not downloaded from Dropbox: the place refused it \(503\)/, 'and the reason is on the row, not only in a banner');
+  const noPlace = row(false, { state: 'stuck', why: 'this device is not connected to any place that could have it' });
+  assert.match(noPlace, /not connected to any place/); assert.doesNotMatch(noPlace, /not downloaded from/, 'a reason with no named place is not worded as if one had failed');
+  const listed = row(false, { state: 'listed' });
+  assert.match(listed, /<span class="pill">Listed only<\/span>/); assert.doesNotMatch(listed, /dwhy/, 'listed only has no failure to explain');
+  assert.doesNotMatch(row(true, { state: 'stuck', why: 'x' }), /pill|dwhy/, 'a file that is here has no state to show, whatever the engine last said about it');
+  assert.doesNotMatch(row(false, { state: 'stuck', why: 'x' }, { t: 'note', id: 'n1', name: 'a note', ws: 'w1' }), /pill|dwhy/, 'a document has no bytes to wait for');
+  assert.doesNotMatch(row(false, { state: 'arriving' }), /\d of \d/, 'no piece count is shown: the engine takes a file whole and does not know one');
+});
+
+test('the engine says where each file it does not hold stands: listed, arriving, stuck with the place and why, and it is gone from the list once the bytes are here', async () => {
+  const r = await relay(), A = await open(), w = wire(), Bee = await open({ join: await A.share({ routes: [`relay:${r.url}`] }), holdEverything: false, adapters: w.adapters });
+  const { hash } = add(A, 'photo.jpg', bytesOf(300_000, 7), 'image/jpeg'); await rounds(4, A, Bee);
+  assert.deepEqual(Bee.fileStates()[hash], { state: 'listed' }, 'listed in the log, and this device was not asked to take it');
+  w.rule.getFail = (n) => n.startsWith('blob/');
+  await Bee.fetchFile(hash);                                            // opening it asks for it; the place refuses
+  const s = Bee.fileStates()[hash]; assert.equal(s.state, 'stuck'); assert.ok(s.where && /503/.test(s.why), `a place and a reason, got ${JSON.stringify(s)}`);   // regex-ok: our own status wording
+  const B2 = await open({ join: await A.share({ routes: [`relay:${r.url}`] }), holdEverything: false, adapters: wire().adapters }); await rounds(3, A, B2);
+  B2.keepAt(hash, [B2.nodeId]);                                         // kept on this device: it will be taken, and nothing has been tried yet
+  assert.deepEqual(B2.fileStates()[hash], { state: 'arriving' }, 'asked for and not refused: on its way');
+  await rounds(3, A, B2);
+  assert.equal(B2.blobs.has(hash), true); assert.equal(B2.fileStates()[hash], undefined, 'once the bytes are here the file is ready and is not in the list');
+});
+
+test('a file this device will take that no place has is stuck and says so, not arriving', async () => {
+  const r = await relay(), A = await open(), w = wire(), Bee = await open({ join: await A.share({ routes: [`relay:${r.url}`] }), holdEverything: false, adapters: w.adapters });
+  const { hash } = add(A, 'photo.jpg', bytesOf(300_000, 8), 'image/jpeg'); await rounds(4, A, Bee);
+  w.rule.hide = (n) => n.startsWith('blob/');                           // the place does not list it: nobody has put it there
+  await Bee.fetchFile(hash);
+  const s = Bee.fileStates()[hash]; assert.equal(s.state, 'stuck'); assert.match(s.why, /no place/);
+  w.rule.down = true; await Bee.syncOnce().catch(() => {});
+  assert.equal(Bee.fileStates()[hash].state, 'stuck', 'and a place that cannot be reached is stuck too');
 });
 
 test('Home lists a file whose bytes are not here as not here, the way it lists a video with where it is kept', () => {

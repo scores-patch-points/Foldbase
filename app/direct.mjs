@@ -62,12 +62,23 @@ export function memoryChannelPair() {
 
 // ---- one channel, both directions --------------------------------------------------------------------------------------
 const REQUESTS = new Set(['list', 'get', 'put']);
-/** this end serves the other and calls it over the same channel: -> { serving (give to directServer), calling (give to directCarrier) } */
+/** LIVE: a small note to the device at the other end that is heard if it is listening now and is never kept, answered or queued for later (who has this document open, say). It rides the channel
+ *  beside the requests and is told from them by `t: 'live'`, so a device that does not know it ignores it. A note longer than this is refused when sent and dropped when received. */
+export const LIVE_MAX = 2048;   // typed gap: a hand-set size, small enough that a live note never waits behind more than a frame
+/** this end serves the other and calls it over the same channel: -> { serving (give to directServer), calling (give to directCarrier), live ({ send(obj), onMessage(cb(obj)) }) } */
 export function bothWays(channel) {
-  let server = null, caller = null;
-  channel.onMessage((text) => { let m; try { m = JSON.parse(text); } catch { return; } if (!m) return; const f = REQUESTS.has(m.t) ? server : caller; if (f) f(text); });
+  let server = null, caller = null, heard = null;
+  channel.onMessage((text) => {
+    let m; try { m = JSON.parse(text); } catch { return; } if (!m) return;
+    if (m.t === 'live') { if (heard && typeof text === 'string' && text.length <= LIVE_MAX) heard(m); return; }
+    const f = REQUESTS.has(m.t) ? server : caller; if (f) f(text);
+  });
   const end = (listen) => ({ send: (t) => channel.send(t), onMessage: listen, onClose: channel.onClose && ((f) => channel.onClose(f)), close: () => channel.close() });
-  return { serving: end((f) => { server = f; }), calling: end((f) => { caller = f; }) };
+  const live = {
+    send(obj) { const text = JSON.stringify({ ...obj, t: 'live' }); if (text.length > LIVE_MAX) throw new Error('a live note is too long to send'); channel.send(text); },
+    onMessage(cb) { heard = (m) => { const { t, ...body } = m; cb(body); }; },
+  };
+  return { serving: end((f) => { server = f; }), calling: end((f) => { caller = f; }), live };
 }
 
 // ---- a WebRTC DataChannel, made to look like a channel (browser only; RTCPeerConnection is native there) -----------------
