@@ -106,3 +106,12 @@ test('with no ffmpeg on the computer that holds the video: an MP4 or MOV is stil
   const env = { FOLDBASE_HOME: tmp(), PATH: '' }; hold(env, 'a', 100, 'mp4'); hold(env, 'b', 100, 'mkv'); const la = createLink(env, { sha256: sha('a') }), lb = createLink(env, { sha256: sha('b') }); const port = await watchServer(env);
   assert.match(text(await get(port, `/w/${la.token}`)), /<video controls/); const b = text(await get(port, `/w/${lb.token}`)); assert.match(b, /ffmpeg, which would make it over, is not on the computer that has it/); assert.equal(/<video/.test(b), false);
 });
+import { makeWatchOnlyServer, keepFile } from '../watch-node.mjs';
+test('the listener to put a tunnel in front of serves watch links and nothing else, and a file on this computer can be kept and linked', async () => {
+  const env = { FOLDBASE_HOME: tmp(), PATH: '' }, work = tmp(), f = path.join(work, 'My Holiday.mp4'); fs.writeFileSync(f, Buffer.alloc(4000, 3)); const sha1 = await keepFile(f, { env }), sha2 = await keepFile(f, { env }); assert.equal(sha1, sha2); assert.equal(fs.readdirSync(heldDir(env)).length, 1, 'the same file is kept once'); assert.equal(fs.statSync(path.join(heldDir(env), `${sha1}.mp4`)).mode & 0o777, 0o600); assert.equal(fs.readFileSync(f).length, 4000, 'the original is only read');
+  await assert.rejects(() => keepFile(path.join(work, 'nothing.mp4'), { env })); fs.writeFileSync(path.join(work, 'x.txt'), 'x'); await assert.rejects(() => keepFile(path.join(work, 'x.txt'), { env }), /does not look like a video/);
+  const l = createLink(env, { sha256: sha1, title: 'Holiday', days: 1 }); const s = makeWatchOnlyServer({ env }); await new Promise((r) => s.listen(0, '127.0.0.1', r)); servers.add(s); const port = s.address().port;
+  const page = await get(port, `/w/${l.token}`); assert.equal(page.status, 200); assert.match(text(page), /<video controls/); const part = await get(port, `/w/${l.token}/v`, { headers: { range: 'bytes=0-9' } }); assert.deepEqual([part.status, part.body.length], [206, 10]);
+  for (const p of ['/', '/index.html', '/prepare/status', '/prepare/links', '/oc/api/session', '/mail/fetch', '/pair/bridge', '/health', '/relay/anything', '/w', '/watch/x', `/${l.token}`]) { const r = await get(port, p); assert.equal(r.status, 404, p); assert.equal(text(r), p.startsWith('/w/') ? text(r) : 'not found', p); }
+  assert.equal((await get(port, '/%zz')).status, 400); assert.equal((await get(port, '/', { method: 'POST', body: 'x' })).status, 404); assert.equal((await get(port, `/w/${l.token}`, { method: 'DELETE' })).status, 405);
+});
