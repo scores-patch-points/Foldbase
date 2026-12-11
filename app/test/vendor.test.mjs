@@ -7,13 +7,13 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor');
 const pins = fs.readFileSync(path.join(dir, 'VENDOR.sha256'), 'utf8').trim().split('\n').map((l) => l.split(/\s+/));
-const where = (name) => (name.startsWith('chat/') || name.startsWith('alhazen/') || name.startsWith('dafthunk/') || name.startsWith('forms/') || name.startsWith('pipe/') || name.startsWith('papaparse/') || name.startsWith('hyperformula/') ? path.join(dir, name) : path.join(dir, 'pharos', name));
+const where = (name) => (name.startsWith('chat/') || name.startsWith('alhazen/') || name.startsWith('dafthunk/') || name.startsWith('forms/') || name.startsWith('pipe/') || name.startsWith('papaparse/') || name.startsWith('hyperformula/') || name.startsWith('slate/') ? path.join(dir, name) : path.join(dir, 'pharos', name));
 // every file under a folder, however deep, as 'a/b.js'
 const walk = (root, at = '') => fs.readdirSync(path.join(root, at), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(root, `${at}${e.name}/`) : [at + e.name]));
 test('every vendored file matches its sha256 pin, and every vendored file is pinned', () => {
   assert.ok(pins.length >= 7);
   for (const [hash, name] of pins) assert.equal(crypto.createHash('sha256').update(fs.readFileSync(where(name))).digest('hex'), hash, `${name} was edited or is out of date`);
-  const files = [...walk(path.join(dir, 'pharos')), ...fs.readdirSync(path.join(dir, 'chat')).map((f) => 'chat/' + f), ...fs.readdirSync(path.join(dir, 'alhazen')).map((f) => 'alhazen/' + f), ...fs.readdirSync(path.join(dir, 'dafthunk')).map((f) => 'dafthunk/' + f), ...fs.readdirSync(path.join(dir, 'forms')).map((f) => 'forms/' + f), ...fs.readdirSync(path.join(dir, 'pipe')).map((f) => 'pipe/' + f), ...fs.readdirSync(path.join(dir, 'papaparse')).map((f) => 'papaparse/' + f), ...fs.readdirSync(path.join(dir, 'hyperformula')).map((f) => 'hyperformula/' + f)].sort();
+  const files = [...walk(path.join(dir, 'pharos')), ...fs.readdirSync(path.join(dir, 'chat')).map((f) => 'chat/' + f), ...fs.readdirSync(path.join(dir, 'alhazen')).map((f) => 'alhazen/' + f), ...fs.readdirSync(path.join(dir, 'dafthunk')).map((f) => 'dafthunk/' + f), ...fs.readdirSync(path.join(dir, 'forms')).map((f) => 'forms/' + f), ...fs.readdirSync(path.join(dir, 'pipe')).map((f) => 'pipe/' + f), ...fs.readdirSync(path.join(dir, 'papaparse')).map((f) => 'papaparse/' + f), ...fs.readdirSync(path.join(dir, 'hyperformula')).map((f) => 'hyperformula/' + f), ...fs.readdirSync(path.join(dir, 'slate')).map((f) => 'slate/' + f)].sort();
   assert.deepEqual(pins.map((p) => p[1]).sort(), files);
 });
 test('the chat copy names the foldbase-chat commit it came from', () => {
@@ -40,4 +40,14 @@ test('every import among the vendored pharos modules is a relative file that is 
     }
   }
   assert.ok(seen > 20, 'the check found the imports it is meant to check');
+});
+
+// Slate's preparation: the copy names its Slate base commit, and the process version it carries is the one the README states
+test('the Slate copy names its Slate commit and carries the process version the README states', async () => {
+  const readme = fs.readFileSync(path.join(dir, 'README.txt'), 'utf8'); assert.match(readme, /Slate commit: [0-9a-f]{40}/);
+  const { PREPARE_VERSION } = await import('../vendor/slate/prepare.mjs'); assert.ok(readme.includes(`Process version: ${PREPARE_VERSION}`), 'README.txt names another process version than the vendored code');
+});
+test('every relative import among the vendored Slate files is vendored too', () => {
+  const d = new URL('../vendor/slate/', import.meta.url);
+  for (const f of fs.readdirSync(d)) for (const m of fs.readFileSync(new URL(f, d), 'utf8').matchAll(/from "(\.\/[^"]+)"/g)) assert.ok(fs.existsSync(new URL(m[1], d)), `${f} imports ${m[1]}, which is not vendored`);   // regex-ok: import paths in source
 });
