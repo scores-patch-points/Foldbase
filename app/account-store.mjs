@@ -13,7 +13,7 @@
 //
 // Typed gaps:
 //   - Only the device that made the account space can mark a device as the person's (engine markMine), so a new device is let in only when that device has done it; the other
-//     devices then sponsor it. If the first device is lost before a second is marked, nothing here can add one: the recovery key above device keys is the plan's answer, not built.
+//     devices then sponsor it. If the first device is lost before a second is marked, nothing here can add one, unless the person made a recovery phrase first (account-recovery.mjs: a new device with the phrase adds itself).
 //   - The page drives this: the "My devices, as one" card starts an account and shows the devices, and `accountTick` (index.html, every 8 s) calls `tendAccount` and `honorAsks`. A device with no page (the command line, the MCP server) does not tick: nothing there calls either.
 import * as H from './hyphae/index.mjs';
 import { tend } from './account-pockets.mjs';
@@ -31,7 +31,7 @@ const mustBePrivate = (space) => { if (space.audience() !== 'me') throw new Acco
 export const records = (space) => bodies(space, REC);
 
 /** just this account's records: another record in the space (a rival founding, say) must not make the account's own functions think there are two accounts */
-const own = (space) => { const id = accountOf(space); return id ? records(space).filter((r) => r && (r.id === id || r.acct === id)) : []; };
+export const own = (space) => { const id = accountOf(space); return id ? records(space).filter((r) => r && (r.id === id || r.acct === id)) : []; };
 
 /** which account this space is for: the first `found` that was signed by a device the person owns here (the one that made the space, or one it marked). A device that merely joined cannot start a rival. */
 export function accountOf(space) {
@@ -90,11 +90,14 @@ export function bindPocket(accountSpace, pocketSpace) {
 /** put a device out of the account in one step: every pocket node bound to it goes with it, in every pocket. `pub` is the device's key in the account space. */
 export function revokeDevice(space, pub, opts) { const rec = H.revoke(own(space), signerOf(space), pub, opts); space.append(REC, rec); return rec; }
 
-/** the person's devices as this device sees them: [{ pub, name, self, status, sponsor }] */
+/** keep records the account's other functions did not make (a recovery: app/account-recovery.mjs) in its log. A record that does not check is refused here, not carried to every device. */
+export function addRecords(space, recs) { for (const r of recs) { const bad = H.problem(r); if (bad) throw new AccountStoreError('BAD_RECORD', bad); } for (const r of recs) space.append(REC, r); return recs; }
+
+/** the person's devices as this device sees them: [{ pub, name, self, status, sponsor, recovery }]. `recovery` is the node a recovery phrase makes: it is in the account and it is not a device (a screen leaves it out of the list of devices). */
 export function devices(space) {
   const st = stateOf(space); if (!st) return [];
   const named = new Map(space.members().map((m) => [m.pub, m]));
-  return [...st.nodes.values()].map((n) => ({ pub: n.pub, name: named.get(n.pub)?.name || '', self: n.pub === space.devicePub, status: n.status, sponsor: n.sponsor }));
+  return [...st.nodes.values()].map((n) => ({ pub: n.pub, name: named.get(n.pub)?.name || '', self: n.pub === space.devicePub, status: n.status, sponsor: n.sponsor, recovery: n.label === H.RECOVERY_LABEL }));
 }
 
 /**

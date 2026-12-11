@@ -27,12 +27,12 @@
 // A revocation can itself be one that a revoked node wrote, so "counts" is decided the way pharos' access.mjs decides it: a record is out as soon as a revocation
 // that surely counts reaches it, and in once it is authorised and nothing that might count reaches it. What stays undecided (two nodes revoke each other
 // at once) is out, and BOTH are revoked: nobody can tell which of the two was right, so neither keeps the account. That is a typed gap, not a fix: the way back is a
-// recovery key above the device keys, which is not built.
+// recovery node above the device keys (recovery.mjs), which exists only if the person made one.
 //
 // A revoked key is revoked for good. A device that comes back after being put out comes back as a NEW node with a new key.
 //
 // Typed gaps:
-//   - Any active node may revoke any other. A stolen device can lock the person out until the recovery key exists.
+//   - Any active node may revoke any other. A stolen device can lock the person out until the person has made a recovery phrase (recovery.mjs).
 //   - `keptThrough` is the revoker's word. When two nodes revoke the same node at once, the smaller one is used (the safer one).
 //   - The module trusts sequence numbers it is given for events (acceptsEvent). That a node's entries up to that number are the ones the revoker saw is the
 //     per-writer hash chain's job (pharos); this module does not read a pocket's log.
