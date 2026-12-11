@@ -13,10 +13,10 @@ import { APP_KINDS } from '../kinds.mjs';
 const rules = latestRules(kindTable(HYPHAE_KINDS, APP_KINDS));
 const withRule = (r) => [...rules].filter(([, x]) => x.rule === r).map(([op]) => op);
 
-test('1. every one of the 86 kinds has a rule, derived, and none is a gap', () => {
-  assert.equal(rules.size, 86);
+test('1. every one of the 87 kinds has a rule, derived, and none is a gap', () => {
+  assert.equal(rules.size, 87);
   assert.deepEqual([...rules].filter(([, x]) => x.gap).map(([op, x]) => `${op}: ${x.why}`), []);
-  assert.equal(withRule('descent').length, 72); assert.equal(withRule('all').length, 14);
+  assert.equal(withRule('descent').length, 73); assert.equal(withRule('all').length, 14);
   assert.equal(withRule('at').length, 0, 'nothing writes without a frontier yet: `at` needs a declaration and a reader that honours it');
 });
 

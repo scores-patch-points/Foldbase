@@ -1263,6 +1263,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** every entry in causal order (any kind) — the raw log for SEGging a saliency region */
     raw() { return core.entries(h); },
+    /** the grants in force now, as the last check of the log left them (read only; hyphae/splice.mjs reads who is in a pocket from these) */
+    standing() { return capsNow.map((c) => ({ ...c, rights: [...c.rights] })); },
     /** make this space shareable: returns a link that opens it on another device. `routes` are the ways to reach this space (today: relay:<url>). */
     async share({ routes: rs = [] } = {}) {
       await makeShare(rs); await syncOnce(); startSync(syncMs);
@@ -1620,6 +1622,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         'hyphae-pair/1': () => n === 3 && ids(1) && (lines[1] === dev.pub || lines[2] === dev.pub),
         'hyphae-ask/1': () => n === 3 && ids(1) && lines[1] === dev.pub,
         'hyphae-account-join/1': () => n === 4 && ids(1) && lines[2] === dev.pub,
+        'hyphae-splice/1': () => n === 7 && id(lines[1]) && id(lines[3]) && id(lines[4]) && id(lines[6]) && lines[1] !== lines[4] && !guest && ((lines[3] === dev.pub && roots[lines[1]] && lines[2] === logName) || (lines[6] === dev.pub && roots[lines[4]] && lines[5] === logName)),   // the founder's key, for its own pocket's side only (hyphae/splice.mjs)
         // op, account, citations, node, signer, label, proof, keptThrough
         'hyphae-account/1': () => n === 9 && ['found', 'add', 'revoke', 'bind'].includes(lines[1]) && (lines[2] === '' || id(lines[2])) && prevs(lines[3]) && id(lines[4]) && lines[5] === dev.pub
           && lines[6].length <= 400 && (lines[7] === '' || sig(lines[7])) && /^[0-9]{0,15}$/.test(lines[8]),   // regex-ok: a number's format
