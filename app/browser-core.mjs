@@ -36,7 +36,7 @@ const BARE_HOST = /^(?:localhost|[^\s/]+\.[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3}|\[[0
  * pages (`internal`), an address that is refused (`blocked`, with why) or nothing (`empty`). Only web pages are ever loaded: not files, scripts, data
  * pages, ftp or the browser's own chrome:// pages, and an address with a sign-in in it is not followed.
  */
-export function classify(input, { search = 'duckduckgo' } = {}) {
+export function classify(input, { search = 'startpage' } = {}) {   // Startpage: Google's results, asked for through a service that does not pass on who asked (the owner's choice, 11 Dec 2026)
   const text = String(input ?? '').trim();
   if (!text) return { kind: 'empty' };
   const page = INTERNAL_URL.exec(text);
@@ -48,7 +48,7 @@ export function classify(input, { search = 'duckduckgo' } = {}) {
   }
   if (!/\s/.test(text) && BARE_HOST.test(text)) // regex-ok: address syntax
     return URL.canParse(`https://${text}`) ? { kind: 'web', url: new URL(`https://${text}`).href } : { kind: 'blocked', why: 'not an address' };
-  return { kind: 'search', url: (SEARCH[search] || SEARCH.duckduckgo) + encodeURIComponent(text) };
+  return { kind: 'search', url: (SEARCH[search] || SEARCH.startpage) + encodeURIComponent(text) };
 }
 
 /** the address to load for what was typed; undefined when nothing can be loaded (the desktop's old one-argument form) */
@@ -98,11 +98,12 @@ export function permissionFor(sites, origin, permission) {
 // ---- settings --------------------------------------------------------------------------------------------------------------------------------------
 
 export const SETTINGS = {
-  search: { default: 'duckduckgo', ok: (v) => v in SEARCH },
+  search: { default: 'startpage', ok: (v) => v in SEARCH },
   keep: { default: true, ok: (v) => typeof v === 'boolean' }, // false: nothing is kept after the browser closes (the first Foldbase browser behaved so)
   httpsFirst: { default: true, ok: (v) => typeof v === 'boolean' },
   thirdPartyCookies: { default: 'block', ok: (v) => v === 'block' || v === 'allow' },
-  startup: { default: 'newtab', ok: (v) => v === 'newtab' || v === 'restore' },
+  startup: { default: 'newtab', ok: (v) => v === 'newtab' || v === 'restore' || v === 'home' },
+  home: { default: '', ok: (v) => v === '' || (typeof v === 'string' && v.length <= 2000 && /^https?:\/\/\S+$/i.test(v)) },   // the address the Home button opens; empty: the new tab page (regex-ok: the scheme of an address)
   sendTabs: { default: false, ok: (v) => typeof v === 'boolean' }, // open tabs written to the space for the other devices to list: off until asked for
 };
 

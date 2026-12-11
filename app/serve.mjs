@@ -24,6 +24,7 @@ import { pageGuard, same, bearer, shownKeys, cookiesWithout, pairingCookies, pai
 import { relayCalls } from './relay.mjs';
 import { fromVars } from './limits.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
+import os from 'node:os';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '', limits: fromVars(process.env, 'EODB_') });   // the same boxes, passes, pairing drops and limits (limits.mjs) as relay.mjs
@@ -64,13 +65,26 @@ function bridgeRefusal(req) {
 /** an answer from a bridge: never kept, and never readable by another page */
 const say = (res, code, body, more = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...more }); res.end(JSON.stringify(body)); };
 
+/** Panini's reader, made when it is first asked for (the page asks nothing of it unless it is set up): answers are kept in ~/.foldbase/panini-cache, or where FOLDBASE_PANINI_CACHE says */
+let PANINI = null;
+/** loaded when first asked for, so a copy of this server that was installed without it still starts: it answers /panini/* with "not here" */
+const panini = async () => (PANINI ||= import('./panini-bridge.mjs').then((m) => ({ ...m, one: m.makePanini({ cacheDir: process.env.FOLDBASE_PANINI_CACHE || path.join(os.homedir(), '.foldbase', 'panini-cache') }) })));
+/** web search for the results page, over BRAVE_API_KEY or SEARXNG_URL when this server has one (the key stays here); made when first asked for, so a copy installed without it still starts */
+let SEARCH = null;
+const search = async () => (SEARCH ||= import('./search-bridge.mjs').then((m) => ({ ...m, one: m.makeSearch() })));
+/** where else a name appears in the canonical repositories' documents (the folders named by CANON_DIRS); made when first asked for, so a copy installed without it still starts */
+let CANON = null;
+const canon = async () => (CANON ||= import('./canon-bridge.mjs').then((m) => ({ ...m, one: m.makeCanon() })));
 /** preparing a video the page hands over (a copy to prepare in the background, kept for a player to use too); made when first asked for, so a copy installed without it still starts: it answers /prepare/* with "not here" */
 let PREPARE = null;
 const prepareRoutes = async () => (PREPARE ||= import('./prepare-routes.mjs').then((m) => m.makePrepareRoutes({ env: process.env })));
 /** a watch link: one video shown to whoever holds the link (/w/<token>), by the token alone and nothing else of this server; made when first asked for, so a copy installed without it still starts */
 let WATCH = null;
 const watchPublic = async () => (WATCH ||= import('./watch-serve.mjs').then((m) => m.makeWatchPublic({ env: process.env })));
-/** /pair/bridge, /oc/*, /mail/* and /prepare/*: everything that is behind the key */
+/** VLC as the player (the file is copied once to a private cache and VLC is started on it, then controlled through its remote-control socket); made when first asked for, so a copy installed without it still starts */
+let VLC = null;
+const vlc = async () => (VLC ||= import('./vlc-bridge.mjs').then((m) => ({ ...m, one: m.makeVlc() })));
+/** /pair/bridge, /oc/*, /mail/*, /panini/*, /search/*, /canon/*, /prepare/* and /vlc/*: everything that is behind the key */
 function bridges(req, res, u) {
   // EODB_NO_BRIDGES=1 shuts them whatever key is held: behind a Tor onion service every visitor is handed on from this machine, so the bridges are better not there at all
   if (process.env.EODB_NO_BRIDGES === '1') return say(res, 403, { error: 'the bridges are shut on this server (EODB_NO_BRIDGES=1)' });
@@ -83,12 +97,16 @@ function bridges(req, res, u) {
   if (u.pathname === '/pair/bridge') {
     if (req.method !== 'POST') return say(res, 405, { error: 'method' });
     // sent only with the bridges' own addresses
-    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/prepare']) });
+    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/panini', '/search', '/canon', '/prepare', '/vlc']) });
     return res.end();
   }
   if (u.pathname.startsWith('/oc/')) return proxyOc(req, res, OC_URL.replace(/\/+$/, '') + u.pathname.slice(3) + u.search);
   if (u.pathname === '/mail/send' || u.pathname === '/mail/fetch') return mail(req, res, u);
   if (u.pathname.startsWith('/prepare/')) return prepareRoutes().then((route) => route(req, res, u, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no video preparing' }));
+  if (u.pathname.startsWith('/vlc/')) return vlc().then((m) => m.vlcRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no VLC bridge' }));
+  if (u.pathname.startsWith('/canon/')) return canon().then((m) => m.canonRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no canon bridge' }));
+  if (u.pathname.startsWith('/search/')) return search().then((m) => m.searchRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no search bridge' }));
+  if (u.pathname.startsWith('/panini/')) return panini().then((m) => m.paniniRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no Panini bridge' }));
   return say(res, 404, { error: 'not found' });
 }
 
@@ -138,7 +156,7 @@ const GATE = parseAllow(process.env.EODB_ALLOW_FROM || ''), TRUST_PROXY = proces
 const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
-  if (u.pathname === '/pair/bridge' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
+  if (u.pathname === '/pair/bridge' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
   if (u.pathname === '/health') return send(res, 200, 'ok');

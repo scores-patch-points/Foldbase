@@ -87,7 +87,7 @@ export const listenWait = (step, firstMs = 400, capMs = 5000) => Math.min(capMs,
 export const retryWait = ({ kind, fails, waits = null, openMs = 1000, quietMs = 5000, capMs = 300000 }) =>
   waits ? waits[Math.min(fails, waits.length - 1)] : Math.min(capMs, (kind === 'open' ? openMs : quietMs) * 2 ** Math.max(0, fails - 1));
 
-export function peerLinks({ self, members, verify, intro, holds, ice = () => [], gone = () => {}, arrived = () => {}, linked: opened = () => {}, pollMs = 700, listenMs = 5000, listenFirstMs = 400, answerMs = 20000, callMs = 10000, waits = null, retryOpenMs = 1000, retryQuietMs = 5000, retryCapMs = 300000, limits = {} }) {
+export function peerLinks({ self, members, verify, intro, holds, ice = () => [], gone = () => {}, arrived = () => {}, live: onLive = () => {}, linked: opened = () => {}, pollMs = 700, listenMs = 5000, listenFirstMs = 400, answerMs = 20000, callMs = 10000, waits = null, retryOpenMs = 1000, retryQuietMs = 5000, retryCapMs = 300000, limits = {} }) {
   const most = { ...LIMITS, ...limits };
   const me = self.pub.slice(0, 8);
   // What each attempt did and why it failed, for the person to read ("Why isn't it connecting?"). The code below swallows errors on purpose (a device that does not answer is normal), so without this a failed
@@ -131,7 +131,8 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
       else if (links.size >= most.links) return channel.close();
     }
     const box = boxes.get(peer) || boxes.set(peer, makeBox()).get(peer);
-    const { serving, calling } = bothWays(channel);
+    const { serving, calling, live } = bothWays(channel);
+    live.onMessage((note) => { try { onLive(peer, tab, note); } catch (e) { /* a listener must not break the link */ } });   // `peer` is the device the introduction was signed by, never something the note says
     directServer(serving, {
       keys: async () => new Set([...box.keys(), ...await holds()]), get: (n) => box.get(n),
       set: (n, b) => {
@@ -155,7 +156,7 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
       finally { clearTimeout(t); }
     };
     const read = new Set();   // taken from the box since it was last cleared
-    const link = { peer, dialer, uri: `webrtc:${key}`, node: `d:${peer}`, close: () => channel.close() };
+    const link = { peer, dialer, uri: `webrtc:${key}`, node: `d:${peer}`, close: () => channel.close(), live: (note) => live.send(note) };
     link.raw = {
       list: async () => { const theirs = await call(remote.list()); return [...new Set([...(Array.isArray(theirs) ? theirs.filter((n) => typeof n === 'string') : []), ...box.keys()])]; },
       fetchable: async () => box.keys(),   // what can be taken is what has been sent here
@@ -249,6 +250,8 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
   function drop() { era++; stop.abort(); stop = new AbortController(); listened = 0; stopListening(); listenStep = 0; apartNow = ''; meeting = false; for (const l of [...links.values()]) l.close(); links.clear(); boxes.clear(); tried.clear(); pending.clear(); }
   return {
     links: () => [...links.values()],
+    /** one live note to every device connected now: heard if it is listening, kept nowhere. Returns how many links it was put on. */
+    live(note) { let n = 0; for (const l of links.values()) { try { l.live(note); n++; } catch (e) { /* a link that cannot send is on its way out */ } } return n; },
     /** what recent attempts did and why they failed: [{ at, text }], oldest first */
     log: () => events.map((e) => ({ ...e })),
     /** bytes from connected devices still held in memory */

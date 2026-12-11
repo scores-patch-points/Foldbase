@@ -11,6 +11,9 @@ import * as C from './browser-core.mjs';
 const CSS = `
 .bz{--bg:#17171a;--s:#1c1c20;--s2:#26262c;--line:#2e2e33;--fg:#f4f4f6;--mut:#9d9da8;--acc:#8ab4ff;--priv:#b69cff;--bad:#ff8a80;position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:var(--bg);color:var(--fg);font:14px/1.4 Inter,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color-scheme:dark}
 @media (prefers-color-scheme:light){.bz{--bg:#f6f6f8;--s:#fff;--s2:#ececf0;--line:#d8d8de;--fg:#17171a;--mut:#5f5f6a;--acc:#1a5fd0;--priv:#6b3fd0;--bad:#c0392b;color-scheme:light}}
+/* inside the app the page's own choice (Settings > Appearance: Match my device, Light or Dark) decides, whatever the system says; on its own (the extension's panel) there is none, and the system decides */
+:root[data-theme=light] .bz{--bg:#f6f6f8;--s:#fff;--s2:#ececf0;--line:#d8d8de;--fg:#17171a;--mut:#5f5f6a;--acc:#1a5fd0;--priv:#6b3fd0;--bad:#c0392b;color-scheme:light}
+:root[data-theme=dark] .bz{--bg:#17171a;--s:#1c1c20;--s2:#26262c;--line:#2e2e33;--fg:#f4f4f6;--mut:#9d9da8;--acc:#8ab4ff;--priv:#b69cff;--bad:#ff8a80;color-scheme:dark}
 .bz [hidden]{display:none!important}
 .bz button,.bz input,.bz select{font:inherit;color:inherit}
 .bz button{background:none;border:0;border-radius:6px;cursor:pointer;padding:0}
@@ -47,6 +50,7 @@ const CSS = `
 .bz-row .main{flex:1;min-width:0;cursor:pointer}.bz-row .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bz-mut{color:var(--mut);font-size:12.5px}.bz-row .u{color:var(--mut);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bz-row button,.bz-panel .btn{padding:4px 10px;border:1px solid var(--line)}
 .bz-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.bz-act{margin:0 0 10px}
 .bz-tile{height:64px;padding:8px 10px;border:1px solid var(--line)!important;background:var(--s);text-align:left;overflow:hidden}
 .bz-bar2{height:6px;background:var(--s2);border-radius:3px;overflow:hidden;margin-top:5px}.bz-bar2>i{display:block;height:100%;background:var(--acc)}
 .bz-set{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.bz-set .main{flex:1}.bz-set select{padding:4px;background:var(--s);border:1px solid var(--line);border-radius:6px}
@@ -85,7 +89,7 @@ function ownStore() {
   try { const l = globalThis.localStorage; l.getItem('bz'); return { get: (k) => l.getItem(k), set: (k, v) => l.setItem(k, v) }; } catch { return { get: (k) => mem.get(k) ?? null, set: (k, v) => void mem.set(k, v) }; }
 }
 
-export function mountBrowser({ root, host, space, store, device = '', name = 'This device', onExit }) {
+export function mountBrowser({ root, host, space, store, device = '', name = 'This device', onExit, importBookmarks = null }) {
   const gaps = C.missing(host);
   if (gaps.length) { root.replaceChildren(el('div', { class: 'bz-empty', text: `This surface cannot show web pages yet: its host lacks ${gaps.join(', ')}.` })); return { command() {}, state: () => null, destroy() {} }; }
   const doc = root.ownerDocument;
@@ -111,9 +115,9 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const back = btn('Back', '‹', () => act('back')), fwd = btn('Forward', '›', () => act('forward')), reload = btn('Reload', '↻', () => act(tab()?.loading ? 'stop' : 'reload'));
   const input = el('input', { type: 'text', placeholder: 'Search or enter an address', spellcheck: false, autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Address', role: 'combobox', 'aria-expanded': 'false' });
   const suggEl = el('div', { class: 'bz-sug', role: 'listbox', hidden: true });
-  const star = btn('Bookmark this page', '☆', () => command('bookmark')), more = btn('Menu', '⋮', (e) => openMenu(e.currentTarget));
+  const star = btn('Bookmark this page', '☆', () => command('bookmark')), more = btn('Menu', '⋮', (e) => openMenu(e.currentTarget)), homeBtn = btn('Home page', '⌂', () => command('home'));
   const ext = btn('Open in a browser tab', '↗', () => tab() && host.external?.(tab().id)); // a frame that was refused is blank and cannot say so
-  const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '⌂', onExit) : null, back, fwd, reload, el('div', { class: 'bz-addr' }, input, suggEl), ext, star, more);
+  const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '←', onExit) : null, back, fwd, reload, homeBtn, el('div', { class: 'bz-addr' }, input, suggEl), ext, star, more);
   const noteEl = el('div'), findEl = el('div', { hidden: true }), bmEl = el('div', { hidden: true });
   const hole = el('div', { class: 'bz-hole' }), panelEl = el('div', { class: 'bz-panel' });
   const body = el('div', { class: 'bz-body' }, hole, panelEl);
@@ -188,6 +192,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     const t = tab();
     switch (name) {
       case 'newtab': return newTab();
+      case 'home': return settings().home ? (t ? go(settings().home) : newTab({ url: settings().home })) : newTab();   // the person's home page, or the new tab page where none is set
       case 'newprivate': return has('private') && newTab({ private: true });
       case 'closetab': return t && apply({ t: 'close', id: t.id });
       case 'reopen': return apply({ t: 'reopen' });
@@ -325,6 +330,14 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const choose = (key, label, opts, hint) => el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: label }), hint ? el('div', { class: 'bz-mut', text: hint }) : null),
     el('select', { 'aria-label': label, onchange: (e) => save(C.write.setting(key, e.target.value)) }, ...opts.map(([v, t]) => el('option', { value: v, text: t, selected: settings()[key] === v }))));
 
+  /** the home page: an address you type, saved when you press Save; empty puts back the new tab page */
+  const homeRow = () => {
+    const input = el('input', { type: 'text', value: settings().home || '', placeholder: 'New tab page, or an address', 'aria-label': 'Home page', spellcheck: false, autocapitalize: 'off', autocomplete: 'off' }), msg = el('div', { class: 'bz-mut' });
+    const saveHome = () => { const v = input.value.trim(); if (!v) { save(C.write.setting('home', '')); return; } const c = C.classify(v, { search: settings().search }); if (c.kind !== 'web') { msg.textContent = 'That is not a web address.'; return; } save(C.write.setting('home', c.url)); };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveHome(); } });
+    return el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: 'Home page' }), el('div', { class: 'bz-mut', text: 'What the Home button opens. Leave it empty to use the new tab page.' }), msg), input, btn('Save home page', 'Save', saveHome));
+  };
+
   function paintPanel() {
     const which = shown();
     panelEl.hidden = !which;
@@ -335,10 +348,11 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         folded.bookmarks.length ? [el('h3', { text: 'Bookmarks' }), el('div', { class: 'bz-tiles' }, ...folded.bookmarks.slice(0, 12).map((m) => el('button', { class: 'bz-tile', type: 'button', onclick: () => open(m.url) }, el('div', { text: m.title || host_of(m.url) }), el('div', { class: 'bz-mut', text: host_of(m.url) }))))] : [],
         history.length && settings().keep ? [el('h3', { text: 'Recent' }), ...history.slice(0, 6).map((v) => row(v.title || host_of(v.url), host_of(v.url), () => open(v.url)))] : [],
         Object.entries(folded.devices).filter(([id]) => id !== device.slice(0, 16)).map(([id, d]) => [el('h3', { text: `Open on ${d.name || 'another device'}` }), ...d.tabs.slice(0, 6).map((t) => row(t.title || host_of(t.url), host_of(t.url), () => open(t.url)))]),
+        el('p', { class: 'bz-mut' }, `Search with ${settings().search[0].toUpperCase() + settings().search.slice(1)} \u00b7 Home page: ${settings().home ? host_of(settings().home) : 'this page'} \u00b7 `, btn('Change the search engine or the home page', 'Change', () => command('panel', 'settings'))),
         host.surface && host.note ? el('p', { class: 'bz-mut', text: host.note }) : []],
       tabs: () => [el('h2', { text: 'Tabs' }), ...(b.tabs.length ? b.tabs.map((t) => row(t.title || host_of(t.url) || 'New tab', t.url, () => apply({ t: 'select', id: t.id }), btn('Close tab', '×', () => apply({ t: 'close', id: t.id })))) : [el('div', { class: 'bz-empty', text: 'No tabs open.' })]),
         folded.bookmarks.length ? [el('h3', { text: 'Bookmarks' }), ...folded.bookmarks.slice(0, 8).map((m) => row(m.title || host_of(m.url), host_of(m.url), () => open(m.url)))] : []],
-      bookmarks: () => [el('h2', { text: 'Bookmarks' }), ...(folded.bookmarks.length ? folded.bookmarks.map((m) => row(m.title || host_of(m.url), m.url, () => open(m.url), btn('Remove bookmark', 'Remove', () => save(C.write.remove(m.id, 'unbookmark'))))) : [el('div', { class: 'bz-empty', text: 'Nothing bookmarked yet. The ☆ in the address bar keeps a page here, on every device of this space.' })]),
+      bookmarks: () => [el('h2', { text: 'Bookmarks' }), ...(importBookmarks ? [el('div', { class: 'bz-act' }, btn('Bring in bookmarks from another browser', 'Bring in a bookmarks file\u2026', importBookmarks))] : []), ...(folded.bookmarks.length ? folded.bookmarks.map((m) => row(m.title || host_of(m.url), m.url, () => open(m.url), btn('Remove bookmark', 'Remove', () => save(C.write.remove(m.id, 'unbookmark'))))) : [el('div', { class: 'bz-empty', text: 'Nothing bookmarked yet. The ☆ in the address bar keeps a page here, on every device of this space.' })]),
         el('h3', { text: 'Reading list' }), ...(folded.later.length ? folded.later.map((m) => row(m.title || host_of(m.url), m.url, () => { open(m.url); save(C.write.remove(m.id, 'read')); }, btn('Remove from reading list', 'Remove', () => save(C.write.remove(m.id, 'read'))))) : [el('div', { class: 'bz-mut', text: 'Empty.' })])],
       history: () => {
         const own = has('history') && host.history, list = el('div');
@@ -358,11 +372,12 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
           d.state === 'progress' ? btn('Cancel download', 'Cancel', () => host.download?.(d.id, 'cancel')) : d.state === 'done' ? [btn('Open', 'Open', () => host.download?.(d.id, 'open')), btn('Show in folder', 'Show', () => host.download?.(d.id, 'show'))] : null)) : [el('div', { class: 'bz-empty', text: has('downloads') ? 'Nothing downloaded yet.' : 'This surface hands downloads to the browser itself.' })])],
       send: () => [el('h2', { text: 'Send this page to another device' }), ...Object.entries(folded.devices).map(([id, d]) => row(d.name || id.slice(0, 8), id.slice(0, 8), () => { const t = tab(); if (t) save(C.write.send({ to: id, url: t.url, title: t.title })); panel = null; notice = { text: `Sent to ${d.name || 'the device'}.` }; sync(); paint(); }))],
       settings: () => [el('h2', { text: 'Settings' }),
-        choose('search', 'Search engine', Object.keys(C.SEARCH).map((k) => [k, k[0].toUpperCase() + k.slice(1)])),
+        choose('search', 'Search engine', Object.keys(C.SEARCH).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), 'Used by the address bar and by the search box in the app.'),
+        homeRow(),
         toggle('httpsFirst', 'Try https first', 'A plain http address is tried over https; you are asked before it falls back. This machine and your own network are left alone.'),
         has('cookies') ? choose('thirdPartyCookies', 'Third-party cookies', [['block', 'Blocked'], ['allow', 'Allowed']], 'Applied to every page this browser shows.') : [],
         toggle('keep', 'Keep history and sign-ins', 'Off: nothing is kept after the browser closes, as the first Foldbase browser behaved. Private tabs always keep nothing.'),
-        choose('startup', 'On start', [['newtab', 'Open a new tab'], ['restore', 'Reopen the tabs from last time']]),
+        choose('startup', 'On start', [['newtab', 'Open a new tab'], ['home', 'Open my home page'], ['restore', 'Reopen the tabs from last time']]),
         has('send') ? toggle('sendTabs', 'Let my other devices list my open tabs', 'Off by default: what is written to the space cannot be un-written, only hidden. Private tabs are never listed.') : [],
         el('h3', { text: 'What sites may do' }),
         ...(Object.keys(folded.sites).length ? Object.entries(folded.sites).flatMap(([o, perms]) => Object.entries(perms).map(([p, v]) => row(host_of(o), `${v === 'allow' ? 'Allowed' : 'Blocked'}: ${C.PERMISSION_WORDS[p] || p}`, () => {}, btn('Ask again', 'Ask again', () => save(C.write.site(o, p, null)))))) : [el('div', { class: 'bz-mut', text: 'Every site is asked before it uses your camera, microphone, location or notifications. Nothing is allowed ahead of time.' })]),
@@ -388,7 +403,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const session = settings().startup === 'restore' && settings().keep ? read('bz-session', null) : null;
   if (host.surface && has('tabs')) {
     if (session?.tabs?.length) { for (const t of session.tabs) b = C.reduce(b, { t: 'open', url: t.url, pinned: t.pinned, background: true }); b = C.reduce(b, { t: 'select', id: b.tabs[Math.max(0, session.active)]?.id ?? b.tabs[0].id }); for (const t of b.tabs) host.open({ id: t.id, url: loadable(t.url).url, private: false }); }
-    else apply({ t: 'open', url: '' });
+    else apply({ t: 'open', url: settings().startup === 'home' ? settings().home : '' });
   }
   host.list?.().then((r) => r && apply({ t: 'sync', tabs: r.tabs, active: r.active })).catch(() => {});
   paint(); sync();

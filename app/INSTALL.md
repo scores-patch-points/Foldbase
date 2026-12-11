@@ -11,6 +11,8 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 | App | Runs on | Role | Dials | Hosts | Status |
 |---|---|---|---|---|---|
 | [Web app (any browser)](#web-app) | browser | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, webrtc, file | - | tested |
+| [Mac app window (Brave, Chrome or Edge)](#mac-app) | browser | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, webrtc, file | - | tested |
+| [Desktop app (its own Chromium, a real Browser inside)](#desktop-app) | electron | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, webrtc, file | - | kit |
 | [Android app (phone to phone, no internet)](#android-app) | android | surface | relay, http, mailbox, lora, gdrive, gmail, outlook, jmap, filen, gscript, nearby | - | kit |
 | [Browser extension](#extension) | browser | surface | relay | - | tested |
 | [Headless node (always on, no screen)](#headless-node) | node | peer | relay, http, mailbox, lora, direct, reticulum, lxmf, gdrive, gmail, outlook, jmap, filen, gscript | - | tested |
@@ -45,6 +47,48 @@ Run:
 ```
 node app/serve.mjs 8852            # the page and a blind relay on one origin
 ngrok http 8852                     # or any HTTPS tunnel: one URL reaches both
+```
+
+## Mac app window (Brave, Chrome or Edge)
+<a id="mac-app"></a>
+
+The web app as an app of its own on a Mac: Foldbase.app starts Foldbase's own server on this computer and opens the page in an app window of Brave first, then Chrome, then Edge (the default browser if none is installed). It asks GitHub for a newer copy each time it opens and keeps the old one if the new one will not start.
+
+- **Needs:** a Mac with Node.js 18 or later; Brave, Chrome or Edge (the first of them that is installed is the window); a copy of this repository to run the installer from
+- **Joins a shared space:** opens a share link (#join=...) as a guest, or a sealed file with its password; stored under the space name the link carries
+- **Writes:** every op in the contract below, from its screens
+- **Files:** `app/local/install-mac.mjs`, `app/local/update.mjs`, `app/serve.mjs`; **tests:** `app/test/local-install.test.mjs`, `app/test/local-update.test.mjs`
+- **Limits:** Mac only: there is no installer for Windows or Linux (install the page as an app from the browser's own menu instead); the data is kept in the storage of the browser that opens the window, for the address 127.0.0.1:8890: opening it later in a different browser (Brave installed after Chrome, say) is a different, empty copy; the Browser inside it shows pages in a sandboxed frame like the web app does: a real Chromium Browser is the desktop app; it needs the repository only to install; after that it updates itself from GitHub
+
+Install:
+```
+node app/local/install-mac.mjs          # makes ~/Applications/Foldbase.app and opens it
+node app/local/install-mac.mjs --relay https://your-relay.example   # with a relay for sharing
+node app/local/install-mac.mjs --uninstall   # removes the app and its folder, not the data
+```
+Run:
+```
+open ~/Applications/Foldbase.app       # updates if GitHub has moved, starts the server on port 8890, opens the window
+```
+
+## Desktop app (its own Chromium, a real Browser inside)
+<a id="desktop-app"></a>
+
+Foldbase in an Electron app of its own (the foldbase-app repository, packages/desktop): the same page, with a real Chromium Browser (tabs, private tabs, permissions, downloads) through window.foldbaseHost.browser, and speech-to-text with whisper.cpp on the machine.
+
+- **Needs:** the foldbase-app repository (it is not this one) and Bun; to package an installer: electron-builder (the package:mac, package:win and package:linux scripts)
+- **Joins a shared space:** opens a share link (#join=...) as a guest, or a sealed file with its password; stored under the space name the link carries
+- **Writes:** every op in the contract below, from its screens
+- **Files:** `app/index.html`, `app/browser-ui.mjs`, `app/browser-core.mjs`; **tests:** `app/test/browser-core.test.mjs`
+- **Limits:** built and run from source: a development build exists beside the source, and no packaged installer has been made or published that this repository can point to; what runs in it lives in the foldbase-app repository, so this repository's tests cover the page and the Browser's shared core, not the Electron side; the page it loads is a copy of this app folder, taken when it is built
+
+Install:
+```
+bun run package:mac            # in foldbase-app/packages/desktop; or package:win, package:linux
+```
+Run:
+```
+bun run dev                     # in foldbase-app/packages/desktop
 ```
 
 ## Android app (phone to phone, no internet)
@@ -313,7 +357,7 @@ A device of yours that stays on reads and sends your mail (IMAP/SMTP) and syncs 
 - **Needs:** an app password (Gmail needs 2-step verification first); a device that stays on, joined to the space, and approved as a helper by the device that made the space
 - **Joins a shared space:** yes (--join)
 - **Writes:** mail, events, contacts, attachments (as files), account status; sends the mail and adds the events and contacts the space asks for
-- **Files:** `app/pim.mjs`, `app/pim-trust.mjs`, `app/pim-setup.mjs`, `app/mail.mjs`, `app/mime.mjs`, `app/dav.mjs`, `app/fetchurl.mjs`, `app/headless.mjs`, `app/people.js`, `app/drive.js`, `app/sources.js`; **tests:** `app/test/pim.test.mjs`, `app/test/pim-trust.test.mjs`, `app/test/mail.test.mjs`, `app/test/dav.test.mjs`, `app/test/crypto.test.mjs`, `app/test/fetchurl.test.mjs`
+- **Files:** `app/pim.mjs`, `app/pim-trust.mjs`, `app/pim-setup.mjs`, `app/mail.mjs`, `app/mime.mjs`, `app/dav.mjs`, `app/fetchurl.mjs`, `app/headless.mjs`, `app/people.js`, `app/drive.js`, `app/viewmode.js`, `app/presence.js`, `app/contextmenu.js`, `app/spacetint.js`, `app/sidehide.js`, `app/enginepin.js`, `app/webcache.js`, `app/pageread.js`, `app/wikiprofile.js`, `app/panini.js`, `app/searchpage.js`, `app/search-bridge.mjs`, `app/canon-bridge.mjs`, `app/vlc-bridge.mjs`, `app/setuppaths.js`, `app/explore.js`, `app/vlc.js`, `app/capture.js`, `app/bookmarks.js`, `app/sources.js`; **tests:** `app/test/pim.test.mjs`, `app/test/pim-trust.test.mjs`, `app/test/mail.test.mjs`, `app/test/dav.test.mjs`, `app/test/crypto.test.mjs`, `app/test/fetchurl.test.mjs`
 - **Limits:** tested against stand-in mail and calendar servers on one machine, not a real provider; Gmail calendars and contacts need OAuth, so they are not offered with an app password; a space has one key: anyone linked into the space can read its mail, so keep mail in a space of its own; only the device that made the space can approve a helper, so only it can connect an account (who owns which device is not modelled yet); taking an approval back asks a helper to forget what it was given; a device that does not obey keeps it, so for a lost device make a new app password; a device is named in the space by the first 8 characters of its key, and an account an approved helper passes on is recognised by that name (the approval itself pins the whole key); two helpers that cannot reach each other can both send the same request; new mail is looked for about once a minute, not pushed; a followed calendar shows repeating events but not changes to single occurrences of them; events on a CalDAV server can be added from the app, not edited or deleted there
 
 Install:

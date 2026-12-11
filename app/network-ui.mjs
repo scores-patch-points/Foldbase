@@ -17,7 +17,7 @@ export const COPY = {
   account: {
     title: 'My devices, as one',
     intro: 'Link your own phone, laptop and other devices so Foldbase knows they are all you. Taking one away is then a single step, in every network it is in.',
-    start: 'Link my devices', join: 'I already linked one: add this device', starting: 'Setting it up…', failed: 'Could not set it up',
+    start: 'Link my devices', join: 'Join my other devices', starting: 'Setting it up…', failed: 'Could not set it up',
     you: 'This device', unnamed: 'One of my devices', gone: 'Removed', waiting: 'Waiting to be added',
     remove: 'Remove', removeAsk: (name) => `Remove ${name || 'this device'} from your devices? It stops working in every network you share, and this cannot be undone.`,
     add: 'Add another of my devices', open: 'Open my devices',

@@ -224,7 +224,7 @@ function vSheets() {
   const L = D.docs.filter((d) => d.kind === 'sheet' && inHere('sheets', d.id)).slice().reverse();
   let h = crumb(ic('grid-nine') + ' Spreadsheets') + '<h1>Spreadsheets</h1>' + driveBar('sheets');
   if (!ENGINE.mirror) h += '<div class="vbar"><button class="tool solid" onclick="newSheetDoc()">' + ic('plus') + ' New spreadsheet</button></div>';
-  return h + (L.map((d) => '<div class="lrow"><button class="lmain" onclick="U.sel=\'doc:' + d.id + '\';render()">' + ic('grid-nine') + '<span><b>' + esc(d.title) + '</b><small>Spreadsheet</small></span></button>' + moveBtn('sheets', d.id) + (ENGINE.mirror ? '' : '<button class="lmore" aria-label="Delete ' + esc(d.title) + '" onclick="trash(\'' + d.eid + '\',\'spreadsheet\')">' + ic('trash') + '</button>') + '</div>').join('') || '<div class="empty"><p>No spreadsheets yet.</p></div>');
+  return h + (viewMode('sheets') === 'table' && L.length ? objTable('sheets', vmDocRows(L, 'sheets')) : L.map((d) => '<div class="lrow" data-menu="item" data-k="sheet" data-key="' + d.id + '" data-sec="sheets"><button class="lmain" onclick="U.sel=\'doc:' + d.id + '\';render()">' + ic('grid-nine') + '<span><b>' + esc(d.title) + '</b><small>Spreadsheet</small></span></button>' + moveBtn('sheets', d.id) + (ENGINE.mirror ? '' : '<button class="lmore" aria-label="Delete ' + esc(d.title) + '" onclick="trash(\'' + d.eid + '\',\'spreadsheet\')">' + ic('trash') + '</button>') + '</div>').join('') || '<div class="empty"><p>No spreadsheets yet.</p></div>');
 }
 window.addEventListener('pagehide', () => { if (ED && ED.dirty) ED.save(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && ED && ED.dirty) ED.save(); });

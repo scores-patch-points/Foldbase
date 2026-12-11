@@ -23,7 +23,8 @@ test('1. a web address loads as written, a bare host gets https, and anything el
   assert.equal(C.normalizeUrl('docs.example.org/page#top'), 'https://docs.example.org/page#top');
   assert.equal(C.normalizeUrl('localhost:3000'), 'https://localhost:3000/');
   assert.equal(C.normalizeUrl('192.168.1.1:8080/x'), 'https://192.168.1.1:8080/x');
-  assert.equal(C.normalizeUrl('how do tides work'), 'https://duckduckgo.com/?q=how%20do%20tides%20work');
+  assert.equal(C.normalizeUrl('how do tides work'), 'https://www.startpage.com/do/search?q=how%20do%20tides%20work', 'Startpage by default: Google\'s results, asked for through a service that does not pass on who asked');
+  assert.equal(C.classify('how do tides work', { search: 'duckduckgo' }).url, 'https://duckduckgo.com/?q=how%20do%20tides%20work', 'and any other engine on the list can still be chosen');
   assert.equal(C.normalizeUrl('tides', { search: 'brave' }), 'https://search.brave.com/search?q=tides');
   assert.equal(C.classify('   ').kind, 'empty');
 });
@@ -56,9 +57,9 @@ test('4. a permission is asked for unless this site already chose; an unlisted o
 });
 
 test('5. settings keep only known names with allowed values', () => {
-  assert.deepEqual(C.settingsOf({}), { search: 'duckduckgo', keep: true, httpsFirst: true, thirdPartyCookies: 'block', startup: 'newtab', sendTabs: false });
+  assert.deepEqual(C.settingsOf({}), { search: 'startpage', keep: true, httpsFirst: true, thirdPartyCookies: 'block', startup: 'newtab', home: '', sendTabs: false });
   const s = C.settingsOf({ search: 'bing-of-doom', keep: 'yes', httpsFirst: false, thirdPartyCookies: 'allow', evil: 1, sendTabs: true });
-  assert.deepEqual([s.search, s.keep, s.httpsFirst, s.thirdPartyCookies, s.sendTabs, 'evil' in s], ['duckduckgo', true, false, 'allow', true, false]);
+  assert.deepEqual([s.search, s.keep, s.httpsFirst, s.thirdPartyCookies, s.sendTabs, 'evil' in s], ['startpage', true, false, 'allow', true, false]);
 });
 
 const urls = (s) => s.tabs.map((t) => t.url);
@@ -207,7 +208,7 @@ test('17. a peer\'s junk in the log is ignored at the boundary, and never reache
   sp.append('browse=', { key: 'tabs:dev1', v: { name: 'Phone', tabs: [{ url: 'https://t.test/', title: 'T' }, { url: 'file:///x' }] } });
   const f = C.fold(sp.view());
   assert.deepEqual(f.bookmarks.map((b) => b.url), ['https://ok.test/']);
-  assert.equal(f.settings.search, 'duckduckgo');
+  assert.equal(f.settings.search, 'startpage');
   assert.deepEqual(f.sites, {});
   assert.deepEqual(f.devices.dev1.tabs, [{ url: 'https://t.test/', title: 'T' }]);
 });
@@ -328,4 +329,13 @@ test('25. a page sent from one device reaches the device it was sent to, and not
     assert.equal(C.sentTo(C.fold(G.view()), G.devicePub).length, 1, 'it arrives where it was sent');
     assert.equal(C.sentTo(C.fold(A.view()), A.devicePub).length, 0, 'the sender is not asked to open it');
   } finally { await relay.close(); }
+});
+
+test('a home page is an address the person chose, or empty for the new tab page; it is kept only when it is a web address, and the browser can be told to open it on start', () => {
+  assert.equal(C.write.setting('home', 'https://example.org/start').body.v, 'https://example.org/start'); assert.equal(C.write.setting('home', '').body.v, '', 'empty puts back the new tab page');
+  for (const bad of ['example.org', 'javascript:alert(1)', 'file:///etc/passwd', 'https://', 'https://a b', 'x'.repeat(2001), 5, null]) assert.equal(C.write.setting('home', bad), undefined, String(bad).slice(0, 30));
+  assert.equal(C.write.setting('startup', 'home').body.v, 'home'); assert.equal(C.write.setting('startup', 'elsewhere'), undefined);
+  assert.equal(C.settingsOf({ 'setting:home': 'https://example.org/' }).home, '', 'a saved value arrives through the fold, not through the raw object'); assert.equal(C.settingsOf({}).home, '');
+  const view = [{ id: 'e1', op: 'browse=', body: { key: 'setting:home', v: 'https://example.org/start' }, ts: 1, writer: 'd' }, { id: 'e2', op: 'browse=', body: { key: 'setting:search', v: 'duckduckgo' }, ts: 2, writer: 'd' }]; const f = C.fold(view);
+  assert.equal(f.settings.home, 'https://example.org/start'); assert.equal(f.settings.search, 'duckduckgo'); assert.equal(C.classify('tides', { search: f.settings.search }).url, 'https://duckduckgo.com/?q=tides', 'the search box uses the engine that was picked');
 });
