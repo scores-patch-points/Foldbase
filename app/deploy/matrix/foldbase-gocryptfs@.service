@@ -1,0 +1,19 @@
+[Unit]
+Description=Cold store %i: the readable view, opened with a key that never leaves this machine
+Requires=foldbase-sshfs@%i.service
+After=foldbase-sshfs@%i.service
+Before=matrix-synapse.service
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c 'mountpoint -q /srv/offload/cipher-%i'
+ExecStart=/usr/bin/gocryptfs -fg -nosyslog -noprealloc -allow_other -passfile /etc/foldbase-offload/private/%i.pass /srv/offload/cipher-%i /srv/offload/%i
+ExecStartPost=/bin/sh -c 'for i in $(seq 1 30); do mountpoint -q /srv/offload/%i && exit 0; sleep 1; done; exit 1'
+ExecStopPost=-/bin/umount -l /srv/offload/%i
+Restart=on-failure
+RestartSec=20
+TimeoutStartSec=45
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

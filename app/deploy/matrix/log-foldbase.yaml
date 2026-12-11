@@ -1,0 +1,11 @@
+# Synapse logs only warnings and above, to the journal (which is kept in memory for a day): no request lines, no addresses.
+version: 1
+formatters:
+  plain: {format: '%(levelname)s %(name)s: %(message)s'}
+handlers:
+  console: {class: logging.StreamHandler, formatter: plain, level: WARNING}
+loggers:
+  synapse.storage.SQL: {level: WARNING}
+  synapse.access.http.8008: {level: WARNING}
+root: {level: WARNING, handlers: [console]}
+disable_existing_loggers: false

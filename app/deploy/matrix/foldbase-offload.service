@@ -1,0 +1,19 @@
+[Unit]
+Description=Move older temporary uploads to the encrypted cold store, back up the small state, drop what has expired
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=matrix-synapse
+Group=matrix-synapse
+ExecStart=/usr/bin/python3 -I /usr/local/sbin/foldbase-offload.py /etc/foldbase-offload/offload.json
+Nice=19
+IOSchedulingClass=idle
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/matrix-synapse /srv/offload
+IPAddressDeny=any
+CapabilityBoundingSet=
+TimeoutStartSec=3h

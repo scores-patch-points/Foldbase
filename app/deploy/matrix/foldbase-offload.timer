@@ -1,0 +1,10 @@
+[Unit]
+Description=Offload to the cold store every six hours (the interval is the owner's to change)
+
+[Timer]
+OnCalendar=*-*-* 0/6:23:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

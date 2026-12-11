@@ -4,9 +4,9 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 const id = (n = 8) => crypto.randomBytes(n).toString('hex');
 
-export function standin({ port = 0, slow = 0 } = {}) {
+export function standin({ port = 0, slow = 0, cacheSync = false } = {}) {      // cacheSync: an identical /sync is answered from a cache, as Synapse does for two minutes (the same user, the same question)
   const users = new Map(), tokens = new Map(), media = new Map(), rooms = new Map(), log = [];
-  let busy = slow;
+  let busy = slow, batch = 0; const syncCache = new Map();
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'), parts = u.pathname.split('/').map(decodeURIComponent);
     const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type' }); res.end(Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
@@ -34,12 +34,13 @@ export function standin({ port = 0, slow = 0 } = {}) {
     }
     const named = (r) => [{ type: 'm.room.name', content: r.state.get('m.room.name'), state_key: '' }];
     if (path === '/_matrix/client/v3/sync') {
+      const key = me + u.search; if (cacheSync && syncCache.has(key)) return send(200, syncCache.get(key));
       const join = {}, invite = {};
       for (const [rid, r] of rooms) {
         if (r.joined.has(me)) join[rid] = { state: { events: named(r) }, timeline: { events: r.events } };
         else if (r.invited.has(me)) invite[rid] = { invite_state: { events: named(r) } };
       }
-      return send(200, { next_batch: 'x', rooms: { join, invite } });
+      const answer = { next_batch: 'b' + ++batch, rooms: { join, invite } }; if (cacheSync) syncCache.set(key, answer); return send(200, answer);
     }
     const roomId = parts[5], r = rooms.get(roomId), what = parts[6];
     if (!r) return no(404, 'M_NOT_FOUND', 'no room');
