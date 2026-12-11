@@ -1046,8 +1046,8 @@ function refreshLog(){const V=ENGINE.view(),n0=LOGKEPT.ids.length;let keep=V.len
  for(let i=LOGKEPT.ids.length;i<V.length;i++){const v=V[i],x=safeEntry(v);LOGKEPT.ids.push(v.id);LOGKEPT.seqs.push(v.seq);LOGKEPT.out.push(x);if(x)LOG.push(x);}
  LOGKEPT.nLog=LOG.length;}
 const photoSrc=p=>/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(String(p||''))?p:'';   // regex-ok: data address format
-async function appendQ(op,body){if(ENGINE.mirror){mirrorNote();return {id:null,body};}if(UNSAVED&&!SEEDING&&!await keepNow())return {id:null,body};const e=ENGINE.append(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
-async function act(op,body){const e=await appendQ(op,body);D=fold();render();return e;}
+async function appendQ(op,body,of){if(ENGINE.mirror){mirrorNote();return {id:null,body};}if(UNSAVED&&!SEEDING&&!await keepNow())return {id:null,body};const e=ENGINE.append(op,body,of);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
+async function act(op,body,of){const e=await appendQ(op,body,of);D=fold();render();return e;}
 const uid=p=>p+(++CNT);
 let mirrorTold=0;function mirrorNote(){if(Date.now()-mirrorTold<4000)return;mirrorTold=Date.now();alert('This device is a mirror: it shows the space but cannot change it.');}
 /* ================= FOLD: state = fold(log) ================= */
@@ -1529,7 +1529,7 @@ addEventListener('resize',()=>{if(document.querySelector('aside'))narrowNav();
  const m=document.getElementById('modal');if(m&&m.classList.contains('bottom')&&!matchMedia('(max-width:800px)').matches)closeM();});   // the New sheet belongs to the phone layout
 function render0(){
  // the open editor's page is not rebuilt under the person typing: only what surrounds it
- if(ED&&ED.key&&ED.key===edKey()&&ED.el.isConnected&&!document.getElementById('modal').dataset.force){side();tabbar();ED.refresh();return;}
+ if(ED&&ED.key&&ED.key===edKey()&&ED.el.isConnected&&!document.getElementById('modal').dataset.force){side();tabbar();ED.refresh();contestedPaint();return;}
  if(VW&&VW.key&&VW.key===viewerKey()&&VW.el.isConnected){side();tabbar();return;}
  if(VX&&VX.key&&VX.key===editorKey()&&VX.el.isConnected){side();tabbar();return;}
  if(CAL&&U.sel==='calendar'&&CAL.key&&CAL.key===calKey()&&CAL.el.isConnected&&!document.getElementById('modal').dataset.force){side();tabbar();CAL.refresh&&CAL.refresh();return;}
@@ -1901,7 +1901,7 @@ function vTable(){const t=TB(U.sel);if(!t){U.sel='ws';return vWs();}
   (sourced||U.tab==='prov'?'<button class="tool'+(U.tab==='prov'?' on':'')+'" onclick="U.tab=U.tab===\'prov\'?\'data\':\'prov\';render()">'+ic('git-branch')+'<span>Sources</span></button>':'')+
   (ENGINE.mirror?'':'<button class="tool" onclick="openForm(\''+t.id+'\')">'+ic('list-checks')+'<span>Form</span></button>')+
   (ENGINE.mirror?'':'<button class="tool" onclick="fieldList(\''+t.id+'\')">'+ic('sliders-horizontal')+'<span>Fields</span></button>')+autoButtons(t.id)+convertMenu('cvtb',t.id)+'</div>';
- return h+(U.tab==='prov'?vProv(t):viewMode('data',phone()?'objects':'table')==='table'?vData(t):vRecords(t));}
+ return h+contestedHtml(contestedHere().filter(p=>p.kind==='cell'&&p.where.tb===t.id))+(U.tab==='prov'?vProv(t):viewMode('data',phone()?'objects':'table')==='table'?vData(t):vRecords(t));}
 /* ---- fields are managed from the column headers, the way a base app does it ---- */
 function fieldList(tb){const t=TB(tb);bottomSheet('Fields',t.f.map(f=>srow(ft(f.t).i,esc(f.n),'fieldMenu(\''+tb+'\',\''+f.id+'\')')).join('')+srow('plus','Add field','openTypes()'));if(!phone())document.getElementById('modal').classList.remove('bottom');}
 function fieldMenu(tb,fid){D=fold();const t=TB(tb),f=t&&t.f.find(x=>x.id===fid);if(!f||ENGINE.mirror)return;const on='\''+tb+'\',\''+fid+'\'';
@@ -2432,6 +2432,7 @@ function vDoc(id){const live=DOC(id);if(!live){U.sel='docs';return vDocs('doc');
   '<button class="b g" title="More" aria-label="More" onclick="U.more=!U.more;render()">'+ic('dots')+'</button></div>';
  if(U.more)h+='<div class="more"><button onclick="U.more=false;U.dpanel=U.dpanel===\'hist\'?null:\'hist\';U.hist=null;render()">'+ic('clock-counter-clockwise')+' Version history</button><button onclick="commentHere()">'+ic('chat-text')+' Comments'+(open?' ('+open+')':'')+'</button></div>';
  if(U.share)h+=sharePop(d);
+ if(!ro){const ps=contestedFor(id);h+='<div id="cslot" data-sig="'+esc(contestedSig(ps))+'">'+contestedHtml(ps)+'</div>';}
  if(ro)h+='<div class="alert" style="margin:0">'+ic('clock-counter-clockwise')+' Viewing the version as of entry #'+U.hist+'. <button class="b p" onclick="restoreVer()">Restore this version</button> <button class="b" onclick="U.hist=null;render()">Back to now</button></div>';
  h+='<div class="gbody">';
  h+='<div class="gcanvas">';
@@ -3638,6 +3639,19 @@ function snack(text,label,run){let b=document.getElementById('snack');if(b)b.rem
  const t=document.createElement('span');t.textContent=text;b.appendChild(t);if(run){const u=document.createElement('button');u.textContent=label;u.onclick=()=>{b.remove();run();};b.appendChild(u);}document.body.appendChild(b);snackT=setTimeout(()=>b.remove(),7000);}
 async function trash(eid,name){if(ENGINE.mirror)return mirrorNote();const r=await act('retract',{of:eid});snack('Deleted “'+String(name||'item').slice(0,40)+'”','Undo',()=>act('retract',{of:r.id}));}
 async function archiveNote(id,on){await act('doc=',{id,archived:on});snack(on?'Note archived':'Note brought back','Undo',()=>act('doc=',{id,archived:!on}));}
+/* ---- a paragraph or a table cell changed on two devices at once: say so, and let a person choose (contested.mjs finds them and writes the choice; contested-ui.mjs says it) ---- */
+let CT=null,CTU=null,CTR=null;
+Promise.all([import('./contested.mjs'),import('./contested-ui.mjs')]).then(([m,u])=>{CT=m;CTU=u;CTR=m.reader({raw:()=>ENGINE.raw(),self:()=>ENGINE.writer});if(D&&(U.sel.startsWith('doc:')||TB(U.sel)))render();}).catch(()=>{});
+/* asked on every draw of a document or a table, and onChange also fires for what is not in LOG (a signature, an acknowledgement) and D is made again each time: so what was read is kept while the log (its length, its last entry) and the documents and tables D holds are the same ones */
+const contestedHere=(()=>{let key='',ds=[],ts=[],out=[];const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+ return()=>{try{if(!CTR||U.hist||!D)return [];const n=LOG.length,k=n+':'+(n?LOG[n-1].id:'')+':'+ENGINE.writer;if(k===key&&same(D.docs,ds)&&same(D.tb,ts))return out;const r=CTR(LOG,D);key=k;ds=D.docs.slice();ts=D.tb.slice();return out=r;}catch(e){return [];}};})();
+const contestedFor=id=>contestedHere().filter(p=>p.kind==='block'&&p.where.doc===id);
+const contestedSig=ps=>ps.map(p=>p.id+'/'+p.heads+'/'+p.shown).join('|');
+/* a document that is open in its editor is not drawn again under the person typing (render0), so a clash that arrives meanwhile is put into its place here, and only when the places have changed */
+function contestedPaint(){const el=document.getElementById('cslot');if(!el||!U.sel.startsWith('doc:'))return;const ps=contestedFor(U.sel.slice(4)),sig=contestedSig(ps);if(el.dataset.sig===sig)return;el.dataset.sig=sig;el.innerHTML=contestedHtml(ps);}
+const contestedHtml=ps=>{if(!CTU||!ps.length)return '';const pp=new Map(ENGINE.people().map(p=>[p.id,personName(p)]));return CTU.contestedHtml(ps,{esc,ago,canSettle:!ENGINE.mirror,who:e=>pp.get(e.device)||''});};
+async function settleContested(pid,which,own){if(ENGINE.mirror){mirrorNote();return;}const p=contestedHere().find(x=>x.id===pid);if(!p)return;let s;try{s=CT.settle(p,which==='own'?{text:own}:{version:+which});}catch(e){alert(e.message);return;}
+ const e=await appendQ(s.op,s.body,s.of);D=fold();render();if(e.id)snack('Your choice is kept','Undo',()=>act('retract',{of:e.id,why:'undo'}));}
 /* ---- home: everything, most recently changed first (the way a drive opens) ---- */
 function lastTouched(){const m=new Map();for(const e of LOG){const b=e.body||{};for(const k of [b.doc,b.tb,b.id,b.hash])if(k)m.set(k,e.ts);}return m;}
 const ago=ts=>{if(!ts)return '';const s=(Date.now()-ts)/1000;if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';return new Date(ts).toLocaleDateString([], {month:'short',day:'numeric'});};
