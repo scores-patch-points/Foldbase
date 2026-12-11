@@ -26,6 +26,8 @@ function countedBy(space) {
 export const rulesOf = (space, opts = {}) => R.readRules(space.raw(), { counted: countedBy(space), ...opts });
 /** what holds in this pocket now, with the fallback for a rule nobody has set */
 export const effectiveOf = (space) => R.effectiveRules(rulesOf(space));
+/** may the founder make a link for a member (engine `sponsorLink`)? What the rules say now: the engine refuses with MEMBER_LINKS_OFF when they say no. */
+export const memberLinksOn = (space) => R.memberLinks(effectiveOf(space));
 
 /**
  * The founder says a rule. If that changes what a link gives, the standing links end and everyone already in stays (engine renewLinks), so that nothing the old rule allowed is left open: a link a member kept

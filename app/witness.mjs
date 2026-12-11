@@ -38,7 +38,7 @@
 //     planting a junk piece under a higher number.
 //   - A HEAD THAT CANNOT BE READ (a damaged piece, one the place has not finished taking) says nothing until it can; the writer's next head replaces it.
 //   - A PLACE THAT SHOWS A NEW LISTING LATE (a mailbox that lists what it was given a moment ago) may show the head before the data it names: a loss that is gone at the next pass. The data is put first.
-//   - NO SCREEN READS IT YET: `space.witness()` is the whole of it; witness-ui.mjs builds the words and the page hook is in the report.
+//   - THE PAGE READS IT (index.html `witnessCard`, in the network window and on the Devices screen): `space.witness()` is the whole of it, witness-ui.mjs builds the words. It names only a device this window lists (the list of devices, which only a founder has, and the members); the log spells a joined device's writer "guest.<code>.<tab>", the lists say "<code>".
 // Ids of other people's devices appear in `lost` (a lane name begins with a device id): a screen must filter them as syncmap.mjs's `only` does.
 import { parseName, hash8, segmentEntries } from './vendor/pharos/carrier.mjs';
 import { recordBytes } from './vendor/pharos/core.mjs';
