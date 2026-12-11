@@ -8,11 +8,15 @@
 //   listSessions(config) / getSession(config, id)
 
 const base = (config) => String(config.url || '').replace(/\/+$/, '');
+/** /oc is this app's own server, not OpenCode itself: it takes the server's key as a Bearer token, where OpenCode takes a Basic password.
+ *  With no key the same-origin case sends nothing at all and the browser's pairing cookie speaks for it. */
+const viaBridge = (config) => config.bridge === true || /\/oc\/?$/.test(String(config.url || ''));
 // A URL that starts with "/" is a same-origin proxy prefix (the app's server injects auth); otherwise send Basic auth ourselves.
 // ngrok-skip-browser-warning bypasses the free-tier interstitial page for XHR/fetch; harmless everywhere else.
 const auth = (config) => {
   const h = { 'ngrok-skip-browser-warning': '1' };
-  if (!(config.url && String(config.url).startsWith('/'))) h.Authorization = 'Basic ' + btoa((config.username || 'opencode') + ':' + (config.password || ''));
+  if (viaBridge(config)) { if (config.password) h.Authorization = 'Bearer ' + config.password; }
+  else if (!(config.url && String(config.url).startsWith('/'))) h.Authorization = 'Basic ' + btoa((config.username || 'opencode') + ':' + (config.password || ''));
   return h;
 };
 

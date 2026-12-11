@@ -2796,19 +2796,31 @@ async function ocFind(quiet){
  if(!window.OcFind)return;
  OC_FIND='Looking…';if(!quiet&&document.getElementById('sheet').classList.contains('on'))openOcPanel();
  const pw=(document.getElementById('ocpw')||{}).value||'';const cwd=(document.getElementById('occwd')||{}).value||'.';
- let r;try{r=await window.OcFind.findOc({password:pw});}catch(e){OC_FIND='The search could not run: '+(e&&e.message||e);if(!quiet)openOcPanel();return;}
+ let saved=null;try{saved=JSON.parse(localStorage.getItem('eodb-opencode')||'null');}catch(e){}
+ let r;try{r=await window.OcFind.findOc({password:pw,pocket:(saved&&saved.pocket)||''});}catch(e){OC_FIND='The search could not run: '+(e&&e.message||e);if(!quiet)openOcPanel();return;}
  if(r.found){const v=r.found.info&&r.found.info.version?' (version '+r.found.info.version+')':'';
-  ocSet({url:r.found.url,password:r.found.password,username:'opencode',cwd});U.chatBackend='opencode';OC_FIND='Found OpenCode at '+r.found.url+v+'.';
+  const bridge=window.OcFind.isBridgeUrl(r.found.url);
+  const pocket=r.found.kind&&r.found.kind!=='this computer'?r.found.url:'';
+  ocSet({url:r.found.url,password:r.found.password,username:'opencode',cwd,...(bridge?{bridge:true}:{}),...(pocket?{pocket}:{})});U.chatBackend='opencode';OC_FIND='Found OpenCode at '+r.found.url+v+'.';
   closeM();render();return;}
- if(r.locked.length){OC_FIND='An OpenCode answers at '+r.locked[0]+', but it asks for a password or a pairing code. Paste one below, or make a code there with: opencode pair';}
+ if(r.unencrypted&&r.unencrypted.length)OC_FIND=r.unencrypted[0]+' was not asked: it is not encrypted, so what is said to it would be readable on the way. Use https or an .onion address.';
+ else if(r.locked.length){OC_FIND='An OpenCode answers at '+r.locked[0]+', but it asks for a password or a pairing code. Paste one below, or make a code there with: opencode pair';}
  else{OC_FIND='Nothing answered. Start one on this computer (OPENCODE_SERVER_PASSWORD=… opencode serve --cors '+location.host+'), or open this page from app/serve.mjs, whose /oc needs no CORS.';}
  if(!quiet)openOcPanel();}
 function ocSet(c){try{localStorage.setItem('eodb-opencode',JSON.stringify(c));}catch{}}
 function ocSave(){const u=(document.getElementById('ocurl')||{}).value,p=(document.getElementById('ocpw')||{}).value,d=(document.getElementById('occwd')||{}).value;
- if(!u){closeM();return;}ocSet({url:u.trim(),password:p,username:'opencode',cwd:d.trim()||'.'});U.chatBackend='opencode';closeM();render();}
+ if(!u){closeM();return;}
+ // the same rule the search and serve.mjs keep: an address on another machine is used only when it is encrypted
+ const at=window.OcFind&&window.OcFind.place(u);
+ if(at&&!at.encrypted){OC_FIND=u.trim()+' is not encrypted, so it was not used: what is said to it would be readable on the way. Use https, an .onion address, or this computer. Paste one below.';openOcPanel();return;}
+ const bridge=!!(window.OcFind&&window.OcFind.isBridgeUrl(u));
+ // a device that is not this computer is a pocket: kept as the first place the search asks next time
+ const pocket=at&&at.kind!=='this computer'?at.abs:'';
+ ocSet({url:u.trim(),password:p,username:'opencode',cwd:d.trim()||'.',...(bridge?{bridge:true}:{}),...(pocket?{pocket}:{})});U.chatBackend='opencode';closeM();render();}
 function ocPanel(){const c=ocConfig()||{url:'http://127.0.0.1:4096',password:'',cwd:'.'};
  let h='<div class="fh"><h2>Connect to OpenCode</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>';
- h+='<p class="note">Run <span class="tag">OPENCODE_SERVER_PASSWORD=… opencode serve --cors localhost:8852</span>, or leave the URL as <span class="tag">/oc</span> to use this app\'s built-in proxy (server holds the password; once in each browser, <a href="/pair/bridge" target="_blank" rel="noopener">give it the server\'s key</a>). Credentials stay in this browser only.</p>';
+ h+='<p class="note">Best: a device in the pocket (this phone, a small box) runs <span class="tag">node app/serve.mjs</span> on an https address, and you open this app from there — the prompts never touch this computer or any server of ours. Leave the URL as <span class="tag">/oc</span> for that; once in each browser, <a href="/pair/bridge" target="_blank" rel="noopener">give it the server\'s key</a>.</p>';
+ h+='<p class="note">An address on another machine is used only when it is encrypted: <span class="tag">https</span> or an <span class="tag">.onion</span>. A plain <span class="tag">http://</span> off this computer is refused, because the prompts, the files read and the answers would all be readable on the way. Credentials stay in this browser only.</p>';
  h+='<div class="field"><label class="note">URL</label><input id="ocurl" value="'+esc(c.url)+'" placeholder="http://127.0.0.1:4096 or /oc"></div>';
  h+='<div class="field"><label class="note">Password</label><input id="ocpw" type="password" value="'+esc(c.password)+'" placeholder="OPENCODE_SERVER_PASSWORD (blank for /oc)"></div>';
  h+='<div class="field"><label class="note">Working directory</label><input id="occwd" value="'+esc(c.cwd||'.')+'" placeholder="."></div>';
@@ -2823,18 +2835,45 @@ function openOcPanel(){document.getElementById('sheet').innerHTML=ocPanel();docu
 async function ocRedeem(){const url=String((document.getElementById('ocurl')||{}).value||'').trim().replace(/\/+$/,''),raw=(document.getElementById('occod')||{}).value||'';
  const m=/auth\/connect\/([A-Za-z0-9_-]+)/.exec(raw);const code=m?m[1]:String(raw).trim().split('/').filter(Boolean).pop();
  if(!url||!code)return;
+ const at=window.OcFind&&window.OcFind.place(url);
+ if(at&&!at.encrypted){alert(url+' is not encrypted: use https, an .onion address, or this computer.');return;}
+ // a /oc address is this app's own server: what it hands out is its key, used as it is; a plain OpenCode server hands a code to redeem
+ if(window.OcFind&&window.OcFind.isBridgeUrl(url)){ocSet({url,password:code,username:'opencode',cwd:(document.getElementById('occwd')||{}).value||'.',bridge:true});U.chatBackend='opencode';closeM();render();return;}
  try{const r=await window.Opencode.connect({url},code);ocSet({url,password:r.token,username:'opencode',cwd:(document.getElementById('occwd')||{}).value||'.'});U.chatBackend='opencode';closeM();render();}
  catch(e){alert('Pair failed: '+(e&&e.message||e));}}
 async function ocPair(){const cfg=ocConfig();if(!cfg)return;
+ // a /oc address is this app's own server: the thing to hand out is its key, with the address in the link, so a page on another host can
+ // reach this device end to end (#oc=<url>#<key>). A plain OpenCode server hands out a one-use code to redeem instead.
+ if(window.OcFind&&window.OcFind.isBridgeUrl(cfg.url)&&cfg.password){
+  const at=window.OcFind.place(cfg.url);const link=(at.encrypted?location.origin+location.pathname:'')+'#oc='+encodeURIComponent(at.abs)+'#'+encodeURIComponent(cfg.password);
+  const el=document.getElementById('ocpair');if(!el)return;
+  el.innerHTML='<div class="field" style="margin-top:10px"><label class="note">Open this on the other device (it carries this device\'s address and key):</label><div class="mono" style="word-break:break-all">'+esc(link)+'</div></div>'+(window.QRCodeLib?'<div style="text-align:center;margin-top:8px"><img id="ocqr" alt="QR" style="width:180px;height:180px;border-radius:8px;border:1px solid var(--line)"></div>':'');
+  if(window.QRCodeLib){try{document.getElementById('ocqr').src=await qrUrl(link,{margin:2,width:480,errorCorrectionLevel:'M'});}catch(e){}}
+  return;}
  try{const p=await window.Opencode.pair(cfg);const link=cfg.url.replace(/\/+$/,'')+'/auth/connect/'+p.code;
   const el=document.getElementById('ocpair');if(!el)return;
   el.innerHTML='<div class="field" style="margin-top:10px"><label class="note">Pairing link (open on the other device):</label><div class="mono" style="word-break:break-all">'+esc(link)+'</div></div>'+(window.QRCodeLib?'<div style="text-align:center;margin-top:8px"><img id="ocqr" alt="QR" style="width:180px;height:180px;border-radius:8px;border:1px solid var(--line)"></div>':'');
   if(window.QRCodeLib){try{const img=document.getElementById('ocqr');img.src=await qrUrl(link,{margin:2,width:480,errorCorrectionLevel:'M'});}catch(e){}}
  }catch(e){alert('Could not generate a pairing code: '+(e&&e.message||e));}}
-async function ocAutoRedeem(){if(!isDev())return;const m=/#(?:[^&]*&)?oc=([A-Za-z0-9_-]+)/.exec(location.hash);
- if(!m){try{if(!JSON.parse(localStorage.getItem('eodb-opencode')||'null'))ocFind(true);}catch(e){ocFind(true);}return;}
- if(ocConfig())return;   // already connected: a code in the address does not replace it
- const cfg={url:ocConfig()?ocConfig().url:'/oc'};try{const r=await window.Opencode.connect({url:cfg.url},m[1]);ocSet({url:cfg.url,password:r.token,username:'opencode',cwd:'.'});U.chatBackend='opencode';history.replaceState(null,'',location.pathname+location.search);}catch(e){}}
+async function ocAutoRedeem(){if(!isDev())return;
+ // two shapes arrive in the link: a bare one-use code (#oc=abc), or a device's own address with its code (#oc=https://…#abc).
+ // Only the second says where to go: it is a device in the pocket handing out a way to reach it, end to end, never through here.
+ const hand=window.OcFind?window.OcFind.handoff(location.hash):null;
+ const m=/#(?:[^&]*&)?oc=([A-Za-z0-9_-]+)/.exec(location.hash);
+ if(!hand&&!m){try{if(!JSON.parse(localStorage.getItem('eodb-opencode')||'null'))ocFind(true);}catch(e){ocFind(true);}return;}
+ if(ocConfig())return;   // already connected: a link in the address does not replace it
+ if(hand&&hand.url){const at=window.OcFind.place(hand.url);
+  if(!at.encrypted){OC_FIND=hand.url+' is not encrypted, so it was not used: ask that device for an https or an .onion address.';openOcPanel();return;}
+  // a /oc address is this app's own server (serve.mjs), which takes its key as it is; a plain OpenCode server takes a code to redeem
+  const bridge=window.OcFind.isBridgeUrl(at.abs);
+  if(hand.code){try{
+    if(bridge){ocSet({url:at.abs,password:hand.code,username:'opencode',cwd:'.',pocket:at.abs,bridge:true});}
+    else{const tok=await window.Opencode.connect({url:at.abs},hand.code);ocSet({url:at.abs,password:tok.token,username:'opencode',cwd:'.',pocket:at.abs});}
+    U.chatBackend='opencode';history.replaceState(null,'',location.pathname+location.search);render();return;
+   }catch(e){OC_FIND='That pocket device did not take the code: '+(e&&e.message||e);openOcPanel();return;}}
+  OC_FIND='That device gave its address ('+at.abs+') but no code: ask it for a link that carries one, or paste a password below.';openOcPanel();return;}
+ const code=(hand&&hand.code)||(m&&m[1]);if(!code)return;
+ const cfg={url:ocConfig()?ocConfig().url:'/oc'};try{const r=await window.Opencode.connect({url:cfg.url},code);ocSet({url:cfg.url,password:r.token,username:'opencode',cwd:'.'});U.chatBackend='opencode';history.replaceState(null,'',location.pathname+location.search);render();}catch(e){OC_FIND='That code did not connect: '+(e&&e.message||e);openOcPanel();}}
 /* ---- askOpenCode: one continuing session per chat thread, streamed deltas ---- */
 async function askOpencode(q,c,onChunk){const cfg=ocConfig();if(!cfg)return {answer:'OpenCode is not connected. Use the OpenCode button in the header to connect it.',mech:true,oc:true};
  const O=window.Opencode;

@@ -118,3 +118,22 @@ test("the files looked at are the named one first, then this computer's own", ()
   assert.ok(files.some((f) => f.endsWith(path.join('opencode', 'service.json'))));
   assert.equal(bundledBinary({ env: { EODB_OPENCODE_BIN: '/opt/oc' } }), '/opt/oc');
 });
+
+test('a server on another machine is refused unless it is encrypted: the prompts would be readable on the way', async () => {
+  await assert.rejects(() => resolveOc({ env: { EODB_OPENCODE_URL: 'http://10.0.0.5:4096' }, cwd: tmp('oc-plain-'), home: tmp('oc-plain-home-') }), /not encrypted/);
+  const oc = await resolveOc({ env: { EODB_OPENCODE_URL: 'https://pocket.example', EODB_OPENCODE_PASSWORD: 'pw' }, cwd: tmp('oc-https-'), home: tmp('oc-https-home-') });
+  assert.equal(oc.url, 'https://pocket.example');
+});
+
+test('a device in the pocket is preferred over an address named here, and over this computer', async () => {
+  const oc = await resolveOc({ env: { EODB_OPENCODE_POCKET: 'https://pocket.example/', EODB_OPENCODE_URL: 'http://127.0.0.1:4096' }, cwd: tmp('oc-pocket-'), home: tmp('oc-pocket-home-') });
+  assert.equal(oc.url, 'https://pocket.example');
+  assert.equal(oc.source, 'EODB_OPENCODE_POCKET');
+});
+
+test('an .onion pocket device counts as encrypted; a plain one does not', async () => {
+  const onion = await resolveOc({ env: { EODB_OPENCODE_POCKET: 'http://abc123.onion' }, cwd: tmp('oc-onion-'), home: tmp('oc-onion-home-') });
+  assert.equal(onion.url, 'http://abc123.onion');
+  await assert.rejects(() => resolveOc({ env: { EODB_OPENCODE_POCKET: 'http://192.168.1.9:4096' }, cwd: tmp('oc-lan-'), home: tmp('oc-lan-home-') }), /not encrypted/);
+});
+

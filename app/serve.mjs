@@ -7,6 +7,7 @@
 // a browser that was given it once (at /pair/bridge, which keeps it as a cookie), or a program that sends `Authorization: Bearer <key>`. The key is
 // EODB_BRIDGE_TOKEN, else made once and kept in ~/.foldbase/bridge-token (delete that file and restart to make a new one).
 //   FOLDBASE_ALLOW_HOST=<name,...>     host names to answer besides localhost and bare addresses (a tunnel's name);  EODB_BRIDGE_OPEN=1 answers any name
+//   FOLDBASE_ALLOW_ORIGIN=<url,...>    pages on these origins may use /oc from another host (a static copy of the app), showing the key in a header
 // The page and the relay are for everyone, as before.
 //
 //   node app/serve.mjs [port]          -> http://127.0.0.1:<port>   (page + relay + opencode proxy); EODB_HOST=0.0.0.0 opens it to the network
@@ -54,7 +55,24 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=
 const send = (res, code, body, type = 'text/plain') => { res.writeHead(code, { ...CORS, 'content-type': type }); res.end(body); };
 
 /* ---- the door to the bridges ---- */
-const guard = pageGuard({ allowHosts: String(process.env.FOLDBASE_ALLOW_HOST || '').split(','), sameOrigin: true });
+const guard = pageGuard({ allowHosts: String(process.env.FOLDBASE_ALLOW_HOST || '').split(','), allowOrigins: String(process.env.FOLDBASE_ALLOW_ORIGIN || '').split(','), sameOrigin: true });
+/** the pages on other origins that may use these bridges (FOLDBASE_ALLOW_ORIGIN=https://a.example,https://b.example): a page opened from
+ *  another host — a static copy, a hosted app — reaching a device in the pocket. It shows the key in a header, never a cookie: a cookie
+ *  is the browser's, and the point of allowing the origin is that no other site can borrow one. */
+const allowedOrigins = () => String(process.env.FOLDBASE_ALLOW_ORIGIN || '').split(',').map((s) => s.trim()).filter(Boolean);
+const originOf = (o) => { try { return new URL(o).origin; } catch { return null; } };
+/** the CORS answer for this request: given only to a page whose origin was named, and only as far as it needs */
+function corsFor(req) {
+  const origin = originOf(req.headers.origin);
+  if (!origin || !allowedOrigins().some((o) => originOf(o) === origin)) return {};
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
+    'access-control-allow-headers': 'authorization, content-type, accept, last-event-id, ngrok-skip-browser-warning',
+    'access-control-max-age': '600',
+    vary: 'origin',
+  };
+}
 let kept = '';
 const theKey = () => (kept ||= bridgeToken());   // read when first needed, so a server nobody asks for a bridge writes nothing
 const COOKIE = COOKIES.bridge;
@@ -93,6 +111,10 @@ let SCAN = null;
 const scan = async () => (SCAN ||= import('./scan-bridge.mjs').then((m) => ({ ...m, one: m.makeScan() })));
 /** /pair/bridge, /oc/*, /mail/*, /panini/*, /search/*, /canon/*, /prepare/*, /scan/* and /vlc/*: everything that is behind the key */
 function bridges(req, res, u) {
+  // a page on another origin asks first without its key; the answer says which origins are welcome, and nothing else
+  const cors = corsFor(req);
+  for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
+  if (req.method === 'OPTIONS') { res.writeHead(204, { 'cache-control': 'no-store' }); return res.end(); }
   // EODB_NO_BRIDGES=1 shuts them whatever key is held: behind a Tor onion service every visitor is handed on from this machine, so the bridges are better not there at all
   if (process.env.EODB_NO_BRIDGES === '1') return say(res, 403, { error: 'the bridges are shut on this server (EODB_NO_BRIDGES=1)' });
   if (u.pathname === '/pair/bridge' && req.method === 'GET') {
