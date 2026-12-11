@@ -83,7 +83,7 @@ test('a browser given the key once uses both bridges as before, and what they fo
   assert.equal(at('say').textContent, 'This browser can now use mail and OpenCode here.');
   assert.equal(shown, '/pair/bridge', 'the key does not stay in the address');
   assert.equal(at('go').hidden, false);
-  assert.deepEqual(jar.map((c) => c.split('; ')[1]), ['Path=/oc', 'Path=/mail']);
+  assert.deepEqual(jar.map((c) => c.split('; ')[1]), ['Path=/oc', 'Path=/mail', 'Path=/prepare']);
   for (const c of jar) assert.ok(c.includes('; HttpOnly; SameSite=Strict') && !c.includes('Secure'), c);
 
   // what the browser then sends by itself

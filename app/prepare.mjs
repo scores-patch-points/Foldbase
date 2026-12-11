@@ -1,18 +1,24 @@
 // prepare.mjs: this app's seam to `prepare/1`, the way a video is prepared on the device that holds it, so it can be streamed on a narrow pipe and talked about without moving it.
 // The process is Slate's: vendor/slate/prepare.mjs and vendor/slate/fbs.mjs are byte-identical copies pinned in vendor/VENDOR.sha256 (change it in Slate, bump its PREPARE_VERSION, re-vendor; never edit them here).
 // What lives here is only what is this app's: where the prepared data is kept, whether it runs at all, and where its tools are.
-//   * OFF by default. FOLDBASE_PREPARE=1 turns it on. Nothing here runs by itself: a caller asks (a "Prepare for slow connections" row, later).
+//   * ON unless the owner turned it off: the setting `ingest` in <home>/prepare-settings.json (prepare-settings.mjs), or FOLDBASE_PREPARE=0 for whoever runs the server. "On" only means it may run: it does nothing without its tools
+//     (a typed gap that says how to get them), and nothing here starts by itself: a caller asks (the page after an import, or the folder watcher).
 //   * Kept on THIS device only: <home>/prepared/<sha256 of the video>/<process version>/. Never a row in the log (every log row goes to every device of the space), never synced; another device asks the one that holds the video.
 //     A newer process version writes a new folder beside the old one; nothing is overwritten.
 //   * It never holds up playback: the vendored process works segment by segment at the lowest priority, rewrites manifest.json after each segment, and stops when the pause file appears.
 //   * Tools are a typed gap, not a silent downgrade: ffmpeg, ffprobe and Slate's two helpers (slate-faces, slate-roienc; build them in a Slate checkout with `slate doctor --build`, then set FOLDBASE_PREPARE_TOOLS to its bin folder).
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { fileURLToPath, pathToFileURL } from 'node:url';
 import { prepare, readManifest, toolsMissing, PREPARE_VERSION, PrepareError } from './vendor/slate/prepare.mjs';
-import { parseLog, serializeLog } from './captions.mjs';
+import { parseLog, serializeLog } from './captions.mjs'; import { readSettings } from './prepare-settings.mjs';
 export { PREPARE_VERSION, PrepareError };
 
-export const enabled = (env = process.env) => env.FOLDBASE_PREPARE === '1';
 export const homeDir = (env = process.env) => env.FOLDBASE_HOME || path.join(os.homedir(), '.foldbase');
+/** why preparing is off, in words for a screen: null when it may run. FOLDBASE_PREPARE=0 is the operator's off; the setting is the owner's; a settings file that cannot be read is off, never "on". */
+export function offBecause(env = process.env) {
+  if (env.FOLDBASE_PREPARE === '0') return 'turned off by FOLDBASE_PREPARE=0 on the computer that runs this';
+  const s = readSettings(homeDir(env)); if (s.damaged) return `preparing is off because its settings file ${s.damaged}`; return s.ingest ? null : 'turned off in Settings';
+}
+export const enabled = (env = process.env) => offBecause(env) === null;
 const HASH = /^[0-9a-f]{64}$/i;   // regex-ok: a sha256 is not language
 const safe = (v) => v.replace('/', '-');
 export function preparedDir(sha256, { version = PREPARE_VERSION, env = process.env } = {}) {
@@ -20,9 +26,9 @@ export function preparedDir(sha256, { version = PREPARE_VERSION, env = process.e
   return path.join(homeDir(env), 'prepared', sha256.toLowerCase(), safe(version));
 }
 function which(cmd, env) { for (const d of (env.PATH || '').split(path.delimiter)) { const f = path.join(d, cmd); try { if (fs.statSync(f).isFile()) return f; } catch { /* next */ } } return null; }
-/** where the tools are: FOLDBASE_FFMPEG / FOLDBASE_FFPROBE / FOLDBASE_FACES / FOLDBASE_ROIENC, else FOLDBASE_PREPARE_TOOLS (a Slate bin folder), else the PATH for ffmpeg and ffprobe */
+/** where the tools are: FOLDBASE_FFMPEG / FOLDBASE_FFPROBE / FOLDBASE_FACES / FOLDBASE_ROIENC, else FOLDBASE_PREPARE_TOOLS or the folder saved in the settings (a Slate bin folder), else the PATH for ffmpeg and ffprobe */
 export function toolPaths(env = process.env) {
-  const d = env.FOLDBASE_PREPARE_TOOLS, inDir = (n) => (d && fs.existsSync(path.join(d, n)) ? path.join(d, n) : null);
+  const d = env.FOLDBASE_PREPARE_TOOLS || readSettings(homeDir(env)).tools, inDir = (n) => (d && fs.existsSync(path.join(d, n)) ? path.join(d, n) : null);
   return { ffmpeg: env.FOLDBASE_FFMPEG || which('ffmpeg', env), ffprobe: env.FOLDBASE_FFPROBE || which('ffprobe', env), faces: env.FOLDBASE_FACES || inDir('slate-faces'), roienc: env.FOLDBASE_ROIENC || inDir('slate-roienc') };
 }
 // ---------- the transcript: the machine words (Slate's word-level transcription, vendored) and the people's edits ----------
