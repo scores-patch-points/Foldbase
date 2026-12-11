@@ -45,6 +45,7 @@ import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { deviceCode, sameCode, stillVerified } from './welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
 import { bulkOf } from './hyphae/bulk.mjs';
+import { pruneSet } from './hyphae/prune.mjs';
 import { APP_KINDS } from './kinds.mjs';
 import { withApp } from './space-app.mjs';
 
@@ -1682,6 +1683,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await syncOnce(); recompute();
       const list = space.devices(), gone = list.filter((d) => pubs.includes(d.pub) || !d.ready), keep = list.filter((d) => !gone.includes(d));
       const oldKey = share.key, next = N.newSpaceKey(), wraps = {};
+      const entered = {}; for (const l of lineageOf(list)) if (l.known && keep.some((d) => d.pub === l.pub)) entered[l.pub] = l.sponsors;   // written down now: the grants below are the root's own and say no more
       for (const d of keep) { A.grantCap(h, root, { subject: d.pub, writer: `guest.${d.id}.*`, scope: '*', rights: d.mirror ? ['read'] : ['read', 'write'] }); wraps[d.pub] = await wrapKey(d.box, next); }
       // what a removed device wrote while it belonged stays: the account vouches for it before the grant it was written under goes
       const kept = core.entries(h).filter((e) => !INFRA.has(e.kind) && okSet.has(e.id) && gone.some((d) => String(e.by).startsWith(`guest.${d.id}.`))).map((e) => e.id);
@@ -1694,7 +1696,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && x.body.grantedBy === root.pub && (x.body.writer === 'guest.*' || dead.has(x.body.subject)))) A.revoke(h, root, e.id, 'device removed');
       const old = new Set(share.skip || []);
       for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
-      share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), assistants: keep.filter((d) => d.assistant).map((d) => d.pub) };
+      share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), assistants: keep.filter((d) => d.assistant).map((d) => d.pub), sponsors: { links: {}, entered } };
       await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
       signNow(); recompute(); startSync(syncMs); await syncOnce(); changed();
       return { removed: gone.length, kept: keep.length };
@@ -1702,7 +1704,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** stop sharing: every other device is removed, and no link is made again until one is asked for */
     async stopSharing() { return space.removeDevices(space.devices().map((d) => d.pub)); },
     /** stop admitting new devices through the link (devices already admitted stay until their grant is revoked) */
-    async unshare() { if (!share || guest || !share.inviteEntry) return false; for (const x of Object.values(share.assistant || {})) A.revoke(h, root, x.entry, 'assistant link revoked'); share.assistant = null; A.revoke(h, root, share.inviteEntry, 'share link revoked'); share.inviteEntry = null; if (share.mirrorEntry) { A.revoke(h, root, share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
+    async unshare() { if (!share || guest || !share.inviteEntry) return false; for (const x of Object.values(share.assistant || {})) A.revoke(h, root, x.entry, 'assistant link revoked'); share.assistant = null; for (const x of Object.values((share.sponsors || {}).links || {})) A.revoke(h, root, x.entry, 'member link revoked'); if (share.sponsors) share.sponsors.links = {}; A.revoke(h, root, share.inviteEntry, 'share link revoked'); share.inviteEntry = null; if (share.mirrorEntry) { A.revoke(h, root, share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
     /** a link made for an AI assistant or another program (app/connect): view only unless `write`. It is an invitation of its own, so the devices that came
      *  in by it are known (devices().assistant) and can be cut off with removeDevices, which also ends every link made before. */
     async assistantLink({ routes: rs = [], write = false } = {}) {
@@ -1713,6 +1715,33 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** has a link for assistants been handed out that still opens the space? */
     get assistantOffered() { return !!(share && !guest && Object.keys(share.assistant || {}).length); },
+    /** THE PRUNER (SEG·Pattern), one design, not confirmed by the owner: ONE LINK PER SPONSOR, MADE BY THE FOUNDER. A link made FOR a member: whoever enters by it is that member's, however many hands
+     *  it passed through, because what is kept is the link's key and not who clicked. One link for each member (asking again gives the same one); a removal ends them all and the next is a new key.
+     *  `for` absent: the founder's own link (share). The member must already be here: a person not yet in has no key to name. The record is on this device only (share.sponsors, in the secret `share`). */
+    async sponsorLink({ routes: rs = [], for: sponsor = null } = {}) {
+      if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can make a link for a member');
+      if (!sponsor) return space.share({ routes: rs });
+      await space.share({ routes: rs });
+      if (!space.devices().some((d) => d.pub === sponsor)) throw new core.PharosError('NO_SUCH_MEMBER', 'that device is not in this space, so a link cannot be made for it');
+      share.sponsors ||= { links: {}, entered: {} }; share.sponsors.links ||= {};
+      if (!share.sponsors.links[sponsor]) { const inv = A.createInvite(h, root, { scope: '*', rights: ['read', 'write'], writer: 'guest.*' }); share.sponsors.links[sponsor] = { invite: inv.link, entry: inv.entryId, pub: inv.pub }; await saveShare(); signNow(); await syncOnce(); }
+      return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.sponsors.links[sponsor].invite, keys: share.oldKeys || [] });
+    },
+    /** who let each device in, by the founder's record: [{ pub, sponsors: [pub | null], known }]. `null` is the founder (a link made for no one). A device the record cannot place has `known: false`
+     *  and no sponsors, and is never guessed at: that is what a pocket pruned before the record existed, or a conversation that closed, leaves. Founder only; a guest sees none. */
+    lineage() { return guest || !share ? [] : lineageOf(space.devices()); },
+    /** take `pubs` out together with everything they let in, and (when `kin` is given, hyphae samePerson) the other devices of the same person, repeated until nothing is new, as ONE batch to removeDevices
+     *  (so one new key, the links all end, and what the removed wrote stays). Pruning what is already gone, or a device nobody let in, removes at most that device and makes no new key when nothing is left to remove.
+     *  @returns { removed, kept, pruned: [pub], unattributed: [pub] } `unattributed`: devices that stay and that nothing says who let in, so they may have come in through a person pruned. */
+    async prune(pubs, { kin } = {}) {
+      if (guest || !share) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can prune it');
+      await syncOnce(); recompute();
+      const list = space.devices(), lin = lineageOf(list), who = new Map(lin.map((l) => [l.pub, l.sponsors]));
+      const pruned = pruneSet((pubs || []).filter((p) => p !== dev.pub), { nodes: list.map((d) => d.pub), sponsorsOf: (p) => who.get(p) || [], kin });
+      const unattributed = lin.filter((l) => !l.known && !pruned.includes(l.pub)).map((l) => l.pub).sort();
+      if (!pruned.length) return { removed: 0, kept: list.length, pruned, unattributed };
+      return { ...(await space.removeDevices(pruned)), pruned, unattributed };
+    },
     /** this device as a node that can hold a file */
     nodeId: selfNode,
     /** everywhere else a file can be stored: the routes ({ id, kind: 'place', type, name, uri, ok }) and the other devices ({ id, kind: 'device', dev, mirror, name, device }) */
@@ -1915,6 +1944,24 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     close() { shut = true; clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); stopListen(); store.close(); blobStore.close(); },
     _handle: h, _store: store,
   };
+  /** who let each of `list` (space.devices()) in. A device's grant leads back, key by key, to a link the founder made (a link's holder may make links from it, so there can be several steps); that link
+   *  is a member's (share.sponsors.links) or nobody's (null). A grant from the root itself names no link, so what a removal wrote down (share.sponsors.entered) is read too. */
+  function lineageOf(list) {
+    const caps = A.verifyAccess(h, { roots }).caps, linkOf = new Map(Object.entries((share.sponsors || {}).links || {}).map(([sponsor, l]) => [l.pub, sponsor])), entered = (share.sponsors || {}).entered || {};
+    return list.map((d) => {
+      const out = new Set(entered[d.pub] || []);
+      for (const c0 of caps.filter((c) => c.subject === d.pub)) {
+        let c = c0; const seen = new Set();   // a key met twice would be a loop of grants (a grant must come from a root): stop rather than go round
+        while (c && c.grantedBy !== root.pub && !seen.has(c.grantedBy)) {
+          seen.add(c.grantedBy);
+          const up = caps.find((x) => x.subject === c.grantedBy);   // the grant the granting key itself holds
+          if (up && up.grantedBy === root.pub) { out.add(linkOf.has(up.subject) ? linkOf.get(up.subject) : null); break; }
+          c = up;
+        }
+      }
+      return { pub: d.pub, sponsors: [...out], known: out.size > 0 };
+    });
+  }
   /** the space's invite and key, made the first time (or after the old link was revoked), with any new routes. Nothing is sent. */
   async function makeShare(rs) {
     if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can create share links');

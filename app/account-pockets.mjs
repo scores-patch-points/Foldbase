@@ -95,6 +95,14 @@ export async function honorAsks(space) {
 }
 
 /**
+ * the founder's side of cutting a person out with everything they let in (engine prune; DESIGN NOT CONFIRMED BY THE OWNER, see hyphae/README.md): `node`, the nodes a pair both signed says are the same
+ * person's, and every node that came in by a link made for any of them, until nothing is new, in one removal. It needs no account. It sees only paired nodes: a device of the same person that
+ * was never paired is not found, and a pocket someone else founded cannot be pruned from here (a guest gets NOT_FOUNDER).
+ * @returns { removed, kept, pruned:[pub], unattributed:[pub] }
+ */
+export const prunePerson = (space, node) => space.prune([node], { kin: H.samePerson(bodies(space, 'acct-pair+', { counted: true })) });
+
+/**
  * one pass for a device that belongs to an account, in one pocket: pair, then act on every revocation the account holds. Idempotent. The app's sync pass calls it.
  * @returns { paired:[pub], removed:[pub], asked:[pub], needsHand:[pub], refused? }
  */

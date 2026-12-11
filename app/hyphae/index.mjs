@@ -6,3 +6,4 @@ export * from './pair.mjs';
 export * from './kinds.mjs';
 export * from './bulk.mjs';
 export * from './latest.mjs';
+export * from './prune.mjs';
