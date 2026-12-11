@@ -22,7 +22,7 @@ function load({ map = true } = {}) {
     Date, Math, Number, String, Object, JSON, Array, Map, Set, document: doc, netSummary: () => ({ deviceName: 'Laptop' }),
     window: { KhoraText: K, ...(map ? { HolodeckMap: { mountMap: (h, o) => { calls.mounted.push({ h, o }); return { set: (d) => calls.sets.push(d), destroy: () => { calls.destroyed++; } }; } } } : {}) },
   });
-  vm.runInContext(['pageread.js', 'mentions.js', 'connections.js'].map(read).join('\n') + '\n;globalThis.api = { prBegin, cnData, cnOpen, cnClose, cnSync, cnProfile, cnButtonHtml, mnRecord, mnApart, prPanelHtml, get PR() { return PR; }, get CN() { return CN; } };', ctx);
+  vm.runInContext(['pageread.js', 'mentions.js', 'connections.js'].map(read).join('\n') + '\n;globalThis.api = { prBegin, cnData, cnOpen, cnClose, cnSync, cnProfile, cnButtonHtml, mnSay, mnApart, prPanelHtml, get PR() { return PR; }, get CN() { return CN; } };', ctx);
   ctx.prPick = (k, v) => { calls.picks.push([k, v]); ctx.api.PR.picked = { k, v }; };
   return { api: ctx.api, ctx, calls, body };
 }
@@ -39,9 +39,9 @@ test('the reader\'s names are the bodies and the sentences they share are the ti
   assert.equal(d.cursor, null); assert.equal(d.sel, null);
 });
 
-test('what you said was not the same reaches the picture: the name is its own body again, and the map is told it changed', () => {
+test('what you said was not the same reaches the picture: the name is its own body again, and the map is told it changed', async () => {
   const { api } = load(), pr = begin(api), a = api.cnData(pr), id = pr.read.admitted.get('RMS Titanic');
-  api.mnRecord('DEF.split', { read: pr.read, surface: 'RMS', referent: id, source: pr.id, at: 1 });
+  await api.mnSay('deny', { read: pr.read, surface: 'RMS', referent: id, source: pr.id, at: 1 });
   const b = api.cnData(pr, api.mnApart());
   assert.ok(b.nodes.some((n) => n.n === 'RMS') && b.nodes.some((n) => n.n === 'RMS Titanic'), 'two bodies now'); assert.notEqual(a.sig, b.sig, 'so the map rebuilds');
   assert.equal(api.cnData(pr, api.mnApart()).sig, b.sig, 'and the same input gives the same signature, so it does not rebuild for nothing');
