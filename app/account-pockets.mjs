@@ -102,6 +102,51 @@ export async function honorAsks(space) {
  */
 export const prunePerson = (space, node) => space.prune([node], { kin: H.samePerson(bodies(space, 'acct-pair+', { counted: true })) });
 
+const sorted = (xs) => [...xs].sort();
+const sameList = (a, b) => { const x = sorted(a || []), y = sorted(b || []); return x.length === y.length && x.every((p, i) => p === y[i]); };
+
+/**
+ * what cutting `seeds` out would do, worked out and NOT done. Pure: it reads the rows the engine gives (`devices()`, `lineage()`) and the kin map (`H.samePerson`) and nothing else, and it follows the engine's own
+ * `prune` step for step (the same `pruneSet`, the same founder's key left out, the same `unattributed`), so that what a person is shown is what `prune` then does. Two things the engine does that `pruneSet` does not say:
+ * `removeDevices` also takes every device that cannot yet be given a new key (`ready: false`), so those go too (`also`); and the engine's `unattributed` counts them even though they go, so `stay` leaves them out.
+ * @param devices  space.devices()    @param lineage  space.lineage()    @param kin  Map from H.samePerson    @param self  this (the founder's) device key
+ * @returns { pruned, also, go, why: { [pub]: 'chosen' | 'same-person' | 'let-in' | 'not-ready' }, unattributed, stay }  every list sorted
+ */
+export function previewOf({ devices = [], lineage = [], kin = new Map(), self = null } = {}, seeds = []) {
+  const who = new Map(lineage.map((l) => [l.pub, l.sponsors])), chosen = (seeds || []).filter((p) => p && p !== self);
+  const pruned = H.pruneSet(chosen, { nodes: devices.map((d) => d.pub), sponsorsOf: (p) => who.get(p) || [], kin });
+  const also = devices.filter((d) => !d.ready && !pruned.includes(d.pub)).map((d) => d.pub).sort();
+  // why each goes: the order they are reached in, from the person chosen (a device is "the same person" when reached through a pair, "let in" when through a link made for one that goes)
+  const why = {}, queue = [...chosen]; for (const p of chosen) if (pruned.includes(p)) why[p] = 'chosen';
+  while (queue.length) {
+    const p = queue.shift();
+    for (const q of pruned) if (!why[q] && (kin.get(p) || new Set()).has(q)) { why[q] = 'same-person'; queue.push(q); }
+    for (const q of pruned) if (!why[q] && (who.get(q) || []).includes(p)) { why[q] = 'let-in'; queue.push(q); }
+  }
+  for (const p of also) why[p] = 'not-ready';
+  const unattributed = lineage.filter((l) => !l.known && !pruned.includes(l.pub)).map((l) => l.pub).sort();
+  return { pruned, also, go: sorted([...pruned, ...also]), why, unattributed, stay: unattributed.filter((p) => !also.includes(p)) };
+}
+
+/** what `prunePerson(space, node)` would do, read and not done (founder's device only: a guest gets NOT_FOUNDER, as `prune` gives it). Nothing is written, nothing is sent. */
+export function prunePreview(space, node) {
+  if (!space.networkSummary().founder) throw Object.assign(new Error('only the device that made this space can cut a person off'), { code: 'NOT_FOUNDER' });
+  return { node, ...previewOf({ devices: space.devices(), lineage: space.lineage(), kin: H.samePerson(bodies(space, 'acct-pair+', { counted: true })), self: space.devicePub }, [node]) };
+}
+
+/**
+ * cut `node` off only if the list of who would go is still the one the person was shown: asked again just now, after the places were looked at once more (a device may have come in, or been linked, since). When it
+ * is not, nothing is removed and the new list is given back to be shown. `shown` is `{ go }` from `prunePreview`. A device could still come in between this check and the removal, a window of the one
+ * pass `prune` itself makes; what `prune` removes is told afterwards, in `pruned`, so the person is told the truth either way.
+ * @returns { changed: true, preview } | { changed: false, removed, kept, pruned, unattributed }
+ */
+export async function prunePersonChecked(space, node, shown) {
+  await space.syncOnce();
+  const now = prunePreview(space, node);
+  if (!sameList(now.go, shown && shown.go)) return { changed: true, preview: now };
+  return { changed: false, ...(await prunePerson(space, node)) };
+}
+
 /**
  * one pass for a device that belongs to an account, in one pocket: pair, then act on every revocation the account holds. Idempotent. The app's sync pass calls it.
  * @returns { paired:[pub], removed:[pub], asked:[pub], needsHand:[pub], refused? }

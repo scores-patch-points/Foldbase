@@ -3222,7 +3222,7 @@ function netDot(){try{const s=netSummary();if(!s)return '';refreshInvites();cons
 function thisDeviceCard(extra){const nb=netBadge();if(!nb)return '';let name='';try{name=netSummary().deviceName||'';}catch(e){}
  return '<div class="gt">THIS DEVICE</div><div class="card"><div class="mrow">'+ic('broadcast')+'<span><b>'+esc(name||'This device')+'</b><div class="note">The short code is the one to read out when you add or check a device.</div></span>'+nb+netStatus(true)+'<button class="b" onclick="U.sel=\'net\';render()">Network</button></div>'+(extra||'')+'</div>';}
 function netBadge(){try{const s=netSummary();if(!s)return '';refreshInvites();return EODB_NETUI.badgeHtml({...s,pendingInvites:NETINV.length},{esc,ic});}catch(e){return '';}}
-function openNetwork(ev){if(ev)ev.stopPropagation();NETC={};NETINVAT=0;refreshInvites();const s=netSummary();if(!s)return;openSheet(EODB_NETUI.detailsHtml(s,{link:U.shareLink||'',invites:NETINV},{esc,ic})+(typeof sheetMore==='function'?sheetMore():''));}
+function openNetwork(ev){if(ev)ev.stopPropagation();NETC={};NETINVAT=0;refreshInvites();const s=netSummary();if(!s)return;openSheet(EODB_NETUI.detailsHtml(s,{link:U.shareLink||'',invites:NETINV,extra:typeof pruneRow==='function'?pruneRow:null},{esc,ic})+(typeof sheetMore==='function'?sheetMore():''));}
 /* private conversations: a space of its own for two. Started from a device whose code was checked (the engine refuses otherwise); the other person sees an invitation in their network window and accepts it. */
 let NETINV=[],NETINVAT=0,NETINVBUSY=false;
 const CONV_TAKEN='eodb-conv-taken';
@@ -3283,8 +3283,8 @@ lazyNet(import('./rules-space.mjs'),m=>RS=m);lazyNet(import('./rules-ui.mjs'),m=
 const acctOf=()=>{try{const h=accountsHost();return h.acctEngine?h.acctEngine():acctEngine();}catch(e){return null;}};   // the account's own space, from the window that holds it
 const netRefresh=()=>{NETC={};D=fold();if(document.getElementById('modal').classList.contains('on'))openNetwork();else render();};
 async function rulesDo(f){try{await f();}catch(e){alert(e&&e.message||e);}netRefresh();}
-function sheetMore(){return rulesCard()+spliceCard();}
-function netMore(){let h='';for(const f of [recoveryCard,rulesCard,defaultsCard])try{h+=f();}catch(e){console.warn('devices:',e&&e.message||e);}return h;}
+function sheetMore(){return (typeof witnessCard==='function'?witnessCard()+pruneCard():'')+rulesCard()+spliceCard();}
+function netMore(){let h='';for(const f of [typeof witnessCard==='function'?witnessCard:()=>'',recoveryCard,rulesCard,defaultsCard])try{h+=f();}catch(e){console.warn('devices:',e&&e.message||e);}return h;}
 function rulesCard(){if(!RS||!RUI||!ENGINE||privatePocket())return '';try{return RUI.rulesHtml(RS.viewOf(ENGINE),{esc,ic});}catch(e){console.warn('rules:',e&&e.message||e);return '';}}
 function defaultsCard(){const E=acctOf();if(!RS||!RUI||!E||ENGINE.mirror)return '';
   try{if(!E.members().some(m=>m.self&&m.mine))return '';return RUI.defaultsHtml({defaults:Object.fromEntries(Object.entries(RS.defaultsOf(E)).map(([r,x])=>[r,x.value]))},{esc,ic});}catch(e){console.warn('rules:',e&&e.message||e);return '';}}
@@ -3336,6 +3336,31 @@ async function spliceDo(b){const act=b.dataset.splice,box=()=>document.querySele
     else if(act==='settle'){const pk=SPP.joinedView(spliceHeld()).pockets.find(p=>p.roots.includes(ENGINE.rootPub)),c=pk&&pk.clashes.find(x=>x.key===b.dataset.key);if(c)await SPP.giveWay(ENGINE,c);openNetwork();}
   }catch(e){alert(e&&e.message||e);}}
 /* ---- end of rules, recovery phrase and joining two networks ---- */
+/* ---- the Witness's report and cutting a person off: more in the network window. witness-ui.mjs and prune-ui.mjs hold the words; account-pockets.mjs reads and cuts a space; syncmap.mjs names the device a writer belongs to. Each loads on its own (lazyNet above). ---- */
+let WUI=null,PUI=null,APK=null,SMP=null,PRUNE={};
+lazyNet(import('./witness-ui.mjs'),m=>WUI=m);lazyNet(import('./prune-ui.mjs'),m=>PUI=m);lazyNet(import('./account-pockets.mjs'),m=>APK=m);lazyNet(import('./syncmap.mjs'),m=>SMP=m);
+/* what this device found about changes it was told of and cannot find (witness.mjs). The log spells a writer "guest.<code>.<tab>" (a device that joined) or "<code>.<tab>", and the lists of devices and people say "<code>": only a device in those lists is named or counted. */
+function witnessCard(){if(!WUI||!SMP||!ENGINE)return '';
+  try{const dv=ENGINE.devices(),ms=ENGINE.members(),who=x=>{const id=SMP.deviceOf(x).replace(/^guest\./,'');return dv.find(d=>d.id===id)||ms.find(m=>m.id===id&&!m.self);};
+    return WUI.witnessHtml(ENGINE.witness(),{nameOf:x=>{const d=who(x);return d?(nicks()[d.id]||d.name||d.device||''):'';},show:x=>!!who(x)},{esc});}
+  catch(e){console.warn('witness:',e&&e.message||e);return '';}}
+/* cutting a person off (the founder's window only): who would go is shown first, then it is done (prune-ui.mjs, account-pockets.mjs prunePreview / prunePersonChecked), and a link made FOR a member is what lets Foldbase tell who let whom in */
+const pruneOn=()=>!!(PUI&&APK&&ENGINE&&ENGINE.role==='founder'&&!ENGINE.mirror&&!privatePocket());
+const pruneLinks=()=>{try{return !!(RS&&RS.memberLinksOn(ENGINE));}catch(e){return false;}};
+function pruneCard(){if(!pruneOn())return '';try{return PUI.cardHtml({others:ENGINE.members().filter(m=>!m.self&&!m.mine).length,canLink:pruneLinks()},{esc,ic});}catch(e){console.warn('cut off:',e&&e.message||e);return '';}}
+function pruneRow(m){if(!pruneOn()||m.self||m.mine)return '';try{return PUI.rowHtml(m,{canLink:pruneLinks()},{esc,ic});}catch(e){console.warn('cut off:',e&&e.message||e);return '';}}
+const pruneWho=pub=>{const d=ENGINE.devices().find(x=>x.pub===pub)||ENGINE.members().find(x=>x.pub===pub);return d?(nicks()[d.id]||d.name||d.device||''):'';};
+function pruneShow(pv,changed){const names={};for(const p of [pv.node,...pv.go,...pv.stay])names[p]=pruneWho(p);PRUNE={pub:pv.node,go:pv.go,names};openSheet(PUI.previewHtml(pv,{nameOf:p=>names[p]||'',changed},{esc,ic}));}
+async function pruneAsk(pub){if(!pruneOn())return;try{await ENGINE.syncOnce().catch(()=>{});pruneShow(APK.prunePreview(ENGINE,pub),false);}catch(e){alert(PUI.errorText(e));}}   // the places are asked once more first, so the list is as fresh as they can make it
+async function pruneGo(pub){if(!pruneOn()||PRUNE.pub!==pub)return;const shown=PRUNE;
+  try{const r=await APK.prunePersonChecked(ENGINE,pub,shown);if(r.changed){pruneShow(r.preview,true);return;}
+    const went=[...new Set([...r.pruned,...shown.go.filter(p=>!ENGINE.devices().some(d=>d.pub===p))])];PRUNE={};U.shareLink=null;U.codeLink=null;U.qr=false;refreshLog();NETC={};D=fold();
+    openSheet(PUI.doneHtml(r,{nameOf:p=>shown.names[p]||'',went},{esc,ic}));render();}
+  catch(e){alert(PUI.errorText(e));}}
+async function memberLink(pub){if(!pruneOn())return;if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;
+  try{const l=joinUrl(await ENGINE.sponsorLink({routes:DEFAULT_ROUTES,for:pub}));window.KEEP_CLOSE=()=>{const s=document.getElementById('sheet');if(s)s.innerHTML='';};openSheet(PUI.linkSheetHtml(pruneWho(pub)||'this person',l,{esc,ic}));}   // shown in this sheet and nowhere else: closing it clears it (as the recovery phrase is)
+  catch(e){alert(PUI.errorText(e));}}
+/* ---- end of the Witness's report and cutting a person off ---- */
 function openConversation(name){closeM();switchSpace(name);}
 function refreshInvites(){
   const now=Date.now();if(NETINVBUSY||now-NETINVAT<4000)return;NETINVBUSY=true;NETINVAT=now;

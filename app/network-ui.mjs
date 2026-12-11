@@ -159,11 +159,11 @@ const how = (list, esc) => `<ol class="nhow">${list.map((x) => `<li>${esc(x)}</l
 
 /** the window that opens from the badge: which network and device this is, how it stands, where it is kept, who is in it, and how to add someone */
 /** the others in the network, and for each whether its code was checked: the list a person starts a check from. Nothing when there is no one else. */
-export function peopleHtml(members, h, { founder = false } = {}) {
+export function peopleHtml(members, h, { founder = false, extra = null } = {}) {   // `extra(member)`: more buttons for a row, asked for in the founder's window only (the page adds cutting someone off)
   const { esc, ic } = H(h), P = COPY.people, others = (members || []).filter((m) => !m.self); if (!others.length) return '';
   const rows = others.map((m) => {
     const state = m.changed ? ['c-w', P.changed] : m.verified ? ['c-ok', P.checked] : ['', P.notChecked];
-    return `<div class="mrow">${ic('shield-check')}<span><b>${esc(m.name || P.unnamed)}</b>${m.admin ? ` <i class="chip" style="font-style:normal">${esc(P.admin)}</i>` : ''}${m.mine ? ` <i class="chip c-ok" style="font-style:normal">${esc(P.mine)}</i>` : ''} <i class="chip ${state[0]}" style="font-style:normal">${esc(state[1])}</i><div class="note mono">${esc(m.id)}</div></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${m.verified && !m.changed ? `<button class="b p" type="button" onclick="startConversation('${esc(m.pub)}')">${esc(COPY.conversation.start)}</button>` : ''}${founder && m.verified && !m.changed ? `<button class="b${m.mine ? ' g' : ''}" type="button" onclick="markMine('${esc(m.pub)}',${m.mine ? 'false' : 'true'})">${esc(m.mine ? P.notMine : P.makeMine)}</button>` : ''}<button class="b${m.verified ? ' g' : ''}" type="button" onclick="openCheck('${esc(m.pub)}')">${esc(m.verified ? P.again : P.check)}</button></span></div>`;
+    return `<div class="mrow">${ic('shield-check')}<span><b>${esc(m.name || P.unnamed)}</b>${m.admin ? ` <i class="chip" style="font-style:normal">${esc(P.admin)}</i>` : ''}${m.mine ? ` <i class="chip c-ok" style="font-style:normal">${esc(P.mine)}</i>` : ''} <i class="chip ${state[0]}" style="font-style:normal">${esc(state[1])}</i><div class="note mono">${esc(m.id)}</div></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${m.verified && !m.changed ? `<button class="b p" type="button" onclick="startConversation('${esc(m.pub)}')">${esc(COPY.conversation.start)}</button>` : ''}${founder && m.verified && !m.changed ? `<button class="b${m.mine ? ' g' : ''}" type="button" onclick="markMine('${esc(m.pub)}',${m.mine ? 'false' : 'true'})">${esc(m.mine ? P.notMine : P.makeMine)}</button>` : ''}${founder && extra ? extra(m) : ''}<button class="b${m.verified ? ' g' : ''}" type="button" onclick="openCheck('${esc(m.pub)}')">${esc(m.verified ? P.again : P.check)}</button></span></div>`;
   }).join('');
   return `<div class="gt">${esc(P.title)}</div><div class="note" style="margin-bottom:8px">${esc(P.intro)}${founder ? ' ' + esc(P.mineHelp) : ''}</div>${rows}`;
 }
@@ -195,7 +195,7 @@ export function checkResultHtml(ok, h) {
     : `<div class="nstat warn">${ic('warning')}<div><b>${esc(C.bad)}</b></div></div>`;
 }
 
-export function detailsHtml(summary, { link = '', invites = [] } = {}, h) {
+export function detailsHtml(summary, { link = '', invites = [], extra = null } = {}, h) {
   const { esc, ic } = H(h), D = COPY.details, p = summary.plan;
   const places = p.places.length ? p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))} · ${esc(x.down ? D.notWorking : D.working)}</div></span></div>`).join('') : `<div class="note">${esc(D.none)}</div>`;
   const devices = summary.nodes.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${esc(n.name || n.nodeId)}</b>${n.self ? ` <i class="chip c-ok" style="font-style:normal">${esc(D.here)}</i>` : ''}<div class="note">${esc(n.nodeId)} · ${esc(roleName(n.role))}</div></span></div>`).join('');
@@ -207,7 +207,7 @@ export function detailsHtml(summary, { link = '', invites = [] } = {}, h) {
     + invitesHtml(invites, h) + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${esc(summary.deviceName)} · ${esc(roleName(summary.role))}</small></div></div>`
     + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn" style="margin:6px 0">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note" style="margin:6px 0">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
     + (summary.founder && !summary.mirror ? `<button class="b ${p.state === 'ready' ? 'g' : 'p'}" type="button" onclick="openWizard()">${esc(p.state === 'ready' ? D.change : D.setup)}</button>` : '')
-    + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h, { founder: summary.founder && !summary.mirror })}${add}${nearby}`;
+    + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h, { founder: summary.founder && !summary.mirror, extra })}${add}${nearby}`;
 }
 
 /** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. */
