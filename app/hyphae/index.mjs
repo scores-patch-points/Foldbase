@@ -8,3 +8,4 @@ export * from './bulk.mjs';
 export * from './latest.mjs';
 export * from './prune.mjs';
 export * as splice from './splice.mjs';   // a namespace: its names (problem, isHalf, ...) are also account.mjs's and pair.mjs's
+export * from './recovery.mjs';
