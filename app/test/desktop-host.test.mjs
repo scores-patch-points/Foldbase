@@ -1,0 +1,67 @@
+// the desktop app (desktop/): it cannot be run in a test, so what is held here is everything that can be read without Electron: the rules the host enforces, that the host
+// object the page is given has every method the Browser's screen calls on it, that the messages the preload sends are the ones the main process answers, and the app's own
+// promises (it shows Foldbase and only Foldbase in its window, it keeps the bridges' key to itself, nothing runs from the network).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+
+const read = (f) => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
+const require = createRequire(import.meta.url);
+const rules = require('../../desktop/browser-rules.cjs');
+
+test('only web pages are loaded or followed: http and https, with no sign-in in the address', () => {
+  for (const ok of ['https://example.com/', 'http://localhost:8080/x?y=1#z']) assert.equal(rules.isWebUrl(ok), true, ok);
+  for (const no of ['file:///etc/passwd', 'javascript:alert(1)', 'data:text/html,x', 'about:blank', 'ftp://x/y', 'https://user:pw@example.com/', 'https://user@example.com/', '', null, undefined, 5, 'not a url']) assert.equal(rules.isWebUrl(no), false, String(no));
+  assert.equal(rules.originOf('https://a.example:8443/p?q'), 'https://a.example:8443'); assert.equal(rules.originOf('file:///x'), '');
+});
+
+test('permissions: only the short list is ever asked about, everything else is refused', () => {
+  for (const p of ['media', 'geolocation', 'notifications', 'display-capture', 'fullscreen']) assert.equal(rules.permissionName(p), p);
+  for (const p of ['usb', 'serial', 'hid', 'openExternal', 'bluetooth', '__proto__', 'constructor', '']) assert.equal(rules.permissionName(p), undefined, p);
+});
+
+test('a download never replaces a file, is only a name, and a program is shown in its folder, not run', () => {
+  const taken = new Set(['/d/a.zip', '/d/a (1).zip']), exists = (f) => taken.has(f);
+  assert.equal(rules.uniquePath('/d', 'a.zip', exists), '/d/a (2).zip'); assert.equal(rules.uniquePath('/d', 'b.zip', exists), '/d/b.zip'); assert.equal(rules.uniquePath('/d', '../../etc/passwd', exists), '/d/passwd'); assert.equal(rules.uniquePath('/d', '\0', exists), '/d/download');
+  for (const p of ['x.app', 'setup.exe', 'run.sh', 'a.command', 'x.pkg', 'x.dmg', 'X.JAR']) assert.equal(rules.isProgram(p), true, p); for (const p of ['a.pdf', 'a.png', 'notes.txt']) assert.equal(rules.isProgram(p), false, p);
+});
+
+test('keys pressed inside a page mean the same browser commands the screen takes: Cmd on a Mac, Ctrl elsewhere, nothing with Alt, nothing for a key that is not pressed down', () => {
+  const key = (k, o = {}) => ({ type: 'keyDown', key: k, control: false, meta: false, alt: false, shift: false, ...o });
+  assert.deepEqual(rules.shortcutOf(key('t', { meta: true }), true), { name: 'newtab', arg: undefined }); assert.equal(rules.shortcutOf(key('t', { control: true }), true), undefined, 'Ctrl is not the key on a Mac'); assert.equal(rules.shortcutOf(key('t', { control: true }), false).name, 'newtab');
+  assert.equal(rules.shortcutOf(key('t', { meta: true, shift: true }), true).name, 'reopen'); assert.equal(rules.shortcutOf(key('n', { meta: true, shift: true }), true).name, 'newprivate'); assert.equal(rules.shortcutOf(key('n', { meta: true }), true), undefined, 'a new window is not a browser command here');
+  assert.equal(rules.shortcutOf(key('r', { meta: true }), true).name, 'reload'); assert.equal(rules.shortcutOf(key('r', { meta: true, shift: true }), true).name, 'hardreload'); assert.equal(rules.shortcutOf(key('l', { meta: true }), true).name, 'address'); assert.equal(rules.shortcutOf(key('w', { meta: true }), true).name, 'closetab');
+  assert.deepEqual(rules.shortcutOf(key('3', { meta: true }), true), { name: 'select', arg: 3 }); assert.equal(rules.shortcutOf(key('Tab', { meta: true, shift: true }), true).name, 'prev'); assert.deepEqual(rules.shortcutOf(key('y', { meta: true }), true), { name: 'panel', arg: 'history' });
+  assert.equal(rules.shortcutOf(key('t', { meta: true, alt: true }), true), undefined); assert.equal(rules.shortcutOf({ ...key('t', { meta: true }), type: 'keyUp' }, true), undefined); assert.equal(rules.shortcutOf(key('t'), true), undefined, 'no modifier, no command'); assert.equal(rules.shortcutOf(key('constructor', { meta: true }), true), undefined);
+});
+
+test('the host object the page is given has every method the Browser screen calls on a host without checking first, and the messages it sends are the ones the main process answers', () => {
+  const ui = read('app/browser-ui.mjs'), pre = read('desktop/preload.cjs'), main = read('desktop/main.cjs');
+  const used = new Set([...ui.matchAll(/\bhost\.(\w+)\(/g)].map((m) => m[1])), optional = new Set([...ui.matchAll(/\bhost\.(\w+)\?\./g)].map((m) => m[1]));
+  const exposed = new Set([...pre.matchAll(/^  (\w+)[(:]/gm)].map((m) => m[1]));   // regex-ok: our own source
+  for (const name of used) if (!optional.has(name) && !['includes', 'history'].includes(name))   // history is used only where the host says it has it (has('history')); this one does not: the screen keeps its own
+    assert.ok(exposed.has(name), `the screen calls host.${name}() and the preload does not give it`);
+  for (const name of ['features', 'surface', 'about', 'subscribe', 'dispose', 'configure', 'answer', 'clear', 'download']) assert.ok(exposed.has(name), name);
+  const sent = new Set([...pre.matchAll(/call\('(\w+)'/g)].map((m) => m[1])), answered = new Set([...main.matchAll(/ipcMain\.handle\(H \+ '(\w+)'/g)].map((m) => m[1]));   // regex-ok: our own source
+  assert.deepEqual([...sent].filter((n) => !answered.has(n)), [], 'every message the preload sends is answered'); assert.deepEqual([...answered].filter((n) => !sent.has(n)), [], 'and every handler is used');
+  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
+  for (const f of ['tabs', 'private', 'find', 'zoom', 'downloads', 'print', 'bookmarks', 'clear']) assert.ok(pre.includes(`'${f}'`), `feature ${f}`);
+});
+
+test('the window shows Foldbase and only Foldbase; a link meant for elsewhere goes to the person\'s own browser; the bridges\' key is kept in the window\'s own session; only web addresses are opened; nothing is fetched from the network to run', () => {
+  const main = read('desktop/main.cjs'), host = read('desktop/browser-host.cjs'), pre = read('desktop/preload.cjs');
+  assert.ok(main.includes("wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin)") && main.includes('shell.openExternal(url)') && main.includes('isWebUrl(url)'));
+  assert.ok(main.includes('contextIsolation: true') && main.includes('sandbox: true') && main.includes('nodeIntegration: false') && main.includes('webviewTag: false'), 'the window is sandboxed'); assert.ok(host.includes('sandbox: true') && host.includes('nodeIntegration: false') && host.includes("setWebRTCIPHandlingPolicy('default_public_interface_only')"), 'and so is each tab');
+  assert.ok(main.includes("httpOnly: true, sameSite: 'strict'") && main.includes("const PATHS = ['/oc', '/mail', '/panini', '/search', '/canon', '/prepare', '/vlc']"), 'the key is a cookie for the bridges\' own addresses only');
+  assert.ok(main.includes("server.listen(port, '127.0.0.1')"), 'the server answers this computer only'); assert.ok(!/https?:\/\/(?!127\.0\.0\.1)[a-z]/i.test(main.replace(/\/\/.*$/gm, '')), 'no address of anyone else is loaded');   // regex-ok: our own source
+  assert.ok(!/nodeIntegration:\s*true|webSecurity:\s*false|allowRunningInsecureContent/.test(main + host), 'nothing that weakens the page sandbox'); assert.ok(!/require\('node:/.test(pre), 'the preload reaches no Node module');   // regex-ok: our own source
+  assert.ok(host.includes('permissionName(permission)') && host.includes('setDevicePermissionHandler(() => false)'), 'a page is asked about only what the short list allows');
+});
+
+test('the package is its own small project (Electron is installed only here, never in the app\'s folder), it starts with `npm start`, and the folder is not committed with its downloads', () => {
+  const pkg = JSON.parse(read('desktop/package.json')); assert.equal(pkg.main, 'main.cjs'); assert.equal(pkg.scripts.start, 'electron .'); assert.ok(pkg.devDependencies.electron, 'Electron is a development dependency here');
+  assert.equal(fs.existsSync(new URL('../../package.json', import.meta.url)) ? (JSON.parse(read('package.json')).dependencies || {}).electron : undefined, undefined, 'the repository itself still has no dependencies');
+  assert.match(read('.gitignore'), /^node_modules\/$/m, 'every node_modules is ignored');   // regex-ok: our own source
+  for (const f of ['main.cjs', 'preload.cjs', 'browser-host.cjs', 'browser-rules.cjs']) assert.ok(fs.existsSync(new URL(`../../desktop/${f}`, import.meta.url)), f);
+});

@@ -74,21 +74,21 @@ open ~/Applications/Foldbase.app       # updates if GitHub has moved, starts the
 ## Desktop app (its own Chromium, a real Browser inside)
 <a id="desktop-app"></a>
 
-Foldbase in an Electron app of its own (the foldbase-app repository, packages/desktop): the same page, with a real Chromium Browser (tabs, private tabs, permissions, downloads) through window.foldbaseHost.browser, and speech-to-text with whisper.cpp on the machine.
+Foldbase in a window of its own (desktop/ in this repository): its own server runs inside the app, and Browse is a real Chromium, one native view per tab (sign-ins that stay, downloads, find, zoom, private tabs, every site), through window.foldbaseHost.browser, the place the page looks for it.
 
-- **Needs:** the foldbase-app repository (it is not this one) and Bun; to package an installer: electron-builder (the package:mac, package:win and package:linux scripts)
+- **Needs:** Node.js 18 or later and npm; Electron, installed once into desktop/ (about 100 MB)
 - **Joins a shared space:** opens a share link (#join=...) as a guest, or a sealed file with its password; stored under the space name the link carries
 - **Writes:** every op in the contract below, from its screens
-- **Files:** `app/index.html`, `app/browser-ui.mjs`, `app/browser-core.mjs`; **tests:** `app/test/browser-core.test.mjs`
-- **Limits:** built and run from source: a development build exists beside the source, and no packaged installer has been made or published that this repository can point to; what runs in it lives in the foldbase-app repository, so this repository's tests cover the page and the Browser's shared core, not the Electron side; the page it loads is a copy of this app folder, taken when it is built
+- **Files:** `desktop/README.md`, `desktop/package.json`, `desktop/main.cjs`, `desktop/preload.cjs`, `desktop/browser-host.cjs`, `desktop/browser-rules.cjs`, `app/index.html`, `app/browser-ui.mjs`, `app/browser-core.mjs`; **tests:** `app/test/desktop-host.test.mjs`, `app/test/browser-core.test.mjs`
+- **Limits:** written and run by hand (a window opened, a tab loaded a site, the bridges answered); the Electron parts cannot run in this repository's tests, which hold the rules, the host contract and the window's promises; no installer yet (electron-builder), and the Mac launcher does not choose it over a browser window; its data is its own, not the browser's: link the devices or move a space by file; third-party cookies are not blocked
 
 Install:
 ```
-bun run package:mac            # in foldbase-app/packages/desktop; or package:win, package:linux
+cd desktop && npm install      # Electron, once
 ```
 Run:
 ```
-bun run dev                     # in foldbase-app/packages/desktop
+cd desktop && npm start
 ```
 
 ## Android app (phone to phone, no internet)

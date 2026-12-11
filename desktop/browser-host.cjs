@@ -1,0 +1,127 @@
+'use strict';
+// The browser inside Foldbase, the desktop half. The screen, the tab list and the rules for what typed text means are Foldbase's own files (app/browser-ui.mjs and
+// app/browser-core.mjs); this file is the host they ask for pages: one native Chromium view per tab, laid over the box the screen leaves for it. Everything a page does
+// that the screen should know is pushed as an event, never polled. (A port of the host in the foldbase-app project, which is an OpenCode app that only embeds Foldbase.)
+//
+// What a tab keeps: a normal tab shares the persistent profile (cookies, storage, cache), unless the person turned "keep history and sign-ins" off, in which case the
+// profile lives in memory; a private tab has a profile of its own, in memory, cleared when it closes. Nothing is granted to a page: every permission it asks for goes
+// to the screen, which answers from what the person chose for that site, or asks them.
+const { app, clipboard, Menu, session, shell, WebContentsView } = require('electron');
+const path = require('node:path');
+const { isProgram, isWebUrl, originOf, permissionName, shortcutOf, uniquePath } = require('./browser-rules.cjs');
+
+const OUTCOME = { completed: 'done', cancelled: 'cancelled', interrupted: 'failed' };   // how a download ended, as the screen says it
+const PERSISTENT = 'persist:foldbase-browser', MEMORY = 'foldbase-browser';
+
+function createBrowsers({ emit, downloads }) {
+  const frames = new Map(), owners = new Map(), prepared = new WeakSet(), pending = new Map(), files = new Map();
+  let requests = 0, counted = 0;
+
+  const frameOf = (window) => {
+    if (!window || window.isDestroyed()) return undefined;
+    const have = frames.get(window.id); if (have) return have;
+    const frame = { window, tabs: new Map(), box: { x: 0, y: 0, width: 0, height: 0, visible: false }, shown: '', keep: true };
+    frames.set(window.id, frame); window.once('closed', () => frames.delete(window.id)); return frame;
+  };
+  const layout = (frame) => {
+    const b = frame.box, room = b.visible && b.width > 0 && b.height > 0;
+    frame.tabs.forEach((tab) => { tab.view.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(0, Math.round(b.width)), height: Math.max(0, Math.round(b.height)) }); tab.view.setVisible(room && tab.id === frame.shown); });
+  };
+
+  const prepare = (part) => {
+    if (prepared.has(part)) return; prepared.add(part);
+    // A page that says it is "Electron" or this app gets the pages built for something that is not a browser; it is Chromium, so it says so.
+    part.setUserAgent(part.getUserAgent().split(' ').filter((t) => !t.startsWith('Electron/') && !t.startsWith(`${app.getName()}/`)).join(' '));
+    part.setPermissionRequestHandler((contents, permission, callback, details) => {
+      const owner = owners.get(contents.id); if (!owner || !permissionName(permission)) return callback(false);
+      const request = `p${++requests}`; pending.set(request, { answer: callback, tab: owner.tab });
+      emit(owner.frame.window, { t: 'permission', id: owner.tab.id, origin: originOf(details.requestingUrl || contents.getURL()), permission, request });
+    });
+    // Quiet questions a page can ask without prompting (can I go full screen, may I write to the clipboard): the rest is "no" until asked properly.
+    part.setPermissionCheckHandler((_c, permission) => permission === 'fullscreen' || permission === 'clipboard-sanitized-write');
+    part.setDevicePermissionHandler(() => false);
+    part.on('will-download', (_event, item, contents) => {
+      const owner = owners.get(contents.id), id = `d${++counted}`, file = uniquePath((downloads || (() => app.getPath('downloads')))(), item.getFilename());
+      item.setSavePath(file); files.set(id, { item, file }); let last = 0;
+      const report = (state) => { if (owner) emit(owner.frame.window, { t: 'download', item: { id, name: path.basename(file), url: item.getURL(), received: item.getReceivedBytes(), total: Math.max(0, item.getTotalBytes()), state } }); };
+      report('progress');
+      item.on('updated', (_u, state) => { const now = Date.now(); if (state !== 'interrupted' && now - last < 250) return; last = now; report(state === 'interrupted' ? 'failed' : 'progress'); });
+      item.once('done', (_d, state) => report(OUTCOME[state]));
+    });
+  };
+
+  const open = (window, input) => {
+    const frame = frameOf(window); if (!frame || frame.tabs.has(input.id)) return;
+    const partition = input.isPrivate ? `foldbase-private-${frame.window.id}-${input.id}` : frame.keep ? PERSISTENT : MEMORY, part = session.fromPartition(partition); prepare(part);
+    const view = new WebContentsView({ webPreferences: { session: part, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, safeDialogs: true, enableWebSQL: false, autoplayPolicy: 'document-user-activation-required' } });
+    const tab = { id: input.id, view, isPrivate: input.isPrivate, partition }, contents = view.webContents;
+    frame.tabs.set(tab.id, tab); owners.set(contents.id, { frame, tab });
+    contents.setWebRTCIPHandlingPolicy('default_public_interface_only');   // a page learns the address of nobody on this computer's network through a call: only the public one is offered
+    const patch = (values) => emit(frame.window, { t: 'tab', id: tab.id, patch: values });
+    const position = () => ({ url: contents.getURL(), title: contents.getTitle(), canBack: contents.navigationHistory.canGoBack(), canForward: contents.navigationHistory.canGoForward() });
+    // A page that asks for a new window gets a new tab in the screen, and only a web address is ever followed.
+    contents.setWindowOpenHandler(({ url, disposition }) => { if (isWebUrl(url)) emit(frame.window, { t: 'open', url, background: disposition === 'background-tab' }); return { action: 'deny' }; });
+    contents.on('will-navigate', (e, url) => { if (!isWebUrl(url)) e.preventDefault(); });
+    contents.on('will-redirect', (e, url) => { if (!isWebUrl(url)) e.preventDefault(); });
+    contents.on('did-start-loading', () => patch({ loading: true, error: null }));
+    contents.on('did-stop-loading', () => patch({ loading: false, ...position() }));
+    contents.on('did-navigate', () => patch(position())); contents.on('did-navigate-in-page', () => patch(position()));
+    contents.on('page-title-updated', (_e, title) => patch({ title }));
+    contents.on('page-favicon-updated', (_e, icons) => patch({ icon: icons.find((i) => i.startsWith('https:') || i.startsWith('data:image/')) ?? null }));
+    contents.on('did-fail-load', (_e, code, description, _url, isMainFrame) => { if (isMainFrame && code !== -3) patch({ loading: false, error: description }); });
+    contents.on('render-process-gone', () => patch({ loading: false, error: 'The page stopped working' }));
+    contents.on('audio-state-changed', (e) => patch({ audible: e.audible }));
+    contents.on('found-in-page', (_e, r) => emit(frame.window, { t: 'found', id: tab.id, active: r.activeMatchOrdinal, matches: r.matches }));
+    contents.on('before-input-event', (event, input2) => {
+      const found = shortcutOf(input2, process.platform === 'darwin'); if (!found) return;
+      event.preventDefault(); frame.window.webContents.focus();   // the address box is in the screen, so it has to have the keyboard
+      emit(frame.window, found.arg === undefined ? { t: 'command', name: found.name } : { t: 'command', name: found.name, arg: found.arg });
+    });
+    contents.on('context-menu', (_e, p) => {
+      const items = [];
+      if (isWebUrl(p.linkURL)) items.push({ label: 'Open link in new tab', click: () => emit(frame.window, { t: 'open', url: p.linkURL, background: false }) }, { label: 'Copy link address', click: () => clipboard.writeText(p.linkURL) }, { type: 'separator' });
+      if (p.mediaType === 'image' && isWebUrl(p.srcURL)) items.push({ label: 'Save image', click: () => contents.downloadURL(p.srcURL) }, { label: 'Copy image address', click: () => clipboard.writeText(p.srcURL) }, { type: 'separator' });
+      if (p.isEditable) items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }); else if (p.selectionText) items.push({ role: 'copy' });
+      if (items.length) items.push({ type: 'separator' });
+      items.push({ label: 'Back', enabled: contents.navigationHistory.canGoBack(), click: () => contents.navigationHistory.goBack() }, { label: 'Forward', enabled: contents.navigationHistory.canGoForward(), click: () => contents.navigationHistory.goForward() }, { label: 'Reload', click: () => contents.reload() });
+      Menu.buildFromTemplate(items).popup({ window: frame.window });
+    });
+    frame.window.contentView.addChildView(view); view.setVisible(false); layout(frame);
+    if (isWebUrl(input.url)) contents.loadURL(input.url).catch(() => {});
+  };
+
+  const close = async (window, id) => {
+    const frame = frameOf(window), tab = frame && frame.tabs.get(id); if (!frame || !tab) return;
+    frame.tabs.delete(id); const contents = tab.view.webContents; owners.delete(contents.id);
+    pending.forEach((entry, request) => { if (entry.tab !== tab) return; pending.delete(request); entry.answer(false); });   // a page waiting to be answered is told no, not left waiting for a tab that is gone
+    if (!frame.window.isDestroyed()) frame.window.contentView.removeChildView(tab.view);
+    const part = contents.session; contents.close();
+    if (!tab.isPrivate) return; await part.clearStorageData().catch(() => {}); await part.clearCache().catch(() => {});
+  };
+  const contentsOf = (window, id) => { const f = frameOf(window), t = f && f.tabs.get(id); return t ? t.view.webContents : undefined; };
+
+  return {
+    open, close,
+    show(window, id) { const f = frameOf(window); if (!f) return; f.shown = id; layout(f); },
+    bounds(window, box) { const f = frameOf(window); if (!f) return; f.box = box; layout(f); },
+    navigate(window, id, url) { const c = contentsOf(window, id); if (c && isWebUrl(url)) c.loadURL(url).catch(() => {}); },
+    action(window, id, action) {
+      const f = frameOf(window), c = contentsOf(window, id); if (!f || !c) return;
+      if (action === 'back' && c.navigationHistory.canGoBack()) c.navigationHistory.goBack();
+      else if (action === 'forward' && c.navigationHistory.canGoForward()) c.navigationHistory.goForward();
+      else if (action === 'reload') c.reload(); else if (action === 'hardReload') c.reloadIgnoringCache(); else if (action === 'stop') c.stop();
+      else if (action === 'mute' || action === 'unmute') { c.setAudioMuted(action === 'mute'); emit(f.window, { t: 'tab', id, patch: { muted: action === 'mute' } }); }
+      else if (action === 'print') c.print(); else if (action === 'findStop') c.stopFindInPage('clearSelection');
+    },
+    find(window, id, text, forward, next) { const c = contentsOf(window, id); if (!c || !text) return; c.findInPage(text, { forward, findNext: !next }); },   // Electron's findNext means "begin a new search"
+    zoom(window, id, factor) { const c = contentsOf(window, id), f = frameOf(window); if (!c || !f) return; const z = Math.min(5, Math.max(0.25, Number(factor) || 1)); c.setZoomFactor(z); emit(f.window, { t: 'tab', id, patch: { zoom: z } }); },
+    answer(request, allow) { const e = pending.get(request); if (!e) return; pending.delete(request); e.answer(!!allow); },
+    download(id, action) { const e = files.get(id); if (!e) return; if (action === 'cancel') e.item.cancel(); else if (action === 'show' || isProgram(e.file)) shell.showItemInFolder(e.file); else shell.openPath(e.file); },
+    configure(window, keep) { const f = frameOf(window); if (f) f.keep = !!keep; },
+    /** Forgets what the persistent profile kept, as far as the person chose: sign-ins and site storage, and/or the cache. */
+    async clear(cookies, cache) { const part = session.fromPartition(PERSISTENT); if (cookies) await part.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] }).catch(() => {}); if (cache) await part.clearCache().catch(() => {}); },
+    /** The screen that owned these pages is gone: close them all. */
+    async dispose(window) { const f = frameOf(window); if (!f) return; await Promise.all([...f.tabs.keys()].map((id) => close(window, id))); },
+  };
+}
+module.exports = { createBrowsers };
