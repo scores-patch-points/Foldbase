@@ -42,7 +42,7 @@ test('who may do it follows from the jobs: only the owner’s roles are founder-
 
 test('built is the worst of a role’s jobs, and a role can say it is less than its jobs (the courier works only between places that name things alike)', () => {
   assert.equal(byId('server').state, 'built'); assert.equal(byId('dead-drop').state, 'built'); assert.equal(byId('owner').state, 'built');
-  assert.equal(byId('witness').state, 'partly'); assert.equal(byId('visitor').state, 'partly'); assert.equal(byId('network-joiner').state, 'gap'); assert.equal(byId('area-manager').state, 'gap'); assert.equal(byId('resealer').state, 'gap');
+  assert.equal(byId('witness').state, 'partly'); assert.equal(byId('visitor').state, 'partly'); assert.equal(byId('network-joiner').state, 'partly');   // its jobs are the Splicer (partly built: an agreement and a joined view, hyphae/splice.mjs) and the Cartographer (partly) assert.equal(byId('area-manager').state, 'gap'); assert.equal(byId('resealer').state, 'gap');
   const c = byId('courier'); assert.equal(c.state, 'partly'); assert.match(c.why, /name things alike/);
   assert.ok(!('why' in byId('server')), 'a role with nothing to excuse says nothing');
   assert.deepEqual(holes(cells).notBuilt.map((x) => x.id).sort(), D.filter((d) => d.state !== 'built').map((d) => d.id).sort());
