@@ -20,11 +20,11 @@
 import * as E from '../envelope.mjs';
 import * as A from '../vendor/pharos/access.mjs';
 import { signBytes, verifyBytes, isLine } from '../vendor/pharos/identity.mjs';
+import { LOCK_KIND } from './kinds.mjs';
 
 const te = new TextEncoder(), td = new TextDecoder();
 export const LOCK_VERSION = 1;
-/** the kind a card would be written as, if the owner chooses a log entry (SCOPES.md): it says what "latest" means for it. NOT in the kind table: the pins are not changed. */
-export const LOCK_KIND = { op: 'lock=', kind: 'lock', cell: 'REC·Figure', addr: (b) => `lock:${b.addr}`, latest: 'descent' };
+export { LOCK_KIND };
 export class LockError extends Error { constructor(code, message) { super(message); this.name = 'LockError'; this.code = code; } }
 const bad = (code, message) => { throw new LockError(code, message); };
 
