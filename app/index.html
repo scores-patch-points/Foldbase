@@ -3230,7 +3230,7 @@ async function startConversation(pub){
   if(!m||!m.verified||m.changed){alert(V.notChecked);return;}
   const host=accountsHost(),name=convName('Private '+Math.random().toString(16).slice(2,6)),me=((netSummary()||{}).members||[]).find(x=>x.self),label=[me&&me.name,m.name].filter(Boolean).join(' & ')||V.label;convRegister(name);   // the name a joined space keeps is its founder's, so it says nothing about either person; the label does
   try{
-    const f=host.openAccountFrame(name,'',false);let E=await frameEngine(f);
+    privateFrame(host,name);const f=host.openAccountFrame(name,'',false);let E=await frameEngine(f);
     // a new space keeps nothing until something has to be kept, and the first thing that does (the link) swaps in the real engine: what was set on the placeholder would be lost with it. So it is made real first.
     if(f.contentWindow.keepNow){if(!await f.contentWindow.keepNow())throw new Error('the new space could not be kept');E=await frameEngine(f);}
     await E.beDm(1);const routes=ENGINE.shareRoutes();if(!routes.length)throw new Error('this network has no place to meet yet');
@@ -3246,7 +3246,7 @@ function acctEngine(){const n=acctName(),f=n&&ACCOUNTS.get(n);try{const E=f&&f.c
 function accountCard(){if(ENGINE.mirror||!window.EODB_ACCOUNT)return '';if(!acctName()&&!(ENGINE.report().share))return '';   // it needs a place to meet: shown once this network is shared, or once an account is set up
   let devices=[];const E=acctEngine();try{if(E)devices=EODB_ACCOUNT.devices(E).filter(d=>!d.recovery);}catch(e){console.warn('my devices:',e&&e.message||e);}
   return EODB_NETUI.accountHtml({have:!!acctName(),ready:!!E,busy:ACCT.busy,error:ACCT.error,devices},{esc,ic});}
-async function accountOpenFrame(name,hash){const f=openAccountFrame(name,hash||'',false);let E=await frameEngine(f);
+async function accountOpenFrame(name,hash){privateFrame(window,name);const f=openAccountFrame(name,hash||'',false);let E=await frameEngine(f);
   if(!hash&&f.contentWindow.keepNow){if(!await f.contentWindow.keepNow())throw new Error('the new network could not be kept');E=await frameEngine(f);}   // a new network keeps nothing until something has to be kept: it is made real first, as for a conversation
   return E;}
 async function accountStart(){if(ACCT.busy)return;ACCT={busy:true,error:null};render();const name='My devices '+Math.random().toString(16).slice(2,6);
@@ -3279,14 +3279,18 @@ const netRefresh=()=>{NETC={};D=fold();if(document.getElementById('modal').class
 async function rulesDo(f){try{await f();}catch(e){alert(e&&e.message||e);}netRefresh();}
 function sheetMore(){return rulesCard()+spliceCard();}
 function netMore(){let h='';for(const f of [recoveryCard,rulesCard,defaultsCard])try{h+=f();}catch(e){console.warn('devices:',e&&e.message||e);}return h;}
-function rulesCard(){if(!RS||!RUI||!ENGINE)return '';try{return RUI.rulesHtml(RS.viewOf(ENGINE),{esc,ic});}catch(e){console.warn('rules:',e&&e.message||e);return '';}}
+function rulesCard(){if(!RS||!RUI||!ENGINE||privatePocket())return '';try{return RUI.rulesHtml(RS.viewOf(ENGINE),{esc,ic});}catch(e){console.warn('rules:',e&&e.message||e);return '';}}
 function defaultsCard(){const E=acctOf();if(!RS||!RUI||!E||ENGINE.mirror)return '';
   try{if(!E.members().some(m=>m.self&&m.mine))return '';return RUI.defaultsHtml({defaults:Object.fromEntries(Object.entries(RS.defaultsOf(E)).map(([r,x])=>[r,x.value]))},{esc,ic});}catch(e){console.warn('rules:',e&&e.message||e);return '';}}
 function setRule(r,v){return rulesDo(()=>RS.setRule(ENGINE,r,v));}
 function letInDevice(p){return rulesDo(()=>RS.letIn(ENGINE,p));}
 async function removeDevice(p){const d=RS.viewOf(ENGINE).waiting.find(x=>x.pub===p);if(!confirm(RUI.COPY.waiting.removeAsk(d&&d.name)))return;await rulesDo(()=>removeNow(p));}
 function setDefaultRule(r,v){const E=acctOf();if(!E)return;try{RS.setDefault(E,r,v);}catch(e){alert(e&&e.message||e);}netRefresh();}
-async function rulesStart(){try{RS=RS||await import('./rules-space.mjs');await RS.copyDefaults(acctOf(),ENGINE);}catch(e){console.warn('rules:',e&&e.message||e);}}   // a new space gets the person's starting rules, written before it is first shared
+/* the person's own account space and a private conversation are not pockets to share with others: a "founder only" rule would make their link read only, and the second device (or the other person) could not write. The opener says so
+   before the space boots (privateFrame), and what the space is says so afterwards (a conversation has its own state, an account space holds the account). They get no starting rule, and no rules list. */
+function privateFrame(h,name){(h.PRIVATE_FRAMES||(h.PRIVATE_FRAMES=new Set())).add(name);}
+function privatePocket(){try{const h=accountsHost();return !!((h.PRIVATE_FRAMES&&h.PRIVATE_FRAMES.has(window.__SPACE))||ENGINE.report().dm||EODB_ACCOUNT.accountOf(ENGINE));}catch(e){return false;}}
+async function rulesStart(){try{if(privatePocket())return;RS=RS||await import('./rules-space.mjs');await RS.copyDefaults(acctOf(),ENGINE);}catch(e){console.warn('rules:',e&&e.message||e);}}   // a new space gets the person's starting rules, written before it is first shared
 /* the recovery phrase: shown once, in a sheet, and held only while that sheet is open (never in storage, the log, a note or the console) */
 const recoveryBox=seed=>EODB_HTTP(relayOfPage(),{spaceKey:seed});   // the box a phrase opens is on the page's relay, as klBox does it
 function recoveryCard(){if(!RCU||!RCA||ENGINE.mirror||!window.EODB_ACCOUNT)return '';const C=RCU.COPY.recovery,E=acctOf();
@@ -3313,7 +3317,7 @@ async function recoveryGo(){const el=document.getElementById('recoverPhrase'),te
     openSheet(RCU.recoverFormHtml(RCV,{esc,ic}));const b=document.getElementById('recoverPhrase');if(b)b.value=text;}}
 /* joining two networks: the sheet's buttons carry data-splice */
 function spliceHeld(){const h=accountsHost(),all=new Set([ENGINE,h.ENGINE]);try{for(const f of h.document.querySelectorAll('iframe.account'))all.add(f.contentWindow.ENGINE);}catch(e){/* a frame not open yet */}return [...all].filter(x=>x&&x.rootPub&&typeof x.standing==='function'&&typeof x.audience==='function');}
-function spliceCard(){if(!SPP||!SPU||!ENGINE)return '';
+function spliceCard(){if(!SPP||!SPU||!ENGINE||privatePocket())return '';
   if(!SPLICE_ON){SPLICE_ON=true;document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('[data-splice]');if(b)return spliceDo(b);});}   // one listener acts on the sheet's buttons, put in place the first time the sheet is drawn
   try{const held=spliceHeld(),names=new Map(held.map(x=>[x.rootPub,spaceLabel(x.name)]));return SPU.spliceHtml(SPU.modelOf(SPP.joinedView(held),ENGINE.rootPub,r=>names.get(r)||String(r).slice(0,8)),{esc},{can:ENGINE.networkSummary().founder});}
   catch(e){console.warn('join:',e&&e.message||e);return '';}}
