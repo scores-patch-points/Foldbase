@@ -28,6 +28,7 @@ import * as Acc from '../vendor/pharos/access.mjs';
 import * as Car from '../vendor/pharos/carrier.mjs';
 import { gate } from '../vendor/pharos/gate.mjs';
 import * as N from '../net.mjs';
+import * as RS from '../rules-space.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -53,9 +54,10 @@ const currentKey = async (F) => JSON.parse(new TextDecoder().decode(await F._sto
 const readNames = async (w, key) => { const c = await carrierFor(w, key), out = []; for (const n of await c.list()) { if (!Car.parseName(n)) continue; const b = await c.get(n).catch(() => null); if (b) for (const e of Car.segmentEntries(n, b).ents) if (e.body && typeof e.body.name === 'string') out.push(e.body.name); } return out; };
 
 /** the founder F over a real relay, and `n` real devices that each opened F's one link */
-async function world(n) {
+async function world(n, { rules = {} } = {}) {   // `rules`: what the founder says BEFORE making the link (app/hyphae/rules.mjs); with none the link is the one this file has always tested
   const r = await startRelay({ port: 0 }); relays.push(r);
-  const F = await open(), link = await F.share({ routes: [`relay:${r.url}`] }), joined = [];
+  const F = await open(); for (const [rule, value] of Object.entries(rules)) await RS.setRule(F, rule, value);
+  const link = await F.share({ routes: [`relay:${r.url}`] }), joined = [];
   for (let i = 0; i < n; i++) joined.push(await open({ join: link }));
   const all = [F, ...joined], sync = async (...who) => { for (let i = 0; i < 4; i++) for (const s of who.length ? who : all) await s.syncOnce(); };
   await sync();
@@ -113,6 +115,27 @@ const minted = memo(async () => {
   return { w, shareRefusal, approved: counts(F, 'approved says'), minted: counts(F, 'minted says'), mintedOnRelay: (await readNames(w, w.j.key)).includes('minted says'), listed: !!listed, listedReady: listed ? listed.ready : null, stranger: await stranger(w) };
 });
 
+// The same two scenes with the founder's rule on ("only I add people", app/hyphae/rules.mjs). The link then carries read only: the key in it cannot sign a write, so the second person and the made-up device are refused.
+// The people who arrive are driven by a MODIFIED CLIENT (the engine's READ_ONLY check bypassed: weave under the device's own name, sign with its own key, send), because that is what a link holder can do.
+const sendAs = async (w, D, name) => { const e = core.weave(D._handle, { cell: 'INS·Figure', kind: 'ws', addr: `ws:${name}`, body: { id: name.replaceAll(' ', '-'), name } }); I.signIds(D._handle, await keyOf(D), [e.id]); return (await Car.publish(D._handle, await carrierFor(w, w.j.key))).published; };
+const forwardedRule = memo(async () => {
+  const w = await world(2, { rules: { add: 'founder' } }), [Mem, Fri] = w.joined, F = w.F;
+  await RS.letIn(F, Mem.devicePub); await w.sync();   // the founder says yes to the first person: the one the link was made for
+  say(Mem, 'member before'); const friendSent = await sendAs(w, Fri, 'friend before'); await w.sync();
+  return { w, Mem, Fri, before: { member: counts(F, 'member before'), friend: counts(F, 'friend before'), friendSent, friendOnRelay: (await readNames(w, w.j.key)).includes('friend before'), memberWrites: Mem.mirror === false, friendWrites: Fri.mirror === false, linkRights: w.inv.rights, stranger: await stranger(w) } };
+});
+const mintedRule = memo(async () => {
+  const w = await world(1, { rules: { add: 'founder' } }), [G] = w.joined, F = w.F, K = I.keyFromSeed(Acc.parseInvite(parseJoin(w.link).invite).seed);
+  const shareRefusal = await G.share({ routes: [] }).then(() => null, (e) => e.code);
+  const me = raw(w), ok = raw(w);
+  Acc.grantCap(G._handle, K, { subject: me.key.pub, writer: `guest.${me.id}.*`, scope: '*', rights: ['read', 'write'] });   // G signs for a new key, with the key in its link
+  await Car.publish(G._handle, await carrierFor(w, w.j.key));   // G is a device that may only look, so its own sync is not relied on to send it
+  const root = I.keyFromSeed(hex(await F._store.getSecret('root-seed')));
+  Acc.grantCap(F._handle, root, { subject: ok.key.pub, writer: `guest.${ok.id}.*`, scope: '*', rights: ['read', 'write'] });   // the founder approving a device by hand
+  me.say('minted says'); ok.say('approved says'); await me.send(); await ok.send(); await w.sync();
+  return { w, shareRefusal, approved: counts(F, 'approved says'), minted: counts(F, 'minted says'), mintedOnRelay: (await readNames(w, w.j.key)).includes('minted says'), stranger: await stranger(w), writers: w.caps().filter((c) => c.rights.includes('write')).map((c) => c.subject).sort(), Fpub: F.devicePub, okPub: ok.key.pub, invPub: w.inv.pub };
+});
+
 /** The plan. The member's grant carries `grant` (the engine's own join gives read and write only and has no call to do otherwise, so the invite key signs the member's grant once more with
  *  grant in it); the member signs a capability for a friend; the friend writes; then the founder removes `remove` ('member', or 'other': a second member who had nothing to do with the friend).
  *  `capForm`: how the friend's capability names the friend's writer: 'exact' (guest.<member>.c1) or 'pattern' (guest.<member>.*): neither is a name the device finder in engine.mjs reads. */
@@ -149,11 +172,20 @@ test('Q0 [engine] the first person to open a link counts at the founder, and a d
   assert.equal(before.devices, 3, 'every device that opened the link is in the founder\'s list, which shows no sign of which brought which');
 });
 
-test('typed gap: a link can be limited to the person it was made for: a second person who opens the SAME link does not count at the founder', { todo: 'a link is a key, not a person: createInvite signs a grant for the invite key, the link carries that key\'s seed, and each joiner signs its own device grant with it (engine.mjs join; access.mjs createInvite: "a link cannot be limited to a single use by the log alone"). Nothing the founder says is asked' }, async () => {
+test('typed gap: a link can be limited to the person it was made for: a second person who opens the SAME link does not count at the founder', { todo: 'a link is a key, not a person: createInvite signs a grant for the invite key, the link carries that key\'s seed, and each joiner signs its own device grant with it (engine.mjs join; access.mjs createInvite: "a link cannot be limited to a single use by the log alone"). Nothing the founder says is asked. STILL OPEN where no rule is written; CLOSED where the founder has said only they add people (the test below, and app/test/rules.test.mjs)' }, async () => {
   const { before } = await forwarded();
   assert.equal(before.member, true, 'control: the first person counts');
   assert.equal(before.stranger.counted, false, 'control: the founder\'s check does refuse a device with no grant');
   assert.equal(before.friendOnRelay, true, 'control: the second person\'s entry was sent: it is on the relay, whatever the founder makes of it');
+  assert.equal(before.friend, false, 'the second person to open the same link: counted at the founder, as a device of its own');
+});
+
+test('Q0 [engine] with the founder\'s rule on ("only I add people"): a link can be limited to the person it was made for: a second person who opens the SAME link does not count at the founder', async () => {
+  const { before } = await forwardedRule();
+  assert.equal(before.member, true, 'control: the first person counts');
+  assert.equal(before.stranger.counted, false, 'control: the founder\'s check does refuse a device with no grant');
+  assert.equal(before.friendOnRelay, true, 'control: the second person\'s entry was sent: it is on the relay, whatever the founder makes of it');
+  assert.deepEqual([before.linkRights, before.memberWrites, before.friendWrites], [['read'], true, false], 'control: the link carries read only, and the founder\'s yes is what made the first person a writer');
   assert.equal(before.friend, false, 'the second person to open the same link: counted at the founder, as a device of its own');
 });
 
@@ -166,13 +198,24 @@ test('Q4 [engine+raw] the engine stops a joined device making a link of its own,
   assert.equal(m.listed, true, 'the founder\'s device list does show the made-up device, as one more device');
 });
 
-test('typed gap: a member who holds the full link cannot add a device the founder has not let in', { todo: 'the guard is the engine\'s NOT_FOUNDER on share(), not a key: the link carries the invite key\'s seed, that key holds the right to grant, and the founder counts whatever it signs for (the engine\'s own join is exactly that, signed by the joiner). Observed: a device the member made up counted' }, async () => {
+test('typed gap: a member who holds the full link cannot add a device the founder has not let in', { todo: 'the guard is the engine\'s NOT_FOUNDER on share(), not a key: the link carries the invite key\'s seed, that key holds the right to grant, and the founder counts whatever it signs for (the engine\'s own join is exactly that, signed by the joiner). Observed: a device the member made up counted. STILL OPEN where no rule is written; CLOSED where the founder has said only they add people (the test below, and app/test/rules.test.mjs)' }, async () => {
   const m = await minted();
   assert.equal(m.approved, true, 'control: the path a minted device travels works (a device the founder approved counts)');
   assert.equal(m.stranger.counted, false, 'control: the founder\'s check refuses a device with no grant');
   assert.equal(m.shareRefusal, 'NOT_FOUNDER');
   assert.equal(m.mintedOnRelay, true, 'control: the made-up device\'s entry was sent: it is on the relay, whatever the founder makes of it');
   assert.equal(m.minted, false, 'a device the member made up from the link, with a key and a name of its own');
+});
+
+test('Q4 [engine+raw] with the founder\'s rule on ("only I add people"): a member who holds the full link cannot add a device the founder has not let in', async () => {
+  const m = await mintedRule();
+  assert.equal(m.approved, true, 'control: the path a minted device travels works (a device the founder approved counts)');
+  assert.equal(m.stranger.counted, false, 'control: the founder\'s check refuses a device with no grant');
+  assert.equal(m.shareRefusal, 'NOT_FOUNDER');
+  assert.equal(m.mintedOnRelay, true, 'control: the made-up device\'s entry was sent: it is on the relay, whatever the founder makes of it');
+  assert.equal(m.minted, false, 'a device the member made up from the link, with a key and a name of its own');
+  assert.deepEqual(m.writers, [m.Fpub, m.okPub].sort(), 'and the only keys that may write are the founder\'s and the one it signed for by hand: the link\'s own key cannot write');
+  assert.equal(m.writers.includes(m.invPub), false);
 });
 
 // ---- [access] Q1: with the invite carrying grant, can a member give a friend a capability that counts? ----------------------------------------------------------------------------------------

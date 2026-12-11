@@ -3,9 +3,10 @@
 // A KIND DESCRIPTOR is { op, kind, cell, addr(body, nonce) }: the operation name a writer uses, the kind and cell it is woven under, and how its address is made. `kindTable` joins any number
 // of lists of them (Hyphae's, then the app's) into what the engine uses: the operations, the kind each writes, and the address of an entry. The engine never lists an app's kinds itself.
 //
-// Hyphae's own (eleven): a retraction (nothing is ever edited), erasing for good, where a file's bytes are kept, what the founder says about a device, a sealed invitation, the space's display name, the account's
-// records and its pairs and asks (accounts, pockets and the commons: account.mjs, pair.mjs), and the agreement of two founders to join their pockets (splice.mjs).
+// Hyphae's own (twelve): a retraction (nothing is ever edited), erasing for good, where a file's bytes are kept, what the founder says about a device, a sealed invitation, the space's display name, one of the founder's rules
+// for the pocket (rules.mjs), the account's records and its pairs and asks (accounts, pockets and the commons: account.mjs, pair.mjs), and the agreement of two founders to join their pockets (splice.mjs).
 import { PharosError } from '../vendor/pharos/core.mjs';
+import { RULE_KIND } from './rules.mjs';
 
 let uniq = 0;
 const nonce = () => `${Date.now().toString(36)}${(++uniq).toString(36)}`;   // a time and a counter: an entry that is always new
@@ -37,6 +38,9 @@ export const HYPHAE_KINDS = [
   { op: 'sinv+', kind: 'sealed-invite', cell: 'INS·Figure', addr: (b) => `sinv:${b.id}` },
   // the space's display name; the log keeps the name it was founded under
   { op: 'space=', kind: 'space-set', cell: 'DEF·Figure', addr: (b) => 'space:name' },
+  // one of the rules the person who made a pocket has set for it (rules.mjs): who may add others, what a new device may do. WHAT COUNTS AS LATEST IS DECLARED: one referent per rule name (and one more for each of the person's defaults), read by causal descent (`readRules` in rules.mjs).
+  // Only the founder's word counts; a device let in by a link may write one (the log cannot stop it) and every reader skips it. The account's defaults are the same entries in the account's own log.
+  { op: 'rule=', kind: RULE_KIND, cell: 'DEF·Figure', latest: 'descent', addr: (b) => (b.default === true ? `rule:default:${b.rule}` : `rule:${b.rule}`) },
   // Hyphae's own, not an app's (pair.mjs): one node of a person's asking, in a pocket someone else founded, for another of their nodes to be removed. They name pocket nodes only.
   { op: 'acct-pair+', kind: 'acct-pair', cell: 'INS·Figure', addr: (b) => `acct-pair:${b.younger}:${b.elder}:${b.sigElder ? 'both' : 'half'}` },
   { op: 'acct-ask+', kind: 'acct-ask', cell: 'INS·Figure', addr: (b) => `acct-ask:${b.node}` },
