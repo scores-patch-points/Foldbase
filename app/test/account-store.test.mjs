@@ -14,6 +14,8 @@ import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as H from '../hyphae/index.mjs';
 import { honorAsks } from '../account-pockets.mjs';
+import vm from 'node:vm';
+import * as NetUI from '../network-ui.mjs';
 import { createAccount, accountOf, stateOf, offerJoin, sponsorJoins, bindPocket, revokeDevice, devices, tendAccount, records, signerOf } from '../account-store.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -162,4 +164,47 @@ test('9. a device added to the account can bind its pockets, and a device that i
   assert.throws(() => bindPocket(D2, p.founder), (e) => e.code === 'NOT_IN_ACCOUNT', 'D2 has not been added');
   assert.ok(bindPocket(D1, p.founder)); assert.equal(bindPocket(D1, p.founder), null, 'once');
   assert.equal(records(D1).filter((r) => r.op === 'bind').length, 1);
+});
+
+// THE PICTURE for adding another of my own devices (network-ui.mjs accountAddHtml, drawn by the page's own qrFor over the vendored QR generator): with the REAL link a real device makes, and the page's
+// own accountAdd, qrUrl and qrFor lifted out of index.html and run against the real generator, so what is tested is what ships (including that the page hands its picture-maker in). The link is a
+// bearer secret: it is read here only to compare, never printed.
+const page = fs.readFileSync(path.join(here, '..', 'index.html'), 'utf8');
+const pageLine = (start) => { const l = page.split('\n').find((x) => x.startsWith(start)); assert.ok(l, `the page still has: ${start}`); return l; };
+const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // regex-ok: escaping markup characters, not language
+/** the page's own accountAdd run on `E` (it records the link E.share makes for it), against the real generator: gives what the page put in the sheet */
+function pageAdds(E, routes) {
+  const sheets = [], made = []; let next = 0;
+  const ctx = vm.createContext({ window: {}, self: {}, TextEncoder, TextDecoder, encodeURIComponent, esc, ic: () => '', EODB_NETUI: NetUI, ACCT: {}, render: () => {}, ENGINE: { shareRoutes: () => routes },
+    acctEngine: () => ({ share: async (o) => { const l = await E.share(o); made.push(l); return l; } }), openSheet: (h) => sheets.push(h) });
+  vm.runInContext(fs.readFileSync(path.join(here, '..', 'vendor', 'qrcode.js'), 'utf8'), ctx);
+  vm.runInContext([pageLine('async function qrUrl('), pageLine('async function qrFor('), pageLine('async function accountAdd(')].join('\n'), ctx);
+  return { add: async () => { await ctx.accountAdd(); return { sheet: sheets[next++], link: made[made.length - 1], acct: ctx.ACCT }; }, gen: ctx.QRCodeLib, qr: ctx.qrFor };
+}
+const { accountAddHtml, COPY } = NetUI;
+const SVG_PREFIX = 'data:image/svg+xml;charset=utf-8,';
+const OPTS = { type: 'svg', margin: 2, width: 560, errorCorrectionLevel: 'M' };   // what qrFor asks first (index.html); its second try is level L
+
+test('10. the link a real device makes for adding another is drawn as one picture, of exactly that link, and nowhere else but the text box', async () => {
+  const E = await open({ passphrase: 'pw', iterations: 1000 }), p = pageAdds(E, ['relay:https://eodb.prometheoid.workers.dev']), { sheet: html, link, acct } = await p.add();
+  assert.equal(acct.error, undefined, 'the page made the sheet without an error'); assert.match(link, /^eodb-join:2:/);   // regex-ok: a link's prefix
+  const img = html.match(/<img\b[^>]*>/g) || [];   // regex-ok: reading our own rendered markup
+  assert.equal(img.length, 1, 'a picture was drawn'); const src = img[0].match(/\bsrc="([^"]*)"/)[1];   // regex-ok: same
+  assert.ok(src.startsWith(SVG_PREFIX)); const svg = decodeURIComponent(src.slice(SVG_PREFIX.length));
+  assert.equal(svg, await p.gen.toString(link, OPTS), 'the picture is the generator\'s own drawing of exactly this link');
+  assert.notEqual(svg, await p.gen.toString(link + 'x', OPTS), 'and a different link would have drawn a different picture');
+  const made = p.gen.create(link, { errorCorrectionLevel: 'M' });
+  assert.deepEqual(Buffer.concat(made.segments.map((sg) => Buffer.from(sg.data))), Buffer.from(link, 'utf8'), 'the bytes the generator was given are the link\'s own, in order');
+  assert.match(svg, new RegExp(`viewBox="0 0 ${made.modules.size + 4} ${made.modules.size + 4}"`), 'every module of the code is in the picture, with its quiet margin');   // regex-ok: matching generated markup
+  assert.ok(!svg.includes(link) && !src.includes(link) && !decodeURIComponent(src).includes(link), 'the link is drawn as squares, not written in the picture');
+  assert.equal(html.split(link).length - 1, 1, 'the text link is in the sheet once');
+  assert.ok(html.replace(/<textarea\b[\s\S]*<\/textarea>/, '').indexOf(link.slice(12, 40)) < 0, 'and in nothing but the text box');   // regex-ok: reading our own rendered markup
+});
+
+test('11. a link too long for any picture (earlier keys make one grow) is still shown as text, with a plain word that there is no picture', async () => {
+  const { qr, gen } = pageAdds(null, []), long = `eodb-join:2:${Buffer.from(Array.from({ length: 2400 }, (_, i) => (i * 37 + 11) & 255)).toString('base64url')}`;   // 3,212 characters, of mixed case: about what a link with the 32 earlier keys a device may keep measured as (3,198); capital letters alone would be packed tighter and fit
+  await assert.rejects(gen.toString(long, { ...OPTS, errorCorrectionLevel: 'L' }), /too big/i, 'the generator itself says it does not fit');   // regex-ok: the generator's own error text, not language
+  const html = await accountAddHtml(long, { esc, ic: () => '', qr });
+  assert.ok(!/<img\b/.test(html), 'no picture');   // regex-ok: reading our own rendered markup
+  assert.equal(html.split(long).length - 1, 1, 'the text link is there'); assert.ok(html.includes(COPY.account.addNoPicture), 'and the sheet says there is no picture');
 });

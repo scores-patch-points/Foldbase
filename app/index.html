@@ -3089,7 +3089,7 @@ async function accountJoin(link){if(ACCT.busy)return;ACCT={busy:true,error:null}
   try{const name=window.__EODB_BOOT.spaceOf(link);if(!name)throw new Error('that is not a link to your devices');await accountOpenFrame(name,'#join='+link);localStorage.setItem(ACCT_KEY,name);ACCT={busy:false,error:null};}
   catch(e){ACCT={busy:false,error:String(e&&e.message||e)};}
   render();}
-async function accountAdd(){const E=acctEngine();if(!E)return;try{const link=await E.share({routes:ENGINE.shareRoutes()});openSheet(EODB_NETUI.accountAddHtml(link,{esc,ic}));}catch(e){ACCT.error=String(e&&e.message||e);render();}}
+async function accountAdd(){const E=acctEngine();if(!E)return;try{const link=await E.share({routes:ENGINE.shareRoutes()});openSheet(await EODB_NETUI.accountAddHtml(link,{esc,ic,qr:qrFor}));}catch(e){ACCT.error=String(e&&e.message||e);render();}}
 function accountOpen(){const n=acctName();if(n){openAccountFrame(n,'',false);showAccount(n);}}
 async function accountRemove(pub){const E=acctEngine();if(!E)return;const d=EODB_ACCOUNT.devices(E).find(x=>x.pub===pub);if(!confirm(EODB_NETUI.COPY.account.removeAsk(d&&d.name)))return;
   try{EODB_ACCOUNT.revokeDevice(E,pub);ACCT.error=null;await accountTick();}catch(e){ACCT.error=String(e&&e.message||e);}render();}
