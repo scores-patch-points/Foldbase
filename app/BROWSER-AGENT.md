@@ -27,11 +27,13 @@ so putting it back is exact.
 
 ## Proving it
 
-`node app/e2e/browser-agent.mjs` drives the whole thing in a real browser: it starts `serve.mjs`, starts headless Chrome, makes a
-space, presses the Agent chip, is refused a plain remote address, gives it a local one, asks a question, watches the answer stream
-in, finds the file it wrote in OPFS, and puts the change back — 22 checks, no Playwright, no dependency. It also proves the model
-saw the tool result and that the key travelled only as a Bearer header. Chrome is looked for at `CHROME`, the usual macOS place,
-or on `PATH`; without one it skips. It is not part of `node --test`.
+`node app/e2e/browser-agent.mjs` drives the whole thing in a real browser: it starts `serve.mjs`, starts headless Chrome, and —
+with no space made first, the way a new person's first question goes — presses the Agent chip, is refused a plain remote address,
+gives it a local one, asks, watches the answer land visibly in the chat, finds the file it wrote in OPFS, and puts the change back —
+23 checks, no Playwright, no dependency. The no-space-first shape matters: storing the first question makes the space mid-send, and
+the run proves the answer is shown, not just stored (asking re-renders the chat when its bubble left the page). It also proves the
+model saw the tool result and that the key travelled only as a Bearer header. Chrome is looked for at `CHROME`, the usual macOS
+place, or on `PATH`; without one it skips. It is not part of `node --test`.
 
 ## What it cannot do
 

@@ -4273,7 +4273,10 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  if(raf)cancelAnimationFrame(raf);
  const sys={role:'sys',text:r.answer,checks:(r.checks||[]).map(x=>({...x,s:nameAddrs(x.s)})),facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[],account:r.account||null,reworded:r.reworded||null};
  await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();U.askMode='tell';   // logged first; a lie or invention is asked for one reply at a time
- if(bubble)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic,badge:srcBadge}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
+ // something kept while this ran (a space making itself, a pass folding the log) re-renders the chat mid-send and leaves this bubble
+ // outside the page: patching it would change nothing the person sees, so the chat is rendered again from what was kept instead
+ if(bubble&&bubble.isConnected)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic,badge:srcBadge}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
+ else if(U.sel==='chat')render();
  if(sys.sources&&sys.sources.length){const t=sys.sources[0];U.srcp={addr:t.addr,at:t.at,q,how:t.how||''};render();setTimeout(()=>{const m=document.querySelector('.srcp .on');if(m)m.scrollIntoView({block:'center'});},30);}
  }finally{asking=false;focusId('cq');}}
 
