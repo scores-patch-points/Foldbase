@@ -3,8 +3,8 @@
 // A KIND DESCRIPTOR is { op, kind, cell, addr(body, nonce) }: the operation name a writer uses, the kind and cell it is woven under, and how its address is made. `kindTable` joins any number
 // of lists of them (Hyphae's, then the app's) into what the engine uses: the operations, the kind each writes, and the address of an entry. The engine never lists an app's kinds itself.
 //
-// Hyphae's own (ten): a retraction (nothing is ever edited), erasing for good, where a file's bytes are kept, what the founder says about a device, a sealed invitation, the space's display name, and the account's
-// records and its pairs and asks (accounts, pockets and the commons: account.mjs, pair.mjs).
+// Hyphae's own (eleven): a retraction (nothing is ever edited), erasing for good, where a file's bytes are kept, what the founder says about a device, a sealed invitation, the space's display name, the account's
+// records and its pairs and asks (accounts, pockets and the commons: account.mjs, pair.mjs), and the agreement of two founders to join their pockets (splice.mjs).
 import { PharosError } from '../vendor/pharos/core.mjs';
 
 let uniq = 0;
@@ -43,4 +43,6 @@ export const HYPHAE_KINDS = [
   // the account's own log, in a space only the person's own devices are in (app/account-store.mjs): a record, and a new device's agreement to join
   { op: 'acct-rec+', kind: 'acct-rec', cell: 'INS·Figure', addr: (b) => `acct-rec:${b.id}` },
   { op: 'acct-join+', kind: 'acct-join', cell: 'INS·Figure', addr: (b) => `acct-join:${b.node}:${b.sponsor}` },
+  // two founders' agreement to join their pockets (splice.mjs): the whole record, both signed, one per pair of pockets (the address is the pair's two roots, so writing it again is the same record)
+  { op: 'splice+', kind: 'splice', cell: 'SYN·Ground', addr: (b) => `splice:${[b.parties?.[0]?.root, b.parties?.[1]?.root].sort().join(':')}` },
 ];
