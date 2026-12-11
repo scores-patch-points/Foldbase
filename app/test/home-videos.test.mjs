@@ -18,6 +18,7 @@ const world = (over = {}) => {
     D: { docs: [{ id: 'n1', kind: 'note', title: 'A note', eid: 'e-n1' }], tb: [], files: [{ hash: 'h1', name: 'plan.pdf', type: 'application/pdf', eid: 'e-f1', ws: 'w' }],
          media: [{ id: 'vid-1', title: 'Holiday', server: 'aaaaaaaa', poster: POSTER, eid: 'e-v1' }, { id: 'vid-2', title: 'Elsewhere', server: 'bbbbbbbb', eid: 'e-v2' }, { id: 'bad id!', title: 'Not a video', server: 'aaaaaaaa', eid: 'e-v3' }] },
     LOG: [{ ts: 1000, body: { id: 'n1' } }, { ts: 2000, body: { hash: 'h1' } }, { ts: 9000, body: { id: 'vid-1' } }, { ts: 500, body: { id: 'vid-2' } }],
+    BLOBS: { has: () => true },   // Home asks whether a file's bytes are here (a file whose bytes are not is listed as that); these tests are about videos, and treat every file as held
     shows: () => true, shownName: (n) => n, serverName: (sv) => (sv === 'aaaaaaaa' ? 'this device' : 'Nina'),
     U: {}, NAVOPEN: true, PICK: null, ENGINE: { mirror: false }, window: { scrollTo: () => calls.push('scrollTo') },
     render: () => calls.push(`render ${cx.U.sel}`), videoSheet: (id) => calls.push(`videoSheet ${id}`), TB: () => null, DOC: () => null,

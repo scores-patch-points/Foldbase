@@ -471,6 +471,7 @@ summary.adv-sum{font-size:15px;font-weight:600;color:var(--ink)}
 .dlist{background:var(--s1);border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
 .drow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);cursor:pointer}
 .drow:last-child{border-bottom:0}
+.drow.away .dnm,.drow.away .dic{opacity:.6}
 .drow:hover{background:var(--s2)}
 .dic{color:var(--acc);font-size:18px;width:24px;text-align:center;flex:none}
 .dnm{flex:1;font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1782,8 +1783,9 @@ function fileKind(f){return (READS(f.hash).slice(-1)[0]||{}).kind||((/csv/i.test
 function drow(x){const ico=x.t==='file'?ic(iconFor(fileKind(x))):ic(x.t==='note'?'note-pencil':x.t==='sheet'?'grid-nine':'file-text');
  const open=x.t==='file'?("U.view='"+x.hash+"';render()"):("U.sel='doc:"+x.id+"';render()");
  const ws=esc((D.ws.find(w=>w.id===x.ws)||{}).name||'');
- const meta=x.t==='file'?fmtSize(x.size||0):x.t==='note'?'note':x.t==='sheet'?'spreadsheet':'document';
- return '<div class="drow" onclick="'+open+'"><span class="dic">'+ico+'</span><div class="dnm">'+esc(x.name)+'</div><div class="dmeta">'+meta+'</div>'+(x.t==='file'?moveBtn('files',x.hash):'')+'</div>';}
+ const here=x.t!=='file'||BLOBS.has(x.hash);   // a file listed here whose bytes are not here is drawn as that, the same question the open screen asks, so a row does not look openable when it is not yet
+ const meta=x.t==='file'?fmtSize(x.size||0)+(here?'':' · not on this device'):x.t==='note'?'note':x.t==='sheet'?'spreadsheet':'document';
+ return '<div class="drow'+(here?'':' away')+'" onclick="'+open+'"><span class="dic">'+ico+'</span><div class="dnm">'+esc(x.name)+'</div><div class="dmeta">'+meta+'</div>'+(x.t==='file'?moveBtn('files',x.hash):'')+'</div>';}
 function vFiles(){
  if(U.view)return vFileView(U.view);
  const tab=U.ftab||'all';
@@ -3472,7 +3474,7 @@ const KINDS=[['note','Notes','notes','note-pencil'],['doc','Documents','docs','f
 function homeItems(){const when=lastTouched(),out=[];
  for(const d of D.docs)if(!(d.kind==='note'&&d.archived))out.push({k:d.kind==='note'?'note':d.kind==='sheet'?'sheet':'doc',key:d.id,name:d.title||'Untitled',ts:when.get(d.id),eid:d.eid});
  for(const t of D.tb)out.push({k:'table',key:t.id,name:t.name,ts:when.get(t.id),eid:t.eid,extra:t.r.length+' record'+(t.r.length===1?'':'s')});
- for(const f of D.files)out.push({k:'file',key:f.hash,name:shownName(f.name),ts:when.get(f.hash),eid:f.eid,ws:f.ws});
+ for(const f of D.files)out.push({k:'file',key:f.hash,name:shownName(f.name),ts:when.get(f.hash),eid:f.eid,ws:f.ws,...(BLOBS.has(f.hash)?{}:{extra:'not on this device'})});   // a file whose bytes are not here says so, as a video says where it is
  // a video is not copied anywhere: it stays on the device that has it, and the others play it from there. Home shows it with where it is kept, as the Videos screen does.
  for(const m of videos())out.push({k:'video',key:m.id,name:m.title||'Video',ts:when.get(m.id),eid:m.eid,extra:'on '+serverName(m.server),poster:posterSrc(m.poster)});
  return out.filter(x=>shows((KINDS.find(k=>k[0]===x.k))[2])).sort((a,b)=>(b.ts||0)-(a.ts||0));}
