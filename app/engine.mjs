@@ -47,6 +47,7 @@ import { deviceCode, sameCode, stillVerified } from './welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
 import { bulkOf } from './hyphae/bulk.mjs';
 import { pruneSet } from './hyphae/prune.mjs';
+import * as Rules from './hyphae/rules.mjs';
 import { APP_KINDS } from './kinds.mjs';
 import { withApp } from './space-app.mjs';
 
@@ -236,7 +237,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // A space shared before boxes finds its box empty. Every device sends what it wrote; the one that made the space also sends everything else it holds,
   // once (`refill`), so that what a device now gone had written is there for whoever joins later.
   if (share && share.box !== 1) { share.box = 1; share.refill = !guest && share.routes.some((r) => boxedBase(r) !== null); await store.putSecret('share', te.encode(JSON.stringify(share))); }
-  const mirror = guest && !A.parseInvite(share.invite).rights.includes('write');
+  const linkReads = guest && !A.parseInvite(share.invite).rights.includes('write'); let mirror = linkReads;   // a device that arrived on a link that carries read only may write once the founder's own grant says so (recompute)
   // A DM is a space of its own, with a key only its members hold. This device made it one (`dm`), said how many devices it is for, and, once they are all in, closes: the invitation is taken back, so
   // that a link that leaked, or an administrator, cannot be added afterwards. Kept with this device's secrets.
   let dmState = null; try { const v = await store.getSecret('dm'); if (v) dmState = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
@@ -305,7 +306,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      epoch (the key ring) would let a removed device that wrote under its old key put rows in front of the devices that stayed. */
   let refused = new Set();
   const NOT_ALLOWED = ['signer not authorized', 'key may not speak as this writer', 'key has no write right', "outside the key's scope", 'capability not yet valid', 'capability expired'];
-  const recompute = () => { const v = A.verifyAccess(h, { roots }); capsNow = v.caps; okSet = new Set(v.counted); refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why)).map((u) => u.id)); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } saveVerified(); };
+  const recompute = () => { const v = A.verifyAccess(h, { roots }); capsNow = v.caps; okSet = new Set(v.counted); refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why)).map((u) => u.id)); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write')); saveVerified(); };
   const signNow = () => { if (!core.entries(h).some((e) => e.kind === 'frame')) return 0;   // a guest has no frame until it has received the founder's
     const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } } return r.signed; };
   signNow(); recompute();
@@ -1227,7 +1228,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: box.subarray(0, 12) }, await subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']), box.subarray(12)));
     },
     /** weave one page operation; returns it in the page's shape. Sync: the entry exists at once; signing and saving follow. `of` links it causally. */
-    mirror,
+    get mirror() { return mirror; },
     append(op, body, of, { branch } = {}) {
       mustWrite();
       if (!OPS[op]) throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
@@ -1731,11 +1732,34 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async sponsorLink({ routes: rs = [], for: sponsor = null } = {}) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can make a link for a member');
       if (!sponsor) return space.share({ routes: rs });
+      if (!Rules.memberLinks(rulesNow())) throw new core.PharosError('MEMBER_LINKS_OFF', 'the rules of this space say only the person who made it adds people, so a member does not get a link of its own');
       await space.share({ routes: rs });
       if (!space.devices().some((d) => d.pub === sponsor)) throw new core.PharosError('NO_SUCH_MEMBER', 'that device is not in this space, so a link cannot be made for it');
       share.sponsors ||= { links: {}, entered: {} }; share.sponsors.links ||= {};
-      if (!share.sponsors.links[sponsor]) { const inv = A.createInvite(h, root, { scope: '*', rights: ['read', 'write'], writer: 'guest.*' }); share.sponsors.links[sponsor] = { invite: inv.link, entry: inv.entryId, pub: inv.pub }; await saveShare(); signNow(); await syncOnce(); }
+      if (!share.sponsors.links[sponsor]) { const inv = A.createInvite(h, root, { scope: '*', rights: Rules.linkRights(rulesNow()), writer: 'guest.*' }); share.sponsors.links[sponsor] = { invite: inv.link, entry: inv.entryId, pub: inv.pub }; await saveShare(); signNow(); await syncOnce(); }
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.sponsors.links[sponsor].invite, keys: share.oldKeys || [] });
+    },
+    /** the founder says a device that came in on a link that carries read only may change things too: a grant from the account itself, which a link's key cannot sign, and which carries no right to hand it on (hyphae/rules.mjs) */
+    async letIn(pub, rights = Rules.LET_IN) {
+      if (guest || !share) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can let a device in');
+      const d = space.devices().find((x) => x.pub === pub); if (!d) throw new core.PharosError('NO_SUCH_MEMBER', 'that device is not in this space');
+      if (!rights.includes('read') || !rights.every((r) => Rules.LET_IN.includes(r))) throw new core.PharosError('BAD_RIGHTS', 'a device is let in to look, or to look and change, and never to let others in');
+      if (!d.mirror && rights.includes('write')) return { pub, rights: [...rights], already: true };
+      A.grantCap(h, root, { subject: pub, writer: `guest.${d.id}.*`, scope: '*', rights: [...rights] }); signNow(); recompute(); await syncOnce(); changed();
+      return { pub, rights: [...rights] };
+    },
+    /** the rules changed what a link gives: end the standing link and the links made for members, keep everyone who came in on them (each is granted again by the account itself, as a closing conversation does, and who let whom in is written down), so that the next link is made as the rules now say */
+    async renewLinks() {
+      if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can end its links');
+      if (!share) return false;   // nothing has been shared: there is no link to end
+      const links = Object.values((share.sponsors || {}).links || {}), ends = [share.inviteEntry, ...links.map((x) => x.entry)].filter(Boolean); if (!ends.length) return false;
+      await syncOnce(); recompute();
+      const keys = new Set([...links.map((x) => x.pub), ...(share.inviteEntry ? [A.parseInvite(share.invite).pub] : [])]), list = space.devices(), entered = { ...((share.sponsors || {}).entered || {}) };
+      for (const l of lineageOf(list)) if (l.known) entered[l.pub] = l.sponsors;
+      for (const d of list) { const mine = capsNow.filter((c) => c.subject === d.pub); if (mine.some((c) => keys.has(c.grantedBy))) A.grantCap(h, root, { subject: d.pub, writer: `guest.${d.id}.*`, scope: '*', rights: mine.some((c) => c.rights.includes('write')) ? ['read', 'write'] : ['read'] }); }
+      for (const id of ends) A.revoke(h, root, id, 'the rules changed what a link gives');
+      share.inviteEntry = null; share.sponsors = { links: {}, entered };
+      await makeShare([]); recompute(); await syncOnce(); changed(); return true;   // the standing link again, now as the rules say (so `unshare` and the rest find one, as they always did)
     },
     /** who let each device in, by the founder's record: [{ pub, sponsors: [pub | null], known }]. `null` is the founder (a link made for no one). A device the record cannot place has `known: false`
      *  and no sponsors, and is never guessed at: that is what a pocket pruned before the record existed, or a conversation that closed, leaves. Founder only; a guest sees none. */
@@ -1974,12 +1998,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return { pub: d.pub, sponsors: [...out], known: out.size > 0 };
     });
   }
+  /** the founder's rules as this device holds them now (hyphae/rules.mjs): a rule counts only if the founder wrote it and the log vouches for it or this device wrote it itself */
+  function rulesNow() { return Rules.effectiveRules(Rules.readRules(core.entries(h), { counted: (e) => okSet.has(e.id) || mineIds.has(e.id) })); }
   /** the space's invite and key, made the first time (or after the old link was revoked), with any new routes. Nothing is sent. */
   async function makeShare(rs) {
     if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can create share links');
     if (dmState && dmState.closed) throw new core.PharosError('DM_CLOSED', 'this conversation is closed to anyone else: every device it was made for is in');
     if (!share || !share.inviteEntry) {      // first time, or after the old link was revoked: a fresh invite (same space key and routes)
-      const inv = A.createInvite(h, root, { scope: '*', rights: ['read', 'write'], writer: 'guest.*' });
+      const inv = A.createInvite(h, root, { scope: '*', rights: Rules.linkRights(rulesNow()), writer: 'guest.*' });   // what the founder's rules say a link gives
       share = { ...(share || {}), stopped: false, role: 'founder', routes: [...(share ? share.routes : []), ...rs.filter((r) => !share || !share.routes.includes(r))], key: await spaceKeyHexOf(), root: root.pub, invite: inv.link, inviteEntry: inv.entryId, space: logName, box: 1 };
     } else { for (const r of rs) if (!share.routes.includes(r)) share.routes.push(r); }
     for (const r of share.routes) if (!isHand(r) && !learned().includes(r)) Loc.announce(h, { scope: 'space', uri: r });   // the routes become data in the log: any device that has one learns the rest

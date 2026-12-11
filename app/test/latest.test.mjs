@@ -13,10 +13,10 @@ import { APP_KINDS } from '../kinds.mjs';
 const rules = latestRules(kindTable(HYPHAE_KINDS, APP_KINDS));
 const withRule = (r) => [...rules].filter(([, x]) => x.rule === r).map(([op]) => op);
 
-test('1. every one of the 87 kinds has a rule, derived, and none is a gap', () => {
-  assert.equal(rules.size, 87);
+test('1. every one of the 88 kinds has a rule (87 derived, and the founder\'s rule declared), and none is a gap', () => {
+  assert.equal(rules.size, 88);
   assert.deepEqual([...rules].filter(([, x]) => x.gap).map(([op, x]) => `${op}: ${x.why}`), []);
-  assert.equal(withRule('descent').length, 73); assert.equal(withRule('all').length, 14);
+  assert.equal(withRule('descent').length, 74); assert.equal(withRule('all').length, 14);
   assert.equal(withRule('at').length, 0, 'nothing writes without a frontier yet: `at` needs a declaration and a reader that honours it');
 });
 
@@ -25,7 +25,7 @@ test('2. the kinds that give every entry an address of its own are these 14', ()
 });
 
 test('3. the replacements that a reader needs the latest of (cell=, and the settings, names and marks) are all descent', () => {
-  for (const op of ['cell=', 'fld=', 'doc=', 'blk=', 'ws=', 'tb=', 'form=', 'cmt=', 'space=', 'keep=', 'dev=', 'filen=', 'gscript=', 'ice=']) assert.equal(rules.get(op)?.rule, 'descent', op);
+  for (const op of ['cell=', 'fld=', 'doc=', 'blk=', 'ws=', 'tb=', 'form=', 'cmt=', 'space=', 'keep=', 'dev=', 'filen=', 'gscript=', 'ice=', 'rule=']) assert.equal(rules.get(op)?.rule, 'descent', op);
 });
 
 test('typed gap: shc= replaces a sheet cell but has no referent in its address, so the history of one cell cannot be read without folding the whole log', { todo: 'its address is `sheet:<doc>:<fresh>`; the cell (sheet, row, column) is only in the body, and index.html fold() lets the last one win by replaying everything. A backward reader needs the cell in the address (a change of address changes where old entries are looked for, so it needs a migration), or a declared `at` rule' }, () => {
