@@ -776,6 +776,13 @@ section.main#main{padding:0;background:var(--canvas);min-width:0}
 .topwrap{position:sticky;top:0;z-index:25;background:var(--s1);border-bottom:1px solid var(--line)}
 .topwrap .bcrumbs{padding:0 36px;height:69px;gap:6px;align-items:center;flex-wrap:nowrap;overflow:hidden}
 .topwrap .widgets{margin:0;padding:10px 16px 0}body.sidehide .topwrap .widgets{padding-left:96px}
+/* the installed app's search: one field across the top, the way a browser's own address bar is. Only drawn there (homeTopHtml); elsewhere this stays hidden. */
+.pwa-topbar{display:none}
+body.standalone .pwa-topbar{display:block;background:var(--s1);padding:calc(env(safe-area-inset-top) + 6px) 12px 8px}
+.pwa-topbar form{display:flex;gap:10px;align-items:center;background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:0 6px 0 14px}
+.pwa-topbar form svg{flex:none;color:var(--mut)}
+.pwa-topbar input{flex:1;min-width:0;font:inherit;font-size:16px;border:0;background:none;color:var(--ink);outline:none;height:48px}
+@media (max-width:800px){body.standalone .topwrap{position:sticky;top:0;z-index:30}}
 .topwrap .bcrumbs .bc{font-size:16px;max-width:280px;padding:5px 8px;border-radius:8px;color:var(--mut)}
 .topwrap .bcrumbs .bc.on{color:var(--ink);font-weight:700}
 .topwrap .bcrumbs .sep{color:var(--dim)}
@@ -886,8 +893,9 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
 @media (max-width:800px){
  aside:where(#side){max-height:52px!important;padding-top:3px!important;padding-bottom:3px!important}body.navopen aside:where(#side){max-height:100dvh!important}
  #side.nav .sw{min-height:44px!important;padding-top:0!important;padding-bottom:0!important}#side .brand{min-height:44px}.swbtn{min-height:44px!important}#side.nav .logo{width:30px;height:30px}
- .topwrap .bcrumbs{display:none!important}
- section.main{padding:0!important}.content{padding:8px 12px 136px!important}
+  .topwrap .bcrumbs{display:none!important}
+  .topwrap .widgets{padding:8px 12px 0}   /* the card lines up with the one 12px gutter, not a second one inside it */
+  section.main{padding:0!important}.content{padding:8px 12px 136px!important}
  /* the bar already says which place this is: the heading stays for screen readers only */
  body:is([data-at=home],[data-at=notes],[data-at=files],[data-at=docs],[data-at=profile],[data-at=ws],[data-at=auto]) .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
  .content h1{font-size:18px!important;margin:0 0 4px}.content .sub{display:none}
@@ -928,7 +936,7 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
 @media (max-width:800px){.nsecgo,.nsecadd{min-height:44px}.nsecadd{width:44px}}
 </style><style>.exp{position:relative;display:inline-block}.exp>summary{display:inline-flex;gap:6px;align-items:center;cursor:pointer;list-style:none}.exp>summary::-webkit-details-marker{display:none}.expmenu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:180px;max-height:50vh;overflow:auto;background:var(--s1);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:4px;display:flex;flex-direction:column}.expmenu button{text-align:left;background:none;border:0;color:var(--ink);font:inherit;padding:8px 10px;border-radius:6px;cursor:pointer}.expmenu button:hover{background:var(--sel)}
 nav.tabs{flex-wrap:nowrap}nav.tabs button{white-space:nowrap}
-@media (max-width:800px){.expmenu{left:0;right:auto;top:auto;bottom:calc(100% + 4px)}.expmenu button{min-height:44px}}
+@media (max-width:800px){.expmenu button{min-height:44px}}   /* the menu opens downward and right-aligned, as on a computer: every button that owns one sits in a top toolbar at the right end, where upward would leave the top of the window and left-aligned the right edge, both unreachable, while downward only ever lengthens the page, which scrolls */
 </style><style>
 .tbar{display:flex;align-items:center;gap:6px;margin:0 0 8px;min-width:0}.tbar h1{margin:0!important;font-size:18px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.grow1{flex:1}.tool{display:inline-flex;gap:6px;align-items:center;background:none;border:1px solid transparent;border-radius:8px;color:var(--ink2);font:inherit;font-size:13px;padding:6px 9px;cursor:pointer}.tool:hover,.tool.on{background:var(--sel)}.tbar .exp>summary{font-size:13px;padding:6px 10px}.tbar svg{width:16px;height:16px}
 .content .grid-wrap{border-radius:8px}table.grid{table-layout:auto}table.grid th,table.grid td{border-right:1px solid var(--line);height:32px;padding:4px 8px;font-size:13px}table.grid th{padding:0}table.grid td{min-width:140px;max-width:320px;overflow:hidden;text-overflow:ellipsis}
@@ -1541,7 +1549,7 @@ function vNetwork(){
 function markMirror(pub,on){try{ENGINE.markAlwaysOn(pub,on);}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 /* ================= render ================= */
 function render(){queueMicrotask(()=>{fab();nameControls(document.body);branchBar();if(typeof applySpaceTint==='function')applySpaceTint();if(typeof applySide==='function')applySide();if(typeof browserSync==='function')browserSync();if(typeof exSync==='function')exSync();if(typeof presenceTick==='function'&&(PRES_BOUND!==ENGINE||presenceDoc()!==PRES.mine()))presenceTick();});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
- render0();narrowNav();
+ render0();narrowNav();markStandalone();
  document.querySelectorAll('#main details').forEach((d,i)=>{if(open[i])d.open=true;});for(const id in held){const e=document.getElementById(id);if(e)e.value=held[id];}}
 let NAVOPEN=false;
 function narrowNav(){const on=matchMedia('(max-width:800px)').matches;document.body.classList.toggle('navopen',on&&NAVOPEN);const a=document.querySelector('aside');if(!a)return;let t=document.getElementById('navtoggle');
@@ -1651,7 +1659,17 @@ function newSheet(){NAVOPEN=false;render();const items=[['note','note-pencil','N
  document.getElementById('modal').classList.add('on','bottom');}
 function topH(){const t=document.querySelector('.topwrap');document.documentElement.style.setProperty('--topH',(t?t.offsetHeight:0)+'px');}
 addEventListener('resize',topH);
-const shell=v=>'<div class="topwrap">'+(wasRemoved()?'<div class="mirrorbar">'+ic('lock-simple')+' This device was removed from the space. It keeps what it had; nothing new arrives or leaves.</div>':ENGINE.mirror?'<div class="mirrorbar">'+ic('eye')+' Mirror: view only. Changes arrive from the other device.</div>':'')+(U.sel==='home'&&typeof homeWidgetsHtml==='function'?homeWidgetsHtml():'')+topCrumb()+'</div><div class="content">'+v+'</div>';   // on Home the search box comes first, above the path
+/* ---- the installed app: no browser chrome around it, so the search box is a bar across the top the way a browser's own address bar is. A browser tab keeps the card. ---- */
+function pwaStandalone(){try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;}catch(e){return false;}}   // the same reading Settings > Devices makes (setuppaths.js)
+function pwaBar(){try{return pwaStandalone()&&matchMedia('(max-width:800px)').matches;}catch(e){return false;}}   // the bar across the top is the phone's; a wide installed window keeps the computer's layout
+function markStandalone(){try{document.body.classList.toggle('standalone',pwaStandalone());}catch(e){}}
+try{matchMedia('(display-mode: standalone)').addEventListener('change',()=>{markStandalone();pwaRerender();});}catch(e){}   // installed or removed while open: the bar comes or goes with it
+window.__pwaBar=pwaBar();
+function pwaRerender(){try{const b=pwaBar();if(b!==window.__pwaBar){window.__pwaBar=b;if(window.ENGINE)render();}}catch(e){}}
+addEventListener('resize',()=>{pwaRerender();});   // rotated or resized across phone width: the bar or the card, whichever this width gets
+function pwaTopbarHtml(){return '<div class="pwa-topbar" role="search"><form onsubmit="event.preventDefault();webGo(this.q.value);this.q.value=\'\'">'+ic('magnifying-glass')+'<input name="q" type="text" enterkeyhint="search" aria-label="Search the web or enter an address" placeholder="Search the web or enter an address" autocomplete="off"></form></div>';}   // one field, full width: what the Home card asks, as a browser asks it
+function homeTopHtml(){if(typeof homeWidgetsHtml!=='function')return '';return pwaBar()?pwaTopbarHtml():homeWidgetsHtml();}
+const shell=v=>'<div class="topwrap">'+(wasRemoved()?'<div class="mirrorbar">'+ic('lock-simple')+' This device was removed from the space. It keeps what it had; nothing new arrives or leaves.</div>':ENGINE.mirror?'<div class="mirrorbar">'+ic('eye')+' Mirror: view only. Changes arrive from the other device.</div>':'')+(U.sel==='home'?homeTopHtml():'')+topCrumb()+'</div><div class="content">'+v+'</div>';   // on Home the search box comes first, above the path
 
 /* ---- top breadcrumb: Space > Database > Table ---- */
 function crumbSegs(){

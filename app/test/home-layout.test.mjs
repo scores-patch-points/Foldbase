@@ -14,6 +14,23 @@ test('Home has one toolbar with the kinds on the left and the view and New folde
   for (const rule of ['.dtrail{margin:0 0 4px -6px', '.dtools{justify-content:space-between', '.dtools .chips{flex:1;min-width:0']) assert.ok(page.includes(rule), rule);
 });
 
+test('in the installed app the search is a bar across the top, sticky, and the card is not drawn with it', () => {
+  assert.ok(page.includes('function homeTopHtml()') && page.includes('pwaBar()?pwaTopbarHtml():homeWidgetsHtml()'), 'Home draws the bar installed, the card in a browser tab');
+  assert.ok(page.includes("(U.sel==='home'?homeTopHtml():'')+topCrumb()"), 'still first thing on Home, above the path');
+  assert.ok(page.includes('<div class="pwa-topbar" role="search"><form onsubmit="event.preventDefault();webGo(this.q.value)'), 'one field, asked the way the card asks it');
+  assert.ok(page.includes("document.body.classList.toggle('standalone',pwaStandalone())") && page.includes('render0();narrowNav();markStandalone();'), 'every draw knows the installed state');
+  assert.ok(page.includes("matchMedia('(display-mode: standalone)')") && page.includes('navigator.standalone===true'), 'both ways an installed app says so');
+  assert.ok(page.includes("'change',()=>{markStandalone();pwaRerender();}") && page.includes("addEventListener('resize',()=>{pwaRerender();});"), 'installed or rotated while open: the bar or the card, whichever this is now');
+  for (const rule of ['body.standalone .pwa-topbar{display:block', 'body.standalone .topwrap{position:sticky', '.pwa-topbar input{']) assert.ok(page.includes(rule), rule);
+  assert.ok(page.includes('.pwa-topbar input{flex:1;min-width:0;font:inherit;font-size:16px;') && page.includes('outline:none;height:48px'), 'a finger-sized field that does not zoom the page');
+});
+
+test('a pop-up menu opens downward and right-aligned on a phone too: upward from a top toolbar leaves the window, left-aligned from a right-end button leaves its side', () => {
+  assert.ok(page.includes('.expmenu{position:absolute;right:0;top:calc(100% + 4px);'), 'downward, right-aligned');
+  assert.ok(!page.includes('bottom:calc(100% + 4px)'), 'no upward flip left behind');
+  assert.ok(page.includes('@media (max-width:800px){.expmenu button{min-height:44px}}'), 'fingers still get their target');
+});
+
 test('the empty state is as wide as the search box and the toolbar, not a box that stops short', () => {
   const rule = /\.empty\{border:1px dashed[^}]*\}/.exec(page); assert.ok(rule);   // regex-ok: our own CSS
   assert.match(rule[0], /max-width:none/); assert.match(rule[0], /width:100%/); assert.match(rule[0], /box-sizing:border-box/); assert.ok(!/max-width:560px/.test(rule[0])); assert.ok(page.includes('.empty .acts{display:flex;justify-content:center;gap:8px}'));   // regex-ok: our own CSS
