@@ -1642,6 +1642,8 @@ function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
 function goSection(k){U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
+/* the profile button: with nothing saved yet there is no profile to show, so it is the way in */
+function openProfile(){if(UNSAVED){keepNow(true);return;}goSection('profile');}
 function toggleMenu(){NAVOPEN=!NAVOPEN;render();window.scrollTo(0,0);   // the back gesture closes the menu rather than leaving the app
  if(NAVOPEN){if(!(history.state&&history.state.sheet))history.pushState({sheet:1},'');}else if(history.state&&history.state.sheet)history.back();}
 function newSheet(){NAVOPEN=false;render();const items=[['note','note-pencil','Note','notes'],['file','upload-simple','Upload file','files'],['doc','file-text','Document','docs'],['sheet','grid-nine','Spreadsheet','sheets'],['table','table','Table','tables'],['database','database','Database','tables'],['chat','chat-circle-text','Chat','chat'],['voice','microphone','Voice note','notes'],['audio','file-audio','Audio file','notes']].filter(x=>shows(x[3]));
@@ -1751,7 +1753,7 @@ function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.user
  return '<div class="brand sw"><button class="swbtn" onclick="spaceTap(event)" title="Switch space"><span class="logo">'+MARK+'</span>'+(typeof spaceDot==='function'?spaceDot(currentSpace()):'')+'<span class="nm">'+esc(spaceLabel())+'</span><span class="chev">'+ic('caret-down')+'</span></button>'
   +'<button class="topbtn sidehidebtn" aria-label="Hide the sidebar" title="Hide the sidebar (Ctrl+\\)" onclick="toggleSide()">«</button>'
   +'<button class="topbtn" aria-label="Search" onclick="openJump()">'+ic('magnifying-glass')+'</button>'
-  +'<button class="avatar" onclick="goSection(\'profile\')" title="Settings" aria-label="Settings">'+(init?esc(init):ic('user'))+'</button>'+spaceMenu()+'</div>';}
+  +'<button class="avatar" onclick="openProfile()" title="Settings" aria-label="Settings">'+(init?esc(init):ic('user'))+'</button>'+spaceMenu()+'</div>';}
 function newMenu(){const mi=(k,i,l)=>'<div class="mi" onclick="newItem(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></div>';
  return '<div class="newwrap"><button class="newbtn" onclick="menuToggle(\'newmenu\',event)">'+ic('plus')+' New '+ic('caret-down')+'</button><div class="menu" id="newmenu" onclick="event.stopPropagation()">'
   +(shows('notes')?mi('note','note-pencil','Note'):'')+(shows('files')?mi('file','upload-simple','Upload file'):'')+(shows('docs')?mi('doc','file-text','Document'):'')+(shows('sheets')?mi('sheet','grid-nine','Spreadsheet'):'')+(shows('chat')?mi('chat','chat-circle-text','Chat'):'')+(shows('tables')?mi('table','table','Table')+'<div class="ms"></div>'+mi('database','database','Database'):'')+'</div></div>';}
@@ -2622,6 +2624,7 @@ function askPassphrase(kind,premsg){return new Promise(resolve=>{
   det.append(sum,note,nameEl,pw1,pw2,acts,p,q,sg);skipBtn.after(det);
   // where this copy has a Google client: signing in brings every space the account lists to this device (google-account.mjs)
   if(googleAppId()){const gb=document.createElement('button');gb.className='b';gb.id='bgoogle';gb.type='button';gb.style.cssText='width:100%;margin-top:8px;min-height:44px;justify-content:center';gb.textContent='Continue with Google';rb.after(gb);EODB_DRIVE.prepare().catch(()=>{});
+   subEl.textContent='Sign in to open your spaces on any device, with a passkey, a recovery key or your Google account. Everything is locked before it leaves this device.';
    gb.onclick=async()=>{gb.disabled=true;try{await googleOwner();named();resolve({skip:true,google:true});}catch(e){err(e&&e.message||String(e));gb.disabled=false;}};}
   document.getElementById('bgo').textContent='Create my space with a password';}
  const sk=document.getElementById('bskip');if(sk)sk.onclick=()=>{named();resolve({skip:true});};
@@ -3207,7 +3210,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['who','Who can see what','eye'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
  const nav='<div class="setnav" role="tablist" aria-label="Settings sections">'+SECS.map(([k,l,i])=>'<button role="tab" aria-selected="'+(sec===k)+'" class="'+(sec===k?'on':'')+'" onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></button>').join('')+'</div>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
-const body={profile:P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
+const body={profile:googleCard()+P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
   const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',who:'Who can read, change or keep this space, in plain words.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
   return '<h1>Settings</h1>'+nav+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body;}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
@@ -3335,7 +3338,7 @@ function setVpn(on){const u=((document.getElementById('vpnurl')||{}).value||vpnU
 /* ---- passkeys: open this space with a fingerprint, face or security key instead of typing the password (see passkey.mjs) ---- */
 /* YOUR ACCOUNT: nothing here is an account anywhere. The list of this person's spaces is kept on the relay under a passkey and/or a recovery key (keylogin.mjs). */
 function vAccess(){const KL=window.EODB_KEYLOGIN;if(!KL)return '';let h='<div class="gt">YOUR ACCOUNT</div><div class="card">';
- h+='<div class="note" style="margin-bottom:8px">Sign in on any device with a passkey or a recovery key. No email, no Google: only your key opens your list of spaces.</div>';
+ h+='<div class="note" style="margin-bottom:8px">Sign in on any device with a passkey or a recovery key. This way needs no email and no Google: your key alone opens your list of spaces.</div>';
  h+='<div class="mrow">'+ic('key')+'<span><b>Recovery key</b><div class="note">Opens your account if you lose your passkey. Download it and keep it somewhere private: anyone who has it can open your space.</div></span><button class="b" onclick="downloadRecoveryKey()">'+ic('download-simple')+' Download</button></div>';
  h+=KL.supported()?'<div class="mrow">'+ic('fingerprint')+'<span><b>Passkey</b><div class="note">Sign in with your fingerprint, face or screen lock instead of typing anything.</div></span><button class="b" onclick="addAccountPasskey()">Set up</button></div>':'<div class="note" style="margin-top:6px">'+esc(feat().passkey.why+' '+feat().passkey.instead)+'</div>';
  return h+'</div>';}
