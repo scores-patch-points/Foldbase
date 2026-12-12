@@ -1,0 +1,26 @@
+// disappearing notes: the expiry rides in the log like any other note change, the sheets offer it, the cards say it, and a sweep enforces it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+
+test('the fold carries the expiry and the history names it', () => {
+  assert.ok(page.includes("for(const k of ['color','pinned','archived','labels','vanish'])"), 'vanish folds like colour and pin');
+  assert.ok(page.includes("b.vanish!=null?(b.vanish?'Note disappears '"), 'the log says when a note is set to disappear, and when it is kept');
+  assert.ok(page.includes('const VANISH=[[0,\'Never\']') && page.includes('86400e3,\'1 day\'') && page.includes('30*86400e3,\'30 days\''), 'never, or hours to a month');
+  assert.ok(page.includes('const vanishWord=') && page.includes('const vanishPicker=') && page.includes('async function vanishTick()'), 'the words, the picker and the sweep');
+});
+
+test('a new note and an open note both offer disappearing, and the card counts down', () => {
+  assert.ok(page.includes("vanishPicker('kvan',0)") && page.includes("document.getElementById('kvan').value"), 'the new-note sheet asks');
+  assert.ok(page.includes('vanish:Date.now()+vanishMs'), 'the choice becomes an absolute time in the log, so every device agrees');
+  assert.ok(page.includes('async function keepVanish(id,ms)') && page.includes('Disappears \'+esc(vanishWord(d.vanish))'), 'an open note can change or clear it, and says what it holds');
+  assert.ok(page.includes('Disappears \'+esc(vanishWord(d.vanish))'), 'the card counts down');
+});
+
+test('the sweep retracts what is due, silently, on a timer', () => {
+  assert.ok(page.includes('for(const d of wsDocs(U.ws,\'note\')){if(d.vanish&&d.vanish<=now&&d.eid)await act(\'retract\',{of:d.eid});}'), 'due notes retract by their entry, like a delete with no pop-up');
+  assert.ok(page.includes('setInterval(()=>{vanishTick().catch(()=>{});},30000);'), 'every half minute, not every draw');
+  assert.ok(page.includes('if(!D||!ENGINE||ENGINE.mirror)return'), 'never on a mirror');
+});
