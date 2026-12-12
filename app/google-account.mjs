@@ -11,8 +11,8 @@
 import * as Recovery from './recovery.mjs';
 import { parseJoin } from './engine.mjs';
 
-/** the web client of the Google project that signs people in here: public, not a secret. Empty until one is made; config.js (window.EODB_GOOGLE_CLIENT_ID) wins. */
-export const CLIENT_ID = '';
+/** the web client that signs people in here ("Foldbase web", in the owner's HMail project): public, not a secret. Its allowed addresses are foldbase.org and the two workers.dev ones; config.js (window.EODB_GOOGLE_CLIENT_ID) wins. */
+export const CLIENT_ID = '568588995730-tghfi42lqs3kumj7vd5hbtvrimcf5d63.apps.googleusercontent.com';
 /** who may use "Continue with Google" for now: SHA-256 of the address as plainAddress writes it, so the address itself is not published with the app */
 export const OWNERS = ['1bc89ac9eabf272093a8b3323f53424de67abdf188175ecc247bebb4f023b5a2'];
 export const ACCOUNT_ROLE = 'account';
