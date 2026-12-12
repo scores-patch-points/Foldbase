@@ -3,7 +3,7 @@
 // on the same host:port. The relay stores sealed bytes and never reads them. It ALSO proxies an OpenCode server at
 // /oc/* so a phone driving the app reaches opencode through this one origin (server holds the password; no CORS issue).
 //
-// WHO MAY USE THE BRIDGES (/oc/* and /mail/*). They act with this computer's own passwords, so they ask for a key, wherever the request seems to come from:
+// WHO MAY USE THE BRIDGES (/oc/*, /mail/* and /tts/*). They act with this computer's own passwords, so they ask for a key, wherever the request seems to come from:
 // a browser that was given it once (at /pair/bridge, which keeps it as a cookie), or a program that sends `Authorization: Bearer <key>`. The key is
 // EODB_BRIDGE_TOKEN, else made once and kept in ~/.foldbase/bridge-token (delete that file and restart to make a new one).
 //   FOLDBASE_ALLOW_HOST=<name,...>     host names to answer besides localhost and bare addresses (a tunnel's name);  EODB_BRIDGE_OPEN=1 answers any name
@@ -16,6 +16,7 @@
 //   ngrok http <port>                  -> https://<host>.ngrok.app (all of it, over HTTPS)
 //   EODB_RELAY_KEY=<secret> node app/serve.mjs    -> the relay takes new spaces only from whoever holds that secret (box.mjs)
 //   EODB_NO_BRIDGES=1 node app/serve.mjs          -> the OpenCode and mail bridges answer nobody (say this behind a Tor onion service)
+//   EODB_SPEECHIFY_KEY=key node app/serve.mjs       -> /tts speaks with Speechify (your key); without it only installed open voices answer
 import http from 'node:http';
 import fs from 'node:fs';
 import { resolveOc } from './oc-local.mjs';
@@ -23,6 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildExtension, stampOf } from '../extension/package.mjs';
 import { smtpSend, imapFetch } from './mail.mjs';
+import * as Tts from './tts.mjs';
 import { pageGuard, same, bearer, shownKeys, cookiesWithout, pairingCookies, pairingPage, bridgeToken, bridgeTokenFile, COOKIES } from './connect/guard.mjs';
 import { relayCalls } from './relay.mjs';
 import { fromVars } from './limits.mjs';
@@ -109,7 +111,7 @@ const vlc = async () => (VLC ||= import('./vlc-bridge.mjs').then((m) => ({ ...m,
 /** reading a scanned page: a local service that runs pdftoppm and tesseract and Alhazen's looks (scan-bridge.mjs); made when first asked for, so a copy installed without the tools still starts */
 let SCAN = null;
 const scan = async () => (SCAN ||= import('./scan-bridge.mjs').then((m) => ({ ...m, one: m.makeScan() })));
-/** /pair/bridge, /oc/*, /mail/*, /panini/*, /search/*, /canon/*, /prepare/*, /scan/* and /vlc/*: everything that is behind the key */
+/** /pair/bridge, /oc/*, /mail/*, /tts/*, /panini/*, /search/*, /canon/*, /prepare/*, /scan/* and /vlc/*: everything that is behind the key */
 function bridges(req, res, u) {
   // a page on another origin asks first without its key; the answer says which origins are welcome, and nothing else
   const cors = corsFor(req);
@@ -126,11 +128,12 @@ function bridges(req, res, u) {
   if (u.pathname === '/pair/bridge') {
     if (req.method !== 'POST') return say(res, 405, { error: 'method' });
     // sent only with the bridges' own addresses
-    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/panini', '/search', '/canon', '/prepare', '/scan', '/vlc']) });
+    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/search', '/canon', '/prepare', '/scan', '/vlc']) });
     return res.end();
   }
   if (u.pathname.startsWith('/oc/')) return opencode().then((oc) => proxyOc(req, res, oc, u)).catch((e) => say(res, 503, { error: 'no OpenCode server: ' + e.message }));
   if (u.pathname === '/mail/send' || u.pathname === '/mail/fetch') return mail(req, res, u);
+  if (u.pathname.startsWith('/tts/')) return ttsRoute(req, res, u);
   if (u.pathname.startsWith('/prepare/')) return prepareRoutes().then((route) => route(req, res, u, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no video preparing' }));
   if (u.pathname.startsWith('/scan/')) return scan().then((m) => m.scanRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no scan bridge' }));
   if (u.pathname.startsWith('/vlc/')) return vlc().then((m) => m.vlcRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no VLC bridge' }));
@@ -182,12 +185,49 @@ function mail(req, res, u) {
   return say(res, 405, { error: 'method' });
 }
 
+/** open voices, spoken here: sherpa-onnx is native and installed per machine, so a copy without it still starts */
+let TTSLOCAL = null;
+const ttsLocal = async () => (TTSLOCAL ||= import('./tts-local.mjs'));
+/** /tts/speak: read text aloud. Speechify with this server's key (EODB_SPEECHIFY_KEY), or an installed open voice
+ *  (node app/vendor/tts/install.mjs). Audio back, nothing kept. */
+async function ttsRoute(req, res, u) {
+  if (u.pathname !== '/tts/speak' || req.method !== 'POST') return say(res, 404, { error: 'not found' });
+  let p = {};
+  try {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    p = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  } catch { return say(res, 400, { error: 'need provider, voice, text as JSON' }); }
+  const provider = String(p.provider || 'kokoro'), voice = String(p.voice || '');
+  const text = Tts.speakable(p.text || '');
+  if (!text) return say(res, 400, { error: 'nothing to read aloud' });
+  if (provider === 'speechify') {
+    const key = process.env.EODB_SPEECHIFY_KEY || '';
+    try {
+      const out = await Tts.speakSpeechify({ text, voice, key, base: process.env.EODB_SPEECHIFY_API || undefined });
+      res.writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'no-store', 'content-length': out.audio.length });
+      return res.end(out.audio);
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      return say(res, /no Speechify key/.test(msg) ? 503 : 502, { error: msg });
+    }
+  }
+  if (provider === 'kokoro' || provider === 'piper') {
+    try {
+      const out = await (await ttsLocal()).speakLocal({ provider, voice, text });
+      res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store', 'content-length': out.audio.length });
+      return res.end(out.audio);
+    } catch (e) { return say(res, 503, { error: String((e && e.message) || e) }); }
+  }
+  return say(res, 400, { error: 'no voice called ' + provider + ': speechify (your key), kokoro and piper (installed here)' });
+}
+
 // EODB_ALLOW_FROM="100.64.0.0/10" (your own VPN's range): anything from elsewhere is refused before it is looked at. A typo is an error here, never a quiet hole. See gate.mjs.
 const GATE = parseAllow(process.env.EODB_ALLOW_FROM || ''), TRUST_PROXY = process.env.EODB_TRUST_PROXY === '1';
 const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
-  if (u.pathname === '/pair/bridge' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
+  if (u.pathname === '/pair/bridge' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
   if (u.pathname === '/health') return send(res, 200, 'ok');

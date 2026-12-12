@@ -35,6 +35,9 @@ app/version.json
 extension/dist/
 # the bundled OpenCode binary: large, per platform, and stale copies are worse than none (app/vendor/opencode/README.txt)
 app/vendor/opencode/bin/
+# installed voices and their engine: large, per machine, fetched only when named (app/vendor/tts/README.txt)
+app/vendor/tts/models/
+app/vendor/tts/node_modules/
 tools/editors/node_modules/
 # built APKs and intermediates; a locally made debug key
 android/build/

@@ -25,6 +25,7 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 | [LXMF daemon (store-and-forward sync, phone remote control)](#lxmf-daemon) | node+python | carrier | lxmf | lxmf | tested |
 | [Coding agent (OpenCode) through the app](#coding-agent) | node | tool | - | - | tested |
 | [Coding agent in the page (no server)](#browser-agent) | browser | tool | - | - | tested |
+| [Reading answers aloud (BYO Speechify or open voices)](#voice) | both | tool | - | - | tested |
 | [Email bridge (IMAP/SMTP)](#email-bridge) | node | tool | - | - | tested |
 | [Mail, calendar and contacts helper (a headless node with --pim)](#mail-helper) | node | tool | - | - | tested |
 | [Node-RED flows](#node-red-flows) | browser | tool | - | - | tested |
@@ -352,6 +353,28 @@ give it the model address, the model name and the key (kept in this browser only
 Run:
 ```
 ask in the chat: it reads, searches, writes and edits files in this browser's workspace and lists each change under the answer
+```
+
+## Reading answers aloud (BYO Speechify or open voices)
+<a id="voice"></a>
+
+A play button on each chat answer reads it aloud: Speechify with your key, or Kokoro/Piper spoken on the machine serve.mjs runs on. Audio is cached in this browser, so a replay is free and offline.
+
+- **Needs:** a Speechify API key (platform.speechify.ai/api-keys; the app subscription does not include it), or installed open voices: node app/vendor/tts/install.mjs --from <voice pack>
+- **Joins a shared space:** n/a
+- **Writes:** cached audio in this browser OPFS audio workspace, keyed by provider, voice and words; installed voices under app/vendor/tts/ (gitignored)
+- **Files:** `app/tts.mjs`, `app/tts-local.mjs`, `app/VOICE.md`, `app/vendor/tts/install.mjs`, `app/vendor/tts/README.txt`; **tests:** `app/test/tts.test.mjs`, `app/test/tts-local.test.mjs`, `app/test/vendor-tts.test.mjs`, `app/test/tts-route.test.mjs`
+- **Limits:** a cloud voice hears the words it speaks; a local voice never leaves this machine; Speechify bills per character: the cache is the throttle; local voices need installing first, and answer plainly with the command when missing; Kokoro has fixed voices (numeric); Piper names come from installed packs
+
+Install:
+```
+open the app and press the speaker chip in the chat header
+pick Speechify (your key on the server), Kokoro (quality, open) or Piper (tiny, open)
+for open voices: node app/vendor/tts/install.mjs --from <folder or https tarball>, --check to see what is there
+```
+Run:
+```
+press play on an answer: the server speaks it (Speechify cloud, or sherpa-onnx here) and the browser caches the audio
 ```
 
 ## Email bridge (IMAP/SMTP)

@@ -1568,7 +1568,7 @@ function render0(){
   document.body.classList.toggle('inchat',U.sel==='chat');if(U.sel==='chat'){focusId('cq');const bx=document.getElementById('cmsgs');if(bx)bx.scrollTop=bx.scrollHeight;}
   if(U.sel==='auto')drawAuto();
   if(U.sel==='net')renderNetwork();
-  docFocus();
+  docFocus();voiceButtons();
  const ed=document.getElementById('ed');if(ed){ed.focus();ed.select&&ed.select();}}
 function fab(){if(!D)return;let f=document.getElementById('fab');if(!f){f=document.createElement('button');f.id='fab';f.type='button';f.setAttribute('aria-label','New');f.innerHTML=ic('plus');document.body.appendChild(f);f.onclick=()=>{if(TB(U.sel))newRecord(U.sel);else if(U.sel==='videos')document.getElementById('vadd').click();else if(U.sel==='sheets')newSheetDoc();else if(U.sel==='mail')compose();else if(U.sel==='calendar')newEvent();else if(U.sel==='contacts')newContact();else newSheet();};}
  const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts'].includes(U.sel)||(!!TB(U.sel)&&TB(U.sel).f.length>0);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
@@ -2939,6 +2939,87 @@ async function agentRekeyAll(){
  return out;
 }
 window.agentRekeyAll=agentRekeyAll;
+
+/* ---- reading answers aloud: a play button on each answer, like Claude. BYO Speechify key, or an installed open voice (kokoro, piper) ---- */
+const voiceCfg=()=>{try{const s=JSON.parse(localStorage.getItem('eodb-voice')||'null');if(s&&s.provider)return s;}catch{}
+ return {provider:'kokoro',voice:'',url:'/tts',key:''};};
+function voiceSet(c){try{localStorage.setItem('eodb-voice',JSON.stringify(c));}catch{}}
+let VOICE_AUDIO=null,VOICE_TEXT='',VOICE_BTN=null;
+function stopVoice(){try{if(VOICE_AUDIO)VOICE_AUDIO.pause();}catch(e){}VOICE_AUDIO=null;VOICE_TEXT='';VOICE_BTN=null;
+ document.querySelectorAll('.voiceplay.on').forEach(b=>{b.classList.remove('on');b.innerHTML=ic('play');});}
+/** plain words for reading aloud: code is named, not spelled out (the server cleans again; the cache keys on this form) */
+function voiceClean(text){return String(text||'').replace(/```[\s\S]*?```/g,' (code omitted) ').replace(/`([^`]+)`/g,'$1').replace(/^#{1,6}\s+/gm,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[ \t]{2,}/g,' ').trim().slice(0,5000);}
+const ub64=s=>Uint8Array.from(atob(String(s)),c=>c.charCodeAt(0));
+const b64=b=>{const u=new Uint8Array(b);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s);};
+async function voiceFetch(cfg,text){
+ const at=String(cfg.url||'/tts').replace(/\/+$/,'');
+ const r=await fetch(at+'/speak',{method:'POST',headers:{'content-type':'application/json',...(cfg.key?{authorization:'Bearer '+cfg.key}:{})},body:JSON.stringify({provider:cfg.provider,voice:cfg.voice,text})});
+ if(!r.ok){let why='HTTP '+r.status;try{const b=await r.json();why=(b&&b.error)||why;}catch(e){}throw new Error(why);}
+ const buf=new Uint8Array(await r.arrayBuffer());if(!buf.length)throw new Error('the voice answered with no audio');
+ return {buf,ext:(r.headers.get('content-type')||'').includes('mpeg')?'mp3':'wav'};
+}
+/** speak text through the chosen voice, caching the audio in this browser by provider, voice and words */
+async function speakVoice(text,btn){
+ const cfg=voiceCfg(),cleaned=voiceClean(text);
+ if(!cleaned)throw new Error('there is nothing to read aloud');
+ const key=cfg.provider+'|'+(cfg.voice||'')+'|'+cleaned;
+ if(VOICE_AUDIO&&VOICE_TEXT===key){stopVoice();return 'stopped';}
+ stopVoice();
+ if(btn){btn.classList.add('on');btn.innerHTML=ic('stop-circle');}
+ try{
+  const h=await sha(key),ext=cfg.provider==='speechify'?'mp3':'wav',fs=await window.AgentFs.opfsFs('audio');
+  let bytes=null;try{bytes=ub64(await fs.read(h+'.'+ext));}catch(e){}   // heard before: replay free and offline
+  if(!bytes){const r=await voiceFetch(cfg,cleaned);bytes=r.buf;try{await fs.write(h+'.'+ext,b64(bytes));}catch(e){}}
+  const url=URL.createObjectURL(new Blob([bytes],{type:ext==='mp3'?'audio/mpeg':'audio/wav'}));
+  const a=new Audio(url);VOICE_AUDIO=a;VOICE_TEXT=key;VOICE_BTN=btn||null;
+  a.onended=()=>{stopVoice();URL.revokeObjectURL(url);};
+  a.onerror=()=>{stopVoice();};
+  await a.play();
+ }catch(e){stopVoice();throw e;}
+}
+async function speakBubble(btn,text){try{await speakVoice(text,btn);}catch(e){U.voiceSays=String(e&&e.message||e);openVoicePanel();}}
+window.speakBubble=speakBubble;window.stopVoice=stopVoice;
+/** play buttons on the answers on screen: DOM nodes carry no ids, but the shown ones are the tail of the log, in order */
+function voiceButtons(){
+ if(U.sel!=='chat')return;
+ const box=document.getElementById('cmsgs');if(!box)return;
+ let c=null;try{c=curChat();}catch(e){}
+ const nodes=[...box.querySelectorAll('.cmsg.cs')].filter(n=>!n.querySelector('.think'));
+ const sys=c?((c.msgs||[]).filter(m=>m.role!=='user')):[];
+ const tail=sys.slice(sys.length-nodes.length);
+ nodes.forEach((n,i)=>{
+  if(n.querySelector('.voiceplay'))return;
+  const m=tail[i];if(!m||!m.text||!String(m.text).trim())return;
+  const b=document.createElement('button');b.className='cicon voiceplay';b.type='button';b.title='Read aloud';b.setAttribute('aria-label','Read aloud');b.innerHTML=ic('play');
+  b.onclick=()=>speakBubble(b,m.text);
+  const body=n.querySelector('.cbody');if(body)body.appendChild(b);
+ });
+}
+function voiceChip(){const c=voiceCfg();const names={speechify:'Speechify',kokoro:'Kokoro',piper:'Piper'};
+ return '<button class="chipb voicechip" title="Voice that reads answers aloud: '+(names[c.provider]||c.provider)+'" onclick="openVoicePanel()">'+ic('play')+' '+(names[c.provider]||'Voice')+'</button>';}
+function voicePanel(){const c=voiceCfg();
+ let h='<div class="fh"><h2>Voice</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>';
+ h+='<p class="note">A play button on each answer reads it aloud, like Claude. Bring your Speechify key (their cloud voices, billed per character, the words leave this device), or use an installed open voice (Kokoro for quality, Piper for tiny and many tongues: spoken on this machine, nothing leaves).</p>';
+ h+='<div class="field"><label class="note">Voice</label><select id="vprov"><option value="kokoro"'+(c.provider==='kokoro'?' selected':'')+'>Kokoro — open, on this device</option><option value="piper"'+(c.provider==='piper'?' selected':'')+'>Piper — open, tiny, on this device</option><option value="speechify"'+(c.provider==='speechify'?' selected':'')+'>Speechify — your key, their cloud</option></select></div>';
+ h+='<div class="field"><label class="note">Which voice (Kokoro number, Piper name, or Speechify voice)</label><input id="vvoice" value="'+esc(c.voice||'')+'" placeholder="kokoro 6 · piper lessac · speechify george"></div>';
+ h+='<div class="field"><label class="note">Spoken where (this server, or a pocket device over https)</label><input id="vurl" value="'+esc(c.url||'/tts')+'" placeholder="/tts"></div>';
+ h+='<div class="field"><label class="note">Key (only for a pocket device — the bridge key)</label><input id="vkey" type="password" value="'+esc(c.key||'')+'"></div>';
+ h+='<div class="fh" style="margin-top:2px"><button class="b p" onclick="voiceSave()">'+ic('check')+' Use it</button><button class="b" onclick="voiceTest()">'+ic('play')+' Try it</button></div>';
+ if(U.voiceSays)h+='<p class="note">'+esc(U.voiceSays)+'</p>';
+ return h;}
+function openVoicePanel(){document.getElementById('sheet').innerHTML=voicePanel();document.getElementById('modal').classList.add('on');}
+window.openVoicePanel=openVoicePanel;window.voiceChip=voiceChip;
+function voiceSave(){const p=(document.getElementById('vprov')||{}).value||'kokoro',v=(document.getElementById('vvoice')||{}).value||'',u=(document.getElementById('vurl')||{}).value||'/tts',k=(document.getElementById('vkey')||{}).value||'';
+ if(p!=='speechify'&&p!=='kokoro'&&p!=='piper'){U.voiceSays='no such voice: speechify, kokoro or piper.';openVoicePanel();return;}
+ const at=window.OcFind&&window.OcFind.place(u.trim()||'/tts');
+ if(at&&!at.encrypted){U.voiceSays=(u.trim()||'/tts')+' is not encrypted, so it was not used: the words would be readable on the way. Use https, an .onion address, or this computer.';openVoicePanel();return;}
+ voiceSet({provider:p,voice:v.trim(),url:(u.trim()||'/tts'),key:k});U.voiceSays='';closeM();render();}
+async function voiceTest(){const p=(document.getElementById('vprov')||{}).value||'kokoro',v=(document.getElementById('vvoice')||{}).value||'',u=(document.getElementById('vurl')||{}).value||'/tts',k=(document.getElementById('vkey')||{}).value||'';
+ voiceSet({provider:p,voice:v.trim(),url:(u.trim()||'/tts'),key:k});
+ try{await speakVoice('This is the voice that will read your answers aloud.',null);U.voiceSays='';}
+ catch(e){U.voiceSays=String(e&&e.message||e);}
+ openVoicePanel();}
+window.voiceSave=voiceSave;window.voiceTest=voiceTest;
 /** the chat, answered by the agent in this page: the model is called from here and the tools work on the browser's workspace */
 async function askAgent(q,att,onChunk){
  const cfg=agentCfg();const said=[],tools=[];
@@ -4305,14 +4386,14 @@ async function ask(q,att,c,onChunk){
  const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);
  return {answer,cites:r.cites,checks:[],account:Chat.follows(answer,r.cites,'answered by the chat')};}
 function vChat(){const c=curChat();
- const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+talkToggle()+agentChip()+siteToggle()+'</span></div>';
+ const hd='<div class="chead"><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+talkToggle()+agentChip()+voiceChip()+siteToggle()+'</span></div>';
  return '<div class="cwrap"><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
 function cqKey(e){if(e.key==='Enter'&&!e.shiftKey){if(e.isComposing||e.keyCode===229)return;e.preventDefault();askSend();}}
 const putEntry=e=>appendQ(e.op,e.body);
 let asking=false;
-async function askSend(){const el=document.getElementById('cq');const q=(el&&el.value||'').trim();if(!q||asking)return;asking=true;el.value='';cqGrow(el);
+async function askSend(){const el=document.getElementById('cq');const q=(el&&el.value||'').trim();if(!q||asking)return;stopVoice();asking=true;el.value='';cqGrow(el);
  try{
  let c=curChat(),fresh=false;const att=U.att.slice();U.att=[];
  const user={role:'user',text:q,att};
@@ -4334,6 +4415,7 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  // outside the page: patching it would change nothing the person sees, so the chat is rendered again from what was kept instead
  if(bubble&&bubble.isConnected)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic,badge:srcBadge}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
  else if(U.sel==='chat')render();
+ voiceButtons();
  if(sys.sources&&sys.sources.length){const t=sys.sources[0];U.srcp={addr:t.addr,at:t.at,q,how:t.how||''};render();setTimeout(()=>{const m=document.querySelector('.srcp .on');if(m)m.scrollIntoView({block:'center'});},30);}
  }finally{asking=false;focusId('cq');}}
 

@@ -17,3 +17,6 @@ objects/
 
 # the bundled OpenCode copy: it runs on this machine, it is never downloaded from here
 vendor/opencode/bin/
+# installed voices and their engine: per-machine installs, never downloaded from here
+vendor/tts/models/
+vendor/tts/node_modules/

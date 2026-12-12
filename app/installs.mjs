@@ -221,6 +221,17 @@ export const APPS = [
     limits: ['no shell, tests, git or compiler: a browser has no process', 'a model on another machine is used only over https or an .onion (a plain address is refused, not warned about)', 'the workspace is this browser\'s OPFS: another browser or device has a different one', 'sealed against file-level snooping, not against anyone holding the unlocked device — until a space opens, when the key wraps under the space key; adding a password re-seals everything under a fresh key', 'the model key is kept in this browser\'s storage'],
   },
   {
+    id: 'voice', label: 'Reading answers aloud (BYO Speechify or open voices)', role: 'tool', runtime: 'both', status: 'tested',
+    what: 'A play button on each chat answer reads it aloud: Speechify with your key, or Kokoro/Piper spoken on the machine serve.mjs runs on. Audio is cached in this browser, so a replay is free and offline.',
+    needs: ['a Speechify API key (platform.speechify.ai/api-keys; the app subscription does not include it), or installed open voices: node app/vendor/tts/install.mjs --from <voice pack>'],
+    install: ['open the app and press the speaker chip in the chat header', 'pick Speechify (your key on the server), Kokoro (quality, open) or Piper (tiny, open)', 'for open voices: node app/vendor/tts/install.mjs --from <folder or https tarball>, --check to see what is there'],
+    run: ['press play on an answer: the server speaks it (Speechify cloud, or sherpa-onnx here) and the browser caches the audio'],
+    speaks: [], serves: [],
+    writes: 'cached audio in this browser OPFS audio workspace, keyed by provider, voice and words; installed voices under app/vendor/tts/ (gitignored)', joins: 'n/a',
+    files: ['app/tts.mjs', 'app/tts-local.mjs', 'app/VOICE.md', 'app/vendor/tts/install.mjs', 'app/vendor/tts/README.txt'], tests: ['app/test/tts.test.mjs', 'app/test/tts-local.test.mjs', 'app/test/vendor-tts.test.mjs', 'app/test/tts-route.test.mjs'],
+    limits: ['a cloud voice hears the words it speaks; a local voice never leaves this machine', 'Speechify bills per character: the cache is the throttle', 'local voices need installing first, and answer plainly with the command when missing', 'Kokoro has fixed voices (numeric); Piper names come from installed packs'],
+  },
+  {
     id: 'email-bridge', label: 'Email bridge (IMAP/SMTP)', role: 'tool', runtime: 'node', status: 'tested',
     what: 'serve.mjs sends and fetches mail with an app password it holds; the browser only names "send" or "fetch". The email automation node uses it.',
     needs: ['an app password (Gmail with 2FA, or Outlook)'],
