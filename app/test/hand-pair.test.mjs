@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { install } from './rtc-standin.mjs';
 import { openSpace } from '../engine.mjs';
 import { isEnvelope } from '../envelope.mjs';
+import { sasOf, sameSas } from '../beside.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 
@@ -82,6 +83,20 @@ test('3. a code is for one device: another device of the space is told so, and a
   offer.cancel(); await assert.rejects(offer.done, /cancelled/);
   await assert.rejects(A.pairByHandStart('00000000'), /does not hold a grant/, 'a device this one has never heard of');
   // NOT YET: a brand-new member cannot join with no relay at all (a joined space needs one route to open), so pairing is for devices that have synced once.
+});
+
+test('3b. short fingerprints: compared codes connect, a code changed on the way does not', async () => {
+  const [A, G] = await met();
+  const offer = await A.pairByHandStart(id(G));
+  assert.ok(sameSas(await sasOf(offer.code), offer.sas), 'the shown code carries its fingerprint');
+  assert.ok(sameSas(offer.sas.toUpperCase(), offer.sas), 'compared case-blind, as spoken');
+  await assert.rejects(G.pairByHandAnswer(offer.code, { expect: 'aaaa-aaaa-aaaa-aaaa' }), /does not match the code shown/, 'a code that is not the one spoken of is refused before it is opened');
+  const reply = await G.pairByHandAnswer(offer.code, { expect: offer.sas });
+  const tampered = reply.code.slice(0, -5) + (reply.code.endsWith('AAAAA') ? 'BBBBB' : 'AAAAA');
+  await assert.rejects(offer.reply(tampered, { expect: reply.sas }), /does not match the code shown/, 'a reply changed on the way fails the spoken check');
+  await assert.rejects(offer.reply(tampered), /not the reply to this code/, 'and without the check it fails at the seal instead');
+  await offer.reply(reply.code, { expect: reply.sas });
+  assert.equal(await offer.done, true); assert.equal(await reply.done, true);
 });
 
 test('4. it needs direct connections turned on, says so, and does not turn them on for the person', async () => {

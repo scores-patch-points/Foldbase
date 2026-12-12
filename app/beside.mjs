@@ -44,3 +44,28 @@ export function readInvite(text) {
     return { link, secret, offer: body.slice(2 + n + 16) };
   } catch (e) { return null; }
 }
+
+// SHORT CODES (SAS). A bulky code authenticates nothing by itself: nobody can compare 900 characters. So each code shown has a short fingerprint both
+// people compare instead: 16 base32 letters in fours, a SHA-256 of the exact text. Whitespace-normalized first, so a code pasted with line breaks
+// matches the one shown. The fingerprint binds this session's randomness (every seal uses fresh keys), so a code swapped for another session's fails
+// the comparison even when it opens. Compare with sameSas, never ==: typing is case- and gap-blind (welcome.mjs's rule).
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+const sasNorm = (s) => String(s || '').toLowerCase().replace(/[^a-z2-7]/g, '');   // regex-ok: letters of a code a person typed, not language
+/** the short fingerprint of a code as shown. Resolves to `xxxx-xxxx-xxxx-xxxx`. */
+export async function sasOf(text) {
+  const t = String(text || '').trim().replace(/\s+/g, '');   // regex-ok: whitespace in a pasted code, not language
+  const d = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', te.encode(`eodb-sas/1|${t}`)));
+  let bits = 0, acc = 0, out = '';
+  for (const b of d) { acc = (acc << 8) | b; bits += 8; while (bits >= 5 && out.length < 16) { out += B32[(acc >> (bits - 5)) & 31]; bits -= 5; } if (out.length >= 16) break; }
+  return out.match(/.{4}/g).join('-');   // regex-ok: grouping a code in fours
+}
+/** what a person typed against the code the other side shows */
+export const sameSas = (typed, code) => sasNorm(typed).length === 16 && sasNorm(typed) === sasNorm(code);
+
+/** does this text fit one QR code a phone camera reads from a laptop screen (MOST above)? */
+export const fitsQR = (text) => String(text || '').length <= MOST;
+/** the text to show, or a refusal in plain words when it would not fit one code */
+export function assertFitsQR(text, what = 'this code') {
+  if (!fitsQR(text)) throw new Error(`${what} is too long to show as one code: carry it as text instead`);
+  return text;
+}
