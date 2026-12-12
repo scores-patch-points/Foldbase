@@ -3,7 +3,7 @@
 // drawn, and each login kind either checks itself honestly or says it cannot.
 import test from 'node:test';
 import assert from 'node:assert';
-import { SERVICES, serviceById, customService, opencodeService, specFor, customId, opencodeId, activeChat, setActiveChat, clientFor, readConnection, writeConnection, forgetConnection, listConnections, authorizeUrl, exchangeCode, testConnection, connectionCard, pkceCheck } from '../logins.mjs';
+import { SERVICES, PRESETS, presetById, serviceById, customService, opencodeService, specFor, customId, opencodeId, activeChat, setActiveChat, clientFor, readConnection, writeConnection, forgetConnection, listConnections, authorizeUrl, exchangeCode, testConnection, boardEntries, connectionsBoard, connectionCard, pkceCheck } from '../logins.mjs';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -75,8 +75,8 @@ test('the check sends the saved login as the service expects, and names who it i
   assert.equal(bad.ok, false);
   assert.match(bad.error, /refused/);
   const app = await testConnection(serviceById('google'), { id: 'google', kind: 'app_password', email: 'a@b.c', password: 'x' });
-  assert.equal(app.ok, false);
-  assert.match(app.error, /app password is checked when/);
+  assert.equal(app.ok, null);   // uncheckable here is not a failure: nothing is persisted, nothing turns amber
+  assert.match(app.note, /app password is checked when/);
 });
 
 test('a login is kept, read back, forgotten, and listed; the OAuth note is not a login', () => {
@@ -122,8 +122,40 @@ test('a pairing token kept as the password still checks as a bearer token', asyn
   assert.equal(used.headers.Authorization, 'Bearer pairing-token');
 });
 
+test('the board maps every service at a glance, and the chip says whether it works', () => {
+  const saved = [
+    { id: 'github', kind: 'token', token: 'pat', ok: true, at: 1, account: 'octocat' },
+    { id: 'opencode', kind: 'basic', username: 'opencode', password: 'pw', url: 'http://127.0.0.1:4096', ok: false, at: 2, error: 'the service refused that login' },
+    { id: 'custom:work', kind: 'token', label: 'Work', token: 'x' },
+  ];
+  const entries = boardEntries(SERVICES, saved);
+  assert.equal(entries.find((e) => e.id === 'github').state, 'ok');
+  assert.equal(entries.find((e) => e.id === 'google').state, 'off');
+  assert.equal(entries.find((e) => e.id === 'opencode').state, 'bad');
+  assert.equal(entries.find((e) => e.id === 'custom:work').name, 'Work');
+  const html = connectionsBoard(SERVICES, saved, { esc, ic: () => '' });
+  assert.ok(html.includes('CONNECTED TO') && html.includes('octocat') && html.includes('Not connected') && html.includes('the service refused that login'));
+  const good = connectionCard(serviceById('opencode'), saved[1], { esc, ic: () => '', active: 'opencode' });
+  assert.ok(good.includes('Not working') && good.includes('the service refused that login') && good.includes('Check again') && good.includes('Used for chat &amp; coding'));
+  const plain = connectionCard(serviceById('google'), { id: 'google', kind: 'app_password', email: 'a@b.c', password: 'x' }, { esc, ic: () => '' });
+  assert.ok(plain.includes('Saved') && !plain.includes('Not working'));
+});
+
+test('documented presets prewrite the endpoints, and OpenCode arrives with its address', () => {
+  assert.ok(PRESETS.length >= 5);
+  for (const p of PRESETS) assert.ok(p.authorize || p.url, p.id);
+  const gh = presetById('github-app');
+  assert.equal(gh.token, 'https://github.com/login/oauth/access_token');
+  assert.ok(gh.docs.startsWith('https://'));
+  const tpl = connectionCard(serviceById('custom'), null, { esc, ic: () => '' });
+  assert.ok(tpl.includes('conn-custom-preset') && tpl.includes('GitHub (your own app)'));
+  const oc = connectionCard(serviceById('opencode'), null, { esc, ic: () => '' });
+  assert.ok(oc.includes('value="http://127.0.0.1:4096"') && oc.includes('Find it'));
+  assert.equal(serviceById('opencode').defaultUrl, 'http://127.0.0.1:4096');
+});
+
 test('the card says what is saved and what it may do, and never draws a secret', () => {
-  const html = connectionCard(serviceById('github'), { id: 'github', kind: 'token', token: 'ghp_secret', account: 'octocat' }, { esc, ic: () => '' });
+  const html = connectionCard(serviceById('github'), { id: 'github', kind: 'token', token: 'ghp_secret', ok: true, at: 1, account: 'octocat' }, { esc, ic: () => '' });
   assert.ok(html.includes('Connected as octocat'));
   assert.ok(!html.includes('ghp_secret'));
   assert.ok(html.includes('Check') && html.includes('Forget'));

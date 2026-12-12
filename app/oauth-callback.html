@@ -38,7 +38,7 @@ const say = (t) => { const s = document.getElementById('say'); s.hidden = false;
     try {
       const svc = pend.serviceId && pend.serviceId.startsWith('custom') ? CM.customService(conn) : CM.serviceById(pend.serviceId);
       const r = svc ? await CM.testConnection(svc, conn) : null;
-      if (r && r.account) { conn.account = r.account; CM.writeConnection(localStorage, pend.id, conn); }
+      if (r && r.ok != null) { conn.ok = r.ok; conn.at = Date.now(); if (r.ok) { conn.account = r.account || ''; conn.error = ''; } else conn.error = r.error || 'the check failed'; CM.writeConnection(localStorage, pend.id, conn); }
     } catch { /* a login that cannot be checked yet still counts as saved */ }
     try { localStorage.removeItem('eodb-conn:oauth'); localStorage.setItem('eodb-conn:callback', JSON.stringify({ id: 'callback', msg: 'Connected' + (conn.account ? ' as ' + conn.account : '') + '.' })); } catch { /* the card will say */ }
     msg('Signed in. Going back…');
