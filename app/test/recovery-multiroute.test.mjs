@@ -38,3 +38,12 @@ test('3. positive control: one carrier alone still works, and openAll sees only 
   const all = await openAllOnAll([a, carrier()], key);
   assert.equal(all.entries.length, 1, 'an empty carrier adds nothing');
 });
+
+test('4. copies caps replication: three carriers, two copies, still recovers (no waste beyond redundancy)', async () => {
+  const [a, b, c] = [carrier(), carrier(), carrier()], key = newRecoveryKey();
+  const placed = await saveEntryOnAll([a, b, c], entry, key, { copies: 2 });
+  assert.equal(placed.length, 2, 'control: only two copies put');
+  assert.equal((await openAllOnAll([a, b, c], key)).entries.length, 1, 'recovers from the two');
+  b.m.clear();
+  assert.equal((await openAllOnAll([a, b, c], key)).entries.length, 1, 'one lost, still recovers from the other');
+});
