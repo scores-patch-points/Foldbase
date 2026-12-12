@@ -48,10 +48,11 @@ export const SERVICES = [
   },
   {
     id: 'opencode', name: 'OpenCode', icon: 'terminal-window', cat: 'Dev',
-    note: 'The key for the OpenCode server that drives chat and coding: its server password or a pairing token, and the address that answers. Several servers may be saved; one is chosen for chat and coding. A pocket device is paired from the OpenCode button in the header; it lands here too.',
+    note: 'The key for the OpenCode server that drives chat and coding: its server password or a pairing token. Several servers may be saved; one is chosen for chat and coding. A pocket device is paired from the OpenCode button in the header; it lands here too.',
     auth: ['token', 'basic'],
     fields: ['url'],
     chat: true,
+    defaultUrl: 'http://127.0.0.1:4096',
     test: { url: '{url}/api/info', header: 'Bearer', accountField: 'name' },
   },
   {
@@ -66,6 +67,22 @@ export const SERVICES = [
 ];
 
 export const serviceById = (id) => SERVICES.find((s) => s.id === id) || null;
+
+/**
+ * documented presets: the addresses nobody should have to type, taken from each service's own docs.
+ * Picking one fills the custom form — the endpoints are prewritten, only the secrets are yours.
+ * `test` is always a safe read: nothing here sends, posts or changes anything to check a login.
+ */
+export const PRESETS = [
+  { id: 'github-app', name: 'GitHub (your own app)', kind: 'oauth2', authorize: 'https://github.com/login/oauth/authorize', token: 'https://github.com/login/oauth/access_token', scope: 'read:user repo', test: { url: 'https://api.github.com/user', accountField: 'login' }, docs: 'https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps' },
+  { id: 'google', name: 'Google', kind: 'oauth2', authorize: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'https://www.googleapis.com/auth/userinfo.email', test: { url: 'https://www.googleapis.com/oauth2/v2/userinfo', accountField: 'email' }, docs: 'https://developers.google.com/identity/protocols/oauth2' },
+  { id: 'microsoft', name: 'Microsoft', kind: 'oauth2', authorize: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize', token: 'https://login.microsoftonline.com/common/oauth2/v2.0/token', scope: 'User.Read offline_access', test: { url: 'https://graph.microsoft.com/v1.0/me', accountField: 'userPrincipalName' }, docs: 'https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow' },
+  { id: 'dropbox', name: 'Dropbox', kind: 'oauth2', authorize: 'https://www.dropbox.com/oauth2/authorize', token: 'https://api.dropboxapi.com/oauth2/token', scope: '', test: { url: 'https://api.dropboxapi.com/2/users/get_current_account', method: 'POST', accountField: 'email' }, docs: 'https://developers.dropbox.com/oauth-guide' },
+  { id: 'slack', name: 'Slack', kind: 'token', url: 'https://slack.com/api/auth.test', test: { url: 'https://slack.com/api/auth.test', accountField: 'user' }, docs: 'https://docs.slack.dev/authentication/tokens' },
+  { id: 'notion', name: 'Notion', kind: 'token', url: 'https://api.notion.com/v1/search', test: { url: 'https://api.notion.com/v1/search', method: 'POST', headers: { 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: '{}', accountField: '' }, docs: 'https://developers.notion.com/reference/authentication' },
+];
+
+export const presetById = (id) => PRESETS.find((p) => p.id === id) || null;
 
 /** the service a saved custom login rides on: its addresses and scope come from what was typed, not a default. */
 export function customService(conn = {}) {
@@ -227,7 +244,7 @@ export async function testConnection(service, conn, { fetcher = (...a) => fetch(
   const t = service && service.test;
   if (!t) return { ok: false, error: 'nothing checks this login' };
   const kind = (conn && conn.kind) || '';
-  if (kind === 'app_password') return { ok: false, error: 'an app password is checked when the mail that uses it is fetched, not here' };
+  if (kind === 'app_password') return { ok: null, note: 'an app password is checked when the mail that uses it is fetched, not here' };
   let url = String(t.url || '');
   if (url.includes('{url}')) {
     const base = String((conn && conn.url) || '').replace(/\/+$/, '');
@@ -243,8 +260,10 @@ export async function testConnection(service, conn, { fetcher = (...a) => fetch(
   } else {
     return { ok: false, error: 'nothing saved to check with' };
   }
+  const out = { method: t.method || 'GET', headers: { ...(t.headers || {}), ...headers } };
+  if (t.body != null) { out.body = t.body; if (!out.headers['Content-Type']) out.headers['Content-Type'] = 'application/json'; }
   let r;
-  try { r = await fetcher(url, { method: t.method || 'GET', headers }); }
+  try { r = await fetcher(url, out); }
   catch (e) { return { ok: false, error: 'nothing answered (' + (e && e.message || e) + ')' }; }
   if (!r.ok) return { ok: false, error: r.status === 401 || r.status === 403 ? 'the service refused that login' : 'HTTP ' + r.status };
   let body = null;
@@ -256,18 +275,61 @@ export async function testConnection(service, conn, { fetcher = (...a) => fetch(
 /** fold a Google address the way Gmail itself does, so `Name@Gmail.com` and `name@gmail.com` are one login. */
 export const googleAddress = (email) => plainAddress(email);
 
-// ---- the card: one service's logins in plain words, drawn with the page's own colours and helpers ----
-
-const DOT = { ok: 'var(--ok)', saved: 'var(--warn)' };
+// ---- the cards: what each service asks for, what is saved, and whether it works ----
+// A saved login carries its last check: `ok` (true/false, never for an app password), `at` (when),
+// `error` (why not), `account` (who the service says it is). The chip answers the only question that
+// matters — is this connected — instead of describing what is stored.
 
 const row = (inner) => `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">${inner}</div>`;
-const input = (id, what, placeholder, type = 'text') => `<input id="${id}" class="txt" type="${type}" aria-label="${what}" placeholder="${placeholder}" autocomplete="off" spellcheck="false" style="flex:1;min-width:180px">`;
+const input = (id, what, placeholder, type = 'text', value = '') => `<input id="${id}" class="txt" type="${type}" aria-label="${what}" placeholder="${placeholder}"${value ? ` value="${String(value).replace(/"/g, '&quot;')}"` : ''} autocomplete="off" spellcheck="false" style="flex:1;min-width:180px">`;
+
+/** the status chip for a saved login: green while it works, amber while it does not, grey while unasked. */
+function statusChip(conn, h) {
+  const esc = h.esc, ic = h.ic;
+  if (!conn) return '';
+  if (conn.ok === true) return `<span class="chip c-ok">${ic('check')||''} Connected${conn.account ? ` as ${esc(conn.account)}` : ''}</span>`;
+  if (conn.ok === false) return `<span class="chip c-w">Not working</span>`;
+  return `<span class="chip c-n">${conn.kind === 'app_password' ? 'Saved' : 'Not checked'}</span>`;
+}
+
+/** one entry of the board: name, whether it works, and the one line that says it. */
+export function boardEntries(services, conns) {
+  const byId = new Map((conns || []).map((c) => [String(c.id), c]));
+  const out = [];
+  for (const s of services) {
+    if (s.template) continue;
+    const c = byId.get(s.id);
+    out.push({ id: s.id, name: s.name, icon: s.icon, state: !c ? 'off' : c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'idle', detail: !c ? 'Not connected' : c.account || (c.ok === false ? c.error || 'Not working' : c.kind === 'app_password' ? 'Saved' : 'Not checked') });
+  }
+  for (const c of conns || []) {
+    if (!String(c.id).includes(':')) continue;
+    const base = String(c.id).startsWith('opencode:') ? opencodeService(c) : customService(c);
+    out.push({ id: c.id, name: base.name, icon: base.icon, state: c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'idle', detail: c.account || (c.ok === false ? c.error || 'Not working' : 'Not checked') });
+  }
+  return out;
+}
+
+/** the map of what this device is connected to: every service, one dot each. Drawn above the cards. */
+export function connectionsBoard(services, conns, h = {}) {
+  const esc = h.esc || ((s) => String(s == null ? '' : s));
+  const ic = h.ic || (() => '');
+  const dot = { ok: 'var(--ok)', bad: 'var(--warn)', idle: 'var(--line2)', off: 'var(--line2)' };
+  const nodes = boardEntries(services, conns).map((e) =>
+    `<div class="connnode"><span class="conndot" style="background:${dot[e.state] || dot.off}"></span><div style="flex:1;min-width:0"><b>${ic(e.icon)} ${esc(e.name)}</b><small>${esc(e.detail)}</small></div></div>`).join('');
+  return `<div class="gt">CONNECTED TO</div><div class="card" style="padding:12px 14px"><div class="connboard">${nodes}</div></div>`;
+}
 
 function blocks(service, h, esc) {
   const id = service.id;
   const out = [];
-  const urlRow = service.fields && service.fields.includes('url') ? row(input(`conn-${id}-url`, 'address', 'https://…')) : '';
+  // the address is prewritten wherever it is known: an OpenCode server answers here unless told otherwise
+  const urlRow = service.fields && service.fields.includes('url')
+    ? row(input(`conn-${id}-url`, 'address', 'https://…', 'text', service.defaultUrl || '') + (service.chat ? `<button class="b" onclick="connDetect('${id}')">${h.ic('broadcast')} Find it</button>` : ''))
+    : '';
   const labelRow = service.template ? row(input(`conn-${id}-label`, 'name', 'What is this service called?')) : '';
+  const presetRow = service.template
+    ? row(`<select id="conn-${id}-preset" class="txt" aria-label="Documented preset" onchange="connPreset('${id}',this.value)" style="flex:1;min-width:180px"><option value="">Start from a documented preset…</option>${PRESETS.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>`) + `<div id="conn-${id}-presetdocs"></div>`
+    : '';
   for (const kind of service.auth) {
     if (kind === 'token') {
       out.push(`<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>API key.</b> ${esc(AUTHKINDS.token.hint)}${service.id === 'github' ? ' A fine-grained personal access token does.' : ''}</div>${urlRow}${row(input(`conn-${id}-token`, 'api key', service.id === 'github' ? 'ghp_… / github_pat_…' : 'paste the key'))}</div>${row(`<button class="b p" onclick="connSave('${id}','token')">${h.ic('key')} Connect</button>`)}`);
@@ -276,41 +338,44 @@ function blocks(service, h, esc) {
     } else if (kind === 'app_password') {
       out.push(`<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>App password.</b> ${esc(AUTHKINDS.app_password.hint)}</div>${row(input(`conn-${id}-email`, 'address', 'you@gmail.com') + input(`conn-${id}-password`, 'app password', 'the 16 letters Google shows', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','app_password')">${h.ic('key')} Connect</button>`)}`);
     } else if (kind === 'oauth2') {
-      const customCfg = service.template ? row(input(`conn-${id}-authorize`, 'sign-in address', 'https://…/oauth/authorize') + input(`conn-${id}-tokenUrl`, 'token address', 'https://…/oauth/token')) + row(input(`conn-${id}-client_id`, 'client id', 'the client id from your own app console') + input(`conn-${id}-scope`, 'scope', 'scope (optional)')) : '';
+      const customCfg = service.template ? presetRow + labelRow + urlRow + row(input(`conn-${id}-authorize`, 'sign-in address', 'https://…/oauth/authorize') + input(`conn-${id}-tokenUrl`, 'token address', 'https://…/oauth/token')) + row(input(`conn-${id}-client_id`, 'client id', 'the client id from your own app console') + input(`conn-${id}-scope`, 'scope', 'scope (optional)')) : '';
       const clientNow = service.template ? '' : clientFor(service.oauth && service.oauth.client).id;
       const who = !service.template && service.oauth && service.oauth.client && service.oauth.client !== 'CUSTOM'
         ? (clientNow ? `<div class="note" style="margin-top:4px">Signs in with our ${esc(service.name)} app.</div>` : `<div class="note" style="margin-top:4px">No app is set up yet: add ours in config.js (${esc(`EODB_${service.oauth.client}_CLIENT_ID`)})${service.id === 'github' ? ', or connect with a personal access token above' : ''}.</div>`)
         : customCfg;
       out.push(service.template
-        ? `<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Sign in with your own OAuth app (n8n style).</b> The secret is asked for after the sign-in, never kept in code.</div>${labelRow}${urlRow}${customCfg}</div>${row(`<button class="b" onclick="connOAuth('${id}')">${h.ic('fingerprint')} Sign in</button>`)}`
+        ? `<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Sign in with your own OAuth app (n8n style).</b> Pick a documented preset and only the secrets are yours; the secret itself is asked for after the sign-in, never kept in code.</div>${who}</div>${row(`<button class="b" onclick="connOAuth('${id}')">${h.ic('fingerprint')} Sign in</button>`)}`
         : `<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Or sign in${service.id === 'google' ? ' (ours, for testing)' : ''}.</b> ${esc(AUTHKINDS.oauth2.hint)}</div>${who}</div>${clientNow ? row(`<button class="b" onclick="connOAuth('${id}')">${h.ic('fingerprint')} Sign in with ${esc(service.name)}</button>`) : ''}`);
     }
   }
   return out.join('');
 }
 
-/** one service's card: what it asks for, and what is saved. `conn` is the saved login or null. Rendered like a Settings card. */
+/** one service's card: what it asks for, and whether what is saved works. `conn` is the saved login or null. */
 export function connectionCard(service, conn, h = {}) {
   const esc = h.esc || ((s) => String(s == null ? '' : s));
   const ic = h.ic || (() => '');
   const id = service.id;
   const saved = !!conn;
-  const chip = saved ? (conn.account ? `<span class="chip c-ok">Connected as ${esc(conn.account)}</span>` : '<span class="chip c-b">Saved, not checked</span>') : '';
+  const hh = { esc, ic: h.ic || (() => ''), active: h.active };
   let body;
   if (!saved) {
-    body = `<div class="note">${esc(service.note)}</div>` + blocks(service, { ic }, esc);
+    body = `<div class="note">${esc(service.note)}</div>` + blocks(service, { ic: hh.ic }, esc);
   } else {
     const what = conn.kind === 'oauth2' ? 'signed in' : conn.kind === 'app_password' ? `an app password for ${conn.email || 'its address'}` : conn.kind === 'basic' ? `a username and password${conn.url ? ' for ' + conn.url : ''}` : 'an API key';
     const extra = conn.access_token && conn.until && conn.until > Date.now() ? ' (the token runs out and is fetched again)' : '';
+    const failed = conn.ok === false ? `<div class="note" style="margin-top:6px;color:var(--warn)">${esc(conn.error || 'The last check failed.')}</div>` : '';
+    const checkedLine = conn.ok === true ? `<div class="note" style="margin-top:6px">Checked and working${conn.account ? ` as ${esc(conn.account)}` : ''}.</div>` : '';
     const chatPick = service.chat
       ? (h.active && String(h.active) === id
         ? '<span class="chip c-ok">Used for chat &amp; coding</span>'
-        : row(`<button class="b" onclick="connUseChat('${id}')">${ic('plug')} Use for chat &amp; coding</button>`))
+        : row(`<button class="b" onclick="connUseChat('${id}')">${hh.ic('plug')} Use for chat &amp; coding</button>`))
       : '';
     body = `<div class="note">This device holds ${esc(what)}${esc(extra)}. It goes only to ${esc(service.name)}, for nothing else. Forgetting it here changes nothing there.</div>`
+      + failed + checkedLine
       + (chatPick ? `<div style="margin-top:8px">${chatPick}</div>` : '')
-      + row(`<button class="b" onclick="connTest('${id}')">${ic('broadcast')} Check</button><button class="b g" onclick="connForget('${id}')">${ic('trash')} Forget</button>`);
+      + row(`<button class="b" onclick="connTest('${id}')">${hh.ic('broadcast')} Check again</button><button class="b g" onclick="connForget('${id}')">${hh.ic('trash')} Forget</button>`);
   }
   return `<div class="gt" style="display:flex;gap:8px;align-items:center">${esc(service.name.toUpperCase())}<span class="tag">${esc(service.cat)}</span></div>`
-    + `<div class="card" style="padding:12px 14px"><div class="fh" style="margin-bottom:2px"><b>${ic(service.icon)} ${esc(service.name)}</b>${chip}</div>${body}</div>`;
+    + `<div class="card" style="padding:12px 14px"><div class="fh" style="margin-bottom:2px"><b>${hh.ic(service.icon)} ${esc(service.name)}</b>${statusChip(conn, hh)}</div>${body}</div>`;
 }

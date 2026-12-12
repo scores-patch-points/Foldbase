@@ -686,6 +686,11 @@ body.immersive #main .vfile{height:100dvh}
 .dbar{display:flex;align-items:center;gap:8px;margin:0 0 6px;min-height:44px}.dtrail{margin:0 0 4px -6px;flex:none}.dtools{justify-content:space-between;gap:12px;margin:0 0 12px;min-height:44px}.dtools .chips{flex:1;min-width:0;margin:0!important}.dtools .itools{margin-left:auto}
 .dpath{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow-x:auto;white-space:nowrap;font-size:14px;color:var(--mut)}.dpath b{color:var(--fg);font-weight:600;padding:6px 6px}.dpath button{border:0;background:none;color:inherit;font:inherit;padding:6px 6px;border-radius:8px;cursor:pointer}.dpath button:hover{background:var(--sel)}.dpath i{display:inline-flex;font-style:normal}.dpath svg{width:12px;height:12px}
 .itools{display:flex;gap:8px;align-items:center;flex:none}.ibtn{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;border:0;background:var(--sel);color:var(--fg);cursor:pointer;padding:0;transition:background .12s}.ibtn:hover{background:var(--sel2)}.ibtn svg{width:21px;height:21px}.ibtn.solid{background:var(--fg);color:var(--bg)}.ibtn.solid:hover{background:var(--fg);opacity:.88}.dbar .itools .ibtn:not(.solid){background:none}.dbar .itools .ibtn:not(.solid):hover{background:var(--sel)}.dbar>.chips{padding-right:24px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
+/* connections: the map of what this device is connected to, one node per service */
+.connboard{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.connnode{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.conndot{flex:none;width:10px;height:10px;border-radius:50%}
+.connnode b{display:block;font-size:13.5px;font-weight:600}.connnode small{display:block;color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:2px 0 10px}.ftile{position:relative;display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--s1)}.fgo{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:0 4px 0 12px;min-height:48px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.fgo svg{flex:none;width:20px;height:20px;color:var(--mut)}.fgo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmore{flex:none;width:40px;height:40px;border:0;background:none;color:var(--mut);cursor:pointer;border-radius:50%}.fmore svg{width:16px;height:16px}.fmore:hover{background:var(--sel)}
 .dmv{flex:none;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer;padding:0;opacity:.0}.dmv svg{width:16px;height:16px}.dmv:hover{background:var(--sel);color:var(--fg)}.drow:hover .dmv,.card:hover>.dmv,.kcard:hover .dmv,.lrow:hover .dmv,.arow:hover .dmv,.dmv:focus-visible{opacity:1}.card>.dmv{position:absolute;right:8px;top:8px}
 @media (max-width:800px){.dmv{opacity:1;width:44px;height:44px}.ibtn{width:44px;height:44px}.fgrid{grid-template-columns:repeat(2,1fr)}}
@@ -3301,7 +3306,8 @@ function vConnections(){
     const ocAdd=CM.connectionCard({...CM.serviceById('opencode'),template:true,id:'opencode+',name:'Another OpenCode server'},null,h);
     const customs=saved.filter(c=>String(c.id).startsWith('custom:')).map(c=>CM.connectionCard(CM.customService(c),c,h)).join('');
     const tpl=CM.connectionCard(CM.serviceById('custom'),null,h);
-    return (say?'<div class="note" role="status">'+esc(say)+'</div>':'')+known+ocMain+ocExtras+ocAdd+customs+tpl;
+    const board=CM.connectionsBoard(CM.SERVICES,saved,h);
+    return (say?'<div class="note" role="status">'+esc(say)+'</div>':'')+board+known+ocMain+ocExtras+ocAdd+customs+tpl;
   }catch(e){return '<div class="note">Could not show connections: '+esc(e&&e.message||e)+'</div>';}
 }
 /* the fields the card shows for one login; the names match what logins.mjs draws */
@@ -3325,17 +3331,63 @@ async function connSave(id,kind){
     await connTest(nid);
   }catch(e){U.connmsg='Not saved: '+(e&&e.message||e);render();}
 }
-/* ask the service who the saved login is, and say it on the card */
+/* ask the service whether the saved login works, and keep the answer on the card so the state is visible */
 async function connTest(id){
   try{
     const saved=CM.readConnection(localStorage,id);
     if(!saved)throw new Error('nothing saved yet');
     const svc=String(id).startsWith('custom')?CM.customService(saved):String(id).startsWith('opencode:')?CM.opencodeService(saved):CM.serviceById(id);
     const r=await CM.testConnection(svc,saved);
-    if(!r.ok)throw new Error(r.error||'the check failed');
-    if(r.account){saved.account=r.account;CM.writeConnection(localStorage,id,saved);U.connmsg='Checked: connected as '+r.account+'.';}
-    else U.connmsg='Checked: the service answered.';
+    if(r.ok==null){U.connmsg=r.note||'That login cannot be checked here.';}
+    else{
+      saved.ok=r.ok;saved.at=Date.now();
+      if(r.ok){saved.account=r.account||saved.account||'';saved.error='';U.connmsg='Checked: connected'+(saved.account?' as '+saved.account:'')+'.';}
+      else{saved.error=r.error||'the check failed';U.connmsg='Not working: '+saved.error;}
+      CM.writeConnection(localStorage,id,saved);
+    }
   }catch(e){U.connmsg='Saved, but not checked: '+(e&&e.message||e);}
+  render();
+}
+/* opening the section checks every checkable login once, so the board tells the truth without being asked */
+let CONNCHECKING=false;
+async function connCheckAll(){
+  if(!CM||CONNCHECKING)return;CONNCHECKING=true;
+  try{
+    for(const c of CM.listConnections(localStorage)){
+      if(!c||c.kind==='app_password')continue;
+      const svc=String(c.id).startsWith('custom')?CM.customService(c):String(c.id).startsWith('opencode:')?CM.opencodeService(c):CM.serviceById(c.id);
+      try{
+        const r=await CM.testConnection(svc,c);
+        if(r.ok==null)continue;
+        c.ok=r.ok;c.at=Date.now();
+        if(r.ok){c.account=r.account||c.account||'';c.error='';}else c.error=r.error||'the check failed';
+        CM.writeConnection(localStorage,c.id,c);
+      }catch(e){c.ok=false;c.at=Date.now();c.error=e&&e.message||e;try{CM.writeConnection(localStorage,c.id,c);}catch{}}
+    }
+  }finally{CONNCHECKING=false;}
+  render();
+}
+/* fill a custom form from a documented preset: the endpoints are prewritten, only the secrets are typed */
+function connPreset(id,pid){
+  const p=CM.presetById(pid);if(!p)return;
+  const set=(n,v)=>{const el=document.getElementById('conn-'+id+'-'+n);if(el)el.value=v||'';};
+  set('authorize',p.authorize);set('tokenUrl',p.token);set('scope',p.scope||'');set('url',p.url||'');
+  const docs=document.getElementById('conn-'+id+'-presetdocs');
+  if(docs)docs.innerHTML='<div class="note" style="margin-top:6px">Endpoints from <a href="'+esc(p.docs)+'" target="_blank" rel="noopener">'+esc(p.name)+'\u2019s docs</a>: filled in above, nothing to type.</div>';
+}
+/* the usual OpenCode address is already filled in; this looks for a server that answers on this computer */
+async function connDetect(id){
+  try{
+    if(!window.OcFind||!window.OcFind.probe)throw new Error('the finder is not loaded yet');
+    const locked=[];
+    for(const u of (window.OcFind.CANDIDATES||[])){
+      let p=null;try{p=await window.OcFind.probe(u,{});}catch{continue;}
+      if(!p)continue;
+      if(p.state==='open'){const el=document.getElementById('conn-'+id+'-url');if(el)el.value=p.url;U.connmsg='Found OpenCode at '+p.url+'.';render();return;}
+      if(p.state==='locked')locked.push(p.url);
+    }
+    U.connmsg=locked.length?'An OpenCode answers at '+locked[0]+' but asks for a password first: paste it below.':'Nothing answered on this computer. Start it first (OPENCODE_SERVER_PASSWORD=\u2026 opencode serve).';
+  }catch(e){U.connmsg='Not found: '+(e&&e.message||e);}
   render();
 }
 function connForget(id){
@@ -3382,7 +3434,7 @@ async function connOAuth(id){
   }catch(e){U.connmsg='The sign-in did not start: '+(e&&e.message||e);render();}
 }
 
-function setSec(k){U.setsec=k;render();}
+function setSec(k){U.setsec=k;render();if(k==='conn')connCheckAll();}
 /* Appearance: the theme (the app already follows the device; this lets a person choose) */
 function vLook(){let cur='system';try{cur=localStorage.getItem('eodb-theme')||'system';}catch(e){cur='system';}
  return '<div class="gt">THEME</div><div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap" role="radiogroup" aria-label="Theme">'+[['system','Match my device'],['light','Light'],['dark','Dark']].map(([k,l])=>'<button role="radio" aria-checked="'+(cur===k)+'" class="b'+(cur===k?' p':'')+'" onclick="setTheme(\''+k+'\')">'+l+'</button>').join('')+'</div></div>';}
