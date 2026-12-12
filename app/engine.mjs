@@ -2290,7 +2290,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     pace() { return pacer ? pacer.state().map((x) => ({ route: labelOf(x.uri), wait: x.wait, dueIn: x.dueIn })) : null; },
     /** where repair is being held back on this device's own routes (commons-repair.mjs): names waiting, the most sends of one name, and whether the route is noted as suspect; or null when the ladder is off */
     repair() { return ladder ? ladder.state().map((x) => ({ route: labelOf(x.uri), waiting: x.waiting, worst: x.worst, suspect: x.suspect })) : null; },
-    network() { const devSelf = writer.split('.').slice(0, writer.startsWith('guest.') ? 2 : 1).join('.'); return { name, self: devSelf, selfName: deviceName, peers: space.peers(), names: space.deviceNames(), routes: [...routeHealth.entries()].map(([uri, h]) => ({ uri, scheme: uri.split(':')[0], ok: !!h.ok, error: h.error || null, at: h.at || null })) }; },
+    network() { const devSelf = writer.split('.').slice(0, writer.startsWith('guest.') ? 2 : 1).join('.'); return { name, self: devSelf, selfName: deviceName, withdrawn: !!withdrawn, dead: !!dead, peers: space.peers(), names: space.deviceNames(), routes: [...routeHealth.entries()].map(([uri, h]) => ({ uri, scheme: uri.split(':')[0], ok: !!h.ok, error: h.error || null, at: h.at || null })) }; },
     /** the dev connection graph (graph.mjs): nodes + edges + serializers */
     networkGraph() { return G.networkGraph(this.network()); },
     networkDot() { return G.toDOT(this.networkGraph()); },

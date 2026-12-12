@@ -45,12 +45,28 @@ const nameOf = () => `${PREFIX}${[...crypto.getRandomValues(new Uint8Array(8))].
 export async function save(carrier, link, passphrase, opts) { const name = nameOf(); await carrier.putNew(name, await wrapLink(link, passphrase, opts)); return name; }
 /** put a space on the keyring: one more locked object on the route (a carrier) */
 export async function saveEntry(carrier, entry, passphrase, opts) { const name = nameOf(); await carrier.putNew(name, await wrapEntry(entry, passphrase, opts)); return name; }
+/** put a space's entry on several carriers (availability sharding): the same locked entry on each, so any surviving copy plus the passphrase recovers. Returns [{ carrier, name }]. */
+export async function saveEntryOnAll(carriers, entry, passphrase, opts) {
+  const out = [];
+  for (const carrier of carriers || []) { const name = await saveEntry(carrier, entry, passphrase, opts); out.push({ carrier, name }); }
+  return out;
+}
 /** open every entry the passphrase opens: { entries: [{ name, label, role, link, saved }], locked } where locked counts the ones it did not open (saved under another passphrase, or damaged) */
 export async function openAll(carrier, passphrase) {
   passphrase = normalizeRecoveryKey(passphrase) || passphrase;   // a recovery key typed with spaces or in lower case still opens what it locks
   const names = await find(carrier), entries = []; let locked = 0;
   for (const name of names) { try { const b = await carrier.get(name); if (!b) { locked++; continue; } entries.push({ name, ...(await unwrapEntry(b, passphrase)) }); } catch (e) { locked++; } }
   return { entries: entries.sort((x, y) => String(y.saved).localeCompare(String(x.saved))), locked };
+}
+/** open every entry the passphrase opens, from every carrier given: { entries, locked }. Entries are deduped by link (the same entry on several carriers is one entry), the newest first. */
+export async function openAllOnAll(carriers, passphrase) {
+  const seen = new Map(); let locked = 0;
+  for (const carrier of carriers || []) {
+    const { entries, locked: l } = await openAll(carrier, passphrase);
+    locked += l;
+    for (const e of entries) if (!seen.has(e.link)) seen.set(e.link, e);
+  }
+  return { entries: [...seen.values()].sort((x, y) => String(y.saved).localeCompare(String(x.saved))), locked };
 }
 // ---- the recovery key: a long random key the person keeps (a file, a printout, a password manager), which opens the same entries as the passphrase does ----------------------
 // It is a SECOND lock on the same entry, not a copy of the passphrase. The account holds one more locked object per entry, and the key itself is never put there.
