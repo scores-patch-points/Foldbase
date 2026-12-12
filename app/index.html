@@ -4390,7 +4390,7 @@ function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf
  return '<h1>Home</h1>'+todayCard()
   +'<div class="chips" style="margin-top:10px">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'
   +homeWid()
-  +'<div class="dbar dtools" style="margin-top:14px"><div class="dpath" style="flex:1;min-width:0">'+(cur?'<nav class="dtrail" aria-label="Folders">'+crumb('','Desktop')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join('')+'</nav>':'<b>Desktop</b>')+'</div>'
+  +'<div class="dbar dtools" style="margin-top:14px"><div class="dpath" style="flex:1;min-width:0">'+(cur?'<nav class="dtrail" aria-label="Folders">'+crumb('','Everything')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join('')+'</nav>':'<b>Everything</b>')+'</div>'
   +'<span class="itools">'+(ENGINE.mirror?'':'<button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'home\')">'+ic('folder-plus')+'</button>')+'</span></div>'
   +(tiles?'<div class="desk" id="desk">'+tiles+'</div>':'<div class="empty"><p>'+(cur?'This folder is empty.':f==='all'?'Nothing here yet.':'No '+KINDS.find(k=>k[0]===f)[1].toLowerCase()+' yet.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}
 const homeShown=()=>HS;
@@ -4487,6 +4487,16 @@ addEventListener('resize',()=>{if(U.sel==='home')requestAnimationFrame(deskLayou
   s.t.classList.remove('drag');s.suppress=true;const d=D$();if(cancel||!d){deskLayout();return;}
   const o=dropTarget(ev,s.t),ref=s.t.dataset.ref;
   if(o&&o.folder!==undefined){const r=await act('in=',{ref,sec:'home',folder:o.folder||null});snack('Moved “'+(s.t.querySelector('.dkn').textContent||'item').slice(0,40)+'”','Undo',()=>act('retract',{of:r.id}));return;}
+  if(o&&o.item!==undefined){   // one item dropped on another: gather both into a new folder, as a phone home screen does
+    const other='home:'+o.item, items=homeItems(), kindOf=r=>(items.find(x=>'home:'+x.key===r)||{}).k;
+    const k1=kindOf(ref),k2=kindOf(other),name=(k1&&k1===k2)?(KINDS.find(k=>k[0]===k1)||KINDS[0])[1]:'Folder';
+    const fid=uid('fo')+Date.now().toString(36),parent=folderOf('home')||null;
+    const fe=await appendQ('folder+',{id:fid,sec:'home',name,parent});
+    const e1=await act('in=',{ref,sec:'home',folder:fid});
+    const e2=await act('in=',{ref:other,sec:'home',folder:fid});
+    goFolder('home',fid);
+    snack('Folder “'+name+'” made','Undo',async()=>{await act('retract',{of:e2.id});await act('retract',{of:e1.id});await act('retract',{of:fe.id});goFolder('home','');});
+    return;}
   const rect=d.getBoundingClientRect(),p=DK.snap(s.from.x+(ev.clientX-s.x),s.from.y+(ev.clientY-s.y),d.clientWidth);
   s.t.style.transform='translate3d('+p.x+'px,'+p.y+'px,0)';s.t._p=p;
   const r=await act('pos=',{ref,x:p.x,y:p.y});snack('Moved “'+(s.t.querySelector('.dkn').textContent||'item').slice(0,40)+'”','Undo',()=>act('retract',{of:r.id}));};
@@ -4495,7 +4505,9 @@ addEventListener('resize',()=>{if(U.sel==='home')requestAnimationFrame(deskLayou
  document.addEventListener('keydown',ev=>{const t=ev.target;if(t&&t.classList&&t.classList.contains('dk')&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();deskOpen(t);}});
  /* what is under the pointer: a folder icon (drop it inside) or a name in the path above (drop it there) */
  function dropTarget(ev,self){const els=document.elementsFromPoint(ev.clientX,ev.clientY);
-  for(const e of els){if(e===self||self.contains(e))continue;const f=e.closest&&e.closest('.dk[data-k=folder]');if(f&&f!==self)return{el:f,folder:f.dataset.ref.slice(5)};const c=e.closest&&e.closest('.dpath [data-drop]');if(c)return{el:c,folder:c.dataset.drop};}return null;}
+  for(const e of els){if(e===self||self.contains(e))continue;const f=e.closest&&e.closest('.dk[data-k=folder]');if(f&&f!==self)return{el:f,folder:f.dataset.ref.slice(5)};const c=e.closest&&e.closest('.dpath [data-drop]');if(c)return{el:c,folder:c.dataset.drop};
+   const it=e.closest&&e.closest('.dk[data-k=item]');if(it&&it!==self)return{el:it,item:it.dataset.ref.slice(5)};}   // an item on an item: a folder, the way a phone does it
+  return null;}
 })();
 /* choose a picture for a folder: shrunk to a small square so it costs the log little, kept as a blob like any file */
 async function folderImage(id,files){const f=files&&files[0];if(!f)return;closeM();
