@@ -47,7 +47,15 @@ listener sees names/sizes/timing; a photographed QR is bearer until used
 (one-time secret + short expiry are the mitigation); a compromised device
 defeats everything on it.
 
-## Phase 2 — ActivityPub and AT Protocol (approved roles)
+## Phase 2 — ActivityPub and AT Protocol (approved roles) — introducers BUILT
+
+`ap:` is an **introducer + handle, never a shelf** (no create-only immutable
+store, federation trims, the actor id links every pocket that reuses it —
+§8's one-global-id problem). `atproto:` is an **introducer + personal shelf +
+wake** (repo records are signed and TID-ordered, blobs are addressable, the
+firehose is the first real subscribe). Introducers built 2026-12-12
+(`app/ap.mjs`, `app/atproto.mjs`, engine fan-out, `ap-intro`/`atproto-intro`
+suites); shelf + wake still open.
 
 `ap:` is an **introducer + handle, never a shelf** (no create-only immutable
 store, federation trims, the actor id links every pocket that reuses it —
