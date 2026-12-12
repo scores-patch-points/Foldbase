@@ -69,6 +69,8 @@ import * as Recovery from './recovery.mjs';window.EODB_RECOVERY=Recovery;
 import * as Link from './link.mjs';window.EODB_LINK=Link;import * as PimTrust from './pim-trust.mjs';window.PIM_TRUST=PimTrust;import * as PimSeal from './pim-seal.mjs';window.PIM_SEAL=PimSeal;
 import * as Chat from './chat.mjs';window.Chat=Chat;
 import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
+import * as Web from './vendor/foldchat/web.mjs';window.Web=Web;
+const HOLODECK_PROXY='https://holodeck-proxy.prometheoid.workers.dev'; // the fold's own no-record relay (same as the door's FOLD_RELAY); research fetches through it, never a live browser
 import * as B from './vendor/pharos/browser-store.mjs';
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
@@ -4317,13 +4319,22 @@ function voice(raw){if(!raw)return '';let t=String(raw);
  t=kept.join(' ');
  t=t.replace(/\n{3,}/g,'\n\n');
  return t.trim();}
-// ---- web research (foldcode's researching capacity, toy version) ----
-// search the web (Wikipedia, direct, no proxy), fetch the article, read it, ground the answer in it
+// ---- web research (the universal web source, via the no-record relay) ----
+// search the web through the relay, fetch the top hits through it, plate them, and cite by
+// address — any page, not just Wikipedia. Wikipedia direct (no proxy) is the fallback when
+// the relay is unreachable, so research still works from it. Nothing here runs a live browser.
 async function webSearch(q){try{const r=await fetch('https://en.wikipedia.org/w/api.php?action=opensearch&search='+encodeURIComponent(q)+'&limit=5&namespace=0&format=json');const d=await r.json();return (d[1]||[]).map((t,i)=>({title:t,url:d[3][i]}));}catch(e){return[];}}
 async function fetchArticle(title){try{const r=await fetch('https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&titles='+encodeURIComponent(title)+'&format=json');const d=await r.json();const pages=d.query&&d.query.pages;const p=pages&&Object.values(pages)[0];return (p&&p.extract)||'';}catch(e){return'';}}
 async function research(q){
- const results=await webSearch(q);const ground=[];
- for(const res of results.slice(0,3)){const text=await fetchArticle(res.title);if(text.length>100){const snip=text.slice(0,800);ground.push('Wikipedia "'+res.title+'": '+snip);}}
+ const ground=[];
+ try {
+   const w=await Web.webAsk(q,{proxy:HOLODECK_PROXY});
+   for(const h of w.hits) ground.push('['+h.addr+'] '+h.title+': '+h.paras.slice(Math.max(0,h.best-1),h.best+2).join(' '));
+ } catch(e) { /* the relay is unreachable: fall through to Wikipedia direct */ }
+ if(!ground.length){
+   const results=await webSearch(q);
+   for(const res of results.slice(0,3)){const text=await fetchArticle(res.title);if(text.length>100){const snip=text.slice(0,800);ground.push('Wikipedia "'+res.title+'": '+snip);}}
+ }
  if(!ground.length)return null;
  const facts=ground;const user='DATA:\n'+facts.join('\n\n')+'\n\nQuestion: '+q;
  let mouth=null;try{mouth=await askModel(user,personaFor(q));}catch(e){mouth=null;}
