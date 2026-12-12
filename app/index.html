@@ -2636,7 +2636,7 @@ function openSealedLink(token){
 }
 async function openCodeLink(code,from){history.replaceState(null,'',location.pathname+location.search);
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub" id="cmsg">Collecting your link…</p></div></div>');
- try{goJoin(await EODB_LINK.takeCode(code,from||location.origin));}catch(x){document.getElementById('cmsg').textContent=x.message;}}
+ try{goJoin(await EODB_LINK.takeCode(code,relayAt(from||location.origin)));}catch(x){document.getElementById('cmsg').textContent=x.message;}}
 function besideGo(text){const i=EODB_BESIDE.readInvite(text);if(!i)return false;history.replaceState(null,'',location.pathname+location.search+'#join='+i.link+'&beside='+String(text).replace(/\s+/g,''));location.reload();return true;}   // regex-ok: whitespace in a pasted code
 function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
 function pasteLink(){joinOpen();}
@@ -2797,7 +2797,10 @@ function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
 // Another device cannot open an address that only works on this computer. A copy running here never routes devices through itself: its links open at
 // the hosted address of its first https relay (config.js), and it makes none when it has no such relay.
 function onThisComputer(){return ['localhost','127.0.0.1','[::1]'].includes(location.hostname)||location.hostname.endsWith('.localhost');}
-const DEFAULT_ROUTES=window.EODB_ROUTES||(onThisComputer()?[]:['relay:'+location.origin]);
+// foldbase.org is GitHub Pages: it serves files and nothing else, so what a relay does (sync, pairing codes, the key sign-in's box) goes to the Cloudflare one
+const FILES_ONLY={'https://foldbase.org':'https://foldbase.prometheoid.workers.dev','https://www.foldbase.org':'https://foldbase.prometheoid.workers.dev'};
+const relayAt=origin=>FILES_ONLY[origin]||origin;
+const DEFAULT_ROUTES=window.EODB_ROUTES||(onThisComputer()?[]:['relay:'+relayAt(location.origin)]);
 /** where another device opens the app from a link made here, or null when no address works for it */
 function linkBase(){if(!onThisComputer())return location.origin+location.pathname;const r=DEFAULT_ROUTES.find(x=>String(x).startsWith('relay:https://'));try{return r?new URL(String(r).slice(6)).origin+'/':null;}catch{return null;}}
 const NO_LINK='This copy runs on this computer only, so another device cannot open its links. Add an https relay to config.js, or use the hosted app to link a device.';
@@ -3146,7 +3149,7 @@ function scopePickerHtml(){
 }
 async function showSignIn(mirror){if(guard('ask')&&!confirm('Show the sign-in code? Whoever scans it can read and change everything in this space.'))return;var l=await makeSignInLink(mirror);if(!l)return;U.shareLink=joinUrl(l);
  // the app has no server to leave a one-time code on: the code is the link itself, read from this screen by the other phone (the screen says so)
- if(window.EODB_SHELL)U.codeLink=U.shareLink;else try{U.codeLink=linkBase()+'#p='+await EODB_LINK.offerCode(l,new URL(linkBase()).origin,await ENGINE.relayHeaders(new URL(linkBase()).origin));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
+ if(window.EODB_SHELL)U.codeLink=U.shareLink;else try{U.codeLink=linkBase()+'#p='+await EODB_LINK.offerCode(l,relayAt(new URL(linkBase()).origin),await ENGINE.relayHeaders(relayAt(new URL(linkBase()).origin)));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
 // drawn as SVG, not on a canvas: Tor Browser will not let a canvas be read back, so a code drawn on one comes out as noise
 async function qrUrl(text,o){return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(await QRCodeLib.toString(text,{type:'svg',...o}));}
 let QR_CACHE=null,QR_FOR=null;async function drawQr(){if(!U.qr)return;const img=document.getElementById('qrimg');if(!img||!window.QRCodeLib)return;
