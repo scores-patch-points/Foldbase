@@ -24,11 +24,22 @@ export const AUTHKINDS = {
   oauth2: { label: 'Sign in', hint: 'sign in with the service; this page exchanges the answer for a token' },
 };
 
-/** the personalised client for a service, or nothing: `EODB_GITHUB_CLIENT_ID` / `EODB_GITHUB_CLIENT_SECRET` win. */
+/**
+ * our own apps, baked in because a client id is public, not a secret (google-account.mjs does the same).
+ * config.js (`EODB_GITHUB_CLIENT_ID` / `EODB_GITHUB_CLIENT_SECRET`, and the same for Google) wins wherever it is set.
+ * GitHub app: foldbase.org (https://github.com/apps/foldbase-org), owned by @clovenbradshaw-ctrl.
+ */
+const OUR_CLIENTS = {
+  GITHUB: { id: 'Iv23livftc7ZekSCjCvL' },
+  GOOGLE: { id: '568588995730-tghfi42lqs3kumj7vd5hbtvrimcf5d63.apps.googleusercontent.com' },
+};
+
+/** the personalised client for a service: ours baked in, theirs or ours from config. Never a default that is nobody's. */
 export function clientFor(key) {
   const g = typeof globalThis !== 'undefined' ? globalThis : {};
   const up = String(key || '').toUpperCase();
-  return { id: g[`EODB_${up}_CLIENT_ID`] || '', secret: g[`EODB_${up}_CLIENT_SECRET`] || '' };
+  const ours = OUR_CLIENTS[up] || {};
+  return { id: g[`EODB_${up}_CLIENT_ID`] || ours.id || '', secret: g[`EODB_${up}_CLIENT_SECRET`] || '' };
 }
 
 export const SERVICES = [
