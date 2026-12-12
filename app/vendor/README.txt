@@ -25,7 +25,12 @@ Also vendored, never edited: @noble/post-quantum 0.8.0 (MIT, Paul Miller), in ph
 
 Also vendored, never edited: the chat modules of The Fold (github.com/scores-patch-points/the-fold, folder foldbase-chat/), copied to chat/ from its commit named below.
 Their hashes are in VENDOR.sha256 under the name chat/<file>. To update: copy the files from a newer commit of the-fold's foldbase-chat/, regenerate those lines (shasum -a 256 chat/*.mjs), and change the commit below.
-foldbase-chat commit: a8d6e398d2254c60a1e44d0d046dce1b7b58ee8e
+Not vendored on purpose: serve-reader.mjs (the app runs its own backend at app/serve-reader.mjs) and index.mjs (the app's browser entrypoint is app/chat.mjs, which re-exports only the browser-safe modules; the upstream index also pulls node-only pipe/runChat).
+foldbase-chat commit: 017eb0b67eb696246fc499798f3d8c64b14dee93
+
+Also vendored, never edited: the universal web source of foldchat (github.com/scores-patch-points/foldchat, web.mjs: fetch a named URL or search via the no-record relay, plate it, cite by address; browser-safe, no node imports), copied to foldchat/ from its commit named below.
+Its hash is in VENDOR.sha256 under the name foldchat/web.mjs. To update: copy web.mjs from a newer commit of foldchat, regenerate that line, and change the commit below. The app's search bar and research path import it from there.
+foldchat commit: e2a44db0d441695d096e9b879ff009cdbf13dfbf
 
 Also vendored, never edited: alhazen.js (the structural reader; MIT per its package.json) of the Alhazen repository, copied to alhazen/ from its commit named below.
 It reads no scans itself (no OCR). It is carried for layout reading; the comparison view does not use it to decide what matches.

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OPS } from '../engine.mjs';
 import { bin, restore, deadSet, actions } from '../history.mjs';
-import * as Chat from '../vendor/chat/index.mjs';
+import * as Chat from '../chat.mjs';
 
 let n = 0, t = 1_000_000;
 const E = (op, body) => ({ id: `e${++n}`, op, body, ts: (t += 5000), writer: 'me', of: [] });
