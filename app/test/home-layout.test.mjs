@@ -36,7 +36,15 @@ test('Home is a widget mosaic over an icon grid, with Suggested and a day-groupe
   const wid = page.slice(page.indexOf('function homeWid(){'), page.indexOf('/* putting the icons where they go'));
   assert.ok(wid.includes('homeRecent()') && wid.includes('homeSuggested()'), 'the widget mosaic holds Recent and Suggested');
   assert.ok(page.includes('<b>Desktop</b>') && page.includes('newFolder(\\\'home\\\')'), 'the desktop header owns the path and New folder');
-  assert.ok(page.includes('class="card wid wid-a span2"><b>Recent</b>') && page.includes('<b>Suggested</b>'), 'both are widget cards, not bare lists under the toolbar');
+  assert.ok(page.includes('card wid wid-') && page.includes('wash[x.id]') && page.includes('data-wid=') && page.includes("esc(WTITLES[x.id])"), 'both are widget cards, not bare lists under the toolbar');
+});
+
+test('the widgets are a person\'s to arrange: moved, widened, hidden and put back, kept on this device', () => {
+  assert.ok(page.includes("const WTITLES={recent:'Recent',suggested:'Suggested',quick:'Quick add',space:'This space'}") && page.includes("WKEY='eodb-home-widgets'"), 'a named arrangement, kept per device');
+  for (const fn of ['widgetMove', 'widgetSpan', 'widgetHide', 'widgetShow', 'widgetEdit']) assert.ok(page.includes('function ' + fn + '('), fn + ' exists');
+  assert.ok(page.includes("onclick=\"widgetEdit()\">'+(WEDIT?'Done':'Edit widgets')"), 'an Edit widgets switch');
+  assert.ok(page.includes('Hidden: ') && page.includes("onclick=\"widgetShow("), 'what is hidden can be put back');
+  assert.ok(page.includes('data-wid="') && page.includes('document.elementFromPoint(ev.clientX,ev.clientY)'), 'a widget is dragged by its header, by pointer, so a phone works');
 });
 
 test('a pop-up menu opens downward and right-aligned on a phone too: upward from a top toolbar leaves the window, left-aligned from a right-end button leaves its side', () => {
