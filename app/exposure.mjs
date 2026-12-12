@@ -1,0 +1,110 @@
+// exposure.mjs: who can see what in this space, in plain words. Pure strings: no DOM, no engine, no clock.
+// The screen answers three questions for every holder of a key and every provider that keeps a copy:
+//   what can they READ, what can they CHANGE, and what can they see ABOUT you.
+// Rendered through the page's own helpers ({ esc, ic }), the same way syncmap-ui.mjs and security-guide.mjs are.
+//
+// The one rule this rests on (sharing-levels.md): whoever holds a space's key can read everything in it, so a
+// narrower share is a narrower key, never a nicer request. A provider that has no key keeps only locked bytes.
+
+/** a provider (a route that keeps a locked copy) and what it can see about you; null for a route that is not a provider */
+function placeOf(uri) {
+  const u = String(uri || '');
+  if (u.startsWith('webrtc:') || u.startsWith('nearby:')) return null;   // a device connecting straight, not a third party that keeps a copy
+  if (u.startsWith('gdrive:') || u.startsWith('gscript:')) return { id: 'gdrive', name: 'Your Google Drive', icon: 'upload-simple', sees: 'Google sees when you save and how much, and your account and address. It never has the key, and it never learns who you share with.' };
+  if (u.startsWith('gmail:')) return { id: 'gmail', name: 'Your Gmail', icon: 'envelope', sees: 'Google sees when you sync and how much, and your account and address. It never has the key.' };
+  if (u.startsWith('outlook:')) return { id: 'outlook', name: 'Your Microsoft 365 mail', icon: 'envelope', sees: 'Microsoft sees when you sync and how much, and your account and address. It never has the key.' };
+  if (u.startsWith('jmap:')) return { id: 'jmap', name: 'Your Fastmail', icon: 'envelope', sees: 'Fastmail sees when you sync and how much, and your account and address. It never has the key.' };
+  if (u.startsWith('filen:')) return { id: 'filen', name: 'Your Filen', icon: 'hard-drives', sees: 'Filen sees when you sync and how much. It never has the key.' };
+  if (u.startsWith('mailbox:')) return { id: 'mailbox', name: 'A mailbox server', icon: 'broadcast', sees: 'Sees when you sync and how big each change is. It holds only locked bytes and has no key.' };
+  if (u.startsWith('nostr:')) return { id: 'nostr', name: 'An introduction relay', icon: 'broadcast', sees: 'Helps two devices find each other. It sees the addresses of the devices that talk to it, and holds only short-lived locked notes that are gone in ten minutes, never anything of the space.' };
+  let host = '';
+  try { host = new URL(u.replace(/^[a-z]+:/, '').split('#')[0]).host; } catch { host = u.split(':')[0]; }   // regex-ok: splitting a route, not language
+  return { id: 'relay', name: host || 'A relay', icon: 'broadcast', sees: 'Sees when you sync and how big each change is, and your network address. It holds only locked bytes and has no key, and it knows no names.' };
+}
+
+/**
+ * the exposure of a space, computed from the facts the engine holds.
+ * `facts`: { role: 'solo'|'founder'|'guest', mirror: boolean, devices: [{ name, mirror, assistant }], routes: [{ uri }] }
+ */
+export function exposure(facts = {}) {
+  const role = facts.role || 'solo';
+  const mirror = !!facts.mirror;
+  const devices = Array.isArray(facts.devices) ? facts.devices : [];
+  const routes = (facts.routes || []).map((r) => placeOf(r.uri)).filter(Boolean);
+
+  const full = [], readonly = [], providers = [];
+
+  const selfAbout = role === 'guest'
+    ? 'Joined this space: it holds the space key, so it can read everything in it.'
+    : role === 'solo'
+      ? 'The only place the space lives. Nothing leaves this device.'
+      : 'Made this space and holds its key.';
+  const self = { name: 'This device', icon: 'key', read: 'Everything in the space', level: 'everything', change: mirror ? 'View only' : 'Can change', chip: mirror ? 'c-b' : 'c-w', about: selfAbout };
+  (mirror ? readonly : full).push(self);
+
+  for (const d of devices) {
+    const a = {
+      name: d.name || 'A device',
+      icon: d.assistant ? 'note-pencil' : d.mirror ? 'eye' : 'user',
+      read: 'Everything in the space',
+      level: 'everything',
+      change: d.assistant ? (d.mirror ? 'View only' : 'Can add and change, not delete') : d.mirror ? 'View only' : 'Can change',
+      chip: d.assistant && !d.mirror ? 'c-w' : d.mirror ? 'c-b' : 'c-w',
+      about: d.assistant
+        ? 'An assistant you connected. What it reads also goes to its AI service as part of your conversation.'
+        : d.mirror
+          ? 'A view-only device. It reads everything, but nothing it writes is accepted.'
+          : 'Holds the space key, so it reads every table, note, file and message, and can change them.',
+    };
+    (d.mirror ? readonly : full).push(a);
+  }
+
+  for (const r of routes) {
+    providers.push({ name: r.name, icon: r.icon, read: 'Nothing readable (locked bytes, no key)', level: 'locked', change: 'Nothing', chip: 'c-ok', about: r.sees });
+  }
+
+  // this device and every other device all hold the key: all read everything
+  const holders = 1 + devices.length;
+  const headline = role === 'solo'
+    ? { tone: 'off', icon: 'lock-simple', title: 'Only this device can see the space', detail: 'Nothing is shared yet, so nothing leaves it. Add a device to use it on your phone or another computer.' }
+    : { tone: 'ok', icon: 'eye', title: `${holders} ${holders === 1 ? 'holder' : 'holders'} can read everything in it`, detail: 'Whoever holds the space key reads it all. The places below keep only locked copies, and can read nothing.' };
+
+  const groups = [
+    { title: 'READS AND CHANGES EVERYTHING', actors: full },
+    { title: 'READS EVERYTHING, CHANGES NOTHING', actors: readonly },
+    { title: 'PROVIDERS THAT KEEP A LOCKED COPY', actors: providers },
+  ].filter((g) => g.actors.length);
+
+  const notes = [
+    'A file you share by link carries only that file\u2019s own key: it opens one file and nothing else, and the sharer cannot see whether it was opened.',
+    'A sealed copy you share is locked with a password. Whoever carries it sees only locked bytes; with the password, everything inside opens. Send the password a different way from the link.',
+    'What this screen cannot promise: a holder that already received a key keeps what it saw; cutting one off stops the future, not the past. A provider can change what it does.',
+  ];
+
+  return { headline, groups, notes, solo: role === 'solo' };
+}
+
+const DOT = { everything: 'var(--bad)', locked: 'var(--ok)', one: 'var(--warn)', answers: 'var(--warn)' };
+
+/** the card as HTML, drawn with the page's own colours and helpers */
+export function exposureCard(facts, h = {}) {
+  const esc = h.esc || ((s) => String(s ?? ''));
+  const ic = h.ic || (() => '');
+  const m = exposure(facts);
+  let out = `<div class="nstat ${m.headline.tone === 'off' ? 'solo' : ''}">${ic(m.headline.icon)}<div><b>${esc(m.headline.title)}</b><small>${esc(m.headline.detail)}</small></div></div>`;
+  for (const g of m.groups) {
+    out += `<div class="gt">${esc(g.title)}</div><div class="card" style="padding:0;overflow:hidden">`;
+    for (const a of g.actors) {
+      out += '<div style="display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-bottom:1px solid var(--line)">'
+        + `<span style="flex:none;width:10px;height:10px;border-radius:50%;background:${DOT[a.level] || 'var(--mut)'};margin-top:5px"></span>`
+        + '<div style="flex:1;min-width:0">'
+        + `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:14px">${esc(a.name)}</b><span class="chip ${a.chip}">${esc(a.change)}</span></div>`
+        + `<div style="margin-top:3px;font-size:13px">${esc(a.read)}</div>`
+        + `<div style="margin-top:2px;font-size:12.5px;color:var(--mut)">${esc(a.about)}</div>`
+        + '</div></div>';
+    }
+    out += '</div>';
+  }
+  out += `<div class="note" style="margin:8px 0 0">${m.notes.map((n) => esc(n)).join('<br>')}</div>`;
+  return out;
+}
