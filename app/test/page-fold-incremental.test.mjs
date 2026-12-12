@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import * as Chat from '../vendor/chat/index.mjs';
+import * as Chat from '../chat.mjs';
 import { seeded, randomOp } from './fixtures/page-fold-ops.mjs';
 
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
