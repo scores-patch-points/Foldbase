@@ -158,19 +158,23 @@ window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own,
 <style>.kgrid{columns:230px;column-gap:12px;margin-bottom:14px}.kcard{break-inside:avoid;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;cursor:pointer;overflow-wrap:anywhere}.kcard:hover{border-color:var(--line2)}.kt{font-weight:600;margin-bottom:6px}.ktx{white-space:pre-wrap;margin-bottom:4px}
 .kchk{display:flex;gap:8px;align-items:flex-start}.kchk.done span{text-decoration:line-through;color:var(--mut)}.kacts{display:flex;gap:4px;justify-content:flex-end;margin-top:6px}.kpin{float:right;color:var(--mut)}.kpin svg{width:15px;height:15px}
 .ktake,.kbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}.ktakein{flex:1;min-width:200px;text-align:left;font:inherit;color:var(--mut);background:var(--s1);border:1px solid var(--line2);border-radius:10px;padding:12px 14px;cursor:text}.kbar input{flex:1;min-width:180px;font:inherit;color:var(--ink);background:var(--s1);border:1px solid var(--line2);border-radius:8px;padding:8px 12px}
-.ked{display:flex;flex-direction:column;gap:10px;border-radius:10px;padding:12px}.ked input:not([type=checkbox]),.ked textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px}.ked textarea{resize:vertical}.krow{display:flex;gap:8px;align-items:flex-start}#kitems{display:flex;flex-direction:column;gap:6px}#kitems .kitem{flex:1;min-width:0}.rrow{display:flex;gap:10px;align-items:center;width:100%;padding:10px 8px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}.rrow:last-child{border-bottom:0}.rrow .rname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.widgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:12px}.widgrid .card{margin:0}.widgrid .span2{grid-column:span 2}.gtsub{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:600;padding:8px 4px 2px}
+.ked{display:flex;flex-direction:column;gap:10px;border-radius:10px;padding:12px}.ked input:not([type=checkbox]),.ked textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px}.ked textarea{resize:vertical}.krow{display:flex;gap:8px;align-items:flex-start}#kitems{display:flex;flex-direction:column;gap:6px}#kitems .kitem{flex:1;min-width:0}.rrow{display:flex;gap:10px;align-items:center;width:100%;padding:10px 8px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}.rrow:last-child{border-bottom:0}.rrow .rname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.widgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:dense;gap:12px;margin-bottom:12px}.widgrid .card{margin:0}.widgrid .span2{grid-column:span 2}.gtsub{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:600;padding:8px 4px 2px}
+.widhead{display:flex;align-items:center;gap:6px;margin-bottom:4px}.widhead b{margin:0}
+.widctl{display:inline-flex;gap:0;margin-left:auto}.widctl .b{padding:2px 4px;min-height:0}.widctl svg{width:14px;height:14px}
+.widedit .wid{outline:1px dashed var(--line2);outline-offset:3px}.widedit .widhead{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.wid.wdrag{opacity:.7;outline:2px solid var(--acc)}
 .wid{border-radius:16px;padding:14px 16px;min-height:96px}.wid>b:first-child{display:block;margin-bottom:6px}
 /* a soft wash per widget, the way a home screen tints its cards; low alpha so both themes keep it gentle */
 .wid-a{background:linear-gradient(160deg,#8ab4ff1f,#e0a0c014),var(--s1)}
 .wid-b{background:linear-gradient(160deg,#56d3641a,#f0b42912),var(--s1)}
 .wid-c{background:linear-gradient(160deg,#e0a0c01f,#8ab4ff12),var(--s1)}
 .wid-d{background:linear-gradient(160deg,#f0b4291a,#56d36412),var(--s1)}
-.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
-.stat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px;border:0;border-radius:10px;background:var(--s2);color:var(--ink);font:inherit;cursor:pointer;min-width:0}
-.stat:hover{background:var(--sel2)}.stat b{font-size:19px;line-height:1.1}.stat small{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:11.5px;white-space:nowrap}.stat small svg{width:12px;height:12px}
+.statgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.stat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px;border:0;border-radius:10px;background:var(--s2);color:var(--ink);font:inherit;cursor:pointer;min-width:0;overflow:hidden}
+.stat:hover{background:var(--sel2)}.stat b{font-size:19px;line-height:1.1}.stat small{display:inline-flex;align-items:center;gap:3px;max-width:100%;color:var(--mut);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stat small svg{flex:none;width:11px;height:11px}
 /* app-icon colour: the shape of the thing at a glance, in the soft pastels a home screen uses (Phosphor line icons on top) */
 .dki[data-ic=note-pencil]{background:#f7d77440;color:#b98b0a}.dki[data-ic=file-text]{background:#9dc1ff40;color:#4a7fe0}.dki[data-ic=grid-nine]{background:#9fe8ae40;color:#2f9e4b}.dki[data-ic=table]{background:#f2b8d840;color:#a85a90}.dki[data-ic=archive]{background:#f8cf7a40;color:#b07f0e}.dki[data-ic=film-slate]{background:#f2b8d840;color:#a85a90}.dk:hover .dki{transform:scale(1.06)}.dki{transition:transform .14s ease}
-@media (max-width:800px){.widgrid{grid-template-columns:1fr 1fr}.widgrid .span2{grid-column:1/-1}.statgrid{grid-template-columns:1fr 1fr}}.wid .widrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.sg{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--s1);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0}.sg:hover{border-color:var(--line2)}.sg .sgic svg{width:20px;height:20px;color:var(--mut)}.sg .sgn{font-size:13.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg .sgs{font-size:12px;color:var(--mut)}.sg.more{align-items:center;justify-content:center;color:var(--mut);font-size:13px}@media (max-width:800px){.widgrid{grid-template-columns:1fr}.sgrid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:1100px){.widgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:800px){.widgrid{grid-template-columns:1fr 1fr}.widgrid .span2{grid-column:1/-1}.statgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}.wid .widrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.sg{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--s1);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0}.sg:hover{border-color:var(--line2)}.sg .sgic svg{width:20px;height:20px;color:var(--mut)}.sg .sgn{font-size:13.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg .sgs{font-size:12px;color:var(--mut)}.sg.more{align-items:center;justify-content:center;color:var(--mut);font-size:13px}@media (max-width:800px){.widgrid{grid-template-columns:1fr}.sgrid{grid-template-columns:repeat(2,1fr)}}
 .kcols{display:flex;gap:8px;flex-wrap:wrap}.kdot{width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);cursor:pointer}.kdot.on{outline:2px solid var(--acc)}
 #storebar{position:fixed;right:10px;bottom:8px;background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--mut);z-index:50}#storebar.bad{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
 #cantsave{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:100;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 24px);background:var(--warnbg);color:var(--ink);border:2px solid var(--warn);border-radius:12px;padding:8px 14px;font:13px/1.4 system-ui;pointer-events:none}#cantsave button{pointer-events:auto;flex:none}body:has(#cantsave) #storebar{bottom:76px}body:has(#cantsave) section.main#main{padding-bottom:76px!important}
@@ -4417,17 +4421,51 @@ function homeRecent(){
   h+='<button class="rrow" data-menu="item" data-k="'+esc(x.k)+'" data-key="'+esc(x.key)+'" data-sec="home" onclick="openRecent('+i+')"><span class="fav kind">'+ic(k[3])+'</span><span class="rname">'+esc(x.name||'Untitled')+'</span><span class="note">'+esc(k[1].replace(/s$/,'')+(x.ts?' · '+ago(x.ts):''))+'</span></button>';});
  return h;
 }
-/* the widget mosaic, as a home screen: mixed sizes, a stat tile per count, the suggestion strip as a widget */
+/* the widget mosaic, as a home screen: mixed sizes, a stat tile per count, the suggestion strip as a widget,
+   and the widgets themselves are a person's to arrange: moved, widened, hidden, and put back. The arrangement is
+   kept on this device only (a way of looking, like the view mode), in its own order. */
+const WTITLES={recent:'Recent',suggested:'Suggested',quick:'Quick add',space:'This space'}, WKEY='eodb-home-widgets';
+const WDEF=()=>[{id:'recent',span:2},{id:'suggested',span:2},{id:'quick',span:1},{id:'space',span:1}];
+let WEDIT=false;
+function widgetsRead(){let v=null;try{v=JSON.parse(localStorage.getItem(WKEY)||'null');}catch(e){}
+ const out=[],known=new Set(WDEF().map(x=>x.id));
+ if(Array.isArray(v))for(const x of v)if(x&&known.has(x.id))out.push({id:x.id,span:x.span===1?1:2,hidden:!!x.hidden});
+ for(const d of WDEF())if(!out.some(x=>x.id===d.id))out.push({id:d.id,span:d.span,hidden:false});
+ return out;}
+function widgetsWrite(v){try{localStorage.setItem(WKEY,JSON.stringify(v));}catch(e){}render();}
+function widgetMove(id,dir){const w=widgetsRead(),i=w.findIndex(x=>x.id===id),j=i+dir;if(i<0||j<0||j>=w.length)return;[w[i],w[j]]=[w[j],w[i]];widgetsWrite(w);}
+function widgetSpan(id){const w=widgetsRead(),x=w.find(y=>y.id===id);if(x){x.span=x.span===2?1:2;widgetsWrite(w);}}
+function widgetHide(id){const w=widgetsRead(),x=w.find(y=>y.id===id);if(x){x.hidden=true;widgetsWrite(w);}}
+function widgetShow(id){const w=widgetsRead(),x=w.find(y=>y.id===id);if(x){x.hidden=false;widgetsWrite(w);}}
+function widgetEdit(){WEDIT=!WEDIT;render();}
 function homeWid(){
- const recent=homeRecent(),sug=homeSuggested();
  const nn=D.docs.filter(d=>d.kind==='note'&&!d.archived).length,nd=D.docs.filter(d=>d.kind!=='note').length,nf=D.files.length;
  const stat=(n,l,i,go)=>'<button class="stat" onclick="'+go+'"><b>'+n+'</b><small>'+ic(i)+' '+l+'</small></button>';
- const counts='<div class="card wid wid-d"><b>This space</b><div class="statgrid">'+stat(nn,'notes','note-pencil',"U.sel='notes';render()")+stat(nd,'docs','file-text',"U.sel='docs';render()")+stat(nf,'files','archive',"U.sel='files';render()")+'</div></div>';
- const quick=ENGINE.mirror?'':'<div class="card wid wid-c"><b>Quick add</b><div class="widrow"><button class="b" onclick="keepNew(false)">'+ic('note-pencil')+' Note</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button><button class="b" onclick="recStart()">'+ic('microphone')+' Voice</button></div></div>';
- return '<div class="gt">WIDGETS</div><div class="widgrid">'
-  +(recent?'<div class="card wid wid-a span2"><b>Recent</b>'+recent+'</div>':'')
-  +(sug?'<div class="card wid wid-b span2"><b>Suggested</b>'+sug+'</div>':'')
-  +quick+counts+'</div>';}
+ const made={
+  recent:homeRecent(),
+  suggested:homeSuggested(),
+  quick:ENGINE.mirror?'':'<div class="widrow"><button class="b" onclick="keepNew(false)">'+ic('note-pencil')+' Note</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button><button class="b" onclick="recStart()">'+ic('microphone')+' Voice</button></div>',
+  space:'<div class="statgrid">'+stat(nn,'notes','note-pencil',"U.sel='notes';render()")+stat(nd,'docs','file-text',"U.sel='docs';render()")+stat(nf,'files','archive',"U.sel='files';render()")+'</div>',
+ };
+ const w=widgetsRead(),shown=w.filter(x=>!x.hidden&&made[x.id]),hidden=w.filter(x=>x.hidden&&made[x.id]);
+ const wash={recent:'a',suggested:'b',quick:'c',space:'d'};
+ const ctl=x=>WEDIT?'<span class="widctl"><button class="b g" title="Move left" aria-label="Move left" onclick="widgetMove(\''+x.id+'\',-1)">'+ic('arrow-left')+'</button><button class="b g" title="Move right" aria-label="Move right" onclick="widgetMove(\''+x.id+'\',1)">'+ic('arrow-right')+'</button><button class="b g" title="'+(x.span===2?'Make narrow':'Make wide')+'" aria-label="Resize" onclick="widgetSpan(\''+x.id+'\')">'+ic('arrows-out-simple')+'</button><button class="b g" title="Hide" aria-label="Hide" onclick="widgetHide(\''+x.id+'\')">'+ic('x')+'</button></span>':'';
+ const card=x=>'<div class="card wid wid-'+wash[x.id]+' span'+x.span+'" data-wid="'+x.id+'"><div class="widhead"><b>'+esc(WTITLES[x.id])+'</b>'+ctl(x)+'</div>'+made[x.id]+'</div>';
+ return '<div class="gt" style="display:flex;align-items:center">WIDGETS<button class="b g" style="margin-left:auto" onclick="widgetEdit()">'+(WEDIT?'Done':'Edit widgets')+'</button></div>'
+  +'<div class="widgrid'+(WEDIT?' widedit':'')+'">'+shown.map(card).join('')+'</div>'
+  +(hidden.length?'<div class="note" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">Hidden: '+hidden.map(x=>'<button class="b g" onclick="widgetShow(\''+x.id+'\')">'+ic('plus')+' '+esc(WTITLES[x.id])+'</button>').join('')+'</div>':'');
+}
+/* in edit mode, dragging a widget by its header puts it where you drop it (a pointer drag, so a phone works too) */
+(()=>{let g=null;
+ document.addEventListener('pointerdown',ev=>{if(!WEDIT)return;const h=ev.target.closest&&ev.target.closest('.widhead');if(!h||ev.target.closest('button'))return;const el=h.closest('.wid');if(!el||!el.dataset.wid)return;g={el,id:el.dataset.wid,x:ev.clientX,y:ev.clientY,pid:ev.pointerId,on:false};});
+ document.addEventListener('pointermove',ev=>{if(!g||ev.pointerId!==g.pid)return;if(!g.on){if(Math.hypot(ev.clientX-g.x,ev.clientY-g.y)<8)return;g.on=true;g.el.classList.add('wdrag');}ev.preventDefault();});
+ const end=ev=>{if(!g||ev.pointerId!==g.pid)return;const s=g;g=null;s.el.classList.remove('wdrag');if(!s.on)return;
+  const t=document.elementFromPoint(ev.clientX,ev.clientY),tel=t&&t.closest?t.closest('.wid'):null;if(!tel||tel===s.el)return;
+  const w=widgetsRead(),from=w.findIndex(x=>x.id===s.id),to=w.findIndex(x=>x.id===tel.dataset.wid);if(from<0||to<0)return;
+  const [x]=w.splice(from,1);w.splice(to,0,x);widgetsWrite(w);};
+ document.addEventListener('pointerup',end);
+ document.addEventListener('pointercancel',()=>{if(g){g.el.classList.remove('wdrag');g=null;}});
+})();
 /* putting the icons where they go; this runs after every draw and when the window changes size */
 function deskLayout(){const d=document.getElementById('desk');if(!d||!DK)return;const w=d.clientWidth,els=[...d.children];if(!w)return;
  const r=DK.layout(els.map(e=>({key:e.dataset.ref})),Object.fromEntries(POS()),w);
