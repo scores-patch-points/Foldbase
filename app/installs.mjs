@@ -218,7 +218,7 @@ export const APPS = [
     speaks: [], serves: [],
     writes: 'text files in this browser\'s OPFS workspace (agent-fs.mjs), sealed at rest (agent-seal.mjs); each change is listed under the answer and can be put back from the Agent panel, or kept in the space as versioned files', joins: 'n/a',
     files: ['app/agent.mjs', 'app/agent-fs.mjs', 'app/agent-seal.mjs', 'app/agent-key.mjs', 'app/BROWSER-AGENT.md'], tests: ['app/test/agent.test.mjs', 'app/test/agent-fs.test.mjs', 'app/test/agent-seal.test.mjs', 'app/test/agent-key.test.mjs'],
-    limits: ['no shell, tests, git or compiler: a browser has no process', 'a model on another machine is used only over https or an .onion (a plain address is refused, not warned about)', 'the workspace is this browser\'s OPFS: another browser or device has a different one', 'sealed against file-level snooping, not against anyone holding the unlocked device — until a space opens, when the key wraps under the space key', 'the model key is kept in this browser\'s storage'],
+    limits: ['no shell, tests, git or compiler: a browser has no process', 'a model on another machine is used only over https or an .onion (a plain address is refused, not warned about)', 'the workspace is this browser\'s OPFS: another browser or device has a different one', 'sealed against file-level snooping, not against anyone holding the unlocked device — until a space opens, when the key wraps under the space key; adding a password re-seals everything under a fresh key', 'the model key is kept in this browser\'s storage'],
   },
   {
     id: 'email-bridge', label: 'Email bridge (IMAP/SMTP)', role: 'tool', runtime: 'node', status: 'tested',
