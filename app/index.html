@@ -158,7 +158,19 @@ window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own,
 <style>.kgrid{columns:230px;column-gap:12px;margin-bottom:14px}.kcard{break-inside:avoid;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;cursor:pointer;overflow-wrap:anywhere}.kcard:hover{border-color:var(--line2)}.kt{font-weight:600;margin-bottom:6px}.ktx{white-space:pre-wrap;margin-bottom:4px}
 .kchk{display:flex;gap:8px;align-items:flex-start}.kchk.done span{text-decoration:line-through;color:var(--mut)}.kacts{display:flex;gap:4px;justify-content:flex-end;margin-top:6px}.kpin{float:right;color:var(--mut)}.kpin svg{width:15px;height:15px}
 .ktake,.kbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}.ktakein{flex:1;min-width:200px;text-align:left;font:inherit;color:var(--mut);background:var(--s1);border:1px solid var(--line2);border-radius:10px;padding:12px 14px;cursor:text}.kbar input{flex:1;min-width:180px;font:inherit;color:var(--ink);background:var(--s1);border:1px solid var(--line2);border-radius:8px;padding:8px 12px}
-.ked{display:flex;flex-direction:column;gap:10px;border-radius:10px;padding:12px}.ked input:not([type=checkbox]),.ked textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px}.ked textarea{resize:vertical}.krow{display:flex;gap:8px;align-items:flex-start}#kitems{display:flex;flex-direction:column;gap:6px}#kitems .kitem{flex:1;min-width:0}.rrow{display:flex;gap:10px;align-items:center;width:100%;padding:10px 8px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}.rrow:last-child{border-bottom:0}.rrow .rname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.widgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.widgrid .card{margin:0}.wid .widrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.sg{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--s1);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0}.sg:hover{border-color:var(--line2)}.sg .sgic svg{width:20px;height:20px;color:var(--mut)}.sg .sgn{font-size:13.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg .sgs{font-size:12px;color:var(--mut)}.sg.more{align-items:center;justify-content:center;color:var(--mut);font-size:13px}@media (max-width:800px){.widgrid{grid-template-columns:1fr}.sgrid{grid-template-columns:repeat(2,1fr)}}
+.ked{display:flex;flex-direction:column;gap:10px;border-radius:10px;padding:12px}.ked input:not([type=checkbox]),.ked textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px}.ked textarea{resize:vertical}.krow{display:flex;gap:8px;align-items:flex-start}#kitems{display:flex;flex-direction:column;gap:6px}#kitems .kitem{flex:1;min-width:0}.rrow{display:flex;gap:10px;align-items:center;width:100%;padding:10px 8px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}.rrow:last-child{border-bottom:0}.rrow .rname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.widgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:12px}.widgrid .card{margin:0}.widgrid .span2{grid-column:span 2}.gtsub{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:600;padding:8px 4px 2px}
+.wid{border-radius:16px;padding:14px 16px;min-height:96px}.wid>b:first-child{display:block;margin-bottom:6px}
+/* a soft wash per widget, the way a home screen tints its cards; low alpha so both themes keep it gentle */
+.wid-a{background:linear-gradient(160deg,#8ab4ff1f,#e0a0c014),var(--s1)}
+.wid-b{background:linear-gradient(160deg,#56d3641a,#f0b42912),var(--s1)}
+.wid-c{background:linear-gradient(160deg,#e0a0c01f,#8ab4ff12),var(--s1)}
+.wid-d{background:linear-gradient(160deg,#f0b4291a,#56d36412),var(--s1)}
+.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.stat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px;border:0;border-radius:10px;background:var(--s2);color:var(--ink);font:inherit;cursor:pointer;min-width:0}
+.stat:hover{background:var(--sel2)}.stat b{font-size:19px;line-height:1.1}.stat small{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:11.5px;white-space:nowrap}.stat small svg{width:12px;height:12px}
+/* app-icon colour: the shape of the thing at a glance, in the soft pastels a home screen uses (Phosphor line icons on top) */
+.dki[data-ic=note-pencil]{background:#f7d77440;color:#b98b0a}.dki[data-ic=file-text]{background:#9dc1ff40;color:#4a7fe0}.dki[data-ic=grid-nine]{background:#9fe8ae40;color:#2f9e4b}.dki[data-ic=table]{background:#f2b8d840;color:#a85a90}.dki[data-ic=archive]{background:#f8cf7a40;color:#b07f0e}.dki[data-ic=film-slate]{background:#f2b8d840;color:#a85a90}.dk:hover .dki{transform:scale(1.06)}.dki{transition:transform .14s ease}
+@media (max-width:800px){.widgrid{grid-template-columns:1fr 1fr}.widgrid .span2{grid-column:1/-1}.statgrid{grid-template-columns:1fr 1fr}}.wid .widrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.sg{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--s1);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0}.sg:hover{border-color:var(--line2)}.sg .sgic svg{width:20px;height:20px;color:var(--mut)}.sg .sgn{font-size:13.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg .sgs{font-size:12px;color:var(--mut)}.sg.more{align-items:center;justify-content:center;color:var(--mut);font-size:13px}@media (max-width:800px){.widgrid{grid-template-columns:1fr}.sgrid{grid-template-columns:repeat(2,1fr)}}
 .kcols{display:flex;gap:8px;flex-wrap:wrap}.kdot{width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);cursor:pointer}.kdot.on{outline:2px solid var(--acc)}
 #storebar{position:fixed;right:10px;bottom:8px;background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--mut);z-index:50}#storebar.bad{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
 #cantsave{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:100;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 24px);background:var(--warnbg);color:var(--ink);border:2px solid var(--warn);border-radius:12px;padding:8px 14px;font:13px/1.4 system-ui;pointer-events:none}#cantsave button{pointer-events:auto;flex:none}body:has(#cantsave) #storebar{bottom:76px}body:has(#cantsave) section.main#main{padding-bottom:76px!important}
@@ -4367,17 +4379,16 @@ function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf
  const chip=(id,t)=>'<button class="chipb'+(f===id?' on':'')+'" aria-pressed="'+(f===id)+'" onclick="U.hf=\''+id+'\';render()">'+t+'</button>';
  HS=all.filter(x=>(f==='all'||x.k===f)&&inHere('home','home:'+x.key)).slice(0,300);
  const fl=kidsOf('home',cur),crumb=(id,t)=>'<button data-drop="'+id+'" onclick="goFolder(\'home\',\''+id+'\')">'+esc(t)+'</button>';
- const tile=(ref,i,kind,icon,name,sub,img)=>'<div class="dk" role="button" tabindex="0" data-menu="desk" data-hold="no" data-ref="'+esc(ref)+'" data-k="'+kind+'" data-i="'+i+'" aria-label="'+esc(name)+(sub?', '+esc(sub):'')+'"><span class="dki'+(img?' img':'')+'">'+(img?'<img alt="" draggable="false" src="'+img+'">':ic(icon))+'</span><span class="dkn">'+esc(name)+'</span>'+
+ const tile=(ref,i,kind,icon,name,sub,img)=>'<div class="dk" role="button" tabindex="0" data-menu="desk" data-hold="no" data-ref="'+esc(ref)+'" data-k="'+kind+'" data-i="'+i+'" aria-label="'+esc(name)+(sub?', '+esc(sub):'')+'"><span class="dki'+(img?' img':'')+'" data-ic="'+esc(icon)+'">'+(img?'<img alt="" draggable="false" src="'+img+'">':ic(icon))+'</span><span class="dkn">'+esc(name)+'</span>'+
   (ENGINE.mirror?'':'<button class="dkm" aria-label="More for '+esc(name)+'" data-more="1">'+ic('dots')+'</button>')+'</div>';
  const auto=folderIcons(),tiles=fl.map((g,i)=>{const h=FIC().get('home:'+g.id);return tile('home:'+g.id,g.id,'folder',auto.get(g.id)||'folder',g.name,'folder',h?iconUrl(h):'');}).join('')+HS.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);return tile('home:'+x.key,i,'item',x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):k[3],x.name,k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):''),x.poster||'');}).join('');
  queueMicrotask(deskLayout);
  return '<h1>Home</h1>'+todayCard()
   +'<div class="chips" style="margin-top:10px">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'
-  +homeSuggested()
-  +'<div class="gt" style="display:flex;align-items:center">RECENT</div>'+homeRecent()
+  +homeWid()
   +'<div class="dbar dtools" style="margin-top:14px"><div class="dpath" style="flex:1;min-width:0">'+(cur?'<nav class="dtrail" aria-label="Folders">'+crumb('','Desktop')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join('')+'</nav>':'<b>Desktop</b>')+'</div>'
-  +'<span class="itools">'+viewToggle('home')+(ENGINE.mirror?'':'<button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'home\')">'+ic('folder-plus')+'</button>')+'</span></div>'
-  +(viewMode('home')==='table'&&(tiles||fl.length)?objTable('home',vmHomeRows(HS,fl)):tiles?'<div class="desk" id="desk">'+tiles+'</div>':'<div class="empty"><p>'+(cur?'This folder is empty.':f==='all'?'Nothing here yet.':'No '+KINDS.find(k=>k[0]===f)[1].toLowerCase()+' yet.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}
+  +'<span class="itools">'+(ENGINE.mirror?'':'<button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'home\')">'+ic('folder-plus')+'</button>')+'</span></div>'
+  +(tiles?'<div class="desk" id="desk">'+tiles+'</div>':'<div class="empty"><p>'+(cur?'This folder is empty.':f==='all'?'Nothing here yet.':'No '+KINDS.find(k=>k[0]===f)[1].toLowerCase()+' yet.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}
 const homeShown=()=>HS;
 /* Home is a Drive-style flow over a desktop, as Google Drive's Home and Keep's board do it:
    Suggested (pinned first, then newest, capped and expandable) -> Recent grouped by day -> the desktop itself,
@@ -4392,23 +4403,31 @@ function homeSuggested(){
  const list=[...P,...R].slice(0,U.sugMore?12:4);SUGGESTED=list;
  if(!list.length)return '';
  const card=x=>{const k=KINDS.find(k=>k[0]===x.k)||KINDS[0];return '<button class="sg" onclick="openSuggested('+list.indexOf(x)+')"><span class="sgic">'+ic(k[3])+'</span><span class="sgn">'+esc(x.name||'Untitled')+'</span><span class="sgs">'+esc(k[1].replace(/s$/,''))+'</span></button>';};
- return '<div class="gt">SUGGESTED</div><div class="sgrid">'+list.map(card).join('')+(all.length>4?'<button class="sg more" onclick="U.sugMore=!U.sugMore;render()">'+(U.sugMore?'Show less':(Math.min(all.length,12)-4)+' more')+'</button>':'')+'</div>';
+ return '<div class="sgrid">'+list.map(card).join('')+(all.length>4?'<button class="sg more" onclick="U.sugMore=!U.sugMore;render()">'+(U.sugMore?'Show less':(Math.min(all.length,12)-4)+' more')+'</button>':'')+'</div>';
 }
 /* Recent, grouped the way Drive groups it: Today, Yesterday, Previous 7 days, Older. Rows open in place. */
+/* Recent as rows inside the widget card, grouped by day the way Drive groups it, capped so the card stays a card */
 function homeRecent(){
- const items=homeItems().filter(x=>(U.hf||'all')==='all'||x.k===U.hf),now=new Date(),d0=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
- const g={Today:[],Yesterday:[],'Previous 7 days':[],Older:[]};
- for(const x of items){const t=x.ts||0;g[t>=d0? 'Today':t>=d0-864e5? 'Yesterday':t>=d0-7*864e5? 'Previous 7 days':'Older'].push(x);}
- RECENT=Object.values(g).flat();
- let i=0,h='';for(const [name,list] of Object.entries(g)){if(!list.length){i+=list.length;continue;}
-  h+='<div class="gt">'+esc(name.toUpperCase())+'</div><div class="card" style="padding:4px 8px">'+ list.map(x=>{const k=KINDS.find(k=>k[0]===x.k)||KINDS[0],at=i++;return '<button class="rrow" data-menu="item" data-k="'+esc(x.k)+'" data-key="'+esc(x.key)+'" data-sec="home" onclick="openRecent('+at+')"><span class="fav kind">'+ic(k[3])+'</span><span class="rname">'+esc(x.name||'Untitled')+'</span><span class="note">'+esc(k[1].replace(/s$/,'')+(x.ts?' · '+ago(x.ts):''))+'</span></button>';}).join('')+'</div>';}
+ const items=homeItems().filter(x=>(U.hf||'all')==='all'||x.k===U.hf).slice(0,8);RECENT=items;
+ const now=new Date(),d0=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+ const when=t=>t>=d0?'Today':t>=d0-864e5?'Yesterday':t>=d0-7*864e5?'Previous 7 days':'Older';
+ let last='',h='';
+ items.forEach((x,i)=>{const w=when(x.ts||0);if(w!==last){h+='<div class="gtsub">'+esc(w)+'</div>';last=w;}
+  const k=KINDS.find(k=>k[0]===x.k)||KINDS[0];
+  h+='<button class="rrow" data-menu="item" data-k="'+esc(x.k)+'" data-key="'+esc(x.key)+'" data-sec="home" onclick="openRecent('+i+')"><span class="fav kind">'+ic(k[3])+'</span><span class="rname">'+esc(x.name||'Untitled')+'</span><span class="note">'+esc(k[1].replace(/s$/,'')+(x.ts?' · '+ago(x.ts):''))+'</span></button>';});
  return h;
 }
+/* the widget mosaic, as a home screen: mixed sizes, a stat tile per count, the suggestion strip as a widget */
 function homeWid(){
+ const recent=homeRecent(),sug=homeSuggested();
  const nn=D.docs.filter(d=>d.kind==='note'&&!d.archived).length,nd=D.docs.filter(d=>d.kind!=='note').length,nf=D.files.length;
- const counts='<div class="card wid"><b>This space</b><div class="widrow"><button class="b g" onclick="U.sel=\'notes\';render()">'+nn+' note'+(nn===1?'':'s')+'</button><button class="b g" onclick="U.sel=\'docs\';render()">'+nd+' document'+(nd===1?'':'s')+'</button><button class="b g" onclick="U.sel=\'files\';render()">'+nf+' file'+(nf===1?'':'s')+'</button></div></div>';
- if(ENGINE.mirror)return '<div class="widgrid">'+counts+'</div>';
- return '<div class="widgrid"><div class="card wid"><b>Quick add</b><div class="widrow"><button class="b" onclick="keepNew(false)">'+ic('note-pencil')+' Note</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button><button class="b" onclick="recStart()">'+ic('microphone')+' Voice</button></div></div>'+counts+'</div>';}
+ const stat=(n,l,i,go)=>'<button class="stat" onclick="'+go+'"><b>'+n+'</b><small>'+ic(i)+' '+l+'</small></button>';
+ const counts='<div class="card wid wid-d"><b>This space</b><div class="statgrid">'+stat(nn,'notes','note-pencil',"U.sel='notes';render()")+stat(nd,'docs','file-text',"U.sel='docs';render()")+stat(nf,'files','archive',"U.sel='files';render()")+'</div></div>';
+ const quick=ENGINE.mirror?'':'<div class="card wid wid-c"><b>Quick add</b><div class="widrow"><button class="b" onclick="keepNew(false)">'+ic('note-pencil')+' Note</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button><button class="b" onclick="recStart()">'+ic('microphone')+' Voice</button></div></div>';
+ return '<div class="gt">WIDGETS</div><div class="widgrid">'
+  +(recent?'<div class="card wid wid-a span2"><b>Recent</b>'+recent+'</div>':'')
+  +(sug?'<div class="card wid wid-b span2"><b>Suggested</b>'+sug+'</div>':'')
+  +quick+counts+'</div>';}
 /* putting the icons where they go; this runs after every draw and when the window changes size */
 function deskLayout(){const d=document.getElementById('desk');if(!d||!DK)return;const w=d.clientWidth,els=[...d.children];if(!w)return;
  const r=DK.layout(els.map(e=>({key:e.dataset.ref})),Object.fromEntries(POS()),w);
