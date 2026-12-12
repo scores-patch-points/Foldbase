@@ -25,11 +25,14 @@ timing only, as on any relay; each side goes by an ephemeral per-space id.
 ## Far apart (the fallback)
 
 The same two codes, carried instead of scanned, with the bulky parts going
-over any introducer (relay drop, Nostr, later AP/AT — all equivalent here).
-The short codes are read aloud on a call. A part swapped on the way fails
-against the spoken code (`CODE_MISMATCH`: the key or the address was changed
-on the way). The public record then holds only sealed bytes whose authenticity
-the codes already settled.
+over any introducer (relay drop, Nostr, ActivityPub, ATProto — all equivalent
+here: sealed notes under hash names, taken once, expired in ten minutes). The
+short codes are read aloud on a call. A part swapped on the way fails against
+the spoken code (`CODE_MISMATCH`: the key or the address was changed on the
+way). The public record then holds only sealed bytes whose authenticity the
+codes already settled. Note the cost each kind charges: Nostr signs each note
+with a throwaway key (unlinkable); ActivityPub/ATProto authenticate the poster
+as a long-lived account (linkable — reach, not privacy).
 
 ## What each check is for
 

@@ -19,6 +19,8 @@ import { ids as networkIds, nodeId as nodeIdOf } from './network-id.mjs';
 import { plan as networkPlan } from './network-plan.mjs';
 import { routeMemory, unreachable } from './route-memory.mjs';
 import * as Nostr from './nostr.mjs';
+import * as Ap from './ap.mjs';
+import * as At from './atproto.mjs';
 import { driveCarrier } from './gdrive.mjs';
 import { gmailCarrier } from './gmail.mjs';
 import { outlookCarrier } from './outlook.mjs';
@@ -476,7 +478,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const nostrPool = new Map(), nostrTaken = new Set();
   const nostrAt = (url) => nostrPool.get(url) || nostrPool.set(url, Nostr.relay(url)).get(url);
   const nostrRelays = () => (share ? [...new Set([...share.routes, ...learnedVetted()])].filter((u) => u.startsWith('nostr:') && !(share.dropped || []).includes(u) && !refusedHere(u)).map((u) => u.slice('nostr:'.length)) : []);
-  const canIntroduce = () => introducers().length > 0 || nostrRelays().length > 0;
+  // AN ACTIVITYPUB DROP AND AN ATPROTO DROP AS INTRODUCERS (`ap:https://…`, `atproto:https://…`). The same sealed
+  // introduction as a Nostr note, left under a hash name only the space's devices compute, with an expiry. Like Nostr
+  // they hold nothing of the space — but unlike Nostr's throwaway keys, the production servers authenticate the poster
+  // as a long-lived account (actor / DID), so they can link introductions to it. Reach through a public server costs
+  // that link; the sealed bytes stay sealed either way. ap.mjs, atproto.mjs.
+  const apPool = new Map(), apTaken = new Set(), atPool = new Map(), atTaken = new Set();
+  const apAt = (url) => apPool.get(url) || apPool.set(url, Ap.apEndpoint(url)).get(url);
+  const atAt = (url) => atPool.get(url) || atPool.set(url, At.atEndpoint(url)).get(url);
+  const dropRelays = (scheme) => (share ? [...new Set([...share.routes, ...learnedVetted()])].filter((u) => u.startsWith(scheme + ':') && !(share.dropped || []).includes(u) && !refusedHere(u)).map((u) => u.slice(scheme.length + 1)) : []);
+  const apRelays = () => dropRelays('ap'), atRelays = () => dropRelays('atproto');
+  const canIntroduce = () => introducers().length > 0 || nostrRelays().length > 0 || apRelays().length > 0 || atRelays().length > 0;
   const nostrDrop = (url, label) => {
     const parts = async () => { const k = await spaceKeyHexOf(); return { d: hex(core.sha256(te.encode(`eodb-signal/1|${k}|${label}`))).slice(0, 32), key: await N.importKey(k) }; };
     const aad = te.encode(`eodb-signal/1|${label}`), TTL = 600;
@@ -499,17 +511,46 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     };
   };
   // Every kind of introducer the space has gets the note, and every kind is looked in: the two devices may not reach the same one.
+  // `sealedDrop` is the shared shape: seal under the space key, name by hash, expire in TTL, remember what was taken.
+  // Nostr signs each note with a throwaway key (the relay cannot link notes); AP/ATProto authenticate the poster as a
+  // long-lived account instead (their servers cannot carry a throwaway) — the bytes are sealed the same either way.
+  const sealedDrop = (send, recv, taken, label) => {
+    const parts = async () => { const k = await spaceKeyHexOf(); return { d: hex(core.sha256(te.encode(`eodb-signal/1|${k}|${label}`))).slice(0, 32), key: await N.importKey(k) }; };
+    const aad = te.encode(`eodb-signal/1|${label}`), TTL = 600;
+    return {
+      async put(bytes) {
+        const { d, key } = await parts(), iv = globalThis.crypto.getRandomValues(new Uint8Array(12)), now = Math.floor(Date.now() / 1000);
+        const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, bytes)), out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+        await send({ d, exp: now + TTL, ct: handText(out) });
+      },
+      async take() {
+        const { d, key } = await parts(), now = Math.floor(Date.now() / 1000);
+        for (const e of await recv(d, now - TTL)) {
+          if (!e || taken.has(e.id) || !Number.isFinite(e.exp) || e.exp <= now || e.exp > now + TTL || String(e.ct || '').length > DROP_MAX * 2) continue;
+          taken.add(e.id); if (taken.size > 500) taken.delete(taken.values().next().value);
+          try { const b = handBytes(e.ct); return new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: aad }, key, b.slice(12))); } catch (err) { /* not sealed under this space's key: skipped */ }
+        }
+        return null;
+      },
+    };
+  };
+  const apDrop = (url, label) => sealedDrop((n) => apAt(url).put(n), (d, since) => apAt(url).notes(d, since), apTaken, label);
+  const atDrop = (url, label) => sealedDrop((n) => atAt(url).put(n), (d, since) => atAt(url).query(d, since), atTaken, label);
   const intro = {
     async put(label, bytes) {
       let via = null, last = new Error('no relay to introduce through');
       for (const base of introducers()) { try { await drop(base, `direct|${label}`).put(bytes); via = base; break; } catch (e) { last = e; } }
-      const sent = await Promise.allSettled(nostrRelays().map((url) => nostrDrop(url, `direct|${label}`).put(bytes)));
-      if (sent.some((r) => r.status === 'fulfilled')) via = via || 'nostr'; else if (sent.length) last = sent[0].reason;
+      for (const [relays, make, name] of [[nostrRelays(), nostrDrop, 'nostr'], [apRelays(), apDrop, 'ap'], [atRelays(), atDrop, 'atproto']]) {
+        const sent = await Promise.allSettled(relays.map((url) => make(url, `direct|${label}`).put(bytes)));
+        if (sent.some((r) => r.status === 'fulfilled')) via = via || name; else if (sent.length) last = sent[0].reason;
+      }
       if (via) return via; throw last;
     },
     async take(label, via) {
-      for (const base of via && via !== 'nostr' ? [via] : introducers()) { try { const bytes = await drop(base, `direct|${label}`).take(); if (bytes) return { bytes, via: base }; } catch (e) { /* that relay is away */ } }
-      for (const url of nostrRelays()) { try { const bytes = await nostrDrop(url, `direct|${label}`).take(); if (bytes) return { bytes, via: 'nostr' }; } catch (e) { /* that relay is away */ } }
+      for (const base of via && via !== 'nostr' && via !== 'ap' && via !== 'atproto' ? [via] : introducers()) { try { const bytes = await drop(base, `direct|${label}`).take(); if (bytes) return { bytes, via: base }; } catch (e) { /* that relay is away */ } }
+      for (const [relays, make, name] of [[nostrRelays(), nostrDrop, 'nostr'], [apRelays(), apDrop, 'ap'], [atRelays(), atDrop, 'atproto']]) {
+        for (const url of relays) { try { const bytes = await make(url, `direct|${label}`).take(); if (bytes) return { bytes, via: name }; } catch (e) { /* that introducer is away */ } }
+      }
       return null;
     },
   };
