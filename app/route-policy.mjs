@@ -10,7 +10,7 @@
 // says it, from its own command line and files; nothing in the log, a link or another device does. It narrows both origins (unreachableHere). The page
 // says nothing, and what it dials is as above: a browser resolves names itself (Tor Browser reaches .onion without being told).
 
-const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum', 'nostr', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript']);   // schemes a log entry may add
+const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum', 'nostr', 'ap', 'atproto', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript']);   // schemes a log entry may add
 import { CLIENT_ID } from './gdrive.mjs';
 import { parseRoute as outlookRoute } from './outlook.mjs';
 import { HOSTS as JMAP_HOSTS } from './jmap.mjs';
@@ -41,7 +41,7 @@ export const isOnionHost = (host) => String(host).toLowerCase().replace(/\.+$/, 
 /** the host a route would dial, for the schemes whose address is a URL; null for the others (or an address that does not parse) */
 export function routeHost(uri) {
   const at = String(uri).indexOf(':'), scheme = String(uri).slice(0, at), rest = String(uri).slice(at + 1);
-  if (!['relay', 'http', 'mailbox', 'lora', 'direct'].includes(scheme)) return null;
+  if (!['relay', 'http', 'mailbox', 'lora', 'direct', 'ap', 'atproto'].includes(scheme)) return null;
   try { return new URL(rest.split('#')[0]).hostname || null; } catch { return null; }
 }
 
@@ -52,7 +52,7 @@ const NOT_OVER_TOR = {
   reticulum: 'the Reticulum bridge sends over its own networks, not through Tor',
   lxmf: 'the LXMF daemon sends over its own networks, not through Tor',
 };
-const OVER_TOR = new Set(['relay', 'http', 'mailbox', 'lora', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript', 'file']);   // web requests (fetch), or a file carried by hand. nostr (a WebSocket) is not in it: not known to go through Tor
+const OVER_TOR = new Set(['relay', 'http', 'mailbox', 'lora', 'ap', 'atproto', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript', 'file']);   // web requests (fetch), or a file carried by hand. nostr (a WebSocket) is not in it: not known to go through Tor
 
 /** why THIS node will not use a route at all, whoever named it; null when it may. `reach` is `{ onion, torOnly }`, or nothing for a node that says nothing. */
 export function unreachableHere(uri, reach) {
@@ -88,6 +88,14 @@ export function vetRoute(uri, { origin = 'log', trusted = [], onion } = {}) {
     if (u.protocol !== 'wss:') return { ok: false, why: 'a nostr relay named in the log must be wss://' };
     if (u.username || u.password) return { ok: false, why: 'credentials in a route URL are not allowed from the log' };
     if (internalHost(u.hostname) && !trusted.includes(u.host)) return { ok: false, why: `internal address ${u.hostname} cannot be added from the log` };
+    return { ok: true };
+  }
+  if (scheme === 'ap' || scheme === 'atproto') {   // an introducer, like nostr, but over plain HTTPS: it holds nothing of the space, and the server links notes to the account (no throwaway keys). A shelf is not built on either.
+    let u; try { u = new URL(uri.slice(scheme.length + 1)); } catch { return { ok: false, why: `an ${scheme} route is not a parseable URL` }; }
+    if (u.protocol !== 'https:') return { ok: false, why: `an ${scheme} route named in the log must be https://` };
+    if (u.username || u.password) return { ok: false, why: 'credentials in a route URL are not allowed from the log' };
+    if (internalHost(u.hostname) && !trusted.includes(u.host)) return { ok: false, why: `internal address ${u.hostname} cannot be added from the log` };
+    if (onion && isOnionHost(u.hostname) && !ONION_V3.test(u.hostname)) return { ok: false, why: 'that is not a whole .onion address' };
     return { ok: true };
   }
   if (scheme === 'reticulum') {

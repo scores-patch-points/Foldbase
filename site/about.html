@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foldbase: your data, sealed, in your own accounts</title>
+<meta name="description" content="Foldbase keeps your notes and files as sealed, end-to-end encrypted copies in places you already own, such as your own Gmail, Google Drive, Microsoft 365 or Fastmail. We never hold anything readable.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header class="top"><img src="icon.png" alt="Foldbase logo"><a href="about.html">Foldbase</a></header>
+
+<h1>Your data, sealed, in your own accounts.</h1>
+<p class="lede">Foldbase is a web app for keeping notes and files. It seals everything on your own device before anything leaves it, then keeps the sealed copies in a place you already own. We run no database of your data, and we cannot read it.</p>
+<p><a class="btn" href="/">Open Foldbase</a></p>
+
+<h2>How it works</h2>
+<p>When you save something, Foldbase locks it with a key that stays on your devices. Only the locked copy is stored. It can be kept in your own Gmail, your own Google Drive, your own Microsoft 365 or Fastmail mailbox, or on a relay you choose. Anyone who looks at the stored copy sees scrambled bytes.</p>
+<p>The same space opens on your other devices when you sign in to the same account there and bring the key.</p>
+
+<h2>What "Continue with Google" does</h2>
+<p>If you choose to keep your space in Google, Foldbase asks Google for one or both of these permissions. You can say no to either.</p>
+<div class="card">
+<p><strong>Gmail</strong> (Google calls this "Read, compose, and send emails from your Gmail account"). Foldbase uses it for three things only: it creates one hidden label called "Foldbase (locked)", it puts sealed messages into that label, and it reads them back or moves them to the trash when you delete something. It does not send email. Nothing arrives in your inbox. It does not look at any of your other mail.</p>
+<p><strong>Google Drive, the app's own hidden folder.</strong> This is Google's "app data" permission. Foldbase can see and change only its own hidden folder, never your other files.</p>
+</div>
+<p>All of this happens between your browser and Google. The Google sign-in token stays in your browser tab and is not sent to us. Read the <a href="privacy.html">privacy policy</a> for the full detail, including how to remove Foldbase's access at any time.</p>
+
+<h2>Good to know</h2>
+<ul>
+<li>If you lose your key and your passphrase, nobody can open your space, including us. That is the point.</li>
+<li>Gmail has no private folder, so the sealed messages are in your account's "All Mail" and in Google's search. You can read nothing from them, but you will see that they exist. A mailbox kept just for Foldbase is the careful choice.</li>
+<li>Foldbase is open source: <a href="https://github.com/scores-patch-points/Foldbase">github.com/scores-patch-points/Foldbase</a>.</li>
+</ul>
+
+<footer>
+<a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a><a href="mailto:archon@intelechia.com">Contact</a>
+<p class="small">Foldbase's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+</footer>
+</main>
+</body>
+</html>

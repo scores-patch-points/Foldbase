@@ -123,13 +123,35 @@ export async function serve(dir, opts = {}) {
         res.writeHead(204, { 'Cache-Control': 'no-store', 'Set-Cookie': pairingCookies(req, COOKIE, token) });
         return res.end();
       }
+      // the public site: pages marked public need no key and are read as "*".
+      // gated pages (access login / group:<name>) need a NAMED key — an API key acting as a
+      // writer, or a challenge signature — and are disclosed to that writer. `?as=` is ignored
+      // here on purpose: it switches the standpoint shown to a key-holder, it is not a login.
+      if (site && req.method === 'GET' && (url === '/site' || url.startsWith('/site/'))) {
+        const { renderSinglePageHtml, renderSiteHtml } = await import('./site.mjs');
+        const pagePath = url === '/site' ? null : decodeURIComponent(url.slice('/site'.length)) || '/';
+        const probe = door(req);
+        const named = probe.ok && probe.writer ? { reader: probe.writer, authed: true } : { reader: '*', authed: false };
+        if (pagePath === null) {
+          const html = await renderSiteHtml(dir, named);
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(html), 'Cache-Control': 'no-store' });
+          res.end(html);
+          return;
+        }
+        const { status, html } = await renderSinglePageHtml(dir, pagePath, named);
+        if (status === 404) return fail(res, 404, `no page ${pagePath}`);
+        if (status === 401) { res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(html); return; }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(html), 'Cache-Control': 'no-store' });
+        res.end(html);
+        return;
+      }
       // everything else needs a key
       const asker = door(req);
       if (!asker.ok) return fail(res, asker.code, asker.message);
       if (req.method === 'GET') {
         if (site && url === '/') {
-          const q = new URL(req.url, 'http://x');
-          const html = await renderSiteHtml(dir, { reader: q.searchParams.get('as') || '*' });
+          const named = asker.writer ? { reader: asker.writer, authed: true } : { reader: '*', authed: false };
+          const html = await renderSiteHtml(dir, named);
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(html), 'Cache-Control': 'no-store' });
           res.end(html);
           return;
