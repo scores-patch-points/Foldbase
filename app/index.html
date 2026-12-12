@@ -767,7 +767,7 @@ body.immersive #main .vfile{height:100dvh}
 #side .ni.shut .car svg{transform:rotate(-90deg)}
 #side .ni.sub{margin-left:38px}
 #side .corg{padding:0 12px 0 38px}
-#side .side-foot{margin:0;padding:8px 0 12px;border-top:1px solid var(--line)}
+#side .side-foot{margin:0;padding:8px 0 12px;border-top:1px solid var(--line)}.footmore{display:none}
 #side .stat{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:var(--green)}
 #side .stat:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 #side .stat.off{color:var(--mut)}
@@ -894,6 +894,7 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
  aside:where(#side){max-height:52px!important;padding-top:3px!important;padding-bottom:3px!important}body.navopen aside:where(#side){max-height:100dvh!important}
  #side.nav .sw{min-height:44px!important;padding-top:0!important;padding-bottom:0!important}#side .brand{min-height:44px}.swbtn{min-height:44px!important}#side.nav .logo{width:30px;height:30px}
   .topwrap .bcrumbs{display:none!important}
+  #side .side-foot .footmore{display:flex}body:not(.showfoot) #side .side-foot .it:not(.footmore){display:none}   /* the foot is one More row until it is asked for */
   .topwrap .widgets{padding:8px 12px 0}   /* the card lines up with the one 12px gutter, not a second one inside it */
   section.main{padding:0!important}.content{padding:8px 12px 136px!important}
  /* the bar already says which place this is: the heading stays for screen readers only */
@@ -1880,8 +1881,11 @@ function side(){
  }else if(U.nest&&B[U.nest]){
   h=top+'<nav class="sidecrumbs" aria-label="Breadcrumb"><button onclick="nestOut()">'+esc(spaceLabel())+'</button>'+ic('caret-right')+'<span class="on" aria-current="page">'+SEC_NAME[U.nest]+'</span></nav>'
    +'<div class="navscroll nested">'+(U.nest==='data'&&!ENGINE.mirror?'<div class="it ni add" onclick="openNewDialog(\'database\')">'+ic('plus')+'<span class="lb">New database</span></div>':'')+B[U.nest]+'</div>';
- }else h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
- h+='<div class="side-foot">'+(UNSAVED?nav(false,"keepNow(true)",'warning','Nothing is saved yet','','<span class="stat warn">Save</span>'):'')+nav(U.sel==='bin',"U.sel='bin';render()",'trash','Recycle bin',binItems().length)+nav(U.sel==='actions',"U.sel='actions';render()",'clock-counter-clockwise','Actions')+nav(U.sel==='branches',"U.sel='branches';render()",'git-branch','Branches','',ENGINE.branch.open==='main'?'':'<span class="stat warn">On a branch</span>')+nav(U.sel==='cloud',"U.sel='cloud';render()",'hard-drives','My cloud')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings','',netDot())+nav(false,"toggleSide()",'arrow-left','Hide sidebar','','<kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318\\':'Ctrl \\')+'</kbd>','sidehide-row')+'</div>';
+  }else h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
+/* the foot's utilities behind one affordance on a phone, where five pinned rows cost the menu its room; a computer keeps them as they were */
+function footMore(){return '<div class="it ni footmore" role="button" tabindex="0" aria-expanded="'+(!!U.moreFoot)+'" title="More" aria-label="More" onclick="toggleFoot()" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleFoot()}">'+ic('dots')+'<span class="lb">More</span></div>';}
+function toggleFoot(){U.moreFoot=!U.moreFoot;try{document.body.classList.toggle('showfoot',!!U.moreFoot);}catch(e){}side();}
+   h+='<div class="side-foot">'+footMore()+(UNSAVED?nav(false,"keepNow(true)",'warning','Nothing is saved yet','','<span class="stat warn">Save</span>'):'')+nav(U.sel==='bin',"U.sel='bin';render()",'trash','Recycle bin',binItems().length)+nav(U.sel==='actions',"U.sel='actions';render()",'clock-counter-clockwise','Actions')+nav(U.sel==='branches',"U.sel='branches';render()",'git-branch','Branches','',ENGINE.branch.open==='main'?'':'<span class="stat warn">On a branch</span>')+nav(U.sel==='cloud',"U.sel='cloud';render()",'hard-drives','My cloud')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings','',netDot())+nav(false,"toggleSide()",'arrow-left','Hide sidebar','','<kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318\\':'Ctrl \\')+'</kbd>','sidehide-row')+'</div>';
  {const a=document.getElementById('side');a.className='nav';a.innerHTML=h;}}
 
 
