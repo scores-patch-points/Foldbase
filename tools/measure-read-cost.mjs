@@ -11,7 +11,7 @@ import vm from 'node:vm';
 import inspector from 'node:inspector';
 import { openSpace } from '../app/engine.mjs';
 import * as B from '../app/vendor/pharos/browser-store.mjs';
-import * as Chat from '../app/vendor/chat/index.mjs';
+import * as Chat from '../app/chat.mjs';
 
 const args = process.argv.slice(2), flag = (k, d) => { const a = args.find((x) => x.startsWith(`--${k}=`)); return a ? a.split('=')[1] : d; };
 const SIZES = (args.find((a) => /^\d/.test(a)) || '2000,8000,32000,64000').split(',').map(Number), PROFILE = args.includes('--profile'), ACTIONS = Number(flag('actions', 20));

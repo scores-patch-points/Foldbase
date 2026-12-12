@@ -73,7 +73,7 @@ test('the page reaches the outside only through it, the pages read reach Ask as 
   assert.ok(page.includes("for(const p of (typeof prAskPassages==='function'?prAskPassages():[]))extra.push(p);"), 'chatView gives Ask the pages read');
   assert.ok(page.includes('(?:file|tb|doc|cell|mail|cal|ct|page):') && page.includes("else if(k==='page')") && page.includes("k==='page'?'globe'"), 'a citation of a page is a link with its title and an icon');
   assert.ok(page.includes("if(typeof prWarm==='function')prWarm();ENGINE.onChange("), 'after a reload the kept pages are brought back for Ask');
-  const Chat = await import('../vendor/chat/index.mjs'), lines = ['Ada Lovelace was an English mathematician.', 'Charles Babbage designed the Analytical Engine in London.', 'Babbage never built the Analytical Engine.'];
+  const Chat = await import('../chat.mjs'), lines = ['Ada Lovelace was an English mathematician.', 'Charles Babbage designed the Analytical Engine in London.', 'Babbage never built the Analytical Engine.'];
   const extra = lines.map((t, i) => ({ addr: 'page:pabc.' + (i + 1), kind: 'page', title: 'Ada (sample)', text: t })), r = await Chat.ask({ q: 'Who designed the Analytical Engine?', view: { docs: [], tables: [], files: [], extra } });
   assert.deepEqual(r.sources.map((s) => s.addr).sort(), ['page:pabc.2', 'page:pabc.3'], 'Ask finds the lines that bear on the question, by their own addresses');
 });
