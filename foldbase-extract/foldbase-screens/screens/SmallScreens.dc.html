@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Small screens</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width:1200px;height:900px;box-sizing:border-box;padding:28px;background:#F3F0E8;color:#1F2933;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:16px">
+  <div>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:700;letter-spacing:-0.5px">Small screens</h1>
+    <p style="margin:6px 0 0;font-size:15px;color:#4A5560">Notifications, a radio, the pilot, the terminal, empty states and a sketch of duress. Only the notification and consent panels respond.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+    <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px">
+      <div style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">Notification</div>
+      <div style="display:flex;gap:8px"><sc-for list="{{hideOpts}}" as="o" hint-placeholder-count="2"><button onClick="{{o.pick}}" style="{{o.style}}">{{o.name}}</button></sc-for></div>
+      <div style="background:#F3F0E8;border-radius:12px;padding:12px;font-size:14px;line-height:1.5"><b>{{notifTitle}}</b><br>{{notifText}}</div>
+      <div style="font-size:13px;color:#4A5560;line-height:1.5">{{notifNote}}</div>
+    </div>
+    <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px">
+      <div style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">Pair a LoRa radio</div>
+      <div style="font-size:14px;line-height:1.55">1. Turn the radio on and bring it close.<br>2. Choose it from the list.<br>3. Confirm the short code on both.<br>4. The app tests the link and reports what it found.</div>
+      <div style="font-size:14px;padding:10px 12px;background:#F3F0E8;border-radius:8px">Reach found: [distance]. Speed: [speed].</div>
+      <div style="font-size:13px;color:#4A5560;line-height:1.5">Reach depends on where the radio sits. The test cannot promise the same result tomorrow.</div>
+    </div>
+    <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px">
+      <div style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">Pilot consent</div>
+      <div style="font-size:14px;line-height:1.55">This is a small test. Nothing in it has been measured. We may learn that parts do not work, and we will tell you what we found.</div>
+      <button onClick="{{agree}}" style="{{agreeStyle}}">{{agreeLabel}}</button>
+      <div style="font-size:13px;color:#4A5560;line-height:1.5">{{agreeNote}}</div>
+    </div>
+    <div style="background:#10161C;color:#C9F2C7;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:6px;font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.6">
+      <div style="color:#F3F0E8;font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">Repeater terminal</div>
+      <div>$ npx foldbase repeater</div>
+      <div>round bluetooth ok</div>
+      <div>round internet ok</div>
+      <div>mailbox ok</div>
+      <div>carrying: on</div>
+      <div>paused: no</div>
+      <div style="color:#8A97A3">Names only. No people, no contents.</div>
+    </div>
+    <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px">
+      <div style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">Empty and offline</div>
+      <div style="font-size:14px;line-height:1.55"><b>No pockets yet.</b> Nothing here yet. Start one with a person you trust.<br><br><b>No rivers on.</b> This device is not sending anything. Files move by hand.</div>
+      <div style="font-size:13px;color:#4A5560;line-height:1.5">Offline should look like a choice, not a fault.</div>
+    </div>
+    <div style="background:#FFFFFF;border:2px dashed #4A5560;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px">
+      <div style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">Duress space</div>
+      <div style="font-size:14px;line-height:1.55">A sketch only. A second passphrase opens an ordinary space and the real one stays sealed. Nothing on screen should say a second space exists.</div>
+      <div style="font-size:13px;color:#4A5560;line-height:1.5">Not designed. Drawing it would hide that the problem is open.</div>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+    <div style="padding:12px;background:#FBF1D8;border-radius:10px;font-size:13px;line-height:1.5"><b>Not solved:</b> what a notification may say. Even "new message" tells a person standing nearby that something arrived, and Hidden does not cover the screen.</div>
+    <div style="padding:12px;background:#FBF1D8;border-radius:10px;font-size:13px;line-height:1.5"><b>Not solved:</b> what a person who agrees to the pilot gets in return, and what they can ask us to remove afterwards. Nothing is designed for withdrawal.</div>
+    <div style="padding:12px;background:#FBF1D8;border-radius:10px;font-size:13px;line-height:1.5"><b>Not solved:</b> how a terminal user sees that a repeater is holding messages for a crowd. The names-only log cannot tell working from held.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { hidden: true, agreed: false };
+  }
+  renderVals() {
+    const st = this.state;
+    const btn = (on) => 'min-height:44px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:600;border:2px solid #1F2933;' + (on ? 'background:#1F2933;color:#F3F0E8;' : 'background:#FFFFFF;color:#1F2933;');
+    const hideOpts = [{ n: 'Hidden on', v: true }, { n: 'Hidden off', v: false }].map((o) => ({ name: o.n, style: btn(st.hidden === o.v), pick: () => this.setState({ hidden: o.v }) }));
+    return {
+      hideOpts,
+      notifTitle: st.hidden ? 'Foldbase' : 'Neighbors',
+      notifText: st.hidden ? 'Open the app.' : 'Dana: the file is ready.',
+      notifNote: st.hidden ? 'Says nothing about who, where or what. Even so, someone nearby sees that something arrived.' : 'Easy to read at a glance, and easy for anyone nearby to read too.',
+      agreeLabel: st.agreed ? 'You agreed. Tap to withdraw.' : 'I agree to take part',
+      agreeStyle: st.agreed ? 'min-height:44px;padding:0 16px;border-radius:8px;border:2px solid #1F2933;background:#DCEBDD;font-size:15px;font-weight:600' : 'min-height:44px;padding:0 16px;border-radius:8px;border:2px solid #1F2933;background:#1F2933;color:#F3F0E8;font-size:15px;font-weight:600',
+      agreeNote: st.agreed ? 'Withdrawing here stops future data. It cannot pull back what was already carried.' : 'Nothing is shared until you agree.',
+      agree: () => this.setState({ agreed: !st.agreed })
+    };
+  }
+}
+</script>
+</body>
+</html>

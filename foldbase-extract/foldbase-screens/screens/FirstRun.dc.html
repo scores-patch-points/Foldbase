@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First run</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.fb{border:1px solid #cfcfd7;border-radius:12px;overflow:hidden;background:#fff;display:flex;font-family:Inter,-apple-system,"Segoe UI",system-ui,sans-serif;color:#141416;font-size:14px;line-height:1.4}
+.fb *{box-sizing:border-box}
+.side{width:200px;flex:none;background:#f8f9fc;border-right:1px solid #e4e4e9;padding:14px 10px;display:flex;flex-direction:column;gap:8px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:650;font-size:16px;padding:2px 4px 6px}
+.newbtn{height:44px;border:0;border-radius:11px;background:linear-gradient(135deg,#2c2c33,#141416);color:#fff;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.search{height:36px;border-radius:999px;background:#f1f1f4;color:#666673;display:flex;align-items:center;padding:0 14px;font-size:13px}
+.nav{height:40px;border-radius:8px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;color:#44444e;font-size:14px}
+.nav.on{background:#eef0f4;color:#141416;font-weight:600}
+.navh{font-size:11px;font-weight:600;color:#666673;padding:10px 10px 2px;letter-spacing:.04em;text-transform:uppercase}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.crumb{height:44px;border-bottom:1px solid #e4e4e9;padding:0 16px;display:flex;align-items:center;gap:6px;color:#5f5f6b;font-size:13px}
+.crumb b{color:#141416;font-weight:600}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e9;padding:0 12px}
+.tabs span{padding:10px 12px;color:#5f5f6b;border-bottom:2px solid transparent}
+.tabs span.on{color:#141416;font-weight:600;border-color:#141416}
+.drow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid #e4e4e9}
+.drow:last-child{border-bottom:0}
+.ico{width:34px;height:34px;border-radius:8px;background:#f1f1f4;color:#44444e;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.grow{flex:1;min-width:0}
+.t{font-size:14px;font-weight:550}
+.m{font-size:12.5px;color:#5f5f6b}
+.pill{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12.5px;background:#f1f1f4;color:#44444e;white-space:nowrap}
+.pill.ok{background:#e3f1e8;color:#16793a}
+.pill.blue{background:#e3ebf8;color:#1d4ed8}
+.pill.warn{background:#fbeed8;color:#a04a07}
+.pill.bad{background:#f7e1e1;color:#c62828}
+.b{font:inherit;font-size:13.5px;border:1px solid #e4e4e9;background:#fff;color:#141416;border-radius:8px;padding:6px 11px;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.b.p{background:#17171a;border-color:#17171a;color:#fff}
+.b.d{color:#c62828}
+.chipb{border:1px solid #cfcfd7;background:#fff;color:#141416;border-radius:999px;padding:0 14px;min-height:36px;font-size:13.5px}
+.chipb.on{background:#17171a;border-color:#17171a;color:#fff}
+.card{border:1px solid #e4e4e9;border-radius:12px;padding:14px;background:#fff}
+.sec{font-size:12px;font-weight:600;color:#5f5f6b;letter-spacing:.04em;text-transform:uppercase;margin:0 0 6px}
+.note{font-size:13px;line-height:1.5;color:#44444e}
+.nt{background:#fff;border:1px solid #cfcfd7;border-radius:12px;padding:14px;font-family:Inter,system-ui,sans-serif}
+.nt h3{margin:0 0 6px;font-family:'Space Grotesk',sans-serif;font-size:17px}
+.nt p{margin:6px 0 0;font-size:13px;line-height:1.5;color:#1F2933}
+.ns{background:#FBF1D8;border-radius:10px;padding:12px;font-size:13px;line-height:1.5;font-family:Inter,system-ui,sans-serif;color:#1F2933}
+.tryb{min-height:40px;padding:0 12px;border-radius:8px;border:2px solid #1F2933;background:#fff;color:#1F2933;font-size:13px;font-weight:600}
+.tryb.on{background:#1F2933;color:#F3F0E8}
+.lbl{font-size:12px;font-weight:600;color:#4A5560;margin:4px 0 2px}
+</style>
+</helmet>
+<div style="width:1200px;height:700px;box-sizing:border-box;padding:28px;background:#E9E6DD;color:#1F2933;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:14px">
+  <div>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700;letter-spacing:-0.5px">First run</h1>
+    <p style="margin:4px 0 0;font-size:14px;color:#4A5560">Four steps in a centered card, like the app's own setup pages. Press Next and Back.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:800px minmax(0,1fr);gap:16px;align-items:start">
+    <div><div class="fb" style="width:800px;height:640px;background:#f8f9fc;align-items:center;justify-content:center"><div class="card" style="width:520px;box-shadow:0 8px 28px rgba(20,20,22,.12);display:flex;flex-direction:column;gap:10px;padding:22px">
+  <div style="display:flex;align-items:center;gap:8px;font-weight:650;font-size:16px"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><polygon points="22.4,39.6 41.6,39.6 41.6,58.8 22.4,58.8" fill="#111113"/><polygon points="8,39.6 22.4,39.6 22.4,25.2 8,25.2" fill="#111113" opacity="0.55"/><polygon points="41.6,39.6 22.4,25.2 36.8,6 56,20.4" fill="#6d28d9"/><polygon points="22.4,39.6 41.6,39.6 22.4,25.2" fill="#d9d4e8"/></svg>Foldbase</div>
+  <div class="m">{{stepLine}}</div>
+  <div style="font-size:22px;font-weight:650;letter-spacing:-.02em">{{title}}</div>
+  <div style="font-size:15px;line-height:1.55">{{text}}</div>
+  <div style="display:flex;flex-direction:column;gap:8px"><sc-for list="{{choices}}" as="c" hint-placeholder-count="3"><button class="{{c.cls}}" onClick="{{c.pick}}" style="text-align:left;border-radius:10px;padding:10px 14px;min-height:56px;display:block;width:100%"><b>{{c.name}}</b><br><span style="font-size:13px;opacity:.85">{{c.sub}}</span></button></sc-for></div>
+  <div style="display:flex;gap:8px;justify-content:space-between;margin-top:6px"><button class="b" onClick="{{back}}">Back</button><button class="b p" onClick="{{next}}">{{nextLabel}}</button></div>
+</div></div></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><div class="nt"><h3>What this shows</h3><sc-for list="{{notes}}" as="n" hint-placeholder-count="3"><p>{{n.text}}</p></sc-for></div><div class="ns"><b>Not solved:</b> recovery. The last step is a blank because what a person keeps for a lost-everything day has not been designed.</div><div class="ns"><b>Not solved:</b> how to say "Hidden" to someone who never worried about being watched. Plain words may scare people who did not need scaring.</div><div class="ns"><b>Not solved:</b> how short this can be. Every step is a place someone stops. Four may already be too many.</div></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":700}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { step: 0, profile: 'everyday', budget: 'balanced' };
+  }
+  renderVals() {
+    const st = this.state;
+    const profiles = [
+      { id: 'everyday', name: 'Everyday', sub: 'Works with the others by default. Not hidden.' },
+      { id: 'hidden', name: 'Hidden', sub: 'Holds messages until enough people are around. Slower, harder to watch.' },
+      { id: 'offline', name: 'Offline first', sub: 'Nothing leaves on its own. Files move by hand, on a drive or a shelf.' }
+    ];
+    const budgets = [
+      { id: 'light', name: 'Light', sub: 'Carries only while plugged in and on Wi-Fi.' },
+      { id: 'balanced', name: 'Balanced (recommended)', sub: 'Also carries on battery while above half.' },
+      { id: 'generous', name: 'Generous', sub: 'Carries whenever it is on. Best for a spare machine.' }
+    ];
+    let title = '', text = '', choices = [];
+    if (st.step === 0) { title = 'Welcome'; text = 'Foldbase keeps your files and messages between your own devices and the people you choose, with no company in the middle. Setup takes four short steps.'; }
+    if (st.step === 1) { title = 'How careful should it be?'; text = 'You can change this later, for each pocket.'; choices = profiles.map((p) => ({ name: p.name, sub: p.sub, cls: 'b' + (st.profile === p.id ? ' p' : ''), pick: () => this.setState({ profile: p.id }) })); }
+    if (st.step === 2) { title = 'How much should it help others?'; text = 'Your device can carry small sealed pieces for other people, so the network works while they are offline. You cannot read them.'; choices = budgets.map((p) => ({ name: p.name, sub: p.sub, cls: 'b' + (st.budget === p.id ? ' p' : ''), pick: () => this.setState({ budget: p.id }) })); }
+    if (st.step === 3) { title = 'If you lose everything'; text = '[Not designed yet.] This is where the person would be given something to keep, so that losing every device is not the end.'; }
+    const names = { everyday: 'Everyday', hidden: 'Hidden', offline: 'Offline first', light: 'Light', balanced: 'Balanced', generous: 'Generous' };
+    const notes = [
+      { text: 'Choices so far: ' + names[st.profile] + ', carrying ' + names[st.budget] + '. Step ' + (st.step + 1) + ' of 4.' },
+      { text: st.profile === 'hidden' ? 'Hidden is a promise nobody has measured, so the wording must not say "safe".' : (st.profile === 'offline' ? 'Offline first turns off most rivers, so the Rivers page will show almost nothing on.' : 'Everyday is the default, so most people never see the other two.') }
+    ];
+    return {
+      title, text, choices, notes, stepLine: 'Step ' + (st.step + 1) + ' of 4', nextLabel: st.step === 3 ? 'Finish' : 'Next',
+      next: () => this.setState({ step: Math.min(3, st.step + 1) }), back: () => this.setState({ step: Math.max(0, st.step - 1) })
+    };
+  }
+}
+</script>
+</body>
+</html>

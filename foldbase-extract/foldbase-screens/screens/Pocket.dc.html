@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Building a pocket</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.fb{border:1px solid #cfcfd7;border-radius:12px;overflow:hidden;background:#fff;display:flex;font-family:Inter,-apple-system,"Segoe UI",system-ui,sans-serif;color:#141416;font-size:14px;line-height:1.4}
+.fb *{box-sizing:border-box}
+.side{width:200px;flex:none;background:#f8f9fc;border-right:1px solid #e4e4e9;padding:14px 10px;display:flex;flex-direction:column;gap:8px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:650;font-size:16px;padding:2px 4px 6px}
+.newbtn{height:44px;border:0;border-radius:11px;background:linear-gradient(135deg,#2c2c33,#141416);color:#fff;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.search{height:36px;border-radius:999px;background:#f1f1f4;color:#666673;display:flex;align-items:center;padding:0 14px;font-size:13px}
+.nav{height:40px;border-radius:8px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;color:#44444e;font-size:14px}
+.nav.on{background:#eef0f4;color:#141416;font-weight:600}
+.navh{font-size:11px;font-weight:600;color:#666673;padding:10px 10px 2px;letter-spacing:.04em;text-transform:uppercase}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.crumb{height:44px;border-bottom:1px solid #e4e4e9;padding:0 16px;display:flex;align-items:center;gap:6px;color:#5f5f6b;font-size:13px}
+.crumb b{color:#141416;font-weight:600}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e9;padding:0 12px}
+.tabs span{padding:10px 12px;color:#5f5f6b;border-bottom:2px solid transparent}
+.tabs span.on{color:#141416;font-weight:600;border-color:#141416}
+.drow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid #e4e4e9}
+.drow:last-child{border-bottom:0}
+.ico{width:34px;height:34px;border-radius:8px;background:#f1f1f4;color:#44444e;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.grow{flex:1;min-width:0}
+.t{font-size:14px;font-weight:550}
+.m{font-size:12.5px;color:#5f5f6b}
+.pill{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12.5px;background:#f1f1f4;color:#44444e;white-space:nowrap}
+.pill.ok{background:#e3f1e8;color:#16793a}
+.pill.blue{background:#e3ebf8;color:#1d4ed8}
+.pill.warn{background:#fbeed8;color:#a04a07}
+.pill.bad{background:#f7e1e1;color:#c62828}
+.b{font:inherit;font-size:13.5px;border:1px solid #e4e4e9;background:#fff;color:#141416;border-radius:8px;padding:6px 11px;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.b.p{background:#17171a;border-color:#17171a;color:#fff}
+.b.d{color:#c62828}
+.chipb{border:1px solid #cfcfd7;background:#fff;color:#141416;border-radius:999px;padding:0 14px;min-height:36px;font-size:13.5px}
+.chipb.on{background:#17171a;border-color:#17171a;color:#fff}
+.card{border:1px solid #e4e4e9;border-radius:12px;padding:14px;background:#fff}
+.sec{font-size:12px;font-weight:600;color:#5f5f6b;letter-spacing:.04em;text-transform:uppercase;margin:0 0 6px}
+.note{font-size:13px;line-height:1.5;color:#44444e}
+.nt{background:#fff;border:1px solid #cfcfd7;border-radius:12px;padding:14px;font-family:Inter,system-ui,sans-serif}
+.nt h3{margin:0 0 6px;font-family:'Space Grotesk',sans-serif;font-size:17px}
+.nt p{margin:6px 0 0;font-size:13px;line-height:1.5;color:#1F2933}
+.ns{background:#FBF1D8;border-radius:10px;padding:12px;font-size:13px;line-height:1.5;font-family:Inter,system-ui,sans-serif;color:#1F2933}
+.tryb{min-height:40px;padding:0 12px;border-radius:8px;border:2px solid #1F2933;background:#fff;color:#1F2933;font-size:13px;font-weight:600}
+.tryb.on{background:#1F2933;color:#F3F0E8}
+.lbl{font-size:12px;font-weight:600;color:#4A5560;margin:4px 0 2px}
+</style>
+</helmet>
+<div style="width:1200px;height:780px;box-sizing:border-box;padding:28px;background:#E9E6DD;color:#1F2933;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:14px">
+  <div>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700;letter-spacing:-0.5px">Building a pocket</h1>
+    <p style="margin:4px 0 0;font-size:14px;color:#4A5560">The New pocket page. Each person needs a code check before they join.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:800px minmax(0,1fr);gap:16px;align-items:start">
+    <div><div class="fb" style="width:800px;height:640px"><div class="side"><div class="logo"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><polygon points="22.4,39.6 41.6,39.6 41.6,58.8 22.4,58.8" fill="#111113"/><polygon points="8,39.6 22.4,39.6 22.4,25.2 8,25.2" fill="#111113" opacity="0.55"/><polygon points="41.6,39.6 22.4,25.2 36.8,6 56,20.4" fill="#6d28d9"/><polygon points="22.4,39.6 41.6,39.6 22.4,25.2" fill="#d9d4e8"/></svg>Foldbase</div><div class="newbtn">+ New</div><div class="search">Search</div><div class="nav">Home</div><div class="nav">Files</div><div class="nav">Messages</div><div class="nav on">Pockets</div><div class="nav">Devices</div><div class="nav">Rivers</div><div class="navh">Pockets</div><div class="nav">Newsroom</div><div class="nav">Neighbors</div><div class="nav">Family chat</div></div><div class="main"><div class="crumb">Pockets / <b>New</b></div><div style="padding:16px;display:flex;flex-direction:column;gap:12px;overflow:hidden">
+  <div style="font-size:18px;font-weight:650">New pocket</div>
+  <div><div class="lbl">Name</div><div class="search" style="height:40px;border-radius:8px;background:#fff;border:1px solid #cfcfd7;color:#141416">Neighbors</div></div>
+  <div style="display:flex;gap:24px;flex-wrap:wrap">
+    <div><div class="lbl">Hide this pocket</div><div style="display:flex;gap:6px"><sc-for list="{{hideOpts}}" as="o" hint-placeholder-count="2"><button class="{{o.cls}}" onClick="{{o.pick}}">{{o.name}}</button></sc-for></div></div>
+    <div><div class="lbl">Forget over time</div><div style="display:flex;gap:6px"><sc-for list="{{forgetOpts}}" as="o" hint-placeholder-count="3"><button class="{{o.cls}}" onClick="{{o.pick}}">{{o.name}}</button></sc-for></div></div>
+  </div>
+  <div class="note">{{shapeText}}</div>
+  <div class="card" style="padding:0"><div class="drow"><div class="ico">You</div><div class="grow"><div class="t">You, this device</div></div><span class="pill ok">Joined</span></div>
+    <sc-for list="{{people}}" as="p" hint-placeholder-count="2"><div class="drow"><div class="ico">{{p.initial}}</div><div class="grow"><div class="t">{{p.name}}</div><div class="m">{{p.meta}}</div></div><span class="{{p.pillClass}}">{{p.pillText}}</span><button class="b" onClick="{{p.toggle}}">{{p.btn}}</button></div></sc-for></div>
+  <div style="display:flex;gap:8px"><button class="b" onClick="{{addPerson}}">Add a person</button><button class="b" onClick="{{removePerson}}">Remove the last</button><div style="flex:1"></div><button class="b p">Create pocket</button></div>
+  <div class="note">{{summary}}</div>
+</div></div></div></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><div class="nt"><h3>What this shows</h3><sc-for list="{{notes}}" as="n" hint-placeholder-count="3"><p>{{n.text}}</p></sc-for></div><div class="ns"><b>Not solved:</b> who may add a person. If any member can, one careless member changes the crowd for everyone. If only the starter can, a lost starter freezes the pocket.</div><div class="ns"><b>Not solved:</b> the member list. No holder keeps one, so a member who loses every device cannot ask who else was in.</div><div class="ns"><b>Not solved:</b> the pocket name on screen. It helps people find the place, and it can be read over a shoulder.</div></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":780}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { hidden: true, forget: 'never', people: [false] };
+  }
+  renderVals() {
+    const st = this.state;
+    const tb = (on) => 'tryb' + (on ? ' on' : '');
+    const hideOpts = [{ id: true, name: 'Hidden' }, { id: false, name: 'Not hidden' }].map((o) => ({ name: o.name, cls: tb(st.hidden === o.id), pick: () => this.setState({ hidden: o.id }) }));
+    const forgetOpts = [['never', 'Never'], ['hours', 'Hours'], ['minutes', 'Minutes']].map((o) => ({ name: o[1], cls: tb(st.forget === o[0]), pick: () => this.setState({ forget: o[0] }) }));
+    const n = st.people.length, total = n + 1;
+    const pending = st.people.filter((c) => !c).length;
+    const names = ['Dana', 'Marcus', 'Tess', 'Joe', 'Ana', 'Sam', 'Lee', 'Kim', 'Roy', 'Eve', 'Max'];
+    const people = st.people.map((c, i) => ({
+      name: names[i], initial: names[i].charAt(0), meta: c ? 'Code checked' : 'Compare the short code with them',
+      pillText: c ? 'Checked' : 'Waiting', pillClass: c ? 'pill ok' : 'pill warn', btn: c ? 'Undo check' : 'Mark checked',
+      toggle: () => this.setState({ people: st.people.map((x, j) => (j === i ? !x : x)) })
+    }));
+    const notes = [{ text: n === 1 ? 'Two accounts make a chat. One code check and it is ready.' : total + ' accounts, so ' + n + ' code checks, and the pocket is not whole until the last is done.' }];
+    notes.push({ text: pending > 0 ? pending + ' not checked yet. They get nothing until they are, and what the checked people see meanwhile is not designed.' : 'Everyone is checked. Nothing yet shows the starter that this is true for all at once.' });
+    notes.push({ text: st.hidden ? (total <= 3 ? 'Hidden with ' + total + ' accounts: the pocket cannot make its own crowd. It waits on strangers, and nothing can say how long.' : 'Hidden with ' + total + ' accounts: part of the crowd is your own pocket. If several go quiet together, an observer may guess they belong together. A guess, not a measurement.') : 'Not hidden: faster, and anyone watching can tell when this pocket is active, though not what is in it.' });
+    if (st.forget !== 'never') notes.push({ text: 'A device away longer than the period cannot read what it missed, and nothing asks the person about that.' });
+    return {
+      hideOpts, forgetOpts, people, notes,
+      shapeText: st.hidden ? 'Your cells wait until enough people are sending around you.' : 'Your cells go out as they are made.',
+      summary: 'Ready for ' + (total - pending) + ' of ' + total + ' accounts. ' + (st.hidden ? 'Hidden. ' : 'Not hidden. ') + (st.forget === 'never' ? 'Nothing forgotten.' : 'Forgets after ' + st.forget + '.'),
+      addPerson: () => { if (st.people.length < 11) this.setState({ people: st.people.concat([false]) }); },
+      removePerson: () => { if (st.people.length > 1) this.setState({ people: st.people.slice(0, -1) }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

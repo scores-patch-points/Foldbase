@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rivers and connections</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.fb{border:1px solid #cfcfd7;border-radius:12px;overflow:hidden;background:#fff;display:flex;font-family:Inter,-apple-system,"Segoe UI",system-ui,sans-serif;color:#141416;font-size:14px;line-height:1.4}
+.fb *{box-sizing:border-box}
+.side{width:200px;flex:none;background:#f8f9fc;border-right:1px solid #e4e4e9;padding:14px 10px;display:flex;flex-direction:column;gap:8px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:650;font-size:16px;padding:2px 4px 6px}
+.newbtn{height:44px;border:0;border-radius:11px;background:linear-gradient(135deg,#2c2c33,#141416);color:#fff;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.search{height:36px;border-radius:999px;background:#f1f1f4;color:#666673;display:flex;align-items:center;padding:0 14px;font-size:13px}
+.nav{height:40px;border-radius:8px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;color:#44444e;font-size:14px}
+.nav.on{background:#eef0f4;color:#141416;font-weight:600}
+.navh{font-size:11px;font-weight:600;color:#666673;padding:10px 10px 2px;letter-spacing:.04em;text-transform:uppercase}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.crumb{height:44px;border-bottom:1px solid #e4e4e9;padding:0 16px;display:flex;align-items:center;gap:6px;color:#5f5f6b;font-size:13px}
+.crumb b{color:#141416;font-weight:600}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e9;padding:0 12px}
+.tabs span{padding:10px 12px;color:#5f5f6b;border-bottom:2px solid transparent}
+.tabs span.on{color:#141416;font-weight:600;border-color:#141416}
+.drow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid #e4e4e9}
+.drow:last-child{border-bottom:0}
+.ico{width:34px;height:34px;border-radius:8px;background:#f1f1f4;color:#44444e;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.grow{flex:1;min-width:0}
+.t{font-size:14px;font-weight:550}
+.m{font-size:12.5px;color:#5f5f6b}
+.pill{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12.5px;background:#f1f1f4;color:#44444e;white-space:nowrap}
+.pill.ok{background:#e3f1e8;color:#16793a}
+.pill.blue{background:#e3ebf8;color:#1d4ed8}
+.pill.warn{background:#fbeed8;color:#a04a07}
+.pill.bad{background:#f7e1e1;color:#c62828}
+.b{font:inherit;font-size:13.5px;border:1px solid #e4e4e9;background:#fff;color:#141416;border-radius:8px;padding:6px 11px;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.b.p{background:#17171a;border-color:#17171a;color:#fff}
+.b.d{color:#c62828}
+.chipb{border:1px solid #cfcfd7;background:#fff;color:#141416;border-radius:999px;padding:0 14px;min-height:36px;font-size:13.5px}
+.chipb.on{background:#17171a;border-color:#17171a;color:#fff}
+.card{border:1px solid #e4e4e9;border-radius:12px;padding:14px;background:#fff}
+.sec{font-size:12px;font-weight:600;color:#5f5f6b;letter-spacing:.04em;text-transform:uppercase;margin:0 0 6px}
+.note{font-size:13px;line-height:1.5;color:#44444e}
+.nt{background:#fff;border:1px solid #cfcfd7;border-radius:12px;padding:14px;font-family:Inter,system-ui,sans-serif}
+.nt h3{margin:0 0 6px;font-family:'Space Grotesk',sans-serif;font-size:17px}
+.nt p{margin:6px 0 0;font-size:13px;line-height:1.5;color:#1F2933}
+.ns{background:#FBF1D8;border-radius:10px;padding:12px;font-size:13px;line-height:1.5;font-family:Inter,system-ui,sans-serif;color:#1F2933}
+.tryb{min-height:40px;padding:0 12px;border-radius:8px;border:2px solid #1F2933;background:#fff;color:#1F2933;font-size:13px;font-weight:600}
+.tryb.on{background:#1F2933;color:#F3F0E8}
+.lbl{font-size:12px;font-weight:600;color:#4A5560;margin:4px 0 2px}
+</style>
+</helmet>
+<div style="width:1200px;height:780px;box-sizing:border-box;padding:28px;background:#E9E6DD;color:#1F2933;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:14px">
+  <div>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700;letter-spacing:-0.5px">Rivers and connections</h1>
+    <p style="margin:4px 0 0;font-size:14px;color:#4A5560">Every path a cell can take. Connect a Gmail account or a radio, and turn rivers on or off.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:800px minmax(0,1fr);gap:16px;align-items:start">
+    <div><div class="fb" style="width:800px;height:700px"><div class="side"><div class="logo"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><polygon points="22.4,39.6 41.6,39.6 41.6,58.8 22.4,58.8" fill="#111113"/><polygon points="8,39.6 22.4,39.6 22.4,25.2 8,25.2" fill="#111113" opacity="0.55"/><polygon points="41.6,39.6 22.4,25.2 36.8,6 56,20.4" fill="#6d28d9"/><polygon points="22.4,39.6 41.6,39.6 22.4,25.2" fill="#d9d4e8"/></svg>Foldbase</div><div class="newbtn">+ New</div><div class="search">Search</div><div class="nav">Home</div><div class="nav">Files</div><div class="nav">Messages</div><div class="nav">Pockets</div><div class="nav">Devices</div><div class="nav on">Rivers</div><div class="navh">Pockets</div><div class="nav">Newsroom</div><div class="nav">Neighbors</div><div class="nav">Family chat</div></div><div class="main"><div class="crumb">Settings / <b>Rivers</b></div><div style="padding:16px;display:flex;flex-direction:column;gap:12px;overflow:hidden">
+  <div style="font-size:18px;font-weight:650">Rivers</div>
+  <div class="note">A river is any path a sealed cell can take.</div>
+  <div class="card" style="padding:0"><sc-for list="{{rivers}}" as="r" hint-placeholder-count="7"><div class="drow" style="padding-top:8px;padding-bottom:8px"><div class="grow"><div class="t">{{r.name}}</div><div class="m">{{r.cost}}</div></div><span class="{{r.pillClass}}">{{r.pillText}}</span><button class="{{r.btnClass}}" onClick="{{r.pick}}">{{r.label}}</button></div></sc-for></div>
+</div></div></div></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><div class="nt"><h3>What this shows</h3><sc-for list="{{notes}}" as="n" hint-placeholder-count="3"><p>{{n.text}}</p></sc-for></div><div class="ns"><b>Not solved:</b> how many rivers to use at once. Research on Tor guards says fewer is harder to fingerprint, and no number is chosen.</div><div class="ns"><b>Not solved:</b> the cost lines. They are placeholders because bandwidth, quota and radio time are not measured.</div><div class="ns"><b>Not solved:</b> what happens when a river stops. Whether to tell the person is the same open question as in Trouble states.</div></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":780}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { on: { bt: true, lan: true, net: true, box: true, mail: false, gmail: false, lora: false }, gmailConnected: false, radio: false };
+  }
+  renderVals() {
+    const st = this.state;
+    const defs = [
+      { id: 'bt', name: 'Bluetooth', cost: 'Same room. Little power.' },
+      { id: 'lan', name: 'Same network', cost: 'Devices on the same Wi-Fi.' },
+      { id: 'net', name: 'Direct over the internet', cost: 'Device to device when both are online.' },
+      { id: 'box', name: 'Rotating mailboxes', cost: 'A mailbox that changes often. Works when you are not online together.' },
+      { id: 'mail', name: 'Email on the same domain', cost: 'Only within one domain. Limits: [limit].' },
+      { id: 'gmail', name: 'Your Gmail drafts', cost: 'A fixed set of overwritten drafts. Needs your sign-in. Quota: [limit].' },
+      { id: 'lora', name: 'LoRa radio', cost: 'Long reach, very slow, small cells. Needs a radio. Reach: [distance].' }
+    ];
+    const rivers = defs.map((d) => {
+      const on = st.on[d.id];
+      const needs = (d.id === 'gmail' && !st.gmailConnected) || (d.id === 'lora' && !st.radio);
+      return {
+        name: d.name, cost: d.cost, pillText: on ? 'On' : 'Off', pillClass: on ? 'pill ok' : 'pill',
+        label: needs ? (d.id === 'gmail' ? 'Connect Gmail' : 'Pair a radio') : (on ? 'Turn off' : 'Turn on'),
+        btnClass: needs ? 'b p' : 'b',
+        pick: () => {
+          if (needs) this.setState(d.id === 'gmail' ? { gmailConnected: true, on: Object.assign({}, st.on, { gmail: true }) } : { radio: true, on: Object.assign({}, st.on, { lora: true }) });
+          else this.setState({ on: Object.assign({}, st.on, { [d.id]: !on }) });
+        }
+      };
+    });
+    const n = Object.keys(st.on).filter((k) => st.on[k]).length;
+    const notes = [{ text: n + ' of 7 rivers are on.' }];
+    if (n === 0) notes.push({ text: 'Nothing leaves this device on its own. Files move only by hand, on a drive or a shelf. This is offline first.' });
+    else if (n === 1) notes.push({ text: 'One river carries everything, so whoever watches it sees the whole shape of your traffic.' });
+    else if (n <= 4) notes.push({ text: 'Cells are split across a small set that changes slowly. Looking like everyone else matters more than the exact number.' });
+    else notes.push({ text: 'Many rivers mean more ways through, and a more unusual set that could be used to recognise you.' });
+    if (st.on.gmail) notes.push({ text: 'Gmail is a river. The sign-in stays on your device. Google sees that drafts change, not what is in them.' });
+    if (st.on.lora) notes.push({ text: 'LoRa cells are small and slow. Large files will not use this river.' });
+    return { rivers, notes };
+  }
+}
+</script>
+</body>
+</html>

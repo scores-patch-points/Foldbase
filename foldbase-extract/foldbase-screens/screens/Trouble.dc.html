@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trouble states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width:1200px;height:860px;box-sizing:border-box;padding:28px;background:#F3F0E8;color:#1F2933;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:18px">
+  <div>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:700;letter-spacing:-0.5px">Trouble states</h1>
+    <p style="margin:6px 0 0;font-size:15px;color:#4A5560">Six moments the design has no honest screen for yet. Each card shows a first draft and the thing it cannot yet answer.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;flex:1;min-height:0">
+
+    <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#4A5560">1. Listed, will not open</div>
+      <div style="border:1px solid #CFC9BA;border-radius:10px;padding:12px;font-size:14px;line-height:1.5"><b>report.pdf</b><br>Not ready yet. 1 of 3 pieces arrived. Waiting for someone who holds the rest to come online.</div>
+      <div style="font-size:13px;line-height:1.45;margin-top:auto;padding:10px 12px;background:#FBF1D8;border-radius:8px"><b>Not solved:</b> the listing is one small cell and the file is several, so this will keep happening. Whether to show piece counts to a non-technical person is open.</div>
+    </div>
+
+    <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#4A5560">2. Held until it is safe</div>
+      <div style="border:1px solid #CFC9BA;border-radius:10px;padding:12px;font-size:14px;line-height:1.5">Your message is waiting for more people to be online, so it can be hidden among them.<div style="display:flex;gap:8px;margin-top:10px"><span style="padding:10px 12px;border:2px solid #1F2933;border-radius:8px;font-weight:600">Send now, less hidden</span><span style="padding:10px 12px;border:2px solid #8A8576;border-radius:8px">Cancel</span></div></div>
+      <div style="font-size:13px;line-height:1.45;margin-top:auto;padding:10px 12px;background:#FBF1D8;border-radius:8px"><b>Not solved:</b> no honest time estimate exists. "Send now" weakens the guarantee the person chose, and who may decide that is open.</div>
+    </div>
+
+    <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#4A5560">3. Too few people to hide</div>
+      <div style="border:1px solid #CFC9BA;border-radius:10px;padding:12px;font-size:14px;line-height:1.5">This group is small. Stronger hiding is off here until more devices join.</div>
+      <div style="font-size:13px;line-height:1.45;margin-top:auto;padding:10px 12px;background:#FBF1D8;border-radius:8px"><b>Not solved:</b> small groups are the edge of the crowd and the easiest to find. Warning people may be a worse leak than saying nothing.</div>
+    </div>
+
+    <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#4A5560">4. The phone missed a sync</div>
+      <div style="border:1px solid #CFC9BA;border-radius:10px;padding:12px;font-size:14px;line-height:1.5">Last caught up [time] ago. Some newer files may not be listed yet.</div>
+      <div style="font-size:13px;line-height:1.45;margin-top:auto;padding:10px 12px;background:#FBF1D8;border-radius:8px"><b>Not solved:</b> a device cannot know what it has not heard of. Without a count of expected items, it can only guess when it is behind.</div>
+    </div>
+
+    <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#4A5560">5. Backup is thinning</div>
+      <div style="border:1px solid #CFC9BA;border-radius:10px;padding:12px;font-size:14px;line-height:1.5">Your backup has [count] of [count] pieces. It needs [count] to restore.<div style="margin-top:10px"><span style="padding:10px 12px;border:2px solid #1F2933;border-radius:8px;font-weight:600">Add a repeater</span></div></div>
+      <div style="font-size:13px;line-height:1.45;margin-top:auto;padding:10px 12px;background:#FBF1D8;border-radius:8px"><b>Not solved:</b> who gets told, and when, without the alert itself becoming a signal. Repair thresholds are unmeasured.</div>
+    </div>
+
+    <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#4A5560">6. A connection went away</div>
+      <div style="border:1px solid #CFC9BA;border-radius:10px;padding:12px;font-size:14px;line-height:1.5">Nothing to do. Your device switched to another way of connecting.</div>
+      <div style="font-size:13px;line-height:1.45;margin-top:auto;padding:10px 12px;background:#FBF1D8;border-radius:8px"><b>Not solved:</b> whether to tell the person at all. The design promises it is invisible, and a message here breaks that promise.</div>
+    </div>
+
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

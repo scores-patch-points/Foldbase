@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Files</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.fb{border:1px solid #cfcfd7;border-radius:12px;overflow:hidden;background:#fff;display:flex;font-family:Inter,-apple-system,"Segoe UI",system-ui,sans-serif;color:#141416;font-size:14px;line-height:1.4}
+.fb *{box-sizing:border-box}
+.side{width:200px;flex:none;background:#f8f9fc;border-right:1px solid #e4e4e9;padding:14px 10px;display:flex;flex-direction:column;gap:8px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:650;font-size:16px;padding:2px 4px 6px}
+.newbtn{height:44px;border:0;border-radius:11px;background:linear-gradient(135deg,#2c2c33,#141416);color:#fff;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.search{height:36px;border-radius:999px;background:#f1f1f4;color:#666673;display:flex;align-items:center;padding:0 14px;font-size:13px}
+.nav{height:40px;border-radius:8px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;color:#44444e;font-size:14px}
+.nav.on{background:#eef0f4;color:#141416;font-weight:600}
+.navh{font-size:11px;font-weight:600;color:#666673;padding:10px 10px 2px;letter-spacing:.04em;text-transform:uppercase}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.crumb{height:44px;border-bottom:1px solid #e4e4e9;padding:0 16px;display:flex;align-items:center;gap:6px;color:#5f5f6b;font-size:13px}
+.crumb b{color:#141416;font-weight:600}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e9;padding:0 12px}
+.tabs span{padding:10px 12px;color:#5f5f6b;border-bottom:2px solid transparent}
+.tabs span.on{color:#141416;font-weight:600;border-color:#141416}
+.drow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid #e4e4e9}
+.drow:last-child{border-bottom:0}
+.ico{width:34px;height:34px;border-radius:8px;background:#f1f1f4;color:#44444e;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.grow{flex:1;min-width:0}
+.t{font-size:14px;font-weight:550}
+.m{font-size:12.5px;color:#5f5f6b}
+.pill{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12.5px;background:#f1f1f4;color:#44444e;white-space:nowrap}
+.pill.ok{background:#e3f1e8;color:#16793a}
+.pill.blue{background:#e3ebf8;color:#1d4ed8}
+.pill.warn{background:#fbeed8;color:#a04a07}
+.pill.bad{background:#f7e1e1;color:#c62828}
+.b{font:inherit;font-size:13.5px;border:1px solid #e4e4e9;background:#fff;color:#141416;border-radius:8px;padding:6px 11px;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.b.p{background:#17171a;border-color:#17171a;color:#fff}
+.b.d{color:#c62828}
+.chipb{border:1px solid #cfcfd7;background:#fff;color:#141416;border-radius:999px;padding:0 14px;min-height:36px;font-size:13.5px}
+.chipb.on{background:#17171a;border-color:#17171a;color:#fff}
+.card{border:1px solid #e4e4e9;border-radius:12px;padding:14px;background:#fff}
+.sec{font-size:12px;font-weight:600;color:#5f5f6b;letter-spacing:.04em;text-transform:uppercase;margin:0 0 6px}
+.note{font-size:13px;line-height:1.5;color:#44444e}
+.nt{background:#fff;border:1px solid #cfcfd7;border-radius:12px;padding:14px;font-family:Inter,system-ui,sans-serif}
+.nt h3{margin:0 0 6px;font-family:'Space Grotesk',sans-serif;font-size:17px}
+.nt p{margin:6px 0 0;font-size:13px;line-height:1.5;color:#1F2933}
+.ns{background:#FBF1D8;border-radius:10px;padding:12px;font-size:13px;line-height:1.5;font-family:Inter,system-ui,sans-serif;color:#1F2933}
+.tryb{min-height:40px;padding:0 12px;border-radius:8px;border:2px solid #1F2933;background:#fff;color:#1F2933;font-size:13px;font-weight:600}
+.tryb.on{background:#1F2933;color:#F3F0E8}
+.lbl{font-size:12px;font-weight:600;color:#4A5560;margin:4px 0 2px}
+</style>
+</helmet>
+<div style="width:1200px;height:760px;box-sizing:border-box;padding:28px;background:#E9E6DD;color:#1F2933;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:14px">
+  <div>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700;letter-spacing:-0.5px">Files</h1>
+    <p style="margin:4px 0 0;font-size:14px;color:#4A5560">The Files list in the Foldbase frame. Rows say whether a file is ready, arriving or stuck.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:800px minmax(0,1fr);gap:16px;align-items:start">
+    <div><div class="fb" style="width:800px;height:640px"><div class="side"><div class="logo"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><polygon points="22.4,39.6 41.6,39.6 41.6,58.8 22.4,58.8" fill="#111113"/><polygon points="8,39.6 22.4,39.6 22.4,25.2 8,25.2" fill="#111113" opacity="0.55"/><polygon points="41.6,39.6 22.4,25.2 36.8,6 56,20.4" fill="#6d28d9"/><polygon points="22.4,39.6 41.6,39.6 22.4,25.2" fill="#d9d4e8"/></svg>Foldbase</div><div class="newbtn">+ New</div><div class="search">Search</div><div class="nav">Home</div><div class="nav on">Files</div><div class="nav">Messages</div><div class="nav">Pockets</div><div class="nav">Devices</div><div class="nav">Rivers</div><div class="navh">Pockets</div><div class="nav">Newsroom</div><div class="nav">Neighbors</div><div class="nav">Family chat</div></div><div class="main"><div class="crumb">Home / <b>Files</b></div><div class="tabs"><span class="on">All</span><span>Shared with me</span><span>On this device</span></div>
+<div style="overflow:hidden">
+<sc-for list="{{files}}" as="f" hint-placeholder-count="3">
+  <div class="drow"><div class="ico">{{f.ext}}</div><div class="grow"><div class="t">{{f.name}}</div><div class="m">{{f.meta}}</div></div><span class="{{f.pillClass}}">{{f.pillText}}</span><button class="b" onClick="{{f.open}}">Open</button></div>
+</sc-for>
+</div>
+<div style="padding:10px 14px;color:#5f5f6b;font-size:13px">{{message}}</div></div></div></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><div class="nt"><h3>Try it</h3>
+<button class="tryb on" onClick="{{advance}}">Next round</button>
+<div class="lbl">Devices that hold pieces</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{holders}}" as="h" hint-placeholder-count="5"><button class="{{h.cls}}" onClick="{{h.pick}}">{{h.name}}</button></sc-for></div>
+<div class="lbl">Move a file to the front of the queue</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{fronts}}" as="h" hint-placeholder-count="3"><button class="tryb" onClick="{{h.pick}}">{{h.name}}</button></sc-for></div></div><div class="nt"><h3>What this shows</h3><sc-for list="{{notes}}" as="n" hint-placeholder-count="3"><p>{{n.text}}</p></sc-for></div><div class="ns"><b>Not solved:</b> a file you can see but not open. The row says why, but not when, and "when" is what a person wants.</div><div class="ns"><b>Not solved:</b> one piece gone because its only holder was lost. The person needs to be told what is happening and what they can do.</div></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":760}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      files: [{ name: 'Budget.xlsx', ext: 'XLS', have: 3, by: 'Dana' }, { name: 'Interview notes.docx', ext: 'DOC', have: 1, by: 'Marcus' }, { name: 'Photos.zip', ext: 'ZIP', have: 0, by: 'Tess' }],
+      holders: [true, true, false, true, false],
+      msg: 'Turn holders off and on, then press Next round.'
+    };
+  }
+  renderVals() {
+    const st = this.state;
+    const tb = (on) => 'tryb' + (on ? ' on' : '');
+    const need = 3;
+    const online = st.holders.filter((x) => x).length;
+    const files = st.files.map((f) => {
+      let pillText = 'Listed only', pillClass = 'pill';
+      let meta = 'Shared by ' + f.by + '. No pieces yet.';
+      if (f.have >= need) { pillText = 'Ready'; pillClass = 'pill ok'; meta = 'Shared by ' + f.by + '. All ' + need + ' pieces here.'; }
+      else if (online === 0) { pillText = 'Stuck'; pillClass = 'pill warn'; meta = 'Shared by ' + f.by + '. ' + f.have + ' of ' + need + ' pieces. No holder is online.'; }
+      else if (f.have > 0) { pillText = 'Arriving ' + f.have + ' of ' + need; pillClass = 'pill blue'; meta = 'Shared by ' + f.by + '. One piece arrives each round.'; }
+      const ready = f.have >= need;
+      return { name: f.name, ext: f.ext, meta, pillText, pillClass, open: () => this.setState({ msg: ready ? f.name + ' opened.' : f.name + ' is listed, but not all of its pieces have arrived.' }) };
+    });
+    const holders = st.holders.map((on, i) => ({ name: 'Holder ' + 'BCDEF'.charAt(i), cls: tb(on), pick: () => this.setState({ holders: st.holders.map((x, j) => (j === i ? !x : x)) }) }));
+    const fronts = st.files.map((f, i) => ({ name: f.name, pick: () => this.setState({ files: [st.files[i]].concat(st.files.filter((_, j) => j !== i)), msg: f.name + ' will be fetched before the others.' }) }));
+    const incomplete = st.files.filter((f) => f.have < need);
+    const notes = [
+      { text: 'A listing is one small cell. A file is several. So the list can be right that a file exists and wrong about whether you can use it.' },
+      { text: online === 0 ? 'Nobody who holds pieces is online. Nothing arrives until one returns, and this device cannot make that happen.' : 'One piece arrives each round while a holder is online. ' + incomplete.length + ' file(s) are still incomplete.' },
+      { text: 'Three looks for three states: ready, arriving, stuck. The fix for "I can see it but not open it" is the words on the row.' }
+    ];
+    return {
+      files, holders, fronts, notes, message: st.msg,
+      advance: () => {
+        if (online === 0 || incomplete.length === 0) { this.setState({ msg: online === 0 ? 'Nothing arrived. No holders are online.' : 'Everything has arrived.' }); return; }
+        const target = incomplete[0].name;
+        this.setState({ files: st.files.map((f) => (f.name === target ? Object.assign({}, f, { have: f.have + 1 }) : f)), msg: 'One piece of ' + target + ' arrived.' });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

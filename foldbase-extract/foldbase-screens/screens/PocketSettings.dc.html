@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.fb{border:1px solid #cfcfd7;border-radius:12px;overflow:hidden;background:#fff;display:flex;font-family:Inter,-apple-system,"Segoe UI",system-ui,sans-serif;color:#141416;font-size:14px;line-height:1.4}
+.fb *{box-sizing:border-box}
+.side{width:200px;flex:none;background:#f8f9fc;border-right:1px solid #e4e4e9;padding:14px 10px;display:flex;flex-direction:column;gap:8px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:650;font-size:16px;padding:2px 4px 6px}
+.newbtn{height:44px;border:0;border-radius:11px;background:linear-gradient(135deg,#2c2c33,#141416);color:#fff;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.search{height:36px;border-radius:999px;background:#f1f1f4;color:#666673;display:flex;align-items:center;padding:0 14px;font-size:13px}
+.nav{height:40px;border-radius:8px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;color:#44444e;font-size:14px}
+.nav.on{background:#eef0f4;color:#141416;font-weight:600}
+.navh{font-size:11px;font-weight:600;color:#666673;padding:10px 10px 2px;letter-spacing:.04em;text-transform:uppercase}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.crumb{height:44px;border-bottom:1px solid #e4e4e9;padding:0 16px;display:flex;align-items:center;gap:6px;color:#5f5f6b;font-size:13px}
+.crumb b{color:#141416;font-weight:600}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e9;padding:0 12px}
+.tabs span{padding:10px 12px;color:#5f5f6b;border-bottom:2px solid transparent}
+.tabs span.on{color:#141416;font-weight:600;border-color:#141416}
+.drow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid #e4e4e9}
+.drow:last-child{border-bottom:0}
+.ico{width:34px;height:34px;border-radius:8px;background:#f1f1f4;color:#44444e;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.grow{flex:1;min-width:0}
+.t{font-size:14px;font-weight:550}
+.m{font-size:12.5px;color:#5f5f6b}
+.pill{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12.5px;background:#f1f1f4;color:#44444e;white-space:nowrap}
+.pill.ok{background:#e3f1e8;color:#16793a}
+.pill.blue{background:#e3ebf8;color:#1d4ed8}
+.pill.warn{background:#fbeed8;color:#a04a07}
+.pill.bad{background:#f7e1e1;color:#c62828}
+.b{font:inherit;font-size:13.5px;border:1px solid #e4e4e9;background:#fff;color:#141416;border-radius:8px;padding:6px 11px;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.b.p{background:#17171a;border-color:#17171a;color:#fff}
+.b.d{color:#c62828}
+.chipb{border:1px solid #cfcfd7;background:#fff;color:#141416;border-radius:999px;padding:0 14px;min-height:36px;font-size:13.5px}
+.chipb.on{background:#17171a;border-color:#17171a;color:#fff}
+.card{border:1px solid #e4e4e9;border-radius:12px;padding:14px;background:#fff}
+.sec{font-size:12px;font-weight:600;color:#5f5f6b;letter-spacing:.04em;text-transform:uppercase;margin:0 0 6px}
+.note{font-size:13px;line-height:1.5;color:#44444e}
+.nt{background:#fff;border:1px solid #cfcfd7;border-radius:12px;padding:14px;font-family:Inter,system-ui,sans-serif}
+.nt h3{margin:0 0 6px;font-family:'Space Grotesk',sans-serif;font-size:17px}
+.nt p{margin:6px 0 0;font-size:13px;line-height:1.5;color:#1F2933}
+.ns{background:#FBF1D8;border-radius:10px;padding:12px;font-size:13px;line-height:1.5;font-family:Inter,system-ui,sans-serif;color:#1F2933}
+.tryb{min-height:40px;padding:0 12px;border-radius:8px;border:2px solid #1F2933;background:#fff;color:#1F2933;font-size:13px;font-weight:600}
+.tryb.on{background:#1F2933;color:#F3F0E8}
+.lbl{font-size:12px;font-weight:600;color:#4A5560;margin:4px 0 2px}
+</style>
+</helmet>
+<div style="width:1200px;height:700px;box-sizing:border-box;padding:28px;background:#E9E6DD;color:#1F2933;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:14px">
+  <div>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700;letter-spacing:-0.5px">Pocket settings</h1>
+    <p style="margin:4px 0 0;font-size:14px;color:#4A5560">People and forgetting for one pocket.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:800px minmax(0,1fr);gap:16px;align-items:start">
+    <div><div class="fb" style="width:800px;height:640px"><div class="side"><div class="logo"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><polygon points="22.4,39.6 41.6,39.6 41.6,58.8 22.4,58.8" fill="#111113"/><polygon points="8,39.6 22.4,39.6 22.4,25.2 8,25.2" fill="#111113" opacity="0.55"/><polygon points="41.6,39.6 22.4,25.2 36.8,6 56,20.4" fill="#6d28d9"/><polygon points="22.4,39.6 41.6,39.6 22.4,25.2" fill="#d9d4e8"/></svg>Foldbase</div><div class="newbtn">+ New</div><div class="search">Search</div><div class="nav">Home</div><div class="nav">Files</div><div class="nav">Messages</div><div class="nav on">Pockets</div><div class="nav">Devices</div><div class="nav">Rivers</div><div class="navh">Pockets</div><div class="nav">Newsroom</div><div class="nav">Neighbors</div><div class="nav">Family chat</div></div><div class="main"><div class="crumb">Pockets / <b>Neighbors</b></div><div style="padding:12px 16px;border-bottom:1px solid #e4e4e9;display:flex;align-items:center;gap:8px"><b style="font-size:16px">Neighbors</b><span class="pill">5 people</span></div>
+<div class="tabs"><span class="on">People</span><span>Settings</span></div>
+<div style="padding:14px;display:flex;flex-direction:column;gap:12px;overflow:hidden">
+  <div class="card" style="padding:0"><sc-for list="{{members}}" as="m" hint-placeholder-count="5"><div class="drow"><div class="ico">{{m.initial}}</div><div class="grow"><div class="t">{{m.name}}</div></div><span class="{{m.pillClass}}">{{m.pillText}}</span><button class="{{m.btnClass}}" onClick="{{m.remove}}">{{m.btn}}</button></div></sc-for></div>
+  <div><div class="lbl">Forget over time</div><div style="display:flex;gap:6px"><sc-for list="{{forgetOpts}}" as="o" hint-placeholder-count="3"><button class="{{o.cls}}" onClick="{{o.pick}}">{{o.name}}</button></sc-for></div></div>
+  <div style="display:flex;gap:8px;align-items:center"><button class="b d" onClick="{{leave}}">{{leaveLabel}}</button><div class="note" style="flex:1">{{leaveText}}</div></div>
+</div></div></div></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><div class="nt"><h3>What this shows</h3><sc-for list="{{notes}}" as="n" hint-placeholder-count="3"><p>{{n.text}}</p></sc-for></div><div class="ns"><b>Not solved:</b> "delete for everyone". Everyone holds a copy, so there is nothing to delete from. People expect the button, so its absence needs an explanation.</div><div class="ns"><b>Not solved:</b> who can remove a person. If any member can, one angry member can cut out another. If only the starter can, a lost starter freezes it.</div><div class="ns"><b>Not solved:</b> what a removed person sees. They stop joining rounds, and nothing tells them why.</div></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":700}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { removed: [], forget: 'never', left: false };
+  }
+  renderVals() {
+    const st = this.state;
+    const tb = (on) => 'tryb' + (on ? ' on' : '');
+    const names = ['You', 'Dana', 'Marcus', 'Tess', 'Joe'];
+    const members = names.map((n, i) => {
+      const gone = st.removed.indexOf(i) >= 0, you = i === 0;
+      return {
+        name: n, initial: n.charAt(0), pillText: you ? 'This device' : (gone ? 'Removed' : 'Member'), pillClass: gone ? 'pill bad' : 'pill',
+        btn: you || gone ? '' : 'Remove', btnClass: you || gone ? 'b' : 'b d',
+        remove: () => { if (!you && !gone) this.setState({ removed: st.removed.concat([i]) }); }
+      };
+    });
+    const forgetOpts = [['never', 'Never'], ['hours', 'Hours'], ['minutes', 'Minutes']].map((o) => ({ name: o[1], cls: tb(st.forget === o[0]), pick: () => this.setState({ forget: o[0] }) }));
+    const k = st.removed.length;
+    const notes = [
+      { text: k === 0 ? 'Nobody removed. The pocket key has not moved.' : 'The pocket key changed ' + k + (k === 1 ? ' time' : ' times') + '. Pieces held by removed people are repaired onto the rest, so storage on remaining devices rises for a while.' },
+      { text: 'A removed person keeps everything they already read. The change only stops new things.' },
+      { text: st.forget === 'never' ? 'Nothing is forgotten, so anyone who joins later could read the whole history if allowed.' : 'A device away longer than the period cannot read what it missed.' }
+    ];
+    return {
+      members, forgetOpts, notes,
+      leaveLabel: st.left ? 'You left' : 'Leave this pocket',
+      leave: () => this.setState({ left: true }),
+      leaveText: st.left ? 'Your devices stop joining rounds. Copies already on them stay until you erase them. The others keep what you sent.' : 'Leaving stops this account joining rounds. It does not remove what you already sent.'
+    };
+  }
+}
+</script>
+</body>
+</html>

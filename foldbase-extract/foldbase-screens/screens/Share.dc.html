@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sharing a file</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.fb{border:1px solid #cfcfd7;border-radius:12px;overflow:hidden;background:#fff;display:flex;font-family:Inter,-apple-system,"Segoe UI",system-ui,sans-serif;color:#141416;font-size:14px;line-height:1.4}
+.fb *{box-sizing:border-box}
+.side{width:200px;flex:none;background:#f8f9fc;border-right:1px solid #e4e4e9;padding:14px 10px;display:flex;flex-direction:column;gap:8px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:650;font-size:16px;padding:2px 4px 6px}
+.newbtn{height:44px;border:0;border-radius:11px;background:linear-gradient(135deg,#2c2c33,#141416);color:#fff;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.search{height:36px;border-radius:999px;background:#f1f1f4;color:#666673;display:flex;align-items:center;padding:0 14px;font-size:13px}
+.nav{height:40px;border-radius:8px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;color:#44444e;font-size:14px}
+.nav.on{background:#eef0f4;color:#141416;font-weight:600}
+.navh{font-size:11px;font-weight:600;color:#666673;padding:10px 10px 2px;letter-spacing:.04em;text-transform:uppercase}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.crumb{height:44px;border-bottom:1px solid #e4e4e9;padding:0 16px;display:flex;align-items:center;gap:6px;color:#5f5f6b;font-size:13px}
+.crumb b{color:#141416;font-weight:600}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e9;padding:0 12px}
+.tabs span{padding:10px 12px;color:#5f5f6b;border-bottom:2px solid transparent}
+.tabs span.on{color:#141416;font-weight:600;border-color:#141416}
+.drow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid #e4e4e9}
+.drow:last-child{border-bottom:0}
+.ico{width:34px;height:34px;border-radius:8px;background:#f1f1f4;color:#44444e;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.grow{flex:1;min-width:0}
+.t{font-size:14px;font-weight:550}
+.m{font-size:12.5px;color:#5f5f6b}
+.pill{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12.5px;background:#f1f1f4;color:#44444e;white-space:nowrap}
+.pill.ok{background:#e3f1e8;color:#16793a}
+.pill.blue{background:#e3ebf8;color:#1d4ed8}
+.pill.warn{background:#fbeed8;color:#a04a07}
+.pill.bad{background:#f7e1e1;color:#c62828}
+.b{font:inherit;font-size:13.5px;border:1px solid #e4e4e9;background:#fff;color:#141416;border-radius:8px;padding:6px 11px;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.b.p{background:#17171a;border-color:#17171a;color:#fff}
+.b.d{color:#c62828}
+.chipb{border:1px solid #cfcfd7;background:#fff;color:#141416;border-radius:999px;padding:0 14px;min-height:36px;font-size:13.5px}
+.chipb.on{background:#17171a;border-color:#17171a;color:#fff}
+.card{border:1px solid #e4e4e9;border-radius:12px;padding:14px;background:#fff}
+.sec{font-size:12px;font-weight:600;color:#5f5f6b;letter-spacing:.04em;text-transform:uppercase;margin:0 0 6px}
+.note{font-size:13px;line-height:1.5;color:#44444e}
+.nt{background:#fff;border:1px solid #cfcfd7;border-radius:12px;padding:14px;font-family:Inter,system-ui,sans-serif}
+.nt h3{margin:0 0 6px;font-family:'Space Grotesk',sans-serif;font-size:17px}
+.nt p{margin:6px 0 0;font-size:13px;line-height:1.5;color:#1F2933}
+.ns{background:#FBF1D8;border-radius:10px;padding:12px;font-size:13px;line-height:1.5;font-family:Inter,system-ui,sans-serif;color:#1F2933}
+.tryb{min-height:40px;padding:0 12px;border-radius:8px;border:2px solid #1F2933;background:#fff;color:#1F2933;font-size:13px;font-weight:600}
+.tryb.on{background:#1F2933;color:#F3F0E8}
+.lbl{font-size:12px;font-weight:600;color:#4A5560;margin:4px 0 2px}
+</style>
+</helmet>
+<div style="width:1200px;height:720px;box-sizing:border-box;padding:28px;background:#E9E6DD;color:#1F2933;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:14px">
+  <div>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700;letter-spacing:-0.5px">Sharing a file</h1>
+    <p style="margin:4px 0 0;font-size:14px;color:#4A5560">The share dialog, with the two honest options from the Foldbase interaction notes: give a copy, or lend access.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:800px minmax(0,1fr);gap:16px;align-items:start">
+    <div><div class="fb" style="width:800px;height:640px"><div class="side"><div class="logo"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><polygon points="22.4,39.6 41.6,39.6 41.6,58.8 22.4,58.8" fill="#111113"/><polygon points="8,39.6 22.4,39.6 22.4,25.2 8,25.2" fill="#111113" opacity="0.55"/><polygon points="41.6,39.6 22.4,25.2 36.8,6 56,20.4" fill="#6d28d9"/><polygon points="22.4,39.6 41.6,39.6 22.4,25.2" fill="#d9d4e8"/></svg>Foldbase</div><div class="newbtn">+ New</div><div class="search">Search</div><div class="nav">Home</div><div class="nav on">Files</div><div class="nav">Messages</div><div class="nav">Pockets</div><div class="nav">Devices</div><div class="nav">Rivers</div><div class="navh">Pockets</div><div class="nav">Newsroom</div><div class="nav">Neighbors</div><div class="nav">Family chat</div></div><div class="main"><div class="crumb">Home / <b>Files</b></div><div class="tabs"><span class="on">All</span><span>Shared with me</span><span>On this device</span></div>
+<div style="opacity:.45"><div class="drow"><div class="ico">XLS</div><div class="grow"><div class="t">Budget.xlsx</div><div class="m">Mine</div></div></div><div class="drow"><div class="ico">DOC</div><div class="grow"><div class="t">Interview notes.docx</div><div class="m">Mine</div></div></div></div>
+<div style="position:absolute;left:0;right:0;top:0;bottom:0"></div>
+<div class="card" style="margin:10px auto;width:520px;box-shadow:0 8px 28px rgba(20,20,22,.18)">
+  <div style="font-size:16px;font-weight:650">Share {{fileName}}</div>
+  <div class="lbl" style="margin-top:10px">File</div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{files}}" as="o" hint-placeholder-count="3"><button class="{{o.cls}}" onClick="{{o.pick}}">{{o.name}}</button></sc-for></div>
+  <div class="lbl" style="margin-top:10px">With</div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{pockets}}" as="o" hint-placeholder-count="3"><button class="{{o.cls}}" onClick="{{o.pick}}">{{o.name}}</button></sc-for></div>
+  <div class="lbl" style="margin-top:10px">How</div>
+  <div style="display:flex;gap:6px"><sc-for list="{{modes}}" as="o" hint-placeholder-count="2"><button class="{{o.cls}}" onClick="{{o.pick}}">{{o.name}}</button></sc-for></div>
+  <div class="note" style="margin-top:6px">{{modeText}}</div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="b">Cancel</button><button class="b p" onClick="{{share}}">Share</button></div>
+  <div class="note" style="margin-top:8px">{{result}}</div>
+</div></div></div></div>
+    <div style="display:flex;flex-direction:column;gap:10px"><div class="nt"><h3>What this shows</h3><sc-for list="{{notes}}" as="n" hint-placeholder-count="3"><p>{{n.text}}</p></sc-for></div><div class="ns"><b>Not solved:</b> taking a file back after "Give a copy". Everyone who opened it holds one, so the screen must say so before the person taps Share.</div><div class="ns"><b>Not solved:</b> a person added to the pocket after the share. Do they get old files? Today it follows the pocket key, and nobody has chosen.</div></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { file: 0, pocket: 0, mode: 'give', done: false };
+  }
+  renderVals() {
+    const st = this.state;
+    const tb = (on) => 'tryb' + (on ? ' on' : '');
+    const files = ['Budget.xlsx', 'Interview notes.docx', 'Photos.zip'];
+    const pockets = [{ n: 'Newsroom', total: 4, off: 1 }, { n: 'Neighbors', total: 6, off: 3 }, { n: 'Family chat', total: 5, off: 2 }];
+    const p = pockets[st.pocket];
+    const others = p.total - 1, reach = others - p.off;
+    const fo = files.map((n, i) => ({ name: n, cls: tb(st.file === i), pick: () => this.setState({ file: i, done: false }) }));
+    const po = pockets.map((o, i) => ({ name: o.n, cls: tb(st.pocket === i), pick: () => this.setState({ pocket: i, done: false }) }));
+    const modes = [['give', 'Give a copy'], ['lend', 'Lend access']].map((o) => ({ name: o[1], cls: tb(st.mode === o[0]), pick: () => this.setState({ mode: o[0], done: false }) }));
+    const give = st.mode === 'give';
+    const notes = [
+      { text: files[st.file] + ' goes to ' + others + ' accounts in ' + p.n + '. ' + reach + ' are online and get the listing first, then pieces a round at a time. ' + p.off + ' are offline and see it when they return.' },
+      { text: give ? 'Give a copy: they keep it. You cannot take it back, and the screen says so.' : 'Lend access: you can withdraw it later. They may keep what they already saw, and the screen says that too.' }
+    ];
+    return {
+      files: fo, pockets: po, modes, notes, fileName: files[st.file],
+      modeText: give ? 'They keep a copy of their own.' : 'They lose access when you withdraw it. They may keep what they already saw.',
+      share: () => this.setState({ done: true }),
+      result: st.done ? 'Queued. It reaches ' + reach + ' now and ' + p.off + ' when they are back online.' : ''
+    };
+  }
+}
+</script>
+</body>
+</html>
