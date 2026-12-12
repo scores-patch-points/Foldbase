@@ -347,7 +347,10 @@ function blocks(service, h, esc) {
     } else if (kind === 'basic') {
       out.push(`<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Username &amp; password.</b> ${esc(AUTHKINDS.basic.hint)}</div>${urlRow}${row(input(`conn-${id}-username`, 'username', 'username') + input(`conn-${id}-password`, 'password', 'password', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','basic')">${h.ic('key')} Connect</button>`)}`);
     } else if (kind === 'app_password') {
-      out.push(`<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>App password.</b> ${esc(AUTHKINDS.app_password.hint)}</div>${row(input(`conn-${id}-email`, 'address', 'you@gmail.com') + input(`conn-${id}-password`, 'app password', 'the 16 letters Google shows', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','app_password')">${h.ic('key')} Connect</button>`)}`);
+      const how = service.id === 'google'
+        ? ` Made in your Google account, not here: open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">App passwords</a> (Security first, with 2-Step Verification on — it will not offer them without it), name one Foldbase, and enter the 16 letters it shows. Spaces do not matter.`
+        : '';
+      out.push(`<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>App password.</b> ${esc(AUTHKINDS.app_password.hint)}${how}</div>${row(input(`conn-${id}-email`, 'address', 'you@gmail.com') + input(`conn-${id}-password`, 'app password', 'the 16 letters Google shows', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','app_password')">${h.ic('key')} Connect</button>`)}`);
     } else if (kind === 'oauth2') {
       const customCfg = service.template ? presetRow + labelRow + urlRow + row(input(`conn-${id}-authorize`, 'sign-in address', 'https://…/oauth/authorize') + input(`conn-${id}-tokenUrl`, 'token address', 'https://…/oauth/token')) + row(input(`conn-${id}-client_id`, 'client id', 'the client id from your own app console') + input(`conn-${id}-scope`, 'scope', 'scope (optional)')) : '';
       const clientNow = service.template ? '' : clientFor(service.oauth && service.oauth.client).id;
