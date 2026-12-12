@@ -19,6 +19,19 @@ test('a new note and an open note both offer disappearing, and the card counts d
   assert.ok(page.includes('Disappears \'+esc(vanishWord(d.vanish))'), 'the card counts down');
 });
 
+test('cards say what they are: pinned, edited, disappearing', () => {
+  assert.ok(page.includes('<span class="kpin" title="Pinned">'), 'a pinned note flies a pin');
+  assert.ok(page.includes('Edited \'+esc(ago(ts))'), 'a card says when it was touched');
+  assert.ok(page.includes('function kcard(d,ts)'), 'the grid hands each card its time');
+});
+
+test('the editor pins, archives and copies; a new list sheds rows', () => {
+  assert.ok(page.includes('keepPin(') && page.includes('archiveNote(\\\'\'+d.id'), 'pin and archive live in the editor, not only on the card');
+  assert.ok(page.includes('async function keepCopy(id)') && page.includes('(copy)'), 'a copy keeps the words and the checks under a new id');
+  assert.ok(page.includes('x.innerHTML=ic(\'x\');x.onclick=()=>{w.remove();};'), 'a list row can be thrown away before saving');
+  assert.ok(page.includes('onclick="keepNew(false)"') && page.includes('onclick="keepNew(true)"'), 'the take-a-note bar still offers a note and a list');
+});
+
 test('the sweep retracts what is due, silently, on a timer', () => {
   assert.ok(page.includes('for(const d of wsDocs(U.ws,\'note\')){if(d.vanish&&d.vanish<=now&&d.eid)await act(\'retract\',{of:d.eid});}'), 'due notes retract by their entry, like a delete with no pop-up');
   assert.ok(page.includes('setInterval(()=>{vanishTick().catch(()=>{});},30000);'), 'every half minute, not every draw');
