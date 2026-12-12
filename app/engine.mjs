@@ -285,7 +285,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // Devices whose short code this person has compared with the person it belongs to, by voice: { devicePub: the key to be written to that was compared }. Kept with this device's secrets, never in the log: it is
   // this device's judgement, and another device's word that a key is right would be no better than the log's.
   let verifiedMembers = {}; try { const v = await store.getSecret('verified-members'); if (v) verifiedMembers = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
-  const mustWrite = () => { if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
+  const mustWrite = () => { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys: it can look but not change anything, and never again as itself'); if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
   // branching histories: what is kept of the open line's view (the log only grows, so its length says whether it is still current), and the choice itself
   let viewKept = { n: -1, open: null, out: null };
   const keepOpen = () => { store.putSecret('branch', te.encode(openBranch)).catch(() => {}); };
@@ -339,6 +339,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // verification: done in full once at open, then incrementally for what this device signs
   let capsNow = [];   // the grants in force, as of the last verification
   let okSet = new Set(), sigOf = new Map(), signing = null, timer = null, listeners = new Set(), statusListeners = new Set();
+  // self-removal (an ant that leaves the nest): withdrawn (stop syncing/serving, keep secrets, reversible, in memory only so a restart resumes) and dead (withdrawn and the device keys destroyed, irreversible). Only ever about this device, never another.
+  let withdrawn = null, dead = null;
   // entries THIS device wrote: signed with its key, or written here and not signed yet. The writer's name alone would not show it (any linked device
   // can be granted any guest.* name).
   const mineIds = new Set();
@@ -349,7 +351,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // the page's LOG, kept between calls and extended at the end (viewkept.mjs): `viewAll` and `view` were an object for every entry of the log each time they were asked. stale(): who is refused or has vouched changed; touched(ids): signing did.
   const keptAll = keptList({ entries: () => core.entries(h), include: (e) => !INFRA.has(e.kind) && !!KIND_OP[e.kind] && !refused.has(e.id), shape: (e, seq) => shape(e, seq), count: (x) => x.op === 'branch+' });
   const recompute = () => { keptAll.stale(); const v = A.verifyAccess(h, { roots }); capsNow = v.caps; okSet = new Set(v.counted); refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why)).map((u) => u.id)); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write')); saveVerified(); };
-  const signNow = () => { if (!core.entries(h).some((e) => e.kind === 'frame')) return 0;   // a guest has no frame until it has received the founder's
+  const signNow = () => { if (dead) return 0; if (!core.entries(h).some((e) => e.kind === 'frame')) return 0;   // a dead device signs nothing; a guest has no frame until it has received the founder's
     const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) { for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } keptAll.touched(e.body.ids); if (e.body.ids.some((id) => { const x = core.entries(h).find((y) => y.id === id); return x && x.kind === 'retract'; })) recompute(); } } return r.signed; };
   signNow(); recompute();
   // left unsigned by a tab that closed at once: before anything has come from the network, an unsigned entry under this device's name was written here
@@ -1009,6 +1011,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let syncGate = null;   // (not `gate`: that name is the pharos admission gate, imported above)
   function syncOnce(opts) {
     if (!share) return Promise.resolve(null);
+    if (withdrawn || dead) return Promise.resolve({ published: 0, fetched: 0, quarantined: 0, routes: 0, skipped: true, withdrawn: true });
     if (syncGate) return Promise.resolve().then(syncGate).then((ok) => (ok ? syncPass(opts) : { error: 'paused: not on your VPN', paused: true }), () => ({ error: 'paused: not on your VPN', paused: true }));
     return syncPass(opts);
   }
@@ -1773,8 +1776,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** 32 bytes kept inside this space's encrypted store, for sealing what the page keeps beside it (accounts.js): readable only once unlocked */
     async vaultKey() { let k = await store.getSecret('vault-key'); if (!k) { k = globalThis.crypto.getRandomValues(new Uint8Array(32)); await store.putSecret('vault-key', k); } return new Uint8Array(k); },
     get boxPublic() { return boxPub; },
-    async sealFor(boxHex, text) { if (!HEX(130)(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text)))); },
-    async openSealed(w) { if (!boxPrivate) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await unwrapKey(boxPrivate, w))); },
+    async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!HEX(130)(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text)))); },
+    async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxPrivate) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await unwrapKey(boxPrivate, w))); },
     /** the lock ids this device can open, from the `lock=` cards in the log: Map<lockId hex, CryptoKey>, for reading a locked object off a route. Rebuilt when asked (lock cards are rare). */
     async lockRing() {
       const cards = core.entries(h).filter((e) => e.kind === 'lock').map((e) => e.body);
@@ -1795,20 +1798,26 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       }
       return null;
     },
-    /** open a locked object off a route by its card's name: fetch the bytes at `cardName` from the routes that hold them, and open the lock this device holds (from the `lock=` cards in the log). null if it is not there or will not open. */
-    async readLocked(cardName, { aad = 'eodb-file/1' } = {}) {
-      const ring = await space.lockRing();
-      if (!ring.size) return null;
-      const ringFn = (e) => ring.get(e) || null;
-      const rs = await routes();
-      for (const r of rs) {
-        if (!r.raw || typeof r.raw.get !== 'function') continue;
-        let bytes; try { bytes = await r.raw.get(cardName); } catch (e) { continue; }
-        if (!bytes || !E.isEnvelope(bytes)) continue;
-        const plain = await E.open(bytes, { ring: ringFn, aad, name: cardName });
-        if (plain) return plain;
-      }
-      return null;
+    /** withdraw this device: stop syncing and serving, keep the secrets. An ant that feels sick leaves the nest area but stays alive: reversible by resume, or by a restart (withdrawal is in memory only; a sickness that persists re-withdraws). */
+    withdrawSelf(reason) {
+      if (dead) return { ok: false, why: 'dead' };
+      withdrawn = { reason: String(reason || 'withdrawn'), at: Date.now() };
+      return { ok: true, ...withdrawn };
+    },
+    /** come back: clear a withdrawal, if the keys to do it with are still here. A death cannot be undone. */
+    resumeSelf() {
+      if (dead) return { ok: false, why: 'dead' };
+      const was = !!withdrawn; withdrawn = null;
+      return { ok: true, resumed: was };
+    },
+    /** kill this device: withdraw, then destroy its keys so it can never speak as itself again. Irreversible. A new device joins fresh; the log it holds is untouched. */
+    async killSelf(reason, { withRoot = false } = {}) {
+      withdrawn = { reason: String(reason || 'killed'), at: Date.now() };
+      const shred = async (label, n = 32) => { try { await store.putSecret(label, globalThis.crypto.getRandomValues(new Uint8Array(n))); } catch (e) { /* best effort: the in-memory death below still holds */ } };
+      await shred('device-seed'); await shred('box-private', 97); await shred('box-public', 65);
+      if (withRoot && !guest) await shred('root-seed');
+      dead = { reason: String(reason || 'killed'), at: Date.now(), withRoot: !!(withRoot && !guest) };
+      return { ok: true, ...dead };
     },
     /** say that a linked mirror is an always-on server, or stop saying it. It is the founder's word: a mirror can write nothing, this included. */
     markAlwaysOn(pub, on) {
