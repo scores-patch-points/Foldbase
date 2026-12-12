@@ -20,11 +20,11 @@ test('in the installed app the search is a bar at the very top, above the space 
   assert.ok(page.includes('render0();narrowNav();markStandalone();pwaBarSync();'), 'every draw keeps it');
   assert.ok(page.includes('function homeTopHtml()') && page.includes("pwaBar()?'':homeWidgetsHtml()"), 'Home draws the card in a browser tab, nothing in its place installed');
   assert.ok(page.includes("(U.sel==='home'?homeTopHtml():'')+topCrumb()"), 'still first in Home, above the path');
-  assert.ok(page.includes('<div class="pwa-topbar" role="search"><form onsubmit="event.preventDefault();webGo(this.q.value)'), 'one field, asked the way the card asks it');
+  assert.ok(page.includes('<div class="pwa-topbar" role="search"><button type="button" class="pwa-home" aria-label="Home" onclick="goSection(\\\'home\\\')">') && page.includes('<form onsubmit="event.preventDefault();webGo(this.q.value)'), 'home beside the field, then the field, asked the way the card asks it');
   assert.ok(page.includes("document.body.classList.toggle('standalone',pwaStandalone())"), 'the page knows the installed state');
   assert.ok(page.includes("matchMedia('(display-mode: standalone)')") && page.includes('navigator.standalone===true'), 'both ways an installed app says so');
   assert.ok(page.includes("'change',()=>{markStandalone();pwaRerender();}") && page.includes("addEventListener('resize',()=>{pwaRerender();});"), 'installed or rotated while open: the bar or the card, whichever this is now');
-  for (const rule of ['body.standalone .pwa-topbar{display:block', '#pwabar{position:sticky;top:0;z-index:35}', '.pwa-topbar input{']) assert.ok(page.includes(rule), rule);
+  for (const rule of ['body.standalone .pwa-topbar{display:flex', '#pwabar{position:sticky;top:0;z-index:35}', '.pwa-topbar input{', '.pwa-home{flex:none;width:48px;height:48px;']) assert.ok(page.includes(rule), rule);
   assert.ok(page.includes('.pwa-topbar input{flex:1;min-width:0;font:inherit;font-size:16px;') && page.includes('outline:none;height:48px'), 'a finger-sized field that does not zoom the page');
 });
 

@@ -782,8 +782,10 @@ section.main#main{padding:0;background:var(--canvas);min-width:0}
 .topwrap .widgets{margin:0;padding:10px 16px 0}body.sidehide .topwrap .widgets{padding-left:96px}
 /* the installed app's search: one field across the top, the way a browser's own address bar is. Only drawn there (homeTopHtml); elsewhere this stays hidden. */
 .pwa-topbar{display:none}
-body.standalone .pwa-topbar{display:block;background:var(--s1);padding:calc(env(safe-area-inset-top) + 6px) 12px 8px}
-.pwa-topbar form{display:flex;gap:10px;align-items:center;background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:0 6px 0 14px}
+body.standalone .pwa-topbar{display:flex;gap:8px;align-items:center;background:var(--s1);padding:calc(env(safe-area-inset-top) + 6px) 12px 8px}
+.pwa-topbar form{flex:1;min-width:0;display:flex;gap:10px;align-items:center;background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:0 6px 0 14px}
+.pwa-home{flex:none;width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--s2);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.pwa-home svg{width:22px;height:22px}
 .pwa-topbar form svg{flex:none;color:var(--mut)}
 .pwa-topbar input{flex:1;min-width:0;font:inherit;font-size:16px;border:0;background:none;color:var(--ink);outline:none;height:48px}
 #pwabar{position:sticky;top:0;z-index:35}
@@ -1672,7 +1674,7 @@ try{matchMedia('(display-mode: standalone)').addEventListener('change',()=>{mark
 window.__pwaBar=pwaBar();
 function pwaRerender(){try{const b=pwaBar();if(b!==window.__pwaBar){window.__pwaBar=b;if(window.ENGINE)render();}}catch(e){}}
 addEventListener('resize',()=>{pwaRerender();});   // rotated or resized across phone width: the bar or the card, whichever this width gets
-function pwaTopbarHtml(){return '<div class="pwa-topbar" role="search"><form onsubmit="event.preventDefault();webGo(this.q.value);this.q.value=\'\'">'+ic('magnifying-glass')+'<input name="q" type="text" enterkeyhint="search" aria-label="Search the web or enter an address" placeholder="Search the web or enter an address" autocomplete="off"></form></div>';}   // one field, full width: what the Home card asks, as a browser asks it
+function pwaTopbarHtml(){return '<div class="pwa-topbar" role="search"><button type="button" class="pwa-home" aria-label="Home" onclick="goSection(\'home\')">'+ic('house')+'</button><form onsubmit="event.preventDefault();webGo(this.q.value);this.q.value=\'\'">'+ic('magnifying-glass')+'<input name="q" type="text" enterkeyhint="search" aria-label="Search the web or enter an address" placeholder="Search the web or enter an address" autocomplete="off"></form></div>';}   // home beside the field, then the field full width: what the Home card asks, as a browser asks it
 function homeTopHtml(){if(typeof homeWidgetsHtml!=='function')return '';return pwaBar()?'':homeWidgetsHtml();}   // installed: the bar above the space bar replaces the card; a browser tab keeps the card
 /** the installed phone's search bar, first in the app above the space bar itself, the way a browser's own bar is above the page. Built once and left alone, so typing in it is never interrupted by a draw. */
 function pwaBarSync(){try{const app=document.querySelector('.app');if(!app)return;let b=document.getElementById('pwabar');const want=pwaBar()&&U.sel==='home'&&!U.view;if(!want){if(b)b.remove();return;}if(b)return;b=document.createElement('div');b.id='pwabar';app.insertBefore(b,app.firstChild);b.innerHTML=pwaTopbarHtml();}catch(e){}}
