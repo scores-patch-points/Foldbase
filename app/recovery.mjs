@@ -45,10 +45,13 @@ const nameOf = () => `${PREFIX}${[...crypto.getRandomValues(new Uint8Array(8))].
 export async function save(carrier, link, passphrase, opts) { const name = nameOf(); await carrier.putNew(name, await wrapLink(link, passphrase, opts)); return name; }
 /** put a space on the keyring: one more locked object on the route (a carrier) */
 export async function saveEntry(carrier, entry, passphrase, opts) { const name = nameOf(); await carrier.putNew(name, await wrapEntry(entry, passphrase, opts)); return name; }
-/** put a space's entry on several carriers (availability sharding): the same locked entry on each, so any surviving copy plus the passphrase recovers. Returns [{ carrier, name }]. */
-export async function saveEntryOnAll(carriers, entry, passphrase, opts) {
+/** put a space's entry on several carriers (availability sharding): the same locked entry on each, so any surviving copy plus the passphrase recovers. Returns [{ carrier, name }]. `copies` caps how many (default: all given); a recovery key wants every copy it can get, a large file wants just enough. */
+export async function saveEntryOnAll(carriers, entry, passphrase, { copies = Infinity, ...opts } = {}) {
   const out = [];
-  for (const carrier of carriers || []) { const name = await saveEntry(carrier, entry, passphrase, opts); out.push({ carrier, name }); }
+  for (const carrier of carriers || []) {
+    if (out.length >= copies) break;
+    const name = await saveEntry(carrier, entry, passphrase, opts); out.push({ carrier, name });
+  }
   return out;
 }
 /** open every entry the passphrase opens: { entries: [{ name, label, role, link, saved }], locked } where locked counts the ones it did not open (saved under another passphrase, or damaged) */
