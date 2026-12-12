@@ -56,6 +56,23 @@ nothing about whether the code is good.
 **The mark is not the proof.** A provenance line can be embedded and can be stripped; stripping it changes the
 artifact digest, so the stripped copy fails the claim while the original still passes. The chain head is the mark.
 
+## Frontier work: exempt from replay, from nothing else
+
+Work whose value is novelty cannot always be reproduced — the first of its kind has no prior art to replay against. So
+the chain allows a **declared** `frontier` link: `{ why, bounds, successor }`. It sits inside the chain, so it cannot be
+added after the fact without breaking every later link, and `why` is required (a claim without a reason is refused at
+construction).
+
+What it changes is exactly one thing: **replay is no longer required**. What it does not change:
+
+- grounding is still recomputed (a forged corpus still fails);
+- every required link is still required;
+- the artifact in hand is still compared;
+- a manifest that *is* offered and does not replay is a **broken trace**, never an exemption — frontier waives the
+  requirement to have a manifest, not the correctness of one you give.
+
+The result carries a `standing`: `verified` (complete and replayable), `frontier` (complete, replay waived and declared),
+or `unprovenanced`. A frontier artifact is never labelled reproducible; the label is the evidence.
 ## The honest decomposition
 
 "Ethically generated" is four separate claims, and the modules keep them separate:
