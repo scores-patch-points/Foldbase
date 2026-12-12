@@ -84,6 +84,25 @@ test('the ENGINE reads a locked object off a route by its card name and opens it
   assert.ok(same(got, plain), 'the engine fetches the locked object from the route and opens it with the lock it holds');
 });
 
+test('a dead route does not stop a read: the same locked object on two routes opens from the one that answers, with no manual step', async () => {
+  const r1 = await startRelay({ port: 0 }); relays.push(r1);
+  const r2 = await startRelay({ port: 0 }); relays.push(r2);
+  const A = await open(), link = await A.share({ routes: [`relay:${r1.url}`, `relay:${r2.url}`] });
+  await A.settle(); await A.syncOnce();
+  const G = await open({ join: link }); await sync(A, G);
+  const boxOf = (who, s) => who.members().find((m) => m.pub === s.devicePub).box;
+  const wrapTo = (by, s) => S.deviceWrap(by).to(boxOf(by, s));
+  const plain = rnd(400);
+  const g1 = await S.lockObject(plain, { space: 'net', addr: 'docs/plan', name: 'blob/0002', from: null, ...ctx, readers: [A, G].map((s) => wrapTo(A, s)), sign: signer, at: new Date().toISOString() });
+  A.append('lock=', g1.card); await A.settle(); await sync(G, A);
+  const key = parseJoin(link).key;
+  await N.httpCarrier(r1.url, { spaceKey: key }).putNew(g1.card.name, g1.object);
+  await N.httpCarrier(r2.url, { spaceKey: key }).putNew(g1.card.name, g1.object);
+  await r1.close(); relays.splice(relays.indexOf(r1), 1);
+  const got = await G.readLocked(g1.card.name);
+  assert.ok(same(got, plain), 'r1 dead, r2 answers: no manual step, no new code — the loop tries each route');
+});
+
 test('2. the object and the card made with real devices\' keys hold no key (nor does the log of the device that made them: nothing writes them there, which is the typed gap), and a card signed by another key does not count', async () => {
   const { dana, alice, carol, wrapTo } = await network(), plain = rnd(1500);
   const g1 = await S.lockObject(plain, { space: 'net', addr: 'docs/plan', name: 'blob/0002', from: null, ...ctx, readers: [dana, alice, carol].map((s) => wrapTo(dana, s)), sign: signer, at: new Date().toISOString() });
