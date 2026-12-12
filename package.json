@@ -55,6 +55,7 @@
     "app/net.mjs",
     "app/sealed.mjs",
     "app/repack.mjs",
+    "app/shred.mjs",
     "app/route-policy.mjs",
     "app/space-file.mjs",
     "app/beside.mjs",

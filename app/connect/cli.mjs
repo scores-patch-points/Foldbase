@@ -26,6 +26,11 @@ const HELP = `foldbase: a Foldbase space from the command line.
   foldbase cut-off DEVICE-ID --write       cut one off: it gets nothing new, and links made before stop working
   foldbase serve [--port 8852] [--host 127.0.0.1] [--write] [--relay URL] [--no-auth] [--allow-host NAME] [--allow-origin URL]
                                            [--webdav]
+  foldbase safety [--copies N] [--horizon DAYS]
+                                           am I safe to go offline: per-file copies, what is held where, why anything is at risk
+  foldbase repack [--evict] [--horizon DAYS] --write
+                                           rotate the epoch, verify, prune, evict the cold, report the four numbers
+  foldbase shred HASH --write             true deletion: tombstone everywhere, destroy keys and copies here, audit what the log still names
                                            the HTTP API (token in <folder>/api-token; description at /openapi.json).
                                            Webhooks are taken only with --write
                                            --webdav also serves the space files as a mountable volume:
@@ -36,7 +41,7 @@ const HELP = `foldbase: a Foldbase space from the command line.
   --write        allow changes (or FOLDBASE_WRITE=1)
 Secrets come from the environment: FOLDBASE_LINK, FOLDBASE_PASSPHRASE, FOLDBASE_RELAY_KEY, FOLDBASE_INBOX_TOKEN, FOLDBASE_TOKEN.`;
 
-const SWITCHES = new Set(['write', 'edit', 'no-auth', 'no-webhooks', 'webhook-any-path', 'help', 'webdav']);
+const SWITCHES = new Set(['write', 'edit', 'no-auth', 'no-webhooks', 'webhook-any-path', 'help', 'webdav', 'evict']);
 function parse(argv) {
   const flags = {}, words = [];
   for (let i = 0; i < argv.length; i++) {
@@ -88,6 +93,31 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
       const added = await addFile(space, { name: path.basename(rest[0]), bytes: new Uint8Array(fs.readFileSync(rest[0])), database: flags.database });
       session.nameMe();
       return out({ ...added, ...(await session.saved()) });
+    }
+    if (command === 'safety') {
+      const space = await session.fresh();
+      const copies = flags.copies === undefined ? undefined : Number(flags.copies);
+      const horizonDays = flags.horizon === undefined ? undefined : Number(flags.horizon);
+      if (copies !== undefined && !(copies >= 1)) throw new Refused('--copies takes a number 1 or more');
+      if (horizonDays !== undefined && !(horizonDays >= 0)) throw new Refused('--horizon takes days 0 or more');
+      return out(await space.safety({ ...(copies === undefined ? {} : { copies }), ...(horizonDays === undefined ? {} : { horizonDays }) }));
+    }
+    if (command === 'repack') {
+      allowed();
+      const space = await session.fresh(); allowed();
+      const horizonDays = flags.horizon === undefined ? undefined : Number(flags.horizon);
+      if (horizonDays !== undefined && !(horizonDays >= 0)) throw new Refused('--horizon takes days 0 or more');
+      const report = await space.repack({ evict: !!flags.evict, ...(horizonDays === undefined ? {} : { horizonDays }) });
+      session.nameMe();
+      return out({ ...report, ...(await session.saved()) });
+    }
+    if (command === 'shred') {
+      if (!rest[0]) throw new Refused('which file? give its content hash');
+      allowed();
+      const space = await session.fresh(); allowed();
+      const done = await space.shred(String(rest[0]));
+      session.nameMe();
+      return out({ ...done, ...(await session.saved()) });
     }
     if (command === 'devices') {
       const space = await maker();

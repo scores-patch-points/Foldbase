@@ -52,6 +52,8 @@ import * as Rules from './hyphae/rules.mjs';
 import { APP_KINDS } from './kinds.mjs';
 import { withApp } from './space-app.mjs';
 import { serveFiles as serveSpaceFiles, listFiles as listSpaceFiles } from './file-gateway.mjs';
+import { repack as runRepack, safety as safetyOf, liveFileEntries } from './repack.mjs';
+import { shredFile, shredAudit as auditShred } from './shred.mjs';
 import { makeSecurity, observationsOf } from './commons-security.mjs';
 import { DEPS, starterBundle } from './vaccine-makers.mjs';
 
@@ -1233,6 +1235,39 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       }
       throw gap('no-copy', 'no route that can be reached holds this file');
     },
+    /** where each live file's bytes can be listed, by route. Best-effort: a route that cannot be listed is skipped,
+     *  and presence means the name is there, not that the bytes still verify (the verify step reads them for real). */
+    async locations() {
+      const out = {}, live = new Map();
+      for (const e of liveFileEntries(space.viewAll())) {
+        if (!live.has(e.body.hash)) live.set(e.body.hash, e.body);
+      }
+      const names = new Map();
+      for (const [hash] of live) { try { names.set(hash, await blobName(hash)); } catch (e) { /* no key, no names */ } }
+      for (const r of await routes()) {
+        if (r.direct) continue;
+        let listed = null;
+        try { listed = new Set(await r.carrier.list()); } catch (e) { continue; }
+        for (const [hash, n] of names) if (listed.has(n)) (out[hash] || (out[hash] = [])).push(r.uri);
+      }
+      return out;
+    },
+    /** prove every live file opens under the CURRENT epoch alone: full reads, no old-key fallbacks (files have none:
+     *  their names and keys derive from the current key). Run after a rotation and its re-upload, before pruneEpochs. */
+    async verifyEpoch({ step = 1024 * 1024 } = {}) {
+      const ok = [], failed = [];
+      const seen = new Set();
+      for (const e of liveFileEntries(space.viewAll())) {
+        if (seen.has(e.body.hash)) continue;
+        seen.add(e.body.hash);
+        try {
+          const f = await space.openRemoteFile(e.body.hash);
+          for (let at = 0; at < f.size; at += step) await f.read(at, Math.min(f.size, at + step));
+          ok.push(e.body.hash);
+        } catch (err) { failed.push({ hash: e.body.hash, why: String((err && err.message) || err) }); }
+      }
+      return { checked: ok.length + failed.length, ok, failed };
+    },
     /** keep content that can be deleted for good: sealed under a key of its own. Resolves to what a log entry may name: { h, n } */
     async putSealed(bytes) {
       mustWrite();
@@ -1249,6 +1284,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** serve those files as real files: a localhost WebDAV volume a program like Adobe can open, streamed by range,
      *  writes weaving new versions. Resolves to { base, webdav, file(name), close() }. Nothing here keeps a copy. */
     serveFiles(opts) { return serveSpaceFiles(space, opts); },
+    /** one maintenance pass: rotate the epoch, verify the new one serves, prune the old keys, evict what the
+     *  demand ledger calls cold where something else holds it, and tier the rest. Returns the four-number report. */
+    repack(policy) { return runRepack(space, policy); },
+    /** am I safe to go offline? Per file: independent-host copies, local holding, pins, coldness, reasons. Read-only. */
+    safety(policy) { return safetyOf(space, policy); },
     /** open content named by an entry, from here or from wherever it is. Throws with `gap`: 'deleted', 'no-key' or 'no-copy' */
     async readSealed(part) {
       const gap = (g, why) => Object.assign(new Error(why), { gap: g });
@@ -1749,6 +1789,66 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       signNow(); recompute(); startSync(syncMs); await syncOnce(); changed();
       return { removed: gone.length, kept: keep.length };
     },
+    /** rotate the epoch without removing anyone: everything from now on is sealed under a new key that every ready
+     *  device receives; old pieces become unreadable under the new names and are re-uploaded by whoever holds them.
+     *  No grants change, no links die, nothing is revoked: this is hygiene, not surgery. Devices that cannot receive
+     *  a wrap cannot continue (same as a removal); they are named, not hidden. */
+    async rotateKeys() {
+      if (!share) throw new core.PharosError('NOT_SHARED', 'nothing to rotate: this space is not shared yet');
+      if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can rotate the key');
+      await syncOnce(); recompute();
+      const list = space.devices(), keep = list.filter((d) => d.ready), unwrapped = list.filter((d) => !d.ready).map((d) => d.pub);
+      const oldKey = share.key, next = N.newSpaceKey(), wraps = {};
+      for (const d of keep) wraps[d.pub] = await wrapKey(d.box, next);
+      const body = { from: keyId(oldKey), wraps }; body.sig = I.signBytes(root.priv, rekeyMsg(h.name, body));
+      core.weave(h, { cell: 'DEF·Figure', kind: 'rekey', addr: `rekey:${body.from}`, body });
+      signNow();
+      const handed = core.entries(h).filter((e) => String(e.by).startsWith(MINE)).map((e) => e.id);
+      const old = new Set(share.skip || []);
+      for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
+      share = { ...share, key: next, rotated: true, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING) };
+      await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
+      signNow(); recompute(); startSync(syncMs); await syncOnce(); changed();
+      return { rotated: true, kept: keep.length, unwrapped };
+    },
+    /** how many epochs this device still carries. Metadata, not keys: the count, and the current key id. */
+    keyRing() { return { depth: share ? 1 + (share.oldKeys || []).length : 1, current: share ? keyId(share.key) : null, rotated: !!(share && share.rotated) }; },
+    /** forget every old epoch key. After this, old names are noise to this device: pieces sealed under them cannot
+     *  be opened here again. Only call once the new epoch is verified everywhere it matters (verifyEpoch): this
+     *  cannot be undone, and a file whose new pieces never arrived becomes unreadable here. */
+    /** forget every old epoch key — and first tell every relay to forget the boxes those keys opened. A relay that
+     *  answers has its old box erased now (verified below); one on older code (405) or unreachable keeps bytes it can
+     *  no longer prove anything with, because the keys are forgotten here regardless: crypto-erasure is the guarantee,
+     *  relay deletion the bonus. New boxes are untouched: only old passes are presented. */
+    async pruneEpochs() {
+      if (!share) return { dropped: 0, swept: [], kept: [], solo: true };
+      if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can prune old epochs');
+      const dropped = (share.oldKeys || []).length;
+      const swept = [], kept = [];
+      for (const oldKey of share.oldKeys || []) {
+        for (const r of await routes()) {
+          const scheme = r.uri.split(':')[0];
+          const base = boxedBase(r.uri);
+          if (!base || r.direct || (scheme !== 'relay' && scheme !== 'http')) continue;
+          try {
+            await N.httpCarrier(base, { spaceKey: oldKey, waitMs: typeof waitFor === 'function' ? waitFor(r.uri) : undefined }).erase();
+            if (!swept.includes(r.uri)) swept.push(r.uri);
+          } catch (e) { kept.push({ uri: r.uri, why: String((e && e.status) || (e && e.message) || e) }); }
+        }
+      }
+      share = { ...share, oldKeys: [] };
+      await saveShare();
+      return { dropped, swept, kept };
+    },
+    /** drop this device's memory copy of a file. The sealed disk copy (if any) stays, and the file re-fetches on
+     *  demand, so this frees memory without losing anything — but it is session-scoped, not storage reclaimed.
+     *  Evict only what the census shows held elsewhere; a file held nowhere else goes quiet until this device restarts. */
+    evictLocal(hash) {
+      if (typeof hash !== 'string' || !hash) return { evicted: false, why: 'no hash' };
+      if (!blobs.has(hash)) return { evicted: false, why: 'not held' };
+      blobs.delete(hash);
+      return { evicted: true, hash };
+    },
     /** stop sharing: every other device is removed, and no link is made again until one is asked for */
     async stopSharing() { return space.removeDevices(space.devices().map((d) => d.pub)); },
     /** stop admitting new devices through the link (devices already admitted stay until their grant is revoked) */
@@ -2070,6 +2170,23 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   sweeper = () => space.sweepTombstones();
   listeners.add(() => { space.sweepTombstones().catch(() => {}); });   // another device's tombstone arrived
   space.sweepTombstones().catch(() => {});
+  /** true deletion, as far as this device can take it. Tombstone every live name (so nothing serves it again),
+   *  destroy its local keys and forget its bytes (so nothing here opens it again), purge it from the blob cache,
+   *  and return the audit of what remains: the log keeps naming it — names, sizes, writers, times. A tombstone
+   *  is a witness, not an eraser: content destroyed, record permanent. Relay copies stay readable to whoever kept
+   *  the epoch keys; rotate + pruneEpochs finishes that half. Re-running is harmless. */
+  space.shred = async (hash) => {
+    mustWrite();
+    if (typeof hash !== 'string' || !hash) throw new core.PharosError('BAD_HASH', 'shred needs the content hash');
+    await blobStore.putSecret(`content:${hash}`, SEAL.destroyedKey); contentKeys.delete(hash);
+    const done = await shredFile(space, hash);
+    if (cache) await cache.purge(hash).catch(() => {});
+    return done;
+  };
+  /** what shredding leaves behind: every log entry that still names the hash (they stay - the log forgets nothing),
+   *  every retract that names it (who, when, why), local key/copy state, and how many epochs could still open
+   *  retained relay copies. Read this before promising anyone their file is gone. */
+  space.shredAudit = (hash) => auditShred(space, hash);
   // THE SECURITY SUITE every instance carries (commons-security.mjs): local instruments over what this device already
   // holds, plus the vaccine organs. It weaves nothing and rewrites nothing, so every fold is byte-identical with it on or
   // off; its only writes are to local secret storage. Oversight is a diagnostic, not a rule: it names OBJECTS, never a

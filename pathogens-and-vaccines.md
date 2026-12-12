@@ -75,4 +75,28 @@ The essay's "next" items are now wired, in the same shape as the OSV work it des
 
 - The auto-booster (Dec 2026): batches carry `supersedes` digests, and the suite runs `checkBoosters` on a timer — custody, trust, withdrawal and purity re-verified on every run, lineage required, install-by-default refused. Withdrawing a batch now truly uninstalls it (receptors retire unless a live batch still needs them). `foldbase serve --webdav` ships the file volume with the API.
 
+- The repack (Dec 2026): one pass that rotates, prunes, defragments and relocates, in `app/repack.mjs` wired as
+  `space.repack()`. Rotation without membership change (`space.rotateKeys`), verification under the new epoch
+  alone, pruning old epochs (`space.pruneEpochs`, ring back to one), DMD eviction of unpinned older-than-horizon
+  bytes (`space.evictLocal`), placement by temperature and independent-host copy factor, and a four-number
+  report. Nine tasks, nine falsifiers, all green; the relay admits it cannot prove it forgot, so forgetting the
+  key *is* the deletion.
+
+- True deletion (`space.shred` + `space.shredAudit`, Dec 2026): tombstone every live name, destroy local keys and
+  copies, purge the blob cache — then inventory exactly what the tombstones leak (names, sizes, writers, times
+  stay in the log; only the content dies). Relay copies remain readable to epoch-key holders until a repack
+  rotates and prunes; the audit counts those epochs so nobody promises what they cannot prove.
+
+- Reup or get shredded (Dec 2026): `space.pruneEpochs` now presents each old pass to every relay and calls
+  `erase` before forgetting the keys — affirmative deletion on honest relays, crypto-erasure everywhere else,
+  the miss recorded per relay instead of failing the prune. New boxes are never touched: only old passes are
+  presented. Storage is a lease, the epoch is its term, and rotation re-leases.
+
+- Partition behavior (Dec 2026): a lost lease is an explicit `no-copy` gap, never a hang or wrong bytes; the
+  holding device is the lease-holder of last resort (its own copies never expire — only relay boxes do); life
+  goes on over reachable routes; healing is re-placement, tested end to end.
+
+- Partition readiness as a number (Dec 2026): `space.safety()` reports per-file independent-host copies,
+  local holding, pins and coldness, with reasons — so going offline is a readable verdict, not a feeling.
+
 Still sequenced, not built: Sigstore verification of vendor updates, CT monitoring of relay certs, phishing-link feeds, commercial behavioral feeds (custody hole: verdict without evidence), personhood for Sybil (research-grade), and the hard log problems the essay names — revocation that unhappens history, tombstone forgery, device-clock capabilities. Each is now a tracked gap rather than a surprise.
