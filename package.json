@@ -44,6 +44,7 @@
     "app/commons-dmd.mjs",
     "app/commons-immune.mjs",
     "app/commons-pace.mjs",
+    "app/commons-peer.mjs",
     "app/commons-repair.mjs",
     "app/commons-security.mjs",
     "app/commons-shadow.mjs",
