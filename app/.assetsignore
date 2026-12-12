@@ -20,3 +20,6 @@ vendor/opencode/bin/
 # installed voices and their engine: per-machine installs, never downloaded from here
 vendor/tts/models/
 vendor/tts/node_modules/
+vendor/tts/package.json
+vendor/tts/package-lock.json
+vendor/tts/voices.json

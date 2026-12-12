@@ -38,6 +38,9 @@ app/vendor/opencode/bin/
 # installed voices and their engine: large, per machine, fetched only when named (app/vendor/tts/README.txt)
 app/vendor/tts/models/
 app/vendor/tts/node_modules/
+app/vendor/tts/package.json
+app/vendor/tts/package-lock.json
+app/vendor/tts/voices.json
 tools/editors/node_modules/
 # built APKs and intermediates; a locally made debug key
 android/build/

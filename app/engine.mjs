@@ -174,7 +174,31 @@ async function unwrapKey(privateKey, w) {
   const aes = await S.deriveKey({ name: 'ECDH', public: theirs }, privateKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   return hex(new Uint8Array(await S.decrypt({ name: 'AES-GCM', iv: unhex(w.iv) }, aes, unhex(w.ct))));
 }
-export function admission(inner, h) {
+function scopeLookups(byId) {
+  var tbWs = new Map(), docWs = new Map(), fileWs = new Map();
+  byId.forEach(function (e) {
+    if (!e || !e.body) return;
+    if (e.kind === 'tb' && e.body.id && e.body.ws) tbWs.set(e.body.id, e.body.ws);
+    else if (e.kind === 'doc' && e.body.id && e.body.ws) docWs.set(e.body.id, e.body.ws);
+    else if (e.kind === 'file' && e.body.hash && e.body.ws) fileWs.set(e.body.hash, e.body.ws);
+  });
+  return { tbWs: tbWs, docWs: docWs, fileWs: fileWs };
+}
+function keptEntry(e, kept, byId, look) {
+  if (!kept) return true;
+  if (typeof e.kind === 'string' && INFRA.has(e.kind)) return true;
+  if (typeof e.addr === 'string' && kept.prefixes.some(function (p) { return e.addr === p || e.addr.indexOf(p) === 0; })) return true;
+  if (e.of && e.of.some(function (id) { return byId.has(id); })) return true;
+  var b = e.body || {};
+  if (typeof b.ws === 'string' && kept.dbs.indexOf(b.ws) >= 0) return true;
+  if (typeof b.doc === 'string' && look.docWs.has(b.doc) && kept.dbs.indexOf(look.docWs.get(b.doc)) >= 0) return true;
+  if (typeof b.tb === 'string' && look.tbWs.has(b.tb) && kept.dbs.indexOf(look.tbWs.get(b.tb)) >= 0) return true;
+  if (typeof b.src === 'string' && look.tbWs.has(b.src) && kept.dbs.indexOf(look.tbWs.get(b.src)) >= 0) return true;
+  if (typeof b.hash === 'string' && look.fileWs.has(b.hash) && kept.dbs.indexOf(look.fileWs.get(b.hash)) >= 0) return true;
+  if (typeof b.ref === 'string' && ((look.fileWs.has(b.ref) && kept.dbs.indexOf(look.fileWs.get(b.ref)) >= 0) || (look.docWs.has(b.ref) && kept.dbs.indexOf(look.docWs.get(b.ref)) >= 0))) return true;
+  return false;
+}
+export function admission(inner, h, keptFn) {
   const shaped = (e) => {
     const b = e.body;
     if (e.of !== undefined && !strs(e.of, 5000)) return 'malformed links';
@@ -184,8 +208,11 @@ export function admission(inner, h) {
   };
   const filter = (replica, cands) => {
     const why = new Map(), byId = new Map(core.entries(replica).concat(cands).map((e) => [e.id, e]));
+    var kk = keptFn ? keptFn() : null;
+    var look = kk ? scopeLookups(byId) : null;
     const fine = cands.filter((e) => {
       let no = shaped(e); const guest = String(e.by).startsWith('guest.');
+      if (!no && kk && !keptEntry(e, kk, byId, look)) no = 'outside what this device keeps';
       if (!no && guest) {
         if (FOUNDER_ONLY.has(e.kind)) no = 'only the founder writes this';
         else if (e.kind === 'retract' && (e.of || []).some((id) => { const t = byId.get(id); return t && (t.kind === 'capability' || FOUNDER_ONLY.has(t.kind)); })) no = 'a linked device cannot withdraw grants or the schema';
@@ -233,12 +260,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // what this device is (a node, or a server that stays on and keeps a full copy) and what the places only this device has are for: kept with this device's secrets
   let nodeRole = 'node'; try { const v = await store.getSecret('node-role'); if (v && td.decode(v) === 'server') nodeRole = 'server'; } catch (e) { /* none */ }
   let localRoles = {}; try { const v = await store.getSecret('place-roles'); if (v) { const o = JSON.parse(td.decode(v)); for (const [u, r] of Object.entries(o)) if (r === 'dead-drop' || r === 'personal') localRoles[u] = r; } } catch (e) { /* none */ }
+  // what this device keeps of the space: null is the whole space (the default; nothing changes). Set once, when joining on a narrowed link.
+  let kept = null;
+  try { const s = await store.getSecret('kept-scopes'); if (s) { const k = JSON.parse(td.decode(s)); if (k && Array.isArray(k.prefixes) && k.prefixes.length) kept = { dbs: Array.isArray(k.dbs) ? k.dbs : [], prefixes: k.prefixes }; } } catch (e) { /* whole space */ }
   let holdAll = holdEverything || nodeRole === 'server';   // a server keeps every file, as a headless node does
   // A link may only ever fill an EMPTY space: opening one over a space that already holds keys or entries would turn that space into the
   // link maker's guest and send them everything in it.
   if (!share && join && (store.list().length || await store.getSecret('root-seed'))) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link cannot be opened into a space that already holds your data'); }
   if (!share && join && !file && parseJoin(join).routes.every(isHand)) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link goes with a file: open the file instead'); }
-  if (!share && join) { const j = parseJoin(join); share = { role: 'guest', routes: j.routes, key: j.key, root: j.root, invite: j.invite, ...(j.space ? { space: j.space } : {}), ...(j.keys && j.keys.length ? { oldKeys: j.keys } : {}) }; await store.putSecret('share', te.encode(JSON.stringify(share))); }
+  if (!share && join) { const j = parseJoin(join); try { var keptScope = A.parseInvite(j.invite).scope || []; if (!(keptScope.length === 1 && keptScope[0] === '*') && keptScope.length) { var kp = keptScope.filter(function (s) { return typeof s === 'string'; }); var kw = kp.filter(function (s) { return s.indexOf('ws:') === 0 && s.indexOf(':', 3) < 0; }).map(function (s) { return s.slice(3); }); kept = { dbs: kw.slice(), prefixes: kp }; await store.putSecret('kept-scopes', te.encode(JSON.stringify(kept))); } } catch (e) { /* a bad invite fails the join itself */ } share = { role: 'guest', routes: j.routes, key: j.key, root: j.root, invite: j.invite, ...(j.space ? { space: j.space } : {}), ...(j.keys && j.keys.length ? { oldKeys: j.keys } : {}) }; await store.putSecret('share', te.encode(JSON.stringify(share))); }
   const guest = !!share && share.role === 'guest';
   // A space shared before boxes finds its box empty. Every device sends what it wrote; the one that made the space also sends everything else it holds,
   // once (`refill`), so that what a device now gone had written is there for whoever joins later.
@@ -963,7 +993,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (;;) {
         const sealed = N.segmentCarrier(raw, await getKey(), keyId(share.key));
         const noting = { list: () => sealed.list(), get: async (n) => { const b = await sealed.get(n); if (b && C.parseName(n)) { opened.add(n); for (const e of C.segmentEntries(n, b).ents) inside.add(e.id); } return b; } };
-        if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h);
+        if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h, function () { return kept; });
         await C.fetch(h, noting, { policy: syncState.policy, known: new Set(opened) });
         recompute();
         if (!(await followRekey())) break;
@@ -1005,7 +1035,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       }
       // a connected browser holds what it was sent in memory only, so it is read after the others and never copied from
       const wired = rs.filter((r) => r.direct);
-      const all = T.union(rs.filter((r) => !r.direct).map((r) => r.carrier), { minOk: 1 }); if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h);
+      const all = T.union(rs.filter((r) => !r.direct).map((r) => r.carrier), { minOk: 1 }); if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h, function () { return kept; });
       for (const n of share.skip || []) syncState.known.add(n);
       ensureBox(); signNow(); await store.flush();
       await handOver(rs);
@@ -1311,6 +1341,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       mustWrite();
       if (!OPS[op]) throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
       body = clean(body); const [kind, cell] = OPS[op]; const spec = { cell, kind, addr: K.addr(op, body), body };
+      if (kept && !kept.prefixes.some(function (p) { return spec.addr === p || spec.addr.indexOf(p) === 0; })) throw new Error('this link keeps ' + kept.dbs.join(', ') + ': ask for a whole-space link to change the rest');
       if (of && of.length) spec.of = of;
       if (op === 'retract') { spec.of = [body.of]; spec.body = { why: body.why || 'retract' }; }
       // the line this entry belongs to: the one open on this device when it is the person's data, or the one the caller names (a merge's record belongs to what it merges into)
@@ -1341,9 +1372,56 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** the grants in force now, as the last check of the log left them (read only; hyphae/splice.mjs reads who is in a pocket from these) */
     standing() { return capsNow.map((c) => ({ ...c, rights: [...c.rights] })); },
     /** make this space shareable: returns a link that opens it on another device. `routes` are the ways to reach this space (today: relay:<url>). */
-    async share({ routes: rs = [] } = {}) {
+    kept() { return kept ? { dbs: kept.dbs.slice(), prefixes: kept.prefixes.slice() } : null; },
+    keptWhere() {
+      if (!kept) return 'the whole space';
+      var names = {};
+      try { for (var e of space.viewAll()) if (e.op === 'ws+' && e.body && e.body.id) names[e.body.id] = e.body.name || e.body.id; } catch (err) {}
+      return kept.dbs.map(function (id) { return names[id] || id; }).join(', ');
+    },
+    normScope(scope) {
+      if (scope === undefined || scope === null) return null;
+      var raw = Array.isArray(scope.dbs) ? scope.dbs : [];
+      var dbs = [];
+      for (var i = 0; i < raw.length; i++) { var id = String(raw[i]); if (dbs.indexOf(id) < 0) dbs.push(id); }
+      if (!dbs.length) throw new core.PharosError('BAD_SCOPE', 'pick at least one database, or the whole space');
+      for (var j = 0; j < dbs.length; j++) { var n = dbs[j]; if (!n || n.length > 200 || n.indexOf(',') >= 0) throw new core.PharosError('BAD_SCOPE', 'a database name cannot hold that'); }
+      var known = {};
+      for (var e of space.viewAll()) if (e.op === 'ws+' && e.body && e.body.id) known[e.body.id] = true;
+      var missing = dbs.filter(function (x) { return !known[x]; });
+      if (missing.length) throw new core.PharosError('BAD_SCOPE', 'no such database here: ' + missing.join(', '));
+      return { dbs: dbs, prefixes: this.expandScope(dbs) };
+    },
+    expandScope(dbs) {
+      var out = [];
+      var seen = {};
+      var put = function (p) { if (!seen[p]) { seen[p] = true; out.push(p); } };
+      for (var e of space.viewAll()) {
+        if (!e.body) continue;
+        if (e.op === 'ws+' && dbs.indexOf(e.body.id) >= 0) put('ws:' + e.body.id);
+        else if (e.op === 'tb+' && dbs.indexOf(e.body.ws) >= 0 && e.body.id) {
+          put('tb:' + e.body.id);
+          var ks = ['fld', 'row', 'rows', 'cell', 'form', 'map'];
+          for (var k of ks) put(k + ':' + e.body.id + ':');
+        }
+        else if (e.op === 'file+' && dbs.indexOf(e.body.ws) >= 0 && e.body.hash) put('file:' + e.body.hash + ':');
+      }
+      return out.sort();
+    },
+    scopedInvite(kind, sc, rights) {
+      var key = kind + ':' + sc.prefixes.join(',');
+      share.scoped = share.scoped || {};
+      if (share.scoped[key] && share.scoped[key].entryId) return share.scoped[key];
+      var inv = A.createInvite(h, root, { scope: sc.prefixes, rights: rights, writer: 'guest.*' });
+      share.scoped[key] = { link: inv.link, entryId: inv.entryId, dbs: sc.dbs };
+      return store.putSecret('share', te.encode(JSON.stringify(share))).then(function () { signNow(); return share.scoped[key]; });
+    },
+    async share({ routes: rs = [], scope } = {}) {
       await makeShare(rs); await syncOnce(); startSync(syncMs);
-      return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, keys: share.oldKeys || [] });
+      var sc = this.normScope(scope);
+      if (!sc) return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, keys: share.oldKeys || [] });
+      var inv = await this.scopedInvite('share', sc, Rules.linkRights(rulesNow()));
+      return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: inv.link, keys: share.oldKeys || [] });
     },
     /** is there no way to this space but a file passed by hand? Then a link alone opens nothing: it goes with a file. */
     get byHandOnly() { return handOnly(); },
@@ -1420,10 +1498,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** suggest a route to the other members: it becomes a locator entry in the log. Others dial it only if the route policy accepts it and the author is a verified non-guest writer. */
     announceRoute(uri) { Loc.announce(h, { scope: 'space', uri: String(uri) }); signNow(); return true; },
-    /** a link that makes the other device a MIRROR: it receives everything, live, and nothing it writes is accepted by anyone */
-    async mirrorLink({ routes: rs = [] } = {}) {
+    /** a link that makes the other device a MIRROR: it receives what it keeps, live, and nothing it writes is accepted by anyone */
+    async mirrorLink({ routes: rs = [], scope } = {}) {
       if (dmState) throw new core.PharosError('DM_NO_MIRROR', 'a conversation between people has no view-only link');
       await space.share({ routes: rs });
+      var msc = this.normScope(scope);
+      if (msc) return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: (await this.scopedInvite('mirror', msc, ['read'])).link, keys: share.oldKeys || [] });
       if (!share.mirrorInvite) { const inv = A.createInvite(h, root, { scope: '*', rights: ['read'], writer: 'guest.*' }); share.mirrorInvite = inv.link; share.mirrorEntry = inv.entryId; await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); }
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.mirrorInvite, keys: share.oldKeys || [] });
     },
@@ -1852,7 +1932,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** stop sharing: every other device is removed, and no link is made again until one is asked for */
     async stopSharing() { return space.removeDevices(space.devices().map((d) => d.pub)); },
     /** stop admitting new devices through the link (devices already admitted stay until their grant is revoked) */
-    async unshare() { if (!share || guest || !share.inviteEntry) return false; for (const x of Object.values(share.assistant || {})) A.revoke(h, root, x.entry, 'assistant link revoked'); share.assistant = null; for (const x of Object.values((share.sponsors || {}).links || {})) A.revoke(h, root, x.entry, 'member link revoked'); if (share.sponsors) share.sponsors.links = {}; A.revoke(h, root, share.inviteEntry, 'share link revoked'); share.inviteEntry = null; if (share.mirrorEntry) { A.revoke(h, root, share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
+    async unshare() { if (!share || guest || !share.inviteEntry) return false; for (const x of Object.values(share.assistant || {})) A.revoke(h, root, x.entry, 'assistant link revoked'); share.assistant = null; for (const x of Object.values((share.sponsors || {}).links || {})) A.revoke(h, root, x.entry, 'member link revoked'); if (share.sponsors) share.sponsors.links = {}; A.revoke(h, root, share.inviteEntry, 'share link revoked'); share.inviteEntry = null; if (share.mirrorEntry) { A.revoke(h, root, share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } for (const x of Object.values(share.scoped || {})) { if (x.entryId) A.revoke(h, root, x.entryId, 'scoped link revoked'); } share.scoped = null; await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
     /** a link made for an AI assistant or another program (app/connect): view only unless `write`. It is an invitation of its own, so the devices that came
      *  in by it are known (devices().assistant) and can be cut off with removeDevices, which also ends every link made before. */
     async assistantLink({ routes: rs = [], write = false } = {}) {

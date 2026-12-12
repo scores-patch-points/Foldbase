@@ -29,6 +29,7 @@
 <script src="./searchpage.js"></script>
 <script src="./bookmarks.js"></script>
 <script src="./setuppaths.js"></script>
+<script src="./scope-ui.js"></script>
 <script src="./explore.js"></script>
 <script src="./vlc.js"></script>
 <script src="./capture.js"></script>
@@ -3117,7 +3118,7 @@ async function removeNow(pub){if(U.removing)return;U.removing=true;U.livemsg='';
 function removeAsk(pub){const L=ENGINE.devices(),x=L.find(d=>d.pub===pub);if(!x)return;const also=L.filter(d=>!d.ready&&d.pub!==pub);
  if(!confirm('Remove "'+personName(x)+'"? It gets nothing new and nothing it sends is accepted. It keeps what it already has. Old codes and links stop working.'+(also.length?'\n\nAlso cut off, because they have not opened the updated app yet: '+also.map(personName).join(', '):'')+nearbyRemovalNote()))return;removeNow(pub);}
 function vDevices(){if(ENGINE.role!=='founder')return '';const L=ENGINE.devices();
- return '<div class="gt">YOUR LINKED DEVICES</div><div class="card">'+(U.removing?'<div class="note">Changing the keys…</div>':'')+(L.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+esc(personName(d))+'</b><div class="note">'+(d.mirror?'View only':'Can edit')+(d.ready?'':' · open the updated app on it to keep it when another is removed')+'</div></span><button class="b" onclick="removeAsk(\''+d.pub+'\')">Remove</button></div>').join('')||'<div class="note">No other devices are linked.</div>')+
+ return '<div class="gt">YOUR LINKED DEVICES</div><div class="card">'+(U.removing?'<div class="note">Changing the keys…</div>':'')+(L.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+esc(personName(d))+'</b><div class="note">'+(d.mirror?'View only':'Can edit')+deviceScopeSuffix(d)+(d.ready?'':' · open the updated app on it to keep it when another is removed')+'</div></span><button class="b" onclick="removeAsk(\''+d.pub+'\')">Remove</button></div>').join('')||'<div class="note">No other devices are linked.</div>')+
  (L.length||ENGINE.sharing?'<div style="margin-top:10px"><button class="b g" onclick="stopSharing()">Stop sharing with every device</button></div>':'')+'</div>';}
 function copyLink(){try{navigator.clipboard.writeText(U.shareLink);}catch(e){}}
 /* ---- sending links to people: the OS share sheet (messages, mail, AirDrop, contacts) with a clipboard fallback ---- */
@@ -3134,7 +3135,11 @@ async function openSharedFile(link){
   document.body.innerHTML='<div style="max-width:560px;margin:10vh auto;font:15px/1.5 system-ui;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px"><div style="display:flex;align-items:center;gap:12px"><span style="font-size:36px">'+ic('file')+'</span><div><h2 style="margin:0">'+esc(f.name||'Shared file')+'</h2><div style="color:var(--mut)">'+fmtSize(f.bytes.length)+' · '+esc(f.type||'unknown type')+'</div></div></div><p style="color:var(--mut)">Fetched and decrypted on this device, then verified against its fingerprint. The person who shared it cannot see whether you opened it.</p><a class="b p" style="text-decoration:none;margin-top:8px" href="'+url+'" download="'+esc(f.name||'file')+'">'+ic('download-simple')+' Download</a></div>';
  }catch(e){fail(String(e&&e.message||e));}
 }
-async function showSignIn(){if(guard('ask')&&!confirm('Show the sign-in code? Whoever scans it can read and change everything in this space.'))return;if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=joinUrl(l);
+function scopePickerHtml(){
+ var ws=[];try{ws=D.ws||[];}catch(e){}
+ return 'x';
+}
+async function showSignIn(mirror){if(guard('ask')&&!confirm('Show the sign-in code? Whoever scans it can read and change everything in this space.'))return;var l=await makeSignInLink(mirror);if(!l)return;U.shareLink=joinUrl(l);
  // the app has no server to leave a one-time code on: the code is the link itself, read from this screen by the other phone (the screen says so)
  if(window.EODB_SHELL)U.codeLink=U.shareLink;else try{U.codeLink=linkBase()+'#p='+await EODB_LINK.offerCode(l,new URL(linkBase()).origin,await ENGINE.relayHeaders(new URL(linkBase()).origin));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
 // drawn as SVG, not on a canvas: Tor Browser will not let a canvas be read back, so a code drawn on one comes out as noise
@@ -3153,10 +3158,11 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(r.share&&r.share.alone)h+='<div class="note" style="margin-bottom:8px"><b>Nothing from the device that made this space has arrived here.</b> Open the app there. If it has removed a device since this one last synced, link this one again.</div>';
  if(ENGINE.mirror)h+='<div class="note">This device is a mirror of the space.</div>';
  else if(role==='guest')h+='<div class="note">You joined this space. Ask whoever shared it with you for their sign-in code, and open the link it points to.</div>';
- else if(U.qr)h+='<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><img id="qrimg" alt="Sign-in code" style="width:min(360px,100%);aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated"><div style="flex:1;min-width:260px"><div class="note"><b>Sign-in code for your other device.</b> '+(window.EODB_SHELL?'Point the other phone\'s camera at it, or copy the link and paste it there. <b>This code does not expire:</b> anyone who photographs it can join until you stop sharing or remove them.':'Point your other device\'s camera at it, or open this link there. It works once, for ten minutes.')+'</div><input readonly style="width:100%;margin-top:8px" value="'+esc(U.codeLink)+'" onclick="this.select()"><div class="fh" style="margin-top:8px"><button class="b p" onclick="navigator.clipboard.writeText(U.codeLink)">Copy link</button><button class="b" onclick="showSignIn()">New code</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
- else h+='<div class="note" style="margin:0 0 10px">Scan this code with your other device to open this space there.</div><button class="b p" onclick="showSignIn()">'+ic('link')+' Add a device</button>';
+ else if(U.qr)h+=scopePickerHtml()+'<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><img id="qrimg" alt="Sign-in code" style="width:min(360px,100%);aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated"><div style="flex:1;min-width:260px"><div class="note"><b>'+(U.codeKind==='mirror'?'View-only code.':'Sign-in code for your other device.')+'</b> '+scopeLine()+' '+(window.EODB_SHELL?'Point the other phone\'s camera at it, or copy the link and paste it there. <b>This code does not expire:</b> anyone who photographs it can join until you stop sharing or remove them.':'Point your other device\'s camera at it, or open this link there. It works once, for ten minutes.')+'</div><input readonly style="width:100%;margin-top:8px" value="'+esc(U.codeLink)+'" onclick="this.select()"><div class="fh" style="margin-top:8px"><button class="b p" onclick="navigator.clipboard.writeText(U.codeLink)">Copy link</button><button class="b" onclick="showSignIn(U.codeKind===\'mirror\')">New code</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
+ else h+=scopePickerHtml()+'<div class="note" style="margin:0 0 10px">Scan this code with your other device to open this space there.</div><button class="b p" onclick="showSignIn()">'+ic('link')+' Add a device</button>';
  // the one way in is "Add a device"; the rest are folded away
  h+='<details style="margin-top:10px"><summary class="note" style="cursor:pointer">More ways to add a device</summary>';
+ if(role!=='guest')h+='<div style="margin-top:10px"><button class="b" onclick="showSignIn(true)">'+ic('eye')+' Link a view-only device</button></div><div class="note">A mirror sees the databases picked above, and can change nothing.</div>';
  if(role!=='guest'&&!guard('ask'))h+='<div style="margin-top:10px"><button class="b" onclick="emailSheet()">'+ic('envelope')+' Email a password-locked link</button></div>';
  if(onThisComputer())h+='<div class="note" style="margin-top:8px">'+(linkBase()?'Links made here open the hosted app, because another device cannot open an address on this computer.':esc(NO_LINK))+'</div>';
  h+='<div style="margin-top:10px"><button class="b g" onclick="pasteLink()">Open a link from another device</button></div>';

@@ -1,6 +1,5 @@
-// add-device.test.mjs: adding a device is one flow — your other device, read-write. There is no read-only fork any more:
-// no mirror code to show, no mirror section to fill, no choice to offer. The engine still honors mirrors made before,
-// so this holds the page to the rule, not the engine.
+// add-device.test.mjs: adding a device is read-write by default, with chosen databases as the deliberate second choice.
+// The whole space is pre-selected; a mirror is an explicit opt-in (never the nudge), and the page names what the code keeps.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,18 +7,27 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+const ui = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scope-ui.js'), 'utf8');
 
-test('the page offers one sign-in code, for your other device', () => {
+test('adding a device defaults to the whole space, read-write', () => {
   assert.ok(html.includes('Add a device'), 'the one way in is named');
   assert.ok(html.includes('Sign-in code for your other device'), 'the code says whose device it is for');
-  assert.ok(!html.includes('showSignIn(true)'), 'no call asks for a mirror code');
-  assert.ok(!html.includes('Link a view-only device'), 'no button offers a view-only device');
-  assert.ok(!html.includes('Mirror code'), 'no mirror code is named');
-  assert.ok(!html.includes('codeMirror'), 'no state tracks which kind of code is showing');
+  assert.ok(!html.includes('Mirror code (view only)'), 'no mirror-first copy');
 });
 
-test('nothing invites a new read-only device', () => {
-  assert.ok(!html.includes('No view-only devices are linked.'), 'no empty mirror section to fill');
-  const wired = [...html.matchAll(/ENGINE\[(\w+)\s*\?\s*'mirrorLink'/g)];
-  assert.deepEqual(wired, [], 'the page never asks the engine for a mirror link');
+test('a mirror is an explicit second choice, not the nudge', () => {
+  assert.ok(html.includes('Link a view-only device'), 'the mirror path exists');
+  assert.ok(!html.includes('safer choice'), 'nothing pushes toward the mirror');
+  assert.ok(html.includes('can change nothing'), 'what a mirror cannot do is said');
+  assert.ok(html.indexOf('codeMirror') < 0, 'no leftover mirror-mode state');
+  assert.ok(html.indexOf('No view-only devices are linked') < 0, 'no empty mirror shelf');
+});
+
+test('the scope picker names databases and defaults to everything', () => {
+  assert.ok(ui.includes('What the new device keeps'), 'the choice is asked');
+  assert.ok(ui.includes('Whole space'), 'the default names itself');
+  assert.ok(ui.includes('Chosen databases'), 'narrowing is explicit');
+  assert.ok(ui.includes('New tables and files arrive read-only'), 'the limit of a narrowed link is stated');
+  assert.ok(html.includes('scopePickerHtml()'), 'the picker is in the page');
+  assert.ok(html.includes('keeps what this device keeps') === false, 'no stale copy');
 });
