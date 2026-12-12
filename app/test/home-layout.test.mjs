@@ -10,7 +10,7 @@ test('Home is a dashboard, not a table: chips filter, the desktop header keeps t
   assert.ok(home.includes('<div class="chips" style="margin-top:10px">') && home.includes("newFolder(\\'home\\')"), 'filters above, New folder with the desktop');
   assert.ok(!home.includes("viewToggle('home')") && !home.includes("viewMode('home')"), 'Home draws icons and cards only: the table is for the data sections');
   assert.ok(home.indexOf('class="dbar dtools"') < home.indexOf("class=\"itools\""), 'the controls are inside it'); assert.ok(!home.includes("'<b>Home</b>'"), 'at the top there is no second "Home"');
-  assert.ok(home.includes("(cur?'<nav class=\"dtrail\" aria-label=\"Folders\">'+crumb('','Desktop')"), 'the path is drawn only when there is a folder');
+  assert.ok(home.includes("(cur?'<nav class=\"dtrail\" aria-label=\"Folders\">'+crumb('','Everything')"), 'the path is drawn only when there is a folder');
   for (const rule of ['.dtrail{margin:0 0 4px -6px', '.dtools{justify-content:space-between', '.dtools .chips{flex:1;min-width:0']) assert.ok(page.includes(rule), rule);
 });
 
@@ -35,8 +35,15 @@ test('Home is a widget mosaic over an icon grid, with Suggested and a day-groupe
   assert.ok(page.includes("'<h1>Home</h1>'+todayCard()"), 'today comes first');
   const wid = page.slice(page.indexOf('function homeWid(){'), page.indexOf('/* putting the icons where they go'));
   assert.ok(wid.includes('homeRecent()') && wid.includes('homeSuggested()'), 'the widget mosaic holds Recent and Suggested');
-  assert.ok(page.includes('<b>Desktop</b>') && page.includes('newFolder(\\\'home\\\')'), 'the desktop header owns the path and New folder');
+  assert.ok(page.includes('<b>Everything</b>') && page.includes('newFolder(\\\'home\\\')'), 'the items header owns the path and New folder');
   assert.ok(page.includes('card wid wid-') && page.includes('wash[x.id]') && page.includes('data-wid=') && page.includes("esc(WTITLES[x.id])"), 'both are widget cards, not bare lists under the toolbar');
+});
+
+test('one item dropped on another makes a folder, the way a phone home screen does', () => {
+  assert.ok(page.includes("const it=e.closest&&e.closest('.dk[data-k=item]');if(it&&it!==self)return{el:it,item:it.dataset.ref.slice(5)};"), 'an item is a drop target for another item');
+  assert.ok(page.includes("if(o&&o.item!==undefined){") && page.includes("await appendQ('folder+',{id:fid,sec:'home',name,parent})"), 'a folder is made to hold both');
+  assert.ok(page.includes("const e1=await act('in=',{ref,sec:'home',folder:fid});") && page.includes("const e2=await act('in=',{ref:other,sec:'home',folder:fid});"), 'both go inside');
+  assert.ok(page.includes("goFolder('home',fid);") && page.includes("'Undo',async()=>{await act('retract',{of:e2.id});"), 'it opens the new folder, and one Undo puts it all back');
 });
 
 test('the widgets are a person\'s to arrange: moved, widened, hidden and put back, kept on this device', () => {
