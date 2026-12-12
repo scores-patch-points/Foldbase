@@ -1,0 +1,43 @@
+name: Publish foldbase.org
+
+# foldbase.org is this repo's GitHub Pages: every push to main that touches the app or the pages beside it is published, so the site follows main.
+# It serves files only; the relay is the Cloudflare Worker (deploy.yml), which app/index.html points at when it is opened on foldbase.org.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'site/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble the site (the app without what app/.assetsignore keeps private, and the pages beside it)
+        run: |
+          mkdir _site
+          rsync -a --exclude-from=app/.assetsignore app/ _site/
+          cp site/* _site/
+          printf '{"sha":"%s","at":"%s"}\n' "$GITHUB_SHA" "$(git log -1 --format=%cI)" > _site/version.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

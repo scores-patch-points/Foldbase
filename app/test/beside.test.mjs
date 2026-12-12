@@ -10,7 +10,7 @@ import { install, wire } from './rtc-standin.mjs';
 import { openSpace } from '../engine.mjs';
 import { peerLinks } from '../peers.mjs';
 import { pack, unpack } from '../media.mjs';
-import { inviteText, readInvite, INVITE, MOST } from '../beside.mjs';
+import { inviteText, readInvite, INVITE, MOST, sasOf, sameSas, fitsQR, assertFitsQR } from '../beside.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 
 install();
@@ -114,6 +114,35 @@ test('6. what travelled between the two devices shows no network key and no plai
   add(A, 'a secret note about lunch'); await until(() => names(N).includes('a secret note about lunch'), [A, N], 'travels');
   const link = readInvite(shown.code).link, key = link.slice(link.lastIndexOf(':') + 1), seen = wire.join('');
   assert.ok(!seen.includes('lunch'), 'nothing over the connection is plain'); assert.ok(!seen.includes(key.slice(0, 16)), 'the link is not sent over it');
+});
+
+test('6b. short fingerprints: one code, one short code; another session differs; typing is forgiving, swapping is not', async () => {
+  const A = await open({}); const s1 = await A.besideStart(); s1.done.catch(() => {});
+  const f1 = await sasOf(s1.code);
+  assert.match(f1, /^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$/);
+  assert.equal(await sasOf(s1.code), f1, 'the same text, the same fingerprint');
+  assert.ok(sameSas(f1.toUpperCase().replace(/-/g, '  '), f1), 'case- and gap-blind');
+  s1.cancel(); const s2 = await A.besideStart(); s2.done.catch(() => {});
+  assert.notEqual(await sasOf(s2.code), f1, 'another session seals differently, so its fingerprint differs');
+  assert.ok(!sameSas(f1, await sasOf(s2.code)) && !sameSas('', f1) && !sameSas('zzz', f1));
+  assert.equal(s2.sas, await sasOf(s2.code), 'the shown code carries its fingerprint');
+  s2.cancel();
+});
+
+test('6c. the first device checks the reply against the new device\u2019s spoken fingerprint', async () => {
+  const { A, shown, code, joining } = await beside(); joining.catch(() => {});
+  const replyText = await code;
+  await assert.rejects(shown.reply(replyText, { expect: 'aaaa-aaaa-aaaa-aaaa' }), /does not match the code shown/, 'a reply that is not the one spoken of is refused before it is opened');
+  await shown.reply(replyText, { expect: await sasOf(replyText) });
+  const N = await while_(joining, [A]);
+  assert.equal(await shown.done, id(N));
+});
+
+test('6d. a code that would not fit one QR code says so in plain words', () => {
+  assert.ok(fitsQR('FBQ1.short'));
+  assert.ok(!fitsQR('x'.repeat(MOST + 1)));
+  assert.equal(assertFitsQR('short'), 'short');
+  assert.throws(() => assertFitsQR('x'.repeat(MOST + 1), 'the reply'), /too long to show as one code/);
 });
 
 // ---- the connection kept for a device whose grant is not here yet ----
