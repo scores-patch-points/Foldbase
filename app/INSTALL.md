@@ -364,8 +364,8 @@ The Declaration is the reading capacity: its 30 articles are parsed into Panini 
 - **Needs:** nothing installed: the corpus is embedded from the Unicode Consortium rendering
 - **Joins a shared space:** n/a
 - **Writes:** nothing: the modules are pure. A caller may record the statement beside the artifact.
-- **Files:** `app/udhr.mjs`, `app/udhr-receptors.mjs`, `app/udhr-attest.mjs`, `app/UDHR.md`; **tests:** `app/test/udhr.test.mjs`, `app/test/udhr-provenance.test.mjs`
-- **Limits:** the frames are an editor parse, not an automatic derivation; each is held to a verbatim quote; one rendering is the corpus; another rendering is another capacity with another digest; work is a speed bump against re-labelling, never Sybil resistance and never proof of ethics; without a transparency log the signer is named but not witnessed; gates are recorded with verdicts; re-running them needs the harness
+- **Files:** `app/udhr.mjs`, `app/udhr-receptors.mjs`, `app/udhr-attest.mjs`, `app/UDHR.md`; **tests:** `app/test/udhr.test.mjs`, `app/test/udhr-provenance.test.mjs`, `app/test/udhr-frontier.test.mjs`
+- **Limits:** the frames are an editor parse, not an automatic derivation; each is held to a verbatim quote; one rendering is the corpus; another rendering is another capacity with another digest; work is a speed bump against re-labelling, never Sybil resistance and never proof of ethics; frontier work may waive replay and nothing else: the waiver is a declared, chained link with a reason, and a broken manifest is never excused by it; without a transparency log the signer is named but not witnessed; gates are recorded with verdicts; re-running them needs the harness
 
 Install:
 ```

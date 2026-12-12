@@ -34,6 +34,8 @@ import { REQUIREMENTS } from './udhr-receptors.mjs';
 export const ATTEST = 'eodb-udhr-attest/2';
 export const PROVENANCE = 'udhr-provenance';
 export const REQUIRED = Object.freeze(['source', 'capacity', 'requirements', 'task', 'generator', 'edits', 'gates', 'artifact']);
+/** a link a statement may add, and the only one that changes what is owed: 'frontier' waives REPLAY, never grounding. */
+export const OPTIONAL = Object.freeze(['frontier']);
 
 const enc = new TextEncoder();
 const hex = (u) => Array.from(u, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -89,7 +91,7 @@ export async function grind(head, { bits = 16, max = 1 << 26 } = {}) {
 }
 
 /** the statement: the chain, its head, optional work and signature. */
-export async function provenance({ task, generator, edits, base = null, gates = null, artifact, bits = 0, at = new Date().toISOString(), key = null } = {}) {
+export async function provenance({ task, generator, edits, base = null, gates = null, frontier = null, artifact, bits = 0, at = new Date().toISOString(), key = null } = {}) {
   if (!artifact) throw new Error('provenance needs the artifact: { files: [{ path, text }] } or a digest string');
   if (task === undefined || task === null) throw new Error('provenance needs the task: what was asked');
   if (!generator) throw new Error('provenance needs the generator: what made it');
@@ -105,6 +107,11 @@ export async function provenance({ task, generator, edits, base = null, gates = 
     { link: 'gates', value: { gates: gates || { ran: false } } },
     { link: 'artifact', value: { artifact: artifactDigest } },
   ];
+  if (frontier) {
+    if (!frontier.why || typeof frontier.why !== 'string') throw new Error('a frontier claim needs why: what makes this work frontier');
+    const atGates = steps.findIndex((x) => x.link === 'gates');
+    steps.splice(atGates < 0 ? steps.length : atGates, 0, { link: 'frontier', value: { why: String(frontier.why), bounds: frontier.bounds === undefined ? null : frontier.bounds, successor: frontier.successor === undefined ? null : frontier.successor } });
+  }
   const c = await chain(steps);
   const s = { kind: ATTEST, v: 2, at, steps: c.steps, head: c.head, manifest: m };
   if (bits > 0) s.work = await grind(s.head, { bits });
@@ -145,9 +152,21 @@ export async function verifyProvenance(s, { artifact = null } = {}) {
     if (!s.by) why.push('a signature with no signer');
     else if (!I.verifyBytes(s.by, enc.encode(ATTEST + '\nhead\n' + s.head + '\n' + canonical({ work: s.work || null })), s.sig)) why.push('the signature does not cover this head');
   }
-  if (s.manifest) { const rp = await reproduce(s); for (const w of rp.why) why.push('replay: ' + w); }
-  else if (byLink.has('edits')) why.push('no manifest: the trace cannot be rebuilt (not reproducible)');
-  return { ok: why.length === 0 && missing.length === 0, complete: missing.length === 0, missing, why };
+  const fr = byLink.get('frontier') || null;
+  let replay = null;
+  if (s.manifest) {
+    const rp = await reproduce(s);
+    replay = { ok: rp.ok, why: rp.why };
+    // a manifest that is present and does not replay is a broken trace, never an exemption: frontier waives the
+    // REQUIREMENT to have a manifest, not the correctness of one that is offered.
+    if (!rp.ok) for (const w of rp.why) why.push('replay: ' + w);
+  } else if (byLink.has('edits')) {
+    replay = { ok: false, why: ['no manifest'] };
+    if (!fr) why.push('no manifest: the trace cannot be rebuilt (not reproducible)');
+  }
+  const complete = missing.length === 0;
+  const ok = why.length === 0 && complete;
+  return { ok, complete, standing: ok ? (fr ? 'frontier' : 'verified') : 'unprovenanced', missing, why, replay, frontier: fr ? fr.value : null };
 }
 
 /** the manifest: the VALUES behind the edits link, so the artifact can be rebuilt, not just checked. Bound into the chain
