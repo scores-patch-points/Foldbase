@@ -5,6 +5,7 @@
 // JARGON (token, API, encrypt, sealed, route, key and the rest). "Locked" is the word for protected. What Gmail does for a person is said in three short steps, and nothing more about it until they
 // choose to set it up.
 import { ROLE_INFO, RULE } from './network-plan.mjs';
+import { nodeColor } from './color-word.mjs';
 
 /** words a person never has to read. The test fails if any appears in COPY. (Names of things people already know, like Gmail, Google Drive and relay, are fine.) */
 export const JARGON = ['oauth', 'api', 'token', 'json', 'encrypt', 'encrypted', 'encryption', 'sealed', 'segment', 'carrier', 'route', 'routes', 'protocol', 'webrtc', 'cors', 'hash', 'pharos', 'ciphertext',
@@ -148,6 +149,14 @@ const plainHelpers = { esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': 
 const H = (h) => ({ ...plainHelpers, ...(h || {}) });
 const roleName = (role) => (ROLE_INFO[role] || ROLE_INFO.node).name;
 
+/** a device node's name, read as its colour word + its noun, the word said in the app's language; the dot is the chip,
+ *  coloured with the word's own colour. The hex the node carries is its deeper name and is not shown. */
+const named = (name, esc) => {
+  const x = nodeColor(name);
+  const dot = `<i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${x.colorHex};margin-right:5px;vertical-align:1px"></i>`;
+  return `${dot}${esc(x.colorWord)} · ${esc(x.word)}`;
+};
+
 /** the small badge next to the network's name: a dot for how things stand, and this device's short ID */
 export function badgeHtml(summary, h) {
   const { esc } = H(h), dot = summary.plan.dot;
@@ -198,13 +207,13 @@ export function checkResultHtml(ok, h) {
 export function detailsHtml(summary, { link = '', invites = [], extra = null } = {}, h) {
   const { esc, ic } = H(h), D = COPY.details, p = summary.plan;
   const places = p.places.length ? p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))} · ${esc(x.down ? D.notWorking : D.working)}</div></span></div>`).join('') : `<div class="note">${esc(D.none)}</div>`;
-  const devices = summary.nodes.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${esc(n.name || n.nodeId)}</b>${n.self ? ` <i class="chip c-ok" style="font-style:normal">${esc(D.here)}</i>` : ''}<div class="note">${esc(n.nodeId)} · ${esc(roleName(n.role))}</div></span></div>`).join('');
+  const devices = summary.nodes.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${named(n.name || n.nodeId, esc)}</b>${n.self ? ` <i class="chip c-ok" style="font-style:normal">${esc(D.here)}</i>` : ''}<div class="note">${esc(n.nodeId)} · ${esc(roleName(n.role))}</div></span></div>`).join('');
   const add = summary.founder && !summary.mirror
     ? `<div class="gt">${esc(D.add)}</div><div class="note" style="margin-bottom:8px">${esc(D.addLine)}</div>${link ? `<div style="display:flex;gap:8px"><input class="txt mono" readonly value="${esc(link)}" aria-label="${esc(D.add)}" onclick="this.select()"><button class="b" type="button" onclick="netCopyLink()">${esc(D.copy)}</button><button class="b p" type="button" onclick="netSendLink()">${esc(D.send)}</button></div>` : `<button class="b p" type="button" onclick="netMakeLink()">${esc(D.add)}</button>`}`
     : `<div class="gt">${esc(D.add)}</div><div class="note">${esc(D.guest)}</div>`;
   const nearby = summary.founder && !summary.mirror ? `<div class="note" style="margin:10px 0 6px">${esc(COPY.beside.buttonLine)}</div><button class="b" type="button" onclick="besideOpen()">${esc(COPY.beside.button)}</button>` : '';
   return `<div class="fh" style="margin-bottom:6px"><h2>${esc(D.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="Close" onclick="closeM()">${ic('x')}</button></div>`
-    + invitesHtml(invites, h) + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${esc(summary.deviceName)} · ${esc(roleName(summary.role))}</small></div></div>`
+    + invitesHtml(invites, h) + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${named(summary.deviceName, esc)} · ${esc(roleName(summary.role))}</small></div></div>`
     + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn" style="margin:6px 0">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note" style="margin:6px 0">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
     + (summary.founder && !summary.mirror ? `<button class="b ${p.state === 'ready' ? 'g' : 'p'}" type="button" onclick="openWizard()">${esc(p.state === 'ready' ? D.change : D.setup)}</button>` : '')
     + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h, { founder: summary.founder && !summary.mirror, extra })}${add}${nearby}`;
@@ -266,7 +275,7 @@ export function wizardHtml(state, summary, have = {}, h) {
     const opt = (id, c) => `<button type="button" class="wpick wsmall${state.backup === id ? ' on' : ''}" aria-pressed="${state.backup === id}" onclick="wizPick('backup','${id}')"><b>${esc(c.name)}</b><span class="note">${esc(c.line)}</span></button>`;
     return head(C.backup.title) + `<div class="note" style="margin-bottom:8px">${esc(C.backup.line)}</div>` + opt('drive', { name: C.places.drive.name, line: C.places.drive.line }) + opt('gmail', { name: C.places.gmail.name, line: C.places.gmail.line }) + opt('none', C.backup.none) + nav(true, true);
   }
-  const p = summary.plan, rows = p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))}</div></span></div>`).join('') + p.servers.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${esc(n.name || n.nodeId)}</b><div class="note">${esc(roleName('server'))}</div></span></div>`).join('');
+  const p = summary.plan, rows = p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))}</div></span></div>`).join('') + p.servers.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${named(n.name || n.nodeId, esc)}</b><div class="note">${esc(roleName('server'))}</div></span></div>`).join('');
   return head(C.done.title) + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${rows || `<div class="note">${esc(C.done.nothing)}</div>`}`
     + `<div class="wnav"><button class="b g" type="button" onclick="wizBack()">${esc(B.back)}</button><button class="b" type="button" onclick="closeM();netMakeLink(true)">${esc(C.done.add)}</button><button class="b p" type="button" onclick="closeM()">${esc(C.done.close)}</button></div>`;
 }
