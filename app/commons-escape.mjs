@@ -1,7 +1,9 @@
-// commons-escape.mjs: fast escape off a reclaimed host, without anyone noticing.
+// commons-escape.mjs: the McCauley rule. "Don't let yourself get attached to anything you are not willing to walk out on in 30 seconds flat if you feel
+// the heat around the corner." — Neil McCauley (Heat). Always have an escape plan for data: never hold a file on one host without knowing where it goes next.
 //
-// When a host is reclaimed (its owner needs it back), files held ONLY there must be copied elsewhere BEFORE they are gone.
-// Reads already fail over transparently (readLocked/openFile try each route); this plans the writes so there is always somewhere to fail over TO.
+// When a host is reclaimed (its owner needs it back), files held ONLY there must be copied elsewhere BEFORE they are gone. The plan itself is instant
+// (pure, no I/O: the whole 30-second budget is for the copying, never for deciding). Reads already fail over transparently (readLocked/openFile try each
+// route); this plans the writes so there is always somewhere to fail over TO.
 // NUL baseline: nothing recorded = nothing to move. Only a reclaim naming a host that actually holds files moves anything; a redundant file needs no copy
 // (already escaped), only unlisting. Candidates arrive pre-ordered by fairness (commons-fairness) and reluctance (commons-peer); this module fills greedily
 // and honestly reports what did not fit, rather than silently dropping it. Every answer carries its audit trail.
