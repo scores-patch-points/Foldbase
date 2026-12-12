@@ -27,7 +27,16 @@ test('a scribble fades with each view and goes after two (or its time), unless k
   assert.ok(page.includes('(d.vanish&&d.vanish<=now)||scribbleDue(d,now)'), 'the sweep takes it');
   assert.ok(page.includes("async function keepAsNote(id){await act('doc=',{id,scribble:false,vanish:null});keepOpen(id);}"), 'and it can be kept');
   assert.ok(page.includes('Scribble · goes after two views'), 'the card says so');
-  assert.ok(page.includes('<input type="checkbox" id="kscr"> Scribble'), 'a new note can be made one');
+  assert.ok(!page.includes('id="kscr"'), 'a scribble is not a checkbox on a note: it is its own thing');
+});
+
+test('scribbles are made as scribbles, grouped apart from notes, and can be kept', () => {
+  assert.ok(page.includes('function scribbleNew()') && page.includes('async function scribbleSave()'), 'the Scribble button makes one');
+  assert.ok(page.includes("onclick=\"scribbleNew()\""), 'offered beside Take a note');
+  assert.ok(page.includes("await appendQ('doc=',{id,scribble:true,views:0});"), 'made as a scribble from the start');
+  assert.ok(page.includes("const scr=L.filter(d=>d.scribble)") && page.includes("sec('SCRIBBLES',scr)"), 'its own group on the board');
+  assert.ok(page.includes("d.scribble?'<span class=\"chip c-p\">'"), 'its editor is the short one: no labels or colours');
+  assert.ok(page.includes("class=\"kedmore\"") && page.includes('kedmenulist'), 'the editor keeps its actions under the dots');
 });
 
 test('a voice note is one thing: no duplicate .webm on Home, and it plays on its card', () => {
