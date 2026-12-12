@@ -188,7 +188,7 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
           if (born !== era) throw new Error('stopped');
           note(`calling ${who.id}${timed ? '' : ' by code'}`);
           const via = await io.put(`offer|${who.id}`, await pack(signed('offer', who.id, nonce, offer.sdp)));
-          note(timed ? `left a note for ${who.id} (${via === 'nostr' ? 'on a Nostr relay' : 'on a relay of the space'})` : `made a code for ${who.id}`);
+          note(timed ? `left a note for ${who.id} (${via === 'nostr' ? 'on a Nostr relay' : via === 'ap' ? 'on an ActivityPub drop' : via === 'atproto' ? 'on an ATProto drop' : 'on a relay of the space'})` : `made a code for ${who.id}`);
           for (const t0 = Date.now(); Date.now() - t0 < wait && born === era && !ctl.cancelled;) {
             await sleep(pollMs);
             const got = await io.take(`answer|${nonce}`, via); if (!got) continue;
