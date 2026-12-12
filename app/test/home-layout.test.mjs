@@ -28,6 +28,13 @@ test('in the installed app the search is a bar at the very top, above the space 
   assert.ok(page.includes('.pwa-topbar input{flex:1;min-width:0;font:inherit;font-size:16px;') && page.includes('outline:none;height:48px'), 'a finger-sized field that does not zoom the page');
 });
 
+test('Home is widgets and recent, not just everything: quick add and counts, then what you just made', () => {
+  assert.ok(page.includes('function homeRecent()') && page.includes('homeItems().slice(0,6)') && page.includes('function openRecent(i)'), 'recent is the newest of everything, opening in place');
+  assert.ok(page.includes('<div class="gt">RECENT</div>') && page.includes('class="rrow"'), 'a recent section of rows, not icons');
+  assert.ok(page.includes('function homeWid()') && page.includes('Quick add') && page.includes('This space'), 'widgets for making and for counting');
+  assert.ok(page.includes('todayCard()+homeRecent()+homeWid()'), 'today, then recent, then widgets, then the rest');
+});
+
 test('a pop-up menu opens downward and right-aligned on a phone too: upward from a top toolbar leaves the window, left-aligned from a right-end button leaves its side', () => {
   assert.ok(page.includes('.expmenu{position:absolute;right:0;top:calc(100% + 4px);'), 'downward, right-aligned');
   assert.ok(!page.includes('bottom:calc(100% + 4px)'), 'no upward flip left behind');
