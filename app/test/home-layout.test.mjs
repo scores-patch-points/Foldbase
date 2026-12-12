@@ -34,6 +34,13 @@ test('a pop-up menu opens downward and right-aligned on a phone too: upward from
   assert.ok(page.includes('@media (max-width:800px){.expmenu button{min-height:44px}}'), 'fingers still get their target');
 });
 
+test('the menu foot hides behind a More affordance on a phone: five utility rows are one row until asked for', () => {
+  assert.ok(page.includes("h+='<div class=\"side-foot\">'+footMore()+"), 'the affordance leads the foot');
+  assert.ok(page.includes('function toggleFoot()') && page.includes("classList.toggle('showfoot'"), 'one tap shows them');
+  assert.ok(page.includes('.footmore{display:none}'), 'a computer keeps the foot as it was');
+  assert.ok(page.includes('body:not(.showfoot) #side .side-foot .it:not(.footmore){display:none}'), 'collapsed hides the rows on a phone');
+});
+
 test('the empty state is as wide as the search box and the toolbar, not a box that stops short', () => {
   const rule = /\.empty\{border:1px dashed[^}]*\}/.exec(page); assert.ok(rule);   // regex-ok: our own CSS
   assert.match(rule[0], /max-width:none/); assert.match(rule[0], /width:100%/); assert.match(rule[0], /box-sizing:border-box/); assert.ok(!/max-width:560px/.test(rule[0])); assert.ok(page.includes('.empty .acts{display:flex;justify-content:center;gap:8px}'));   // regex-ok: our own CSS
