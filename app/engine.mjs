@@ -1530,27 +1530,35 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** what recent attempts to connect straight to another device did, and why they failed: [{ at, text }] (in memory only) */
     directLog() { return hub ? hub.log() : []; },
     /**
-     * PAIR BY HAND, no relay: make a direct link to a device of this space (its id, from the devices that hold a grant) by carrying two codes. Returns `code` to give that device, `reply(text)` for
-     * the code it gives back, and `done`, which settles when the link is open or says why not. Both devices must have direct connections on (connected devices see each other's address), and
-     * must already hold each other's grants: it is the same signed introduction as a relay's, so a device with no grant here is refused.
+     * PAIR BY HAND, no relay: make a direct link to a device of this space (its id, from the devices that hold a grant) by carrying two codes. Returns `code` to give that device, `sas` (the
+     * 16-letter fingerprint of that code to read aloud or compare on screen), `reply(text, { expect })` for the code it gives back, and `done`, which settles when the link is open or says
+     * why not. `expect` is the other side's `sas`: when given, a code whose fingerprint does not match is refused before it is opened — a code swapped for another session's fails here even
+     * when it would open. Both devices must have direct connections on (connected devices see each other's address), and must already hold each other's grants.
      */
     /** the other devices of this space that hold a grant here and are not connected straight now, with the name each gave: who a pairing by code can be made with */
     pairableDevices() { const known = new Map(space.people().map((x) => [x.id, x])), have = new Set(hub ? hub.links().map((l) => l.peer) : []); return members().filter((m) => !have.has(m.id)).map((m) => ({ id: m.id, name: (known.get(m.id) || {}).name || '' })); },
     async pairByHandStart(deviceId) {
       const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'turn direct connections on first: connected devices see each other\'s network address');
       const pair = peers.pairByHand(deviceId), code = await handSeal('offer', await pair.offer);
-      return { code, done: pair.done, cancel: pair.cancel, reply: async (text) => { const b = await handOpen('answer', text); if (!b) throw new Error('that is not the reply to this code, or it is from another space'); pair.reply(b); } };
+      const check = async (text, expect, kind) => {
+        if (expect === undefined) return;
+        if (!Beside.sameSas(await Beside.sasOf(text), expect)) throw new Error(`that ${kind} does not match the code shown on the other device: it was changed on the way, or is from another pairing`);
+      };
+      return { code, sas: await Beside.sasOf(code), done: pair.done, cancel: pair.cancel, reply: async (text, { expect } = {}) => { await check(text, expect, 'reply'); const b = await handOpen('answer', text); if (!b) throw new Error('that is not the reply to this code, or it is from another space'); pair.reply(b); } };
     },
-    /** the other end: take the code that was brought; `code` is what to carry back, and `done` settles when the link is open */
-    async pairByHandAnswer(text) {
+    /** the other end: take the code that was brought (`expect` checks it against the sender's spoken fingerprint first); `code` and `sas` are what to carry back, and `done` settles when the link is open */
+    async pairByHandAnswer(text, { expect } = {}) {
       const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'turn direct connections on first: connected devices see each other\'s network address');
+      if (expect !== undefined && !Beside.sameSas(await Beside.sasOf(text), expect)) throw new Error('that code does not match the code shown on the other device: it was changed on the way, or is from another pairing');
       const bytes = await handOpen('offer', text); if (!bytes) throw new Error('that is not a code made for this space');
       const a = await peers.answerByHand(bytes);
-      return { code: await handSeal('answer', await a.answer), done: a.done, from: a.from };
+      const code = await handSeal('answer', await a.answer);
+      return { code, sas: await Beside.sasOf(code), done: a.done, from: a.from };
     },
     /**
-     * ADD A DEVICE BESIDE THIS ONE, no relay, nothing synced before (peers.mjs, inviteBeside; beside.mjs). Returns `code`, the text to show (a QR code), `reply(text)` for the code the new device
-     * shows back, `done` (settles when the two are connected, or says why not) and `cancel`. Pressing this is the choice to let devices connect straight (they see each other's network address), so it
+     * ADD A DEVICE BESIDE THIS ONE, no relay, nothing synced before (peers.mjs, inviteBeside; beside.mjs). Returns `code`, the text to show (a QR code), `sas` (its 16-letter fingerprint
+     * to read aloud), `reply(text, { expect })` for the code the new device shows back, `done` (settles when the two are connected, or says why not) and `cancel`. `expect` checks the
+     * reply against the new device's spoken fingerprint before it is opened. Pressing this is the choice to let devices connect straight (they see each other's network address), so it
      * turns that on for this device. A network with no other way in gets the direct route in its link, so that the new device can open it at all.
      */
     async besideStart() {
@@ -1560,9 +1568,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!directOn()) await space.setDirect(true);
       const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
       const secret = hex(globalThis.crypto.getRandomValues(new Uint8Array(16))), inv = peers.inviteBeside(secret), offer = await inv.offer;
+      const code = Beside.inviteText({ link, secret, offer });
       return {
-        code: Beside.inviteText({ link, secret, offer }), done: inv.done, cancel: inv.cancel,
-        reply: async (text) => { const b = await handOpen('beside-answer', text); if (!b) throw new Error('that is not the reply to this code, or it is from another network'); await inv.reply(b); },
+        code, sas: await Beside.sasOf(code), done: inv.done, cancel: inv.cancel,
+        reply: async (text, { expect } = {}) => {
+          if (expect !== undefined && !Beside.sameSas(await Beside.sasOf(text), expect)) throw new Error('that reply does not match the code shown on the new device: it was changed on the way, or is from another pairing');
+          const b = await handOpen('beside-answer', text); if (!b) throw new Error('that is not the reply to this code, or it is from another network'); await inv.reply(b);
+        },
       };
     },
     /** has the person turned direct connections on here? (false until they do, and where the browser has none) */
