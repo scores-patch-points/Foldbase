@@ -34,7 +34,7 @@ export async function unwrapLink(bytes, passphrase) {
 }
 
 /** an entry of the keyring: a space's link with what the person needs to recognise it, locked under the passphrase. The label and role are inside the lock: the mailbox cannot read them. */
-export const wrapEntry = (entry, passphrase, opts) => wrapLink(JSON.stringify({ v: 1, link: entry.link, label: entry.label || '', role: entry.role || '', saved: new Date().toISOString() }), passphrase, opts);
+export const wrapEntry = (entry, passphrase, opts) => wrapLink(JSON.stringify({ v: 1, link: entry.link, label: entry.label || '', role: entry.role || '', ...(entry.approve ? { approve: entry.approve } : {}), saved: new Date().toISOString() }), passphrase, opts);
 export async function unwrapEntry(bytes, passphrase) {
   const text = await unwrapLink(bytes, passphrase);
   try { const j = JSON.parse(text); if (j && typeof j.link === 'string') return j; } catch (e) { /* an older key held the bare link */ }
