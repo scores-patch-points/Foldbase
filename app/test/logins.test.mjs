@@ -143,6 +143,8 @@ test('the board maps every service at a glance, and the chip says whether it wor
   assert.ok(good.includes('Not working') && good.includes('the service refused that login') && good.includes('Check again') && good.includes('Used for chat &amp; coding'));
   const plain = connectionCard(serviceById('google'), { id: 'google', kind: 'app_password', email: 'a@b.c', password: 'x' }, { esc, ic: () => '' });
   assert.ok(plain.includes('Saved') && !plain.includes('Not working'));
+  const fresh = connectionCard(serviceById('google'), null, { esc, ic: () => '' });
+  assert.ok(fresh.includes('https://myaccount.google.com/apppasswords') && fresh.includes('2-Step Verification'), 'the app password says where it is made');
 });
 
 test('documented presets prewrite the endpoints, and OpenCode arrives with its address', () => {

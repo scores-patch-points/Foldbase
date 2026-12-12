@@ -3324,7 +3324,7 @@ async function connSave(id,kind){
     let conn={id:nid,kind};
     if(kind==='token'){if(!f.token)throw new Error('paste the key or token first');conn.token=f.token;if(f.url)conn.url=f.url;}
     else if(kind==='basic'){if(!f.username||!f.password)throw new Error('give both the username and the password');conn.username=f.username;conn.password=f.password;if(f.url)conn.url=f.url;}
-    else if(kind==='app_password'){if(!f.email||!f.password)throw new Error('give both the address and the app password');conn.email=id==='google'?CM.googleAddress(f.email):f.email;conn.password=f.password;}
+    else if(kind==='app_password'){if(!f.email||!f.password)throw new Error('give both the address and the app password');conn.email=id==='google'?CM.googleAddress(f.email):f.email;conn.password=f.password.replace(/\s+/g,'');}
     else throw new Error('that login kind is not offered here');
     if(id==='custom'||id==='opencode+'){conn.label=f.label;if(f.url)conn.url=f.url;}
     CM.writeConnection(localStorage,nid,conn);
