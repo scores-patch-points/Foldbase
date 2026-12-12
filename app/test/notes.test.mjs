@@ -6,7 +6,7 @@ import fs from 'node:fs';
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 test('the fold carries the expiry and the history names it', () => {
-  assert.ok(page.includes("for(const k of ['color','pinned','archived','labels','vanish'])"), 'vanish folds like colour and pin');
+  assert.ok(page.includes("for(const k of ['color','pinned','archived','labels','vanish','scribble','views'])"), 'vanish folds like colour and pin');
   assert.ok(page.includes("b.vanish!=null?(b.vanish?'Note disappears '"), 'the log says when a note is set to disappear, and when it is kept');
   assert.ok(page.includes('const VANISH=[[0,\'Never\']') && page.includes('86400e3,\'1 day\'') && page.includes('30*86400e3,\'30 days\''), 'never, or hours to a month');
   assert.ok(page.includes('const vanishWord=') && page.includes('const vanishPicker=') && page.includes('async function vanishTick()'), 'the words, the picker and the sweep');
@@ -17,6 +17,22 @@ test('a new note and an open note both offer disappearing, and the card counts d
   assert.ok(page.includes('vanish:Date.now()+vanishMs'), 'the choice becomes an absolute time in the log, so every device agrees');
   assert.ok(page.includes('async function keepVanish(id,ms)') && page.includes('Disappears \'+esc(vanishWord(d.vanish))'), 'an open note can change or clear it, and says what it holds');
   assert.ok(page.includes('Disappears \'+esc(vanishWord(d.vanish))'), 'the card counts down');
+});
+
+test('a scribble fades with each view and goes after two (or its time), unless kept as a note', () => {
+  assert.ok(page.includes("for(const k of ['color','pinned','archived','labels','vanish','scribble','views'])"), 'scribble and views fold like colour');
+  assert.ok(page.includes('const fade=d.scribble?Math.max(.35,1-.3*(d.views||0)):1;'), 'each look fades it');
+  assert.ok(page.includes('async function noteOpen(id){const d=DOC(id);if(d&&d.scribble)'), 'opening writes the view down');
+  assert.ok(page.includes('function scribbleDue(d,now){return !!d.scribble&&(d.views||0)>=2;}'), 'two views is the limit');
+  assert.ok(page.includes('(d.vanish&&d.vanish<=now)||scribbleDue(d,now)'), 'the sweep takes it');
+  assert.ok(page.includes("async function keepAsNote(id){await act('doc=',{id,scribble:false,vanish:null});keepOpen(id);}"), 'and it can be kept');
+  assert.ok(page.includes('Scribble · goes after two views'), 'the card says so');
+  assert.ok(page.includes('<input type="checkbox" id="kscr"> Scribble'), 'a new note can be made one');
+});
+
+test('a voice note is one thing: no duplicate .webm on Home, and it plays on its card', () => {
+  assert.ok(page.includes('const voiced=new Set();for(const d of D.docs)for(const v of d.voice||[])voiced.add(v.hash);'), 'the attached file is not listed again');
+  assert.ok(page.includes('BLOBS.has(v.hash)?\'<audio controls preload="none"'), 'the card plays it when the bytes are here');
 });
 
 test('like Keep, a checked list item sinks to the bottom of its card, and comes back when unchecked', () => {
@@ -37,7 +53,7 @@ test('the editor pins, archives and copies; a new list sheds rows', () => {
 });
 
 test('the sweep retracts what is due, silently, on a timer', () => {
-  assert.ok(page.includes('for(const d of wsDocs(U.ws,\'note\')){if(d.vanish&&d.vanish<=now&&d.eid)await act(\'retract\',{of:d.eid});}'), 'due notes retract by their entry, like a delete with no pop-up');
+  assert.ok(page.includes('if(d.eid&&((d.vanish&&d.vanish<=now)||scribbleDue(d,now)))await act(\'retract\',{of:d.eid});'), 'due notes retract by their entry, like a delete with no pop-up');
   assert.ok(page.includes('setInterval(()=>{vanishTick().catch(()=>{});},30000);'), 'every half minute, not every draw');
   assert.ok(page.includes('if(!D||!ENGINE||ENGINE.mirror)return'), 'never on a mirror');
 });
