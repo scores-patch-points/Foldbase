@@ -117,7 +117,7 @@ window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()
 // the space a share link names (the founder's own name for it); null for a link made before links carried it, or a malformed one (the open reports that)
 const joinSpace=()=>{try{return join&&parseJoin(join).space||null;}catch{return null;}};
 // A link entered in a tab that already has the app open changes only the #part, which loads nothing by itself: start over so it is acted on.
-addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))location.reload();});
+addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))location.reload();else if(h.has('doc')||h.has('note'))laterOpenAddress();});
 // a link made in the app has no relay to join by: the phone that made it has to be found first
 const beside=nearby&&join&&(()=>{try{return parseJoin(join).routes.includes('nearby:');}catch{return false;}})();
 // a space that arrives as a file: made on this device under the given name, filled from the file, then opened like any other
@@ -1816,6 +1816,7 @@ function jumpItems(){const J=[];const add=(icon,label,hint,run)=>J.push({icon,la
  add('table','All tables','Data',()=>{U.sel='ws';render();});
  add('chat-circle-text','Chat','Tools',()=>{U.sel='chat';render();});add('globe','Browse','Tools',()=>{openBrowser();});add('eye','Explore: click into anything','Mode',()=>{toggleExplore();});add('globe','Browse settings: home page and search engine','Browse',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
  add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Network','',()=>{U.sel='net';render();});add('sliders-horizontal','Settings','',()=>{U.sel='profile';render();});
+ add('plug','Connections: log into other services','Settings',()=>{U.sel='profile';U.setsec='conn';render();});
  for(const w of D.ws){add('database',w.name,'Database',()=>goWs(w.id));
   for(const t of wsTables(w.id))add('table',t.name,w.name,()=>goTbIn(w.id,t.id));
   for(const d of wsDocs(w.id))add(d.kind==='note'?'note-pencil':'file-text',d.title,w.name,()=>{U.ws=w.id;U.sel='doc:'+d.id;render();});
@@ -1944,7 +1945,10 @@ async function newTb(){const n=(document.getElementById('nt').value||'').trim()|
  await appendQ('tb+',{id,ws:U.ws,name:n});for(const f of [{n:'Name',t:'text'},{n:'Notes',t:'longtext'}])await appendQ('fld+',{tb:id,id:uid('f'),...f});D=fold();goTb(id);}
 async function newWs(){const n=(document.getElementById('nw').value||'').trim()||'Untitled database';const id=uid('w');U.adding=null;await appendQ('ws+',{id,name:n});D=fold();goWs(id);}
 const crumb=a=>'<div class="crumb"><button class="lk" onclick="goHome()">'+ic('hard-drives')+' Database</button>'+(a?' '+ic('caret-right')+' '+a:'')+'</div>';
-function goHome(){U.sel='ws';render();}/* ---- database home ---- */
+function goHome(){U.sel='ws';render();}
+/* an address that names something opens it: a document in its own tab (#doc=), a note over its board (#note=). Read on load and whenever the #part changes. */
+function openAddress(){try{const h=new URLSearchParams(location.hash.slice(1)),doc=h.get('doc');if(doc&&DOC(doc)){if(window.EODB_SHELL){closeM();U.sel='doc:'+doc;render();}else if(!document.querySelector('.modal.on'))window.open('./#doc='+encodeURIComponent(doc),'_blank','noopener');return true;}const note=h.get('note');if(note&&DOC(note)){U.sel='notes';render();keepOpen(note);return true;}}catch(e){}return false;}
+function laterOpenAddress(){setTimeout(()=>{if(!openAddress())return;},150);}   /* ---- database home ---- */
 function vWs(){
  const tc=t=>'<div class="ty" onclick="goTbIn(\''+t.ws+'\',\''+t.id+'\')">'+ic('table')+'<div><b>'+esc(t.name)+'</b>'+(t.std?' <span class="chip c-n">'+t.std+'</span>':'')+'<small>'+t.f.length+' fields \u00b7 '+t.r.length+' rows</small></div></div>';
  let h='<h1>All tables</h1>',any=false;
@@ -2478,6 +2482,7 @@ function keepNew(list){const K={title:'',text:'',items:[''],color:'none',labels:
 const kparse=v=>[...new Set(v.split(',').map(s=>s.trim()).filter(Boolean))];
 /* editing writes each change as it is left, one entry per block, so two devices editing different items both keep their change */
 function keepOpen(id){D=fold();const d=DOC(id);if(!d)return;const q="'"+id+"'";
+ history.pushState({note:id},'','#note='+encodeURIComponent(id));   // the back gesture closes the note, the way it closes the menu
  openSheet('<div class="ked" style="'+kbg(d.color)+'"><input value="'+esc(d.title)+'" placeholder="Title" onchange="act(\'doc=\',{id:'+q+',title:this.value})">'+d.blocks.map(b=>'<div class="krow">'+(b.t==='todo'?'<input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',done:this.checked})">':'')+'<textarea rows="'+(b.t==='todo'?1:Math.min(12,Math.max(3,b.x.split('\n').length+1)))+'" onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',x:this.value,h:nlHtml(this.value)})">'+esc(b.x)+'</textarea><button class="b g" title="Remove" onclick="keepDrop('+q+',\''+b.id+'\')">'+ic('x')+'</button></div>').join('')+
  (d.blocks.some(b=>b.t==='todo')?'<button class="b g" onclick="keepAdd('+q+')">'+ic('plus')+' List item</button>':'')+
  '<input value="'+esc(klabels(d).join(', '))+'" placeholder="Labels, separated by commas" onchange="act(\'doc=\',{id:'+q+',labels:kparse(this.value)})"><div class="kcols">'+Object.keys(KC).map(n=>'<button class="kdot'+((d.color||'none')===n?' on':'')+'" title="'+n+'" style="'+kbg(n)+'" onclick="keepColor('+q+',\''+n+'\')"></button>').join('')+'</div><div class="fh">'+vanishPicker('kvan',d.vanish).replace('<select ', '<select onchange="if(this.value!==\'\')keepVanish('+q+',+this.value||null)" ')+'<button class="b g" onclick="keepPin('+q+')">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="archiveNote(\''+d.id+'\','+!d.archived+');keepOpen(\''+d.id+'\')">'+(d.archived?'Unarchive':'Archive')+'</button><button class="b g" onclick="keepCopy('+q+')">'+ic('copy')+' Copy</button><button class="b g" onclick="keepTrash('+q+')">'+ic('trash')+' Delete</button><button class="b g" onclick="closeM();U.sel=\'doc:'+id+'\';render()">Open as document</button><button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div></div>');
@@ -4396,7 +4401,7 @@ function homeRecent(){
  for(const x of items){const t=x.ts||0;g[t>=d0? 'Today':t>=d0-864e5? 'Yesterday':t>=d0-7*864e5? 'Previous 7 days':'Older'].push(x);}
  RECENT=Object.values(g).flat();
  let i=0,h='';for(const [name,list] of Object.entries(g)){if(!list.length){i+=list.length;continue;}
-  h+='<div class="gt">'+esc(name.toUpperCase())+'</div><div class="card" style="padding:4px 8px">'+list.map(x=>{const k=KINDS.find(k=>k[0]===x.k)||KINDS[0],at=i++;return '<button class="rrow" onclick="openRecent('+at+')"><span class="fav kind">'+ic(k[3])+'</span><span class="rname">'+esc(x.name||'Untitled')+'</span><span class="note">'+esc(k[1].replace(/s$/,'')+(x.ts?' · '+ago(x.ts):''))+'</span></button>';}).join('')+'</div>';}
+  h+='<div class="gt">'+esc(name.toUpperCase())+'</div><div class="card" style="padding:4px 8px">'+ list.map(x=>{const k=KINDS.find(k=>k[0]===x.k)||KINDS[0],at=i++;return '<button class="rrow" data-menu="item" data-k="'+esc(x.k)+'" data-key="'+esc(x.key)+'" data-sec="home" onclick="openRecent('+at+')"><span class="fav kind">'+ic(k[3])+'</span><span class="rname">'+esc(x.name||'Untitled')+'</span><span class="note">'+esc(k[1].replace(/s$/,'')+(x.ts?' · '+ago(x.ts):''))+'</span></button>';}).join('')+'</div>';}
  return h;
 }
 function homeWid(){
@@ -4448,7 +4453,7 @@ function deskMore(t){if(t.dataset.k==='folder')return folderMenu(t.dataset.ref.s
 function openItem(i){const x=homeShown()[i];if(x)openItemObj(x);}
 function openItemObj(x){NAVOPEN=false;if(x.k==='audio'){if(x.doc){U.sel='doc:'+x.doc;render();window.scrollTo(0,0);}return;}
  if(x.k==='video'){U.sel='videos';render();window.scrollTo(0,0);videoSheet(x.key);return;}
- if(x.k==='table'){const t=TB(x.key);U.ws=t.ws;U.tab='data';U.sel=t.id;}else if(x.k==='file'){U.ws=x.ws;U.view=x.key;U.sel='files';}else{const d=DOC(x.key);U.ws=d.ws;if(x.k==='note'){U.sel='notes';render();return keepOpen(d.id);}U.sel='doc:'+d.id;}
+ if(x.k==='table'){const t=TB(x.key);U.ws=t.ws;U.tab='data';U.sel=t.id;}else if(x.k==='file'){U.ws=x.ws;U.view=x.key;U.sel='files';}else{const d=DOC(x.key);U.ws=d.ws;if(x.k==='note'){U.sel='notes';render();return keepOpen(d.id);}if(x.k==='doc'&&!window.EODB_SHELL){window.open('./#doc='+encodeURIComponent(d.id),'_blank','noopener');return;}U.sel='doc:'+d.id;}
  render();window.scrollTo(0,0);}
 function bottomSheet(title,body){openSheet('<div class="fh" style="margin-bottom:6px"><h2 class="shname">'+esc(title)+'</h2><button class="b g" aria-label="Close" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+body);document.getElementById('modal').classList.add('on','bottom');}
 const srow=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
@@ -4485,7 +4490,7 @@ function wireBack(){const m=document.getElementById('modal');let was=false;
  new MutationObserver(()=>{const on=m.classList.contains('on');if(on)nameControls(m);if(on===was)return;was=on;if(!phone())return;
   if(on){if(!(history.state&&history.state.sheet))history.pushState({sheet:1},'');}else if(history.state&&history.state.sheet)history.back();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
  new MutationObserver(()=>{if(m.classList.contains('on'))nameControls(m);}).observe(document.getElementById('sheet'),{childList:true});
- addEventListener('popstate',()=>{if(m.classList.contains('on'))closeM();else if(NAVOPEN){NAVOPEN=false;render();}});}
+ addEventListener('popstate',()=>{const h=new URLSearchParams(location.hash.slice(1));if((h.has('doc')||h.has('note'))&&!m.classList.contains('on'))laterOpenAddress();if(m.classList.contains('on'))closeM();else if(NAVOPEN){NAVOPEN=false;render();}});}
 /* ---- Audio: every recording and sound file, playable where it is listed ---- */
 const isAudio=f=>/^audio\//.test(f.type||'')||/\.(mp3|m4a|wav|ogg|oga|flac|aac)$/i.test(f.name||'');   // regex-ok: file format
 function audioItems(){if(!D)return [];const used=new Set(),out=[];for(const d of D.docs)for(const v of d.voice){used.add(v.hash);out.push({hash:v.hash,mime:v.mime,secs:v.secs,title:d.title,doc:d.id,eid:d.eid});}
@@ -4791,7 +4796,7 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
  if(!b){b=document.createElement('div');b.id='storebar';document.body.appendChild(b);}
  b.className='bad';b.textContent=bad?('Not saved: '+(r.lastError||(r.damaged+' damaged, '+r.gaps+' missing'))+(pending?' ('+pending+' waiting)':'')):('Saving… '+pending+' pending');}
 (async()=>{await boot();if(!D)return;   // a link screen (password, pairing code, shared file) stands in place of the app
- render();storebar();setInterval(storebar,1000);setInterval(startServing,5000);startServing();ocAutoRedeem();startUpdates();wireBack();nameControls(document.body);
+ render();storebar();setInterval(storebar,1000);setInterval(startServing,5000);startServing();ocAutoRedeem();startUpdates();wireBack();laterOpenAddress();nameControls(document.body);
  // a tab is also a worker peer: every N seconds, fold the log and run any due poll/schedule trigger (while the tab is open).
  // The headless node / server run the same loop always-on; the log's claims keep them from double-running.
  // everything, if the person said linked devices may run automations here; otherwise only what was switched on from this device
@@ -4861,6 +4866,7 @@ function webRow(q){const t=String(q||'').trim();if(!t||!BZC)return null;const c=
  if(c.kind==='search')return {icon:'magnifying-glass',label:'Search the web for \u201c'+t.slice(0,60)+'\u201d',hint:'Web search',web:'search',run:()=>webGo(t)};
  return null;}
 async function webGo(text){const c=BZC?BZC.classify(text,bzOpts()):{kind:'empty'};if(c.kind!=='web'&&c.kind!=='search'){if(c.why)alert(c.why);return;}
+ if(usePasted(String(text||'').trim()))return;   // a Foldbase link opens here, in this page, instead of becoming a web search
  // a search, where the app has no real Chromium to show a search engine in: its results are drawn by the app (searchpage.js), because a search engine refuses a frame and the Browser would show a blank
  if(c.kind==='search'&&!(window.foldbaseHost&&window.foldbaseHost.browser)&&typeof openSearch==='function'){openSearch(text);return;}
  await openBrowser();if(!(BZ&&BZ.command))return;
