@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+.fb{border:1px solid #cfcfd7;border-radius:12px;overflow:hidden;background:#fff;display:flex;font-family:Inter,-apple-system,"Segoe UI",system-ui,sans-serif;color:#141416;font-size:14px;line-height:1.4}
+.fb *{box-sizing:border-box}
+.side{width:200px;flex:none;background:#f8f9fc;border-right:1px solid #e4e4e9;padding:14px 10px;display:flex;flex-direction:column;gap:8px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:650;font-size:16px;padding:2px 4px 6px}
+.newbtn{height:44px;border:0;border-radius:11px;background:linear-gradient(135deg,#2c2c33,#141416);color:#fff;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.search{height:36px;border-radius:999px;background:#f1f1f4;color:#666673;display:flex;align-items:center;padding:0 14px;font-size:13px}
+.nav{height:40px;border-radius:8px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;color:#44444e;font-size:14px}
+.nav.on{background:#eef0f4;color:#141416;font-weight:600}
+.navh{font-size:11px;font-weight:600;color:#666673;padding:10px 10px 2px;letter-spacing:.04em;text-transform:uppercase}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.crumb{height:44px;border-bottom:1px solid #e4e4e9;padding:0 16px;display:flex;align-items:center;gap:6px;color:#5f5f6b;font-size:13px}
+.crumb b{color:#141416;font-weight:600}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #e4e4e9;padding:0 12px}
+.tabs span{padding:10px 12px;color:#5f5f6b;border-bottom:2px solid transparent}
+.tabs span.on{color:#141416;font-weight:600;border-color:#141416}
+.drow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid #e4e4e9}
+.drow:last-child{border-bottom:0}
+.ico{width:34px;height:34px;border-radius:8px;background:#f1f1f4;color:#44444e;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.grow{flex:1;min-width:0}
+.t{font-size:14px;font-weight:550}
+.m{font-size:12.5px;color:#5f5f6b}
+.pill{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12.5px;background:#f1f1f4;color:#44444e;white-space:nowrap}
+.pill.ok{background:#e3f1e8;color:#16793a}
+.pill.blue{background:#e3ebf8;color:#1d4ed8}
+.pill.warn{background:#fbeed8;color:#a04a07}
+.pill.bad{background:#f7e1e1;color:#c62828}
+.b{font:inherit;font-size:13.5px;border:1px solid #e4e4e9;background:#fff;color:#141416;border-radius:8px;padding:6px 11px;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.b.p{background:#17171a;border-color:#17171a;color:#fff}
+.b.d{color:#c62828}
+.chipb{border:1px solid #cfcfd7;background:#fff;color:#141416;border-radius:999px;padding:0 14px;min-height:36px;font-size:13.5px}
+.chipb.on{background:#17171a;border-color:#17171a;color:#fff}
+.card{border:1px solid #e4e4e9;border-radius:12px;padding:14px;background:#fff}
+.sec{font-size:12px;font-weight:600;color:#5f5f6b;letter-spacing:.04em;text-transform:uppercase;margin:0 0 6px}
+.note{font-size:13px;line-height:1.5;color:#44444e}
+.nt{background:#fff;border:1px solid #cfcfd7;border-radius:12px;padding:14px;font-family:Inter,system-ui,sans-serif}
+.nt h3{margin:0 0 6px;font-family:'Space Grotesk',sans-serif;font-size:17px}
+.nt p{margin:6px 0 0;font-size:13px;line-height:1.5;color:#1F2933}
+.ns{background:#FBF1D8;border-radius:10px;padding:12px;font-size:13px;line-height:1.5;font-family:Inter,system-ui,sans-serif;color:#1F2933}
+.tryb{min-height:40px;padding:0 12px;border-radius:8px;border:2px solid #1F2933;background:#fff;color:#1F2933;font-size:13px;font-weight:600}
+.tryb.on{background:#1F2933;color:#F3F0E8}
+.lbl{font-size:12px;font-weight:600;color:#4A5560;margin:4px 0 2px}
+</style>
+</helmet>
+<div style="width:1200px;height:800px;box-sizing:border-box;padding:28px;background:#E9E6DD;color:#1F2933;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:14px">
+  <div>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700;letter-spacing:-0.5px">On a phone</h1>
+    <p style="margin:4px 0 0;font-size:14px;color:#4A5560">The same states at phone size, following the app's own phone rules: a 52px header, 52px rows, four places in the bottom bar and a round + button. Static.</p>
+  </div>
+  <div style="display:flex;gap:16px;align-items:flex-start"><div style="width:340px;height:620px;border:1px solid #cfcfd7;border-radius:22px;overflow:hidden;background:#fff;display:flex;flex-direction:column;position:relative;font-family:Inter,system-ui,sans-serif;color:#141416;font-size:14px"><div style="height:52px;border-bottom:1px solid #e4e4e9;display:flex;align-items:center;padding:0 12px;gap:8px;font-weight:650;font-size:16px;flex:none"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><polygon points="22.4,39.6 41.6,39.6 41.6,58.8 22.4,58.8" fill="#111113"/><polygon points="8,39.6 22.4,39.6 22.4,25.2 8,25.2" fill="#111113" opacity="0.55"/><polygon points="41.6,39.6 22.4,25.2 36.8,6 56,20.4" fill="#6d28d9"/><polygon points="22.4,39.6 41.6,39.6 22.4,25.2" fill="#d9d4e8"/></svg>Files</div><div style="flex:1;overflow:hidden;position:relative"><div class="drow" style="min-height:52px;padding:8px 12px"><div class="ico">XLS</div><div class="grow"><div class="t" style="font-size:14px">Budget.xlsx</div><div class="m">Dana. All 3 pieces here</div></div><span class="pill ok">Ready</span></div><div class="drow" style="min-height:52px;padding:8px 12px"><div class="ico">DOC</div><div class="grow"><div class="t" style="font-size:14px">Interview notes.docx</div><div class="m">Marcus. One piece a round</div></div><span class="pill blue">Arriving 1 of 3</span></div><div class="drow" style="min-height:52px;padding:8px 12px"><div class="ico">ZIP</div><div class="grow"><div class="t" style="font-size:14px">Photos.zip</div><div class="m">Tess. No holder online</div></div><span class="pill warn">Stuck</span></div><div class="drow" style="min-height:52px;padding:8px 12px"><div class="ico">PDF</div><div class="grow"><div class="t" style="font-size:14px">Lease.pdf</div><div class="m">You. On this device</div></div><span class="pill ok">Ready</span></div><div style="position:absolute;right:14px;bottom:14px;width:52px;height:52px;border-radius:26px;background:linear-gradient(135deg,#2c2c33,#141416);color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center">+</div></div><div style="display:flex;border-top:1px solid #e4e4e9;flex:none"><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#5f5f6b;font-weight:400">Home</div><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#141416;font-weight:600">Files</div><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#5f5f6b;font-weight:400">Messages</div><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#5f5f6b;font-weight:400">Menu</div></div></div><div style="width:340px;height:620px;border:1px solid #cfcfd7;border-radius:22px;overflow:hidden;background:#fff;display:flex;flex-direction:column;position:relative;font-family:Inter,system-ui,sans-serif;color:#141416;font-size:14px"><div style="height:52px;border-bottom:1px solid #e4e4e9;display:flex;align-items:center;padding:0 12px;gap:8px;font-weight:650;font-size:16px;flex:none"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><polygon points="22.4,39.6 41.6,39.6 41.6,58.8 22.4,58.8" fill="#111113"/><polygon points="8,39.6 22.4,39.6 22.4,25.2 8,25.2" fill="#111113" opacity="0.55"/><polygon points="41.6,39.6 22.4,25.2 36.8,6 56,20.4" fill="#6d28d9"/><polygon points="22.4,39.6 41.6,39.6 22.4,25.2" fill="#d9d4e8"/></svg>Neighbors</div><div style="flex:1;overflow:hidden;position:relative"><div style="padding:12px;display:flex;flex-direction:column;gap:10px"><div style="align-self:flex-start;max-width:75%"><div style="background:#f1f1f4;border-radius:14px;padding:8px 12px">Is the budget file in yet?</div></div><div style="align-self:flex-end;max-width:75%"><div style="background:#17171a;color:#fff;border-radius:14px;padding:8px 12px">Sending it now</div><div style="text-align:right;margin-top:3px"><span class="pill ok">Arrived</span></div></div><div style="align-self:flex-end;max-width:75%"><div style="background:#17171a;color:#fff;border-radius:14px;padding:8px 12px">Can you check the lease?</div><div style="text-align:right;margin-top:3px"><span class="pill warn">Held</span> <span class="m">until more people are around</span></div></div></div></div><div style="display:flex;border-top:1px solid #e4e4e9;flex:none"><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#5f5f6b;font-weight:400">Home</div><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#5f5f6b;font-weight:400">Files</div><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#141416;font-weight:600">Messages</div><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#5f5f6b;font-weight:400">Menu</div></div></div><div style="width:340px;height:620px;border:1px solid #cfcfd7;border-radius:22px;overflow:hidden;background:#fff;display:flex;flex-direction:column;position:relative;font-family:Inter,system-ui,sans-serif;color:#141416;font-size:14px"><div style="height:52px;border-bottom:1px solid #e4e4e9;display:flex;align-items:center;padding:0 12px;gap:8px;font-weight:650;font-size:16px;flex:none"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><polygon points="22.4,39.6 41.6,39.6 41.6,58.8 22.4,58.8" fill="#111113"/><polygon points="8,39.6 22.4,39.6 22.4,25.2 8,25.2" fill="#111113" opacity="0.55"/><polygon points="41.6,39.6 22.4,25.2 36.8,6 56,20.4" fill="#6d28d9"/><polygon points="22.4,39.6 41.6,39.6 22.4,25.2" fill="#d9d4e8"/></svg>Neighbors</div><div style="flex:1;overflow:hidden;position:relative"><div style="padding:12px;display:flex;flex-direction:column;gap:10px;opacity:.45"><div style="align-self:flex-end;max-width:75%"><div style="background:#17171a;color:#fff;border-radius:14px;padding:8px 12px">Can you check the lease?</div><div style="text-align:right;margin-top:3px"><span class="pill warn">Held</span></div></div></div><div style="position:absolute;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #cfcfd7;border-radius:18px 18px 0 0;padding:16px 12px;box-shadow:0 -8px 24px rgba(20,20,22,.15)"><div style="font-weight:650;font-size:16px">This message is held</div><div class="note" style="margin:6px 0 12px">It goes out once enough people are around you. We cannot say when. Sending now is quicker, and anyone watching can tell more about when you were active.</div><div style="display:flex;flex-direction:column;gap:8px"><div class="b p" style="justify-content:center;min-height:44px">Keep holding</div><div class="b" style="justify-content:center;min-height:44px">Send now, less hidden</div></div></div></div><div style="display:flex;border-top:1px solid #e4e4e9;flex:none"><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#5f5f6b;font-weight:400">Home</div><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#5f5f6b;font-weight:400">Files</div><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#141416;font-weight:600">Messages</div><div style="flex:1;text-align:center;font-size:11px;padding:8px 0 9px;color:#5f5f6b;font-weight:400">Menu</div></div></div></div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px"><div class="ns"><b>Not solved:</b> a held message that can be sent now. The sheet makes it a choice, and it has not been tried on people.</div><div class="ns"><b>Not solved:</b> the three states on one row. "Arriving 1 of 3" may be too much to read at a glance.</div><div class="ns"><b>Not solved:</b> a stuck file with nothing to tap. The row says no holder is online and offers no action.</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Round simulator</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:Inter,system-ui,sans-serif;cursor:pointer}
+button:focus-visible{outline:3px solid #3F6E9A;outline-offset:2px}
+</style>
+</helmet>
+<div style="width:1200px;height:780px;box-sizing:border-box;padding:28px;background:#F3F0E8;color:#1F2933;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:18px">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:24px">
+    <div>
+      <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:700;letter-spacing:-0.5px">Round simulator</h1>
+      <p style="margin:6px 0 0;font-size:15px;color:#4A5560">A toy model of rounds, the hold gate and a phone that drops out. It shows behaviour and gaps in the screens. It measures nothing.</p>
+    </div>
+    <div style="font-size:15px;font-weight:600">Round {{round}} · {{crowd}} of 8 online</div>
+  </div>
+
+  <div style="display:flex;gap:24px;flex:1;min-height:0">
+    <div style="width:360px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:13px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#4A5560">Devices (tap to take offline)</div>
+      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+        <sc-for list="{{devs}}" as="d" hint-placeholder-count="8">
+          <button onClick="{{d.toggle}}" style="{{d.style}}"><span style="font-weight:700;font-size:16px">{{d.name}}</span><span style="font-size:12px">{{d.role}}</span></button>
+        </sc-for>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button onClick="{{step}}" style="min-height:44px;padding:0 16px;border-radius:8px;border:2px solid #1F2933;background:#1F2933;color:#F3F0E8;font-size:15px;font-weight:600">Step one round</button>
+        <button onClick="{{run}}" style="min-height:44px;padding:0 16px;border-radius:8px;border:2px solid #1F2933;background:#FFFFFF;color:#1F2933;font-size:15px;font-weight:600">Run 8 rounds</button>
+        <button onClick="{{reset}}" style="min-height:44px;padding:0 16px;border-radius:8px;border:2px solid #8A8576;background:transparent;color:#1F2933;font-size:15px">Reset</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:15px">
+        <span>Hold floor</span>
+        <button onClick="{{floorDown}}" aria-label="Lower the hold floor" style="width:44px;height:44px;border-radius:8px;border:2px solid #1F2933;background:#FFFFFF;font-size:20px">−</button>
+        <b style="font-size:20px;min-width:24px;text-align:center">{{floor}}</b>
+        <button onClick="{{floorUp}}" aria-label="Raise the hold floor" style="width:44px;height:44px;border-radius:8px;border:2px solid #1F2933;background:#FFFFFF;font-size:20px">+</button>
+      </div>
+      <button onClick="{{saveFile}}" style="min-height:48px;border-radius:8px;border:2px solid #C4562B;background:#C4562B;color:#FFFFFF;font-size:15px;font-weight:600">A saves a file (one real cell)</button>
+      <div style="display:flex;gap:8px;align-items:center;font-size:14px">
+        <span>View</span>
+        <button onClick="{{showOutside}}" style="{{outsideStyle}}">Observer</button>
+        <button onClick="{{showInside}}" style="{{insideStyle}}">Inside</button>
+      </div>
+      <div style="font-size:13px;color:#4A5560;line-height:1.5">Inside colours: <b style="color:#C4562B">real</b> · <b style="color:#3E6B4B">repair</b> · <b style="color:#3F6E9A">relay</b> · <b style="color:#8A6414">probe</b> · <b style="color:#5C6670">noise</b>. The observer sees none of this.</div>
+    </div>
+
+    <div style="width:400px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:13px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#4A5560">Slots, newest round first</div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+          <div style="display:flex;gap:6px;align-items:center">
+            <span style="width:32px;font-size:13px;color:#4A5560">{{r.n}}</span>
+            <sc-for list="{{r.cells}}" as="c" hint-placeholder-count="8"><div title="{{c.label}}" style="{{c.style}}"></div></sc-for>
+          </div>
+        </sc-for>
+      </div>
+      <sc-if value="{{noRows}}" hint-placeholder-val="{{false}}"><div style="font-size:15px;color:#4A5560">No rounds yet. Step one.</div></sc-if>
+    </div>
+
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:13px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#4A5560">The phone's file list</div>
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:14px;font-size:15px">
+        <sc-if value="{{fileNone}}" hint-placeholder-val="{{false}}"><div>Nothing yet.</div></sc-if>
+        <sc-if value="{{fileUnheard}}" hint-placeholder-val="{{false}}"><div><b>No file shown.</b> The phone has not heard of it.</div></sc-if>
+        <sc-if value="{{fileGhost}}" hint-placeholder-val="{{false}}"><div><b>report.pdf</b> is listed, but will not open. Fetched {{fetched}} of 3 pieces.</div></sc-if>
+        <sc-if value="{{fileReady}}" hint-placeholder-val="{{false}}"><div><b>report.pdf</b> is ready to open.</div></sc-if>
+      </div>
+      <div style="font-size:13px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#4A5560;margin-top:4px">What this run shows</div>
+      <div style="display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.45">
+        <sc-for list="{{notes}}" as="n" hint-placeholder-count="3"><div style="padding:10px 12px;background:#FFFFFF;border-left:0;border:1px solid #CFC9BA;border-radius:8px">{{n.text}}</div></sc-for>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":780}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = this.fresh();
+  }
+  fresh() {
+    return { seed: 7, round: 0, online: [true,true,true,true,true,true,true,true], floor: 5, queued: false, rows: [], view: 'outside', file: { sent: false, listed: false, fetched: 0 } };
+  }
+  advance(st) {
+    let s = st.seed;
+    const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    const on = st.online;
+    const crowd = on.filter(Boolean).length;
+    let released = false;
+    const cells = [];
+    for (let d = 0; d < 8; d++) {
+      if (!on[d]) { cells.push('off'); continue; }
+      if (d === 0 && st.queued && crowd >= st.floor) { cells.push('real'); released = true; continue; }
+      const r = rnd();
+      cells.push(r < 0.15 ? 'repair' : r < 0.45 ? 'relay' : r < 0.7 ? 'probe' : 'noise');
+    }
+    const f = Object.assign({}, st.file);
+    if (released) f.sent = true;
+    if (f.sent && !f.listed && on[7]) { if (released || rnd() < 0.34) f.listed = true; }
+    if (f.listed && f.fetched < 3 && on[7]) {
+      const holders = [1,2,3,4,5].filter((i) => on[i]).length;
+      if (holders > 0) f.fetched += 1;
+    }
+    return Object.assign({}, st, { seed: s, round: st.round + 1, rows: [{ n: st.round + 1, cells }].concat(st.rows).slice(0, 8), queued: st.queued && !released, file: f });
+  }
+  renderVals() {
+    const st = this.state;
+    const crowd = st.online.filter(Boolean).length;
+    const names = ['A','B','C','D','E','F','G','H'];
+    const roles = ['laptop','repeater','repeater','repeater','laptop','laptop','laptop','phone'];
+    const inside = { real: '#C4562B', repair: '#3E6B4B', relay: '#3F6E9A', probe: '#8A6414', noise: '#8F99A3' };
+    const cellStyle = (t) => {
+      const base = 'width:36px;height:36px;border-radius:6px;box-sizing:border-box;';
+      if (t === 'off') return base + 'border:2px dashed #B9B2A3;background:transparent;';
+      if (st.view === 'inside') return base + 'background:' + inside[t] + ';';
+      return base + 'background:#2E3A46;';
+    };
+    const devs = names.map((n, i) => ({
+      name: n, role: roles[i],
+      style: 'min-height:56px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;' + (st.online[i] ? 'background:#FFFFFF;border:2px solid #2E3A46;color:#1F2933;' : 'background:#E7E2D6;border:2px dashed #6E6A5E;color:#4A4840;'),
+      toggle: () => { const o = st.online.slice(); o[i] = !o[i]; this.setState({ online: o }); }
+    }));
+    const rows = st.rows.map((r) => ({ n: r.n, cells: r.cells.map((t) => ({ style: cellStyle(t), label: t === 'off' ? 'offline' : (st.view === 'inside' ? t : 'cell') })) }));
+    const f = st.file;
+    const holdersOn = [1,2,3,4,5].filter((i) => st.online[i]).length;
+    const notes = [];
+    const offline = 8 - crowd;
+    notes.push({ text: offline > 0 ? 'An observer sees ' + offline + ' device' + (offline > 1 ? 's' : '') + ' go quiet. Fixed rounds hide what each device sends, not who is missing, so absence is the leak. No screen handles this yet.' : 'Everyone is online, so the crowd shows no gaps. Take a device offline and watch the column empty.' });
+    if (st.queued) notes.push({ text: crowd < st.floor ? 'A is holding a real cell: crowd ' + crowd + ', floor ' + st.floor + '. There is no honest time estimate, and no choice yet to send now at lower cover or to cancel.' : 'The crowd has reached the floor. The held cell goes out next round.' });
+    if (f.sent && !f.listed && !st.online[7]) notes.push({ text: 'The phone is offline, so it has not heard of the file and cannot know it is missing one.' });
+    if (f.sent && !f.listed && st.online[7]) notes.push({ text: 'The phone is online but missed the listing cell. It catches up only through a sync summary slot, so it can lag by several rounds.' });
+    if (f.listed && f.fetched < 3) notes.push({ text: 'Ghost file: the listing is one small cell, but opening it needs 3 pieces from holders B to F. ' + (holdersOn === 0 ? 'No holder is online, so it stays unopenable.' : 'Pieces arrive one per round.') + ' The list must say why a file will not open.' });
+    if (f.listed && f.fetched >= 3) notes.push({ text: 'Ready after pieces from ' + holdersOn + ' online holder' + (holdersOn === 1 ? '' : 's') + '. Listed and ready are two different moments.' });
+    return {
+      round: st.round, crowd, floor: st.floor, devs, rows, notes,
+      noRows: st.rows.length === 0,
+      fetched: f.fetched,
+      fileNone: !f.sent && !st.queued,
+      fileUnheard: (f.sent && !f.listed) || (st.queued && !f.sent),
+      fileGhost: f.listed && f.fetched < 3,
+      fileReady: f.listed && f.fetched >= 3,
+      step: () => this.setState(this.advance(st)),
+      run: () => { let s = st; for (let i = 0; i < 8; i++) s = this.advance(s); this.setState(s); },
+      reset: () => this.setState(this.fresh()),
+      floorUp: () => this.setState({ floor: Math.min(8, st.floor + 1) }),
+      floorDown: () => this.setState({ floor: Math.max(1, st.floor - 1) }),
+      saveFile: () => this.setState({ queued: true, file: { sent: false, listed: false, fetched: 0 } }),
+      showOutside: () => this.setState({ view: 'outside' }),
+      showInside: () => this.setState({ view: 'inside' }),
+      outsideStyle: 'min-height:44px;padding:0 14px;border-radius:8px;font-size:14px;border:2px solid #1F2933;' + (st.view === 'outside' ? 'background:#1F2933;color:#F3F0E8;' : 'background:#FFFFFF;color:#1F2933;'),
+      insideStyle: 'min-height:44px;padding:0 14px;border-radius:8px;font-size:14px;border:2px solid #1F2933;' + (st.view === 'inside' ? 'background:#1F2933;color:#F3F0E8;' : 'background:#FFFFFF;color:#1F2933;')
+    };
+  }
+}
+</script>
+</body>
+</html>

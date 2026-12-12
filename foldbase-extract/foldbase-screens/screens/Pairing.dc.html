@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pairing and recovery</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width:1200px;height:760px;box-sizing:border-box;padding:28px;background:#F3F0E8;color:#1F2933;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:16px">
+  <div>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:700;letter-spacing:-0.5px">Pairing and recovery</h1>
+    <p style="margin:6px 0 0;font-size:15px;color:#4A5560">Three flows people will hit. Steps are a first draft. The right column is what the design still cannot do.</p>
+  </div>
+
+  <div style="display:grid;grid-template-columns:150px minmax(0,1fr) 340px;gap:16px;align-items:stretch">
+    <div style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;padding-top:6px">Add a device</div>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>1</b><br>On a device you already use, choose Add device.</div>
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>2</b><br>It shows four words. Type them on the new device.</div>
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>3</b><br>Both devices show the same short picture. Confirm it matches.</div>
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>4</b><br>The new device joins and starts catching up.</div>
+    </div>
+    <div style="padding:12px;background:#FBF1D8;border-radius:10px;font-size:13px;line-height:1.5"><b>Not solved:</b> what the new device shows while it catches up. Pieces arrive one round at a time, so for a while it will list files it cannot open.</div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:150px minmax(0,1fr) 340px;gap:16px;align-items:stretch">
+    <div style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;padding-top:6px">Lose a device</div>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>1</b><br>On another device, mark the lost one as lost.</div>
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>2</b><br>Keys change. The lost device stops being able to join new rounds.</div>
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>3</b><br>Pieces it held are repaired onto other devices.</div>
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>4</b><br>Its mailboxes close. Old messages already on it stay readable by whoever holds it.</div>
+    </div>
+    <div style="padding:12px;background:#FBF1D8;border-radius:10px;font-size:13px;line-height:1.5"><b>Not solved:</b> losing every device at once. There is no server to recover from, so recovery needs something the person kept, and what that is has not been designed.</div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:150px minmax(0,1fr) 340px;gap:16px;align-items:stretch">
+    <div style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;padding-top:6px">Under pressure</div>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>1</b><br>A second passphrase opens a different, ordinary-looking space.</div>
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>2</b><br>The real space stays sealed and does not appear in any list.</div>
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>3</b><br>The ordinary space needs believable contents, kept by the person.</div>
+      <div style="background:#FFFFFF;border:2px solid #1F2933;border-radius:10px;padding:12px;font-size:14px;line-height:1.45"><b>4</b><br>Nothing on screen says a second space exists.</div>
+    </div>
+    <div style="padding:12px;background:#FBF1D8;border-radius:10px;font-size:13px;line-height:1.5"><b>Not solved:</b> this is an idea, not a design. A person made to unlock a device may be pushed to prove there is nothing more, and we cannot promise an ordinary space survives that.</div>
+  </div>
+
+  <div style="margin-top:auto;font-size:14px;color:#4A5560;line-height:1.5">Also open: a stolen phone that is already unlocked, and whether a device you cannot reach counts toward the crowd.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
