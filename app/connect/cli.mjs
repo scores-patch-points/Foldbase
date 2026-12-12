@@ -25,14 +25,18 @@ const HELP = `foldbase: a Foldbase space from the command line.
   foldbase devices                         the devices linked to a space made here
   foldbase cut-off DEVICE-ID --write       cut one off: it gets nothing new, and links made before stop working
   foldbase serve [--port 8852] [--host 127.0.0.1] [--write] [--relay URL] [--no-auth] [--allow-host NAME] [--allow-origin URL]
+                                           [--webdav]
                                            the HTTP API (token in <folder>/api-token; description at /openapi.json).
                                            Webhooks are taken only with --write
+                                           --webdav also serves the space files as a mountable volume:
+                                           Finder > Go > Connect to Server with the printed URL, then any
+                                           program opens them; reads stream, saves weave new versions.
 
   --dir FOLDER   where this computer keeps the space (default ~/.foldbase/spaces/default, or one per FOLDBASE_LINK)
   --write        allow changes (or FOLDBASE_WRITE=1)
 Secrets come from the environment: FOLDBASE_LINK, FOLDBASE_PASSPHRASE, FOLDBASE_RELAY_KEY, FOLDBASE_INBOX_TOKEN, FOLDBASE_TOKEN.`;
 
-const SWITCHES = new Set(['write', 'edit', 'no-auth', 'no-webhooks', 'webhook-any-path', 'help']);
+const SWITCHES = new Set(['write', 'edit', 'no-auth', 'no-webhooks', 'webhook-any-path', 'help', 'webdav']);
 function parse(argv) {
   const flags = {}, words = [];
   for (let i = 0; i < argv.length; i++) {
@@ -108,7 +112,13 @@ async function serve(session, flags, env, out) {
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
   out({ listening: `http://${host}:${server.address().port}`, changes_allowed: !!session.o.write, token: api.auth ? api.tokenFile || 'FOLDBASE_TOKEN' : 'NONE: anything that can reach it can use it', description: '/openapi.json', ...(session.hasSpace() ? {} : { space: 'none yet: POST /api/space' }) });
   if (session.hasSpace()) session.one(() => session.get()).catch((e) => process.stderr.write(`foldbase: ${e.message}\n`));
-  const stop = async () => { server.closeAllConnections(); server.close(); await session.close(); process.exit(0); };
+  let webdav = null;
+  if (flags.webdav !== undefined && session.hasSpace()) {
+    const space = await session.get();
+    webdav = await space.serveFiles({ port: flags.webdav === true ? 0 : Number(flags.webdav) || 0 });
+    out({ webdav: webdav.webdav + '/', mount: 'Finder > Go > Connect to Server with the URL above, then open files from the mounted volume' });
+  }
+  const stop = async () => { server.closeAllConnections(); server.close(); if (webdav) { try { await webdav.close(); } catch (e) {} } await session.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   return server;
 }

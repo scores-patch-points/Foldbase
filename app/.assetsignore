@@ -14,3 +14,6 @@ objects/
 .wrangler/
 .DS_Store
 *.log
+
+# the bundled OpenCode copy: it runs on this machine, it is never downloaded from here
+vendor/opencode/bin/

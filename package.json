@@ -39,11 +39,15 @@
     "app/hyphae/pair.mjs",
     "app/commons-clock.mjs",
     "app/commons-dmd.mjs",
+    "app/commons-immune.mjs",
     "app/commons-pace.mjs",
     "app/commons-repair.mjs",
+    "app/commons-security.mjs",
     "app/commons-shadow.mjs",
     "app/commons-standing.mjs",
     "app/commons-trace.mjs",
+    "app/commons-vaccine.mjs",
+    "app/file-gateway.mjs",
     "app/fs-backend.mjs",
     "app/link.mjs",
     "app/net.mjs",
@@ -81,6 +85,7 @@
     "app/branches.mjs",
     "app/syncmap.mjs",
     "app/witness.mjs",
+    "app/vaccine-makers.mjs",
     "app/pacing.mjs"
   ],
   "engines": {

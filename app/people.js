@@ -404,7 +404,7 @@ async function syncSource(src, text) {
   D = fold(); return plan;
 }
 async function refreshFollowed(force) {
-  if (ENGINE.mirror || !hostFetch()) return; const m = synced(); let any = false;
+  if (!ENGINE || ENGINE.mirror || !hostFetch()) return; const m = synced(); let any = false;   // boot slow or failed: there is nothing to sync against yet
   for (const src of PIM().sources.values()) {
     if (src.kind !== 'ics' || !src.url || (!force && Date.now() - (m[src.id] || 0) < SUB_MS)) continue;
     try { await syncSource(src); any = true; } catch (e) {
