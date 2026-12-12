@@ -26,7 +26,9 @@ async function fresh(r, e) {
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), STALL_MS);
   const cached = async () => (await caches.match(r, { ignoreSearch: r.mode === 'navigate' })) || (new URL(r.url).pathname === '/versions' ? caches.match('./versions.html') : undefined);
   try {
-    const res = await fetch(r, (await cached()) ? { signal: stop.signal } : undefined);   // give up early only when there is something to fall back to
+    // our own files are always asked about again: a host may say they stay good for some minutes (GitHub Pages says ten), and a new build must show on the next load
+    const again = new URL(r.url).origin === self.location.origin ? { cache: 'no-cache' } : {};
+    const res = await fetch(r, { ...again, ...((await cached()) ? { signal: stop.signal } : {}) });   // give up early only when there is something to fall back to
     if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(async (c) => c.put(r, await plain(copy)))); }
     else if (res.status >= 500) return (await cached()) || res;
     return res;
