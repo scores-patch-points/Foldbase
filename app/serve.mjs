@@ -29,6 +29,7 @@ import { pageGuard, same, bearer, shownKeys, cookiesWithout, pairingCookies, pai
 import { relayCalls } from './relay.mjs';
 import { fromVars } from './limits.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
+import { execFile } from 'node:child_process';
 import os from 'node:os';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -111,6 +112,22 @@ const vlc = async () => (VLC ||= import('./vlc-bridge.mjs').then((m) => ({ ...m,
 /** reading a scanned page: a local service that runs pdftoppm and tesseract and Alhazen's looks (scan-bridge.mjs); made when first asked for, so a copy installed without the tools still starts */
 let SCAN = null;
 const scan = async () => (SCAN ||= import('./scan-bridge.mjs').then((m) => ({ ...m, one: m.makeScan() })));
+/** what an open app compares itself against: the stamped commit when deployed (app/version.json, written by the deploy workflow
+ *  from GITHUB_SHA), else this checkout's own commit read from git — GitHub is the source either way, EODB_VERSION_SHA wins when
+ *  set. Public: knowing a version exists names nothing. Computed once; a new deploy is a new process. */
+let VERSIONSTAMP;
+async function versionStamp() {
+  if (VERSIONSTAMP !== undefined) return VERSIONSTAMP;
+  const stamped = await fs.promises.readFile(path.join(dir, 'version.json'), 'utf8').then((s) => { try { return JSON.parse(s); } catch { return null; } }).catch(() => null);
+  if (stamped && /^[0-9a-f]{40}$/.test(stamped.sha || '')) VERSIONSTAMP = { sha: stamped.sha, at: stamped.at || '' };
+  else if (/^[0-9a-f]{40}$/.test((process.env.EODB_VERSION_SHA || '').trim())) VERSIONSTAMP = { sha: process.env.EODB_VERSION_SHA.trim(), at: process.env.EODB_VERSION_AT || '' };
+  else {
+    const git = (a) => new Promise((r) => execFile('git', ['-C', dir, ...a], (e, so) => r(e ? '' : String(so || '').trim())));
+    const sha = await git(['rev-parse', 'HEAD']);
+    VERSIONSTAMP = /^[0-9a-f]{40}$/.test(sha) ? { sha, at: await git(['log', '-1', '--format=%cI']) } : null;
+  }
+  return VERSIONSTAMP;
+}
 /** /pair/bridge, /oc/*, /mail/*, /tts/*, /panini/*, /search/*, /canon/*, /prepare/*, /scan/* and /vlc/*: everything that is behind the key */
 function bridges(req, res, u) {
   // a page on another origin asks first without its key; the answer says which origins are welcome, and nothing else
@@ -231,6 +248,7 @@ const server = http.createServer((req, res) => {
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
   if (u.pathname === '/health') return send(res, 200, 'ok');
+  if (u.pathname === '/version.json') return versionStamp().then((v) => (v ? send(res, 200, JSON.stringify(v), 'application/json') : send(res, 404, 'no version stamped')));
   const publicOrigin = () => process.env.EODB_PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
   if (u.pathname === '/extension.zip') {   // build + serve the downloadable extension, once per address it is asked at
     const origin = publicOrigin();

@@ -166,6 +166,10 @@ try {
   // the functions exist once the scripts parse, long before boot opens anything: wait for the engine, or the first render races it
   await waitFor(() => ev('typeof ENGINE !== "undefined" && !!ENGINE && typeof D !== "undefined" && !!D && typeof curChat === "function"'), 30000);
   ok('the app boots with the agent module loaded', true, 'agent v' + (await ev('Agent.VERSION')));
+  const man = await (await fetch(origin + '/manifest.webmanifest')).json().catch(() => null);
+  ok('the app is installable from here: manifest with icons', !!man && man.display === 'standalone' && (man.icons || []).length >= 2, man ? man.display + ' ' + (man.icons || []).length + ' icons' : 'no manifest');
+  const stamp = await (await fetch(origin + '/version.json')).json().catch(() => null);
+  ok('the app names the commit it updates from', !!stamp && /^[0-9a-f]{40}$/.test(stamp.sha || ''), stamp ? String(stamp.sha).slice(0, 7) : 'no version');
   await ev('window.__err="";addEventListener("unhandledrejection",e=>{window.__err=String(e.reason&&e.reason.stack||e.reason)});true');
 
   // no space is made first: the first ask happens the way a new person's would, with nothing kept yet.
