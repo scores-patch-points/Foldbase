@@ -14,14 +14,17 @@ test('Home has one toolbar with the kinds on the left and the view and New folde
   for (const rule of ['.dtrail{margin:0 0 4px -6px', '.dtools{justify-content:space-between', '.dtools .chips{flex:1;min-width:0']) assert.ok(page.includes(rule), rule);
 });
 
-test('in the installed app the search is a bar across the top, sticky, and the card is not drawn with it', () => {
-  assert.ok(page.includes('function homeTopHtml()') && page.includes('pwaBar()?pwaTopbarHtml():homeWidgetsHtml()'), 'Home draws the bar installed, the card in a browser tab');
-  assert.ok(page.includes("(U.sel==='home'?homeTopHtml():'')+topCrumb()"), 'still first thing on Home, above the path');
+test('in the installed app the search is a bar at the very top, above the space bar, and the card is not drawn with it', () => {
+  assert.ok(page.includes('function pwaBarSync()') && page.includes('app.insertBefore(b,app.firstChild)'), 'the bar goes first in the app, above the space bar');
+  assert.ok(page.includes("pwaBar()&&U.sel==='home'&&!U.view") && page.includes('b.innerHTML=pwaTopbarHtml()'), 'exactly where the card would have been, built once so typing is never interrupted');
+  assert.ok(page.includes('render0();narrowNav();markStandalone();pwaBarSync();'), 'every draw keeps it');
+  assert.ok(page.includes('function homeTopHtml()') && page.includes("pwaBar()?'':homeWidgetsHtml()"), 'Home draws the card in a browser tab, nothing in its place installed');
+  assert.ok(page.includes("(U.sel==='home'?homeTopHtml():'')+topCrumb()"), 'still first in Home, above the path');
   assert.ok(page.includes('<div class="pwa-topbar" role="search"><form onsubmit="event.preventDefault();webGo(this.q.value)'), 'one field, asked the way the card asks it');
-  assert.ok(page.includes("document.body.classList.toggle('standalone',pwaStandalone())") && page.includes('render0();narrowNav();markStandalone();'), 'every draw knows the installed state');
+  assert.ok(page.includes("document.body.classList.toggle('standalone',pwaStandalone())"), 'the page knows the installed state');
   assert.ok(page.includes("matchMedia('(display-mode: standalone)')") && page.includes('navigator.standalone===true'), 'both ways an installed app says so');
   assert.ok(page.includes("'change',()=>{markStandalone();pwaRerender();}") && page.includes("addEventListener('resize',()=>{pwaRerender();});"), 'installed or rotated while open: the bar or the card, whichever this is now');
-  for (const rule of ['body.standalone .pwa-topbar{display:block', 'body.standalone .topwrap{position:sticky', '.pwa-topbar input{']) assert.ok(page.includes(rule), rule);
+  for (const rule of ['body.standalone .pwa-topbar{display:block', '#pwabar{position:sticky;top:0;z-index:35}', '.pwa-topbar input{']) assert.ok(page.includes(rule), rule);
   assert.ok(page.includes('.pwa-topbar input{flex:1;min-width:0;font:inherit;font-size:16px;') && page.includes('outline:none;height:48px'), 'a finger-sized field that does not zoom the page');
 });
 

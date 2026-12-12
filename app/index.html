@@ -782,7 +782,7 @@ body.standalone .pwa-topbar{display:block;background:var(--s1);padding:calc(env(
 .pwa-topbar form{display:flex;gap:10px;align-items:center;background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:0 6px 0 14px}
 .pwa-topbar form svg{flex:none;color:var(--mut)}
 .pwa-topbar input{flex:1;min-width:0;font:inherit;font-size:16px;border:0;background:none;color:var(--ink);outline:none;height:48px}
-@media (max-width:800px){body.standalone .topwrap{position:sticky;top:0;z-index:30}}
+#pwabar{position:sticky;top:0;z-index:35}
 .topwrap .bcrumbs .bc{font-size:16px;max-width:280px;padding:5px 8px;border-radius:8px;color:var(--mut)}
 .topwrap .bcrumbs .bc.on{color:var(--ink);font-weight:700}
 .topwrap .bcrumbs .sep{color:var(--dim)}
@@ -1549,7 +1549,7 @@ function vNetwork(){
 function markMirror(pub,on){try{ENGINE.markAlwaysOn(pub,on);}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 /* ================= render ================= */
 function render(){queueMicrotask(()=>{fab();nameControls(document.body);branchBar();if(typeof applySpaceTint==='function')applySpaceTint();if(typeof applySide==='function')applySide();if(typeof browserSync==='function')browserSync();if(typeof exSync==='function')exSync();if(typeof presenceTick==='function'&&(PRES_BOUND!==ENGINE||presenceDoc()!==PRES.mine()))presenceTick();});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
- render0();narrowNav();markStandalone();
+ render0();narrowNav();markStandalone();pwaBarSync();
  document.querySelectorAll('#main details').forEach((d,i)=>{if(open[i])d.open=true;});for(const id in held){const e=document.getElementById(id);if(e)e.value=held[id];}}
 let NAVOPEN=false;
 function narrowNav(){const on=matchMedia('(max-width:800px)').matches;document.body.classList.toggle('navopen',on&&NAVOPEN);const a=document.querySelector('aside');if(!a)return;let t=document.getElementById('navtoggle');
@@ -1668,7 +1668,9 @@ window.__pwaBar=pwaBar();
 function pwaRerender(){try{const b=pwaBar();if(b!==window.__pwaBar){window.__pwaBar=b;if(window.ENGINE)render();}}catch(e){}}
 addEventListener('resize',()=>{pwaRerender();});   // rotated or resized across phone width: the bar or the card, whichever this width gets
 function pwaTopbarHtml(){return '<div class="pwa-topbar" role="search"><form onsubmit="event.preventDefault();webGo(this.q.value);this.q.value=\'\'">'+ic('magnifying-glass')+'<input name="q" type="text" enterkeyhint="search" aria-label="Search the web or enter an address" placeholder="Search the web or enter an address" autocomplete="off"></form></div>';}   // one field, full width: what the Home card asks, as a browser asks it
-function homeTopHtml(){if(typeof homeWidgetsHtml!=='function')return '';return pwaBar()?pwaTopbarHtml():homeWidgetsHtml();}
+function homeTopHtml(){if(typeof homeWidgetsHtml!=='function')return '';return pwaBar()?'':homeWidgetsHtml();}   // installed: the bar above the space bar replaces the card; a browser tab keeps the card
+/** the installed phone's search bar, first in the app above the space bar itself, the way a browser's own bar is above the page. Built once and left alone, so typing in it is never interrupted by a draw. */
+function pwaBarSync(){try{const app=document.querySelector('.app');if(!app)return;let b=document.getElementById('pwabar');const want=pwaBar()&&U.sel==='home'&&!U.view;if(!want){if(b)b.remove();return;}if(b)return;b=document.createElement('div');b.id='pwabar';app.insertBefore(b,app.firstChild);b.innerHTML=pwaTopbarHtml();}catch(e){}}
 const shell=v=>'<div class="topwrap">'+(wasRemoved()?'<div class="mirrorbar">'+ic('lock-simple')+' This device was removed from the space. It keeps what it had; nothing new arrives or leaves.</div>':ENGINE.mirror?'<div class="mirrorbar">'+ic('eye')+' Mirror: view only. Changes arrive from the other device.</div>':'')+(U.sel==='home'?homeTopHtml():'')+topCrumb()+'</div><div class="content">'+v+'</div>';   // on Home the search box comes first, above the path
 
 /* ---- top breadcrumb: Space > Database > Table ---- */
