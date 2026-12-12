@@ -82,8 +82,9 @@ test('bringing a file in is offered where bookmarks are: the Browser\'s Bookmark
 
 test('the page loads the script, keeps the search box on Home above the path line, and lists the file', () => {
   const page = read('index.html');
-  assert.match(page, /<script src="\.\/bookmarks\.js"><\/script>/); assert.ok(page.includes("(U.sel==='home'&&typeof homeWidgetsHtml==='function'?homeWidgetsHtml():'')+topCrumb()"), 'first thing on Home, above the path');
+  assert.match(page, /<script src="\.\/bookmarks\.js"><\/script>/); assert.ok(page.includes("(U.sel==='home'?homeTopHtml():'')+topCrumb()"), 'first thing on Home, above the path');
   assert.equal(page.split('homeWidgetsHtml()').length, 2, 'and drawn only once');
+  assert.ok(page.includes('pwaBar()?pwaTopbarHtml():homeWidgetsHtml()'), 'the installed app gets the bar across the top, a browser tab keeps the card');
   for (const rule of ['.widgets{display:grid', '.wcard{', '.wsearch input']) assert.ok(page.includes(rule), rule);
   for (const dead of ['.wbm{', '.wrow{', '.wcard .wh{']) assert.ok(!page.includes(dead), `${dead} is not left behind`);
   assert.ok(page.includes('.wchip{'), 'the search page\'s engine links still use the chip');
