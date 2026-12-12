@@ -65,7 +65,7 @@ import * as Drive from './gdrive.mjs';window.EODB_DRIVE=Drive;
 import * as Gmail from './gmail.mjs';window.EODB_GMAIL=Gmail;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
-import * as Recovery from './recovery.mjs';window.EODB_RECOVERY=Recovery;
+import * as Recovery from './recovery.mjs';window.EODB_RECOVERY=Recovery;import * as GoogleAccount from './google-account.mjs';window.EODB_GA=GoogleAccount;
 import * as Link from './link.mjs';window.EODB_LINK=Link;import * as PimTrust from './pim-trust.mjs';window.PIM_TRUST=PimTrust;import * as PimSeal from './pim-seal.mjs';window.PIM_SEAL=PimSeal;
 import * as Chat from './vendor/chat/index.mjs';window.Chat=Chat;
 import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
@@ -681,7 +681,7 @@ body.immersive #main .vfile{height:100dvh}
 /* Drive folders and the icon buttons */
 .dbar{display:flex;align-items:center;gap:8px;margin:0 0 6px;min-height:44px}.dtrail{margin:0 0 4px -6px;flex:none}.dtools{justify-content:space-between;gap:12px;margin:0 0 12px;min-height:44px}.dtools .chips{flex:1;min-width:0;margin:0!important}.dtools .itools{margin-left:auto}
 .dpath{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow-x:auto;white-space:nowrap;font-size:14px;color:var(--mut)}.dpath b{color:var(--fg);font-weight:600;padding:6px 6px}.dpath button{border:0;background:none;color:inherit;font:inherit;padding:6px 6px;border-radius:8px;cursor:pointer}.dpath button:hover{background:var(--sel)}.dpath i{display:inline-flex;font-style:normal}.dpath svg{width:12px;height:12px}
-.itools{display:flex;gap:8px;align-items:center;flex:none}.ibtn{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;border:0;background:var(--sel);color:var(--fg);cursor:pointer;padding:0;transition:background .12s}.ibtn:hover{background:var(--sel2)}.ibtn svg{width:21px;height:21px}.ibtn.solid{background:var(--fg);color:var(--bg)}.ibtn.solid:hover{background:var(--fg);opacity:.88}
+.itools{display:flex;gap:8px;align-items:center;flex:none}.ibtn{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;border:0;background:var(--sel);color:var(--fg);cursor:pointer;padding:0;transition:background .12s}.ibtn:hover{background:var(--sel2)}.ibtn svg{width:21px;height:21px}.ibtn.solid{background:var(--fg);color:var(--bg)}.ibtn.solid:hover{background:var(--fg);opacity:.88}.dbar .itools .ibtn:not(.solid){background:none}.dbar .itools .ibtn:not(.solid):hover{background:var(--sel)}.dbar>.chips{padding-right:24px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:2px 0 10px}.ftile{position:relative;display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--s1)}.fgo{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:0 4px 0 12px;min-height:48px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.fgo svg{flex:none;width:20px;height:20px;color:var(--mut)}.fgo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmore{flex:none;width:40px;height:40px;border:0;background:none;color:var(--mut);cursor:pointer;border-radius:50%}.fmore svg{width:16px;height:16px}.fmore:hover{background:var(--sel)}
 .dmv{flex:none;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer;padding:0;opacity:.0}.dmv svg{width:16px;height:16px}.dmv:hover{background:var(--sel);color:var(--fg)}.drow:hover .dmv,.card:hover>.dmv,.kcard:hover .dmv,.lrow:hover .dmv,.arow:hover .dmv,.dmv:focus-visible{opacity:1}.card>.dmv{position:absolute;right:8px;top:8px}
 @media (max-width:800px){.dmv{opacity:1;width:44px;height:44px}.ibtn{width:44px;height:44px}.fgrid{grid-template-columns:repeat(2,1fr)}}
@@ -775,6 +775,7 @@ body.immersive #main .vfile{height:100dvh}
 section.main#main{padding:0;background:var(--canvas);min-width:0}
 .topwrap{position:sticky;top:0;z-index:25;background:var(--s1);border-bottom:1px solid var(--line)}
 .topwrap .bcrumbs{padding:0 36px;height:69px;gap:6px;align-items:center;flex-wrap:nowrap;overflow:hidden}
+.topwrap .widgets{margin:0;padding:10px 16px 0}body.sidehide .topwrap .widgets{padding-left:96px}
 .topwrap .bcrumbs .bc{font-size:16px;max-width:280px;padding:5px 8px;border-radius:8px;color:var(--mut)}
 .topwrap .bcrumbs .bc.on{color:var(--ink);font-weight:700}
 .topwrap .bcrumbs .sep{color:var(--dim)}
@@ -1525,6 +1526,7 @@ function vNetwork(){
   h+='<div class="gt">YOUR DEVICES</div>'+devices.map(n=>'<div class="lrow"><div class="lmain ndev">'+nodeLabel(n.label)+'<span class="nme">'+(n.self?'<b>This device</b>':'Linked device')+(helpers.has(String(n.uuid||'').slice(0,8))?'<small>Reads and sends your mail</small>':'')+'</span></div></div>').join('');
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="U.setsec=\'devices\';U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>';
   try{h+=accountCard();}catch(e){console.warn('my devices:',e&&e.message||e);}
+  try{h+=googleCard();}catch(e){console.warn('google:',e&&e.message||e);}
   h+=netMore();
   // mirrors write nothing, so they are never among the writers listed above: the founder lists them from the grants
   if(ENGINE.role==='founder'){const M=ENGINE.devices().filter(d=>d.mirror);
@@ -1647,7 +1649,7 @@ function newSheet(){NAVOPEN=false;render();const items=[['note','note-pencil','N
  document.getElementById('modal').classList.add('on','bottom');}
 function topH(){const t=document.querySelector('.topwrap');document.documentElement.style.setProperty('--topH',(t?t.offsetHeight:0)+'px');}
 addEventListener('resize',topH);
-const shell=v=>'<div class="topwrap">'+(wasRemoved()?'<div class="mirrorbar">'+ic('lock-simple')+' This device was removed from the space. It keeps what it had; nothing new arrives or leaves.</div>':ENGINE.mirror?'<div class="mirrorbar">'+ic('eye')+' Mirror: view only. Changes arrive from the other device.</div>':'')+topCrumb()+'</div><div class="content">'+v+'</div>';
+const shell=v=>'<div class="topwrap">'+(wasRemoved()?'<div class="mirrorbar">'+ic('lock-simple')+' This device was removed from the space. It keeps what it had; nothing new arrives or leaves.</div>':ENGINE.mirror?'<div class="mirrorbar">'+ic('eye')+' Mirror: view only. Changes arrive from the other device.</div>':'')+(U.sel==='home'&&typeof homeWidgetsHtml==='function'?homeWidgetsHtml():'')+topCrumb()+'</div><div class="content">'+v+'</div>';   // on Home the search box comes first, above the path
 
 /* ---- top breadcrumb: Space > Database > Table ---- */
 function crumbSegs(){
@@ -2618,6 +2620,9 @@ function askPassphrase(kind,premsg){return new Promise(resolve=>{
   const sum=document.createElement('summary');sum.className='note';sum.style.cssText='cursor:pointer;display:block;text-align:center';sum.textContent='More ways to sign in';
   const note=document.createElement('div');note.className='note';note.style.cssText='margin:10px 0 8px';note.textContent=setScreenNote();
   det.append(sum,note,nameEl,pw1,pw2,acts,p,q,sg);skipBtn.after(det);
+  // where this copy has a Google client: signing in brings every space the account lists to this device (google-account.mjs)
+  if(googleAppId()){const gb=document.createElement('button');gb.className='b';gb.id='bgoogle';gb.type='button';gb.style.cssText='width:100%;margin-top:8px;min-height:44px;justify-content:center';gb.textContent='Continue with Google';rb.after(gb);EODB_DRIVE.prepare().catch(()=>{});
+   gb.onclick=async()=>{gb.disabled=true;try{await googleOwner();named();resolve({skip:true,google:true});}catch(e){err(e&&e.message||String(e));gb.disabled=false;}};}
   document.getElementById('bgo').textContent='Create my space with a password';}
  const sk=document.getElementById('bskip');if(sk)sk.onclick=()=>{named();resolve({skip:true});};
  if(isSet&&UNSAVED){const n=document.createElement('button');n.className='b g';n.id='bnot';n.style.marginTop='4px';n.textContent='Not now (keep looking, nothing is saved)';n.onclick=()=>resolve({cancel:true});document.querySelector('.bootcard').appendChild(n);}
@@ -2787,7 +2792,7 @@ function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
 
   for(const [op,body,of,opts] of todo)ENGINE.append(op,body,of,opts);
   if(r.keylogin){try{await attachKeyLogin(r.keylogin);}catch(e){alert('Your space is made, but keeping it under your key did not finish: '+(e&&e.message||e)+' You can finish from Settings.');}}
-  refreshLog();D=fold();render();SAVING=null;return true;
+  refreshLog();D=fold();render();SAVING=null;if(r.google)setTimeout(()=>googleMerge(),0);return true;
  })());}
 // Another device cannot open an address that only works on this computer. A copy running here never routes devices through itself: its links open at
 // the hosted address of its first https relay (config.js), and it makes none when it has no such relay.
@@ -3516,8 +3521,10 @@ async function startConversation(pub){
 }
 /* my own devices as one account (app/account-store.mjs). The account's list of devices lives in a network of its own that only my devices are in, opened in a frame the way a conversation is: it is saved and shared between my devices by the sync a network already has. */
 const ACCT_KEY='foldbase-account-space';let ACCT={busy:false,error:null},ACCT_SIG='';
-const acctName=()=>localStorage.getItem(ACCT_KEY);
-function acctEngine(){const n=acctName(),f=n&&ACCOUNTS.get(n);try{const E=f&&f.contentWindow&&f.contentWindow.ENGINE;return E&&E.role&&typeof E.signStatement==='function'?E:null;}catch(e){return null;}}
+// DEVICE_ACCT: the same name kept for the whole device (accounts.js), written by a Google merge so the list is found whichever space this window opens on. Only the top window reads it, or every frame would open the list inside itself.
+const DEVICE_ACCT='foldbase-device-account';
+const acctName=()=>localStorage.getItem(ACCT_KEY)||(FRAMED?null:localStorage.getItem(DEVICE_ACCT));
+function acctEngine(){const n=acctName(),f=n&&(n===window.__SPACE?window:(ACCOUNTS.get(n)||{}).contentWindow);try{const E=f&&f.ENGINE;return E&&E.role&&typeof E.signStatement==='function'?E:null;}catch(e){return null;}}
 function accountCard(){if(ENGINE.mirror||!window.EODB_ACCOUNT)return '';if(!acctName()&&!(ENGINE.report().share))return '';   // it needs a place to meet: shown once this network is shared, or once an account is set up
   let devices=[];const E=acctEngine();try{if(E)devices=EODB_ACCOUNT.devices(E).filter(d=>!d.recovery);}catch(e){console.warn('my devices:',e&&e.message||e);}
   return EODB_NETUI.accountHtml({have:!!acctName(),ready:!!E,busy:ACCT.busy,error:ACCT.error,devices},{esc,ic});}
@@ -3539,12 +3546,72 @@ function accountOpen(){const n=acctName();if(n){openAccountFrame(n,'',false);sho
 async function accountRemove(pub){const E=acctEngine();if(!E)return;const d=EODB_ACCOUNT.devices(E).find(x=>x.pub===pub);if(!confirm(EODB_NETUI.COPY.account.removeAsk(d&&d.name)))return;
   try{EODB_ACCOUNT.revokeDevice(E,pub);ACCT.error=null;await accountTick();}catch(e){ACCT.error=String(e&&e.message||e);}render();}
 /* one pass for this device, now and every few seconds: offer to join, add devices I marked as mine, bind this device to each network it is in, pair, and act on removals. Founders also act on requests from a person's other devices. */
-async function accountTick(){const n=acctName();if(!n||!window.EODB_ACCOUNT||!window.ENGINE)return;if(!ACCOUNTS.has(n)){openAccountFrame(n,'',false);return;}
-  const E=acctEngine();if(!E)return;const pockets=[ENGINE];for(const [name,f] of ACCOUNTS){if(name===n)continue;try{const X=f.contentWindow.ENGINE;if(X&&typeof X.signStatement==='function')pockets.push(X);}catch(e){/* not open yet */}}
+async function accountTick(){const n=acctName();if(!n||!window.EODB_ACCOUNT||!window.ENGINE)return;if(n!==window.__SPACE&&!ACCOUNTS.has(n)){openAccountFrame(n,'',false);return;}
+  const E=acctEngine();if(!E)return;const pockets=n===window.__SPACE?[]:[ENGINE];for(const [name,f] of ACCOUNTS){if(name===n)continue;try{const X=f.contentWindow.ENGINE;if(X&&typeof X.signStatement==='function')pockets.push(X);}catch(e){/* not open yet */}}
+  // after a Google sign-in: a new device vouches for itself until it is in; the device that started the list marks each one whose voucher checks
+  const secret=FRAMED?null:localStorage.getItem(APPROVE_KEY);
+  if(secret)try{if(E.role==='guest'){await EODB_ACCOUNT.vouch(E,secret);if(EODB_ACCOUNT.stateOf(E)?.nodes.has(E.devicePub))localStorage.removeItem(APPROVE_KEY);}else await EODB_ACCOUNT.approveVouched(E,secret);}catch(e){console.warn('my devices:',e&&e.message||e);}
   try{await EODB_ACCOUNT.tendAccount(E,pockets);for(const p of pockets){try{if(p.networkSummary().founder)await EODB_HONOR(p);}catch(e){/* that network is not ready */}}}catch(e){console.warn('my devices:',e&&e.message||e);}
   let sig='';try{sig=JSON.stringify(EODB_ACCOUNT.devices(E).map(d=>[d.pub,d.status,d.name]));}catch(e){/* none yet */}
   if(sig!==ACCT_SIG){ACCT_SIG=sig;if(U.sel==='net')render();}}
 setInterval(()=>{accountTick().catch(()=>{});},8000);
+/* ---- one Google account, all my devices (google-account.mjs): signing in gives this device every space the account lists, adds the ones it has, and puts it in "My devices". One passphrase opens the list; it is typed here and kept nowhere. ---- */
+const googleAppId=()=>window.EODB_GOOGLE_CLIENT_ID||(window.EODB_GA&&EODB_GA.CLIENT_ID)||'';
+const APPROVE_KEY='foldbase-account-approve';let GMERGE=false;
+function googleCard(){if(!googleAppId()||FRAMED||ENGINE.mirror||privatePocket())return '';
+  return '<div class="gt">MY GOOGLE ACCOUNT</div><div class="note" style="margin-bottom:8px">Sign in with Google on each of your devices and each one gets all your spaces. One passphrase, typed once on each, opens them; Google cannot.</div><button class="b nadd" onclick="googleMerge()">'+ic('link')+' Merge my devices with Google</button>';}
+/* sign in (from the tap itself, so the window is not blocked), and only an account this copy accepts stays signed in */
+async function googleOwner(){const id=googleAppId();if(!EODB_DRIVE.savedToken(id))await EODB_DRIVE.signIn(id);
+  if(await EODB_GA.allowed(EODB_DRIVE.savedToken(id)))return id;EODB_DRIVE.forgetToken(id);throw new Error('Google sign-in here is open only to the owner of this copy for now.');}
+/* a space with only what every new one starts with (seedStart) and its rules: nothing of the person's is in it, like the one made a moment ago to hold a sign-in */
+const googleBlank=E=>E.view().every(e=>e.op==='rule='||(e.op==='ws+'&&e.body.id==='w1'&&e.body.name==='My database'));
+/* what this device keeps: every space, opened if that can be done without asking. A space this device joined is listed but its link is not ours to give: the device that made it adds it. */
+async function googleHeld(skipBlank){const B=await waitBoot(),held=[],locked=[],account=acctName();
+  for(const n of new Set([window.__SPACE,...listSpaces()])){if(n===account)continue;
+    let E=n===window.__SPACE?ENGINE:null;
+    if(!E){const mode=await B.keymodeFor(n);if(mode===undefined)continue;
+      if(mode==='passphrase'&&!ACCOUNTS.has(n)&&!staysSignedIn(n)){locked.push(n);continue;}
+      try{E=await frameEngine(openAccountFrame(n,'',false));}catch(e){closeAccountFrame(n);locked.push(n);continue;}}
+    if(E.report().dm||EODB_ACCOUNT.accountOf(E))continue;
+    if(skipBlank&&n===window.__SPACE&&googleBlank(E))continue;
+    let link=null;if(E.role!=='guest'&&!E.mirror){try{link=await E.ownLink({routes:DEFAULT_ROUTES});}catch(e){console.warn('google:',n,e&&e.message||e);}}
+    held.push({id:E.rootPub,link,label:spaceLabel(n),role:E.role==='guest'?'Member':'Administrator'});}
+  return {held,locked};}
+/* join a kept link in a frame of its own, under the name the joining frame will choose for itself (joinTarget) */
+async function googleOpen(link,own){const B=await waitBoot(),base=B.spaceOf(link)||'Shared';let n=base,i=1;
+  while(listSpaces().includes(n)||(await B.keymodeFor(n))!=null)n=base+(i++===1?' (shared)':' (shared '+i+')');
+  if(own)privateFrame(window,n);
+  try{await frameEngine(openAccountFrame(n,'#join='+link,false));}catch(e){closeAccountFrame(n);throw e;}
+  convRegister(n);return n;}
+/* the list of my devices: the one the account names, or this device's, started now and put in the account. Returns what to tell the person. */
+async function googleDevices(car,pass,kept){
+  if(kept){let E=acctEngine();if(!E&&acctName()){E=await frameEngine(openAccountFrame(acctName(),'',false));}
+    if(!E||E.rootPub!==EODB_GA.rootOf(kept.link)){const n=await googleOpen(kept.link,true);localStorage.setItem(ACCT_KEY,n);localStorage.setItem(DEVICE_ACCT,n);E=acctEngine();}
+    else localStorage.setItem(DEVICE_ACCT,acctName());
+    if(kept.approve)localStorage.setItem(APPROVE_KEY,kept.approve);
+    return E&&E.role==='guest'?'This device is added to My devices as soon as the device that started that list is open.':'';}
+  let n=acctName();
+  if(!n){n='My devices '+Math.random().toString(16).slice(2,6);const A=await accountOpenFrame(n);await A.share({routes:DEFAULT_ROUTES});EODB_ACCOUNT.createAccount(A);localStorage.setItem(ACCT_KEY,n);}
+  const E=acctEngine()||await frameEngine(openAccountFrame(n,'',false));
+  if(E.role==='guest')return 'This device joined a list of devices started elsewhere: sign in with Google on the device that started it.';
+  localStorage.setItem(APPROVE_KEY,await EODB_GA.saveAccount(car,pass,await E.share({routes:DEFAULT_ROUTES})));localStorage.setItem(DEVICE_ACCT,n);return '';}
+async function googleMerge(){if(GMERGE||!googleAppId())return;GMERGE=true;let land=null;
+  try{const id=await googleOwner();
+    if(UNSAVED&&!await keepNow())return;
+    const car=EODB_DRIVE.driveCarrier(id),first=!(await EODB_RECOVERY.find(car)).length;
+    const pass=await askSecret(first?'Choose one passphrase for your account. You type it once on each new device. Without it nothing kept in your Google Drive can be opened, by Google or anyone else.':'Type your account passphrase to open what your Google account keeps.',first,first?{}:{passkey:await accountPasskeyOffer(car),recovery:true});
+    if(!pass)return;snack('Merging…');const blank=googleBlank(ENGINE);
+    const {held,locked}=await googleHeld(!first),r=await EODB_GA.merge({carrier:car,passphrase:pass,held,holdBack:locked}),failed=[];
+    let got=0;for(const e of r.open){try{const n=await googleOpen(e.link);got++;if(blank&&!land)land=n;}catch(x){failed.push(e.label||'a space');}}   // a device with nothing of its own lands on the first space it is given
+    const note=await googleDevices(car,pass,r.account);accountTick().catch(()=>{});
+    const joinedOnly=held.filter(s=>!s.link).length;
+    alert(['Merged with your Google account. '+got+(got===1?' space':' spaces')+' brought to this device, '+r.saved.length+' added to the account from it.',note,
+      joinedOnly?joinedOnly+' joined from another device: the device that made each one adds it when you sign in there.':'',
+      locked.length?'Locked, so left out: '+locked.map(spaceLabel).join(', ')+'. Open each once, then merge again.':'',
+      failed.length?'Could not be opened: '+failed.join(', ')+'.':'',
+      r.locked?r.locked+' kept under another passphrase were not opened.':''].filter(Boolean).join('\n'));}
+  catch(e){alert('Merging did not finish: '+(e&&e.message||e));}
+  finally{GMERGE=false;if(window.__SPACE)localStorage.setItem('eodb-space',window.__SPACE);if(land)showAccount(land);render();}}   // joining a space in a frame makes it the one opened next: put back, unless this device had nothing of its own
 /* ---- rules for a space, a recovery phrase, and joining two networks: more on the Devices screens. rules-ui.mjs, recovery-ui.mjs and splice-ui.mjs hold the words and the screens; rules-space.mjs, account-recovery.mjs and splice-pockets.mjs are the parts that touch a space. Each loads on its own, so one that fails to load takes nothing else with it. ---- */
 let RS=null,RUI=null,RCU=null,RCA=null,SPP=null,SPU=null,RCV={},PHRASE=null,SPLICE_ON=false;
 const lazyNet=(p,set)=>p.then(m=>{set(m);if(U.sel==='net')render();}).catch(()=>{});
@@ -3861,7 +3928,7 @@ const accountPasskeySpace=async car=>'vault:'+(car.account?await car.account():'
 /* a passkey for this account, if one was made (the record is kept in the account, so a new device learns of it): a function that asks for it and gives the passphrase back */
 async function accountPasskeyOffer(car){const pk=window.EODB_PASSKEY;if(!pk||!pk.supported())return null;try{const space=await accountPasskeySpace(car);await pk.loadFromAccount(car,space);return pk.record(space)?()=>pk.open({space}):null;}catch(e){return null;}}
 async function openKept(car,where){const pass=await askSecret('Enter your Foldbase passphrase. It opens the spaces you kept here; '+(where||'the account')+' cannot read them.',false,{passkey:await accountPasskeyOffer(car),recovery:true});if(!pass)return false;
- const {entries,locked}=await EODB_RECOVERY.openAll(car,pass);if(!entries.length){alert(locked?'That passphrase did not open anything kept here.':'Nothing could be read.');return false;}
+ const opened=await EODB_RECOVERY.openAll(car,pass),locked=opened.locked,entries=opened.entries.filter(e=>e.role!==EODB_GA.ACCOUNT_ROLE);if(!entries.length){alert(locked?'That passphrase did not open anything kept here.':'Nothing could be read.');return false;}   // the list of my devices is not a space to choose
  const pick=entries.length===1?entries[0]:entries[+(await askPick('Which space do you want to open?',entries.map((e,i)=>[String(i),(e.label||'A space')+(e.role?' ('+e.role+')':'')]),'database')||-1)];
  if(!pick)return false;if(!usePasted(pick.link))alert('That space opened, but its link could not be used here.');return true;}
 async function restoreFromMail(kind0){const kind=kind0||await askPick('Where did you keep your spaces?',[['gdrive','Google (Drive)'],['gmail','Gmail'],['outlook','Microsoft 365 / Outlook'],['jmap','Fastmail']]);if(!kind)return;let car;
@@ -4057,7 +4124,7 @@ function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf
   (ENGINE.mirror?'':'<button class="dkm" aria-label="More for '+esc(name)+'" data-more="1">'+ic('dots')+'</button>')+'</div>';
  const auto=folderIcons(),tiles=fl.map((g,i)=>{const h=FIC().get('home:'+g.id);return tile('home:'+g.id,g.id,'folder',auto.get(g.id)||'folder',g.name,'folder',h?iconUrl(h):'');}).join('')+HS.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);return tile('home:'+x.key,i,'item',x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):k[3],x.name,k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):''),x.poster||'');}).join('');
  queueMicrotask(deskLayout);
- return '<h1>Home</h1>'+todayCard()+(typeof homeWidgetsHtml==='function'?homeWidgetsHtml():'')+(cur?'<nav class="dpath dtrail" aria-label="Folders">'+crumb('','Home')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join('')+'</nav>':'')+   // the folder you are in, only when you are in one: at the top it would say "Home" a second time
+ return '<h1>Home</h1>'+todayCard()+(cur?'<nav class="dpath dtrail" aria-label="Folders">'+crumb('','Home')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join('')+'</nav>':'')+   // the folder you are in, only when you are in one: at the top it would say "Home" a second time
   '<div class="dbar dtools"><div class="chips">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'+   // what to show on the left, how to show it on the right: one toolbar, not two rows
   '<span class="itools">'+viewToggle('home')+(ENGINE.mirror?'':'<button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'home\')">'+ic('folder-plus')+'</button>')+'</span></div>'+
   (viewMode('home')==='table'&&(tiles||fl.length)?objTable('home',vmHomeRows(HS,fl)):tiles?'<div class="desk" id="desk">'+tiles+'</div>':'<div class="empty"><p>'+(cur?'This folder is empty.':f==='all'?'Nothing here yet.':'No '+KINDS.find(k=>k[0]===f)[1].toLowerCase()+' yet.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}

@@ -1423,6 +1423,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       var inv = await this.scopedInvite('share', sc, Rules.linkRights(rulesNow()));
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: inv.link, keys: share.oldKeys || [] });
     },
+    /** a link for the person's OWN other devices (google-account.mjs keeps it under their passphrase): it reads and writes whatever the rules give a link for other people, and lets nobody else in. Founder only, as share is. */
+    async ownLink({ routes: rs = [] } = {}) {
+      await space.share({ routes: rs });
+      if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId }; await saveShare(); signNow(); await syncOnce(); }
+      return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.own.invite, keys: share.oldKeys || [] });
+    },
     /** is there no way to this space but a file passed by hand? Then a link alone opens nothing: it goes with a file. */
     get byHandOnly() { return handOnly(); },
     /** the whole space as one sealed file (space-file.mjs): the log and the files kept here, for a USB stick, AirDrop or email.
@@ -1932,7 +1938,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** stop sharing: every other device is removed, and no link is made again until one is asked for */
     async stopSharing() { return space.removeDevices(space.devices().map((d) => d.pub)); },
     /** stop admitting new devices through the link (devices already admitted stay until their grant is revoked) */
-    async unshare() { if (!share || guest || !share.inviteEntry) return false; for (const x of Object.values(share.assistant || {})) A.revoke(h, root, x.entry, 'assistant link revoked'); share.assistant = null; for (const x of Object.values((share.sponsors || {}).links || {})) A.revoke(h, root, x.entry, 'member link revoked'); if (share.sponsors) share.sponsors.links = {}; A.revoke(h, root, share.inviteEntry, 'share link revoked'); share.inviteEntry = null; if (share.mirrorEntry) { A.revoke(h, root, share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } for (const x of Object.values(share.scoped || {})) { if (x.entryId) A.revoke(h, root, x.entryId, 'scoped link revoked'); } share.scoped = null; await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
+    async unshare() { if (!share || guest || !share.inviteEntry) return false; for (const x of Object.values(share.assistant || {})) A.revoke(h, root, x.entry, 'assistant link revoked'); share.assistant = null; for (const x of Object.values((share.sponsors || {}).links || {})) A.revoke(h, root, x.entry, 'member link revoked'); if (share.sponsors) share.sponsors.links = {}; A.revoke(h, root, share.inviteEntry, 'share link revoked'); share.inviteEntry = null; if (share.own) { A.revoke(h, root, share.own.entry, 'own-device link revoked'); share.own = null; } if (share.mirrorEntry) { A.revoke(h, root, share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } for (const x of Object.values(share.scoped || {})) { if (x.entryId) A.revoke(h, root, x.entryId, 'scoped link revoked'); } share.scoped = null; await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
     /** a link made for an AI assistant or another program (app/connect): view only unless `write`. It is an invitation of its own, so the devices that came
      *  in by it are known (devices().assistant) and can be cut off with removeDevices, which also ends every link made before. */
     async assistantLink({ routes: rs = [], write = false } = {}) {

@@ -65,6 +65,40 @@ export function offerJoin(space) {
   return out;
 }
 
+/* VOUCHING (google-account.mjs): instead of comparing codes, a new device proves it holds a secret that only the person's passphrase opens. The proof is bound to
+ * the account, the device and the very key it is to be written to with, so it cannot be moved to another device or key. It is carried on the agreement to join. */
+async function vouchTag(secret, acct, node, box) {
+  const te = new TextEncoder(), key = await crypto.subtle.importKey('raw', te.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, te.encode([acct, node, box].join('\n'))))].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+/** a new device agrees to join AND vouches for itself. Returns the devices offered to. Safe to call again. */
+export async function vouch(space, secret) {
+  const st = stateOf(space), me = space.devicePub; if (!st || st.nodes.has(me)) return [];
+  const self = space.members().find((m) => m.self); if (!self?.box) return [];   // its key is not published yet: the next pass
+  const tag = await vouchTag(secret, st.acct, me, self.box);
+  const done = new Set(bodies(space, JOIN).filter((b) => b && b.node === me && b.vouch === tag).map((b) => b.sponsor)), out = [];
+  for (const sponsor of H.activeNodes(st)) {
+    if (done.has(sponsor)) continue;
+    space.append(JOIN, { acct: st.acct, node: me, sponsor, proof: H.consent(st.acct, sponsor, signerOf(space)), vouch: tag });
+    out.push(sponsor);
+  }
+  return out;
+}
+
+/** the device that made the account space marks as the person's each device whose voucher checks. Returns the devices marked. */
+export async function approveVouched(space, secret) {
+  const st = stateOf(space); if (!st || !space.networkSummary().founder) return [];
+  const members = new Map(space.members().map((m) => [m.pub, m])), out = [];
+  for (const b of bodies(space, JOIN)) {
+    if (!b || !b.vouch || b.acct !== st.acct || st.nodes.has(b.node) || out.includes(b.node)) continue;
+    const m = members.get(b.node);
+    if (!m || m.self || m.mine || !m.box || b.vouch !== await vouchTag(secret, st.acct, b.node, m.box)) continue;
+    await space.verifyMember(b.node, await space.memberCode(b.node)); space.markMine(b.node); out.push(b.node);
+  }
+  return out;
+}
+
 /** an active device adds each device that offered itself to it, once the person has marked that device as theirs. Returns the devices added. */
 export function sponsorJoins(space) {
   const st = stateOf(space), me = space.devicePub; if (!st || st.nodes.get(me)?.status !== 'active') return [];
