@@ -3204,12 +3204,22 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(!window.EODB_SHELL)h+='<div class="gt">BROWSER EXTENSION</div><div class="card"><div class="note">Run this space in a background worker, and read any page you\'re on. Download, unzip, then load unpacked at chrome://extensions.</div><div style="margin-top:10px"><a class="b p" style="text-decoration:none" href="/extension.zip" download>'+ic('download-simple')+' Download the extension</a></div></div>';
  P.ext=h;h='';
  // Settings in sections: a person sees one at a time. Profile & Login, Devices, Backup & Sharing, Security, Appearance, Advanced.
- const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
+ const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['who','Who can see what','eye'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
  const nav='<div class="setnav" role="tablist" aria-label="Settings sections">'+SECS.map(([k,l,i])=>'<button role="tab" aria-selected="'+(sec===k)+'" class="'+(sec===k?'on':'')+'" onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></button>').join('')+'</div>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
- const body={profile:P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
- const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
- return '<h1>Settings</h1>'+nav+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body;}
+const body={profile:P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
+  const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',who:'Who can read, change or keep this space, in plain words.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
+  return '<h1>Settings</h1>'+nav+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body;}
+/* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
+function vWhoSees(){
+  if(!EXPO)return '<div class="note">Loading\u2026</div>';
+  try{
+    const devices=(ENGINE.role==='founder'?ENGINE.devices():[]).map(d=>({name:personName(d)||d.device||d.name,mirror:d.mirror,assistant:d.assistant}));
+    const routes=ENGINE.routeList().map(r=>({uri:r.uri}));
+    return EXPO.exposureCard({role:ENGINE.role,mirror:ENGINE.mirror,devices,routes},{esc,ic});
+  }catch(e){return '<div class="note">Could not show who sees what: '+esc(e&&e.message||e)+'</div>';}
+}
+
 function setSec(k){U.setsec=k;render();}
 /* Appearance: the theme (the app already follows the device; this lets a person choose) */
 function vLook(){let cur='system';try{cur=localStorage.getItem('eodb-theme')||'system';}catch(e){cur='system';}
@@ -3990,6 +4000,7 @@ function startUpdates(){window.EODB_CHECK=EODB_VERSIONS.autoUpdate({
 const phone=()=>matchMedia('(max-width:800px)').matches;
 /* ---- branches: a line of work that starts from where the space is, goes its own way, and can be merged back (branches.mjs does the reading; syncmap-ui.js draws the map) ---- */
 let SM=null;import('./syncmap-ui.mjs').then(m=>{SM=m;if(U.sel==='net'||U.sel==='branches')render();}).catch(()=>{});
+let EXPO=null;import('./exposure.mjs').then(m=>{EXPO=m;if(U.sel==='profile')render();}).catch(()=>{});
 // while a branch is open, everywhere says so: what is changed then stays on it
 function branchBar(){if(!ENGINE||!ENGINE.branch)return;let b=document.getElementById('branchbar');const open=ENGINE.branch.open;
  if(open==='main'){if(b)b.remove();return;}
