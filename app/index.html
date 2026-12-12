@@ -3306,7 +3306,8 @@ function vConnections(){
     const ocAdd=CM.connectionCard({...CM.serviceById('opencode'),template:true,id:'opencode+',name:'Another OpenCode server'},null,h);
     const customs=saved.filter(c=>String(c.id).startsWith('custom:')).map(c=>CM.connectionCard(CM.customService(c),c,h)).join('');
     const tpl=CM.connectionCard(CM.serviceById('custom'),null,h);
-    const board=CM.connectionsBoard(CM.SERVICES,saved,h);
+    const fresh=typeof CM.connectionsBoard==='function';   // a new page with an older cached module mid-deploy: the cards still work, the board arrives with the module
+    const board=fresh?CM.connectionsBoard(CM.SERVICES,saved,h):'<div class="note">A newer Connections is still arriving — reload in a moment.</div>';
     return (say?'<div class="note" role="status">'+esc(say)+'</div>':'')+board+known+ocMain+ocExtras+ocAdd+customs+tpl;
   }catch(e){return '<div class="note">Could not show connections: '+esc(e&&e.message||e)+'</div>';}
 }
