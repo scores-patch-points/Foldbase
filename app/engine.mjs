@@ -51,6 +51,9 @@ import { pruneSet } from './hyphae/prune.mjs';
 import * as Rules from './hyphae/rules.mjs';
 import { APP_KINDS } from './kinds.mjs';
 import { withApp } from './space-app.mjs';
+import { serveFiles as serveSpaceFiles, listFiles as listSpaceFiles } from './file-gateway.mjs';
+import { makeSecurity, observationsOf } from './commons-security.mjs';
+import { DEPS, starterBundle } from './vaccine-makers.mjs';
 
 // the page's operation names  ->  [pharos kind, cell]. Creating things is INS; setting a value on an existing thing is DEF (so two devices setting the
 // same cell at once are reported as a held conflict, never silently resolved); a retraction is NUL; reading a file is EVA; linking a column to a
@@ -199,7 +202,7 @@ export function admission(inner, h) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp] } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [] } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
@@ -1241,6 +1244,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       blobApi.put(h, box, 'application/x-foldbase-sealed'); await blobApi.settled();
       return { h, n: bytes.length };
     },
+    /** the files this device may read now: the latest live file+ entry per name, tombstoned names gone */
+    files() { return listSpaceFiles(space); },
+    /** serve those files as real files: a localhost WebDAV volume a program like Adobe can open, streamed by range,
+     *  writes weaving new versions. Resolves to { base, webdav, file(name), close() }. Nothing here keeps a copy. */
+    serveFiles(opts) { return serveSpaceFiles(space, opts); },
     /** open content named by an entry, from here or from wherever it is. Throws with `gap`: 'deleted', 'no-key' or 'no-copy' */
     async readSealed(part) {
       const gap = (g, why) => Object.assign(new Error(why), { gap: g });
@@ -2062,6 +2070,59 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   sweeper = () => space.sweepTombstones();
   listeners.add(() => { space.sweepTombstones().catch(() => {}); });   // another device's tombstone arrived
   space.sweepTombstones().catch(() => {});
+  // THE SECURITY SUITE every instance carries (commons-security.mjs): local instruments over what this device already
+  // holds, plus the vaccine organs. It weaves nothing and rewrites nothing, so every fold is byte-identical with it on or
+  // off; its only writes are to local secret storage. Oversight is a diagnostic, not a rule: it names OBJECTS, never a
+  // writer, a device or a person, and its strongest sentence is "hold this object and look at it".
+  {
+    const postureNow = () => {
+      const r = space.report(), ladder = space.repair() || [];
+      return { entries: r.entries, unsigned: r.unsigned, damaged: r.damaged, gaps: r.gaps, quarantined: r.share ? r.share.quarantined : 0, suspects: ladder.filter((x) => x.suspect).length, routesUp: r.share ? r.share.routesUp : 0, routes: r.share ? r.share.routes : 0 };
+    };
+    const observeNow = () => {
+      const f = core.fold(h), v = A.verifyAccess(h, { roots });
+      return {
+        objects: observationsOf({ entries: f.entries, uncounted: v.uncounted, conflicts: f.conflicts, address: deviceName || writer, deps: DEPS,
+          sw: [{ name: 'node.js', version: (globalThis.process && globalThis.process.versions && globalThis.process.versions.node) || 'unknown' }, ...(Array.isArray(software) ? software.filter((x) => x && typeof x.name === 'string') : [])],
+          routes: share ? share.routes : [] }),
+        self: f.entries.map((e) => ({ kind: 'entry', subject: e.id, address: 'self', facts: { authorized: true, present: true } })),
+        posture: postureNow(),
+      };
+    };
+    const pinnedMakers = Array.isArray(vaccineMakers) ? vaccineMakers.filter((x) => typeof x === 'string' && x) : [];
+    const trustedMakers = () => new Set([...pinnedMakers, ...(root ? [root.pub] : [])]);
+    const makerList = () => [...(root ? [{ pub: root.pub, via: 'space-root' }] : []), ...pinnedMakers.map((pub) => ({ pub, via: 'pinned' }))];
+    space.security = makeSecurity({
+      name, observe: observeNow, trusted: trustedMakers, device: () => dev,
+      verify: () => { const v = A.verifyAccess(h, { roots }); return { counted: v.counted.size, uncounted: v.uncounted.map((u) => ({ id: u.id, why: u.why })) }; },
+      witness: () => space.witness(),
+      repair: () => space.repair(),
+      makers: () => makerList(),
+      rekey: (pubs) => space.removeDevices(pubs),
+      revoke: async (entryId, reason) => { if (guest || !root) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can revoke'); A.revoke(h, root, entryId, reason || 'revoked'); signNow(); await store.flush(); return { ok: true, entry: entryId }; },
+      load: async (k) => { try { const s = await store.getSecret(k); return s ? JSON.parse(td.decode(s)) : null; } catch (e) { return null; } },
+      save: async (k, v) => { try { await store.putSecret(k, td.encode(JSON.stringify(v))); } catch (e) { /* local only: losing it costs a re-vaccination, never a fold */ } },
+    });
+    await space.security.hydrate();
+    /** the diagnostic: everything this instance can say about its own health, in one call */
+    space.oversight = () => space.security.oversight();
+    /** what this instance can enumerate about its own security, by layer */
+    space.securityTools = () => space.security.tools();
+    space.vaccinate = (bundle) => space.security.vaccinate(bundle);
+    space.vaccines = () => space.security.vaccines();
+    /** poll candidate bundles: install what continues a line and passes every gate, hold the rest with reasons */
+    space.checkBoosters = (candidates, policy) => space.security.checkBoosters(candidates, policy);
+    /** keep boosters current on a timer (off by default). Same gates as a hand install, on every run. */
+    space.startAutoBoost = (opts) => space.security.startAutoBoost(opts);
+    /** stop the timer. What was installed stays installed; what was held stays held. */
+    space.stopAutoBoost = () => space.security.stopAutoBoost();
+    /** the booster clock: running or not, and what the last run decided. */
+    space.boosters = () => space.security.boosters();
+    /** the starter vaccine, signed by this space root over the fixed bench-proven repertoire. Founder only: guests hold no root. */
+    space.starterVaccine = () => { if (guest || !root) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can vouch the starter'); return starterBundle({ maker: root }); };
+    space.quarantineObject = (subject, reason) => space.security.quarantine(subject, reason);
+    space.releaseObject = (subject) => space.security.release(subject);
+  }
   for (const add of extend) add(space);   // what the app adds to a finished space: Foldbase's tables and automations (space-app.mjs) unless the caller gives its own
   if (file) { try { await space.importFile(file); } catch (e) { space.close(); throw e; } }   // the files in it, now that there is somewhere to keep them
   if (share && autosync) startSync(syncMs);
