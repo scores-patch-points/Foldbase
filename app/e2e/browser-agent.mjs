@@ -137,6 +137,8 @@ try {
   await cdp.send('Page.navigate', { url: origin + '/' }, session);
   await waitFor(() => ev('document.readyState === "complete"'), 30000);
   await waitFor(() => ev('typeof askSend === "function" && typeof Agent === "object"'), 30000);
+  // the functions exist once the scripts parse, long before boot opens anything: wait for the engine, or the first render races it
+  await waitFor(() => ev('typeof ENGINE !== "undefined" && !!ENGINE && typeof D !== "undefined" && !!D && typeof curChat === "function"'), 30000);
   ok('the app boots with the agent module loaded', true, 'agent v' + (await ev('Agent.VERSION')));
   await ev('window.__err="";addEventListener("unhandledrejection",e=>{window.__err=String(e.reason&&e.reason.stack||e.reason)});true');
 
@@ -200,6 +202,14 @@ try {
   await waitFor(() => ev('(()=>{try{return !!D.files.find(x=>x.name==="hello.txt");}catch{return false;}})()'), 15000);
   const keptText = await ev('(()=>{const f=D.files.find(x=>x.name==="hello.txt");return f?fileText(f.hash):null;})()');
   ok('the file is adopted into the space with its text', keptText === 'written by the agent in a browser', JSON.stringify(keptText));
+
+  // a password claim re-keys: fresh key, everything re-sealed. The run invokes the same re-key directly —
+  // the space here was made silently, so there is no password form in this run.
+  await ev('agentRekeyAll()');
+  const rawRekeyed = await ev('AgentFs.opfsFs("e2e").then(f=>f.read("hello.txt"))');
+  ok('the re-key sealed the workspace under a fresh key', rawRekeyed !== rawBytes && !String(rawRekeyed).includes('written by the agent'), JSON.stringify(String(rawRekeyed).slice(0, 40)));
+  const afterRekey = await ev('agentSealedFs("e2e").then(f=>f.read("hello.txt"))');
+  ok('the workspace still opens after the re-key', afterRekey === 'written by the agent in a browser', JSON.stringify(afterRekey));
 
   // put it back from the panel's own button
   await ev('(()=>{const b=[...document.querySelectorAll(".chead button")].find(x=>/Agent/.test(x.textContent));b.click();return true;})()');

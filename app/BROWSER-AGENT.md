@@ -30,12 +30,13 @@ so putting it back is exact.
 `node app/e2e/browser-agent.mjs` drives the whole thing in a real browser: it starts `serve.mjs`, starts headless Chrome, and —
 with no space made first, the way a new person's first question goes — presses the Agent chip, is refused a plain remote address,
 gives it a local one, asks, watches the answer land visibly in the chat, finds the file it wrote in OPFS, keeps it in the space,
-and puts the workspace change back — 27 checks, no Playwright, no dependency. The no-space-first shape matters: storing the first
+and puts the workspace change back — 29 checks, no Playwright, no dependency. The no-space-first shape matters: storing the first
 question makes the space mid-send, and the run proves the answer is shown, not just stored (asking re-renders the chat when its
 bubble left the page). It also proves what rests in OPFS is ciphertext (the raw bytes hold none of the text), that the adopted
 copy in the space survives the workspace undo, that the model saw the tool result, and that the key travelled only as a Bearer
-header. Chrome is looked for at `CHROME`, the usual macOS place, or on `PATH`; without one it skips. It is not part of
-`node --test`.
+header. It also invokes the password-claim re-key directly (the run's space is made silently, so there is no password form in
+it) and proves the raw bytes changed while the workspace still opens. Chrome is looked for at `CHROME`, the usual macOS place, or
+on `PATH`; without one it skips. It is not part of `node --test`.
 
 ## Sealed at rest, adopted when ready
 
@@ -50,6 +51,10 @@ deleted: from then on the workspace opens only with the space. A workspace seale
 Adopting (the Agent panel's **Keep in the space**) copies workspace files into the space as versioned files — same bytes a change
 to an existing file would make, so history, sync and undo there work as they always have. The workspace stays where it is; undoing
 a workspace change afterwards leaves the adopted copy untouched. Adopting is explicit and on demand: nothing moves until asked.
+
+Adding a password re-keys every workspace: a fresh key, every file re-sealed under it, the new key wrapped by the space — so nothing
+sealed before the password stays openable without it. The silent space made by a first question does not re-key (no password was
+added; wrapping the key is enough). Files never sealed are sealed in at re-key and counted, rather than left behind.
 
 ## What it cannot do
 

@@ -9,11 +9,13 @@
 // rather than guessed at — open that space to read or adopt its files, or forget the key and start fresh.
 //
 // store is {get,set,del} over strings (localStorage in the page, a Map in a test); vaultKeyBytes is the space key or null.
-const te = new TextEncoder();
+import { sealBytes, openBytes } from './agent-seal.mjs';
+
+const te = new TextEncoder(), td = new TextDecoder();
 const b64 = (b) => { const u = new Uint8Array(b); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
 const unb64 = (s) => Uint8Array.from(atob(String(s).trim()), (c) => c.charCodeAt(0));
 const aes = (raw, use) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, [use]);
-const slot = (root) => 'eodb-agent-dek:' + String(root || 'workspace');
+export const slot = (root) => 'eodb-agent-dek:' + String(root || 'workspace');
 const fresh = () => crypto.getRandomValues(new Uint8Array(32));
 
 async function claim(store, root, space, raw, vaultKeyBytes) {
@@ -51,6 +53,58 @@ export async function openKey({ store, root, spaceId, vaultKeyBytes } = {}) {
   if (vaultKeyBytes) return await claim(store, r, space, made, vaultKeyBytes);
   store.set(slot(r), b64(made));
   return made;
+}
+
+/** re-key a workspace under a fresh key: every file re-sealed, the new key wrapped under the space. Runs when a password is
+ *  added — nothing sealed before the password stays openable without it. Files never sealed are sealed in, and counted, rather
+ *  than left behind. Everything is read before anything is written, so a failure strands nothing halfway.
+ *  A workspace wrapped under another space is refused, not touched. */
+export async function rekeyWorkspace({ fs, store, root, spaceId, vaultKeyBytes } = {}) {
+  if (!fs || !store) throw new Error('re-keying needs the workspace and somewhere to keep its key');
+  if (!vaultKeyBytes) throw new Error('re-keying needs the space key: it runs when a password is added');
+  const r = String(root || 'workspace'), space = String(spaceId || 'none');
+  let old = null;
+  const saved = store.get(slot(r));
+  if (saved) {
+    let w = null;
+    try { w = JSON.parse(saved); } catch { /* a raw device key */ }
+    if (w && w.v === 1 && typeof w.ct === 'string') {
+      if (w.space && w.space !== space) throw new Error('that workspace is sealed under the ' + w.space + ' space, not ' + space);
+      try {
+        old = new Uint8Array(await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: unb64(w.iv), additionalData: te.encode('agent-dek|' + r + '|' + w.space) },
+          await aes(vaultKeyBytes, 'decrypt'), unb64(w.ct)));
+      } catch (e) { throw new Error('the space key does not open that workspace key'); }
+    } else {
+      try { old = unb64(saved); } catch { throw new Error('the stored workspace key is damaged'); }
+      if (old.length !== 32) throw new Error('the stored workspace key is damaged');
+    }
+  }
+  const texts = [];
+  const walk = async (dir) => {
+    let items;
+    try { items = await fs.list(dir); } catch (e) { if (!dir) return; throw e; }
+    for (const e of items) {
+      const at = dir ? dir + '/' + e.name : e.name;
+      if (e.dir) { await walk(at); continue; }
+      const rawText = String(await fs.read(at));
+      if (!old) { texts.push({ at, text: rawText, legacy: true }); continue; }
+      let u;
+      try { u = unb64(rawText); } catch { texts.push({ at, text: rawText, legacy: true }); continue; }
+      try { texts.push({ at, text: td.decode(await openBytes(u, old)) }); }
+      catch (err) {
+        if (String((err && err.message) || err).includes('not sealed')) texts.push({ at, text: rawText, legacy: true });
+        else throw err;
+      }
+    }
+  };
+  await walk('');
+  const made = fresh();
+  const out = [];
+  for (const f of texts) out.push({ at: f.at, sealed: b64(await sealBytes(f.text, made)), legacy: f.legacy });
+  for (const f of out) await fs.write(f.at, f.sealed);
+  await claim(store, r, space, made, vaultKeyBytes);
+  return { files: out.length, sealedIn: out.filter((f) => f.legacy).length };
 }
 
 /** forget the key for a workspace: its sealed files become unreadable. The adopted copies in the space, if any, are untouched. */

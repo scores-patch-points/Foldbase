@@ -2779,6 +2779,7 @@ function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
   const look=ENGINE,files=look.blobs.all(),was=U.sel;if(ask)bootAnim('setup');
   const B=await waitBoot();const real=await B.open(r.skip?{}:{passphrase:r.passphrase});if(!real)failOpen();if(r.passphrase)unlocked(openingSpace(),r.passphrase);
   look.close();ENGINE=real;UNSAVED=false;document.getElementById('unsaved')?.remove();
+  if(r.passphrase){try{await agentRekeyAll();}catch(e){console.warn('workspace re-key:',e&&e.message||e);}}   // a password against a fresh key: nothing sealed before it stays openable without it
   for(const [hash,f] of files)ENGINE.blobs.put(hash,f.bytes,f.type);
   const todo=WAITING;WAITING=[];LOG.length=0;
   await afterOpen();if(!ask)U.sel=was;   // stay where the person was
@@ -2922,6 +2923,22 @@ async function agentSealedFs(root){
  return window.AgentSeal.sealed(raw,await window.AgentKey.openKey({store,root:r,spaceId,vaultKeyBytes:vault}));
 }
 window.agentSealedFs=agentSealedFs;
+/** a password was added: every workspace sealed before it is re-sealed under a fresh key wrapped by the space. One workspace
+ *  failing names itself and leaves the others done — each keeps its own key, so a failure strands nothing halfway. */
+async function agentRekeyAll(){
+ const out={files:0,sealedIn:0,errors:[]};
+ if(typeof UNSAVED!=='undefined'&&UNSAVED)return out;
+ let vault=null;try{vault=await window.ENGINE.vaultKey();}catch(e){out.errors.push(String(e&&e.message||e));return out;}
+ const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
+ let roots=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);const m=k&&/^eodb-agent-dek:(.+)$/.exec(k);if(m&&!roots.includes(m[1]))roots.push(m[1]);}}catch(e){}
+ const spaceId=(typeof currentSpace==='function'&&currentSpace())||'none';
+ for(const r of roots){
+  try{const raw=await window.AgentFs.opfsFs(r);const res=await window.AgentKey.rekeyWorkspace({fs:raw,store,root:r,spaceId,vaultKeyBytes:vault});out.files+=res.files;out.sealedIn+=res.sealedIn;}
+  catch(e){out.errors.push(r+': '+(e&&e.message||e));}
+ }
+ return out;
+}
+window.agentRekeyAll=agentRekeyAll;
 /** the chat, answered by the agent in this page: the model is called from here and the tools work on the browser's workspace */
 async function askAgent(q,att,onChunk){
  const cfg=agentCfg();const said=[],tools=[];
