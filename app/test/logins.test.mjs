@@ -16,14 +16,18 @@ const fakeOk = (body = { login: 'octocat' }) => async (url, opts) => ({ ok: true
 const fakeFail = (status = 401) => async () => ({ ok: false, status, json: async () => ({ message: 'Bad credentials' }) });
 const fakeJson = (body) => async () => ({ ok: true, status: 200, json: async () => body });
 
-test('the registry names no default client: the sign-in refuses to start without one', () => {
+test('the client is ours, baked in, and overridable — never a placeholder', () => {
   assert.ok(SERVICES.length >= 4);
   const gh = serviceById('github');
   assert.ok(gh.oauth.authorize.includes('github.com'));
-  assert.equal(clientFor('GITHUB').id, '');
+  assert.equal(clientFor('GITHUB').id, 'Iv23livftc7ZekSCjCvL');
+  globalThis.EODB_GITHUB_CLIENT_ID = 'Iv1.other';
+  assert.equal(clientFor('GITHUB').id, 'Iv1.other');
+  delete globalThis.EODB_GITHUB_CLIENT_ID;
+  assert.equal(clientFor('GITHUB').id, 'Iv23livftc7ZekSCjCvL');
   assert.throws(() => authorizeUrl(gh.oauth, { state: 's', redirect: 'https://app.example/oauth-callback.html' }), /no app of its own/);
-  const url = authorizeUrl(gh.oauth, { clientId: 'ours', state: 's', redirect: 'https://app.example/oauth-callback.html' });
-  assert.ok(url.includes('client_id=ours') && url.includes('github.com/login/oauth/authorize'));
+  const url = authorizeUrl(gh.oauth, { clientId: clientFor('GITHUB').id, state: 's', redirect: 'https://app.example/oauth-callback.html' });
+  assert.ok(url.includes('client_id=Iv23livftc7ZekSCjCvL') && url.includes('github.com/login/oauth/authorize'));
 });
 
 test('google leads with an app password, and the OAuth flow is ours to test', () => {
