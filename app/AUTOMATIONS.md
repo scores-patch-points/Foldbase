@@ -56,7 +56,7 @@ The chat's model is not called by this page: the page hands the question to The 
 
 ```
 node app/headless.mjs --dir ./me --passphrase "$PW" --join "eodb-join:1:..." --infer-proxy          # answers as an Ollama on 127.0.0.1:11435
-ASK_MOUTH=gemma2:2b FOLD_MOUTH_URL=http://127.0.0.1:11435 APP=app node app/vendor/chat/serve-reader.mjs
+ASK_MOUTH=gemma2:2b FOLD_MOUTH_URL=http://127.0.0.1:11435 APP=app node app/serve-reader.mjs
 ```
 
 - **It has no key, so it is shut:** loopback addresses only (any other is refused at start), only that address's own host names, and nothing a browser sent. A web page cannot spend the space's devices through it.

@@ -3,7 +3,7 @@
 // that model (infer.mjs). Neither The Fold nor the vendored chat changes; the only thing that moves is an address.
 //
 //   node app/headless.mjs --dir D --join LINK --infer-proxy [11435]          this device joins the space and answers as an Ollama on 127.0.0.1:11435
-//   ASK_MOUTH=gemma2:2b FOLD_MOUTH_URL=http://127.0.0.1:11435 APP=app node app/vendor/chat/serve-reader.mjs     the Ask chat, speaking through the space's models
+//   ASK_MOUTH=gemma2:2b FOLD_MOUTH_URL=http://127.0.0.1:11435 APP=app node app/serve-reader.mjs     the Ask chat, speaking through the space's models
 //
 // THIS IS A DOOR WITH NO KEY, SO IT IS SHUT TO EVERYTHING BUT A PROGRAM ON THIS COMPUTER. It listens on a loopback address only (asking for another is refused
 // at start), answers only the host names of that address (a web page that has been tricked into resolving a name to 127.0.0.1 is not answered), and answers
