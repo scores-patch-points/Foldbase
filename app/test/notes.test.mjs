@@ -19,6 +19,10 @@ test('a new note and an open note both offer disappearing, and the card counts d
   assert.ok(page.includes('Disappears \'+esc(vanishWord(d.vanish))'), 'the card counts down');
 });
 
+test('like Keep, a checked list item sinks to the bottom of its card, and comes back when unchecked', () => {
+  assert.ok(page.includes("const bs=[...src.filter(b=>b.t!=='todo'||!b.done),...src.filter(b=>b.t==='todo'&&b.done)]"), 'done items are drawn last, undone first');
+});
+
 test('cards say what they are: pinned, edited, disappearing', () => {
   assert.ok(page.includes('<span class="kpin" title="Pinned">'), 'a pinned note flies a pin');
   assert.ok(page.includes('Edited \'+esc(ago(ts))'), 'a card says when it was touched');

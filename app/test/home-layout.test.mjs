@@ -6,11 +6,10 @@ import fs from 'node:fs';
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const home = page.slice(page.indexOf('function vHome(){'), page.indexOf('const homeShown=()=>HS;'));
 
-test('Home has one toolbar with the kinds on the left and the view and New folder on the right, and the folder path only appears inside a folder', () => {
-  assert.ok(home.includes('<div class="dbar dtools"><div class="chips">') && home.includes("'<span class=\"itools\">'+viewToggle('home')"), 'filters and view controls share a row');
+test('Home has one toolbar with the kinds as a filter row, and the desktop header owns the view and New folder', () => {
+  assert.ok(home.includes('<div class="chips" style="margin-top:10px">') && home.includes("'<span class=\"itools\">'+viewToggle('home')"), 'filters above, view controls in the desktop header');
   assert.ok(home.indexOf('class="dbar dtools"') < home.indexOf("class=\"itools\""), 'the controls are inside it'); assert.ok(!home.includes("'<b>Home</b>'"), 'at the top there is no second "Home"');
-  assert.ok(home.includes("(cur?'<nav class=\"dpath dtrail\" aria-label=\"Folders\">'+crumb('','Home')"), 'the path is drawn only when there is a folder');
-  assert.ok(home.indexOf('dtrail') < home.indexOf('dtools'), 'the path is above the toolbar');
+  assert.ok(home.includes("(cur?'<nav class=\"dtrail\" aria-label=\"Folders\">'+crumb('','Desktop')"), 'the path is drawn only when there is a folder');
   for (const rule of ['.dtrail{margin:0 0 4px -6px', '.dtools{justify-content:space-between', '.dtools .chips{flex:1;min-width:0']) assert.ok(page.includes(rule), rule);
 });
 
@@ -28,11 +27,13 @@ test('in the installed app the search is a bar at the very top, above the space 
   assert.ok(page.includes('.pwa-topbar input{flex:1;min-width:0;font:inherit;font-size:16px;') && page.includes('outline:none;height:48px'), 'a finger-sized field that does not zoom the page');
 });
 
-test('Home is widgets and recent, not just everything: quick add and counts, then what you just made', () => {
-  assert.ok(page.includes('function homeRecent()') && page.includes('homeItems().slice(0,6)') && page.includes('function openRecent(i)'), 'recent is the newest of everything, opening in place');
-  assert.ok(page.includes('<div class="gt">RECENT</div>') && page.includes('class="rrow"'), 'a recent section of rows, not icons');
-  assert.ok(page.includes('function homeWid()') && page.includes('Quick add') && page.includes('This space'), 'widgets for making and for counting');
-  assert.ok(page.includes('todayCard()+homeRecent()+homeWid()'), 'today, then recent, then widgets, then the rest');
+test('Home reads like Drive: chips, Suggested, a day-grouped Recent, then the desktop that owns its controls', () => {
+  assert.ok(page.includes('function homeSuggested()') && page.includes("U.sugMore?12:4") && page.includes('SUGGESTED'), 'suggested is capped and can be expanded');
+  assert.ok(page.includes("for(const d of D.docs)if(d.pinned&&!d.archived)pinned.push(d.id)"), 'pinned things come first');
+  assert.ok(page.includes("g[t>=d0? 'Today':t>=d0-864e5? 'Yesterday':t>=d0-7*864e5? 'Previous 7 days':'Older']"), 'recent is grouped the way Drive groups it');
+  assert.ok(page.includes("'<h1>Home</h1>'+todayCard()") && page.indexOf('homeSuggested()') < page.indexOf('homeRecent()'), 'today, then suggested, then recent');
+  assert.ok(page.includes('<b>Desktop</b>') && page.includes('viewToggle(\'home\')') && page.includes('newFolder(\\\'home\\\')'), 'the desktop header owns the path, the view and New folder');
+  assert.ok(page.includes('function homeWid()'), 'the widgets are still there for other uses');
 });
 
 test('a pop-up menu opens downward and right-aligned on a phone too: upward from a top toolbar leaves the window, left-aligned from a right-end button leaves its side', () => {
