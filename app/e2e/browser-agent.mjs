@@ -95,14 +95,40 @@ const dir = await mkdtemp(path.join(tmpdir(), 'e2e-browser-agent-'));
 const results = [];
 const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); say((pass ? 'PASS ' : 'FAIL ') + name + (detail ? ' — ' + detail : '')); };
 
-let app, chrome, cdp, ev, appLog = '';
+let app, chrome, cdp, ev, appLog = '', speech = null;
 try {
   await new Promise((r) => model.listen(0, '127.0.0.1', r));
   const modelPort = model.address().port;
+  // a fake Speechify: asserts the key and shape, answers a short real wav
+  const seenSpeech = [];
+  let speechHits = 0;
+  const wavBytes = (seconds = 0.2, rate = 8000) => {
+    const n = Math.floor(seconds * rate), data = new Uint8Array(44 + n * 2);
+    const v = new DataView(data.buffer);
+    const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    ws(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); ws(8, 'WAVE'); ws(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    ws(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin((i / rate) * 440 * 2 * Math.PI) * 12000), true);
+    return data;
+  };
+  speech = http.createServer((req, res) => {
+    let body = ''; req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      let json = {}; try { json = JSON.parse(body); } catch {}
+      seenSpeech.push({ url: req.url, auth: req.headers.authorization || null, body: json });
+      speechHits++;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ audio_data: Buffer.from(wavBytes()).toString('base64'), billing: { characters: (json.input || '').length } }));
+    });
+  });
+  await new Promise((r) => speech.listen(0, '127.0.0.1', r));
+  const speechPort = speech.address().port;
   const appPort = await freePort();
   const origin = 'http://127.0.0.1:' + appPort;
 
-  app = spawn(process.execPath, ['app/serve.mjs', String(appPort)], { cwd: APP, stdio: ['ignore', 'pipe', 'pipe'] });
+  app = spawn(process.execPath, ['app/serve.mjs', String(appPort)], { cwd: APP, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, EODB_BRIDGE_TOKEN: 'e2e-bridge', EODB_SPEECHIFY_KEY: 'e2e-speech', EODB_SPEECHIFY_API: 'http://127.0.0.1:' + speechPort } });
   app.stdout.on('data', (d) => (appLog += d)); app.stderr.on('data', (d) => (appLog += d));
   await waitFor(async () => (await fetch(origin + '/')).ok, 30000);
   ok('the app server answers', true, origin);
@@ -222,6 +248,31 @@ try {
   const keptAfterUndo = await ev('(()=>{const f=D.files.find(x=>x.name==="hello.txt");return f?fileText(f.hash):null;})()');
   ok('the adopted copy in the space survives the undo', keptAfterUndo === 'written by the agent in a browser', JSON.stringify(keptAfterUndo));
 
+  // the voice: a play button on the answer, through the server's /tts, key held server-side
+  await ev('(()=>{const b=document.querySelector(".voicechip");if(!b)return "no chip";b.click();return true;})()');
+  await waitFor(() => ev('!!document.getElementById("vprov")'), 10000);
+  ok('the voice panel opens from the chat header', true);
+  await ev('fetch("/pair/bridge",{method:"POST",headers:{authorization:"Bearer e2e-bridge"}}).then(r=>r.status)');
+  ok('pairing this browser opens the bridges', (await ev('fetch("/pair/bridge",{method:"POST",headers:{authorization:"Bearer e2e-bridge"}}).then(r=>r.status)')) === 204);
+  await ev('(()=>{document.getElementById("vprov").value="speechify";document.getElementById("vvoice").value="george";document.getElementById("vurl").value="' + origin + '/tts";document.getElementById("vkey").value="";return true;})()');
+  await ev('voiceSave()');
+  await ev('voiceTest()');
+  ok('paired same-origin speech needs no page key: the server holds it', (await ev('U.voiceSays')) === '' && speechHits === 1, JSON.stringify(String(await ev('U.voiceSays')).slice(0, 80)));
+  await ev('(()=>{document.getElementById("vkey").value="e2e-bridge";return true;})()');
+  await ev('voiceSave()');
+  await waitFor(() => ev('!document.getElementById("modal").classList.contains("on")'), 5000);
+  ok('the voice is chosen and kept for this device', /"provider":"speechify"/.test(String(await ev('localStorage.getItem("eodb-voice")'))));
+  const testedHits = speechHits;
+  await ev('(()=>{const b=document.querySelector(".voiceplay");b.click();return true;})()');
+  await waitFor(() => ev('AgentFs.opfsFs("audio").then(f=>f.list("")).then(l=>l.length>1)'), 25000);
+  ok('playing the answer fetches speech once and keeps the audio', speechHits === testedHits + 1, 'hits=' + speechHits);
+  ok('the speechify key went only to speechify', seenSpeech[seenSpeech.length - 1]?.auth === 'Bearer e2e-speech' && seenSpeech[seenSpeech.length - 1]?.body.voice_id === 'george' && seenSpeech[seenSpeech.length - 1]?.body.audio_format === 'mp3', JSON.stringify(seenSpeech[seenSpeech.length - 1]?.body));
+  await sleep(1500);
+  await ev('(()=>{const b=document.querySelector(".voiceplay");b.click();return true;})()');
+  await sleep(500);
+  ok('replaying comes from the cache, not the network', speechHits === testedHits + 1, 'hits=' + speechHits);
+  ok('the button is idle when nothing plays', (await ev('!document.querySelector(".voiceplay.on")')) === true);
+
   // and the loop's own refusal, before a request is made
   const before = modelHits;
   const said = String(await ev('(async()=>{try{await Agent.run({provider:{url:"http://10.0.0.5:11434/v1",model:"m"},fs:await AgentFs.opfsFs("e2e"),task:"x"});return "NOT REFUSED";}catch(e){return "refused: "+e.message;}})()'));
@@ -243,6 +294,7 @@ try {
   await sleep(500);
   for (const p of [chrome, app]) { try { p?.kill('SIGKILL'); } catch {} }
   try { model.close(); } catch {}
+  try { speech.close(); } catch {}
   await rm(dir, { recursive: true, force: true }).catch(() => {});
 }
 
