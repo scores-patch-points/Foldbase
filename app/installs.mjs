@@ -221,6 +221,17 @@ export const APPS = [
     limits: ['no shell, tests, git or compiler: a browser has no process', 'a model on another machine is used only over https or an .onion (a plain address is refused, not warned about)', 'the workspace is this browser\'s OPFS: another browser or device has a different one', 'sealed against file-level snooping, not against anyone holding the unlocked device — until a space opens, when the key wraps under the space key; adding a password re-seals everything under a fresh key', 'the model key is kept in this browser\'s storage'],
   },
   {
+    id: 'udhr-provenance', label: 'Grounded code provenance (UDHR reading capacity)', role: 'tool', runtime: 'both', status: 'tested',
+    what: 'The Declaration is the reading capacity: its 30 articles are parsed into Panini roles plus the deontic roles a bill of rights forces (holder, duty-bearer, prohibition, permission, condition, purpose, remedy, derogation), and the closed inventory is the capacity. Each frame compiles to an immune receptor, and Article 29(2) gates expression receptors so a legitimate limitation fires and an illegitimate one is suppressed and counted. Generated code carries a creation chain (source, capacity, requirements, task, generator, edits, gates, artifact) that a verifier rebuilds link by link and replays from the recorded base.',
+    needs: ['nothing installed: the corpus is embedded from the Unicode Consortium rendering'],
+    install: ['nothing to install: import app/udhr.mjs, app/udhr-receptors.mjs, app/udhr-attest.mjs'],
+    run: ['P.provenance({ task, generator, edits, base, artifact, bits }) then P.verifyProvenance(s, { artifact })', 'P.reproduce(s) replays the recorded edits and must yield the attested artifact'],
+    speaks: [], serves: [],
+    writes: 'nothing: the modules are pure. A caller may record the statement beside the artifact.', joins: 'n/a',
+    files: ['app/udhr.mjs', 'app/udhr-receptors.mjs', 'app/udhr-attest.mjs', 'app/UDHR.md'], tests: ['app/test/udhr.test.mjs', 'app/test/udhr-provenance.test.mjs'],
+    limits: ['the frames are an editor parse, not an automatic derivation; each is held to a verbatim quote', 'one rendering is the corpus; another rendering is another capacity with another digest', 'work is a speed bump against re-labelling, never Sybil resistance and never proof of ethics', 'without a transparency log the signer is named but not witnessed', 'gates are recorded with verdicts; re-running them needs the harness'],
+  },
+  {
     id: 'voice', label: 'Reading answers aloud (BYO Speechify or open voices)', role: 'tool', runtime: 'both', status: 'tested',
     what: 'A play button on each chat answer reads it aloud: Speechify with your key, or Kokoro/Piper spoken on the machine serve.mjs runs on. Audio is cached in this browser, so a replay is free and offline.',
     needs: ['a Speechify API key (platform.speechify.ai/api-keys; the app subscription does not include it), or installed open voices: node app/vendor/tts/install.mjs --from <voice pack>'],

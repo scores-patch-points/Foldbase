@@ -25,6 +25,7 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 | [LXMF daemon (store-and-forward sync, phone remote control)](#lxmf-daemon) | node+python | carrier | lxmf | lxmf | tested |
 | [Coding agent (OpenCode) through the app](#coding-agent) | node | tool | - | - | tested |
 | [Coding agent in the page (no server)](#browser-agent) | browser | tool | - | - | tested |
+| [Grounded code provenance (UDHR reading capacity)](#udhr-provenance) | both | tool | - | - | tested |
 | [Reading answers aloud (BYO Speechify or open voices)](#voice) | both | tool | - | - | tested |
 | [Email bridge (IMAP/SMTP)](#email-bridge) | node | tool | - | - | tested |
 | [Mail, calendar and contacts helper (a headless node with --pim)](#mail-helper) | node | tool | - | - | tested |
@@ -353,6 +354,27 @@ give it the model address, the model name and the key (kept in this browser only
 Run:
 ```
 ask in the chat: it reads, searches, writes and edits files in this browser's workspace and lists each change under the answer
+```
+
+## Grounded code provenance (UDHR reading capacity)
+<a id="udhr-provenance"></a>
+
+The Declaration is the reading capacity: its 30 articles are parsed into Panini roles plus the deontic roles a bill of rights forces (holder, duty-bearer, prohibition, permission, condition, purpose, remedy, derogation), and the closed inventory is the capacity. Each frame compiles to an immune receptor, and Article 29(2) gates expression receptors so a legitimate limitation fires and an illegitimate one is suppressed and counted. Generated code carries a creation chain (source, capacity, requirements, task, generator, edits, gates, artifact) that a verifier rebuilds link by link and replays from the recorded base.
+
+- **Needs:** nothing installed: the corpus is embedded from the Unicode Consortium rendering
+- **Joins a shared space:** n/a
+- **Writes:** nothing: the modules are pure. A caller may record the statement beside the artifact.
+- **Files:** `app/udhr.mjs`, `app/udhr-receptors.mjs`, `app/udhr-attest.mjs`, `app/UDHR.md`; **tests:** `app/test/udhr.test.mjs`, `app/test/udhr-provenance.test.mjs`
+- **Limits:** the frames are an editor parse, not an automatic derivation; each is held to a verbatim quote; one rendering is the corpus; another rendering is another capacity with another digest; work is a speed bump against re-labelling, never Sybil resistance and never proof of ethics; without a transparency log the signer is named but not witnessed; gates are recorded with verdicts; re-running them needs the harness
+
+Install:
+```
+nothing to install: import app/udhr.mjs, app/udhr-receptors.mjs, app/udhr-attest.mjs
+```
+Run:
+```
+P.provenance({ task, generator, edits, base, artifact, bits }) then P.verifyProvenance(s, { artifact })
+P.reproduce(s) replays the recorded edits and must yield the attested artifact
 ```
 
 ## Reading answers aloud (BYO Speechify or open voices)
