@@ -14,7 +14,7 @@
   const account = () => window.__SPACE || framed || real.session.getItem('eodb-space') || real.local.getItem('eodb-space') || list()[0] || 'Work';
   if (real.local.getItem('eodb-first') === null) real.local.setItem('eodb-first', list()[0] || real.local.getItem('eodb-space') || 'Work');
   const first = () => real.local.getItem('eodb-first');
-  const shared = (k) => DEVICE.has(k) || k.startsWith('eodb-passkey:') || k.startsWith('eodb-seal:') || k.startsWith('eodb-locked:');
+  const shared = (k) => DEVICE.has(k) || k.startsWith('eodb-conn:') || k.startsWith('eodb-passkey:') || k.startsWith('eodb-seal:') || k.startsWith('eodb-locked:');   // logins to other services (app/logins.mjs) are about the device, like the Google tokens: the OAuth finish page (no shim) reads the same keys
   const prefix = () => (account() === first() ? '' : `acct:${account()}:`);
   const name = (k) => (shared(String(k)) ? String(k) : prefix() + k);
 

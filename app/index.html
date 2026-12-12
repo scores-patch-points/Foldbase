@@ -2810,7 +2810,11 @@ const NO_LINK='This copy runs on this computer only, so another device cannot op
 const EODB_MODEL=window.EODB_MODEL||{url:'http://127.0.0.1:11434',model:'gemma2:2b'};
 /* ---- OpenCode remote: drive this machine's opencode over its HTTP API (Basic auth). Hidden behind ?dev in the URL. ---- */
 const isDev=()=>new URLSearchParams(location.search).has('dev');
-function ocConfig(){if(!isDev())return null;try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&s.url)return s;}catch{}
+function ocConfig(){if(!isDev())return null;
+ try{if(CM){const aid=CM.activeChat(localStorage)||(CM.readConnection(localStorage,'opencode')?'opencode':null);
+  if(aid){const c=CM.readConnection(localStorage,aid);
+   if(c&&c.url)return {url:c.url,password:c.password||c.token||c.access_token||'',username:c.username||'opencode',cwd:c.cwd||'',...(c.bridge?{bridge:true}:{}),...(c.pocket?{pocket:c.pocket}:{})};}}}catch{}
+ try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&s.url)return s;}catch{}
  return {url:'/oc',password:'',username:'opencode',cwd:''};}
 // Browser-only: nothing can be started and no service.json can be read here, so the page asks a few addresses instead (oc-find.mjs).
 // This finds one that answers, keeps it in this browser, and says what to do when the answer is "locked" or "nothing at all".
@@ -2830,7 +2834,8 @@ async function ocFind(quiet){
  else if(r.locked.length){OC_FIND='An OpenCode answers at '+r.locked[0]+', but it asks for a password or a pairing code. Paste one below, or make a code there with: opencode pair';}
  else{OC_FIND='Nothing answered. Start one on this computer (OPENCODE_SERVER_PASSWORD=… opencode serve --cors '+location.host+'), or open this page from app/serve.mjs, whose /oc needs no CORS.';}
  if(!quiet)openOcPanel();}
-function ocSet(c){try{localStorage.setItem('eodb-opencode',JSON.stringify(c));}catch{}}
+function ocSet(c){try{localStorage.setItem('eodb-opencode',JSON.stringify(c));}catch{}
+ try{if(CM&&c&&c.url)CM.writeConnection(localStorage,'opencode',{kind:c.bridge?'token':'basic',username:c.username||'opencode',password:c.password||'',url:c.url,cwd:c.cwd||'',bridge:c.bridge||undefined,pocket:c.pocket||undefined});}catch{}}
 function ocSave(){const u=(document.getElementById('ocurl')||{}).value,p=(document.getElementById('ocpw')||{}).value,d=(document.getElementById('occwd')||{}).value;
  if(!u){closeM();return;}
  // the same rule the search and serve.mjs keep: an address on another machine is used only when it is encrypted
@@ -3207,11 +3212,11 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(!window.EODB_SHELL)h+='<div class="gt">BROWSER EXTENSION</div><div class="card"><div class="note">Run this space in a background worker, and read any page you\'re on. Download, unzip, then load unpacked at chrome://extensions.</div><div style="margin-top:10px"><a class="b p" style="text-decoration:none" href="/extension.zip" download>'+ic('download-simple')+' Download the extension</a></div></div>';
  P.ext=h;h='';
  // Settings in sections: a person sees one at a time. Profile & Login, Devices, Backup & Sharing, Security, Appearance, Advanced.
- const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['who','Who can see what','eye'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
+ const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['who','Who can see what','eye'],['conn','Connections','plug'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
  const nav='<div class="setnav" role="tablist" aria-label="Settings sections">'+SECS.map(([k,l,i])=>'<button role="tab" aria-selected="'+(sec===k)+'" class="'+(sec===k?'on':'')+'" onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></button>').join('')+'</div>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
-const body={profile:googleCard()+P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
-  const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',who:'Who can read, change or keep this space, in plain words.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
+const body={profile:googleCard()+P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),conn:vConnections(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
+  const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',who:'Who can read, change or keep this space, in plain words.',conn:'Which services you have logged into on this device, and what each login may do.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
   return '<h1>Settings</h1>'+nav+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body;}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
 function vWhoSees(){
@@ -3221,6 +3226,104 @@ function vWhoSees(){
     const routes=ENGINE.routeList().map(r=>({uri:r.uri}));
     return EXPO.exposureCard({role:ENGINE.role,mirror:ENGINE.mirror,devices,routes},{esc,ic});
   }catch(e){return '<div class="note">Could not show who sees what: '+esc(e&&e.message||e)+'</div>';}
+}
+/* ---- connections (logins.mjs): which services this device has logged into, and what each login may do ---- */
+function vConnections(){
+  if(!CM)return '<div class="note">Loading\u2026</div>';
+  try{
+    let say=U.connmsg||'';
+    const cb=CM.readConnection(localStorage,'callback');   // the OAuth finish page's note, carried through the redirect home
+    if(cb&&cb.msg){say=String(cb.msg);CM.forgetConnection(localStorage,'callback');}
+    U.connmsg='';
+    const saved=CM.listConnections(localStorage);
+    const byId=new Map(saved.map(c=>[String(c.id),c]));
+    const active=CM.activeChat(localStorage)||(byId.get('opencode')?'opencode':null);
+    const h={esc,ic,active};
+    const known=CM.SERVICES.filter(s=>!s.template&&s.id!=='opencode').map(s=>CM.connectionCard(s,byId.get(s.id)||null,h)).join('');
+    const ocMain=CM.connectionCard(CM.serviceById('opencode'),byId.get('opencode')||null,h);
+    const ocExtras=saved.filter(c=>String(c.id).startsWith('opencode:')).map(c=>CM.connectionCard(CM.opencodeService(c),c,h)).join('');
+    const ocAdd=CM.connectionCard({...CM.serviceById('opencode'),template:true,id:'opencode+',name:'Another OpenCode server'},null,h);
+    const customs=saved.filter(c=>String(c.id).startsWith('custom:')).map(c=>CM.connectionCard(CM.customService(c),c,h)).join('');
+    const tpl=CM.connectionCard(CM.serviceById('custom'),null,h);
+    return (say?'<div class="note" role="status">'+esc(say)+'</div>':'')+known+ocMain+ocExtras+ocAdd+customs+tpl;
+  }catch(e){return '<div class="note">Could not show connections: '+esc(e&&e.message||e)+'</div>';}
+}
+/* the fields the card shows for one login; the names match what logins.mjs draws */
+function connFields(id){
+  const g=(n)=>{const el=document.getElementById('conn-'+id+'-'+n);return el?String(el.value).trim():'';};
+  return {label:g('label'),url:g('url'),token:g('token'),email:g('email'),username:g('username'),password:g('password'),client_id:g('client_id'),client_secret:g('client_secret'),scope:g('scope'),authorize:g('authorize'),tokenUrl:g('tokenUrl')};
+}
+/* save what was typed (a fresh custom template becomes custom:<name>), then check it */
+async function connSave(id,kind){
+  try{
+    const f=connFields(id);
+    const nid=id==='custom'?CM.customId(f.label):id==='opencode+'?CM.opencodeId(f.label):id;
+    let conn={id:nid,kind};
+    if(kind==='token'){if(!f.token)throw new Error('paste the key or token first');conn.token=f.token;if(f.url)conn.url=f.url;}
+    else if(kind==='basic'){if(!f.username||!f.password)throw new Error('give both the username and the password');conn.username=f.username;conn.password=f.password;if(f.url)conn.url=f.url;}
+    else if(kind==='app_password'){if(!f.email||!f.password)throw new Error('give both the address and the app password');conn.email=id==='google'?CM.googleAddress(f.email):f.email;conn.password=f.password;}
+    else throw new Error('that login kind is not offered here');
+    if(id==='custom'||id==='opencode+'){conn.label=f.label;if(f.url)conn.url=f.url;}
+    CM.writeConnection(localStorage,nid,conn);
+    if(nid.startsWith('opencode')&&!CM.activeChat(localStorage))CM.setActiveChat(localStorage,nid);   // the first OpenCode login is the one chat uses until another is chosen
+    await connTest(nid);
+  }catch(e){U.connmsg='Not saved: '+(e&&e.message||e);render();}
+}
+/* ask the service who the saved login is, and say it on the card */
+async function connTest(id){
+  try{
+    const saved=CM.readConnection(localStorage,id);
+    if(!saved)throw new Error('nothing saved yet');
+    const svc=String(id).startsWith('custom')?CM.customService(saved):String(id).startsWith('opencode:')?CM.opencodeService(saved):CM.serviceById(id);
+    const r=await CM.testConnection(svc,saved);
+    if(!r.ok)throw new Error(r.error||'the check failed');
+    if(r.account){saved.account=r.account;CM.writeConnection(localStorage,id,saved);U.connmsg='Checked: connected as '+r.account+'.';}
+    else U.connmsg='Checked: the service answered.';
+  }catch(e){U.connmsg='Saved, but not checked: '+(e&&e.message||e);}
+  render();
+}
+function connForget(id){
+  if(!confirm('Forget this login on this device? The service keeps whatever it has; this only removes the secret here.'))return;
+  CM.forgetConnection(localStorage,id);U.connmsg='Forgotten on this device.';render();
+}
+/* choose which OpenCode login chat and coding use */
+function connUseChat(id){
+  try{
+    CM.setActiveChat(localStorage,id);U.chatBackend='opencode';
+    const c=CM.readConnection(localStorage,id);
+    U.connmsg='Chat and coding now use '+(c&&(c.label||c.url)||'that login')+'.';
+  }catch(e){U.connmsg='Not chosen: '+(e&&e.message||e);}
+  render();
+}
+/* start an OAuth sign-in: the code is checked (PKCE) and the client is ours or theirs, never a default */
+async function connOAuth(id){
+  try{
+    const f=connFields(id),saved=CM.readConnection(localStorage,id);
+    const isTpl=id==='custom';
+    let spec,pend;
+    if(isTpl||String(id).startsWith('custom:')){
+      const nid=isTpl?CM.customId(f.label):id;
+      const authorize=isTpl?f.authorize:(saved&&saved.authorize)||'';
+      const tokenUrl=isTpl?f.tokenUrl:(saved&&saved.tokenUrl)||'';
+      if(!authorize||!tokenUrl)throw new Error('give the sign-in address and the token address first');
+      pend={id:nid,kind:'oauth2',label:isTpl?f.label:(saved&&saved.label)||'',url:isTpl?f.url:(saved&&saved.url)||'',authorize,tokenUrl,scope:(isTpl?f.scope:(saved&&saved.scope))||'',serviceId:'custom',
+        clientId:(isTpl?f.client_id:(saved&&saved.client_id))||'',clientSecret:(isTpl?f.client_secret:(saved&&saved.clientSecret))||''};
+      if(!pend.clientId)throw new Error('give the client id from your own app console');
+      spec={authorize,token:tokenUrl,scope:pend.scope};
+    }else{
+      const svc=CM.serviceById(id);
+      const c=CM.clientFor(svc.oauth.client);
+      if(!c.id)throw new Error(id==='github'?'add our client in config.js (EODB_GITHUB_CLIENT_ID), or connect with a personal access token above':'add the client in config.js (EODB_GOOGLE_CLIENT_ID), or connect with an app password above');
+      if(!c.secret)throw new Error('the client secret is missing too (config.js): without it the exchange cannot finish, so use a key or password instead');
+      pend={id,kind:'oauth2',serviceId:id,clientId:c.id,clientSecret:c.secret};
+      spec=svc.oauth;
+    }
+    const redirect=new URL('oauth-callback.html',location.href).href;
+    const state=CM.newState();
+    const {verifier,challenge}=await CM.pkceCheck();
+    CM.writeConnection(localStorage,'oauth',{...pend,spec,verifier,state,redirect});
+    location.href=CM.authorizeUrl(spec,{challenge,state,redirect,clientId:pend.clientId,scope:pend.scope||undefined});
+  }catch(e){U.connmsg='The sign-in did not start: '+(e&&e.message||e);render();}
 }
 
 function setSec(k){U.setsec=k;render();}
@@ -4004,6 +4107,7 @@ const phone=()=>matchMedia('(max-width:800px)').matches;
 /* ---- branches: a line of work that starts from where the space is, goes its own way, and can be merged back (branches.mjs does the reading; syncmap-ui.js draws the map) ---- */
 let SM=null;import('./syncmap-ui.mjs').then(m=>{SM=m;if(U.sel==='net'||U.sel==='branches')render();}).catch(()=>{});
 let EXPO=null;import('./exposure.mjs').then(m=>{EXPO=m;if(U.sel==='profile')render();}).catch(()=>{});
+let CM=null;import('./logins.mjs').then(m=>{CM=m;if(U.sel==='profile')render();}).catch(()=>{});
 // while a branch is open, everywhere says so: what is changed then stays on it
 function branchBar(){if(!ENGINE||!ENGINE.branch)return;let b=document.getElementById('branchbar');const open=ENGINE.branch.open;
  if(open==='main'){if(b)b.remove();return;}
