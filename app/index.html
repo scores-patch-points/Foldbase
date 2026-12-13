@@ -3510,6 +3510,27 @@ function connUseChat(id){
   }catch(e){U.connmsg='Not chosen: '+(e&&e.message||e);}
   render();
 }
+/* send the saved Gmail login to the approved mail helpers: the same sealed handoff Mail → Accounts uses.
+   Saving alone keeps the password on this device; this is what checks the sign-in and starts mail. */
+async function connUseGmailForMail(){
+  try{
+    const saved=CM.readConnection(localStorage,'google');
+    if(!saved||!saved.email||!saved.password){U.connmsg='Save your Gmail address and app password first.';render();return;}
+    if(typeof ENGINE==='undefined'||!ENGINE){U.connmsg='Open a space first, then send the Gmail login to your helper.';render();return;}
+    if(typeof forOthers==='function'&&forOthers()){U.connmsg='Mail connects only in a space that holds just your own devices. Open your private space first.';render();return;}
+    if(typeof isMine==='function'&&!isMine()){U.connmsg='Only the device that made this space can connect mail.';render();return;}
+    const hs=(typeof approvedHelpers==='function')?approvedHelpers():[];
+    if(!hs.length){U.connmsg='No approved mail helper yet. Opening Mail → Accounts to start one.';U.sel='mail';render();accountsSheet();return;}
+    const address=String(saved.email).trim(),pass=String(saved.password).split(' ').join('').trim(),label=address;
+    if(!address||pass.length<8){U.connmsg='That saved login is incomplete: save the address and the full 16-letter app password again.';render();return;}
+    const id=uid('a')+Date.now().toString(36);
+    U.connmsg='Sending the Gmail login to your helper…';render();
+    for(const h of hs){await pimPut('pim-cred+',{id,to:h.dev,label,w:await ENGINE.sealFor(h.box,JSON.stringify({address,pass,label,provider:'gmail'}))});}
+    if(typeof fold==='function'){D=fold();}
+    U.connmsg='Sent. Watching for the helper’s answer in Mail → Accounts…';
+    U.sel='mail';render();accountsSheet();
+  }catch(e){U.connmsg='Could not send it: '+(e&&e.message||e);render();}
+}
 /* start an OAuth sign-in: the code is checked (PKCE) and the client is ours or theirs, never a default */
 async function connOAuth(id){
   try{
