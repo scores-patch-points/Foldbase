@@ -37,13 +37,14 @@ Something both founders have stated, with different values: today who the networ
 4. Two logs, not one. The splice is a record, not a copy.
 
 ## Built and tested
-- `hyphae/splice.mjs` (pure): the record and its two halves, `sideFrom`/`sideOfLog`, `joined`, `clashes`, `mayOpen`, text for passing an offer by hand. Tests: `hyphae/test/splice.test.mjs` (11, on real pharos logs).
-- `app/splice-pockets.mjs`: Foldbase's side. A real space as a side; `offer`, `answer`, `accept`; `giveWay` (settle `audience`). Tests: `test/splice-pockets.test.mjs` (5, real spaces over relays, the engine's own removal).
+- `hyphae/splice.mjs` (pure): the record and its two halves, `sideFrom`/`sideOfLog`, `joined`, `clashes`, `mayOpen`, `keyPlan`, `validPartyBoxes`, text for passing an offer by hand. Tests: `hyphae/test/splice.test.mjs` (17, on real pharos logs).
+- `app/splice-pockets.mjs`: Foldbase's side. A real space as a side; `offer`, `answer`, `accept`; `giveWay` (settle `audience`); `partyOf` bundles the pocket's device box keys as the log holds them. Tests: `test/splice-pockets.test.mjs` (6, real spaces over relays, the engine's own removal).
 - `app/splice-ui.mjs`: the sheet and its words. Tests: `test/splice-ui.test.mjs` (6).
 - In the engine, two small places: `signStatement` signs the splice text for the founder device of the pocket it names, and `standing()` reads the grants in force. In `hyphae/kinds.mjs`, one kind: `splice+`.
 
 ## Typed gaps (todo tests state each)
-- A device of A reading what B's devices wrote: the key exchange (a sealed invite to each device, then every removal hands the new key on).
+- Who receives a key is decided (`keyPlan` in `hyphae/splice.mjs`, tests 12-16): for a counted link with the door open, every member device of each side with a verified box key; a member with no known box is named `unready`, never skipped silently; a side that has not said `audience: others` hands nothing, even with no open clash — agreement is not admission. Full blur by key, never by filter. The other founder's box keys travel bundled in its party details (`partyOf`), each verified under its own device's signature (`validPartyBoxes`, test 17; `splice-pockets` test 6).
+- A device of A reading what B's devices write still needs the engine half: each founder wrapping its pocket key for `keyPlan`'s list (a sealed invitation to each device, the `sinv+` shape that exists for conversations, but across pockets where the device is no member of the founder's space), the access journal recording what was handed out, and every later removal handing the new key to the stayers on both sides.
 - Where a new entry is written in the joined pocket, and how a page shows two logs as one list.
 - A rules list: none exists in the engine, so only `audience` can clash from a real pocket.
 - The founders' devices being sure whom they are signing with: an offer travels by hand and nothing compares codes yet.
