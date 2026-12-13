@@ -52,22 +52,18 @@ import * as SpaceFile from './space-file.mjs';window.EODB_FILE=SpaceFile;
 import {fetchSharedFile,httpCarrier,mailboxCarrier,parseMailboxRoute} from './net.mjs';window.EODB_HTTP=httpCarrier;window.EODB_MAILBOX={mailboxCarrier,parseMailboxRoute};
 import {isLoopbackRoute} from './route-policy.mjs';window.EODB_LOOPBACK=isLoopbackRoute;
 import * as KeyLogin from './keylogin.mjs';window.EODB_KEYLOGIN=KeyLogin;
-import * as GHelp from './google-setup-help.mjs';window.EODB_GHELP=GHelp;
 import * as Guide from './security-guide.mjs';window.EODB_GUIDE=Guide;
 import * as Features from './features.mjs';window.EODB_FEATURES=Features;
 import * as NetUI from './network-ui.mjs';window.EODB_NETUI=NetUI;
 import * as AccountStore from './account-store.mjs';window.EODB_ACCOUNT=AccountStore;import {honorAsks as honorAsksFn} from './account-pockets.mjs';window.EODB_HONOR=honorAsksFn;
 import * as BesideCode from './beside.mjs';window.EODB_BESIDE=BesideCode;import * as BesideCarry from './beside-carry.mjs';window.EODB_BESIDE_CARRY=BesideCarry;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
 import * as Pull from './pull.mjs';window.EODB_PULL=Pull;
-import * as GShare from './gshare.mjs';window.EODB_GSHARE=GShare;
 import * as Media from './media.mjs';window.EODB_MEDIA=Media;
 import * as Paths from './paths.mjs';window.EODB_PATHS=Paths;
 import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
-import * as Drive from './gdrive.mjs';window.EODB_DRIVE=Drive;
-import * as Gmail from './gmail.mjs';window.EODB_GMAIL=Gmail;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
-import * as Recovery from './recovery.mjs';window.EODB_RECOVERY=Recovery;import * as GoogleAccount from './google-account.mjs';window.EODB_GA=GoogleAccount;
+import * as Recovery from './recovery.mjs';window.EODB_RECOVERY=Recovery;
 import * as Link from './link.mjs';window.EODB_LINK=Link;import * as PimTrust from './pim-trust.mjs';window.PIM_TRUST=PimTrust;import * as PimSeal from './pim-seal.mjs';window.PIM_SEAL=PimSeal;
 import * as Chat from './chat.mjs';window.Chat=Chat;
 import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
@@ -1144,7 +1140,7 @@ function foldDead(L){const dead=new Set();let tomb=false;   // newest first, so 
 // By-id indexes, kept BESIDE the state and never in it (nothing outside fold sees them), so that finding a table, a row, a field, a document or a block does not scan an array: a cell edit used to cost the number
 // of rows in its table. The first one added is the one a scan would have found; where block ids repeat in a document the scan is still used there. test/page-fold.test.mjs holds the old fold as the oracle.
 function foldBegin(dead,tomb,L){return {dead,tomb,ents:L,
- S:{gscript:'',filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]},
+ S:{filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]},
  WSI:new Map(),TBI:new Map(),DI:new Map(),RI:new WeakMap(),FI:new WeakMap(),BI:new WeakMap(),BDUP:new WeakSet(),
  ALL:new WeakMap(),   // a document -> all its blocks in order, the dead ones too; the document's own blocks list is the visible ones (foldShow)
  SHOW:new Set()};}   // the documents whose blocks changed since foldShow last made their visible list
@@ -1167,7 +1163,6 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
    // a form's answer collected by two devices at once is one row
    case 'row+':{const t=tb();if(t&&!(String(b.id).startsWith('rsub_')&&idx(RI,t).has(b.id))){const r={id:b.id,v:{...b.v},eid:e.id};t.r.push(r);first(idx(RI,t),b.id,r);}break;}
    case 'filen=':S.filen=String(b.json||'');break;
-   case 'gscript=':S.gscript=String(b.json||'');break;
    case 'form+':S.forms.push({id:b.id,tb:b.tb,json:String(b.json||''),eid:e.id});break;
    case 'form=':{const x=S.forms.find(f=>f.id===b.id);if(x)x.json=String(b.json||'');break;}
    case 'rows+':{const t=tb();if(t)for(const r of b.rows){const x={id:r.id,v:{...r.v},src:b.src,eid:e.id};t.r.push(x);first(idx(RI,t),r.id,x);}break;}
@@ -1690,7 +1685,7 @@ function rmSessionHtml(){
 }
 function vNetwork(){
   const g=ENGINE.networkGraph(),routes=g.nodes.filter(n=>n.kind==='transport');
-  const kindName={nearby:'Nearby phone',webrtc:'Straight to a device',relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',gscript:'Google Drive',gdrive:'Google Drive',gmail:'Gmail',outlook:'Microsoft 365',jmap:'Fastmail',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
+  const kindName={nearby:'Nearby phone',webrtc:'Straight to a device',relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',outlook:'Microsoft 365',jmap:'Fastmail',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
   const route=n=>{const t=String(n.label||''),k=t.split(/[\s:·]/)[0],host=(t.match(/https?:\/\/([^\/\s#]+)/)||[])[1]||'';return {name:kindName[k]||'Connection',host,ok:n.ok!==false};};
   const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,byHand=!!(linked&&ENGINE.report().share.byHand);
   let h=crumb(ic('broadcast')+' Devices')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>')+'</span></div>';
@@ -1700,7 +1695,6 @@ function vNetwork(){
   h+=rmTopHtml();   // device cards (a tap opens that screen) or the live session; the rows below stay the network detail
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="U.setsec=\'devices\';U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>';
   try{h+=accountCard();}catch(e){console.warn('my devices:',e&&e.message||e);}
-  try{h+=googleCard();}catch(e){console.warn('google:',e&&e.message||e);}
   h+=netMore();
   // mirrors write nothing, so they are never among the writers listed above: the founder lists them from the grants
   if(ENGINE.role==='founder'){const M=ENGINE.devices().filter(d=>d.mirror);
@@ -2268,7 +2262,7 @@ function vHistory(src){const k=U.tt==null?null:U.tt;const ml=D.mapLog.filter(e=>
 function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id);return i<0?'?':'#'+(i+1);};
  switch(e.op){case 'ws+':return 'Database "'+b.name+'"';case 'tb+':return 'Table "'+b.name+'"';case 'fld+':return 'Field "'+b.n+'" ('+ft(b.t).n+')';case 'fld=':return 'Field changed: '+Object.keys(b.set).join(', ');
   case 'keep=':return 'Where "'+((D.files.find(f=>f.hash===b.hash)||{}).name||String(b.hash).slice(0,8))+'" is stored: '+(b.nodes?'only where chosen':'everywhere');
-  case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'gscript=':return 'Google Drive connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
+  case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'dev=':return b.alwaysOn?'A mirror marked as an always-on server':'Always-on mark removed from a mirror';
   case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return (b.edited?'Transcript corrected ('+(b.words||[]).length+' words)':'Transcript of a voice note ('+(b.words||[]).length+' words)');case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'rule=':return (RUI&&RUI.historyLine(b))||'Rule changed';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.views!=null?'Scribble viewed ('+b.views+')':b.scribble!=null?(b.scribble?'Kept as a scribble':'Scribble kept as a note'):b.vanish!=null?(b.vanish?'Note disappears '+vanishWord(b.vanish):'Note kept'):b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
@@ -2888,10 +2882,6 @@ function askPassphrase(kind,premsg){return new Promise(resolve=>{
   const sum=document.createElement('summary');sum.className='note';sum.style.cssText='cursor:pointer;display:block;text-align:center';sum.textContent='More ways to sign in';
   const note=document.createElement('div');note.className='note';note.style.cssText='margin:10px 0 8px';note.textContent=setScreenNote();
   det.append(sum,note,nameEl,pw1,pw2,acts,p,q,sg);skipBtn.after(det);
-  // where this copy has a Google client: signing in brings every space the account lists to this device (google-account.mjs)
-  if(googleAppId()){const gb=document.createElement('button');gb.className='b';gb.id='bgoogle';gb.type='button';gb.style.cssText='width:100%;margin-top:8px;min-height:44px;justify-content:center';gb.textContent='Continue with Google';rb.after(gb);EODB_DRIVE.prepare().catch(()=>{});
-   subEl.textContent='Sign in to open your spaces on any device, with a passkey, a recovery key or your Google account. Everything is locked before it leaves this device.';
-   gb.onclick=async()=>{gb.disabled=true;try{await googleOwner();named();resolve({skip:true,google:true});}catch(e){err(e&&e.message||String(e));gb.disabled=false;}};}
   document.getElementById('bgo').textContent='Create my space with a password';}
  const sk=document.getElementById('bskip');if(sk)sk.onclick=()=>{named();resolve({skip:true});};
  if(isSet&&UNSAVED){const n=document.createElement('button');n.className='b g';n.id='bnot';n.style.marginTop='4px';n.textContent='Not now (keep looking, nothing is saved)';n.onclick=()=>resolve({cancel:true});document.querySelector('.bootcard').appendChild(n);}
@@ -3061,7 +3051,7 @@ function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
 
   for(const [op,body,of,opts] of todo)ENGINE.append(op,body,of,opts);
   if(r.keylogin){try{await attachKeyLogin(r.keylogin);}catch(e){alert('Your space is made, but keeping it under your key did not finish: '+(e&&e.message||e)+' You can finish from Settings.');}}
-  refreshLog();D=fold();render();SAVING=null;if(r.google)setTimeout(()=>googleMerge(),0);return true;
+  refreshLog();D=fold();render();SAVING=null;return true;
  })());}
 // Another device cannot open an address that only works on this computer. A copy running here never routes devices through itself: its links open at
 // the hosted address of its first https relay (config.js), and it makes none when it has no such relay.
@@ -3505,7 +3495,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['who','Who can see what','eye'],['conn','Connections','plug'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
  const nav='<div class="setnav" role="tablist" aria-label="Settings sections">'+SECS.map(([k,l,i])=>'<button role="tab" aria-selected="'+(sec===k)+'" class="'+(sec===k?'on':'')+'" onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></button>').join('')+'</div>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
-const body={profile:googleCard()+P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),conn:vConnections(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
+const body={profile:P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),conn:vConnections(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
   const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',who:'Who can read, change or keep this space, in plain words.',conn:'Which services you have logged into on this device, and what each login may do.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
   return '<h1>Settings</h1>'+nav+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body;}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
@@ -3540,24 +3530,9 @@ function vWhoSees(){
     return netStripHtml()+EXPO.exposureCard({role:ENGINE.role,mirror:ENGINE.mirror,devices,routes},{esc,ic});
   }catch(e){return '<div class="note">Could not show who sees what: '+esc(e&&e.message||e)+'</div>';}
 }
-/* ---- connections (logins.mjs): which services this device has logged into, and what each login may do ---- */
-/* mail truth lives with the helper (Mail → Accounts), which is the only thing that checks the sign-in:
-   mirror its verdict onto the Gmail login card, display-only, so a removed helper never leaves a stale green behind. */
-function mailVerdict(conn){
-  try{
-    if(!conn||conn.id!=='google'||conn.kind!=='app_password'||!conn.email) return conn;
-    if(typeof PIM!=='function'||typeof ENGINE==='undefined'||!ENGINE||!CM) return conn;
-    const want=CM.googleAddress(conn.email);
-    for(const a of PIM().accts.values()){
-      if(a&&a.address&&CM.googleAddress(a.address)===want){
-        if(a.ok) return {...conn,ok:true,account:a.address,error:''};
-        if(a.ok===false) return {...conn,ok:false,account:'',error:a.err||'the helper could not sign in'};
-        return conn;
-      }
-    }
-  }catch(e){}
-  return conn;
-}
+/* ---- connections (logins.mjs): which services this device has logged into, and what each login may do ----
+   A tombstone stands in the page below: Google sign-in lived here and was removed outright. It names
+   Google on purpose, so a grep for it finds the tombstone and nothing else. */
 function vConnections(){
   if(!CM)return '<div class="note">Loading\u2026</div>';
   try{
@@ -3565,7 +3540,7 @@ function vConnections(){
     const cb=CM.readConnection(localStorage,'callback');   // the OAuth finish page's note, carried through the redirect home
     if(cb&&cb.msg){say=String(cb.msg);CM.forgetConnection(localStorage,'callback');}
     U.connmsg='';
-    const saved=CM.listConnections(localStorage).map(mailVerdict);
+    const saved=CM.listConnections(localStorage);
     const byId=new Map(saved.map(c=>[String(c.id),c]));
     const active=CM.activeChat(localStorage)||(byId.get('opencode')?'opencode':null);
     const h={esc,ic,active};
@@ -3577,7 +3552,7 @@ function vConnections(){
     const tpl=CM.connectionCard(CM.serviceById('custom'),null,h);
     const fresh=typeof CM.connectionsBoard==='function';   // a new page with an older cached module mid-deploy: the cards still work, the board arrives with the module
     const board=fresh?CM.connectionsBoard(CM.SERVICES,saved,h):'<div class="note">A newer Connections is still arriving — reload in a moment.</div>';
-    return (say?'<div class="note" role="status">'+esc(say)+'</div>':'')+board+known+ocMain+ocExtras+ocAdd+customs+tpl;
+    return (say?'<div class="note" role="status">'+esc(say)+'</div>':'')+'<div class="note">Google sign-in was removed from this app outright: no accounts, no tokens, nothing to send anywhere. What is gone is listed in <span class="txt mono">app/test/no-google.test.mjs</span>, which fails if any of it comes back.</div>'+board+known+ocMain+ocExtras+ocAdd+customs+tpl;
   }catch(e){return '<div class="note">Could not show connections: '+esc(e&&e.message||e)+'</div>';}
 }
 /* the fields the card shows for one login; the names match what logins.mjs draws */
@@ -3593,7 +3568,6 @@ async function connSave(id,kind){
     let conn={id:nid,kind};
     if(kind==='token'){if(!f.token)throw new Error('paste the key or token first');conn.token=f.token;if(f.url)conn.url=f.url;}
     else if(kind==='basic'){if(!f.username||!f.password)throw new Error('give both the username and the password');conn.username=f.username;conn.password=f.password;if(f.url)conn.url=f.url;}
-    else if(kind==='app_password'){if(!f.email||!f.password)throw new Error('give both the address and the app password');conn.email=id==='google'?CM.googleAddress(f.email):f.email;conn.password=f.password.replace(/\s+/g,'');}
     else throw new Error('that login kind is not offered here');
     if(id==='custom'||id==='opencode+'){conn.label=f.label;if(f.url)conn.url=f.url;}
     CM.writeConnection(localStorage,nid,conn);
@@ -3624,7 +3598,7 @@ async function connCheckAll(){
   if(!CM||CONNCHECKING)return;CONNCHECKING=true;
   try{
     for(const c of CM.listConnections(localStorage)){
-      if(!c||c.kind==='app_password')continue;
+      if(!c)continue;
       const svc=String(c.id).startsWith('custom')?CM.customService(c):String(c.id).startsWith('opencode:')?CM.opencodeService(c):CM.serviceById(c.id);
       try{
         const r=await CM.testConnection(svc,c);
@@ -3664,19 +3638,6 @@ function connForget(id){
   if(!confirm('Forget this login on this device? The service keeps whatever it has; this only removes the secret here.'))return;
   CM.forgetConnection(localStorage,id);U.connmsg='Forgotten on this device.';render();
 }
-/* the person's own Google app, kept on this device and used before anything baked in */
-function connOwnClient(id){
-  try{
-    const el=document.getElementById('conn-'+id+'-ownclient'),say=document.getElementById('conn-'+id+'-ownmsg');
-    CM.saveOwnClientId(id,(el&&el.value)||'');
-    if(say)say.textContent='Saved: sign-ins below now use your own Google app.';
-    U.connmsg='Saved your own Google app id.';render();
-  }catch(e){const say=document.getElementById('conn-'+id+'-ownmsg');if(say)say.textContent=e&&e.message||e;else{U.connmsg='Not saved: '+(e&&e.message||e);render();}}
-}
-function connOwnClientForget(id){
-  try{CM.saveOwnClientId(id,'');}catch(e){}
-  U.connmsg='Forgotten: sign-ins use this copy\u2019s app again.';render();
-}
 /* choose which OpenCode login chat and coding use */
 function connUseChat(id){
   try{
@@ -3685,33 +3646,6 @@ function connUseChat(id){
     U.connmsg='Chat and coding now use '+(c&&(c.label||c.url)||'that login')+'.';
   }catch(e){U.connmsg='Not chosen: '+(e&&e.message||e);}
   render();
-}
-/* send the saved Gmail login to the approved mail helpers: the same sealed handoff Mail → Accounts uses.
-   Saving alone keeps the password on this device; this is what checks the sign-in and starts mail. */
-async function connUseGmailForMail(){
-  try{
-    const saved=CM.readConnection(localStorage,'google');
-    if(!saved||!saved.email||!saved.password){U.connmsg='Save your Gmail address and app password first.';render();return;}
-    if(typeof ENGINE==='undefined'||!ENGINE){U.connmsg='Open a space first, then send the Gmail login to your helper.';render();return;}
-    if(typeof forOthers==='function'&&forOthers()){U.connmsg='Mail connects only in a space that holds just your own devices. Open your private space first.';render();return;}
-    if(typeof isMine==='function'&&!isMine()){
-      const role=(typeof ENGINE!=='undefined'&&ENGINE&&ENGINE.role)||'';
-      U.connmsg=role==='solo'
-        ?'This space is only on this device so far. Share it first (Settings → Devices → Add a device, or Backup & Sharing → add a route), then connect mail — the helper joins as a linked device.'
-        :'You joined this space; only the device that made it can connect mail.';
-      render();return;
-    }
-    const hs=(typeof approvedHelpers==='function')?approvedHelpers():[];
-    if(!hs.length){U.connmsg='No approved mail helper yet. Opening Mail → Accounts to start one.';U.sel='mail';render();accountsSheet();return;}
-    const address=String(saved.email).trim(),pass=String(saved.password).split(' ').join('').trim(),label=address;
-    if(!address||pass.length<8){U.connmsg='That saved login is incomplete: save the address and the full 16-letter app password again.';render();return;}
-    const id=uid('a')+Date.now().toString(36);
-    U.connmsg='Sending the Gmail login to your helper…';render();
-    for(const h of hs){await pimPut('pim-cred+',{id,to:h.dev,label,w:await ENGINE.sealFor(h.box,JSON.stringify({address,pass,label,provider:'gmail'}))});}
-    if(typeof fold==='function'){D=fold();}
-    U.connmsg='Sent. Watching for the helper’s answer in Mail → Accounts…';
-    U.sel='mail';render();accountsSheet();
-  }catch(e){U.connmsg='Could not send it: '+(e&&e.message||e);render();}
 }
 /* start an OAuth sign-in: the code is checked (PKCE) and the client is ours or theirs, never a default */
 async function connOAuth(id){
@@ -3731,7 +3665,7 @@ async function connOAuth(id){
     }else{
       const svc=CM.serviceById(id);
       const c=CM.clientFor(svc.oauth.client);
-      if(!c.id)throw new Error(id==='github'?'add our client in config.js (EODB_GITHUB_CLIENT_ID), or connect with a personal access token above':'add the client in config.js (EODB_GOOGLE_CLIENT_ID), or connect with an app password above');
+      if(!c.id)throw new Error('add our client in config.js (EODB_GITHUB_CLIENT_ID), or connect with a personal access token above');
       if(!c.secret)throw new Error('the client secret is missing too (config.js): without it the exchange cannot finish, so use a key or password instead');
       pend={id,kind:'oauth2',serviceId:id,clientId:c.id,clientSecret:c.secret};
       spec=svc.oauth;
@@ -3744,41 +3678,6 @@ async function connOAuth(id){
   }catch(e){U.connmsg='The sign-in did not start: '+(e&&e.message||e);render();}
 }
 
-/* stay signed in with Google: one normal sign-in with mail scopes and offline access, so the app renews
-   its own access from then on. No secret is required for a public (Desktop-type) client; when the client has
-   a secret (config.js EODB_GOOGLE_CLIENT_SECRET) it goes along. The shared callback page trades the code. */
-async function connGoogleStay(id){
-  try{
-    const svc=CM.serviceById(id);
-    if(!svc||!svc.durable)throw new Error('that login offers no stay-signed-in');
-    const c=CM.clientFor(svc.oauth.client);
-    if(!c.id)throw new Error('add the client in config.js (EODB_GOOGLE_CLIENT_ID): the sign-in names your own Google app');
-    const redirect=new URL('oauth-callback.html',location.href).href;
-    const state=CM.newState();
-    const {verifier,challenge}=await CM.pkceCheck();
-    const scope=svc.durable.scope;
-    const pend={id,kind:'oauth2',serviceId:id,clientId:c.id,clientSecret:c.secret||'',scope,authorize:EODB_GMAIL.AUTH_URL,tokenUrl:EODB_GMAIL.TOKEN_URL};
-    CM.writeConnection(localStorage,'oauth',{...pend,spec:{authorize:pend.authorize,token:pend.tokenUrl,scope},verifier,state,redirect});
-    location.href=EODB_GMAIL.authCodeUrl({clientId:c.id,scope,challenge,state,redirect});
-  }catch(e){U.connmsg='The sign-in did not start: '+(e&&e.message||e);render();}
-}
-/* read the inbox through the stay-signed-in grant and show the newest mail on the card. Nothing is kept
-   in the space: this is the live mailbox, read to prove the login acts on its own. */
-async function connGmailPreview(id){
-  const box=document.getElementById('conn-'+id+'-inbox');
-  const say=(t)=>{if(box)box.innerHTML='<div class="note">'+esc(t)+'</div>';};
-  try{
-    const saved=CM.readConnection(localStorage,id);
-    if(!saved||saved.kind!=='oauth2'||!saved.refresh_token||String(saved.scope||'').indexOf('gmail.readonly')<0)throw new Error('Stay signed in first: this needs the mail sign-in, not the testing one.');
-    say('Asking Gmail…');
-    const c=CM.clientFor('GOOGLE');
-    const saver=async(next)=>CM.writeConnection(localStorage,id,next);
-    const token=await EODB_GMAIL.freshToken(saved,{clientId:c.id,clientSecret:c.secret||'',saver});
-    const items=await EODB_GMAIL.gmailInbox({token,max:10});
-    if(!items.length){say('The inbox is empty.');return;}
-    box.innerHTML=items.map((m)=>'<div class="ver"><span><b>'+esc(m.subject||'(no subject)')+'</b><br><small>'+esc(String(m.from||'').slice(0,80))+' · '+esc(String(m.date||'').slice(0,31))+'</small><br><small>'+esc(m.snippet||'')+'</small></span></div>').join('');
-  }catch(e){say('Could not read the inbox: '+(e&&e.message||e));}
-}
 function setSec(k){U.setsec=k;render();if(k==='conn')connCheckAll();}
 /* Appearance: the theme (the app already follows the device; this lets a person choose) */
 function vLook(){let cur='system';try{cur=localStorage.getItem('eodb-theme')||'system';}catch(e){cur='system';}
@@ -3814,28 +3713,15 @@ function vGuide(){const G=window.EODB_GUIDE;if(!G)return '';const k=G.THREATS.le
   '<div class="sgwrap"><table class="sgtable"><thead><tr><th></th><th scope="colgroup" colspan="'+k+'" style="text-align:center;color:var(--ink);font-size:12.5px">Protected from people who want to\u2026</th><th></th></tr><tr><th scope="col" style="text-align:left">Way</th>'+G.THREATS.map(t=>'<th scope="col" title="'+esc(t.title)+'">'+esc(t.short.toLowerCase())+'</th>').join('')+'<th scope="col">Rank</th></tr></thead><tbody>'+grp('KEEPING A COPY','keep')+grp('SHARING','share')+'</tbody></table></div>'+
   '<ol class="note" style="margin:12px 0 0;padding-left:20px">'+G.THREATS.map(t=>'<li>'+esc(t.title)+'</li>').join('')+'</ol><div class="note" style="margin-top:8px">Everything is locked before it leaves your device and sent over an encrypted connection, so someone listening on the way sees only locked bytes in every row.</div><div class="note" style="margin-top:6px">The rank is how many of the '+k+' a way covers, a partly counting half. It changes only when a mark in the table does.</div></div>';}
 /* sharing: a sealed copy of this space or a file, opened with a password */
-function vSharing(){const id=googleId(),mine=window.EODB_GSHARE?EODB_GSHARE.shares():[];
+function vSharing(){
  let h='<div class="gt">SHARE ENCRYPTED CONTENT</div><div class="card"><div class="note" style="margin-bottom:8px">Make a sealed copy of this space, locked with a password, and share it through a platform. The platform only ever holds locked bytes. Send the password a different way from the link.</div>';
- h+='<div class="mrow">'+ic('upload-simple')+'<span><b>Google Drive'+sbadge('gshare-pull')+'</b><div class="note">'+(id?'Uploads to your own Drive and lets anyone with the link download it. Needs the "files this app makes" permission (step 4 of the Google setup).':'Set up your own Google app first (Backup, above).')+'</div></span><button class="b" '+(id?'':'disabled ')+'onclick="shareViaGoogle()">Share</button></div>';
  h+='<div class="mrow">'+ic('link')+'<span><b>OneDrive, Dropbox or another platform'+sbadge('pshare')+'</b><div class="note">Save a sealed file, upload it yourself, then send its link. It is opened through a relay, so the platform sees the relay and not the person.</div></span><button class="b" onclick="saveFileSheet()">Save a sealed file</button></div>';
- if(mine.length)h+='<div class="note" style="margin:10px 0 2px">Shared from this device</div>'+mine.map(x=>'<div class="mrow">'+ic('link')+'<span><b>'+esc(x.name)+'</b><div class="note">'+esc(new Date(x.at).toLocaleDateString())+' \u00b7 <a href="'+esc(x.link)+'" target="_blank" rel="noopener">Open in Drive</a></div></span><button class="b" data-v="'+esc(x.link)+'" onclick="navigator.clipboard.writeText(this.dataset.v)">Copy link</button><button class="b g" onclick="stopShare(\''+esc(x.id)+'\')">Stop sharing</button></div>').join('');
- h+='<div class="note" style="margin:14px 0 6px"><b>Open a shared link</b>: paste the link you were sent (Google Drive, OneDrive or Dropbox). It is fetched through a relay, then asks for the password.</div><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="sharelink" class="txt" placeholder="https://drive.google.com/file/d/\u2026" style="flex:1;min-width:220px"><button class="b p" onclick="openSharedLink()">Open</button></div><div id="sharemsg" class="note" role="status" style="margin-top:6px"></div></div>';
+ h+='<div class="note" style="margin:14px 0 6px"><b>Open a shared link</b>: paste the link you were sent (OneDrive or Dropbox). It is fetched through a relay, then asks for the password.</div><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="sharelink" class="txt" placeholder="https://…/shared-file-link" style="flex:1;min-width:220px"><button class="b p" onclick="openSharedLink()">Open</button></div><div id="sharemsg" class="note" role="status" style="margin-top:6px"></div></div>';
  return h;}
 const shareSay=t=>{const e=document.getElementById('sharemsg');if(e)e.textContent=t;};
-async function shareViaGoogle(){const id=googleId(),G=EODB_GSHARE;if(!id)return;
- if(UNSAVED&&!await keepNow())return;
- const pass=await askSecret('Choose a password for this sealed copy. Send it a different way from the link. At least '+KEEP_MIN+' characters.',true);if(!pass)return;
- try{const r=await ENGINE.exportFile({password:pass}),bytes=new Uint8Array(await r.blob.arrayBuffer());
-  let token=G.savedToken(id);if(!token)token=await G.signIn(id);
-  const name='foldbase-'+new Date().toISOString().slice(0,10)+EODB_FILE.EXTENSION,out=await G.share({token,name,bytes});G.remember({id:out.id,name,link:out.link,at:Date.now()});
-  openSheet(sheetHead('Shared')+'<p class="note">The sealed copy is in your Google Drive, and anyone with this link can download it. Only someone with the password can open it. <b>Send the password a different way from the link.</b></p><div style="display:flex;gap:8px"><input class="txt mono" readonly value="'+esc(out.link)+'" onclick="this.select()"><button class="b" data-v="'+esc(out.link)+'" onclick="navigator.clipboard.writeText(this.dataset.v)">Copy</button></div><p class="note" style="margin-top:10px">The person you send it to opens it in Foldbase under Settings, Backup & Sharing, Open a shared link. You can stop sharing there too.</p>');render();}
- catch(e){const scope=e&&(e.status===403||e.status===401),x=EODB_GHELP.explain({stage:'sign-in',error:e,origin:location.origin});
-  alert(scope?'Google would not let this app make a file. Add the \u201cfiles this app makes\u201d (drive.file) permission on the sign-in screen, then try again. If you made your app before this, that is step 4 of the Google setup.':(x.say||(e&&e.message)||String(e)));}}
-async function stopShare(id){if(!confirm('Stop sharing this? The file is deleted from your Drive. Anyone who already downloaded it keeps their copy.'))return;
- try{const G=EODB_GSHARE,cid=googleId();let token=G.savedToken(cid);if(!token)token=await G.signIn(cid);await G.stop({token,id});G.forget(id);}catch(e){alert('It could not be stopped: '+(e&&e.message||e));}render();}
 /* a shared link, opened through a relay: the platform sees the relay and not this person; the file is sealed, so the relay cannot read it */
 async function openSharedLink(){const P=EODB_PULL,link=((document.getElementById('sharelink')||{}).value||'').trim();
- if(!P.pullable(link))return shareSay('That is not a link this can open. It should be a Google Drive, OneDrive or Dropbox link.');
+ if(!P.pullable(link))return shareSay('That is not a link this can open. It should be a OneDrive or Dropbox link.');
  shareSay('Fetching it through the relay\u2026');let r;try{r=await fetch(P.viaRelay(relayOfPage(),link));}catch(e){return shareSay('The relay could not be reached.');}
  if(!r.ok)return shareSay((await r.text().catch(()=>''))||'The link could not be fetched.');
  const f=new File([await r.arrayBuffer()],'shared'+EODB_FILE.EXTENSION,{type:'application/octet-stream'});
@@ -4047,13 +3933,8 @@ async function play(id,from){const m=videos().find(x=>x.id===id);if(!m)return;if
 function stopPlayer(){const v=document.getElementById('pvid');if(v){if(PLAYER&&v.currentTime)setProgress(PLAYER.id,v.currentTime,v.duration);v.pause();v.removeAttribute('src');v.load();}
  if(PLAYER&&PLAYER.url)URL.revokeObjectURL(PLAYER.url);PLAYER=null;const o=document.getElementById('player');if(o)o.remove();if(U.sel==='videos')render();}
 /* ---- backup routes: more than one place for the sealed objects to pass through ---- */
-const driveId=u=>u.slice(7);
-const isMail=u=>['gmail:','outlook:','jmap:'].some(p=>u.startsWith(p));
-/* Google is reached only through the person's OWN app ID (a free one, made once in their own Google project): Foldbase has none. It is saved on this device; the route a space keeps
-   names it, so a linked device already knows which one to use. See google-setup-help.mjs for the steps and what each failure means. */
-const GLOGO='<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
-const GKEY='eodb-google-client';
-const googleId=()=>{try{const v=localStorage.getItem(GKEY);return v&&window.EODB_DRIVE&&EODB_DRIVE.CLIENT_ID.test(v)?v:'';}catch(e){return '';}};
+const isMail=u=>['outlook:','jmap:'].some(p=>u.startsWith(p));
+
 const KEEP_MIN=10;   // typed gap: the shortest passphrase for the copy kept in an account, where anyone who gets it can try passphrases offline
 /* a mailbox route needs the person to sign in again (its token ran out and cannot be renewed on its own) */
 function mailNeed(u){if(u.startsWith('gmail:'))return !EODB_GMAIL.savedToken(u.slice(6));if(u.startsWith('outlook:')){const r=EODB_OUTLOOK.parseRoute(u.slice(8));return !r||!EODB_OUTLOOK.canResume(r.clientId);}if(u.startsWith('jmap:'))return !EODB_JMAP.savedToken(u.slice(5));return false;}
@@ -4127,63 +4008,8 @@ async function accountTick(){const n=acctName();if(!n||!window.EODB_ACCOUNT||!wi
   let sig='';try{sig=JSON.stringify(EODB_ACCOUNT.devices(E).map(d=>[d.pub,d.status,d.name]));}catch(e){/* none yet */}
   if(sig!==ACCT_SIG){ACCT_SIG=sig;if(U.sel==='net')render();}}
 setInterval(()=>{accountTick().catch(()=>{});},8000);
-/* ---- one Google account, all my devices (google-account.mjs): signing in gives this device every space the account lists, adds the ones it has, and puts it in "My devices". One passphrase opens the list; it is typed here and kept nowhere. ---- */
-const googleAppId=()=>window.EODB_GOOGLE_CLIENT_ID||(window.EODB_GA&&EODB_GA.CLIENT_ID)||'';
-const APPROVE_KEY='foldbase-account-approve';let GMERGE=false;
-function googleCard(){if(!googleAppId()||FRAMED||ENGINE.mirror||privatePocket())return '';
-  return '<div class="gt">MY GOOGLE ACCOUNT</div><div class="note" style="margin-bottom:8px">Sign in with Google on each of your devices and each one gets all your spaces. One passphrase, typed once on each, opens them; Google cannot.</div><button class="b nadd" onclick="googleMerge()">'+ic('link')+' Merge my devices with Google</button>';}
-/* sign in (from the tap itself, so the window is not blocked), and only an account this copy accepts stays signed in */
-async function googleOwner(){const id=googleAppId();if(!EODB_DRIVE.savedToken(id))await EODB_DRIVE.signIn(id);
-  if(await EODB_GA.allowed(EODB_DRIVE.savedToken(id)))return id;EODB_DRIVE.forgetToken(id);throw new Error('Google sign-in here is open only to the owner of this copy for now.');}
-/* a space with only what every new one starts with (seedStart) and its rules: nothing of the person's is in it, like the one made a moment ago to hold a sign-in */
-const googleBlank=E=>E.view().every(e=>e.op==='rule='||(e.op==='ws+'&&e.body.id==='w1'&&e.body.name==='My database'));
-/* what this device keeps: every space, opened if that can be done without asking. A space this device joined is listed but its link is not ours to give: the device that made it adds it. */
-async function googleHeld(skipBlank){const B=await waitBoot(),held=[],locked=[],account=acctName();
-  for(const n of new Set([window.__SPACE,...listSpaces()])){if(n===account)continue;
-    let E=n===window.__SPACE?ENGINE:null;
-    if(!E){const mode=await B.keymodeFor(n);if(mode===undefined)continue;
-      if(mode==='passphrase'&&!ACCOUNTS.has(n)&&!staysSignedIn(n)){locked.push(n);continue;}
-      try{E=await frameEngine(openAccountFrame(n,'',false));}catch(e){closeAccountFrame(n);locked.push(n);continue;}}
-    if(E.report().dm||EODB_ACCOUNT.accountOf(E))continue;
-    if(skipBlank&&n===window.__SPACE&&googleBlank(E))continue;
-    let link=null;if(E.role!=='guest'&&!E.mirror){try{link=await E.ownLink({routes:DEFAULT_ROUTES});}catch(e){console.warn('google:',n,e&&e.message||e);}}
-    held.push({id:E.rootPub,link,label:spaceLabel(n),role:E.role==='guest'?'Member':'Administrator'});}
-  return {held,locked};}
-/* join a kept link in a frame of its own, under the name the joining frame will choose for itself (joinTarget) */
-async function googleOpen(link,own){const B=await waitBoot(),base=B.spaceOf(link)||'Shared';let n=base,i=1;
-  while(listSpaces().includes(n)||(await B.keymodeFor(n))!=null)n=base+(i++===1?' (shared)':' (shared '+i+')');
-  if(own)privateFrame(window,n);
-  try{await frameEngine(openAccountFrame(n,'#join='+link,false));}catch(e){closeAccountFrame(n);throw e;}
-  convRegister(n);return n;}
-/* the list of my devices: the one the account names, or this device's, started now and put in the account. Returns what to tell the person. */
-async function googleDevices(car,pass,kept){
-  if(kept){let E=acctEngine();if(!E&&acctName()){E=await frameEngine(openAccountFrame(acctName(),'',false));}
-    if(!E||E.rootPub!==EODB_GA.rootOf(kept.link)){const n=await googleOpen(kept.link,true);localStorage.setItem(ACCT_KEY,n);localStorage.setItem(DEVICE_ACCT,n);E=acctEngine();}
-    else localStorage.setItem(DEVICE_ACCT,acctName());
-    if(kept.approve)localStorage.setItem(APPROVE_KEY,kept.approve);
-    return E&&E.role==='guest'?'This device is added to My devices as soon as the device that started that list is open.':'';}
-  let n=acctName();
-  if(!n){n='My devices '+Math.random().toString(16).slice(2,6);const A=await accountOpenFrame(n);await A.share({routes:DEFAULT_ROUTES});EODB_ACCOUNT.createAccount(A);localStorage.setItem(ACCT_KEY,n);}
-  const E=acctEngine()||await frameEngine(openAccountFrame(n,'',false));
-  if(E.role==='guest')return 'This device joined a list of devices started elsewhere: sign in with Google on the device that started it.';
-  localStorage.setItem(APPROVE_KEY,await EODB_GA.saveAccount(car,pass,await E.share({routes:DEFAULT_ROUTES})));localStorage.setItem(DEVICE_ACCT,n);return '';}
-async function googleMerge(){if(GMERGE||!googleAppId())return;GMERGE=true;let land=null;
-  try{const id=await googleOwner();
-    if(UNSAVED&&!await keepNow())return;
-    const car=EODB_DRIVE.driveCarrier(id),first=!(await EODB_RECOVERY.find(car)).length;
-    const pass=await askSecret(first?'Choose one passphrase for your account. You type it once on each new device. Without it nothing kept in your Google Drive can be opened, by Google or anyone else.':'Type your account passphrase to open what your Google account keeps.',first,first?{}:{passkey:await accountPasskeyOffer(car),recovery:true});
-    if(!pass)return;snack('Merging…');const blank=googleBlank(ENGINE);
-    const {held,locked}=await googleHeld(!first),r=await EODB_GA.merge({carrier:car,passphrase:pass,held,holdBack:locked}),failed=[];
-    let got=0;for(const e of r.open){try{const n=await googleOpen(e.link);got++;if(blank&&!land)land=n;}catch(x){failed.push(e.label||'a space');}}   // a device with nothing of its own lands on the first space it is given
-    const note=await googleDevices(car,pass,r.account);accountTick().catch(()=>{});
-    const joinedOnly=held.filter(s=>!s.link).length;
-    alert(['Merged with your Google account. '+got+(got===1?' space':' spaces')+' brought to this device, '+r.saved.length+' added to the account from it.',note,
-      joinedOnly?joinedOnly+' joined from another device: the device that made each one adds it when you sign in there.':'',
-      locked.length?'Locked, so left out: '+locked.map(spaceLabel).join(', ')+'. Open each once, then merge again.':'',
-      failed.length?'Could not be opened: '+failed.join(', ')+'.':'',
-      r.locked?r.locked+' kept under another passphrase were not opened.':''].filter(Boolean).join('\n'));}
-  catch(e){alert('Merging did not finish: '+(e&&e.message||e));}
-  finally{GMERGE=false;if(window.__SPACE)localStorage.setItem('eodb-space',window.__SPACE);if(land)showAccount(land);render();}}   // joining a space in a frame makes it the one opened next: put back, unless this device had nothing of its own
+/* an approved device vouches for itself with a secret only it holds; see account-store.mjs. */
+const APPROVE_KEY='foldbase-account-approve';
 /* ---- rules for a space, a recovery phrase, and joining two networks: more on the Devices screens. rules-ui.mjs, recovery-ui.mjs and splice-ui.mjs hold the words and the screens; rules-space.mjs, account-recovery.mjs and splice-pockets.mjs are the parts that touch a space. Each loads on its own, so one that fails to load takes nothing else with it. ---- */
 let RS=null,RUI=null,RCU=null,RCA=null,SPP=null,SPU=null,RCV={},PHRASE=null,SPLICE_ON=false;
 const lazyNet=(p,set)=>p.then(m=>{set(m);if(U.sel==='net')render();}).catch(()=>{});

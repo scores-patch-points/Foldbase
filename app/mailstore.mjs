@@ -85,7 +85,7 @@ export async function buildPack(objs) {
 }
 
 // ---- the shard, as a message ----
-/** an RFC 822 message for one shard: the text part (read from the preview) and the bytes as an attachment; headers say the same, for exact reading. Gmail's insert and
+/** an RFC 822 message for one shard: the text part (read from the preview) and the bytes as an attachment; headers say the same, for exact reading. The mailbox's insert and
  *  JMAP's import take this as it is. */
 export function shardMessage({ name, index, count, total, whole, part, bytes, to, note }) {
   const edge = `fb${[...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, '0')).join('')}`, salt = to ? edge.slice(2, 8) : '';

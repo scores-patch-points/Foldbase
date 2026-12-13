@@ -1,9 +1,9 @@
-// pim.mjs: mail, calendar and contacts for a space, done by a device the person owns and leaves on. That device keeps the app password in its own
+// pim.mjs: mail, calendar and contacts for a space, done by a device the person owns and leaves on. That device keeps the sign-in password in its own
 // settings file (mode 0600), reads the person's provider over IMAP and CalDAV/CardDAV, writes what it finds into the space as entries, and carries
 // out the requests the space holds (send this message, add this event, add this contact), writing back when each is done. Pages and the extension
 // never see the password, and no server of ours is in the path.
 //
-//   node app/pim-setup.mjs --dir ./node           # asks for the address and app password once
+//   node app/pim-setup.mjs --dir ./node           # asks for the address and password once
 //   node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:…" --pim
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,13 +18,12 @@ import * as Seal from './pim-seal.mjs';
 
 const te = new TextEncoder();
 export const idOf = (prefix, s) => prefix + sha(te.encode(String(s))).slice(0, 14);
-// providers that publish their server addresses; anything else is entered by hand. Each has the page where its app passwords are made.
+// providers that publish their server addresses; anything else is entered by hand. Each has the page where its service passwords are made.
 export const PROVIDERS = {
-  gmail: { name: 'Gmail', domains: ['gmail.com', 'googlemail.com'], imap: ['imap.gmail.com', 993], smtp: ['smtp.gmail.com', 465], appPassword: 'https://myaccount.google.com/apppasswords', needs: 'Turn on 2-step verification first; Google will not show app passwords without it.', dav: null },
-  icloud: { name: 'iCloud', domains: ['icloud.com', 'me.com', 'mac.com'], imap: ['imap.mail.me.com', 993], smtp: ['smtp.mail.me.com', 587], appPassword: 'https://account.apple.com/account/manage', needs: 'Sign-In and Security, then App-Specific Passwords.', dav: 'https://caldav.icloud.com/' },
-  fastmail: { name: 'Fastmail', domains: ['fastmail.com', 'fastmail.fm'], imap: ['imap.fastmail.com', 993], smtp: ['smtp.fastmail.com', 465], appPassword: 'https://app.fastmail.com/settings/security/devicekeys/new', needs: 'Choose Mail (IMAP/SMTP) and Calendars and Contacts (CalDAV/CardDAV).', dav: 'https://caldav.fastmail.com/' },
-  yahoo: { name: 'Yahoo', domains: ['yahoo.com', 'ymail.com'], imap: ['imap.mail.yahoo.com', 993], smtp: ['smtp.mail.yahoo.com', 465], appPassword: 'https://login.yahoo.com/account/security/app-passwords', needs: '', dav: 'https://caldav.calendar.yahoo.com/' },
-  outlook: { name: 'Outlook.com', domains: ['outlook.com', 'hotmail.com', 'live.com'], imap: ['outlook.office365.com', 993], smtp: ['smtp-mail.outlook.com', 587], appPassword: 'https://account.live.com/proofs/manage/additional', needs: 'Two-step verification must be on to make an app password.', dav: null },
+  icloud: { name: 'iCloud', domains: ['icloud.com', 'me.com', 'mac.com'], imap: ['imap.mail.me.com', 993], smtp: ['smtp.mail.me.com', 587], passwordPage: 'https://account.apple.com/account/manage', needs: 'Sign-In and Security, then create a password for this app.', dav: 'https://caldav.icloud.com/' },
+  fastmail: { name: 'Fastmail', domains: ['fastmail.com', 'fastmail.fm'], imap: ['imap.fastmail.com', 993], smtp: ['smtp.fastmail.com', 465], passwordPage: 'https://app.fastmail.com/settings/security/devicekeys/new', needs: 'Choose Mail (IMAP/SMTP) and Calendars and Contacts (CalDAV/CardDAV).', dav: 'https://caldav.fastmail.com/' },
+  yahoo: { name: 'Yahoo', domains: ['yahoo.com', 'ymail.com'], imap: ['imap.mail.yahoo.com', 993], smtp: ['smtp.mail.yahoo.com', 465], passwordPage: 'https://login.yahoo.com/account/security/app-passwords', needs: '', dav: 'https://caldav.calendar.yahoo.com/' },
+  outlook: { name: 'Outlook.com', domains: ['outlook.com', 'hotmail.com', 'live.com'], imap: ['outlook.office365.com', 993], smtp: ['smtp-mail.outlook.com', 587], passwordPage: 'https://account.live.com/proofs/manage/additional', needs: 'Two-step verification must be on to make a service password.', dav: null },
 };
 export const providerOf = (address) => { const d = String(address).split('@')[1]?.toLowerCase(); return Object.entries(PROVIDERS).find(([, p]) => p.domains.includes(d)) || null; };
 const hostOk = (h) => /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(String(h)) && String(h).includes('.') || /^localhost$/i.test(String(h));   // regex-ok: a host name
@@ -33,7 +32,7 @@ const portOk = (p) => Number.isInteger(+p) && +p > 0 && +p < 65536;
 export function accountFrom({ id, label, address, pass, provider, imap, smtp, dav, calOnly }) {
   const p = PROVIDERS[provider] || (providerOf(address) || [, null])[1];
   const i = imap || (p && { host: p.imap[0], port: p.imap[1] }), o = smtp || (p && { host: p.smtp[0], port: p.smtp[1] }), d = dav ? dav : p && p.dav ? { url: p.dav } : null;
-  if (!address || !pass) throw new Error('an address and an app password');
+  if (!address || !pass) throw new Error('an address and a password');
   if (calOnly) { if (!dav || !dav.url) throw new Error('the calendar address'); let u; try { u = new URL(dav.url); } catch (e) { throw new Error('the calendar address'); } if (!['https:', 'http:'].includes(u.protocol)) throw new Error('the calendar address'); return { id: id || idOf('a', address + dav.url), label: String(label || address).slice(0, 60), address, mail: null, dav: { url: dav.url, user: dav.user || address, pass: dav.pass || pass } }; }
   if (!i || !o || !hostOk(i.host) || !hostOk(o.host) || !portOk(i.port) || !portOk(o.port)) throw new Error('the incoming and outgoing mail servers');
   return { id: id || idOf('a', address), label: String(label || address).slice(0, 60), address, mail: { user: address, pass, from: address, imap: { host: i.host, port: +i.port }, smtp: { host: o.host, port: +o.port } }, dav: d && d.url ? { url: d.url, user: d.user || address, pass: d.pass || pass } : null };

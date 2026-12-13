@@ -16,8 +16,7 @@
 // box. An `ap:` route is an introducer and a handle, never a dead drop. (2) LINKABLE: a production server authenticates
 // the poster as the actor (HTTP signature with the actor's long-lived key), so unlike a Nostr throwaway key the server
 // can tell two introductions came from one account. Reach through a public server costs that link. Where unlinkability
-// matters, meet by QR/beside/Nostr instead (PAIRING.md). (3) Production needs the person's token, kept tab-only like
-// the Gmail/JMAP tokens, and the server's own rules and quotas still apply — none measured here.
+// matters, meet by QR/beside/Nostr instead (PAIRING.md). (3) Production needs the person's token, kept tab-only in this browser, and the server's own rules and quotas still apply — none measured here.
 const te = new TextEncoder();
 const json = async (r) => { try { return await r.json(); } catch { return null; } };
 

@@ -64,80 +64,6 @@ const bare = (a) => { const m = /<([^<>\s]+@[^<>\s]+)>/.exec(a) || /([^\s<>"]+@[
 const nameOf = (a) => { const s = String(a).replace(/<[^>]*>/g, '').replace(/"/g, '').trim(); return s || bare(a) || 'Unknown'; };   // regex-ok: address framing
 const whenText = (iso) => { const d = new Date(iso); if (!iso || Number.isNaN(d.getTime())) return ''; const n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) }); };
 const setupHint = () => '<div class="empty tight">' + (ENGINE.mirror ? '' : '<button class="b p" onclick="accountsSheet()">' + ic('plus') + ' Connect an account</button>') + '</div>';
-
-/* ---- mail straight from Google, no helper: a durable sign-in whose refresh token this device keeps ---- */
-const apiIdOf = (prefix, s) => prefix + EODB_SHA(new TextEncoder().encode(String(s))).slice(0, 14);
-const apiAtt = (name, type, bytes) => putBlob(bytes, type || 'application/octet-stream').then((hash) => ({ name, type: type || 'application/octet-stream', hash }));
-/** saved Google logins that can read mail: the durable sign-in, not the testing one and not an app password */
-function durableGoogles() {
-  try {
-    if (typeof CM === 'undefined' || !CM || !CM.listConnections || typeof localStorage === 'undefined') return [];
-    return CM.listConnections(localStorage).filter((c) => c && (c.id === 'google' || String(c.id).indexOf('google:') === 0) && c.kind === 'oauth2' && /gmail\.readonly/.test(String(c.scope || '')));
-  } catch (e) { return []; }
-}
-const apiAcctId = (conn) => apiIdOf('a', 'gmail:' + String(conn.email || conn.account || conn.id || '').trim().toLowerCase());
-const apiSpaceKey = () => { try { return ENGINE.rootPub || ''; } catch (e) { return ''; } };
-const apiStampKey = (conn) => { const s = apiSpaceKey(); return s ? `eodb-apisync:${s}:${apiAcctId(conn)}` : null; };
-const apiLast = (conn) => { try { const k = apiStampKey(conn); return k ? Number(JSON.parse(localStorage.getItem(k) || '{}').at || 0) : 0; } catch (e) { return 0; } };
-const apiNote = (conn, at, n) => { try { const k = apiStampKey(conn); if (k) localStorage.setItem(k, JSON.stringify({ at, n })); } catch (e) {} };
-const API_SYNCED = new Set();   // space + login pairs already pulled while this page is open
-const apiWhen = (at) => (!at ? 'never' : 'last checked ' + whenText(new Date(at).toISOString()));
-/** pull the inbox into the space as sealed mail: what a helper would have written, read straight from Gmail instead. */
-async function apiPullMail(conn, { max = 50, say } = {}) {
-  const c = (typeof CM !== 'undefined' && CM.clientFor) ? CM.clientFor('GOOGLE') : { id: '', secret: '' };
-  const saver = async (next) => { try { CM.writeConnection(localStorage, conn.id, next); } catch (e) {} };
-  if (say) say('Asking Gmail…');
-  const token = await EODB_GMAIL.freshToken(conn, { clientId: c.id, clientSecret: c.secret || '', saver });
-  const items = await EODB_GMAIL.gmailInbox({ token, max });
-  const seen = new Set(PIM().mail.map((m) => m.mid).filter(Boolean));
-  let added = 0;
-  for (const it of items) {
-    if (it.mid && seen.has(it.mid)) continue;   // already here: the whole body need not come down again
-    const raw = await EODB_GMAIL.gmailRaw(it.id, { token });
-    if (!raw) continue;
-    const m = EODB_MIME.parseMessage(raw, { keepFiles: 4 * 1024 * 1024 });
-    const mid = m.messageId || it.mid || it.id;
-    if (!mid || seen.has(mid)) continue;
-    seen.add(mid);
-    const words = String(m.text || '');
-    let part;
-    try { part = window.PIM_SEAL ? await PIM_SEAL.putPart(ENGINE, new TextEncoder().encode(words)) : await ENGINE.putSealed(new TextEncoder().encode(words)); }
-    catch (e) { throw new Error(e && e.code === 'NO_PIM_KEY' ? 'This device does not have the key to your mail yet. On the device that made this space, open the network window, check this device\u2019s code, and choose \u201cThis is mine\u201d.' : (e && e.message || e)); }
-    let budget = 12 * 1024 * 1024;
-    const att = [];
-    for (const a of m.attachments || []) {
-      const o = { name: a.name, type: a.type || 'application/octet-stream', size: a.size || 0 };
-      if (a.data && a.data.length && a.data.length <= budget) { budget -= a.data.length; try { o.hash = await apiAtt(a.name, o.type, a.data); } catch (e) { /* too large to keep here */ } }
-      att.push(o);
-    }
-    await pimPut('mail+', { id: apiIdOf('m', apiAcctId(conn) + ' ' + mid), acct: apiAcctId(conn), box: 'in', mid, re: m.inReplyTo || '', from: m.from, to: m.to, cc: m.cc || [], subj: m.subject, date: m.date, part, pgp: /^\s*-----BEGIN PGP MESSAGE/.test(words), att });
-    added++;
-  }
-  apiNote(conn, Date.now(), added);
-  API_SYNCED.add(apiSpaceKey() + '|' + String(conn.email || conn.account || conn.id));
-  return { added, total: items.length };
-}
-/** the signed-in line under Mail: which Googles can read straight in, when each was last checked, and the check itself */
-function apiMailSection() {
-  const ds = durableGoogles();
-  if (!ds.length || ENGINE.mirror || (typeof forOthers === 'function' && forOthers())) return '';
-  return ds.map((conn) => {
-    const email = conn.email || conn.account || conn.id, key = apiSpaceKey() + '|' + email;
-    if (!API_SYNCED.has(key)) {
-      API_SYNCED.add(key);
-      setTimeout(() => apiPullMail(conn, {}).then((r) => { snack(r.added ? r.added + ' new from Gmail' : 'Gmail is up to date'); D = fold(); render(); }).catch((e) => snack('Gmail did not answer: ' + (e && e.message || e))), 400);
-    }
-    return '<div class="note vis">' + ic('check-circle') + ' Signed in as ' + esc(email) + ' (' + esc(apiWhen(apiLast(conn))) + '). <button class="b" onclick="apiCheckNow(\'' + esc(String(conn.id)) + '\')">Check for new mail</button></div>';
-  }).join('');
-}
-/** the manual check behind the Mail section's button */
-async function apiCheckNow(id) {
-  const conn = durableGoogles().find((c) => String(c.id) === String(id));
-  if (!conn) return snack('That sign-in is gone: open Settings, Connections and sign in again.');
-  snack('Checking Gmail…');
-  try { const r = await apiPullMail(conn, {}); D = fold(); render(); snack(r.added ? r.added + ' new from Gmail' : 'Gmail is up to date'); }
-  catch (e) { snack('Gmail did not answer: ' + (e && e.message || e)); }
-}
 async function copyHelper() {
   if (!mailShareOk()) return; const m = document.getElementById('hmsg');
   // the command carries a fresh invite link: show it as text the person can copy by hand, because the clipboard is not always there (an unfocused document refuses it)
@@ -183,7 +109,6 @@ function vMail() {
   if (waiting.length) h += '<div class="note vis">' + ic('hourglass') + ' ' + waiting.length + ' waiting for your mail helper to send ' + (waiting.length === 1 ? 'it' : 'them') + '. It must be running.</div>';
   for (const o of failed) h += '<div class="alert">' + ic('warning') + ' “' + esc(o.subj || '(no subject)') + '” was not sent: ' + esc(P.done[o.id].err || 'unknown') + '</div>';
   if (box === 'out') h += waiting.map((o) => '<div class="lrow"><div class="lmain mrow">' + avatar(strs(o.to)[0] || '?', o.enc ? 'lock-simple' : '') + '<span class="mt"><span class="l1"><b>To ' + esc(strs(o.to).map(nameOf).join(', ')) + '</b><time>sending…</time></span><em>' + esc(o.subj || '(no subject)') + '</em><small>' + esc(o.enc ? 'Encrypted' : String(o.text || '').replace(/\s+/g, ' ').slice(0, 90)) + '</small></span></div></div>').join('');   // regex-ok: tidy whitespace for display
-  h += apiMailSection();
   if (!P.mail.length && !waiting.length) return h + setupHint();
   if (!list.length && !(box === 'out' && waiting.length)) return h + '<div class="empty tight"><p class="note">' + (box === 'reply' ? 'Nothing is waiting for your answer.' : box === 'arch' ? 'Nothing archived.' : 'Nothing here.') + '</p></div>';
   return h + list.slice(0, 200).map(threadRow).join('');
@@ -396,7 +321,7 @@ async function mountCalendar() {
 function vCalendar() {
   const P = PIM();
   let h = peopleHead('Calendar', '<button class="tool icon" aria-label="Calendars" onclick="calendarsSheet()">' + ic('list-checks') + '</button>' + (ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="newEvent()">' + ic('plus') + ' New event</button>'));
-  if (!P.sources.size) h += '<div class="empty tight"><p class="note" style="max-width:34em;margin:0 auto">Add the calendars you use: follow one by its link (Google, Outlook, holidays, sports), import a file, keep one here, or connect one from iCloud, Fastmail or Nextcloud.</p>' + (ENGINE.mirror ? '' : '<button class="b p" style="margin-top:10px" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>') + '</div>';
+  if (!P.sources.size) h += '<div class="empty tight"><p class="note" style="max-width:34em;margin:0 auto">Add the calendars you use: follow one by its link (Outlook, holidays, sports), import a file, keep one here, or connect one from iCloud, Fastmail or Nextcloud.</p>' + (ENGINE.mirror ? '' : '<button class="b p" style="margin-top:10px" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>') + '</div>';
   return h + '<div id="calhost" class="calhost"></div>';
 }
 function srcWritable() { return [...PIM().sources.values()].filter((x) => x.writable); }
@@ -447,7 +372,7 @@ function toggleCal(id) { const h = hiddenCals(); if (h.has(id)) h.delete(id); el
 async function removeCalendar(id) { const x = PIM().sources.get(id); if (!x || !confirm('Remove “' + x.name + '” and its events from this space?')) return; await act('retract', { of: x.eid }); for (const e of PIM().events.filter((v) => v.sid === id)) await appendQ('retract', { of: e.eid, why: 'cascade' }); D = fold(); closeM(); render(); }
 function addCalendarSheet(why) {
   bottomSheet('Add a calendar', (why ? '<p class="note">' + esc(why) + '</p>' : '') +
-    '<button class="srow" onclick="followSheet()">' + ic('link') + '<span>Follow a link<small>Google, Outlook, holidays, sports: any calendar with an .ics or webcal address</small></span></button>' +
+    '<button class="srow" onclick="followSheet()">' + ic('link') + '<span>Follow a link<small>Outlook, holidays, sports: any calendar with an .ics or webcal address</small></span></button>' +
     '<button class="srow" onclick="importIcs()">' + ic('upload-simple') + '<span>Import a file<small>An .ics file, kept here</small></span></button>' +
     '<button class="srow" onclick="localSheet()">' + ic('calendar-plus') + '<span>A calendar kept here<small>Yours alone, no account needed</small></span></button>' +
     '<button class="srow" onclick="addAccount(\'caldav\')">' + ic('cloud') + '<span>Connect a calendar account<small>iCloud, Fastmail, Nextcloud, or any CalDAV address</small></span></button>');
@@ -458,7 +383,7 @@ function localSheet() { bottomSheet('A calendar kept here', '<input id="lname" c
 async function saveLocal() { const name = document.getElementById('lname').value.trim(); if (!name) return; U.calnew = uid('c') + Date.now().toString(36); await pimPut('calsrc+', { id: U.calnew, kind: 'local', name, color: pickedColor('lcol') }); D = fold(); closeM(); render(); }
 function followSheet() {
   bottomSheet('Follow a link', '<input id="furl" class="txt" placeholder="webcal:// or https:// address" aria-label="Calendar address" inputmode="url" autocapitalize="off"><input id="fname" class="txt" placeholder="Name, e.g. Holidays" aria-label="Name" style="margin-top:8px">' + COLOR_PICK('fcol') +
-    '<p class="note">Google: open the calendar’s settings and copy “Secret address in iCal format”. Outlook: Publish calendar, then copy the ICS link. It is looked at again every hour while this app is open.</p><div id="ferr" class="note" style="color:var(--bad)"></div><button class="b p wide" id="fok" onclick="saveFollow()">Follow</button>' + (hostFetch() ? '' : helperNote()));
+    '<p class="note">Outlook: open Publish calendar and copy the ICS link. It is looked at again every hour while this app is open.</p><div id="ferr" class="note" style="color:var(--bad)"></div><button class="b p wide" id="fok" onclick="saveFollow()">Follow</button>' + (hostFetch() ? '' : helperNote()));
   focusId('furl');
 }
 async function saveFollow() {
@@ -617,15 +542,14 @@ async function saveRule() {
   await pimPut('rule+', rule); D = fold(); closeM(); render();
 }
 
-/* ---- accounts: connect Gmail, iCloud, Fastmail, Yahoo, Outlook or any IMAP/SMTP server. The app password is sealed to the helper's key. ---- */
+/* ---- accounts: connect iCloud, Fastmail, Yahoo, Outlook or any IMAP/SMTP server. The service password is sealed to the helper's key. ---- */
 const PROV = {
-  gmail: { name: 'Gmail', page: 'https://myaccount.google.com/apppasswords', open: 'Open Google app passwords', also: [['Turn on 2-step verification first', 'https://myaccount.google.com/signinoptions/twosv']], note: 'Google only shows app passwords when 2-step verification is on. Name it “Foldbase”, then copy the 16 letters it shows.' },
-  icloud: { name: 'iCloud', page: 'https://account.apple.com/account/manage', open: 'Open your Apple Account', note: 'Sign-In and Security, then App-Specific Passwords.' },
-  fastmail: { name: 'Fastmail', page: 'https://app.fastmail.com/settings/security/devicekeys/new', open: 'Open Fastmail app passwords', note: 'Choose “Mail (IMAP/SMTP)” and “Calendars and Contacts” so it can also read those.' },
-  yahoo: { name: 'Yahoo', page: 'https://login.yahoo.com/account/security/app-passwords', open: 'Open Yahoo app passwords', note: 'Generate an app password for “Other app”.' },
-  outlook: { name: 'Outlook.com', page: 'https://account.live.com/proofs/manage/additional', open: 'Open Microsoft security settings', note: 'Two-step verification must be on to make an app password.' },
-  caldav: { name: 'Calendar account (CalDAV)', page: '', note: 'iCloud: https://caldav.icloud.com/ · Fastmail: https://caldav.fastmail.com/ · Nextcloud: your server’s /remote.php/dav address. Use an app password if there is one.' },
-  other: { name: 'Other mail server', page: '', note: 'Any provider that offers IMAP and SMTP. Use an app password if it has them.' },
+  icloud: { name: 'iCloud', page: 'https://account.apple.com/account/manage', open: 'Open your Apple Account', note: 'Sign-In and Security, then create a password for this app and paste it here.' },
+  fastmail: { name: 'Fastmail', page: 'https://app.fastmail.com/settings/security/devicekeys/new', open: 'Open Fastmail service passwords', note: 'Choose “Mail (IMAP/SMTP)” and “Calendars and Contacts” so it can also read those.' },
+  yahoo: { name: 'Yahoo', page: 'https://login.yahoo.com/account/security/app-passwords', open: 'Open Yahoo service passwords', note: 'Choose “Other app” and paste the password it shows.' },
+  outlook: { name: 'Outlook.com', page: 'https://account.live.com/proofs/manage/additional', open: 'Open Microsoft security settings', note: 'Two-step verification must be on to make a service password.' },
+  caldav: { name: 'Calendar account (CalDAV)', page: '', note: 'iCloud: https://caldav.icloud.com/ · Fastmail: https://caldav.fastmail.com/ · Nextcloud: your server’s /remote.php/dav address. Use a service password if there is one.' },
+  other: { name: 'Other mail server', page: '', note: 'Any provider that offers IMAP and SMTP. Use a service password if it has them.' },
 };
 /* Which devices may hold the accounts (pim-trust.mjs): only helpers the founder approved, each under the key it was approved with. An account is sealed to every approved
    helper, so the password is typed once and any of them that is on keeps the mail coming; one approved later is given it by the others. */
@@ -642,7 +566,7 @@ async function approveHelper(dev) {
   await appendQ('pim-ok=', { dev: h.dev, box: h.box, on: true }); D = fold(); accountsSheet();
 }
 async function revokeHelper(dev) {
-  if (!isMine() || !confirm('Take back this device\'s access to your mail accounts?\n\nIt is asked to forget them. If the device is lost or is not yours, also make a new app password at your provider: a device that does not obey keeps what it already has.')) return;
+  if (!isMine() || !confirm('Take back this device\'s access to your mail accounts?\n\nIt is asked to forget them. If the device is lost or is not yours, also make a new service password at your provider: a device that does not obey keeps what it already has.')) return;
   await appendQ('pim-ok=', { dev, box: '', on: false });
   if (window.PIM_SEAL) await PIM_SEAL.rotate(ENGINE).catch(() => {});   // a helper taken back is given no new key: what it holds stays with it, what is written after is sealed under one it never gets
   D = fold(); accountsSheet();
@@ -665,15 +589,12 @@ function accountsSheet() {
 }
 function addAccount(kind) {
   const p = PROV[kind], other = kind === 'other';
-  const staySigned = kind === 'gmail' && typeof connGoogleStay === 'function'
-    ? '<div class="step"><b>0</b><span>Stay signed in with Google instead: one normal sign-in, no app password and no helper — mail starts flowing straight into this space.</span><div class="links"><button class="b p" onclick="closeM();connGoogleStay(\'google\')">' + ic('fingerprint') + ' Continue with Google</button></div></div>'
-    : '';
+  if (!p) return;
   bottomSheet('Connect ' + p.name,
-    staySigned +
-    (p.page ? '<div class="step"><b>1</b><span>Make an app password.<br><small>' + esc(p.note) + '</small><br><span class="links"><a class="b p" href="' + p.page + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' ' + esc(p.open || 'Open ' + p.name) + '</a>' + (p.also || []).map(([t, u]) => ' <a class="b" href="' + u + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' ' + esc(t) + '</a>').join('') + '</span></span></div>' : '<p class="note">' + esc(p.note) + '</p>') +
+    (p.page ? '<div class="step"><b>1</b><span>Make a service password.<br><small>' + esc(p.note) + '</small><br><span class="links"><a class="b p" href="' + p.page + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' ' + esc(p.open || 'Open ' + p.name) + '</a>' + (p.also || []).map(([t, u]) => ' <a class="b" href="' + u + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' ' + esc(t) + '</a>').join('') + '</span></span></div>' : '<p class="note">' + esc(p.note) + '</p>') +
     '<div class="step"><b>' + (p.page ? '2' : '1') + '</b><span>Paste it here.</span></div>' +
     '<input id="aaddr" class="txt" type="email" inputmode="email" autocomplete="off" autocapitalize="off" placeholder="Email address" aria-label="Email address">' +
-    '<input id="apass" class="txt" type="password" autocomplete="new-password" placeholder="App password (spaces are fine)" aria-label="App password" style="margin-top:8px">' +
+    '<input id="apass" class="txt" type="password" autocomplete="new-password" placeholder="Service password (spaces are fine)" aria-label="Service password" style="margin-top:8px">' +
     '<input id="alabel" class="txt" placeholder="A name for it, e.g. Work (optional)" aria-label="Name" style="margin-top:8px">' +
     (kind === 'caldav' ? '<input id="adav" class="txt" placeholder="Calendar address, https://…" aria-label="CalDAV address" inputmode="url" style="margin-top:8px">' : '') + (other ? '<div style="display:flex;gap:8px;margin-top:8px"><input id="aimap" class="txt" placeholder="IMAP server" aria-label="IMAP server" style="flex:1"><input id="aimapp" class="txt" placeholder="993" value="993" inputmode="numeric" aria-label="IMAP port" style="width:76px"></div><div style="display:flex;gap:8px;margin-top:8px"><input id="asmtp" class="txt" placeholder="SMTP server" aria-label="SMTP server" style="flex:1"><input id="asmtpp" class="txt" placeholder="465 or 587" value="465" inputmode="numeric" aria-label="SMTP port" style="width:76px"></div><input id="adav" class="txt" placeholder="Calendar and contacts address, https://… (optional)" aria-label="CalDAV address" style="margin-top:8px">' : '') +
     '<div id="aerr" class="note" style="color:var(--bad)"></div><button class="b p wide" id="aok" style="margin-top:8px" onclick="connectAccount(\'' + kind + '\')">Connect</button>' + helperNote());
@@ -685,7 +606,7 @@ async function connectAccount(kind) {
   if (!isMine()) return say('Only the device that made this space, or one it has marked as yours, can connect an account, because only those can approve the device that keeps it.', true);
   const hs = approvedHelpers(); if (!hs.length) return say(helperStates().length ? 'Approve a helper first: it is listed below.' : 'Start a helper first: copy the command below and run it on the device that stays on.', true);
   const address = bare(document.getElementById('aaddr').value), pass = document.getElementById('apass').value.split(' ').join('').trim(), label = document.getElementById('alabel').value.trim() || address;
-  if (!address || pass.length < 8) return say('An email address, and the app password you just made.', true);
+  if (!address || pass.length < 8) return say('An email address, and the service password you just made.', true);
   const spec = { address, pass, label, provider: kind === 'other' || kind === 'caldav' ? '' : kind };
   if (kind === 'caldav') { const dav = document.getElementById('adav').value.trim(); if (!/^https?:\/\/\S+$/i.test(dav)) return say('The calendar address, starting with https://', true); spec.calOnly = true; spec.dav = { url: dav }; }   // regex-ok: a web address
   if (kind === 'other') {
@@ -701,7 +622,7 @@ async function connectAccount(kind) {
     for (let i = 0; i < 40; i++) {   // typed gap: how long this waits for the helper (it looks every minute)
       await new Promise((r) => setTimeout(r, 2000)); refreshLog(); D = fold(); const st = PIM().accts.get(id);
       if (st && st.ok) { closeM(); render(); return snack('Connected ' + st.address); }
-      if (st && !st.ok) { b.disabled = false; return say('Not connected: ' + (st.err || 'the sign-in did not work') + '. Check the address and make a fresh app password.', true); }
+      if (st && !st.ok) { b.disabled = false; return say('Not connected: ' + (st.err || 'the sign-in did not work') + '. Check the address and make a fresh service password.', true); }
     }
     b.disabled = false; say('The helper has not answered yet. It looks for new accounts about every minute; is it running? You can close this and check Accounts later.', true);
   } catch (e) { b.disabled = false; say('Could not send it: ' + (e && e.message || e), true); }

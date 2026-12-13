@@ -206,7 +206,7 @@
   }
 
   /* ---- extra storage: the owner's own, used by their inbox for what is waiting ---- */
-  const KINDS = [['filen', 'Filen (recommended)'], ['gscript', 'Google Drive'], ['webdav', 'Koofr, Nextcloud and others (app password)'], ['s3', 'Backblaze B2 and other S3 storage (key)'], ['dropbox', 'Dropbox (your own Dropbox app)']];
+  const KINDS = [['filen', 'Filen (recommended)'], ['webdav', 'Koofr, Nextcloud and others (service password)'], ['s3', 'Backblaze B2 and other S3 storage (key)'], ['dropbox', 'Dropbox (your own Dropbox app)']];
   const inboxHere = () => chosen();
   const box = (k, label, placeholder, type) => field(label, '<input class="txt" data-s="' + k + '" placeholder="' + esc(placeholder || '') + '"' + (type ? ' type="password" autocomplete="off"' : '') + '>');
   const storageFields = (kind) => (kind === 'filen' ? '<p class="note">No Filen account yet? <a href="https://filen.io" target="_blank" rel="noopener">Make a free one</a>, then sign in here. Your password is used on this device only and is not kept.</p>' + box('email', 'Filen email') + box('password', 'Filen password', '', true) + box('code', '6-digit code, only if you turned two-step sign-in on')
