@@ -40,7 +40,7 @@ function fold(upto){
    case 'blk+':{const d=S.docs.find(x=>x.id===b.doc);if(d){const nb={id:b.id,bn:b.bn||null,t:b.t||'p',x:b.x||'',h:b.h||null,done:false,eid:e.id,dead:dead.has(e.id)};const i=b.after?d.blocks.findIndex(x=>x.id===b.after):-1;if(b.after&&i<0)d.blocks.push(nb);else d.blocks.splice(i+1,0,nb);}break;}
    case 'blk=':{const d=S.docs.find(x=>x.id===b.doc);const k=d&&d.blocks.find(x=>x.id===b.id);if(k){if('bn' in b)k.bn=b.bn;else if(b.x!=null||b.t)k.bn=null;if(b.x!=null)k.x=b.x;if('h' in b)k.h=b.h;if(b.t)k.t=b.t;if(b.done!=null)k.done=b.done;}break;}
    case 'voice+':{const d=S.docs.find(x=>x.id===b.doc);if(d)d.voice.push({hash:b.hash,secs:b.secs,mime:b.mime});break;}
-   case 'voice-t=':{const d=S.docs.find(x=>x.id===b.doc),v=d&&d.voice.find(x=>x.hash===b.hash);if(v){v.words=b.words;v.tmodel=b.model;}break;}
+   case 'voice-t=':{const d=S.docs.find(x=>x.id===b.doc),v=d&&d.voice.find(x=>x.hash===b.hash);if(v){v.words=b.words;v.tmodel=b.model;v.text=b.text||'';v.edited=!!b.edited;v.tlang=b.lang||'';v.twave=!!b.waveform;}break;}
    case 'read':(S.reads[b.hash]=S.reads[b.hash]||[]).push({...b,eid:e.id,seq:e.seq});break;
    case 'map':{(S.maps[b.src]=S.maps[b.src]||{})[b.col]={...b,n:e.seq,eid:e.id};S.mapLog.push({...b,n:e.seq,ts:e.ts});break;}
   }}
