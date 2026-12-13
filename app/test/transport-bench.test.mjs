@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import * as N from '../net.mjs';
 import { socksStandin } from './socks-standin.mjs';
-import { preferDirectForSelf } from '../commons-transport.mjs';
+import { preferDirectForSelf, orderDirectPeers } from '../commons-transport.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const mock = (name, ms, bytes) => { let calls = 0; return { name, calls: () => calls, raw: { get: async () => { calls++; await sleep(ms); return bytes; } } }; };
@@ -44,4 +44,14 @@ test('3. same-account peers dial first; strangers keep their speed order; nobody
   const ordered = preferDirectForSelf(peers, 'me');
   assert.deepEqual(ordered.map((p) => p.id), ['a', 'b', 'x', 'y'], 'mine first (stable), then strangers in given order');
   assert.deepEqual(preferDirectForSelf([], 'me'), [], 'empty in, empty out');
+});
+
+test('4. orderDirectPeers: mine first by id or node, then low reluctance, stable and total (never drops, never throws)', () => {
+  const rel = new Map([['bad', 5], ['ok', 0]]);
+  const peers = [{ id: 's1' }, { id: 'bad' }, { id: 'ok' }, { id: 'm1' }, { node: 'd:m2' }];
+  const ordered = orderDirectPeers(peers, { myDevices: ['m1', 'm2'], reluctanceOf: (id) => rel.get(id) || 0 });
+  assert.deepEqual(ordered.map((p) => p.id || p.node), ['m1', 'd:m2', 's1', 'ok', 'bad'], 'mine (by id and by d: node) first, then eager in input order, then reluctant');
+  assert.deepEqual(orderDirectPeers(null, {}), []);
+  assert.deepEqual(orderDirectPeers([{ id: 'a' }, { id: null }, {}], {}).length, 3, 'missing ids do not throw and are not dropped');
+  assert.deepEqual(orderDirectPeers([{ id: 'a' }], { reluctanceOf: () => { throw new Error('x'); } }).map((p) => p.id), ['a'], 'a throwing reluctance does not break dialing');
 });
