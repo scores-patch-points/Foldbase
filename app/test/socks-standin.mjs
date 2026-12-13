@@ -3,7 +3,7 @@
 import net from 'node:net';
 
 export async function socksStandin({ port = 0, glue = false } = {}) {
-  const names = new Map(), asked = [], open = new Set();
+  const names = new Map(), asked = [], open = new Set(), auths = [];
   const server = net.createServer((client) => {
     open.add(client); client.on('close', () => open.delete(client)); client.on('error', () => {});
     let buf = Buffer.alloc(0), step = 'hello';
@@ -11,7 +11,19 @@ export async function socksStandin({ port = 0, glue = false } = {}) {
       buf = Buffer.concat([buf, d]);
       if (step === 'hello') {
         if (buf.length < 2 || buf.length < 2 + buf[1]) return;
-        buf = buf.subarray(2 + buf[1]); step = 'request'; client.write(Buffer.from([5, 0]));
+        const methods = [...buf.subarray(2, 2 + buf[1])];
+        buf = buf.subarray(2 + buf[1]);
+        if (methods.includes(2)) { step = 'auth'; client.write(Buffer.from([5, 2])); return; }
+        step = 'request'; client.write(Buffer.from([5, 0]));
+      }
+      if (step === 'auth') {
+        if (buf.length < 2) return;
+        const ulen = buf[1]; if (buf.length < 2 + ulen + 1) return;
+        const plen = buf[2 + ulen]; if (buf.length < 2 + ulen + 1 + plen) return;
+        const user = buf.toString('utf8', 2, 2 + ulen), pass = buf.toString('utf8', 3 + ulen, 3 + ulen + plen);
+        auths.push({ user, pass });
+        buf = buf.subarray(3 + ulen + plen); step = 'request'; client.write(Buffer.from([1, 0]));
+        if (!buf.length) return;
       }
       if (step !== 'request' || buf.length < 5) return;
       const atyp = buf[3], at = atyp === 3 ? 5 : 4, size = atyp === 3 ? buf[4] : atyp === 1 ? 4 : 16;
@@ -35,7 +47,7 @@ export async function socksStandin({ port = 0, glue = false } = {}) {
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
   return {
-    port: server.address().port, names, asked,
+    port: server.address().port, names, asked, auths,
     close: () => new Promise((resolve) => { for (const s of open) s.destroy(); server.close(() => resolve()); }),
   };
 }
