@@ -7,12 +7,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openSpace, parseJoin, joinLink } from '../engine.mjs';
-import { gmailCarrier } from '../gmail.mjs';
+import * as Outlook from '../outlook.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as S from './mail-standins.mjs';
 
 const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
-const ID = '123-abc.apps.googleusercontent.com', opened = [], servers = [];
+const ID = 'tenant1.example/11111111-2222-3333-4444-555555555555', opened = [], servers = [];
 after(() => { for (const s of opened) s.close(); for (const s of servers) { s.closeAllConnections(); s.close(); } });
 const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => { servers.push(s); r(`http://127.0.0.1:${s.address().port}`); }));
 const names = (sp) => sp.view().filter((e) => e.op === 'ws+').map((e) => e.body.name).sort();
@@ -20,13 +20,13 @@ const sync = async (...s) => { for (let i = 0; i < 3; i++) for (const x of s) aw
 
 /** one mailbox, the account of one person, and any number of that person's devices on it */
 async function account() {
-  const g = S.gmail(), api = await listen(g.server), carrier = () => gmailCarrier(ID, { token: () => 'ok', api, fresh: 0, shard: 8000 });
-  const open = async (x = {}) => { const s = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, adapters: { gmail: carrier }, ...x }); opened.push(s); return s; };
+  const g = S.graph(), api = await listen(g.server), carrier = () => Outlook.outlookCarrier(ID, { token: () => 'ok', api: api + '/v1.0', fresh: 0, shard: 8000 });
+  const open = async (x = {}) => { const s = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, adapters: { outlook: carrier }, ...x }); opened.push(s); return s; };
   return { g, open, carrier };
 }
 const idOf = (a, b) => a.devices().find((d) => d.id === b.writer.split('.')[1]).pub;
-async function history(n = 30, size = 0) { const W = await account(), a = await W.open(), link = await a.share({ routes: [`gmail:${ID}`] }); for (let i = 1; i <= n; i++) { a.append('ws+', { id: `h${i}`, name: `HISTORY-${i}`, ...(size ? { pad: 'x'.repeat(size) } : {}) }); await a.settle(); await a.syncOnce(); } return { W, a, link }; }
-const sizeOf = (g, from = 0) => g.messages.slice(from).reduce((n, m) => n + m.raw.length, 0);
+async function history(n = 30, size = 0) { const W = await account(), a = await W.open(), link = await a.share({ routes: [`outlook:${ID}`] }); for (let i = 1; i <= n; i++) { a.append('ws+', { id: `h${i}`, name: `HISTORY-${i}`, ...(size ? { pad: 'x'.repeat(size) } : {}) }); await a.settle(); await a.syncOnce(); } return { W, a, link }; }
+const sizeOf = (g, from = 0) => g.messages.slice(from).reduce((n, m) => n + (m.text || '').length + (m.bytes || '').length, 0);
 
 test('removing a device does not send the history again: the devices that stay read it under the epoch it was sealed under', async () => {
   const { W, a, link } = await history(20, 15_000), b = await W.open({ join: link }), c = await W.open({ join: link }); await sync(a, b, c, a, b, c); assert.equal(names(c).length, 20);

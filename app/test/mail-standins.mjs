@@ -1,4 +1,4 @@
-// Stand-ins for three mail providers' calls, so one conformance suite (mailstore.test.mjs) can hold every adapter to the same behaviour. None is the real service:
+// Stand-ins for two mail providers' calls, so one conformance suite (mailstore.test.mjs) can hold every adapter to the same behaviour. None is the real service:
 // they keep what they are sent, order it newest first, preview its text, page it, and can be made busy or made to fail the first shard.
 import http from 'node:http';
 
@@ -9,33 +9,6 @@ const serve = (handler, latency = { ms: 0 }) => { const server = http.createServ
 const flakyFor = () => ({ fail429: 0, failShard0: 0 });
 const slow = () => ({ ms: 0 });   // g.latency.ms = 120 makes every call take that long, as a real mailbox over the internet does
 const textBetween = (raw) => (/Content-Type: text\/plain; charset=utf-8\r\n\r\n([\s\S]*?)\r\n\r\n/.exec(raw) || [])[1] || '';   // regex-ok: the text part of a message this test wrote
-
-export function gmail({ page = 500, previewLen = 100, email = `person-${Math.random().toString(36).slice(2, 10)}@example.invalid` } = {}) {
-  const labels = [], messages = [], flaky = flakyFor(), stats = { pages: 0, reads: 0 }; let serial = 0;   // an id is never given twice, even after a delete
-  const latency = slow(), server = serve(async (req, body, send, u) => {
-    if (flaky.fail429 > 0) { flaky.fail429--; return send(429, {}); }
-    const p = u.pathname.replace('/gmail/v1/users/me', ''), j = body.length ? JSON.parse(body.toString()) : null;
-    if (req.method === 'GET' && p === '/profile') return send(200, { emailAddress: email });
-    if (req.method === 'GET' && p === '/labels') return send(200, { labels: labels.map((l) => ({ id: l.id, name: l.name })) });
-    if (req.method === 'POST' && p === '/labels') { const l = { id: `Label_${labels.length + 1}`, ...j }; labels.push(l); return send(200, { id: l.id, name: l.name }); }
-    if (req.method === 'POST' && p === '/messages') {
-      const raw = Buffer.from(j.raw.replaceAll('-', '+').replaceAll('_', '/'), 'base64').toString('latin1');
-      if (flaky.failShard0 > 0 && /X-Foldbase: 1 \S+ 0\//.test(raw)) { flaky.failShard0--; return send(400, {}); }   // regex-ok: a test stand-in reading its own header
-      const m = { id: `m${++serial}`, folder: j.labelIds.join(','), raw: j.raw, text: textBetween(raw), n: serial }; messages.push(m); return send(200, { id: m.id, threadId: m.id });
-    }
-    if (req.method === 'GET' && p === '/threads') {
-      stats.pages++; const mine = messages.filter((m) => m.folder === u.searchParams.get('labelIds')).reverse(), from = Number(u.searchParams.get('pageToken') || 0);
-      return send(200, { threads: mine.slice(from, from + page).map((m) => ({ id: m.id, snippet: entities(preview(m.text, previewLen)) })), nextPageToken: from + page < mine.length ? String(from + page) : undefined });
-    }
-    const one = /^\/messages\/(\w+)(\/trash)?$/.exec(p);   // regex-ok: a test stand-in's route
-    if (one && req.method === 'GET') { stats.reads++; const m = messages.find((x) => x.id === one[1]); return m ? send(200, { id: m.id, raw: m.raw }) : send(404, {}); }
-    if (one && one[2]) { const i = messages.findIndex((x) => x.id === one[1]); if (i >= 0) messages.splice(i, 1); return send(200, {}); }
-    send(404, {});
-  }, latency);
-  const plain = () => messages.map((m) => Buffer.from(m.raw.replaceAll('-', '+').replaceAll('_', '/'), 'base64').toString('latin1')).join('');
-  const tamper = (i) => { const raw = Buffer.from(messages[i].raw.replaceAll('-', '+').replaceAll('_', '/'), 'base64').toString('latin1').replace('filename="locked.bin"\r\n\r\n', (m) => `${m}AAAA`); messages[i].raw = Buffer.from(raw, 'latin1').toString('base64').replaceAll('+', '-').replaceAll('/', '_'); };
-  return { latency, server, messages, flaky, stats, plain, tamper, hiddenOnly: () => messages.every((m) => m.folder === 'Label_1') && labels[0].labelListVisibility === 'labelHide' };
-}
 
 export function graph({ page = 100, previewLen = 255, archive = false } = {}) {
   const box = Math.random().toString(36).slice(2, 8);   // a folder's id is not the same in any other mailbox

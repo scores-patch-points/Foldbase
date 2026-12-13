@@ -70,7 +70,7 @@ export const APP_KINDS = [
   { op: 'shs=', kind: 'sheet-tabs', cell: 'DEF·Figure', addr: (b) => `sheet:${b.doc}:tabs` },
   // the video relay of this space
   { op: 'ice=', kind: 'ice-set', cell: 'DEF·Figure', addr: (b) => 'ice:relay' },
-  // mail, calendar and contacts: the helper device (app/pim.mjs) holds the app password and writes what it reads from the person's own provider as
+  // mail, calendar and contacts: the helper device (app/pim.mjs) holds the service password and writes what it reads from the person's own provider as
   // entries; a request to send or add is an entry too, and the helper writes back when it is done. A person's private key never appears here
   // unsealed: it is kept under their own passphrase.
   { op: 'mail+', kind: 'mail', cell: 'INS·Figure', addr: (b) => `mail:${b.id}`, bulk: { named: (b) => (b.part ? b.part.h : null), keyed: (b) => (b.part ? b.part.h : null) } },

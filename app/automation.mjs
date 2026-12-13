@@ -169,7 +169,7 @@ export const CONNECTORS = [
   { id: 'weather', cat: 'Weather', label: 'Weather (Open-Meteo)', note: 'no key needed', pick: 'current_weather.temperature,current_weather.windspeed,current_weather.weathercode', node: { type: 'http', fields: { method: 'GET', url: 'https://api.open-meteo.com/v1/forecast?latitude=40.7&longitude=-74.0&current_weather=true' } } },
 
   // Comms
-  { id: 'email', cat: 'Comms', label: 'Email (IMAP/SMTP)', note: 'app password; server holds the secret', pick: 'from,subject,date', node: { type: 'email', fields: { action: 'fetch' } } },
+  { id: 'email', cat: 'Comms', label: 'Email (IMAP/SMTP)', note: 'service password; server holds the secret', pick: 'from,subject,date', node: { type: 'email', fields: { action: 'fetch' } } },
   { id: 'slack', cat: 'Comms', label: 'Slack webhook', note: 'incoming-webhook URL', pick: '', node: { type: 'http', fields: { method: 'POST', url: 'https://hooks.slack.com/services/<token>', headers: '{"Content-Type":"application/json"}', body: '{"text":"hello"}' } } },
   { id: 'discord', cat: 'Comms', label: 'Discord webhook', note: 'webhook URL', pick: '', node: { type: 'http', fields: { method: 'POST', url: 'https://discord.com/api/webhooks/<id>/<token>', headers: '{"Content-Type":"application/json"}', body: '{"content":"hello"}' } } },
 ];
