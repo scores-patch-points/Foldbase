@@ -131,10 +131,12 @@ export function gmailCarrier(clientId, { token, api, shard = SHARD, fresh = 1500
 // without the person. A durable login is an authorization CODE (PKCE, no secret needed for a public client)
 // traded for tokens with offline access: Google answers a refresh token, and any device holding it mints its
 // own access tokens from then on — that is what "stays logged in" is made of. Narrow scopes on purpose:
-// readonly for reading, send for sending, openid+email so the app can say who signed in. Never gmail.modify.
+// readonly for reading, send for sending, the app's own private Drive folder (drive.appdata: only what this
+// app put there, so the same sign-in opens the person's spaces), openid+email so the app can say who signed
+// in. Never gmail.modify, never the whole Drive.
 export const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-export const MAIL_SCOPES = 'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send';
+export const MAIL_SCOPES = 'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive.appdata';
 
 /** the address to send the person to for a durable grant. Offline access + consent every time, so a refresh token comes back even when one was given before. */
 export function authCodeUrl({ clientId, scope = MAIL_SCOPES, challenge, state, redirect }) {
