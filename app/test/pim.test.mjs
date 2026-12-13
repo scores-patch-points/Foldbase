@@ -37,7 +37,7 @@ test('1. mail, events and contacts come into the space once, and the next pass a
   const again = await pimPass(s, dir, f.deps); assert.equal(again.mail, 0); assert.deepEqual(again.dav, { events: 0, contacts: 0 });
   assert.deepEqual(f.calls.imap, [0, 4], 'the second read asked only for mail after the last one');
   assert.equal(ops(s, 'mail+').length, 1); assert.equal(new TextDecoder().decode(await s.readSealed(ops(s, 'mail+')[0].body.part)), 'Hi there'); assert.ok(!JSON.stringify(s.view()).includes('Hi there'), 'the words are not in the log');
-  assert.ok(![...JSON.stringify(s.view())].join('').includes('abcd efgh'), 'the app password is nowhere in the space');
+  assert.ok(![...JSON.stringify(s.view())].join('').includes('abcd efgh'), 'the service password is nowhere in the space');
   f.deps.dav = () => ({ pull: async () => ({ calendars: [], books: [], events: [{ uid: 'e1', title: 'Stand-up moved', start: '2026-12-15T15:00:00.000Z', end: '', allDay: false, place: '', notes: '', repeats: '', cancelled: false, calendar: 'Home' }], contacts: [] }) });
   assert.equal((await pimPass(s, dir, f.deps)).dav.events, 1, 'a changed event is a new entry; the old one stays in the log');
 });
@@ -71,7 +71,7 @@ test('4. events and contacts the person adds are written to their provider; the 
   s.append('ct-out+', { id: 'ct1', name: 'Grace', emails: ['g@x.org'], phones: [], book: 'People' });
   await pimPass(s, dir, f.deps); assert.deepEqual(f.calls.added, [['event', '/cal/home/', 'Lunch'], ['contact', '/card/main/', 'Grace']]);
   assert.equal(fs.statSync(path.join(dir, 'pim.json')).mode & 0o077, 0, 'no one else can read the password file');
-  assert.equal(configFor('me@icloud.com', 'x').dav.url, 'https://caldav.icloud.com/'); assert.equal(configFor('me@gmail.com', 'x').dav, null, 'Google needs a different sign-in for calendar and contacts');
+  assert.equal(configFor('me@icloud.com', 'x').dav.url, 'https://caldav.icloud.com/'); assert.equal(configFor('me@outlook.com', 'x').dav, null, 'Outlook has no CalDAV address here');
   assert.match(idOf('m', 'a@x'), /^m[0-9a-f]{14}$/);
 });
 
@@ -115,13 +115,13 @@ test('7. an account sent from the app arrives sealed: the helper opens it, check
   await pimPass(H, dir, f.deps); await A.syncOnce();   // the helper announces itself
   await approve(A, H);
   const helper = A.view().find((e) => e.op === 'pim-helper=' && e.body.dev === H.devicePub); assert.ok(helper, 'the app can see a helper and its key');
-  const w = await A.sealFor(helper.body.box, JSON.stringify({ address: 'me@gmail.com', pass: 'abcd efgh ijkl mnop'.split(' ').join(''), label: 'Personal', provider: 'gmail' }));
+  const w = await A.sealFor(helper.body.box, JSON.stringify({ address: 'me@yahoo.com', pass: 'abcd efgh ijkl mnop'.split(' ').join(''), label: 'Personal', provider: 'yahoo' }));
   A.append('pim-cred+', { id: 'acct1', to: H.devicePub, label: 'Personal', w }); await A.syncOnce(); await H.syncOnce();
   assert.ok(!JSON.stringify(A.view()).includes('abcdefghijklmnop'), 'the password is not in the log in the clear');
   await assert.rejects(A.openSealed(w), 'only the helper can open it');
-  const r = await pimPass(H, dir, f.deps); assert.equal(r.accounts.added, 1); assert.deepEqual(checks, [['imap', 'imap.gmail.com', 'me@gmail.com'], ['smtp', 'smtp.gmail.com', 465]]);
+  const r = await pimPass(H, dir, f.deps); assert.equal(r.accounts.added, 1); assert.deepEqual(checks, [['imap', 'imap.mail.yahoo.com', 'me@yahoo.com'], ['smtp', 'smtp.mail.yahoo.com', 465]]);
   const kept = JSON.parse(fs.readFileSync(path.join(dir, 'pim.json'), 'utf8')).accounts[0]; assert.equal(kept.mail.pass, 'abcdefghijklmnop'); assert.equal(kept.id, 'acct1'); assert.equal(fs.statSync(path.join(dir, 'pim.json')).mode & 0o077, 0);
-  const st = ops(H, 'pim-acct=').at(-1).body; assert.equal(st.ok, true); assert.equal(st.address, 'me@gmail.com'); assert.ok(!JSON.stringify(H.view()).includes('abcdefghijklmnop'));
+  const st = ops(H, 'pim-acct=').at(-1).body; assert.equal(st.ok, true); assert.equal(st.address, 'me@yahoo.com'); assert.ok(!JSON.stringify(H.view()).includes('abcdefghijklmnop'));
   assert.equal((await pimPass(H, dir, f.deps)).accounts.added, 0, 'taken once');
 });
 
