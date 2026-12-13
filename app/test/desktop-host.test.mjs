@@ -43,9 +43,11 @@ test('the host object the page is given has every method the Browser screen call
   for (const name of used) if (!optional.has(name) && !['includes', 'history'].includes(name))   // history is used only where the host says it has it (has('history')); this one does not: the screen keeps its own
     assert.ok(exposed.has(name), `the screen calls host.${name}() and the preload does not give it`);
   for (const name of ['features', 'surface', 'about', 'subscribe', 'dispose', 'configure', 'answer', 'clear', 'download']) assert.ok(exposed.has(name), name);
-  const sent = new Set([...pre.matchAll(/call\('(\w+)'/g)].map((m) => m[1])), answered = new Set([...main.matchAll(/ipcMain\.handle\(H \+ '(\w+)'/g)].map((m) => m[1]));   // regex-ok: our own source
-  assert.deepEqual([...sent].filter((n) => !answered.has(n)), [], 'every message the preload sends is answered'); assert.deepEqual([...answered].filter((n) => !sent.has(n)), [], 'and every handler is used');
-  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
+  const chan = { '': 'H', p: 'P', x: 'X' };
+  const sent = new Map([...pre.matchAll(/([px]?)call\('(\w+)'/g)].map((m) => [`${chan[m[1]]}:${m[2]}`, 1]));   // regex-ok: our own source
+  const answered = new Set([...main.matchAll(/ipcMain\.handle\(([HPX]) \+ '(\w+)'/g)].map((m) => `${m[1]}:${m[2]}`));   // regex-ok: our own source
+  assert.deepEqual([...sent.keys()].filter((n) => !answered.has(n)), [], 'every message the preload sends is answered'); assert.deepEqual([...answered].filter((n) => !sent.has(n)), [], 'and every handler is used');
+  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
   for (const f of ['tabs', 'private', 'find', 'zoom', 'downloads', 'print', 'bookmarks', 'clear']) assert.ok(pre.includes(`'${f}'`), `feature ${f}`);
 });
 

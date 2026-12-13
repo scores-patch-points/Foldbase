@@ -31,9 +31,14 @@ async function pair(url) {
   for (const p of PATHS) await session.defaultSession.cookies.set({ url, name: COOKIES.bridge, value: encodeURIComponent(key), path: p, httpOnly: true, sameSite: 'strict', expirationDate: Math.floor(Date.now() / 1000) + 31536000 });
 }
 
-const browsers = createBrowsers({ emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); } });
+const { createPasswords } = require('./passwords.cjs');
+const { createExtensions } = require('./extensions.cjs');
+// Stores are made once the app is ready (the user-data folder depends on the app name, set there).
+let passwords = null, extensions = null, browsers = null;
 const from = (e) => BrowserWindow.fromWebContents(e.sender);
 const H = 'foldbase:browser:';
+const P = 'foldbase:passwords:';
+const X = 'foldbase:extensions:';
 ipcMain.handle(H + 'open', (e, t) => browsers.open(from(e), { id: String(t.id), url: String(t.url || ''), isPrivate: !!t.private }));
 ipcMain.handle(H + 'close', (e, id) => browsers.close(from(e), String(id)));
 ipcMain.handle(H + 'show', (e, id) => browsers.show(from(e), String(id)));
@@ -47,6 +52,26 @@ ipcMain.handle(H + 'download', (_e, id, action) => browsers.download(String(id),
 ipcMain.handle(H + 'clear', (_e, cookies, cache) => browsers.clear(!!cookies, !!cache));
 ipcMain.handle(H + 'configure', (e, keep) => browsers.configure(from(e), !!keep));
 ipcMain.handle(H + 'dispose', (e) => browsers.dispose(from(e)));
+ipcMain.handle(P + 'available', () => !!(passwords && passwords.available()));
+ipcMain.handle(P + 'list', () => (passwords ? passwords.list() : []));
+ipcMain.handle(P + 'save', (_e, origin, username, password) => { if (!passwords) throw new Error('the password store is not ready'); return passwords.save(String(origin || ''), String(username || ''), String(password || '')); });
+ipcMain.handle(P + 'remove', (_e, origin) => !!(passwords && passwords.remove(String(origin || ''))));
+ipcMain.handle(P + 'scrape', (e, id) => browsers.readLogin(from(e), String(id || '')));
+ipcMain.handle(P + 'fill', (e, id) => browsers.fillLogin(from(e), String(id || '')));
+ipcMain.handle(X + 'list', async () => {
+  if (!extensions) return [];
+  const st = new Map(extensions.status().map((s) => [s.folder, s]));
+  return extensions.list().map((x) => ({ ...x, ok: st.has(x.folder) ? st.get(x.folder).ok !== false : null, error: (st.get(x.folder) || {}).error || '' }));
+});
+ipcMain.handle(X + 'add', async () => {
+  if (!extensions) throw new Error('extensions are not ready');
+  const { dialog } = require('electron');
+  const picked = await dialog.showOpenDialog({ properties: ['openDirectory'], message: 'Choose the unpacked extension’s folder (the one holding manifest.json)' });
+  if (picked.canceled || !picked.filePaths.length) return null;
+  return extensions.add(picked.filePaths[0]);
+});
+ipcMain.handle(X + 'remove', async (_e, folder) => !!(extensions && extensions.remove(String(folder || ''))));
+ipcMain.handle(X + 'restart', () => { app.relaunch(); app.exit(0); });
 
 function makeWindow() {
   win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true } });
@@ -69,6 +94,13 @@ function menu() {
 
 app.whenReady().then(async () => {
   app.setName('Foldbase');
+  const userData = app.getPath('userData');
+  const { safeStorage, session: ses } = require('electron');
+  passwords = createPasswords({ safeStorage, fs: require('node:fs'), path, dir: userData });
+  extensions = createExtensions({ fs: require('node:fs'), path, dir: userData, load: async (folder) => ses.defaultSession.loadExtension(folder) });
+  browsers = createBrowsers({ emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); }, passwords });
+  const ext = await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
+  console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);
   const port = await startServer(); origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
   await pair(origin); console.log('Foldbase: the bridges\' key is in this window\'s session');
   const own = (contents) => contents.getURL().startsWith(origin);   // the permissions below are for Foldbase's own window; a page in a tab is asked about through the screen

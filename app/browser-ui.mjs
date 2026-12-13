@@ -96,6 +96,8 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   if (!doc.getElementById('bz-style')) doc.head.append(el('style', { id: 'bz-style', text: CSS }));
   const has = (f) => host.features.includes(f);
   const mine = store || ownStore();
+  const PW = () => globalThis.foldbaseHost && globalThis.foldbaseHost.passwords;   // the desktop app's sealed logins; nowhere else
+  const EX = () => globalThis.foldbaseHost && globalThis.foldbaseHost.extensions;   // the desktop app's unpacked extensions; nowhere else
   const data = C.dataOf({ space, store: mine });
   // a space this device may only read (a mirror) refuses a write: say so instead of failing quietly
   const save = (w) => { try { data.write(w); } catch (e) { notice = { text: `Not saved: ${e.message}`, warn: true }; paint(); } };
@@ -338,6 +340,24 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     return el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: 'Home page' }), el('div', { class: 'bz-mut', text: 'What the Home button opens. Leave it empty to use the new tab page.' }), msg), input, btn('Save home page', 'Save', saveHome));
   };
 
+  /** unpacked extensions, for the desktop app only: what loaded, what would not, and what changes on restart */
+  let extDirty = false;   // adding or removing takes effect on restart: set below, read on every draw
+  const extBlock = () => {
+    const list = el('div'), say = el('div', { class: 'bz-mut' });
+    const fill = async () => {
+      if (!EX()) return;
+      let items = [];
+      try { items = await EX().list(); } catch (e) { say.textContent = e.message; return; }
+      if (!items.length) { list.replaceChildren(el('div', { class: 'bz-mut', text: 'None yet. Unpacked folders only: point at the folder holding manifest.json.' })); return; }
+      list.replaceChildren(...items.map((x) => row(x.name, (x.version ? `v${x.version} · ` : '') + (x.ok === false ? `would not load: ${x.error || 'unknown reason'}` : x.ok ? 'loaded' : 'loads on restart'), () => {}, btn('Remove', 'Remove', async () => { try { await EX().remove(x.folder); } catch (e) { say.textContent = e.message; return; } extDirty = true; paint(); }))));
+    };
+    fill();
+    return el('div', {},
+      el('p', { class: 'bz-mut', text: 'Unpacked extensions, loaded on every start. The store, billing and some Chrome-only calls are not here: an extension that needs them will say so instead of working halfway.' }),
+      el('p', {}, btn('Add unpacked extension…', 'Add unpacked extension', async () => { try { const added = await EX().add(); if (added) { extDirty = true; paint(); } } catch (e) { say.textContent = e.message; } }, { class: 'btn' }), extDirty ? btn('Restart to apply', 'Restart to apply', () => EX().restart(), { class: 'btn' }) : null),
+      say, list);
+  };
+
   function paintPanel() {
     const which = shown();
     panelEl.hidden = !which;
@@ -371,6 +391,36 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
           d.state === 'progress' && d.total ? el('div', { class: 'bz-bar2' }, el('i', { style: `width:${Math.min(100, Math.round((d.received / d.total) * 100))}%` })) : null),
           d.state === 'progress' ? btn('Cancel download', 'Cancel', () => host.download?.(d.id, 'cancel')) : d.state === 'done' ? [btn('Open', 'Open', () => host.download?.(d.id, 'open')), btn('Show in folder', 'Show', () => host.download?.(d.id, 'show'))] : null)) : [el('div', { class: 'bz-empty', text: has('downloads') ? 'Nothing downloaded yet.' : 'This surface hands downloads to the browser itself.' })])],
       send: () => [el('h2', { text: 'Send this page to another device' }), ...Object.entries(folded.devices).map(([id, d]) => row(d.name || id.slice(0, 8), id.slice(0, 8), () => { const t = tab(); if (t) save(C.write.send({ to: id, url: t.url, title: t.title })); panel = null; notice = { text: `Sent to ${d.name || 'the device'}.` }; sync(); paint(); }))],
+      passwords: () => {
+        const list = el('div'), say = el('div', { class: 'bz-mut' });
+        let pending = null;
+        const fill = async () => {
+          if (!PW()) return;
+          let items = [];
+          try { items = await PW().list(); } catch { items = []; }
+          list.replaceChildren(...(items.length ? items.map((m) => row(host_of(m.origin), m.username || '(no username)', () => {}, btn('Forget', 'Forget', async () => { try { await PW().remove(m.origin); } catch (e) { say.textContent = e.message; return; } fill(); paint(); }))) : [el('div', { class: 'bz-empty', text: 'No saved logins yet. Open a site, sign in, then save it here.' })]));
+        };
+        fill();
+        const t = tab();
+        const here = t && t.url && /^https?:\/\//.test(t.url) && !t.private ? host_of(t.url) : '';
+        const ask = async () => {
+          say.textContent = 'Reading the login form on this page…';
+          let found = null;
+          try { found = t && await PW().scrape(t.id); } catch (e) { say.textContent = e.message; return; }
+          if (!found || !found.password) { say.textContent = 'No login form found on this page. Sign in first, then save.'; return; }
+          pending = found;
+          say.replaceChildren(el('span', { text: `Save the login for ${host_of(found.origin)} as ${found.username || '(no username)'}? ` }), btn('Save login', 'Save', keep), btn('Not now', 'Cancel', () => { pending = null; paint(); }));
+        };
+        const keep = async () => {
+          if (!pending) return;
+          try { await PW().save(pending.origin, pending.username, pending.password); } catch (e) { say.textContent = e.message; return; }
+          pending = null; paint();
+        };
+        return [el('h2', { text: 'Logins & passwords' }),
+          el('p', { class: 'bz-mut', text: 'Kept on this computer, sealed with its own key. Filled into the site they belong to, and nowhere else. Never written to your space, never synced.' }),
+          here ? btn('Save login for this site', `Save the login for ${here}`, ask, { class: 'btn' }) : el('p', { class: 'bz-mut', text: 'Open a site in a normal (not private) tab, sign in, then come back here to save it.' }),
+          say, list];
+      },
       settings: () => [el('h2', { text: 'Settings' }),
         choose('search', 'Search engine', Object.keys(C.SEARCH).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), 'Used by the address bar and by the search box in the app.'),
         homeRow(),
@@ -382,6 +432,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         el('h3', { text: 'What sites may do' }),
         ...(Object.keys(folded.sites).length ? Object.entries(folded.sites).flatMap(([o, perms]) => Object.entries(perms).map(([p, v]) => row(host_of(o), `${v === 'allow' ? 'Allowed' : 'Blocked'}: ${C.PERMISSION_WORDS[p] || p}`, () => {}, btn('Ask again', 'Ask again', () => save(C.write.site(o, p, null)))))) : [el('div', { class: 'bz-mut', text: 'Every site is asked before it uses your camera, microphone, location or notifications. Nothing is allowed ahead of time.' })]),
         has('clear') ? [el('h3', { text: 'Browsing data' }), el('p', {}, btn('Clear cookies and cache', 'Clear cookies and cache', async () => { await host.clear({ cookies: true, cache: true }); notice = { text: 'Cookies and cache cleared.' }; paint(); }, { class: 'btn' }))] : [],
+        EX() ? [el('h3', { text: 'Extensions' }), extBlock()] : [],
         host.about ? [el('h3', { text: 'About this browser' }), ...[].concat(host.about).map((l) => el('div', { class: 'bz-mut', text: l }))] : []],
     };
     panelEl.replaceChildren(...(parts[which] || parts.newtab)().flat(Infinity).filter(Boolean));
@@ -414,7 +465,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       ['New tab', `${KEY()}T`, () => command('newtab')], has('private') ? ['New private tab', `${KEY()}⇧N`, () => command('newprivate')] : null, b.closed.length ? ['Reopen closed tab', `${KEY()}⇧T`, () => command('reopen')] : null, 'hr',
       has('find') ? ['Find in page', `${KEY()}F`, () => command('find')] : null, has('zoom') ? ['Zoom in', `${KEY()}+`, () => command('zoom-in')] : null, has('zoom') ? ['Zoom out', `${KEY()}−`, () => command('zoom-out')] : null, has('zoom') ? ['Actual size', `${KEY()}0`, () => command('zoom-reset')] : null, has('print') ? ['Print…', `${KEY()}P`, () => command('print')] : null,
       tab()?.url ? ['Save to reading list', '', () => command('later')] : null, 'hr',
-      has('bookmarks') ? ['Bookmarks', '', () => command('panel', 'bookmarks')] : null, ['History', `${KEY()}Y`, () => command('panel', 'history')], has('downloads') ? ['Downloads', `${KEY()}J`, () => command('panel', 'downloads')] : null, ['Settings', '', () => command('panel', 'settings')],
+      has('bookmarks') ? ['Bookmarks', '', () => command('panel', 'bookmarks')] : null, ['History', `${KEY()}Y`, () => command('panel', 'history')], has('downloads') ? ['Downloads', `${KEY()}J`, () => command('panel', 'downloads')] : null, PW() ? ['Logins & passwords', '', () => command('panel', 'passwords')] : null, ['Settings', '', () => command('panel', 'settings')],
     ];
     const m = el('div', { class: 'bz-menu', role: 'menu' }, ...list.filter(Boolean).map((i) => (i === 'hr' ? el('hr') : el('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); i[2](); } }, el('span', { text: i[0] }), el('span', { class: 'k', text: i[1] })))));
     const r = anchor.getBoundingClientRect(), hostRect = shell.getBoundingClientRect();
