@@ -64,9 +64,96 @@ const bare = (a) => { const m = /<([^<>\s]+@[^<>\s]+)>/.exec(a) || /([^\s<>"]+@[
 const nameOf = (a) => { const s = String(a).replace(/<[^>]*>/g, '').replace(/"/g, '').trim(); return s || bare(a) || 'Unknown'; };   // regex-ok: address framing
 const whenText = (iso) => { const d = new Date(iso); if (!iso || Number.isNaN(d.getTime())) return ''; const n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) }); };
 const setupHint = () => '<div class="empty tight">' + (ENGINE.mirror ? '' : '<button class="b p" onclick="accountsSheet()">' + ic('plus') + ' Connect an account</button>') + '</div>';
+
+/* ---- mail straight from Google, no helper: a durable sign-in whose refresh token this device keeps ---- */
+const apiIdOf = (prefix, s) => prefix + EODB_SHA(new TextEncoder().encode(String(s))).slice(0, 14);
+const apiAtt = (name, type, bytes) => putBlob(bytes, type || 'application/octet-stream').then((hash) => ({ name, type: type || 'application/octet-stream', hash }));
+/** saved Google logins that can read mail: the durable sign-in, not the testing one and not an app password */
+function durableGoogles() {
+  try {
+    if (typeof CM === 'undefined' || !CM || !CM.listConnections || typeof localStorage === 'undefined') return [];
+    return CM.listConnections(localStorage).filter((c) => c && (c.id === 'google' || String(c.id).indexOf('google:') === 0) && c.kind === 'oauth2' && /gmail\.readonly/.test(String(c.scope || '')));
+  } catch (e) { return []; }
+}
+const apiAcctId = (conn) => apiIdOf('a', 'gmail:' + String(conn.email || conn.account || conn.id || '').trim().toLowerCase());
+const apiSpaceKey = () => { try { return ENGINE.rootPub || ''; } catch (e) { return ''; } };
+const apiStampKey = (conn) => { const s = apiSpaceKey(); return s ? `eodb-apisync:${s}:${apiAcctId(conn)}` : null; };
+const apiLast = (conn) => { try { const k = apiStampKey(conn); return k ? Number(JSON.parse(localStorage.getItem(k) || '{}').at || 0) : 0; } catch (e) { return 0; } };
+const apiNote = (conn, at, n) => { try { const k = apiStampKey(conn); if (k) localStorage.setItem(k, JSON.stringify({ at, n })); } catch (e) {} };
+const API_SYNCED = new Set();   // space + login pairs already pulled while this page is open
+const apiWhen = (at) => (!at ? 'never' : 'last checked ' + whenText(new Date(at).toISOString()));
+/** pull the inbox into the space as sealed mail: what a helper would have written, read straight from Gmail instead. */
+async function apiPullMail(conn, { max = 50, say } = {}) {
+  const c = (typeof CM !== 'undefined' && CM.clientFor) ? CM.clientFor('GOOGLE') : { id: '', secret: '' };
+  const saver = async (next) => { try { CM.writeConnection(localStorage, conn.id, next); } catch (e) {} };
+  if (say) say('Asking Gmail…');
+  const token = await EODB_GMAIL.freshToken(conn, { clientId: c.id, clientSecret: c.secret || '', saver });
+  const items = await EODB_GMAIL.gmailInbox({ token, max });
+  const seen = new Set(PIM().mail.map((m) => m.mid).filter(Boolean));
+  let added = 0;
+  for (const it of items) {
+    if (it.mid && seen.has(it.mid)) continue;   // already here: the whole body need not come down again
+    const raw = await EODB_GMAIL.gmailRaw(it.id, { token });
+    if (!raw) continue;
+    const m = EODB_MIME.parseMessage(raw, { keepFiles: 4 * 1024 * 1024 });
+    const mid = m.messageId || it.mid || it.id;
+    if (!mid || seen.has(mid)) continue;
+    seen.add(mid);
+    const words = String(m.text || '');
+    let part;
+    try { part = window.PIM_SEAL ? await PIM_SEAL.putPart(ENGINE, new TextEncoder().encode(words)) : await ENGINE.putSealed(new TextEncoder().encode(words)); }
+    catch (e) { throw new Error(e && e.code === 'NO_PIM_KEY' ? 'This device does not have the key to your mail yet. On the device that made this space, open the network window, check this device\u2019s code, and choose \u201cThis is mine\u201d.' : (e && e.message || e)); }
+    let budget = 12 * 1024 * 1024;
+    const att = [];
+    for (const a of m.attachments || []) {
+      const o = { name: a.name, type: a.type || 'application/octet-stream', size: a.size || 0 };
+      if (a.data && a.data.length && a.data.length <= budget) { budget -= a.data.length; try { o.hash = await apiAtt(a.name, o.type, a.data); } catch (e) { /* too large to keep here */ } }
+      att.push(o);
+    }
+    await pimPut('mail+', { id: apiIdOf('m', apiAcctId(conn) + ' ' + mid), acct: apiAcctId(conn), box: 'in', mid, re: m.inReplyTo || '', from: m.from, to: m.to, cc: m.cc || [], subj: m.subject, date: m.date, part, pgp: /^\s*-----BEGIN PGP MESSAGE/.test(words), att });
+    added++;
+  }
+  apiNote(conn, Date.now(), added);
+  API_SYNCED.add(apiSpaceKey() + '|' + String(conn.email || conn.account || conn.id));
+  return { added, total: items.length };
+}
+/** the signed-in line under Mail: which Googles can read straight in, when each was last checked, and the check itself */
+function apiMailSection() {
+  const ds = durableGoogles();
+  if (!ds.length || ENGINE.mirror || (typeof forOthers === 'function' && forOthers())) return '';
+  return ds.map((conn) => {
+    const email = conn.email || conn.account || conn.id, key = apiSpaceKey() + '|' + email;
+    if (!API_SYNCED.has(key)) {
+      API_SYNCED.add(key);
+      setTimeout(() => apiPullMail(conn, {}).then((r) => { snack(r.added ? r.added + ' new from Gmail' : 'Gmail is up to date'); D = fold(); render(); }).catch((e) => snack('Gmail did not answer: ' + (e && e.message || e))), 400);
+    }
+    return '<div class="note vis">' + ic('check-circle') + ' Signed in as ' + esc(email) + ' (' + esc(apiWhen(apiLast(conn))) + '). <button class="b" onclick="apiCheckNow(\'' + esc(String(conn.id)) + '\')">Check for new mail</button></div>';
+  }).join('');
+}
+/** the manual check behind the Mail section's button */
+async function apiCheckNow(id) {
+  const conn = durableGoogles().find((c) => String(c.id) === String(id));
+  if (!conn) return snack('That sign-in is gone: open Settings, Connections and sign in again.');
+  snack('Checking Gmail…');
+  try { const r = await apiPullMail(conn, {}); D = fold(); render(); snack(r.added ? r.added + ' new from Gmail' : 'Gmail is up to date'); }
+  catch (e) { snack('Gmail did not answer: ' + (e && e.message || e)); }
+}
 async function copyHelper() {
   if (!mailShareOk()) return; const m = document.getElementById('hmsg');
-  try { const l = await ENGINE.share({ routes: DEFAULT_ROUTES }); await navigator.clipboard.writeText('node app/headless.mjs --dir ./node --passphrase "$PW" --join "' + l + '" --pim'); if (m) m.textContent = 'Copied. Run it on the device that stays on. The link opens this whole space, so keep it to yourself.'; }
+  // the command carries a fresh invite link: show it as text the person can copy by hand, because the clipboard is not always there (an unfocused document refuses it)
+  const show = (cmd, note) => {
+    let box = document.getElementById('hcmd');
+    if (!box) { box = document.createElement('textarea'); box.id = 'hcmd'; box.readOnly = true; box.rows = 5; box.setAttribute('aria-label', 'Helper command'); box.style.cssText = 'width:100%;margin-top:6px;font:12px/1.4 ui-monospace,monospace'; m.parentElement.appendChild(box); }
+    box.value = cmd; box.select();
+    if (m) m.textContent = note;
+  };
+  // the pasted command must run as pasted: it carries its own passphrase (the helper's store is encrypted with it, so save the first line for restarts)
+  const pw = btoa(String.fromCharCode(...globalThis.crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, '-').replace(/\//g, '_');
+  try { const l = await ENGINE.share({ routes: DEFAULT_ROUTES }); const cmd = 'PW="' + pw + '"\nnode app/headless.mjs --dir ./node --passphrase "$PW" --join "' + l + '" --pim';
+    const note = 'Run both lines on the device that stays on, from the app folder — and save the first line, it unlocks the helper every restart. The link opens this whole space, so keep it to yourself.';
+    try { await navigator.clipboard.writeText(cmd); show(cmd, 'Copied. ' + note); }
+    catch (e) { show(cmd, 'The browser would not let the page touch the clipboard, so copy the two lines below by hand. ' + note); }
+  }
   catch (e) { if (m) m.textContent = 'Could not make the link: ' + e.message; }
 }
 
@@ -96,6 +183,7 @@ function vMail() {
   if (waiting.length) h += '<div class="note vis">' + ic('hourglass') + ' ' + waiting.length + ' waiting for your mail helper to send ' + (waiting.length === 1 ? 'it' : 'them') + '. It must be running.</div>';
   for (const o of failed) h += '<div class="alert">' + ic('warning') + ' “' + esc(o.subj || '(no subject)') + '” was not sent: ' + esc(P.done[o.id].err || 'unknown') + '</div>';
   if (box === 'out') h += waiting.map((o) => '<div class="lrow"><div class="lmain mrow">' + avatar(strs(o.to)[0] || '?', o.enc ? 'lock-simple' : '') + '<span class="mt"><span class="l1"><b>To ' + esc(strs(o.to).map(nameOf).join(', ')) + '</b><time>sending…</time></span><em>' + esc(o.subj || '(no subject)') + '</em><small>' + esc(o.enc ? 'Encrypted' : String(o.text || '').replace(/\s+/g, ' ').slice(0, 90)) + '</small></span></div></div>').join('');   // regex-ok: tidy whitespace for display
+  h += apiMailSection();
   if (!P.mail.length && !waiting.length) return h + setupHint();
   if (!list.length && !(box === 'out' && waiting.length)) return h + '<div class="empty tight"><p class="note">' + (box === 'reply' ? 'Nothing is waiting for your answer.' : box === 'arch' ? 'Nothing archived.' : 'Nothing here.') + '</p></div>';
   return h + list.slice(0, 200).map(threadRow).join('');
@@ -577,7 +665,11 @@ function accountsSheet() {
 }
 function addAccount(kind) {
   const p = PROV[kind], other = kind === 'other';
+  const staySigned = kind === 'gmail' && typeof connGoogleStay === 'function'
+    ? '<div class="step"><b>0</b><span>Stay signed in with Google instead: one normal sign-in, no app password and no helper — mail starts flowing straight into this space.</span><div class="links"><button class="b p" onclick="closeM();connGoogleStay(\'google\')">' + ic('fingerprint') + ' Continue with Google</button></div></div>'
+    : '';
   bottomSheet('Connect ' + p.name,
+    staySigned +
     (p.page ? '<div class="step"><b>1</b><span>Make an app password.<br><small>' + esc(p.note) + '</small><br><span class="links"><a class="b p" href="' + p.page + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' ' + esc(p.open || 'Open ' + p.name) + '</a>' + (p.also || []).map(([t, u]) => ' <a class="b" href="' + u + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' ' + esc(t) + '</a>').join('') + '</span></span></div>' : '<p class="note">' + esc(p.note) + '</p>') +
     '<div class="step"><b>' + (p.page ? '2' : '1') + '</b><span>Paste it here.</span></div>' +
     '<input id="aaddr" class="txt" type="email" inputmode="email" autocomplete="off" autocapitalize="off" placeholder="Email address" aria-label="Email address">' +

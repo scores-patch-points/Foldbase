@@ -41,7 +41,7 @@ test('scribbles are made as scribbles, grouped apart from notes, and can be kept
 
 test('a voice note is one thing: no duplicate .webm on Home, and it plays on its card', () => {
   assert.ok(page.includes('const voiced=new Set();for(const d of D.docs)for(const v of d.voice||[])voiced.add(v.hash);'), 'the attached file is not listed again');
-  assert.ok(page.includes('BLOBS.has(v.hash)?\'<audio controls preload="none"'), 'the card plays it when the bytes are here');
+  assert.ok(page.includes('BLOBS.has(v.hash)?voicePlayer(v.hash,v.mime,'), 'the card plays it when the bytes are here');
 });
 
 test('like Keep, a checked list item sinks to the bottom of its card, and comes back when unchecked', () => {

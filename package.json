@@ -39,15 +39,24 @@
     "app/hyphae/prune.mjs",
     "app/hyphae/rules.mjs",
     "app/hyphae/pair.mjs",
+    "app/hyphae/reseal.mjs",
     "app/commons-clock.mjs",
+    "app/commons-cover.mjs",
     "app/commons-dmd.mjs",
+
+    "app/commons-escape.mjs",
+    "app/commons-fairness.mjs",
+    "app/commons-fdic.mjs",
     "app/commons-immune.mjs",
     "app/commons-pace.mjs",
+    "app/commons-peer.mjs",
+    "app/commons-pool.mjs",
     "app/commons-repair.mjs",
     "app/commons-security.mjs",
     "app/commons-shadow.mjs",
     "app/commons-standing.mjs",
     "app/commons-trace.mjs",
+    "app/commons-transport.mjs",
     "app/commons-vaccine.mjs",
     "app/file-gateway.mjs",
     "app/fs-backend.mjs",
@@ -90,7 +99,11 @@
     "app/syncmap.mjs",
     "app/witness.mjs",
     "app/vaccine-makers.mjs",
-    "app/pacing.mjs"
+    "app/pacing.mjs",
+    "app/remote-drive.mjs",
+    "app/remote-input.mjs",
+    "app/remote-page.mjs",
+    "app/remote-transport.mjs"
   ],
   "engines": {
     "node": ">=18"

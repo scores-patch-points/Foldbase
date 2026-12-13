@@ -44,7 +44,9 @@
 <script type="module">import * as Murch from './vendor/pacing.js';window.Murch=Murch;</script>
 <script src="./config.js" onerror="void 0"></script>
 <script type="module">
-import {openSpace,parseJoin} from './engine.mjs';
+import {openSpace,parseJoin,sha} from './engine.mjs';window.EODB_SHA=sha;
+import './buffer-shim.mjs';   // Node's Buffer, for mime.mjs below, on pages that have no Node
+import * as MIME from './mime.mjs';window.EODB_MIME=MIME;
 import {browserCache} from './cache.mjs';
 import * as SpaceFile from './space-file.mjs';window.EODB_FILE=SpaceFile;
 import {fetchSharedFile,httpCarrier,mailboxCarrier,parseMailboxRoute} from './net.mjs';window.EODB_HTTP=httpCarrier;window.EODB_MAILBOX={mailboxCarrier,parseMailboxRoute};
@@ -55,7 +57,7 @@ import * as Guide from './security-guide.mjs';window.EODB_GUIDE=Guide;
 import * as Features from './features.mjs';window.EODB_FEATURES=Features;
 import * as NetUI from './network-ui.mjs';window.EODB_NETUI=NetUI;
 import * as AccountStore from './account-store.mjs';window.EODB_ACCOUNT=AccountStore;import * as AccessJournal from './hyphae/access-journal.mjs';window.EODB_ACCESS=AccessJournal;import {honorAsks as honorAsksFn} from './account-pockets.mjs';window.EODB_HONOR=honorAsksFn;
-import * as BesideCode from './beside.mjs';window.EODB_BESIDE=BesideCode;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
+import * as BesideCode from './beside.mjs';window.EODB_BESIDE=BesideCode;import * as BesideCarry from './beside-carry.mjs';window.EODB_BESIDE_CARRY=BesideCarry;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
 import * as Pull from './pull.mjs';window.EODB_PULL=Pull;
 import * as GShare from './gshare.mjs';window.EODB_GSHARE=GShare;
 import * as Media from './media.mjs';window.EODB_MEDIA=Media;
@@ -162,7 +164,13 @@ window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own,
 .kedfoot{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .kedmore{position:relative}.kedmore>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center}.kedmore>summary::-webkit-details-marker{display:none}
 .kedmenulist{position:absolute;right:0;bottom:calc(100% + 6px);z-index:5;min-width:210px;background:var(--s1);border:1px solid var(--line2);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.3);padding:6px;display:flex;flex-direction:column}
-.kedmenulist .srow{border:0;border-radius:8px;padding:8px 10px;min-height:40px;background:none;color:var(--ink);display:flex;gap:10px;align-items:center;font:inherit;cursor:pointer;text-align:left}.kedmenulist .srow:hover{background:var(--sel)}.kedmenulist .srow.danger{color:var(--bad)}
+.kedmenulist .srow{border:0;border-radius:8px;padding:8px 10px;min-height:44px;background:none;color:var(--ink);display:flex;gap:10px;align-items:center;font:inherit;cursor:pointer;text-align:left}.kedmenulist .srow:hover{background:var(--sel)}.kedmenulist .srow.danger{color:var(--bad)}
+.kedfoot{position:sticky;bottom:-12px;background:var(--s1);padding:8px 0 0;z-index:2}
+/* a voice note plays where it sits: one plays at a time, speed and skip-back ride with it, and the transcript is the scrubber — a word seeks the audio, the heard word lights as it plays */
+.vplay{display:flex;flex-direction:column;gap:2px}.vplay audio{width:100%}.vplay .vtools{gap:4px;margin-top:2px}.vplay .vtools .b{min-height:44px}
+.vw{cursor:pointer;border-radius:4px;padding:1px 2px}.vw.on{background:var(--sel);box-shadow:0 0 0 1px var(--line2)}
+.ktake.rec{box-shadow:0 0 0 2px #c0392b;border-radius:12px}
+@media (max-width:800px){.modal.ful{align-items:stretch;padding:0}.modal.ful .sheet{width:100%;max-height:none;height:100dvh;border-radius:0}}
 .kcard.scribble{border-style:dashed}.ked input:not([type=checkbox]),.ked textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px}.ked textarea{resize:vertical}.krow{display:flex;gap:8px;align-items:flex-start}#kitems{display:flex;flex-direction:column;gap:6px}#kitems .kitem{flex:1;min-width:0}.rrow{display:flex;gap:10px;align-items:center;width:100%;padding:10px 8px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}.rrow:last-child{border-bottom:0}.rrow .rname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.widgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:dense;gap:12px;margin-bottom:12px}.widgrid .card{margin:0}.widgrid .span2{grid-column:span 2}.gtsub{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:600;padding:8px 4px 2px}
 .widhead{display:flex;align-items:center;gap:6px;margin-bottom:4px}.widhead b{margin:0}
 .widctl{display:inline-flex;gap:0;margin-left:auto}.widctl .b{padding:2px 4px;min-height:0}.widctl svg{width:14px;height:14px}
@@ -179,7 +187,7 @@ window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own,
 /* app-icon colour: the shape of the thing at a glance, in the soft pastels a home screen uses (Phosphor line icons on top) */
 .dki[data-ic=note-pencil]{background:#f7d77440;color:#b98b0a}.dki[data-ic=file-text]{background:#9dc1ff40;color:#4a7fe0}.dki[data-ic=grid-nine]{background:#9fe8ae40;color:#2f9e4b}.dki[data-ic=table]{background:#f2b8d840;color:#a85a90}.dki[data-ic=archive]{background:#f8cf7a40;color:#b07f0e}.dki[data-ic=film-slate]{background:#f2b8d840;color:#a85a90}.dk:hover .dki{transform:scale(1.06)}.dki{transition:transform .14s ease}
 @media (max-width:1100px){.widgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:800px){.widgrid{grid-template-columns:1fr 1fr}.widgrid .span2{grid-column:1/-1}.statgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}.wid .widrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.sg{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--s1);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0}.sg:hover{border-color:var(--line2)}.sg .sgic svg{width:20px;height:20px;color:var(--mut)}.sg .sgn{font-size:13.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg .sgs{font-size:12px;color:var(--mut)}.sg.more{align-items:center;justify-content:center;color:var(--mut);font-size:13px}@media (max-width:800px){.widgrid{grid-template-columns:1fr}.sgrid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:800px){.widgrid{grid-template-columns:1fr 1fr}.widgrid .span2{grid-column:1/-1}.statgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}.wid .widrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.sg{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--s1);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0}.sg:hover{border-color:var(--line2)}.sg .sgic svg{width:20px;height:20px;color:var(--mut)}.sg .sgn{font-size:13.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg .sgs{font-size:12px;color:var(--mut)}@media (max-width:800px){.widgrid{grid-template-columns:1fr}.sgrid{grid-template-columns:repeat(2,1fr)}}
 .kcols{display:flex;gap:8px;flex-wrap:wrap}.kdot{width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);cursor:pointer}.kdot.on{outline:2px solid var(--acc)}
 #storebar{position:fixed;right:10px;bottom:8px;background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--mut);z-index:50}#storebar.bad{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
 #cantsave{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:100;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 24px);background:var(--warnbg);color:var(--ink);border:2px solid var(--warn);border-radius:12px;padding:8px 14px;font:13px/1.4 system-ui;pointer-events:none}#cantsave button{pointer-events:auto;flex:none}body:has(#cantsave) #storebar{bottom:76px}body:has(#cantsave) section.main#main{padding-bottom:76px!important}
@@ -513,7 +521,7 @@ summary.adv-sum{font-size:15px;font-weight:600;color:var(--ink)}
  .pop{left:8px;right:8px;max-width:none}.sheet{padding:14px}
  nav.tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}nav.tabs button{white-space:nowrap;padding:11px 12px}
  input:not([type=range]):not([type=checkbox]):not([type=radio]),textarea,select{font-size:16px}
- button.b,.it,.wsh{min-height:40px}.wsh,.it{padding-top:9px;padding-bottom:9px}
+  button.b,button.g,a.b,.it,.wsh{min-height:44px}.wsh,.it{padding-top:9px;padding-bottom:9px}
  table{font-size:13px}
  #storebar{left:8px;right:8px;bottom:6px;text-align:center;font-size:11.5px;padding:5px 8px}
 }
@@ -890,6 +898,9 @@ body.inchat .cinput{max-width:800px;margin:0 auto;padding:8px 20px 20px;flex:non
 .chips{display:flex;gap:8px;overflow-x:auto;margin:0 0 12px;scrollbar-width:none}.chipb{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line2);background:none;color:var(--ink);font:inherit;cursor:pointer}.chipb.on{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
 .desk{position:relative;min-height:160px;margin:6px 0 40px}.dk{position:absolute;left:0;top:0;width:96px;height:108px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px 4px;border-radius:10px;cursor:pointer;user-select:none;-webkit-user-select:none;transition:transform .14s ease,background .12s;touch-action:manipulation;outline:0}
 .dk:hover,.dk:focus-visible{background:var(--sel)}.dk:focus-visible{box-shadow:0 0 0 2px var(--acc)}.dk.drag{transition:none;z-index:6;background:var(--sel);box-shadow:0 8px 24px rgba(0,0,0,.28);cursor:grabbing;opacity:.95}.dk.into,.dpath .into{outline:2px solid var(--acc);outline-offset:-2px;background:var(--accbg)}
+/* a held icon lifts and the rest step back, the way they do on a phone; a hovered folder warns before it springs open */
+.dki{transition:transform .12s ease}.dk.drag .dki{transform:scale(1.15)}#desk.dragging .dk:not(.drag){opacity:.5}.dk.spring{outline:2px dashed var(--acc);outline-offset:-2px}
+@media (max-width:800px){.dpath button,.dpath b{min-height:44px;display:inline-flex;align-items:center}}
 .dki{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:12px;background:var(--s1);color:var(--acc)}.dki svg{width:30px;height:30px}.dk[data-k=folder] .dki{background:var(--accbg)}.dki.img{background:none;overflow:hidden}.dki.img img{width:52px;height:52px;object-fit:cover;border-radius:12px;pointer-events:none}
 .dkn{max-width:100%;text-align:center;font-size:13px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;color:var(--ink)}
 .dkm{position:absolute;top:2px;right:2px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer;padding:0;opacity:0}.dkm svg{width:16px;height:16px}.dk:hover .dkm,.dk:focus-within .dkm{opacity:1}.dkm:hover{background:var(--sel);color:var(--fg)}@media (hover:none){.dkm{opacity:.7}}
@@ -1171,7 +1182,7 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
    case 'blk+':{const d=DI.get(b.doc);if(d){const A=ALL.get(d),nb={id:b.id,bn:b.bn||null,t:b.t||'p',x:b.x||'',h:b.h||null,done:false,eid:e.id,dead:dead.has(e.id)};{const bm=idx(BI,d);if(bm.has(b.id))BDUP.add(d);else bm.set(b.id,nb);}const i=b.after?A.findIndex(x=>x.id===b.after):-1;if(b.after&&i<0)A.push(nb);else A.splice(i+1,0,nb);SHOW.add(d);}break;}
    case 'blk=':{const d=DI.get(b.doc);const k=d&&(BDUP.has(d)?ALL.get(d).find(x=>x.id===b.id):idx(BI,d).get(b.id));if(k){if('bn' in b)k.bn=b.bn;else if(b.x!=null||b.t)k.bn=null;if(b.x!=null)k.x=b.x;if('h' in b)k.h=b.h;if(b.t)k.t=b.t;if(b.done!=null)k.done=b.done;}break;}
    case 'voice+':{const d=DI.get(b.doc);if(d)d.voice.push({hash:b.hash,secs:b.secs,mime:b.mime});break;}
-   case 'voice-t=':{const d=DI.get(b.doc),v=d&&d.voice.find(x=>x.hash===b.hash);if(v){v.words=b.words;v.tmodel=b.model;}break;}
+   case 'voice-t=':{const d=DI.get(b.doc),v=d&&d.voice.find(x=>x.hash===b.hash);if(v){v.words=b.words;v.tmodel=b.model;v.text=b.text||'';v.edited=!!b.edited;v.tlang=b.lang||'';v.twave=!!b.waveform;}break;}
    case 'read':(S.reads[b.hash]=S.reads[b.hash]||[]).push({...b,eid:e.id,seq:e.seq});break;
    case 'map':{(S.maps[b.src]=S.maps[b.src]||{})[b.col]={...b,n:e.seq,eid:e.id};S.mapLog.push({...b,n:e.seq,ts:e.ts});break;}
   }}}
@@ -1557,16 +1568,92 @@ function renderNetwork(){
     else html+='<div class="net-node transport'+(n.ok===false?' down':'')+'" style="left:'+(p.x-52)+'px;top:'+(p.y-13)+'px"><span class="dot"></span>'+esc(n.label)+'</div>';}
   el.innerHTML=html;
 }
+/* ================= remote access: use a paired device like a page of your own ================= */
+// A device card opens that device: what it is looking at, done in the background over the log. The viewer renders space
+// content natively from its own synced copy; the host only answers what sync cannot carry (what it is looking at, and later
+// what only its logins can fetch). Nothing is dialled, nothing needs a direct link, and no op touches the host's screen:
+// answering reads this page's own state without navigating, focusing, or sharing anything visible. Merging nodes is the
+// consent: only devices paired with this one in either direction are answered (pair.mjs paired); unpairing revokes it.
+// Cookies and logins never leave the host: answers carry places and data, never credentials.
+let RM={viewing:null,askId:null,place:null,waiting:false,timer:0};
+let RM_MODS=null;
+async function rmMods(){if(!RM_MODS)RM_MODS={...(await import('./remote-drive.mjs')),...(await import('./hyphae/pair.mjs'))};return RM_MODS;}
+const rmHex=(n)=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return Array.from(b,(x)=>x.toString(16).padStart(2,'0')).join('');};
+// viewer: ask one node what it is looking at. The ask is a log entry: it travels wherever sync travels, and needs no link.
+async function rmAskWhere(pub){
+  if(!pub||pub===ENGINE.devicePub)return;
+  const id=rmHex(8);
+  RM.viewing=pub;RM.askId=id;RM.place=null;RM.waiting=true;
+  U.sel='net';render();
+  try{await appendQ('remote-ask+',{id,from:ENGINE.devicePub,to:pub,op:'where',params:{}});}catch(e){RM.waiting=false;if(U.sel==='net')render();}
+}
+// host: answer the asks addressed to this device, from nodes paired with it. Background only: reading U.sel/U.view changes nothing visible.
+async function rmAnswer(){
+  if(!ENGINE)return;
+  let M;try{M=await rmMods();}catch(e){return;}
+  const asks=[],tells=[],bodies=[];
+  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);else if(e.op==='acct-pair+')bodies.push(e.body);}
+  let mine=[];try{mine=M.asksToAnswer(asks,tells,ENGINE.devicePub,bodies,{paired:M.paired});}catch(e){return;}
+  for(const a of mine){
+    try{
+      if(a.op==='where')await appendQ('remote-tell+',{req:a.id,from:ENGINE.devicePub,to:a.from,result:{sel:U.sel,view:U.view||null}});
+    }catch(e){/* a tell that cannot be written is retried on the next pass */}
+  }
+  rmReadTells();
+}
+// viewer: look for the host's answer to my ask.
+async function rmReadTells(){
+  if(!RM.viewing||!RM.askId)return;
+  let M;try{M=await rmMods();}catch(e){return;}
+  const tells=[];for(const e of LOG)if(e.op==='remote-tell+')tells.push(e.body);
+  let t=null;try{t=M.tellFor(tells,RM.askId,RM.viewing);}catch(e){return;}
+  if(t){RM.place=(t.result&&typeof t.result==='object')?t.result:null;RM.waiting=false;if(U.sel==='net')render();}
+}
+// one background pass, started once per page: answer asks, then read tells.
+function rmDriveKick(){if(RM.timer||!ENGINE)return;RM.timer=setInterval(()=>{rmAnswer().catch(()=>{});},4000);rmAnswer().catch(()=>{});}
+function openRemote(pub){rmAskWhere(pub);}
+function closeRemote(){RM.viewing=null;RM.askId=null;RM.place=null;RM.waiting=false;render();}
+function rmOpenHere(){
+  const p=RM.place;if(!p||typeof p!=='object')return;
+  const sel=String(p.sel||'');
+  if(/^doc:.+/.test(sel)){U.sel=sel;U.view=null;render();return;}
+  if(/^[a-z]+$/.test(sel)&&sel!=='net'){U.sel=sel;U.view=null;render();return;}
+}
+function rmTopHtml(){return RM.viewing?rmSessionHtml():rmCardsHtml();}
+function rmCardsHtml(){
+  let L=[];try{L=ENGINE.devices()||[];}catch(e){L=[];}
+  let helpers=new Set();try{helpers=new Set(PIM().helpers.map(h=>String(h.dev).slice(0,8)));}catch(e){}
+  let h='<div class="gt">THIS DEVICE</div><div class="sgrid">';
+  h+='<div class="sg"><span class="sgic">'+ic('broadcast')+'</span><span class="sgn">'+nodeLabel(ENGINE.deviceName)+'</span><span class="sgs">This device</span></div></div>';
+  h+='<div class="gt">LINKED DEVICES</div>';
+  const others=L.filter(d=>d&&d.pub!==ENGINE.devicePub);
+  h+=others.length?'<div class="sgrid">'+others.map(d=>{
+    const nm=esc(personName(d)||d.device||d.name||'Unnamed device');
+    const sub=esc((d.mirror?'View only':'Can edit')+(helpers.has(String(d.pub||'').slice(0,8))?' · reads and sends mail':'')+(d.ready?'':' · open the updated app on it'));
+    return '<button class="sg" onclick="openRemote(\''+esc(d.pub)+'\')"><span class="sgic">'+ic(d.mirror?'eye':'broadcast')+'</span><span class="sgn">'+nm+'</span><span class="sgs">'+sub+'</span></button>';
+  }).join('')+'</div>':'<div class="note">No other devices are linked.</div>';
+  return h;
+}
+function rmSessionHtml(){
+  let L=[];try{L=ENGINE.devices()||[];}catch(e){L=[];}
+  const d=L.find(x=>x&&x.pub===RM.viewing);
+  const nm=esc(d?(personName(d)||d.device||d.name):'That device');
+  let h='<div class="card"><div class="fh"><b>'+ic('broadcast')+' '+nm+'</b><button class="b g" style="margin-left:auto" onclick="closeRemote()">'+ic('x')+' End</button></div>';
+  h+=RM.place?'<div class="note" id="rmstat">It is looking at '+esc(String((RM.place&&RM.place.sel)||'Home'))+'.</div><div class="fh" style="margin-top:8px"><button class="b p" onclick="rmOpenHere()">Open here</button></div>'
+    :'<div class="note" id="rmstat">'+(RM.waiting?'Asking it what it is looking at… it answers the next time it syncs.':'Waiting…')+'</div>';
+  h+='<div class="note">It keeps its screen: nothing here navigates, focuses, or shares anything on that device. Its logins stay on it.</div></div>';
+  return h;
+}
 function vNetwork(){
-  const g=ENGINE.networkGraph(),devices=g.nodes.filter(n=>n.kind==='device'),routes=g.nodes.filter(n=>n.kind==='transport');
+  const g=ENGINE.networkGraph(),routes=g.nodes.filter(n=>n.kind==='transport');
   const kindName={nearby:'Nearby phone',webrtc:'Straight to a device',relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',gscript:'Google Drive',gdrive:'Google Drive',gmail:'Gmail',outlook:'Microsoft 365',jmap:'Fastmail',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
   const route=n=>{const t=String(n.label||''),k=t.split(/[\s:·]/)[0],host=(t.match(/https?:\/\/([^\/\s#]+)/)||[])[1]||'';return {name:kindName[k]||'Connection',host,ok:n.ok!==false};};
-  const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,byHand=!!(linked&&ENGINE.report().share.byHand),helpers=new Set(PIM().helpers.map(h=>String(h.dev).slice(0,8)));
-  let h=crumb(ic('broadcast')+' Network')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>')+'</span></div>';
+  const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,byHand=!!(linked&&ENGINE.report().share.byHand);
+  let h=crumb(ic('broadcast')+' Devices')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>')+'</span></div>';
   h+='<div class="nstat '+(!linked||byHand?'solo':up?'ok':'bad')+'">'+ic(!linked?'lock-simple':byHand?'upload-simple':up?'check-circle':'warning')+'<div><b>'+(!linked?'Only on this device':byHand?'Moves by file':up?'Connected':'Not connected')+'</b><small>'+(byHand?'Changes travel when you save a sealed file and open it on another device.':!linked?'Nothing is shared yet. Add a device to use this space on your phone or another computer.':up?'Your devices are staying in step.':'Changes wait on this device until a connection is back.')+'</small></div></div>';
   h+=stuckList();
   try{if(SM){h+=SM.syncCard(ENGINE.syncMap(),{esc,ic,ago});h+=SM.holdingsCard(ENGINE.holdings(),{esc,ic,ago});}}catch(e){console.warn('sync map:',e&&e.message||e);}
-  h+='<div class="gt">YOUR DEVICES</div>'+devices.map(n=>'<div class="lrow"><div class="lmain ndev">'+nodeLabel(n.label)+'<span class="nme">'+(n.self?'<b>This device</b>':'Linked device')+(helpers.has(String(n.uuid||'').slice(0,8))?'<small>Reads and sends your mail</small>':'')+'</span></div></div>').join('');
+  h+=rmTopHtml();   // device cards (a tap opens that screen) or the live session; the rows below stay the network detail
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="U.setsec=\'devices\';U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>';
   try{h+=accountCard();}catch(e){console.warn('my devices:',e&&e.message||e);}
   try{h+=googleCard();}catch(e){console.warn('google:',e&&e.message||e);}
@@ -1620,7 +1707,7 @@ function fab(){if(!D)return;let f=document.getElementById('fab');if(!f){f=docume
  const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts'].includes(U.sel)||(!!TB(U.sel)&&TB(U.sel).f.length>0);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
 function tabbar(){const t=document.getElementById('tabbar');if(!t)return;const onDoc=/^doc:/.test(U.sel),kind=onDoc?(DOC(U.sel.slice(4))||{}).kind:null;
  const here=k=>!NAVOPEN&&(k==='tables'?U.sel==='ws'||!!TB(U.sel):k==='docs'?U.sel==='docs'||kind==='doc':k==='notes'?U.sel==='notes'||kind==='note':U.sel===k);
- const main=['chat','browser'].filter(shows).map(k=>SECTIONS.find(x=>x[0]===k));   // Home, Chat, Browse and the Menu: the rest is in the Menu
+  const main=['chat','net','browser'].filter(shows).map(k=>SECTIONS.find(x=>x[0]===k));   // Home, Chat, Devices, Browse and the Menu: the rest is in the Menu
  const tab=(on,go,i,n,ask)=>'<button class="t'+(on?' on':'')+'"'+(on?' aria-current="page"':'')+(ask?' aria-label="'+n+', '+ask+'"':'')+' onclick="'+go+'">'+ic(i)+(ask?'<i class="tdot" aria-hidden="true"></i>':'')+'<span>'+n+'</span></button>';
  t.innerHTML=tab(!NAVOPEN&&U.sel==='home',"goSection('home')",'house','Home')+main.map(x=>tab(here(x[0]),"goSection('"+x[0]+"')",x[1],x[0]==='docs'?'Docs':x[2])).join('')+tab(NAVOPEN,'toggleMenu()',NAVOPEN?'x':'list',NAVOPEN?'Close':'Menu',!NAVOPEN&&(NETINV.length>0?'a private conversation is waiting':UNSAVED?'nothing is saved yet':''));}
 function listSpaces(){try{return JSON.parse(localStorage.getItem('eodb-spaces')||'[]');}catch{return [];}}
@@ -1681,7 +1768,7 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
 const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Data'],['chat','chat-circle-text','Chat'],['auto','git-branch','Automations'],['sql','code','SQL'],['net','broadcast','Devices'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browse']];
-function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true},p);}   // Home, Chat and Browse are the three places, on everywhere; Settings > Menu can hide one
+function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true},p);}   // Home, Chat, Devices and Browse are the four places, on everywhere; Settings > Menu can hide one
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
 function goSection(k){U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
@@ -1726,7 +1813,7 @@ function crumbSegs(){
  else if(U.sel==='videos')push('Videos');
  else if(U.sel==='audio')push('Audio');
  else if(U.sel==='sheets')push('Spreadsheets');else if(U.sel==='mail')push('Mail');else if(U.sel==='calendar')push('Calendar');else if(U.sel==='contacts')push('Contacts');
- else if(U.sel==='net')push('Network');
+ else if(U.sel==='net')push('Devices');
  else if(U.sel==='profile')push('Settings');
  else if(U.sel==='log')push('Activity log');
  else if(U.sel==='cloud')push('My cloud');
@@ -1836,13 +1923,13 @@ function jumpItems(){const J=[];const add=(icon,label,hint,run)=>J.push({icon,la
  add('archive','Files','Library',()=>{U.sel='files';render();});add('file-text','Documents','Library',()=>{U.sel='docs';render();});add('note-pencil','Notes','Library',()=>{U.sel='notes';render();});
  add('table','All tables','Data',()=>{U.sel='ws';render();});
  add('chat-circle-text','Chat','Tools',()=>{U.sel='chat';render();});add('globe','Browse','Tools',()=>{openBrowser();});add('eye','Explore: click into anything','Mode',()=>{toggleExplore();});add('globe','Browse settings: home page and search engine','Browse',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
- add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Network','',()=>{U.sel='net';render();});add('sliders-horizontal','Settings','',()=>{U.sel='profile';render();});
+ add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Devices','',()=>{U.sel='net';render();});add('sliders-horizontal','Settings','',()=>{U.sel='profile';render();});
  add('plug','Connections: log into other services','Settings',()=>{U.sel='profile';U.setsec='conn';render();});
  for(const w of D.ws){add('database',w.name,'Database',()=>goWs(w.id));
   for(const t of wsTables(w.id))add('table',t.name,w.name,()=>goTbIn(w.id,t.id));
   for(const d of wsDocs(w.id))add(d.kind==='note'?'note-pencil':'file-text',d.title,w.name,()=>{U.ws=w.id;U.sel='doc:'+d.id;render();});
   for(const f of wsFiles(w.id))add('archive',f.name,w.name,()=>{U.ws=w.id;U.sel='files';U.open=f.hash;render();});}
- const off={Files:'files',Documents:'docs',Notes:'notes','All tables':'tables',Ask:'chat',Automations:'auto',SQL:'sql',Network:'net'};
+ const off={Files:'files',Documents:'docs',Notes:'notes','All tables':'tables',Ask:'chat',Automations:'auto',SQL:'sql',Network:'net',Devices:'net'};
  return J.filter(i=>!(i.hint==='Library'||i.hint==='Tools'||i.hint==='Data'||i.hint==='')||!off[i.label]||shows(off[i.label]));}
 function jumpMatches(q){const all=jumpItems(),x=String(q||'').trim().toLowerCase();return x?all.filter(i=>i.label.toLowerCase().includes(x)||String(i.hint).toLowerCase().includes(x)):all;}   // the palette's own list, also the first lane of the search page
 function jumpList(q){
@@ -1861,6 +1948,8 @@ function openJump(){JSEL=0;
   else if(e.key==='Enter'){e.preventDefault();jumpRun(JSEL);}else if(e.key==='Escape')closeM();};
  focusId('jq');}
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'&&!(e.target.closest&&e.target.closest('.be'))&&window.ENGINE){e.preventDefault();openJump();}});
+/* command-Z (or control-Z) undoes anything the page offered Undo for: it presses the notice's Undo, or the last one offered. Where you type, it stays the text's own undo. */
+document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&(e.key==='z'||e.key==='Z')&&window.ENGINE&&!(e.target&&e.target.closest&&e.target.closest('input,textarea,select,[contenteditable="true"],.be'))){const b=document.querySelector('#snack button');if(b){e.preventDefault();b.click();}else if(snackUndo){e.preventDefault();const f=snackUndo;snackUndo=null;f();}}});
 function goTbIn(w,t){U.ws=w;goTb(t);}
 function toggleDb(id){U.cdb=U.cdb||{};U.cdb[id]=!U.cdb[id];render();}
 const wasRemoved=()=>{try{return !!(ENGINE.report().share||{}).removed;}catch{return false;}};
@@ -1883,12 +1972,13 @@ function side(){
  const nav=(on,go,icon,label,n,extra,cls)=>'<div class="it ni'+(on?' on':'')+(cls?' '+cls:'')+'" onclick="'+go+'">'+ic(icon)+'<span class="lb">'+label+'</span>'+(n?'<span class="n">'+n+'</span>':'')+(extra||'')+'</div>';
  const kindOn=k=>U.sel===k+'s'||(onDoc&&(DOC(U.sel.slice(4))||{}).kind===(k==='doc'?'doc':'note'));
  const top=spaceHead()+'<button class="searchbox" onclick="openJump()">'+ic('magnifying-glass')+'<span>Search or enter URL</span><kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318K':'Ctrl K')+'</kbd></button>'+newMenu();let h=top;
- h+='<div class="navpin">';   // the three places never scroll out of view; what is below them scrolls
+  h+='<div class="navpin">';   // the four places never scroll out of view; what is below them scrolls
  h+=nav(U.sel==='home',"U.sel='home';render()",'house','Home');
  if(shows('chat')){   // Ask sits right under Home; while it is open its conversations are listed beneath it
   h+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Chat',D.chats.length);
  }
- if(shows('browser'))h+=nav(U.sel==='browser',"openBrowser()",'globe','Browse');   // Browse is a place like Home and Chat: the page leaves the menu in view (see openBrowser)
+  if(shows('browser'))h+=nav(U.sel==='browser',"openBrowser()",'globe','Browse');   // Browse is a place like Home and Chat: the page leaves the menu in view (see openBrowser)
+  h+=nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices');   // Devices sits with the places: a card for every device, and a tap opens its screen
  h+='</div><div class="navscroll">';
  const S={},B={};let SEC='';
  {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length){B.people='<div class="nkids">'+people.join('')+'</div>';S.people='<div class="nsec">Comms and events</div>'+B.people;}}
@@ -2013,7 +2103,7 @@ function renameField(tb,id,v){v=String(v||'').trim();if(v)act('fld=',{tb,id,set:
 function openTypes(){bottomSheet('Add field','<input id="ftq" class="txt" aria-label="Find a field type" placeholder="Find a field type" oninput="const q=this.value.toLowerCase();for(const b of document.querySelectorAll(\'#ftl .fty\'))b.hidden=!b.textContent.toLowerCase().includes(q)"><div class="ftys" id="ftl">'+FT.map(o=>'<button class="fty" title="'+esc(o.d)+'" onclick="addField(\''+o.id+'\')">'+ic(o.i)+'<span>'+o.n+'</span></button>').join('')+'</div>');
  if(!phone())document.getElementById('modal').classList.remove('bottom');focusId('ftq');}
 async function addField(id){const t=TB(U.sel),x=ft(id);closeM();U.tab='data';const fid=uid('f');await act('fld+',{tb:t.id,id:fid,n:x.n+' '+(t.f.length+1),t:id,x:id==='formula'?'1+1':undefined});fieldMenu(t.id,fid);const e=document.getElementById('fnm');if(e){e.focus();e.select();}}
-function closeM(){const f=window.KEEP_CLOSE;window.KEEP_CLOSE=null;document.getElementById('modal').classList.remove('on','bottom','ctx');if(typeof ctxReset==='function')ctxReset();if(f)f();}
+function closeM(){const f=window.KEEP_CLOSE;window.KEEP_CLOSE=null;document.getElementById('modal').classList.remove('on','ful','bottom','ctx');if(typeof ctxReset==='function')ctxReset();if(f)f();}
 function vProv(t){const bySrc={};t.r.forEach(r=>{const k=r.src?r.src.name:'Entered by hand';(bySrc[k]=bySrc[k]||[]).push(r);});
  return ''+(Object.keys(bySrc).length?Object.entries(bySrc).map(([k,v])=>'<div class="card" style="margin-bottom:8px"><b>'+ic(v[0].src?'file-csv':'user')+' '+esc(k)+'</b><div class="note">'+v.length+' rows'+(v[0].src?' · log entry '+v[0].eid.slice(0,10)+'…':'')+'</div></div>').join(''):'<p class="note">No rows yet.</p>');}
 /* ================= FILES: pure bucket + Proteus virtual files ================= */
@@ -2136,7 +2226,7 @@ function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id
   case 'keep=':return 'Where "'+((D.files.find(f=>f.hash===b.hash)||{}).name||String(b.hash).slice(0,8))+'" is stored: '+(b.nodes?'only where chosen':'everywhere');
   case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'gscript=':return 'Google Drive connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'dev=':return b.alwaysOn?'A mirror marked as an always-on server':'Always-on mark removed from a mirror';
-  case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'rule=':return (RUI&&RUI.historyLine(b))||'Rule changed';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.views!=null?'Scribble viewed ('+b.views+')':b.scribble!=null?(b.scribble?'Kept as a scribble':'Scribble kept as a note'):b.vanish!=null?(b.vanish?'Note disappears '+vanishWord(b.vanish):'Note kept'):b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
+  case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return (b.edited?'Transcript corrected ('+(b.words||[]).length+' words)':'Transcript of a voice note ('+(b.words||[]).length+' words)');case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'rule=':return (RUI&&RUI.historyLine(b))||'Rule changed';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.views!=null?'Scribble viewed ('+b.views+')':b.scribble!=null?(b.scribble?'Kept as a scribble':'Scribble kept as a note'):b.vanish!=null?(b.vanish?'Note disappears '+vanishWord(b.vanish):'Note kept'):b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
  let h='<div class="crumb">'+ic('hard-drives')+' Spaces '+ic('caret-right')+' '+ic('scroll')+' Activity log</div><h1>Activity log</h1>';
  h+='<div class="row"><div class="grow"><div class="card"><div class="fh"><b>'+ic('key')+' This device\'s key</b><span class="chip '+(ENGINE.report().unsigned?'c-w':'c-ok')+'">'+(ENGINE.report().unsigned?ENGINE.report().unsigned+' signing':ic('shield-check')+' all signed')+'</span></div><div class="note" style="margin-top:6px">Writer <span class="tag">'+esc(ENGINE.writer)+'</span>, Ed25519 through a device-key grant. Every entry is content-addressed (SHA-256), signed, and '+(window.EODB_CANT_SAVE?'held only in this page’s memory: this browser cannot save':'saved encrypted on this device ('+esc(ENGINE.report().backend)+')')+'. Another tab sees your changes live; a cell edited in two places at once keeps both edits in the log.</div></div>';
@@ -2477,25 +2567,32 @@ setInterval(()=>{vanishTick().catch(()=>{});},30000);
 function scribbleDue(d,now){return !!d.scribble&&(d.views||0)>=2;}
  function kcard(d,ts){const src=d.blocks.filter(b=>b.x||b.t==='todo');const bs=[...src.filter(b=>b.t!=='todo'||!b.done),...src.filter(b=>b.t==='todo'&&b.done)],first=blkText(d);   // like Keep: what is checked sinks to the bottom
  let body=bs.slice(0,8).map(b=>b.t==='todo'?'<label class="kchk'+(b.done?' done':'')+'" onclick="event.stopPropagation()"><input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:\''+d.id+'\',id:\''+b.id+'\',done:this.checked})"><span>'+esc(b.x)+'</span></label>':'<div class="ktx">'+esc(b.x.length>400?b.x.slice(0,400)+'…':b.x)+'</div>').join('')+(bs.length>8?'<div class="note">+'+(bs.length-8)+' more</div>':'');
- // a voice note plays where it sits, as in Keep; the bytes may not be here yet, so it falls back to a chip
- const voice=d.voice.map(v=>BLOBS.has(v.hash)?'<audio controls preload="none" style="width:100%;margin:6px 0" src="'+audioUrl(v.hash,v.mime)+'"></audio>':'<div class="chip c-p">'+ic('microphone')+' voice note</div>').join('');
+  // a voice note plays where it sits, as in Keep; the bytes may not be here yet, so it falls back to a chip
+  const voice=d.voice.map(v=>BLOBS.has(v.hash)?voicePlayer(v.hash,v.mime,' style="width:100%;margin:6px 0"'):'<div class="chip c-p">'+ic('microphone')+' voice note</div>').join('');
  const title=d.title&&!first.startsWith(d.title)?d.title:'';
+ const trex=!body&&d.voice.map(transcriptText).find(x=>x);   // a voice note with nothing written yet shows what was heard
  const fade=d.scribble?Math.max(.35,1-.3*(d.views||0)):1;   // a scribble fades a little with each look
  const scr=d.scribble?'<div class="note">'+ic('sparkle')+' Scribble · goes after two views'+(d.vanish?' or '+esc(vanishWord(d.vanish)):'')+'</div>':'';
- return '<div class="kcard'+(d.scribble?' scribble':'')+'" style="'+kbg(d.color)+(fade<1?'opacity:'+fade+';':'')+'" data-menu="item" data-k="note" data-key="'+d.id+'" data-sec="notes" onclick="noteOpen(\''+d.id+'\')">'+(d.pinned?'<span class="kpin" title="Pinned">'+ic('pin')+'</span>':'')+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(title?'':'<div class="note">Empty note</div>'))+voice+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+scr+(d.vanish?'<div class="note">Disappears '+esc(vanishWord(d.vanish))+'</div>':'')+(ts?'<div class="note">Edited '+esc(ago(ts))+'</div>':'')+'<div class="kacts" onclick="event.stopPropagation()">'+moveBtn('notes',d.id)+'<button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',pinned:'+!d.pinned+'})">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="archiveNote(\''+d.id+'\','+!d.archived+')">'+(d.archived?'Unarchive':'Archive')+'</button></div></div>';}
+ return '<div class="kcard'+(d.scribble?' scribble':'')+'" style="'+kbg(d.color)+(fade<1?'opacity:'+fade+';':'')+'" data-menu="item" data-k="note" data-key="'+d.id+'" data-sec="notes" onclick="noteOpen(\''+d.id+'\')">'+(d.pinned?'<span class="kpin" title="Pinned">'+ic('pin')+'</span>':'')+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(trex?'<div class="ktx">'+esc(trex.length>400?trex.slice(0,400)+'…':trex)+'</div>':(title?'':'<div class="note">Empty note</div>')))+voice+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+scr+(d.vanish?'<div class="note">Disappears '+esc(vanishWord(d.vanish))+'</div>':'')+(ts?'<div class="note">Edited '+esc(ago(ts))+'</div>':'')+'<div class="kacts" onclick="event.stopPropagation()">'+moveBtn('notes',d.id)+'<button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',pinned:'+!d.pinned+'})">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="archiveNote(\''+d.id+'\','+!d.archived+')">'+(d.archived?'Unarchive':'Archive')+'</button></div></div>';}
 function kgrid(){const q=(U.kq||'').toLowerCase(),arch=!!U.karch;
- const L=wsDocs(U.ws,'note').slice().reverse().filter(d=>inHere('notes',d.id)&&!!d.archived===arch&&(!U.klab||klabels(d).includes(U.klab))&&(!q||(d.title+' '+blkText(d)+' '+klabels(d).join(' ')).toLowerCase().includes(q)));
+ const inSec=d=>inHere('notes',d.id)&&!!d.archived===arch;
+ const all=wsDocs(U.ws,'note').filter(inSec);
+ const L=all.slice().reverse().filter(d=>(!U.klab||klabels(d).includes(U.klab))&&(!q||(d.title+' '+blkText(d)+' '+klabels(d).join(' ')).toLowerCase().includes(q)));
  if(viewMode('notes')==='table'&&L.length)return objTable('notes',vmDocRows(L,'notes'));   // the same filtered notes, as rows
  const when=lastTouched();
- const sec=(t,l)=>l.length?(t?'<div class="gt">'+t+'</div>':'')+'<div class="kgrid">'+l.map(d=>kcard(d,when.get(d.id))).join('')+'</div>':'';
+ const sec=(t,l)=>l.length?(t?'<div class="gt">'+t+' · '+l.length+'</div>':'')+'<div class="kgrid">'+l.map(d=>kcard(d,when.get(d.id))).join('')+'</div>':'';
  const scr=L.filter(d=>d.scribble),p=L.filter(d=>!d.scribble&&d.pinned),o=L.filter(d=>!d.scribble&&!d.pinned);   // scribbles are their own thing, not notes with a twist
- return sec('SCRIBBLES',scr)+sec(p.length?'PINNED':'',p)+sec((scr.length||p.length)?'NOTES':'',o)||'<p class="note">'+(q||U.klab?'No matching notes.':arch?'Nothing archived.':'No notes yet.')+'</p>';}
+ // a filtered board says what it is showing and how to get out: the count, the query, the label, one Clear
+ const head=(q||U.klab)?'<div class="fh" style="margin:0 0 8px"><span class="note" role="status">'+L.length+' of '+all.length+' note'+(all.length===1?'':'s')+(q?' matching “'+esc(U.kq)+'”':'')+(U.klab?' · '+esc(U.klab):'')+'</span><button class="b g" style="margin-left:auto" onclick="kclear()">Clear</button></div>':'';
+ const body=sec('SCRIBBLES',scr)+sec(p.length?'PINNED':'',p)+sec((scr.length||p.length)?'NOTES':'',o);
+ return head+(body||'<p class="note">'+(q||U.klab?'Nothing matches'+(q?' “'+esc(U.kq)+'”':'')+(U.klab?' under '+esc(U.klab):'')+'. ':'')+(arch&&!q&&!U.klab?'Nothing archived.':'No notes yet.')+((q||U.klab)?'<button class="b g" onclick="kclear()">Clear search</button>':'')+'</p>');}
+function kclear(){U.kq='';U.klab=null;U.karch=false;render();}
 function vKeep(){const labs=[...new Set(wsDocs(U.ws,'note').flatMap(klabels))].sort();
  return crumb(ic('note-pencil')+' Notes')+'<h1>Notes</h1>'+driveBar('notes')+'<div class="ktake'+(REC?' rec':'')+'"><button class="ktakein" onclick="keepNew(false)">Take a note…</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button><button class="b" onclick="scribbleNew()" title="A scribble fades with each look and goes after two views">'+ic('sparkle')+' Scribble</button>'+(REC?'<button class="b" style="border-color:#c0392b;color:#c0392b" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="b" title="Record a voice note" onclick="recStart()">'+ic('microphone')+' Voice</button>')+'<label class="b" style="cursor:pointer" title="Attach an audio file">'+ic('file-audio')+' Audio<input type="file" accept="audio/*,video/mp4,video/webm" style="display:none" onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note">'+esc(U.recmsg)+'</div>':'')+
  '<div class="kbar"><input id="kq" type="search" placeholder="Search notes" value="'+esc(U.kq||'')+'" oninput="U.kq=this.value;document.getElementById(\'kboard\').innerHTML=kgrid()"><button class="b'+(U.karch?' p':'')+'" onclick="U.karch=!U.karch;render()">'+ic('archive')+' Archive</button>'+labs.map((l,i)=>'<button class="b'+(U.klab===l?' p':'')+'" data-l="'+esc(l)+'" onclick="U.klab=U.klab===this.dataset.l?null:this.dataset.l;render()">'+esc(l)+'</button>').join('')+'</div><div id="kboard">'+kgrid()+'</div>';}
 function keepNew(list){const K={title:'',text:'',items:[''],color:'none',labels:'',pinned:false,list};
  openSheet('<div id="ked" class="ked"><input id="kti" placeholder="Title"><div id="kbody">'+(list?'<div id="kitems"></div>':'<textarea id="ktxt" rows="6" placeholder="Take a note…"></textarea>')+'</div><input id="klb" placeholder="Labels, separated by commas"><div id="kcol" class="kcols"></div><div class="fh"><label class="kchk"><input type="checkbox" id="kpin"> Pin</label>'+vanishPicker('kvan',0)+'<button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div></div>');
- document.getElementById('modal').classList.add('on');
+ document.getElementById('modal').classList.add('on','ful');
  const col=c=>{K.color=c;document.getElementById('ked').style.cssText=kbg(c);document.getElementById('kcol').innerHTML='';for(const n in KC){const b=document.createElement('button');b.type='button';b.title=n;b.className='kdot'+(n===K.color?' on':'');b.style.cssText=kbg(n);b.onclick=()=>col(n);document.getElementById('kcol').appendChild(b);}};col('none');
  const addItem=after=>{const w=document.createElement('div');w.className='krow';const i=document.createElement('input');i.className='kitem';i.placeholder='List item';i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addItem(w);}};const x=document.createElement('button');x.type='button';x.className='b g';x.title='Remove';x.innerHTML=ic('x');x.onclick=()=>{w.remove();};w.append(i,x);const box=document.getElementById('kitems');if(after)after.after(w);else box.appendChild(w);i.focus();};
  if(list)addItem();else focusId('ktxt');
@@ -2509,7 +2606,7 @@ function keepNew(list){const K={title:'',text:'',items:[''],color:'none',labels:
 const kparse=v=>[...new Set(v.split(',').map(s=>s.trim()).filter(Boolean))];
 /* a scribble is its own thing: a quick thought that fades with each look and goes after two views (or a time you set).
    It is made from the Scribble button, never as a note with a twist, and it can be kept as a note if it turns out to matter. */
-function scribbleNew(){openSheet('<div id="ked" class="ked scribblebox"><textarea id="scrtxt" rows="5" placeholder="Scribble\u2026 it fades and goes"></textarea><div class="note" style="margin-top:6px">It fades a little each time you look, and is gone after two views. Keep it as a note if it matters.</div><div class="fh"><button class="b g" onclick="closeM()">Cancel</button><button class="b p" style="margin-left:auto" onclick="scribbleSave()">Scribble</button></div></div>');document.getElementById('modal').classList.add('on');focusId('scrtxt');}
+function scribbleNew(){openSheet('<div id="ked" class="ked scribblebox"><textarea id="scrtxt" rows="5" placeholder="Scribble\u2026 it fades and goes"></textarea><div class="note" style="margin-top:6px">It fades a little each time you look, and is gone after two views. Keep it as a note if it matters.</div><div class="fh"><button class="b g" onclick="closeM()">Cancel</button><button class="b p" style="margin-left:auto" onclick="scribbleSave()">Scribble</button></div></div>');document.getElementById('modal').classList.add('on','ful');focusId('scrtxt');}
 async function scribbleSave(){const text=String((document.getElementById('scrtxt')||{}).value||'').trim();if(!text)return closeM();const id=uid('d');
  await appendQ('doc+',{id,ws:U.ws,title:text.split('\n')[0].slice(0,48),kind:'note'});
  await appendQ('doc=',{id,scribble:true,views:0});
@@ -2530,25 +2627,34 @@ function keepOpen(id){D=fold();const d=DOC(id);if(!d)return;const q="'"+id+"'";
  const foot='<div class="kedfoot">'
   +(d.scribble?'<span class="chip c-p">'+ic('sparkle')+' Scribble</span><button class="b" onclick="keepAsNote('+q+')">'+ic('note-pencil')+' Keep as a note</button>':vanishPicker('kvan',d.vanish).replace('<select ', '<select onchange="if(this.value!==\'\')keepVanish('+q+',+this.value||null)" '))
   +menu+'<button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div>';
- openSheet('<div class="ked" style="'+kbg(d.color)+'"><input value="'+esc(d.title)+'" placeholder="Title" onchange="act(\'doc=\',{id:'+q+',title:this.value})">'
+ openSheet('<div class="ked" data-doc="'+id+'" style="'+kbg(d.color)+'"><input value="'+esc(d.title)+'" placeholder="Title" onchange="act(\'doc=\',{id:'+q+',title:this.value})">'
+  +d.voice.map(v=>'<div class="vsec" style="margin:8px 0">'+voicePlayer(v.hash,v.mime,' style="width:100%"')+'<div class="fh" style="margin-top:2px"><span class="note" id="ts-'+v.hash.slice(0,16)+'">'+esc(TS[v.hash]||'Transcribed on this device (English).')+'</span>'+(ENGINE.mirror?'':'<button class="b g" style="margin-left:auto" onclick="transcribeVoice('+q+',\''+v.hash+'\')">'+ic('text-aa')+' Transcribe</button>')+'</div>'+transcriptBox(d,v)+'</div>').join('')
   +d.blocks.map(b=>'<div class="krow">'+(b.t==='todo'?'<input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',done:this.checked})">':'')+'<textarea rows="'+(b.t==='todo'?1:Math.min(12,Math.max(3,b.x.split('\n').length+1)))+'" onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',x:this.value,h:nlHtml(this.value)})">'+esc(b.x)+'</textarea><button class="b g" title="Remove" onclick="keepDrop('+q+',\''+b.id+'\')">'+ic('x')+'</button></div>').join('')
   +(d.blocks.some(b=>b.t==='todo')?'<button class="b g" onclick="keepAdd('+q+')">'+ic('plus')+' List item</button>':'')
   +(d.scribble?'':'<input value="'+esc(klabels(d).join(', '))+'" placeholder="Labels, separated by commas" onchange="act(\'doc=\',{id:'+q+',labels:kparse(this.value)})">'+dots)
   +foot+'</div>');
- document.getElementById('modal').classList.add('on');}
+  document.getElementById('modal').classList.add('on','ful');}
 async function keepColor(id,color){await act('doc=',{id,color});keepOpen(id);}
 async function keepPin(id){const d=DOC(id);await act('doc=',{id,pinned:!d.pinned});keepOpen(id);}
 /* opening a scribble is a view, and a view is written down: after the second it goes (the sweep retracts it) */
 async function noteOpen(id){const d=DOC(id);if(d&&d.scribble){try{await appendQ('doc=',{id,views:(d.views||0)+1});D=fold();}catch(e){}}keepOpen(id);}
 /* a scribble you want to keep stops fading and staying gone: it becomes an ordinary note */
 async function keepAsNote(id){await act('doc=',{id,scribble:false,vanish:null});keepOpen(id);}
-/* a copy keeps the words and the checks, not the place: new id, no pin, no disappearing time, no voice yet */
-async function keepCopy(id){const d=DOC(id);if(!d)return;const nid=uid('d');await appendQ('doc+',{id:nid,ws:d.ws,title:(d.title||'Note')+' (copy)',kind:d.kind});await appendQ('doc=',{id:nid,color:d.color||'none',pinned:false,labels:klabels(d)});let after=null;for(const b of d.blocks){const nb=uid('b');await appendQ('blk+',{doc:nid,id:nb,after,t:b.t,x:b.x,h:b.h||null});if(b.done)await appendQ('blk=',{doc:nid,id:nb,done:true});after=nb;}closeM();D=fold();U.sel='notes';render();keepOpen(nid);}
+/* a copy keeps the words and the checks, not the place: new id, no pin, no disappearing time. The voice notes and their transcripts come along, so the audio stays with it. */
+async function keepCopy(id){const d=DOC(id);if(!d)return;const nid=uid('d');await appendQ('doc+',{id:nid,ws:d.ws,title:(d.title||'Note')+' (copy)',kind:d.kind});await appendQ('doc=',{id:nid,color:d.color||'none',pinned:false,labels:klabels(d)});let after=null;for(const b of d.blocks){const nb=uid('b');await appendQ('blk+',{doc:nid,id:nb,after,t:b.t,x:b.x,h:b.h||null});if(b.done)await appendQ('blk=',{doc:nid,id:nb,done:true});after=nb;}for(const v of d.voice||[]){await appendQ('voice+',{doc:nid,hash:v.hash,secs:v.secs,mime:v.mime});const prior=[...LOG].reverse().find(e=>e.op==='voice-t='&&e.body&&e.body.doc===id&&e.body.hash===v.hash);if(prior)await appendQ('voice-t=',{...prior.body,doc:nid});}closeM();D=fold();U.sel='notes';render();keepOpen(nid);}
 async function keepVanish(id,ms){await act('doc=',{id,vanish:ms?Date.now()+ms:null});keepOpen(id);}
 async function keepAdd(id){const d=DOC(id),last=d.blocks[d.blocks.length-1];await act('blk+',{doc:id,id:uid('b'),after:last?last.id:null,t:'todo',x:''});keepOpen(id);const t=document.querySelectorAll('.ked .krow textarea');if(t.length)t[t.length-1].focus();}
 async function keepDrop(id,bid){const b=DOC(id).blocks.find(x=>x.id===bid);if(b)await act('retract',{of:b.eid});keepOpen(id);}
 async function keepTrash(id){const d=DOC(id);closeM();if(d)await trash(d.eid,d.title);}
-function voicePlayer(h,mime,style){const u=audioUrl(h,mime);return u?'<audio controls preload="none"'+style+' src="'+u+'"></audio>':'<button class="b" onclick="fetchHere(\''+h+'\')">'+ic('download-simple')+' Download it here</button>';}
+function voicePlayer(h,mime,style){const u=audioUrl(h,mime),tag=h.slice(0,16);return u?'<div class="vplay" data-vh="'+tag+'"><audio id="va-'+tag+'" controls preload="none"'+style+' src="'+u+'"></audio><div class="fh vtools"><button class="b g" onclick="vRate(\''+h+'\',this)" title="Playback speed" aria-label="Playback speed">1×</button><button class="b g" onclick="vBack(\''+h+'\')" title="Back 10 seconds" aria-label="Back 10 seconds">'+ic('clock-counter-clockwise')+' 10s</button></div></div>':'<button class="b" onclick="fetchHere(\''+h+'\')">'+ic('download-simple')+' Download it here</button>';}
+/* one recording plays at a time: starting one stills the others, so there is never audio with no visible control */
+document.addEventListener('play',e=>{const a=e.target&&e.target.closest?e.target.closest('audio'):null;if(!a)return;document.querySelectorAll('audio').forEach(x=>{if(x!==a&&!x.paused)x.pause();});},true);
+document.addEventListener('timeupdate',e=>{const a=e.target;if(a&&a.tagName==='AUDIO'&&a.id.indexOf('va-')===0)vTick(a);},true);
+const VRATE=[1,1.5,2];
+function vRate(h,btn){const a=document.getElementById('va-'+h.slice(0,16));if(!a)return;let i=VRATE.indexOf(a.playbackRate);i=i<0?0:(i+1)%VRATE.length;a.playbackRate=VRATE[i];btn.textContent=(VRATE[i]+'').replace(/\.0$/,'')+'×';}
+function vBack(h){const a=document.getElementById('va-'+h.slice(0,16));if(a)a.currentTime=Math.max(0,a.currentTime-10);}
+function vSeek(h,sec){const a=document.getElementById('va-'+h.slice(0,16));if(a){a.currentTime=sec;a.play();}}
+function vTick(a){const wrap=a.closest?a.closest('.vsec,.vcard,.kcard'):null;if(!wrap||!wrap.querySelector('.vw'))return;const t=a.currentTime;let best=null;wrap.querySelectorAll('.vw').forEach(s=>{const t0=parseFloat(s.dataset.t);if(t0<=t+0.05&&(!best||t0>=parseFloat(best.dataset.t)))best=s;});wrap.querySelectorAll('.vw.on').forEach(s=>{if(s!==best)s.classList.remove('on');});if(best)best.classList.add('on');}
 const URLS={};function audioUrl(h,mime){if(URLS[h])return URLS[h];const b=BLOBS.get(h);if(!b)return ENGINE.report().share&&navigator.serviceWorker&&navigator.serviceWorker.controller?'/media/00000000/'+h:'';return URLS[h]=URL.createObjectURL(new Blob([b.bytes],{type:mime||b.type||'audio/webm'}));}
 const OKT={B:'b',STRONG:'b',I:'i',EM:'i',U:'u',S:'s',STRIKE:'s',CODE:'code',A:'a',BR:'br'};
 function cleanNode(n){let o='';for(const c of n.childNodes){if(c.nodeType===3)o+=esc(c.textContent);else if(c.nodeType===1){const t=OKT[c.tagName],inner=c.tagName==='BR'?'':cleanNode(c);
@@ -2569,7 +2675,7 @@ function vDoc(id){const live=DOC(id);if(!live){U.sel='docs';return vDocs('doc');
  h+='<div class="gbody">';
  h+='<div class="gcanvas">';
  for(const v of d.voice){const f=D.files.find(x=>x.hash===v.hash);const r=READS(v.hash).slice(-1)[0];
-  h+='<div class="card vcard"><div class="fh"><b>'+ic('microphone')+' Voice note</b>'+(r?tierChip(r.tier):'')+'<span class="note">'+(v.secs!=null?v.secs+' s':'')+(f?' · '+fmtSize(f.size):'')+'</span></div>'+voicePlayer(v.hash,v.mime,' style="width:100%;margin-top:8px"')+'<div class="fh" style="margin-top:8px"><span class="note" id="ts-'+v.hash.slice(0,16)+'">'+esc(TS[v.hash]||'Transcribed on this device (English).')+'</span><button class="b" style="margin-left:auto" onclick="transcribeVoice(\''+d.id+'\',\''+v.hash+'\')">'+ic('text-aa')+' Transcribe</button></div></div>';}
+  h+='<div class="card vcard"><div class="fh"><b>'+ic('microphone')+' Voice note</b>'+(r?tierChip(r.tier):'')+'<span class="note">'+(v.secs!=null?v.secs+' s':'')+(f?' · '+fmtSize(f.size):'')+'</span></div>'+voicePlayer(v.hash,v.mime,' style="width:100%;margin-top:8px"')+'<div class="fh" style="margin-top:8px"><span class="note" id="ts-'+v.hash.slice(0,16)+'">'+esc(TS[v.hash]||'Transcribed on this device (English).')+'</span>'+(ro||ENGINE.mirror?'':'<button class="b" style="margin-left:auto" onclick="transcribeVoice(\''+d.id+'\',\''+v.hash+'\')">'+ic('text-aa')+' Transcribe</button>')+'</div>'+transcriptBox(d,v)+'</div>';}
  let num=0;const ff=FONTS[d.font||'sans'][1];
  // an earlier version is shown as it was; the present one is edited
  h+=ro?'<div class="paper" style="font-family:'+ff+'">'+d.blocks.map(b=>{num=b.t==='ol'?num+1:0;return blkRow(d,b,num,ro);}).join('')+'</div></div>':'<div id="edhost" data-doc="'+d.id+'" data-kind="'+(d.kind==='sheet'?'sheet':'doc')+'"></div>'+openBar(d)+'</div>';
@@ -2633,25 +2739,34 @@ const TSBUSY=new Set();
 async function transcribeVoice(docId,hash){const b=BLOBS.get(hash);if(!b||TSBUSY.has(hash))return;localStorage.setItem('eodb-speech-used','1');
  const host=hostSpeech();if(!host&&guard('private'))return tsay(hash,'Transcription is off while "Use no outside services" is on.');
  TSBUSY.add(hash);tsay(hash,'Transcribing…');   // at once: nothing is awaited before the person sees this
- try{let text,how='Transcribed on this device (English).';
+ try{let text,words=[],model='',lang='',waveform=false,how='Transcribed on this device (English).';
   const native=host&&await host.available();
-  if(native){   // the desktop app reads it with whisper.cpp: fast, nothing downloaded, nothing leaves the machine; it works in the background and reports as it goes
+  if(native){   // the desktop app reads it with whisper.cpp: fast, no download, nothing leaves the machine; it works in the background and reports as it goes
    const r=await host.run(b.bytes,{lang:'en',onProgress:p=>tsay(hash,'Transcribing… '+Math.round(p*100)+'%')});
    if(!r.ok){tsay(hash,'Could not transcribe: '+r.reason);return;}
-   const m=await import('./transcript.mjs'),t=await m.transcriptFromWhisper(r.whisper,r.wav,{model:r.model});text=t.text;
-   if(text){await appendQ('voice-t=',m.voiceTranscript(t,{doc:docId,hash}));how='Transcribed on this device ('+String(r.model).replace(/^ggml-|\.bin$/g,'')+', '+t.words.length+' words).';}
+   const m=await import('./transcript.mjs'),t=await m.transcriptFromWhisper(r.whisper,r.wav,{model:r.model}),e=m.voiceTranscript(t,{doc:docId,hash});text=t.text;
+   if(text){words=e.words;model=e.model;lang=e.lang;waveform=e.waveform;how='Transcribed on this device ('+String(r.model).replace(/^ggml-|\.bin$/g,'')+', '+t.words.length+' words).';}
   }else{   // a browser on its own: a small model, fetched once and kept
    if(guard('private')){tsay(hash,'Transcription is off while "Use no outside services" is on.');return;}
    tsay(hash,'Getting the speech model ready…');const m=await import('./transcribe.mjs');
    text=await m.transcribe(b.bytes,p=>tsay(hash,p));}
   if(!text){tsay(hash,'No speech was heard in this recording.');return;}
-  D=fold();const d=DOC(docId);if(!d)return;
-  const empty=d.blocks.find(x=>!x.x.trim()),ae=document.activeElement,typing=ae&&ae.classList&&ae.classList.contains('be')&&ae.innerText.trim();
-  if(empty&&!(typing&&ae.dataset.b===empty.id))await appendQ('blk=',{doc:docId,id:empty.id,x:text,h:null});
-  else{const last=d.blocks[d.blocks.length-1];await appendQ('blk+',{doc:docId,id:uid('b'),after:last?last.id:null,t:'p',x:text});}
-  tsay(hash,how);D=fold();if(!typing)render();}
+  await appendQ('voice-t=',{doc:docId,hash,text,model,lang,waveform,words});
+  tsay(hash,how);D=fold();redrawAfterTranscript(docId);}
  catch(e){tsay(hash,'Could not transcribe: '+(e&&e.message||e));}
  finally{TSBUSY.delete(hash);}}
+/* a transcript lands where it is looked at: the document draws again, and the note editor too, unless the person is typing in it (their unsaved words stay) */
+function redrawAfterTranscript(docId){const ae=document.activeElement,typing=(ae&&ae.classList&&ae.classList.contains('be')&&ae.innerText.trim())||(ae&&ae.closest&&ae.closest('.modal')&&(ae.tagName==='TEXTAREA'||ae.tagName==='INPUT')&&String(ae.value||'').trim());if(typing)return;render();const ked=document.querySelector('.modal.on .ked[data-doc="'+docId+'"]');if(ked)keepOpen(docId);}
+/* what was heard, editable where it sits: correcting it corrects the transcript, never a printed copy of it */
+const transcriptText=v=>v.text||((v.words||[]).map(w=>Array.isArray(w)?w[0]:w.w).join(' ')||'');
+function redrawNote(docId){render();const ked=document.querySelector('.modal.on .ked[data-doc="'+docId+'"]');if(ked)keepOpen(docId);}
+function transcriptBox(d,v){const t=transcriptText(v);
+ if(U.tedit===v.hash&&!ENGINE.mirror&&!U.hist)return '<div style="margin-top:6px"><textarea id="tedit" rows="5" aria-label="Transcript" style="width:100%;font:inherit;padding:8px;border:1px solid var(--line2);border-radius:8px;background:var(--s1);color:var(--ink)">'+esc(t)+'</textarea><div class="fh" style="margin-top:6px"><button class="b" onclick="U.tedit=null;redrawNote(\''+d.id+'\')">'+ic('x')+' Cancel</button><button class="b p" style="margin-left:auto" onclick="transcriptSave(\''+d.id+'\',\''+v.hash+'\')">'+ic('check')+' Save transcript</button></div></div>';
+ /* the transcript is the scrubber: a word seeks the audio to when it was heard */
+ const words=(v.words||[]).filter(w=>w&&w.w),shown=words.slice(0,400);
+ const body=words.length?shown.map(w=>'<span class="vw" data-t="'+w.t0+'" title="'+Math.floor(w.t0/60)+':'+String(Math.floor(w.t0%60)).padStart(2,'0')+'" onclick="vSeek(\''+v.hash+'\','+w.t0+')">'+esc(w.w)+'</span>').join(' ')+(words.length>shown.length?'<span class="note"> … +'+(words.length-shown.length)+' more words</span>':''):(t?esc(t.length>600?t.slice(0,600)+'…':t):'No transcript yet. Transcribe above, then correct it here.');
+ return '<div class="note" style="margin-top:6px;white-space:pre-wrap;max-height:220px;overflow:auto">'+body+(v.edited?' <span class="chip c-n">corrected</span>':'')+'</div>'+(ENGINE.mirror||U.hist||!t?'':'<div style="margin-top:6px"><button class="b g" onclick="U.tedit=\''+v.hash+'\';redrawNote(\''+d.id+'\')">'+ic('note-pencil')+' Edit transcript</button></div>');}
+async function transcriptSave(docId,hash){const d=DOC(docId),v=d&&d.voice.find(x=>x.hash===hash),el=document.getElementById('tedit');if(!d||!v||!el||ENGINE.mirror)return;const text=el.value;U.tedit=null;if(text!==transcriptText(v)){const m=await import('./transcript.mjs');await act('voice-t=',m.correctedTranscript({words:v.words||[],model:v.tmodel,lang:v.tlang,waveform:v.twave},{doc:docId,hash},text));}redrawNote(docId);}
 async function recStart(){localStorage.setItem('eodb-speech-used','1');warmSpeech();try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st),ch=[];mr.ondataavailable=e=>ch.push(e.data);const t0=Date.now();
   mr.onstop=async()=>{clearInterval(REC&&REC.tm);st.getTracks().forEach(t=>t.stop());const blob=new Blob(ch,{type:mr.mimeType||'audio/webm'});REC=null;await addVoice(new Uint8Array(await blob.arrayBuffer()),blob.type,'Voice note '+nowLabel()+'.'+(/ogg/.test(blob.type)?'ogg':/mp4/.test(blob.type)?'m4a':'webm'),Math.round((Date.now()-t0)/100)/10);};
   mr.start();REC={mr,tm:setInterval(()=>{const e=document.getElementById('rt');if(e){const s=Math.floor((Date.now()-t0)/1000);e.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}},500)};U.recmsg='';render();}
@@ -2862,7 +2977,7 @@ async function afterOpen(){
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share().then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
- if(typeof presenceTick==='function')presenceTick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
+   if(typeof presenceTick==='function')presenceTick();if(typeof rmDriveKick==='function')rmDriveKick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
  storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}});
  if(UNSAVED){guardUnsaved();render();}}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
@@ -3334,7 +3449,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  P.version=vVersion();
  h+='<div class="gt">VOICE NOTES</div><div class="card"><label class="mrow">'+ic('microphone')+'<span>Transcribe on this device<div class="note">Downloads a speech model once (English), then works without sending audio anywhere.</div></span><input type="checkbox"'+(autoTranscribe()?' checked':'')+' onchange="setAutoTranscribe(this.checked)"></label></div>';
  P.voice=h;h='';
- h+='<div class="gt">MENU</div><div class="card"><div class="note" style="margin-bottom:8px">Choose what the menus show on this device.'+(matchMedia('(max-width:800px)').matches?' Home, Chat and Browse sit in the bottom bar, beside Menu.':'')+'</div>'+SECTIONS.filter(x=>x[0]!=='net').map(x=>'<label class="mrow">'+ic(x[1])+'<span>'+x[2]+'</span><input type="checkbox"'+(shows(x[0])?' checked':'')+' onchange="setShown(\''+x[0]+'\',this.checked)"></label>').join('')+'</div>';
+ h+='<div class="gt">MENU</div><div class="card"><div class="note" style="margin-bottom:8px">Choose what the menus show on this device.'+(matchMedia('(max-width:800px)').matches?' Home, Chat, Devices and Browse sit in the bottom bar, beside Menu.':'')+'</div>'+SECTIONS.map(x=>'<label class="mrow">'+ic(x[1])+'<span>'+x[2]+'</span><input type="checkbox"'+(shows(x[0])?' checked':'')+' onchange="setShown(\''+x[0]+'\',this.checked)"></label>').join('')+'</div>';
  P.menu=h;h='';
  h+='<div class="gt">YOU</div><div class="card"><div style="display:flex;gap:14px;align-items:center">';
  h+=(photoSrc(p.photo)?'<img src="'+esc(photoSrc(p.photo))+'" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:1px solid var(--line)">':'<div style="width:64px;height:64px;border-radius:50%;background:var(--s2);display:flex;align-items:center;justify-content:center;color:var(--mut)">'+ic('user')+'</div>');
@@ -3356,15 +3471,55 @@ const body={profile:googleCard()+P.name+P.you+P.access+P.passkey,devices:P.devic
   const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',who:'Who can read, change or keep this space, in plain words.',conn:'Which services you have logged into on this device, and what each login may do.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
   return '<h1>Settings</h1>'+nav+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body;}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
+/* Top strip: in/out traffic that touches Foldbase data (sealed bytes only) + the pipe it travels on (firewall/VPN/proxy). Desktop app only: elsewhere there is no host to ask. */
+function netStripHtml(){
+  const n=window.EODB_NET;
+  if(!n||!n.ok)return '<div class="card" style="margin-bottom:12px"><div class="note" id="netstrip">Traffic here needs the desktop app: open this space in Foldbase on your computer to see it.</div></div>';
+  const c=n.counters||{};
+  const fw=n.osFirewall?('OS '+n.osFirewall.state):'OS unknown';
+  const vpn=n.vpn?(n.vpn.active?('VPN on ('+n.vpn.iface+')'):'VPN off'):'VPN unknown';
+  return '<div class="card" style="margin-bottom:12px" id="netstrip"><div class="fh"><b>Foldbase traffic</b><span class="chip c-ok">OUT '+(c.outFoldbase||0)+'</span><span class="chip c-b">IN '+(c.inFoldbase||0)+'</span><span class="chip '+(c.blocked?'c-w':'')+'">blocked '+(c.blocked||0)+'</span></div>'
+    +'<div class="note" style="margin-top:6px">'+esc(fw)+' · in-app firewall · '+esc(vpn)+' · proxy '+esc(n.proxy||'—')+'</div>'
+    +'<div class="note" style="margin-top:2px">Only sealed bytes to providers count here. Web tabs never touch Foldbase data and stay out of these numbers.</div></div>';
+}
+async function netStripTick(){
+  try{
+    const host=window.foldbaseHost&&window.foldbaseHost.browser;
+    if(!host||!host.net)return;
+    const n=await host.net();
+    window.EODB_NET={ok:true,counters:n.counters,osFirewall:n.osFirewall,vpn:n.vpn,proxy:n.proxy};
+    const el=document.getElementById('netstrip');
+    if(el&&U.setsec==='who'){const d=document.createElement('div');d.innerHTML=netStripHtml();el.replaceWith(d.firstChild);}
+  }catch(e){/* the strip keeps its last numbers; the card below is still the truth */}
+}
+if(!window.EODB_NET_TIMER){window.EODB_NET_TIMER=setInterval(netStripTick,5000);}
 function vWhoSees(){
   if(!EXPO)return '<div class="note">Loading\u2026</div>';
   try{
     const devices=(ENGINE.role==='founder'?ENGINE.devices():[]).map(d=>({name:personName(d)||d.device||d.name,mirror:d.mirror,assistant:d.assistant}));
     const routes=ENGINE.routeList().map(r=>({uri:r.uri}));
-    return EXPO.exposureCard({role:ENGINE.role,mirror:ENGINE.mirror,devices,routes},{esc,ic});
+    if(window.foldbaseHost&&window.foldbaseHost.browser&&window.foldbaseHost.browser.net&&!window.EODB_NET)netStripTick();
+    return netStripHtml()+EXPO.exposureCard({role:ENGINE.role,mirror:ENGINE.mirror,devices,routes},{esc,ic});
   }catch(e){return '<div class="note">Could not show who sees what: '+esc(e&&e.message||e)+'</div>';}
 }
 /* ---- connections (logins.mjs): which services this device has logged into, and what each login may do ---- */
+/* mail truth lives with the helper (Mail → Accounts), which is the only thing that checks the sign-in:
+   mirror its verdict onto the Gmail login card, display-only, so a removed helper never leaves a stale green behind. */
+function mailVerdict(conn){
+  try{
+    if(!conn||conn.id!=='google'||conn.kind!=='app_password'||!conn.email) return conn;
+    if(typeof PIM!=='function'||typeof ENGINE==='undefined'||!ENGINE||!CM) return conn;
+    const want=CM.googleAddress(conn.email);
+    for(const a of PIM().accts.values()){
+      if(a&&a.address&&CM.googleAddress(a.address)===want){
+        if(a.ok) return {...conn,ok:true,account:a.address,error:''};
+        if(a.ok===false) return {...conn,ok:false,account:'',error:a.err||'the helper could not sign in'};
+        return conn;
+      }
+    }
+  }catch(e){}
+  return conn;
+}
 function vConnections(){
   if(!CM)return '<div class="note">Loading\u2026</div>';
   try{
@@ -3372,7 +3527,7 @@ function vConnections(){
     const cb=CM.readConnection(localStorage,'callback');   // the OAuth finish page's note, carried through the redirect home
     if(cb&&cb.msg){say=String(cb.msg);CM.forgetConnection(localStorage,'callback');}
     U.connmsg='';
-    const saved=CM.listConnections(localStorage);
+    const saved=CM.listConnections(localStorage).map(mailVerdict);
     const byId=new Map(saved.map(c=>[String(c.id),c]));
     const active=CM.activeChat(localStorage)||(byId.get('opencode')?'opencode':null);
     const h={esc,ic,active};
@@ -3480,6 +3635,33 @@ function connUseChat(id){
   }catch(e){U.connmsg='Not chosen: '+(e&&e.message||e);}
   render();
 }
+/* send the saved Gmail login to the approved mail helpers: the same sealed handoff Mail → Accounts uses.
+   Saving alone keeps the password on this device; this is what checks the sign-in and starts mail. */
+async function connUseGmailForMail(){
+  try{
+    const saved=CM.readConnection(localStorage,'google');
+    if(!saved||!saved.email||!saved.password){U.connmsg='Save your Gmail address and app password first.';render();return;}
+    if(typeof ENGINE==='undefined'||!ENGINE){U.connmsg='Open a space first, then send the Gmail login to your helper.';render();return;}
+    if(typeof forOthers==='function'&&forOthers()){U.connmsg='Mail connects only in a space that holds just your own devices. Open your private space first.';render();return;}
+    if(typeof isMine==='function'&&!isMine()){
+      const role=(typeof ENGINE!=='undefined'&&ENGINE&&ENGINE.role)||'';
+      U.connmsg=role==='solo'
+        ?'This space is only on this device so far. Share it first (Settings → Devices → Add a device, or Backup & Sharing → add a route), then connect mail — the helper joins as a linked device.'
+        :'You joined this space; only the device that made it can connect mail.';
+      render();return;
+    }
+    const hs=(typeof approvedHelpers==='function')?approvedHelpers():[];
+    if(!hs.length){U.connmsg='No approved mail helper yet. Opening Mail → Accounts to start one.';U.sel='mail';render();accountsSheet();return;}
+    const address=String(saved.email).trim(),pass=String(saved.password).split(' ').join('').trim(),label=address;
+    if(!address||pass.length<8){U.connmsg='That saved login is incomplete: save the address and the full 16-letter app password again.';render();return;}
+    const id=uid('a')+Date.now().toString(36);
+    U.connmsg='Sending the Gmail login to your helper…';render();
+    for(const h of hs){await pimPut('pim-cred+',{id,to:h.dev,label,w:await ENGINE.sealFor(h.box,JSON.stringify({address,pass,label,provider:'gmail'}))});}
+    if(typeof fold==='function'){D=fold();}
+    U.connmsg='Sent. Watching for the helper’s answer in Mail → Accounts…';
+    U.sel='mail';render();accountsSheet();
+  }catch(e){U.connmsg='Could not send it: '+(e&&e.message||e);render();}
+}
 /* start an OAuth sign-in: the code is checked (PKCE) and the client is ours or theirs, never a default */
 async function connOAuth(id){
   try{
@@ -3511,6 +3693,41 @@ async function connOAuth(id){
   }catch(e){U.connmsg='The sign-in did not start: '+(e&&e.message||e);render();}
 }
 
+/* stay signed in with Google: one normal sign-in with mail scopes and offline access, so the app renews
+   its own access from then on. No secret is required for a public (Desktop-type) client; when the client has
+   a secret (config.js EODB_GOOGLE_CLIENT_SECRET) it goes along. The shared callback page trades the code. */
+async function connGoogleStay(id){
+  try{
+    const svc=CM.serviceById(id);
+    if(!svc||!svc.durable)throw new Error('that login offers no stay-signed-in');
+    const c=CM.clientFor(svc.oauth.client);
+    if(!c.id)throw new Error('add the client in config.js (EODB_GOOGLE_CLIENT_ID): the sign-in names your own Google app');
+    const redirect=new URL('oauth-callback.html',location.href).href;
+    const state=CM.newState();
+    const {verifier,challenge}=await CM.pkceCheck();
+    const scope=svc.durable.scope;
+    const pend={id,kind:'oauth2',serviceId:id,clientId:c.id,clientSecret:c.secret||'',scope,authorize:EODB_GMAIL.AUTH_URL,tokenUrl:EODB_GMAIL.TOKEN_URL};
+    CM.writeConnection(localStorage,'oauth',{...pend,spec:{authorize:pend.authorize,token:pend.tokenUrl,scope},verifier,state,redirect});
+    location.href=EODB_GMAIL.authCodeUrl({clientId:c.id,scope,challenge,state,redirect});
+  }catch(e){U.connmsg='The sign-in did not start: '+(e&&e.message||e);render();}
+}
+/* read the inbox through the stay-signed-in grant and show the newest mail on the card. Nothing is kept
+   in the space: this is the live mailbox, read to prove the login acts on its own. */
+async function connGmailPreview(id){
+  const box=document.getElementById('conn-'+id+'-inbox');
+  const say=(t)=>{if(box)box.innerHTML='<div class="note">'+esc(t)+'</div>';};
+  try{
+    const saved=CM.readConnection(localStorage,id);
+    if(!saved||saved.kind!=='oauth2'||!saved.refresh_token||String(saved.scope||'').indexOf('gmail.readonly')<0)throw new Error('Stay signed in first: this needs the mail sign-in, not the testing one.');
+    say('Asking Gmail…');
+    const c=CM.clientFor('GOOGLE');
+    const saver=async(next)=>CM.writeConnection(localStorage,id,next);
+    const token=await EODB_GMAIL.freshToken(saved,{clientId:c.id,clientSecret:c.secret||'',saver});
+    const items=await EODB_GMAIL.gmailInbox({token,max:10});
+    if(!items.length){say('The inbox is empty.');return;}
+    box.innerHTML=items.map((m)=>'<div class="ver"><span><b>'+esc(m.subject||'(no subject)')+'</b><br><small>'+esc(String(m.from||'').slice(0,80))+' · '+esc(String(m.date||'').slice(0,31))+'</small><br><small>'+esc(m.snippet||'')+'</small></span></div>').join('');
+  }catch(e){say('Could not read the inbox: '+(e&&e.message||e));}
+}
 function setSec(k){U.setsec=k;render();if(k==='conn')connCheckAll();}
 /* Appearance: the theme (the app already follows the device; this lets a person choose) */
 function vLook(){let cur='system';try{cur=localStorage.getItem('eodb-theme')||'system';}catch(e){cur='system';}
@@ -4046,7 +4263,7 @@ async function checkDevice(pub){
 let BESIDE=null,BESIDE_REPLY='',BESIDE_CAM=null,JOIN_CAM=null;
 const besideSay=(t,bad)=>{const e=document.getElementById('besidesays');if(e)e.innerHTML='<div class="note'+(bad?' wwarn':'')+'">'+esc(t)+'</div>';};
 async function qrFor(text){try{return await qrUrl(text,{margin:2,width:560,errorCorrectionLevel:'M'});}catch(e){return await qrUrl(text,{margin:2,width:560,errorCorrectionLevel:'L'});}}
-function besideStop(){if(BESIDE_CAM){BESIDE_CAM.stop();BESIDE_CAM=null;}const h=BESIDE;BESIDE=null;if(h)h.cancel();}
+function besideStop(){if(BESIDE_CAM){BESIDE_CAM.stop();BESIDE_CAM=null;}chirpStop();const h=BESIDE;BESIDE=null;if(h)h.cancel();}
 function besideClose(){besideStop();closeM();}
 async function besideOpen(){
   const C=EODB_NETUI.COPY.beside,fd=feat().direct;
@@ -4054,7 +4271,9 @@ async function besideOpen(){
   try{
     besideStop();openSheet('<div class="note">'+esc(C.making)+'</div>');window.KEEP_CLOSE=besideStop;
     const h=await ENGINE.besideStart();BESIDE=h;
-    openSheet(EODB_NETUI.besideHtml({canScan:EODB_SCAN.canScan()},{esc,ic}));window.KEEP_CLOSE=besideStop;
+    openSheet(EODB_NETUI.besideHtml({canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
+    try{const q=document.getElementById('besidesas');if(q&&window.EODB_BESIDE)q.textContent=await window.EODB_BESIDE.sasOf(h.code);}catch{}
+    try{besideChirp();}catch{}
     document.getElementById('besideqr').src=await qrFor(h.code);
     h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.vpnAfter,true);});
   }catch(e){besideStop();closeM();alert(C.failed+': '+(e&&e.message||e));}
@@ -4072,12 +4291,69 @@ async function besideScan(){
     BESIDE_CAM=await EODB_SCAN.startScan(video,async text=>{if(!/^FBH1\./.test(text.trim())){besideSay(C.notOurs,true);return false;}const ok=await besideReply(text);if(ok){cam.hidden=true;btn.textContent=C.scan;BESIDE_CAM=null;}return ok;});   // regex-ok: the prefix of our own code
   }catch(e){cam.hidden=true;btn.textContent=C.scan;besideSay(e&&e.name==='NotAllowedError'?C.cameraRefused:C.noCamera,true);}
 }
+/* tap and chirp: other ways to carry the beside code (beside-carry.mjs). A tap writes the whole invite when it fits the tag; a chirp plays only the SAS short code, so the other device checks it without anyone reading aloud. */
+async function besideTap(){
+  const C=EODB_NETUI.COPY.beside,t=BESIDE&&BESIDE.code||'';
+  try{await new NDEFReader().write({records:EODB_BESIDE_CARRY.ndefForInvite(t)});besideSay(C.tapWrote);}
+  catch(e){besideSay(e&&e.message||String(e),true);}
+}
+let CHIRP=null;
+function chirpStop(){const c=CHIRP;CHIRP=null;try{if(c){clearInterval(c.timer);c.ctx.close();}}catch{}}
+async function besideChirp(){
+  if(!(window.AudioContext||window.webkitAudioContext))return;
+  const C=EODB_NETUI.COPY.beside,btn=document.getElementById('besideplay');
+  if(CHIRP){chirpStop();if(btn)btn.textContent=C.play;return;}
+  const t=BESIDE&&BESIDE.code||'';
+  let sas='';try{sas=await EODB_BESIDE.sasOf(t);}catch(e){besideSay(String(e&&e.message||e),true);return;}
+  let tones=[];try{tones=EODB_BESIDE_CARRY.sasTones(sas);}catch(e){besideSay(String(e&&e.message||e),true);return;}
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext,ctx=new Ctx(),gain=ctx.createGain();
+    gain.gain.value=0.04;gain.connect(ctx.destination);
+    const knock=()=>{const t0=ctx.currentTime+0.05;tones.forEach((f,i)=>{const o=ctx.createOscillator();o.type='sine';o.frequency.value=f;o.connect(gain);o.start(t0+i*0.12);o.stop(t0+(i+1)*0.12);});};
+    knock();CHIRP={ctx,timer:setInterval(()=>{if(!BESIDE)chirpStop();else knock();},3500)};
+    if(btn)btn.textContent=C.stopPlay;
+  }catch(e){besideSay(String(e&&e.message||e),true);}
+}
+/* the new device listens for the SAS and checks what it hears against the code in the box, if one is there */
+let HEAR=null;
+function listenStop(){const h=HEAR;HEAR=null;try{if(h){clearTimeout(h.deadline);h.stream.getTracks().forEach(t=>t.stop());h.ctx.close();}}catch{}}
+async function joinListen(){
+  try{if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia))return;}catch{return;}
+  const C=EODB_NETUI.COPY.join,btn=document.getElementById('joinlisten');
+  if(HEAR){listenStop();if(btn)btn.textContent=C.listen;joinSay('');return;}
+  const say=t=>{const e=document.getElementById('joinsays');if(e)e.innerHTML='<div class="note">'+esc(t)+'</div>';};
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const Ctx=window.AudioContext||window.webkitAudioContext,ctx=new Ctx(),src=ctx.createMediaStreamSource(stream),an=ctx.createAnalyser();
+    an.fftSize=8192;an.smoothingTimeConstant=0;src.connect(an);
+    const gear={stream,ctx};HEAR=gear;
+    if(btn)btn.textContent=C.stopListen;
+    const bins=new Float32Array(an.frequencyBinCount),per=ctx.sampleRate/an.fftSize;
+    const peak=(lo,hi)=>{an.getFloatFrequencyData(bins);let b=-Infinity,at=-1;const a=Math.max(0,Math.floor(lo/per)),z=Math.min(bins.length-1,Math.ceil(hi/per));for(let i=a;i<=z;i++)if(bins[i]>b){b=bins[i];at=i;}return{freq:at*per,db:b};};
+    gear.deadline=setTimeout(()=>{if(HEAR!==gear)return;listenStop();if(btn)btn.textContent=C.listen;say(C.heardNothing);},30000);
+    for(;;){
+      if(HEAR!==gear)return;
+      let pre=null;const t0=performance.now();
+      while(performance.now()-t0<6000){if(HEAR!==gear)return;const p=peak(16600,17000);if(p.db>-75&&Math.abs(p.freq-16800)<=90){pre=p.freq;break;}await new Promise(r=>setTimeout(r,30));}
+      if(pre==null)continue;
+      const freqs=[16800];let ok=true;
+      for(let i=0;i<16;i++){const s0=performance.now();let best=null;while(performance.now()-s0<150){if(HEAR!==gear)return;const p=peak(17000,23000);if(p.db>-75&&(!best||p.db>best.db))best=p;await new Promise(r=>setTimeout(r,25));}if(!best){ok=false;break;}freqs.push(best.freq);}
+      if(!ok)continue;
+      const heard=EODB_BESIDE_CARRY.tonesToSas(freqs);
+      if(!heard)continue;
+      clearTimeout(gear.deadline);listenStop();if(btn)btn.textContent=C.listen;
+      const box=(document.getElementById('joinin')||{}).value||'',exp=box?await EODB_BESIDE.sasOf(box).catch(()=>null):null;
+      say(exp?(EODB_BESIDE.sameSas(heard,exp)?C.heardMatch:C.heardDifferent):(C.heardSas+' '+heard));
+      return;
+    }
+  }catch(e){listenStop();if(btn)btn.textContent=C.listen;say(e&&e.name==='NotAllowedError'?C.micRefused:String(e&&e.message||e));}
+}
 function besideCopy(which){const t=which==='reply'?BESIDE_REPLY:(BESIDE&&BESIDE.code)||'';if(t&&navigator.clipboard)navigator.clipboard.writeText(t).then(()=>{const e=document.getElementById(which==='reply'?'besidesays2':'besidesays');if(e)e.textContent=EODB_NETUI.COPY.beside.copied;});}
 /* the new device: a link or a code, pasted or scanned. A code made for adding a device carries the link, so the page opens the network from it and does the first meeting inside that open. */
-function joinStop(){if(JOIN_CAM){JOIN_CAM.stop();JOIN_CAM=null;}}
+function joinStop(){if(JOIN_CAM){JOIN_CAM.stop();JOIN_CAM=null;}listenStop();}
 function joinClose(){joinStop();closeM();}
 function joinSay(t){const e=document.getElementById('joinsays');if(e)e.innerHTML='<div class="note wwarn">'+esc(t)+'</div>';}
-function joinOpen(){openSheet(EODB_NETUI.joinHtml({canScan:EODB_SCAN.canScan()},{esc,ic}));window.KEEP_CLOSE=joinStop;const b=document.getElementById('joinin');if(b&&b.focus)b.focus();}
+function joinOpen(){openSheet(EODB_NETUI.joinHtml({canScan:EODB_SCAN.canScan(),canListen:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=joinStop;const b=document.getElementById('joinin');if(b&&b.focus)b.focus();try{if(window.AudioContext||window.webkitAudioContext)joinListen();}catch{}}
 function joinGo(text){const t=text!==undefined?text:((document.getElementById('joinin')||{}).value||'');if(!usePasted(t)){joinSay(EODB_NETUI.COPY.join.notOurs);return false;}joinStop();return true;}
 async function joinScan(){
   const C=EODB_NETUI.COPY.join,cam=document.getElementById('joincam'),video=document.getElementById('joinvideo'),btn=document.getElementById('joinscan');if(!video)return;
@@ -4350,9 +4626,11 @@ const whoIs=w=>w===ENGINE.writer?'You':'Another device';
 function vBin(){
  if(!H)return '<h1>Recycle bin</h1>';
  const L=binItems();
- let h='<h1>Recycle bin</h1>';
- if(!L.length)return h+'<div class="empty"><p>Nothing deleted.</p></div>';
- return h+'<div class="dlist">'+L.map(x=>'<div class="drow"><span class="dic">'+ic(KIND_ICON[x.kind]||'archive')+'</span><div class="dnm">'+esc(x.name||x.kind)+'</div><div class="dmeta">'+esc(x.kind)+(x.size?' · '+fmtSize(x.size):'')+' · deleted '+ago(x.deletedAt)+'</div><div class="dact"><button class="b" onclick="restoreBin(\''+x.eid+'\')">'+ic('arrow-counter-clockwise')+' Restore</button>'+(ENGINE.mirror?'':'<button class="b g" aria-label="Delete forever" onclick="askForever(\''+x.eid+'\')">'+ic('trash')+'</button>')+'</div></div>').join('')+'</div>';
+ // the contract, where it cannot be missed: what stays, what brings one back, what ends it
+ const contract='<p class="note">Deleted items stay here until you delete them forever. Restore brings one back where it was.</p>';
+ if(!L.length)return '<h1>Recycle bin</h1>'+contract+'<div class="empty"><p>Nothing deleted.</p></div>';
+ return '<h1>Recycle bin</h1>'+contract+'<p class="note" role="status">'+L.length+' item'+(L.length===1?'':'s')+'</p>'
+ +'<div class="dlist">'+L.map(x=>'<div class="drow"><span class="dic">'+ic(KIND_ICON[x.kind]||'archive')+'</span><div class="dnm">'+esc(x.name||x.kind)+'</div><div class="dmeta">'+esc(x.kind)+(x.size?' · '+fmtSize(x.size):'')+' · deleted '+ago(x.deletedAt)+'</div><div class="dact"><button class="b" onclick="restoreBin(\''+x.eid+'\')">'+ic('arrow-counter-clockwise')+' Restore</button>'+(ENGINE.mirror?'':'<button class="b g" style="color:var(--bad)" aria-label="Delete '+(esc(x.name||x.kind))+' forever" onclick="askForever(\''+x.eid+'\')">'+ic('trash')+'</button>')+'</div></div>').join('')+'</div>';
 }
 async function restoreBin(eid){const x=binItems().find(i=>i.eid===eid);if(!x||ENGINE.mirror)return;const r=H.restore(x);const e=await act(r.op,r.body);snack('Restored “'+String(x.name||x.kind).slice(0,40)+'”','Undo',()=>act('retract',{of:e.id,why:'undo'}));}
 function askForever(eid){
@@ -4381,9 +4659,9 @@ async function undoAction(id){
  D=fold();render();snack('Undone: '+a.verb.toLowerCase()+' '+a.what.slice(0,40),'Undo',async()=>{for(const e of made)await appendQ('retract',{of:e.id,why:'undo'});D=fold();render();});
 }
 /* ---- undo instead of "are you sure\": whatever can be brought back is simply done, with a way back ---- */
-let snackT=0;
+let snackT=0,snackUndo=null;   // the last offered Undo: command-Z presses it, even after the notice is gone
 function snack(text,label,run){let b=document.getElementById('snack');if(b)b.remove();clearTimeout(snackT);b=document.createElement('div');b.id='snack';b.setAttribute('role','status');
- const t=document.createElement('span');t.textContent=text;b.appendChild(t);if(run){const u=document.createElement('button');u.textContent=label;u.onclick=()=>{b.remove();run();};b.appendChild(u);}document.body.appendChild(b);snackT=setTimeout(()=>b.remove(),7000);}
+ const t=document.createElement('span');t.textContent=text;b.appendChild(t);if(run){snackUndo=run;const u=document.createElement('button');u.textContent=label;u.onclick=()=>{b.remove();snackUndo=null;run();};b.appendChild(u);}document.body.appendChild(b);snackT=setTimeout(()=>b.remove(),7000);}
 async function trash(eid,name){if(ENGINE.mirror)return mirrorNote();const r=await act('retract',{of:eid});snack('Deleted “'+String(name||'item').slice(0,40)+'”','Undo',()=>act('retract',{of:r.id}));}
 async function archiveNote(id,on){await act('doc=',{id,archived:on});snack(on?'Note archived':'Note brought back','Undo',()=>act('doc=',{id,archived:!on}));}
 /* ---- a paragraph or a table cell changed on two devices at once: say so, and let a person choose (contested.mjs finds them and writes the choice; contested-ui.mjs says it) ---- */
@@ -4456,10 +4734,10 @@ function homeSuggested(){
  const all=homeItems().filter(x=>(U.hf||'all')==='all'||x.k===U.hf),pinned=[],rest=[];
  for(const d of D.docs)if(d.pinned&&!d.archived)pinned.push(d.id);
  const P=all.filter(x=>pinned.includes(x.key)),R=all.filter(x=>!pinned.includes(x.key));
- const list=[...P,...R].slice(0,U.sugMore?12:4);SUGGESTED=list;
+ const list=[...P,...R].slice(0,12);SUGGESTED=list;
  if(!list.length)return '';
  const card=x=>{const k=KINDS.find(k=>k[0]===x.k)||KINDS[0];return '<button class="sg" onclick="openSuggested('+list.indexOf(x)+')"><span class="sgic">'+ic(k[3])+'</span><span class="sgn">'+esc(x.name||'Untitled')+'</span><span class="sgs">'+esc(k[1].replace(/s$/,''))+'</span></button>';};
- return '<div class="sgrid">'+list.map(card).join('')+(all.length>4?'<button class="sg more" onclick="U.sugMore=!U.sugMore;render()">'+(U.sugMore?'Show less':(Math.min(all.length,12)-4)+' more')+'</button>':'')+'</div>';
+ return '<div class="sgrid">'+list.map(card).join('')+'</div>';
 }
 /* Recent, grouped the way Drive groups it: Today, Yesterday, Previous 7 days, Older. Rows open in place. */
 /* Recent as rows inside the widget card, grouped by day the way Drive groups it, capped so the card stays a card */
@@ -4524,17 +4802,41 @@ function deskLayout(){const d=document.getElementById('desk');if(!d||!DK)return;
  for(const e of els){const p=r.places.get(e.dataset.ref);e.style.transform='translate3d('+p.x+'px,'+p.y+'px,0)';e._p=p;}
  d.style.height=Math.max(r.height,160)+'px';d._w=w;}
 addEventListener('resize',()=>{if(U.sel==='home')requestAnimationFrame(deskLayout);});
-(()=>{let g=null;const D$=()=>document.getElementById('desk');
+(()=>{let g=null,tap2=null;const D$=()=>document.getElementById('desk');
  document.addEventListener('pointerdown',ev=>{const t=ev.target.closest&&ev.target.closest('.dk');if(!t||!D$()||!D$().contains(t)||ev.button>0)return;
   if(ev.target.closest('[data-more]'))return;
-  g={t,id:ev.pointerId,x:ev.clientX,y:ev.clientY,on:false,touch:ev.pointerType==='touch',armed:ev.pointerType!=='touch',timer:0,from:t._p||{x:0,y:0}};
+  if(g){if(g.on&&ev.pointerType==='touch'&&!tap2)tap2={id:ev.pointerId,x:ev.clientX,y:ev.clientY};return;}   // a second finger never starts a second drag: it taps, to look while the first finger holds
+  tap2=null;
+  g={t,ref:t.dataset.ref,id:ev.pointerId,x:ev.clientX,y:ev.clientY,on:false,touch:ev.pointerType==='touch',armed:ev.pointerType!=='touch',timer:0,spring:0,springFor:null,from:t._p||{x:0,y:0}};
   if(g.touch)g.timer=setTimeout(()=>{if(g){g.armed=true;navigator.vibrate&&navigator.vibrate(8);}},260);});
  document.addEventListener('touchmove',ev=>{if(g&&g.on)ev.preventDefault();},{passive:false});
- document.addEventListener('pointermove',ev=>{if(!g||ev.pointerId!==g.id)return;const dx=ev.clientX-g.x,dy=ev.clientY-g.y;
-  if(!g.on){if(Math.hypot(dx,dy)<6){return;}if(!g.armed){clearTimeout(g.timer);g=null;return;}if(ENGINE.mirror){g=null;return;}g.on=true;g.t.classList.add('drag');try{g.t.setPointerCapture(g.id);}catch(_){}}
+ document.addEventListener('pointermove',ev=>{
+  if(tap2&&ev.pointerId===tap2.id){if(Math.hypot(ev.clientX-tap2.x,ev.clientY-tap2.y)>10)tap2=null;return;}
+  if(!g||ev.pointerId!==g.id)return;const dx=ev.clientX-g.x,dy=ev.clientY-g.y;
+  if(!g.on){if(Math.hypot(dx,dy)<6){return;}if(!g.armed){clearTimeout(g.timer);g=null;return;}if(ENGINE.mirror){g=null;return;}g.on=true;g.foldKey=(typeof U!=='undefined'&&U.fold&&U.fold.home)||'';g.t.classList.add('drag');const dd=D$();if(dd)dd.classList.add('dragging');try{g.t.setPointerCapture(g.id);}catch(_){}}
+  g.px=ev.clientX;g.py=ev.clientY;
+  const tile=document.querySelector('.dk[data-ref="'+g.ref+'"]');if(tile&&tile!==g.t){g.t.classList.remove('drag');g.t=tile;g.t.classList.add('drag');}   // the desk was redrawn under the finger: a second finger looked somewhere
+  const fk=(typeof U!=='undefined'&&U.fold&&U.fold.home)||'';if(g.foldKey!==fk){g.foldKey=fk;g.from=g.t._p||{x:0,y:0};g.x=ev.clientX;g.y=ev.clientY;}   // the look moved folders: re-anchor so the hold does not jump
   g.t.style.transform='translate3d('+(g.from.x+dx)+'px,'+(g.from.y+dy)+'px,0)';
-  const o=dropTarget(ev,g.t);document.querySelectorAll('.dk.into,.dpath .into').forEach(e=>e.classList.remove('into'));if(o&&o.el)o.el.classList.add('into');});
- const finish=async(ev,cancel)=>{if(!g||ev.pointerId!==g.id)return;const s=g;g=null;clearTimeout(s.timer);document.querySelectorAll('.dk.into,.dpath .into').forEach(e=>e.classList.remove('into'));
+  const o=dropTarget(ev,g.t);document.querySelectorAll('.dk.into,.dpath .into,.dk.spring').forEach(e=>e.classList.remove('into','spring'));if(o&&o.el)o.el.classList.add('into');
+  springTo(o);edgeScroll(ev);});
+ let escT=0;
+ function edgeScroll(ev){const n=Date.now();if(n-escT<50)return;escT=n;const m=72;if(ev.clientY<m)scrollBy(0,-18);else if(ev.clientY>innerHeight-m)scrollBy(0,18);}
+ /* hover a folder and it opens under the finger, the way it does on a phone: the hold keeps going inside */
+ function springTo(o){if(!g)return;const key=o&&o.folder!==undefined&&o.el&&o.el.dataset.k==='folder'?o.el.dataset.ref:null;
+  if(g.springFor!==key){clearTimeout(g.spring);g.spring=0;g.springFor=key;}
+  if(!key||g.spring||!g.on||g.px==null)return;
+  o.el.classList.add('spring');
+  g.spring=setTimeout(()=>{if(!g||!g.on||g.springFor!==key)return;g.spring=0;try{navigator.vibrate&&navigator.vibrate(8);}catch(_){}
+   goFolder('home',o.folder||'');const nt=document.querySelector('.dk[data-ref="'+g.ref+'"]');
+   if(nt){g.t=nt;g.from=nt._p||{x:0,y:0};g.x=g.px;g.y=g.py;nt.classList.add('drag');nt.style.transform='translate3d('+g.from.x+'px,'+g.from.y+'px,0)';}
+   deskLayout();},650);}
+ /* the second finger's tap: look inside a folder, never grab. The path above still answers its own taps. */
+ function tapOpen(ev){const el=document.elementFromPoint(ev.clientX,ev.clientY);const f=el&&el.closest?el.closest('.dk[data-k=folder]'):null;if(f){deskOpen(f);deskLayout();}}
+ const finish=async(ev,cancel)=>{
+  if(tap2&&ev.pointerId===tap2.id){tap2=null;if(!cancel)tapOpen(ev);return;}
+  if(!g||ev.pointerId!==g.id)return;const s=g;g=null;clearTimeout(s.timer);clearTimeout(s.spring);const dd=D$();if(dd)dd.classList.remove('dragging');document.querySelectorAll('.dk.into,.dpath .into,.dk.spring').forEach(e=>e.classList.remove('into','spring'));
+  s.t=document.querySelector('.dk[data-ref="'+s.ref+'"]')||s.t;   // a second finger may have looked inside a folder mid-drag
   if(!s.on){if(!cancel)deskOpen(s.t);return;}
   s.t.classList.remove('drag');s.suppress=true;const d=D$();if(cancel||!d){deskLayout();return;}
   const o=dropTarget(ev,s.t),ref=s.t.dataset.ref;

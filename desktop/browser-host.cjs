@@ -9,12 +9,38 @@
 const { app, clipboard, Menu, session, shell, WebContentsView } = require('electron');
 const path = require('node:path');
 const { isProgram, isWebUrl, originOf, permissionName, shortcutOf, uniquePath } = require('./browser-rules.cjs');
+const { createNetLog, kindFor } = require('./net-status.cjs');
 
 const OUTCOME = { completed: 'done', cancelled: 'cancelled', interrupted: 'failed' };   // how a download ended, as the screen says it
 const PERSISTENT = 'persist:foldbase-browser', MEMORY = 'foldbase-browser';
 
-function createBrowsers({ emit, downloads }) {
+/** read a login form from the page: the first visible password field and its username. Runs in the page, on the person's explicit tap only. */
+const SCRAPE_LOGIN = `(() => {
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const pw = [...document.querySelectorAll('input[type="password"]')].find(vis);
+  if (!pw) return null;
+  const form = pw.form;
+  const cands = form ? [...form.querySelectorAll('input')] : [...document.querySelectorAll('input')];
+  const user = cands.filter((e) => e !== pw && vis(e) && /^(text|email|tel|username)$/i.test(e.type || 'text') && !e.readOnly && !e.disabled && (e.value || e.placeholder || /user|email|login|account|name/i.test(e.name + e.id + e.autocomplete))).sort((a, b) => (b.value ? 1 : 0) - (a.value ? 1 : 0))[0];
+  return { username: (user && user.value) || '', password: pw.value || '' };
+})()`;
+/** fill a login form, but only fields the person has not already typed in. Values are JSON passed in, never code. */
+const fillScript = (username, password) => `(function(u, p) {
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const set = (e, v) => { if (!v) return; const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value') || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'); if (d && d.set) d.set.call(e, v); else e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+  const pw = [...document.querySelectorAll('input[type="password"]')].find((e) => vis(e) && !e.value && !e.readOnly && !e.disabled);
+  if (!pw || !p) return !!pw;
+  const form = pw.form;
+  const cands = form ? [...form.querySelectorAll('input')] : [...document.querySelectorAll('input')];
+  const user = cands.filter((e) => e !== pw && vis(e) && /^(text|email|tel|username)$/i.test(e.type || 'text') && !e.readOnly && !e.disabled && !e.value).sort((a, b) => ((b.autocomplete || '').includes('username') ? 1 : 0) - ((a.autocomplete || '').includes('username') ? 1 : 0))[0];
+  if (user && u) set(user, u);
+  set(pw, p);
+  return true;
+})(${JSON.stringify(String(username))}, ${JSON.stringify(String(password))})`;
+
+function createBrowsers({ emit, downloads, passwords, netLog }) {
   const frames = new Map(), owners = new Map(), prepared = new WeakSet(), pending = new Map(), files = new Map();
+  const net = netLog || createNetLog();
   let requests = 0, counted = 0;
 
   const frameOf = (window) => {
@@ -40,6 +66,23 @@ function createBrowsers({ emit, downloads }) {
     // Quiet questions a page can ask without prompting (can I go full screen, may I write to the clipboard): the rest is "no" until asked properly.
     part.setPermissionCheckHandler((_c, permission) => permission === 'fullscreen' || permission === 'clipboard-sanitized-write');
     part.setDevicePermissionHandler(() => false);
+    // Tabs browse the web: their traffic never touches Foldbase data, so it is
+    // counted as web (dir in/out) and never in the foldbase strip. Denied here: nothing.
+    part.webRequest.onBeforeRequest((details, cb) => {
+      let host = '';
+      try { host = new URL(details.url).host; } catch { host = details.url; }
+      net.log({ tabId: details.webContentsId, origin: details.initiator || '(nav)', action: 'net:' + details.resourceType, target: host, bytes: 0, dir: 'out', kind: kindFor(host, false), encrypted: false, keyId: '-', verdict: 'allow' });
+      cb({});
+    });
+    part.webRequest.onCompleted((details) => {
+      let host = '', bytes = 0;
+      try { host = new URL(details.url).host; } catch { host = details.url; }
+      try {
+        const h = details.responseHeaders && (details.responseHeaders['content-length'] || details.responseHeaders['Content-Length']);
+        if (Array.isArray(h) && h[0]) bytes = parseInt(h[0], 10) || 0;
+      } catch { bytes = 0; }
+      net.log({ tabId: details.webContentsId, origin: '(remote)', action: 'net:response', target: host, bytes, dir: 'in', kind: kindFor(host, false), encrypted: false, keyId: '-', verdict: 'allow' });
+    });
     part.on('will-download', (_event, item, contents) => {
       const owner = owners.get(contents.id), id = `d${++counted}`, file = uniquePath((downloads || (() => app.getPath('downloads')))(), item.getFilename());
       item.setSavePath(file); files.set(id, { item, file }); let last = 0;
@@ -68,6 +111,15 @@ function createBrowsers({ emit, downloads }) {
     contents.on('did-navigate', () => patch(position())); contents.on('did-navigate-in-page', () => patch(position()));
     contents.on('page-title-updated', (_e, title) => patch({ title }));
     contents.on('page-favicon-updated', (_e, icons) => patch({ icon: icons.find((i) => i.startsWith('https:') || i.startsWith('data:image/')) ?? null }));
+    contents.on('did-finish-load', () => {   // sign-ins that stay: fill what this computer kept for this origin, and nothing else, never a private tab
+      if (tab.isPrivate || !passwords) return;
+      try {
+        const origin = originOf(contents.getURL());
+        if (!origin || !passwords.available()) return;
+        const kept = passwords.get(origin);
+        if (kept) contents.executeJavaScript(fillScript(kept.username, kept.password)).catch(() => {});
+      } catch { /* a page that will not be read keeps the person typing */ }
+    });
     contents.on('did-fail-load', (_e, code, description, _url, isMainFrame) => { if (isMainFrame && code !== -3) patch({ loading: false, error: description }); });
     contents.on('render-process-gone', () => patch({ loading: false, error: 'The page stopped working' }));
     contents.on('audio-state-changed', (e) => patch({ audible: e.audible }));
@@ -99,6 +151,7 @@ function createBrowsers({ emit, downloads }) {
     if (!tab.isPrivate) return; await part.clearStorageData().catch(() => {}); await part.clearCache().catch(() => {});
   };
   const contentsOf = (window, id) => { const f = frameOf(window), t = f && f.tabs.get(id); return t ? t.view.webContents : undefined; };
+  const tabOf = (window, id) => { const f = frameOf(window), t = f && f.tabs.get(id); return t || undefined; };
 
   return {
     open, close,
@@ -114,12 +167,36 @@ function createBrowsers({ emit, downloads }) {
       else if (action === 'print') c.print(); else if (action === 'findStop') c.stopFindInPage('clearSelection');
     },
     find(window, id, text, forward, next) { const c = contentsOf(window, id); if (!c || !text) return; c.findInPage(text, { forward, findNext: !next }); },   // Electron's findNext means "begin a new search"
+    /** read the login form showing in a tab, on the person's explicit tap only. Never a private tab. */
+    async readLogin(window, id) {
+      const t = tabOf(window, id); if (!t || t.isPrivate) return null;
+      const origin = originOf(t.view.webContents.getURL());
+      if (!origin) return null;
+      try {
+        const found = await t.view.webContents.executeJavaScript(SCRAPE_LOGIN);
+        if (!found || !found.password) return null;
+        return { origin, username: String(found.username || ''), password: String(found.password || '') };
+      } catch { return null; }
+    },
+    /** fill a tab's login form from what this computer keeps. Used where the automatic fill on load missed (a form drawn late). */
+    async fillLogin(window, id) {
+      const t = tabOf(window, id); if (!t || t.isPrivate || !passwords) return false;
+      try {
+        const origin = originOf(t.view.webContents.getURL());
+        if (!origin || !passwords.available()) return false;
+        const kept = passwords.get(origin);
+        if (!kept) return false;
+        return !!(await t.view.webContents.executeJavaScript(fillScript(kept.username, kept.password)).catch(() => false));
+      } catch { return false; }
+    },
     zoom(window, id, factor) { const c = contentsOf(window, id), f = frameOf(window); if (!c || !f) return; const z = Math.min(5, Math.max(0.25, Number(factor) || 1)); c.setZoomFactor(z); emit(f.window, { t: 'tab', id, patch: { zoom: z } }); },
     answer(request, allow) { const e = pending.get(request); if (!e) return; pending.delete(request); e.answer(!!allow); },
     download(id, action) { const e = files.get(id); if (!e) return; if (action === 'cancel') e.item.cancel(); else if (action === 'show' || isProgram(e.file)) shell.showItemInFolder(e.file); else shell.openPath(e.file); },
     configure(window, keep) { const f = frameOf(window); if (f) f.keep = !!keep; },
     /** Forgets what the persistent profile kept, as far as the person chose: sign-ins and site storage, and/or the cache. */
     async clear(cookies, cache) { const part = session.fromPartition(PERSISTENT); if (cookies) await part.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] }).catch(() => {}); if (cache) await part.clearCache().catch(() => {}); },
+    /** Traffic counters + recent entries for the Who screen's top strip. Tabs are web-only; foldbase-sync comes from the main window's session. */
+    traffic(n) { return { counters: { ...net.counters }, recent: net.tail(Math.min(200, Math.max(1, Number(n) || 50))) }; },
     /** The screen that owned these pages is gone: close them all. */
     async dispose(window) { const f = frameOf(window); if (!f) return; await Promise.all([...f.tabs.keys()].map((id) => close(window, id))); },
   };

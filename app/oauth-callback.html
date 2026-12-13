@@ -30,6 +30,7 @@ const say = (t) => { const s = document.getElementById('say'); s.hidden = false;
     const conn = {
       id: pend.id, kind: 'oauth2', label: pend.label || '', url: pend.url || '',
       authorize: pend.authorize || '', tokenUrl: pend.tokenUrl || '', scope: pend.scope || '',
+      clientId: pend.clientId || '', clientSecret: pend.clientSecret || '',
       access_token: data.access_token, refresh_token: data.refresh_token || '',
       until: data.expires_in ? Date.now() + (Number(data.expires_in) - 60) * 1000 : null, account: '',
     };

@@ -18,14 +18,29 @@
   const prefix = () => (account() === first() ? '' : `acct:${account()}:`);
   const name = (k) => (shared(String(k)) ? String(k) : prefix() + k);
 
+  // listing covers both sides: the device's shared keys underneath first, then this account's own keys.
+  // Length and key() that only listed the account's own keys hid every saved login (eodb-conn:*), so the
+  // connections page never showed one as saved no matter how often it was stored.
+  const listed = (under, mine) => {
+    const out = [];
+    try {
+      for (let i = 0; i < under.length; i++) {
+        const k = under.key(i);
+        if (k !== null && k !== undefined && shared(String(k)) && !out.includes(String(k))) out.push(String(k));
+      }
+    } catch (e) { /* a store that will not list still answers directly */ }
+    for (const k of mine.keys()) if (!out.includes(k)) out.push(k);
+    return out;
+  };
+
   // device things go to the browser as they are
   const passthrough = (under, mine) => ({
     getItem: (k) => (shared(String(k)) ? under.getItem(String(k)) : mine.get(String(k))),
     setItem: (k, v) => (shared(String(k)) ? under.setItem(String(k), v) : mine.set(String(k), String(v))),
     removeItem: (k) => (shared(String(k)) ? under.removeItem(String(k)) : mine.del(String(k))),
     clear: () => { for (const k of mine.keys()) mine.del(k); },
-    key: (i) => (mine.keys()[i] === undefined ? null : mine.keys()[i]),
-    get length() { return mine.keys().length; },
+    key: (i) => { const ks = listed(under, mine); return Number.isInteger(i) && i >= 0 && i < ks.length ? ks[i] : null; },
+    get length() { return listed(under, mine).length; },
   });
 
   /* ---- the account's vault: plain in memory once open, ciphertext on disk ---- */

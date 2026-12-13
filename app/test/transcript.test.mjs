@@ -2,7 +2,7 @@
 // (so a cut at a word's time never clips it), and doing the waveform pass without holding the page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wavSamples, dbFrames, wordsFromWhisper, refineWords, transcriptFromWhisper, dbFramesAsync, cutRange, voiceTranscript } from '../transcript.mjs';
+import { wavSamples, dbFrames, wordsFromWhisper, refineWords, transcriptFromWhisper, dbFramesAsync, cutRange, voiceTranscript, realignTranscript, correctedTranscript } from '../transcript.mjs';
 import { OPS } from '../engine.mjs';
 
 const RATE = 16000;
@@ -124,4 +124,28 @@ test('a transcript is kept as one entry per voice note, each word with its time,
   // a DEF kind: a later reading of the same voice note replaces the earlier one rather than stacking
   assert.deepEqual(OPS['voice-t='], ['voice-transcript', 'DEF·Figure']);
   assert.ok(JSON.stringify(entry).length < 400, 'small: a few bytes a word');
+});
+
+test('a corrected transcript keeps the times of the words that stand, and finds times for the rest', () => {
+  const prev = [['Hello', 0.5, 1.2], ['cruel', 1.3, 1.7], ['world.', 1.7, 2.4]];
+  assert.deepEqual(realignTranscript(prev, 'Hello world.'), [['Hello', 0.5, 1.2], ['world.', 1.7, 2.4]], 'the cut word leaves, its neighbours keep their edges');
+  const fixed = realignTranscript(prev, 'Hello brave new world.');
+  assert.deepEqual(fixed.map((w) => w[0]), ['Hello', 'brave', 'new', 'world.'], 'the words as corrected');
+  assert.equal(fixed[0][1], 0.5, 'Hello starts where it was heard');
+  assert.equal(fixed[3][2], 2.4, 'world. ends where it was heard');
+  assert.ok(fixed[1][1] <= fixed[1][2] && fixed[1][2] <= fixed[2][1] && fixed[2][1] <= fixed[2][2] && fixed[2][2] <= fixed[3][1], 'new words split the time between their neighbours, in order');
+  assert.ok(fixed.every(([, from, to]) => Number.isFinite(from) && Number.isFinite(to) && to >= from), 'every time numeric, none running backwards');
+  assert.deepEqual(realignTranscript([], 'Hello world.'), [['Hello', 0, 0], ['world.', 0, 0]], 'with no machine times the words stand without any');
+  assert.deepEqual(realignTranscript(prev, ''), [], 'empty says nothing');
+});
+
+test('a correction is the same entry shape, marked edited, carrying the machine credit', () => {
+  const prev = { words: [['Hello', 0.5, 1.2], ['world.', 1.7, 2.4]], model: 'ggml-small.en.bin', lang: 'en', waveform: true };
+  const e = correctedTranscript(prev, { doc: 'd1', hash: 'abc' }, 'Hello brave world.');
+  assert.equal(e.doc, 'd1'); assert.equal(e.hash, 'abc');
+  assert.equal(e.text, 'Hello brave world.');
+  assert.equal(e.edited, true, 'a person changed it');
+  assert.equal(e.model, 'ggml-small.en.bin', 'still whisper’s reading underneath');
+  assert.deepEqual(e.words.map((w) => w[0]), ['Hello', 'brave', 'world.']);
+  assert.equal(e.words[0][1], 0.5); assert.equal(e.words[2][2], 2.4);
 });

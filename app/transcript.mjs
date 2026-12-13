@@ -80,3 +80,42 @@ export function voiceTranscript(t, { doc, hash }) {
   const r = (x) => Math.round(x * 100) / 100;
   return { doc, hash, text: t.text, model: t.meta.model, lang: t.meta.lang, waveform: !!t.meta.waveform_used, words: t.words.map((w) => [w.w, r(w.t0), r(w.t1)]) };
 }
+
+/* A corrected transcript keeps the machine's word times wherever the words stand unchanged, so cuts made at a word's edges stay clean; changed or
+ * new words take times interpolated between the words around them, and where there is nothing to interpolate from the times start over at zero.
+ * prev is the kept entry ({ words: [[w, t0, t1]], model, lang, waveform }); the answer is the next entry for the same voice note, marked edited. */
+export function realignTranscript(prevWords, text) {
+  const toks = String(text || '').split(/\s+/).filter(Boolean);
+  const old = (prevWords || []).map((w) => (Array.isArray(w) ? { w: String(w[0]), t0: +w[1] || 0, t1: +w[2] || 0 } : { w: String(w.w), t0: +w.t0 || 0, t1: +w.t1 || 0 }));
+  if (!toks.length) return [];
+  if (!old.length) return toks.map((w) => [w, 0, 0]);
+  // longest common subsequence on the words, so a correction in the middle does not steal its neighbours' times
+  const n = old.length, m = toks.length;
+  if (n * m > 4000000) return toks.map((w, i) => (old[i] && old[i].w === w ? [w, old[i].t0, old[i].t1] : [w, 0, 0]));   // typed gap: a huge transcript aligns by place, not by search
+  const dp = new Uint32Array((n + 1) * (m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i * (m + 1) + j] = old[i].w === toks[j] ? dp[(i + 1) * (m + 1) + j + 1] + 1 : Math.max(dp[(i + 1) * (m + 1) + j], dp[i * (m + 1) + j + 1]);
+  const keep = new Array(m).fill(-1);
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (old[i].w === toks[j]) { keep[j] = i; i++; j++; }
+    else if (dp[(i + 1) * (m + 1) + j] >= dp[i * (m + 1) + j + 1]) i++;
+    else j++;
+  }
+  const out = new Array(m), anchors = [];
+  for (let j = 0; j < m; j++) if (keep[j] >= 0) { out[j] = [toks[j], old[keep[j]].t0, old[keep[j]].t1]; anchors.push(j); }
+  // runs of new words split the time between the kept words around them
+  let a = 0;
+  while (a < m) {
+    if (out[a]) { a++; continue; }
+    let b = a; while (b < m && !out[b]) b++;
+    const lo = a > 0 ? out[a - 1] : null, hi = b < m ? out[b] : null;
+    const t0 = lo ? lo[2] : 0, t1 = hi ? hi[1] : (lo ? lo[2] : (old.length ? old[old.length - 1].t1 : 0));
+    for (let k = a; k < b; k++) { const f = (k - a + 1) / (b - a + 1), t = +(t0 + (t1 - t0) * f).toFixed(3); out[k] = [toks[k], out[k - 1] ? out[k - 1][2] : t0, t]; }
+    a = b;
+  }
+  return out.map(([w, t0, t1]) => [w, +(+t0).toFixed(3), +(+t1).toFixed(3)]);
+}
+
+/** A person's correction of a kept transcript: the same shape as the machine's entry, with edited set, so the fold keeps it the same way. */
+export function correctedTranscript(prev, { doc, hash }, text) {
+  return { doc, hash, text: String(text || ''), model: prev.model || '', lang: prev.lang || '', waveform: !!prev.waveform, words: realignTranscript(prev.words, text), edited: true };
+}

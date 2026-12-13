@@ -3,7 +3,7 @@
 // drawn, and each login kind either checks itself honestly or says it cannot.
 import test from 'node:test';
 import assert from 'node:assert';
-import { SERVICES, PRESETS, presetById, serviceById, customService, opencodeService, specFor, customId, opencodeId, activeChat, setActiveChat, clientFor, readConnection, writeConnection, forgetConnection, listConnections, authorizeUrl, exchangeCode, testConnection, boardEntries, connectionsBoard, connectionCard, pkceCheck } from '../logins.mjs';
+import { SERVICES, PRESETS, presetById, serviceById, customService, opencodeService, specFor, customId, opencodeId, activeChat, setActiveChat, clientFor, readConnection, writeConnection, forgetConnection, listConnections, authorizeUrl, exchangeCode, testConnection, boardEntries, connectionsBoard, connectionCard, durableBlock, pkceCheck } from '../logins.mjs';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -30,10 +30,12 @@ test('the client is ours, baked in, and overridable — never a placeholder', ()
   assert.ok(url.includes('client_id=Iv23livftc7ZekSCjCvL') && url.includes('github.com/login/oauth/authorize'));
 });
 
-test('google leads with an app password, and the OAuth flow is ours to test', () => {
+test('gmail login leads with an app password, and the OAuth flow is ours to test', () => {
   const g = serviceById('google');
+  assert.equal(g.name, 'Gmail login');
   assert.equal(g.auth[0], 'app_password');
   assert.match(g.note, /app password/);
+  assert.match(g.note, /helper/);
   assert.match(g.note, /ours/);
 });
 
@@ -80,7 +82,8 @@ test('the check sends the saved login as the service expects, and names who it i
   assert.match(bad.error, /refused/);
   const app = await testConnection(serviceById('google'), { id: 'google', kind: 'app_password', email: 'a@b.c', password: 'x' });
   assert.equal(app.ok, null);   // uncheckable here is not a failure: nothing is persisted, nothing turns amber
-  assert.match(app.note, /app password is checked when/);
+  assert.match(app.note, /mail helper/);
+  assert.match(app.note, /Use for mail/);
 });
 
 test('a login is kept, read back, forgotten, and listed; the OAuth note is not a login', () => {
@@ -160,13 +163,29 @@ test('documented presets prewrite the endpoints, and OpenCode arrives with its a
   assert.equal(serviceById('opencode').defaultUrl, 'http://127.0.0.1:4096');
 });
 
+test('the gmail login offers a stay-signed-in before it, and the inbox once mail scope is held', () => {
+  const g = serviceById('google');
+  assert.ok(g.durable && g.durable.scope.includes('gmail.readonly'));
+  const fresh = connectionCard(g, null, { esc, ic: () => '' });
+  assert.ok(fresh.includes('connGoogleStay') && fresh.includes('Stay signed in with Google'));
+  assert.ok(fresh.includes('Save Gmail login'), 'the app password way stays beside it');
+  const mail = connectionCard(g, { id: 'google', kind: 'oauth2', scope: g.durable.scope }, { esc, ic: () => '' });
+  assert.ok(mail.includes('connGmailPreview') && mail.includes('Check inbox'));
+  assert.ok(!mail.includes('connGoogleStay'), 'no second sign-in once mail access is on');
+  const thin = connectionCard(g, { id: 'google', kind: 'oauth2', scope: 'openid email' }, { esc, ic: () => '' });
+  assert.ok(thin.includes('connGoogleStay'), 'a testing-only sign-in is asked to sign in again with mail access');
+  assert.equal(durableBlock(serviceById('github'), null, { esc }), '', 'services without it show nothing');
+});
+
 test('the card says what is saved and what it may do, and never draws a secret', () => {
   const html = connectionCard(serviceById('github'), { id: 'github', kind: 'token', token: 'ghp_secret', ok: true, at: 1, account: 'octocat' }, { esc, ic: () => '' });
   assert.ok(html.includes('Connected as octocat'));
   assert.ok(!html.includes('ghp_secret'));
   assert.ok(html.includes('Check') && html.includes('Forget'));
   const plain = connectionCard(serviceById('google'), null, { esc, ic: () => '' });
-  assert.ok(plain.indexOf('App password') < plain.indexOf('sign in with the service'));
+  assert.ok(plain.indexOf('Gmail login') < plain.indexOf('sign in with the service'));
+  const savedCard = connectionCard(serviceById('google'), { id: 'google', kind: 'app_password', email: 'a@b.c', password: 'x' }, { esc, ic: () => '' });
+  assert.ok(savedCard.includes('Use for mail') && savedCard.includes('connUseGmailForMail'));
   const tpl = connectionCard(serviceById('custom'), null, { esc, ic: () => '' });
   assert.ok(tpl.includes('client_id') && tpl.includes('n8n style'));
   assert.ok(!tpl.includes('ghp'));   // the template carries no example secret

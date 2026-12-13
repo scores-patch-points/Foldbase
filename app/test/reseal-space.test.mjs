@@ -12,6 +12,8 @@ import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import * as I from '../vendor/pharos/identity-pure.mjs';
+import * as E from '../envelope.mjs';
+import * as N from '../net.mjs';
 import * as S from '../hyphae/reseal.mjs';
 
 const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -61,6 +63,44 @@ test('1. ON REAL DEVICES: Carol is withdrawn from one object. She is still in th
   for (const [n, s] of Object.entries(all)) assert.equal(countKind(s, 'rekey'), 0, `${n} has no key change in its log`);
   assert.equal(parseJoin(await dana.share({ routes })).key, key0, 'the network\'s key is the one it was');
   assert.equal(route.size, 2, 'control: two locks were made');
+});
+
+test('the ENGINE builds a lock ring from the lock= entries in its log and opens a locked object with the ring key', async () => {
+  const { dana, alice, wrapTo } = await network(), plain = rnd(400);
+  const g1 = await S.lockObject(plain, { space: 'net', addr: 'docs/plan', name: 'blob/0002', from: null, ...ctx, readers: [dana, alice].map((s) => wrapTo(dana, s)), sign: signer, at: new Date().toISOString() });
+  dana.append('lock=', g1.card); await dana.settle(); await sync(alice, dana);
+  assert.ok(core.entries(alice._handle).some((e) => e.kind === 'lock'), 'control: the card travelled as a log entry and alice has it');
+  const ring = await alice.lockRing();
+  assert.ok(ring instanceof Map && ring.has(g1.card.lock), 'the engine maps the lock id this device can open');
+  assert.ok(same(await E.open(g1.object, { key: ring.get(g1.card.lock), ...ctx, name: 'blob/0002' }), plain), 'and the ring key opens the object');
+});
+
+test('the ENGINE reads a locked object off a route by its card name and opens it with the lock ring', async () => {
+  const { dana, alice, wrapTo, relay, link } = await network(), plain = rnd(400);
+  const g1 = await S.lockObject(plain, { space: 'net', addr: 'docs/plan', name: 'blob/0002', from: null, ...ctx, readers: [dana, alice].map((s) => wrapTo(dana, s)), sign: signer, at: new Date().toISOString() });
+  dana.append('lock=', g1.card); await dana.settle(); await sync(alice, dana);
+  await N.httpCarrier(relay.url, { spaceKey: parseJoin(link).key }).putNew(g1.card.name, g1.object);
+  const got = await alice.readLocked(g1.card.name);
+  assert.ok(same(got, plain), 'the engine fetches the locked object from the route and opens it with the lock it holds');
+});
+
+test('a dead route does not stop a read: the same locked object on two routes opens from the one that answers, with no manual step', async () => {
+  const r1 = await startRelay({ port: 0 }); relays.push(r1);
+  const r2 = await startRelay({ port: 0 }); relays.push(r2);
+  const A = await open(), link = await A.share({ routes: [`relay:${r1.url}`, `relay:${r2.url}`] });
+  await A.settle(); await A.syncOnce();
+  const G = await open({ join: link }); await sync(A, G);
+  const boxOf = (who, s) => who.members().find((m) => m.pub === s.devicePub).box;
+  const wrapTo = (by, s) => S.deviceWrap(by).to(boxOf(by, s));
+  const plain = rnd(400);
+  const g1 = await S.lockObject(plain, { space: 'net', addr: 'docs/plan', name: 'blob/0002', from: null, ...ctx, readers: [A, G].map((s) => wrapTo(A, s)), sign: signer, at: new Date().toISOString() });
+  A.append('lock=', g1.card); await A.settle(); await sync(G, A);
+  const key = parseJoin(link).key;
+  await N.httpCarrier(r1.url, { spaceKey: key }).putNew(g1.card.name, g1.object);
+  await N.httpCarrier(r2.url, { spaceKey: key }).putNew(g1.card.name, g1.object);
+  await r1.close(); relays.splice(relays.indexOf(r1), 1);
+  const got = await G.readLocked(g1.card.name);
+  assert.ok(same(got, plain), 'r1 dead, r2 answers: no manual step, no new code — the loop tries each route');
 });
 
 test('2. the object and the card made with real devices\' keys hold no key (nor does the log of the device that made them: nothing writes them there, which is the typed gap), and a card signed by another key does not count', async () => {

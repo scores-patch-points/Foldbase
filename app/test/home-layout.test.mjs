@@ -29,7 +29,8 @@ test('in the installed app the search is a bar at the very top, above the space 
 });
 
 test('Home is a widget mosaic over an icon grid, with Suggested and a day-grouped Recent inside it', () => {
-  assert.ok(page.includes('function homeSuggested()') && page.includes("U.sugMore?12:4"), 'suggested is capped and can be expanded');
+  assert.ok(page.includes('function homeSuggested()') && page.includes("[...P,...R].slice(0,12)"), 'suggested shows everything, still capped so the card stays a card');
+  assert.ok(!page.includes('U.sugMore') && !page.includes('class="sg more"'), 'no overflow pill, no expand state');
   assert.ok(page.includes("for(const d of D.docs)if(d.pinned&&!d.archived)pinned.push(d.id)"), 'pinned things come first');
   assert.ok(page.includes("when=t=>t>=d0?'Today':t>=d0-864e5?'Yesterday':t>=d0-7*864e5?'Previous 7 days':'Older'"), 'recent is grouped the way Drive groups it');
   assert.ok(page.includes("'<h1>Home</h1>'+todayCard()"), 'today comes first');
@@ -72,9 +73,9 @@ test('the empty state is as wide as the search box and the toolbar, not a box th
   assert.match(rule[0], /max-width:none/); assert.match(rule[0], /width:100%/); assert.match(rule[0], /box-sizing:border-box/); assert.ok(!/max-width:560px/.test(rule[0])); assert.ok(page.includes('.empty .acts{display:flex;justify-content:center;gap:8px}'));   // regex-ok: our own CSS
 });
 
-test('Home, Chat and Browse are pinned above the part of the menu that scrolls, so they cannot be scrolled out of sight, and they are hidden and shown with it on a phone', () => {
+test('Home, Chat, Devices and Browse are pinned above the part of the menu that scrolls, so they cannot be scrolled out of sight, and they are hidden and shown with it on a phone', () => {
   const i = page.indexOf('<div class="navpin">'), j = page.indexOf('</div><div class="navscroll">'); assert.ok(i > 0 && j > i);
-  const pinned = page.slice(i, j); for (const label of ["'house','Home'", "'chat-circle-text','Chat'", "'globe','Browse'"]) assert.ok(pinned.includes(label), label);
-  assert.ok(!pinned.includes("'envelope','Mail'") && !pinned.includes("'note-pencil','Notes'"), 'only the three places');
+  const pinned = page.slice(i, j); for (const label of ["'house','Home'", "'chat-circle-text','Chat'", "'broadcast','Devices'", "'globe','Browse'"]) assert.ok(pinned.includes(label), label);
+  assert.ok(!pinned.includes("'envelope','Mail'") && !pinned.includes("'note-pencil','Notes'"), 'only the four places');
   for (const rule of ['#side .navpin{flex:none;', '#side .navscroll .it,#side .navpin .it{min-height:32px', 'html body:not(.navopen) #side.nav>.navpin']) assert.ok(page.includes(rule), rule);
 });

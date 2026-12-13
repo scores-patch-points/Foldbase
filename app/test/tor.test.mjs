@@ -106,14 +106,17 @@ test('1. the command line: what is understood, what stops the node, and what is 
   assert.equal(torChoice([], dir).mode, null);
   assert.ok(!fs.existsSync(dir), 'with no Tor asked for, nothing is written');
   assert.throws(() => torChoice(['--tor-socks', '127.0.0.1:9150'], dir), /goes with/);
-  assert.deepEqual(torChoice(['--tor-only'], dir), { mode: 'only', socks: '127.0.0.1:9050', was: null });
-  assert.deepEqual(torChoice([], dir), { mode: 'only', socks: '127.0.0.1:9050', was: 'only' }, 'a later start without the flag is still Tor only');
+  const c1 = torChoice(['--tor-only'], dir); assert.deepEqual({ mode: c1.mode, socks: c1.socks, was: c1.was }, { mode: 'only', socks: '127.0.0.1:9050', was: null });
+  assert.equal(c1.user, 'foldbase', 'a sign-in for this install alone'); assert.match(c1.pass, /^[0-9a-f]{32}$/, '32 hex chars of isolation');
+  assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).pass === c1.pass, 'kept in tor.json');
+  const c2 = torChoice([], dir); assert.deepEqual({ mode: c2.mode, socks: c2.socks, was: c2.was }, { mode: 'only', socks: '127.0.0.1:9050', was: 'only' }, 'a later start without the flag is still Tor only');
+  assert.equal(c2.pass, c1.pass, 'the sign-in is stable: same isolation domain');
   assert.equal(torChoice(['--tor-socks', '127.0.0.1:9150'], dir).mode, 'only');
-  assert.deepEqual(savedChoice(dir), { mode: 'only', socks: '127.0.0.1:9150' });
+  const sc = savedChoice(dir); assert.deepEqual({ mode: sc.mode, socks: sc.socks }, { mode: 'only', socks: '127.0.0.1:9150' }); assert.equal(sc.user, 'foldbase'); assert.match(sc.pass, /^[0-9a-f]{32}$/);
   fs.writeFileSync(file, '{"mode":"onl');
   assert.throws(() => torChoice([], dir), /cannot be read/, 'a choice that cannot be read is never taken for none');
   assert.equal(torChoice(['--tor'], dir).mode, 'use', 'saying it again replaces it');
-  assert.deepEqual(torChoice(['--tor', 'off'], dir), { mode: null, socks: null, was: 'use' });
+  assert.deepEqual(torChoice(['--tor', 'off'], dir), { mode: null, socks: null, user: null, pass: null, was: 'use' });
   assert.ok(!fs.existsSync(file));
 });
 

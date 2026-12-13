@@ -144,8 +144,15 @@ export function verifyAccess(h, { roots = {} } = {}) {
     }
     if (ok) counted.add(e.id); else uncounted.push({ id: e.id, why: best.why });
   }
-  // a retraction of data takes effect only if it counted; capability retractions were handled above (and are authorised separately)
-  const gone = new Set(); for (const r of retracts) if (counted.has(r.id)) for (const t of r.of) gone.add(t);
+  // A retraction of data takes effect only if it counted AND is not itself withdrawn by a later one that counts: the target is taken out only by an
+  // effective retraction, newest first, as core.mjs viewOf does. (A retraction of a retraction is how a thing comes back, so a withdrawn withdrawal
+  // must not leave the thing gone.) Capability retractions were handled above (and are authorised separately).
+  const gone = new Set();
+  for (let i = retracts.length - 1; i >= 0; i--) {
+    const r = retracts[i];
+    if (gone.has(r.id) || !counted.has(r.id)) continue;
+    for (const t of r.of) gone.add(t);
+  }
   for (const id of gone) counted.delete(id);
   return { counted, uncounted: uncounted.filter((u) => !gone.has(u.id)), caps };
 }
