@@ -13,10 +13,11 @@ const tell = (over = {}) => tellBody({ req: ID, from: P2, to: P1, result: { sel:
 
 test('1. asks validate: good ones pass, everything else is null-shaped (never throws)', () => {
   assert.equal(isAsk(ask()), true);
-  for (const bad of [null, {}, [], { ...ask(), id: 'xyz' }, { ...ask(), id: 'A'.repeat(16) }, { ...ask(), from: 'nope' }, { ...ask(), to: P1 }, { ...ask(), op: 'tap' }, { ...ask(), op: 'where', params: null }, { ...ask(), params: [] }, { ...ask(), from: P1, to: P1 }]) assert.equal(isAsk(bad), false);
+  for (const bad of [null, {}, [], { ...ask(), id: 'xyz' }, { ...ask(), id: 'A'.repeat(16) }, { ...ask(), from: 'nope' }, { ...ask(), to: P1 }, { ...ask(), op: 'tap' }, { ...ask(), op: 'where', params: null }, { ...ask(), params: [] }, { ...ask(), from: P1, to: P1 }, { ...ask(), op: 'run' }, { ...ask(), op: 'run', params: { cap: '' } }, { ...ask(), op: 'run', params: { cap: 'x'.repeat(65) } }]) assert.equal(isAsk(bad), false);
+  assert.equal(isAsk(ask({ op: 'run', params: { cap: 'temp', params: {} } })), true);
   assert.equal(isTell(tell()), true);
   for (const bad of [null, {}, { ...tell(), req: '' }, { ...tell(), from: P1, to: P1 }, { ...tell(), result: null }]) assert.equal(isTell(bad), false);
-  assert.deepEqual(OPS, ['where'], 'v1 has one background op; foreground ops are absent on purpose');
+  assert.deepEqual(OPS, ['where', 'caps', 'run'], 'background ops only; foreground ops are absent on purpose');
 });
 
 test('2. only paired nodes are answered: strangers, self-asks and the unpaired are refused', () => {
@@ -36,13 +37,27 @@ test('3. tells match by ask id and host; anything else is null', () => {
   assert.equal(tellFor([], ID, P2), null);
 });
 
-test('4. answering writes one where-tell per unanswered ask, and nothing else', () => {
+test('4. answering writes one where-tell per unanswered ask, and nothing else', async () => {
   const state = { sel: 'docs', view: null };
-  const got = answerAsks({ asks: [ask()], tells: [], me: P2, state, paired: pairedWith });
+  const got = await answerAsks({ asks: [ask()], tells: [], me: P2, state, paired: pairedWith });
   assert.equal(got.length, 1);
   assert.deepEqual([got[0].req, got[0].from, got[0].to], [ID, P2, P1]);
   assert.deepEqual(got[0].result, state);
-  assert.deepEqual(answerAsks({ asks: [ask(), ask({ id: 'f'.repeat(16) })], tells: [], me: P2, state, paired: pairedWith }).map((t) => t.req), [ID, 'f'.repeat(16)]);
-  assert.deepEqual(answerAsks({ asks: [ask({ from: P3 })], tells: [], me: P2, state, paired: pairedWith }), [], 'a stranger gets no tell');
-  assert.deepEqual(answerAsks({ asks: [ask()], tells: [tell()], me: P2, state, paired: pairedWith }), [], 'an answered ask gets no second tell');
+  assert.deepEqual((await answerAsks({ asks: [ask(), ask({ id: 'f'.repeat(16) })], tells: [], me: P2, state, paired: pairedWith })).map((t) => t.req), [ID, 'f'.repeat(16)]);
+  assert.deepEqual(await answerAsks({ asks: [ask({ from: P3 })], tells: [], me: P2, state, paired: pairedWith }), [], 'a stranger gets no tell');
+  assert.deepEqual(await answerAsks({ asks: [ask()], tells: [tell()], me: P2, state, paired: pairedWith }), [], 'an answered ask gets no second tell');
+});
+
+test('5. caps lists the pool; run carries another computer\u2019s value back, or an honest error', async () => {
+  const caps = { temp: async () => 21.5, boom: async () => { throw new Error('sensor unplugged'); }, big: async () => 'x'.repeat(70000) };
+  const css = await answerAsks({ asks: [ask({ op: 'caps', params: {} })], tells: [], me: P2, paired: pairedWith, caps });
+  assert.deepEqual(css[0].result, { ops: [...OPS], caps: ['temp', 'boom', 'big'] }, 'the pool directory');
+  const ok = await answerAsks({ asks: [ask({ op: 'run', params: { cap: 'temp', params: {} } })], tells: [], me: P2, paired: pairedWith, caps });
+  assert.deepEqual(ok[0].result, { ok: true, value: 21.5 }, 'another computer\u2019s capability, used from here');
+  const no = await answerAsks({ asks: [ask({ op: 'run', params: { cap: 'nope', params: {} } })], tells: [], me: P2, paired: pairedWith, caps });
+  assert.deepEqual(no[0].result, { ok: false, error: 'unknown-cap' });
+  const bad = await answerAsks({ asks: [ask({ op: 'run', params: { cap: 'boom', params: {} } })], tells: [], me: P2, paired: pairedWith, caps });
+  assert.deepEqual(bad[0].result, { ok: false, error: 'sensor unplugged' }, 'a failing capability fails loudly, not silently');
+  const big = await answerAsks({ asks: [ask({ op: 'run', params: { cap: 'big', params: {} } })], tells: [], me: P2, paired: pairedWith, caps });
+  assert.deepEqual(big[0].result, { ok: false, error: 'too-big' }, 'the log is not a dump truck');
 });
