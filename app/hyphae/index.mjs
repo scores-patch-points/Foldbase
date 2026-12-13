@@ -11,3 +11,5 @@ export * as splice from './splice.mjs';   // a namespace: its names (problem, is
 export * from './recovery.mjs';
 export * from './rules.mjs';
 export * from './wake.mjs';
+export * from './transport.mjs';
+export * from './node.mjs';
