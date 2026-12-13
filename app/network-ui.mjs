@@ -105,12 +105,22 @@ export const COPY = {
     waiting: 'Waiting for the other device\u2026', connecting: 'Connecting\u2026', connected: 'Connected. The other device is now part of this network.', failed: 'It did not connect',
     notOurs: 'That is not a code made by this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste the code instead.',
     copy: 'Copy the code', copied: 'Copied.', close: 'Close', making: 'Making the code\u2026',
+    sasLabel: 'If asked, read these sixteen letters aloud:',
+    tap: 'Tap a tag instead', tapWrote: 'The tag holds the code. Hold a phone to it and it reads the code.',
+    play: 'Play the short code', stopPlay: 'Stop playing', playNote: 'The other device hears sixteen letters and checks them itself. Nothing to read aloud.',
+    listen: 'Listen for it', stopListen: 'Stop listening', heardMatch: 'Heard, and they match. No need to read anything aloud.',
+    heardDifferent: 'That is not the same code. Do not connect. Ask them to show it again.',
+    heardNothing: 'Heard nothing. Try the camera instead.', micRefused: 'The microphone was not allowed. Type or scan instead.',
   },
   // the new device's side: it has scanned or pasted the first code, and shows its own
   join: {
     title: 'I have a link from another device', line: 'Paste a link or a code from your other device, or scan its code with the camera.', scan: 'Scan a code', stopScan: 'Stop scanning', placeholder: 'Paste the link or code', go: 'Continue', cancel: 'Cancel',
     notOurs: 'That is not a link or a code from this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste it instead.',
     showTitle: 'Show this to the other device', showLine: 'On the device that showed you the first code, press \u201cScan its code\u201d and scan this one.', showCopy: 'Copy the code', showWaiting: 'Waiting for the other device\u2026',
+    listen: 'Listen for it', stopListen: 'Stop listening', heardMatch: 'Heard, and they match. No need to read anything aloud.',
+    heardDifferent: 'That is not the same code. Do not go on. Ask them to show it again.',
+    heardSas: 'Heard sixteen letters. Read them aloud to check, or paste the code above to check them here.',
+    heardNothing: 'Heard nothing. Try the camera instead.', micRefused: 'The microphone was not allowed. Type or scan instead.',
     failedTitle: 'It did not connect', failedLine: 'Start again from the other device: it shows a new code each time.',
   },
   // checking a device: before a private conversation is started with someone, the two of them compare a short code by voice. Plain words: it is "a code", never a key.
@@ -219,25 +229,30 @@ export function detailsHtml(summary, { link = '', invites = [], extra = null } =
     + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h, { founder: summary.founder && !summary.mirror, extra })}${add}${nearby}`;
 }
 
-/** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. */
-export function besideHtml({ canScan = false } = {}, h) {
+/** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. `canNfc`, `canChirp`: this browser can write a tag, play the short code aloud. */
+export function besideHtml({ canScan = false, canNfc = false, canChirp = false } = {}, h) {
   const { esc, ic } = H(h), C = COPY.beside;
   return `<div class="fh" style="margin-bottom:6px"><h2>${esc(C.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`
     + `<ol class="nhow">${C.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
     + `<div style="display:flex;justify-content:center"><img id="besideqr" alt="${esc(C.title)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>`
-    + `<div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap"><button class="b" type="button" onclick="besideCopy('first')">${esc(C.copy)}</button></div>`
+    + `<div class="note" style="text-align:center;margin-top:6px">${esc(C.sasLabel)} <span class="mono" id="besidesas" aria-live="polite"></span></div>`
+    + `<div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap"><button class="b" type="button" onclick="besideCopy('first')">${esc(C.copy)}</button>`
+    + (canNfc ? `<button class="b" type="button" onclick="besideTap()">${esc(C.tap)}</button>` : '')
+    + (canChirp ? `<button class="b" type="button" id="besideplay" onclick="besideChirp()">${esc(C.play)}</button>` : '') + `</div>`
+    + (canChirp ? `<div class="note">${esc(C.playNote)}</div>` : '')
     + `<div class="gt">${esc(C.theirs)}</div>`
     + (canScan ? `<div id="besidecam" hidden><video id="besidevideo" playsinline muted style="width:100%;max-height:260px;border-radius:8px;background:#000"></video></div><button class="b p" id="besidescan" type="button" onclick="besideScan()">${esc(C.scan)}</button>` : '')
     + `<div class="note" style="margin-top:8px">${esc(C.paste)}</div><div style="display:flex;gap:8px;margin-top:4px"><input id="besidein" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.pastePlaceholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')besideReply()"><button class="b" type="button" onclick="besideReply()">${esc(C.connect)}</button></div>`
     + `<div id="besidesays" role="status" aria-live="polite" style="margin-top:10px"><div class="note">${esc(C.waiting)}</div></div>`
     + `<div class="note" style="margin-top:12px">${esc(C.fine)}</div><div class="note" style="margin-top:6px">${esc(C.vpn)}</div>`;
 }
-/** the new device's first screen: a box for the link or code, and the camera if this browser can use it */
-export function joinHtml({ canScan = false } = {}, h) {
+/** the new device's first screen: a box for the link or code, the camera if this browser can use it, and an ear if it can hear the short code. */
+export function joinHtml({ canScan = false, canListen = false } = {}, h) {
   const { esc, ic } = H(h), C = COPY.join;
   return `<div class="fh" style="margin-bottom:6px"><h2>${esc(C.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(C.cancel)}" onclick="joinClose()">${ic('x')}</button></div>`
     + `<div class="note" style="margin-bottom:8px">${esc(C.line)}</div>`
     + (canScan ? `<div id="joincam" hidden><video id="joinvideo" playsinline muted style="width:100%;max-height:260px;border-radius:8px;background:#000"></video></div><button class="b p" id="joinscan" type="button" onclick="joinScan()">${esc(C.scan)}</button>` : '')
+    + (canListen ? ` <button class="b" id="joinlisten" type="button" onclick="joinListen()">${esc(C.listen)}</button>` : '')
     + `<div style="display:flex;gap:8px;margin-top:8px"><input id="joinin" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.placeholder)}" aria-label="${esc(C.title)}" onkeydown="if(event.key==='Enter')joinGo()"><button class="b" type="button" onclick="joinGo()">${esc(C.go)}</button></div>`
     + `<div id="joinsays" role="status" aria-live="polite" style="margin-top:10px"></div>`;
 }
