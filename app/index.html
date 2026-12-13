@@ -1575,7 +1575,7 @@ function renderNetwork(){
 // answering reads this page's own state without navigating, focusing, or sharing anything visible. Merging nodes is the
 // consent: only devices paired with this one in either direction are answered (pair.mjs paired); unpairing revokes it.
 // Cookies and logins never leave the host: answers carry places and data, never credentials.
-let RM={viewing:null,askId:null,place:null,waiting:false,why:null,linked:null,timer:0};
+let RM={viewing:null,askId:null,place:null,waiting:false,why:null,linked:null,timer:0,seenTells:0};
 let RM_MODS=null;
 async function rmMods(){if(!RM_MODS)RM_MODS={...(await import('./remote-drive.mjs'))};return RM_MODS;}
 const rmHex=(n)=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return Array.from(b,(x)=>x.toString(16).padStart(2,'0')).join('')};
@@ -1614,11 +1614,14 @@ async function rmAnswer(){
   }
   rmReadTells();
 }
-// viewer: look for the host's answer to my ask.
+// viewer: look for the host's answer to my ask, and for any new tell to me (the pool journal below stays live).
 async function rmReadTells(){
+  if(!ENGINE)return;
+  const tells=[];for(const e of LOG)if(e.op==='remote-tell+')tells.push(e.body);
+  const mine=tells.filter(t=>t&&t.to===ENGINE.devicePub).length;
+  if(mine!==RM.seenTells){RM.seenTells=mine;if(U.sel==='net'&&!RM.viewing)render();}
   if(!RM.viewing||!RM.askId)return;
   let M;try{M=await rmMods();}catch(e){return;}
-  const tells=[];for(const e of LOG)if(e.op==='remote-tell+')tells.push(e.body);
   let t=null;try{t=M.tellFor(tells,RM.askId,RM.viewing);}catch(e){return;}
   if(t){RM.place=(t.result&&typeof t.result==='object')?t.result:null;RM.waiting=false;if(U.sel==='net')render();}
 }
@@ -1632,7 +1635,7 @@ function rmOpenHere(){
   if(/^doc:.+/.test(sel)){U.sel=sel;U.view=null;render();return;}
   if(/^[a-z]+$/.test(sel)&&sel!=='net'){U.sel=sel;U.view=null;render();return;}
 }
-function rmTopHtml(){return RM.viewing?rmSessionHtml():(rmKnocksHtml()+rmCardsHtml());}
+function rmTopHtml(){return RM.viewing?rmSessionHtml():(rmKnocksHtml()+rmPoolHtml()+rmCardsHtml());}
 // knocks: the asks other devices left for this one, newest first, with whether each was answered. This is the visible
 // side of pairing: a merged device's questions arrive here, in the open, and are answered in the background.
 function rmKnocksHtml(){
@@ -1644,6 +1647,18 @@ function rmKnocksHtml(){
   const nm=(pub)=>{const d=L.find(x=>x&&x.pub===pub);return esc(d?(personName(d)||d.device||d.name||String(pub).slice(0,8)):String(pub).slice(0,8));};
   const done=new Set(tells.filter(t=>t&&t.from===ENGINE.devicePub).map(t=>t.req));
   return '<div class="gt">KNOCKS</div><div class="card">'+mine.map(a=>'<div class="note">'+nm(a.from)+' asked '+esc(String(a.op||''))+' · '+(done.has(a.id)?'answered':'waiting for the next pass')+'</div>').join('')+'</div>';
+}
+// the pool journal: what this device asked of others, newest first, with whether each was answered and by whom.
+// Same log both devices fold, so both see the same journal: where the work went and where it came back from.
+function rmPoolHtml(){
+  const asks=[],tells=[];
+  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
+  const mine=asks.filter(a=>a&&a.from===ENGINE.devicePub).slice(-5).reverse();
+  if(!mine.length)return '';
+  let L=[];try{L=ENGINE.devices()||[]}catch(e){}
+  const nm=(pub)=>{const d=L.find(x=>x&&x.pub===pub);return esc(d?(personName(d)||d.device||d.name||String(pub).slice(0,8)):String(pub).slice(0,8));};
+  const ans=(id)=>tells.find(t=>t&&t.req===id&&t.to===ENGINE.devicePub);
+  return '<div class="gt">POOL</div><div class="card">'+mine.map(a=>{const t=ans(a.id);return '<div class="note">'+esc(String(a.op||''))+' → '+nm(a.to)+' · '+(t?('answered by '+nm(t.from)):'waiting')+'</div>';}).join('')+'</div>';
 }
 function rmCardsHtml(){
   let L=[];try{L=ENGINE.devices()||[];}catch(e){L=[];}
