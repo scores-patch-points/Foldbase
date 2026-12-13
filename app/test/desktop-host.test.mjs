@@ -67,3 +67,12 @@ test('the package is its own small project (Electron is installed only here, nev
   assert.match(read('.gitignore'), /^node_modules\/$/m, 'every node_modules is ignored');   // regex-ok: our own source
   for (const f of ['main.cjs', 'preload.cjs', 'browser-host.cjs', 'browser-rules.cjs']) assert.ok(fs.existsSync(new URL(`../../desktop/${f}`, import.meta.url)), f);
 });
+
+test('the renderer surface is exactly the allowlist, and any new channel fails here until it is deliberately added', () => {
+  const pre = read('desktop/preload.cjs'), main = read('desktop/main.cjs');
+  const m = pre.match(/exposeInMainWorld\('foldbaseHost', \{([^}]*)\}\)/); assert.ok(m, 'one surface object');
+  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'extensions', 'passwords'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.deepEqual([...pre.matchAll(/require\('([^']+)'\)/g)].map((x) => x[1]), ['electron'], 'the preload reaches nothing but the bridge');
+  const prefixes = new Set([...main.matchAll(/ipcMain\.handle\((\w) \+/g)].map((x) => x[1]));
+  assert.deepEqual([...prefixes].sort(), ['H', 'P', 'X'], 'a new channel prefix (a future shell channel would be one) fails here until the allowlist above names it');
+});
