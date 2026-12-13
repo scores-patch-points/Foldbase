@@ -16,6 +16,7 @@ function placeOf(uri) {
   if (u.startsWith('jmap:')) return { id: 'jmap', name: 'Your Fastmail', icon: 'envelope', sees: 'Fastmail sees when you sync and how much, and your account and address. It never has the key.' };
   if (u.startsWith('filen:')) return { id: 'filen', name: 'Your Filen', icon: 'hard-drives', sees: 'Filen sees when you sync and how much. It never has the key.' };
   if (u.startsWith('mailbox:')) return { id: 'mailbox', name: 'A mailbox server', icon: 'broadcast', sees: 'Sees when you sync and how big each change is. It holds only locked bytes and has no key.' };
+  if (u.startsWith('matrix:')) { let h = ''; try { h = new URL('https://' + u.slice(7).split('#')[0]).host; } catch { h = ''; } return { id: 'matrix', name: h ? `Your Matrix server (${h})` : 'Your Matrix server', icon: 'broadcast', sees: 'Sees when you sync and how big each change is, and the network address it sees. It holds only locked bytes (sealed shards) and has no key. Deleting here is asking: anything that left never comes back.' }; }
   if (u.startsWith('nostr:')) return { id: 'nostr', name: 'An introduction relay', icon: 'broadcast', sees: 'Helps two devices find each other. It sees the addresses of the devices that talk to it, and holds only short-lived locked notes that are gone in ten minutes, never anything of the space.' };
   let host = '';
   try { host = new URL(u.replace(/^[a-z]+:/, '').split('#')[0]).host; } catch { host = u.split(':')[0]; }   // regex-ok: splitting a route, not language
