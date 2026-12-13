@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import * as N from '../net.mjs';
 import { socksStandin } from './socks-standin.mjs';
-import { preferDirectForSelf, orderDirectPeers } from '../commons-transport.mjs';
+import { preferDirectForSelf, orderDirectPeers, shouldFleeToTor } from '../commons-transport.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const mock = (name, ms, bytes) => { let calls = 0; return { name, calls: () => calls, raw: { get: async () => { calls++; await sleep(ms); return bytes; } } }; };
@@ -54,4 +54,15 @@ test('4. orderDirectPeers: mine first by id or node, then low reluctance, stable
   assert.deepEqual(orderDirectPeers(null, {}), []);
   assert.deepEqual(orderDirectPeers([{ id: 'a' }, { id: null }, {}], {}).length, 3, 'missing ids do not throw and are not dropped');
   assert.deepEqual(orderDirectPeers([{ id: 'a' }], { reluctanceOf: () => { throw new Error('x'); } }).map((p) => p.id), ['a'], 'a throwing reluctance does not break dialing');
+});
+
+test('5. flee to Tor only when direct fails or the way is blocked, never without a daemon or against an explicit no', () => {
+  assert.deepEqual(shouldFleeToTor({}), { flee: false, why: 'no-tor' }, 'control: no Tor daemon, no fleeing');
+  assert.deepEqual(shouldFleeToTor({ directFailed: false, torAvailable: true }), { flee: false, why: 'direct-ok' }, 'direct works: stay direct, Tor stays parked');
+  assert.deepEqual(shouldFleeToTor({ directFailed: true, torAvailable: true }), { flee: true, why: 'direct-failed' }, 'direct failed: flee');
+  assert.deepEqual(shouldFleeToTor({ directFailed: false, torAvailable: true, censored: true }), { flee: true, why: 'censored' }, 'known-blocked way: flee before failing');
+  assert.deepEqual(shouldFleeToTor({ directFailed: true, torAvailable: false }), { flee: false, why: 'no-tor' }, 'nothing to flee through: honest, not silent');
+  assert.deepEqual(shouldFleeToTor({ directFailed: true, torAvailable: true, userPref: 'never' }), { flee: false, why: 'user-disabled' }, 'explicit no is respected even when direct fails');
+  assert.deepEqual(shouldFleeToTor({ torAvailable: true, userPref: 'always' }), { flee: true, why: 'user-forced' }, 'explicit always is respected');
+  assert.deepEqual(shouldFleeToTor({ userPref: 'always' }), { flee: false, why: 'no-tor' }, 'forced but no daemon: honest');
 });
