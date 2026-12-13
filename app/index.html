@@ -3395,6 +3395,23 @@ function vWhoSees(){
   }catch(e){return '<div class="note">Could not show who sees what: '+esc(e&&e.message||e)+'</div>';}
 }
 /* ---- connections (logins.mjs): which services this device has logged into, and what each login may do ---- */
+/* mail truth lives with the helper (Mail → Accounts), which is the only thing that checks the sign-in:
+   mirror its verdict onto the Gmail login card, display-only, so a removed helper never leaves a stale green behind. */
+function mailVerdict(conn){
+  try{
+    if(!conn||conn.id!=='google'||conn.kind!=='app_password'||!conn.email) return conn;
+    if(typeof PIM!=='function'||typeof ENGINE==='undefined'||!ENGINE||!CM) return conn;
+    const want=CM.googleAddress(conn.email);
+    for(const a of PIM().accts.values()){
+      if(a&&a.address&&CM.googleAddress(a.address)===want){
+        if(a.ok) return {...conn,ok:true,account:a.address,error:''};
+        if(a.ok===false) return {...conn,ok:false,account:'',error:a.err||'the helper could not sign in'};
+        return conn;
+      }
+    }
+  }catch(e){}
+  return conn;
+}
 function vConnections(){
   if(!CM)return '<div class="note">Loading\u2026</div>';
   try{
@@ -3402,7 +3419,7 @@ function vConnections(){
     const cb=CM.readConnection(localStorage,'callback');   // the OAuth finish page's note, carried through the redirect home
     if(cb&&cb.msg){say=String(cb.msg);CM.forgetConnection(localStorage,'callback');}
     U.connmsg='';
-    const saved=CM.listConnections(localStorage);
+    const saved=CM.listConnections(localStorage).map(mailVerdict);
     const byId=new Map(saved.map(c=>[String(c.id),c]));
     const active=CM.activeChat(localStorage)||(byId.get('opencode')?'opencode':null);
     const h={esc,ic,active};

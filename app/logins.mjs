@@ -380,8 +380,8 @@ export function connectionCard(service, conn, h = {}) {
     const extra = conn.access_token && conn.until && conn.until > Date.now() ? ' (the token runs out and is fetched again)' : '';
     const failed = conn.ok === false ? `<div class="note" style="margin-top:6px;color:var(--warn)">${esc(conn.error || 'The last check failed.')}</div>` : '';
     const checkedLine = conn.ok === true ? `<div class="note" style="margin-top:6px">Checked and working${conn.account ? ` as ${esc(conn.account)}` : ''}.</div>` : '';
-    const gmailNext = (id === 'google' && conn.kind === 'app_password')
-      ? `<div class="note" style="margin-top:6px">Saved on this device. Mail has not started yet: send it to your mail helper to check the sign-in and start reading mail.</div>` + row(`<button class="b p" onclick="connUseGmailForMail()">${hh.ic('envelope')} Use for mail</button>`)
+    const gmailNext = (id === 'google' && conn.kind === 'app_password' && conn.ok !== true)
+      ? `<div class="note" style="margin-top:6px">${conn.ok === false ? 'The helper could not sign in with this. Check the address, make a fresh app password, save it again, and send it once more.' : 'Saved on this device. Mail has not started yet: send it to your mail helper to check the sign-in and start reading mail.'}</div>` + row(`<button class="b p" onclick="connUseGmailForMail()">${hh.ic('envelope')} Use for mail</button>`)
       : '';
     const chatPick = service.chat
       ? (h.active && String(h.active) === id
