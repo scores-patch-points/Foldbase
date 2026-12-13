@@ -13,12 +13,12 @@ fakeFetch.seen = [];
 
 test('only named platforms, over https, with no sign-in details, no port and no address in place of a name', () => {
   for (const ok of ['https://www.dropbox.com/s/x/y.bin?dl=0', 'https://1drv.ms/u/s!abc', 'https://onedrive.live.com/download?cid=1']) assert.ok(P.pullable(ok), ok);
-  for (const bad of ['https://drive.google.com/file/d/ABC/view', 'http://www.dropbox.com/x', 'https://evil.example/x', 'https://user:pw@www.dropbox.com/x', 'https://www.dropbox.com:8443/x', 'https://127.0.0.1/x', 'https://169.254.169.254/latest', 'https://[::1]/x', 'file:///etc/passwd', 'javascript:alert(1)', 'not a url', 'https://www.dropbox.com.evil.example/x', 'https://' + 'a'.repeat(2100) + '.com']) assert.equal(P.pullable(bad), null, bad.slice(0, 50));
+  for (const bad of ['https://files.example.com/ABC/view', 'http://www.dropbox.com/x', 'https://evil.example/x', 'https://user:pw@www.dropbox.com/x', 'https://www.dropbox.com:8443/x', 'https://127.0.0.1/x', 'https://169.254.169.254/latest', 'https://[::1]/x', 'file:///etc/passwd', 'javascript:alert(1)', 'not a url', 'https://www.dropbox.com.evil.example/x', 'https://' + 'a'.repeat(2100) + '.com']) assert.equal(P.pullable(bad), null, bad.slice(0, 50));
 });
 
 test('a link as it is copied from the platform becomes the one that downloads the file itself, and a request to a relay names it', () => {
   assert.equal(P.directLink('https://www.dropbox.com/s/x/y.bin?dl=0'), 'https://www.dropbox.com/s/x/y.bin?dl=1'); assert.equal(P.directLink('https://evil.example/x'), null);
-  assert.equal(P.directLink('https://drive.google.com/file/d/ABC/view'), null, 'a platform that is not named is not fetched');
+  assert.equal(P.directLink('https://files.example.com/ABC/view'), null, 'a platform that is not named is not fetched');
   assert.equal(P.viaRelay('https://relay.example/', 'https://www.dropbox.com/s/x/y.bin?dl=0'), 'https://relay.example/pull?u=' + encodeURIComponent('https://www.dropbox.com/s/x/y.bin?dl=1'));
 });
 

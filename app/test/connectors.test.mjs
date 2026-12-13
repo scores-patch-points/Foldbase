@@ -48,7 +48,7 @@ test('the ics node fetches and parses a calendar URL', async () => {
   assert.equal(r.results.i.output.events[0].summary, 'All hands');
 });
 
-// ---- mail.mjs: SMTP send + IMAP fetch over a plain-TCP mock (no real Gmail in the test) ----------------------
+// ---- mail.mjs: SMTP send + IMAP fetch over a plain-TCP mock (no real provider in the test) ----------------------
 // A line-based mock: the first response is written on connect (the greeting); each client line then pops the next.
 function lineMock(responses) {
   const srv = net.createServer((sock) => {

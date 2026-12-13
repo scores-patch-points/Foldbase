@@ -14,8 +14,10 @@
 //   - app/e2e/browser-agent.mjs, Chrome executable paths, and app/local/install-mac.mjs, "Google Chrome"
 //     in the browser list: names of programs on this computer used to *find a browser to run tests in*
 //     (or open the app window). No account, no sign-in, no Google code runs.
-//   - app/enginepin.mjs + app/test/engine-pin.test.mjs, the user-agent brand "Google Chrome": the browser
+//   - app/enginepin.js + app/test/engine-pin.test.mjs, the user-agent brand "Google Chrome": the browser
 //     literally calls itself that; matching it is how the app knows it is Chromium. No account, no sign-in.
+//   - app/people.js + app/pim.mjs, Yahoo's "app-passwords" settings URL: the provider's own page where the
+//     person makes the service password. The URL is Yahoo's, not ours; no Google code runs.
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import fs from 'node:fs';
@@ -35,6 +37,7 @@ const GONE = [
   'app/test/gmail.test.mjs', 'app/test/gmail-falsify.test.mjs', 'app/test/gdrive.test.mjs',
   'app/test/google-account.test.mjs', 'app/test/google-setup-help.test.mjs', 'app/test/gshare.test.mjs',
   'app/test/gas.test.mjs', 'app/test/gas-standin.mjs', 'app/test/maildrop.test.mjs', 'app/test/mail-world.mjs',
+  'app/test/access-over-mail.test.mjs',
 ];
 
 test('deleted Google files stay deleted', () => {
@@ -45,10 +48,12 @@ test('deleted Google files stay deleted', () => {
 const FORBIDDEN = [/google/i, /gmail/i, /gdrive/i, /gscript/i, /app[\s_-]*password/i, /appdata/i, /drive\.appdata/i];
 const ALLOW = [
   { file: 'app/index.html', has: 'Google sign-in was removed from this app outright', why: 'the tombstone itself' },
-  { file: 'app/e2e/browser-agent.mjs', has: 'Google Chrome', why: 'local browser executable paths for tests' },
+  { file: 'app/e2e/browser-agent.mjs', has: ['Google Chrome', 'google-chrome'], why: 'local browser executable paths for tests' },
   { file: 'app/local/install-mac.mjs', has: 'Google Chrome', why: 'local browser names to open the app window' },
-  { file: 'app/enginepin.mjs', has: 'Google Chrome', why: 'the user-agent brand the browser literally reports' },
+  { file: 'app/enginepin.js', has: 'Google Chrome', why: 'the user-agent brand the browser literally reports' },
   { file: 'app/test/engine-pin.test.mjs', has: 'Google Chrome', why: 'fixtures using the real brand string' },
+  { file: 'app/people.js', has: 'app-passwords', why: "Yahoo's own settings URL" },
+  { file: 'app/pim.mjs', has: 'app-passwords', why: "Yahoo's own settings URL" },
 ];
 
 function* walk(dir) {
@@ -64,6 +69,7 @@ test('no Google string survives except the tombstone and local-browser names', (
   const allowed = new Map(ALLOW.map((a) => [a.file, a]));
   const seen = new Set();
   const strays = [];
+  const marks = (rule) => (Array.isArray(rule.has) ? rule.has : [rule.has]);
   for (const root of roots) {
     if (!fs.existsSync(root)) continue;
     for (const f of walk(root)) {
@@ -74,7 +80,7 @@ test('no Google string survives except the tombstone and local-browser names', (
         for (const re of FORBIDDEN) {
           if (!re.test(line)) continue;
           const rule = allowed.get(rel.startsWith('app/') || rel.startsWith('desktop/') ? rel : rel);
-          if (rule && line.includes(rule.has)) { seen.add(rel + ' :: ' + rule.why); return; }
+          if (rule && marks(rule).some((m) => line.includes(m))) { seen.add(rel + ' :: ' + rule.why); return; }
           strays.push(`${rel}:${i + 1}: ${line.trim().slice(0, 140)}`);
           return;
         }

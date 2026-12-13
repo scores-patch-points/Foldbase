@@ -852,7 +852,7 @@ const VARIANTS = { full, empty: {}, thin: without('event', 'sigElder', 'nodes') 
 const table = kindTable(HYPHAE_KINDS, APP_KINDS);
 const norm = (a, again) => (a === again ? a : a.replace(/:[0-9a-z]+$/, ':<n>'));   // regex-ok: a nonce at the end of an address
 
-test('1. the table has the same 92 operations (the 86 it had, the Splicer\'s agreement, the founder\'s rule, the writer\'s head, what a person says is the same referent, the Resealer\'s lock card, and the remote drive\'s ask and tell, minus the removed Google Apps Script link), each weaving the kind and cell it did before the cut', () => {
+test('1. the table has the same 92 operations (the 86 it had, the Splicer\'s agreement, the founder\'s rule, the writer\'s head, what a person says is the same referent, the Resealer\'s lock card, and the remote drive\'s ask and tell, minus the removed script link), each weaving the kind and cell it did before the cut', () => {
   assert.deepEqual(Object.keys(table.ops).sort(), Object.keys(GOLDEN).sort());
   for (const [op, g] of Object.entries(GOLDEN)) assert.deepEqual(table.ops[op], [g.kind, g.cell], op);
   assert.deepEqual(Object.keys(OPS).sort(), Object.keys(GOLDEN).sort(), 'and the default OPS the catalog reads is the same table');

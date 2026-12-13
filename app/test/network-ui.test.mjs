@@ -26,7 +26,8 @@ test('the checker itself can fail: a technical word in a sentence is found', () 
 test('the wizard offers a relay or a device that stays on, and nothing else', () => {
   assert.deepEqual(Object.keys(COPY.places).sort(), ['relay', 'server']);
   const closed = text(wizardHtml({ step: 'meet', who: 'me', meet: [] }, summary()));
-  assert.match(closed, /Foldbase relay/); assert.match(closed, /A device that stays on/); assert.ok(!/Gmail|Google Drive/.test(closed), 'no provider that is gone is offered');   // regex-ok: reading our own rendered copy
+  assert.match(closed, /Foldbase relay/); assert.match(closed, /A device that stays on/);
+  assert.equal(closed.split('wcard').length - 1, 2, 'exactly two cards, no provider that is gone');
   const open = text(wizardHtml({ step: 'meet', who: 'me', meet: ['relay'] }, summary()));
   assert.match(open, /Works for you and for other people/); assert.match(open, /Nothing to set up/);
   const server = text(wizardHtml({ step: 'meet', who: 'me', meet: ['server'] }, summary()));

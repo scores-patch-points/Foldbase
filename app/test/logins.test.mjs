@@ -30,10 +30,9 @@ test('the client is ours, baked in, and overridable — never a placeholder', ()
   assert.ok(url.includes('client_id=Iv23livftc7ZekSCjCvL') && url.includes('github.com/login/oauth/authorize'));
 });
 
-test('there is no Google login anymore: it was removed outright, with its tombstone', () => {
-  assert.equal(serviceById('google'), null);
-  assert.ok(!SERVICES.some((s) => /google|gmail/i.test(s.id + ' ' + s.name)), 'no service id or name mentions it');
-  assert.ok(!SERVICES.some((s) => (s.auth || []).includes('app_password')), 'no login kind is an app password');
+test('the services are exactly the ones that remain: the tombstone test holds the removal', () => {
+  assert.deepEqual(SERVICES.map((s) => s.id).sort(), ['custom', 'github', 'opencode']);
+  assert.ok(SERVICES.every((s) => (s.auth || []).every((a) => ['oauth2', 'token', 'basic'].includes(a))), 'only the three surviving login kinds');
 });
 
 test('a custom login rides on what was typed, and needs a name', () => {
