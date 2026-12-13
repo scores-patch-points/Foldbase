@@ -44,7 +44,9 @@
 <script type="module">import * as Murch from './vendor/pacing.js';window.Murch=Murch;</script>
 <script src="./config.js" onerror="void 0"></script>
 <script type="module">
-import {openSpace,parseJoin} from './engine.mjs';
+import {openSpace,parseJoin,sha} from './engine.mjs';window.EODB_SHA=sha;
+import './buffer-shim.mjs';   // Node's Buffer, for mime.mjs below, on pages that have no Node
+import * as MIME from './mime.mjs';window.EODB_MIME=MIME;
 import {browserCache} from './cache.mjs';
 import * as SpaceFile from './space-file.mjs';window.EODB_FILE=SpaceFile;
 import {fetchSharedFile,httpCarrier,mailboxCarrier,parseMailboxRoute} from './net.mjs';window.EODB_HTTP=httpCarrier;window.EODB_MAILBOX={mailboxCarrier,parseMailboxRoute};
@@ -3507,12 +3509,35 @@ const body={profile:googleCard()+P.name+P.you+P.access+P.passkey,devices:P.devic
   const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',who:'Who can read, change or keep this space, in plain words.',conn:'Which services you have logged into on this device, and what each login may do.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
   return '<h1>Settings</h1>'+nav+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body;}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
+/* Top strip: in/out traffic that touches Foldbase data (sealed bytes only) + the pipe it travels on (firewall/VPN/proxy). Desktop app only: elsewhere there is no host to ask. */
+function netStripHtml(){
+  const n=window.EODB_NET;
+  if(!n||!n.ok)return '<div class="card" style="margin-bottom:12px"><div class="note" id="netstrip">Traffic here needs the desktop app: open this space in Foldbase on your computer to see it.</div></div>';
+  const c=n.counters||{};
+  const fw=n.osFirewall?('OS '+n.osFirewall.state):'OS unknown';
+  const vpn=n.vpn?(n.vpn.active?('VPN on ('+n.vpn.iface+')'):'VPN off'):'VPN unknown';
+  return '<div class="card" style="margin-bottom:12px" id="netstrip"><div class="fh"><b>Foldbase traffic</b><span class="chip c-ok">OUT '+(c.outFoldbase||0)+'</span><span class="chip c-b">IN '+(c.inFoldbase||0)+'</span><span class="chip '+(c.blocked?'c-w':'')+'">blocked '+(c.blocked||0)+'</span></div>'
+    +'<div class="note" style="margin-top:6px">'+esc(fw)+' · in-app firewall · '+esc(vpn)+' · proxy '+esc(n.proxy||'—')+'</div>'
+    +'<div class="note" style="margin-top:2px">Only sealed bytes to providers count here. Web tabs never touch Foldbase data and stay out of these numbers.</div></div>';
+}
+async function netStripTick(){
+  try{
+    const host=window.foldbaseHost&&window.foldbaseHost.browser;
+    if(!host||!host.net)return;
+    const n=await host.net();
+    window.EODB_NET={ok:true,counters:n.counters,osFirewall:n.osFirewall,vpn:n.vpn,proxy:n.proxy};
+    const el=document.getElementById('netstrip');
+    if(el&&U.setsec==='who'){const d=document.createElement('div');d.innerHTML=netStripHtml();el.replaceWith(d.firstChild);}
+  }catch(e){/* the strip keeps its last numbers; the card below is still the truth */}
+}
+if(!window.EODB_NET_TIMER){window.EODB_NET_TIMER=setInterval(netStripTick,5000);}
 function vWhoSees(){
   if(!EXPO)return '<div class="note">Loading\u2026</div>';
   try{
     const devices=(ENGINE.role==='founder'?ENGINE.devices():[]).map(d=>({name:personName(d)||d.device||d.name,mirror:d.mirror,assistant:d.assistant}));
     const routes=ENGINE.routeList().map(r=>({uri:r.uri}));
-    return EXPO.exposureCard({role:ENGINE.role,mirror:ENGINE.mirror,devices,routes},{esc,ic});
+    if(window.foldbaseHost&&window.foldbaseHost.browser&&window.foldbaseHost.browser.net&&!window.EODB_NET)netStripTick();
+    return netStripHtml()+EXPO.exposureCard({role:ENGINE.role,mirror:ENGINE.mirror,devices,routes},{esc,ic});
   }catch(e){return '<div class="note">Could not show who sees what: '+esc(e&&e.message||e)+'</div>';}
 }
 /* ---- connections (logins.mjs): which services this device has logged into, and what each login may do ---- */
@@ -3638,6 +3663,19 @@ async function connDetect(id){
 function connForget(id){
   if(!confirm('Forget this login on this device? The service keeps whatever it has; this only removes the secret here.'))return;
   CM.forgetConnection(localStorage,id);U.connmsg='Forgotten on this device.';render();
+}
+/* the person's own Google app, kept on this device and used before anything baked in */
+function connOwnClient(id){
+  try{
+    const el=document.getElementById('conn-'+id+'-ownclient'),say=document.getElementById('conn-'+id+'-ownmsg');
+    CM.saveOwnClientId(id,(el&&el.value)||'');
+    if(say)say.textContent='Saved: sign-ins below now use your own Google app.';
+    U.connmsg='Saved your own Google app id.';render();
+  }catch(e){const say=document.getElementById('conn-'+id+'-ownmsg');if(say)say.textContent=e&&e.message||e;else{U.connmsg='Not saved: '+(e&&e.message||e);render();}}
+}
+function connOwnClientForget(id){
+  try{CM.saveOwnClientId(id,'');}catch(e){}
+  U.connmsg='Forgotten: sign-ins use this copy\u2019s app again.';render();
 }
 /* choose which OpenCode login chat and coding use */
 function connUseChat(id){

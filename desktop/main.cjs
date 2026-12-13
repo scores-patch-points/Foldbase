@@ -7,6 +7,49 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createBrowsers } = require('./browser-host.cjs');
 const { isWebUrl } = require('./browser-rules.cjs');
+const { createNetLog, kindFor, parseFirewallOutput, vpnStatus } = require('./net-status.cjs');
+// One traffic ledger for the whole app: the main window's Foldbase sync (locked
+// bytes to providers) and every tab's web traffic share counters, but the top
+// strip counts only foldbase-sync in/out. Blocked counts denials anywhere.
+const netLog = createNetLog();
+let osFwCache = { at: 0, state: 'unknown', detail: 'not checked yet' };
+const OS_FW_CACHE_MS = 60000; // re-ask the OS at most once a minute: socketfilterfw exec on every poll would be wasteful, staler than this misleads the strip
+function osFirewall() {
+  const now = Date.now();
+  if (now - osFwCache.at < OS_FW_CACHE_MS) return Promise.resolve(osFwCache);
+  return new Promise((resolve) => {
+    if (process.platform !== 'darwin') {
+      osFwCache = { at: now, state: 'unknown', detail: 'OS check only wired on macOS' };
+      return resolve(osFwCache);
+    }
+    require('node:child_process').execFile('/usr/libexec/ApplicationFirewall/socketfilterfw', ['--getglobalstate'], { timeout: 3000 }, (_e, stdout) => {
+      osFwCache = { at: now, ...parseFirewallOutput(stdout) };
+      resolve(osFwCache);
+    });
+  });
+}
+const LOCAL = new Set(['127.0.0.1', 'localhost', '::1']);
+function wireFoldbaseTraffic(ses) {
+  // Foldbase's own page syncs sealed bytes to providers (relay/gdrive/gmail);
+  // loopback to its own server is local and never counted.
+  ses.webRequest.onBeforeRequest((details, cb) => {
+    let host = '', name = '', proto = '';
+    try { const u = new URL(details.url); host = u.host; name = u.hostname; proto = u.protocol; } catch { host = details.url; name = details.url; }
+    if (LOCAL.has(name)) return cb({}); // hostname, not host: '[::1]:8893'.split(':')[0] is '[', hostname is '::1'
+    netLog.log({ tabId: details.webContentsId, origin: details.initiator || '(sync)', action: 'net:' + details.resourceType, target: host, bytes: 0, dir: 'out', kind: kindFor(host, true), encrypted: proto === 'https:' || proto === 'wss:', keyId: '(space-key)', verdict: 'allow' });
+    cb({});
+  });
+  ses.webRequest.onCompleted((details) => {
+    let host = '', name = '', bytes = 0;
+    try { const u = new URL(details.url); host = u.host; name = u.hostname; } catch { host = details.url; name = details.url; }
+    if (LOCAL.has(name)) return;
+    try {
+      const h = details.responseHeaders && (details.responseHeaders['content-length'] || details.responseHeaders['Content-Length']);
+      if (Array.isArray(h) && h[0]) bytes = parseInt(h[0], 10) || 0;
+    } catch { bytes = 0; }
+    netLog.log({ tabId: details.webContentsId, origin: '(provider)', action: 'net:response', target: host, bytes, dir: 'in', kind: kindFor(host, true), encrypted: true, keyId: '(space-key)', verdict: 'allow' });
+  });
+}
 
 const PORT = Number(process.env.FOLDBASE_PORT || 8893);   // typed gap: the port of this app's own server. The page's data is kept per address, so it is the same one every launch.
 const PATHS = ['/oc', '/mail', '/panini', '/search', '/canon', '/prepare', '/vlc'];   // the bridges' own addresses: the key is sent only with these
@@ -52,6 +95,15 @@ ipcMain.handle(H + 'download', (_e, id, action) => browsers.download(String(id),
 ipcMain.handle(H + 'clear', (_e, cookies, cache) => browsers.clear(!!cookies, !!cache));
 ipcMain.handle(H + 'configure', (e, keep) => browsers.configure(from(e), !!keep));
 ipcMain.handle(H + 'dispose', (e) => browsers.dispose(from(e)));
+ipcMain.handle(H + 'net', async (e) => {
+  const ses = session.fromWebContents(e.sender);
+  const [osFw, proxy] = await Promise.all([
+    osFirewall(),
+    ses.resolveProxy('https://example.com').catch(() => '(unresolved)'),
+  ]);
+  return { counters: { ...netLog.counters }, osFirewall: osFw, vpn: vpnStatus(require('node:os').networkInterfaces()), proxy: String(proxy || ''), ledgerDepth: netLog.ledger.length };
+});
+ipcMain.handle(H + 'traffic', (_e, n) => browsers.traffic(n));
 ipcMain.handle(P + 'available', () => !!(passwords && passwords.available()));
 ipcMain.handle(P + 'list', () => (passwords ? passwords.list() : []));
 ipcMain.handle(P + 'save', (_e, origin, username, password) => { if (!passwords) throw new Error('the password store is not ready'); return passwords.save(String(origin || ''), String(username || ''), String(password || '')); });
@@ -98,7 +150,8 @@ app.whenReady().then(async () => {
   const { safeStorage, session: ses } = require('electron');
   passwords = createPasswords({ safeStorage, fs: require('node:fs'), path, dir: userData });
   extensions = createExtensions({ fs: require('node:fs'), path, dir: userData, load: async (folder) => ses.defaultSession.loadExtension(folder) });
-  browsers = createBrowsers({ emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); }, passwords });
+  browsers = createBrowsers({ emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); }, passwords, netLog });
+  wireFoldbaseTraffic(ses.defaultSession);
   const ext = await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
   console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);
   const port = await startServer(); origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);

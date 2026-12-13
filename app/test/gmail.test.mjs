@@ -3,7 +3,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { gmailCarrier, shardMessage, readShard, readSnippet, LABEL, AUTH_URL, TOKEN_URL, MAIL_SCOPES, authCodeUrl, exchangeCodeToken, refreshAccessToken, freshToken, gmailInbox } from '../gmail.mjs';
+import { gmailCarrier, shardMessage, readShard, readSnippet, LABEL, AUTH_URL, TOKEN_URL, MAIL_SCOPES, authCodeUrl, exchangeCodeToken, refreshAccessToken, freshToken, gmailInbox, gmailRaw } from '../gmail.mjs';
 
 /** a stand-in: labels, insert, threads.list (with snippets, paged), messages.get(raw), trash. `inbox` messages would carry INBOX; ours must not. */
 function standIn({ page = 500, snippetLen = 100 } = {}) {
@@ -161,7 +161,7 @@ test('only a real client id can be added from the log', () => {
 /** a stand-in for Google's token endpoint and the inbox metadata calls. */
 function googleStandIn({ refreshFails = 0, rotate = false } = {}) {
   const seen = [], inbox = [
-    { id: 'm1', threadId: 't1', headers: [{ name: 'Subject', value: 'Welcome' }, { name: 'From', value: 'Ada <ada@example.org>' }, { name: 'Date', value: 'Wed, 10 Dec 2026 09:00:00 +0000' }], snippet: 'hello  there' },
+    { id: 'm1', threadId: 't1', headers: [{ name: 'Subject', value: 'Welcome' }, { name: 'From', value: 'Ada <ada@example.org>' }, { name: 'Date', value: 'Wed, 10 Dec 2026 09:00:00 +0000' }, { name: 'Message-ID', value: '<m1@example.org>' }], snippet: 'hello  there', raw: Buffer.from('From: Ada <ada@example.org>\r\nTo: me@example.org\r\nSubject: Welcome\r\nMessage-ID: <m1@example.org>\r\nDate: Wed, 10 Dec 2026 09:00:00 +0000\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhello there\r\n').toString('base64').replaceAll('+', '-').replaceAll('/', '_') },
     { id: 'm2', threadId: 't1', headers: [{ name: 'Subject', value: 'Re: Welcome' }, { name: 'From', value: 'me <me@example.org>' }, { name: 'Date', value: 'Wed, 10 Dec 2026 10:00:00 +0000' }], snippet: 'noted' },
   ];
   const server = http.createServer((req, res) => {
@@ -187,7 +187,12 @@ function googleStandIn({ refreshFails = 0, rotate = false } = {}) {
       if (req.headers.authorization !== 'Bearer a2') return json({ error: 'unauthorized' }, 401);
       if (req.method === 'GET' && u.pathname === '/gmail/v1/users/me/messages') return json({ messages: inbox.map((m) => ({ id: m.id, threadId: m.threadId })), resultSizeEstimate: 2 });
       const one = /^\/gmail\/v1\/users\/me\/messages\/(\w+)$/.exec(u.pathname);
-      if (one && req.method === 'GET') { const m = inbox.find((x) => x.id === one[1]); return m ? json({ id: m.id, threadId: m.threadId, snippet: m.snippet, payload: { headers: m.headers } }) : json({ error: 'gone' }, 404); }
+      if (one && req.method === 'GET') {
+        const m = inbox.find((x) => x.id === one[1]);
+        if (!m) return json({ error: 'gone' }, 404);
+        if (u.searchParams.get('format') === 'raw') return m.raw ? json({ raw: m.raw }) : json({ error: 'gone' }, 404);
+        return json({ id: m.id, threadId: m.threadId, snippet: m.snippet, payload: { headers: m.headers } });
+      }
       return json({ error: 'unknown' }, 404);
     });
   });
@@ -237,8 +242,18 @@ test('the inbox lists newest mail with who and when, metadata only', async () =>
   const items = await gmailInbox({ token: 'a2', max: 10, api }, fetcher);
   assert.deepEqual(items.map((m) => m.subject), ['Welcome', 'Re: Welcome']);
   assert.equal(items[0].from, 'Ada <ada@example.org>'); assert.match(items[0].date, /Dec 2026/); assert.equal(items[0].snippet, 'hello there');
+  assert.equal(items[0].mid, 'm1@example.org', 'the message id comes along for dedupe before any body is fetched');
   await assert.rejects(gmailInbox({ token: 'wrong', api }, fetcher), /sign in with Google again/);
   await assert.rejects(gmailInbox({ token: null, api }, fetcher), /sign in with Google again/);
+});
+
+test('one message comes back whole, as it arrived, for the page to read without a helper', async () => {
+  const stub = googleStandIn(), api = await listenToken(stub);
+  const fetcher = async (u, o) => fetch(u.replace('https://gmail.googleapis.com', api), o);
+  const raw = await gmailRaw('m1', { token: 'a2', api }, fetcher);
+  assert.match(raw, /Subject: Welcome/); assert.match(raw, /hello there/);
+  assert.equal(await gmailRaw('nope', { token: 'a2', api }, fetcher), null);
+  await assert.rejects(gmailRaw('m1', { token: 'wrong', api }, fetcher), /sign in with Google again/);
 });
 
 // ---- opening a space again on a new device, from Gmail ----
