@@ -10,8 +10,6 @@
 function placeOf(uri) {
   const u = String(uri || '');
   if (u.startsWith('webrtc:') || u.startsWith('nearby:')) return null;   // a device connecting straight, not a third party that keeps a copy
-  if (u.startsWith('gdrive:') || u.startsWith('gscript:')) return { id: 'gdrive', name: 'Your Google Drive', icon: 'upload-simple', sees: 'Google sees when you save and how much, and your account and address. It never has the key, and it never learns who you share with.' };
-  if (u.startsWith('gmail:')) return { id: 'gmail', name: 'Your Gmail', icon: 'envelope', sees: 'Google sees when you sync and how much, and your account and address. It never has the key.' };
   if (u.startsWith('outlook:')) return { id: 'outlook', name: 'Your Microsoft 365 mail', icon: 'envelope', sees: 'Microsoft sees when you sync and how much, and your account and address. It never has the key.' };
   if (u.startsWith('jmap:')) return { id: 'jmap', name: 'Your Fastmail', icon: 'envelope', sees: 'Fastmail sees when you sync and how much, and your account and address. It never has the key.' };
   if (u.startsWith('filen:')) return { id: 'filen', name: 'Your Filen', icon: 'hard-drives', sees: 'Filen sees when you sync and how much. It never has the key.' };

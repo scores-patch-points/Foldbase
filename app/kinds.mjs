@@ -29,8 +29,6 @@ export const APP_KINDS = [
   // a table's public form: its definition, look and inbox key
   { op: 'form+', kind: 'form', cell: 'INS·Figure', addr: (b) => `form:${b.tb}:${b.id}` },
   { op: 'form=', kind: 'form-set', cell: 'DEF·Figure', addr: (b) => `form:${b.tb}:${b.id}` },
-  // the space's link to the owner's own Google Drive script
-  { op: 'gscript=', kind: 'gscript-set', cell: 'DEF·Figure', addr: (b) => 'gscript:space' },
   // the space's sign-in to the owner's Filen, for every device of the space
   { op: 'filen=', kind: 'filen-set', cell: 'DEF·Figure', addr: (b) => 'filen:space' },
   // a private inbox of this space: where it is, its keys and its addresses

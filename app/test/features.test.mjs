@@ -3,9 +3,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as F from '../features.mjs';
-import * as Drive from '../gdrive.mjs';
-import * as GShare from '../gshare.mjs';
-import { explain } from '../google-setup-help.mjs';
 
 /** the global object of a browser that has everything. `navigator` throws if anything but the two features is read, so a check that sniffs the browser by name fails here. */
 function browser(over = {}) {
@@ -17,8 +14,8 @@ const say = (a) => `${a.why} ${a.instead}`;
 
 test('a browser that has everything is offered everything, and nothing is listed as switched off', () => {
   const f = F.look(browser());
-  for (const id of ['passkey', 'direct', 'video', 'wasm', 'google']) assert.equal(f[id].ok, true, id);
-  assert.deepEqual(F.limits(f), []); assert.equal(f.google.warn, undefined);
+  for (const id of ['passkey', 'direct', 'video', 'wasm']) assert.equal(f[id].ok, true, id);
+  assert.deepEqual(F.limits(f), []);
 });
 
 test('passkeys: three different causes give three different reasons, and each says what to use instead', () => {
@@ -57,28 +54,6 @@ test('limits lists what is switched off, in the order a person meets it, with a 
   assert.deepEqual(l.map((x) => x.id), ['passkey', 'direct', 'video', 'wasm']);
   for (const x of l) { assert.ok(x.title && x.why.length > 20, x.id); assert.equal(typeof x.instead, 'string'); }
   assert.deepEqual(F.limits(F.look(browser({ RTCPeerConnection: undefined }))).map((x) => x.id), ['direct', 'video']);
-});
-
-test('Google is never hidden by a feature check, but the page\'s own address is checked before someone spends five minutes on setup', () => {
-  const at = (hostname) => F.look(browser({ location: { hostname } })).google;
-  for (const h of ['app.example.org', 'localhost', 'dev.localhost']) assert.deepEqual(at(h), { ok: true }, h);
-  assert.match(at('abcdefghijklmnop.onion').warn, /\.onion address/); assert.match(at('abcdefghijklmnop.onion').warn, /most likely/, 'that one is our inference, so it is worded as one');
-  assert.match(at('127.0.0.1').warn, /127\.0\.0\.1/); assert.match(at('myserver').warn, /myserver/);
-  for (const h of ['abcdefghijklmnop.onion', '127.0.0.1', 'myserver', '[::1]']) assert.equal(at(h).ok, true, `${h}: still offered, with the warning`);
-});
-
-test('when Google\'s own script cannot be fetched, the person is told what that usually means and what else they can do, not a bare error', async () => {
-  const had = globalThis.document;
-  globalThis.document = { createElement: () => ({}), head: { appendChild: (s) => queueMicrotask(() => s.onerror()) } };
-  try {
-    for (const mod of [Drive, GShare]) {
-      const err = await mod.signIn('1-a.apps.googleusercontent.com').then(() => null, (e) => e);
-      assert.equal(err && err.code, 'no_script', 'the loader names what failed');
-      const x = explain({ stage: 'sign-in', error: err, origin: 'https://app.example.org' });
-      assert.match(x.say, /hide your connection/); assert.match(x.say, /Tor Browser/); assert.match(x.say, /relay or on another device/);
-      assert.equal(x.step, undefined, 'there is no setup step to redo');
-    }
-  } finally { if (had === undefined) delete globalThis.document; else globalThis.document = had; }
 });
 
 // ---- "no lifeguard on duty": the thin strip shown while anything is switched off ----

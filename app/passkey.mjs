@@ -72,7 +72,7 @@ export async function open({ space, ...options }) {
 }
 
 // ---- a passkey for an account's list of spaces -------------------------------------------------------------------------------------------------------------------------
-// The record above lives on one device. For an ACCOUNT (the Google one that keeps a person's spaces) it is also put in the account itself, so that on a new device the
+// The record above lives on one device. For an ACCOUNT (the one that keeps a person's spaces on their devices) it is also put in the account itself, so that on a new device the
 // passkey (which a phone or a password manager syncs) can open the list without the passphrase. What is kept is only what a passkey can open: the passphrase, locked
 // under a key that only the authenticator can make. Whoever holds the account holds that, and can do nothing with it.
 const KEPT = 'passkey-';

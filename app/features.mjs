@@ -6,18 +6,17 @@
 // is opened by: a bare address such as 127.0.0.1, or a plain http page; opening it by a web name, localhost or https gives it back). Only 'browser' is what the "no lifeguard on duty" strip is
 // about: it speaks of a browser that is switched off or limited, and an address problem is not that. Address problems are still listed in Settings, with what to do about the address.
 //
-// Not found here, because it cannot be found by looking: whether Google will let a sign-in through. A browser that hides its connection is often turned away by Google, but nothing in the
-// browser says so ahead of time, so that is said when it happens (google-setup-help.mjs `explain`). What can be seen ahead is the page's own address, which Google has to accept (`google`).
-//
+// Not found here, because it cannot be found by looking: nothing here phones home to check anything. What can be checked is the page's own capabilities, below.
+
 // Typed gap: the reasons name Tor Browser as the usual cause. They come from Tor's own known-issues page (WebAuthn is switched off) and from Tor developers saying WebRTC is switched off at build time;
 // both were read in a search, not tried in a Tor Browser here. The checks themselves do not depend on that: they look for the feature.
-import { supported as passkeyOk, isAddress } from './keylogin.mjs';
+import { supported as passkeyOk } from './keylogin.mjs';
 
 const RECOVERY = 'Use a recovery key: it opens your account the same way, on any browser.';
 
 /** what this browser has, as plain answers. `g` is the global object, so a test can hand in a bare one. */
 export function look(g = globalThis) {
-  const nav = g.navigator || {}, host = String(g.location?.hostname || '');
+  const nav = g.navigator || {};
   const insecure = g.isSecureContext === false;   // browsers also hide passkeys, service workers and more from an insecure page, so this is asked before "the browser has none"
   const passkey = passkeyOk(g) ? { ok: true }
     : insecure ? { ok: false, why: 'Passkeys need a secure page (https, or localhost), and this page is not one.', instead: RECOVERY, cause: 'address' }
@@ -29,14 +28,7 @@ export function look(g = globalThis) {
     : { ok: false, why: 'This browser cannot play a video kept on another device: that needs direct connections and a background worker, and private windows and Tor Browser switch them off.', instead: 'Videos kept on this device still play.', cause: !direct.ok || !insecure ? 'browser' : 'address' };
   const wasm = typeof g.WebAssembly === 'object' ? { ok: true }
     : { ok: false, why: 'Setting up a cloud place needs WebAssembly, and this browser has it switched off. In Tor Browser, choose Standard under the shield icon, then try again.', instead: '', cause: 'browser' };
-  // Google accepts a sign-in only from a public web address (or localhost). The page's own address is the one thing that can be known before asking.
-  const local = host === 'localhost' || host.endsWith('.localhost');   // regex-ok: a host name, not language
-  const warn = local || !host ? null
-    : host.endsWith('.onion') ? 'Google signs people in only on public web addresses, and this page is on a .onion address, so Google will most likely turn it away.'   // regex-ok: a host name
-    : isAddress(host) ? `Google signs people in only on public web addresses, and this page is opened by an address (${host}), so Google will turn it away. Open it by its web name instead.`
-    : !host.includes('.') ? `Google signs people in only on public web addresses, and ${host} is not one, so Google will turn it away.` : null;
-  const google = warn ? { ok: true, warn } : { ok: true };
-  return { passkey, direct, video, wasm, google };
+  return { passkey, direct, video, wasm };
 }
 
 /** the thin strip shown while anything is switched off, or null. `closed` is the key of the one a person already closed: it stays closed until what is missing changes. It makes no promise, and does not say the browser is Tor. */
