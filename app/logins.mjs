@@ -47,6 +47,11 @@ export const SERVICES = [
     test: { url: 'https://api.github.com/user', header: 'Bearer', accountField: 'login' },
   },
   {
+    id: 'google-web', name: 'Google', icon: 'globe', cat: 'Web',
+    note: 'The normal Google sign-in page, opened in a browser tab. Nothing is saved here and nothing is checked: it is only a door to the page.',
+    auth: [], page: 'https://accounts.google.com/',
+  },
+  {
     id: 'opencode', name: 'OpenCode', icon: 'terminal-window', cat: 'Dev',
     note: 'The key for the OpenCode server that drives chat and coding: its server password or a pairing token. Several servers may be saved; one is chosen for chat and coding. A pocket device is paired from the OpenCode button in the header; it lands here too.',
     auth: ['token', 'basic'],
@@ -294,7 +299,7 @@ export function boardEntries(services, conns) {
   for (const s of services) {
     if (s.template) continue;
     const c = byId.get(s.id);
-    out.push({ id: s.id, name: s.name, icon: s.icon, state: !c ? 'off' : c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'idle', detail: !c ? 'Not connected' : c.account || (c.ok === false ? c.error || 'Not working' : 'Not checked') });
+    out.push({ id: s.id, name: s.name, icon: s.icon, state: !c ? 'off' : c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'idle', detail: !c ? (s.page ? 'Opens the page; nothing is saved' : 'Not connected') : c.account || (c.ok === false ? c.error || 'Not working' : 'Not checked') });
   }
   for (const c of conns || []) {
     if (!String(c.id).includes(':')) continue;
@@ -353,7 +358,8 @@ export function connectionCard(service, conn, h = {}) {
   const hh = { esc, ic: h.ic || (() => ''), active: h.active };
   let body;
   if (!saved) {
-    body = `<div class="note">${esc(service.note)}</div>` + blocks(service, { ic: hh.ic }, esc);
+    body = `<div class="note">${esc(service.note)}</div>` + blocks(service, { ic: hh.ic }, esc)
+      + (service.page ? row(`<a class="b p" href="${esc(service.page)}" target="_blank" rel="noopener">${hh.ic('globe')} Open ${esc(service.name)} in a browser tab</a>`) : '');
   } else {
     const what = conn.kind === 'oauth2' ? 'signed in' : conn.kind === 'basic' ? `a username and password${conn.url ? ' for ' + conn.url : ''}` : 'an API key';
     const extra = conn.access_token && conn.until && conn.until > Date.now() ? ' (the token runs out and is fetched again)' : '';
