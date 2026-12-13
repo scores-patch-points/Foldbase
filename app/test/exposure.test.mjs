@@ -51,6 +51,14 @@ test('providers are named from their route and can never read content', () => {
   }
 });
 
+test('a Matrix server holds only locked bytes and promises no deletion', () => {
+  const m = exposure({ role: 'founder', routes: [{ uri: 'matrix:hyphae.social' }] });
+  const p = m.groups.find((g) => g.title.includes('LOCKED COPY'));
+  assert.deepEqual(p.actors.map((a) => a.name), ['Your Matrix server (hyphae.social)']);
+  assert.match(p.actors[0].about, /locked bytes/);
+  assert.match(p.actors[0].about, /never comes back/);
+});
+
 test('an assistant reads everything and says where it goes', () => {
   const m = exposure({ role: 'founder', devices: [{ name: 'Claude', mirror: true, assistant: true }] });
   const ro = m.groups.find((g) => g.title.includes('CHANGES NOTHING'));
