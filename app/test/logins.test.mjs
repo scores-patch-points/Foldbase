@@ -30,10 +30,12 @@ test('the client is ours, baked in, and overridable — never a placeholder', ()
   assert.ok(url.includes('client_id=Iv23livftc7ZekSCjCvL') && url.includes('github.com/login/oauth/authorize'));
 });
 
-test('google leads with an app password, and the OAuth flow is ours to test', () => {
+test('gmail login leads with an app password, and the OAuth flow is ours to test', () => {
   const g = serviceById('google');
+  assert.equal(g.name, 'Gmail login');
   assert.equal(g.auth[0], 'app_password');
   assert.match(g.note, /app password/);
+  assert.match(g.note, /helper/);
   assert.match(g.note, /ours/);
 });
 
@@ -80,7 +82,8 @@ test('the check sends the saved login as the service expects, and names who it i
   assert.match(bad.error, /refused/);
   const app = await testConnection(serviceById('google'), { id: 'google', kind: 'app_password', email: 'a@b.c', password: 'x' });
   assert.equal(app.ok, null);   // uncheckable here is not a failure: nothing is persisted, nothing turns amber
-  assert.match(app.note, /app password is checked when/);
+  assert.match(app.note, /mail helper/);
+  assert.match(app.note, /Use for mail/);
 });
 
 test('a login is kept, read back, forgotten, and listed; the OAuth note is not a login', () => {
@@ -166,7 +169,9 @@ test('the card says what is saved and what it may do, and never draws a secret',
   assert.ok(!html.includes('ghp_secret'));
   assert.ok(html.includes('Check') && html.includes('Forget'));
   const plain = connectionCard(serviceById('google'), null, { esc, ic: () => '' });
-  assert.ok(plain.indexOf('App password') < plain.indexOf('sign in with the service'));
+  assert.ok(plain.indexOf('Gmail login') < plain.indexOf('sign in with the service'));
+  const savedCard = connectionCard(serviceById('google'), { id: 'google', kind: 'app_password', email: 'a@b.c', password: 'x' }, { esc, ic: () => '' });
+  assert.ok(savedCard.includes('Use for mail') && savedCard.includes('connUseGmailForMail'));
   const tpl = connectionCard(serviceById('custom'), null, { esc, ic: () => '' });
   assert.ok(tpl.includes('client_id') && tpl.includes('n8n style'));
   assert.ok(!tpl.includes('ghp'));   // the template carries no example secret

@@ -3,7 +3,7 @@
 // "virtually anything" is a new entry, not a new file.
 //
 // The auth kinds the page understands:
-//   app_password  an address and an app-specific password (Google's main way in: no project, no OAuth setup)
+//   app_password  an address and an app-specific password (Gmail login's way in: no project, no OAuth setup)
 //   token         a key or token, sent as Authorization: Bearer (a GitHub PAT, an OpenCode server key)
 //   basic         a username and password, sent as HTTP Basic (an OpenCode server password)
 //   oauth2        sign in with the service, and the page exchanges the code for a token
@@ -51,8 +51,8 @@ export const SERVICES = [
     test: { url: 'https://api.github.com/user', header: 'Bearer', accountField: 'login' },
   },
   {
-    id: 'google', name: 'Google', icon: 'cloud', cat: 'Cloud',
-    note: 'The main way in is an app password (made in your Google account under 2-Step Verification). No project, no OAuth setup. The OAuth sign-in below is ours, for testing.',
+    id: 'google', name: 'Gmail login', icon: 'envelope', cat: 'Mail',
+    note: 'Your Gmail address plus an app password. This connects mail only: a helper device you approve reads and sends your mail with it. Saving it here keeps it on this device; mail starts flowing once you send it to your helper below. No project, no OAuth setup. Google Calendar and contacts are not included (use a followed .ics link or CalDAV instead). The sign-in below is ours, for testing.',
     auth: ['app_password', 'oauth2'],
     oauth: { authorize: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'https://www.googleapis.com/auth/userinfo.email', client: 'GOOGLE' },
     test: { url: 'https://www.googleapis.com/oauth2/v2/userinfo', header: 'Bearer', accountField: 'email' },
@@ -86,7 +86,7 @@ export const serviceById = (id) => SERVICES.find((s) => s.id === id) || null;
  */
 export const PRESETS = [
   { id: 'github-app', name: 'GitHub (your own app)', kind: 'oauth2', authorize: 'https://github.com/login/oauth/authorize', token: 'https://github.com/login/oauth/access_token', scope: 'read:user repo', test: { url: 'https://api.github.com/user', accountField: 'login' }, docs: 'https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps' },
-  { id: 'google', name: 'Google', kind: 'oauth2', authorize: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'https://www.googleapis.com/auth/userinfo.email', test: { url: 'https://www.googleapis.com/oauth2/v2/userinfo', accountField: 'email' }, docs: 'https://developers.google.com/identity/protocols/oauth2' },
+  { id: 'google', name: 'Google (OAuth)', kind: 'oauth2', authorize: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'https://www.googleapis.com/auth/userinfo.email', test: { url: 'https://www.googleapis.com/oauth2/v2/userinfo', accountField: 'email' }, docs: 'https://developers.google.com/identity/protocols/oauth2' },
   { id: 'microsoft', name: 'Microsoft', kind: 'oauth2', authorize: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize', token: 'https://login.microsoftonline.com/common/oauth2/v2.0/token', scope: 'User.Read offline_access', test: { url: 'https://graph.microsoft.com/v1.0/me', accountField: 'userPrincipalName' }, docs: 'https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow' },
   { id: 'dropbox', name: 'Dropbox', kind: 'oauth2', authorize: 'https://www.dropbox.com/oauth2/authorize', token: 'https://api.dropboxapi.com/oauth2/token', scope: '', test: { url: 'https://api.dropboxapi.com/2/users/get_current_account', method: 'POST', accountField: 'email' }, docs: 'https://developers.dropbox.com/oauth-guide' },
   { id: 'slack', name: 'Slack', kind: 'token', url: 'https://slack.com/api/auth.test', test: { url: 'https://slack.com/api/auth.test', accountField: 'user' }, docs: 'https://docs.slack.dev/authentication/tokens' },
@@ -255,7 +255,7 @@ export async function testConnection(service, conn, { fetcher = (...a) => fetch(
   const t = service && service.test;
   if (!t) return { ok: false, error: 'nothing checks this login' };
   const kind = (conn && conn.kind) || '';
-  if (kind === 'app_password') return { ok: null, note: 'an app password is checked when the mail that uses it is fetched, not here' };
+  if (kind === 'app_password') return { ok: null, note: 'Saved. The sign-in itself is checked by your mail helper: choose Use for mail to send it there.' };
   let url = String(t.url || '');
   if (url.includes('{url}')) {
     const base = String((conn && conn.url) || '').replace(/\/+$/, '');
@@ -348,9 +348,9 @@ function blocks(service, h, esc) {
       out.push(`<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Username &amp; password.</b> ${esc(AUTHKINDS.basic.hint)}</div>${urlRow}${row(input(`conn-${id}-username`, 'username', 'username') + input(`conn-${id}-password`, 'password', 'password', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','basic')">${h.ic('key')} Connect</button>`)}`);
     } else if (kind === 'app_password') {
       const how = service.id === 'google'
-        ? ` Made in your Google account, not here: open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">App passwords</a> (Security first, with 2-Step Verification on — it will not offer them without it), name one Foldbase, and enter the 16 letters it shows. Spaces do not matter.`
+        ? ` Made in your Google account, not here: turn on 2-Step Verification first, then open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">App passwords</a>, name one Foldbase, and enter the 16 letters it shows. Spaces do not matter. Mail only: it cannot see Drive, and Google calendars and contacts need a different connection. After saving, send it to your mail helper below — saving alone does not start mail.`
         : '';
-      out.push(`<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>App password.</b> ${esc(AUTHKINDS.app_password.hint)}${how}</div>${row(input(`conn-${id}-email`, 'address', 'you@gmail.com') + input(`conn-${id}-password`, 'app password', 'the 16 letters Google shows', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','app_password')">${h.ic('key')} Connect</button>`)}`);
+      out.push(`<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Gmail login.</b> ${esc(AUTHKINDS.app_password.hint)}${how}</div>${row(input(`conn-${id}-email`, 'address', 'you@gmail.com') + input(`conn-${id}-password`, 'app password', 'the 16 letters Google shows', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','app_password')">${h.ic('key')} Save Gmail login</button>`)}`);
     } else if (kind === 'oauth2') {
       const customCfg = service.template ? presetRow + labelRow + urlRow + row(input(`conn-${id}-authorize`, 'sign-in address', 'https://…/oauth/authorize') + input(`conn-${id}-tokenUrl`, 'token address', 'https://…/oauth/token')) + row(input(`conn-${id}-client_id`, 'client id', 'the client id from your own app console') + input(`conn-${id}-scope`, 'scope', 'scope (optional)')) : '';
       const clientNow = service.template ? '' : clientFor(service.oauth && service.oauth.client).id;
@@ -376,17 +376,20 @@ export function connectionCard(service, conn, h = {}) {
   if (!saved) {
     body = `<div class="note">${esc(service.note)}</div>` + blocks(service, { ic: hh.ic }, esc);
   } else {
-    const what = conn.kind === 'oauth2' ? 'signed in' : conn.kind === 'app_password' ? `an app password for ${conn.email || 'its address'}` : conn.kind === 'basic' ? `a username and password${conn.url ? ' for ' + conn.url : ''}` : 'an API key';
+    const what = conn.kind === 'oauth2' ? 'signed in' : conn.kind === 'app_password' ? `a Gmail login for ${conn.email || 'its address'}` : conn.kind === 'basic' ? `a username and password${conn.url ? ' for ' + conn.url : ''}` : 'an API key';
     const extra = conn.access_token && conn.until && conn.until > Date.now() ? ' (the token runs out and is fetched again)' : '';
     const failed = conn.ok === false ? `<div class="note" style="margin-top:6px;color:var(--warn)">${esc(conn.error || 'The last check failed.')}</div>` : '';
     const checkedLine = conn.ok === true ? `<div class="note" style="margin-top:6px">Checked and working${conn.account ? ` as ${esc(conn.account)}` : ''}.</div>` : '';
+    const gmailNext = (id === 'google' && conn.kind === 'app_password')
+      ? `<div class="note" style="margin-top:6px">Saved on this device. Mail has not started yet: send it to your mail helper to check the sign-in and start reading mail.</div>` + row(`<button class="b p" onclick="connUseGmailForMail()">${hh.ic('envelope')} Use for mail</button>`)
+      : '';
     const chatPick = service.chat
       ? (h.active && String(h.active) === id
         ? '<span class="chip c-ok">Used for chat &amp; coding</span>'
         : row(`<button class="b" onclick="connUseChat('${id}')">${hh.ic('plug')} Use for chat &amp; coding</button>`))
       : '';
     body = `<div class="note">This device holds ${esc(what)}${esc(extra)}. It goes only to ${esc(service.name)}, for nothing else. Forgetting it here changes nothing there.</div>`
-      + failed + checkedLine
+      + failed + checkedLine + gmailNext
       + (chatPick ? `<div style="margin-top:8px">${chatPick}</div>` : '')
       + row(`<button class="b" onclick="connTest('${id}')">${hh.ic('broadcast')} Check again</button><button class="b g" onclick="connForget('${id}')">${hh.ic('trash')} Forget</button>`);
   }
