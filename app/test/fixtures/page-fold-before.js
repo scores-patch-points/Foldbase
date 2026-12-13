@@ -1,11 +1,11 @@
-// The page's fold(), copied VERBATIM from app/index.html at f5f8bdb, before the by-id indexes (10 Dec 2026). It is the oracle: test/page-fold.test.mjs runs it and the page's fold over the same random logs and
-// fails on any difference. Do not edit it; delete it with that test when the old behaviour no longer needs to be remembered.
+// The page's fold(), copied VERBATIM from app/index.html at f5f8bdb, before the by-id indexes (10 Dec 2026), MINUS the removed Google Apps Script link (`gscript=`, gone with the Google purge, Dec 2026).
+// It is the oracle: test/page-fold.test.mjs runs it and the page's fold over the same random logs and fails on any difference.
 function fold(upto){
  const L=LOG.slice(0,upto==null?LOG.length:upto);
  const dead=new Set();   // newest first, so withdrawing a withdrawal brings the thing back
  for(const e of L)if(e.op==='tomb+'&&e.body)dead.add(e.body.of);   // deleted for good: no retraction brings it back
  for(let i=L.length-1;i>=0;i--)if(L[i].op==='retract'&&!dead.has(L[i].id))dead.add(L[i].body.of);
-  const S={gscript:'',filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]};
+  const S={filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]};
  for(const e of L){if(e.op==='retract'||(dead.has(e.id)&&e.op!=='blk+'))continue;const b=e.body;
   const tb=()=>S.tb.find(x=>x.id===b.tb);
   switch(e.op){
@@ -23,7 +23,6 @@ function fold(upto){
    // a form's answer collected by two devices at once is one row
    case 'row+':{const t=tb();if(t&&!(String(b.id).startsWith('rsub_')&&t.r.some(r=>r.id===b.id)))t.r.push({id:b.id,v:{...b.v},eid:e.id});break;}
    case 'filen=':S.filen=String(b.json||'');break;
-   case 'gscript=':S.gscript=String(b.json||'');break;
    case 'form+':S.forms.push({id:b.id,tb:b.tb,json:String(b.json||''),eid:e.id});break;
    case 'form=':{const x=S.forms.find(f=>f.id===b.id);if(x)x.json=String(b.json||'');break;}
    case 'rows+':{const t=tb();if(t)for(const r of b.rows)t.r.push({id:r.id,v:{...r.v},src:b.src,eid:e.id});break;}
