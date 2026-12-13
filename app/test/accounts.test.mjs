@@ -33,6 +33,24 @@ test('what one account saves, the other does not see; device settings are shared
   for (let i = 0; i < home.localStorage.length; i++) assert.notEqual(home.localStorage.getItem(home.localStorage.key(i)), 'w');
 });
 
+test('a saved login lists on every account, while account keys stay apart', () => {
+  const d = device(), work = browser(d), home = browser(d, 'Home');
+  work.localStorage.setItem('eodb-conn:google', '{"id":"google","kind":"app_password"}');
+  work.localStorage.setItem('mine-only', 'w');
+  for (const b of [work, home]) {
+    const keys = [];
+    for (let i = 0; i < b.localStorage.length; i++) keys.push(b.localStorage.key(i));
+    assert.ok(keys.includes('eodb-conn:google'), 'a saved login lists so the connections page shows it as saved');
+    assert.equal(b.localStorage.getItem('eodb-conn:google'), '{"id":"google","kind":"app_password"}');
+  }
+  const homeKeys = [];
+  for (let i = 0; i < home.localStorage.length; i++) homeKeys.push(home.localStorage.key(i));
+  assert.ok(!homeKeys.includes('mine-only'), 'an account key still lists nowhere else');
+  const workKeys = [];
+  for (let i = 0; i < work.localStorage.length; i++) workKeys.push(work.localStorage.key(i));
+  assert.ok(workKeys.includes('mine-only'), 'and still lists where it was saved');
+});
+
 test('a closed "no lifeguard on duty" strip is remembered for the device, so it is still closed before any account opens and in every account', () => {
   const d = device(), work = browser(d), home = browser(d, 'Home');
   home.localStorage.setItem('eodb-nlgd', 'passkey,direct');
