@@ -1599,13 +1599,16 @@ async function rmAskWhere(pub){
 // host: answer the asks addressed to this device, from its own devices. Background only: reading U.sel/U.view changes nothing visible.
 // Who counts as its own is the space's own mark (members(): the maker named this device theirs after comparing codes),
 // not a list kept here: unmarking revokes, the same pass that stops the mail key stops the answers.
+// background capabilities this device offers the shared pool: none wired yet. Credential-backed readers are the
+// follow-up; the channel already carries them, and caps/run are proven over real sync in remote-drive-e2e.test.mjs.
+const RM_CAPS={};
 async function rmAnswer(){
   if(!ENGINE)return;
   let M;try{M=await rmMods();}catch(e){return;}
   const asks=[],tells=[];
   for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
   let allowed=new Set();try{allowed=new Set(ENGINE.members().filter(m=>m.mine).map(m=>m.pub));}catch(e){}
-  let mine=[];try{mine=M.answerAsks({asks,tells,me:ENGINE.devicePub,state:{sel:U.sel,view:U.view||null},paired:(bodies,a)=>allowed.has(a)});}catch(e){return;}
+  let mine=[];try{mine=await M.answerAsks({asks,tells,me:ENGINE.devicePub,state:{sel:U.sel,view:U.view||null},caps:RM_CAPS,paired:(bodies,a)=>allowed.has(a)});}catch(e){return;}
   for(const t of mine){
     try{await appendQ('remote-tell+',t);}catch(e){/* a tell that cannot be written is retried on the next pass */}
   }

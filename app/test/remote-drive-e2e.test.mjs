@@ -40,7 +40,7 @@ test('1. ON REAL DEVICES: marking (after comparing codes) is the merge; a marked
   assert.ok(bodies(dana, 'remote-ask+').some((b) => b.id === ASKID), 'control: the ask travelled the log to the desktop');
 
   const mine = (s) => new Set(s.members().filter((m) => m.mine).map((m) => m.pub));
-  const answered = D.answerAsks({ asks: bodies(dana, 'remote-ask+'), tells: bodies(dana, 'remote-tell+'), me: dana.devicePub, state: { sel: 'docs', view: null }, paired: (bodies, a) => mine(dana).has(a) });
+  const answered = await D.answerAsks({ asks: bodies(dana, 'remote-ask+'), tells: bodies(dana, 'remote-tell+'), me: dana.devicePub, state: { sel: 'docs', view: null }, paired: (bodies, a) => mine(dana).has(a) });
   assert.equal(answered.length, 1, 'one ask, one tell');
   assert.deepEqual([answered[0].req, answered[0].from, answered[0].to], [ASKID, dana.devicePub, phone.devicePub]);
   assert.deepEqual(answered[0].result, { sel: 'docs', view: null });
@@ -50,11 +50,48 @@ test('1. ON REAL DEVICES: marking (after comparing codes) is the merge; a marked
   assert.ok(back, 'the answer travelled the log back to the phone');
   assert.deepEqual(back.result, { sel: 'docs', view: null }, 'and it is the desktop\u2019s own state, not a picture of it');
 
-  const answeredAgain = D.answerAsks({ asks: bodies(dana, 'remote-ask+'), tells: bodies(dana, 'remote-tell+'), me: dana.devicePub, state: { sel: 'home', view: null }, paired: (bodies, a) => mine(dana).has(a) });
+  const answeredAgain = await D.answerAsks({ asks: bodies(dana, 'remote-ask+'), tells: bodies(dana, 'remote-tell+'), me: dana.devicePub, state: { sel: 'home', view: null }, paired: (bodies, a) => mine(dana).has(a) });
   assert.deepEqual(answeredAgain, [], 'an answered ask is not answered twice, even as the host moves on');
 
   const stranger = D.askBody({ id: 'cd34ef56ab78ab12', from: carol.devicePub, to: dana.devicePub, op: 'where', params: {} });
   carol.append('remote-ask+', stranger); await carol.settle(); await sync(carol, dana);
-  const forStranger = D.answerAsks({ asks: bodies(dana, 'remote-ask+'), tells: bodies(dana, 'remote-tell+'), me: dana.devicePub, state: { sel: 'docs', view: null }, paired: (bodies, a) => mine(dana).has(a) });
+  const forStranger = await D.answerAsks({ asks: bodies(dana, 'remote-ask+'), tells: bodies(dana, 'remote-tell+'), me: dana.devicePub, state: { sel: 'docs', view: null }, paired: (bodies, a) => mine(dana).has(a) });
   assert.deepEqual(forStranger.filter((t) => t.req === stranger.id), [], 'an unmarked device\u2019s ask is never answered');
+});
+
+test('2. ON REAL DEVICES: each node uses the other\u2019s capability — the pool works in both directions, and lists itself', async () => {
+  const relay = await startRelay({ port: 0 }); relays.push(relay);
+  const routes = [`relay:${relay.url}`];
+  const dana = await open(), link = await dana.share({ routes });
+  const phone = await open({ join: link });
+  await sync(dana, phone, dana, phone);
+  assert.equal(await dana.verifyMember(phone.devicePub, await phone.myCode()), true, 'control: the code checks out');
+  dana.markMine(phone.devicePub, true);
+  await dana.settle(); await sync(dana, phone, dana);
+  const mine = (s) => new Set(s.members().filter((m) => m.mine).map((m) => m.pub));
+  const isMine = (s) => (bodies, a) => mine(s).has(a);
+  const danaCaps = { temp: async () => 21.5 };
+  const phoneCaps = { battery: async () => 88 };
+
+  const capsAsk = D.askBody({ id: 'aa11bb22cc33dd44', from: phone.devicePub, to: dana.devicePub, op: 'caps', params: {} });
+  phone.append('remote-ask+', capsAsk); await phone.settle(); await sync(phone, dana);
+  const capsTell = await D.answerAsks({ asks: bodies(dana, 'remote-ask+'), tells: [], me: dana.devicePub, caps: danaCaps, paired: isMine(dana) });
+  assert.deepEqual(capsTell[0].result, { ops: ['where', 'caps', 'run'], caps: ['temp'] }, 'the desktop lists what the pool can draw on it for');
+  for (const t of capsTell) dana.append('remote-tell+', t);
+  await dana.settle(); await sync(dana, phone);
+  assert.deepEqual(D.tellFor(bodies(phone, 'remote-tell+'), capsAsk.id, dana.devicePub).result.caps, ['temp']);
+
+  const runAsk = D.askBody({ id: 'bb22cc33dd44ee55', from: phone.devicePub, to: dana.devicePub, op: 'run', params: { cap: 'temp', params: {} } });
+  phone.append('remote-ask+', runAsk); await phone.settle(); await sync(phone, dana);
+  const runTell = await D.answerAsks({ asks: bodies(dana, 'remote-ask+'), tells: bodies(dana, 'remote-tell+'), me: dana.devicePub, caps: danaCaps, paired: isMine(dana) });
+  const one = runTell.find((t) => t.req === runAsk.id);
+  assert.deepEqual(one && one.result, { ok: true, value: 21.5 }, 'the phone used the desktop\u2019s capability from across the relay');
+  for (const t of runTell) dana.append('remote-tell+', t);
+  await dana.settle(); await sync(dana, phone);
+  assert.deepEqual(D.tellFor(bodies(phone, 'remote-tell+'), runAsk.id, dana.devicePub).result, { ok: true, value: 21.5 });
+
+  const backAsk = D.askBody({ id: 'cc33dd44ee55ff66', from: dana.devicePub, to: phone.devicePub, op: 'run', params: { cap: 'battery', params: {} } });
+  dana.append('remote-ask+', backAsk); await dana.settle(); await sync(dana, phone);
+  const backTell = await D.answerAsks({ asks: bodies(phone, 'remote-ask+'), tells: bodies(phone, 'remote-tell+'), me: phone.devicePub, caps: phoneCaps, paired: isMine(phone) });
+  assert.deepEqual(backTell.find((t) => t.req === backAsk.id).result, { ok: true, value: 88 }, 'and the desktop used the phone\u2019s — respective devices, one pool');
 });
