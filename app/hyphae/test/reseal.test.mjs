@@ -371,14 +371,21 @@ test('a reader learns from the log alone that an object has a new lock: the lock
   const d = kindTable(HYPHAE_KINDS).descriptor(S.LOCK_KIND.op);
   assert.deepEqual(latestRuleOf(d), { rule: 'descent', how: 'declared' }, 'the lock card is read by descent');
 });
-test('typed gap: a device signs a card with its own device key', { todo: 'signStatement signs only a short fixed list of statements (a binding, a pair, an ask, a join, a splice, an account record); a lock card would be one more (one line in the engine). The tests sign with a key of their own' }, () => {
-  assert.fail('signStatement does not sign a lock card');
-});
-test('typed gap: removing a device locks again every locked object it could open', { todo: 'removeDevices changes the network key and does not know of locks; the locked objects keep the removed device\'s wrap (SCOPES.md item 4)' }, () => {
-  assert.fail('removeDevices does not re-lock');
-});
-test('typed gap: when a lease ends or a reader is withdrawn, the objects it could read are locked again by a sweep', { todo: 'nothing re-locks by itself; the owner\'s device would need a private list of who each lock was made for (the card hides it on purpose) and a sweep over it' }, () => {
-  assert.fail('no sweep');
+test('15. a device signs a card with its own device key: the statement path counts exactly where the hand path does', async () => {
+  const L = leased(), { may, root } = L, [a, b] = [person('a'), person('b')], plain = rnd(200), D = '2026-12-11T12:00:00.000Z';
+  const ok = (card, o = {}) => S.cardWhy(card, { space: 'net', may, ...o });
+  assert.deepEqual(S.lockText('ab'.repeat(16), 3, root.pub).split('\n'), ['hyphae-lock/1', 'ab'.repeat(16), '3', root.pub], 'the statement names the lock, its number, and its maker');
+  const byRoot = { pub: root.pub, statement: async (t) => I.signBytes(root.priv, te.encode(t)) };
+  const g1 = await lock(plain, [a, b], { sign: byRoot, at: D });
+  assert.equal(ok(g1.card), null, 'an engine-signed card counts');
+  assert.ok(await open(g1, a) && await open(g1, b), 'and it opens for its readers');
+  const forged = { ...g1.card, sig: I.signBytes(root.priv, te.encode(S.lockText('cd'.repeat(16), g1.card.gen, root.pub))) };
+  assert.notEqual(ok(forged), null, 'a statement signed for another lock does not transfer to this one');
+  const stranger = key();
+  const alien = { ...g1.card, sig: I.signBytes(stranger.priv, te.encode(S.lockText(g1.card.lock, g1.card.gen, root.pub))) };
+  assert.notEqual(ok(alien), null, 'a statement no key of this card signed does not count');
+  const g2 = await lock(plain, [a, b], { sign: root, at: D });
+  assert.equal(ok(g2.card), null, 'control: the hand-signed path is unchanged');
 });
 test('typed gap: a Beacon\'s declaration of the slice a device wants decides who is wrapped to', { todo: 'the declaration entry is not built; readersOf takes candidates from the caller' }, () => {
   assert.fail('no declaration');

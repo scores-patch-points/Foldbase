@@ -182,8 +182,13 @@ test('8. a revoked elder, a device that is not the person\'s, and a device that 
 
 test('9. a pocket key signs a binding, a pair or an ask about itself, and nothing else', async () => {
   const { B0, P } = await theirs({ pair: false }), acct = H.fold(person().log).acct, device = I.generateKey().pub, other = I.generateKey().pub;
-  for (const text of [H.bindText(acct, device, P.devicePub), H.pairText(P.devicePub, other), H.pairText(other, P.devicePub), H.askText(P.devicePub, other)]) assert.ok(P.signStatement(text));
+  for (const text of [H.bindText(acct, device, P.devicePub), H.pairText(P.devicePub, other), H.pairText(other, P.devicePub), H.askText(P.devicePub, other), `hyphae-lock/1\n${'ab'.repeat(16)}\n1\n${P.devicePub}`, `hyphae-lock/1\n${'cd'.repeat(16)}\n12\n${P.devicePub}`]) assert.ok(P.signStatement(text));
   for (const [why, text] of [
+    ['a lock it did not make', `hyphae-lock/1\n${'ab'.repeat(16)}\n1\n${other}`],
+    ['a lock with no generation', `hyphae-lock/1\n${'ab'.repeat(16)}\n0\n${P.devicePub}`],
+    ['a lock with a generation that is not a count', `hyphae-lock/1\n${'ab'.repeat(16)}\nx\n${P.devicePub}`],
+    ['a lock with no lock id', `hyphae-lock/1\nnot-hex\n2\n${P.devicePub}`],
+    ['a lock with an extra line', `hyphae-lock/1\n${'ab'.repeat(16)}\n2\n${P.devicePub}\nmore`],
     ['a bind that names another key', H.bindText(acct, device, other)],
     ['a pair it is not in', H.pairText(other, other)],
     ['an ask in another\'s name', H.askText(other, P.devicePub)],

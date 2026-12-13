@@ -33,6 +33,7 @@
     "app/kinds.mjs",
     "app/space-app.mjs",
     "app/hyphae/kinds.mjs",
+    "app/hyphae/vault.mjs",
     "app/hyphae/bulk.mjs",
     "app/hyphae/prune.mjs",
     "app/hyphae/rules.mjs",

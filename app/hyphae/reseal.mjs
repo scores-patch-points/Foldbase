@@ -47,6 +47,10 @@ const lockIdOf = async (L) => hex(new Uint8Array(await crypto.subtle.digest('SHA
 const FIELDS = ['v', 'space', 'addr', 'name', 'from', 'lock', 'gen', 'prev', 'at', 'wraps', 'by', 'sig'];
 /** the text that is signed: a field to a line, nothing escaped, so a value holding a newline is never accepted (the same rule as a capability's) */
 const cardText = (c) => `eodb-lock/${c.v}\n${c.space}\n${c.addr}\n${c.name}\n${c.from || ''}\n${c.lock}\n${c.gen}\n${c.prev || ''}\n${c.at}\n${c.wraps.join(',')}\n${c.by}`;
+/** the statement a device's own key signs to make a card: tag, lock id, generation, signer. The engine holds no raw private key to sign with — its device key signs only fixed statements (signStatement `hyphae-lock/1`) — so an engine-made card carries this statement's signature where a hand-made card carries cardText's. Either way the card still counts only for read and grant holders. */
+export const lockText = (lock, gen, by) => `hyphae-lock/1\n${lock}\n${gen}\n${by}`;
+/** the card that counts, written where cards live: the log, under the lock kind. The engine calls this instead of naming the kind itself (its ratchet counts every line that names a kind; the knowledge belongs with the card). */
+export const appendCard = (space, card) => space.append(LOCK_KIND.op, card);
 /** the first field of a card that is not safe to sign or not in its one form, or null */
 function unclear(c) {
   if (c.v !== LOCK_VERSION) return 'v';
@@ -80,7 +84,7 @@ export const shapeOf = (card, object = null) => ({
 export async function lockObject(plain, { space, addr, name, from = null, aad, readers, prev = null, sign, at = new Date().toISOString() } = {}) {
   if (!(plain instanceof Uint8Array)) bad('BAD_LOCK', 'lock bytes, not text');
   if (typeof aad !== 'string' || !aad) bad('BAD_LOCK', 'say what kind of object this is (aad)');
-  if (!sign || !isHex(sign.pub, 64) || typeof sign.priv !== 'string') bad('BAD_LOCK', 'a card is signed by a key');
+  if (!sign || !isHex(sign.pub, 64) || (typeof sign.priv !== 'string' && typeof sign.statement !== 'function')) bad('BAD_LOCK', 'a card is signed by a key, or by a statement only its device key may sign');
   if (prev !== null && !(prev && Number.isInteger(prev.gen) && isHex(prev.lock, 2 * E.EPOCH_LEN))) bad('BAD_LOCK', 'prev is the card of the lock this one replaces');
   const gen = prev ? prev.gen + 1 : 1, head = { v: LOCK_VERSION, space, addr, name, from, lock: '0'.repeat(2 * E.EPOCH_LEN), gen, prev: prev ? prev.lock : null, at, wraps: ['A'], by: sign.pub, sig: '0'.repeat(128) };
   const field = unclear(head); if (field) bad('BAD_LOCK', `${field} cannot be signed: text with no newline, in its one form`);
@@ -94,7 +98,10 @@ export async function lockObject(plain, { space, addr, name, from = null, aad, r
       wraps.push(b64u(w));
     }
     wraps.sort();
-    const card = { ...head, lock, wraps }; card.sig = signBytes(sign.priv, te.encode(cardText(card)));
+    const card = { ...head, lock, wraps };
+  card.sig = typeof sign.statement === 'function'
+    ? await sign.statement(lockText(card.lock, card.gen, card.by))
+    : signBytes(sign.priv, te.encode(cardText(card)));
     const back = await E.open(object, { ring: (e) => (e === lock ? key : null), aad, name });
     if (!back || !same(back, plain)) bad('NOT_OPENABLE', 'the lock made does not open: nothing is returned');
     return { object, card };
@@ -146,7 +153,9 @@ export function cardWhy(card, { space, may } = {}) {
   const keys = Object.keys(card); if (keys.length !== FIELDS.length || !FIELDS.every((k) => keys.includes(k))) return 'not a card: its fields are not the card\'s';
   const field = unclear(card); if (field) return `${field} is not in its one form`;
   if (card.space !== space) return 'made for another network';
-  if (!verifyBytes(card.by, te.encode(cardText(card)), card.sig)) return 'not signed by the key it names';
+  const hand = verifyBytes(card.by, te.encode(cardText(card)), card.sig);
+  const self = !hand && verifyBytes(card.by, te.encode(lockText(card.lock, card.gen, card.by)), card.sig);
+  if (!hand && !self) return 'not signed by the key it names';
   if (typeof may !== 'function' || may(card.by, card.addr, card.at) !== true) return 'its signer did not hold read and grant there and then';
   return null;
 }
