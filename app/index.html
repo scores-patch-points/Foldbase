@@ -117,7 +117,7 @@ window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()
 // the space a share link names (the founder's own name for it); null for a link made before links carried it, or a malformed one (the open reports that)
 const joinSpace=()=>{try{return join&&parseJoin(join).space||null;}catch{return null;}};
 // A link entered in a tab that already has the app open changes only the #part, which loads nothing by itself: start over so it is acted on.
-addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))location.reload();});
+addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))location.reload();else if(h.has('doc')||h.has('note'))laterOpenAddress();});
 // a link made in the app has no relay to join by: the phone that made it has to be found first
 const beside=nearby&&join&&(()=>{try{return parseJoin(join).routes.includes('nearby:');}catch{return false;}})();
 // a space that arrives as a file: made on this device under the given name, filled from the file, then opened like any other
@@ -156,9 +156,30 @@ window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own,
 (function(){try{var t=localStorage.getItem('eodb-theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
 </script>
 <style>.kgrid{columns:230px;column-gap:12px;margin-bottom:14px}.kcard{break-inside:avoid;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;cursor:pointer;overflow-wrap:anywhere}.kcard:hover{border-color:var(--line2)}.kt{font-weight:600;margin-bottom:6px}.ktx{white-space:pre-wrap;margin-bottom:4px}
-.kchk{display:flex;gap:8px;align-items:flex-start}.kchk.done span{text-decoration:line-through;color:var(--mut)}.kacts{display:flex;gap:4px;justify-content:flex-end;margin-top:6px}
+.kchk{display:flex;gap:8px;align-items:flex-start}.kchk.done span{text-decoration:line-through;color:var(--mut)}.kacts{display:flex;gap:4px;justify-content:flex-end;margin-top:6px}.kpin{float:right;color:var(--mut)}.kpin svg{width:15px;height:15px}
 .ktake,.kbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}.ktakein{flex:1;min-width:200px;text-align:left;font:inherit;color:var(--mut);background:var(--s1);border:1px solid var(--line2);border-radius:10px;padding:12px 14px;cursor:text}.kbar input{flex:1;min-width:180px;font:inherit;color:var(--ink);background:var(--s1);border:1px solid var(--line2);border-radius:8px;padding:8px 12px}
-.ked{display:flex;flex-direction:column;gap:10px;border-radius:10px;padding:12px}.ked input:not([type=checkbox]),.ked textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px}.ked textarea{resize:vertical}.krow{display:flex;gap:8px;align-items:flex-start}#kitems{display:flex;flex-direction:column;gap:6px}
+.ked{display:flex;flex-direction:column;gap:10px;border-radius:10px;padding:12px;position:relative}
+.kedfoot{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kedmore{position:relative}.kedmore>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center}.kedmore>summary::-webkit-details-marker{display:none}
+.kedmenulist{position:absolute;right:0;bottom:calc(100% + 6px);z-index:5;min-width:210px;background:var(--s1);border:1px solid var(--line2);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.3);padding:6px;display:flex;flex-direction:column}
+.kedmenulist .srow{border:0;border-radius:8px;padding:8px 10px;min-height:40px;background:none;color:var(--ink);display:flex;gap:10px;align-items:center;font:inherit;cursor:pointer;text-align:left}.kedmenulist .srow:hover{background:var(--sel)}.kedmenulist .srow.danger{color:var(--bad)}
+.kcard.scribble{border-style:dashed}.ked input:not([type=checkbox]),.ked textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px}.ked textarea{resize:vertical}.krow{display:flex;gap:8px;align-items:flex-start}#kitems{display:flex;flex-direction:column;gap:6px}#kitems .kitem{flex:1;min-width:0}.rrow{display:flex;gap:10px;align-items:center;width:100%;padding:10px 8px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}.rrow:last-child{border-bottom:0}.rrow .rname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.widgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:dense;gap:12px;margin-bottom:12px}.widgrid .card{margin:0}.widgrid .span2{grid-column:span 2}.gtsub{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:600;padding:8px 4px 2px}
+.widhead{display:flex;align-items:center;gap:6px;margin-bottom:4px}.widhead b{margin:0}
+.widctl{display:inline-flex;gap:0;margin-left:auto}.widctl .b{padding:2px 4px;min-height:0}.widctl svg{width:14px;height:14px}
+.widedit .wid{outline:1px dashed var(--line2);outline-offset:3px}.widedit .widhead{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.wid.wdrag{opacity:.7;outline:2px solid var(--acc)}
+.wid{border-radius:16px;padding:14px 16px;min-height:96px}.wid>b:first-child{display:block;margin-bottom:6px}
+/* a soft wash per widget, the way a home screen tints its cards; low alpha so both themes keep it gentle */
+.wid-a{background:linear-gradient(160deg,#8ab4ff1f,#e0a0c014),var(--s1)}
+.wid-b{background:linear-gradient(160deg,#56d3641a,#f0b42912),var(--s1)}
+.wid-c{background:linear-gradient(160deg,#e0a0c01f,#8ab4ff12),var(--s1)}
+.wid-d{background:linear-gradient(160deg,#f0b4291a,#56d36412),var(--s1)}
+.statgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.stat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px;border:0;border-radius:10px;background:var(--s2);color:var(--ink);font:inherit;cursor:pointer;min-width:0;overflow:hidden}
+.stat:hover{background:var(--sel2)}.stat b{font-size:19px;line-height:1.1}.stat small{display:inline-flex;align-items:center;gap:3px;max-width:100%;color:var(--mut);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stat small svg{flex:none;width:11px;height:11px}
+/* app-icon colour: the shape of the thing at a glance, in the soft pastels a home screen uses (Phosphor line icons on top) */
+.dki[data-ic=note-pencil]{background:#f7d77440;color:#b98b0a}.dki[data-ic=file-text]{background:#9dc1ff40;color:#4a7fe0}.dki[data-ic=grid-nine]{background:#9fe8ae40;color:#2f9e4b}.dki[data-ic=table]{background:#f2b8d840;color:#a85a90}.dki[data-ic=archive]{background:#f8cf7a40;color:#b07f0e}.dki[data-ic=film-slate]{background:#f2b8d840;color:#a85a90}.dk:hover .dki{transform:scale(1.06)}.dki{transition:transform .14s ease}
+@media (max-width:1100px){.widgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:800px){.widgrid{grid-template-columns:1fr 1fr}.widgrid .span2{grid-column:1/-1}.statgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}.wid .widrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.sg{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--s1);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0}.sg:hover{border-color:var(--line2)}.sg .sgic svg{width:20px;height:20px;color:var(--mut)}.sg .sgn{font-size:13.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg .sgs{font-size:12px;color:var(--mut)}.sg.more{align-items:center;justify-content:center;color:var(--mut);font-size:13px}@media (max-width:800px){.widgrid{grid-template-columns:1fr}.sgrid{grid-template-columns:repeat(2,1fr)}}
 .kcols{display:flex;gap:8px;flex-wrap:wrap}.kdot{width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);cursor:pointer}.kdot.on{outline:2px solid var(--acc)}
 #storebar{position:fixed;right:10px;bottom:8px;background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--mut);z-index:50}#storebar.bad{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
 #cantsave{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:100;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 24px);background:var(--warnbg);color:var(--ink);border:2px solid var(--warn);border-radius:12px;padding:8px 14px;font:13px/1.4 system-ui;pointer-events:none}#cantsave button{pointer-events:auto;flex:none}body:has(#cantsave) #storebar{bottom:76px}body:has(#cantsave) section.main#main{padding-bottom:76px!important}
@@ -686,6 +707,11 @@ body.immersive #main .vfile{height:100dvh}
 .dbar{display:flex;align-items:center;gap:8px;margin:0 0 6px;min-height:44px}.dtrail{margin:0 0 4px -6px;flex:none}.dtools{justify-content:space-between;gap:12px;margin:0 0 12px;min-height:44px}.dtools .chips{flex:1;min-width:0;margin:0!important}.dtools .itools{margin-left:auto}
 .dpath{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow-x:auto;white-space:nowrap;font-size:14px;color:var(--mut)}.dpath b{color:var(--fg);font-weight:600;padding:6px 6px}.dpath button{border:0;background:none;color:inherit;font:inherit;padding:6px 6px;border-radius:8px;cursor:pointer}.dpath button:hover{background:var(--sel)}.dpath i{display:inline-flex;font-style:normal}.dpath svg{width:12px;height:12px}
 .itools{display:flex;gap:8px;align-items:center;flex:none}.ibtn{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;border:0;background:var(--sel);color:var(--fg);cursor:pointer;padding:0;transition:background .12s}.ibtn:hover{background:var(--sel2)}.ibtn svg{width:21px;height:21px}.ibtn.solid{background:var(--fg);color:var(--bg)}.ibtn.solid:hover{background:var(--fg);opacity:.88}.dbar .itools .ibtn:not(.solid){background:none}.dbar .itools .ibtn:not(.solid):hover{background:var(--sel)}.dbar>.chips{padding-right:24px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}
+/* connections: the map of what this device is connected to, one node per service */
+.connboard{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.connnode{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.conndot{flex:none;width:10px;height:10px;border-radius:50%}
+.connnode b{display:block;font-size:13.5px;font-weight:600}.connnode small{display:block;color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:2px 0 10px}.ftile{position:relative;display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--s1)}.fgo{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:0 4px 0 12px;min-height:48px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.fgo svg{flex:none;width:20px;height:20px;color:var(--mut)}.fgo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmore{flex:none;width:40px;height:40px;border:0;background:none;color:var(--mut);cursor:pointer;border-radius:50%}.fmore svg{width:16px;height:16px}.fmore:hover{background:var(--sel)}
 .dmv{flex:none;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer;padding:0;opacity:.0}.dmv svg{width:16px;height:16px}.dmv:hover{background:var(--sel);color:var(--fg)}.drow:hover .dmv,.card:hover>.dmv,.kcard:hover .dmv,.lrow:hover .dmv,.arow:hover .dmv,.dmv:focus-visible{opacity:1}.card>.dmv{position:absolute;right:8px;top:8px}
 @media (max-width:800px){.dmv{opacity:1;width:44px;height:44px}.ibtn{width:44px;height:44px}.fgrid{grid-template-columns:repeat(2,1fr)}}
@@ -771,7 +797,7 @@ body.immersive #main .vfile{height:100dvh}
 #side .ni.shut .car svg{transform:rotate(-90deg)}
 #side .ni.sub{margin-left:38px}
 #side .corg{padding:0 12px 0 38px}
-#side .side-foot{margin:0;padding:8px 0 12px;border-top:1px solid var(--line)}
+#side .side-foot{margin:0;padding:8px 0 12px;border-top:1px solid var(--line)}.footmore{display:none}
 #side .stat{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:var(--green)}
 #side .stat:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 #side .stat.off{color:var(--mut)}
@@ -780,6 +806,15 @@ section.main#main{padding:0;background:var(--canvas);min-width:0}
 .topwrap{position:sticky;top:0;z-index:25;background:var(--s1);border-bottom:1px solid var(--line)}
 .topwrap .bcrumbs{padding:0 36px;height:69px;gap:6px;align-items:center;flex-wrap:nowrap;overflow:hidden}
 .topwrap .widgets{margin:0;padding:10px 16px 0}body.sidehide .topwrap .widgets{padding-left:96px}
+/* the installed app's search: one field across the top, the way a browser's own address bar is. Only drawn there (homeTopHtml); elsewhere this stays hidden. */
+.pwa-topbar{display:none}
+body.standalone .pwa-topbar{display:flex;gap:8px;align-items:center;background:var(--s1);padding:calc(env(safe-area-inset-top) + 6px) 12px 8px}
+.pwa-topbar form{flex:1;min-width:0;display:flex;gap:10px;align-items:center;background:var(--s2);border:1px solid var(--line);border-radius:999px;padding:0 6px 0 14px}
+.pwa-home{flex:none;width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--s2);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.pwa-home svg{width:22px;height:22px}
+.pwa-topbar form svg{flex:none;color:var(--mut)}
+.pwa-topbar input{flex:1;min-width:0;font:inherit;font-size:16px;border:0;background:none;color:var(--ink);outline:none;height:48px}
+#pwabar{position:sticky;top:0;z-index:35}
 .topwrap .bcrumbs .bc{font-size:16px;max-width:280px;padding:5px 8px;border-radius:8px;color:var(--mut)}
 .topwrap .bcrumbs .bc.on{color:var(--ink);font-weight:700}
 .topwrap .bcrumbs .sep{color:var(--dim)}
@@ -890,8 +925,10 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
 @media (max-width:800px){
  aside:where(#side){max-height:52px!important;padding-top:3px!important;padding-bottom:3px!important}body.navopen aside:where(#side){max-height:100dvh!important}
  #side.nav .sw{min-height:44px!important;padding-top:0!important;padding-bottom:0!important}#side .brand{min-height:44px}.swbtn{min-height:44px!important}#side.nav .logo{width:30px;height:30px}
- .topwrap .bcrumbs{display:none!important}
- section.main{padding:0!important}.content{padding:8px 12px 136px!important}
+  .topwrap .bcrumbs{display:none!important}
+  #side .side-foot .footmore{display:flex}body:not(.showfoot) #side .side-foot .it:not(.footmore){display:none}   /* the foot is one More row until it is asked for */
+  .topwrap .widgets{padding:8px 12px 0}   /* the card lines up with the one 12px gutter, not a second one inside it */
+  section.main{padding:0!important}.content{padding:8px 12px 136px!important}
  /* the bar already says which place this is: the heading stays for screen readers only */
  body:is([data-at=home],[data-at=notes],[data-at=files],[data-at=docs],[data-at=profile],[data-at=ws],[data-at=auto]) .content h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
  .content h1{font-size:18px!important;margin:0 0 4px}.content .sub{display:none}
@@ -910,6 +947,8 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
  .dtabs{overflow-x:auto;scrollbar-width:none;gap:0;max-width:100%}.dtabs::-webkit-scrollbar{display:none}body .dtabs .dtab{flex:none;padding-left:10px;padding-right:10px;gap:5px}.content{max-width:100vw;min-width:0}
  .fhead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0!important}.chipb{min-width:44px}
  body[data-at=table] nav.tabs{margin:0!important}body[data-at=table] nav.tabs button{padding-top:0!important;padding-bottom:0!important}
+ /* a phone is too narrow for the kinds and the view controls side by side: the kinds take the row, the controls the next one, right-aligned. Still one toolbar. */
+ .dtools{flex-wrap:wrap;row-gap:8px}.dtools .chips{flex:1 1 100%}.dtools .itools{margin-left:auto}
 }
 </style><style>
 /* the same space rules at desktop width (mobile-ux.md, "Space") */
@@ -932,7 +971,7 @@ html body button.b,html body a.b,html body summary.b,html body #side .searchbox{
 @media (max-width:800px){.nsecgo,.nsecadd{min-height:44px}.nsecadd{width:44px}}
 </style><style>.exp{position:relative;display:inline-block}.exp>summary{display:inline-flex;gap:6px;align-items:center;cursor:pointer;list-style:none}.exp>summary::-webkit-details-marker{display:none}.expmenu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:180px;max-height:50vh;overflow:auto;background:var(--s1);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:4px;display:flex;flex-direction:column}.expmenu button{text-align:left;background:none;border:0;color:var(--ink);font:inherit;padding:8px 10px;border-radius:6px;cursor:pointer}.expmenu button:hover{background:var(--sel)}
 nav.tabs{flex-wrap:nowrap}nav.tabs button{white-space:nowrap}
-@media (max-width:800px){.expmenu{left:0;right:auto;top:auto;bottom:calc(100% + 4px)}.expmenu button{min-height:44px}}
+@media (max-width:800px){.expmenu button{min-height:44px}}   /* the menu opens downward and right-aligned, as on a computer: every button that owns one sits in a top toolbar at the right end, where upward would leave the top of the window and left-aligned the right edge, both unreachable, while downward only ever lengthens the page, which scrolls */
 </style><style>
 .tbar{display:flex;align-items:center;gap:6px;margin:0 0 8px;min-width:0}.tbar h1{margin:0!important;font-size:18px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.grow1{flex:1}.tool{display:inline-flex;gap:6px;align-items:center;background:none;border:1px solid transparent;border-radius:8px;color:var(--ink2);font:inherit;font-size:13px;padding:6px 9px;cursor:pointer}.tool:hover,.tool.on{background:var(--sel)}.tbar .exp>summary{font-size:13px;padding:6px 10px}.tbar svg{width:16px;height:16px}
 .content .grid-wrap{border-radius:8px}table.grid{table-layout:auto}table.grid th,table.grid td{border-right:1px solid var(--line);height:32px;padding:4px 8px;font-size:13px}table.grid th{padding:0}table.grid td{min-width:140px;max-width:320px;overflow:hidden;text-overflow:ellipsis}
@@ -1125,7 +1164,7 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
     case 'shs=':{const d=DI.get(b.doc);if(d){d.sheet=d.sheet||{tabs:{},cells:{}};for(const t of b.tabs||[])if(/^[\w-]{1,80}$/.test(t.id))d.sheet.tabs[t.id]={...(d.sheet.tabs[t.id]||{}),...t};if(Array.isArray(b.resources))d.sheet.resources=b.resources;}break;}   // regex-ok: id format
     case 'shc=':{const d=DI.get(b.doc);if(d){d.sheet=d.sheet||{tabs:{},cells:{}};for(const [sid,r,c,v] of b.cells||[])if(/^[\w-]{1,80}$/.test(sid))d.sheet.cells[sid+'|'+(+r)+'|'+(+c)]=v;}break;}   // regex-ok: id format
     case 'doc+':{const d={id:b.id,ws:b.ws,title:b.title,kind:b.kind||'doc',projectId:b.projectId||null,blocks:[],voice:[],cmts:[],shares:[],eid:e.id,seq:e.seq,ts:e.ts};S.docs.push(d);ALL.set(d,[]);first(DI,b.id,d);break;}
-    case 'doc=':{const d=DI.get(b.id);if(d){if(b.title!=null)d.title=b.title;if(b.font)d.font=b.font;if('projectId' in b)d.projectId=b.projectId;for(const k of ['color','pinned','archived','labels'])if(k in b)d[k]=b[k];}break;}
+    case 'doc=':{const d=DI.get(b.id);if(d){if(b.title!=null)d.title=b.title;if(b.font)d.font=b.font;if('projectId' in b)d.projectId=b.projectId;for(const k of ['color','pinned','archived','labels','vanish','scribble','views'])if(k in b)d[k]=b[k];}break;}
    case 'cmt+':{const d=DI.get(b.doc);if(d)d.cmts.push({...b,seq:e.seq});break;}
    case 'cmt=':{const d=DI.get(b.doc);const c=d&&d.cmts.find(x=>x.id===b.id);if(c)c.resolved=b.resolved;break;}
    case 'share+':{const d=DI.get(b.doc);if(d)d.shares.push({who:b.who,role:b.role});break;}
@@ -1545,7 +1584,7 @@ function vNetwork(){
 function markMirror(pub,on){try{ENGINE.markAlwaysOn(pub,on);}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 /* ================= render ================= */
 function render(){queueMicrotask(()=>{fab();nameControls(document.body);branchBar();if(typeof applySpaceTint==='function')applySpaceTint();if(typeof applySide==='function')applySide();if(typeof browserSync==='function')browserSync();if(typeof exSync==='function')exSync();if(typeof presenceTick==='function'&&(PRES_BOUND!==ENGINE||presenceDoc()!==PRES.mine()))presenceTick();});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
- render0();narrowNav();
+ render0();narrowNav();markStandalone();pwaBarSync();
  document.querySelectorAll('#main details').forEach((d,i)=>{if(open[i])d.open=true;});for(const id in held){const e=document.getElementById(id);if(e)e.value=held[id];}}
 let NAVOPEN=false;
 function narrowNav(){const on=matchMedia('(max-width:800px)').matches;document.body.classList.toggle('navopen',on&&NAVOPEN);const a=document.querySelector('aside');if(!a)return;let t=document.getElementById('navtoggle');
@@ -1655,7 +1694,19 @@ function newSheet(){NAVOPEN=false;render();const items=[['note','note-pencil','N
  document.getElementById('modal').classList.add('on','bottom');}
 function topH(){const t=document.querySelector('.topwrap');document.documentElement.style.setProperty('--topH',(t?t.offsetHeight:0)+'px');}
 addEventListener('resize',topH);
-const shell=v=>'<div class="topwrap">'+(wasRemoved()?'<div class="mirrorbar">'+ic('lock-simple')+' This device was removed from the space. It keeps what it had; nothing new arrives or leaves.</div>':ENGINE.mirror?'<div class="mirrorbar">'+ic('eye')+' Mirror: view only. Changes arrive from the other device.</div>':'')+(U.sel==='home'&&typeof homeWidgetsHtml==='function'?homeWidgetsHtml():'')+topCrumb()+'</div><div class="content">'+v+'</div>';   // on Home the search box comes first, above the path
+/* ---- the installed app: no browser chrome around it, so the search box is a bar across the top the way a browser's own address bar is. A browser tab keeps the card. ---- */
+function pwaStandalone(){try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;}catch(e){return false;}}   // the same reading Settings > Devices makes (setuppaths.js)
+function pwaBar(){try{return pwaStandalone()&&matchMedia('(max-width:800px)').matches;}catch(e){return false;}}   // the bar across the top is the phone's; a wide installed window keeps the computer's layout
+function markStandalone(){try{document.body.classList.toggle('standalone',pwaStandalone());}catch(e){}}
+try{matchMedia('(display-mode: standalone)').addEventListener('change',()=>{markStandalone();pwaRerender();});}catch(e){}   // installed or removed while open: the bar comes or goes with it
+window.__pwaBar=pwaBar();
+function pwaRerender(){try{const b=pwaBar();if(b!==window.__pwaBar){window.__pwaBar=b;if(window.ENGINE)render();}}catch(e){}}
+addEventListener('resize',()=>{pwaRerender();});   // rotated or resized across phone width: the bar or the card, whichever this width gets
+function pwaTopbarHtml(){return '<div class="pwa-topbar" role="search"><button type="button" class="pwa-home" aria-label="Home" onclick="goSection(\'home\')">'+ic('house')+'</button><form onsubmit="event.preventDefault();webGo(this.q.value);this.q.value=\'\'">'+ic('magnifying-glass')+'<input name="q" type="text" enterkeyhint="search" aria-label="Search the web or enter an address" placeholder="Search the web or enter an address" autocomplete="off"></form></div>';}   // home beside the field, then the field full width: what the Home card asks, as a browser asks it
+function homeTopHtml(){if(typeof homeWidgetsHtml!=='function')return '';return pwaBar()?'':homeWidgetsHtml();}   // installed: the bar above the space bar replaces the card; a browser tab keeps the card
+/** the installed phone's search bar, first in the app above the space bar itself, the way a browser's own bar is above the page. Built once and left alone, so typing in it is never interrupted by a draw. */
+function pwaBarSync(){try{const app=document.querySelector('.app');if(!app)return;let b=document.getElementById('pwabar');const want=pwaBar()&&U.sel==='home'&&!U.view;if(!want){if(b)b.remove();return;}if(b)return;b=document.createElement('div');b.id='pwabar';app.insertBefore(b,app.firstChild);b.innerHTML=pwaTopbarHtml();}catch(e){}}
+const shell=v=>'<div class="topwrap">'+(wasRemoved()?'<div class="mirrorbar">'+ic('lock-simple')+' This device was removed from the space. It keeps what it had; nothing new arrives or leaves.</div>':ENGINE.mirror?'<div class="mirrorbar">'+ic('eye')+' Mirror: view only. Changes arrive from the other device.</div>':'')+(U.sel==='home'?homeTopHtml():'')+topCrumb()+'</div><div class="content">'+v+'</div>';   // on Home the search box comes first, above the path
 
 /* ---- top breadcrumb: Space > Database > Table ---- */
 function crumbSegs(){
@@ -1786,6 +1837,7 @@ function jumpItems(){const J=[];const add=(icon,label,hint,run)=>J.push({icon,la
  add('table','All tables','Data',()=>{U.sel='ws';render();});
  add('chat-circle-text','Chat','Tools',()=>{U.sel='chat';render();});add('globe','Browse','Tools',()=>{openBrowser();});add('eye','Explore: click into anything','Mode',()=>{toggleExplore();});add('globe','Browse settings: home page and search engine','Browse',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
  add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Network','',()=>{U.sel='net';render();});add('sliders-horizontal','Settings','',()=>{U.sel='profile';render();});
+ add('plug','Connections: log into other services','Settings',()=>{U.sel='profile';U.setsec='conn';render();});
  for(const w of D.ws){add('database',w.name,'Database',()=>goWs(w.id));
   for(const t of wsTables(w.id))add('table',t.name,w.name,()=>goTbIn(w.id,t.id));
   for(const d of wsDocs(w.id))add(d.kind==='note'?'note-pencil':'file-text',d.title,w.name,()=>{U.ws=w.id;U.sel='doc:'+d.id;render();});
@@ -1864,8 +1916,11 @@ function side(){
  }else if(U.nest&&B[U.nest]){
   h=top+'<nav class="sidecrumbs" aria-label="Breadcrumb"><button onclick="nestOut()">'+esc(spaceLabel())+'</button>'+ic('caret-right')+'<span class="on" aria-current="page">'+SEC_NAME[U.nest]+'</span></nav>'
    +'<div class="navscroll nested">'+(U.nest==='data'&&!ENGINE.mirror?'<div class="it ni add" onclick="openNewDialog(\'database\')">'+ic('plus')+'<span class="lb">New database</span></div>':'')+B[U.nest]+'</div>';
- }else h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
- h+='<div class="side-foot">'+(UNSAVED?nav(false,"keepNow(true)",'warning','Nothing is saved yet','','<span class="stat warn">Save</span>'):'')+nav(U.sel==='bin',"U.sel='bin';render()",'trash','Recycle bin',binItems().length)+nav(U.sel==='actions',"U.sel='actions';render()",'clock-counter-clockwise','Actions')+nav(U.sel==='branches',"U.sel='branches';render()",'git-branch','Branches','',ENGINE.branch.open==='main'?'':'<span class="stat warn">On a branch</span>')+nav(U.sel==='cloud',"U.sel='cloud';render()",'hard-drives','My cloud')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings','',netDot())+nav(false,"toggleSide()",'arrow-left','Hide sidebar','','<kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318\\':'Ctrl \\')+'</kbd>','sidehide-row')+'</div>';
+  }else h+=sectionOrder().filter(k=>S[k]).map(k=>{const shut=sectionShut(k),name=SEC_NAME[k];return '<div class="nblock'+(shut?' shut':'')+'" data-sec="'+k+'"><button class="ncarb" aria-label="'+(shut?'Show ':'Hide ')+name+'" aria-expanded="'+!shut+'" onclick="toggleSection(\''+k+'\')">'+ic('caret-down')+'</button>'+S[k]+'</div>';}).join('')+'</div>';
+/* the foot's utilities behind one affordance on a phone, where five pinned rows cost the menu its room; a computer keeps them as they were */
+function footMore(){return '<div class="it ni footmore" role="button" tabindex="0" aria-expanded="'+(!!U.moreFoot)+'" title="More" aria-label="More" onclick="toggleFoot()" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleFoot()}">'+ic('dots')+'<span class="lb">More</span></div>';}
+function toggleFoot(){U.moreFoot=!U.moreFoot;try{document.body.classList.toggle('showfoot',!!U.moreFoot);}catch(e){}side();}
+   h+='<div class="side-foot">'+footMore()+(UNSAVED?nav(false,"keepNow(true)",'warning','Nothing is saved yet','','<span class="stat warn">Save</span>'):'')+nav(U.sel==='bin',"U.sel='bin';render()",'trash','Recycle bin',binItems().length)+nav(U.sel==='actions',"U.sel='actions';render()",'clock-counter-clockwise','Actions')+nav(U.sel==='branches',"U.sel='branches';render()",'git-branch','Branches','',ENGINE.branch.open==='main'?'':'<span class="stat warn">On a branch</span>')+nav(U.sel==='cloud',"U.sel='cloud';render()",'hard-drives','My cloud')+nav(U.sel==='profile',"U.sel='profile';render()",'sliders-horizontal','Settings','',netDot())+nav(false,"toggleSide()",'arrow-left','Hide sidebar','','<kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318\\':'Ctrl \\')+'</kbd>','sidehide-row')+'</div>';
  {const a=document.getElementById('side');a.className='nav';a.innerHTML=h;}}
 
 
@@ -1911,7 +1966,10 @@ async function newTb(){const n=(document.getElementById('nt').value||'').trim()|
  await appendQ('tb+',{id,ws:U.ws,name:n});for(const f of [{n:'Name',t:'text'},{n:'Notes',t:'longtext'}])await appendQ('fld+',{tb:id,id:uid('f'),...f});D=fold();goTb(id);}
 async function newWs(){const n=(document.getElementById('nw').value||'').trim()||'Untitled database';const id=uid('w');U.adding=null;await appendQ('ws+',{id,name:n});D=fold();goWs(id);}
 const crumb=a=>'<div class="crumb"><button class="lk" onclick="goHome()">'+ic('hard-drives')+' Database</button>'+(a?' '+ic('caret-right')+' '+a:'')+'</div>';
-function goHome(){U.sel='ws';render();}/* ---- database home ---- */
+function goHome(){U.sel='ws';render();}
+/* an address that names something opens it: a document in its own tab (#doc=), a note over its board (#note=). Read on load and whenever the #part changes. */
+function openAddress(){try{const h=new URLSearchParams(location.hash.slice(1)),doc=h.get('doc');if(doc&&DOC(doc)){if(window.EODB_SHELL){closeM();U.sel='doc:'+doc;render();}else if(!document.querySelector('.modal.on'))window.open('./#doc='+encodeURIComponent(doc),'_blank','noopener');return true;}const note=h.get('note');if(note&&DOC(note)){U.sel='notes';render();keepOpen(note);return true;}}catch(e){}return false;}
+function laterOpenAddress(){setTimeout(()=>{if(!openAddress())return;},150);}   /* ---- database home ---- */
 function vWs(){
  const tc=t=>'<div class="ty" onclick="goTbIn(\''+t.ws+'\',\''+t.id+'\')">'+ic('table')+'<div><b>'+esc(t.name)+'</b>'+(t.std?' <span class="chip c-n">'+t.std+'</span>':'')+'<small>'+t.f.length+' fields \u00b7 '+t.r.length+' rows</small></div></div>';
  let h='<h1>All tables</h1>',any=false;
@@ -2078,7 +2136,7 @@ function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id
   case 'keep=':return 'Where "'+((D.files.find(f=>f.hash===b.hash)||{}).name||String(b.hash).slice(0,8))+'" is stored: '+(b.nodes?'only where chosen':'everywhere');
   case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'gscript=':return 'Google Drive connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'dev=':return b.alwaysOn?'A mirror marked as an always-on server':'Always-on mark removed from a mirror';
-  case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'rule=':return (RUI&&RUI.historyLine(b))||'Rule changed';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
+  case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'rule=':return (RUI&&RUI.historyLine(b))||'Rule changed';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.views!=null?'Scribble viewed ('+b.views+')':b.scribble!=null?(b.scribble?'Kept as a scribble':'Scribble kept as a note'):b.vanish!=null?(b.vanish?'Note disappears '+vanishWord(b.vanish):'Note kept'):b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
  let h='<div class="crumb">'+ic('hard-drives')+' Spaces '+ic('caret-right')+' '+ic('scroll')+' Activity log</div><h1>Activity log</h1>';
  h+='<div class="row"><div class="grow"><div class="card"><div class="fh"><b>'+ic('key')+' This device\'s key</b><span class="chip '+(ENGINE.report().unsigned?'c-w':'c-ok')+'">'+(ENGINE.report().unsigned?ENGINE.report().unsigned+' signing':ic('shield-check')+' all signed')+'</span></div><div class="note" style="margin-top:6px">Writer <span class="tag">'+esc(ENGINE.writer)+'</span>, Ed25519 through a device-key grant. Every entry is content-addressed (SHA-256), signed, and '+(window.EODB_CANT_SAVE?'held only in this page’s memory: this browser cannot save':'saved encrypted on this device ('+esc(ENGINE.report().backend)+')')+'. Another tab sees your changes live; a cell edited in two places at once keeps both edits in the log.</div></div>';
@@ -2408,40 +2466,85 @@ const KC={none:'',red:'rgba(240,80,80,.20)',orange:'rgba(245,140,40,.20)',yellow
 const kbg=c=>KC[c]?'background:linear-gradient('+KC[c]+','+KC[c]+'),var(--s1);':'background:var(--s1);';
 const nlHtml=x=>esc(x).split('\n').join('<br>');
 const klabels=d=>d.labels||[];
-function kcard(d){const bs=d.blocks.filter(b=>b.x||b.t==='todo'),first=blkText(d);
+/* disappearing notes: how long until one goes, and in what words. The time is absolute, so every device agrees. */
+const VANISH=[[0,'Never'],[3600e3,'1 hour'],[86400e3,'1 day'],[7*86400e3,'7 days'],[30*86400e3,'30 days']];
+const vanishWord=(ts)=>{if(!ts)return '';const s=(ts-Date.now())/1000;if(s<0)return new Date(ts).toLocaleDateString([],{month:'short',day:'numeric'});if(s<90)return 'in a minute';if(s<3600)return 'in '+Math.max(1,Math.round(s/60))+' min';if(s<86400)return 'in '+Math.round(s/3600)+' h';if(s<2*86400)return 'tomorrow';return new Date(ts).toLocaleDateString([],{month:'short',day:'numeric'});};
+const vanishPicker=(id,cur)=>'<label class="kchk">Disappears <select id="'+id+'" style="font:inherit;background:var(--s2);color:var(--ink);border:1px solid var(--line2);border-radius:8px;padding:4px 6px">'+(cur?'<option value="" selected>Disappears '+esc(vanishWord(cur))+'</option>':'')+VANISH.map(([ms,t])=>'<option value="'+ms+'"'+(!cur&&!ms?' selected':'')+'>'+t+'</option>').join('')+'</select></label>';
+/* the sweep: a note whose time has come retracts itself, on every device holding it. It goes to the recycle bin like a deleted note, silently. */
+async function vanishTick(){if(!D||!ENGINE||ENGINE.mirror)return;try{const now=Date.now();for(const d of wsDocs(U.ws,'note')){if(d.eid&&((d.vanish&&d.vanish<=now)||scribbleDue(d,now)))await act('retract',{of:d.eid});}}catch(e){}}
+setInterval(()=>{vanishTick().catch(()=>{});},30000);
+/* a scribble is gone after two views, whether or not a time was set */
+function scribbleDue(d,now){return !!d.scribble&&(d.views||0)>=2;}
+ function kcard(d,ts){const src=d.blocks.filter(b=>b.x||b.t==='todo');const bs=[...src.filter(b=>b.t!=='todo'||!b.done),...src.filter(b=>b.t==='todo'&&b.done)],first=blkText(d);   // like Keep: what is checked sinks to the bottom
  let body=bs.slice(0,8).map(b=>b.t==='todo'?'<label class="kchk'+(b.done?' done':'')+'" onclick="event.stopPropagation()"><input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:\''+d.id+'\',id:\''+b.id+'\',done:this.checked})"><span>'+esc(b.x)+'</span></label>':'<div class="ktx">'+esc(b.x.length>400?b.x.slice(0,400)+'…':b.x)+'</div>').join('')+(bs.length>8?'<div class="note">+'+(bs.length-8)+' more</div>':'');
+ // a voice note plays where it sits, as in Keep; the bytes may not be here yet, so it falls back to a chip
+ const voice=d.voice.map(v=>BLOBS.has(v.hash)?'<audio controls preload="none" style="width:100%;margin:6px 0" src="'+audioUrl(v.hash,v.mime)+'"></audio>':'<div class="chip c-p">'+ic('microphone')+' voice note</div>').join('');
  const title=d.title&&!first.startsWith(d.title)?d.title:'';
- return '<div class="kcard" style="'+kbg(d.color)+'" data-menu="item" data-k="note" data-key="'+d.id+'" data-sec="notes" onclick="keepOpen(\''+d.id+'\')">'+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(title?'':'<div class="note">Empty note</div>'))+(d.voice.length?'<div class="chip c-p">'+ic('microphone')+' voice note</div>':'')+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+'<div class="kacts" onclick="event.stopPropagation()">'+moveBtn('notes',d.id)+'<button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',pinned:'+!d.pinned+'})">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="archiveNote(\''+d.id+'\','+!d.archived+')">'+(d.archived?'Unarchive':'Archive')+'</button></div></div>';}
+ const fade=d.scribble?Math.max(.35,1-.3*(d.views||0)):1;   // a scribble fades a little with each look
+ const scr=d.scribble?'<div class="note">'+ic('sparkle')+' Scribble · goes after two views'+(d.vanish?' or '+esc(vanishWord(d.vanish)):'')+'</div>':'';
+ return '<div class="kcard'+(d.scribble?' scribble':'')+'" style="'+kbg(d.color)+(fade<1?'opacity:'+fade+';':'')+'" data-menu="item" data-k="note" data-key="'+d.id+'" data-sec="notes" onclick="noteOpen(\''+d.id+'\')">'+(d.pinned?'<span class="kpin" title="Pinned">'+ic('pin')+'</span>':'')+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(title?'':'<div class="note">Empty note</div>'))+voice+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+scr+(d.vanish?'<div class="note">Disappears '+esc(vanishWord(d.vanish))+'</div>':'')+(ts?'<div class="note">Edited '+esc(ago(ts))+'</div>':'')+'<div class="kacts" onclick="event.stopPropagation()">'+moveBtn('notes',d.id)+'<button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',pinned:'+!d.pinned+'})">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="archiveNote(\''+d.id+'\','+!d.archived+')">'+(d.archived?'Unarchive':'Archive')+'</button></div></div>';}
 function kgrid(){const q=(U.kq||'').toLowerCase(),arch=!!U.karch;
  const L=wsDocs(U.ws,'note').slice().reverse().filter(d=>inHere('notes',d.id)&&!!d.archived===arch&&(!U.klab||klabels(d).includes(U.klab))&&(!q||(d.title+' '+blkText(d)+' '+klabels(d).join(' ')).toLowerCase().includes(q)));
  if(viewMode('notes')==='table'&&L.length)return objTable('notes',vmDocRows(L,'notes'));   // the same filtered notes, as rows
- const sec=(t,l)=>l.length?(t?'<div class="gt">'+t+'</div>':'')+'<div class="kgrid">'+l.map(kcard).join('')+'</div>':'';
- const p=L.filter(d=>d.pinned),o=L.filter(d=>!d.pinned);
- return sec(p.length?'PINNED':'',p)+sec(p.length?'OTHERS':'',o)||'<p class="note">'+(q||U.klab?'No matching notes.':arch?'Nothing archived.':'No notes yet.')+'</p>';}
+ const when=lastTouched();
+ const sec=(t,l)=>l.length?(t?'<div class="gt">'+t+'</div>':'')+'<div class="kgrid">'+l.map(d=>kcard(d,when.get(d.id))).join('')+'</div>':'';
+ const scr=L.filter(d=>d.scribble),p=L.filter(d=>!d.scribble&&d.pinned),o=L.filter(d=>!d.scribble&&!d.pinned);   // scribbles are their own thing, not notes with a twist
+ return sec('SCRIBBLES',scr)+sec(p.length?'PINNED':'',p)+sec((scr.length||p.length)?'NOTES':'',o)||'<p class="note">'+(q||U.klab?'No matching notes.':arch?'Nothing archived.':'No notes yet.')+'</p>';}
 function vKeep(){const labs=[...new Set(wsDocs(U.ws,'note').flatMap(klabels))].sort();
- return crumb(ic('note-pencil')+' Notes')+'<h1>Notes</h1>'+driveBar('notes')+'<div class="ktake'+(REC?' rec':'')+'"><button class="ktakein" onclick="keepNew(false)">Take a note…</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button>'+(REC?'<button class="b" style="border-color:#c0392b;color:#c0392b" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="b" title="Record a voice note" onclick="recStart()">'+ic('microphone')+' Voice</button>')+'<label class="b" style="cursor:pointer" title="Attach an audio file">'+ic('file-audio')+' Audio<input type="file" accept="audio/*,video/mp4,video/webm" style="display:none" onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note">'+esc(U.recmsg)+'</div>':'')+
+ return crumb(ic('note-pencil')+' Notes')+'<h1>Notes</h1>'+driveBar('notes')+'<div class="ktake'+(REC?' rec':'')+'"><button class="ktakein" onclick="keepNew(false)">Take a note…</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button><button class="b" onclick="scribbleNew()" title="A scribble fades with each look and goes after two views">'+ic('sparkle')+' Scribble</button>'+(REC?'<button class="b" style="border-color:#c0392b;color:#c0392b" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="b" title="Record a voice note" onclick="recStart()">'+ic('microphone')+' Voice</button>')+'<label class="b" style="cursor:pointer" title="Attach an audio file">'+ic('file-audio')+' Audio<input type="file" accept="audio/*,video/mp4,video/webm" style="display:none" onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note">'+esc(U.recmsg)+'</div>':'')+
  '<div class="kbar"><input id="kq" type="search" placeholder="Search notes" value="'+esc(U.kq||'')+'" oninput="U.kq=this.value;document.getElementById(\'kboard\').innerHTML=kgrid()"><button class="b'+(U.karch?' p':'')+'" onclick="U.karch=!U.karch;render()">'+ic('archive')+' Archive</button>'+labs.map((l,i)=>'<button class="b'+(U.klab===l?' p':'')+'" data-l="'+esc(l)+'" onclick="U.klab=U.klab===this.dataset.l?null:this.dataset.l;render()">'+esc(l)+'</button>').join('')+'</div><div id="kboard">'+kgrid()+'</div>';}
 function keepNew(list){const K={title:'',text:'',items:[''],color:'none',labels:'',pinned:false,list};
- openSheet('<div id="ked" class="ked"><input id="kti" placeholder="Title"><div id="kbody">'+(list?'<div id="kitems"></div>':'<textarea id="ktxt" rows="6" placeholder="Take a note…"></textarea>')+'</div><input id="klb" placeholder="Labels, separated by commas"><div id="kcol" class="kcols"></div><div class="fh"><label class="kchk"><input type="checkbox" id="kpin"> Pin</label><button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div></div>');
+ openSheet('<div id="ked" class="ked"><input id="kti" placeholder="Title"><div id="kbody">'+(list?'<div id="kitems"></div>':'<textarea id="ktxt" rows="6" placeholder="Take a note…"></textarea>')+'</div><input id="klb" placeholder="Labels, separated by commas"><div id="kcol" class="kcols"></div><div class="fh"><label class="kchk"><input type="checkbox" id="kpin"> Pin</label>'+vanishPicker('kvan',0)+'<button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div></div>');
  document.getElementById('modal').classList.add('on');
  const col=c=>{K.color=c;document.getElementById('ked').style.cssText=kbg(c);document.getElementById('kcol').innerHTML='';for(const n in KC){const b=document.createElement('button');b.type='button';b.title=n;b.className='kdot'+(n===K.color?' on':'');b.style.cssText=kbg(n);b.onclick=()=>col(n);document.getElementById('kcol').appendChild(b);}};col('none');
- const addItem=after=>{const i=document.createElement('input');i.className='kitem';i.placeholder='List item';i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addItem(i);}};const box=document.getElementById('kitems');if(after)after.after(i);else box.appendChild(i);i.focus();};
+ const addItem=after=>{const w=document.createElement('div');w.className='krow';const i=document.createElement('input');i.className='kitem';i.placeholder='List item';i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addItem(w);}};const x=document.createElement('button');x.type='button';x.className='b g';x.title='Remove';x.innerHTML=ic('x');x.onclick=()=>{w.remove();};w.append(i,x);const box=document.getElementById('kitems');if(after)after.after(w);else box.appendChild(w);i.focus();};
  if(list)addItem();else focusId('ktxt');
  window.KEEP_CLOSE=async()=>{const title=document.getElementById('kti').value.trim(),text=list?'':document.getElementById('ktxt').value.trim(),items=list?[...document.querySelectorAll('.kitem')].map(i=>i.value.trim()).filter(Boolean):[];
   if(!title&&!text&&!items.length)return;
-  const pinned=document.getElementById('kpin').checked,labels=kparse(document.getElementById('klb').value),id=uid('d');
+  const pinned=document.getElementById('kpin').checked,labels=kparse(document.getElementById('klb').value),id=uid('d'),vanishMs=+document.getElementById('kvan').value||0;
   await appendQ('doc+',{id,ws:U.ws,title:title||(text||items[0]||'Note').split('\n')[0].slice(0,48),kind:'note'});
-  if(K.color!=='none'||pinned||labels.length)await appendQ('doc=',{id,color:K.color,pinned,labels});
+  if(K.color!=='none'||pinned||labels.length||vanishMs)await appendQ('doc=',{id,color:K.color,pinned,labels,...(vanishMs?{vanish:Date.now()+vanishMs}:{})});
   let after=null;for(const x of list?items:[text]){const b=uid('b');await appendQ('blk+',{doc:id,id:b,after,t:list?'todo':'p',x,h:list?null:nlHtml(x)});after=b;}
   D=fold();render();};}
 const kparse=v=>[...new Set(v.split(',').map(s=>s.trim()).filter(Boolean))];
+/* a scribble is its own thing: a quick thought that fades with each look and goes after two views (or a time you set).
+   It is made from the Scribble button, never as a note with a twist, and it can be kept as a note if it turns out to matter. */
+function scribbleNew(){openSheet('<div id="ked" class="ked scribblebox"><textarea id="scrtxt" rows="5" placeholder="Scribble\u2026 it fades and goes"></textarea><div class="note" style="margin-top:6px">It fades a little each time you look, and is gone after two views. Keep it as a note if it matters.</div><div class="fh"><button class="b g" onclick="closeM()">Cancel</button><button class="b p" style="margin-left:auto" onclick="scribbleSave()">Scribble</button></div></div>');document.getElementById('modal').classList.add('on');focusId('scrtxt');}
+async function scribbleSave(){const text=String((document.getElementById('scrtxt')||{}).value||'').trim();if(!text)return closeM();const id=uid('d');
+ await appendQ('doc+',{id,ws:U.ws,title:text.split('\n')[0].slice(0,48),kind:'note'});
+ await appendQ('doc=',{id,scribble:true,views:0});
+ const b=uid('b');await appendQ('blk+',{doc:id,id:b,after:null,t:'p',x:text,h:nlHtml(text)});
+ closeM();D=fold();U.sel='notes';render();}   // not opened: opening is a view, and a new one has both yet
 /* editing writes each change as it is left, one entry per block, so two devices editing different items both keep their change */
 function keepOpen(id){D=fold();const d=DOC(id);if(!d)return;const q="'"+id+"'";
- openSheet('<div class="ked" style="'+kbg(d.color)+'"><input value="'+esc(d.title)+'" placeholder="Title" onchange="act(\'doc=\',{id:'+q+',title:this.value})">'+d.blocks.map(b=>'<div class="krow">'+(b.t==='todo'?'<input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',done:this.checked})">':'')+'<textarea rows="'+(b.t==='todo'?1:Math.min(12,Math.max(3,b.x.split('\n').length+1)))+'" onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',x:this.value,h:nlHtml(this.value)})">'+esc(b.x)+'</textarea><button class="b g" title="Remove" onclick="keepDrop('+q+',\''+b.id+'\')">'+ic('x')+'</button></div>').join('')+
- (d.blocks.some(b=>b.t==='todo')?'<button class="b g" onclick="keepAdd('+q+')">'+ic('plus')+' List item</button>':'')+
- '<input value="'+esc(klabels(d).join(', '))+'" placeholder="Labels, separated by commas" onchange="act(\'doc=\',{id:'+q+',labels:kparse(this.value)})"><div class="kcols">'+Object.keys(KC).map(n=>'<button class="kdot'+((d.color||'none')===n?' on':'')+'" title="'+n+'" style="'+kbg(n)+'" onclick="keepColor('+q+',\''+n+'\')"></button>').join('')+'</div><div class="fh"><button class="b g" onclick="keepTrash('+q+')">'+ic('trash')+' Delete</button><button class="b g" onclick="closeM();U.sel=\'doc:'+id+'\';render()">Open as document</button><button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div></div>');
+ history.pushState({note:id},'','#note='+encodeURIComponent(id));   // the back gesture closes the note, the way it closes the menu
+ // one row of actions, Keep-style: what is often used stays out; the rest is under the dots, not spread across the sheet
+ const dots='<div class="kcols">'+Object.keys(KC).map(n=>'<button class="kdot'+((d.color||'none')===n?' on':'')+'" title="'+n+'" aria-label="'+n+'" style="'+kbg(n)+'" onclick="keepColor('+q+',\''+n+'\')"></button>').join('')+'</div>';
+ const menu='<details class="kedmore"><summary class="b g" title="More" aria-label="More">'+ic('dots')+'</summary><div class="kedmenulist">'
+  +'<button class="srow" onclick="keepPin('+q+')">'+ic('star')+'<span>'+(d.pinned?'Unpin':'Pin')+'</span></button>'
+  +'<button class="srow" onclick="archiveNote(\''+d.id+'\','+!d.archived+');keepOpen(\''+d.id+'\')">'+ic('archive')+'<span>'+(d.archived?'Unarchive':'Archive')+'</span></button>'
+  +'<button class="srow" onclick="keepCopy('+q+')">'+ic('plus')+'<span>Duplicate</span></button>'
+  +'<button class="srow" onclick="closeM();U.sel=\'doc:'+id+'\';render()">'+ic('file-text')+'<span>Open as document</span></button>'
+  +'<button class="srow danger" onclick="keepTrash('+q+')">'+ic('trash')+'<span>Delete</span></button>'
+  +'</div></details>';
+ const foot='<div class="kedfoot">'
+  +(d.scribble?'<span class="chip c-p">'+ic('sparkle')+' Scribble</span><button class="b" onclick="keepAsNote('+q+')">'+ic('note-pencil')+' Keep as a note</button>':vanishPicker('kvan',d.vanish).replace('<select ', '<select onchange="if(this.value!==\'\')keepVanish('+q+',+this.value||null)" '))
+  +menu+'<button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div>';
+ openSheet('<div class="ked" style="'+kbg(d.color)+'"><input value="'+esc(d.title)+'" placeholder="Title" onchange="act(\'doc=\',{id:'+q+',title:this.value})">'
+  +d.blocks.map(b=>'<div class="krow">'+(b.t==='todo'?'<input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',done:this.checked})">':'')+'<textarea rows="'+(b.t==='todo'?1:Math.min(12,Math.max(3,b.x.split('\n').length+1)))+'" onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',x:this.value,h:nlHtml(this.value)})">'+esc(b.x)+'</textarea><button class="b g" title="Remove" onclick="keepDrop('+q+',\''+b.id+'\')">'+ic('x')+'</button></div>').join('')
+  +(d.blocks.some(b=>b.t==='todo')?'<button class="b g" onclick="keepAdd('+q+')">'+ic('plus')+' List item</button>':'')
+  +(d.scribble?'':'<input value="'+esc(klabels(d).join(', '))+'" placeholder="Labels, separated by commas" onchange="act(\'doc=\',{id:'+q+',labels:kparse(this.value)})">'+dots)
+  +foot+'</div>');
  document.getElementById('modal').classList.add('on');}
 async function keepColor(id,color){await act('doc=',{id,color});keepOpen(id);}
+async function keepPin(id){const d=DOC(id);await act('doc=',{id,pinned:!d.pinned});keepOpen(id);}
+/* opening a scribble is a view, and a view is written down: after the second it goes (the sweep retracts it) */
+async function noteOpen(id){const d=DOC(id);if(d&&d.scribble){try{await appendQ('doc=',{id,views:(d.views||0)+1});D=fold();}catch(e){}}keepOpen(id);}
+/* a scribble you want to keep stops fading and staying gone: it becomes an ordinary note */
+async function keepAsNote(id){await act('doc=',{id,scribble:false,vanish:null});keepOpen(id);}
+/* a copy keeps the words and the checks, not the place: new id, no pin, no disappearing time, no voice yet */
+async function keepCopy(id){const d=DOC(id);if(!d)return;const nid=uid('d');await appendQ('doc+',{id:nid,ws:d.ws,title:(d.title||'Note')+' (copy)',kind:d.kind});await appendQ('doc=',{id:nid,color:d.color||'none',pinned:false,labels:klabels(d)});let after=null;for(const b of d.blocks){const nb=uid('b');await appendQ('blk+',{doc:nid,id:nb,after,t:b.t,x:b.x,h:b.h||null});if(b.done)await appendQ('blk=',{doc:nid,id:nb,done:true});after=nb;}closeM();D=fold();U.sel='notes';render();keepOpen(nid);}
+async function keepVanish(id,ms){await act('doc=',{id,vanish:ms?Date.now()+ms:null});keepOpen(id);}
 async function keepAdd(id){const d=DOC(id),last=d.blocks[d.blocks.length-1];await act('blk+',{doc:id,id:uid('b'),after:last?last.id:null,t:'todo',x:''});keepOpen(id);const t=document.querySelectorAll('.ked .krow textarea');if(t.length)t[t.length-1].focus();}
 async function keepDrop(id,bid){const b=DOC(id).blocks.find(x=>x.id===bid);if(b)await act('retract',{of:b.eid});keepOpen(id);}
 async function keepTrash(id){const d=DOC(id);closeM();if(d)await trash(d.eid,d.title);}
@@ -2814,7 +2917,11 @@ const NO_LINK='This copy runs on this computer only, so another device cannot op
 const EODB_MODEL=window.EODB_MODEL||{url:'http://127.0.0.1:11434',model:'gemma2:2b'};
 /* ---- OpenCode remote: drive this machine's opencode over its HTTP API (Basic auth). Hidden behind ?dev in the URL. ---- */
 const isDev=()=>new URLSearchParams(location.search).has('dev');
-function ocConfig(){if(!isDev())return null;try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&s.url)return s;}catch{}
+function ocConfig(){if(!isDev())return null;
+ try{if(CM){const aid=CM.activeChat(localStorage)||(CM.readConnection(localStorage,'opencode')?'opencode':null);
+  if(aid){const c=CM.readConnection(localStorage,aid);
+   if(c&&c.url)return {url:c.url,password:c.password||c.token||c.access_token||'',username:c.username||'opencode',cwd:c.cwd||'',...(c.bridge?{bridge:true}:{}),...(c.pocket?{pocket:c.pocket}:{})};}}}catch{}
+ try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&s.url)return s;}catch{}
  return {url:'/oc',password:'',username:'opencode',cwd:''};}
 // Browser-only: nothing can be started and no service.json can be read here, so the page asks a few addresses instead (oc-find.mjs).
 // This finds one that answers, keeps it in this browser, and says what to do when the answer is "locked" or "nothing at all".
@@ -2834,7 +2941,8 @@ async function ocFind(quiet){
  else if(r.locked.length){OC_FIND='An OpenCode answers at '+r.locked[0]+', but it asks for a password or a pairing code. Paste one below, or make a code there with: opencode pair';}
  else{OC_FIND='Nothing answered. Start one on this computer (OPENCODE_SERVER_PASSWORD=… opencode serve --cors '+location.host+'), or open this page from app/serve.mjs, whose /oc needs no CORS.';}
  if(!quiet)openOcPanel();}
-function ocSet(c){try{localStorage.setItem('eodb-opencode',JSON.stringify(c));}catch{}}
+function ocSet(c){try{localStorage.setItem('eodb-opencode',JSON.stringify(c));}catch{}
+ try{if(CM&&c&&c.url)CM.writeConnection(localStorage,'opencode',{kind:c.bridge?'token':'basic',username:c.username||'opencode',password:c.password||'',url:c.url,cwd:c.cwd||'',bridge:c.bridge||undefined,pocket:c.pocket||undefined});}catch{}}
 function ocSave(){const u=(document.getElementById('ocurl')||{}).value,p=(document.getElementById('ocpw')||{}).value,d=(document.getElementById('occwd')||{}).value;
  if(!u){closeM();return;}
  // the same rule the search and serve.mjs keep: an address on another machine is used only when it is encrypted
@@ -3235,11 +3343,11 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(!window.EODB_SHELL)h+='<div class="gt">BROWSER EXTENSION</div><div class="card"><div class="note">Run this space in a background worker, and read any page you\'re on. Download, unzip, then load unpacked at chrome://extensions.</div><div style="margin-top:10px"><a class="b p" style="text-decoration:none" href="/extension.zip" download>'+ic('download-simple')+' Download the extension</a></div></div>';
  P.ext=h;h='';
  // Settings in sections: a person sees one at a time. Profile & Login, Devices, Backup & Sharing, Security, Appearance, Advanced.
- const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['who','Who can see what','eye'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
+ const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['who','Who can see what','eye'],['conn','Connections','plug'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
  const nav='<div class="setnav" role="tablist" aria-label="Settings sections">'+SECS.map(([k,l,i])=>'<button role="tab" aria-selected="'+(sec===k)+'" class="'+(sec===k?'on':'')+'" onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></button>').join('')+'</div>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
-const body={profile:googleCard()+P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
-  const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',who:'Who can read, change or keep this space, in plain words.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
+const body={profile:googleCard()+P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),conn:vConnections(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
+  const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',who:'Who can read, change or keep this space, in plain words.',conn:'Which services you have logged into on this device, and what each login may do.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
   return '<h1>Settings</h1>'+nav+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body;}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
 function vWhoSees(){
@@ -3250,8 +3358,154 @@ function vWhoSees(){
     return EXPO.exposureCard({role:ENGINE.role,mirror:ENGINE.mirror,devices,routes},{esc,ic});
   }catch(e){return '<div class="note">Could not show who sees what: '+esc(e&&e.message||e)+'</div>';}
 }
+/* ---- connections (logins.mjs): which services this device has logged into, and what each login may do ---- */
+function vConnections(){
+  if(!CM)return '<div class="note">Loading\u2026</div>';
+  try{
+    let say=U.connmsg||'';
+    const cb=CM.readConnection(localStorage,'callback');   // the OAuth finish page's note, carried through the redirect home
+    if(cb&&cb.msg){say=String(cb.msg);CM.forgetConnection(localStorage,'callback');}
+    U.connmsg='';
+    const saved=CM.listConnections(localStorage);
+    const byId=new Map(saved.map(c=>[String(c.id),c]));
+    const active=CM.activeChat(localStorage)||(byId.get('opencode')?'opencode':null);
+    const h={esc,ic,active};
+    const known=CM.SERVICES.filter(s=>!s.template&&s.id!=='opencode').map(s=>CM.connectionCard(s,byId.get(s.id)||null,h)).join('');
+    const ocMain=CM.connectionCard(CM.serviceById('opencode'),byId.get('opencode')||null,h);
+    const ocExtras=saved.filter(c=>String(c.id).startsWith('opencode:')).map(c=>CM.connectionCard(CM.opencodeService(c),c,h)).join('');
+    const ocAdd=CM.connectionCard({...CM.serviceById('opencode'),template:true,id:'opencode+',name:'Another OpenCode server'},null,h);
+    const customs=saved.filter(c=>String(c.id).startsWith('custom:')).map(c=>CM.connectionCard(CM.customService(c),c,h)).join('');
+    const tpl=CM.connectionCard(CM.serviceById('custom'),null,h);
+    const fresh=typeof CM.connectionsBoard==='function';   // a new page with an older cached module mid-deploy: the cards still work, the board arrives with the module
+    const board=fresh?CM.connectionsBoard(CM.SERVICES,saved,h):'<div class="note">A newer Connections is still arriving — reload in a moment.</div>';
+    return (say?'<div class="note" role="status">'+esc(say)+'</div>':'')+board+known+ocMain+ocExtras+ocAdd+customs+tpl;
+  }catch(e){return '<div class="note">Could not show connections: '+esc(e&&e.message||e)+'</div>';}
+}
+/* the fields the card shows for one login; the names match what logins.mjs draws */
+function connFields(id){
+  const g=(n)=>{const el=document.getElementById('conn-'+id+'-'+n);return el?String(el.value).trim():'';};
+  return {label:g('label'),url:g('url'),token:g('token'),email:g('email'),username:g('username'),password:g('password'),client_id:g('client_id'),client_secret:g('client_secret'),scope:g('scope'),authorize:g('authorize'),tokenUrl:g('tokenUrl')};
+}
+/* save what was typed (a fresh custom template becomes custom:<name>), then check it */
+async function connSave(id,kind){
+  try{
+    const f=connFields(id);
+    const nid=id==='custom'?CM.customId(f.label):id==='opencode+'?CM.opencodeId(f.label):id;
+    let conn={id:nid,kind};
+    if(kind==='token'){if(!f.token)throw new Error('paste the key or token first');conn.token=f.token;if(f.url)conn.url=f.url;}
+    else if(kind==='basic'){if(!f.username||!f.password)throw new Error('give both the username and the password');conn.username=f.username;conn.password=f.password;if(f.url)conn.url=f.url;}
+    else if(kind==='app_password'){if(!f.email||!f.password)throw new Error('give both the address and the app password');conn.email=id==='google'?CM.googleAddress(f.email):f.email;conn.password=f.password.replace(/\s+/g,'');}
+    else throw new Error('that login kind is not offered here');
+    if(id==='custom'||id==='opencode+'){conn.label=f.label;if(f.url)conn.url=f.url;}
+    CM.writeConnection(localStorage,nid,conn);
+    if(nid.startsWith('opencode')&&!CM.activeChat(localStorage))CM.setActiveChat(localStorage,nid);   // the first OpenCode login is the one chat uses until another is chosen
+    await connTest(nid);
+  }catch(e){U.connmsg='Not saved: '+(e&&e.message||e);render();}
+}
+/* ask the service whether the saved login works, and keep the answer on the card so the state is visible */
+async function connTest(id){
+  try{
+    const saved=CM.readConnection(localStorage,id);
+    if(!saved)throw new Error('nothing saved yet');
+    const svc=String(id).startsWith('custom')?CM.customService(saved):String(id).startsWith('opencode:')?CM.opencodeService(saved):CM.serviceById(id);
+    const r=await CM.testConnection(svc,saved);
+    if(r.ok==null){U.connmsg=r.note||'That login cannot be checked here.';}
+    else{
+      saved.ok=r.ok;saved.at=Date.now();
+      if(r.ok){saved.account=r.account||saved.account||'';saved.error='';U.connmsg='Checked: connected'+(saved.account?' as '+saved.account:'')+'.';}
+      else{saved.error=r.error||'the check failed';U.connmsg='Not working: '+saved.error;}
+      CM.writeConnection(localStorage,id,saved);
+    }
+  }catch(e){U.connmsg='Saved, but not checked: '+(e&&e.message||e);}
+  render();
+}
+/* opening the section checks every checkable login once, so the board tells the truth without being asked */
+let CONNCHECKING=false;
+async function connCheckAll(){
+  if(!CM||CONNCHECKING)return;CONNCHECKING=true;
+  try{
+    for(const c of CM.listConnections(localStorage)){
+      if(!c||c.kind==='app_password')continue;
+      const svc=String(c.id).startsWith('custom')?CM.customService(c):String(c.id).startsWith('opencode:')?CM.opencodeService(c):CM.serviceById(c.id);
+      try{
+        const r=await CM.testConnection(svc,c);
+        if(r.ok==null)continue;
+        c.ok=r.ok;c.at=Date.now();
+        if(r.ok){c.account=r.account||c.account||'';c.error='';}else c.error=r.error||'the check failed';
+        CM.writeConnection(localStorage,c.id,c);
+      }catch(e){c.ok=false;c.at=Date.now();c.error=e&&e.message||e;try{CM.writeConnection(localStorage,c.id,c);}catch{}}
+    }
+  }finally{CONNCHECKING=false;}
+  render();
+}
+/* fill a custom form from a documented preset: the endpoints are prewritten, only the secrets are typed */
+function connPreset(id,pid){
+  const p=CM.presetById(pid);if(!p)return;
+  const set=(n,v)=>{const el=document.getElementById('conn-'+id+'-'+n);if(el)el.value=v||'';};
+  set('authorize',p.authorize);set('tokenUrl',p.token);set('scope',p.scope||'');set('url',p.url||'');
+  const docs=document.getElementById('conn-'+id+'-presetdocs');
+  if(docs)docs.innerHTML='<div class="note" style="margin-top:6px">Endpoints from <a href="'+esc(p.docs)+'" target="_blank" rel="noopener">'+esc(p.name)+'\u2019s docs</a>: filled in above, nothing to type.</div>';
+}
+/* the usual OpenCode address is already filled in; this looks for a server that answers on this computer */
+async function connDetect(id){
+  try{
+    if(!window.OcFind||!window.OcFind.probe)throw new Error('the finder is not loaded yet');
+    const locked=[];
+    for(const u of (window.OcFind.CANDIDATES||[])){
+      let p=null;try{p=await window.OcFind.probe(u,{});}catch{continue;}
+      if(!p)continue;
+      if(p.state==='open'){const el=document.getElementById('conn-'+id+'-url');if(el)el.value=p.url;U.connmsg='Found OpenCode at '+p.url+'.';render();return;}
+      if(p.state==='locked')locked.push(p.url);
+    }
+    U.connmsg=locked.length?'An OpenCode answers at '+locked[0]+' but asks for a password first: paste it below.':'Nothing answered on this computer. Start it first (OPENCODE_SERVER_PASSWORD=\u2026 opencode serve).';
+  }catch(e){U.connmsg='Not found: '+(e&&e.message||e);}
+  render();
+}
+function connForget(id){
+  if(!confirm('Forget this login on this device? The service keeps whatever it has; this only removes the secret here.'))return;
+  CM.forgetConnection(localStorage,id);U.connmsg='Forgotten on this device.';render();
+}
+/* choose which OpenCode login chat and coding use */
+function connUseChat(id){
+  try{
+    CM.setActiveChat(localStorage,id);U.chatBackend='opencode';
+    const c=CM.readConnection(localStorage,id);
+    U.connmsg='Chat and coding now use '+(c&&(c.label||c.url)||'that login')+'.';
+  }catch(e){U.connmsg='Not chosen: '+(e&&e.message||e);}
+  render();
+}
+/* start an OAuth sign-in: the code is checked (PKCE) and the client is ours or theirs, never a default */
+async function connOAuth(id){
+  try{
+    const f=connFields(id),saved=CM.readConnection(localStorage,id);
+    const isTpl=id==='custom';
+    let spec,pend;
+    if(isTpl||String(id).startsWith('custom:')){
+      const nid=isTpl?CM.customId(f.label):id;
+      const authorize=isTpl?f.authorize:(saved&&saved.authorize)||'';
+      const tokenUrl=isTpl?f.tokenUrl:(saved&&saved.tokenUrl)||'';
+      if(!authorize||!tokenUrl)throw new Error('give the sign-in address and the token address first');
+      pend={id:nid,kind:'oauth2',label:isTpl?f.label:(saved&&saved.label)||'',url:isTpl?f.url:(saved&&saved.url)||'',authorize,tokenUrl,scope:(isTpl?f.scope:(saved&&saved.scope))||'',serviceId:'custom',
+        clientId:(isTpl?f.client_id:(saved&&saved.client_id))||'',clientSecret:(isTpl?f.client_secret:(saved&&saved.clientSecret))||''};
+      if(!pend.clientId)throw new Error('give the client id from your own app console');
+      spec={authorize,token:tokenUrl,scope:pend.scope};
+    }else{
+      const svc=CM.serviceById(id);
+      const c=CM.clientFor(svc.oauth.client);
+      if(!c.id)throw new Error(id==='github'?'add our client in config.js (EODB_GITHUB_CLIENT_ID), or connect with a personal access token above':'add the client in config.js (EODB_GOOGLE_CLIENT_ID), or connect with an app password above');
+      if(!c.secret)throw new Error('the client secret is missing too (config.js): without it the exchange cannot finish, so use a key or password instead');
+      pend={id,kind:'oauth2',serviceId:id,clientId:c.id,clientSecret:c.secret};
+      spec=svc.oauth;
+    }
+    const redirect=new URL('oauth-callback.html',location.href).href;
+    const state=CM.newState();
+    const {verifier,challenge}=await CM.pkceCheck();
+    CM.writeConnection(localStorage,'oauth',{...pend,spec,verifier,state,redirect});
+    location.href=CM.authorizeUrl(spec,{challenge,state,redirect,clientId:pend.clientId,scope:pend.scope||undefined});
+  }catch(e){U.connmsg='The sign-in did not start: '+(e&&e.message||e);render();}
+}
 
-function setSec(k){U.setsec=k;render();}
+function setSec(k){U.setsec=k;render();if(k==='conn')connCheckAll();}
 /* Appearance: the theme (the app already follows the device; this lets a person choose) */
 function vLook(){let cur='system';try{cur=localStorage.getItem('eodb-theme')||'system';}catch(e){cur='system';}
  return '<div class="gt">THEME</div><div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap" role="radiogroup" aria-label="Theme">'+[['system','Match my device'],['light','Light'],['dark','Dark']].map(([k,l])=>'<button role="radio" aria-checked="'+(cur===k)+'" class="b'+(cur===k?' p':'')+'" onclick="setTheme(\''+k+'\')">'+l+'</button>').join('')+'</div></div>';}
@@ -4091,6 +4345,7 @@ const phone=()=>matchMedia('(max-width:800px)').matches;
 /* ---- branches: a line of work that starts from where the space is, goes its own way, and can be merged back (branches.mjs does the reading; syncmap-ui.js draws the map) ---- */
 let SM=null;import('./syncmap-ui.mjs').then(m=>{SM=m;if(U.sel==='net'||U.sel==='branches')render();}).catch(()=>{});
 let EXPO=null;import('./exposure.mjs').then(m=>{EXPO=m;if(U.sel==='profile')render();}).catch(()=>{});
+let CM=null;import('./logins.mjs').then(m=>{CM=m;if(U.sel==='profile')render();}).catch(()=>{});
 // while a branch is open, everywhere says so: what is changed then stays on it
 function branchBar(){if(!ENGINE||!ENGINE.branch)return;let b=document.getElementById('branchbar');const open=ENGINE.branch.open;
  if(open==='main'){if(b)b.remove();return;}
@@ -4196,7 +4451,8 @@ const KINDS=[['note','Notes','notes','note-pencil'],['doc','Documents','docs','f
 function homeItems(){const when=lastTouched(),out=[];
  for(const d of D.docs)if(!(d.kind==='note'&&d.archived))out.push({k:d.kind==='note'?'note':d.kind==='sheet'?'sheet':'doc',key:d.id,name:d.title||'Untitled',ts:when.get(d.id),eid:d.eid});
  for(const t of D.tb)out.push({k:'table',key:t.id,name:t.name,ts:when.get(t.id),eid:t.eid,extra:t.r.length+' record'+(t.r.length===1?'':'s')});
- for(const f of D.files)out.push({k:'file',key:f.hash,name:shownName(f.name),ts:when.get(f.hash),eid:f.eid,ws:f.ws,...(BLOBS.has(f.hash)?{}:{extra:'not on this device'})});   // a file whose bytes are not here says so, as a video says where it is
+ const voiced=new Set();for(const d of D.docs)for(const v of d.voice||[])voiced.add(v.hash);   // a voice note is the note, not a note and a .webm beside it
+ for(const f of D.files)if(!voiced.has(f.hash))out.push({k:'file',key:f.hash,name:shownName(f.name),ts:when.get(f.hash),eid:f.eid,ws:f.ws,...(BLOBS.has(f.hash)?{}:{extra:'not on this device'})});   // a file whose bytes are not here says so, as a video says where it is
  // a video is not copied anywhere: it stays on the device that has it, and the others play it from there. Home shows it with where it is kept, as the Videos screen does.
  for(const m of videos())out.push({k:'video',key:m.id,name:m.title||'Video',ts:when.get(m.id),eid:m.eid,extra:'on '+serverName(m.server),poster:posterSrc(m.poster)});
  return out.filter(x=>shows((KINDS.find(k=>k[0]===x.k))[2])).sort((a,b)=>(b.ts||0)-(a.ts||0));}
@@ -4224,15 +4480,89 @@ function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf
  const chip=(id,t)=>'<button class="chipb'+(f===id?' on':'')+'" aria-pressed="'+(f===id)+'" onclick="U.hf=\''+id+'\';render()">'+t+'</button>';
  HS=all.filter(x=>(f==='all'||x.k===f)&&inHere('home','home:'+x.key)).slice(0,300);
  const fl=kidsOf('home',cur),crumb=(id,t)=>'<button data-drop="'+id+'" onclick="goFolder(\'home\',\''+id+'\')">'+esc(t)+'</button>';
- const tile=(ref,i,kind,icon,name,sub,img)=>'<div class="dk" role="button" tabindex="0" data-menu="desk" data-hold="no" data-ref="'+esc(ref)+'" data-k="'+kind+'" data-i="'+i+'" aria-label="'+esc(name)+(sub?', '+esc(sub):'')+'"><span class="dki'+(img?' img':'')+'">'+(img?'<img alt="" draggable="false" src="'+img+'">':ic(icon))+'</span><span class="dkn">'+esc(name)+'</span>'+
+ const tile=(ref,i,kind,icon,name,sub,img)=>'<div class="dk" role="button" tabindex="0" data-menu="desk" data-hold="no" data-ref="'+esc(ref)+'" data-k="'+kind+'" data-i="'+i+'" aria-label="'+esc(name)+(sub?', '+esc(sub):'')+'"><span class="dki'+(img?' img':'')+'" data-ic="'+esc(icon)+'">'+(img?'<img alt="" draggable="false" src="'+img+'">':ic(icon))+'</span><span class="dkn">'+esc(name)+'</span>'+
   (ENGINE.mirror?'':'<button class="dkm" aria-label="More for '+esc(name)+'" data-more="1">'+ic('dots')+'</button>')+'</div>';
  const auto=folderIcons(),tiles=fl.map((g,i)=>{const h=FIC().get('home:'+g.id);return tile('home:'+g.id,g.id,'folder',auto.get(g.id)||'folder',g.name,'folder',h?iconUrl(h):'');}).join('')+HS.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);return tile('home:'+x.key,i,'item',x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):k[3],x.name,k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):''),x.poster||'');}).join('');
  queueMicrotask(deskLayout);
- return '<h1>Home</h1>'+todayCard()+(cur?'<nav class="dpath dtrail" aria-label="Folders">'+crumb('','Home')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join('')+'</nav>':'')+   // the folder you are in, only when you are in one: at the top it would say "Home" a second time
-  '<div class="dbar dtools"><div class="chips">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'+   // what to show on the left, how to show it on the right: one toolbar, not two rows
-  '<span class="itools">'+viewToggle('home')+(ENGINE.mirror?'':'<button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'home\')">'+ic('folder-plus')+'</button>')+'</span></div>'+
-  (viewMode('home')==='table'&&(tiles||fl.length)?objTable('home',vmHomeRows(HS,fl)):tiles?'<div class="desk" id="desk">'+tiles+'</div>':'<div class="empty"><p>'+(cur?'This folder is empty.':f==='all'?'Nothing here yet.':'No '+KINDS.find(k=>k[0]===f)[1].toLowerCase()+' yet.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}
+ return '<h1>Home</h1>'+todayCard()
+  +'<div class="chips" style="margin-top:10px">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'
+  +homeWid()
+  +'<div class="dbar dtools" style="margin-top:14px"><div class="dpath" style="flex:1;min-width:0">'+(cur?'<nav class="dtrail" aria-label="Folders">'+crumb('','Everything')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join('')+'</nav>':'<b>Everything</b>')+'</div>'
+  +'<span class="itools">'+(ENGINE.mirror?'':'<button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'home\')">'+ic('folder-plus')+'</button>')+'</span></div>'
+  +(tiles?'<div class="desk" id="desk">'+tiles+'</div>':'<div class="empty"><p>'+(cur?'This folder is empty.':f==='all'?'Nothing here yet.':'No '+KINDS.find(k=>k[0]===f)[1].toLowerCase()+' yet.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}
 const homeShown=()=>HS;
+/* Home is a Drive-style flow over a desktop, as Google Drive's Home and Keep's board do it:
+   Suggested (pinned first, then newest, capped and expandable) -> Recent grouped by day -> the desktop itself,
+   which owns the folder path and the view controls it scopes. The chips filter everything below them. */
+let SUGGESTED=[],RECENT=[];
+function openSuggested(i){const x=SUGGESTED[i];if(x)openItemObj(x);}
+function openRecent(i){const x=RECENT[i];if(x)openItemObj(x);}
+function homeSuggested(){
+ const all=homeItems().filter(x=>(U.hf||'all')==='all'||x.k===U.hf),pinned=[],rest=[];
+ for(const d of D.docs)if(d.pinned&&!d.archived)pinned.push(d.id);
+ const P=all.filter(x=>pinned.includes(x.key)),R=all.filter(x=>!pinned.includes(x.key));
+ const list=[...P,...R].slice(0,U.sugMore?12:4);SUGGESTED=list;
+ if(!list.length)return '';
+ const card=x=>{const k=KINDS.find(k=>k[0]===x.k)||KINDS[0];return '<button class="sg" onclick="openSuggested('+list.indexOf(x)+')"><span class="sgic">'+ic(k[3])+'</span><span class="sgn">'+esc(x.name||'Untitled')+'</span><span class="sgs">'+esc(k[1].replace(/s$/,''))+'</span></button>';};
+ return '<div class="sgrid">'+list.map(card).join('')+(all.length>4?'<button class="sg more" onclick="U.sugMore=!U.sugMore;render()">'+(U.sugMore?'Show less':(Math.min(all.length,12)-4)+' more')+'</button>':'')+'</div>';
+}
+/* Recent, grouped the way Drive groups it: Today, Yesterday, Previous 7 days, Older. Rows open in place. */
+/* Recent as rows inside the widget card, grouped by day the way Drive groups it, capped so the card stays a card */
+function homeRecent(){
+ const items=homeItems().filter(x=>(U.hf||'all')==='all'||x.k===U.hf).slice(0,8);RECENT=items;
+ const now=new Date(),d0=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+ const when=t=>t>=d0?'Today':t>=d0-864e5?'Yesterday':t>=d0-7*864e5?'Previous 7 days':'Older';
+ let last='',h='';
+ items.forEach((x,i)=>{const w=when(x.ts||0);if(w!==last){h+='<div class="gtsub">'+esc(w)+'</div>';last=w;}
+  const k=KINDS.find(k=>k[0]===x.k)||KINDS[0];
+  h+='<button class="rrow" data-menu="item" data-k="'+esc(x.k)+'" data-key="'+esc(x.key)+'" data-sec="home" onclick="openRecent('+i+')"><span class="fav kind">'+ic(k[3])+'</span><span class="rname">'+esc(x.name||'Untitled')+'</span><span class="note">'+esc(k[1].replace(/s$/,'')+(x.ts?' · '+ago(x.ts):''))+'</span></button>';});
+ return h;
+}
+/* the widget mosaic, as a home screen: mixed sizes, a stat tile per count, the suggestion strip as a widget,
+   and the widgets themselves are a person's to arrange: moved, widened, hidden, and put back. The arrangement is
+   kept on this device only (a way of looking, like the view mode), in its own order. */
+const WTITLES={recent:'Recent',suggested:'Suggested',quick:'Quick add',space:'This space'}, WKEY='eodb-home-widgets';
+const WDEF=()=>[{id:'recent',span:2},{id:'suggested',span:2},{id:'quick',span:1},{id:'space',span:1}];
+let WEDIT=false;
+function widgetsRead(){let v=null;try{v=JSON.parse(localStorage.getItem(WKEY)||'null');}catch(e){}
+ const out=[],known=new Set(WDEF().map(x=>x.id));
+ if(Array.isArray(v))for(const x of v)if(x&&known.has(x.id))out.push({id:x.id,span:x.span===1?1:2,hidden:!!x.hidden});
+ for(const d of WDEF())if(!out.some(x=>x.id===d.id))out.push({id:d.id,span:d.span,hidden:false});
+ return out;}
+function widgetsWrite(v){try{localStorage.setItem(WKEY,JSON.stringify(v));}catch(e){}render();}
+function widgetMove(id,dir){const w=widgetsRead(),i=w.findIndex(x=>x.id===id),j=i+dir;if(i<0||j<0||j>=w.length)return;[w[i],w[j]]=[w[j],w[i]];widgetsWrite(w);}
+function widgetSpan(id){const w=widgetsRead(),x=w.find(y=>y.id===id);if(x){x.span=x.span===2?1:2;widgetsWrite(w);}}
+function widgetHide(id){const w=widgetsRead(),x=w.find(y=>y.id===id);if(x){x.hidden=true;widgetsWrite(w);}}
+function widgetShow(id){const w=widgetsRead(),x=w.find(y=>y.id===id);if(x){x.hidden=false;widgetsWrite(w);}}
+function widgetEdit(){WEDIT=!WEDIT;render();}
+function homeWid(){
+ const nn=D.docs.filter(d=>d.kind==='note'&&!d.archived).length,nd=D.docs.filter(d=>d.kind!=='note').length,nf=D.files.length;
+ const stat=(n,l,i,go)=>'<button class="stat" onclick="'+go+'"><b>'+n+'</b><small>'+ic(i)+' '+l+'</small></button>';
+ const made={
+  recent:homeRecent(),
+  suggested:homeSuggested(),
+  quick:ENGINE.mirror?'':'<div class="widrow"><button class="b" onclick="keepNew(false)">'+ic('note-pencil')+' Note</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button><button class="b" onclick="scribbleNew()">'+ic('sparkle')+' Scribble</button><button class="b" onclick="recStart()">'+ic('microphone')+' Voice</button></div>',
+  space:'<div class="statgrid">'+stat(nn,'notes','note-pencil',"U.sel='notes';render()")+stat(nd,'docs','file-text',"U.sel='docs';render()")+stat(nf,'files','archive',"U.sel='files';render()")+'</div>',
+ };
+ const w=widgetsRead(),shown=w.filter(x=>!x.hidden&&made[x.id]),hidden=w.filter(x=>x.hidden&&made[x.id]);
+ const wash={recent:'a',suggested:'b',quick:'c',space:'d'};
+ const ctl=x=>WEDIT?'<span class="widctl"><button class="b g" title="Move left" aria-label="Move left" onclick="widgetMove(\''+x.id+'\',-1)">'+ic('arrow-left')+'</button><button class="b g" title="Move right" aria-label="Move right" onclick="widgetMove(\''+x.id+'\',1)">'+ic('arrow-right')+'</button><button class="b g" title="'+(x.span===2?'Make narrow':'Make wide')+'" aria-label="Resize" onclick="widgetSpan(\''+x.id+'\')">'+ic('arrows-out-simple')+'</button><button class="b g" title="Hide" aria-label="Hide" onclick="widgetHide(\''+x.id+'\')">'+ic('x')+'</button></span>':'';
+ const card=x=>'<div class="card wid wid-'+wash[x.id]+' span'+x.span+'" data-wid="'+x.id+'"><div class="widhead"><b>'+esc(WTITLES[x.id])+'</b>'+ctl(x)+'</div>'+made[x.id]+'</div>';
+ return '<div class="gt" style="display:flex;align-items:center">WIDGETS<button class="b g" style="margin-left:auto" onclick="widgetEdit()">'+(WEDIT?'Done':'Edit widgets')+'</button></div>'
+  +'<div class="widgrid'+(WEDIT?' widedit':'')+'">'+shown.map(card).join('')+'</div>'
+  +(hidden.length?'<div class="note" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">Hidden: '+hidden.map(x=>'<button class="b g" onclick="widgetShow(\''+x.id+'\')">'+ic('plus')+' '+esc(WTITLES[x.id])+'</button>').join('')+'</div>':'');
+}
+/* in edit mode, dragging a widget by its header puts it where you drop it (a pointer drag, so a phone works too) */
+(()=>{let g=null;
+ document.addEventListener('pointerdown',ev=>{if(!WEDIT)return;const h=ev.target.closest&&ev.target.closest('.widhead');if(!h||ev.target.closest('button'))return;const el=h.closest('.wid');if(!el||!el.dataset.wid)return;g={el,id:el.dataset.wid,x:ev.clientX,y:ev.clientY,pid:ev.pointerId,on:false};});
+ document.addEventListener('pointermove',ev=>{if(!g||ev.pointerId!==g.pid)return;if(!g.on){if(Math.hypot(ev.clientX-g.x,ev.clientY-g.y)<8)return;g.on=true;g.el.classList.add('wdrag');}ev.preventDefault();});
+ const end=ev=>{if(!g||ev.pointerId!==g.pid)return;const s=g;g=null;s.el.classList.remove('wdrag');if(!s.on)return;
+  const t=document.elementFromPoint(ev.clientX,ev.clientY),tel=t&&t.closest?t.closest('.wid'):null;if(!tel||tel===s.el)return;
+  const w=widgetsRead(),from=w.findIndex(x=>x.id===s.id),to=w.findIndex(x=>x.id===tel.dataset.wid);if(from<0||to<0)return;
+  const [x]=w.splice(from,1);w.splice(to,0,x);widgetsWrite(w);};
+ document.addEventListener('pointerup',end);
+ document.addEventListener('pointercancel',()=>{if(g){g.el.classList.remove('wdrag');g=null;}});
+})();
 /* putting the icons where they go; this runs after every draw and when the window changes size */
 function deskLayout(){const d=document.getElementById('desk');if(!d||!DK)return;const w=d.clientWidth,els=[...d.children];if(!w)return;
  const r=DK.layout(els.map(e=>({key:e.dataset.ref})),Object.fromEntries(POS()),w);
@@ -4254,6 +4584,16 @@ addEventListener('resize',()=>{if(U.sel==='home')requestAnimationFrame(deskLayou
   s.t.classList.remove('drag');s.suppress=true;const d=D$();if(cancel||!d){deskLayout();return;}
   const o=dropTarget(ev,s.t),ref=s.t.dataset.ref;
   if(o&&o.folder!==undefined){const r=await act('in=',{ref,sec:'home',folder:o.folder||null});snack('Moved “'+(s.t.querySelector('.dkn').textContent||'item').slice(0,40)+'”','Undo',()=>act('retract',{of:r.id}));return;}
+  if(o&&o.item!==undefined){   // one item dropped on another: gather both into a new folder, as a phone home screen does
+    const other='home:'+o.item, items=homeItems(), kindOf=r=>(items.find(x=>'home:'+x.key===r)||{}).k;
+    const k1=kindOf(ref),k2=kindOf(other),name=(k1&&k1===k2)?(KINDS.find(k=>k[0]===k1)||KINDS[0])[1]:'Folder';
+    const fid=uid('fo')+Date.now().toString(36),parent=folderOf('home')||null;
+    const fe=await appendQ('folder+',{id:fid,sec:'home',name,parent});
+    const e1=await act('in=',{ref,sec:'home',folder:fid});
+    const e2=await act('in=',{ref:other,sec:'home',folder:fid});
+    goFolder('home',fid);
+    snack('Folder “'+name+'” made','Undo',async()=>{await act('retract',{of:e2.id});await act('retract',{of:e1.id});await act('retract',{of:fe.id});goFolder('home','');});
+    return;}
   const rect=d.getBoundingClientRect(),p=DK.snap(s.from.x+(ev.clientX-s.x),s.from.y+(ev.clientY-s.y),d.clientWidth);
   s.t.style.transform='translate3d('+p.x+'px,'+p.y+'px,0)';s.t._p=p;
   const r=await act('pos=',{ref,x:p.x,y:p.y});snack('Moved “'+(s.t.querySelector('.dkn').textContent||'item').slice(0,40)+'”','Undo',()=>act('retract',{of:r.id}));};
@@ -4262,7 +4602,9 @@ addEventListener('resize',()=>{if(U.sel==='home')requestAnimationFrame(deskLayou
  document.addEventListener('keydown',ev=>{const t=ev.target;if(t&&t.classList&&t.classList.contains('dk')&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();deskOpen(t);}});
  /* what is under the pointer: a folder icon (drop it inside) or a name in the path above (drop it there) */
  function dropTarget(ev,self){const els=document.elementsFromPoint(ev.clientX,ev.clientY);
-  for(const e of els){if(e===self||self.contains(e))continue;const f=e.closest&&e.closest('.dk[data-k=folder]');if(f&&f!==self)return{el:f,folder:f.dataset.ref.slice(5)};const c=e.closest&&e.closest('.dpath [data-drop]');if(c)return{el:c,folder:c.dataset.drop};}return null;}
+  for(const e of els){if(e===self||self.contains(e))continue;const f=e.closest&&e.closest('.dk[data-k=folder]');if(f&&f!==self)return{el:f,folder:f.dataset.ref.slice(5)};const c=e.closest&&e.closest('.dpath [data-drop]');if(c)return{el:c,folder:c.dataset.drop};
+   const it=e.closest&&e.closest('.dk[data-k=item]');if(it&&it!==self)return{el:it,item:it.dataset.ref.slice(5)};}   // an item on an item: a folder, the way a phone does it
+  return null;}
 })();
 /* choose a picture for a folder: shrunk to a small square so it costs the log little, kept as a blob like any file */
 async function folderImage(id,files){const f=files&&files[0];if(!f)return;closeM();
@@ -4277,7 +4619,7 @@ function deskMore(t){if(t.dataset.k==='folder')return folderMenu(t.dataset.ref.s
 function openItem(i){const x=homeShown()[i];if(x)openItemObj(x);}
 function openItemObj(x){NAVOPEN=false;if(x.k==='audio'){if(x.doc){U.sel='doc:'+x.doc;render();window.scrollTo(0,0);}return;}
  if(x.k==='video'){U.sel='videos';render();window.scrollTo(0,0);videoSheet(x.key);return;}
- if(x.k==='table'){const t=TB(x.key);U.ws=t.ws;U.tab='data';U.sel=t.id;}else if(x.k==='file'){U.ws=x.ws;U.view=x.key;U.sel='files';}else{const d=DOC(x.key);U.ws=d.ws;if(x.k==='note'){U.sel='notes';render();return keepOpen(d.id);}U.sel='doc:'+d.id;}
+ if(x.k==='table'){const t=TB(x.key);U.ws=t.ws;U.tab='data';U.sel=t.id;}else if(x.k==='file'){U.ws=x.ws;U.view=x.key;U.sel='files';}else{const d=DOC(x.key);U.ws=d.ws;if(x.k==='note'){U.sel='notes';render();return noteOpen(d.id);}if(x.k==='doc'&&!window.EODB_SHELL){window.open('./#doc='+encodeURIComponent(d.id),'_blank','noopener');return;}U.sel='doc:'+d.id;}
  render();window.scrollTo(0,0);}
 function bottomSheet(title,body){openSheet('<div class="fh" style="margin-bottom:6px"><h2 class="shname">'+esc(title)+'</h2><button class="b g" aria-label="Close" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'+body);document.getElementById('modal').classList.add('on','bottom');}
 const srow=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
@@ -4314,7 +4656,7 @@ function wireBack(){const m=document.getElementById('modal');let was=false;
  new MutationObserver(()=>{const on=m.classList.contains('on');if(on)nameControls(m);if(on===was)return;was=on;if(!phone())return;
   if(on){if(!(history.state&&history.state.sheet))history.pushState({sheet:1},'');}else if(history.state&&history.state.sheet)history.back();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
  new MutationObserver(()=>{if(m.classList.contains('on'))nameControls(m);}).observe(document.getElementById('sheet'),{childList:true});
- addEventListener('popstate',()=>{if(m.classList.contains('on'))closeM();else if(NAVOPEN){NAVOPEN=false;render();}});}
+ addEventListener('popstate',()=>{const h=new URLSearchParams(location.hash.slice(1));if((h.has('doc')||h.has('note'))&&!m.classList.contains('on'))laterOpenAddress();if(m.classList.contains('on'))closeM();else if(NAVOPEN){NAVOPEN=false;render();}});}
 /* ---- Audio: every recording and sound file, playable where it is listed ---- */
 const isAudio=f=>/^audio\//.test(f.type||'')||/\.(mp3|m4a|wav|ogg|oga|flac|aac)$/i.test(f.name||'');   // regex-ok: file format
 function audioItems(){if(!D)return [];const used=new Set(),out=[];for(const d of D.docs)for(const v of d.voice){used.add(v.hash);out.push({hash:v.hash,mime:v.mime,secs:v.secs,title:d.title,doc:d.id,eid:d.eid});}
@@ -4620,7 +4962,7 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
  if(!b){b=document.createElement('div');b.id='storebar';document.body.appendChild(b);}
  b.className='bad';b.textContent=bad?('Not saved: '+(r.lastError||(r.damaged+' damaged, '+r.gaps+' missing'))+(pending?' ('+pending+' waiting)':'')):('Saving… '+pending+' pending');}
 (async()=>{await boot();if(!D)return;   // a link screen (password, pairing code, shared file) stands in place of the app
- render();storebar();setInterval(storebar,1000);setInterval(startServing,5000);startServing();ocAutoRedeem();startUpdates();wireBack();nameControls(document.body);
+ render();storebar();setInterval(storebar,1000);setInterval(startServing,5000);startServing();ocAutoRedeem();startUpdates();wireBack();laterOpenAddress();nameControls(document.body);
  // a tab is also a worker peer: every N seconds, fold the log and run any due poll/schedule trigger (while the tab is open).
  // The headless node / server run the same loop always-on; the log's claims keep them from double-running.
  // everything, if the person said linked devices may run automations here; otherwise only what was switched on from this device
@@ -4690,6 +5032,7 @@ function webRow(q){const t=String(q||'').trim();if(!t||!BZC)return null;const c=
  if(c.kind==='search')return {icon:'magnifying-glass',label:'Search the web for \u201c'+t.slice(0,60)+'\u201d',hint:'Web search',web:'search',run:()=>webGo(t)};
  return null;}
 async function webGo(text){const c=BZC?BZC.classify(text,bzOpts()):{kind:'empty'};if(c.kind!=='web'&&c.kind!=='search'){if(c.why)alert(c.why);return;}
+ if(usePasted(String(text||'').trim()))return;   // a Foldbase link opens here, in this page, instead of becoming a web search
  // a search, where the app has no real Chromium to show a search engine in: its results are drawn by the app (searchpage.js), because a search engine refuses a frame and the Browser would show a blank
  if(c.kind==='search'&&!(window.foldbaseHost&&window.foldbaseHost.browser)&&typeof openSearch==='function'){openSearch(text);return;}
  await openBrowser();if(!(BZ&&BZ.command))return;

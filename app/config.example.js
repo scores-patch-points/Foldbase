@@ -6,4 +6,6 @@
 //   gmail:<client id>        the person's own Gmail, as sealed messages in a hidden label (app/gmail.mjs); added from the app, not from here
 //   outlook:<tenant>/<application id>   the person's own Microsoft 365 / Outlook mailbox through Graph (app/outlook.mjs); jmap:api.fastmail.com   their Fastmail (app/jmap.mjs). Both are added from the app.
 // window.EODB_MS_APP = '11111111-2222-3333-4444-555555555555';   // your Microsoft application id (public, no secret): the first screen's "I kept this space in my email" uses it instead of asking
+// window.EODB_GITHUB_CLIENT_ID = 'Iv23livftc7ZekSCjCvL';   // our GitHub App (foldbase.org): already baked in, set here only to use a different one. Register this copy's callback address (its origin + /oauth-callback.html) as a redirect URI in the app's settings.
+// window.EODB_GITHUB_CLIENT_SECRET = '...';   // the app's secret: the code exchange needs it. Keep it on devices you trust (your own machines, the hosted app), or omit it and connect with a personal access token instead.
 window.EODB_ROUTES = ['mailbox:https://mail.example.org#PUT-THE-TOKEN-HERE'];
