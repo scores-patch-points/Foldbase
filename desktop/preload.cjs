@@ -36,6 +36,9 @@ const browser = {
   download: (id, action) => call('download', id, action),
   clear: (what) => call('clear', !!(what && what.cookies), !!(what && what.cache)),
   configure: (settings) => call('configure', !!(settings && settings.keep)),
+  /** top strip: in/out traffic that touches Foldbase data + firewall/VPN/proxy facts */
+  net: () => call('net'),
+  traffic: (n) => call('traffic', n),
   subscribe(listener) { const f = (_event, ev) => listener(ev); ipcRenderer.on(CH + 'event', f); return () => ipcRenderer.removeListener(CH + 'event', f); },
   dispose: () => call('dispose'),
 };
