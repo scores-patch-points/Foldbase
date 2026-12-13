@@ -41,7 +41,9 @@
     "app/hyphae/pair.mjs",
     "app/hyphae/reseal.mjs",
     "app/commons-clock.mjs",
+    "app/commons-cover.mjs",
     "app/commons-dmd.mjs",
+
     "app/commons-escape.mjs",
     "app/commons-fairness.mjs",
     "app/commons-fdic.mjs",
