@@ -45,12 +45,16 @@ import * as Br from './branches.mjs';
 import { keptList } from './viewkept.mjs';
 import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { openWitness } from './witness.mjs';
+import * as E from './envelope.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { deviceCode, sameCode, stillVerified } from './welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
 import { bulkOf } from './hyphae/bulk.mjs';
 import { pruneSet } from './hyphae/prune.mjs';
 import * as Rules from './hyphae/rules.mjs';
+import * as Reseal from './hyphae/reseal.mjs';
+import { makePeerReluctance, observeVerified } from './commons-peer.mjs';
+import { orderDirectPeers } from './commons-transport.mjs';
 import { APP_KINDS } from './kinds.mjs';
 import { withApp } from './space-app.mjs';
 import { serveFiles as serveSpaceFiles, listFiles as listSpaceFiles } from './file-gateway.mjs';
@@ -233,7 +237,7 @@ export function admission(inner, h, keptFn) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [] } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [] } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
@@ -283,7 +287,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // Devices whose short code this person has compared with the person it belongs to, by voice: { devicePub: the key to be written to that was compared }. Kept with this device's secrets, never in the log: it is
   // this device's judgement, and another device's word that a key is right would be no better than the log's.
   let verifiedMembers = {}; try { const v = await store.getSecret('verified-members'); if (v) verifiedMembers = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
-  const mustWrite = () => { if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
+  const mustWrite = () => { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys: it can look but not change anything, and never again as itself'); if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
   // branching histories: what is kept of the open line's view (the log only grows, so its length says whether it is still current), and the choice itself
   let viewKept = { n: -1, open: null, out: null };
   const keepOpen = () => { store.putSecret('branch', te.encode(openBranch)).catch(() => {}); };
@@ -337,6 +341,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // verification: done in full once at open, then incrementally for what this device signs
   let capsNow = [];   // the grants in force, as of the last verification
   let okSet = new Set(), sigOf = new Map(), signing = null, timer = null, listeners = new Set(), statusListeners = new Set();
+  // self-removal (an ant that leaves the nest): withdrawn (stop syncing/serving, keep secrets, reversible, in memory only so a restart resumes) and dead (withdrawn and the device keys destroyed, irreversible). Only ever about this device, never another.
+  let withdrawn = null, dead = null;
+  // stigmergic peer reluctance (trail evaporation, not exile): per-writer reluctance from MY verification, never shared, never a verdict. A writer whose entries stop verifying gets tried last, not refused; good behavior evaporates it.
+  const peerReluctance = makePeerReluctance();
   // entries THIS device wrote: signed with its key, or written here and not signed yet. The writer's name alone would not show it (any linked device
   // can be granted any guest.* name).
   const mineIds = new Set();
@@ -346,9 +354,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const NOT_ALLOWED = ['signer not authorized', 'key may not speak as this writer', 'key has no write right', "outside the key's scope", 'capability not yet valid', 'capability expired'];
   // the page's LOG, kept between calls and extended at the end (viewkept.mjs): `viewAll` and `view` were an object for every entry of the log each time they were asked. stale(): who is refused or has vouched changed; touched(ids): signing did.
   const keptAll = keptList({ entries: () => core.entries(h), include: (e) => !INFRA.has(e.kind) && !!KIND_OP[e.kind] && !refused.has(e.id), shape: (e, seq) => shape(e, seq), count: (x) => x.op === 'branch+' });
-  const recompute = () => { keptAll.stale(); const v = A.verifyAccess(h, { roots }); capsNow = v.caps; okSet = new Set(v.counted); refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why)).map((u) => u.id)); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write')); saveVerified(); };
-  const signNow = () => { if (!core.entries(h).some((e) => e.kind === 'frame')) return 0;   // a guest has no frame until it has received the founder's
-    const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) { for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } keptAll.touched(e.body.ids); } } return r.signed; };
+  const recompute = () => { keptAll.stale(); const v = A.verifyAccess(h, { roots }); capsNow = v.caps; okSet = new Set(v.counted); refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why)).map((u) => u.id)); sigOf = new Map(); const all = core.entries(h); for (const e of all) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write')); observeVerified(peerReluctance, { entries: all, counted: v.counted, uncounted: v.uncounted }); saveVerified(); };
+  const signNow = () => { if (dead) return 0; if (!core.entries(h).some((e) => e.kind === 'frame')) return 0;   // a dead device signs nothing; a guest has no frame until it has received the founder's
+    const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) { for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } keptAll.touched(e.body.ids); if (e.body.ids.some((id) => { const x = core.entries(h).find((y) => y.id === id); return x && x.kind === 'retract'; })) recompute(); } } return r.signed; };
   signNow(); recompute();
   // left unsigned by a tab that closed at once: before anything has come from the network, an unsigned entry under this device's name was written here
   for (const e of core.entries(h)) if (!sigOf.has(e.id) && String(e.by).startsWith(guest ? `guest.${devId}.` : `${devId}.`)) mineIds.add(e.id);
@@ -632,7 +640,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const uri of uris) { const scheme = uri.split(':')[0]; const make = rawAdapters[scheme]; if (!make || isHand(uri)) continue;
       const no = refusedHere(uri); if (no) { routeHealth.set(uri, { ok: false, error: `refused: ${no}`, at: Date.now() }); continue; }   // a link's route too
       // connected browsers: devices, so they are sent to and taken from, but nothing stays there (`direct`: what they hold is in their memory)
-      if (isDirect(uri)) { const peers = await make(uri); for (const l of peers ? peers.links() : []) out.push({ uri: l.uri, raw: l.raw, node: l.node, live: true, direct: true, carrier: track(l.uri, N.segmentCarrier(l.raw, key, keyId(share.key))) }); continue; }
+      if (isDirect(uri)) { const peers = await make(uri); const links = orderDirectPeers(peers ? peers.links() : [], { myDevices, reluctanceOf: (id) => peerReluctance.level(id) }); for (const l of links) out.push({ uri: l.uri, raw: l.raw, node: l.node, live: true, direct: true, carrier: track(l.uri, N.segmentCarrier(l.raw, key, keyId(share.key))) }); continue; }
       try { const made1 = made.get(uri) || guard(uri, await make(uri, share && share.key)); made.set(uri, made1); const sealer = share ? N.nameSealer(share.key) : null, sealed = sealer ? N.sealedBlobNames(made1, sealer) : made1, raw = scheme === 'lora' ? listedOnce(sealed) : sealed; out.push({ uri, raw, carrier: track(uri, key ? N.segmentCarrier(raw, key, keyId(share.key), sealer) : raw) }); } catch (e) { routeHealth.set(uri, { ok: false, error: String(e.message || e), at: Date.now() }); } }
     // `live(key)` names the routes that exist only while someone is there (nearby.mjs: a phone beside this one). They are never saved, put in a link or
     // learned from the log, and one that has gone is forgotten, so that it does not go on counting as connected.
@@ -1007,6 +1015,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let syncGate = null;   // (not `gate`: that name is the pharos admission gate, imported above)
   function syncOnce(opts) {
     if (!share) return Promise.resolve(null);
+    if (withdrawn || dead) return Promise.resolve({ published: 0, fetched: 0, quarantined: 0, routes: 0, skipped: true, withdrawn: true });
     if (syncGate) return Promise.resolve().then(syncGate).then((ok) => (ok ? syncPass(opts) : { error: 'paused: not on your VPN', paused: true }), () => ({ error: 'paused: not on your VPN', paused: true }));
     return syncPass(opts);
   }
@@ -1782,8 +1791,49 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** 32 bytes kept inside this space's encrypted store, for sealing what the page keeps beside it (accounts.js): readable only once unlocked */
     async vaultKey() { let k = await store.getSecret('vault-key'); if (!k) { k = globalThis.crypto.getRandomValues(new Uint8Array(32)); await store.putSecret('vault-key', k); } return new Uint8Array(k); },
     get boxPublic() { return boxPub; },
-    async sealFor(boxHex, text) { if (!HEX(130)(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text)))); },
-    async openSealed(w) { if (!boxPrivate) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await unwrapKey(boxPrivate, w))); },
+    async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!HEX(130)(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text)))); },
+    async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxPrivate) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await unwrapKey(boxPrivate, w))); },
+    /** the lock ids this device can open, from the `lock=` cards in the log: Map<lockId hex, CryptoKey>, for reading a locked object off a route. Rebuilt when asked (lock cards are rare). */
+    async lockRing() {
+      const cards = core.entries(h).filter((e) => e.kind === 'lock').map((e) => e.body);
+      return Reseal.lockRing(cards, { unwrap: Reseal.deviceWrap(space).unwrap });
+    },
+    /** open a locked object off a route by its card's name: fetch the bytes at `cardName` from the routes that hold them (a plain name falls back when it is not sealed), and open the lock this device holds. null if it is not there or will not open. */
+    async readLocked(cardName, { aad = 'eodb-file/1' } = {}) {
+      const ring = await space.lockRing();
+      if (!ring.size) return null;
+      const ringFn = (e) => ring.get(e) || null;
+      const rs = await routes();
+      for (const r of rs) {
+        if (!r.raw || typeof r.raw.get !== 'function') continue;
+        let bytes; try { bytes = await r.raw.get(cardName); } catch (e) { continue; }
+        if (!bytes || !E.isEnvelope(bytes)) continue;
+        const plain = await E.open(bytes, { ring: ringFn, aad, name: cardName });
+        if (plain) return plain;
+      }
+      return null;
+    },
+    /** withdraw this device: stop syncing and serving, keep the secrets. An ant that feels sick leaves the nest area but stays alive: reversible by resume, or by a restart (withdrawal is in memory only; a sickness that persists re-withdraws). */
+    withdrawSelf(reason) {
+      if (dead) return { ok: false, why: 'dead' };
+      withdrawn = { reason: String(reason || 'withdrawn'), at: Date.now() };
+      return { ok: true, ...withdrawn };
+    },
+    /** come back: clear a withdrawal, if the keys to do it with are still here. A death cannot be undone. */
+    resumeSelf() {
+      if (dead) return { ok: false, why: 'dead' };
+      const was = !!withdrawn; withdrawn = null;
+      return { ok: true, resumed: was };
+    },
+    /** kill this device: withdraw, then destroy its keys so it can never speak as itself again. Irreversible. A new device joins fresh; the log it holds is untouched. */
+    async killSelf(reason, { withRoot = false } = {}) {
+      withdrawn = { reason: String(reason || 'killed'), at: Date.now() };
+      const shred = async (label, n = 32) => { try { await store.putSecret(label, globalThis.crypto.getRandomValues(new Uint8Array(n))); } catch (e) { /* best effort: the in-memory death below still holds */ } };
+      await shred('device-seed'); await shred('box-private', 97); await shred('box-public', 65);
+      if (withRoot && !guest) await shred('root-seed');
+      dead = { reason: String(reason || 'killed'), at: Date.now(), withRoot: !!(withRoot && !guest) };
+      return { ok: true, ...dead };
+    },
     /** say that a linked mirror is an always-on server, or stop saying it. It is the founder's word: a mirror can write nothing, this included. */
     markAlwaysOn(pub, on) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can mark a mirror');
@@ -2255,7 +2305,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     pace() { return pacer ? pacer.state().map((x) => ({ route: labelOf(x.uri), wait: x.wait, dueIn: x.dueIn })) : null; },
     /** where repair is being held back on this device's own routes (commons-repair.mjs): names waiting, the most sends of one name, and whether the route is noted as suspect; or null when the ladder is off */
     repair() { return ladder ? ladder.state().map((x) => ({ route: labelOf(x.uri), waiting: x.waiting, worst: x.worst, suspect: x.suspect })) : null; },
-    network() { const devSelf = writer.split('.').slice(0, writer.startsWith('guest.') ? 2 : 1).join('.'); return { name, self: devSelf, selfName: deviceName, peers: space.peers(), names: space.deviceNames(), routes: [...routeHealth.entries()].map(([uri, h]) => ({ uri, scheme: uri.split(':')[0], ok: !!h.ok, error: h.error || null, at: h.at || null })) }; },
+    network() { const devSelf = writer.split('.').slice(0, writer.startsWith('guest.') ? 2 : 1).join('.'); return { name, self: devSelf, selfName: deviceName, withdrawn: !!withdrawn, dead: !!dead, peers: space.peers(), names: space.deviceNames(), routes: [...routeHealth.entries()].map(([uri, h]) => ({ uri, scheme: uri.split(':')[0], ok: !!h.ok, error: h.error || null, at: h.at || null })) }; },
     /** the dev connection graph (graph.mjs): nodes + edges + serializers */
     networkGraph() { return G.networkGraph(this.network()); },
     networkDot() { return G.toDOT(this.networkGraph()); },
@@ -2265,7 +2315,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** signing or saving progressed (flags and counts changed, the data did not) */
     onStatus(f) { statusListeners.add(f); return () => statusListeners.delete(f); },
     close() { shut = true; clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); stopListen(); store.close(); blobStore.close(); },
-    _handle: h, _store: store, _kept: keptAll,
+    _handle: h, _store: store, _kept: keptAll, _peerReluctance: peerReluctance,
   };
   /** who let each of `list` (space.devices()) in. A device's grant leads back, key by key, to a link the founder made (a link's holder may make links from it, so there can be several steps); that link
    *  is a member's (share.sponsors.links) or nobody's (null). A grant from the root itself names no link, so what a removal wrote down (share.sponsors.entered) is read too. */

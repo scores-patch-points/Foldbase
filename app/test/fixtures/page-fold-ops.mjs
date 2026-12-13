@@ -24,7 +24,7 @@ export function randomOp(R, L) {
   if (r < 0.79) return ['cmt=', { doc: D(), id: 'c' + int(3), resolved: true }];
   if (r < 0.80) return ['share+', { doc: D(), who: 'x', role: 'view' }];
   if (r < 0.82) return ['voice+', { doc: D(), hash: 'h' + int(3), secs: 3, mime: 'audio/webm' }];
-  if (r < 0.83) return ['voice-t=', { doc: D(), hash: 'h' + int(3), words: ['a'], model: 'm' }];
+  if (r < 0.83) return ['voice-t=', { doc: D(), hash: 'h' + int(3), words: [['a', 0.1, 0.5]], model: 'm', text: 'a', lang: 'en', ...(R() < 0.5 ? { edited: true } : {}), ...(R() < 0.5 ? { waveform: true } : {}) }];
   if (r < 0.84) return ['shs=', { doc: D(), tabs: [{ id: 's' + int(2), name: 'S' }], resources: [1] }];
   if (r < 0.85) return ['shc=', { doc: D(), cells: [['s0', int(3), int(3), 'v']] }];
   if (r < 0.86) return ['form+', { id: 'fm' + int(3), tb: T(), json: '{}' }];

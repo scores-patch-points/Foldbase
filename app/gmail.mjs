@@ -124,3 +124,97 @@ export function gmailSender(clientId, { token = () => savedToken(clientId, 'send
 export function gmailCarrier(clientId, { token, api, shard = SHARD, fresh = 15000, retries = 3, concurrency = 4, cacheBytes, drop } = {}) {
   return mailCarrier(gmailAdapter(clientId, { token, api, retries, drop }), { shard, fresh, concurrency, cacheBytes });
 }
+
+// ---- staying signed in: one normal Google login, then the app acts on its own ----
+//
+// The sign-in above (signIn) is a token for this tab only: it dies within the hour and cannot come back
+// without the person. A durable login is an authorization CODE (PKCE, no secret needed for a public client)
+// traded for tokens with offline access: Google answers a refresh token, and any device holding it mints its
+// own access tokens from then on — that is what "stays logged in" is made of. Narrow scopes on purpose:
+// readonly for reading, send for sending, the app's own private Drive folder (drive.appdata: only what this
+// app put there, so the same sign-in opens the person's spaces), openid+email so the app can say who signed
+// in. Never gmail.modify, never the whole Drive.
+export const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+export const MAIL_SCOPES = 'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive.appdata';
+
+/** the address to send the person to for a durable grant. Offline access + consent every time, so a refresh token comes back even when one was given before. */
+export function authCodeUrl({ clientId, scope = MAIL_SCOPES, challenge, state, redirect }) {
+  if (!clientId) throw new Error('this login has no app of its own yet: give its client id');
+  const q = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirect || '', access_type: 'offline', prompt: 'consent' });
+  q.set('scope', scope || '');
+  if (state) q.set('state', state);
+  if (challenge) { q.set('code_challenge', challenge); q.set('code_challenge_method', 'S256'); }
+  return `${AUTH_URL}?${q}`;
+}
+
+const form = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== '' && v != null)).toString();
+
+/** trade the answered code for tokens. The secret goes only when the client has one (a Desktop-type client needs none). tokenUrl names a stand-in in tests. */
+export async function exchangeCodeToken({ code, verifier, redirect, clientId, clientSecret = '', tokenUrl = TOKEN_URL }, fetcher = (...a) => fetch(...a)) {
+  const r = await fetcher(tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: form({ grant_type: 'authorization_code', code, client_id: clientId || '', code_verifier: verifier || '', redirect_uri: redirect || '', client_secret: clientSecret }), signal: AbortSignal.timeout(WAIT_MS) });
+  let data = null;
+  try { data = await r.json(); } catch { /* an answer without a body is no answer */ }
+  if (!r.ok || (data && data.error)) throw new Error('Google would not trade the answer (' + ((data && (data.error_description || data.error)) || ('HTTP ' + r.status)) + ')');
+  if (!data || !data.access_token) throw new Error('Google answered but gave no token');
+  return data;
+}
+
+/** mint a fresh access token from a stored refresh token. Google sometimes rotates it: the answer carries the replacement. */
+export async function refreshAccessToken({ refreshToken, clientId, clientSecret = '', tokenUrl = TOKEN_URL }, fetcher = (...a) => fetch(...a)) {
+  if (!refreshToken) throw new Error('sign in with Google again');
+  const r = await fetcher(tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: form({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId || '', client_secret: clientSecret }), signal: AbortSignal.timeout(WAIT_MS) });
+  let data = null;
+  try { data = await r.json(); } catch { /* as above */ }
+  if (!r.ok || (data && data.error)) throw Object.assign(new Error(`Google would not renew the sign-in (${(data && (data.error_description || data.error)) || ('HTTP ' + r.status)})`), { code: data && data.error });
+  if (!data || !data.access_token) throw new Error('Google answered but gave no token');
+  return data;
+}
+
+/** a live access token: the saved one while it lasts, else one minted from the refresh token and kept via saver. Throws when nobody is signed in. */
+export async function freshToken(saved, { clientId = '', clientSecret = '', saver = null, fetcher, tokenUrl } = {}) {
+  if (saved && saved.access_token && saved.until && saved.until > Date.now()) return saved.access_token;
+  const data = await refreshAccessToken({ refreshToken: saved && saved.refresh_token, clientId: clientId || (saved && (saved.clientId || saved.client_id)) || '', clientSecret: clientSecret || (saved && saved.clientSecret) || '', tokenUrl }, fetcher);
+  const next = { ...(saved || {}), access_token: data.access_token, until: Date.now() + (Number(data.expires_in || 3600) - 60) * 1000, error: '' };
+  if (data.refresh_token) next.refresh_token = data.refresh_token;
+  if (saver) await saver(next);
+  return next.access_token;
+}
+
+const headerOf = (headers, name) => (headers || []).filter((h) => String(h.name).toLowerCase() === String(name).toLowerCase()).map((h) => String(h.value || ''))[0] || '';
+const messageIdOf = (headers) => headerOf(headers, 'Message-ID').replace(/[<>\s]/g, '');   // the same id parseMessage reads off the raw message, so listings dedupe against full reads
+
+/** one message whole, as it arrived (RFC822 text): what a mail reader parses without a helper. Null when Gmail no longer has it. */
+export async function gmailRaw(id, { token, api = API } = {}, fetcher = (...a) => fetch(...a)) {
+  const t = typeof token === 'function' ? await token() : token;
+  if (!t) throw new Error('sign in with Google again');
+  const r = await fetcher(`${api}/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=raw&fields=raw`, { headers: { authorization: `Bearer ${typeof token === 'function' ? await token() : t}` }, signal: AbortSignal.timeout(WAIT_MS) });
+  if (r.status === 404) return null;
+  if (r.status === 401) throw Object.assign(new Error('sign in with Google again'), { code: 401 });
+  if (!r.ok) throw new Error(`Gmail would not read a message (${r.status})`);
+  const latin = unb64url((await r.json()).raw || '');   // atob gives one char per byte
+  return new TextDecoder().decode(Uint8Array.from(latin, (c) => c.charCodeAt(0)));
+}
+
+/** the newest inbox mail, newest first: [{ id, threadId, mid, subject, from, date, snippet }]. Metadata only: bodies stay on Google's side until they are opened. */
+export async function gmailInbox({ token, q = 'in:inbox', max = 10, api = API } = {}, fetcher = (...a) => fetch(...a)) {
+  const t = typeof token === 'function' ? await token() : token;
+  if (!t) throw new Error('sign in with Google again');
+  const call = async (path, opts = {}) => {
+    const r = await fetcher(api + path, { ...opts, headers: { ...(opts.headers || {}), authorization: `Bearer ${typeof token === 'function' ? await token() : t}` }, signal: AbortSignal.timeout(WAIT_MS) });
+    if (r.status === 401) throw Object.assign(new Error('sign in with Google again'), { code: 401 });
+    return r;
+  };
+  const l = await call(`/gmail/v1/users/me/messages?q=${encodeURIComponent(q)}&maxResults=${Math.max(1, Math.min(50, Number(max) || 10))}&fields=messages(id,threadId),nextPageToken,resultSizeEstimate`);
+  if (!l.ok) throw new Error(`Gmail would not list the inbox (${l.status})`);
+  const ids = ((await l.json()).messages || []).map((m) => ({ id: m.id, threadId: m.threadId }));
+  const out = [];
+  for (const m of ids) {
+    const r = await call(`/gmail/v1/users/me/messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date&metadataHeaders=Message-ID&fields=id,threadId,snippet,payload/headers`);
+    if (r.status === 404) continue;
+    if (!r.ok) throw new Error(`Gmail would not read a message (${r.status})`);
+    const j = await r.json(), headers = (((j.payload || {}).headers) || []);
+    out.push({ id: j.id || m.id, threadId: j.threadId || m.threadId, mid: messageIdOf(headers), subject: headerOf(headers, 'Subject'), from: headerOf(headers, 'From'), date: headerOf(headers, 'Date'), snippet: String(j.snippet || '').replace(/\s+/g, ' ').slice(0, 200) });
+  }
+  return out;
+}

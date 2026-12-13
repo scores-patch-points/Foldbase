@@ -20,11 +20,11 @@
 import * as E from '../envelope.mjs';
 import * as A from '../vendor/pharos/access.mjs';
 import { signBytes, verifyBytes, isLine } from '../vendor/pharos/identity.mjs';
+import { LOCK_KIND } from './kinds.mjs';
 
 const te = new TextEncoder(), td = new TextDecoder();
 export const LOCK_VERSION = 1;
-/** the kind a card would be written as, if the owner chooses a log entry (SCOPES.md): it says what "latest" means for it. NOT in the kind table: the pins are not changed. */
-export const LOCK_KIND = { op: 'lock=', kind: 'lock', cell: 'REC·Figure', addr: (b) => `lock:${b.addr}`, latest: 'descent' };
+export { LOCK_KIND };
 export class LockError extends Error { constructor(code, message) { super(message); this.name = 'LockError'; this.code = code; } }
 const bad = (code, message) => { throw new LockError(code, message); };
 
@@ -113,6 +113,23 @@ export async function openLocked(object, card, { unwrap, aad, name } = {}) {
     }
     return null;
   } catch (e) { return null; }
+}
+
+/** the ring the engine reads a locked object with: from the `lock=` cards it holds, the ones this device's own key can unwrap give a lock id to the key of that lock. A card whose wraps this device cannot
+ *  open (a reader who was withdrawn, or another reader's card) is simply not in the ring, so an object it must not read stays closed. Returns Map<lock id hex, CryptoKey>. */
+export async function lockRing(cards, { unwrap } = {}) {
+  const ring = new Map();
+  if (typeof unwrap !== 'function') return ring;
+  for (const card of cards || []) {
+    if (!card || typeof card.lock !== 'string' || !Array.isArray(card.wraps)) continue;
+    for (const w of card.wraps) {
+      let L; try { L = await unwrap(unb64u(w)); } catch (e) { continue; }
+      if (!(L instanceof Uint8Array) || L.length !== 32 || await lockIdOf(L) !== card.lock) continue;
+      ring.set(card.lock, await keyOf(L));
+      break;
+    }
+  }
+  return ring;
 }
 
 /** lock an object again: open it with the reader's own key, and make the next lock for `readers` (who are the readers NOW) at `next.name`. null if this reader cannot open it: only a reader of the old lock can lock it again. */

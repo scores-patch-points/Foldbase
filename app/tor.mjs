@@ -66,15 +66,20 @@ export function torFlags(argv) {
   return { mode, socks };
 }
 
-/** the choice kept in a node's directory: { mode, socks }, or null if there is none. One that cannot be read throws: it is never taken for none. */
+/** a SOCKS sign-in for this installation alone: Tor puts streams with different sign-ins on different circuits (IsolateSOCKSAuth), so what Foldbase sends is never
+ *  on a circuit with what Tor Browser or anything else sends through the same daemon. The sign-in is only ever shown to the SOCKS port on this computer, never on the network. */
+export const SOCKS_USER = 'foldbase';
+export function newSocksPass() { return [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); }
+
+/** the choice kept in a node's directory: { mode, socks, user, pass }, or null if there is none. One that cannot be read throws: it is never taken for none. */
 export function savedChoice(dir) {
   const file = path.join(dir, FILE), unreadable = () => new Error(`${file} cannot be read, so nothing was started. Remove it, or say --tor-only, --tor or --tor off.`);
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw unreadable(); }
-  try { const c = JSON.parse(text); if (c.mode !== 'only' && c.mode !== 'use') throw unreadable(); parseSocks(c.socks); return { mode: c.mode, socks: c.socks }; } catch { throw unreadable(); }
+  try { const c = JSON.parse(text); if (c.mode !== 'only' && c.mode !== 'use') throw unreadable(); parseSocks(c.socks); return { mode: c.mode, socks: c.socks, user: c.user || SOCKS_USER, pass: c.pass || null }; } catch { throw unreadable(); }
 }
 
 /** what this start of the node does: the command line, else what an earlier start kept. Keeps what the command line says.
- *  -> { mode: 'only' | 'use' | null, socks, was: the mode kept before, or null } */
+ *  -> { mode: 'only' | 'use' | null, socks, user, pass, was: the mode kept before, or null } */
 export function torChoice(argv, dir) {
   const asked = torFlags(argv), file = path.join(dir, FILE);
   let saved = null; try { saved = savedChoice(dir); } catch (e) { if (!asked.mode) throw e; }
@@ -82,11 +87,12 @@ export function torChoice(argv, dir) {
   if (!mode) {
     if (asked.socks) throw new Error('--tor-socks goes with --tor or --tor-only. Nothing was started.');
     if (asked.mode === 'off') fs.rmSync(file, { force: true });
-    return { mode: null, socks: null, was: saved && saved.mode };
+    return { mode: null, socks: null, user: null, pass: null, was: saved && saved.mode };
   }
   const socks = asked.socks || (saved && saved.socks) || DEFAULT_SOCKS; parseSocks(socks);
-  if (asked.mode || asked.socks) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, `${JSON.stringify({ mode, socks })}\n`); }
-  return { mode, socks, was: saved && saved.mode };
+  const user = SOCKS_USER, pass = (saved && saved.pass) || newSocksPass();
+  if (asked.mode || asked.socks || !saved?.pass) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, `${JSON.stringify({ mode, socks, user, pass })}\n`); }
+  return { mode, socks, user, pass, was: saved && saved.mode };
 }
 
 /* ---- SOCKS5 (RFC 1928), no sign-in, CONNECT by name ----------------------------------------------------------------------- */
@@ -107,12 +113,13 @@ const address = (host) => {
   return name.length && name.length < 256 ? Buffer.concat([Buffer.from([3, name.length]), name]) : null;
 };
 
-/** a TCP connection to host:port made by the SOCKS server at `proxy`, which is given the name and looks it up itself. Resolves the socket. */
-export function socksConnect(proxy, host, port, { signal, timeoutMs = CONNECT_MS } = {}) {
+/** a TCP connection to host:port made by the SOCKS server at `proxy`, which is given the name and looks it up itself. Resolves the socket. `user`/`pass` isolate this installation's circuits from anything else using the same daemon (IsolateSOCKSAuth): a server that will not sign Foldbase in is refused, so nothing ever shares a circuit. */
+export function socksConnect(proxy, host, port, { user = SOCKS_USER, pass = null, signal, timeoutMs = CONNECT_MS } = {}) {
   const where = `${proxy.host.includes(':') ? `[${proxy.host}]` : proxy.host}:${proxy.port}`, to = address(host);
   return new Promise((resolve, reject) => {
     if (signal && signal.aborted) return reject(signal.reason);
     if (!to || !(port > 0 && port < 65536)) return reject(failed(`${host}:${port} is not an address`));
+    if (!user || !pass) return reject(failed('no SOCKS sign-in: Foldbase does not share a Tor circuit'));
     const sock = new net.Socket();
     let over = false, answered = false, timer = null;
     const stop = () => end(signal.reason);
@@ -132,9 +139,14 @@ export function socksConnect(proxy, host, port, { signal, timeoutMs = CONNECT_MS
     if (signal) signal.addEventListener('abort', stop, { once: true });
     sock.once('connect', async () => {
       answered = true;
-      sock.write(Buffer.from([5, 1, 0]));
+      const ub = Buffer.from(user, 'utf8'), pb = Buffer.from(pass, 'utf8');
+      if (!ub.length || ub.length > 255 || pb.length > 255) return end(failed('the SOCKS sign-in is not a name and a secret'));
+      sock.write(Buffer.from([5, 2, 0, 2]));
       const hello = await read(2);
-      if (hello[0] !== 5 || hello[1] !== 0) return end(failed(`what listens at ${where} is not a SOCKS port that can be used without signing in`));
+      if (hello[0] !== 5 || hello[1] !== 2) return end(failed(`what listens at ${where} will not sign Foldbase in alone: nothing is sent where it would share a circuit`));
+      sock.write(Buffer.concat([Buffer.from([1, ub.length]), ub, Buffer.from([pb.length]), pb]));
+      const ok = await read(2);
+      if (ok[0] !== 1 || ok[1] !== 0) return end(failed(`the SOCKS port at ${where} refused Foldbase's sign-in`));
       sock.write(Buffer.concat([Buffer.from([5, 1, 0]), to, Buffer.from([port >> 8, port & 255])]));
       const head = await read(4);
       if (head[0] !== 5 || head[1] !== 0) return end(failed(`Tor could not reach ${host}: ${SAYS[head[1]] || `reply ${head[1]}`}`));
@@ -159,7 +171,7 @@ export const torOnlyRefusal = (what, why = 'it cannot go through Tor') => Object
 async function dialTor(host, port, { signal } = {}) {
   const name = String(host).replace(/^\[|\]$/g, '');   // regex-ok: address framing
   if (internalHost(name)) throw failed(`${name} is on this computer or this network: Tor cannot reach it, and it is not connected to directly`);
-  return socksConnect(active.proxy, name, Number(port), { signal });
+  return socksConnect(active.proxy, name, Number(port), { user: active.user, pass: active.pass, signal });
 }
 /** for code that opens its own TCP connection (mail, the direct link): a promise of a socket through Tor, or null when this one does not go through Tor */
 export const torDial = (host, port, opts) => (throughTor(host) ? dialTor(host, port, opts) : null);
@@ -259,10 +271,10 @@ const dialed = (args) => {
 const namesOf = (o) => { const out = new Set(); for (let at = o; at && at !== Object.prototype; at = Object.getPrototypeOf(at)) for (const k of Object.getOwnPropertyNames(at)) out.add(k); return [...out]; };
 
 /** replace the ways this process reaches out, for as long as it runs. Call it before anything that might reach out is loaded. */
-export function installTor({ mode, socks = DEFAULT_SOCKS }) {
+export function installTor({ mode, socks = DEFAULT_SOCKS, user = SOCKS_USER, pass = null } = {}) {
   if (active) throw new Error('Tor is already set for this program');
   if (mode !== 'only' && mode !== 'use') throw new Error(`unknown Tor mode "${mode}"`);
-  active = Object.freeze({ mode, socks, proxy: parseSocks(socks) });
+  active = Object.freeze({ mode, socks, proxy: parseSocks(socks), user: user || SOCKS_USER, pass: pass || newSocksPass() });
   const only = mode === 'only';
   const byName = (host) => Object.assign(new Error(`${host} is a .onion address: it is reached only through Tor, never looked up or dialed from here`), { code: 'TOR_ONLY' });
 

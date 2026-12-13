@@ -5,6 +5,7 @@
 // JARGON (token, API, encrypt, sealed, route, key and the rest). "Locked" is the word for protected. What Gmail does for a person is said in three short steps, and nothing more about it until they
 // choose to set it up.
 import { ROLE_INFO, RULE } from './network-plan.mjs';
+import { nodeColor } from './color-word.mjs';
 
 /** words a person never has to read. The test fails if any appears in COPY. (Names of things people already know, like Gmail, Google Drive and relay, are fine.) */
 export const JARGON = ['oauth', 'api', 'token', 'json', 'encrypt', 'encrypted', 'encryption', 'sealed', 'segment', 'carrier', 'route', 'routes', 'protocol', 'webrtc', 'cors', 'hash', 'pharos', 'ciphertext',
@@ -104,12 +105,22 @@ export const COPY = {
     waiting: 'Waiting for the other device\u2026', connecting: 'Connecting\u2026', connected: 'Connected. The other device is now part of this network.', failed: 'It did not connect',
     notOurs: 'That is not a code made by this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste the code instead.',
     copy: 'Copy the code', copied: 'Copied.', close: 'Close', making: 'Making the code\u2026',
+    sasLabel: 'If asked, read these sixteen letters aloud:',
+    tap: 'Tap a tag instead', tapWrote: 'The tag holds the code. Hold a phone to it and it reads the code.',
+    play: 'Play the short code', stopPlay: 'Stop playing', playNote: 'The other device hears sixteen letters and checks them itself. Nothing to read aloud.',
+    listen: 'Listen for it', stopListen: 'Stop listening', heardMatch: 'Heard, and they match. No need to read anything aloud.',
+    heardDifferent: 'That is not the same code. Do not connect. Ask them to show it again.',
+    heardNothing: 'Heard nothing. Try the camera instead.', micRefused: 'The microphone was not allowed. Type or scan instead.',
   },
   // the new device's side: it has scanned or pasted the first code, and shows its own
   join: {
     title: 'I have a link from another device', line: 'Paste a link or a code from your other device, or scan its code with the camera.', scan: 'Scan a code', stopScan: 'Stop scanning', placeholder: 'Paste the link or code', go: 'Continue', cancel: 'Cancel',
     notOurs: 'That is not a link or a code from this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste it instead.',
     showTitle: 'Show this to the other device', showLine: 'On the device that showed you the first code, press \u201cScan its code\u201d and scan this one.', showCopy: 'Copy the code', showWaiting: 'Waiting for the other device\u2026',
+    listen: 'Listen for it', stopListen: 'Stop listening', heardMatch: 'Heard, and they match. No need to read anything aloud.',
+    heardDifferent: 'That is not the same code. Do not go on. Ask them to show it again.',
+    heardSas: 'Heard sixteen letters. Read them aloud to check, or paste the code above to check them here.',
+    heardNothing: 'Heard nothing. Try the camera instead.', micRefused: 'The microphone was not allowed. Type or scan instead.',
     failedTitle: 'It did not connect', failedLine: 'Start again from the other device: it shows a new code each time.',
   },
   // checking a device: before a private conversation is started with someone, the two of them compare a short code by voice. Plain words: it is "a code", never a key.
@@ -147,6 +158,14 @@ export const toggle = (list, x) => (list.includes(x) ? list.filter((y) => y !== 
 const plainHelpers = { esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), ic: () => '' };
 const H = (h) => ({ ...plainHelpers, ...(h || {}) });
 const roleName = (role) => (ROLE_INFO[role] || ROLE_INFO.node).name;
+
+/** a device node's name, read as its colour word + its noun, the word said in the app's language; the dot is the chip,
+ *  coloured with the word's own colour. The hex the node carries is its deeper name and is not shown. */
+const named = (name, esc) => {
+  const x = nodeColor(name);
+  const dot = `<i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${x.colorHex};margin-right:5px;vertical-align:1px"></i>`;
+  return `${dot}${esc(x.colorWord)} · ${esc(x.word)}`;
+};
 
 /** the small badge next to the network's name: a dot for how things stand, and this device's short ID */
 export function badgeHtml(summary, h) {
@@ -198,37 +217,42 @@ export function checkResultHtml(ok, h) {
 export function detailsHtml(summary, { link = '', invites = [], extra = null } = {}, h) {
   const { esc, ic } = H(h), D = COPY.details, p = summary.plan;
   const places = p.places.length ? p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))} · ${esc(x.down ? D.notWorking : D.working)}</div></span></div>`).join('') : `<div class="note">${esc(D.none)}</div>`;
-  const devices = summary.nodes.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${esc(n.name || n.nodeId)}</b>${n.self ? ` <i class="chip c-ok" style="font-style:normal">${esc(D.here)}</i>` : ''}<div class="note">${esc(n.nodeId)} · ${esc(roleName(n.role))}</div></span></div>`).join('');
+  const devices = summary.nodes.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${named(n.name || n.nodeId, esc)}</b>${n.self ? ` <i class="chip c-ok" style="font-style:normal">${esc(D.here)}</i>` : ''}<div class="note">${esc(n.nodeId)} · ${esc(roleName(n.role))}</div></span></div>`).join('');
   const add = summary.founder && !summary.mirror
     ? `<div class="gt">${esc(D.add)}</div><div class="note" style="margin-bottom:8px">${esc(D.addLine)}</div>${link ? `<div style="display:flex;gap:8px"><input class="txt mono" readonly value="${esc(link)}" aria-label="${esc(D.add)}" onclick="this.select()"><button class="b" type="button" onclick="netCopyLink()">${esc(D.copy)}</button><button class="b p" type="button" onclick="netSendLink()">${esc(D.send)}</button></div>` : `<button class="b p" type="button" onclick="netMakeLink()">${esc(D.add)}</button>`}`
     : `<div class="gt">${esc(D.add)}</div><div class="note">${esc(D.guest)}</div>`;
   const nearby = summary.founder && !summary.mirror ? `<div class="note" style="margin:10px 0 6px">${esc(COPY.beside.buttonLine)}</div><button class="b" type="button" onclick="besideOpen()">${esc(COPY.beside.button)}</button>` : '';
   return `<div class="fh" style="margin-bottom:6px"><h2>${esc(D.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="Close" onclick="closeM()">${ic('x')}</button></div>`
-    + invitesHtml(invites, h) + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${esc(summary.deviceName)} · ${esc(roleName(summary.role))}</small></div></div>`
+    + invitesHtml(invites, h) + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${named(summary.deviceName, esc)} · ${esc(roleName(summary.role))}</small></div></div>`
     + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn" style="margin:6px 0">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note" style="margin:6px 0">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
     + (summary.founder && !summary.mirror ? `<button class="b ${p.state === 'ready' ? 'g' : 'p'}" type="button" onclick="openWizard()">${esc(p.state === 'ready' ? D.change : D.setup)}</button>` : '')
     + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h, { founder: summary.founder && !summary.mirror, extra })}${add}${nearby}`;
 }
 
-/** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. */
-export function besideHtml({ canScan = false } = {}, h) {
+/** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. `canNfc`, `canChirp`: this browser can write a tag, play the short code aloud. */
+export function besideHtml({ canScan = false, canNfc = false, canChirp = false } = {}, h) {
   const { esc, ic } = H(h), C = COPY.beside;
   return `<div class="fh" style="margin-bottom:6px"><h2>${esc(C.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`
     + `<ol class="nhow">${C.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
     + `<div style="display:flex;justify-content:center"><img id="besideqr" alt="${esc(C.title)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>`
-    + `<div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap"><button class="b" type="button" onclick="besideCopy('first')">${esc(C.copy)}</button></div>`
+    + `<div class="note" style="text-align:center;margin-top:6px">${esc(C.sasLabel)} <span class="mono" id="besidesas" aria-live="polite"></span></div>`
+    + `<div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap"><button class="b" type="button" onclick="besideCopy('first')">${esc(C.copy)}</button>`
+    + (canNfc ? `<button class="b" type="button" onclick="besideTap()">${esc(C.tap)}</button>` : '')
+    + (canChirp ? `<button class="b" type="button" id="besideplay" onclick="besideChirp()">${esc(C.play)}</button>` : '') + `</div>`
+    + (canChirp ? `<div class="note">${esc(C.playNote)}</div>` : '')
     + `<div class="gt">${esc(C.theirs)}</div>`
     + (canScan ? `<div id="besidecam" hidden><video id="besidevideo" playsinline muted style="width:100%;max-height:260px;border-radius:8px;background:#000"></video></div><button class="b p" id="besidescan" type="button" onclick="besideScan()">${esc(C.scan)}</button>` : '')
     + `<div class="note" style="margin-top:8px">${esc(C.paste)}</div><div style="display:flex;gap:8px;margin-top:4px"><input id="besidein" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.pastePlaceholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')besideReply()"><button class="b" type="button" onclick="besideReply()">${esc(C.connect)}</button></div>`
     + `<div id="besidesays" role="status" aria-live="polite" style="margin-top:10px"><div class="note">${esc(C.waiting)}</div></div>`
     + `<div class="note" style="margin-top:12px">${esc(C.fine)}</div><div class="note" style="margin-top:6px">${esc(C.vpn)}</div>`;
 }
-/** the new device's first screen: a box for the link or code, and the camera if this browser can use it */
-export function joinHtml({ canScan = false } = {}, h) {
+/** the new device's first screen: a box for the link or code, the camera if this browser can use it, and an ear if it can hear the short code. */
+export function joinHtml({ canScan = false, canListen = false } = {}, h) {
   const { esc, ic } = H(h), C = COPY.join;
   return `<div class="fh" style="margin-bottom:6px"><h2>${esc(C.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(C.cancel)}" onclick="joinClose()">${ic('x')}</button></div>`
     + `<div class="note" style="margin-bottom:8px">${esc(C.line)}</div>`
     + (canScan ? `<div id="joincam" hidden><video id="joinvideo" playsinline muted style="width:100%;max-height:260px;border-radius:8px;background:#000"></video></div><button class="b p" id="joinscan" type="button" onclick="joinScan()">${esc(C.scan)}</button>` : '')
+    + (canListen ? ` <button class="b" id="joinlisten" type="button" onclick="joinListen()">${esc(C.listen)}</button>` : '')
     + `<div style="display:flex;gap:8px;margin-top:8px"><input id="joinin" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.placeholder)}" aria-label="${esc(C.title)}" onkeydown="if(event.key==='Enter')joinGo()"><button class="b" type="button" onclick="joinGo()">${esc(C.go)}</button></div>`
     + `<div id="joinsays" role="status" aria-live="polite" style="margin-top:10px"></div>`;
 }
@@ -266,7 +290,7 @@ export function wizardHtml(state, summary, have = {}, h) {
     const opt = (id, c) => `<button type="button" class="wpick wsmall${state.backup === id ? ' on' : ''}" aria-pressed="${state.backup === id}" onclick="wizPick('backup','${id}')"><b>${esc(c.name)}</b><span class="note">${esc(c.line)}</span></button>`;
     return head(C.backup.title) + `<div class="note" style="margin-bottom:8px">${esc(C.backup.line)}</div>` + opt('drive', { name: C.places.drive.name, line: C.places.drive.line }) + opt('gmail', { name: C.places.gmail.name, line: C.places.gmail.line }) + opt('none', C.backup.none) + nav(true, true);
   }
-  const p = summary.plan, rows = p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))}</div></span></div>`).join('') + p.servers.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${esc(n.name || n.nodeId)}</b><div class="note">${esc(roleName('server'))}</div></span></div>`).join('');
+  const p = summary.plan, rows = p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))}</div></span></div>`).join('') + p.servers.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${named(n.name || n.nodeId, esc)}</b><div class="note">${esc(roleName('server'))}</div></span></div>`).join('');
   return head(C.done.title) + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${rows || `<div class="note">${esc(C.done.nothing)}</div>`}`
     + `<div class="wnav"><button class="b g" type="button" onclick="wizBack()">${esc(B.back)}</button><button class="b" type="button" onclick="closeM();netMakeLink(true)">${esc(C.done.add)}</button><button class="b p" type="button" onclick="closeM()">${esc(C.done.close)}</button></div>`;
 }
