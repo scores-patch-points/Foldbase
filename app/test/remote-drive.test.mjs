@@ -3,7 +3,7 @@
 // here it is injected, so this file proves the gating, not the pairing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OPS, askBody, tellBody, isAsk, isTell, asksToAnswer, tellFor } from '../remote-drive.mjs';
+import { OPS, askBody, tellBody, isAsk, isTell, asksToAnswer, tellFor, answerAsks } from '../remote-drive.mjs';
 
 const P1 = 'a'.repeat(64), P2 = 'b'.repeat(64), P3 = 'c'.repeat(64);
 const ID = '0123456789abcdef';
@@ -34,4 +34,15 @@ test('3. tells match by ask id and host; anything else is null', () => {
   assert.equal(tellFor([tell()], 'nope', P2), null);
   assert.equal(tellFor([tell({ from: P3 })], ID, P2), null, 'another node\u2019s tell is not the host\u2019s');
   assert.equal(tellFor([], ID, P2), null);
+});
+
+test('4. answering writes one where-tell per unanswered ask, and nothing else', () => {
+  const state = { sel: 'docs', view: null };
+  const got = answerAsks({ asks: [ask()], tells: [], me: P2, state, paired: pairedWith });
+  assert.equal(got.length, 1);
+  assert.deepEqual([got[0].req, got[0].from, got[0].to], [ID, P2, P1]);
+  assert.deepEqual(got[0].result, state);
+  assert.deepEqual(answerAsks({ asks: [ask(), ask({ id: 'f'.repeat(16) })], tells: [], me: P2, state, paired: pairedWith }).map((t) => t.req), [ID, 'f'.repeat(16)]);
+  assert.deepEqual(answerAsks({ asks: [ask({ from: P3 })], tells: [], me: P2, state, paired: pairedWith }), [], 'a stranger gets no tell');
+  assert.deepEqual(answerAsks({ asks: [ask()], tells: [tell()], me: P2, state, paired: pairedWith }), [], 'an answered ask gets no second tell');
 });
