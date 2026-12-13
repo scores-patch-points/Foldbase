@@ -38,6 +38,26 @@ export const BLOCKING = Object.freeze(['audience']);
 
 const partyShape = (p) => !!p && typeof p === 'object' && isPub(p.root) && isPub(p.founder) && p.root !== p.founder && isLine(p.name) && p.name.length > 0 && p.name.length <= MAX_NAME;
 
+/**
+ * the box keys a party bundles for the key exchange: [{ device, box, sig }] bodies as the pocket's
+ * log holds them (kind `box-key`). Each is signed by its own device over the engine's box message
+ * (`eodb-box/1|{log}|{device}|{box}` — engine.mjs `boxMsg` is canonical; this repeats those exact bytes,
+ * so a change there fails closed here), which means a forwarder cannot swap one: only the device's own
+ * signature verifies. Returns { valid: [{ device, box }], invalid: [device|'?'...] }.
+ */
+const isBoxBody = (b) => !!b && typeof b === 'object' && isPub(b.device) && typeof b.box === 'string' && /^[0-9a-f]{130}$/i.test(b.box) && isSig(b.sig);
+export function validPartyBoxes(party) {
+  const list = party && Array.isArray(party.boxes) ? party.boxes : [];
+  const valid = [], invalid = [];
+  for (const b of list) {
+    if (!isBoxBody(b)) { invalid.push(b && typeof b.device === 'string' ? b.device : '?'); continue; }
+    const msg = enc(`eodb-box/1|${party.name}|${b.device}|${b.box}`);
+    if (verifyBytes(b.device, msg, b.sig)) valid.push({ device: b.device, box: b.box });
+    else invalid.push(b.device);
+  }
+  return { valid, invalid };
+}
+
 /** does this party's own grant show that its root made this key its founder? It is read as a one-entry log named as the party says, under that root alone. */
 export function grantProves(p) {
   try {
@@ -140,7 +160,60 @@ export function clashes(sides) {
 /** may the people of one pocket be opened to the other's? Not while an open clash holds the door. This is what a key exchange must ask first. */
 export const mayOpen = (pocket) => !pocket.clashes.some((c) => c.open && c.blocks);
 
-// ---- the joined view ----------------------------------------------------------------------------------------------------------------------------------------------------
+// ---- the key exchange ---------------------------------------------------------------------------------------------------------------------------------------------------------
+//
+// Full blur, by key, never by filter: when two pockets share, every device of each side reads the other's log,
+// because it holds the other side's pocket key. Narrower access is a narrower pocket, not a narrower view inside one.
+// So this module decides WHO must receive each side's key; the engine moves the bytes (its sealFor/rekey already
+// wrap a key for a box key, and its removeDevices already cuts off devices that cannot receive one).
+//
+// `pocket`: one group from joined() ({ roots, members, clashes, blocked }); members carry `home` (their pocket's root).
+// `boxes`: { [root]: { [devicePub]: boxKey } }, read by the caller from each held log's box-key entries,
+// or from the other founder's bundled party boxes once `validPartyBoxes` has accepted them.
+// `sides`: the held sides the group was joined from; each side's own stated audience gates its own plan.
+// keyPlan returns { open, why, plans }: one plan per side ({ root, to: [{ device, box }], unready: [device] }).
+// A member with no known box key is named in `unready`, never silently skipped and never handed a key it cannot open:
+// the engine cuts such a device off on a removal all the same, and says so.
+// A side hands its key only if it has said its pocket is for others too: the engine's default is 'me'
+// (its own devices only), and a stated 'me' — or nothing stated — hands nothing, even with no open clash.
+// Two private pockets agree with each other and still open to nobody: agreement is not admission.
+
+export function keyPlan(pocket, boxes = {}, sides = []) {
+  const roots = [...(pocket?.roots || [])].sort();
+  const members = Array.isArray(pocket?.members) ? pocket.members : [];
+  if (pocket?.blocked) {
+    const clash = (pocket.clashes || []).find((c) => c.open && c.blocks);
+    return { open: false, why: clash ? `an open clash on ${clash.key} holds the door` : 'an open clash holds the door', plans: [] };
+  }
+  const boxOf = (home, device) => {
+    const side = boxes && boxes[home];
+    const box = side && side[device];
+    return typeof box === 'string' && box.length > 0 ? box : null;
+  };
+  // A side hands its key only if it has said its pocket is for others too. Sides come from held logs,
+  // so this is each founder's own word about its own pocket — never the other founder's claim about it.
+  const audienceOf = (root) => {
+    const side = sides.find((s) => s && s.root === root);
+    const said = side && side.settings && side.settings.audience;
+    return said === 'others' ? 'others' : 'me';
+  };
+  const plans = roots.map((root) => {
+    if (audienceOf(root) !== 'others') return { root, to: [], unready: [], closed: 'this pocket is for its own devices only' };
+    const to = [], unready = [];
+    for (const m of members) {
+      if (!m || typeof m.pub !== 'string' || m.home === root) continue;
+      const box = boxOf(m.home, m.pub);
+      if (box) to.push({ device: m.pub, box });
+      else unready.push(m.pub);
+    }
+    to.sort((a, b) => (a.device < b.device ? -1 : 1));
+    unready.sort();
+    return { root, to, unready };
+  });
+  return { open: true, why: '', plans };
+}
+
+// ---- the joined view ------------------------------------------------------------------------------------------------------------------------------------------------------------
 const pairKey = (a, b) => [a, b].sort().join('+');
 const RANK = { refused: 0, unseen: 1, counts: 2 };
 

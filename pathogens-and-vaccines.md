@@ -99,4 +99,15 @@ The essay's "next" items are now wired, in the same shape as the OSV work it des
 - Partition readiness as a number (Dec 2026): `space.safety()` reports per-file independent-host copies,
   local holding, pins and coldness, with reasons — so going offline is a readable verdict, not a feeling.
 
+- The repack no longer strands late guests (Dec 2026): falsification showed a repack that rotated, verified
+  locally, then pruned immediately erased the old relay boxes before a guest that had not synced yet could
+  fetch the rekey — the guest stayed on the old epoch with zero rekey entries forever, while a guest that
+  synced before the prune followed fine. The repack's own rule is "verified before forgotten", and a local
+  verify is not everywhere. So on a shared space the repack now defers the prune by default (`prune: 'auto'`):
+  it rotates and verifies, keeps the old boxes as the bridge, and reports `pruned.deferred`. An explicit
+  `space.pruneEpochs()` — or `repack({ prune: true })`, `foldbase repack --prune`, the MCP `repack` prune flag —
+  sweeps the old boxes once the operator has seen every device follow. Regression test 15 (a guest that syncs
+  only after the repack still follows) fails on the old code and passes on the new; test 9 now asserts the
+  deferral and the explicit prune that completes it.
+
 Still sequenced, not built: Sigstore verification of vendor updates, CT monitoring of relay certs, phishing-link feeds, commercial behavioral feeds (custody hole: verdict without evidence), personhood for Sybil (research-grade), and the hard log problems the essay names — revocation that unhappens history, tombstone forgery, device-clock capabilities. Each is now a tracked gap rather than a surprise.

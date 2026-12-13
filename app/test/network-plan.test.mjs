@@ -16,7 +16,7 @@ test('every kind of route the install catalog knows is classified, and an unknow
 
 test('what reaches whom: a relay, a mailbox server and a radio store reach everyone; a Microsoft, Fastmail or Filen account reaches only itself; a bridge on this computer only this computer', () => {
   for (const s of ['relay', 'http', 'mailbox', 'reticulum', 'lxmf', 'lora']) { assert.equal(PLACE_KINDS[s].reaches, 'everyone', s); assert.equal(PLACE_KINDS[s].defaultRole, 'dead-drop', s); }
-  for (const s of ['outlook', 'jmap', 'filen']) { assert.equal(PLACE_KINDS[s].reaches, 'same-account', s); assert.equal(PLACE_KINDS[s].defaultRole, 'personal', s); }
+  for (const s of ['outlook', 'jmap', 'filen', 'matrix']) { assert.equal(PLACE_KINDS[s].reaches, 'same-account', s); assert.equal(PLACE_KINDS[s].defaultRole, 'personal', s); }
   for (const s of ['direct', 'webrtc', 'nearby', 'file']) assert.equal(PLACE_KINDS[s].live, true, s);
   for (const u of ['mailbox:http://127.0.0.1:8854#t', 'mailbox:http://localhost:9#t', 'relay:http://[::1]:8853']) { assert.equal(placeKind(u).id, 'bridge', u); assert.equal(placeKind(u).defaultRole, 'personal', u); }
   assert.equal(placeKind('mailbox:https://mail.example.org#t').id, 'mailbox', 'a mailbox on the internet is not a bridge');
@@ -77,9 +77,9 @@ test('the rule and the role words are plain and say the same thing everywhere', 
 // ---- the verdict against a second statement of the rule, over random networks ----
 test('"ready" means exactly that a working meeting point exists: checked over 4,000 random networks, with a second statement of the rule', () => {
   let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }, pick = (a) => a[Math.floor(rnd() * a.length)];
-  const URIS = ['relay:https://a.example', 'mailbox:https://m.example#t', 'outlook:tenant/app', 'filen:foldbase', 'jmap:api.fastmail.com', 'reticulum:' + 'ab'.repeat(16), 'mailbox:http://127.0.0.1:8854#t', 'webrtc:peers', 'nearby:', 'file:by-hand', 'mystery:x'];
+  const URIS = ['relay:https://a.example', 'mailbox:https://m.example#t', 'outlook:tenant/app', 'filen:foldbase', 'jmap:api.fastmail.com', 'matrix:example.org', 'reticulum:' + 'ab'.repeat(16), 'mailbox:http://127.0.0.1:8854#t', 'webrtc:peers', 'nearby:', 'file:by-hand', 'mystery:x'];
   // the rule, written from the plain words: a meeting point is a dead drop that answers and reaches the people who need it, or a server
-  const reaches = (u) => (/^(relay|http|mailbox|lora|reticulum|lxmf):/.test(u) && !/127\.0\.0\.1/.test(u) ? 'all' : /^(outlook|jmap|filen):/.test(u) ? 'account' : /127\.0\.0\.1/.test(u) ? 'bridge' : 'none');   // regex-ok: a test's own reading of a route
+  const reaches = (u) => (/^(relay|http|mailbox|lora|reticulum|lxmf):/.test(u) && !/127\.0\.0\.1/.test(u) ? 'all' : /^(outlook|jmap|filen|matrix):/.test(u) ? 'account' : /127\.0\.0\.1/.test(u) ? 'bridge' : 'none');   // regex-ok: a test's own reading of a route
   const meetingPoint = (places, nodes, people) => nodes.some((n) => n.role === 'server') || places.some((p) => p.ok !== false && (p.role || (reaches(p.uri) === 'all' ? 'dead-drop' : 'personal')) === 'dead-drop' && (reaches(p.uri) === 'all' || reaches(p.uri) === 'bridge' || (reaches(p.uri) === 'account' && people <= 1)));
   let ready = 0, notReady = 0;
   for (let i = 0; i < 4000; i++) {

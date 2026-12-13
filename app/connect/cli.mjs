@@ -28,8 +28,8 @@ const HELP = `foldbase: a Foldbase space from the command line.
                                            [--webdav]
   foldbase safety [--copies N] [--horizon DAYS]
                                            am I safe to go offline: per-file copies, what is held where, why anything is at risk
-  foldbase repack [--evict] [--horizon DAYS] --write
-                                           rotate the epoch, verify, prune, evict the cold, report the four numbers
+  foldbase repack [--evict] [--horizon DAYS] [--prune] --write
+                                           rotate the epoch, verify, evict the cold, report the four numbers (prune deferred on shared spaces unless --prune)
   foldbase shred HASH --write             true deletion: tombstone everywhere, destroy keys and copies here, audit what the log still names
                                            the HTTP API (token in <folder>/api-token; description at /openapi.json).
                                            Webhooks are taken only with --write
@@ -107,7 +107,7 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
       const space = await session.fresh(); allowed();
       const horizonDays = flags.horizon === undefined ? undefined : Number(flags.horizon);
       if (horizonDays !== undefined && !(horizonDays >= 0)) throw new Refused('--horizon takes days 0 or more');
-      const report = await space.repack({ evict: !!flags.evict, ...(horizonDays === undefined ? {} : { horizonDays }) });
+      const report = await space.repack({ evict: !!flags.evict, ...(horizonDays === undefined ? {} : { horizonDays }), ...(flags.prune ? { prune: true } : {}) });
       session.nameMe();
       return out({ ...report, ...(await session.saved()) });
     }
