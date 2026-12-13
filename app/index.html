@@ -55,7 +55,7 @@ import * as Guide from './security-guide.mjs';window.EODB_GUIDE=Guide;
 import * as Features from './features.mjs';window.EODB_FEATURES=Features;
 import * as NetUI from './network-ui.mjs';window.EODB_NETUI=NetUI;
 import * as AccountStore from './account-store.mjs';window.EODB_ACCOUNT=AccountStore;import {honorAsks as honorAsksFn} from './account-pockets.mjs';window.EODB_HONOR=honorAsksFn;
-import * as BesideCode from './beside.mjs';window.EODB_BESIDE=BesideCode;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
+import * as BesideCode from './beside.mjs';window.EODB_BESIDE=BesideCode;import * as BesideCarry from './beside-carry.mjs';window.EODB_BESIDE_CARRY=BesideCarry;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
 import * as Pull from './pull.mjs';window.EODB_PULL=Pull;
 import * as GShare from './gshare.mjs';window.EODB_GSHARE=GShare;
 import * as Media from './media.mjs';window.EODB_MEDIA=Media;
@@ -3778,7 +3778,7 @@ async function checkDevice(pub){
 let BESIDE=null,BESIDE_REPLY='',BESIDE_CAM=null,JOIN_CAM=null;
 const besideSay=(t,bad)=>{const e=document.getElementById('besidesays');if(e)e.innerHTML='<div class="note'+(bad?' wwarn':'')+'">'+esc(t)+'</div>';};
 async function qrFor(text){try{return await qrUrl(text,{margin:2,width:560,errorCorrectionLevel:'M'});}catch(e){return await qrUrl(text,{margin:2,width:560,errorCorrectionLevel:'L'});}}
-function besideStop(){if(BESIDE_CAM){BESIDE_CAM.stop();BESIDE_CAM=null;}const h=BESIDE;BESIDE=null;if(h)h.cancel();}
+function besideStop(){if(BESIDE_CAM){BESIDE_CAM.stop();BESIDE_CAM=null;}chirpStop();const h=BESIDE;BESIDE=null;if(h)h.cancel();}
 function besideClose(){besideStop();closeM();}
 async function besideOpen(){
   const C=EODB_NETUI.COPY.beside,fd=feat().direct;
@@ -3786,7 +3786,9 @@ async function besideOpen(){
   try{
     besideStop();openSheet('<div class="note">'+esc(C.making)+'</div>');window.KEEP_CLOSE=besideStop;
     const h=await ENGINE.besideStart();BESIDE=h;
-    openSheet(EODB_NETUI.besideHtml({canScan:EODB_SCAN.canScan()},{esc,ic}));window.KEEP_CLOSE=besideStop;
+    openSheet(EODB_NETUI.besideHtml({canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
+    try{const q=document.getElementById('besidesas');if(q&&window.EODB_BESIDE)q.textContent=await window.EODB_BESIDE.sasOf(h.code);}catch{}
+    try{besideChirp();}catch{}
     document.getElementById('besideqr').src=await qrFor(h.code);
     h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.vpnAfter,true);});
   }catch(e){besideStop();closeM();alert(C.failed+': '+(e&&e.message||e));}
@@ -3804,12 +3806,69 @@ async function besideScan(){
     BESIDE_CAM=await EODB_SCAN.startScan(video,async text=>{if(!/^FBH1\./.test(text.trim())){besideSay(C.notOurs,true);return false;}const ok=await besideReply(text);if(ok){cam.hidden=true;btn.textContent=C.scan;BESIDE_CAM=null;}return ok;});   // regex-ok: the prefix of our own code
   }catch(e){cam.hidden=true;btn.textContent=C.scan;besideSay(e&&e.name==='NotAllowedError'?C.cameraRefused:C.noCamera,true);}
 }
+/* tap and chirp: other ways to carry the beside code (beside-carry.mjs). A tap writes the whole invite when it fits the tag; a chirp plays only the SAS short code, so the other device checks it without anyone reading aloud. */
+async function besideTap(){
+  const C=EODB_NETUI.COPY.beside,t=BESIDE&&BESIDE.code||'';
+  try{await new NDEFReader().write({records:EODB_BESIDE_CARRY.ndefForInvite(t)});besideSay(C.tapWrote);}
+  catch(e){besideSay(e&&e.message||String(e),true);}
+}
+let CHIRP=null;
+function chirpStop(){const c=CHIRP;CHIRP=null;try{if(c){clearInterval(c.timer);c.ctx.close();}}catch{}}
+async function besideChirp(){
+  if(!(window.AudioContext||window.webkitAudioContext))return;
+  const C=EODB_NETUI.COPY.beside,btn=document.getElementById('besideplay');
+  if(CHIRP){chirpStop();if(btn)btn.textContent=C.play;return;}
+  const t=BESIDE&&BESIDE.code||'';
+  let sas='';try{sas=await EODB_BESIDE.sasOf(t);}catch(e){besideSay(String(e&&e.message||e),true);return;}
+  let tones=[];try{tones=EODB_BESIDE_CARRY.sasTones(sas);}catch(e){besideSay(String(e&&e.message||e),true);return;}
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext,ctx=new Ctx(),gain=ctx.createGain();
+    gain.gain.value=0.04;gain.connect(ctx.destination);
+    const knock=()=>{const t0=ctx.currentTime+0.05;tones.forEach((f,i)=>{const o=ctx.createOscillator();o.type='sine';o.frequency.value=f;o.connect(gain);o.start(t0+i*0.12);o.stop(t0+(i+1)*0.12);});};
+    knock();CHIRP={ctx,timer:setInterval(()=>{if(!BESIDE)chirpStop();else knock();},3500)};
+    if(btn)btn.textContent=C.stopPlay;
+  }catch(e){besideSay(String(e&&e.message||e),true);}
+}
+/* the new device listens for the SAS and checks what it hears against the code in the box, if one is there */
+let HEAR=null;
+function listenStop(){const h=HEAR;HEAR=null;try{if(h){clearTimeout(h.deadline);h.stream.getTracks().forEach(t=>t.stop());h.ctx.close();}}catch{}}
+async function joinListen(){
+  try{if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia))return;}catch{return;}
+  const C=EODB_NETUI.COPY.join,btn=document.getElementById('joinlisten');
+  if(HEAR){listenStop();if(btn)btn.textContent=C.listen;joinSay('');return;}
+  const say=t=>{const e=document.getElementById('joinsays');if(e)e.innerHTML='<div class="note">'+esc(t)+'</div>';};
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const Ctx=window.AudioContext||window.webkitAudioContext,ctx=new Ctx(),src=ctx.createMediaStreamSource(stream),an=ctx.createAnalyser();
+    an.fftSize=8192;an.smoothingTimeConstant=0;src.connect(an);
+    const gear={stream,ctx};HEAR=gear;
+    if(btn)btn.textContent=C.stopListen;
+    const bins=new Float32Array(an.frequencyBinCount),per=ctx.sampleRate/an.fftSize;
+    const peak=(lo,hi)=>{an.getFloatFrequencyData(bins);let b=-Infinity,at=-1;const a=Math.max(0,Math.floor(lo/per)),z=Math.min(bins.length-1,Math.ceil(hi/per));for(let i=a;i<=z;i++)if(bins[i]>b){b=bins[i];at=i;}return{freq:at*per,db:b};};
+    gear.deadline=setTimeout(()=>{if(HEAR!==gear)return;listenStop();if(btn)btn.textContent=C.listen;say(C.heardNothing);},30000);
+    for(;;){
+      if(HEAR!==gear)return;
+      let pre=null;const t0=performance.now();
+      while(performance.now()-t0<6000){if(HEAR!==gear)return;const p=peak(16600,17000);if(p.db>-75&&Math.abs(p.freq-16800)<=90){pre=p.freq;break;}await new Promise(r=>setTimeout(r,30));}
+      if(pre==null)continue;
+      const freqs=[16800];let ok=true;
+      for(let i=0;i<16;i++){const s0=performance.now();let best=null;while(performance.now()-s0<150){if(HEAR!==gear)return;const p=peak(17000,23000);if(p.db>-75&&(!best||p.db>best.db))best=p;await new Promise(r=>setTimeout(r,25));}if(!best){ok=false;break;}freqs.push(best.freq);}
+      if(!ok)continue;
+      const heard=EODB_BESIDE_CARRY.tonesToSas(freqs);
+      if(!heard)continue;
+      clearTimeout(gear.deadline);listenStop();if(btn)btn.textContent=C.listen;
+      const box=(document.getElementById('joinin')||{}).value||'',exp=box?await EODB_BESIDE.sasOf(box).catch(()=>null):null;
+      say(exp?(EODB_BESIDE.sameSas(heard,exp)?C.heardMatch:C.heardDifferent):(C.heardSas+' '+heard));
+      return;
+    }
+  }catch(e){listenStop();if(btn)btn.textContent=C.listen;say(e&&e.name==='NotAllowedError'?C.micRefused:String(e&&e.message||e));}
+}
 function besideCopy(which){const t=which==='reply'?BESIDE_REPLY:(BESIDE&&BESIDE.code)||'';if(t&&navigator.clipboard)navigator.clipboard.writeText(t).then(()=>{const e=document.getElementById(which==='reply'?'besidesays2':'besidesays');if(e)e.textContent=EODB_NETUI.COPY.beside.copied;});}
 /* the new device: a link or a code, pasted or scanned. A code made for adding a device carries the link, so the page opens the network from it and does the first meeting inside that open. */
-function joinStop(){if(JOIN_CAM){JOIN_CAM.stop();JOIN_CAM=null;}}
+function joinStop(){if(JOIN_CAM){JOIN_CAM.stop();JOIN_CAM=null;}listenStop();}
 function joinClose(){joinStop();closeM();}
 function joinSay(t){const e=document.getElementById('joinsays');if(e)e.innerHTML='<div class="note wwarn">'+esc(t)+'</div>';}
-function joinOpen(){openSheet(EODB_NETUI.joinHtml({canScan:EODB_SCAN.canScan()},{esc,ic}));window.KEEP_CLOSE=joinStop;const b=document.getElementById('joinin');if(b&&b.focus)b.focus();}
+function joinOpen(){openSheet(EODB_NETUI.joinHtml({canScan:EODB_SCAN.canScan(),canListen:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=joinStop;const b=document.getElementById('joinin');if(b&&b.focus)b.focus();try{if(window.AudioContext||window.webkitAudioContext)joinListen();}catch{}}
 function joinGo(text){const t=text!==undefined?text:((document.getElementById('joinin')||{}).value||'');if(!usePasted(t)){joinSay(EODB_NETUI.COPY.join.notOurs);return false;}joinStop();return true;}
 async function joinScan(){
   const C=EODB_NETUI.COPY.join,cam=document.getElementById('joincam'),video=document.getElementById('joinvideo'),btn=document.getElementById('joinscan');if(!video)return;
