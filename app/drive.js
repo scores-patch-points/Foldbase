@@ -13,7 +13,7 @@ const DRV = (() => {
     for (const e of LOG) { if (e.op === 'folder=' && e.body.id) name.set(e.body.id, String(e.body.name || '').slice(0, 80)); }
     for (const e of LOG) if (e.op === 'folder+' && DSEC[e.body.sec] && !gone.has(e.id)) folders.push({ id: e.body.id, sec: e.body.sec, name: name.get(e.body.id) || String(e.body.name || 'Folder').slice(0, 80), parent: e.body.parent || '', eid: e.id });
     const ids = new Set(folders.map((f) => f.id)), place = new Map();
-    for (const e of LOG) if (e.op === 'in=' && e.body.ref) place.set(e.body.sec + '|' + e.body.ref, e.body.folder && ids.has(e.body.folder) ? e.body.folder : '');
+    for (const e of LOG) if (e.op === 'in=' && e.body.ref && !gone.has(e.id)) place.set(e.body.sec + '|' + e.body.ref, e.body.folder && ids.has(e.body.folder) ? e.body.folder : '');
     at = LOG.length; return (v = { folders, ids, place });
   };
 })();
@@ -58,7 +58,7 @@ function moveSheet(sec, ref) {
   const here = DRV().place.get(sec + '|' + ref) || '', row = (f, depth) => '<button class="srow' + (f.id === here ? ' on' : '') + '" style="padding-left:' + (14 + depth * 18) + 'px" onclick="moveTo(\'' + sec + '\',\'' + esc(ref) + '\',\'' + f.id + '\')">' + ic('folder') + '<span>' + esc(f.name) + '</span>' + (f.id === here ? ic('check') : '') + '</button>' + kidsOf(sec, f.id).map((k) => row(k, depth + 1)).join('');
   bottomSheet('Move to', '<button class="srow' + (!here ? ' on' : '') + '" onclick="moveTo(\'' + sec + '\',\'' + esc(ref) + '\',\'\')">' + ic('hard-drives') + '<span>' + esc(DSEC[sec]) + '</span>' + (!here ? ic('check') : '') + '</button>' + kidsOf(sec, '').map((k) => row(k, 1)).join('') + '<button class="srow" onclick="closeM();newFolder(\'' + sec + '\')">' + ic('folder-plus') + '<span>New folder…</span></button>');
 }
-async function moveTo(sec, ref, folder) { closeM(); await act('in=', { ref, sec, folder: folder || null }); }
+async function moveTo(sec, ref, folder) { closeM(); const r = await act('in=', { ref, sec, folder: folder || null }); if (r && r.id) snack('Moved', 'Undo', () => act('retract', { of: r.id })); }
 /** a new item made while a folder is open lands in that folder */
 window.dropIn = (op, body) => {
   const sec = op === 'doc+' ? ({ note: 'notes', doc: 'docs', sheet: 'sheets' })[body.kind] : op === 'file+' ? 'files' : op === 'media+' ? 'videos' : '', ref = op === 'file+' ? body.hash : body.id;

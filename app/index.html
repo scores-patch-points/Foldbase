@@ -1861,6 +1861,8 @@ function openJump(){JSEL=0;
   else if(e.key==='Enter'){e.preventDefault();jumpRun(JSEL);}else if(e.key==='Escape')closeM();};
  focusId('jq');}
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'&&!(e.target.closest&&e.target.closest('.be'))&&window.ENGINE){e.preventDefault();openJump();}});
+/* command-Z (or control-Z) undoes anything the page offered Undo for: it presses the notice's Undo, or the last one offered. Where you type, it stays the text's own undo. */
+document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&(e.key==='z'||e.key==='Z')&&window.ENGINE&&!(e.target&&e.target.closest&&e.target.closest('input,textarea,select,[contenteditable="true"],.be'))){const b=document.querySelector('#snack button');if(b){e.preventDefault();b.click();}else if(snackUndo){e.preventDefault();const f=snackUndo;snackUndo=null;f();}}});
 function goTbIn(w,t){U.ws=w;goTb(t);}
 function toggleDb(id){U.cdb=U.cdb||{};U.cdb[id]=!U.cdb[id];render();}
 const wasRemoved=()=>{try{return !!(ENGINE.report().share||{}).removed;}catch{return false;}};
@@ -4426,9 +4428,9 @@ async function undoAction(id){
  D=fold();render();snack('Undone: '+a.verb.toLowerCase()+' '+a.what.slice(0,40),'Undo',async()=>{for(const e of made)await appendQ('retract',{of:e.id,why:'undo'});D=fold();render();});
 }
 /* ---- undo instead of "are you sure\": whatever can be brought back is simply done, with a way back ---- */
-let snackT=0;
+let snackT=0,snackUndo=null;   // the last offered Undo: command-Z presses it, even after the notice is gone
 function snack(text,label,run){let b=document.getElementById('snack');if(b)b.remove();clearTimeout(snackT);b=document.createElement('div');b.id='snack';b.setAttribute('role','status');
- const t=document.createElement('span');t.textContent=text;b.appendChild(t);if(run){const u=document.createElement('button');u.textContent=label;u.onclick=()=>{b.remove();run();};b.appendChild(u);}document.body.appendChild(b);snackT=setTimeout(()=>b.remove(),7000);}
+ const t=document.createElement('span');t.textContent=text;b.appendChild(t);if(run){snackUndo=run;const u=document.createElement('button');u.textContent=label;u.onclick=()=>{b.remove();snackUndo=null;run();};b.appendChild(u);}document.body.appendChild(b);snackT=setTimeout(()=>b.remove(),7000);}
 async function trash(eid,name){if(ENGINE.mirror)return mirrorNote();const r=await act('retract',{of:eid});snack('Deleted “'+String(name||'item').slice(0,40)+'”','Undo',()=>act('retract',{of:r.id}));}
 async function archiveNote(id,on){await act('doc=',{id,archived:on});snack(on?'Note archived':'Note brought back','Undo',()=>act('doc=',{id,archived:!on}));}
 /* ---- a paragraph or a table cell changed on two devices at once: say so, and let a person choose (contested.mjs finds them and writes the choice; contested-ui.mjs says it) ---- */
