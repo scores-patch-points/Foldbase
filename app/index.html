@@ -1043,6 +1043,8 @@ html body .gd.sheetdoc .gcanvas{padding:0!important}html body.immersive .gd.shee
 html body.immersive .gcanvas{padding-bottom:env(safe-area-inset-bottom)!important}
 @media (max-width:800px){.openbar{bottom:calc(14px + env(safe-area-inset-bottom))}#main .gd:has(.openbar){height:calc(100dvh - 52px - 63px)!important}}
 </style><noscript><style>.app{display:none}</style><p style="padding:24px;font:16px/1.5 system-ui">Foldbase needs JavaScript: your data is opened and encrypted in your browser. In Tor Browser, choose Standard or Safer under the shield icon, then reload.</p></noscript><div class="app"><aside id="side"></aside><section class="main" id="main"><div class="bootwrap"><div class="bootcard"><span class="spin"></span><h2>Preparing…</h2></div></div></section><nav id="tabbar"></nav></div>
+<script>/* boot watchdog: no imports, no app code. If the module below never boots (a half-updated deploy, a cached mix of files), the spinner would spin forever with nothing said. After 30 seconds of no boot screen, say so and offer a clean reload. A slow-but-healthy boot overwrites this when it proceeds. */
+setTimeout(function(){if(window.__EODB_BOOTED)return;var m=document.querySelector('.bootcard');if(!m)return;m.innerHTML='<h2>Still preparing…</h2><p style="font:14px/1.5 system-ui;color:var(--mut)">The page may have loaded a mix of old and new files while an update was publishing. Reloading fetches one clean set.</p><button class="b p" style="margin-top:8px" onclick="location.reload()">Reload</button>';},30000);</script>
 <div class="modal" id="modal" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 const IC=window.PHOSPHOR;
@@ -1575,51 +1577,91 @@ function renderNetwork(){
 // answering reads this page's own state without navigating, focusing, or sharing anything visible. Merging nodes is the
 // consent: only devices paired with this one in either direction are answered (pair.mjs paired); unpairing revokes it.
 // Cookies and logins never leave the host: answers carry places and data, never credentials.
-let RM={viewing:null,askId:null,place:null,waiting:false,timer:0};
+let RM={viewing:null,askId:null,place:null,waiting:false,why:null,linked:null,timer:0,seenTells:0};
 let RM_MODS=null;
-async function rmMods(){if(!RM_MODS)RM_MODS={...(await import('./remote-drive.mjs')),...(await import('./hyphae/pair.mjs'))};return RM_MODS;}
-const rmHex=(n)=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return Array.from(b,(x)=>x.toString(16).padStart(2,'0')).join('');};
+async function rmMods(){if(!RM_MODS)RM_MODS={...(await import('./remote-drive.mjs'))};return RM_MODS;}
+const rmHex=(n)=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return Array.from(b,(x)=>x.toString(16).padStart(2,'0')).join('')};
 // viewer: ask one node what it is looking at. The ask is a log entry: it travels wherever sync travels, and needs no link.
+// Two silent failures are said out loud here: a device that cannot write (a view-only mirror cannot ask), and a device
+// that was never merged with (pairing is the consent: no pair, no answer, and the screen says to link first).
 async function rmAskWhere(pub){
   if(!pub||pub===ENGINE.devicePub)return;
   const id=rmHex(8);
-  RM.viewing=pub;RM.askId=id;RM.place=null;RM.waiting=true;
+  RM.viewing=pub;RM.askId=id;RM.place=null;RM.waiting=true;RM.why=null;RM.linked=null;
   U.sel='net';render();
-  try{await appendQ('remote-ask+',{id,from:ENGINE.devicePub,to:pub,op:'where',params:{}});}catch(e){RM.waiting=false;if(U.sel==='net')render();}
+  try{
+    let M=null;try{M=await rmMods();}catch(e){}
+    if(M){try{const ms=ENGINE.members();RM.linked=!!ms.find(m=>m.self&&m.mine);}catch(e){RM.linked=null;}}
+    const e=await appendQ('remote-ask+',{id,from:ENGINE.devicePub,to:pub,op:'where',params:{}});
+    if(!e||!e.id)RM.why='write';
+  }catch(e){RM.why='write';}
+  if(RM.why)RM.waiting=false;
+  if(U.sel==='net')render();
 }
-// host: answer the asks addressed to this device, from nodes paired with it. Background only: reading U.sel/U.view changes nothing visible.
+// host: answer the asks addressed to this device, from its own devices. Background only: reading U.sel/U.view changes nothing visible.
+// Who counts as its own is the space's own mark (members(): the maker named this device theirs after comparing codes),
+// not a list kept here: unmarking revokes, the same pass that stops the mail key stops the answers.
+// background capabilities this device offers the shared pool: none wired yet. Credential-backed readers are the
+// follow-up; the channel already carries them, and caps/run are proven over real sync in remote-drive-e2e.test.mjs.
+const RM_CAPS={};
 async function rmAnswer(){
   if(!ENGINE)return;
   let M;try{M=await rmMods();}catch(e){return;}
-  const asks=[],tells=[],bodies=[];
-  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);else if(e.op==='acct-pair+')bodies.push(e.body);}
-  let mine=[];try{mine=M.asksToAnswer(asks,tells,ENGINE.devicePub,bodies,{paired:M.paired});}catch(e){return;}
-  for(const a of mine){
-    try{
-      if(a.op==='where')await appendQ('remote-tell+',{req:a.id,from:ENGINE.devicePub,to:a.from,result:{sel:U.sel,view:U.view||null}});
-    }catch(e){/* a tell that cannot be written is retried on the next pass */}
+  const asks=[],tells=[];
+  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
+  let allowed=new Set();try{allowed=new Set(ENGINE.members().filter(m=>m.mine).map(m=>m.pub));}catch(e){}
+  let mine=[];try{mine=await M.answerAsks({asks,tells,me:ENGINE.devicePub,state:{sel:U.sel,view:U.view||null},caps:RM_CAPS,paired:(bodies,a)=>allowed.has(a)});}catch(e){return;}
+  for(const t of mine){
+    try{await appendQ('remote-tell+',t);}catch(e){/* a tell that cannot be written is retried on the next pass */}
   }
   rmReadTells();
 }
-// viewer: look for the host's answer to my ask.
+// viewer: look for the host's answer to my ask, and for any new tell to me (the pool journal below stays live).
 async function rmReadTells(){
+  if(!ENGINE)return;
+  const tells=[];for(const e of LOG)if(e.op==='remote-tell+')tells.push(e.body);
+  const mine=tells.filter(t=>t&&t.to===ENGINE.devicePub).length;
+  if(mine!==RM.seenTells){RM.seenTells=mine;if(U.sel==='net'&&!RM.viewing)render();}
   if(!RM.viewing||!RM.askId)return;
   let M;try{M=await rmMods();}catch(e){return;}
-  const tells=[];for(const e of LOG)if(e.op==='remote-tell+')tells.push(e.body);
   let t=null;try{t=M.tellFor(tells,RM.askId,RM.viewing);}catch(e){return;}
   if(t){RM.place=(t.result&&typeof t.result==='object')?t.result:null;RM.waiting=false;if(U.sel==='net')render();}
 }
 // one background pass, started once per page: answer asks, then read tells.
 function rmDriveKick(){if(RM.timer||!ENGINE)return;RM.timer=setInterval(()=>{rmAnswer().catch(()=>{});},4000);rmAnswer().catch(()=>{});}
 function openRemote(pub){rmAskWhere(pub);}
-function closeRemote(){RM.viewing=null;RM.askId=null;RM.place=null;RM.waiting=false;render();}
+function closeRemote(){RM.viewing=null;RM.askId=null;RM.place=null;RM.waiting=false;RM.why=null;RM.linked=null;render();}
 function rmOpenHere(){
   const p=RM.place;if(!p||typeof p!=='object')return;
   const sel=String(p.sel||'');
   if(/^doc:.+/.test(sel)){U.sel=sel;U.view=null;render();return;}
   if(/^[a-z]+$/.test(sel)&&sel!=='net'){U.sel=sel;U.view=null;render();return;}
 }
-function rmTopHtml(){return RM.viewing?rmSessionHtml():rmCardsHtml();}
+function rmTopHtml(){return RM.viewing?rmSessionHtml():(rmKnocksHtml()+rmPoolHtml()+rmCardsHtml());}
+// knocks: the asks other devices left for this one, newest first, with whether each was answered. This is the visible
+// side of pairing: a merged device's questions arrive here, in the open, and are answered in the background.
+function rmKnocksHtml(){
+  const asks=[],tells=[];
+  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
+  const mine=asks.filter(a=>a&&a.to===ENGINE.devicePub).slice(-3).reverse();
+  if(!mine.length)return '';
+  let L=[];try{L=ENGINE.devices()||[];}catch(e){}
+  const nm=(pub)=>{const d=L.find(x=>x&&x.pub===pub);return esc(d?(personName(d)||d.device||d.name||String(pub).slice(0,8)):String(pub).slice(0,8));};
+  const done=new Set(tells.filter(t=>t&&t.from===ENGINE.devicePub).map(t=>t.req));
+  return '<div class="gt">KNOCKS</div><div class="card">'+mine.map(a=>'<div class="note">'+nm(a.from)+' asked '+esc(String(a.op||''))+' · '+(done.has(a.id)?'answered':'waiting for the next pass')+'</div>').join('')+'</div>';
+}
+// the pool journal: what this device asked of others, newest first, with whether each was answered and by whom.
+// Same log both devices fold, so both see the same journal: where the work went and where it came back from.
+function rmPoolHtml(){
+  const asks=[],tells=[];
+  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
+  const mine=asks.filter(a=>a&&a.from===ENGINE.devicePub).slice(-5).reverse();
+  if(!mine.length)return '';
+  let L=[];try{L=ENGINE.devices()||[]}catch(e){}
+  const nm=(pub)=>{const d=L.find(x=>x&&x.pub===pub);return esc(d?(personName(d)||d.device||d.name||String(pub).slice(0,8)):String(pub).slice(0,8));};
+  const ans=(id)=>tells.find(t=>t&&t.req===id&&t.to===ENGINE.devicePub);
+  return '<div class="gt">POOL</div><div class="card">'+mine.map(a=>{const t=ans(a.id);return '<div class="note">'+esc(String(a.op||''))+' → '+nm(a.to)+' · '+(t?('answered by '+nm(t.from)):'waiting')+'</div>';}).join('')+'</div>';
+}
 function rmCardsHtml(){
   let L=[];try{L=ENGINE.devices()||[];}catch(e){L=[];}
   let helpers=new Set();try{helpers=new Set(PIM().helpers.map(h=>String(h.dev).slice(0,8)));}catch(e){}
@@ -1640,6 +1682,8 @@ function rmSessionHtml(){
   const nm=esc(d?(personName(d)||d.device||d.name):'That device');
   let h='<div class="card"><div class="fh"><b>'+ic('broadcast')+' '+nm+'</b><button class="b g" style="margin-left:auto" onclick="closeRemote()">'+ic('x')+' End</button></div>';
   h+=RM.place?'<div class="note" id="rmstat">It is looking at '+esc(String((RM.place&&RM.place.sel)||'Home'))+'.</div><div class="fh" style="margin-top:8px"><button class="b p" onclick="rmOpenHere()">Open here</button></div>'
+    :RM.why==='write'?'<div class="note" id="rmstat">This device could not write the ask. A view-only device cannot ask.</div>'
+    :RM.linked===false?'<div class="note" id="rmstat">This device is not marked as yours yet. Mark it first, then open it — unmarked devices are never answered.</div>'
     :'<div class="note" id="rmstat">'+(RM.waiting?'Asking it what it is looking at… it answers the next time it syncs.':'Waiting…')+'</div>';
   h+='<div class="note">It keeps its screen: nothing here navigates, focuses, or shares anything on that device. Its logins stay on it.</div></div>';
   return h;
@@ -2789,7 +2833,7 @@ function renderDoc(k,id){const d=DOC(id);if(!d)return '';return k==='docmd'?docM
 const BOOT_STEPS={setup:['Generating keys','Sealing your store','Folding your data'],unlock:['Opening your store','Verifying','Folding your data'],join:['Connecting','Receiving','Verifying']};
 const BOOT_TITLE={setup:'Setting up your space',unlock:'Unlocking your space',join:'Joining the shared space'};
 const waitBoot=()=>new Promise(r=>{(function w(){window.__EODB_BOOT?r(window.__EODB_BOOT):setTimeout(w,20);})();});
-function bootScreen(h){const m=document.getElementById('main');if(m)m.innerHTML=h;}
+function bootScreen(h){window.__EODB_BOOTED=true;const m=document.getElementById('main');if(m)m.innerHTML=h;}
 function bootAnim(variant){const steps=BOOT_STEPS[variant]||[];
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+BOOT_TITLE[variant]+'</h2><div class="bsteps">'+steps.map((s,i)=>'<div class="bstep"><span class="bdot" id="bd'+i+'"></span>'+s+'</div>').join('')+'</div><div class="bstatus" id="bst">&#8230;</div></div></div>');}
 function bootDone(msg){document.querySelectorAll('.bstep .bdot').forEach(x=>x.classList.add('done'));const st=document.getElementById('bst');if(st)st.textContent=msg||'';}
@@ -3625,6 +3669,19 @@ async function connDetect(id){
 function connForget(id){
   if(!confirm('Forget this login on this device? The service keeps whatever it has; this only removes the secret here.'))return;
   CM.forgetConnection(localStorage,id);U.connmsg='Forgotten on this device.';render();
+}
+/* the person's own Google app, kept on this device and used before anything baked in */
+function connOwnClient(id){
+  try{
+    const el=document.getElementById('conn-'+id+'-ownclient'),say=document.getElementById('conn-'+id+'-ownmsg');
+    CM.saveOwnClientId(id,(el&&el.value)||'');
+    if(say)say.textContent='Saved: sign-ins below now use your own Google app.';
+    U.connmsg='Saved your own Google app id.';render();
+  }catch(e){const say=document.getElementById('conn-'+id+'-ownmsg');if(say)say.textContent=e&&e.message||e;else{U.connmsg='Not saved: '+(e&&e.message||e);render();}}
+}
+function connOwnClientForget(id){
+  try{CM.saveOwnClientId(id,'');}catch(e){}
+  U.connmsg='Forgotten: sign-ins use this copy\u2019s app again.';render();
 }
 /* choose which OpenCode login chat and coding use */
 function connUseChat(id){
