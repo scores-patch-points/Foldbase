@@ -10,6 +10,24 @@
 // I try others first, and it, and I forget the coldness when it answers. Forgetting is the point — a grudge would be a verdict.
 export const CAP = 8;
 
+/** uncounted reasons that are evidence against the writer (forgery, unauthorized speaking), not mere lag (unsigned, expired, not yet valid). Falsifiable: only these raise reluctance. */
+export const BAD_REASONS = new Set(['bad signature', 'signer not authorized']);
+
+/**
+ * fold verifyAccess output into reluctance, by writer. Counted entries reinforce (trail kept up); BAD-reason uncounted entries raise reluctance (trail goes cold);
+ * neutral uncounted entries (unsigned, expired, not yet valid, scope) are ignored — a new or lagging device is not punished for being new. Nothing is woven or shared.
+ */
+export function observeVerified(reluctance, { entries = [], counted = new Set(), uncounted = [] } = {}) {
+  const byId = new Map(entries.map((e) => [e && e.id, e]));
+  for (const e of entries) {
+    if (!e || typeof e.by !== 'string') continue;
+    if (counted.has(e.id)) { reluctance.observe(e.by, true); continue; }
+    const u = uncounted.find((x) => x && x.id === e.id);
+    if (u && BAD_REASONS.has(u.why)) reluctance.observe(e.by, false);
+  }
+  return reluctance;
+}
+
 /** per-peer reluctance, private to this device and held in memory only. */
 export function makePeerReluctance({ cap = CAP } = {}) {
   const reluctance = new Map();   // peer pub -> 0..cap
