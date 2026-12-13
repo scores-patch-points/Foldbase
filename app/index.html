@@ -1566,106 +1566,63 @@ function renderNetwork(){
     else html+='<div class="net-node transport'+(n.ok===false?' down':'')+'" style="left:'+(p.x-52)+'px;top:'+(p.y-13)+'px"><span class="dot"></span>'+esc(n.label)+'</div>';}
   el.innerHTML=html;
 }
-/* ================= remote access: this device's screen on another device, and another device's screen here ================= */
-// A device card opens a live view of that device's screen; tapping the picture clicks there, typing drives its keyboard.
-// Nothing is written: frames and inputs travel over the direct device link (ENGINE.live, the same channel presence uses)
-// and vanish when the page closes. The host shares only while it says so (rmShare, a real gesture), and applies inputs
-// only while sharing: nobody drives a screen that is not being shown. Cookies and logins never leave the host: the viewer
-// holds pixels and taps, nothing more. A device with no direct link to this one cannot be reached this way, and says so.
-let RM={sharing:false,stream:null,video:null,canvas:null,timer:0,seq:0,viewers:{},viewing:null,img:null,imgSeq:-1,hb:0,connectTimer:0,connectMsg:false,hostSharing:null,gotFrame:false};
-let RM_BOUND=null,RM_MODS=null;
-function rmBoot(){if(RM_BOUND===ENGINE||!ENGINE||!ENGINE.live)return;RM_BOUND=ENGINE;try{ENGINE.live.on(rmOnLive);}catch(e){RM_BOUND=null;}}
-async function rmMods(){if(!RM_MODS)RM_MODS={...(await import('./remote-input.mjs')),...(await import('./remote-page.mjs'))};return RM_MODS;}
-function rmSend(note){try{return (ENGINE.live.send(note)||0);}catch(e){return 0;}}
-async function rmShare(){
-  if(RM.sharing){rmStopShare();render();return;}
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){alert('This browser cannot share its screen.');return;}
-  let stream;try{stream=await navigator.mediaDevices.getDisplayMedia({video:{width:{max:960}},audio:false});}
-  catch(e){alert('Screen sharing needs your permission: '+(e&&e.message||e));return;}
-  const video=document.createElement('video');video.muted=true;video.srcObject=stream;
-  try{await video.play();}catch(e){stream.getTracks().forEach(t=>{try{t.stop();}catch(_){}});alert('Could not play the shared screen: '+(e&&e.message||e));return;}
-  RM.sharing=true;RM.stream=stream;RM.video=video;RM.seq=0;RM.viewers={};
-  RM.timer=setInterval(rmPushFrame,1000);
-  render();
-}
-function rmPushFrame(){
-  const now=Date.now();for(const k in RM.viewers)if(now-RM.viewers[k]>6000)delete RM.viewers[k];
-  if(!RM.sharing||!Object.keys(RM.viewers).length)return;   // nobody watching: capture nothing, send nothing
-  try{
-    const v=RM.video,c=RM.canvas||(RM.canvas=document.createElement('canvas'));
-    const vw=v.videoWidth||480,vh=v.videoHeight||300,w=Math.min(480,vw),h=Math.max(1,Math.round(w*vh/vw));
-    c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);
-    RM.seq++;
-    rmSend({kind:'fb-remote-frame',from:ENGINE.devicePub,seq:RM.seq,jpeg:c.toDataURL('image/jpeg',0.6)});
-  }catch(e){/* a frame that fails is skipped; the next second tries again */}
-}
-function rmStopShare(){RM.sharing=false;if(RM.timer){clearInterval(RM.timer);RM.timer=0;}try{RM.stream.getTracks().forEach(t=>{try{t.stop();}catch(_){}});}catch(e){}RM.stream=null;RM.video=null;RM.viewers={};}
-function rmSendState(to){rmSend({kind:'fb-remote-state',from:ENGINE.devicePub,to,sharing:!!RM.sharing});}
-function rmOnLive(m){
-  const n=m&&m.note;if(!n||typeof n!=='object'||String(n.kind||'').indexOf('fb-remote')!==0)return;
-  const me=ENGINE&&ENGINE.devicePub;
-  if(n.kind==='fb-remote-join'&&n.host===me){RM.viewers[n.viewer]=Date.now();if(RM.sharing)rmSendState(n.viewer);rmWatchPaint();return;}
-  if(n.kind==='fb-remote-leave'&&n.host===me){delete RM.viewers[n.viewer];rmWatchPaint();return;}
-  if(n.kind==='fb-remote-input'&&n.to===me){rmApply(n.acts||[]);return;}
-  if(!RM.viewing)return;
-  if(n.kind==='fb-remote-state'&&n.to===me&&n.from===RM.viewing){RM.hostSharing=!!n.sharing;RM.connectMsg=!n.sharing;if(U.sel==='net')render();return;}
-  if(n.kind==='fb-remote-frame'&&n.from===RM.viewing){rmGotFrame(n);return;}
-}
-function rmWatchPaint(){const el=document.getElementById('rmwatch');if(el)el.textContent=RM.sharing?(Object.keys(RM.viewers).length?Object.keys(RM.viewers).length+' watching':'Sharing · waiting for a viewer'):'This device';}
-function openRemote(pub){
+/* ================= remote access: use a paired device like a page of your own ================= */
+// A device card opens that device: what it is looking at, done in the background over the log. The viewer renders space
+// content natively from its own synced copy; the host only answers what sync cannot carry (what it is looking at, and later
+// what only its logins can fetch). Nothing is dialled, nothing needs a direct link, and no op touches the host's screen:
+// answering reads this page's own state without navigating, focusing, or sharing anything visible. Merging nodes is the
+// consent: only devices paired with this one in either direction are answered (pair.mjs paired); unpairing revokes it.
+// Cookies and logins never leave the host: answers carry places and data, never credentials.
+let RM={viewing:null,askId:null,place:null,waiting:false,timer:0};
+let RM_MODS=null;
+async function rmMods(){if(!RM_MODS)RM_MODS={...(await import('./remote-drive.mjs')),...(await import('./hyphae/pair.mjs'))};return RM_MODS;}
+const rmHex=(n)=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return Array.from(b,(x)=>x.toString(16).padStart(2,'0')).join('');};
+// viewer: ask one node what it is looking at. The ask is a log entry: it travels wherever sync travels, and needs no link.
+async function rmAskWhere(pub){
   if(!pub||pub===ENGINE.devicePub)return;
-  rmBoot();
-  U.sel='net';RM.viewing=pub;RM.img=null;RM.imgSeq=-1;RM.gotFrame=false;RM.hostSharing=null;RM.connectMsg=false;
-  rmSend({kind:'fb-remote-join',host:pub,viewer:ENGINE.devicePub});
-  if(RM.hb)clearInterval(RM.hb);
-  RM.hb=setInterval(()=>{if(RM.viewing===pub)rmSend({kind:'fb-remote-join',host:pub,viewer:ENGINE.devicePub});},3000);
-  if(RM.connectTimer)clearTimeout(RM.connectTimer);
-  RM.connectTimer=setTimeout(()=>{if(RM.viewing===pub&&!RM.gotFrame){RM.connectMsg=true;if(U.sel==='net')render();}},5000);
-  render();
+  const id=rmHex(8);
+  RM.viewing=pub;RM.askId=id;RM.place=null;RM.waiting=true;
+  U.sel='net';render();
+  try{await appendQ('remote-ask+',{id,from:ENGINE.devicePub,to:pub,op:'where',params:{}});}catch(e){RM.waiting=false;if(U.sel==='net')render();}
 }
-function closeRemote(){
-  const v=RM.viewing;RM.viewing=null;RM.img=null;RM.imgSeq=-1;RM.connectMsg=false;RM.gotFrame=false;
-  if(RM.hb){clearInterval(RM.hb);RM.hb=0;}
-  if(RM.connectTimer){clearTimeout(RM.connectTimer);RM.connectTimer=0;}
-  if(v)rmSend({kind:'fb-remote-leave',host:v,viewer:ENGINE.devicePub});
-  render();
+// host: answer the asks addressed to this device, from nodes paired with it. Background only: reading U.sel/U.view changes nothing visible.
+async function rmAnswer(){
+  if(!ENGINE)return;
+  let M;try{M=await rmMods();}catch(e){return;}
+  const asks=[],tells=[],bodies=[];
+  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);else if(e.op==='acct-pair+')bodies.push(e.body);}
+  let mine=[];try{mine=M.asksToAnswer(asks,tells,ENGINE.devicePub,bodies,{paired:M.paired});}catch(e){return;}
+  for(const a of mine){
+    try{
+      if(a.op==='where')await appendQ('remote-tell+',{req:a.id,from:ENGINE.devicePub,to:a.from,result:{sel:U.sel,view:U.view||null}});
+    }catch(e){/* a tell that cannot be written is retried on the next pass */}
+  }
+  rmReadTells();
 }
-function rmGotFrame(n){
-  if(!n||!(n.seq>RM.imgSeq)||typeof n.jpeg!=='string')return;
-  RM.imgSeq=n.seq;RM.img=n.jpeg;RM.gotFrame=true;RM.connectMsg=false;
-  const el=document.getElementById('rmimg');if(el&&el.getAttribute('src')!==n.jpeg)el.src=n.jpeg;
-  const st=document.getElementById('rmstat');if(st)st.textContent='';
+// viewer: look for the host's answer to my ask.
+async function rmReadTells(){
+  if(!RM.viewing||!RM.askId)return;
+  let M;try{M=await rmMods();}catch(e){return;}
+  const tells=[];for(const e of LOG)if(e.op==='remote-tell+')tells.push(e.body);
+  let t=null;try{t=M.tellFor(tells,RM.askId,RM.viewing);}catch(e){return;}
+  if(t){RM.place=(t.result&&typeof t.result==='object')?t.result:null;RM.waiting=false;if(U.sel==='net')render();}
 }
-function rmTap(ev){
-  if(!RM.viewing)return;
-  const el=document.getElementById('rmimg');if(!el)return;
-  const r=el.getBoundingClientRect();if(!r.width||!r.height)return;
-  const fx=(ev.clientX-r.left)/r.width,fy=(ev.clientY-r.top)/r.height;
-  if(!(fx>=0&&fx<=1&&fy>=0&&fy<=1))return;
-  rmSend({kind:'fb-remote-input',to:RM.viewing,acts:[{kind:'tap',fx,fy}]});
-}
-function rmScroll(dy){if(RM.viewing)rmSend({kind:'fb-remote-input',to:RM.viewing,acts:[{kind:'scroll',dx:0,dy}]});}
-function rmType(){const el=document.getElementById('rminput');if(!el||!RM.viewing)return;const t=el.value;if(!t)return;el.value='';rmSend({kind:'fb-remote-input',to:RM.viewing,acts:[{kind:'type',text:String(t).slice(0,256)}]});}
-function rmKey(k){if(RM.viewing)rmSend({kind:'fb-remote-input',to:RM.viewing,acts:[{kind:'key',key:k}]});}
-async function rmApply(acts){
-  if(!RM.sharing||!RM.video)return;   // consent gate: nobody drives a screen that is not being shown
-  try{
-    const M=await rmMods(),vw=RM.video.videoWidth||480,vh=RM.video.videoHeight||300,page=M.domPage(document,window);
-    for(const a of (acts||[])){
-      let act=null;
-      if(a&&a.kind==='tap'&&isFinite(a.fx)&&isFinite(a.fy))act=M.action('tap',{x:Math.round(a.fx*vw),y:Math.round(a.fy*vh),at:Date.now()});
-      else act=M.action(a&&a.kind,a||{});
-      if(act)await M.applyAction(page,act);
-    }
-  }catch(e){/* a bad batch is dropped */}
+// one background pass, started once per page: answer asks, then read tells.
+function rmDriveKick(){if(RM.timer||!ENGINE)return;RM.timer=setInterval(()=>{rmAnswer().catch(()=>{});},4000);rmAnswer().catch(()=>{});}
+function openRemote(pub){rmAskWhere(pub);}
+function closeRemote(){RM.viewing=null;RM.askId=null;RM.place=null;RM.waiting=false;render();}
+function rmOpenHere(){
+  const p=RM.place;if(!p||typeof p!=='object')return;
+  const sel=String(p.sel||'');
+  if(/^doc:.+/.test(sel)){U.sel=sel;U.view=null;render();return;}
+  if(/^[a-z]+$/.test(sel)&&sel!=='net'){U.sel=sel;U.view=null;render();return;}
 }
 function rmTopHtml(){return RM.viewing?rmSessionHtml():rmCardsHtml();}
 function rmCardsHtml(){
   let L=[];try{L=ENGINE.devices()||[];}catch(e){L=[];}
   let helpers=new Set();try{helpers=new Set(PIM().helpers.map(h=>String(h.dev).slice(0,8)));}catch(e){}
-  const w=Object.keys(RM.viewers||{}).length;
   let h='<div class="gt">THIS DEVICE</div><div class="sgrid">';
-  h+='<div class="sg"><span class="sgic">'+ic('broadcast')+'</span><span class="sgn">'+nodeLabel(ENGINE.deviceName)+'</span><span class="sgs" id="rmwatch">'+(RM.sharing?(w?w+' watching':'Sharing · waiting for a viewer'):'This device')+'</span><span style="margin-top:6px"><button class="b'+(RM.sharing?'':' p')+'" onclick="rmShare()">'+ic(RM.sharing?'x':'broadcast')+(RM.sharing?' Stop sharing':' Share this screen')+'</button></span></div></div>';
+  h+='<div class="sg"><span class="sgic">'+ic('broadcast')+'</span><span class="sgn">'+nodeLabel(ENGINE.deviceName)+'</span><span class="sgs">This device</span></div></div>';
   h+='<div class="gt">LINKED DEVICES</div>';
   const others=L.filter(d=>d&&d.pub!==ENGINE.devicePub);
   h+=others.length?'<div class="sgrid">'+others.map(d=>{
@@ -1680,11 +1637,9 @@ function rmSessionHtml(){
   const d=L.find(x=>x&&x.pub===RM.viewing);
   const nm=esc(d?(personName(d)||d.device||d.name):'That device');
   let h='<div class="card"><div class="fh"><b>'+ic('broadcast')+' '+nm+'</b><button class="b g" style="margin-left:auto" onclick="closeRemote()">'+ic('x')+' End</button></div>';
-  h+='<div class="note" id="rmstat">'+(RM.gotFrame?'':RM.connectMsg?'Not reaching it: remote access needs a direct link, so both devices must be online with Direct turned on.':'Connecting… tap the picture to click there.')+'</div>';
-  h+=RM.img?'<img id="rmimg" alt="Shared screen" src="'+RM.img+'" style="width:100%;border-radius:10px;border:1px solid var(--line);cursor:pointer;display:block" onclick="rmTap(event)">':'<div class="note">Waiting for the first picture…</div>';
-  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="b" onclick="rmScroll(-240)">Up</button><button class="b" onclick="rmScroll(240)">Down</button></div>';
-  h+='<div class="fh" style="margin-top:8px"><input id="rminput" class="txt" style="flex:1;min-width:0" placeholder="Type here, then Send" enterkeyhint="send" onkeydown="if(event.key===\'Enter\')rmType()"><button class="b p" onclick="rmType()">Send</button><button class="b" aria-label="Backspace" onclick="rmKey(\'Backspace\')">⌫</button><button class="b" aria-label="Enter" onclick="rmKey(\'Enter\')">⏎</button></div>';
-  h+='<div class="note">You are driving its screen. Its logins stay on it: nothing you do here is kept on this device.</div></div>';
+  h+=RM.place?'<div class="note" id="rmstat">It is looking at '+esc(String((RM.place&&RM.place.sel)||'Home'))+'.</div><div class="fh" style="margin-top:8px"><button class="b p" onclick="rmOpenHere()">Open here</button></div>'
+    :'<div class="note" id="rmstat">'+(RM.waiting?'Asking it what it is looking at… it answers the next time it syncs.':'Waiting…')+'</div>';
+  h+='<div class="note">It keeps its screen: nothing here navigates, focuses, or shares anything on that device. Its logins stay on it.</div></div>';
   return h;
 }
 function vNetwork(){
@@ -3020,7 +2975,7 @@ async function afterOpen(){
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share().then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
-   if(typeof presenceTick==='function')presenceTick();if(typeof rmBoot==='function')rmBoot();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
+   if(typeof presenceTick==='function')presenceTick();if(typeof rmDriveKick==='function')rmDriveKick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
  storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}});
  if(UNSAVED){guardUnsaved();render();}}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
