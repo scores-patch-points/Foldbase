@@ -36,7 +36,7 @@ test('the card says what a bridge is, gives both commands with this page\'s own 
   assert.match(none, /BRIDGE ON THIS COMPUTER/); assert.match(none, /never put in a link or shown to anyone else/);
   assert.ok(none.includes(`mailbox-bridge.mjs --dest &lt;hash&gt; --spawn --cors ${ORIGIN}`), 'the Reticulum command names this page\'s address'); assert.ok(none.includes(`rclone-bridge.mjs --remote &lt;remote&gt;:&lt;folder&gt; --cors ${ORIGIN}`));
   assert.ok(!none.includes('Remove'), 'nothing to remove when there is no bridge');
-  const routes = [{ uri: 'relay:https://r.example', ok: true }, { uri: 'mailbox:http://127.0.0.1:8854#secret-tok-9', ok: true, local: true }, { uri: 'gdrive:x', ok: true }, { uri: 'mailbox:http://127.0.0.1:9#secret-tok-9', ok: false, error: 'no answer', local: true }];
+  const routes = [{ uri: 'relay:https://r.example', ok: true }, { uri: 'mailbox:http://127.0.0.1:8854#secret-tok-9', ok: true, local: true }, { uri: 'relay:https://r2.example', ok: true }, { uri: 'mailbox:http://127.0.0.1:9#secret-tok-9', ok: false, error: 'no answer', local: true }];
   const h = pageWith({ routes }).ctx.vBridge();
   assert.equal((h.match(/Bridge on this computer/g) || []).length, 2, 'two of this device\'s own');   // regex-ok: counting a heading
   assert.ok(h.includes('bridgeRemove(1)') && h.includes('bridgeRemove(3)') && !h.includes('bridgeRemove(0)') && !h.includes('bridgeRemove(2)'), 'remove is by the route\'s place in the list, and only for the local ones');
@@ -71,7 +71,7 @@ test('removing asks first, and removes only a route that is this device\'s own',
 });
 
 test('the page keeps a device-only route out of its shared list, and the card is on the Backup page for guests too', () => {
-  const list = page.slice(page.indexOf('function vRoutes('), page.indexOf('/* Google Drive, through the person', page.indexOf('function vRoutes(')));
+  const list = page.slice(page.indexOf('function vRoutes('), page.indexOf('/* a masked box for one secret', page.indexOf('function vRoutes(')));
   assert.ok(list.includes("r.uri.startsWith('webrtc:')||r.local"), 'vRoutes skips it'); assert.ok(page.includes('backup:P.routes+vBridge()+vSharing()+P.byfile'), 'and the card sits in Backup & Sharing, not inside the founder-only list');
 });
 

@@ -152,6 +152,6 @@ test('everything the one-command setup uploads is in the package it is run from'
     const code = fs.readFileSync(new URL(file, root), 'utf8');
     for (const m of code.matchAll(/^(?:import|export)[^'\n]*from '(\.[^']+)'/gm)) walk(path.posix.join(path.posix.dirname(file), m[1]));   // regex-ok: JavaScript's import lines, not language
   };
-  walk('app/inbox-worker.mjs'); walk('app/setup/wizard.mjs'); walk('app/setup/google.mjs');
+  walk('app/inbox-worker.mjs'); walk('app/setup/wizard.mjs');
   assert.deepEqual([...seen].filter((f) => !listed.some((l) => l === f || (l.endsWith('/') && f.startsWith(l)))), []);
 });

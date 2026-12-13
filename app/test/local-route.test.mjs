@@ -24,7 +24,7 @@ const rounds = async (...sp) => { for (let i = 0; i < 3; i++) for (const s of sp
 test('which routes may be for this device only: an address on this computer, and nothing a person could be tricked into', () => {
   for (const ok of ['mailbox:http://127.0.0.1:8854#tok', 'mailbox:http://localhost:8854#tok', 'mailbox:http://[::1]:8854#tok', 'relay:http://127.0.0.1:8853', 'mailbox:https://localhost:8443#t']) assert.equal(isLoopbackRoute(ok), true, ok);
   for (const bad of ['mailbox:http://192.168.1.5:8854#tok', 'mailbox:http://example.org#tok', 'mailbox:http://127.0.0.1.evil.example#tok', 'mailbox:http://localhost.evil.example#tok', 'mailbox:http://127.0.0.1@evil.example#tok',
-    'mailbox:http://user:pw@127.0.0.1:8854', 'mailbox:http://0.0.0.0:8854', 'mailbox:ftp://127.0.0.1', 'gdrive:abc', 'reticulum:' + 'ab'.repeat(16), 'file:///etc/passwd', 'mailbox:', '', 'nonsense', null, undefined]) assert.equal(isLoopbackRoute(bad), false, String(bad));
+    'mailbox:http://user:pw@127.0.0.1:8854', 'mailbox:http://0.0.0.0:8854', 'mailbox:ftp://127.0.0.1', 'webrtc:peers', 'reticulum:' + 'ab'.repeat(16), 'file:///etc/passwd', 'mailbox:', '', 'nonsense', null, undefined]) assert.equal(isLoopbackRoute(bad), false, String(bad));
 });
 
 test('it syncs like any route, shows in the route list as this device\'s own, and is kept out of the log, the link and every other member', async () => {
@@ -67,7 +67,7 @@ test('a member who joined by a link may have a route of their own, and it announ
 
 test('an address that is not on this computer is refused, whatever it looks like', async () => {
   const A = await open(); await A.share({ routes: ['relay:http://127.0.0.1:9'] });
-  for (const bad of ['mailbox:http://example.org#tok', 'mailbox:http://192.168.0.9:8854#tok', 'gdrive:abc', 'reticulum:' + 'ab'.repeat(16), '']) await assert.rejects(A.addLocalRoute(bad), (e) => e.code === 'BAD_ROUTE' && /this computer/.test(e.message), JSON.stringify(bad));
+  for (const bad of ['mailbox:http://example.org#tok', 'mailbox:http://192.168.0.9:8854#tok', 'webrtc:peers', 'reticulum:' + 'ab'.repeat(16), '']) await assert.rejects(A.addLocalRoute(bad), (e) => e.code === 'BAD_ROUTE' && /this computer/.test(e.message), JSON.stringify(bad));
   assert.deepEqual(A.localRoutes(), []);
 });
 

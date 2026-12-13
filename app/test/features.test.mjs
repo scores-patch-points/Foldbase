@@ -118,7 +118,7 @@ test('a browser that really lacks things still gets the strip, and the address d
 
 test('Settings separates what the browser lacks from what the address lacks', async () => {
   const fs = await import('node:fs'), vm = await import('node:vm'), page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const a = page.indexOf('function vBrowser('); assert.ok(a >= 0); const src = page.slice(a, page.indexOf('\nfunction googleWarn', a));
+  const a = page.indexOf('function vBrowser('); assert.ok(a >= 0); const src = page.slice(a, page.indexOf('/* the security guide', a));
   const card = (g) => { const ctx = vm.createContext({ esc: String, ic: () => '', window: { EODB_FEATURES: { limits: () => F.limits(F.look(g)) } } }); vm.runInContext(src, ctx); return ctx.vBrowser(); };
   const onlyAddress = card(browser({ location: { hostname: '127.0.0.1' } }));
   assert.match(onlyAddress, /THIS ADDRESS/); assert.ok(!/THIS BROWSER/.test(onlyAddress), 'an address problem is not called a browser problem'); assert.match(onlyAddress, /Nothing is wrong with the browser/); assert.match(onlyAddress, /localhost/);
