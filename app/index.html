@@ -54,7 +54,7 @@ import * as GHelp from './google-setup-help.mjs';window.EODB_GHELP=GHelp;
 import * as Guide from './security-guide.mjs';window.EODB_GUIDE=Guide;
 import * as Features from './features.mjs';window.EODB_FEATURES=Features;
 import * as NetUI from './network-ui.mjs';window.EODB_NETUI=NetUI;
-import * as AccountStore from './account-store.mjs';window.EODB_ACCOUNT=AccountStore;import {honorAsks as honorAsksFn} from './account-pockets.mjs';window.EODB_HONOR=honorAsksFn;
+import * as AccountStore from './account-store.mjs';window.EODB_ACCOUNT=AccountStore;import * as AccessJournal from './hyphae/access-journal.mjs';window.EODB_ACCESS=AccessJournal;import {honorAsks as honorAsksFn} from './account-pockets.mjs';window.EODB_HONOR=honorAsksFn;
 import * as BesideCode from './beside.mjs';window.EODB_BESIDE=BesideCode;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
 import * as Pull from './pull.mjs';window.EODB_PULL=Pull;
 import * as GShare from './gshare.mjs';window.EODB_GSHARE=GShare;
@@ -3264,6 +3264,11 @@ async function removeNow(pub){if(U.removing)return;U.removing=true;U.livemsg='';
  U.removing=false;refreshLog();D=fold();render();}
 function removeAsk(pub){const L=ENGINE.devices(),x=L.find(d=>d.pub===pub);if(!x)return;const also=L.filter(d=>!d.ready&&d.pub!==pub);
  if(!confirm('Remove "'+personName(x)+'"? It gets nothing new and nothing it sends is accepted. It keeps what it already has. Old codes and links stop working.'+(also.length?'\n\nAlso cut off, because they have not opened the updated app yet: '+also.map(personName).join(', '):'')+nearbyRemovalNote()))return;removeNow(pub);}
+/* who was given access, and when: read from the account's own log. A capability is in the pocket; the name is here. */
+function vAccessJournal(){if(ENGINE.mirror||!window.EODB_ACCESS)return '';const E=acctEngine();if(!E)return '';
+ let rows=[];try{rows=window.EODB_ACCESS.current(E.view());}catch(e){return '';}
+ if(!rows.length)return '';
+ return '<div class="gt">WHO WAS GIVEN ACCESS</div><div class="card">'+rows.slice().reverse().map(x=>'<div class="mrow">'+ic(x.until===null?'user':'eye-slash')+'<span><b>'+esc(x.name)+'</b><div class="note">'+esc(x.space)+' · '+(x.scope.length?esc((typeof scopeNames==='function'?scopeNames(x.scope):x.scope.join(', '))):'the whole space')+' · since '+esc(String(x.since==null?'an earlier version':x.since))+(x.until===null?'':' · ended '+esc(String(x.until)))+'</div></span></div>').join('')+'<div class="note" style="margin-top:8px">Kept on your account, sealed: your other devices see this list. The name is never written into the space itself.</div></div>';}
 function vDevices(){if(ENGINE.role!=='founder')return '';const L=ENGINE.devices();
  return '<div class="gt">YOUR LINKED DEVICES</div><div class="card">'+(U.removing?'<div class="note">Changing the keys…</div>':'')+(L.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+esc(personName(d))+'</b><div class="note">'+(d.mirror?'View only':'Can edit')+deviceScopeSuffix(d)+(d.ready?'':' · open the updated app on it to keep it when another is removed')+'</div></span><button class="b" onclick="removeAsk(\''+d.pub+'\')">Remove</button></div>').join('')||'<div class="note">No other devices are linked.</div>')+
  (L.length||ENGINE.sharing?'<div style="margin-top:10px"><button class="b g" onclick="stopSharing()">Stop sharing with every device</button></div>':'')+'</div>';}
@@ -3319,6 +3324,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  P.assistant=window.vAssistant?vAssistant():'';
  P.byfile=vByFile();
  P.devices=vDevices();
+ P.journal=vAccessJournal();
  P.nearby=vNearby();
  P.routes=vRoutes();
  P.direct=vDirect();
@@ -3346,7 +3352,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['who','Who can see what','eye'],['conn','Connections','plug'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
  const nav='<div class="setnav" role="tablist" aria-label="Settings sections">'+SECS.map(([k,l,i])=>'<button role="tab" aria-selected="'+(sec===k)+'" class="'+(sec===k?'on':'')+'" onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></button>').join('')+'</div>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
-const body={profile:googleCard()+P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),conn:vConnections(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
+const body={profile:googleCard()+P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),conn:vConnections(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
   const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',who:'Who can read, change or keep this space, in plain words.',conn:'Which services you have logged into on this device, and what each login may do.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
   return '<h1>Settings</h1>'+nav+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body;}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
@@ -3850,8 +3856,16 @@ async function accountTick(){const n=acctName();if(!n||!window.EODB_ACCOUNT||!wi
   const secret=FRAMED?null:localStorage.getItem(APPROVE_KEY);
   if(secret)try{if(E.role==='guest'){await EODB_ACCOUNT.vouch(E,secret);if(EODB_ACCOUNT.stateOf(E)?.nodes.has(E.devicePub))localStorage.removeItem(APPROVE_KEY);}else await EODB_ACCOUNT.approveVouched(E,secret);}catch(e){console.warn('my devices:',e&&e.message||e);}
   try{await EODB_ACCOUNT.tendAccount(E,pockets);for(const p of pockets){try{if(p.networkSummary().founder)await EODB_HONOR(p);}catch(e){/* that network is not ready */}}}catch(e){console.warn('my devices:',e&&e.message||e);}
+  await journalTick();
   let sig='';try{sig=JSON.stringify(EODB_ACCOUNT.devices(E).map(d=>[d.pub,d.status,d.name]));}catch(e){/* none yet */}
   if(sig!==ACCT_SIG){ACCT_SIG=sig;if(U.sel==='net')render();}}
+/* what this device handed out is recorded on the account, by capability id: who and when live there, never in the pocket.
+   Idempotent: a row exists once per capability, and a capability that is gone gets one revocation row. */
+async function journalTick(){const E=acctEngine();if(!E||!window.ENGINE||!window.EODB_ACCESS||ENGINE.mirror)return;const J=window.EODB_ACCESS;
+  let live,rows;try{live=new Map(ENGINE.grants().map(g=>[g.capId,g]));rows=J.current(E.view());}catch(e){return;}
+  const known=new Set(rows.map(x=>x.capId)),today=new Date().toISOString().slice(0,10);
+  for(const [capId,g] of live)if(!known.has(capId)){try{E.append('acct-journal+',J.granted({capId,space:spaceLabel(),name:g.label,scope:g.scope,purpose:g.purpose,via:g.via,at:today}));}catch(e){console.warn('access journal:',e&&e.message||e);}}
+  for(const x of rows)if(x.until===null&&!live.has(x.capId)){try{E.append('acct-journal+',J.revokedOf({capId:x.capId,at:today}));}catch(e){console.warn('access journal:',e&&e.message||e);}}}
 setInterval(()=>{accountTick().catch(()=>{});},8000);
 /* ---- one Google account, all my devices (google-account.mjs): signing in gives this device every space the account lists, adds the ones it has, and puts it in "My devices". One passphrase opens the list; it is typed here and kept nowhere. ---- */
 const googleAppId=()=>window.EODB_GOOGLE_CLIENT_ID||(window.EODB_GA&&EODB_GA.CLIENT_ID)||'';

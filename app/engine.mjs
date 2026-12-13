@@ -147,7 +147,7 @@ const callsInside = (body) => {
   try { const u = new URL(hs); return u.protocol !== 'https:' || internalHost(u.hostname); } catch { return true; }
 };
 // what a person's own mail accounts leave in a space (pim.mjs): a space with any of it is not opened to other people (setAudience)
-const PERSONAL_KINDS = new Set(['mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
+const PERSONAL_KINDS = new Set(['mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
 const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'gscript-set', 'filen-set', 'ice-set']);   // the last three say where devices send
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';
@@ -1767,6 +1767,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async relayHeaders(url) { const key = relayKeys[BX.relayOrigin(url)]; return { [BX.PASS_HEADER]: await BX.passFor(await spaceKeyHexOf(), url), ...(key ? { [BX.KEY_HEADER]: key } : {}) }; },
     /** is there a link that currently admits devices? (false after sharing was stopped: nothing re-creates it by itself) */
     get sharing() { return !!(share && !guest && share.inviteEntry); },
+    /** what this device has handed out, by capability id only — the account reads it to record who and when, so the
+     *  pocket never holds a name. A capability that is gone from here has been revoked: the journal says so. */
+    grants() {
+      if (!share || guest) return [];
+      const out = [];
+      if (share.inviteEntry) out.push({ capId: share.inviteEntry, label: 'Share link', scope: ['*'], purpose: 'share link', via: 'link' });
+      if (share.own && share.own.entry) out.push({ capId: share.own.entry, label: 'Own devices', scope: ['*'], purpose: 'own devices', via: 'link' });
+      if (share.mirrorEntry) out.push({ capId: share.mirrorEntry, label: 'View-only link', scope: ['*'], purpose: 'view-only', via: 'link' });
+      for (const x of Object.values(share.scoped || {})) if (x && x.entryId) out.push({ capId: x.entryId, label: (x.dbs && x.dbs.length ? x.dbs.join(', ') : 'Chosen databases'), scope: (x.dbs || []).map((id) => 'ws:' + id), purpose: (x.dbs || []).join(', '), via: 'link' });
+      return out;
+    },
     /** this device's box key: what another device seals a short secret to (an app password, on its way to a helper), so it never sits in the log in the clear */
     /** 32 bytes kept inside this space's encrypted store, for sealing what the page keeps beside it (accounts.js): readable only once unlocked */
     async vaultKey() { let k = await store.getSecret('vault-key'); if (!k) { k = globalThis.crypto.getRandomValues(new Uint8Array(32)); await store.putSecret('vault-key', k); } return new Uint8Array(k); },

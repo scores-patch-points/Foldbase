@@ -51,6 +51,10 @@ export const HYPHAE_KINDS = [
   // the account's own log, in a space only the person's own devices are in (app/account-store.mjs): a record, and a new device's agreement to join
   { op: 'acct-rec+', kind: 'acct-rec', cell: 'INS·Figure', addr: (b) => `acct-rec:${b.id}` },
   { op: 'acct-join+', kind: 'acct-join', cell: 'INS·Figure', addr: (b) => `acct-join:${b.node}:${b.sponsor}` },
+  // who was given what, when (access-journal.mjs): the account's own record of the access it handed out. It cites a
+  // capability by id only — the name lives here, the scope there — so neither log alone puts a person beside an area.
+  // ONE row per capability, and one revocation: the address says which, so a repeated write is the same record.
+  { op: 'acct-journal+', kind: 'acct-journal', cell: 'INS·Figure', addr: (b) => `acct-journal:${b.revokes || b.capId}:${b.revokes ? 'revoke' : 'grant'}` },
   // two founders' agreement to join their pockets (splice.mjs): the whole record, both signed, one per pair of pockets (the address is the pair's two roots, so writing it again is the same record)
   { op: 'splice+', kind: 'splice', cell: 'SYN·Ground', addr: (b) => `splice:${[b.parties?.[0]?.root, b.parties?.[1]?.root].sort().join(':')}` },
   // The Witness (app/witness.mjs): a writer's newest HEAD, signed as itself, put in a lane of its own beside its data: "my newest piece is number N, under this key". It is the kind pharos-prepublic calls `ack`
