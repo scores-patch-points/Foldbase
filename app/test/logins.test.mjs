@@ -41,7 +41,8 @@ test('a page-only login opens the page and saves nothing: no kinds, no buttons, 
   assert.ok(svc && svc.auth.length === 0, 'nothing to save or check with');
   assert.ok(svc.page.startsWith('https://'));
   const card = connectionCard(svc, null, { esc, ic: () => '' });
-  assert.ok(card.includes('target="_blank"') && card.includes(svc.page), 'it opens the page in a tab');
+  assert.ok(card.includes(`webGo('${svc.page}')`), 'it opens the page in the app\'s own Browser, not an outside tab');
+  assert.ok(!card.includes('target="_blank"'), 'no tab of the browser around the app');
   assert.ok(!card.includes('connSave') && !card.includes('connOAuth') && !card.includes('connTest'), 'no save, sign-in or check buttons');
   const entries = boardEntries(SERVICES, []);
   assert.equal(entries.find((e) => e.id === svc.id).detail, 'Opens the page; nothing is saved');
