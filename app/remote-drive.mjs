@@ -27,6 +27,16 @@ export function isTell(b) {
     && !!b.result && typeof b.result === 'object' && !Array.isArray(b.result);
 }
 
+import { paired as realPaired } from './hyphae/pair.mjs';
+
+/** the tells this device should write now: one per unanswered ask to me from a node I may hear. `state` is what a `where` answer carries ({sel, view}). Pure: the page and the tests call the same function. Unknown ops are ignored (a newer viewer may ask for ops this host does not know); the pairing rule defaults to the account merge and is injectable for the space's own marks. */
+export function answerAsks({ asks = [], tells = [], pairs = [], me, state = {}, paired: isPaired } = {}) {
+  const f = isPaired || realPaired;
+  return asksToAnswer(asks, tells, me, pairs, { paired: f })
+    .filter((a) => a.op === 'where')
+    .map((a) => tellBody({ req: a.id, from: me, to: a.from, result: { sel: state.sel ?? null, view: state.view ?? null } }));
+}
+
 /** the asks to `me` that count: well-formed, addressed here, unanswered, and from a node paired with me. Log order is kept (oldest first). */
 export function asksToAnswer(askBodies, tellBodies, me, pairBodies, { paired } = {}) {
   const isPaired = paired || ((bodies, a, b) => false);
