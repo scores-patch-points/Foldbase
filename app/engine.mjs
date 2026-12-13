@@ -53,6 +53,7 @@ import { bulkOf } from './hyphae/bulk.mjs';
 import { pruneSet } from './hyphae/prune.mjs';
 import * as Rules from './hyphae/rules.mjs';
 import * as Reseal from './hyphae/reseal.mjs';
+import { makePeerReluctance, observeVerified } from './commons-peer.mjs';
 import { APP_KINDS } from './kinds.mjs';
 import { withApp } from './space-app.mjs';
 import { serveFiles as serveSpaceFiles, listFiles as listSpaceFiles } from './file-gateway.mjs';
@@ -341,6 +342,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let okSet = new Set(), sigOf = new Map(), signing = null, timer = null, listeners = new Set(), statusListeners = new Set();
   // self-removal (an ant that leaves the nest): withdrawn (stop syncing/serving, keep secrets, reversible, in memory only so a restart resumes) and dead (withdrawn and the device keys destroyed, irreversible). Only ever about this device, never another.
   let withdrawn = null, dead = null;
+  // stigmergic peer reluctance (trail evaporation, not exile): per-writer reluctance from MY verification, never shared, never a verdict. A writer whose entries stop verifying gets tried last, not refused; good behavior evaporates it.
+  const peerReluctance = makePeerReluctance();
   // entries THIS device wrote: signed with its key, or written here and not signed yet. The writer's name alone would not show it (any linked device
   // can be granted any guest.* name).
   const mineIds = new Set();
@@ -350,7 +353,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const NOT_ALLOWED = ['signer not authorized', 'key may not speak as this writer', 'key has no write right', "outside the key's scope", 'capability not yet valid', 'capability expired'];
   // the page's LOG, kept between calls and extended at the end (viewkept.mjs): `viewAll` and `view` were an object for every entry of the log each time they were asked. stale(): who is refused or has vouched changed; touched(ids): signing did.
   const keptAll = keptList({ entries: () => core.entries(h), include: (e) => !INFRA.has(e.kind) && !!KIND_OP[e.kind] && !refused.has(e.id), shape: (e, seq) => shape(e, seq), count: (x) => x.op === 'branch+' });
-  const recompute = () => { keptAll.stale(); const v = A.verifyAccess(h, { roots }); capsNow = v.caps; okSet = new Set(v.counted); refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why)).map((u) => u.id)); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write')); saveVerified(); };
+  const recompute = () => { keptAll.stale(); const v = A.verifyAccess(h, { roots }); capsNow = v.caps; okSet = new Set(v.counted); refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why)).map((u) => u.id)); sigOf = new Map(); for (const e of core.entries(h)) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write')); observeVerified(peerReluctance, { entries: core.entries(h), counted: v.counted, uncounted: v.uncounted }); saveVerified(); };
   const signNow = () => { if (dead) return 0; if (!core.entries(h).some((e) => e.kind === 'frame')) return 0;   // a dead device signs nothing; a guest has no frame until it has received the founder's
     const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) { for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } keptAll.touched(e.body.ids); if (e.body.ids.some((id) => { const x = core.entries(h).find((y) => y.id === id); return x && x.kind === 'retract'; })) recompute(); } } return r.signed; };
   signNow(); recompute();
@@ -2300,7 +2303,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** signing or saving progressed (flags and counts changed, the data did not) */
     onStatus(f) { statusListeners.add(f); return () => statusListeners.delete(f); },
     close() { shut = true; clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); stopListen(); store.close(); blobStore.close(); },
-    _handle: h, _store: store, _kept: keptAll,
+    _handle: h, _store: store, _kept: keptAll, _peerReluctance: peerReluctance,
   };
   /** who let each of `list` (space.devices()) in. A device's grant leads back, key by key, to a link the founder made (a link's holder may make links from it, so there can be several steps); that link
    *  is a member's (share.sponsors.links) or nobody's (null). A grant from the root itself names no link, so what a removal wrote down (share.sponsors.entered) is read too. */
