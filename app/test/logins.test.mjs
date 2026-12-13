@@ -3,7 +3,7 @@
 // drawn, and each login kind either checks itself honestly or says it cannot.
 import test from 'node:test';
 import assert from 'node:assert';
-import { SERVICES, PRESETS, presetById, serviceById, customService, opencodeService, specFor, customId, opencodeId, activeChat, setActiveChat, clientFor, readConnection, writeConnection, forgetConnection, listConnections, authorizeUrl, exchangeCode, testConnection, boardEntries, connectionsBoard, connectionCard, durableBlock, pkceCheck } from '../logins.mjs';
+import { SERVICES, PRESETS, presetById, serviceById, customService, opencodeService, specFor, customId, opencodeId, activeChat, setActiveChat, clientFor, ownClientId, saveOwnClientId, readConnection, writeConnection, forgetConnection, listConnections, authorizeUrl, exchangeCode, testConnection, boardEntries, connectionsBoard, connectionCard, durableBlock, ownClientBlock, pkceCheck } from '../logins.mjs';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -175,6 +175,36 @@ test('the gmail login offers a stay-signed-in before it, and the inbox once mail
   const thin = connectionCard(g, { id: 'google', kind: 'oauth2', scope: 'openid email' }, { esc, ic: () => '' });
   assert.ok(thin.includes('connGoogleStay'), 'a testing-only sign-in is asked to sign in again with mail access');
   assert.equal(durableBlock(serviceById('github'), null, { esc }), '', 'services without it show nothing');
+});
+
+test('your own client id wins over the baked-in one, and a bad one is refused', () => {
+  const had = globalThis.localStorage;
+  const m = new Map();
+  globalThis.localStorage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(String(k), String(v)), removeItem: (k) => m.delete(k) };
+  try {
+    assert.equal(ownClientId('google'), '');
+    assert.equal(clientFor('GOOGLE').id, '568588995730-tghfi42lqs3kumj7vd5hbtvrimcf5d63.apps.googleusercontent.com', 'without one of your own, the baked-in app is used');
+    assert.throws(() => saveOwnClientId('google', 'not-a-client'), /apps\.googleusercontent\.com/);
+    assert.equal(saveOwnClientId('google', '1234-abcd.apps.googleusercontent.com'), '1234-abcd.apps.googleusercontent.com');
+    assert.equal(ownClientId('google'), '1234-abcd.apps.googleusercontent.com');
+    assert.equal(clientFor('GOOGLE').id, '1234-abcd.apps.googleusercontent.com', 'yours wins');
+    assert.equal(saveOwnClientId('google', ''), '', 'empty clears it');
+    assert.equal(ownClientId('google'), '');
+  } finally {
+    if (had === undefined) delete globalThis.localStorage; else globalThis.localStorage = had;
+  }
+});
+
+test('the google card explains redirect_uri_mismatch before it happens, and offers your own app', () => {
+  const card = connectionCard(serviceById('google'), null, { esc, ic: () => '' });
+  assert.ok(card.includes('redirect_uri_mismatch'), 'names the exact error Google shows');
+  assert.ok(card.includes('Desktop app'), 'says which kind of client to make');
+  assert.ok(card.includes('connGoogleStay'), 'the durable sign-in is there');
+  assert.ok(card.includes('conn-google-ownclient') && card.includes('connOwnClient'), 'and a place to paste your own client id');
+  assert.ok(card.indexOf('Advanced: use an app password instead') > 0 && card.indexOf('Save Gmail login') > card.indexOf('Stay signed in with Google'), 'the app password is demoted to Advanced, behind the sign-in');
+  assert.ok(!ownClientBlock(serviceById('github'), { esc }), 'other services are untouched');
+  const savedApp = connectionCard(serviceById('google'), { id: 'google', kind: 'app_password', email: 'a@b.c', password: 'x' }, { esc, ic: () => '' });
+  assert.ok(savedApp.includes('conn-google-ownclient'), 'an app-password login can still switch to OAuth');
 });
 
 test('the card says what is saved and what it may do, and never draws a secret', () => {
