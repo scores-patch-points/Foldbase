@@ -1,6 +1,6 @@
 // mail.mjs: dependency-free email — SMTP send + IMAP fetch over TLS, using only node:net / node:tls.
-// The server holds the app password (Gmail 2FA "app password", or an Outlook app password); the browser never sees it.
-// This is the Tier-2 connector: no OAuth, no app approval. The email node in automation.mjs posts to serve.mjs's
+// The server holds the service password; the browser never sees it.
+// This is the Tier-2 connector: no app approval needed. The email automation node uses it, and so does serve.mjs's
 // /mail/send and /mail/fetch, which call these functions.
 import net from 'node:net';
 import tls from 'node:tls';
@@ -59,7 +59,7 @@ function connect(host, port, tlsOpts, plain) {
 /** base64 without depending on a browser btoa (node has Buffer) */
 const b64 = (s) => Buffer.from(String(s), 'utf8').toString('base64');
 
-// Where mail goes and comes from is the person's own provider: any server that offers IMAP and SMTP over TLS and accepts an app password.
+// Where mail goes and comes from is the person's own provider: any server that offers IMAP and SMTP over TLS and accepts a service password.
 // The password is held by the machine that runs this, in its own settings file; it is never put in the space, the log or a page.
 const quote = (s) => '"' + String(s).replace(/(["\\])/g, '\\$1') + '"';   // regex-ok: IMAP quoted string
 const noBreaks = (v) => !/[\r\n]/.test(String(v ?? ''));   // regex-ok: mail protocol framing
@@ -81,9 +81,9 @@ async function smtpSession({ host, port, user, pass, plain, tlsOptions }) {
 }
 
 /** send one email to one or more people. Returns { accepted, status, messageId }, or throws. `text` goes out as written: an armored encrypted message is just text. */
-export async function smtpSend({ host = 'smtp.gmail.com', port = 465, user, pass, from, to, cc = [], subject = '', text, body, inReplyTo, messageId, attachments = [], plain = false, tlsOptions }) {
+export async function smtpSend({ host, port = 465, user, pass, from, to, cc = [], subject = '', text, body, inReplyTo, messageId, attachments = [], plain = false, tlsOptions }) {
   const rcpt = [...[].concat(to || []), ...[].concat(cc || [])];
-  if (!user || !pass || !rcpt.length) throw new Error('smtpSend needs user, pass and someone to send to');
+  if (!host || !user || !pass || !rcpt.length) throw new Error('smtpSend needs host, user, pass and someone to send to');
   if (![from, subject, inReplyTo, ...rcpt].every(noBreaks)) throw new Error('an address or subject cannot contain line breaks');
   const addrs = rcpt.map(emailOf); if (addrs.some((a) => !a)) throw new Error('one of the addresses is not an email address');
   const sender = emailOf(from || user) || user;
@@ -113,8 +113,8 @@ export async function imapCheck({ host, port = 993, user, pass, plain = false, t
 
 /** the messages of a folder that are newer than `sinceUid` (or the last `limit` when none is given), read in full and decoded to words.
  *  -> { uidValidity, messages: [{ uid, messageId, from, to, subject, date, text, attachments, ... }] } */
-export async function imapFetch({ host = 'imap.gmail.com', port = 993, user, pass, folder = 'INBOX', limit = 20, sinceUid = 0, keepFiles = 0, plain = false, tlsOptions }) {
-  if (!user || !pass) throw new Error('imapFetch needs user and pass');
+export async function imapFetch({ host, port = 993, user, pass, folder = 'INBOX', limit = 20, sinceUid = 0, keepFiles = 0, plain = false, tlsOptions }) {
+  if (!host || !user || !pass) throw new Error('imapFetch needs host, user and pass');
   if (!noBreaks(folder)) throw new Error('that is not a folder name');
   const sock = await connect(host, port, tlsOptions, plain);
   const r = lineReader(sock);
