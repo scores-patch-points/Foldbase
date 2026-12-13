@@ -3,7 +3,7 @@
 // drawn, and each login kind either checks itself honestly or says it cannot.
 import test from 'node:test';
 import assert from 'node:assert';
-import { SERVICES, PRESETS, presetById, serviceById, customService, opencodeService, specFor, customId, opencodeId, activeChat, setActiveChat, clientFor, readConnection, writeConnection, forgetConnection, listConnections, authorizeUrl, exchangeCode, testConnection, boardEntries, connectionsBoard, connectionCard, pkceCheck } from '../logins.mjs';
+import { SERVICES, PRESETS, presetById, serviceById, customService, opencodeService, specFor, customId, opencodeId, activeChat, setActiveChat, clientFor, readConnection, writeConnection, forgetConnection, listConnections, authorizeUrl, exchangeCode, testConnection, boardEntries, connectionsBoard, connectionCard, durableBlock, pkceCheck } from '../logins.mjs';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -161,6 +161,20 @@ test('documented presets prewrite the endpoints, and OpenCode arrives with its a
   const oc = connectionCard(serviceById('opencode'), null, { esc, ic: () => '' });
   assert.ok(oc.includes('value="http://127.0.0.1:4096"') && oc.includes('Find it'));
   assert.equal(serviceById('opencode').defaultUrl, 'http://127.0.0.1:4096');
+});
+
+test('the gmail login offers a stay-signed-in before it, and the inbox once mail scope is held', () => {
+  const g = serviceById('google');
+  assert.ok(g.durable && g.durable.scope.includes('gmail.readonly'));
+  const fresh = connectionCard(g, null, { esc, ic: () => '' });
+  assert.ok(fresh.includes('connGoogleStay') && fresh.includes('Stay signed in with Google'));
+  assert.ok(fresh.includes('Save Gmail login'), 'the app password way stays beside it');
+  const mail = connectionCard(g, { id: 'google', kind: 'oauth2', scope: g.durable.scope }, { esc, ic: () => '' });
+  assert.ok(mail.includes('connGmailPreview') && mail.includes('Check inbox'));
+  assert.ok(!mail.includes('connGoogleStay'), 'no second sign-in once mail access is on');
+  const thin = connectionCard(g, { id: 'google', kind: 'oauth2', scope: 'openid email' }, { esc, ic: () => '' });
+  assert.ok(thin.includes('connGoogleStay'), 'a testing-only sign-in is asked to sign in again with mail access');
+  assert.equal(durableBlock(serviceById('github'), null, { esc }), '', 'services without it show nothing');
 });
 
 test('the card says what is saved and what it may do, and never draws a secret', () => {
