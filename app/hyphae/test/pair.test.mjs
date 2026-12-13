@@ -54,3 +54,15 @@ test('5. a node may have several elders, and asks are counted once per node, in 
   assert.deepEqual(P.asksThatCount(pairs, [...asks].reverse()).map((a) => a.node), got.map((a) => a.node));
   assert.deepEqual([...P.pairs(pairs).get(y.pub)].sort(), [e1.pub, e2.pub].sort());
 });
+
+test('6. driving runs both ways between paired nodes, and only there: agreeing to merge is agreeing to be driven', () => {
+  const e = key(), y = key(), z = key(), w = key();
+  const bodies = [whole(e, y), half(e, z)];
+  assert.equal(P.paired(bodies, e.pub, y.pub), true, 'elder drives younger');
+  assert.equal(P.paired(bodies, y.pub, e.pub), true, 'younger drives elder');
+  assert.equal(P.paired(bodies, e.pub, z.pub), false, 'a half is no merge');
+  assert.equal(P.paired(bodies, e.pub, w.pub), false, 'a stranger drives nothing');
+  assert.equal(P.paired(bodies, y.pub, z.pub), false, 'a chain through a third node is not a merge');
+  assert.equal(P.paired(bodies, e.pub, e.pub), false, 'a node does not drive itself this way');
+  assert.equal(P.paired([], e.pub, y.pub), false);
+});

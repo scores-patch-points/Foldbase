@@ -49,6 +49,13 @@ export function pairs(bodies) {
   return out;
 }
 
+/** two nodes of one person, for driving one from the other: a complete pair joins them in either direction. Driving runs both ways (unlike removal): either node may drive the other, and unpairing revokes it. Chains do not count (a typed gap, like pairing's own): the merge that was agreed is the pair that was signed, not a path through a third node. */
+export function paired(pairBodies, a, b) {
+  if (!isPub(a) || !isPub(b) || a === b) return false;
+  const held = pairs(pairBodies);
+  return held.get(a)?.has(b) === true || held.get(b)?.has(a) === true;
+}
+
 /** the asks that count: signed by an elder that holds a pair over the node it names. Returns [{ elder, node }], one per node, in a fixed order. */
 export function asksThatCount(pairBodies, askBodies) {
   const held = pairs(pairBodies), out = new Map();
