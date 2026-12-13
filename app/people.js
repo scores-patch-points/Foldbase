@@ -66,7 +66,20 @@ const whenText = (iso) => { const d = new Date(iso); if (!iso || Number.isNaN(d.
 const setupHint = () => '<div class="empty tight">' + (ENGINE.mirror ? '' : '<button class="b p" onclick="accountsSheet()">' + ic('plus') + ' Connect an account</button>') + '</div>';
 async function copyHelper() {
   if (!mailShareOk()) return; const m = document.getElementById('hmsg');
-  try { const l = await ENGINE.share({ routes: DEFAULT_ROUTES }); await navigator.clipboard.writeText('node app/headless.mjs --dir ./node --passphrase "$PW" --join "' + l + '" --pim'); if (m) m.textContent = 'Copied. Run it on the device that stays on. The link opens this whole space, so keep it to yourself.'; }
+  // the command carries a fresh invite link: show it as text the person can copy by hand, because the clipboard is not always there (an unfocused document refuses it)
+  const show = (cmd, note) => {
+    let box = document.getElementById('hcmd');
+    if (!box) { box = document.createElement('textarea'); box.id = 'hcmd'; box.readOnly = true; box.rows = 5; box.setAttribute('aria-label', 'Helper command'); box.style.cssText = 'width:100%;margin-top:6px;font:12px/1.4 ui-monospace,monospace'; m.parentElement.appendChild(box); }
+    box.value = cmd; box.select();
+    if (m) m.textContent = note;
+  };
+  // the pasted command must run as pasted: it carries its own passphrase (the helper's store is encrypted with it, so save the first line for restarts)
+  const pw = btoa(String.fromCharCode(...globalThis.crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, '-').replace(/\//g, '_');
+  try { const l = await ENGINE.share({ routes: DEFAULT_ROUTES }); const cmd = 'PW="' + pw + '"\nnode app/headless.mjs --dir ./node --passphrase "$PW" --join "' + l + '" --pim';
+    const note = 'Run both lines on the device that stays on, from the app folder — and save the first line, it unlocks the helper every restart. The link opens this whole space, so keep it to yourself.';
+    try { await navigator.clipboard.writeText(cmd); show(cmd, 'Copied. ' + note); }
+    catch (e) { show(cmd, 'The browser would not let the page touch the clipboard, so copy the two lines below by hand. ' + note); }
+  }
   catch (e) { if (m) m.textContent = 'Could not make the link: ' + e.message; }
 }
 
