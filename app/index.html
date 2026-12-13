@@ -162,7 +162,13 @@ window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own,
 .kedfoot{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .kedmore{position:relative}.kedmore>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center}.kedmore>summary::-webkit-details-marker{display:none}
 .kedmenulist{position:absolute;right:0;bottom:calc(100% + 6px);z-index:5;min-width:210px;background:var(--s1);border:1px solid var(--line2);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.3);padding:6px;display:flex;flex-direction:column}
-.kedmenulist .srow{border:0;border-radius:8px;padding:8px 10px;min-height:40px;background:none;color:var(--ink);display:flex;gap:10px;align-items:center;font:inherit;cursor:pointer;text-align:left}.kedmenulist .srow:hover{background:var(--sel)}.kedmenulist .srow.danger{color:var(--bad)}
+.kedmenulist .srow{border:0;border-radius:8px;padding:8px 10px;min-height:44px;background:none;color:var(--ink);display:flex;gap:10px;align-items:center;font:inherit;cursor:pointer;text-align:left}.kedmenulist .srow:hover{background:var(--sel)}.kedmenulist .srow.danger{color:var(--bad)}
+.kedfoot{position:sticky;bottom:-12px;background:var(--s1);padding:8px 0 0;z-index:2}
+/* a voice note plays where it sits: one plays at a time, speed and skip-back ride with it, and the transcript is the scrubber — a word seeks the audio, the heard word lights as it plays */
+.vplay{display:flex;flex-direction:column;gap:2px}.vplay audio{width:100%}.vplay .vtools{gap:4px;margin-top:2px}.vplay .vtools .b{min-height:44px}
+.vw{cursor:pointer;border-radius:4px;padding:1px 2px}.vw.on{background:var(--sel);box-shadow:0 0 0 1px var(--line2)}
+.ktake.rec{box-shadow:0 0 0 2px #c0392b;border-radius:12px}
+@media (max-width:800px){.modal.ful{align-items:stretch;padding:0}.modal.ful .sheet{width:100%;max-height:none;height:100dvh;border-radius:0}}
 .kcard.scribble{border-style:dashed}.ked input:not([type=checkbox]),.ked textarea{width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px}.ked textarea{resize:vertical}.krow{display:flex;gap:8px;align-items:flex-start}#kitems{display:flex;flex-direction:column;gap:6px}#kitems .kitem{flex:1;min-width:0}.rrow{display:flex;gap:10px;align-items:center;width:100%;padding:10px 8px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}.rrow:last-child{border-bottom:0}.rrow .rname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.widgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:dense;gap:12px;margin-bottom:12px}.widgrid .card{margin:0}.widgrid .span2{grid-column:span 2}.gtsub{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:600;padding:8px 4px 2px}
 .widhead{display:flex;align-items:center;gap:6px;margin-bottom:4px}.widhead b{margin:0}
 .widctl{display:inline-flex;gap:0;margin-left:auto}.widctl .b{padding:2px 4px;min-height:0}.widctl svg{width:14px;height:14px}
@@ -513,7 +519,7 @@ summary.adv-sum{font-size:15px;font-weight:600;color:var(--ink)}
  .pop{left:8px;right:8px;max-width:none}.sheet{padding:14px}
  nav.tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}nav.tabs button{white-space:nowrap;padding:11px 12px}
  input:not([type=range]):not([type=checkbox]):not([type=radio]),textarea,select{font-size:16px}
- button.b,.it,.wsh{min-height:40px}.wsh,.it{padding-top:9px;padding-bottom:9px}
+  button.b,button.g,a.b,.it,.wsh{min-height:44px}.wsh,.it{padding-top:9px;padding-bottom:9px}
  table{font-size:13px}
  #storebar{left:8px;right:8px;bottom:6px;text-align:center;font-size:11.5px;padding:5px 8px}
 }
@@ -890,6 +896,9 @@ body.inchat .cinput{max-width:800px;margin:0 auto;padding:8px 20px 20px;flex:non
 .chips{display:flex;gap:8px;overflow-x:auto;margin:0 0 12px;scrollbar-width:none}.chipb{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line2);background:none;color:var(--ink);font:inherit;cursor:pointer}.chipb.on{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
 .desk{position:relative;min-height:160px;margin:6px 0 40px}.dk{position:absolute;left:0;top:0;width:96px;height:108px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px 4px;border-radius:10px;cursor:pointer;user-select:none;-webkit-user-select:none;transition:transform .14s ease,background .12s;touch-action:manipulation;outline:0}
 .dk:hover,.dk:focus-visible{background:var(--sel)}.dk:focus-visible{box-shadow:0 0 0 2px var(--acc)}.dk.drag{transition:none;z-index:6;background:var(--sel);box-shadow:0 8px 24px rgba(0,0,0,.28);cursor:grabbing;opacity:.95}.dk.into,.dpath .into{outline:2px solid var(--acc);outline-offset:-2px;background:var(--accbg)}
+/* a held icon lifts and the rest step back, the way they do on a phone; a hovered folder warns before it springs open */
+.dki{transition:transform .12s ease}.dk.drag .dki{transform:scale(1.15)}#desk.dragging .dk:not(.drag){opacity:.5}.dk.spring{outline:2px dashed var(--acc);outline-offset:-2px}
+@media (max-width:800px){.dpath button,.dpath b{min-height:44px;display:inline-flex;align-items:center}}
 .dki{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:12px;background:var(--s1);color:var(--acc)}.dki svg{width:30px;height:30px}.dk[data-k=folder] .dki{background:var(--accbg)}.dki.img{background:none;overflow:hidden}.dki.img img{width:52px;height:52px;object-fit:cover;border-radius:12px;pointer-events:none}
 .dkn{max-width:100%;text-align:center;font-size:13px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;color:var(--ink)}
 .dkm{position:absolute;top:2px;right:2px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer;padding:0;opacity:0}.dkm svg{width:16px;height:16px}.dk:hover .dkm,.dk:focus-within .dkm{opacity:1}.dkm:hover{background:var(--sel);color:var(--fg)}@media (hover:none){.dkm{opacity:.7}}
@@ -1171,7 +1180,7 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
    case 'blk+':{const d=DI.get(b.doc);if(d){const A=ALL.get(d),nb={id:b.id,bn:b.bn||null,t:b.t||'p',x:b.x||'',h:b.h||null,done:false,eid:e.id,dead:dead.has(e.id)};{const bm=idx(BI,d);if(bm.has(b.id))BDUP.add(d);else bm.set(b.id,nb);}const i=b.after?A.findIndex(x=>x.id===b.after):-1;if(b.after&&i<0)A.push(nb);else A.splice(i+1,0,nb);SHOW.add(d);}break;}
    case 'blk=':{const d=DI.get(b.doc);const k=d&&(BDUP.has(d)?ALL.get(d).find(x=>x.id===b.id):idx(BI,d).get(b.id));if(k){if('bn' in b)k.bn=b.bn;else if(b.x!=null||b.t)k.bn=null;if(b.x!=null)k.x=b.x;if('h' in b)k.h=b.h;if(b.t)k.t=b.t;if(b.done!=null)k.done=b.done;}break;}
    case 'voice+':{const d=DI.get(b.doc);if(d)d.voice.push({hash:b.hash,secs:b.secs,mime:b.mime});break;}
-   case 'voice-t=':{const d=DI.get(b.doc),v=d&&d.voice.find(x=>x.hash===b.hash);if(v){v.words=b.words;v.tmodel=b.model;}break;}
+   case 'voice-t=':{const d=DI.get(b.doc),v=d&&d.voice.find(x=>x.hash===b.hash);if(v){v.words=b.words;v.tmodel=b.model;v.text=b.text||'';v.edited=!!b.edited;v.tlang=b.lang||'';v.twave=!!b.waveform;}break;}
    case 'read':(S.reads[b.hash]=S.reads[b.hash]||[]).push({...b,eid:e.id,seq:e.seq});break;
    case 'map':{(S.maps[b.src]=S.maps[b.src]||{})[b.col]={...b,n:e.seq,eid:e.id};S.mapLog.push({...b,n:e.seq,ts:e.ts});break;}
   }}}
@@ -2015,7 +2024,7 @@ function renameField(tb,id,v){v=String(v||'').trim();if(v)act('fld=',{tb,id,set:
 function openTypes(){bottomSheet('Add field','<input id="ftq" class="txt" aria-label="Find a field type" placeholder="Find a field type" oninput="const q=this.value.toLowerCase();for(const b of document.querySelectorAll(\'#ftl .fty\'))b.hidden=!b.textContent.toLowerCase().includes(q)"><div class="ftys" id="ftl">'+FT.map(o=>'<button class="fty" title="'+esc(o.d)+'" onclick="addField(\''+o.id+'\')">'+ic(o.i)+'<span>'+o.n+'</span></button>').join('')+'</div>');
  if(!phone())document.getElementById('modal').classList.remove('bottom');focusId('ftq');}
 async function addField(id){const t=TB(U.sel),x=ft(id);closeM();U.tab='data';const fid=uid('f');await act('fld+',{tb:t.id,id:fid,n:x.n+' '+(t.f.length+1),t:id,x:id==='formula'?'1+1':undefined});fieldMenu(t.id,fid);const e=document.getElementById('fnm');if(e){e.focus();e.select();}}
-function closeM(){const f=window.KEEP_CLOSE;window.KEEP_CLOSE=null;document.getElementById('modal').classList.remove('on','bottom','ctx');if(typeof ctxReset==='function')ctxReset();if(f)f();}
+function closeM(){const f=window.KEEP_CLOSE;window.KEEP_CLOSE=null;document.getElementById('modal').classList.remove('on','ful','bottom','ctx');if(typeof ctxReset==='function')ctxReset();if(f)f();}
 function vProv(t){const bySrc={};t.r.forEach(r=>{const k=r.src?r.src.name:'Entered by hand';(bySrc[k]=bySrc[k]||[]).push(r);});
  return ''+(Object.keys(bySrc).length?Object.entries(bySrc).map(([k,v])=>'<div class="card" style="margin-bottom:8px"><b>'+ic(v[0].src?'file-csv':'user')+' '+esc(k)+'</b><div class="note">'+v.length+' rows'+(v[0].src?' · log entry '+v[0].eid.slice(0,10)+'…':'')+'</div></div>').join(''):'<p class="note">No rows yet.</p>');}
 /* ================= FILES: pure bucket + Proteus virtual files ================= */
@@ -2138,7 +2147,7 @@ function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id
   case 'keep=':return 'Where "'+((D.files.find(f=>f.hash===b.hash)||{}).name||String(b.hash).slice(0,8))+'" is stored: '+(b.nodes?'only where chosen':'everywhere');
   case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'gscript=':return 'Google Drive connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'dev=':return b.alwaysOn?'A mirror marked as an always-on server':'Always-on mark removed from a mirror';
-  case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return 'Transcript of a voice note ('+(b.words||[]).length+' words)';case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'rule=':return (RUI&&RUI.historyLine(b))||'Rule changed';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.views!=null?'Scribble viewed ('+b.views+')':b.scribble!=null?(b.scribble?'Kept as a scribble':'Scribble kept as a note'):b.vanish!=null?(b.vanish?'Note disappears '+vanishWord(b.vanish):'Note kept'):b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
+  case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return (b.edited?'Transcript corrected ('+(b.words||[]).length+' words)':'Transcript of a voice note ('+(b.words||[]).length+' words)');case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'rule=':return (RUI&&RUI.historyLine(b))||'Rule changed';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.views!=null?'Scribble viewed ('+b.views+')':b.scribble!=null?(b.scribble?'Kept as a scribble':'Scribble kept as a note'):b.vanish!=null?(b.vanish?'Note disappears '+vanishWord(b.vanish):'Note kept'):b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
  let h='<div class="crumb">'+ic('hard-drives')+' Spaces '+ic('caret-right')+' '+ic('scroll')+' Activity log</div><h1>Activity log</h1>';
  h+='<div class="row"><div class="grow"><div class="card"><div class="fh"><b>'+ic('key')+' This device\'s key</b><span class="chip '+(ENGINE.report().unsigned?'c-w':'c-ok')+'">'+(ENGINE.report().unsigned?ENGINE.report().unsigned+' signing':ic('shield-check')+' all signed')+'</span></div><div class="note" style="margin-top:6px">Writer <span class="tag">'+esc(ENGINE.writer)+'</span>, Ed25519 through a device-key grant. Every entry is content-addressed (SHA-256), signed, and '+(window.EODB_CANT_SAVE?'held only in this page’s memory: this browser cannot save':'saved encrypted on this device ('+esc(ENGINE.report().backend)+')')+'. Another tab sees your changes live; a cell edited in two places at once keeps both edits in the log.</div></div>';
@@ -2479,25 +2488,32 @@ setInterval(()=>{vanishTick().catch(()=>{});},30000);
 function scribbleDue(d,now){return !!d.scribble&&(d.views||0)>=2;}
  function kcard(d,ts){const src=d.blocks.filter(b=>b.x||b.t==='todo');const bs=[...src.filter(b=>b.t!=='todo'||!b.done),...src.filter(b=>b.t==='todo'&&b.done)],first=blkText(d);   // like Keep: what is checked sinks to the bottom
  let body=bs.slice(0,8).map(b=>b.t==='todo'?'<label class="kchk'+(b.done?' done':'')+'" onclick="event.stopPropagation()"><input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:\''+d.id+'\',id:\''+b.id+'\',done:this.checked})"><span>'+esc(b.x)+'</span></label>':'<div class="ktx">'+esc(b.x.length>400?b.x.slice(0,400)+'…':b.x)+'</div>').join('')+(bs.length>8?'<div class="note">+'+(bs.length-8)+' more</div>':'');
- // a voice note plays where it sits, as in Keep; the bytes may not be here yet, so it falls back to a chip
- const voice=d.voice.map(v=>BLOBS.has(v.hash)?'<audio controls preload="none" style="width:100%;margin:6px 0" src="'+audioUrl(v.hash,v.mime)+'"></audio>':'<div class="chip c-p">'+ic('microphone')+' voice note</div>').join('');
+  // a voice note plays where it sits, as in Keep; the bytes may not be here yet, so it falls back to a chip
+  const voice=d.voice.map(v=>BLOBS.has(v.hash)?voicePlayer(v.hash,v.mime,' style="width:100%;margin:6px 0"'):'<div class="chip c-p">'+ic('microphone')+' voice note</div>').join('');
  const title=d.title&&!first.startsWith(d.title)?d.title:'';
+ const trex=!body&&d.voice.map(transcriptText).find(x=>x);   // a voice note with nothing written yet shows what was heard
  const fade=d.scribble?Math.max(.35,1-.3*(d.views||0)):1;   // a scribble fades a little with each look
  const scr=d.scribble?'<div class="note">'+ic('sparkle')+' Scribble · goes after two views'+(d.vanish?' or '+esc(vanishWord(d.vanish)):'')+'</div>':'';
- return '<div class="kcard'+(d.scribble?' scribble':'')+'" style="'+kbg(d.color)+(fade<1?'opacity:'+fade+';':'')+'" data-menu="item" data-k="note" data-key="'+d.id+'" data-sec="notes" onclick="noteOpen(\''+d.id+'\')">'+(d.pinned?'<span class="kpin" title="Pinned">'+ic('pin')+'</span>':'')+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(title?'':'<div class="note">Empty note</div>'))+voice+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+scr+(d.vanish?'<div class="note">Disappears '+esc(vanishWord(d.vanish))+'</div>':'')+(ts?'<div class="note">Edited '+esc(ago(ts))+'</div>':'')+'<div class="kacts" onclick="event.stopPropagation()">'+moveBtn('notes',d.id)+'<button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',pinned:'+!d.pinned+'})">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="archiveNote(\''+d.id+'\','+!d.archived+')">'+(d.archived?'Unarchive':'Archive')+'</button></div></div>';}
+ return '<div class="kcard'+(d.scribble?' scribble':'')+'" style="'+kbg(d.color)+(fade<1?'opacity:'+fade+';':'')+'" data-menu="item" data-k="note" data-key="'+d.id+'" data-sec="notes" onclick="noteOpen(\''+d.id+'\')">'+(d.pinned?'<span class="kpin" title="Pinned">'+ic('pin')+'</span>':'')+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(trex?'<div class="ktx">'+esc(trex.length>400?trex.slice(0,400)+'…':trex)+'</div>':(title?'':'<div class="note">Empty note</div>')))+voice+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+scr+(d.vanish?'<div class="note">Disappears '+esc(vanishWord(d.vanish))+'</div>':'')+(ts?'<div class="note">Edited '+esc(ago(ts))+'</div>':'')+'<div class="kacts" onclick="event.stopPropagation()">'+moveBtn('notes',d.id)+'<button class="b g" onclick="act(\'doc=\',{id:\''+d.id+'\',pinned:'+!d.pinned+'})">'+(d.pinned?'Unpin':'Pin')+'</button><button class="b g" onclick="archiveNote(\''+d.id+'\','+!d.archived+')">'+(d.archived?'Unarchive':'Archive')+'</button></div></div>';}
 function kgrid(){const q=(U.kq||'').toLowerCase(),arch=!!U.karch;
- const L=wsDocs(U.ws,'note').slice().reverse().filter(d=>inHere('notes',d.id)&&!!d.archived===arch&&(!U.klab||klabels(d).includes(U.klab))&&(!q||(d.title+' '+blkText(d)+' '+klabels(d).join(' ')).toLowerCase().includes(q)));
+ const inSec=d=>inHere('notes',d.id)&&!!d.archived===arch;
+ const all=wsDocs(U.ws,'note').filter(inSec);
+ const L=all.slice().reverse().filter(d=>(!U.klab||klabels(d).includes(U.klab))&&(!q||(d.title+' '+blkText(d)+' '+klabels(d).join(' ')).toLowerCase().includes(q)));
  if(viewMode('notes')==='table'&&L.length)return objTable('notes',vmDocRows(L,'notes'));   // the same filtered notes, as rows
  const when=lastTouched();
- const sec=(t,l)=>l.length?(t?'<div class="gt">'+t+'</div>':'')+'<div class="kgrid">'+l.map(d=>kcard(d,when.get(d.id))).join('')+'</div>':'';
+ const sec=(t,l)=>l.length?(t?'<div class="gt">'+t+' · '+l.length+'</div>':'')+'<div class="kgrid">'+l.map(d=>kcard(d,when.get(d.id))).join('')+'</div>':'';
  const scr=L.filter(d=>d.scribble),p=L.filter(d=>!d.scribble&&d.pinned),o=L.filter(d=>!d.scribble&&!d.pinned);   // scribbles are their own thing, not notes with a twist
- return sec('SCRIBBLES',scr)+sec(p.length?'PINNED':'',p)+sec((scr.length||p.length)?'NOTES':'',o)||'<p class="note">'+(q||U.klab?'No matching notes.':arch?'Nothing archived.':'No notes yet.')+'</p>';}
+ // a filtered board says what it is showing and how to get out: the count, the query, the label, one Clear
+ const head=(q||U.klab)?'<div class="fh" style="margin:0 0 8px"><span class="note" role="status">'+L.length+' of '+all.length+' note'+(all.length===1?'':'s')+(q?' matching “'+esc(U.kq)+'”':'')+(U.klab?' · '+esc(U.klab):'')+'</span><button class="b g" style="margin-left:auto" onclick="kclear()">Clear</button></div>':'';
+ const body=sec('SCRIBBLES',scr)+sec(p.length?'PINNED':'',p)+sec((scr.length||p.length)?'NOTES':'',o);
+ return head+(body||'<p class="note">'+(q||U.klab?'Nothing matches'+(q?' “'+esc(U.kq)+'”':'')+(U.klab?' under '+esc(U.klab):'')+'. ':'')+(arch&&!q&&!U.klab?'Nothing archived.':'No notes yet.')+((q||U.klab)?'<button class="b g" onclick="kclear()">Clear search</button>':'')+'</p>');}
+function kclear(){U.kq='';U.klab=null;U.karch=false;render();}
 function vKeep(){const labs=[...new Set(wsDocs(U.ws,'note').flatMap(klabels))].sort();
  return crumb(ic('note-pencil')+' Notes')+'<h1>Notes</h1>'+driveBar('notes')+'<div class="ktake'+(REC?' rec':'')+'"><button class="ktakein" onclick="keepNew(false)">Take a note…</button><button class="b" onclick="keepNew(true)">'+ic('plus')+' List</button><button class="b" onclick="scribbleNew()" title="A scribble fades with each look and goes after two views">'+ic('sparkle')+' Scribble</button>'+(REC?'<button class="b" style="border-color:#c0392b;color:#c0392b" onclick="recStop()">'+ic('stop-circle')+' Stop <span id="rt">0:00</span></button>':'<button class="b" title="Record a voice note" onclick="recStart()">'+ic('microphone')+' Voice</button>')+'<label class="b" style="cursor:pointer" title="Attach an audio file">'+ic('file-audio')+' Audio<input type="file" accept="audio/*,video/mp4,video/webm" style="display:none" onchange="attachAudio(this.files[0])"></label></div>'+(U.recmsg?'<div class="note">'+esc(U.recmsg)+'</div>':'')+
  '<div class="kbar"><input id="kq" type="search" placeholder="Search notes" value="'+esc(U.kq||'')+'" oninput="U.kq=this.value;document.getElementById(\'kboard\').innerHTML=kgrid()"><button class="b'+(U.karch?' p':'')+'" onclick="U.karch=!U.karch;render()">'+ic('archive')+' Archive</button>'+labs.map((l,i)=>'<button class="b'+(U.klab===l?' p':'')+'" data-l="'+esc(l)+'" onclick="U.klab=U.klab===this.dataset.l?null:this.dataset.l;render()">'+esc(l)+'</button>').join('')+'</div><div id="kboard">'+kgrid()+'</div>';}
 function keepNew(list){const K={title:'',text:'',items:[''],color:'none',labels:'',pinned:false,list};
  openSheet('<div id="ked" class="ked"><input id="kti" placeholder="Title"><div id="kbody">'+(list?'<div id="kitems"></div>':'<textarea id="ktxt" rows="6" placeholder="Take a note…"></textarea>')+'</div><input id="klb" placeholder="Labels, separated by commas"><div id="kcol" class="kcols"></div><div class="fh"><label class="kchk"><input type="checkbox" id="kpin"> Pin</label>'+vanishPicker('kvan',0)+'<button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div></div>');
- document.getElementById('modal').classList.add('on');
+ document.getElementById('modal').classList.add('on','ful');
  const col=c=>{K.color=c;document.getElementById('ked').style.cssText=kbg(c);document.getElementById('kcol').innerHTML='';for(const n in KC){const b=document.createElement('button');b.type='button';b.title=n;b.className='kdot'+(n===K.color?' on':'');b.style.cssText=kbg(n);b.onclick=()=>col(n);document.getElementById('kcol').appendChild(b);}};col('none');
  const addItem=after=>{const w=document.createElement('div');w.className='krow';const i=document.createElement('input');i.className='kitem';i.placeholder='List item';i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addItem(w);}};const x=document.createElement('button');x.type='button';x.className='b g';x.title='Remove';x.innerHTML=ic('x');x.onclick=()=>{w.remove();};w.append(i,x);const box=document.getElementById('kitems');if(after)after.after(w);else box.appendChild(w);i.focus();};
  if(list)addItem();else focusId('ktxt');
@@ -2511,7 +2527,7 @@ function keepNew(list){const K={title:'',text:'',items:[''],color:'none',labels:
 const kparse=v=>[...new Set(v.split(',').map(s=>s.trim()).filter(Boolean))];
 /* a scribble is its own thing: a quick thought that fades with each look and goes after two views (or a time you set).
    It is made from the Scribble button, never as a note with a twist, and it can be kept as a note if it turns out to matter. */
-function scribbleNew(){openSheet('<div id="ked" class="ked scribblebox"><textarea id="scrtxt" rows="5" placeholder="Scribble\u2026 it fades and goes"></textarea><div class="note" style="margin-top:6px">It fades a little each time you look, and is gone after two views. Keep it as a note if it matters.</div><div class="fh"><button class="b g" onclick="closeM()">Cancel</button><button class="b p" style="margin-left:auto" onclick="scribbleSave()">Scribble</button></div></div>');document.getElementById('modal').classList.add('on');focusId('scrtxt');}
+function scribbleNew(){openSheet('<div id="ked" class="ked scribblebox"><textarea id="scrtxt" rows="5" placeholder="Scribble\u2026 it fades and goes"></textarea><div class="note" style="margin-top:6px">It fades a little each time you look, and is gone after two views. Keep it as a note if it matters.</div><div class="fh"><button class="b g" onclick="closeM()">Cancel</button><button class="b p" style="margin-left:auto" onclick="scribbleSave()">Scribble</button></div></div>');document.getElementById('modal').classList.add('on','ful');focusId('scrtxt');}
 async function scribbleSave(){const text=String((document.getElementById('scrtxt')||{}).value||'').trim();if(!text)return closeM();const id=uid('d');
  await appendQ('doc+',{id,ws:U.ws,title:text.split('\n')[0].slice(0,48),kind:'note'});
  await appendQ('doc=',{id,scribble:true,views:0});
@@ -2532,25 +2548,34 @@ function keepOpen(id){D=fold();const d=DOC(id);if(!d)return;const q="'"+id+"'";
  const foot='<div class="kedfoot">'
   +(d.scribble?'<span class="chip c-p">'+ic('sparkle')+' Scribble</span><button class="b" onclick="keepAsNote('+q+')">'+ic('note-pencil')+' Keep as a note</button>':vanishPicker('kvan',d.vanish).replace('<select ', '<select onchange="if(this.value!==\'\')keepVanish('+q+',+this.value||null)" '))
   +menu+'<button class="b p" style="margin-left:auto" onclick="closeM()">Done</button></div>';
- openSheet('<div class="ked" style="'+kbg(d.color)+'"><input value="'+esc(d.title)+'" placeholder="Title" onchange="act(\'doc=\',{id:'+q+',title:this.value})">'
+ openSheet('<div class="ked" data-doc="'+id+'" style="'+kbg(d.color)+'"><input value="'+esc(d.title)+'" placeholder="Title" onchange="act(\'doc=\',{id:'+q+',title:this.value})">'
+  +d.voice.map(v=>'<div class="vsec" style="margin:8px 0">'+voicePlayer(v.hash,v.mime,' style="width:100%"')+'<div class="fh" style="margin-top:2px"><span class="note" id="ts-'+v.hash.slice(0,16)+'">'+esc(TS[v.hash]||'Transcribed on this device (English).')+'</span>'+(ENGINE.mirror?'':'<button class="b g" style="margin-left:auto" onclick="transcribeVoice('+q+',\''+v.hash+'\')">'+ic('text-aa')+' Transcribe</button>')+'</div>'+transcriptBox(d,v)+'</div>').join('')
   +d.blocks.map(b=>'<div class="krow">'+(b.t==='todo'?'<input type="checkbox" '+(b.done?'checked':'')+' onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',done:this.checked})">':'')+'<textarea rows="'+(b.t==='todo'?1:Math.min(12,Math.max(3,b.x.split('\n').length+1)))+'" onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',x:this.value,h:nlHtml(this.value)})">'+esc(b.x)+'</textarea><button class="b g" title="Remove" onclick="keepDrop('+q+',\''+b.id+'\')">'+ic('x')+'</button></div>').join('')
   +(d.blocks.some(b=>b.t==='todo')?'<button class="b g" onclick="keepAdd('+q+')">'+ic('plus')+' List item</button>':'')
   +(d.scribble?'':'<input value="'+esc(klabels(d).join(', '))+'" placeholder="Labels, separated by commas" onchange="act(\'doc=\',{id:'+q+',labels:kparse(this.value)})">'+dots)
   +foot+'</div>');
- document.getElementById('modal').classList.add('on');}
+  document.getElementById('modal').classList.add('on','ful');}
 async function keepColor(id,color){await act('doc=',{id,color});keepOpen(id);}
 async function keepPin(id){const d=DOC(id);await act('doc=',{id,pinned:!d.pinned});keepOpen(id);}
 /* opening a scribble is a view, and a view is written down: after the second it goes (the sweep retracts it) */
 async function noteOpen(id){const d=DOC(id);if(d&&d.scribble){try{await appendQ('doc=',{id,views:(d.views||0)+1});D=fold();}catch(e){}}keepOpen(id);}
 /* a scribble you want to keep stops fading and staying gone: it becomes an ordinary note */
 async function keepAsNote(id){await act('doc=',{id,scribble:false,vanish:null});keepOpen(id);}
-/* a copy keeps the words and the checks, not the place: new id, no pin, no disappearing time, no voice yet */
-async function keepCopy(id){const d=DOC(id);if(!d)return;const nid=uid('d');await appendQ('doc+',{id:nid,ws:d.ws,title:(d.title||'Note')+' (copy)',kind:d.kind});await appendQ('doc=',{id:nid,color:d.color||'none',pinned:false,labels:klabels(d)});let after=null;for(const b of d.blocks){const nb=uid('b');await appendQ('blk+',{doc:nid,id:nb,after,t:b.t,x:b.x,h:b.h||null});if(b.done)await appendQ('blk=',{doc:nid,id:nb,done:true});after=nb;}closeM();D=fold();U.sel='notes';render();keepOpen(nid);}
+/* a copy keeps the words and the checks, not the place: new id, no pin, no disappearing time. The voice notes and their transcripts come along, so the audio stays with it. */
+async function keepCopy(id){const d=DOC(id);if(!d)return;const nid=uid('d');await appendQ('doc+',{id:nid,ws:d.ws,title:(d.title||'Note')+' (copy)',kind:d.kind});await appendQ('doc=',{id:nid,color:d.color||'none',pinned:false,labels:klabels(d)});let after=null;for(const b of d.blocks){const nb=uid('b');await appendQ('blk+',{doc:nid,id:nb,after,t:b.t,x:b.x,h:b.h||null});if(b.done)await appendQ('blk=',{doc:nid,id:nb,done:true});after=nb;}for(const v of d.voice||[]){await appendQ('voice+',{doc:nid,hash:v.hash,secs:v.secs,mime:v.mime});const prior=[...LOG].reverse().find(e=>e.op==='voice-t='&&e.body&&e.body.doc===id&&e.body.hash===v.hash);if(prior)await appendQ('voice-t=',{...prior.body,doc:nid});}closeM();D=fold();U.sel='notes';render();keepOpen(nid);}
 async function keepVanish(id,ms){await act('doc=',{id,vanish:ms?Date.now()+ms:null});keepOpen(id);}
 async function keepAdd(id){const d=DOC(id),last=d.blocks[d.blocks.length-1];await act('blk+',{doc:id,id:uid('b'),after:last?last.id:null,t:'todo',x:''});keepOpen(id);const t=document.querySelectorAll('.ked .krow textarea');if(t.length)t[t.length-1].focus();}
 async function keepDrop(id,bid){const b=DOC(id).blocks.find(x=>x.id===bid);if(b)await act('retract',{of:b.eid});keepOpen(id);}
 async function keepTrash(id){const d=DOC(id);closeM();if(d)await trash(d.eid,d.title);}
-function voicePlayer(h,mime,style){const u=audioUrl(h,mime);return u?'<audio controls preload="none"'+style+' src="'+u+'"></audio>':'<button class="b" onclick="fetchHere(\''+h+'\')">'+ic('download-simple')+' Download it here</button>';}
+function voicePlayer(h,mime,style){const u=audioUrl(h,mime),tag=h.slice(0,16);return u?'<div class="vplay" data-vh="'+tag+'"><audio id="va-'+tag+'" controls preload="none"'+style+' src="'+u+'"></audio><div class="fh vtools"><button class="b g" onclick="vRate(\''+h+'\',this)" title="Playback speed" aria-label="Playback speed">1×</button><button class="b g" onclick="vBack(\''+h+'\')" title="Back 10 seconds" aria-label="Back 10 seconds">'+ic('clock-counter-clockwise')+' 10s</button></div></div>':'<button class="b" onclick="fetchHere(\''+h+'\')">'+ic('download-simple')+' Download it here</button>';}
+/* one recording plays at a time: starting one stills the others, so there is never audio with no visible control */
+document.addEventListener('play',e=>{const a=e.target&&e.target.closest?e.target.closest('audio'):null;if(!a)return;document.querySelectorAll('audio').forEach(x=>{if(x!==a&&!x.paused)x.pause();});},true);
+document.addEventListener('timeupdate',e=>{const a=e.target;if(a&&a.tagName==='AUDIO'&&a.id.indexOf('va-')===0)vTick(a);},true);
+const VRATE=[1,1.5,2];
+function vRate(h,btn){const a=document.getElementById('va-'+h.slice(0,16));if(!a)return;let i=VRATE.indexOf(a.playbackRate);i=i<0?0:(i+1)%VRATE.length;a.playbackRate=VRATE[i];btn.textContent=(VRATE[i]+'').replace(/\.0$/,'')+'×';}
+function vBack(h){const a=document.getElementById('va-'+h.slice(0,16));if(a)a.currentTime=Math.max(0,a.currentTime-10);}
+function vSeek(h,sec){const a=document.getElementById('va-'+h.slice(0,16));if(a){a.currentTime=sec;a.play();}}
+function vTick(a){const wrap=a.closest?a.closest('.vsec,.vcard,.kcard'):null;if(!wrap||!wrap.querySelector('.vw'))return;const t=a.currentTime;let best=null;wrap.querySelectorAll('.vw').forEach(s=>{const t0=parseFloat(s.dataset.t);if(t0<=t+0.05&&(!best||t0>=parseFloat(best.dataset.t)))best=s;});wrap.querySelectorAll('.vw.on').forEach(s=>{if(s!==best)s.classList.remove('on');});if(best)best.classList.add('on');}
 const URLS={};function audioUrl(h,mime){if(URLS[h])return URLS[h];const b=BLOBS.get(h);if(!b)return ENGINE.report().share&&navigator.serviceWorker&&navigator.serviceWorker.controller?'/media/00000000/'+h:'';return URLS[h]=URL.createObjectURL(new Blob([b.bytes],{type:mime||b.type||'audio/webm'}));}
 const OKT={B:'b',STRONG:'b',I:'i',EM:'i',U:'u',S:'s',STRIKE:'s',CODE:'code',A:'a',BR:'br'};
 function cleanNode(n){let o='';for(const c of n.childNodes){if(c.nodeType===3)o+=esc(c.textContent);else if(c.nodeType===1){const t=OKT[c.tagName],inner=c.tagName==='BR'?'':cleanNode(c);
@@ -2571,7 +2596,7 @@ function vDoc(id){const live=DOC(id);if(!live){U.sel='docs';return vDocs('doc');
  h+='<div class="gbody">';
  h+='<div class="gcanvas">';
  for(const v of d.voice){const f=D.files.find(x=>x.hash===v.hash);const r=READS(v.hash).slice(-1)[0];
-  h+='<div class="card vcard"><div class="fh"><b>'+ic('microphone')+' Voice note</b>'+(r?tierChip(r.tier):'')+'<span class="note">'+(v.secs!=null?v.secs+' s':'')+(f?' · '+fmtSize(f.size):'')+'</span></div>'+voicePlayer(v.hash,v.mime,' style="width:100%;margin-top:8px"')+'<div class="fh" style="margin-top:8px"><span class="note" id="ts-'+v.hash.slice(0,16)+'">'+esc(TS[v.hash]||'Transcribed on this device (English).')+'</span><button class="b" style="margin-left:auto" onclick="transcribeVoice(\''+d.id+'\',\''+v.hash+'\')">'+ic('text-aa')+' Transcribe</button></div></div>';}
+  h+='<div class="card vcard"><div class="fh"><b>'+ic('microphone')+' Voice note</b>'+(r?tierChip(r.tier):'')+'<span class="note">'+(v.secs!=null?v.secs+' s':'')+(f?' · '+fmtSize(f.size):'')+'</span></div>'+voicePlayer(v.hash,v.mime,' style="width:100%;margin-top:8px"')+'<div class="fh" style="margin-top:8px"><span class="note" id="ts-'+v.hash.slice(0,16)+'">'+esc(TS[v.hash]||'Transcribed on this device (English).')+'</span>'+(ro||ENGINE.mirror?'':'<button class="b" style="margin-left:auto" onclick="transcribeVoice(\''+d.id+'\',\''+v.hash+'\')">'+ic('text-aa')+' Transcribe</button>')+'</div>'+transcriptBox(d,v)+'</div>';}
  let num=0;const ff=FONTS[d.font||'sans'][1];
  // an earlier version is shown as it was; the present one is edited
  h+=ro?'<div class="paper" style="font-family:'+ff+'">'+d.blocks.map(b=>{num=b.t==='ol'?num+1:0;return blkRow(d,b,num,ro);}).join('')+'</div></div>':'<div id="edhost" data-doc="'+d.id+'" data-kind="'+(d.kind==='sheet'?'sheet':'doc')+'"></div>'+openBar(d)+'</div>';
@@ -2635,25 +2660,34 @@ const TSBUSY=new Set();
 async function transcribeVoice(docId,hash){const b=BLOBS.get(hash);if(!b||TSBUSY.has(hash))return;localStorage.setItem('eodb-speech-used','1');
  const host=hostSpeech();if(!host&&guard('private'))return tsay(hash,'Transcription is off while "Use no outside services" is on.');
  TSBUSY.add(hash);tsay(hash,'Transcribing…');   // at once: nothing is awaited before the person sees this
- try{let text,how='Transcribed on this device (English).';
+ try{let text,words=[],model='',lang='',waveform=false,how='Transcribed on this device (English).';
   const native=host&&await host.available();
-  if(native){   // the desktop app reads it with whisper.cpp: fast, nothing downloaded, nothing leaves the machine; it works in the background and reports as it goes
+  if(native){   // the desktop app reads it with whisper.cpp: fast, no download, nothing leaves the machine; it works in the background and reports as it goes
    const r=await host.run(b.bytes,{lang:'en',onProgress:p=>tsay(hash,'Transcribing… '+Math.round(p*100)+'%')});
    if(!r.ok){tsay(hash,'Could not transcribe: '+r.reason);return;}
-   const m=await import('./transcript.mjs'),t=await m.transcriptFromWhisper(r.whisper,r.wav,{model:r.model});text=t.text;
-   if(text){await appendQ('voice-t=',m.voiceTranscript(t,{doc:docId,hash}));how='Transcribed on this device ('+String(r.model).replace(/^ggml-|\.bin$/g,'')+', '+t.words.length+' words).';}
+   const m=await import('./transcript.mjs'),t=await m.transcriptFromWhisper(r.whisper,r.wav,{model:r.model}),e=m.voiceTranscript(t,{doc:docId,hash});text=t.text;
+   if(text){words=e.words;model=e.model;lang=e.lang;waveform=e.waveform;how='Transcribed on this device ('+String(r.model).replace(/^ggml-|\.bin$/g,'')+', '+t.words.length+' words).';}
   }else{   // a browser on its own: a small model, fetched once and kept
    if(guard('private')){tsay(hash,'Transcription is off while "Use no outside services" is on.');return;}
    tsay(hash,'Getting the speech model ready…');const m=await import('./transcribe.mjs');
    text=await m.transcribe(b.bytes,p=>tsay(hash,p));}
   if(!text){tsay(hash,'No speech was heard in this recording.');return;}
-  D=fold();const d=DOC(docId);if(!d)return;
-  const empty=d.blocks.find(x=>!x.x.trim()),ae=document.activeElement,typing=ae&&ae.classList&&ae.classList.contains('be')&&ae.innerText.trim();
-  if(empty&&!(typing&&ae.dataset.b===empty.id))await appendQ('blk=',{doc:docId,id:empty.id,x:text,h:null});
-  else{const last=d.blocks[d.blocks.length-1];await appendQ('blk+',{doc:docId,id:uid('b'),after:last?last.id:null,t:'p',x:text});}
-  tsay(hash,how);D=fold();if(!typing)render();}
+  await appendQ('voice-t=',{doc:docId,hash,text,model,lang,waveform,words});
+  tsay(hash,how);D=fold();redrawAfterTranscript(docId);}
  catch(e){tsay(hash,'Could not transcribe: '+(e&&e.message||e));}
  finally{TSBUSY.delete(hash);}}
+/* a transcript lands where it is looked at: the document draws again, and the note editor too, unless the person is typing in it (their unsaved words stay) */
+function redrawAfterTranscript(docId){const ae=document.activeElement,typing=(ae&&ae.classList&&ae.classList.contains('be')&&ae.innerText.trim())||(ae&&ae.closest&&ae.closest('.modal')&&(ae.tagName==='TEXTAREA'||ae.tagName==='INPUT')&&String(ae.value||'').trim());if(typing)return;render();const ked=document.querySelector('.modal.on .ked[data-doc="'+docId+'"]');if(ked)keepOpen(docId);}
+/* what was heard, editable where it sits: correcting it corrects the transcript, never a printed copy of it */
+const transcriptText=v=>v.text||((v.words||[]).map(w=>Array.isArray(w)?w[0]:w.w).join(' ')||'');
+function redrawNote(docId){render();const ked=document.querySelector('.modal.on .ked[data-doc="'+docId+'"]');if(ked)keepOpen(docId);}
+function transcriptBox(d,v){const t=transcriptText(v);
+ if(U.tedit===v.hash&&!ENGINE.mirror&&!U.hist)return '<div style="margin-top:6px"><textarea id="tedit" rows="5" aria-label="Transcript" style="width:100%;font:inherit;padding:8px;border:1px solid var(--line2);border-radius:8px;background:var(--s1);color:var(--ink)">'+esc(t)+'</textarea><div class="fh" style="margin-top:6px"><button class="b" onclick="U.tedit=null;redrawNote(\''+d.id+'\')">'+ic('x')+' Cancel</button><button class="b p" style="margin-left:auto" onclick="transcriptSave(\''+d.id+'\',\''+v.hash+'\')">'+ic('check')+' Save transcript</button></div></div>';
+ /* the transcript is the scrubber: a word seeks the audio to when it was heard */
+ const words=(v.words||[]).filter(w=>w&&w.w),shown=words.slice(0,400);
+ const body=words.length?shown.map(w=>'<span class="vw" data-t="'+w.t0+'" title="'+Math.floor(w.t0/60)+':'+String(Math.floor(w.t0%60)).padStart(2,'0')+'" onclick="vSeek(\''+v.hash+'\','+w.t0+')">'+esc(w.w)+'</span>').join(' ')+(words.length>shown.length?'<span class="note"> … +'+(words.length-shown.length)+' more words</span>':''):(t?esc(t.length>600?t.slice(0,600)+'…':t):'No transcript yet. Transcribe above, then correct it here.');
+ return '<div class="note" style="margin-top:6px;white-space:pre-wrap;max-height:220px;overflow:auto">'+body+(v.edited?' <span class="chip c-n">corrected</span>':'')+'</div>'+(ENGINE.mirror||U.hist||!t?'':'<div style="margin-top:6px"><button class="b g" onclick="U.tedit=\''+v.hash+'\';redrawNote(\''+d.id+'\')">'+ic('note-pencil')+' Edit transcript</button></div>');}
+async function transcriptSave(docId,hash){const d=DOC(docId),v=d&&d.voice.find(x=>x.hash===hash),el=document.getElementById('tedit');if(!d||!v||!el||ENGINE.mirror)return;const text=el.value;U.tedit=null;if(text!==transcriptText(v)){const m=await import('./transcript.mjs');await act('voice-t=',m.correctedTranscript({words:v.words||[],model:v.tmodel,lang:v.tlang,waveform:v.twave},{doc:docId,hash},text));}redrawNote(docId);}
 async function recStart(){localStorage.setItem('eodb-speech-used','1');warmSpeech();try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st),ch=[];mr.ondataavailable=e=>ch.push(e.data);const t0=Date.now();
   mr.onstop=async()=>{clearInterval(REC&&REC.tm);st.getTracks().forEach(t=>t.stop());const blob=new Blob(ch,{type:mr.mimeType||'audio/webm'});REC=null;await addVoice(new Uint8Array(await blob.arrayBuffer()),blob.type,'Voice note '+nowLabel()+'.'+(/ogg/.test(blob.type)?'ogg':/mp4/.test(blob.type)?'m4a':'webm'),Math.round((Date.now()-t0)/100)/10);};
   mr.start();REC={mr,tm:setInterval(()=>{const e=document.getElementById('rt');if(e){const s=Math.floor((Date.now()-t0)/1000);e.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}},500)};U.recmsg='';render();}
@@ -4397,9 +4431,11 @@ const whoIs=w=>w===ENGINE.writer?'You':'Another device';
 function vBin(){
  if(!H)return '<h1>Recycle bin</h1>';
  const L=binItems();
- let h='<h1>Recycle bin</h1>';
- if(!L.length)return h+'<div class="empty"><p>Nothing deleted.</p></div>';
- return h+'<div class="dlist">'+L.map(x=>'<div class="drow"><span class="dic">'+ic(KIND_ICON[x.kind]||'archive')+'</span><div class="dnm">'+esc(x.name||x.kind)+'</div><div class="dmeta">'+esc(x.kind)+(x.size?' · '+fmtSize(x.size):'')+' · deleted '+ago(x.deletedAt)+'</div><div class="dact"><button class="b" onclick="restoreBin(\''+x.eid+'\')">'+ic('arrow-counter-clockwise')+' Restore</button>'+(ENGINE.mirror?'':'<button class="b g" aria-label="Delete forever" onclick="askForever(\''+x.eid+'\')">'+ic('trash')+'</button>')+'</div></div>').join('')+'</div>';
+ // the contract, where it cannot be missed: what stays, what brings one back, what ends it
+ const contract='<p class="note">Deleted items stay here until you delete them forever. Restore brings one back where it was.</p>';
+ if(!L.length)return '<h1>Recycle bin</h1>'+contract+'<div class="empty"><p>Nothing deleted.</p></div>';
+ return '<h1>Recycle bin</h1>'+contract+'<p class="note" role="status">'+L.length+' item'+(L.length===1?'':'s')+'</p>'
+ +'<div class="dlist">'+L.map(x=>'<div class="drow"><span class="dic">'+ic(KIND_ICON[x.kind]||'archive')+'</span><div class="dnm">'+esc(x.name||x.kind)+'</div><div class="dmeta">'+esc(x.kind)+(x.size?' · '+fmtSize(x.size):'')+' · deleted '+ago(x.deletedAt)+'</div><div class="dact"><button class="b" onclick="restoreBin(\''+x.eid+'\')">'+ic('arrow-counter-clockwise')+' Restore</button>'+(ENGINE.mirror?'':'<button class="b g" style="color:var(--bad)" aria-label="Delete '+(esc(x.name||x.kind))+' forever" onclick="askForever(\''+x.eid+'\')">'+ic('trash')+'</button>')+'</div></div>').join('')+'</div>';
 }
 async function restoreBin(eid){const x=binItems().find(i=>i.eid===eid);if(!x||ENGINE.mirror)return;const r=H.restore(x);const e=await act(r.op,r.body);snack('Restored “'+String(x.name||x.kind).slice(0,40)+'”','Undo',()=>act('retract',{of:e.id,why:'undo'}));}
 function askForever(eid){
@@ -4571,17 +4607,41 @@ function deskLayout(){const d=document.getElementById('desk');if(!d||!DK)return;
  for(const e of els){const p=r.places.get(e.dataset.ref);e.style.transform='translate3d('+p.x+'px,'+p.y+'px,0)';e._p=p;}
  d.style.height=Math.max(r.height,160)+'px';d._w=w;}
 addEventListener('resize',()=>{if(U.sel==='home')requestAnimationFrame(deskLayout);});
-(()=>{let g=null;const D$=()=>document.getElementById('desk');
+(()=>{let g=null,tap2=null;const D$=()=>document.getElementById('desk');
  document.addEventListener('pointerdown',ev=>{const t=ev.target.closest&&ev.target.closest('.dk');if(!t||!D$()||!D$().contains(t)||ev.button>0)return;
   if(ev.target.closest('[data-more]'))return;
-  g={t,id:ev.pointerId,x:ev.clientX,y:ev.clientY,on:false,touch:ev.pointerType==='touch',armed:ev.pointerType!=='touch',timer:0,from:t._p||{x:0,y:0}};
+  if(g){if(g.on&&ev.pointerType==='touch'&&!tap2)tap2={id:ev.pointerId,x:ev.clientX,y:ev.clientY};return;}   // a second finger never starts a second drag: it taps, to look while the first finger holds
+  tap2=null;
+  g={t,ref:t.dataset.ref,id:ev.pointerId,x:ev.clientX,y:ev.clientY,on:false,touch:ev.pointerType==='touch',armed:ev.pointerType!=='touch',timer:0,spring:0,springFor:null,from:t._p||{x:0,y:0}};
   if(g.touch)g.timer=setTimeout(()=>{if(g){g.armed=true;navigator.vibrate&&navigator.vibrate(8);}},260);});
  document.addEventListener('touchmove',ev=>{if(g&&g.on)ev.preventDefault();},{passive:false});
- document.addEventListener('pointermove',ev=>{if(!g||ev.pointerId!==g.id)return;const dx=ev.clientX-g.x,dy=ev.clientY-g.y;
-  if(!g.on){if(Math.hypot(dx,dy)<6){return;}if(!g.armed){clearTimeout(g.timer);g=null;return;}if(ENGINE.mirror){g=null;return;}g.on=true;g.t.classList.add('drag');try{g.t.setPointerCapture(g.id);}catch(_){}}
+ document.addEventListener('pointermove',ev=>{
+  if(tap2&&ev.pointerId===tap2.id){if(Math.hypot(ev.clientX-tap2.x,ev.clientY-tap2.y)>10)tap2=null;return;}
+  if(!g||ev.pointerId!==g.id)return;const dx=ev.clientX-g.x,dy=ev.clientY-g.y;
+  if(!g.on){if(Math.hypot(dx,dy)<6){return;}if(!g.armed){clearTimeout(g.timer);g=null;return;}if(ENGINE.mirror){g=null;return;}g.on=true;g.foldKey=(typeof U!=='undefined'&&U.fold&&U.fold.home)||'';g.t.classList.add('drag');const dd=D$();if(dd)dd.classList.add('dragging');try{g.t.setPointerCapture(g.id);}catch(_){}}
+  g.px=ev.clientX;g.py=ev.clientY;
+  const tile=document.querySelector('.dk[data-ref="'+g.ref+'"]');if(tile&&tile!==g.t){g.t.classList.remove('drag');g.t=tile;g.t.classList.add('drag');}   // the desk was redrawn under the finger: a second finger looked somewhere
+  const fk=(typeof U!=='undefined'&&U.fold&&U.fold.home)||'';if(g.foldKey!==fk){g.foldKey=fk;g.from=g.t._p||{x:0,y:0};g.x=ev.clientX;g.y=ev.clientY;}   // the look moved folders: re-anchor so the hold does not jump
   g.t.style.transform='translate3d('+(g.from.x+dx)+'px,'+(g.from.y+dy)+'px,0)';
-  const o=dropTarget(ev,g.t);document.querySelectorAll('.dk.into,.dpath .into').forEach(e=>e.classList.remove('into'));if(o&&o.el)o.el.classList.add('into');});
- const finish=async(ev,cancel)=>{if(!g||ev.pointerId!==g.id)return;const s=g;g=null;clearTimeout(s.timer);document.querySelectorAll('.dk.into,.dpath .into').forEach(e=>e.classList.remove('into'));
+  const o=dropTarget(ev,g.t);document.querySelectorAll('.dk.into,.dpath .into,.dk.spring').forEach(e=>e.classList.remove('into','spring'));if(o&&o.el)o.el.classList.add('into');
+  springTo(o);edgeScroll(ev);});
+ let escT=0;
+ function edgeScroll(ev){const n=Date.now();if(n-escT<50)return;escT=n;const m=72;if(ev.clientY<m)scrollBy(0,-18);else if(ev.clientY>innerHeight-m)scrollBy(0,18);}
+ /* hover a folder and it opens under the finger, the way it does on a phone: the hold keeps going inside */
+ function springTo(o){if(!g)return;const key=o&&o.folder!==undefined&&o.el&&o.el.dataset.k==='folder'?o.el.dataset.ref:null;
+  if(g.springFor!==key){clearTimeout(g.spring);g.spring=0;g.springFor=key;}
+  if(!key||g.spring||!g.on||g.px==null)return;
+  o.el.classList.add('spring');
+  g.spring=setTimeout(()=>{if(!g||!g.on||g.springFor!==key)return;g.spring=0;try{navigator.vibrate&&navigator.vibrate(8);}catch(_){}
+   goFolder('home',o.folder||'');const nt=document.querySelector('.dk[data-ref="'+g.ref+'"]');
+   if(nt){g.t=nt;g.from=nt._p||{x:0,y:0};g.x=g.px;g.y=g.py;nt.classList.add('drag');nt.style.transform='translate3d('+g.from.x+'px,'+g.from.y+'px,0)';}
+   deskLayout();},650);}
+ /* the second finger's tap: look inside a folder, never grab. The path above still answers its own taps. */
+ function tapOpen(ev){const el=document.elementFromPoint(ev.clientX,ev.clientY);const f=el&&el.closest?el.closest('.dk[data-k=folder]'):null;if(f){deskOpen(f);deskLayout();}}
+ const finish=async(ev,cancel)=>{
+  if(tap2&&ev.pointerId===tap2.id){tap2=null;if(!cancel)tapOpen(ev);return;}
+  if(!g||ev.pointerId!==g.id)return;const s=g;g=null;clearTimeout(s.timer);clearTimeout(s.spring);const dd=D$();if(dd)dd.classList.remove('dragging');document.querySelectorAll('.dk.into,.dpath .into,.dk.spring').forEach(e=>e.classList.remove('into','spring'));
+  s.t=document.querySelector('.dk[data-ref="'+s.ref+'"]')||s.t;   // a second finger may have looked inside a folder mid-drag
   if(!s.on){if(!cancel)deskOpen(s.t);return;}
   s.t.classList.remove('drag');s.suppress=true;const d=D$();if(cancel||!d){deskLayout();return;}
   const o=dropTarget(ev,s.t),ref=s.t.dataset.ref;
