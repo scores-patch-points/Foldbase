@@ -3620,6 +3620,19 @@ function connForget(id){
   if(!confirm('Forget this login on this device? The service keeps whatever it has; this only removes the secret here.'))return;
   CM.forgetConnection(localStorage,id);U.connmsg='Forgotten on this device.';render();
 }
+/* the person's own Google app, kept on this device and used before anything baked in */
+function connOwnClient(id){
+  try{
+    const el=document.getElementById('conn-'+id+'-ownclient'),say=document.getElementById('conn-'+id+'-ownmsg');
+    CM.saveOwnClientId(id,(el&&el.value)||'');
+    if(say)say.textContent='Saved: sign-ins below now use your own Google app.';
+    U.connmsg='Saved your own Google app id.';render();
+  }catch(e){const say=document.getElementById('conn-'+id+'-ownmsg');if(say)say.textContent=e&&e.message||e;else{U.connmsg='Not saved: '+(e&&e.message||e);render();}}
+}
+function connOwnClientForget(id){
+  try{CM.saveOwnClientId(id,'');}catch(e){}
+  U.connmsg='Forgotten: sign-ins use this copy\u2019s app again.';render();
+}
 /* choose which OpenCode login chat and coding use */
 function connUseChat(id){
   try{
