@@ -196,7 +196,9 @@ function googleStandIn({ refreshFails = 0, rotate = false } = {}) {
 const listenToken = async (stub) => { servers.push(stub.server); await new Promise((r) => stub.server.listen(0, '127.0.0.1', r)); return `http://127.0.0.1:${stub.server.address().port}`; };
 
 test('the durable grant asks for offline access and mail-only scopes, and trades the code without a secret', async () => {
-  assert.match(MAIL_SCOPES, /gmail\.readonly/); assert.match(MAIL_SCOPES, /gmail\.send/); assert.ok(!MAIL_SCOPES.includes('gmail.modify'), 'never the broad mailbox scope');
+  assert.match(MAIL_SCOPES, /gmail\.readonly/); assert.match(MAIL_SCOPES, /gmail\.send/); assert.match(MAIL_SCOPES, /drive\.appdata/, 'one sign-in opens the private Drive folder too');
+  assert.ok(!MAIL_SCOPES.includes('gmail.modify'), 'never the broad mailbox scope');
+  assert.ok(!MAIL_SCOPES.split(' ').includes('https://www.googleapis.com/auth/drive'), 'never the whole Drive');
   const url = new URL(authCodeUrl({ clientId: ID, challenge: 'c', state: 's', redirect: 'https://app.example/oauth-callback.html' }));
   assert.equal(url.origin + url.pathname, AUTH_URL);
   assert.equal(url.searchParams.get('access_type'), 'offline'); assert.equal(url.searchParams.get('prompt'), 'consent');

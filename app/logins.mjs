@@ -16,6 +16,7 @@
 // is only ever sent to the service it names. The person can forget one at any time: nothing else holds it.
 // Pure strings plus small fetch helpers: no DOM, no engine, no clock.
 import { plainAddress } from './google-account.mjs';
+import { MAIL_SCOPES } from './gmail.mjs';
 
 export const AUTHKINDS = {
   app_password: { label: 'App password', hint: 'your address and an app-specific password — not your normal password' },
@@ -55,7 +56,7 @@ export const SERVICES = [
     note: 'Your Gmail address plus an app password. This connects mail only: a helper device you approve reads and sends your mail with it. Saving it here keeps it on this device; mail starts flowing once you send it to your helper below. No project, no OAuth setup. Google Calendar and contacts are not included (use a followed .ics link or CalDAV instead). The sign-in below is ours, for testing.',
     auth: ['app_password', 'oauth2'],
     oauth: { authorize: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'https://www.googleapis.com/auth/userinfo.email', client: 'GOOGLE' },
-    durable: { scope: 'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send', note: 'One normal Google sign-in. The app keeps a refresh token on this device and renews its own access from then on: reading and sending mail without you, without an app password, without a helper. Read-only + send-only scopes, revocable in your Google account.' },
+    durable: { scope: MAIL_SCOPES, note: 'One normal Google sign-in. The app keeps a refresh token on this device and renews its own access from then on: reading and sending mail without you, without an app password, without a helper — plus your spaces in its own private Drive folder. Read-only + send-only mail scopes, revocable in your Google account.' },
     test: { url: 'https://www.googleapis.com/oauth2/v2/userinfo', header: 'Bearer', accountField: 'email' },
   },
   {
