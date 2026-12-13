@@ -1460,19 +1460,19 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       }
       return out.sort();
     },
-    scopedInvite(kind, sc, rights) {
+    scopedInvite(kind, sc, rights, until = null) {
       var key = kind + ':' + sc.prefixes.join(',');
       share.scoped = share.scoped || {};
       if (share.scoped[key] && share.scoped[key].entryId) return share.scoped[key];
-      var inv = A.createInvite(h, root, { scope: sc.prefixes, rights: rights, writer: 'guest.*' });
+      var inv = A.createInvite(h, root, { scope: sc.prefixes, rights: rights, writer: 'guest.*', until: until });
       share.scoped[key] = { link: inv.link, entryId: inv.entryId, dbs: sc.dbs };
       return store.putSecret('share', te.encode(JSON.stringify(share))).then(function () { signNow(); return share.scoped[key]; });
     },
-    async share({ routes: rs = [], scope } = {}) {
+    async share({ routes: rs = [], scope, until = null } = {}) {
       await makeShare(rs); await syncOnce(); startSync(syncMs);
       var sc = this.normScope(scope);
       if (!sc) return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, keys: share.oldKeys || [] });
-      var inv = await this.scopedInvite('share', sc, Rules.linkRights(rulesNow()));
+      var inv = await this.scopedInvite('share', sc, Rules.linkRights(rulesNow()), until);
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: inv.link, keys: share.oldKeys || [] });
     },
     /** a link for the person's OWN other devices (google-account.mjs keeps it under their passphrase): it reads and writes whatever the rules give a link for other people, and lets nobody else in. Founder only, as share is. */
@@ -1902,12 +1902,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         'hyphae-pair/1': () => n === 3 && ids(1) && (lines[1] === dev.pub || lines[2] === dev.pub),
         'hyphae-ask/1': () => n === 3 && ids(1) && lines[1] === dev.pub,
         'hyphae-account-join/1': () => n === 4 && ids(1) && lines[2] === dev.pub,
+        'hyphae-lock/1': () => n === 4 && /^[0-9a-f]{32}$/.test(lines[1]) && /^\d+$/.test(lines[2]) && Number.isSafeInteger(Number(lines[2])) && Number(lines[2]) >= 1 && lines[3] === dev.pub,   // regex-ok: a lock id is 32 hex (2*EPOCH_LEN), a generation counts up from 1
         'hyphae-splice/1': () => n === 7 && id(lines[1]) && id(lines[3]) && id(lines[4]) && id(lines[6]) && lines[1] !== lines[4] && !guest && ((lines[3] === dev.pub && roots[lines[1]] && lines[2] === logName) || (lines[6] === dev.pub && roots[lines[4]] && lines[5] === logName)),   // the founder's key, for its own pocket's side only (hyphae/splice.mjs)
         // op, account, citations, node, signer, label, proof, keptThrough
         'hyphae-account/1': () => n === 9 && ['found', 'add', 'revoke', 'bind'].includes(lines[1]) && (lines[2] === '' || id(lines[2])) && prevs(lines[3]) && id(lines[4]) && lines[5] === dev.pub
           && lines[6].length <= 400 && (lines[7] === '' || sig(lines[7])) && /^[0-9]{0,15}$/.test(lines[8]),   // regex-ok: a number's format
       };
-      if (!OK[lines[0]] || !OK[lines[0]]()) throw new core.PharosError('NOT_A_STATEMENT', 'this key signs only a statement about itself and an account: a binding, a pair, an ask, an agreement to join, or its own account record');
+      if (!OK[lines[0]] || !OK[lines[0]]()) throw new core.PharosError('NOT_A_STATEMENT', 'this key signs only a statement about itself and an account: a binding, a pair, an ask, an agreement to join, its own account record, or a lock it made');
       return I.signBytes(dev.priv, te.encode(text));
     },
     /** the short code of a device in this network, to read aloud to the person it belongs to (or to compare with the one they read) */
@@ -1946,6 +1947,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (on && (!m.verified || m.changed)) throw Object.assign(new core.PharosError('UNVERIFIED', m.changed ? 'that device now has a different key from the one that was checked: compare its code again' : 'compare that device\u2019s code with the one it shows before you say it is yours'), { gap: 'unverified' });
       return space.append('dev=', { device: pub, mine: !!on });
     },
+    /** the founder grants a member a scoped, time-bounded lease: read (and optionally write and grant) on an area, until a date. The Steward primitive: a device that may lock an area and hand on narrower rights inside it, and nothing else. Only a device whose code was compared: the lease names a key that was checked. A lease never widens: the member's other grants are untouched, and what the lease stops covering stays open under them. Nothing here re-locks; the sweep does that when the lease ends. */
+    async leaseTo(pub, { scope, rights = ['read'], until = null } = {}) {
+      if (guest || !share) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can lease part of it');
+      const m = space.members().find((x) => x.pub === pub);
+      if (!m || m.self) throw new core.PharosError('NO_SUCH_MEMBER', 'that device has not published a key, or it is this one');
+      if (!m.verified || m.changed) throw Object.assign(new core.PharosError('UNVERIFIED', m.changed ? 'that device now has a different key from the one that was checked: compare its code again' : 'compare that device\u2019s code with the one it shows before you lease to it'), { gap: 'unverified' });
+      A.grantCap(h, root, { subject: pub, writer: `guest.${m.id}.*`, scope, rights: [...rights], until });
+      signNow(); recompute(); await syncOnce(); changed();
+      return { pub, scope, rights: [...rights], until };
+    },
     /** the founder says a device is an administrator, or no longer: it is what oversight.mjs reads, and it shows in the list of devices */
     markAdmin(pub, on = true) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the network can name an administrator');
@@ -1966,6 +1977,61 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const { alwaysOn: marked, admin } = deviceMarks();
       return [...out.values()].map((x) => ({ ...x, alwaysOn: x.mirror && marked.get(x.pub) === true, admin: admin.get(x.pub) === true }));
     },
+    /** figure out what re-locking the excluded devices out takes, without writing anything: for each head whose readers would change, open it, re-lock it for the rest, and hold the new card and object for applyRelock. Reads the log as it is when called (before revokes for a removal, so the excluded still count as readers); writes nothing. */
+    async planRelock({ except = [], cover = null } = {}) {
+      const at = new Date().toISOString();
+      const boxed = new Map();
+      for (const e of core.entries(h)) if (e.kind === 'box-key' && boxKeyValid(h.name, e.body)) boxed.set(e.body.device, e.body.box);
+      if (except.length && !except.some((p) => boxed.has(p))) return { plans: [], skipped: [] };
+      const cards = core.entries(h).filter((e) => e.kind === 'lock').map((e) => e.body);
+      const may = Reseal.mayFrom(h, roots);
+      const bySpace = new Map();
+      for (const c of cards) { if (!bySpace.has(c.space)) bySpace.set(c.space, []); bySpace.get(c.space).push(c); }
+      let heads = [];
+      for (const [sp, cs] of bySpace) heads.push(...Reseal.heads(cs, { space: sp, may }));
+      const uw = Reseal.deviceWrap(space).unwrap;
+      const live = (await routes()).filter((r) => !r.direct && r.raw && typeof r.raw.get === 'function');
+      const plans = [], skipped = [];
+      for (const head of heads) {
+        const cands = [...boxed.keys()].map((pub) => ({ pub }));
+        const full = Reseal.readersOf(h, cands, head.addr, { roots }).map((c) => c.pub);
+        const out = full.filter((pub) => !except.includes(pub) || (cover && cover(pub, head.addr)));
+        if (out.length === full.length) continue;
+        if (!out.length) { skipped.push({ name: head.name, why: 'no-readers' }); continue; }
+        let object = null;
+        for (const r of live) { try { const b = await r.raw.get(head.name); if (b && E.isEnvelope(b)) { object = b; break; } } catch (e) { /* next route */ } }
+        if (!object) { skipped.push({ name: head.name, why: 'gone-from-routes' }); continue; }
+        let plain = null;
+        try { plain = await Reseal.openLocked(object, head, { unwrap: uw, aad: 'eodb-file/1', name: head.name }); } catch (e) { /* unopenable here */ }
+        if (!plain) { skipped.push({ name: head.name, why: 'cannot-open' }); continue; }
+        const name = `${head.name}#g${head.gen + 1}`;
+        let made = null;
+        try {
+          made = await Reseal.lockObject(plain, {
+            space: head.space, addr: head.addr, name, from: head.name, aad: 'eodb-file/1',
+            readers: out.map((pub) => Reseal.deviceWrap(space).to(boxed.get(pub))),
+            prev: head, sign: { pub: dev.pub, statement: async (t) => space.signStatement(t) }, at,
+          });
+        } catch (e) { skipped.push({ name: head.name, why: 'lock-failed' }); continue; }
+        plans.push({ head, plain, readers: out, name, card: made.card, object: made.object });
+      }
+      return { plans, skipped };
+    },
+    /** write the plans: put each new object on the routes, then append its card. Putting first means a card never names an object nobody holds. MUST run with the routes of the key the readers will read under (after a rekey, not before: a relay opens a new box for a new key, and objects put beforehand land in the old one where the new readers never look). */
+    async applyRelock(plans) {
+      const relocked = [], skipped = [];
+      const live = (await routes()).filter((r) => !r.direct && r.raw && typeof r.raw.putNew === 'function');
+      for (const p of plans || []) {
+        let kept = 0;
+        for (const r of live) { try { await r.raw.putNew(p.name, p.object); kept++; } catch (e) { /* a route that is down */ } }
+        if (!kept) { skipped.push({ name: p.head.name, why: 'no-route-kept' }); continue; }
+        Reseal.appendCard(space, p.card);
+        relocked.push(p.name);
+      }
+      return { relocked, skipped };
+    },
+    /** lock again every locked object the named devices could open, for everyone who may still read it — planned and applied together. For a removal, plan before the revokes and apply after the rekey (see removeDevices); on its own (a narrowed scope, no key change) the two halves run back to back. */
+    async relockWhere(o = {}) { const p = await space.planRelock(o); const a = await space.applyRelock(p.plans); return { relocked: a.relocked, skipped: [...p.skipped, ...a.skipped] }; },
     /** take devices away: everything written from now on is sealed under a new key that only the devices that stay receive, and every link and
      *  invitation made before stops working. A device not yet able to receive a key is cut off too. What a removed device already holds, it keeps. */
     async removeDevices(pubs) {
@@ -1981,6 +2047,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const body = { from: keyId(oldKey), wraps }; body.sig = I.signBytes(root.priv, rekeyMsg(h.name, body));
       core.weave(h, { cell: 'DEF·Figure', kind: 'rekey', addr: `rekey:${body.from}`, body });
       signNow();
+      // locks the removed devices could open are figured out here, BEFORE the revokes below (revoking first would already hide the removed readers from the very check that must find them); they are written AFTER the key moves, so the new objects land in the new box where the new readers look. A card never names an object nobody holds.
+      let planned = { plans: [], skipped: [] };
+      try { planned = await space.planRelock({ except: gone.map((d) => d.pub) }); } catch (e) { planned = { plans: [], skipped: [{ name: '*', why: String((e && e.message) || e).slice(0, 80) }] }; }
       const handed = core.entries(h).filter((e) => String(e.by).startsWith(MINE)).map((e) => e.id);
       const dead = new Set(gone.map((d) => d.pub));
       for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && x.body.grantedBy === root.pub && (x.body.writer === 'guest.*' || dead.has(x.body.subject)))) A.revoke(h, root, e.id, 'device removed');
@@ -1988,8 +2057,35 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
       share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), assistants: keep.filter((d) => d.assistant).map((d) => d.pub), sponsors: { links: {}, entered } };
       await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
+      let relock = { relocked: [], skipped: planned.skipped };
+      try { const a = await space.applyRelock(planned.plans); relock = { relocked: a.relocked, skipped: [...planned.skipped, ...a.skipped] }; } catch (e) { relock.skipped.push({ name: '*', why: String((e && e.message) || e).slice(0, 80) }); }
       signNow(); recompute(); startSync(syncMs); await syncOnce(); changed();
-      return { removed: gone.length, kept: keep.length };
+      return { removed: gone.length, kept: keep.length, relocked: relock.relocked, relockSkipped: relock.skipped.length };
+    },
+    /** the sweep: a lease that ended is not a suggestion. Members whose every read grant has expired are taken out the way removals are (rekey, re-lock, revoke); members who stay but lost a scope keep what live grants still cover and lose the rest, head by head. Unlocked originals stay readable to members: the sweep closes what locks cover and says so, it does not pretend otherwise. Founder only; anyone else is answered with emptiness, never an error. */
+    async sweepLeases(now = new Date().toISOString()) {
+      if (guest || !share) return { swept: [], relocked: [], scopeRelocked: [] };
+      await syncOnce(); recompute();
+      const members = space.devices();
+      const caps = A.verifyAccess(h, { roots }).caps.filter((c) => c.subject && Array.isArray(c.rights) && c.rights.includes('read'));
+      const live = (c) => !c.until || c.until > now;
+      const swept = [];
+      for (const d of members) {
+        if (d.pub === dev.pub) continue;
+        const mine = caps.filter((c) => c.subject === d.pub);
+        if (mine.length && !mine.some(live)) swept.push(d.pub);
+      }
+      let removed = { removed: 0, kept: members.length, relocked: [], relockSkipped: 0 };
+      if (swept.length) removed = await space.removeDevices(swept);
+      const gone = new Set(swept), scopeRelocked = [];
+      const coversLive = (pub, addr) => caps.some((c) => c.subject === pub && live(c) && c.scope.some((q) => q === '*' || addr === q || (typeof addr === 'string' && typeof q === 'string' && addr.startsWith(`${q}/`))));
+      for (const d of members) {
+        if (d.pub === dev.pub || gone.has(d.pub)) continue;
+        if (!caps.some((c) => c.subject === d.pub && !live(c))) continue;
+        const r = await space.relockWhere({ except: [d.pub], cover: (pub, addr) => coversLive(pub, addr) });
+        scopeRelocked.push(...r.relocked);
+      }
+      return { swept, removed: removed.removed, kept: removed.kept, relocked: removed.relocked || [], scopeRelocked };
     },
     /** rotate the epoch without removing anyone: everything from now on is sealed under a new key that every ready
      *  device receives; old pieces become unreadable under the new names and are re-uploaded by whoever holds them.
