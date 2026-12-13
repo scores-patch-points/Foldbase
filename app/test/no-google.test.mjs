@@ -18,6 +18,9 @@
 //     literally calls itself that; matching it is how the app knows it is Chromium. No account, no sign-in.
 //   - app/people.js + app/pim.mjs, Yahoo's "app-passwords" settings URL: the provider's own page where the
 //     person makes the service password. The URL is Yahoo's, not ours; no Google code runs.
+//   - app/logins.mjs, the "Google" page entry: a card that only opens the normal sign-in page in a browser
+//     tab (`accounts.google.com`). No OAuth, no token, no route, no password, nothing saved, nothing checked:
+//     the ban above still holds for every integration, and this one named exception is the whole of it.
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import fs from 'node:fs';
@@ -54,6 +57,7 @@ const ALLOW = [
   { file: 'app/test/engine-pin.test.mjs', has: 'Google Chrome', why: 'fixtures using the real brand string' },
   { file: 'app/people.js', has: 'app-passwords', why: "Yahoo's own settings URL" },
   { file: 'app/pim.mjs', has: 'app-passwords', why: "Yahoo's own settings URL" },
+  { file: 'app/logins.mjs', has: ['google-web', 'accounts.google.com', 'Google sign-in page'], why: 'the page-only entry: a link, no integration' },
 ];
 
 function* walk(dir) {
@@ -95,5 +99,8 @@ test('no Google string survives except the tombstone and local-browser names', (
 
 test('the connection registry knows no Google', () => {
   assert.ok(!SERVICES.some((s) => s.id === 'google'), 'no google service to connect');
-  for (const s of SERVICES) assert.ok(!/google|gmail/i.test(s.id + ' ' + s.name), `${s.id} is not Google by another name`);
+  for (const s of SERVICES) {
+    if (s.page) { assert.deepEqual(s.auth, [], `${s.id}: a page entry holds no credential of any kind`); continue; }
+    assert.ok(!/google|gmail/i.test(s.id + ' ' + s.name), `${s.id} is not Google by another name`);
+  }
 });

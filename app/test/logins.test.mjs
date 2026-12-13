@@ -31,8 +31,20 @@ test('the client is ours, baked in, and overridable — never a placeholder', ()
 });
 
 test('the services are exactly the ones that remain: the tombstone test holds the removal', () => {
-  assert.deepEqual(SERVICES.map((s) => s.id).sort(), ['custom', 'github', 'opencode']);
+  assert.deepEqual(SERVICES.filter((s) => !s.page).map((s) => s.id).sort(), ['custom', 'github', 'opencode']);
+  assert.equal(SERVICES.filter((s) => s.page).length, 1, 'one page-only entry besides them');
   assert.ok(SERVICES.every((s) => (s.auth || []).every((a) => ['oauth2', 'token', 'basic'].includes(a))), 'only the three surviving login kinds');
+});
+
+test('a page-only login opens the page and saves nothing: no kinds, no buttons, no check', () => {
+  const svc = SERVICES.find((s) => s.page);
+  assert.ok(svc && svc.auth.length === 0, 'nothing to save or check with');
+  assert.ok(svc.page.startsWith('https://'));
+  const card = connectionCard(svc, null, { esc, ic: () => '' });
+  assert.ok(card.includes('target="_blank"') && card.includes(svc.page), 'it opens the page in a tab');
+  assert.ok(!card.includes('connSave') && !card.includes('connOAuth') && !card.includes('connTest'), 'no save, sign-in or check buttons');
+  const entries = boardEntries(SERVICES, []);
+  assert.equal(entries.find((e) => e.id === svc.id).detail, 'Opens the page; nothing is saved');
 });
 
 test('a custom login rides on what was typed, and needs a name', () => {
