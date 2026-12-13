@@ -1,4 +1,4 @@
-// The page's fold(), copied VERBATIM from app/index.html at f5f8bdb, before the by-id indexes (10 Dec 2026), MINUS the removed Google Apps Script link (`gscript=`, removed Dec 2026 in the removal of outside-provider integrations).
+// The page's fold(), copied VERBATIM from app/index.html at f5f8bdb, before the by-id indexes (10 Dec 2026), MINUS one removed op (the script-link setter, gone Dec 2026 in the removal of outside-provider integrations).
 // It is the oracle: test/page-fold.test.mjs runs it and the page's fold over the same random logs and fails on any difference.
 function fold(upto){
  const L=LOG.slice(0,upto==null?LOG.length:upto);

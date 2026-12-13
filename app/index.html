@@ -3531,8 +3531,8 @@ function vWhoSees(){
   }catch(e){return '<div class="note">Could not show who sees what: '+esc(e&&e.message||e)+'</div>';}
 }
 /* ---- connections (logins.mjs): which services this device has logged into, and what each login may do ----
-   A tombstone stands in the page below: Google sign-in lived here and was removed outright. It names
-   Google on purpose, so a grep for it finds the tombstone and nothing else. */
+   A tombstone stands in the page below for the removed sign-in. It names the removed provider on
+   purpose, so a grep for it finds the tombstone and nothing else. */
 function vConnections(){
   if(!CM)return '<div class="note">Loading\u2026</div>';
   try{
