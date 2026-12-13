@@ -25,16 +25,14 @@ test('the badge is the number of threats covered, a part counting half, and its 
   assert.equal(G.badge(o([...Array(N - 1).fill('no'), 'part'])).score, 0.5);
 });
 
-test('orderings that must hold: a public link is the weakest, a private place beats it, nothing in between sees more than it should, and a VPN-only relay beats the same relay open to everyone', () => {
+test('orderings that must hold: nothing in between sees more than it should, and a VPN-only relay beats the same relay open to everyone', () => {
   const s = (id) => G.score(G.option(id)), b = (id) => G.badge(G.option(id)).band;
-  assert.equal(b('gshare'), 'basic', 'a Google link anyone can open straight from Google is the weakest way there is');
-  assert.ok(s('gshare') < s('gdrive') && s('gshare') < s('gshare-pull') && s('gshare') < s('relay'), 'every other way is better than that');
-  assert.ok(s('gshare-pull') > s('gshare'), 'opening the same link through a relay is better than opening it straight from Google');
-  assert.ok(s('rshare') > s('gshare-pull') && s('rshare') > s('gshare'), 'a file only your VPN can reach beats any public link');
-  assert.ok(G.option('rshare').cells.reach[0] === 'yes' && G.option('gshare').cells.reach[0] === 'no', 'that is the difference: who can even ask');
+  assert.ok(s('rshare') > s('pshare'), 'a file only your VPN can reach beats a public link');
+  assert.ok(s('file') > s('pshare'), 'carrying the sealed file yourself beats handing it to a platform that watches it move');
   assert.ok(s('relay-vpn') > s('relay'), 'a relay that answers only on your VPN beats the same relay open to everyone');
   assert.ok(s('direct') >= s('relay'), 'no third party holding it is at least as good as a relay');
-  assert.equal(G.option('gshare').cells.who[0], 'no', 'Google sees who opens a link it hosts'); assert.equal(G.option('gdrive').cells.who[0], 'yes', 'but never learns who you share with from a private folder');
+  assert.ok(G.option('rshare').cells.reach[0] === 'yes' && G.option('pshare').cells.reach[0] === 'no', 'that is the difference: who can even ask');
+  assert.equal(b('file'), 'good', 'a carried sealed file lands mid-table: everything sees it move, but no one sees inside');
   assert.equal(G.option('relay').cells.where[0], 'no', 'a relay sees where you connect from'); assert.notEqual(G.option('relay-vpn').cells.where[0], 'no', 'unless you come through a VPN');
   for (const o of G.OPTIONS) assert.equal(o.cells.read[0], 'yes', `${o.id}: nobody can see what you are saying: it is locked before it goes`);
   assert.ok(G.OPTIONS.every((o) => G.badge(o).score > 0), 'nothing scores nothing');

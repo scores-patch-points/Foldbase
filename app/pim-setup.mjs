@@ -1,7 +1,7 @@
 // pim-setup.mjs: add a mail, calendar and contacts account to the helper device from its own keyboard (the other way is from the app: Mail → Accounts,
 // which seals the sign-in to this device's key). Run it on the device that will stay on; run it again for each account.
 //   node app/pim-setup.mjs --dir ./node
-// The app password is typed here (or read from $EODB_APP_PASSWORD) and kept only in <dir>/pim.json, readable by you alone.
+// The service password is typed here (or read from $EODB_MAIL_PASSWORD) and kept only in <dir>/pim.json, readable by you alone.
 import readline from 'node:readline';
 import { accountFrom, putAccount, providerOf } from './pim.mjs';
 
@@ -13,8 +13,8 @@ const ask = (q, hidden) => new Promise((res) => {
 });
 const address = process.env.EODB_APP_ADDRESS || await ask('Email address: ');
 const known = providerOf(address);
-if (known) console.log(`${known[1].name}: make an app password at ${known[1].appPassword}${known[1].needs ? '\n  ' + known[1].needs : ''}`);
-const pass = (process.env.EODB_APP_PASSWORD || await ask('App password (not your normal password; typed hidden): ', true)).split(' ').join('');
+if (known) console.log(`${known[1].name}: make a service password at ${known[1].passwordPage}${known[1].needs ? '\n  ' + known[1].needs : ''}`);
+const pass = (process.env.EODB_MAIL_PASSWORD || await ask('Service password (not your normal password; typed hidden): ', true)).split(' ').join('');
 const spec = { address, pass, label: address };
 if (!known) {
   spec.imap = { host: await ask('Incoming (IMAP) server, e.g. imap.example.org: '), port: Number(await ask('  port [993]: ') || 993) };

@@ -2,16 +2,14 @@
 // setup wizard. Plain HTML builders (no page, no engine), so each can be tested; the page supplies `esc` and `ic` (and, for the add-a-device sheet, `qr`, its picture-maker) and the actions behind the buttons.
 //
 // THE RULE FOR THE WORDS: say what a person can DO, not how it works underneath. Every sentence a person reads is in COPY, so a test can check the whole of it: it may not use the technical words in
-// JARGON (token, API, encrypt, sealed, route, key and the rest). "Locked" is the word for protected. What Gmail does for a person is said in three short steps, and nothing more about it until they
-// choose to set it up.
+// JARGON (token, API, encrypt, sealed, route, key and the rest). "Locked" is the word for protected.
 import { ROLE_INFO, RULE } from './network-plan.mjs';
 import { nodeColor } from './color-word.mjs';
 
-/** words a person never has to read. The test fails if any appears in COPY. (Names of things people already know, like Gmail, Google Drive and relay, are fine.) */
+/** words a person never has to read. The test fails if any appears in COPY. (Names of things people already know, like Filen, Fastmail and relay, are fine.) */
 export const JARGON = ['oauth', 'api', 'token', 'json', 'encrypt', 'encrypted', 'encryption', 'sealed', 'segment', 'carrier', 'route', 'routes', 'protocol', 'webrtc', 'cors', 'hash', 'pharos', 'ciphertext',
   'bearer', 'scope', 'client id', 'app id', 'key', 'keys', 'secret', 'credential', 'cipher', 'aes', 'ed25519', 'bridge', 'endpoint', 'http', 'https', 'url', 'sync engine', 'log'];
 
-const SETUP_ONCE = 'Setting it up takes about five minutes, once.';
 export const COPY = {
   title: 'Set up your network', alreadySetUp: 'Already set up.',
   // my own devices as one account (app/account-store.mjs): one step to take a lost device out of every network it is in
@@ -47,29 +45,6 @@ export const COPY = {
       name: 'Foldbase relay', tag: 'Dead drop', line: 'A drop box we host. Your devices leave locked updates there and pick them up later. It cannot read anything.',
       good: 'Works for you and for other people. Nothing to set up.', ready: 'Ready now.',
     },
-    gmail: {
-      name: 'Gmail', tag: 'Dead drop or personal storage', line: 'Keep your data in your own Gmail.',
-      how: [
-        'Your changes are locked on your device first.',
-        'They are saved as messages under their own label in your Gmail. They skip your inbox, and nothing in them can be read.',
-        'Your other devices, signed in to the same Gmail, pick them up.',
-      ],
-      good: 'You already have it. You can find the pieces in All Mail, titled \u201cFoldbase locked data\u201d.', setup: SETUP_ONCE, more: 'Microsoft 365 and Fastmail work the same way.',
-      careful: 'Signing in lets Foldbase read and change the mail in that Gmail. It only touches its own label, so a Gmail you keep for this is the careful choice. If someone else gets into that Gmail they cannot read your data, but they can delete it.',
-      shared: 'Use your own account. If several people sign in to the same one, any of them can delete everyone\u2019s data. To share a network, meet through the Foldbase relay or a device that stays on.',
-      onlyYou: 'It lives in your own account, so it works for your own devices. To include other people, also use the Foldbase relay or a device that stays on.',
-    },
-    drive: {
-      name: 'Google Drive', tag: 'Dead drop or personal storage', line: 'Keep a locked copy in your own Google Drive.',
-      how: [
-        'Your changes are locked on your device first.',
-        'They are saved in a private folder in your Google Drive that only Foldbase can see.',
-        'Your other devices, signed in to the same Google account, pick them up.',
-      ],
-      good: 'Nothing new to sign up for.', setup: SETUP_ONCE,
-      shared: 'Use your own account. If several people sign in to the same one, any of them can delete everyone\u2019s data. To share a network, meet through the Foldbase relay or a device that stays on.',
-      onlyYou: 'It lives in your own account, so it works for your own devices. To include other people, also use the Foldbase relay or a device that stays on.',
-    },
     server: {
       name: 'A device that stays on', tag: 'Server', line: 'It keeps a full copy. Other devices sync with it whenever it is on.',
       good: 'Nothing leaves your own devices.', caution: 'It only helps while it is on.',
@@ -80,10 +55,7 @@ export const COPY = {
       },
     },
   },
-  backup: {
-    title: 'Keep a private backup too?', line: 'A backup is a safe copy that only you can use. Nothing depends on it.',
-    none: { name: 'No backup for now', line: 'You can add one any time.' },
-  },
+
   done: {
     title: 'All set', add: 'Add a device or person', close: 'Done',
     nothing: 'Nothing is set up yet.',
@@ -148,8 +120,8 @@ export const COPY = {
 };
 
 /** the order of the screens, and what each needs before the person can go on */
-export const STEPS = ['who', 'meet', 'backup', 'done'];
-export const wizardStart = (summary) => ({ step: 'who', who: summary && summary.audience === 'others' ? 'others' : 'me', meet: [], backup: null });
+export const STEPS = ['who', 'meet', 'done'];
+export const wizardStart = (summary) => ({ step: 'who', who: summary && summary.audience === 'others' ? 'others' : 'me', meet: [] });
 export const canContinue = (s) => (s.step === 'who' ? s.who === 'me' || s.who === 'others' : s.step === 'meet' ? s.meet.length > 0 : true);
 export const nextStep = (s) => (canContinue(s) && STEPS.indexOf(s.step) < STEPS.length - 1 ? { ...s, step: STEPS[STEPS.indexOf(s.step) + 1] } : s);
 export const prevStep = (s) => (STEPS.indexOf(s.step) > 0 ? { ...s, step: STEPS[STEPS.indexOf(s.step) - 1] } : s);
@@ -174,7 +146,6 @@ export function badgeHtml(summary, h) {
   return `<button class="netbadge nb-${dot}${summary.pendingInvites ? ' nb-ask' : ''}" type="button" onclick="openNetwork(event)" title="${esc(tip)}" aria-label="${esc(tip)}"><i class="dot"></i><span>${esc(summary.ids.nodeShort)}</span></button>`;
 }
 
-const how = (list, esc) => `<ol class="nhow">${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`;
 
 /** the window that opens from the badge: which network and device this is, how it stands, where it is kept, who is in it, and how to add someone */
 /** the others in the network, and for each whether its code was checked: the list a person starts a check from. Nothing when there is no one else. */
@@ -269,7 +240,7 @@ const card = (id, c, state, esc, extra = '') => {
   return `<div class="wcard${on ? ' on' : ''}"><button type="button" class="wpick" aria-pressed="${on}" onclick="wizPick('meet','${id}')"><b>${esc(c.name)}</b><span class="wtag">${esc(c.tag)}</span><span class="note">${esc(c.line)}</span></button>${on ? extra : ''}</div>`;
 };
 
-/** one screen of the wizard. `have` says what is already set up here: { relay, gmail, drive } as booleans. */
+/** one screen of the wizard. `have` says what is already set up here: { relay } as booleans. */
 export function wizardHtml(state, summary, have = {}, h) {
   const { esc, ic } = H(h), C = COPY, B = C.buttons, others = state.who === 'others';
   const nav = (back, next, nextLabel) => `<div class="note wwarn" id="wizerr" role="status"></div><div class="wnav">${back ? `<button class="b g" type="button" onclick="wizBack()">${esc(B.back)}</button>` : '<span></span>'}${next ? `<button class="b p" type="button" ${canContinue(state) ? '' : 'disabled'} onclick="wizNext()">${esc(nextLabel || B.next)}</button>` : ''}</div>`;
@@ -279,16 +250,12 @@ export function wizardHtml(state, summary, have = {}, h) {
     return head(C.who.title) + ['me', 'others'].map((k) => `<button type="button" class="wpick wbig${state.who === k ? ' on' : ''}" aria-pressed="${state.who === k}" onclick="wizPick('who','${k}')"><b>${esc(C.who[k].name)}</b><span class="note">${esc(C.who[k].line)}</span></button>`).join('') + `<div class="note" style="margin-top:8px">${esc(C.who.note)}</div>` + nav(false, true);
   }
   if (state.step === 'meet') {
-    const P = C.places, mail = (id) => { const c = P[id]; return `<div class="wdetail"><div class="note">${esc(c.good)}</div>${how(c.how, esc)}${c.careful ? `<div class="note wwarn">${esc(c.careful)}</div>` : ''}${c.shared ? `<div class="note wwarn">${esc(c.shared)}</div>` : ''}${others ? `<div class="note wwarn">${esc(c.onlyYou)}</div>` : ''}${id === 'gmail' ? `<div class="note">${esc(P.gmail.more)}</div>` : ''}${setup(id, c)}</div>`; };
+    const P = C.places;
     const server = `<div class="wdetail"><div class="note">${esc(P.server.good)} ${esc(P.server.caution)}</div>${['browser', 'program'].map((k) => `<button type="button" class="wpick wsmall${state.serverHow === k ? ' on' : ''}" onclick="wizServer('${k}')"><b>${esc(P.server.options[k].name)}</b><span class="note">${esc(P.server.options[k].line)}</span></button>`).join('')}<div id="wizserver"></div></div>`;
     return head(C.meet.title) + `<div class="note" style="margin-bottom:8px">${esc(C.meet.intro)}</div>`
       + card('relay', P.relay, state, esc, `<div class="wdetail"><div class="note">${esc(P.relay.good)}</div>${have.relay ? `<div class="note wready">${esc(P.relay.ready)}</div>` : ''}</div>`)
-      + card('gmail', P.gmail, state, esc, mail('gmail')) + card('drive', P.drive, state, esc, mail('drive')) + card('server', P.server, state, esc, server)
+      + card('server', P.server, state, esc, server)
       + `<div class="note" style="margin-top:8px">${esc(C.meet.rule)}</div>` + nav(true, true);
-  }
-  if (state.step === 'backup') {
-    const opt = (id, c) => `<button type="button" class="wpick wsmall${state.backup === id ? ' on' : ''}" aria-pressed="${state.backup === id}" onclick="wizPick('backup','${id}')"><b>${esc(c.name)}</b><span class="note">${esc(c.line)}</span></button>`;
-    return head(C.backup.title) + `<div class="note" style="margin-bottom:8px">${esc(C.backup.line)}</div>` + opt('drive', { name: C.places.drive.name, line: C.places.drive.line }) + opt('gmail', { name: C.places.gmail.name, line: C.places.gmail.line }) + opt('none', C.backup.none) + nav(true, true);
   }
   const p = summary.plan, rows = p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))}</div></span></div>`).join('') + p.servers.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${named(n.name || n.nodeId, esc)}</b><div class="note">${esc(roleName('server'))}</div></span></div>`).join('');
   return head(C.done.title) + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${rows || `<div class="note">${esc(C.done.nothing)}</div>`}`

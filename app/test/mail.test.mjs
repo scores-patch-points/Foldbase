@@ -57,10 +57,10 @@ test('1. a message is sent to everyone named, with their words intact, and the d
 
 test('2. a refused password says so without printing it', async () => {
   const s = await fakeSmtp([], { reject: true });
-  await assert.rejects(smtpSend({ ...at(s), user: 'u', pass: 'SECRET-APP-PASSWORD', from: 'u@x.org', to: 'a@x.org', text: 't' }), (e) => /sign-in/.test(e.message) && !e.message.includes('SECRET'));
+  await assert.rejects(smtpSend({ ...at(s), user: 'u', pass: 'SECRET-SERVICE-PASSWORD', from: 'u@x.org', to: 'a@x.org', text: 't' }), (e) => /sign-in/.test(e.message) && !e.message.includes('SECRET'));
   s.close();
   const i = await fakeImap([], { badLogin: true });
-  await assert.rejects(imapFetch({ ...at(i), user: 'u', pass: 'SECRET-APP-PASSWORD' }), (e) => /sign-in/.test(e.message) && !e.message.includes('SECRET')); i.close();
+  await assert.rejects(imapFetch({ ...at(i), user: 'u', pass: 'SECRET-SERVICE-PASSWORD' }), (e) => /sign-in/.test(e.message) && !e.message.includes('SECRET')); i.close();
 });
 
 test('3. new mail is read in full, decoded, and only what is newer than the last one seen is fetched', async () => {

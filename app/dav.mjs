@@ -1,4 +1,4 @@
-// dav.mjs: calendars and contacts over CalDAV and CardDAV (iCloud, Fastmail, Yahoo, Nextcloud and others), with an app password. Plain HTTPS
+// dav.mjs: calendars and contacts over CalDAV and CardDAV (iCloud, Fastmail, Yahoo, Nextcloud and others), with a service password. Plain HTTPS
 // requests, so this runs on the helper device, not in a page (a page is not allowed to make them). Dependency-free.
 // Text patterns here are on the file formats (XML, iCalendar, vCard), not on language.   // regex-ok: file formats
 

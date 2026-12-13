@@ -24,9 +24,9 @@ test('what one account saves, the other does not see; device settings are shared
   const d = device(), work = browser(d), home = browser(d, 'Home');
   assert.equal(work.localStorage.getItem('eodb-nicks'), '{"a":"saved before"}', 'the first account keeps what it had');
   assert.equal(home.localStorage.getItem('eodb-nicks'), null);
-  home.localStorage.setItem('eodb-opencode', 'HOME-PASSWORD'); home.sessionStorage.setItem('eodb-gdrive-x', 'HOME-TOKEN');
+  home.localStorage.setItem('eodb-opencode', 'HOME-PASSWORD'); home.sessionStorage.setItem('eodb-sync-x', 'HOME-TOKEN');
   assert.equal(work.localStorage.getItem('eodb-opencode'), null);
-  assert.equal(work.sessionStorage.getItem('eodb-gdrive-x'), null);
+  assert.equal(work.sessionStorage.getItem('eodb-sync-x'), null);
   work.localStorage.setItem('anything-a-vendored-editor-writes', 'w');
   assert.equal(home.localStorage.getItem('anything-a-vendored-editor-writes'), null);
   work.localStorage.setItem('eodb-theme', 'light'); assert.equal(home.localStorage.getItem('eodb-theme'), 'light');
@@ -35,13 +35,13 @@ test('what one account saves, the other does not see; device settings are shared
 
 test('a saved login lists on every account, while account keys stay apart', () => {
   const d = device(), work = browser(d), home = browser(d, 'Home');
-  work.localStorage.setItem('eodb-conn:google', '{"id":"google","kind":"app_password"}');
+  work.localStorage.setItem('eodb-conn:github', '{"id":"github","kind":"token"}');
   work.localStorage.setItem('mine-only', 'w');
   for (const b of [work, home]) {
     const keys = [];
     for (let i = 0; i < b.localStorage.length; i++) keys.push(b.localStorage.key(i));
-    assert.ok(keys.includes('eodb-conn:google'), 'a saved login lists so the connections page shows it as saved');
-    assert.equal(b.localStorage.getItem('eodb-conn:google'), '{"id":"google","kind":"app_password"}');
+    assert.ok(keys.includes('eodb-conn:github'), 'a saved login lists so the connections page shows it as saved');
+    assert.equal(b.localStorage.getItem('eodb-conn:github'), '{"id":"github","kind":"token"}');
   }
   const homeKeys = [];
   for (let i = 0; i < home.localStorage.length; i++) homeKeys.push(home.localStorage.key(i));
@@ -80,7 +80,7 @@ const KEY = (n) => new Uint8Array(32).fill(n);
 test('once unlocked, what an account saves is ciphertext on disk and comes back only with its own key', async () => {
   const d = device(), home = browser(d, 'Home');
   await home.EODB_VAULT.open(KEY(2));
-  home.localStorage.setItem('eodb-opencode', 'HOME-PASSWORD'); home.sessionStorage.setItem('eodb-gdrive-x', 'HOME-TOKEN');
+  home.localStorage.setItem('eodb-opencode', 'HOME-PASSWORD'); home.sessionStorage.setItem('eodb-sync-x', 'HOME-TOKEN');
   await home.EODB_VAULT.settled();
   const disk = JSON.stringify([[...d.local.m], [...d.session.m]]);
   assert.ok(!disk.includes('HOME-PASSWORD') && !disk.includes('HOME-TOKEN'));

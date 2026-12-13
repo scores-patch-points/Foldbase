@@ -2,7 +2,7 @@
 // Sign in with a Matrix account (any homeserver), keep locked bytes in one
 // private room, read them back on any device signed into the same account.
 // The server holds only ciphertext: names and bytes are sealed above by the
-// engine's segmentCarrier, exactly like the Gmail label or the relay box.
+// engine's segmentCarrier, exactly like a mail folder or the relay box.
 // One shelf among many, never the only one. Tested against a stand-in for the
 // homeserver's calls (test/matrix-shelf.test.mjs), not against a live server.
 //

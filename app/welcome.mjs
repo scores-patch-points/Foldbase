@@ -1,4 +1,4 @@
-// welcome.mjs: adding a person to a network over a channel that is not private (mail). PROTOTYPE; tested in test/access-over-mail.test.mjs against a stand-in for Gmail, never against Google.
+// welcome.mjs: adding a person to a network over a channel that is not private (mail). PROTOTYPE; tested in test/access-over-mail.test.mjs against a stand-in mailbox, never against a real provider.
 //
 // THE PROBLEM. The link that invites someone holds the network's key. If it goes by mail, whoever can read that mailbox (the provider, anyone with the person's login) has the key, and the key opens everything
 // sent to that mailbox. So the link must travel sealed to the person's own device key, which their device makes and keeps. Two small steps, and one check:

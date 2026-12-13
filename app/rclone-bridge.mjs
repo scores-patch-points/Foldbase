@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// rclone-bridge.mjs: keep a space's sealed objects on any cloud that rclone can reach (Google Drive, Dropbox, OneDrive, S3 and its clones, Backblaze B2, Azure, SFTP, WebDAV, and the rest).
+// rclone-bridge.mjs: keep a space's sealed objects on any cloud that rclone can reach (Dropbox, OneDrive, S3 and its clones, Backblaze B2, Azure, SFTP, WebDAV, and the rest).
 //
 // rclone does the signing in to each service, from its own config (`rclone config`, once). This program is a small server on THIS computer that speaks the mailbox calls the app
 // already knows (list / get / create-only put / delete, as app/mailbox/mailbox.mjs does) and answers each one with an rclone command. So nothing in the app changes: the route is
@@ -8,12 +8,12 @@
 //
 // and a space synced to it ends up as sealed files in the folder you named. The app seals everything before it arrives: the cloud sees file names, sizes and times, never contents.
 //
-//   node app/rclone-bridge.mjs --remote gdrive:foldbase                   a folder `foldbase` on the remote `gdrive`
+//   node app/rclone-bridge.mjs --remote remote:foldbase                   a folder `foldbase` on the remote `remote`
 //   node app/rclone-bridge.mjs --remote b2:my-bucket/foldbase --port 8853 --cors https://eodb.prometheoid.workers.dev
 //   RCLONE_BRIDGE_TOKEN=<secret> node app/rclone-bridge.mjs --remote ...   (else a token is made and printed once)
 //   options: --host 127.0.0.1  --rclone /path/to/rclone  --max-object 67108864  --cors <origin>[,<origin>]
 //
-// What it does NOT do: it is not for mail (rclone has no mailbox backend: Gmail, Microsoft 365 and Fastmail have their own routes), and it runs only where rclone is installed, so
+// What it does NOT do: it is not for mail (rclone has no mailbox backend), and it runs only where rclone is installed, so
 // it is for a computer, not a phone. A page on https can reach 127.0.0.1 in Chrome and Firefox; Safari may refuse (mixed content): there, run the app itself from this computer
 // (`node app/serve.mjs`).
 //
@@ -32,7 +32,7 @@ const CALL_MS = 120_000;               // typed gap: one rclone call is stopped 
 const PARALLEL = 4;                    // typed gap: rclone calls at once
 const FIXED_MTIME = 946684800;         // staged files all carry this time, so the same bytes put twice compare as the same file
 
-// a named remote and a path (`gdrive:foldbase`). Never an inline backend (`:sftp,host=...:`), which could carry options or credentials in the string
+// a named remote and a path (`remote:foldbase`). Never an inline backend (`:sftp,host=...:`), which could carry options or credentials in the string
 export const validRemote = (r) => typeof r === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_.-]*:[^\0\r\n]*$/.test(r);   // regex-ok: a remote's address, not language
 const joinRemote = (remote, name) => (remote.endsWith(':') || remote.endsWith('/') ? remote + name : `${remote}/${name}`);
 
@@ -55,7 +55,7 @@ function run(bin, args, { input, env, ms = CALL_MS, maxOut = MAX_OBJECT + 4096 }
 const missing = (r) => r.code === 3 || r.code === 4;
 
 export function startBridge({ remote, rclone = 'rclone', token = '', port = 0, host = '127.0.0.1', cors = [], maxObject = MAX_OBJECT, env = null, log = () => {} } = {}) {
-  if (!validRemote(remote)) throw new Error('--remote must name a remote in your rclone config, like gdrive:foldbase');
+  if (!validRemote(remote)) throw new Error('--remote must name a remote in your rclone config, like remote:foldbase');
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-bridge-')); fs.chmodSync(stage, 0o700);
   let running = 0; const waiting = [];
   const slot = async (fn) => { if (running >= PARALLEL) await new Promise((r) => waiting.push(r)); running++; try { return await fn(); } finally { running--; waiting.shift()?.(); } };

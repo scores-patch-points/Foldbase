@@ -9,8 +9,8 @@ test('a saved web page names itself', () => {
   assert.equal(originOf({ html: '<!-- saved from url=(0030)https://example.org/a -->' }), 'example.org');
 });
 test('a page printed to PDF repeats its address on header or footer lines', () => {
-  const text = 'Title\nbody\nhttps://mail.google.com/mail/u/0/?view=pt 1/3\nmore\nhttps://mail.google.com/mail/u/0/?view=pt 2/3\nsee https://other.example/x';
-  assert.equal(originOf({ text }), 'mail.google.com');
+  const text = 'Title\nbody\nhttps://mail.fastmail.com/mail/u/0/?view=pt 1/3\nmore\nhttps://mail.fastmail.com/mail/u/0/?view=pt 2/3\nsee https://other.example/x';
+  assert.equal(originOf({ text }), 'mail.fastmail.com');
 });
 test('mail gives the sender domain; a link inside a sentence is not the source when there is a sender', () => {
   assert.equal(originOf({ text: 'Kupin, Jacob <Jacob.Kupin@nashville.gov>\nTo: someone\nread http://x.test/a' }), 'nashville.gov');
@@ -20,6 +20,6 @@ test('a file with no such mark has no site, and numbers or bare names are not si
   assert.equal(originOf({}), '');
 });
 test('the letter and colour are steady for a domain', () => {
-  assert.equal(monogram('nashville.gov').letter, 'N'); assert.equal(monogram('mail.google.com').letter, 'G');
+  assert.equal(monogram('nashville.gov').letter, 'N'); assert.equal(monogram('mail.fastmail.com').letter, 'F');
   assert.equal(monogram('wpln.org').hue, monogram('wpln.org').hue);
 });

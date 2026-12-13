@@ -1,7 +1,7 @@
 // pim-trust.mjs: which devices may hold a person's mail accounts, and who is allowed to say so. No Node in here, so the helper (pim.mjs) and the page
 // (people.js) read the same rules from the same file.
 //
-// An app password is sealed to a helper device's key and kept there, so who counts as a helper decides who can read the mailbox. Three facts about this
+// A service password is sealed to a helper device's key and kept there, so who counts as a helper decides who can read the mailbox. Three facts about this
 // space shape the rule (each was checked by running it, app/test/pim-trust.test.mjs):
 //   - A helper started from the app's own "copy the helper command" link writes as a GUEST (`guest.<id>.<tab>`). "Not a guest" therefore cannot mean
 //     "mine"; only the device that made the space, and devices it linked with full rights, write as a non-guest. That is the root of trust here.

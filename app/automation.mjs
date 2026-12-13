@@ -28,7 +28,7 @@ export const NODE_TYPES = {
     fields: [['url', 'text', 'https://api.example.com/…'], ['method', 'select', 'GET', ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']], ['headers', 'textarea', '{"Accept":"application/json"}'], ['auth', 'text', 'Bearer <token> or user:pass'], ['body', 'textarea', '']],
   },
   rss: { label: 'RSS / Atom feed', in: ['url'], out: ['items', 'title', 'description'], fields: [['url', 'text', 'https://example.com/feed.xml']] },
-  ics: { label: 'Calendar (.ics URL)', in: ['url'], out: ['events', 'title'], fields: [['url', 'text', 'https://calendar.google.com/…/basic.ics']] },
+  ics: { label: 'Calendar (.ics URL)', in: ['url'], out: ['events', 'title'], fields: [['url', 'text', 'https://example.com/calendar.ics']] },
   email: { label: 'Email (IMAP/SMTP)', in: ['to', 'subject', 'body'], out: ['messages', 'sent'], fields: [['action', 'select', 'fetch', ['fetch', 'send']], ['server', 'text', 'http://127.0.0.1:8852'], ['folder', 'text', 'INBOX'], ['limit', 'text', '20'], ['to', 'text', 'you@example.com'], ['subject', 'text', ''], ['body', 'textarea', '']] },
   file: { label: 'File (URL or path)', in: ['url', 'bytes'], out: ['bytes', 'name', 'type'], fields: [['url', 'text', 'https://… or ./data.csv'], ['path', 'text', 'local path (headless)']] },
   json: { label: 'Parse JSON', in: ['text'], out: ['data'], fields: [['text', 'textarea', 'or wire text in']] },
@@ -150,7 +150,7 @@ export function parseIcs(text) {
 export const CONNECTORS = [
   // Feeds
   { id: 'rss', cat: 'Feeds', label: 'RSS / Atom feed', note: 'blog, Substack, podcast, YouTube, GitHub releases', quick: 'url', pick: 'title,link,date', node: { type: 'rss', fields: {} } },
-  { id: 'ics', cat: 'Feeds', label: 'Calendar (.ics URL)', note: 'Google / Outlook private calendar link', quick: 'url', pick: 'summary,start,end,location', node: { type: 'ics', fields: {} } },
+  { id: 'ics', cat: 'Feeds', label: 'Calendar (.ics URL)', note: 'Outlook private calendar link, or any public .ics feed', quick: 'url', pick: 'summary,start,end,location', node: { type: 'ics', fields: {} } },
   { id: 'hackernews', cat: 'Feeds', label: 'Hacker News', note: 'stories via the Algolia API (no key)', pick: 'title,url,points,author', node: { type: 'http', fields: { method: 'GET', url: 'https://hn.algolia.com/api/v1/search?query=opencode&tags=story' } } },
 
   // Dev
@@ -169,7 +169,7 @@ export const CONNECTORS = [
   { id: 'weather', cat: 'Weather', label: 'Weather (Open-Meteo)', note: 'no key needed', pick: 'current_weather.temperature,current_weather.windspeed,current_weather.weathercode', node: { type: 'http', fields: { method: 'GET', url: 'https://api.open-meteo.com/v1/forecast?latitude=40.7&longitude=-74.0&current_weather=true' } } },
 
   // Comms
-  { id: 'email', cat: 'Comms', label: 'Email (IMAP/SMTP)', note: 'app password; server holds the secret', pick: 'from,subject,date', node: { type: 'email', fields: { action: 'fetch' } } },
+  { id: 'email', cat: 'Comms', label: 'Email (IMAP/SMTP)', note: 'service password; server holds the secret', pick: 'from,subject,date', node: { type: 'email', fields: { action: 'fetch' } } },
   { id: 'slack', cat: 'Comms', label: 'Slack webhook', note: 'incoming-webhook URL', pick: '', node: { type: 'http', fields: { method: 'POST', url: 'https://hooks.slack.com/services/<token>', headers: '{"Content-Type":"application/json"}', body: '{"text":"hello"}' } } },
   { id: 'discord', cat: 'Comms', label: 'Discord webhook', note: 'webhook URL', pick: '', node: { type: 'http', fields: { method: 'POST', url: 'https://discord.com/api/webhooks/<id>/<token>', headers: '{"Content-Type":"application/json"}', body: '{"content":"hello"}' } } },
 ];
