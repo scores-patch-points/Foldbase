@@ -1,0 +1,47 @@
+// Transport benchmark: direct vs relay vs Tor, and who gets dialled first.
+// Falsifiers: the fastest transport wins the race (seen() proves it, not vibes); Tor completes, slower, through a real SOCKS handshake; same-account peers sort first regardless of speed.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import net from 'node:net';
+import * as N from '../net.mjs';
+import { socksStandin } from './socks-standin.mjs';
+import { preferDirectForSelf } from '../commons-transport.mjs';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const mock = (name, ms, bytes) => { let calls = 0; return { name, calls: () => calls, raw: { get: async () => { calls++; await sleep(ms); return bytes; } } }; };
+
+test('1. fastest-first across transports: direct wins, Tor finishes last, nobody hangs and nothing is duplicated wastefully', async () => {
+  const bytes = new TextEncoder().encode('x'.repeat(1000));
+  const fast = mock('direct', 10, bytes), mid = mock('relay', 100, bytes), slow = mock('tor', 500, bytes);
+  const all = N.manyCarrier([{ key: 'direct', ...fast }, { key: 'relay', ...mid }, { key: 'tor', ...slow }]);
+  const t0 = Date.now();
+  const out = [];
+  for (let i = 0; i < 5; i++) out.push(await all.get('n'));
+  const ms = Date.now() - t0;
+  for (const b of out) assert.deepEqual(b, bytes, 'every fetch completes');
+  const seen = Object.fromEntries(all.seen().map((s) => [s.key, s.used]));
+  assert.ok(seen.direct >= 4, `direct wins the race (${JSON.stringify(seen)})`);
+  assert.ok(seen.tor <= 1, `Tor is fallback, not primary (${JSON.stringify(seen)})`);
+  assert.ok(ms < 5000, ` five fetches in ${ms}ms (no hang, no broadcast storm)`);
+  console.log(`   transport ms (5 fetches): ${ms} total; used: ${JSON.stringify(seen)}`);
+});
+
+test('2. Tor completes through a real SOCKS handshake (slower, not broken)', async () => {
+  const echo = net.createServer((c) => { c.on('data', (d) => c.write(d)); c.on('error', () => {}); });
+  await new Promise((r) => echo.listen(0, '127.0.0.1', r));
+  const s = await socksStandin(); s.names.set('example.test', echo.address().port);
+  try {
+    const t0 = Date.now();
+    const sock = await (await import('../tor.mjs')).socksConnect({ host: '127.0.0.1', port: s.port }, 'example.test', 80, { user: 'foldbase', pass: 'bench', timeoutMs: 5000 });
+    sock.destroy(); echo.close();
+    assert.ok(Date.now() - t0 < 5000, 'handshake completes');
+    assert.equal(s.auths.length, 1, 'isolated circuit requested');
+  } finally { echo.close(); await s.close(); }
+});
+
+test('3. same-account peers dial first; strangers keep their speed order; nobody is dropped', () => {
+  const peers = [{ id: 'x', account: 'stranger', ms: 10 }, { id: 'a', account: 'me', ms: 999 }, { id: 'y', account: 'stranger', ms: 20 }, { id: 'b', account: 'me', ms: 888 }];
+  const ordered = preferDirectForSelf(peers, 'me');
+  assert.deepEqual(ordered.map((p) => p.id), ['a', 'b', 'x', 'y'], 'mine first (stable), then strangers in given order');
+  assert.deepEqual(preferDirectForSelf([], 'me'), [], 'empty in, empty out');
+});
