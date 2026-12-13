@@ -48,7 +48,7 @@ export const SERVICES = [
   },
   {
     id: 'google-web', name: 'Google', icon: 'globe', cat: 'Web',
-    note: 'The normal Google sign-in page, opened in a browser tab. Nothing is saved here and nothing is checked: it is only a door to the page.',
+    note: 'The normal Google sign-in page, opened inside the app\'s own Browser. Nothing is saved here and nothing is checked: it is only a door to the page. Signed in there, it stays signed in, because the Browser keeps its own cookies.',
     auth: [], page: 'https://accounts.google.com/',
   },
   {
@@ -359,7 +359,7 @@ export function connectionCard(service, conn, h = {}) {
   let body;
   if (!saved) {
     body = `<div class="note">${esc(service.note)}</div>` + blocks(service, { ic: hh.ic }, esc)
-      + (service.page ? row(`<a class="b p" href="${esc(service.page)}" target="_blank" rel="noopener">${hh.ic('globe')} Open ${esc(service.name)} in a browser tab</a>`) : '');
+      + (service.page ? row(`<button class="b p" onclick="webGo('${esc(service.page)}')">${hh.ic('globe')} Open ${esc(service.name)} in the Browser</button>`) : '');
   } else {
     const what = conn.kind === 'oauth2' ? 'signed in' : conn.kind === 'basic' ? `a username and password${conn.url ? ' for ' + conn.url : ''}` : 'an API key';
     const extra = conn.access_token && conn.until && conn.until > Date.now() ? ' (the token runs out and is fetched again)' : '';
