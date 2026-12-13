@@ -44,6 +44,7 @@
     "app/commons-dmd.mjs",
     "app/commons-escape.mjs",
     "app/commons-fairness.mjs",
+    "app/commons-fdic.mjs",
     "app/commons-immune.mjs",
     "app/commons-pace.mjs",
     "app/commons-peer.mjs",
