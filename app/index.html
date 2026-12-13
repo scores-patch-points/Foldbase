@@ -185,7 +185,7 @@ window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own,
 /* app-icon colour: the shape of the thing at a glance, in the soft pastels a home screen uses (Phosphor line icons on top) */
 .dki[data-ic=note-pencil]{background:#f7d77440;color:#b98b0a}.dki[data-ic=file-text]{background:#9dc1ff40;color:#4a7fe0}.dki[data-ic=grid-nine]{background:#9fe8ae40;color:#2f9e4b}.dki[data-ic=table]{background:#f2b8d840;color:#a85a90}.dki[data-ic=archive]{background:#f8cf7a40;color:#b07f0e}.dki[data-ic=film-slate]{background:#f2b8d840;color:#a85a90}.dk:hover .dki{transform:scale(1.06)}.dki{transition:transform .14s ease}
 @media (max-width:1100px){.widgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:800px){.widgrid{grid-template-columns:1fr 1fr}.widgrid .span2{grid-column:1/-1}.statgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}.wid .widrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.sg{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--s1);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0}.sg:hover{border-color:var(--line2)}.sg .sgic svg{width:20px;height:20px;color:var(--mut)}.sg .sgn{font-size:13.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg .sgs{font-size:12px;color:var(--mut)}.sg.more{align-items:center;justify-content:center;color:var(--mut);font-size:13px}@media (max-width:800px){.widgrid{grid-template-columns:1fr}.sgrid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:800px){.widgrid{grid-template-columns:1fr 1fr}.widgrid .span2{grid-column:1/-1}.statgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}.wid .widrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.sg{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--s1);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0}.sg:hover{border-color:var(--line2)}.sg .sgic svg{width:20px;height:20px;color:var(--mut)}.sg .sgn{font-size:13.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg .sgs{font-size:12px;color:var(--mut)}@media (max-width:800px){.widgrid{grid-template-columns:1fr}.sgrid{grid-template-columns:repeat(2,1fr)}}
 .kcols{display:flex;gap:8px;flex-wrap:wrap}.kdot{width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);cursor:pointer}.kdot.on{outline:2px solid var(--acc)}
 #storebar{position:fixed;right:10px;bottom:8px;background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--mut);z-index:50}#storebar.bad{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
 #cantsave{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:100;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 24px);background:var(--warnbg);color:var(--ink);border:2px solid var(--warn);border-radius:12px;padding:8px 14px;font:13px/1.4 system-ui;pointer-events:none}#cantsave button{pointer-events:auto;flex:none}body:has(#cantsave) #storebar{bottom:76px}body:has(#cantsave) section.main#main{padding-bottom:76px!important}
@@ -1566,16 +1566,137 @@ function renderNetwork(){
     else html+='<div class="net-node transport'+(n.ok===false?' down':'')+'" style="left:'+(p.x-52)+'px;top:'+(p.y-13)+'px"><span class="dot"></span>'+esc(n.label)+'</div>';}
   el.innerHTML=html;
 }
+/* ================= remote access: this device's screen on another device, and another device's screen here ================= */
+// A device card opens a live view of that device's screen; tapping the picture clicks there, typing drives its keyboard.
+// Nothing is written: frames and inputs travel over the direct device link (ENGINE.live, the same channel presence uses)
+// and vanish when the page closes. The host shares only while it says so (rmShare, a real gesture), and applies inputs
+// only while sharing: nobody drives a screen that is not being shown. Cookies and logins never leave the host: the viewer
+// holds pixels and taps, nothing more. A device with no direct link to this one cannot be reached this way, and says so.
+let RM={sharing:false,stream:null,video:null,canvas:null,timer:0,seq:0,viewers:{},viewing:null,img:null,imgSeq:-1,hb:0,connectTimer:0,connectMsg:false,hostSharing:null,gotFrame:false};
+let RM_BOUND=null,RM_MODS=null;
+function rmBoot(){if(RM_BOUND===ENGINE||!ENGINE||!ENGINE.live)return;RM_BOUND=ENGINE;try{ENGINE.live.on(rmOnLive);}catch(e){RM_BOUND=null;}}
+async function rmMods(){if(!RM_MODS)RM_MODS={...(await import('./remote-input.mjs')),...(await import('./remote-page.mjs'))};return RM_MODS;}
+function rmSend(note){try{return (ENGINE.live.send(note)||0);}catch(e){return 0;}}
+async function rmShare(){
+  if(RM.sharing){rmStopShare();render();return;}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){alert('This browser cannot share its screen.');return;}
+  let stream;try{stream=await navigator.mediaDevices.getDisplayMedia({video:{width:{max:960}},audio:false});}
+  catch(e){alert('Screen sharing needs your permission: '+(e&&e.message||e));return;}
+  const video=document.createElement('video');video.muted=true;video.srcObject=stream;
+  try{await video.play();}catch(e){stream.getTracks().forEach(t=>{try{t.stop();}catch(_){}});alert('Could not play the shared screen: '+(e&&e.message||e));return;}
+  RM.sharing=true;RM.stream=stream;RM.video=video;RM.seq=0;RM.viewers={};
+  RM.timer=setInterval(rmPushFrame,1000);
+  render();
+}
+function rmPushFrame(){
+  const now=Date.now();for(const k in RM.viewers)if(now-RM.viewers[k]>6000)delete RM.viewers[k];
+  if(!RM.sharing||!Object.keys(RM.viewers).length)return;   // nobody watching: capture nothing, send nothing
+  try{
+    const v=RM.video,c=RM.canvas||(RM.canvas=document.createElement('canvas'));
+    const vw=v.videoWidth||480,vh=v.videoHeight||300,w=Math.min(480,vw),h=Math.max(1,Math.round(w*vh/vw));
+    c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);
+    RM.seq++;
+    rmSend({kind:'fb-remote-frame',from:ENGINE.devicePub,seq:RM.seq,jpeg:c.toDataURL('image/jpeg',0.6)});
+  }catch(e){/* a frame that fails is skipped; the next second tries again */}
+}
+function rmStopShare(){RM.sharing=false;if(RM.timer){clearInterval(RM.timer);RM.timer=0;}try{RM.stream.getTracks().forEach(t=>{try{t.stop();}catch(_){}});}catch(e){}RM.stream=null;RM.video=null;RM.viewers={};}
+function rmSendState(to){rmSend({kind:'fb-remote-state',from:ENGINE.devicePub,to,sharing:!!RM.sharing});}
+function rmOnLive(m){
+  const n=m&&m.note;if(!n||typeof n!=='object'||String(n.kind||'').indexOf('fb-remote')!==0)return;
+  const me=ENGINE&&ENGINE.devicePub;
+  if(n.kind==='fb-remote-join'&&n.host===me){RM.viewers[n.viewer]=Date.now();if(RM.sharing)rmSendState(n.viewer);rmWatchPaint();return;}
+  if(n.kind==='fb-remote-leave'&&n.host===me){delete RM.viewers[n.viewer];rmWatchPaint();return;}
+  if(n.kind==='fb-remote-input'&&n.to===me){rmApply(n.acts||[]);return;}
+  if(!RM.viewing)return;
+  if(n.kind==='fb-remote-state'&&n.to===me&&n.from===RM.viewing){RM.hostSharing=!!n.sharing;RM.connectMsg=!n.sharing;if(U.sel==='net')render();return;}
+  if(n.kind==='fb-remote-frame'&&n.from===RM.viewing){rmGotFrame(n);return;}
+}
+function rmWatchPaint(){const el=document.getElementById('rmwatch');if(el)el.textContent=RM.sharing?(Object.keys(RM.viewers).length?Object.keys(RM.viewers).length+' watching':'Sharing · waiting for a viewer'):'This device';}
+function openRemote(pub){
+  if(!pub||pub===ENGINE.devicePub)return;
+  rmBoot();
+  U.sel='net';RM.viewing=pub;RM.img=null;RM.imgSeq=-1;RM.gotFrame=false;RM.hostSharing=null;RM.connectMsg=false;
+  rmSend({kind:'fb-remote-join',host:pub,viewer:ENGINE.devicePub});
+  if(RM.hb)clearInterval(RM.hb);
+  RM.hb=setInterval(()=>{if(RM.viewing===pub)rmSend({kind:'fb-remote-join',host:pub,viewer:ENGINE.devicePub});},3000);
+  if(RM.connectTimer)clearTimeout(RM.connectTimer);
+  RM.connectTimer=setTimeout(()=>{if(RM.viewing===pub&&!RM.gotFrame){RM.connectMsg=true;if(U.sel==='net')render();}},5000);
+  render();
+}
+function closeRemote(){
+  const v=RM.viewing;RM.viewing=null;RM.img=null;RM.imgSeq=-1;RM.connectMsg=false;RM.gotFrame=false;
+  if(RM.hb){clearInterval(RM.hb);RM.hb=0;}
+  if(RM.connectTimer){clearTimeout(RM.connectTimer);RM.connectTimer=0;}
+  if(v)rmSend({kind:'fb-remote-leave',host:v,viewer:ENGINE.devicePub});
+  render();
+}
+function rmGotFrame(n){
+  if(!n||!(n.seq>RM.imgSeq)||typeof n.jpeg!=='string')return;
+  RM.imgSeq=n.seq;RM.img=n.jpeg;RM.gotFrame=true;RM.connectMsg=false;
+  const el=document.getElementById('rmimg');if(el&&el.getAttribute('src')!==n.jpeg)el.src=n.jpeg;
+  const st=document.getElementById('rmstat');if(st)st.textContent='';
+}
+function rmTap(ev){
+  if(!RM.viewing)return;
+  const el=document.getElementById('rmimg');if(!el)return;
+  const r=el.getBoundingClientRect();if(!r.width||!r.height)return;
+  const fx=(ev.clientX-r.left)/r.width,fy=(ev.clientY-r.top)/r.height;
+  if(!(fx>=0&&fx<=1&&fy>=0&&fy<=1))return;
+  rmSend({kind:'fb-remote-input',to:RM.viewing,acts:[{kind:'tap',fx,fy}]});
+}
+function rmScroll(dy){if(RM.viewing)rmSend({kind:'fb-remote-input',to:RM.viewing,acts:[{kind:'scroll',dx:0,dy}]});}
+function rmType(){const el=document.getElementById('rminput');if(!el||!RM.viewing)return;const t=el.value;if(!t)return;el.value='';rmSend({kind:'fb-remote-input',to:RM.viewing,acts:[{kind:'type',text:String(t).slice(0,256)}]});}
+function rmKey(k){if(RM.viewing)rmSend({kind:'fb-remote-input',to:RM.viewing,acts:[{kind:'key',key:k}]});}
+async function rmApply(acts){
+  if(!RM.sharing||!RM.video)return;   // consent gate: nobody drives a screen that is not being shown
+  try{
+    const M=await rmMods(),vw=RM.video.videoWidth||480,vh=RM.video.videoHeight||300,page=M.domPage(document,window);
+    for(const a of (acts||[])){
+      let act=null;
+      if(a&&a.kind==='tap'&&isFinite(a.fx)&&isFinite(a.fy))act=M.action('tap',{x:Math.round(a.fx*vw),y:Math.round(a.fy*vh),at:Date.now()});
+      else act=M.action(a&&a.kind,a||{});
+      if(act)await M.applyAction(page,act);
+    }
+  }catch(e){/* a bad batch is dropped */}
+}
+function rmTopHtml(){return RM.viewing?rmSessionHtml():rmCardsHtml();}
+function rmCardsHtml(){
+  let L=[];try{L=ENGINE.devices()||[];}catch(e){L=[];}
+  let helpers=new Set();try{helpers=new Set(PIM().helpers.map(h=>String(h.dev).slice(0,8)));}catch(e){}
+  const w=Object.keys(RM.viewers||{}).length;
+  let h='<div class="gt">THIS DEVICE</div><div class="sgrid">';
+  h+='<div class="sg"><span class="sgic">'+ic('broadcast')+'</span><span class="sgn">'+nodeLabel(ENGINE.deviceName)+'</span><span class="sgs" id="rmwatch">'+(RM.sharing?(w?w+' watching':'Sharing · waiting for a viewer'):'This device')+'</span><span style="margin-top:6px"><button class="b'+(RM.sharing?'':' p')+'" onclick="rmShare()">'+ic(RM.sharing?'x':'broadcast')+(RM.sharing?' Stop sharing':' Share this screen')+'</button></span></div></div>';
+  h+='<div class="gt">LINKED DEVICES</div>';
+  const others=L.filter(d=>d&&d.pub!==ENGINE.devicePub);
+  h+=others.length?'<div class="sgrid">'+others.map(d=>{
+    const nm=esc(personName(d)||d.device||d.name||'Unnamed device');
+    const sub=esc((d.mirror?'View only':'Can edit')+(helpers.has(String(d.pub||'').slice(0,8))?' · reads and sends mail':'')+(d.ready?'':' · open the updated app on it'));
+    return '<button class="sg" onclick="openRemote(\''+esc(d.pub)+'\')"><span class="sgic">'+ic(d.mirror?'eye':'broadcast')+'</span><span class="sgn">'+nm+'</span><span class="sgs">'+sub+'</span></button>';
+  }).join('')+'</div>':'<div class="note">No other devices are linked.</div>';
+  return h;
+}
+function rmSessionHtml(){
+  let L=[];try{L=ENGINE.devices()||[];}catch(e){L=[];}
+  const d=L.find(x=>x&&x.pub===RM.viewing);
+  const nm=esc(d?(personName(d)||d.device||d.name):'That device');
+  let h='<div class="card"><div class="fh"><b>'+ic('broadcast')+' '+nm+'</b><button class="b g" style="margin-left:auto" onclick="closeRemote()">'+ic('x')+' End</button></div>';
+  h+='<div class="note" id="rmstat">'+(RM.gotFrame?'':RM.connectMsg?'Not reaching it: remote access needs a direct link, so both devices must be online with Direct turned on.':'Connecting… tap the picture to click there.')+'</div>';
+  h+=RM.img?'<img id="rmimg" alt="Shared screen" src="'+RM.img+'" style="width:100%;border-radius:10px;border:1px solid var(--line);cursor:pointer;display:block" onclick="rmTap(event)">':'<div class="note">Waiting for the first picture…</div>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="b" onclick="rmScroll(-240)">Up</button><button class="b" onclick="rmScroll(240)">Down</button></div>';
+  h+='<div class="fh" style="margin-top:8px"><input id="rminput" class="txt" style="flex:1;min-width:0" placeholder="Type here, then Send" enterkeyhint="send" onkeydown="if(event.key===\'Enter\')rmType()"><button class="b p" onclick="rmType()">Send</button><button class="b" aria-label="Backspace" onclick="rmKey(\'Backspace\')">⌫</button><button class="b" aria-label="Enter" onclick="rmKey(\'Enter\')">⏎</button></div>';
+  h+='<div class="note">You are driving its screen. Its logins stay on it: nothing you do here is kept on this device.</div></div>';
+  return h;
+}
 function vNetwork(){
-  const g=ENGINE.networkGraph(),devices=g.nodes.filter(n=>n.kind==='device'),routes=g.nodes.filter(n=>n.kind==='transport');
+  const g=ENGINE.networkGraph(),routes=g.nodes.filter(n=>n.kind==='transport');
   const kindName={nearby:'Nearby phone',webrtc:'Straight to a device',relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',gscript:'Google Drive',gdrive:'Google Drive',gmail:'Gmail',outlook:'Microsoft 365',jmap:'Fastmail',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
   const route=n=>{const t=String(n.label||''),k=t.split(/[\s:·]/)[0],host=(t.match(/https?:\/\/([^\/\s#]+)/)||[])[1]||'';return {name:kindName[k]||'Connection',host,ok:n.ok!==false};};
-  const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,byHand=!!(linked&&ENGINE.report().share.byHand),helpers=new Set(PIM().helpers.map(h=>String(h.dev).slice(0,8)));
-  let h=crumb(ic('broadcast')+' Network')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>')+'</span></div>';
+  const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,byHand=!!(linked&&ENGINE.report().share.byHand);
+  let h=crumb(ic('broadcast')+' Devices')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>')+'</span></div>';
   h+='<div class="nstat '+(!linked||byHand?'solo':up?'ok':'bad')+'">'+ic(!linked?'lock-simple':byHand?'upload-simple':up?'check-circle':'warning')+'<div><b>'+(!linked?'Only on this device':byHand?'Moves by file':up?'Connected':'Not connected')+'</b><small>'+(byHand?'Changes travel when you save a sealed file and open it on another device.':!linked?'Nothing is shared yet. Add a device to use this space on your phone or another computer.':up?'Your devices are staying in step.':'Changes wait on this device until a connection is back.')+'</small></div></div>';
   h+=stuckList();
   try{if(SM){h+=SM.syncCard(ENGINE.syncMap(),{esc,ic,ago});h+=SM.holdingsCard(ENGINE.holdings(),{esc,ic,ago});}}catch(e){console.warn('sync map:',e&&e.message||e);}
-  h+='<div class="gt">YOUR DEVICES</div>'+devices.map(n=>'<div class="lrow"><div class="lmain ndev">'+nodeLabel(n.label)+'<span class="nme">'+(n.self?'<b>This device</b>':'Linked device')+(helpers.has(String(n.uuid||'').slice(0,8))?'<small>Reads and sends your mail</small>':'')+'</span></div></div>').join('');
+  h+=rmTopHtml();   // device cards (a tap opens that screen) or the live session; the rows below stay the network detail
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="U.setsec=\'devices\';U.sel=\'profile\';render()">'+ic('plus')+' Add a device</button>';
   try{h+=accountCard();}catch(e){console.warn('my devices:',e&&e.message||e);}
   try{h+=googleCard();}catch(e){console.warn('google:',e&&e.message||e);}
@@ -1629,7 +1750,7 @@ function fab(){if(!D)return;let f=document.getElementById('fab');if(!f){f=docume
  const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts'].includes(U.sel)||(!!TB(U.sel)&&TB(U.sel).f.length>0);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
 function tabbar(){const t=document.getElementById('tabbar');if(!t)return;const onDoc=/^doc:/.test(U.sel),kind=onDoc?(DOC(U.sel.slice(4))||{}).kind:null;
  const here=k=>!NAVOPEN&&(k==='tables'?U.sel==='ws'||!!TB(U.sel):k==='docs'?U.sel==='docs'||kind==='doc':k==='notes'?U.sel==='notes'||kind==='note':U.sel===k);
- const main=['chat','browser'].filter(shows).map(k=>SECTIONS.find(x=>x[0]===k));   // Home, Chat, Browse and the Menu: the rest is in the Menu
+  const main=['chat','net','browser'].filter(shows).map(k=>SECTIONS.find(x=>x[0]===k));   // Home, Chat, Devices, Browse and the Menu: the rest is in the Menu
  const tab=(on,go,i,n,ask)=>'<button class="t'+(on?' on':'')+'"'+(on?' aria-current="page"':'')+(ask?' aria-label="'+n+', '+ask+'"':'')+' onclick="'+go+'">'+ic(i)+(ask?'<i class="tdot" aria-hidden="true"></i>':'')+'<span>'+n+'</span></button>';
  t.innerHTML=tab(!NAVOPEN&&U.sel==='home',"goSection('home')",'house','Home')+main.map(x=>tab(here(x[0]),"goSection('"+x[0]+"')",x[1],x[0]==='docs'?'Docs':x[2])).join('')+tab(NAVOPEN,'toggleMenu()',NAVOPEN?'x':'list',NAVOPEN?'Close':'Menu',!NAVOPEN&&(NETINV.length>0?'a private conversation is waiting':UNSAVED?'nothing is saved yet':''));}
 function listSpaces(){try{return JSON.parse(localStorage.getItem('eodb-spaces')||'[]');}catch{return [];}}
@@ -1690,7 +1811,7 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
 const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Data'],['chat','chat-circle-text','Chat'],['auto','git-branch','Automations'],['sql','code','SQL'],['net','broadcast','Devices'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browse']];
-function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true},p);}   // Home, Chat and Browse are the three places, on everywhere; Settings > Menu can hide one
+function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true},p);}   // Home, Chat, Devices and Browse are the four places, on everywhere; Settings > Menu can hide one
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
 function goSection(k){U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
@@ -1735,7 +1856,7 @@ function crumbSegs(){
  else if(U.sel==='videos')push('Videos');
  else if(U.sel==='audio')push('Audio');
  else if(U.sel==='sheets')push('Spreadsheets');else if(U.sel==='mail')push('Mail');else if(U.sel==='calendar')push('Calendar');else if(U.sel==='contacts')push('Contacts');
- else if(U.sel==='net')push('Network');
+ else if(U.sel==='net')push('Devices');
  else if(U.sel==='profile')push('Settings');
  else if(U.sel==='log')push('Activity log');
  else if(U.sel==='cloud')push('My cloud');
@@ -1845,13 +1966,13 @@ function jumpItems(){const J=[];const add=(icon,label,hint,run)=>J.push({icon,la
  add('archive','Files','Library',()=>{U.sel='files';render();});add('file-text','Documents','Library',()=>{U.sel='docs';render();});add('note-pencil','Notes','Library',()=>{U.sel='notes';render();});
  add('table','All tables','Data',()=>{U.sel='ws';render();});
  add('chat-circle-text','Chat','Tools',()=>{U.sel='chat';render();});add('globe','Browse','Tools',()=>{openBrowser();});add('eye','Explore: click into anything','Mode',()=>{toggleExplore();});add('globe','Browse settings: home page and search engine','Browse',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
- add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Network','',()=>{U.sel='net';render();});add('sliders-horizontal','Settings','',()=>{U.sel='profile';render();});
+ add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Devices','',()=>{U.sel='net';render();});add('sliders-horizontal','Settings','',()=>{U.sel='profile';render();});
  add('plug','Connections: log into other services','Settings',()=>{U.sel='profile';U.setsec='conn';render();});
  for(const w of D.ws){add('database',w.name,'Database',()=>goWs(w.id));
   for(const t of wsTables(w.id))add('table',t.name,w.name,()=>goTbIn(w.id,t.id));
   for(const d of wsDocs(w.id))add(d.kind==='note'?'note-pencil':'file-text',d.title,w.name,()=>{U.ws=w.id;U.sel='doc:'+d.id;render();});
   for(const f of wsFiles(w.id))add('archive',f.name,w.name,()=>{U.ws=w.id;U.sel='files';U.open=f.hash;render();});}
- const off={Files:'files',Documents:'docs',Notes:'notes','All tables':'tables',Ask:'chat',Automations:'auto',SQL:'sql',Network:'net'};
+ const off={Files:'files',Documents:'docs',Notes:'notes','All tables':'tables',Ask:'chat',Automations:'auto',SQL:'sql',Network:'net',Devices:'net'};
  return J.filter(i=>!(i.hint==='Library'||i.hint==='Tools'||i.hint==='Data'||i.hint==='')||!off[i.label]||shows(off[i.label]));}
 function jumpMatches(q){const all=jumpItems(),x=String(q||'').trim().toLowerCase();return x?all.filter(i=>i.label.toLowerCase().includes(x)||String(i.hint).toLowerCase().includes(x)):all;}   // the palette's own list, also the first lane of the search page
 function jumpList(q){
@@ -1894,12 +2015,13 @@ function side(){
  const nav=(on,go,icon,label,n,extra,cls)=>'<div class="it ni'+(on?' on':'')+(cls?' '+cls:'')+'" onclick="'+go+'">'+ic(icon)+'<span class="lb">'+label+'</span>'+(n?'<span class="n">'+n+'</span>':'')+(extra||'')+'</div>';
  const kindOn=k=>U.sel===k+'s'||(onDoc&&(DOC(U.sel.slice(4))||{}).kind===(k==='doc'?'doc':'note'));
  const top=spaceHead()+'<button class="searchbox" onclick="openJump()">'+ic('magnifying-glass')+'<span>Search or enter URL</span><kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318K':'Ctrl K')+'</kbd></button>'+newMenu();let h=top;
- h+='<div class="navpin">';   // the three places never scroll out of view; what is below them scrolls
+  h+='<div class="navpin">';   // the four places never scroll out of view; what is below them scrolls
  h+=nav(U.sel==='home',"U.sel='home';render()",'house','Home');
  if(shows('chat')){   // Ask sits right under Home; while it is open its conversations are listed beneath it
   h+=nav(U.sel==='chat',"U.sel='chat';render()",'chat-circle-text','Chat',D.chats.length);
  }
- if(shows('browser'))h+=nav(U.sel==='browser',"openBrowser()",'globe','Browse');   // Browse is a place like Home and Chat: the page leaves the menu in view (see openBrowser)
+  if(shows('browser'))h+=nav(U.sel==='browser',"openBrowser()",'globe','Browse');   // Browse is a place like Home and Chat: the page leaves the menu in view (see openBrowser)
+  h+=nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices');   // Devices sits with the places: a card for every device, and a tap opens its screen
  h+='</div><div class="navscroll">';
  const S={},B={};let SEC='';
  {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length){B.people='<div class="nkids">'+people.join('')+'</div>';S.people='<div class="nsec">Comms and events</div>'+B.people;}}
@@ -2898,7 +3020,7 @@ async function afterOpen(){
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share().then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
- if(typeof presenceTick==='function')presenceTick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
+   if(typeof presenceTick==='function')presenceTick();if(typeof rmBoot==='function')rmBoot();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
  storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}});
  if(UNSAVED){guardUnsaved();render();}}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
@@ -3364,7 +3486,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  P.version=vVersion();
  h+='<div class="gt">VOICE NOTES</div><div class="card"><label class="mrow">'+ic('microphone')+'<span>Transcribe on this device<div class="note">Downloads a speech model once (English), then works without sending audio anywhere.</div></span><input type="checkbox"'+(autoTranscribe()?' checked':'')+' onchange="setAutoTranscribe(this.checked)"></label></div>';
  P.voice=h;h='';
- h+='<div class="gt">MENU</div><div class="card"><div class="note" style="margin-bottom:8px">Choose what the menus show on this device.'+(matchMedia('(max-width:800px)').matches?' Home, Chat and Browse sit in the bottom bar, beside Menu.':'')+'</div>'+SECTIONS.filter(x=>x[0]!=='net').map(x=>'<label class="mrow">'+ic(x[1])+'<span>'+x[2]+'</span><input type="checkbox"'+(shows(x[0])?' checked':'')+' onchange="setShown(\''+x[0]+'\',this.checked)"></label>').join('')+'</div>';
+ h+='<div class="gt">MENU</div><div class="card"><div class="note" style="margin-bottom:8px">Choose what the menus show on this device.'+(matchMedia('(max-width:800px)').matches?' Home, Chat, Devices and Browse sit in the bottom bar, beside Menu.':'')+'</div>'+SECTIONS.map(x=>'<label class="mrow">'+ic(x[1])+'<span>'+x[2]+'</span><input type="checkbox"'+(shows(x[0])?' checked':'')+' onchange="setShown(\''+x[0]+'\',this.checked)"></label>').join('')+'</div>';
  P.menu=h;h='';
  h+='<div class="gt">YOU</div><div class="card"><div style="display:flex;gap:14px;align-items:center">';
  h+=(photoSrc(p.photo)?'<img src="'+esc(photoSrc(p.photo))+'" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:1px solid var(--line)">':'<div style="width:64px;height:64px;border-radius:50%;background:var(--s2);display:flex;align-items:center;justify-content:center;color:var(--mut)">'+ic('user')+'</div>');
@@ -4560,10 +4682,10 @@ function homeSuggested(){
  const all=homeItems().filter(x=>(U.hf||'all')==='all'||x.k===U.hf),pinned=[],rest=[];
  for(const d of D.docs)if(d.pinned&&!d.archived)pinned.push(d.id);
  const P=all.filter(x=>pinned.includes(x.key)),R=all.filter(x=>!pinned.includes(x.key));
- const list=[...P,...R].slice(0,U.sugMore?12:4);SUGGESTED=list;
+ const list=[...P,...R].slice(0,12);SUGGESTED=list;
  if(!list.length)return '';
  const card=x=>{const k=KINDS.find(k=>k[0]===x.k)||KINDS[0];return '<button class="sg" onclick="openSuggested('+list.indexOf(x)+')"><span class="sgic">'+ic(k[3])+'</span><span class="sgn">'+esc(x.name||'Untitled')+'</span><span class="sgs">'+esc(k[1].replace(/s$/,''))+'</span></button>';};
- return '<div class="sgrid">'+list.map(card).join('')+(all.length>4?'<button class="sg more" onclick="U.sugMore=!U.sugMore;render()">'+(U.sugMore?'Show less':(Math.min(all.length,12)-4)+' more')+'</button>':'')+'</div>';
+ return '<div class="sgrid">'+list.map(card).join('')+'</div>';
 }
 /* Recent, grouped the way Drive groups it: Today, Yesterday, Previous 7 days, Older. Rows open in place. */
 /* Recent as rows inside the widget card, grouped by day the way Drive groups it, capped so the card stays a card */

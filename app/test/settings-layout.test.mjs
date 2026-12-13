@@ -41,6 +41,6 @@ test('every piece is in exactly one tab, the assistant is in Advanced, and the c
 test('the way to put Foldbase on a device is one row, not a list; the browser\'s version has its own plain name; the menu note is about the bottom bar as it is now', () => {
   const su = read('setuppaths.js'); assert.ok(su.includes("<div class=\"gt\">FOLDBASE AS AN APP</div>") && !su.includes('<details'), 'one row, nothing folded');
   assert.ok(read('enginepin.js').includes('BROWSER VERSION') && !read('enginepin.js').includes('BROWSER ENGINE'));
-  assert.ok(page.includes('Home, Chat and Browse sit in the bottom bar, beside Menu.') && !page.includes('The first two that are on sit in the bottom bar'));
+  assert.ok(page.includes('Home, Chat, Devices and Browse sit in the bottom bar, beside Menu.') && !page.includes('The first two that are on sit in the bottom bar'));
   for (const rule of ['.setmore>summary{', '.setlead{']) assert.ok(page.includes(rule), rule);
 });

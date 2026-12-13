@@ -99,7 +99,12 @@
     "app/syncmap.mjs",
     "app/witness.mjs",
     "app/vaccine-makers.mjs",
-    "app/pacing.mjs"
+    "app/pacing.mjs",
+    "app/screen-share.mjs",
+    "app/remote-input.mjs",
+    "app/remote-capture.mjs",
+    "app/remote-page.mjs",
+    "app/remote-transport.mjs"
   ],
   "engines": {
     "node": ">=18"
