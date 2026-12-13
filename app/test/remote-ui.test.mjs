@@ -30,6 +30,7 @@ test('the drive is background log entries between your own devices: where-asks, 
   assert.ok(page.includes('KNOCKS') && page.includes('<div class="gt">POOL</div>'), 'arrivals and the pool journal show where they land');
   assert.ok(page.includes('not marked as yours yet'), 'an unmarked viewer is told how to merge, not left waiting');
   assert.ok(!page.includes('fb-remote-frame') && !page.includes('fb-remote-input') && !page.includes('ENGINE.live.on(rmOnLive)'), 'no live pixel/input channel left');
-  assert.ok(page.includes('state:{sel:U.sel,view:U.view||null}'), 'the host answers from its own state, changing nothing visible');
+  assert.ok(page.includes("JSON.stringify({sel:U.sel,view:U.view||null})") && page.includes('ENGINE.sealFor(box,'), 'the answer is the host\'s own state, sealed to the asker: the log carries no readable attention trail');
+  assert.ok(page.includes("t.result={sealed}") && !page.includes("result:{sel:U.sel"), 'never a plain sel/view in the tell');
   assert.ok(page.includes('It keeps its screen'), 'the screen says what the design promises');
 });
