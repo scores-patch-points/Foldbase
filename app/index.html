@@ -1606,9 +1606,18 @@ async function rmAnswer(){
   const asks=[],tells=[];
   for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
   let allowed=new Set();try{allowed=new Set(ENGINE.members().filter(m=>m.mine).map(m=>m.pub));}catch(e){}
-  let mine=[];try{mine=await M.answerAsks({asks,tells,me:ENGINE.devicePub,state:{sel:U.sel,view:U.view||null},caps:RM_CAPS,paired:(bodies,a)=>allowed.has(a)});}catch(e){return;}
+  let mine=[];try{mine=await M.answerAsks({asks,tells,me:ENGINE.devicePub,state:{},caps:RM_CAPS,paired:(bodies,a)=>allowed.has(a)});}catch(e){return;}
+  // what it is looking at is said only inside a seal to the asker's own box key: the log carries ciphertext, so no member learns
+  // anyone's attention from it, and only the device that asked can open the answer (its logins stay on it either way).
+  const boxes=new Map();try{for(const d of ENGINE.devices())if(d.box)boxes.set(d.pub,d.box);}catch(e){}
   for(const t of mine){
-    try{await appendQ('remote-tell+',t);}catch(e){/* a tell that cannot be written is retried on the next pass */}
+    try{
+      const box=boxes.get(t.to);
+      const wanted=asks.find(a=>a&&a.id===t.req);
+      if(wanted&&wanted.op==='where'&&box){const sealed=await ENGINE.sealFor(box,JSON.stringify({sel:U.sel,view:U.view||null}));t.result={sealed};}
+      else if(wanted&&wanted.op==='where'){t.result={sel:null,view:null};}
+      await appendQ('remote-tell+',t);
+    }catch(e){/* a tell that cannot be written is retried on the next pass */}
   }
   rmReadTells();
 }
@@ -1621,7 +1630,11 @@ async function rmReadTells(){
   if(!RM.viewing||!RM.askId)return;
   let M;try{M=await rmMods();}catch(e){return;}
   let t=null;try{t=M.tellFor(tells,RM.askId,RM.viewing);}catch(e){return;}
-  if(t){RM.place=(t.result&&typeof t.result==='object')?t.result:null;RM.waiting=false;if(U.sel==='net')render();}
+  if(t){
+    let result=(t.result&&typeof t.result==='object')?t.result:null;
+    if(result&&typeof result.sealed==='object'){try{result=JSON.parse(await ENGINE.openSealed(result.sealed));}catch(e){result=null;}}
+    RM.place=result;RM.waiting=false;if(U.sel==='net')render();
+  }
 }
 // one background pass, started once per page: answer asks, then read tells.
 function rmDriveKick(){if(RM.timer||!ENGINE)return;RM.timer=setInterval(()=>{rmAnswer().catch(()=>{});},4000);rmAnswer().catch(()=>{});}
@@ -4885,9 +4898,11 @@ const _origin=new Map();
 function originFor(hash){if(!ORIGIN)return '';if(_origin.has(hash))return _origin.get(hash);const f=D.files.find(x=>x.hash===hash);if(!f)return '';let html='';const b=BLOBS.get(hash);
  if(b&&/\.x?html?$/i.test(f.name))html=new TextDecoder().decode(b.bytes.subarray(0,200000));const d=ORIGIN.originOf({html,text:chatFileText(f)});_origin.set(hash,d);return d;}
 const siteIcons=()=>localStorage.getItem('eodb.siteicons')==='on';
+// an icon is fetched at most once per page: a redraw must not tell the site again that its history was looked at
+const FAVED=new Set(); const favOnce=(host)=>{if(FAVED.has(host))return false;FAVED.add(host);return true;};
 function toggleSiteIcons(){localStorage.setItem('eodb.siteicons',siteIcons()?'off':'on');render();}
 function srcBadge(addr){const i=addr.indexOf(':'),k=addr.slice(0,i),id=addr.slice(i+1);
- if(k==='file'){const d=originFor(id);if(d){const m=ORIGIN.monogram(d);return '<span class="fav" style="--h:'+m.hue+'" title="'+esc(d)+'">'+m.letter+(siteIcons()?'<img alt="" referrerpolicy="no-referrer" loading="lazy" src="https://'+esc(d)+'/favicon.ico" onerror="this.remove()">':'')+'</span>';}
+ if(k==='file'){const d=originFor(id);if(d){const m=ORIGIN.monogram(d);return '<span class="fav" style="--h:'+m.hue+'" title="'+esc(d)+'">'+m.letter+(siteIcons()&&favOnce(d)?'<img alt="" referrerpolicy="no-referrer" loading="lazy" src="https://'+esc(d)+'/favicon.ico" onerror="this.remove()">':'')+'</span>';}
   const f=D.files.find(x=>x.hash===id);return '<span class="fav kind">'+ic(f?iconFor(fileKind(f)):'file')+'</span>';}
  return '<span class="fav kind">'+ic(k==='tb'?'table':k==='doc'?'note-pencil':k==='mail'?'envelope':k==='cal'?'calendar-blank':k==='ct'?'address-book':k==='page'?'globe':'file')+'</span>';}
 const siteToggle=()=>'<button class="chipb talk'+(siteIcons()?' on':'')+'" aria-pressed="'+siteIcons()+'" onclick="toggleSiteIcons()" title="'+(siteIcons()?'Icons are fetched from the sites your files came from':'Fetch each site\u2019s own icon. This tells the site you asked.')+'">Site icons</button>';

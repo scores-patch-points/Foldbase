@@ -95,6 +95,8 @@ const bytesB64u = (by) => { let bin = ''; for (const x of by) bin += String.from
 const b64uBytes = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
 const hexOf = (by) => [...by].map((x) => x.toString(16).padStart(2, '0')).join('');
 const GUEST = { writer: 'guest.*', scope: ['*'], rights: ['read', 'write'], until: null };
+const LINK_DAYS = 7;   // a scoped link joins for a week unless asked otherwise: a bearer link that never ends is the thing someone forgets
+const weekFromNow = () => new Date(Date.now() + LINK_DAYS * 86400e3).toISOString();
 const MIRROR = { ...GUEST, rights: ['read'] };   // a mirror may read everything and write nothing
 const TOR_WAIT_MS = 60_000;   // typed gap: how long one request over Tor is given (opening a way to an onion service alone can take many seconds)
 const inviteOf = (log, seed, pub, grant = GUEST) => `pharos-invite:1:${b64u(JSON.stringify({ log, seed, pub, ...grant }))}`;
@@ -1454,15 +1456,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       }
       return out.sort();
     },
-    scopedInvite(kind, sc, rights, until = null) {
-      var key = kind + ':' + sc.prefixes.join(',');
+    scopedInvite(kind, sc, rights, until = weekFromNow()) {
+      var key = kind + ':' + sc.prefixes.join(',') + ':' + (until || '');
       share.scoped = share.scoped || {};
       if (share.scoped[key] && share.scoped[key].entryId) return share.scoped[key];
       var inv = A.createInvite(h, root, { scope: sc.prefixes, rights: rights, writer: 'guest.*', until: until });
       share.scoped[key] = { link: inv.link, entryId: inv.entryId, dbs: sc.dbs };
       return store.putSecret('share', te.encode(JSON.stringify(share))).then(function () { signNow(); return share.scoped[key]; });
     },
-    async share({ routes: rs = [], scope, until = null } = {}) {
+    async share({ routes: rs = [], scope, until } = {}) {   // until: undefined joins for a week (scoped links expire by default); null asks for no end; a date is that date
       await makeShare(rs); await syncOnce(); startSync(syncMs);
       var sc = this.normScope(scope);
       if (!sc) return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, keys: share.oldKeys || [] });
