@@ -25,8 +25,8 @@ export function classOf(uri) {
   if (host && ONION_RE.test(host)) return 'onion';
   if (scheme === 'webrtc' || scheme === 'direct' || scheme === 'd') return 'direct';
   if (scheme === 'relay' || scheme === 'http' || scheme === 'lora') return 'relay';
-  if (scheme === 'mailbox' || scheme === 'gmail' || scheme === 'outlook' || scheme === 'jmap') return 'mailbox';
-  if (scheme === 'gdrive' || scheme === 'filen' || scheme === 'file') return 'store';
+  if (scheme === 'mailbox' || scheme === 'outlook' || scheme === 'jmap') return 'mailbox';
+  if (scheme === 'filen' || scheme === 'file') return 'store';
   return null;
 }
 

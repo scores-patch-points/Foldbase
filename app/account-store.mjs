@@ -65,7 +65,7 @@ export function offerJoin(space) {
   return out;
 }
 
-/* VOUCHING (google-account.mjs): instead of comparing codes, a new device proves it holds a secret that only the person's passphrase opens. The proof is bound to
+/* VOUCHING (the account's own log): instead of comparing codes, a new device proves it holds a secret that only the person's passphrase opens. The proof is bound to
  * the account, the device and the very key it is to be written to with, so it cannot be moved to another device or key. It is carried on the agreement to join. */
 async function vouchTag(secret, acct, node, box) {
   const te = new TextEncoder(), key = await crypto.subtle.importKey('raw', te.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
