@@ -14,12 +14,18 @@ const S = H.splice;
 
 export class SpliceRefusal extends Error { constructor(code, message) { super(message); this.name = 'SpliceRefusal'; this.code = code; } }
 
-/** this pocket as its founder can show it to another founder. Only the device that made the pocket can: it holds the grant the root signed to it. */
+/** this pocket as its founder can show it to another founder. Only the device that made the pocket can: it holds the grant the root signed to it.
+ * Bundles this pocket's device box keys exactly as the log holds them (kind `box-key`, each signed by its own
+ * device), so the other founder can verify each one (`hyphae/splice.mjs validPartyBoxes`) and wrap this pocket's
+ * key for them. Who receives a key is hyphae's `keyPlan`; this only carries the keys it needs. */
 export function partyOf(space) {
   const root = space.rootPub, name = space.logName;
+  const boxes = typeof space.raw === 'function'
+    ? space.raw().filter((e) => e && e.kind === 'box-key' && e.body && typeof e.body.device === 'string').map((e) => e.body)
+    : [];
   for (const c of space.standing()) {
     const party = { root, name, founder: c.subject, grant: { subject: c.subject, writer: c.writer, scope: c.scope, rights: c.rights, from: c.from ?? null, until: c.until ?? null, grantedBy: c.grantedBy, sig: c.sig } };
-    if (c.subject === space.devicePub && S.grantProves(party)) return party;
+    if (c.subject === space.devicePub && S.grantProves(party)) return { ...party, boxes };
   }
   throw new SpliceRefusal('NOT_FOUNDER', 'only the person who made this network can join it to another');
 }

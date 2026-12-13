@@ -23,7 +23,7 @@
 
 import { deadSet } from './history.mjs';
 
-export const REPACK_DEFAULTS = Object.freeze({ rotate: true, evict: false, place: null, horizonDays: 90, copies: 2, rounds: 3, abortAfter: null });
+export const REPACK_DEFAULTS = Object.freeze({ rotate: true, prune: 'auto', evict: false, place: null, horizonDays: 90, copies: 2, rounds: 3, abortAfter: null });
 
 const hostOf = (uri) => {
   const u = String(uri || '');
@@ -187,10 +187,19 @@ export async function repack(space, policy = {}) {
   report.phases.push('verify');
   if (report.verified.failed && report.verified.failed.length) return halt('verify');
   if (p.abortAfter === 'verify') return halt('verify');
-  // 4. prune: forget old epochs only after the new one proves itself everywhere
+  // 4. prune: forget old epochs only after the new one proves itself everywhere. verifyEpoch proves
+  //    the new epoch serves on this device, not that every guest has followed the rotation: erasing the old
+  //    relay boxes now would strand a guest that syncs late (it fetches the rekey under the old key). So the
+  //    default ('auto') defers the prune on a shared space and reports it as deferred: the old boxes stay for
+  //    late followers, and an explicit pruneEpochs() (or repack with { prune: true }) sweeps them once the
+  //    operator has seen every device follow. Crypto-erasure still happens at that explicit prune, not here.
   try {
     const ring = space.keyRing();
-    report.pruned = ring.depth > 1 ? await space.pruneEpochs() : { dropped: 0 };
+    const shared = role !== null && role !== 'solo';
+    if (p.prune === false) report.pruned = { dropped: 0, skipped: 'policy' };
+    else if (p.prune === true) report.pruned = ring.depth > 1 ? await space.pruneEpochs() : { dropped: 0 };
+    else if (shared && ring.depth > 1) report.pruned = { dropped: 0, deferred: 'shared space: old boxes kept for guests that have not synced yet; run pruneEpochs once every device has followed, or repack with { prune: true } to force', depth: ring.depth };
+    else report.pruned = ring.depth > 1 ? await space.pruneEpochs() : { dropped: 0 };
   } catch (err) { report.pruned = { error: String((err && err.message) || err) }; return halt('prune'); }
   report.phases.push('prune');
   if (p.abortAfter === 'prune') return halt('prune');

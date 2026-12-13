@@ -186,6 +186,12 @@ test('9. crash, rerun, report: an aborted repack finishes clean with the same tr
   assert.equal(A.keyRing().depth, 2, 'the rotation happened before the abort');
   const r2 = await A.repack({ rotate: true, evict: true, horizonDays: -1 });
   assert.equal(r2.halted, null, JSON.stringify(r2));
+  assert.ok(r2.pruned && r2.pruned.deferred, 'shared space: the prune is deferred so a late guest can still follow (explicit prune once every device has followed): ' + JSON.stringify(r2.pruned));
+  assert.equal(A.keyRing().depth, 3, 'two rotations, nothing forgotten yet: the bridge stays for late followers');
+  await rounds(A, Bee);
+  assert.equal(Bee.keyRing().current, A.keyRing().current, 'the guest follows the repack rotations once it syncs');
+  const pr = await A.pruneEpochs();
+  assert.equal(pr.dropped, 2, 'explicit prune after every device followed forgets the old epochs');
   assert.equal(A.keyRing().depth, 1, 'one epoch left');
   assert.equal(A.viewAll().filter((e) => e.op === 'file+').length, filesBefore, 'no file entry duplicated or destroyed');
   assert.equal(r2.retractsWoven, 0);
@@ -284,4 +290,24 @@ test('14. safety follows the routes: listed means counted, dead means at risk', 
   assert.equal(s3.files[0].copies, 0, 'the dead relay lists nothing');
   assert.equal(s3.files[0].atRisk, true);
   assert.ok(s3.files[0].reasons.some((r) => /unreachable|only 0/.test(r)));
+});
+
+test('15. a guest that syncs late still follows a repack rotation: the prune is deferred, not destructive', async () => {
+  const bytes = bytesOf(70000, 51);
+  const { A, B: Bee, rs, added: [{ hash }] } = await twoNodes([{ name: 'late.mp4', bytes, type: 'video/mp4' }]);
+  const before = Bee.keyRing().current;
+  const rep = await A.repack({ evict: false, horizonDays: 999 });
+  assert.equal(rep.halted, null, JSON.stringify(rep));
+  assert.ok(rep.pruned && rep.pruned.deferred, 'the prune waits for late guests: ' + JSON.stringify(rep.pruned));
+  assert.notEqual(A.keyRing().current, before, 'the founder did rotate');
+  assert.equal(Bee.keyRing().current, before, 'the guest has not synced yet: still on the old epoch');
+  await rounds(A, Bee);
+  assert.equal(Bee.keyRing().current, A.keyRing().current, 'once it syncs, the guest follows the repack rotation');
+  const f = await Bee.openRemoteFile(hash);
+  assert.deepEqual(await f.read(0, f.size), bytes, 'bytes serve under the new epoch');
+  const pr = await A.pruneEpochs();
+  assert.equal(pr.dropped, 1, 'explicit prune after every device followed forgets the old epoch');
+  assert.equal(A.keyRing().depth, 1);
+  const back = await Bee.openRemoteFile(hash);
+  assert.deepEqual(await back.read(0, back.size), bytes, 'still readable after the explicit prune');
 });

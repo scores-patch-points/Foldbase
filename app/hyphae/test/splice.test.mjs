@@ -219,6 +219,88 @@ test('11. the offer travels as text and comes back whole; text that is not an of
   assert.equal(S.partyFromText(S.toText(half)), null, 'an offer is not a party');
 });
 
+test('12. keyPlan: with a counted splice and the door open, each side hands its key to every device of the other side', () => {
+  const a = pocket('Work', { audience: 'others' }), b = pocket('Home', { audience: 'others' });
+  const a1 = a.join('a1');
+  const rec = splice(a, b);
+  const g = view(a, b, [rec]).pockets.find((p) => p.roots.length === 2);
+  assert.ok(g, 'control: both pockets joined');
+  const boxes = { [a.root.pub]: Object.fromEntries([a.dev, a1.key].map((k) => [k.pub, 'box:' + k.pub.slice(0, 8)])), [b.root.pub]: { [b.dev.pub]: 'box:' + b.dev.pub.slice(0, 8) } };
+  const plan = S.keyPlan(g, boxes, [a.side(), b.side()]);
+  assert.equal(plan.open, true);
+  const forA = plan.plans.find((p) => p.root === a.root.pub);
+  const forB = plan.plans.find((p) => p.root === b.root.pub);
+  assert.deepEqual(forA.to.map((t) => t.device), [b.dev.pub], "A's key goes to every device of B");
+  assert.deepEqual(forA.to.map((t) => t.box), ['box:' + b.dev.pub.slice(0, 8)]);
+  assert.deepEqual(forB.to.map((t) => t.device).sort(), [a.dev.pub, a1.key.pub].sort(), "B's key goes to every device of A");
+  assert.deepEqual(forA.unready, [], 'everyone had a box key');
+});
+
+test('13. keyPlan: an open clash on who the network is for holds the door — nobody is handed anything', () => {
+  const a = pocket('Work', { audience: 'mine' }), b = pocket('Home', { audience: 'others' });
+  const rec = splice(a, b);
+  const g = view(a, b, [rec]).pockets.find((p) => p.roots.length === 2);
+  assert.ok(g.blocked, 'control: the clash holds the door');
+  const plan = S.keyPlan(g, { [a.root.pub]: {}, [b.root.pub]: {} });
+  assert.equal(plan.open, false);
+  assert.match(plan.why, /audience/);
+  assert.deepEqual(plan.plans, []);
+});
+
+test('14. keyPlan: a member with no known box key is named unready, never skipped silently and never handed a key', () => {
+  const a = pocket('Work', { audience: 'others' }), b = pocket('Home', { audience: 'others' });
+  const a1 = a.join('a1');
+  const rec = splice(a, b);
+  const g = view(a, b, [rec]).pockets.find((p) => p.roots.length === 2);
+  const boxes = { [a.root.pub]: { [a.dev.pub]: 'box:' + a.dev.pub.slice(0, 8) }, [b.root.pub]: { [b.dev.pub]: 'box:' + b.dev.pub.slice(0, 8) } };
+  const plan = S.keyPlan(g, boxes, [a.side(), b.side()]);
+  const forB = plan.plans.find((p) => p.root === b.root.pub);
+  assert.deepEqual(forB.unready, [a1.key.pub], 'a1 has no box key and is named');
+  assert.ok(!forB.to.some((t) => t.device === a1.key.pub), 'a1 is handed nothing it cannot open');
+});
+
+test('15. keyPlan: a pocket held alone plans nothing for anyone — a key is handed across a counted link, never into the unseen', () => {
+  const a = pocket('Work'), b = pocket('Home');
+  const rec = splice(a, b);
+  const lone = view(a, b, [rec]).pockets.find((p) => p.roots.length === 1 && p.roots[0] === a.root.pub);
+  assert.ok(!lone, 'control: with both sides held there is no lone group');
+  const half = S.propose({ mine: a.party(), theirs: b.party(), sign: a.sign });
+  const g2 = S.joined([a.side()], [half]);
+  assert.equal(g2.links[0].state, 'refused', 'control: a half joins nothing');
+  const plan = S.keyPlan(g2.pockets[0], {}, [a.side()]);
+  assert.equal(plan.open, true);
+  assert.deepEqual(plan.plans.flatMap((p) => p.to), [], 'nobody on the other side is here, so nobody is handed a key');
+  assert.match(plan.plans[0].closed || '', /own devices/, 'and with nothing stated the side stays shut');
+});
+
+test('16. keyPlan: two private pockets agree and still open to nobody — agreement is not admission', () => {
+  const a = pocket('Work', { audience: 'me' }), b = pocket('Home', { audience: 'me' });
+  const rec = splice(a, b);
+  const g = view(a, b, [rec]).pockets.find((p) => p.roots.length === 2);
+  assert.ok(g && !g.blocked, 'control: same words, no clash, the link counts');
+  const boxes = { [a.root.pub]: { [a.dev.pub]: 'box:a' }, [b.root.pub]: { [b.dev.pub]: 'box:b' } };
+  const plan = S.keyPlan(g, boxes, [a.side(), b.side()]);
+  assert.equal(plan.open, true);
+  for (const p of plan.plans) {
+    assert.deepEqual(p.to, [], 'no key crosses into a pocket that said only mine');
+    assert.match(p.closed || '', /own devices/);
+  }
+});
+
+test('17. a party bundles its devices\u2019 box keys, each signed by its own device; a swapped or foreign box is named, never accepted', () => {
+  const key = I.generateKey(), box = 'b'.repeat(130);
+  const body = { device: key.pub, box, sig: I.signBytes(key.priv, enc(`eodb-box/1|Work|${key.pub}|${box}`)) };
+  const good = S.validPartyBoxes({ name: 'Work', boxes: [body] });
+  assert.deepEqual(good, { valid: [{ device: key.pub, box }], invalid: [] });
+  const swapped = S.validPartyBoxes({ name: 'Work', boxes: [{ ...body, box: 'c'.repeat(130) }] });
+  assert.deepEqual(swapped.valid, [], 'a box swapped after signing verifies against nobody');
+  assert.deepEqual(swapped.invalid, [key.pub]);
+  const foreign = S.validPartyBoxes({ name: 'Elsewhere', boxes: [body] });
+  assert.deepEqual(foreign.valid, [], 'a box signed for another log does not verify here');
+  assert.deepEqual(S.validPartyBoxes({ name: 'Work', boxes: [{ device: 'nope', box, sig: '00' }] }).invalid, ['nope']);
+  assert.deepEqual(S.validPartyBoxes({ name: 'Work' }), { valid: [], invalid: [] }, 'no boxes bundled is not an error');
+});
+
 // ---- typed gaps: what is not built, said as tests that fail today and say why ----
 test('typed gap: a device of one pocket reads what the other pocket\'s devices write after the splice', { todo: 'the key exchange is not built: each founder would hand every device of the other pocket a key (a sealed invitation to each, which exists for conversations), and every later removal would have to hand the new key on' }, () => {
   assert.fail('no key reaches the other pocket\'s devices');

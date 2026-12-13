@@ -148,6 +148,18 @@ test('5. two founders who say different things about who the network is for: the
   assert.equal(after.blocked, false);
 });
 
+test('6. a founder\u2019s details bundle its devices\u2019 box keys, each signed by its own device, and they survive the trip by hand', async () => {
+  const A = await pocket('Work', 1);
+  const party = partyOf(A.founder);
+  assert.ok(Array.isArray(party.boxes) && party.boxes.length >= 1, 'control: the log holds box keys');
+  const v = S.validPartyBoxes({ name: party.name, boxes: party.boxes });
+  assert.deepEqual(v.invalid, [], 'every bundled box verifies under its own device key');
+  assert.ok(v.valid.some((x) => x.device === A.founder.devicePub), 'including the founder\u2019s own');
+  const back = S.partyFromText(S.partyToText(party));
+  assert.deepEqual(back.boxes, party.boxes, 'the boxes survive the hand-passed text');
+  assert.deepEqual(S.validPartyBoxes({ name: back.name, boxes: back.boxes }).invalid, []);
+});
+
 // ---- typed gaps ----
 test('typed gap: a device of one pocket receives the other pocket\'s entries', { todo: 'no key is handed to the other pocket\'s devices (hyphae/SPLICE.md): after the agreement a device still reads only its own pocket' }, async () => {
   const A = await pocket('Work', 1), Bp = await pocket('Home', 1);
