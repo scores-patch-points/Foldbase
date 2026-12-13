@@ -10,11 +10,19 @@
 // it is no secret). Access needs the person to sign in on each device with the
 // SAME Matrix account: membership is per account, so every signed-in device
 // reads the same private room. The access token is kept for this tab only;
-// the password is never kept. Matrix has no create-only put-by-name, so the
-// shelf keeps a name→{mxc,sha256} index in the room state and enforces
-// create-only itself (same bytes back: fine; different bytes: 409, carriers
-// never overwrite). Deletion on the server is a request (redact + best effort),
-// so the wipe, not delete, is what forgets.
+// the password is never kept.
+//
+// Underneath it is a binary block chain, not a pile of files. Every object is
+// cut into fixed 1 MiB blocks; a block is named by its own SHA-256 and uploaded
+// once no matter how many names hold it (the same sealed bytes, here or in any
+// space on this shelf, cross the wire once). A manifest maps names to their
+// block lists; the manifest is itself a content-addressed block, and the room
+// state holds only its head hash. Every read re-hashes what it got: a block
+// that is not what its hash says fails the read instead of returning quietly.
+// Two tabs writing at once can each rewind the other's manifest entry; the
+// loser is re-put on the next pass (the engine re-sends what a listing lacks),
+// so the race heals instead of corrupting.
+// Deletion on the server is a request, so the wipe, not delete, is what forgets.
 const SHELF_ALIAS_LOCAL = 'foldbase-shelf';
 export const SHELF_STATE_TYPE = 'social.foldbase.shelf';
 const WAIT_MS = 30000;
@@ -107,11 +115,14 @@ export async function ensureShelfRoom(account, fetcher = (...a) => globalThis.fe
 
 /** the person's own Matrix server as a shelf: list / get / create-only putNew.
  *  token() names the access token or null; the shelf is per account, shared by
- *  every device signed into it (membership is the account's, not the device's). */
+ *  every device signed into it (membership is the account's, not the device's).
+ *  Storage underneath is a binary block chain: fixed-size content-addressed
+ *  blocks, one manifest, one head hash in room state. Reads verify every hash. */
+export const BLOCK_BYTES = 1024 * 1024;   // fixed block size: every upload but the manifest's is exactly this, except a short tail
 export function matrixCarrier({ hs, token, userId = null, fetcher = (...a) => globalThis.fetch(...a) } = {}) {
   const base = homeserverBase(hs);
   const host = new URL(base).host;
-  let roomId = null, index = null;
+  let roomId = null, head = null;   // head: { mxc, sha } of the manifest, or null when never written
   async function call(path, opts = {}) {
     const t = await token();
     if (!t) throw new Error('sign in to your Matrix server again');
@@ -125,51 +136,96 @@ export function matrixCarrier({ hs, token, userId = null, fetcher = (...a) => gl
     if (!me) throw new Error('sign in to your Matrix server again');
     return (roomId = await ensureShelfRoom({ hs: base, userId: me, token: await token() }, fetcher));
   }
-  async function readIndex() {
-    if (index) return index;
+  async function readHead() {
+    if (head !== undefined && head !== null) return head;
     const id = await room();
     const r = await call(`/_matrix/client/v3/rooms/${enc(id)}/state/${enc(SHELF_STATE_TYPE)}/`);
-    if (r.status === 404) return (index = { v: 1, files: {} });
+    if (r.status === 404) return (head = null);
     if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || `the server would not read the shelf (${r.status})`); }
     const d = await r.json().catch(() => ({}));
-    return (index = d && typeof d === 'object' && d.files && typeof d.files === 'object' ? { v: 1, files: d.files } : { v: 1, files: {} });
+    return (head = d && d.head && d.headSha ? { mxc: d.head, sha: d.headSha } : null);
   }
-  async function writeIndex(idx) {
+  async function download(mxc) {
+    const m = /^mxc:\/\/([^/]+)\/(.+)$/.exec(mxc || '');
+    if (!m) throw new Error('the shelf names something that is not there');
+    const r = await call(`/_matrix/media/v3/download/${m[1]}/${m[2]}`);
+    if (r.status === 404) return null;
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || `the server would not read (${r.status})`); }
+    return new Uint8Array(await r.arrayBuffer());
+  }
+  async function checkedDownload(mxc, sha) {
+    const bytes = await download(mxc);
+    if (!bytes) return null;
+    if ((await sha256Hex(bytes)) !== sha) throw new Error('the shelf gave back bytes that are not what their hash says: refusing them');
+    return bytes;
+  }
+  async function readManifest() {
+    head = null; // another tab may have moved the head since: read fresh or lose its files
+    const h = await readHead();
+    if (!h) return { v: 2, files: {}, blocks: {} };
+    const raw = await checkedDownload(h.mxc, h.sha);
+    if (!raw) return { v: 2, files: {}, blocks: {} };   // head names nothing there: start over, the next put rebuilds it
+    let m;
+    try { m = JSON.parse(new TextDecoder().decode(raw)); } catch { throw new Error('the shelf manifest does not open: refusing it'); }
+    if (!m || typeof m !== 'object' || !m.files || typeof m.files !== 'object') throw new Error('the shelf manifest is not one: refusing it');
+    return { v: 2, files: m.files, blocks: (m.blocks && typeof m.blocks === 'object') ? m.blocks : {} };
+  }
+  async function writeManifest(manifest) {
+    const raw = te.encode(JSON.stringify({ v: 2, files: manifest.files, blocks: manifest.blocks }));
+    const up = await call(`/_matrix/media/v3/upload?filename=${enc('foldbase-manifest')}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: raw });
+    if (!up.ok) { const d = await up.json().catch(() => ({})); throw new Error(d.error || `the server would not save (${up.status})`); }
+    const mxc = (await up.json()).content_uri;
+    if (!mxc) throw new Error('the server saved but named nothing');
+    const sha = await sha256Hex(raw);
     const id = await room();
     const r = await call(`/_matrix/client/v3/rooms/${enc(id)}/state/${enc(SHELF_STATE_TYPE)}/`, {
-      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v: 1, files: idx.files }),
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v: 2, head: mxc, headSha: sha }),
     });
     if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || `the server would not write the shelf (${r.status})`); }
-    index = idx;
+    head = { mxc, sha };
   }
   return {
-    async list() { return Object.keys((await readIndex()).files); },
+    async list() { return Object.keys((await readManifest()).files); },
     async get(name) {
-      const f = (await readIndex()).files[name];
+      const f = (await readManifest()).files[name];
       if (!f) return null;
-      const m = /^mxc:\/\/([^/]+)\/(.+)$/.exec(f.mxc || '');
-      if (!m) throw new Error('the shelf names something that is not there');
-      const r = await call(`/_matrix/media/v3/download/${m[1]}/${m[2]}`);
-      if (r.status === 404) return null;
-      if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || `the server would not read (${r.status})`); }
-      return new Uint8Array(await r.arrayBuffer());
+      const parts = [];
+      for (const b of f.chunks || []) {
+        const bytes = await checkedDownload(b.mxc, b.sha);
+        if (!bytes) throw new Error('the shelf lost a block it names: refusing a short read');
+        parts.push(bytes);
+      }
+      const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let at = 0;
+      for (const p of parts) { out.set(p, at); at += p.length; }
+      if ((await sha256Hex(out)) !== f.whole) throw new Error('the shelf gave back an object that is not what its hash says: refusing it');
+      return out;
     },
     async putNew(name, bytes) {
       const u8 = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
-      index = null; // another tab may have written since: read fresh or lose its entries
-      const idx = await readIndex();
-      const sha = await sha256Hex(u8);
-      const had = idx.files[name];
+      const manifest = await readManifest();
+      const whole = await sha256Hex(u8);
+      const had = manifest.files[name];
       if (had) {
-        if (had.sha256 === sha) return;   // the same bytes again: fine (200)
+        if (had.whole === whole) return;   // the same bytes again: fine (200)
         throw Object.assign(new Error(`${name} exists with different bytes; carriers never overwrite`), { status: 409 });
       }
-      const up = await call(`/_matrix/media/v3/upload?filename=${enc('foldbase')}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: u8 });
-      if (!up.ok) { const d = await up.json().catch(() => ({})); throw new Error(d.error || `the server would not save (${up.status})`); }
-      const mxc = (await up.json()).content_uri;
-      if (!mxc) throw new Error('the server saved but named nothing');
-      idx.files[name] = { mxc, sha256: sha };
-      await writeIndex(idx);
+      const chunks = [];
+      for (let at = 0; at < u8.length || chunks.length === 0; at += BLOCK_BYTES) {
+        const piece = u8.subarray(at, at + BLOCK_BYTES);
+        const sha = await sha256Hex(piece);
+        let mxc = manifest.blocks[sha];
+        if (!mxc) {
+          const up = await call(`/_matrix/media/v3/upload?filename=${enc(sha.slice(0, 16))}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: piece });
+          if (!up.ok) { const d = await up.json().catch(() => ({})); throw new Error(d.error || `the server would not save (${up.status})`); }
+          mxc = (await up.json()).content_uri;
+          if (!mxc) throw new Error('the server saved but named nothing');
+          manifest.blocks[sha] = mxc;
+        }
+        chunks.push({ mxc, sha });
+      }
+      manifest.files[name] = { chunks, whole, size: u8.length };
+      await writeManifest(manifest);
     },
   };
 }

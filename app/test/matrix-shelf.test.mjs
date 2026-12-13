@@ -12,8 +12,9 @@ globalThis.sessionStorage = undefined;
 function fakeServer({ password = 'pw', token = 'tok' } = {}) {
   const rooms = new Map(); // alias -> { id, index, media: Map<id, bytes> }
   let mediaN = 0;
-  const json = (status, j) => ({ ok: status < 400, status, json: async () => j, arrayBuffer: async () => new Uint8Array([1, 2, 3]) });
+  const json = (status, j) => ({ ok: status < 400, status, json: async () => j, arrayBuffer: async () => { throw new Error('no bytes here'); } });
   const bytes = (u8) => ({ ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => u8 });
+  let uploads = 0;
   const fetchImpl = async (url, o = {}) => {
     const u = new URL(url), p = decodeURIComponent(u.pathname), m = o.method ?? 'GET';
     const b = typeof o.body === 'string' && o.body ? JSON.parse(o.body) : {};
@@ -34,12 +35,19 @@ function fakeServer({ password = 'pw', token = 'tok' } = {}) {
       if (m === 'GET') return room.index ? json(200, room.index) : json(404, {});
       room.index = b; return json(200, {});
     }
-    if (m === 'POST' && p === '/_matrix/media/v3/upload') { const id = 'm' + (mediaN++); [...rooms.values()][0].media.set(id, o.body); return json(200, { content_uri: `mxc://hs/${id}` }); }
+    if (m === 'POST' && p === '/_matrix/media/v3/upload') {
+      uploads++;
+      const id = 'm' + (mediaN++);
+      const body = o.body instanceof Uint8Array ? o.body : new Uint8Array(0);
+      const r = rooms.get(`#foldbase-shelf:hs`) || [...rooms.values()][0];
+      (r || { media: new Map() }).media.set(id, body);
+      return json(200, { content_uri: `mxc://hs/${id}` });
+    }
     const dl = p.match(/^\/_matrix\/media\/v3\/download\/([^/]+)\/(.+)$/);
     if (dl) { const body = [...rooms.values()][0].media.get(dl[2]); return body ? bytes(body) : json(404, {}); }
     return json(404, {});
   };
-  return { fetchImpl, rooms };
+  return { fetchImpl, rooms, uploads: () => uploads };
 }
 
 test('a bare name becomes https; plain http is refused except localhost', () => {
@@ -72,4 +80,33 @@ test('a dead token says to sign in again, and get of a lost blob is null', async
   const { fetchImpl } = fakeServer({ token: 'good' });
   const c = matrixCarrier({ hs: 'https://matrix.example', token: async () => 'bad', userId: '@m:hs', fetcher: fetchImpl });
   await assert.rejects(c.list(), /sign in to your Matrix server again/);
+});
+
+test('blocks chain: a 2.5-block object round-trips whole, verified end to end', async () => {
+  const { fetchImpl } = fakeServer();
+  const c = matrixCarrier({ hs: 'https://matrix.example', token: async () => 'tok', userId: '@m:hs', fetcher: fetchImpl });
+  const bytes = new Uint8Array(2 * 1024 * 1024 + 100).map((_, i) => i & 255);
+  await c.putNew('big', bytes);
+  assert.deepEqual(await c.get('big'), bytes);
+  assert.deepEqual(await c.list(), ['big']);
+});
+
+test('identical bytes upload once: the second name only moves the head', async () => {
+  const srv = fakeServer();
+  const c = matrixCarrier({ hs: 'https://matrix.example', token: async () => 'tok', userId: '@m:hs', fetcher: srv.fetchImpl });
+  const bytes = new Uint8Array(100).map((_, i) => i);
+  await c.putNew('a', bytes);
+  const afterFirst = srv.uploads();
+  assert.ok(afterFirst >= 2, `one block plus one manifest, got ${afterFirst}`);
+  await c.putNew('b', bytes);
+  assert.equal(srv.uploads(), afterFirst + 1, 'only the manifest moves: no block crosses twice');
+  assert.deepEqual(await c.get('b'), bytes);
+});
+
+test('a block that is not what its hash says fails the read instead of returning quietly', async () => {
+  const srv = fakeServer();
+  const c = matrixCarrier({ hs: 'https://matrix.example', token: async () => 'tok', userId: '@m:hs', fetcher: srv.fetchImpl });
+  await c.putNew('x', new Uint8Array([7, 7, 7]));
+  for (const room of srv.rooms.values()) for (const [id, body] of room.media) room.media.set(id, new Uint8Array(body.length).fill(9));
+  await assert.rejects(c.get('x'), /not what .* hash says/);
 });
