@@ -3585,6 +3585,41 @@ async function connOAuth(id){
   }catch(e){U.connmsg='The sign-in did not start: '+(e&&e.message||e);render();}
 }
 
+/* stay signed in with Google: one normal sign-in with mail scopes and offline access, so the app renews
+   its own access from then on. No secret is required for a public (Desktop-type) client; when the client has
+   a secret (config.js EODB_GOOGLE_CLIENT_SECRET) it goes along. The shared callback page trades the code. */
+async function connGoogleStay(id){
+  try{
+    const svc=CM.serviceById(id);
+    if(!svc||!svc.durable)throw new Error('that login offers no stay-signed-in');
+    const c=CM.clientFor(svc.oauth.client);
+    if(!c.id)throw new Error('add the client in config.js (EODB_GOOGLE_CLIENT_ID): the sign-in names your own Google app');
+    const redirect=new URL('oauth-callback.html',location.href).href;
+    const state=CM.newState();
+    const {verifier,challenge}=await CM.pkceCheck();
+    const scope=svc.durable.scope;
+    const pend={id,kind:'oauth2',serviceId:id,clientId:c.id,clientSecret:c.secret||'',scope,authorize:EODB_GMAIL.AUTH_URL,tokenUrl:EODB_GMAIL.TOKEN_URL};
+    CM.writeConnection(localStorage,'oauth',{...pend,spec:{authorize:pend.authorize,token:pend.tokenUrl,scope},verifier,state,redirect});
+    location.href=EODB_GMAIL.authCodeUrl({clientId:c.id,scope,challenge,state,redirect});
+  }catch(e){U.connmsg='The sign-in did not start: '+(e&&e.message||e);render();}
+}
+/* read the inbox through the stay-signed-in grant and show the newest mail on the card. Nothing is kept
+   in the space: this is the live mailbox, read to prove the login acts on its own. */
+async function connGmailPreview(id){
+  const box=document.getElementById('conn-'+id+'-inbox');
+  const say=(t)=>{if(box)box.innerHTML='<div class="note">'+esc(t)+'</div>';};
+  try{
+    const saved=CM.readConnection(localStorage,id);
+    if(!saved||saved.kind!=='oauth2'||!saved.refresh_token||String(saved.scope||'').indexOf('gmail.readonly')<0)throw new Error('Stay signed in first: this needs the mail sign-in, not the testing one.');
+    say('Asking Gmail…');
+    const c=CM.clientFor('GOOGLE');
+    const saver=async(next)=>CM.writeConnection(localStorage,id,next);
+    const token=await EODB_GMAIL.freshToken(saved,{clientId:c.id,clientSecret:c.secret||'',saver});
+    const items=await EODB_GMAIL.gmailInbox({token,max:10});
+    if(!items.length){say('The inbox is empty.');return;}
+    box.innerHTML=items.map((m)=>'<div class="ver"><span><b>'+esc(m.subject||'(no subject)')+'</b><br><small>'+esc(String(m.from||'').slice(0,80))+' · '+esc(String(m.date||'').slice(0,31))+'</small><br><small>'+esc(m.snippet||'')+'</small></span></div>').join('');
+  }catch(e){say('Could not read the inbox: '+(e&&e.message||e));}
+}
 function setSec(k){U.setsec=k;render();if(k==='conn')connCheckAll();}
 /* Appearance: the theme (the app already follows the device; this lets a person choose) */
 function vLook(){let cur='system';try{cur=localStorage.getItem('eodb-theme')||'system';}catch(e){cur='system';}
