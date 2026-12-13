@@ -25,6 +25,7 @@ import { driveCarrier } from './gdrive.mjs';
 import { gmailCarrier } from './gmail.mjs';
 import { outlookCarrier } from './outlook.mjs';
 import { jmapCarrier } from './jmap.mjs';
+import { matrixCarrier, matrixSession } from './matrix-shelf.mjs';
 import { filenRoute } from './filen.mjs';
 import { scriptRoute } from './gas.mjs';
 import { inboxAccounts } from './inbox/client.mjs';
@@ -409,6 +410,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     outlook: (uri) => outlookCarrier(uri.slice('outlook:'.length)),   // the person's own Microsoft 365 / Outlook mailbox, through Graph
     jmap: (uri) => jmapCarrier(uri.slice('jmap:'.length)),   // a JMAP mailbox (Fastmail)
     gmail: (uri) => gmailCarrier(uri.slice('gmail:'.length)),   // the person's own Gmail, as sealed messages in a hidden label (sharded across messages)
+    matrix: (uri) => matrixCarrier({ hs: 'https://' + uri.slice('matrix:'.length), token: async () => matrixSession(uri.slice('matrix:'.length))?.token || null }),   // the person's own Matrix server, as sealed bytes in one private room (matrix-shelf.mjs); sign in on each device with the same account
     gscript: (uri) => scriptRoute(() => space.view()),   // the person's own script in their Google Drive; link and secret are in the space
     filen: (uri) => filenRoute(() => space.view()),   // one folder of the person's Filen; the sign-in is in the space, never in the route
     file: (uri) => inHand,   // a file passed by hand: null unless one is being made or read
