@@ -2,7 +2,6 @@
 // nothing readable is left in them, and how a listing reads only what is new. Then what is particular to each provider.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { gmailCarrier } from '../gmail.mjs';
 import * as Outlook from '../outlook.mjs';
 import { jmapCarrier, jmapAdapter } from '../jmap.mjs';
 import { readSnippet, shardFromText, textPart, sha } from '../mailstore.mjs';
@@ -15,7 +14,6 @@ const random = (n) => crypto.getRandomValues(new Uint8Array(n));
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 const PROVIDERS = {
-  gmail: { standIn: S.gmail, carrier: (api, o) => gmailCarrier('123-abc.apps.googleusercontent.com', { token: () => 'ok', api, ...o }), signedOut: (api) => gmailCarrier('123-abc.apps.googleusercontent.com', { token: () => null, api }) },
   outlook: { standIn: S.graph, carrier: (api, o) => Outlook.outlookCarrier(`contoso.onmicrosoft.com/${APP}`, { token: () => 'ok', api: `${api}/v1.0`, ...o }), signedOut: (api) => Outlook.outlookCarrier(APP, { token: () => null, api: `${api}/v1.0` }) },
   jmap: { standIn: S.jmap, carrier: (api, o) => jmapCarrier('api.fastmail.com', { token: () => 'ok', base: api, ...o }), signedOut: (api) => jmapCarrier('api.fastmail.com', { token: () => null, base: api }), paging: (n) => ({ limit: n }) },
 };
@@ -48,7 +46,7 @@ for (const [name, P] of Object.entries(PROVIDERS)) {
   test(`${name}: nothing in a message is readable by whoever holds the mailbox`, async () => {
     const { g, c } = await start(); const sealed = random(400);
     await c.putNew('x.seg', sealed); const all = g.plain();
-    assert.ok(!all.includes('SECRET') && !all.includes('@gmail') && !all.includes('@outlook'));
+    assert.ok(!all.includes('SECRET') && !all.includes('@outlook') && !all.includes('@fastmail'));
   });
 
   test(`${name}: a name too long for the preview is still found, by reading the message`, async () => {
@@ -253,9 +251,9 @@ for (const [name, P] of Object.entries(PROVIDERS)) {
 }
 
 test('a space syncs from a pack alone: a new device joins after the loose messages were packed and trashed', async () => {
-  const route = 'gmail:123-abc.apps.googleusercontent.com', g = S.gmail(), api = await listen(g.server);
-  const make = () => gmailCarrier('123-abc.apps.googleusercontent.com', { token: () => 'ok', api, fresh: 0, shard: 4000 });
-  const open = async (o = {}) => { const s = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, adapters: { gmail: () => make() }, ...o }); opened.push(s); return s; };
+  const route = 'jmap:api.fastmail.com', g = S.jmap(), api = await listen(g.server);
+  const make = () => jmapCarrier('api.fastmail.com', { token: () => 'ok', base: api, fresh: 0, shard: 4000 });
+  const open = async (o = {}) => { const s = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, adapters: { jmap: () => make() }, ...o }); opened.push(s); return s; };
   const F = await open(); await F.addRoute(route);
   for (let i = 0; i < 6; i++) { F.append('ws+', { id: `a${i}`, name: `SECRET-NAME ${i}` }); await F.settle(); assert.equal((await F.syncOnce()).error, undefined); }
   const before = g.messages.length; assert.ok(before >= 6, `${before} messages before packing`);

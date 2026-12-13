@@ -563,6 +563,6 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 | Airtable | Productivity | personal access token |
 | Todoist | Productivity | API token |
 | Weather (Open-Meteo) | Weather | no key needed |
-| Email (IMAP/SMTP) | Comms | app password; server holds the secret |
+| Email (IMAP/SMTP) | Comms | service password; server holds the secret |
 | Slack webhook | Comms | incoming-webhook URL |
 | Discord webhook | Comms | webhook URL |

@@ -11,7 +11,7 @@
 //   - A device that cannot ask every place says nothing (test 8); a new key starts new heads (test 13).
 //   - It costs one more small piece at each place for every pass that put a new data piece, and two more entries (the head and its signature) in every copy of the log, for good. What does not grow is what a
 //     write costs (write-cost.test.mjs) and what the newest head of a writer costs to find: it is read backward and stops at the first one it meets for each writer (test 1).
-// Real engines against a real relay; a piece is lost by taking the object out of the relay's own store (what somebody with the relay's disk, or a mailbox's owner, can do). Real Gmail was not tried here.
+// Real engines against a real relay; a piece is lost by taking the object out of the relay's own store (what somebody with the relay's disk, or a mailbox's owner, can do). No real provider was tried here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -126,7 +126,7 @@ test('4. THE GAP: the newest data piece is deleted from the only place and a FRE
   const s = f.witness(); assert.equal(s.judged, true, `it asked every place and was answered (${s.why})`);
   assert.deepEqual(s.lost.map((x) => [x.writer, x.seq, x.from]), [[w.A.writer, n, 'head']], 'and says: that writer\'s newest piece is gone, and that it knows because of a head, not because it read the piece');
   assert.ok(s.lost[0].listed < n, 'the places list that writer only up to an earlier piece');
-  assert.ok(f.networkSummary().missing > 0, 'and the old counter (an entry cites one that is not here) now sees it too: the head was written after the entries it names, so its frontier cites them. It is the same counter the gmail todo asked for, and it could not see this before there was a head');
+  assert.ok(f.networkSummary().missing > 0, 'and the old counter (an entry cites one that is not here) now sees it too: the head was written after the entries it names, so its frontier cites them. It could not see this before there was a head');
   await rounds(2, f); assert.equal(f.witness().lost.length, 1, 'and it goes on being said while it is true');
 });
 

@@ -7,9 +7,9 @@
 //   - It is detection of a loss, not a guarantee. A piece's number is part of its name and a name can be forged by anyone who holds the space key; a place can show an old listing.
 //   - A FRESH device that never read the newest piece could not tell it is gone: nothing it held named it. The writer's signed HEAD (the second step: witness-head.test.mjs) names it, in an object of its own,
 //     so test 8 here, which pinned "it says nothing" and was written to go red the day a head was signed, now says it IS told when the head outlives the piece, and pins the limit that is left: it is not
-//     when the head went with the piece. The typed gap in gmail-falsify.test.mjs is closed with it.
+//     when the head went with the piece.
 //   - No place is told which one lost it: only that none of the places reached holds it.
-// Real Gmail was never tried; none of this ran against it.
+// None of this ran against a real provider; every route here is a stand-in or a relay.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

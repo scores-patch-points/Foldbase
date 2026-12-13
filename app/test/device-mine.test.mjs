@@ -35,7 +35,7 @@ async function space(n) {
 }
 const nameIt = async (A, D) => { assert.equal(await A.verifyMember(D.devicePub, await D.myCode()), true, 'the code that device shows is the one compared'); return A.markMine(D.devicePub, true); };
 const approveBy = (who, H, on = true) => { const m = who.members().find((x) => x.pub === H.devicePub); who.append('pim-ok=', { dev: H.devicePub, box: m.box, on }); };
-const give = async (who, to, id) => who.append('pim-cred+', { id, to: to.devicePub, label: id, w: await who.sealFor(to.boxPublic, JSON.stringify({ address: 'me@gmail.com', pass: PASS, label: id, provider: 'gmail' })) });
+const give = async (who, to, id) => who.append('pim-cred+', { id, to: to.devicePub, label: id, w: await who.sealFor(to.boxPublic, JSON.stringify({ address: 'me@fastmail.com', pass: PASS, label: id, provider: 'fastmail' })) });
 
 test('1. the maker is mine; a device that joined is not, and no one can name itself', async () => {
   const { A, devices: [N], sync } = await space(1);

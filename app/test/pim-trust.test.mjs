@@ -33,7 +33,7 @@ async function space(n) {
   return { A, devices: joined, sync };
 }
 const approve = (A, d, on = true) => { const m = A.members().find((x) => x.pub === d.devicePub); A.append('pim-ok=', { dev: d.devicePub, box: m.box, on }); };
-const give = async (A, to, id, extra = {}) => A.append('pim-cred+', { id, to: to.devicePub, label: id, w: await A.sealFor(to.boxPublic, JSON.stringify({ address: 'me@gmail.com', pass: PASS, label: id, provider: 'gmail', ...extra })) });
+const give = async (A, to, id, extra = {}) => A.append('pim-cred+', { id, to: to.devicePub, label: id, w: await A.sealFor(to.boxPublic, JSON.stringify({ address: 'me@fastmail.com', pass: PASS, label: id, provider: 'fastmail', ...extra })) });
 const kept = (dir) => loadConfig(dir).accounts;
 const ops = (s, op) => s.view().filter((e) => e.op === op);
 
@@ -86,9 +86,9 @@ test('5. a guest cannot put an account on an approved helper, or take one off', 
   await pimPass(H, dir, deps); await sync(); approve(A, H); await give(A, H, 'acct1'); await sync();
   assert.equal((await pimPass(H, dir, deps)).accounts.added, 1);
   await sync();
-  G.append('pim-cred+', { id: 'evil', to: H.devicePub, label: 'evil', w: await G.sealFor(H.boxPublic, JSON.stringify({ address: 'x@gmail.com', pass: 'attackerpass1', provider: 'gmail' })) });
+  G.append('pim-cred+', { id: 'evil', to: H.devicePub, label: 'evil', w: await G.sealFor(H.boxPublic, JSON.stringify({ address: 'x@fastmail.com', pass: 'attackerpass1', provider: 'fastmail' })) });
   G.append('pim-cred+', { id: 'acct1', to: H.devicePub, rm: true });
-  G.append('pim-cred+', { id: 'evil2', to: H.devicePub, fwd: true, w: await G.sealFor(H.boxPublic, JSON.stringify({ address: 'y@gmail.com', pass: 'attackerpass2', provider: 'gmail' })) });
+  G.append('pim-cred+', { id: 'evil2', to: H.devicePub, fwd: true, w: await G.sealFor(H.boxPublic, JSON.stringify({ address: 'y@fastmail.com', pass: 'attackerpass2', provider: 'fastmail' })) });
   await sync();
   const r = await pimPass(H, dir, deps);
   assert.equal(r.accounts.refused, 3);
@@ -108,7 +108,7 @@ test('6. an approved helper passes the account on to one approved later, and the
   const r = await pimPass(H2, d2, deps);
   assert.equal(r.accounts.added, 1);
   const a = kept(d2)[0];
-  assert.deepEqual([a.id, a.address, a.mail.pass, a.via], ['acct1', 'me@gmail.com', PASS, 'space']);
+  assert.deepEqual([a.id, a.address, a.mail.pass, a.via], ['acct1', 'me@fastmail.com', PASS, 'space']);
   const passed = ops(A, 'pim-cred+').filter((e) => e.body.to === H2.devicePub);
   assert.equal(passed.length, 1);
   assert.equal(passed[0].body.fwd, true);
@@ -123,7 +123,7 @@ test('7. an account is passed on to approved helpers only, and only if it arrive
   const { A, devices: [H1, H2], sync } = await space(2), d1 = empty(), d2 = empty();
   await pimPass(H1, d1, deps); await pimPass(H2, d2, deps); await sync();
   approve(A, H1); await give(A, H1, 'acct1'); await sync();
-  putAccount(d1, { ...accountFrom({ address: 'hand@gmail.com', pass: 'handmadepass1', provider: 'gmail', id: 'byhand' }) });   // set up on this device by its own person
+  putAccount(d1, { ...accountFrom({ address: 'hand@fastmail.com', pass: 'handmadepass1', provider: 'fastmail', id: 'byhand' }) });   // set up on this device by its own person
   const r = await pimPass(H1, d1, deps);
   assert.equal(r.shared, 0, 'a helper nobody approved is not offered the account');
   assert.ok(!ops(A, 'pim-cred+').some((e) => e.body.to === H2.devicePub));
@@ -146,7 +146,7 @@ test('9. taking the approval back makes a helper forget what the space gave it, 
   const { A, devices: [H], sync } = await space(1), dir = empty();
   await pimPass(H, dir, deps); await sync(); approve(A, H); await give(A, H, 'acct1'); await sync();
   await pimPass(H, dir, deps);
-  putAccount(dir, accountFrom({ address: 'hand@gmail.com', pass: 'handmadepass1', provider: 'gmail', id: 'byhand' }));
+  putAccount(dir, accountFrom({ address: 'hand@fastmail.com', pass: 'handmadepass1', provider: 'fastmail', id: 'byhand' }));
   assert.deepEqual(kept(dir).map((a) => a.id).sort(), ['acct1', 'byhand']);
   approve(A, H, false); await sync();
   const r = await pimPass(H, dir, deps);
@@ -172,7 +172,7 @@ test('10. a removed account is not passed on, and does not come back from a late
 
 test('11. what a helper keeps can be made into what the page sealed, for every kind of account', () => {
   const kinds = [
-    { address: 'me@gmail.com', pass: 'abcdefghijklmnop', provider: 'gmail', label: 'Personal' },
+    { address: 'me@fastmail.com', pass: 'abcdefghijklmnop', provider: 'fastmail', label: 'Personal' },
     { address: 'me@own.org', pass: 'secretsecret', label: 'Own', imap: { host: 'mail.own.org', port: 993 }, smtp: { host: 'mail.own.org', port: 587 }, dav: { url: 'https://dav.own.org/', user: 'me', pass: 'davpass1234' } },
     { address: 'me@cal.org', pass: 'calpass1234', label: 'Calendar', calOnly: true, dav: { url: 'https://cal.org/dav/' } },
   ];

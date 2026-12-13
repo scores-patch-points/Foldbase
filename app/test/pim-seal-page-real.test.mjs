@@ -45,7 +45,7 @@ test('the page shows the mail to a device that holds the key, and none to one th
   const quiet = { ...deps, imapFetch: async () => ({ uidValidity: 1, messages: [] }) };
   await pimPass(H, dir, quiet); await sync(); await Seal.maintain(A); await sync();
   A.append('pim-ok=', { dev: H.devicePub, box: A.members().find((m) => m.pub === H.devicePub).box, on: true }); await sync(); await Seal.maintain(A); await sync(); await Seal.prime(H);
-  await Seal.put(A, 'pim-cred+', { id: 'acct1', to: H.devicePub, label: 'bob@example.org', w: await A.sealFor(H.boxPublic, JSON.stringify({ address: 'bob@example.org', pass: 'abcdefghijklmnop', label: 'bob@example.org', provider: 'gmail' })) }); await sync();
+  await Seal.put(A, 'pim-cred+', { id: 'acct1', to: H.devicePub, label: 'bob@example.org', w: await A.sealFor(H.boxPublic, JSON.stringify({ address: 'bob@example.org', pass: 'abcdefghijklmnop', label: 'bob@example.org', provider: 'fastmail' })) }); await sync();
   await pimPass(H, dir, quiet); await sync();
   assert.equal((await pimPass(H, dir, deps)).mail, 1); await sync();
   await Seal.prime(A); await Seal.prime(N); await Seal.prime(S);
