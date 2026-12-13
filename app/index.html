@@ -68,7 +68,6 @@ import * as Gmail from './gmail.mjs';window.EODB_GMAIL=Gmail;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
 import * as Matrix from './matrix-shelf.mjs';window.EODB_MATRIX=Matrix;
-import * as MxServers from './matrix-servers.mjs';window.EODB_MXSERVERS=MxServers;
 import * as Recovery from './recovery.mjs';window.EODB_RECOVERY=Recovery;import * as GoogleAccount from './google-account.mjs';window.EODB_GA=GoogleAccount;
 import * as Link from './link.mjs';window.EODB_LINK=Link;import * as PimTrust from './pim-trust.mjs';window.PIM_TRUST=PimTrust;import * as PimSeal from './pim-seal.mjs';window.PIM_SEAL=PimSeal;
 import * as Chat from './chat.mjs';window.Chat=Chat;
@@ -4623,22 +4622,7 @@ function jmapSteps(){const go=(url,t)=>'<a href="'+url+'" target="_blank" rel="n
   '<div class="note">The token is kept in this tab only, sent only to Fastmail, and never saved in the space: each device asks for it again when it needs it.</div>';}
 async function addJmap(){const t=document.getElementById('jtok').value.trim();if(!t)return alert('Paste the API token first.');
  try{EODB_JMAP.signIn('api.fastmail.com',t);await EODB_JMAP.jmapCarrier('api.fastmail.com').list();await ENGINE.addRoute('jmap:api.fastmail.com',DEFAULT_ROUTES);}catch(e){EODB_JMAP.forgetToken('api.fastmail.com');alert('Fastmail was not added: '+(e&&e.message||e));}refreshLog();D=fold();render();}
-function matrixSteps(){return '<div class="note" style="margin:8px 0">Your Matrix account on your own server, as one shelf for locked copies. Sign in on each device with the same account: membership is the account\u2019s, so every signed-in device reads the same private room. Your server holds only locked bytes it cannot read, and deleting there is asking: anything that left never comes back. Need an account? Servers like hyphae.social issue them; our own transit server makes none at all. The password goes to your server once, to sign in, and is never kept: only this tab\u2019s access token is stored.</div><div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><input id="mxhs" class="txt" placeholder="matrix.example.org" style="flex:1;min-width:180px"><input id="mxuser" class="txt" placeholder="@you:matrix.example.org" style="flex:1;min-width:180px"><input id="mxpw" type="password" class="txt" autocomplete="off" placeholder="Password" style="flex:1;min-width:140px"><button class="b p" onclick="addMatrix()">Save and sign in</button></div><div style="margin-top:6px"><button class="b g" onclick="pickMatrixServer()">Help me choose a server</button></div><div id="mxpick" class="note" role="status" style="margin-top:6px"></div>';
-async function pickMatrixServer(){
- const box=document.getElementById('mxpick');if(!box)return;box.textContent='Looking at the public directory\u2026';
- try{
-  const picks=EODB_MXSERVERS.rankServers(await EODB_MXSERVERS.fetchServers(),{count:3});
-  if(!picks.length){box.textContent='No open servers listed right now: type one you trust.';return;}
-  box.innerHTML='';
-  const note=document.createElement('div');note.className='note';note.style.margin='6px 0';
-  note.textContent='Not a recommendation: check each server\u2019s rules yourself, and keep one account per server you actually use.';
-  box.appendChild(note);
-  for(const p of picks){
-   const b=document.createElement('button');b.className='b';b.style.cssText='width:100%;margin-top:6px;justify-content:center';b.type='button';
-   b.innerHTML='<b>'+esc(p.name)+'</b><div class="note">'+esc(p.reasons.join(' \u00b7 ')||'open registration')+'</div>';
-   b.onclick=()=>{document.getElementById('mxhs').value=p.host;box.innerHTML='';};
-   box.appendChild(b);}
- }catch(e){box.textContent='The directory did not answer: type a server you trust instead.';}}}
+function matrixSteps(){return '<div class="note" style="margin:8px 0">Your Matrix account on your own server, as one shelf for locked copies. Sign in on each device with the same account: membership is the account\u2019s, so every signed-in device reads the same private room. Your server holds only locked bytes it cannot read, and deleting there is asking: anything that left never comes back. Need an account? Servers like hyphae.social issue them; our own transit server makes none at all. The password goes to your server once, to sign in, and is never kept: only this tab\u2019s access token is stored.</div><div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><input id="mxhs" class="txt" placeholder="matrix.example.org" style="flex:1;min-width:180px"><input id="mxuser" class="txt" placeholder="@you:matrix.example.org" style="flex:1;min-width:180px"><input id="mxpw" type="password" class="txt" autocomplete="off" placeholder="Password" style="flex:1;min-width:140px"><button class="b p" onclick="addMatrix()">Save and sign in</button></div>';}
 async function addMatrix(){const f=(id)=>((document.getElementById(id)||{}).value||'').trim();
  const s=await matrixSignInAccount({host:f('mxhs'),user:f('mxuser'),password:f('mxpw')});if(!s)return;
  const pw=document.getElementById('mxpw');if(pw)pw.value='';
