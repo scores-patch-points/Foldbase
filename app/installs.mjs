@@ -22,10 +22,6 @@ export const ROUTES = [
     address: 'mailbox:https://host#<token>' },
   { scheme: 'lora', carrier: 'an HTTP relay behind a LoRa-class gateway: small frames, paced to a duty cycle', runtimes: ['browser', 'node'], file: 'app/net.mjs', test: 'app/test/lora.test.mjs', status: 'tested',
     address: 'lora:https://gateway?mtu=200&duty=0.01' },
-  { scheme: 'gdrive', carrier: 'your own Google Drive, in the app\'s private folder (needs your Google client id and sign-in)', runtimes: ['browser', 'node'], file: 'app/gdrive.mjs', test: 'app/test/gdrive.test.mjs', status: 'kit',
-    address: 'gdrive:<client id>.apps.googleusercontent.com' },
-  { scheme: 'gmail', carrier: 'your own Gmail, as sealed messages in a hidden label that never reach the inbox; a large object is split across messages (needs your Google client id and sign-in)', runtimes: ['browser', 'node'], file: 'app/gmail.mjs', test: 'app/test/gmail.test.mjs', status: 'kit',
-    address: 'gmail:<client id>.apps.googleusercontent.com  (tested against a stand-in only, not yet against Gmail itself)' },
   { scheme: 'outlook', carrier: 'your own Microsoft 365 or Outlook.com mailbox, as sealed messages in a folder that never reaches the inbox, through Microsoft Graph (needs your Microsoft application id and sign-in)', runtimes: ['browser', 'node'], file: 'app/outlook.mjs', test: 'app/test/mailstore.test.mjs', status: 'kit',
     address: 'outlook:<tenant>/<application id>  (tested against a stand-in only, not yet against Microsoft itself)' },
   { scheme: 'jmap', carrier: 'your own Fastmail mailbox (or another listed JMAP host), as sealed messages in a folder that never reaches the inbox (needs an API token)', runtimes: ['browser', 'node'], file: 'app/jmap.mjs', test: 'app/test/mailstore.test.mjs', status: 'kit',
@@ -34,10 +30,6 @@ export const ROUTES = [
     address: 'matrix:<host>  (tested against a stand-in only, not yet against a live homeserver)' },
   { scheme: 'filen', carrier: 'one folder of your own Filen account (you sign in once; every device of the space uses it)', runtimes: ['browser', 'node'], file: 'app/filen.mjs', test: 'app/test/filen.test.mjs', status: 'kit',
     address: 'filen:foldbase  (tested against a stand-in only, not yet against Filen itself)' },
-  { scheme: 'gscript', carrier: 'a folder in your own Google Drive, through a small script you put in your account', runtimes: ['browser', 'node'], file: 'app/gas.mjs', test: 'app/test/gas.test.mjs', status: 'kit',
-    address: 'gscript:foldbase  (tested against a stand-in only, not yet against Google itself)' },
-  { scheme: 'gdrop', carrier: 'a Google Drive dead drop: each member drops locked objects into a public folder in their own Google account, and everyone with the network\'s key reads them (needs your Google client id; reading needs no sign-in)', runtimes: ['browser'], file: 'app/gshare.mjs', test: null, status: 'gap',
-    address: 'gdrop:<client id>  (NOT BUILT. The nearest piece is gshare.mjs, which puts one locked file in your Drive with "anyone with the link". Not yet checked against Google: that a public folder can be listed and its files read from a browser with only an API key, and that a member can write only into a folder their own account made, which is all the narrow drive.file permission allows.)' },
   { scheme: 'direct', carrier: 'peer to peer over TCP, no relay', runtimes: ['node'], file: 'app/tcp.mjs', test: 'app/test/tcp.test.mjs', status: 'tested',
     address: 'direct:tcp://host:port' },
   { scheme: 'reticulum', carrier: 'Reticulum (LoRa, Wi-Fi, TCP, I2P mesh) through a local Python bridge', runtimes: ['node+python'], file: 'app/tcp.mjs', test: 'app/test/reticulum.test.mjs', status: 'tested',
@@ -54,7 +46,7 @@ export const ROUTES = [
 
 /** The kinds of app. `speaks`: route schemes it can dial. `serves`: route schemes it hosts for others. `files`/`tests`: repo paths, checked to exist. */
 /** the routes a page dials (the web app's, which is also the Mac app window's and the desktop app's: the same page) */
-const PAGE_ROUTES = ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'gmail', 'outlook', 'jmap', 'matrix', 'filen', 'gscript', 'webrtc', 'file'];
+const PAGE_ROUTES = ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'matrix', 'filen', 'webrtc', 'file'];
 
 export const APPS = [
   {
@@ -96,7 +88,7 @@ export const APPS = [
     needs: ['Android 10 or later with Bluetooth Low Energy, on both phones', 'to build: the Android SDK and a JDK, as Android Studio installs them (no Gradle, no downloads)'],
     install: ['android/build.sh                    # android/build/foldbase-debug.apk', 'adb install -r android/build/foldbase-debug.apk'],
     run: ['open it on both phones; share the space on one and open its code on the other (android/README.md)'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'gmail', 'outlook', 'jmap', 'filen', 'gscript', 'nearby'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'filen', 'nearby'], serves: [],
     writes: 'every op in the contract below, from its screens', joins: 'opens a foldbase://link code from another phone\'s screen, or a pasted link',
     files: ['android/README.md', 'android/build.sh', 'app/nearby.mjs', 'app/nearby-ui.js'], tests: ['app/test/nearby.test.mjs', 'android/test/shell.test.mjs'],
     limits: ['not yet run on a phone or an emulator', 'syncs nearby only while the app is on screen', 'saving files out of the app, recording voice notes and one-file links do not work in it yet'],
@@ -118,7 +110,7 @@ export const APPS = [
     needs: ['Node 18+', 'a directory and a passphrase'],
     install: ['git clone the repo (no npm install: no dependencies)'],
     run: ['node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:1:..."          # join a space', 'node app/headless.mjs --dir ./node --passphrase "$PW" --routes relay:https://host   # found one and print its link', 'add --worker to claim and run due automations', 'add --tor to also reach .onion addresses, or --tor-only to reach nothing except through Tor', 'add --infer [--infer-model gemma2:2b] to run a model on this computer for the space\'s other devices (Ollama at 127.0.0.1:11434; --infer-api openai for llama.cpp, LM Studio, vLLM)', 'add --infer-proxy [11435] to answer as an Ollama on this computer only, with the models the space\'s devices serve: point the Ask chat at it with FOLD_MOUTH_URL=http://127.0.0.1:11435 (app/infer-proxy.mjs)'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'direct', 'reticulum', 'lxmf', 'gdrive', 'gmail', 'outlook', 'jmap', 'matrix', 'filen', 'gscript'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'direct', 'reticulum', 'lxmf', 'outlook', 'jmap', 'matrix', 'filen'], serves: [],
     writes: 'automation runs, node results and landed rows (with --worker); --note writes one marker entry; notes from allow-listed LXMF senders (with --lxmf-bot); with --infer, what models it serves, its claim on a request and the answer; with --infer-proxy, what is asked of it, as requests', joins: 'yes (--join)',
     files: ['app/headless.mjs', 'app/fs-backend.mjs', 'app/peek.mjs', 'app/tor.mjs', 'app/infer.mjs', 'app/infer-proxy.mjs'], tests: ['app/test/headless.test.mjs', 'app/test/worker.test.mjs', 'app/test/tor.test.mjs', 'app/test/infer.test.mjs', 'app/test/infer-headless.test.mjs', 'app/test/infer-proxy.test.mjs'],
     limits: ['a space it founds is named "eodb" unless --name is given (a joined space takes the link\'s name)', 'with --infer: a request and its answer are entries of the space, so every member reads them and the log keeps them (a withdrawal hides them, it does not erase); the answer arrives whole, not word by word, and takes as long as the sync routes do (seconds, not milliseconds); with --infer-proxy, everything the Ask chat is asked to word (the passages it is working with) is written into the space, which the chat\'s own local-only reader otherwise never does'],
@@ -129,7 +121,7 @@ export const APPS = [
     needs: ['Node 18+', 'a directory and a passphrase'],
     install: ['git clone the repo'],
     run: ['node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --port 8852 [--worker] [--write]', 'curl -H "Authorization: Bearer $(cat ./srv/api-token)" http://127.0.0.1:8852/api/tables', 'npx -y -p github:scores-patch-points/Foldbase foldbase serve   # the same, with no clone and no passphrase to choose'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'gmail', 'outlook', 'jmap', 'matrix', 'filen', 'gscript'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'matrix', 'filen'], serves: [],
     writes: 'auto-event entries from webhooks, and the runs they trigger; with --write, what the assistant connection writes', joins: 'yes (--join)',
     files: ['app/server.mjs', 'app/connect/api.mjs', 'app/connect/cli.mjs', 'app/relational.mjs', 'app/worker.mjs'], tests: ['app/test/server.test.mjs', 'app/test/api.test.mjs', 'app/test/relational.test.mjs'],
     limits: ['no direct or reticulum routes (the headless node has them)', 'one token with full access to what the server may do: no per-person tokens or scopes', 'answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further', 'webhooks are not rate limited'],
@@ -140,7 +132,7 @@ export const APPS = [
     needs: ['Node 18+ and git', 'an MCP client (Claude Desktop, Claude Code or another)', 'a link to the space, or a relay to make a new one through'],
     install: ['nothing: the client runs it with npx (see README.md)'],
     run: ['FOLDBASE_LINK="eodb-join:..." npx -y -p github:scores-patch-points/Foldbase foldbase-mcp'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'gdrive', 'gmail', 'outlook', 'jmap', 'matrix', 'filen', 'gscript'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'matrix', 'filen'], serves: [],
     writes: 'with FOLDBASE_WRITE=1: tables, fields, rows, cell values, notes, files, forms and collected answers, share links', joins: 'yes (FOLDBASE_LINK, or the join_space tool)',
     files: ['app/connect/mcp.mjs', 'app/connect/tools.mjs', 'app/connect/data.mjs', 'app/connect/session.mjs'], tests: ['app/test/mcp.test.mjs', 'app/test/mcp-package.test.mjs'],
     limits: ['reads no text out of PDF or Word files and calculates no formulas: the app in a browser does both', 'run against a local relay and inbox on one computer, never against a hosted relay', 'tried with a test client, not yet inside Claude Desktop or another assistant'],
@@ -246,10 +238,10 @@ export const APPS = [
   },
   {
     id: 'email-bridge', label: 'Email bridge (IMAP/SMTP)', role: 'tool', runtime: 'node', status: 'tested',
-    what: 'serve.mjs sends and fetches mail with an app password it holds; the browser only names "send" or "fetch". The email automation node uses it.',
-    needs: ['an app password (Gmail with 2FA, or Outlook)'],
+    what: 'serve.mjs sends and fetches mail with a service password it holds; the browser only names "send" or "fetch". The email automation node uses it.',
+    needs: ['a service password from the mail provider (not the main sign-in password)'],
     install: ['set the environment, then start serve.mjs', 'once in each browser that should use it, open the /pair/bridge link serve.mjs prints (or /pair/bridge, and paste what is in ~/.foldbase/bridge-token)'],
-    run: ['EODB_MAIL_USER=you@example.com EODB_MAIL_PASS=<app password> node app/serve.mjs 8852'],
+    run: ['EODB_MAIL_USER=you@example.com EODB_MAIL_PASS=<service password> node app/serve.mjs 8852'],
     speaks: [], serves: [],
     writes: 'fetched messages as rows, through an automation', joins: 'n/a',
     files: ['app/mail.mjs', 'app/serve.mjs', 'app/connect/guard.mjs'], tests: ['app/test/connectors.test.mjs', 'app/test/bridge.test.mjs'],
@@ -257,14 +249,14 @@ export const APPS = [
   },
   {
     id: 'mail-helper', label: 'Mail, calendar and contacts helper (a headless node with --pim)', role: 'tool', runtime: 'node', status: 'tested',
-    what: 'A device of yours that stays on reads and sends your mail (IMAP/SMTP) and syncs calendars and contacts (CalDAV/CardDAV), and writes them into the space as entries; messages, events and contacts you add are requests it carries out and answers. In the app: Comms and events -> Mail -> Accounts opens the provider\'s app-password page, takes the password and seals it to each helper you have approved, so it is never in the log in the clear and is typed once; a helper that is started from the app\'s own link is approved once, in the same sheet, before it holds anything, and an approved helper passes the accounts on to one approved later. Many accounts; Gmail, iCloud, Fastmail, Yahoo, Outlook.com or any IMAP/SMTP server. Mail can be sent plain or encrypted (OpenPGP, to a key or a password, files too). Small attachments are kept as files; conversations, archive, rules by sender and person pages are folded from the log. The same device follows calendars by their web address (.ics or webcal, looked at again every hour) and fetches web links added to Files when the browser cannot read the site (never an address inside a private network; at most 20 MB). In Files, one Add window takes files, folders, links, pasted text, and sources found in open catalogs (Open Textbook Library, Open Library public-domain books, Wikipedia); searching a catalog tells that catalog what was searched for.',
-    needs: ['an app password (Gmail needs 2-step verification first)', 'a device that stays on, joined to the space, and approved as a helper by the device that made the space'],
+    what: 'A device of yours that stays on reads and sends your mail (IMAP/SMTP) and syncs calendars and contacts (CalDAV/CardDAV), and writes them into the space as entries; messages, events and contacts you add are requests it carries out and answers. In the app: Comms and events -> Mail -> Accounts opens the provider\'s password page, takes the password and seals it to each helper you have approved, so it is never in the log in the clear and is typed once; a helper that is started from the app\'s own link is approved once, in the same sheet, before it holds anything, and an approved helper passes the accounts on to one approved later. Many accounts; iCloud, Fastmail, Yahoo, Outlook.com or any IMAP/SMTP server. Mail can be sent plain or encrypted (OpenPGP, to a key or a password, files too). Small attachments are kept as files; conversations, archive, rules by sender and person pages are folded from the log. The same device follows calendars by their web address (.ics or webcal, looked at again every hour) and fetches web links added to Files when the browser cannot read the site (never an address inside a private network; at most 20 MB). In Files, one Add window takes files, folders, links, pasted text, and sources found in open catalogs (Open Textbook Library, Open Library public-domain books, Wikipedia); searching a catalog tells that catalog what was searched for.',
+    needs: ['a service password from the provider (not the main sign-in password)', 'a device that stays on, joined to the space, and approved as a helper by the device that made the space'],
     install: ['join the space as a headless node (see above), then in the app: Mail -> Accounts (or `node app/pim-setup.mjs --dir ./node` on the helper itself)'],
     run: ['node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:..." --pim'],
     speaks: [], serves: [],
     writes: 'mail, events, contacts, attachments (as files), account status; sends the mail and adds the events and contacts the space asks for', joins: 'yes (--join)',
     files: ['app/pim.mjs', 'app/pim-trust.mjs', 'app/pim-setup.mjs', 'app/mail.mjs', 'app/mime.mjs', 'app/dav.mjs', 'app/fetchurl.mjs', 'app/headless.mjs', 'app/people.js', 'app/drive.js', 'app/viewmode.js', 'app/presence.js', 'app/contextmenu.js', 'app/spacetint.js', 'app/sidehide.js', 'app/enginepin.js', 'app/webcache.js', 'app/pageread.js', 'app/wikiprofile.js', 'app/panini.js', 'app/searchpage.js', 'app/search-bridge.mjs', 'app/canon-bridge.mjs', 'app/vlc-bridge.mjs', 'app/setuppaths.js', 'app/explore.js', 'app/vlc.js', 'app/capture.js', 'app/bookmarks.js', 'app/sources.js'], tests: ['app/test/pim.test.mjs', 'app/test/pim-trust.test.mjs', 'app/test/mail.test.mjs', 'app/test/dav.test.mjs', 'app/test/crypto.test.mjs', 'app/test/fetchurl.test.mjs'],
-    limits: ['tested against stand-in mail and calendar servers on one machine, not a real provider', 'Gmail calendars and contacts need OAuth, so they are not offered with an app password', 'a space has one key: anyone linked into the space can read its mail, so keep mail in a space of its own', 'only the device that made the space can approve a helper, so only it can connect an account (who owns which device is not modelled yet)', 'taking an approval back asks a helper to forget what it was given; a device that does not obey keeps it, so for a lost device make a new app password', 'a device is named in the space by the first 8 characters of its key, and an account an approved helper passes on is recognised by that name (the approval itself pins the whole key)', 'two helpers that cannot reach each other can both send the same request', 'new mail is looked for about once a minute, not pushed', 'a followed calendar shows repeating events but not changes to single occurrences of them', 'events on a CalDAV server can be added from the app, not edited or deleted there'],
+    limits: ['tested against stand-in mail and calendar servers on one machine, not a real provider', 'a space has one key: anyone linked into the space can read its mail, so keep mail in a space of its own', 'only the device that made the space can approve a helper, so only it can connect an account (who owns which device is not modelled yet)', 'taking an approval back asks a helper to forget what it was given; a device that does not obey keeps it, so for a lost device make a new service password', 'a device is named in the space by the first 8 characters of its key, and an account an approved helper passes on is recognised by that name (the approval itself pins the whole key)', 'two helpers that cannot reach each other can both send the same request', 'new mail is looked for about once a minute, not pushed', 'a followed calendar shows repeating events but not changes to single occurrences of them', 'events on a CalDAV server can be added from the app, not edited or deleted there'],
   },
   {
     id: 'node-red-flows', label: 'Node-RED flows', role: 'tool', runtime: 'browser', status: 'tested',
@@ -311,7 +303,7 @@ export const TOR = {
   ],
   limits: [
     'Start a Tor only node with a new `--dir`. A device that has ever synced without Tor has shown that relay its address beside its device id, which is in the name of everything it sends.',
-    'Tor hides where a connection comes from, not who is making it: signing in to your mail, Google or Filen account over Tor tells that provider it is you. Many providers refuse or question sign-ins from Tor.',
+    'Tor hides where a connection comes from, not who is making it: signing in to your mail or Filen account over Tor tells that provider it is you. Many providers refuse or question sign-ins from Tor.',
     'Over plain `http://` to an ordinary (not `.onion`) address, the Tor exit can read what is not already sealed: tokens and sign-ins included. Use https.',
     'All connections share Tor circuits (no isolation per destination), so one exit may see both the relay and, say, the mail server.',
     'The node cannot tell whether the port it was given is Tor. Another SOCKS proxy there would be used in its place.',

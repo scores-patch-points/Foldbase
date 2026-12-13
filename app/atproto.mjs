@@ -13,7 +13,7 @@
 //
 // Honest limits, stated not hidden. (1) LINKABLE: records live in an account's repo under its DID, so the PDS can tell
 // two introductions came from one account — same caveat as ActivityPub, unlike a Nostr throwaway key. (2) Production
-// needs the person's credentials, kept tab-only like the Gmail/JMAP tokens; quota and server rules unmeasured here.
+// needs the person's credentials, kept tab-only in this browser; quota and server rules unmeasured here.
 // (3) PERSONAL SHELF (not built): the mapping would be `com.atproto.repo.putRecord/getRecord/listRecords` for segments
 // and `com.atproto.blob.upload` for pieces, in an obscure collection only the space's devices compute — the account's
 // own PDS as one `same-account` shelf among many. The firehose subscription on that collection is the first real

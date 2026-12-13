@@ -11,8 +11,8 @@
 //   - A device that only holds, carries, cuts or counts locked PIECES (a dead drop, a personal copy, a courier, a go-between, an eraser) is a blind role: it can be anyone's computer or a company's cloud.
 //     Anything that reads what is inside (rules, who vouches, who re-locks, who is linked to whom) is for members only. That is the line between a dead drop and a server: the server is a dead drop that also vouches.
 //   - The rows say how: Differentiate cuts, Relate carries, Generate makes. The grains say how much: Ground is the whole space, Figure is one thing, Pattern is the whole group.
-//   - The jobs nobody holds are the ones that leave a hole. Tested in test/gmail-falsify.test.mjs: nothing checks that the places agree (EVA·Pattern), so a missing NEWEST piece cannot be seen.
-//   - A blind courier carries only between places that name things alike (Structure·Ground needs the names): two Google accounts name them differently, so only a member can carry between them.
+  //   - The jobs nobody holds are the ones that leave a hole: nothing checks that the places agree (EVA·Pattern), so a missing NEWEST piece cannot be seen.
+  //   - A blind courier carries only between places that name things alike (Structure·Ground needs the names): two mailboxes that name things differently need a member to carry between them.
 import { STATE, DUTY_WORDS, DUTY_FACTS, ROLE_FACTS } from './node-roles-data.mjs';
 
 export const DOMAINS = { Existence: 'names, sizes and times', Structure: 'which pieces belong together and where they go', Interpretation: 'what a thing means' };

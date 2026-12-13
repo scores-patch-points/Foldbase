@@ -96,7 +96,7 @@ test('11. nothing that identifies a route beyond its host leaves the report: no 
   for (let i = 0; i < 20; i++) t.answered(u, 4);
   const json = JSON.stringify(standingsOf(t));
   for (const bad of ['SECRETKEY', 'token', 'user', 'pw@', '/some/path']) assert.ok(!json.includes(bad), `report leaked ${bad}`);
-  assert.equal(labelOf(u), 'relay:host.example:8443'); assert.equal(labelOf('gdrive:123-abc.apps.googleusercontent.com'), 'gdrive');
+  assert.equal(labelOf(u), 'relay:host.example:8443'); assert.equal(labelOf('webrtc:peers'), 'webrtc');
 });
 
 test('12. the report holds nothing about any other device: every row is one of this device\'s own routes', () => {

@@ -12,7 +12,7 @@ test('1. classOf names the kind by shape; onion wins over scheme', () => {
   assert.equal(classOf(`relay:http://${'a2'.repeat(28)}.onion/x`), 'onion', 'an onion relay is onion, not relay');
   assert.equal(classOf(`http://${'a2'.repeat(28)}.onion/x`), 'onion');
   assert.equal(classOf('mailbox:https://m.example.org#tok'), 'mailbox');
-  assert.equal(classOf('gdrive:1-a'), 'store');
+  assert.equal(classOf('filen:foldbase'), 'store');
   assert.equal(classOf('not-a-uri'), null);
   assert.equal(classOf('unknown:something'), null);
 });

@@ -36,7 +36,7 @@ export const DUTY_WORDS = {
 const J = (state, by, where, note) => ({ state, by, where, ...(note ? { note } : {}) });
 export const DUTY_FACTS = {
   'NUL·Ground': J('partly', 'anyone', ['vendor/pharos/browser-store.mjs', 'memoryBackend'], 'A private window keeps nothing on the device, but nothing promises the browser does not.'),
-  'NUL·Figure': J('partly', 'anyone', ['engine.mjs', 'eraseFrom'], 'A relay can be asked to forget. Gmail and Drive can only be asked to move it to the trash.'),
+  'NUL·Figure': J('partly', 'anyone', ['engine.mjs', 'eraseFrom'], 'A relay can be asked to forget. A mailbox or drive folder can only be asked to move it to the trash.'),
   'NUL·Pattern': J('built', 'anyone', ['engine.mjs', 'setPlaceRole']),
   'SIG·Ground': J('partly', 'anyone', ['engine.mjs', 'holdEverything'], 'Applies to files. Every device still reads the whole record.'),
   'SIG·Figure': J('built', 'anyone', ['engine.mjs', 'mirrorLink']),
@@ -68,16 +68,16 @@ export const DUTY_FACTS = {
 // reach: 'others come to it' (it has to be somewhere they can get to), 'only you' (only your own devices ever go there), 'goes out' (it only dials others), 'either' (others come to it, or it meets them at a dead drop)
 export const ROLE_FACTS = {
   'dead-drop': { name: 'Dead drop', says: 'Holds locked updates until each device collects them. Cannot read them.', on: 'pieces', duties: ['NUL·Pattern', 'SYN·Pattern'], reach: 'others come to it',
-    today: 'The Foldbase relay, Gmail, Microsoft 365, Fastmail and Reticulum. Google Drive as a dead drop is not built.' },
-  'personal-storage': { name: 'Personal storage', says: 'Keeps a locked copy for one person. Nobody else collects from it.', on: 'pieces', duties: ['NUL·Pattern'], reach: 'only you', today: 'Google Drive, Gmail, or any place set to personal.' },
+    today: 'The Foldbase relay, Microsoft 365, Fastmail and Reticulum.' },
+  'personal-storage': { name: 'Personal storage', says: 'Keeps a locked copy for one person. Nobody else collects from it.', on: 'pieces', duties: ['NUL·Pattern'], reach: 'only you', today: 'Any place set to personal.' },
   'courier': { name: 'Courier', says: 'Carries locked pieces from one place to another without being able to open them.', on: 'pieces', duties: ['CON·Ground', 'SYN·Pattern'], reach: 'goes out', capped: 'partly',
-    why: 'It works only between places that name things alike. Two Google accounts do not, so only a device that is in the network can carry between them (test/gmail-falsify.test.mjs).' },
+    why: 'It works only between places that name things alike. Two mailboxes that name things differently need a member to carry between them.' },
   'go-between': { name: 'Go-between', says: 'Makes a place reachable from a device that could not reach it alone, such as a folder on this computer or a radio link.', on: 'pieces', duties: ['CON·Ground'], reach: 'only you', today: 'The Rclone and Reticulum links in the desktop app.' },
   'everyday-device': { name: 'Everyday device', says: 'Writes and reads, keeps what it uses and gets the rest when it is opened.', on: 'entries', duties: ['INS·Figure', 'DEF·Figure', 'SIG·Pattern', 'EVA·Figure', 'SYN·Figure'], reach: 'goes out', today: 'Every device.' },
   'server': { name: 'Server', says: 'A device that stays on and keeps a full copy, so the others can catch up from it.', on: 'entries', duties: ['INS·Figure', 'EVA·Figure', 'SYN·Figure', 'SYN·Pattern'], reach: 'either',
     today: 'A computer with Foldbase open in a browser, the desktop app, or the command line.' },
   'dropper': { name: 'Dropper', says: 'Writes to the others and reads nothing. A send-only permission is enough, and it cannot see or delete anything in anyone\u2019s mailbox.', on: 'entries', duties: ['INS·Figure'], reach: 'goes out', capped: 'partly',
-    why: 'Works only as a prototype, against a stand-in for Gmail (maildrop.mjs, test/maildrop.test.mjs); it is not in the app and never met Google.' },
+    why: 'Works only as a prototype, against a stand-in mailbox; it is not in the app.' },
   'mirror': { name: 'Mirror', says: 'Reads everything and can change nothing.', on: 'entries', duties: ['SIG·Figure', 'EVA·Figure'], reach: 'goes out', today: 'A read-only link.' },
   'visitor': { name: 'Visitor', says: 'Uses the network and leaves nothing behind on the device.', on: 'entries', duties: ['NUL·Ground', 'SIG·Figure', 'EVA·Figure'], reach: 'goes out' },
   'slice-keeper': { name: 'Slice keeper', says: 'Keeps only the parts it wants and fetches the rest when asked.', on: 'entries', duties: ['SIG·Ground', 'SEG·Ground', 'EVA·Figure'], reach: 'goes out' },

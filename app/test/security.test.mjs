@@ -55,7 +55,7 @@ test('the bridges refuse another web page, and a bad address does not stop the s
 });
 
 test('mail fields cannot smuggle extra recipients or headers', async () => {
-  await assert.rejects(smtpSend({ user: 'u', pass: 'p', to: 'a@x>\r\nRCPT TO:<b@y' }), /line breaks/);
+  await assert.rejects(smtpSend({ host: 'smtp.example.org', user: 'u', pass: 'p', to: 'a@x>\r\nRCPT TO:<b@y' }), /line breaks/);
 });
 
 // Found by resilience testing: an edit made while the relay was unreachable, followed by a reload, was never delivered.

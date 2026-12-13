@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openSpace, sha } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
-import { gmailCarrier } from '../gmail.mjs';
+import * as Outlook from '../outlook.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as N from '../net.mjs';
 import * as S from './mail-standins.mjs';
@@ -127,15 +127,16 @@ test('a space over a relay: the relay holds no readable segment name, and a seco
 });
 
 test('one space on two mailboxes: no name is in both, none is readable, and a new device joins from one of them, files and all', async () => {
-  const stand = async (email) => { const g = S.gmail({ email }); return { g, api: await listen(g.server) }; };
-  const m1 = await stand('one@example.invalid'), m2 = await stand('two@example.invalid'), by = { '123-abc': m1, '456-def': m2 };
-  const adapters = { gmail: (uri) => { const id = uri.slice(6), m = by[id.split('.')[0]]; return gmailCarrier(id, { token: () => 'ok', api: m.api, fresh: 0, shard: 4000 }); } };
-  const R1 = 'gmail:123-abc.apps.googleusercontent.com', R2 = 'gmail:456-def.apps.googleusercontent.com';
+  const stand = async () => { const g = S.graph(); return { g, api: await listen(g.server) }; };
+  const m1 = await stand(), m2 = await stand();
+  const R1 = 'outlook:tenant1.example/11111111-2222-3333-4444-555555555555', R2 = 'outlook:tenant2.example/22222222-2222-3333-4444-555555555555';
+  const by = { [R1.slice(8)]: m1, [R2.slice(8)]: m2 };
+  const adapters = { outlook: (uri) => { const id = uri.slice(8), m = by[id]; return Outlook.outlookCarrier(id, { token: () => 'ok', api: m.api + '/v1.0', fresh: 0, shard: 4000 }); } };
   const F = await open({ adapters }); await F.addRoute(R1); await F.addRoute(R2);
   const file = random(3000), hash = addFile(F, 'doc.bin', file);
   for (let i = 0; i < 3; i++) { F.append('ws+', { id: `a${i}`, name: `SECRET-NAME ${i}` }); await F.settle(); assert.equal((await F.syncOnce()).error, undefined); }
   await rounds(F);
-  const seen = (m) => m.g.messages.map((x) => { const raw = Buffer.from(x.raw, 'base64url').toString('latin1'); return (raw.match(/^X-Foldbase: \d+ (\S+)/m) || [])[1]; }).filter(Boolean);
+  const seen = (m) => m.g.messages.map((x) => (x.text.match(/^fb:(\S+) \d+\/\d+/m) || [])[1]).filter(Boolean);
   const n1 = seen(m1), n2 = seen(m2); assert.ok(n1.length >= 4 && n2.length >= 4, `${n1.length} and ${n2.length} messages`);
   assert.deepEqual(n1.filter((n) => n2.includes(n)), [], 'no name is in both mailboxes');
   for (const n of [...n1, ...n2]) assert.ok(!n.includes('.seg') && !n.includes('/0000'), `a readable name: ${n}`);

@@ -1,9 +1,9 @@
 // search-bridge.mjs: web search for the results page, asked by this computer's server, so that what needs a key or a private address never reaches the page.
 //
-// A search engine that returns Google's or Bing's results is not something a page can ask: Startpage, DuckDuckGo and Google refuse to be shown in a frame and send nothing a page may read, and the public
+// A search engine that refuses to be framed is not something a page can ask: Startpage and DuckDuckGo send nothing a page may read, and the public
 // SearXNG servers answer a program with a bot check. Two ways exist that a program may use, and both are set by the person who runs this server, by NAME in its environment (nothing is hand-set here):
-//   BRAVE_API_KEY  Brave's own Search API (its own index, not a re-sale of Google's). The key stays here; it is never sent to the page, and never printed.
-//   SEARXNG_URL    the address of a SearXNG the person runs or trusts, e.g. http://localhost:8080. SearXNG itself asks Google, Startpage, Brave, DuckDuckGo and others and merges them, and says which answered.
+//   BRAVE_API_KEY  Brave's own Search API (its own index). The key stays here; it is never sent to the page, and never printed.
+//   SEARXNG_URL    the address of a SearXNG the person runs or trusts, e.g. http://localhost:8080. SearXNG itself asks Startpage, Brave, DuckDuckGo and others and merges them, and says which answered.
 // Startpage has no interface for programs. It is the Browser's default engine (opened as a page in a real Chromium), and stays out of this bridge rather than being scraped.
 //
 // Not set up is an answer, not a quiet fallback: /search/state says which are, and the page says so and what to set. Nothing is kept here (the page keeps its own copy); no cookie and no referrer go out.

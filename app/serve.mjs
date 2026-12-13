@@ -40,10 +40,10 @@ const extensionZips = new Map();   // origin -> its package, each built once: th
 const OC_ENV = { ...process.env };   // read as this server loads, as its other settings are: a change to the environment later is not a change to what it uses
 let OC = null;
 const opencode = async () => (OC ||= await resolveOc({ env: OC_ENV }));
-// email: the server holds the app password; the browser only ever names "fetch" or "send".
+// email: the server holds the mail password; the browser only ever names "fetch" or "send".
 const MAIL = {
-  host: process.env.EODB_MAIL_HOST || 'smtp.gmail.com',
-  imapHost: process.env.EODB_MAIL_IMAP_HOST || 'imap.gmail.com',
+  host: process.env.EODB_MAIL_HOST || '',
+  imapHost: process.env.EODB_MAIL_IMAP_HOST || process.env.EODB_MAIL_HOST || '',
   user: process.env.EODB_MAIL_USER || '',
   pass: process.env.EODB_MAIL_PASS || '',
   from: process.env.EODB_MAIL_FROM || process.env.EODB_MAIL_USER || '',
@@ -179,9 +179,9 @@ function proxyOc(req, res, oc, u) {
   req.pipe(preq);
 }
 
-/** /mail/send + /mail/fetch: the server's own email bridge (app-password auth lives in env, never in the browser). */
-function mail(req, res, u) {
-  if (!MAIL.user || !MAIL.pass) return say(res, 503, { error: 'email not configured (set EODB_MAIL_USER / EODB_MAIL_PASS)' });
+/** /mail/send + /mail/fetch: the server's own email bridge (the service password lives in env, never in the browser). */
+async function mail(req, res, u) {
+  if (!MAIL.user || !MAIL.pass || !MAIL.host || !MAIL.imapHost) return say(res, 503, { error: 'email not configured (set EODB_MAIL_USER, EODB_MAIL_PASS, EODB_MAIL_HOST and EODB_MAIL_IMAP_HOST)' });
   if (u.pathname === '/mail/fetch' && req.method === 'GET') {
     const folder = (u.searchParams.get('folder') || 'INBOX');
     const limit = Number(u.searchParams.get('limit') || '20');

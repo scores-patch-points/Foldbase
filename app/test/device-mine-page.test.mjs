@@ -14,7 +14,7 @@ const source = fs.readFileSync(path.join(here, '..', 'people.js'), 'utf8');
 function page({ role = 'guest', mine = false, audience = 'me', helpers = [], confirmed = true } = {}) {
   const shown = [], written = [], said = {};
   const el = (id) => ({ id, value: '', set textContent(t) { said[id] = t; }, get textContent() { return said[id] || ''; }, style: {}, disabled: false });
-  const fields = { aerr: el('aerr'), aaddr: { ...el('aaddr'), value: 'me@gmail.com' }, apass: { ...el('apass'), value: 'abcdefghijklmnop' }, alabel: el('alabel'), aok: el('aok') };
+  const fields = { aerr: el('aerr'), aaddr: { ...el('aaddr'), value: 'me@fastmail.com' }, apass: { ...el('apass'), value: 'abcdefghijklmnop' }, alabel: el('alabel'), aok: el('aok') };
   const window = { addEventListener() {}, PIM_TRUST: { helpersOf: () => helpers } }; window.parent = window;
   const ctx = vm.createContext({
     console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, PIM_TRUST: window.PIM_TRUST, addEventListener() {}, removeEventListener() {}, window, LOG: [], D: {}, U: {}, location: {}, navigator: {},
@@ -47,11 +47,11 @@ test('2. only the maker and a named device may approve a helper; a device that m
 });
 
 test('3. connecting an account: a joined device is told why not; a named one goes on to the helper step', async () => {
-  const stranger = page({ role: 'guest', mine: false }); await stranger.run("connectAccount('gmail')");
+  const stranger = page({ role: 'guest', mine: false }); await stranger.run("connectAccount('fastmail')");
   assert.match(stranger.said.aerr, /marked as yours/, 'it says what would make it allowed');
-  const named = page({ role: 'guest', mine: true }); await named.run("connectAccount('gmail')");
+  const named = page({ role: 'guest', mine: true }); await named.run("connectAccount('fastmail')");
   assert.match(named.said.aerr, /Start a helper first/, 'a named device is past the first check and meets the next one');
-  const maker = page({ role: 'founder' }); await maker.run("connectAccount('gmail')");
+  const maker = page({ role: 'founder' }); await maker.run("connectAccount('fastmail')");
   assert.match(maker.said.aerr, /Start a helper first/);
 });
 
@@ -61,7 +61,7 @@ test('4. in a space for other people too, no account is offered or taken, whoeve
     assert.doesNotMatch(p.shown[0][1], /ADD AN ACCOUNT/);
     assert.match(p.shown[0][1], /for other people too/);
     assert.doesNotMatch(p.shown[0][1], /Copy the helper command/, 'and no helper is suggested');
-    await p.run("connectAccount('gmail')");
+    await p.run("connectAccount('fastmail')");
     assert.match(p.said.aerr, /for other people too/);
     assert.deepEqual(p.written, []);
   }

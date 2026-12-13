@@ -30,7 +30,7 @@ function osFirewall() {
 }
 const LOCAL = new Set(['127.0.0.1', 'localhost', '::1']);
 function wireFoldbaseTraffic(ses) {
-  // Foldbase's own page syncs sealed bytes to providers (relay/gdrive/gmail);
+  // Foldbase's own page syncs sealed bytes to providers (relay/mailbox/filen);
   // loopback to its own server is local and never counted.
   ses.webRequest.onBeforeRequest((details, cb) => {
     let host = '', name = '', proto = '';

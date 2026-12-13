@@ -20,7 +20,6 @@ export const SEARCH = {
   brave: 'https://search.brave.com/search?q=',
   startpage: 'https://www.startpage.com/do/search?q=',
   kagi: 'https://kagi.com/search?q=',
-  google: 'https://www.google.com/search?q=',
 };
 
 /** pages that belong to the browser itself, never loaded as a web page */
@@ -36,7 +35,7 @@ const BARE_HOST = /^(?:localhost|[^\s/]+\.[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3}|\[[0
  * pages (`internal`), an address that is refused (`blocked`, with why) or nothing (`empty`). Only web pages are ever loaded: not files, scripts, data
  * pages, ftp or the browser's own chrome:// pages, and an address with a sign-in in it is not followed.
  */
-export function classify(input, { search = 'startpage' } = {}) {   // Startpage: Google's results, asked for through a service that does not pass on who asked (the owner's choice, 11 Dec 2026)
+export function classify(input, { search = 'startpage' } = {}) {   // Startpage: private results through a proxy that does not pass on who asked (the owner's choice, 11 Dec 2026)
   const text = String(input ?? '').trim();
   if (!text) return { kind: 'empty' };
   const page = INTERNAL_URL.exec(text);

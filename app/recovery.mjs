@@ -1,9 +1,9 @@
-// recovery.mjs: how a space is opened again on a new device from a route that only holds ciphertext (Gmail, Drive, any carrier).
+// recovery.mjs: how a space is opened again on a new device from a route that only holds ciphertext (a mailbox, a drive folder, any carrier).
 //
 // The route holds sealed segments, which nobody can read without the space key. The space key is in a share link. So the device that has the space writes
-// ONE more object to the route: its full-access share link, locked under a passphrase the person chooses. On a new device, signing in to the route (for
-// Gmail: "Sign in with Google") shows that the object exists; the passphrase opens it; the link opens the space. Signing in proves access to the ciphertext. Only the
-// passphrase unlocks it, so the account's owner, Google and anyone who can sign in as them see nothing readable.
+// ONE more object to the route: its full-access share link, locked under a passphrase the person chooses. On a new device, signing in to the route shows
+// that the object exists; the passphrase opens it; the link opens the space. Signing in proves access to the ciphertext. Only the
+// passphrase unlocks it, so the account's owner and anyone who can sign in as them see nothing readable.
 //
 // The strength of all of it is the passphrase's: anyone who gets the object can try passphrases offline, as fast as their hardware allows. The key is made from it with
 // PBKDF2-SHA512 at 600,000 rounds (WebCrypto has no memory-hard function); a long passphrase is what protects it. Typed gap: that count is a stated default, not measured.
@@ -96,7 +96,7 @@ export async function saveEntryUnderKey(carrier, entry, key) {
 export function recoveryKeyFile(key, { label = '', when = new Date() } = {}) {
   return ['Foldbase recovery key', '', `Space: ${label || 'My space'}`, `Made: ${when.toISOString().slice(0, 10)}`, '', `RECOVERY KEY: ${key}`, '',
     'What it is for: if you forget your passphrase or lose your passkey, this key opens your space.',
-    'On a new device choose Continue with Google (or the account you used), sign in, and when asked for your passphrase choose "Use a recovery key" and enter this key.', '',
+    'On a new device choose Continue with your account, sign in, and when asked for your passphrase choose "Use a recovery key" and enter this key.', '',
     'Keep this file somewhere private: a password manager, or printed and put away.',
     'Anyone who has this key and can sign in to your account can open your space. Foldbase cannot recover it for you, and it is not kept anywhere but here.', ''].join('\n');
 }

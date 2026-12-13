@@ -87,7 +87,7 @@
     const route = 'relay:' + a.server, found = (ENGINE.routeList() || []).find((x) => x.uri === route);
     const dbs = (D.ws || []).map((w) => { const t = D.tb.filter((x) => x.ws === w.id); return row('database', esc(w.name), t.length + ' table' + (t.length === 1 ? '' : 's') + ' · ' + t.reduce((n, x) => n + x.r.length, 0) + ' rows'); }).join('');
     const r = health && health.report;
-    const others = (ENGINE.routeList() || []).filter((x) => x.uri !== route && !x.uri.startsWith('webrtc:')).map((x) => row(x.uri.startsWith('gdrive:') || x.uri.startsWith('gmail:') ? 'upload-simple' : 'broadcast', 'Also syncs through ' + esc(routeName(x.uri)), x.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(x.error || '') + '</span>' : x.ok ? 'Working' : 'Not tried yet')).join('');
+    const others = (ENGINE.routeList() || []).filter((x) => x.uri !== route && !x.uri.startsWith('webrtc:')).map((x) => row('broadcast', 'Also syncs through ' + esc(routeName(x.uri)), x.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(x.error || '') + '</span>' : x.ok ? 'Working' : 'Not tried yet')).join('');
     if (!found) return card('SYNCED DATABASES', '<div class="note" style="margin-bottom:8px">None yet. Syncing through your cloud lets your devices reach each other while one is off. It carries everything in this space, locked: the cloud cannot read it.</div>' +
       (ENGINE.role === 'guest' ? '<div class="note">Only the device that made the space can add this.</div>' : '<button class="b p" onclick="cloudSync(true)">Sync this space through my cloud</button>') + others);
     return card('SYNCED DATABASES', row('broadcast', 'This space syncs through your cloud', (found.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(found.error || '') + '</span>' : found.ok ? 'Working' : 'Not tried yet') + (r ? ' · ' + r.sync.n + ' locked pieces, ' + size(r.sync.bytes) + ' of ' + size(r.sync.limit) : ''), '<button class="b g" onclick="cloudSync(false)">Stop</button>') + dbs + others);
@@ -124,40 +124,6 @@
   window.cloudFilenToCloud = async () => {
     const a = mine(); if (!a || busy) return; busy = true;
     try { const { email, ...session } = JSON.parse(D.filen); const s = await (await client()).inboxClient(a).setStorage({ kind: 'filen', ...session }); say = s.ok ? 'Your cloud stores in Filen too.' : 'Your cloud could not use it: ' + s.error; health = null; } catch (e) { say = e.message; }
-    busy = false; redraw();
-  };
-
-  // Google Drive. A space already connected through a script link is shown as it was; anything new goes through the person's own app ID.
-  function googleCard() {
-    let s = null; try { s = JSON.parse(D.gscript || 'null'); } catch (e) { s = null; }
-    const route = (ENGINE.routeList() || []).find((x) => x.uri === 'gscript:foldbase');
-    const cloudHas = health && health.report && health.report.storage && health.report.storage.kind === 'gscript';
-    if (s) return card('GOOGLE DRIVE', row('archive', 'Connected', route && route.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(route.error || '') + '</span>' : 'Every device of this space syncs a locked copy to its folder.' + (cloudHas ? ' Your cloud stores there too.' : ''), '<button class="b g" onclick="cloudGoogle(false)">Disconnect</button>') +
-      (mine() && health && health.report && !cloudHas ? '<button class="b p" onclick="cloudGoogleToCloud()">Let my cloud store there too</button>' : ''));
-    if (ENGINE.role === 'guest') return '';
-    // Google Drive is reached only through the person's own app ID: one checklist and one button (index.html: googleWizardHtml)
-    return card('GOOGLE DRIVE', typeof googleWizardHtml === 'function' ? googleWizardHtml() : '');
-  }
-  window.cloudGoogle = async (yes) => {
-    if (busy) return;
-    const url = ((document.querySelector('#googlebox [data-s="url"]') || {}).value || '').trim();
-    if (!yes && !confirm('Disconnect Google Drive? What is already there stays there, locked.')) return;
-    if (typeof UNSAVED !== 'undefined' && UNSAVED && !(await keepNow())) return;
-    busy = true; say = yes ? 'Testing your script…' : 'Disconnecting…'; redraw();
-    try {
-      if (yes) {
-        const a = mine(), s = await EODB_STORAGE.connectScript({ url }, a ? (await client()).inboxClient(a) : null);
-        say = s && !s.ok ? 'Your devices now store in Google Drive. Your cloud could not use it: ' + s.error : 'Google Drive is connected.';
-      } else {
-        await ENGINE.removeRoute('gscript:foldbase'); await appendQ('gscript=', { json: '' }); D = fold(); refreshLog(); say = 'Google Drive disconnected.';
-      }
-      health = null;
-    } catch (e) { say = e.code === 'LAST_ROUTE' ? 'This is the only way this space syncs, so it cannot be removed.' : e.message; }
-    busy = false; redraw();
-  };
-  window.cloudGoogleToCloud = async () => {
-    const a = mine(); if (!a || busy) return; busy = true;
-    try { const s = await (await client()).inboxClient(a).setStorage({ kind: 'gscript', ...JSON.parse(D.gscript) }); say = s.ok ? 'Your cloud stores in Google Drive too.' : 'Your cloud could not use it: ' + s.error; health = null; } catch (e) { say = e.message; }
     busy = false; redraw();
   };
 
@@ -236,7 +202,7 @@
         '<div style="display:flex;gap:8px;margin-top:8px"><input id="cloudcmd" class="txt mono" readonly value="' + esc(command()) + '" onclick="this.select()"><button class="b" onclick="cloudCopy(\'cloudcmd\')">Copy</button></div>' + (pipeUp ? '</details>' : ''));
       if (!pipeUp) h += card('2 · CONNECT IT', '<div class="note" style="margin-bottom:8px">The setup page has a button that brings you back here already filled in. Or paste its connection code.</div>' + line('cloudcode', 'Connection code', 'Connect', 'cloudPaste()', 'password') +
         '<details style="margin-top:10px"><summary class="note">I have an address and a token instead</summary><div style="margin-top:8px"><input id="cloudurl" class="txt" placeholder="https://….workers.dev" style="margin-bottom:8px">' + line('cloudtoken', 'Token', 'Connect', 'cloudTwo()', 'password') + '</div></details>');
-      return h + filenCard() + googleCard();
+      return h + filenCard();
     }
     if (!health || health.server !== a.server) { health = { server: a.server, ok: null }; check(a); }
     const forms = (D.forms || []).map((x) => { try { return { tb: x.tb, c: JSON.parse(x.json), id: x.id }; } catch (e) { return null; } }).filter((f) => f && f.c.via === 'inbox' && f.c.server === a.server && TB(f.tb));
@@ -245,9 +211,9 @@
     h += card('ALWAYS-ON SERVER', '<div class="mrow">' + ic('hard-drives') + '<span><b>' + esc(host(a.server)) + '</b><div class="note">' + (health.ok === null ? 'Checking…' : health.ok ? 'Working.' : 'Not answering: ' + esc(health.why || '')) + '</div></span><button class="b" onclick="cloudRecheck()">Check</button></div>' +
       '<div class="note" style="margin-bottom:8px">' + (on ? 'Registered: it can receive forms and webhooks while your devices sleep. <button class="b g" onclick="cloudRegister(false)">Stop receiving here</button>' : '<b>Not registered, so it cannot receive.</b> <button class="b p" onclick="cloudRegister(true)">Register as always-on</button>') + '</div>' +
       '<div class="note"><a href="' + esc(a.server) + '/about-inbox" target="_blank" rel="noopener">What it can see</a> · <a href="' + esc(a.server) + '/log" target="_blank" rel="noopener">Its public log</a></div>');
-    h += healthCard(health) + filenCard() + googleCard() + storageCard() + syncCard(a);
+    h += healthCard(health) + filenCard() + storageCard() + syncCard(a);
     // while the page is open the report is asked for again about every half minute
-    clearTimeout(timer); timer = setTimeout(() => { const typing = kind || [...document.querySelectorAll('#filenbox input, #googlebox input')].some((i) => i.value) || (document.activeElement && document.activeElement.matches('#main input, #main select'));   // never redraw under the person's hands
+    clearTimeout(timer); timer = setTimeout(() => { const typing = kind || [...document.querySelectorAll('#filenbox input')].some((i) => i.value) || (document.activeElement && document.activeElement.matches('#main input, #main select'));   // never redraw under the person's hands
       if (U.sel === 'cloud' && !busy && !typing) check(a); }, 30000);
     h += card('FORMS', (forms.length ? forms.map((f) => '<div class="mrow">' + ic('list-checks') + '<span><b>' + esc(TB(f.tb).name) + '</b><div class="note">' + esc(a.server + '/f/' + f.id) + '</div></span><button class="b" onclick="cloudForm(\'' + esc(f.tb) + '\')">Open</button></div>').join('') : '<div class="note">None yet. Open a table, press <b>Form</b>, then <b>Publish</b>. It will use this cloud.</div>'));
     h += card('YOUR OWN ADDRESS', '<div class="note" style="margin-bottom:8px">Optional. Use a domain you own, such as forms.yourname.org. Do this early: links already sent keep working, but a copy of Foldbase at the old address does not move by itself.</div>' +

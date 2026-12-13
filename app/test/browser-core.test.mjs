@@ -23,7 +23,7 @@ test('1. a web address loads as written, a bare host gets https, and anything el
   assert.equal(C.normalizeUrl('docs.example.org/page#top'), 'https://docs.example.org/page#top');
   assert.equal(C.normalizeUrl('localhost:3000'), 'https://localhost:3000/');
   assert.equal(C.normalizeUrl('192.168.1.1:8080/x'), 'https://192.168.1.1:8080/x');
-  assert.equal(C.normalizeUrl('how do tides work'), 'https://www.startpage.com/do/search?q=how%20do%20tides%20work', 'Startpage by default: Google\'s results, asked for through a service that does not pass on who asked');
+  assert.equal(C.normalizeUrl('how do tides work'), 'https://www.startpage.com/do/search?q=how%20do%20tides%20work', 'Startpage by default: asked for through a service that does not pass on who asked');
   assert.equal(C.classify('how do tides work', { search: 'duckduckgo' }).url, 'https://duckduckgo.com/?q=how%20do%20tides%20work', 'and any other engine on the list can still be chosen');
   assert.equal(C.normalizeUrl('tides', { search: 'brave' }), 'https://search.brave.com/search?q=tides');
   assert.equal(C.classify('   ').kind, 'empty');

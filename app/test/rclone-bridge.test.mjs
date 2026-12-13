@@ -30,7 +30,7 @@ const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: tru
 test('names and remotes: only a plain object name, and only a named remote', () => {
   for (const n of ['w1/000001-3-abcd1234.seg', 's1/AbC_-9', 'blob/' + 'a'.repeat(64)]) assert.equal(validName(n), true, n);
   for (const n of ['', '../x', 'a/../b', '/abs', 'a//b', '.hidden', 'a b', 'x'.repeat(513), 'a\\b']) assert.equal(validName(n), false, n);
-  for (const r of ['gdrive:foldbase', 'b2:bucket/dir', 'my-remote:', 'a.b_c:x y']) assert.equal(validRemote(r), true, r);
+  for (const r of ['remote:foldbase', 'b2:bucket/dir', 'my-remote:', 'a.b_c:x y']) assert.equal(validRemote(r), true, r);
   for (const r of ['', ':sftp,host=evil:', 'nocolon', '-x:y', 'a:b\nc', 'a:b\0']) assert.equal(validRemote(r), false, r);
   assert.throws(() => startBridge({ remote: ':local:' }), /--remote/);
 });

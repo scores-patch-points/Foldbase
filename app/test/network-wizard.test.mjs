@@ -16,7 +16,7 @@ const ids = { network: 'ABCD-1234', node: 'WXYZ-5678', networkShort: 'ABCD', nod
 function app({ places = [], role = 'founder', linked = false, audience = 'me' } = {}) {
   const calls = [], rec = (n) => async (...a) => { calls.push([n, ...a]); return n === 'share' ? 'eodb-join:1:LINK' : undefined; };
   const state = { places: places.map((p) => ({ ...p })), role, linked, audience };
-  const els = { wizerr: { textContent: '' }, 'wizsetup-gmail': { innerHTML: '' }, 'wizsetup-drive': { innerHTML: '' }, wizserver: { innerHTML: '' }, modal: { classList: { contains: () => true } } };
+  const els = { wizerr: { textContent: '' }, wizserver: { innerHTML: '' }, modal: { classList: { contains: () => true } } };
   let sheet = '', renders = 0;
   const engine = {
     get role() { return state.role; },
@@ -27,8 +27,8 @@ function app({ places = [], role = 'founder', linked = false, audience = 'me' } 
     setAudience: rec('setAudience'), setPlaceRole: rec('setPlaceRole'), setNodeRole: rec('setNodeRole'),
   };
   const ctx = vm.createContext({ ENGINE: engine, EODB_NETUI: NetUI, esc, ic: () => '', D: {}, U: {}, DEFAULT_ROUTES: ['relay:https://default.example'], document: { getElementById: (id) => els[id] || null }, openSheet: (h) => { sheet = h; }, render: () => { renders++; },
-    refreshLog: () => {}, fold: () => ({}), shareSpace: async () => {}, copyLink: () => {}, sendSpace: () => {}, alert: () => {}, copyRow: (v) => `<input value="${esc(v)}">`, gmailSteps: (bare) => `<div id="gsteps">GMAIL STEPS${bare ? ' BARE' : ''}</div>`, googleWizardHtml: () => '<div>DRIVE STEPS</div>',
-    EODB_GMAIL: { prepare: async () => {} }, EODB_DRIVE: { prepare: async () => {} }, setInterval: () => 1, clearInterval: () => {}, Date });
+    refreshLog: () => {}, fold: () => ({}), shareSpace: async () => {}, copyLink: () => {}, sendSpace: () => {}, alert: () => {}, copyRow: (v) => `<input value="${esc(v)}">`,
+    setInterval: () => 1, clearInterval: () => {}, Date });
   ctx.window = ctx; vm.runInContext(source, ctx);
   return { ctx, calls, state, els, sheet: () => sheet, renders: () => renders, text: () => sheet.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ') };   // regex-ok: reading our own rendered markup
 }
@@ -48,20 +48,9 @@ test('who it is for is saved when the person goes on, as the network\'s own word
 test('the relay: choosing it shares the network through the default relay if it is not shared yet, and says it is a dead drop; with nothing chosen the person cannot go on', async () => {
   const a = app(); a.ctx.openWizard(); await a.ctx.wizNext(); await a.ctx.wizNext(); assert.equal(a.ctx.U.wiz.step, 'meet', 'nothing chosen: stays');
   a.ctx.wizPick('meet', 'relay'); await a.ctx.wizNext();
-  assert.deepEqual(a.calls.slice(1), [['share', ['relay:https://default.example']], ['setPlaceRole', 'relay:https://default.example', 'dead-drop']]); assert.equal(a.ctx.U.wiz.step, 'backup');
+  assert.deepEqual(a.calls.slice(1), [['share', ['relay:https://default.example']], ['setPlaceRole', 'relay:https://default.example', 'dead-drop']]); assert.equal(a.ctx.U.wiz.step, 'done', 'no backup step: straight to done');
   const b = app({ places: [{ uri: 'relay:https://mine.example', ok: true }], linked: true }); b.ctx.openWizard(); await b.ctx.wizNext(); b.ctx.wizPick('meet', 'relay'); await b.ctx.wizNext();
   assert.deepEqual(b.calls.slice(1), [['setPlaceRole', 'relay:https://mine.example', 'dead-drop']], 'one already there is used, not added again');
-});
-
-test('Gmail: the setup steps stay hidden until the person asks; going on before it is set up says what to do and changes nothing; once it is set up it becomes a dead drop', async () => {
-  const a = app(); a.ctx.openWizard(); await a.ctx.wizNext(); a.ctx.wizPick('meet', 'gmail');
-  assert.ok(!a.sheet().includes('GMAIL STEPS')); assert.match(a.text(), /their own label in your Gmail/); assert.ok(a.sheet().includes('wizSetup(\'gmail\')'));
-  a.ctx.wizSetup('gmail'); assert.ok(a.els['wizsetup-gmail'].innerHTML.includes('GMAIL STEPS BARE'), 'asked: the steps appear, without a second introduction that repeats what the wizard said');
-  await a.ctx.wizNext(); assert.equal(a.els.wizerr.textContent, 'Finish setting up Gmail first, or untick it.'); assert.equal(a.ctx.U.wiz.step, 'meet'); assert.deepEqual(a.calls.filter((c) => c[0] === 'setPlaceRole'), []);
-  a.state.places.push({ uri: 'gmail:abc.apps.googleusercontent.com', ok: true, label: 'Gmail' }); a.ctx.NETC = {}; vm.runInContext('NETC={}', a.ctx);
-  await a.ctx.wizNext(); assert.deepEqual(a.calls.filter((c) => c[0] === 'setPlaceRole'), [['setPlaceRole', 'gmail:abc.apps.googleusercontent.com', 'dead-drop']]); assert.equal(a.ctx.U.wiz.step, 'backup');
-  const mine = app({ places: [{ uri: 'gmail:abc.apps.googleusercontent.com', ok: true, label: 'Gmail' }], linked: true }); mine.ctx.openWizard(); await mine.ctx.wizNext(); mine.ctx.wizPick('meet', 'gmail');
-  assert.match(mine.text(), /Already set up/); assert.ok(!mine.sheet().includes('wizSetup(\'gmail\')'));
 });
 
 test('a device that stays on: this computer makes this device a server; another computer shows the one line to run and changes nothing here; and a kind must be chosen', async () => {
@@ -70,24 +59,13 @@ test('a device that stays on: this computer makes this device a server; another 
   await a.ctx.wizServer('program'); assert.match(a.els.wizserver.innerHTML, /run this, then leave it on/); assert.match(a.els.wizserver.innerHTML, /--join &quot;eodb-join:1:LINK&quot;|--join "eodb-join:1:LINK"/);
   await a.ctx.wizNext(); assert.deepEqual(a.calls.filter((c) => c[0] === 'setNodeRole'), [], 'the other computer says what it is when it joins');
   const b = app({ places: [{ uri: 'relay:https://r.example', ok: true }], linked: true }); b.ctx.openWizard(); await b.ctx.wizNext(); b.ctx.wizPick('meet', 'server'); await b.ctx.wizServer('browser'); assert.match(b.els.wizserver.innerHTML, /leave this page open/);
-  await b.ctx.wizNext(); assert.deepEqual(b.calls.filter((c) => c[0] === 'setNodeRole'), [['setNodeRole', 'server']]); assert.equal(b.ctx.U.wiz.step, 'backup');
-});
-
-test('a private backup becomes personal storage, but a place already chosen as the dead drop is left as it is, and "no backup" does nothing', async () => {
-  const drive = { uri: 'gdrive:abc.apps.googleusercontent.com', ok: true, label: 'Google Drive' }, relay = { uri: 'relay:https://r.example', ok: true };
-  const a = app({ places: [relay, drive], linked: true }); a.ctx.openWizard(); await a.ctx.wizNext(); a.ctx.wizPick('meet', 'relay'); await a.ctx.wizNext(); a.calls.length = 0;
-  a.ctx.wizPick('backup', 'drive'); await a.ctx.wizNext(); assert.deepEqual(a.calls.filter((c) => c[0] === 'setPlaceRole'), [['setPlaceRole', drive.uri, 'personal']]); assert.equal(a.ctx.U.wiz.step, 'done');
-  const b = app({ places: [relay, drive], linked: true }); b.ctx.openWizard(); await b.ctx.wizNext(); b.ctx.wizPick('meet', 'drive'); await b.ctx.wizNext(); b.calls.length = 0; b.ctx.wizPick('backup', 'drive'); await b.ctx.wizNext();
-  assert.deepEqual(b.calls.filter((c) => c[0] === 'setPlaceRole'), [], 'it is already the dead drop: not demoted to a backup');
-  const c = app({ places: [relay], linked: true }); c.ctx.openWizard(); await c.ctx.wizNext(); c.ctx.wizPick('meet', 'relay'); await c.ctx.wizNext(); c.calls.length = 0; c.ctx.wizPick('backup', 'none'); await c.ctx.wizNext(); assert.deepEqual(c.calls, []); assert.equal(c.ctx.U.wiz.step, 'done');
-  const d = app({ places: [relay], linked: true }); d.ctx.openWizard(); await d.ctx.wizNext(); d.ctx.wizPick('meet', 'relay'); await d.ctx.wizNext(); d.ctx.wizPick('backup', 'gmail'); await d.ctx.wizNext();
-  assert.equal(d.els.wizerr.textContent, 'Finish setting up Gmail first, or choose No backup for now.'); assert.equal(d.ctx.U.wiz.step, 'backup');
+  await b.ctx.wizNext(); assert.deepEqual(b.calls.filter((c) => c[0] === 'setNodeRole'), [['setNodeRole', 'server']]); assert.equal(b.ctx.U.wiz.step, 'done');
 });
 
 test('the last screen shows how the network stands, the app is redrawn behind it so the badge updates, and going back keeps the choices', async () => {
-  const a = app({ places: [{ uri: 'relay:https://r.example', ok: true, label: 'r.example' }], linked: true }); a.ctx.openWizard(); await a.ctx.wizNext(); a.ctx.wizPick('meet', 'relay'); await a.ctx.wizNext(); const before = a.renders(); await a.ctx.wizNext();
+  const a = app({ places: [{ uri: 'relay:https://r.example', ok: true, label: 'r.example' }], linked: true }); a.ctx.openWizard(); await a.ctx.wizNext(); a.ctx.wizPick('meet', 'relay'); const before = a.renders(); await a.ctx.wizNext();
   assert.equal(a.ctx.U.wiz.step, 'done'); assert.ok(a.renders() > before, 'the page behind is redrawn'); assert.match(a.text(), /All set/); assert.match(a.text(), /Everyone can stay in sync/); assert.match(a.text(), /r\.example/);
-  a.ctx.wizBack(); a.ctx.wizBack(); assert.equal(a.ctx.U.wiz.step, 'meet'); assert.deepEqual(a.ctx.U.wiz.meet, ['relay']);
+  a.ctx.wizBack(); assert.equal(a.ctx.U.wiz.step, 'meet'); assert.deepEqual(a.ctx.U.wiz.meet, ['relay']); a.ctx.wizBack(); assert.equal(a.ctx.U.wiz.step, 'who');
 });
 
 test('the badge and the details window come from the engine\'s summary; a failing engine shows nothing instead of breaking the page', () => {

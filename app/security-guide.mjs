@@ -30,16 +30,6 @@ export const OPTIONS = [
     when: n('It sees every time you sync and how big each change is.'), where: n('It sees your network address, unless you come through a VPN.'),
     find: y('The box can be found only from your space\'s key.'), force: p('It could hand over locked bytes and addresses, never content.'),
     lose: p('A relay can be wiped or switched off: keep a second copy.'), reach: p('Anyone can reach a public relay, but finding a box needs your space\'s key. A relay that answers only on your VPN is stronger.') } },
-  { id: 'gdrive', kind: 'keep', name: 'Google Drive (private folder)', cells: {
-    read: y('Locked before it goes; Google never has the key.'), who: y('Only your own account is involved: Google never learns who you share with.'),
-    when: n('Google sees when you save and how much.'), where: n('Google sees your network address and your account.'),
-    find: y('Only your signed-in account can open that folder.'), force: p('Google could hand over locked bytes and account details, never content.'),
-    lose: p('One account is one point of failure: Google can lock or lose it.'), reach: p('Anyone can reach Google, but only your signed-in account opens that folder.') } },
-  { id: 'gmail', kind: 'keep', name: 'Gmail (own label)', cells: {
-    read: y('Locked before it goes; Google never has the key.'), who: y('Only your own account is involved: Google never learns who you share with.'),
-    when: n('Google sees when you save and how much.'), where: n('Google sees your network address and your account.'),
-    find: y('Only your signed-in account can open that mailbox.'), force: p('Google could hand over locked messages and account details, never content.'),
-    lose: p('One account is one point of failure, and someone could delete the label by mistake.'), reach: p('Anyone can reach Google, but only your signed-in account opens that mailbox.') } },
   { id: 'relay-vpn', kind: 'keep', name: 'A relay that answers only on your VPN', cells: {
     read: y('It holds locked bytes and no key.'), who: p('It can see that several VPN addresses use the same box, but no names.'),
     when: n('It sees every time you sync and how big each change is.'), where: p('It sees only your VPN\'s address; whoever runs the VPN can still see yours.'),
@@ -55,16 +45,6 @@ export const OPTIONS = [
     when: p('Whatever carries it sees when it moves.'), where: p('Email and cloud carriers see your address; a USB stick sees nothing.'),
     find: p('Anyone who holds the file has the locked bytes; they still need the password.'), force: p('A carrier could hand over the file and who sent it, never what is in it.'),
     lose: n('A file can be lost, and you cannot take it back from someone who has it.'), reach: y('There is no address: it is only where you carry it.') } },
-  { id: 'gshare', kind: 'share', name: 'A Google link to a sealed file', cells: {
-    read: y('It opens only with the password; Google holds locked bytes.'), who: n('Google sees every account or address that opens the link.'),
-    when: n('Google sees when each person opens it.'), where: n('Google sees where each person opens it from.'),
-    find: p('Anyone with the link can download the locked file; only someone with the password can open it.'), force: p('Google could hand over the locked file and who opened it, never what is in it.'),
-    lose: p('You can delete it, but copies people already downloaded stay.'), reach: n('The link is on the open internet: anyone who has it can ask.') } },
-  { id: 'gshare-pull', kind: 'share', name: 'A Google link, opened through a relay', cells: {
-    read: y('It opens only with the password; Google and the relay hold locked bytes.'), who: p('Google sees only the relay, not who opens it. The relay sees who asks, but not what; one you run sees only your own people.'),
-    when: p('Google sees only the relay\'s requests. The relay sees when each person asks.'), where: p('Google sees only the relay\'s address. The relay sees each person\'s address, unless they come through your VPN.'),
-    find: p('Anyone with the link can still ask for the locked file; only someone with the password can open it.'), force: p('Google and the relay could each hand over locked bytes and what they saw, never content.'),
-    lose: p('You can delete it, but the relay may keep a locked copy, and so may anyone who downloaded one.'), reach: n('The link and the relay are both on the open internet: anyone who has the link can ask.') } },
   { id: 'rshare', kind: 'share', name: 'A sealed file on a relay only your VPN reaches', cells: {
     read: y('It opens only with the password; the relay holds locked bytes.'), who: p('The relay sees which VPN addresses fetch it, but no names and no accounts.'),
     when: p('The relay sees when each fetch happens.'), where: p('The relay sees only VPN addresses; whoever runs the VPN can still see the real ones.'),

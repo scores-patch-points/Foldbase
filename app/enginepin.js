@@ -6,7 +6,7 @@
 //   needs  the oldest Chromium the app's own code runs on. It is DERIVED, not chosen: the newest feature the code uses is URL.canParse (Chromium 120). test/engine-pin.test.mjs reads the code, and fails the
 //          day the code uses something newer without this number being raised.
 //   floor  the oldest Chromium the owner will accept for its security fixes: older than this still runs, and the page says it is out of date. THIS ONE IS CHOSEN, so it is a typed gap: 155 was set on 11 Dec 2026
-//          with the stable here at 158 (Brave 158.1.100.62 and Google Chrome 158.0.8127.109 on the owner's Mac), about three releases behind. Change it here when the owner says so.
+//          with the stable here at 158 (Brave 158.1.100.62 and Chrome 158.0.8127.109 on the owner's Mac), about three releases behind. Change it here when the owner says so.
 // An engine that is not Chromium (Firefox, Safari, and so every iPhone, where Apple allows nothing else) is not held to this: it is named, and said to be outside what the rule can pin.
 //
 // The reading is plain functions of what the browser reports and is tested without a page; the glue reads the page's own names when called.

@@ -2,13 +2,11 @@
 // Traffic that touches Foldbase data + the pipe it travels on, kept apart from
 // Electron so it can be read and tested on its own (browser-host.cjs logs,
 // main.cjs answers, the Who screen draws). Foldbase-touching = sealed bytes
-// to a provider route (gdrive/gmail/relay/etc, see app/exposure.mjs placeOf);
+// to a provider route (relay/mailbox/filen/etc, see app/exposure.mjs placeOf);
 // everything else is web traffic and stays out of the top strip.
 
 function kindFor(host, encrypted) {
-  const h = String(host || '');
   if (!encrypted) return 'web';
-  if (/(drive|google|gmail|fastmail|filen|relay|mailbox|nostr|outlook|microsoft|jmap)/i.test(h)) return 'foldbase-sync';
   return 'foldbase-sync'; // seal-box egress defaults to foldbase until routes split it
 }
 

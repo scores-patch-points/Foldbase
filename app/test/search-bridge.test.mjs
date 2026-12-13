@@ -6,7 +6,7 @@ import { makeSearch, searchRoute, ENGINES } from '../search-bridge.mjs';
 
 const answer = (body, status = 200) => async () => ({ ok: status >= 200 && status < 300, status, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 const BRAVE = { web: { results: [{ title: 'Cats', url: 'https://example.org/cats', description: 'About <strong>cats</strong>' }, { title: 'Not a page', url: 'javascript:alert(1)', description: 'x' }, { title: 'Dogs', url: 'http://dogs.example/', description: 'd' }] } };
-const SEARX = { results: [{ title: 'Cats', url: 'https://a.example/', content: 'one', engines: ['google', 'startpage'] }, { title: 'Cats 2', url: 'https://b.example/', content: 'two', engines: ['brave', 'google'] }, { title: 'ftp', url: 'ftp://c.example/', content: 'no', engines: ['bing'] }] };
+const SEARX = { results: [{ title: 'Cats', url: 'https://a.example/', content: 'one', engines: ['bing', 'startpage'] }, { title: 'Cats 2', url: 'https://b.example/', content: 'two', engines: ['brave', 'bing'] }, { title: 'ftp', url: 'ftp://c.example/', content: 'no', engines: ['mojeek'] }] };
 
 test('nothing set: the state says so by name and a search is refused with how to set it up, never answered from somewhere else', async () => {
   const s = makeSearch({ env: {}, fetcher: async () => { throw new Error('nothing may be asked'); } });
@@ -29,7 +29,7 @@ test('Brave: the key goes in the one header the API asks for and nowhere else; w
 test('SearXNG: asked at the address the person set, JSON, and the engines that answered are passed on so the page can say who the results are from', async () => {
   const calls = [], s = makeSearch({ env: { SEARXNG_URL: 'http://localhost:8080/' }, fetcher: async (u, i) => { calls.push(u); return answer(SEARX)(); } });
   const r = await s.ask('cats'); assert.equal(calls[0], 'http://localhost:8080/search?format=json&q=cats');
-  assert.deepEqual(r.results.map((x) => [x.url, x.description]), [['https://a.example/', 'one'], ['https://b.example/', 'two']]); assert.deepEqual([r.engine.site, r.via], ['localhost:8080', ['google', 'startpage', 'brave']]);
+  assert.deepEqual(r.results.map((x) => [x.url, x.description]), [['https://a.example/', 'one'], ['https://b.example/', 'two']]); assert.deepEqual([r.engine.site, r.via], ['localhost:8080', ['bing', 'startpage', 'brave']]);
   const both = makeSearch({ env: { SEARXNG_URL: 'http://localhost:8080', BRAVE_API_KEY: 'k' }, fetcher: answer(SEARX) }); assert.equal(both.status().active, 'brave', 'the first set is the one asked, unless the page names another'); assert.equal((await both.ask('cats', 'searxng')).engine.id, 'searxng');
   await assert.rejects(makeSearch({ env: { SEARXNG_URL: 'http://localhost:8080' }, fetcher: answer(SEARX) }).ask('cats', '__proto__'), (e) => e.code === 'NOT_SET_UP', 'an engine that is not on the list cannot be named into');
 });

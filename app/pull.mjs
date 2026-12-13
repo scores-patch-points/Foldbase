@@ -1,6 +1,6 @@
 // pull.mjs: opening a shared link THROUGH a relay.
 //
-// A person can share a sealed file by putting it on a platform that gives a link (Google Drive, OneDrive, Dropbox) and sending the link and the password by different ways. If the recipient's
+// A person can share a sealed file by putting it on a platform that gives a link (OneDrive, Dropbox) and sending the link and the password by different ways. If the recipient's
 // browser fetches the link itself, the platform sees who they are and when. If a relay fetches it for them, the platform sees only the relay. What the relay sees is that someone asked for that
 // link; it cannot read the file (it is sealed and the password is not sent), and it cannot change it without the password's check failing.
 //
@@ -8,7 +8,7 @@
 // list of named platforms, over https, with no sign-in details in the address, with no cookies, a few redirects each checked against the same list, and a size limit.
 //
 // Typed gaps: the list of platforms, the size limit and the number of redirects are stated, not measured.
-export const HOSTS = new Set(['drive.google.com', 'drive.usercontent.google.com', 'www.dropbox.com', 'dl.dropboxusercontent.com', '1drv.ms', 'onedrive.live.com']);
+export const HOSTS = new Set(['www.dropbox.com', 'dl.dropboxusercontent.com', '1drv.ms', 'onedrive.live.com']);
 export const MAX_BYTES = 25 * 1024 * 1024, MAX_HOPS = 4;
 const isAddress = (h) => h.includes(':') || h.split('.').every((p) => p !== '' && !Number.isNaN(Number(p)));
 
@@ -23,10 +23,6 @@ export function pullable(text, { hosts = HOSTS, secure = true } = {}) {
 /** a link as a person copies it from the platform, turned into the one that downloads the file itself */
 export function directLink(text) {
   const u = pullable(text); if (!u) return null;
-  if (u.hostname === 'drive.google.com') {
-    const m = u.pathname.split('/'), at = m.indexOf('d'), id = at >= 0 && m[at + 1] ? m[at + 1] : u.searchParams.get('id');
-    if (id && [...id].every((c) => /[A-Za-z0-9_-]/.test(c))) return `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`;   // regex-ok: characters of an id
-  }
   if (u.hostname === 'www.dropbox.com') { u.searchParams.delete('dl'); u.searchParams.set('dl', '1'); return u.toString(); }
   return u.toString();
 }

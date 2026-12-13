@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const net = require('../../desktop/net-status.cjs');
 
 test('foldbase-touching = sealed bytes to a provider; plaintext web never counts', () => {
-  assert.equal(net.kindFor('drive.google.com', true), 'foldbase-sync');
+  assert.equal(net.kindFor('sync.example.com', true), 'foldbase-sync');
   assert.equal(net.kindFor('relay.example', true), 'foldbase-sync');
   assert.equal(net.kindFor('example.com', true), 'foldbase-sync');
   assert.equal(net.kindFor('example.com', false), 'web');

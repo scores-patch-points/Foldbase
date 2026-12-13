@@ -12,15 +12,13 @@ const fakeFetch = (routes) => async (url, opts) => { fakeFetch.seen.push({ url, 
 fakeFetch.seen = [];
 
 test('only named platforms, over https, with no sign-in details, no port and no address in place of a name', () => {
-  for (const ok of ['https://drive.google.com/file/d/ABC/view', 'https://www.dropbox.com/s/x/y.bin?dl=0', 'https://1drv.ms/u/s!abc', 'https://onedrive.live.com/download?cid=1']) assert.ok(P.pullable(ok), ok);
-  for (const bad of ['http://drive.google.com/x', 'https://evil.example/x', 'https://user:pw@drive.google.com/x', 'https://drive.google.com:8443/x', 'https://127.0.0.1/x', 'https://169.254.169.254/latest', 'https://[::1]/x', 'file:///etc/passwd', 'javascript:alert(1)', 'not a url', 'https://drive.google.com.evil.example/x', 'https://' + 'a'.repeat(2100) + '.com']) assert.equal(P.pullable(bad), null, bad.slice(0, 50));
+  for (const ok of ['https://www.dropbox.com/s/x/y.bin?dl=0', 'https://1drv.ms/u/s!abc', 'https://onedrive.live.com/download?cid=1']) assert.ok(P.pullable(ok), ok);
+  for (const bad of ['https://files.example.com/ABC/view', 'http://www.dropbox.com/x', 'https://evil.example/x', 'https://user:pw@www.dropbox.com/x', 'https://www.dropbox.com:8443/x', 'https://127.0.0.1/x', 'https://169.254.169.254/latest', 'https://[::1]/x', 'file:///etc/passwd', 'javascript:alert(1)', 'not a url', 'https://www.dropbox.com.evil.example/x', 'https://' + 'a'.repeat(2100) + '.com']) assert.equal(P.pullable(bad), null, bad.slice(0, 50));
 });
 
 test('a link as it is copied from the platform becomes the one that downloads the file itself, and a request to a relay names it', () => {
-  assert.equal(P.directLink('https://drive.google.com/file/d/1AbC_-xyz/view?usp=sharing'), 'https://drive.usercontent.google.com/download?id=1AbC_-xyz&export=download&confirm=t');
-  assert.equal(P.directLink('https://drive.google.com/open?id=Q9'), 'https://drive.usercontent.google.com/download?id=Q9&export=download&confirm=t');
   assert.equal(P.directLink('https://www.dropbox.com/s/x/y.bin?dl=0'), 'https://www.dropbox.com/s/x/y.bin?dl=1'); assert.equal(P.directLink('https://evil.example/x'), null);
-  assert.ok(P.directLink('https://drive.google.com/file/d/bad id!/view').startsWith('https://drive.google.com/'), 'a link it cannot read as a file id is passed as it is, and the person is told it is not a sealed file');
+  assert.equal(P.directLink('https://files.example.com/ABC/view'), null, 'a platform that is not named is not fetched');
   assert.equal(P.viaRelay('https://relay.example/', 'https://www.dropbox.com/s/x/y.bin?dl=0'), 'https://relay.example/pull?u=' + encodeURIComponent('https://www.dropbox.com/s/x/y.bin?dl=1'));
 });
 
@@ -50,7 +48,7 @@ test('a relay fetches a link for the caller, only from a platform it names', asy
 test('the gate: a relay answers only the addresses it was told to, before it looks at anything', async () => {
   const mine = await startRelay({ allowFrom: '127.0.0.0/8' }), other = await startRelay({ allowFrom: '203.0.113.0/24' }); servers.push(mine.server, other.server);
   assert.equal((await fetch(`${mine.url}/health`)).status, 200);
-  for (const [m, p] of [['GET', '/health'], ['GET', '/o'], ['OPTIONS', '/o'], ['PUT', '/o/x'], ['GET', '/pull?u=https://drive.google.com/x']]) assert.equal((await fetch(other.url + p, { method: m })).status, 403, `${m} ${p}`);
+  for (const [m, p] of [['GET', '/health'], ['GET', '/o'], ['OPTIONS', '/o'], ['PUT', '/o/x'], ['GET', '/pull?u=https://www.dropbox.com/x']]) assert.equal((await fetch(other.url + p, { method: m })).status, 403, `${m} ${p}`);
   assert.match(await (await fetch(`${other.url}/health`)).text(), /only on its own network/);
   const fake = { headers: { 'x-forwarded-for': '203.0.113.7' } };   // a stranger writing his own forwarded header gets nowhere
   assert.equal((await fetch(`${other.url}/health`, { headers: fake.headers })).status, 403); const behind = await startRelay({ allowFrom: '203.0.113.0/24', trustProxy: true }); servers.push(behind.server);
