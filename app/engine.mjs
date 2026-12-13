@@ -54,6 +54,7 @@ import { pruneSet } from './hyphae/prune.mjs';
 import * as Rules from './hyphae/rules.mjs';
 import * as Reseal from './hyphae/reseal.mjs';
 import { makePeerReluctance, observeVerified } from './commons-peer.mjs';
+import { orderDirectPeers } from './commons-transport.mjs';
 import { APP_KINDS } from './kinds.mjs';
 import { withApp } from './space-app.mjs';
 import { serveFiles as serveSpaceFiles, listFiles as listSpaceFiles } from './file-gateway.mjs';
@@ -236,7 +237,7 @@ export function admission(inner, h, keptFn) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [] } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [] } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
@@ -639,7 +640,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const uri of uris) { const scheme = uri.split(':')[0]; const make = rawAdapters[scheme]; if (!make || isHand(uri)) continue;
       const no = refusedHere(uri); if (no) { routeHealth.set(uri, { ok: false, error: `refused: ${no}`, at: Date.now() }); continue; }   // a link's route too
       // connected browsers: devices, so they are sent to and taken from, but nothing stays there (`direct`: what they hold is in their memory)
-      if (isDirect(uri)) { const peers = await make(uri); for (const l of peers ? peers.links() : []) out.push({ uri: l.uri, raw: l.raw, node: l.node, live: true, direct: true, carrier: track(l.uri, N.segmentCarrier(l.raw, key, keyId(share.key))) }); continue; }
+      if (isDirect(uri)) { const peers = await make(uri); const links = orderDirectPeers(peers ? peers.links() : [], { myDevices, reluctanceOf: (id) => peerReluctance.level(id) }); for (const l of links) out.push({ uri: l.uri, raw: l.raw, node: l.node, live: true, direct: true, carrier: track(l.uri, N.segmentCarrier(l.raw, key, keyId(share.key))) }); continue; }
       try { const made1 = made.get(uri) || guard(uri, await make(uri, share && share.key)); made.set(uri, made1); const sealer = share ? N.nameSealer(share.key) : null, sealed = sealer ? N.sealedBlobNames(made1, sealer) : made1, raw = scheme === 'lora' ? listedOnce(sealed) : sealed; out.push({ uri, raw, carrier: track(uri, key ? N.segmentCarrier(raw, key, keyId(share.key), sealer) : raw) }); } catch (e) { routeHealth.set(uri, { ok: false, error: String(e.message || e), at: Date.now() }); } }
     // `live(key)` names the routes that exist only while someone is there (nearby.mjs: a phone beside this one). They are never saved, put in a link or
     // learned from the log, and one that has gone is forgotten, so that it does not go on counting as connected.
