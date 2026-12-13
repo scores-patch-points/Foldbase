@@ -5155,5 +5155,7 @@ async function webGo(text){const c=BZC?BZC.classify(text,bzOpts()):{kind:'empty'
  await openBrowser();if(!(BZ&&BZ.command))return;
  const st=BZ.state?BZ.state():null,blank=!!(st&&st.tabs&&st.tabs.length===1&&!st.tabs[0].url);   // the Browser starts with one empty tab: the address takes its place, not a second tab beside it
  BZ.command('open',text);if(blank){BZ.command('select',1);BZ.command('closetab');}}   // always in the app's own Browser, a new tab there: the Browser itself offers a browser tab of its own for a site that will not be shown in a frame
+/* a plain page (not a Foldbase link): in the app's own Browser where that is a real Chromium; where the Browser is only a frame, a site that refuses frames (a sign-in page does) cannot be shown inside the app at all, so it opens in a tab rather than as an error page */
+async function openPageInBrowser(u){if(window.foldbaseHost&&window.foldbaseHost.browser)return webGo(u);window.open(u,'_blank','noopener,noreferrer');}
 
 </script></body></html>
