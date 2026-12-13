@@ -55,6 +55,7 @@ export const SERVICES = [
     note: 'Your Gmail address plus an app password. This connects mail only: a helper device you approve reads and sends your mail with it. Saving it here keeps it on this device; mail starts flowing once you send it to your helper below. No project, no OAuth setup. Google Calendar and contacts are not included (use a followed .ics link or CalDAV instead). The sign-in below is ours, for testing.',
     auth: ['app_password', 'oauth2'],
     oauth: { authorize: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'https://www.googleapis.com/auth/userinfo.email', client: 'GOOGLE' },
+    durable: { scope: 'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send', note: 'One normal Google sign-in. The app keeps a refresh token on this device and renews its own access from then on: reading and sending mail without you, without an app password, without a helper. Read-only + send-only scopes, revocable in your Google account.' },
     test: { url: 'https://www.googleapis.com/oauth2/v2/userinfo', header: 'Bearer', accountField: 'email' },
   },
   {
@@ -330,6 +331,24 @@ export function connectionsBoard(services, conns, h = {}) {
   return `<div class="gt">CONNECTED TO</div><div class="card" style="padding:12px 14px"><div class="connboard">${nodes}</div></div>`;
 }
 
+/** Stay-signed-in block for services that offer it (Google): one normal sign-in keeps a refresh token on
+ *  this device, so the app renews its own access and acts without the person, the password, or a helper.
+ *  Shown until the saved login already carries mail scope; then the card offers the inbox instead. */
+export function durableBlock(service, conn, h = {}) {
+  const d = service && service.durable;
+  if (!d) return '';
+  const esc = h.esc || ((s) => String(s == null ? '' : s));
+  const ic = h.ic || (() => '');
+  const id = service.id;
+  const hasMail = !!(conn && conn.kind === 'oauth2' && String(conn.scope || '').includes('gmail.readonly'));
+  if (hasMail) return `<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Mail access is on.</b> This device renews its own access and can read and send as you.</div>${row(`<button class="b" onclick="connGmailPreview('${id}')">${ic('envelope')} Check inbox</button>`)}<div id="conn-${id}-inbox" style="margin-top:6px"></div></div>`;
+  const why = conn && conn.kind === 'oauth2'
+    ? 'That sign-in cannot read mail yet: sign in again with mail access and the old one is replaced.'
+    : d.note;
+  const label = conn ? 'Stay signed in with Google instead' : 'Stay signed in with Google';
+  return `<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Stay signed in.</b> ${esc(why)}</div>${row(`<button class="b p" onclick="connGoogleStay('${id}')">${ic('fingerprint')} ${esc(label)}</button>`)}<div id="conn-${id}-inbox" style="margin-top:6px"></div></div>`;
+}
+
 function blocks(service, h, esc) {
   const id = service.id;
   const out = [];
@@ -374,7 +393,7 @@ export function connectionCard(service, conn, h = {}) {
   const hh = { esc, ic: h.ic || (() => ''), active: h.active };
   let body;
   if (!saved) {
-    body = `<div class="note">${esc(service.note)}</div>` + blocks(service, { ic: hh.ic }, esc);
+    body = `<div class="note">${esc(service.note)}</div>` + durableBlock(service, null, hh) + blocks(service, { ic: hh.ic }, esc);
   } else {
     const what = conn.kind === 'oauth2' ? 'signed in' : conn.kind === 'app_password' ? `a Gmail login for ${conn.email || 'its address'}` : conn.kind === 'basic' ? `a username and password${conn.url ? ' for ' + conn.url : ''}` : 'an API key';
     const extra = conn.access_token && conn.until && conn.until > Date.now() ? ' (the token runs out and is fetched again)' : '';
@@ -389,7 +408,7 @@ export function connectionCard(service, conn, h = {}) {
         : row(`<button class="b" onclick="connUseChat('${id}')">${hh.ic('plug')} Use for chat &amp; coding</button>`))
       : '';
     body = `<div class="note">This device holds ${esc(what)}${esc(extra)}. It goes only to ${esc(service.name)}, for nothing else. Forgetting it here changes nothing there.</div>`
-      + failed + checkedLine + gmailNext
+      + failed + checkedLine + gmailNext + durableBlock(service, conn, hh)
       + (chatPick ? `<div style="margin-top:8px">${chatPick}</div>` : '')
       + row(`<button class="b" onclick="connTest('${id}')">${hh.ic('broadcast')} Check again</button><button class="b g" onclick="connForget('${id}')">${hh.ic('trash')} Forget</button>`);
   }
