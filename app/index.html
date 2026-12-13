@@ -4234,7 +4234,7 @@ window.EODB_BESIDE_SHOWN=async code=>{BESIDE_REPLY=code;bootScreen(EODB_NETUI.be
 async function netMakeLink(){try{await shareSpace();}catch(e){alert('The link was not made: '+(e&&e.message||e));return;}if(U.shareLink)openNetwork();}
 function netCopyLink(){copyLink();}
 function netSendLink(){sendSpace();}
-function wizHave(){const s=netSummary(),u=s?s.places.map(p=>p.uri):[];return {relay:u.some(x=>x.startsWith('relay:')||x.startsWith('http:')),gmail:u.some(x=>x.startsWith('gmail:')),drive:u.some(x=>x.startsWith('gdrive:'))};}
+function wizHave(){const s=netSummary(),u=s?s.places.map(p=>p.uri):[];return {relay:u.some(x=>x.startsWith('relay:')||x.startsWith('http:'))};}
 function wizRender(){if(!U.wiz)return;U.wizSig=JSON.stringify(wizHave());openSheet(EODB_NETUI.wizardHtml(U.wiz,netSummary(),wizHave(),{esc,ic}));}
 let WIZT=null;
 function wizWatch(){clearInterval(WIZT);WIZT=setInterval(()=>{const m=document.getElementById('modal');if(!U.wiz||!m||!m.classList.contains('on')){clearInterval(WIZT);return;}NETC={};if(JSON.stringify(wizHave())!==U.wizSig)wizRender();},1500);}
@@ -4242,24 +4242,17 @@ function openWizard(){NETC={};U.wiz=EODB_NETUI.wizardStart(netSummary());wizRend
 function wizPick(kind,val){if(!U.wiz)return;if(kind==='meet')U.wiz.meet=EODB_NETUI.toggle(U.wiz.meet,val);else U.wiz[kind]=val;wizRender();}
 function wizBack(){if(!U.wiz)return;U.wiz=EODB_NETUI.prevStep(U.wiz);wizRender();}
 const wizSay=t=>{const b=document.getElementById('wizerr');if(b)b.textContent=t;};
-function wizPlaceOf(kind){const s=netSummary(),p=s&&s.places.find(x=>kind==='relay'?(x.uri.startsWith('relay:')||x.uri.startsWith('http:')):x.uri.startsWith(kind==='gmail'?'gmail:':'gdrive:'));return p?p.uri:null;}
-const wizName=k=>k==='gmail'?'Gmail':'Google Drive';
+function wizPlaceOf(kind){const s=netSummary(),p=s&&s.places.find(x=>x.uri.startsWith('relay:')||x.uri.startsWith('http:'));return p?p.uri:null;}
 async function wizApplyMeet(w){
  for(const k of w.meet){
   if(k==='relay'&&!ENGINE.report().share)await ENGINE.share({routes:DEFAULT_ROUTES});
-  if(k==='relay'||k==='gmail'||k==='drive'){NETC={};const u=wizPlaceOf(k);if(!u)throw new Error(k==='relay'?'The relay could not be added.':'Finish setting up '+wizName(k)+' first, or untick it.');if(ENGINE.role==='founder')await ENGINE.setPlaceRole(u,'dead-drop');}
+  if(k==='relay'){NETC={};const u=wizPlaceOf(k);if(!u)throw new Error('The relay could not be added.');if(ENGINE.role==='founder')await ENGINE.setPlaceRole(u,'dead-drop');}
   if(k==='server'){if(!w.serverHow)throw new Error('Choose which kind of computer will stay on.');if(w.serverHow==='browser')await ENGINE.setNodeRole('server');}
  }}
-async function wizApplyBackup(w){const k=w.backup;if(!k||k==='none')return;
- const u=wizPlaceOf(k);if(!u)throw new Error('Finish setting up '+wizName(k)+' first, or choose No backup for now.');
- if(!w.meet.includes(k)&&ENGINE.role==='founder')await ENGINE.setPlaceRole(u,'personal');}
 async function wizNext(){const w=U.wiz;if(!w||!EODB_NETUI.canContinue(w))return;wizSay('');
- try{if(w.step==='who'){if(ENGINE.role==='founder')await ENGINE.setAudience(w.who);}else if(w.step==='meet')await wizApplyMeet(w);else if(w.step==='backup')await wizApplyBackup(w);}
+ try{if(w.step==='who'){if(ENGINE.role==='founder')await ENGINE.setAudience(w.who);}else if(w.step==='meet')await wizApplyMeet(w);}
  catch(e){return wizSay(String(e&&e.message||e));}
  NETC={};U.wiz=EODB_NETUI.nextStep(w);if(U.wiz.step==='done'){refreshLog();D=fold();render();NETC={};}wizRender();}
-function wizSetup(id){const box=document.getElementById('wizsetup-'+id);if(!box)return;
- if(id==='gmail'){box.innerHTML=gmailSteps(true);if(window.EODB_GMAIL)EODB_GMAIL.prepare().catch(()=>{});}
- else if(id==='drive'){box.innerHTML=googleWizardHtml();if(window.EODB_DRIVE)EODB_DRIVE.prepare().catch(()=>{});}}
 async function wizServer(k){if(!U.wiz)return;U.wiz.serverHow=k;wizRender();const box=document.getElementById('wizserver'),C=EODB_NETUI.COPY.places.server;if(!box)return;
  if(k==='browser'){box.innerHTML='<div class="note">'+esc(C.browserHow)+'</div>';return;}
  try{const l=ENGINE.role==='founder'?await ENGINE.share({routes:DEFAULT_ROUTES}):'';box.innerHTML='<div class="note">'+esc(C.programHow)+'</div>'+copyRow('node app/headless.mjs --dir ~/foldbase --passphrase "choose-one" --join "'+l+'"');}
