@@ -53,6 +53,7 @@
     "app/commons-shadow.mjs",
     "app/commons-standing.mjs",
     "app/commons-trace.mjs",
+    "app/commons-transport.mjs",
     "app/commons-vaccine.mjs",
     "app/file-gateway.mjs",
     "app/fs-backend.mjs",
