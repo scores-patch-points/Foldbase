@@ -41,6 +41,8 @@ test('a scoped link names the chosen databases and still joins', async () => {
   const link = await F.share({ routes: [relay], scope: { dbs: ['w1'] } });
   assert.ok(String(link).indexOf('eodb-join:') === 0, 'a link');
   const inv = A.parseInvite(parseJoin(link).invite);
+  const days = (Date.parse(inv.until) - Date.now()) / 86400e3;
+  assert.ok(inv.until && days > 6.9 && days < 7.1, 'a scoped link joins for a week by default: a bearer link that never ends is the thing someone forgets');
   assert.ok(inv.scope.indexOf('ws:w1') >= 0, 'the ws prefix travels');
   assert.ok(inv.scope.indexOf('tb:t1') >= 0, 'tables travel as prefixes');
   assert.ok(inv.scope.filter(function (p) { return p.indexOf('w2') >= 0; }).length === 0, 'nothing of the other database travels');
@@ -66,6 +68,14 @@ test('out-of-scope writes are refused up front, with the whole-space link named'
   assert.ok(!F.viewAll().some(function (e) { return e.op === 'ws+' && e.body.id === 'w3'; }), 'nothing half-shared');
 });
 
+test('a link can be asked to never end, or to end on a date: until: null, or a date', async () => {
+  if (!server.listening) await new Promise(function (r) { server.listen(0, '127.0.0.1', r); });
+  const relay = 'relay:http://127.0.0.1:' + server.address().port;
+  const F = await pair(relay);
+  assert.equal(A.parseInvite(parseJoin(await F.share({ routes: [relay], scope: { dbs: ['w1'] }, until: null })).invite).until, null, 'asked for no end: none');
+  const day = new Date(Date.now() + 86400e3).toISOString();
+  assert.equal(A.parseInvite(parseJoin(await F.share({ routes: [relay], scope: { dbs: ['w2'] }, until: day })).invite).until, day, 'asked for a date: that date');
+});
 test('a bad scope is refused when the link is made, not when it is opened', async () => {
   const relay = 'relay:http://127.0.0.1:' + server.address().port;
   const F = await pair(relay);
