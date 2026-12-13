@@ -5,13 +5,10 @@
 //   a DEAD DROP        a place that holds locked updates until each device collects them, so devices can stay in step even when nobody else is on
 //   a SERVER           a device that stays on and keeps a full copy; others sync with it whenever it is on (a computer with Foldbase open in a browser, or the command-line node)
 //   PERSONAL STORAGE   a private copy only you use. It keeps your data safe; it does not keep other devices in step
-// To keep everyone in sync you need a dead drop or a server. A place can be either: the same Google Drive can be your personal backup, or the dead drop for your own devices.
+// To keep everyone in sync you need a dead drop or a server. A place can be either: the same Filen folder can be your personal backup, or the dead drop for your own devices.
 //
-// Google Drive has two roles open to it. The private folder (`gdrive`) belongs to one account, so it is personal storage, or a dead drop for one person's own devices. A Google Drive DEAD DROP (`gdrop`) is a
-// public folder per member holding only locked bytes: it reaches everyone, and several accounts work because each person drops into their own. That second one is NOT BUILT (see the catalog's `gdrop` gap).
-//
-// Typed gap: how far each kind of place reaches (`reaches`) and which role it starts with are OUR judgment of how the service works, not something measured. In particular a private Google Drive folder,
-// a mailbox and a Filen account belong to one account, so they can keep one person's devices in step but not other people's; a relay, a mailbox server, a Google Apps Script of yours and a Reticulum or
+// Typed gap: how far each kind of place reaches (`reaches`) and which role it starts as are OUR judgment of how the service works, not something measured. In particular a mailbox, a Filen folder and
+// a mail folder each belong to one person's account, so they can keep one person's devices in step but not other people's; a relay, a mailbox server and a Reticulum or
 // radio store can be reached by everyone who has the network's link. The test (network-plan.test.mjs) checks that every kind of route the catalog knows is classified, and the shape of every answer.
 import { isLoopbackRoute } from './route-policy.mjs';
 
@@ -31,12 +28,8 @@ export const PLACE_KINDS = {
   http: K('relay', 'Relay', 'everyone', 'dead-drop', 'Anyone with the network\'s link can use it. It holds locked bytes and cannot read them.'),
   mailbox: K('mailbox', 'Mailbox server', 'everyone', 'dead-drop', 'A server you run that holds locked objects. Anyone with the link can use it.'),
   lora: K('lora', 'Radio gateway', 'everyone', 'dead-drop', 'A gateway on a radio network. Everyone in range of the network can use it.'),
-  gscript: K('gscript', 'Google Apps Script', 'everyone', 'dead-drop', 'A script in your own Google Drive that others use with the secret in the network.'),
   reticulum: K('reticulum', 'Radio mesh', 'everyone', 'dead-drop', 'A store on a Reticulum mesh. Everyone who can reach the mesh can use it.'),
   lxmf: K('lxmf', 'Radio mesh (messages)', 'everyone', 'dead-drop', 'Store-and-forward over Reticulum: members collect what was left for them.'),
-  gdrive: K('gdrive', 'Google Drive', 'same-account', 'personal', 'A private folder in one Google account. Only devices signed in to that account can use it.'),
-  gdrop: K('gdrop', 'Google Drive dead drop', 'everyone', 'dead-drop', 'A public folder in each member\'s own Google Drive that holds only locked bytes. Everyone with the network\'s key can read it, and each person drops into their own account, so several accounts work.'),
-  gmail: K('gmail', 'Gmail', 'same-account', 'personal', 'A label of its own in one Gmail account. Only devices signed in to that account can use it.'),
   outlook: K('outlook', 'Microsoft 365', 'same-account', 'personal', 'A folder in one Microsoft mailbox. Only devices signed in to that account can use it.'),
   jmap: K('jmap', 'Fastmail', 'same-account', 'personal', 'A folder in one Fastmail account. Only devices signed in to that account can use it.'),
   filen: K('filen', 'Filen', 'same-account', 'personal', 'A folder in one Filen account. Only devices signed in to that account can use it.'),
@@ -67,7 +60,7 @@ export function describeChoices(uri, { people = 1 } = {}) {
   const k = placeKind(uri), alone = people <= 1;
   if (k.live) return [];
   const drop = k.reaches === 'everyone' ? { fits: true, why: 'Everyone with the network\'s link can use it, so it keeps everyone in step.' }
-    : k.reaches === 'same-account' ? { fits: alone, why: alone ? `Your devices, signed in to the same account, can use it to stay in step. It does not reach other people.` : 'Other people are in this network, and a private Drive folder reaches only one account. It would keep your own devices in step but not theirs. A Google Drive dead drop (public, locked) lets each person use their own account.' }
+    : k.reaches === 'same-account' ? { fits: alone, why: alone ? `Your devices, signed in to the same account, can use it to stay in step. It does not reach other people.` : 'Other people are in this network, and a private folder reaches only one account. It would keep your own devices in step but not theirs; use the relay or a server instead.' }
     : k.reaches === 'bridge' ? { fits: true, why: 'Only if every device runs its own bridge to the same place.' } : { fits: false, why: 'This app cannot tell who can reach it.' };
   return [
     { role: 'personal', name: ROLE_INFO.personal.name, fits: true, why: 'A private copy of your data. Nothing else depends on it.', recommended: k.defaultRole === 'personal' || !drop.fits },
@@ -93,7 +86,7 @@ export function plan({ places = [], nodes = [], people = 1, linked = false, byHa
   const alone = people <= 1, out = { places: ps, deadDrops: drops, servers, personal, next: [] };
   const done = (state, dot, headline, detail) => ({ ...out, state, dot, headline, detail });
   const advice = (r) => {
-    if (!personal.length && !drops.length) r.next.push({ id: 'add-backup', say: 'Keep a private copy too, in your Google Drive or your Gmail.' });
+    if (!personal.length && !drops.length) r.next.push({ id: 'add-backup', say: 'Keep a private copy too, in one of your own accounts.' });
     if (r.state === 'ready' && !everyone.length && servers.length && !live.length) r.next.push({ id: 'add-dead-drop', say: 'Add a dead drop as well, so syncing does not depend on one device being on.' });
     return r;
   };
