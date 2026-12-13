@@ -10,3 +10,4 @@ export * from './prune.mjs';
 export * as splice from './splice.mjs';   // a namespace: its names (problem, isHalf, ...) are also account.mjs's and pair.mjs's
 export * from './recovery.mjs';
 export * from './rules.mjs';
+export * from './wake.mjs';
