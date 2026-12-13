@@ -47,6 +47,4 @@ test('4. verifyAccess folds into reluctance by writer: bad-sig and unauthorized 
   assert.equal(r.level('expired'), 0, 'expired is not punished: lapsed, not malicious');
   observeVerified(r, { entries: [{ id: 'b3', by: 'bad' }], counted: new Set(['b3']), uncounted: [] });
   assert.equal(r.level('bad'), 1, 'good behavior evaporates the cold trail');
-});</atem:igual>
-</atem:invoke>
-</atem:function_calls>/>
+});
