@@ -11,8 +11,6 @@
   },
   "files": [
     "app/setup/",
-    "app/gas/",
-    "app/gas.mjs",
     "app/inbox-worker.mjs",
     "app/box.mjs",
     "app/inbox-storage.mjs",
@@ -43,7 +41,6 @@
     "app/commons-clock.mjs",
     "app/commons-cover.mjs",
     "app/commons-dmd.mjs",
-
     "app/commons-escape.mjs",
     "app/commons-fairness.mjs",
     "app/commons-fdic.mjs",
@@ -71,7 +68,6 @@
     "app/peers.mjs",
     "app/graph.mjs",
     "app/naming.mjs",
-    "app/gdrive.mjs",
     "app/direct.mjs",
     "app/media.mjs",
     "app/collector.mjs",
@@ -83,7 +79,6 @@
     "app/worker.mjs",
     "app/cache.mjs",
     "app/envelope.mjs",
-    "app/gmail.mjs",
     "app/jmap.mjs",
     "app/mailstore.mjs",
     "app/network-id.mjs",

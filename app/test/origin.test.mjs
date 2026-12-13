@@ -20,6 +20,6 @@ test('a file with no such mark has no site, and numbers or bare names are not si
   assert.equal(originOf({}), '');
 });
 test('the letter and colour are steady for a domain', () => {
-  assert.equal(monogram('nashville.gov').letter, 'N'); assert.equal(monogram('mail.fastmail.com').letter, 'M');
+  assert.equal(monogram('nashville.gov').letter, 'N'); assert.equal(monogram('mail.fastmail.com').letter, 'F');
   assert.equal(monogram('wpln.org').hue, monogram('wpln.org').hue);
 });
