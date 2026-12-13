@@ -44,7 +44,9 @@
 <script type="module">import * as Murch from './vendor/pacing.js';window.Murch=Murch;</script>
 <script src="./config.js" onerror="void 0"></script>
 <script type="module">
-import {openSpace,parseJoin} from './engine.mjs';
+import {openSpace,parseJoin,sha} from './engine.mjs';window.EODB_SHA=sha;
+import './buffer-shim.mjs';   // Node's Buffer, for mime.mjs below, on pages that have no Node
+import * as MIME from './mime.mjs';window.EODB_MIME=MIME;
 import {browserCache} from './cache.mjs';
 import * as SpaceFile from './space-file.mjs';window.EODB_FILE=SpaceFile;
 import {fetchSharedFile,httpCarrier,mailboxCarrier,parseMailboxRoute} from './net.mjs';window.EODB_HTTP=httpCarrier;window.EODB_MAILBOX={mailboxCarrier,parseMailboxRoute};

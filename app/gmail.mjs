@@ -182,8 +182,21 @@ export async function freshToken(saved, { clientId = '', clientSecret = '', save
 }
 
 const headerOf = (headers, name) => (headers || []).filter((h) => String(h.name).toLowerCase() === String(name).toLowerCase()).map((h) => String(h.value || ''))[0] || '';
+const messageIdOf = (headers) => headerOf(headers, 'Message-ID').replace(/[<>\s]/g, '');   // the same id parseMessage reads off the raw message, so listings dedupe against full reads
 
-/** the newest inbox mail, newest first: [{ id, threadId, subject, from, date, snippet }]. Metadata only: bodies stay on Google's side until they are opened. */
+/** one message whole, as it arrived (RFC822 text): what a mail reader parses without a helper. Null when Gmail no longer has it. */
+export async function gmailRaw(id, { token, api = API } = {}, fetcher = (...a) => fetch(...a)) {
+  const t = typeof token === 'function' ? await token() : token;
+  if (!t) throw new Error('sign in with Google again');
+  const r = await fetcher(`${api}/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=raw&fields=raw`, { headers: { authorization: `Bearer ${typeof token === 'function' ? await token() : t}` }, signal: AbortSignal.timeout(WAIT_MS) });
+  if (r.status === 404) return null;
+  if (r.status === 401) throw Object.assign(new Error('sign in with Google again'), { code: 401 });
+  if (!r.ok) throw new Error(`Gmail would not read a message (${r.status})`);
+  const latin = unb64url((await r.json()).raw || '');   // atob gives one char per byte
+  return new TextDecoder().decode(Uint8Array.from(latin, (c) => c.charCodeAt(0)));
+}
+
+/** the newest inbox mail, newest first: [{ id, threadId, mid, subject, from, date, snippet }]. Metadata only: bodies stay on Google's side until they are opened. */
 export async function gmailInbox({ token, q = 'in:inbox', max = 10, api = API } = {}, fetcher = (...a) => fetch(...a)) {
   const t = typeof token === 'function' ? await token() : token;
   if (!t) throw new Error('sign in with Google again');
@@ -197,11 +210,11 @@ export async function gmailInbox({ token, q = 'in:inbox', max = 10, api = API } 
   const ids = ((await l.json()).messages || []).map((m) => ({ id: m.id, threadId: m.threadId }));
   const out = [];
   for (const m of ids) {
-    const r = await call(`/gmail/v1/users/me/messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date&fields=id,threadId,snippet,payload/headers`);
+    const r = await call(`/gmail/v1/users/me/messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date&metadataHeaders=Message-ID&fields=id,threadId,snippet,payload/headers`);
     if (r.status === 404) continue;
     if (!r.ok) throw new Error(`Gmail would not read a message (${r.status})`);
     const j = await r.json(), headers = (((j.payload || {}).headers) || []);
-    out.push({ id: j.id || m.id, threadId: j.threadId || m.threadId, subject: headerOf(headers, 'Subject'), from: headerOf(headers, 'From'), date: headerOf(headers, 'Date'), snippet: String(j.snippet || '').replace(/\s+/g, ' ').slice(0, 200) });
+    out.push({ id: j.id || m.id, threadId: j.threadId || m.threadId, mid: messageIdOf(headers), subject: headerOf(headers, 'Subject'), from: headerOf(headers, 'From'), date: headerOf(headers, 'Date'), snippet: String(j.snippet || '').replace(/\s+/g, ' ').slice(0, 200) });
   }
   return out;
 }
