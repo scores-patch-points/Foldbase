@@ -35,12 +35,31 @@ const OUR_CLIENTS = {
   GOOGLE: { id: '568588995730-tghfi42lqs3kumj7vd5hbtvrimcf5d63.apps.googleusercontent.com' },
 };
 
-/** the personalised client for a service: ours baked in, theirs or ours from config. Never a default that is nobody's. */
+/** a client id the person pasted themselves (kept on this device, used before anything baked in) */
+export function ownClientId(key) {
+  try {
+    const s = globalThis.localStorage;
+    return (s && s.getItem(`eodb-client:${String(key || '').toLowerCase()}`)) || '';
+  } catch { return ''; }
+}
+/** the person's own OAuth client id, kept on this device and used before anything baked in. Desktop-type apps need no registered redirect for loopback. Empty clears it. */
+export function saveOwnClientId(key, id) {
+  const v = String(id == null ? '' : id).trim();
+  if (v && !/\.apps\.googleusercontent\.com$/.test(v)) throw new Error('that is not a Google client id: it ends in .apps.googleusercontent.com');
+  try {
+    const s = globalThis.localStorage;
+    if (!s) throw new Error('no place to keep it on this device');
+    if (v) s.setItem(`eodb-client:${String(key || '').toLowerCase()}`, v); else s.removeItem(`eodb-client:${String(key || '').toLowerCase()}`);
+  } catch (e) { throw new Error('no place to keep it on this device'); }
+  return v;
+}
+
+/** the personalised client for a service: the person's own first, then ours baked in or from config. Never a default that is nobody's. */
 export function clientFor(key) {
   const g = typeof globalThis !== 'undefined' ? globalThis : {};
   const up = String(key || '').toUpperCase();
   const ours = OUR_CLIENTS[up] || {};
-  return { id: g[`EODB_${up}_CLIENT_ID`] || ours.id || '', secret: g[`EODB_${up}_CLIENT_SECRET`] || '' };
+  return { id: ownClientId(key) || g[`EODB_${up}_CLIENT_ID`] || ours.id || '', secret: g[`EODB_${up}_CLIENT_SECRET`] || '' };
 }
 
 export const SERVICES = [
@@ -370,7 +389,10 @@ function blocks(service, h, esc) {
       const how = service.id === 'google'
         ? ` Made in your Google account, not here: turn on 2-Step Verification first, then open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">App passwords</a>, name one Foldbase, and enter the 16 letters it shows. Spaces do not matter. Mail only: it cannot see Drive, and Google calendars and contacts need a different connection. After saving, send it to your mail helper below — saving alone does not start mail.`
         : '';
-      out.push(`<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Gmail login.</b> ${esc(AUTHKINDS.app_password.hint)}${how}</div>${row(input(`conn-${id}-email`, 'address', 'you@gmail.com') + input(`conn-${id}-password`, 'app password', 'the 16 letters Google shows', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','app_password')">${h.ic('key')} Save Gmail login</button>`)}`);
+      const inner = `<div class="note" style="margin-bottom:6px"><b>Gmail login.</b> ${esc(AUTHKINDS.app_password.hint)}${how}</div>${row(input(`conn-${id}-email`, 'address', 'you@gmail.com') + input(`conn-${id}-password`, 'app password', 'the 16 letters Google shows', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','app_password')">${h.ic('key')} Save Gmail login</button>`)}`;
+      out.push(service.id === 'google'
+        ? `<details style="margin-top:10px"><summary class="b g" style="display:inline-block;cursor:pointer">Advanced: use an app password instead</summary><div style="margin-top:8px">${inner}</div></details>`
+        : `<div style="margin-top:10px">${inner}</div>`);
     } else if (kind === 'oauth2') {
       const customCfg = service.template ? presetRow + labelRow + urlRow + row(input(`conn-${id}-authorize`, 'sign-in address', 'https://…/oauth/authorize') + input(`conn-${id}-tokenUrl`, 'token address', 'https://…/oauth/token')) + row(input(`conn-${id}-client_id`, 'client id', 'the client id from your own app console') + input(`conn-${id}-scope`, 'scope', 'scope (optional)')) : '';
       const clientNow = service.template ? '' : clientFor(service.oauth && service.oauth.client).id;
@@ -385,6 +407,17 @@ function blocks(service, h, esc) {
   return out.join('');
 }
 
+/** the person's own Google app: where to paste it when this copy's app is not registered for the address it runs at (Google answers redirect_uri_mismatch on its own page, so the fix lives here, before signing in). */
+export function ownClientBlock(service, h = {}) {
+  if (!service || service.id !== 'google') return '';
+  const esc = h.esc || ((s) => String(s == null ? '' : s));
+  const ic = h.ic || (() => '');
+  const cur = ownClientId('google');
+  return `<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Your own Google app.</b> This copy's app is not registered for every address it runs at: if Google answers “Error 400: redirect_uri_mismatch”, make a free OAuth client of your own (Google Cloud console → APIs &amp; Services → Credentials → Create Credentials → OAuth client ID → <b>Desktop app</b>; loopback needs no registered redirect) and paste its client id here. Every sign-in below then uses it.</div>`
+    + row(input('conn-google-ownclient', 'own client id', 'xxxx.apps.googleusercontent.com', 'text', cur) + `<button class="b" onclick="connOwnClient('google')">${ic('key')} Save</button>` + (cur ? `<button class="b g" onclick="connOwnClientForget('google')">${ic('trash')} Forget</button>` : ''))
+    + `<div class="note" id="conn-google-ownmsg" style="margin-top:4px">${cur ? 'Using your own Google app for sign-ins below.' : ''}</div></div>`;
+}
+
 /** one service's card: what it asks for, and whether what is saved works. `conn` is the saved login or null. */
 export function connectionCard(service, conn, h = {}) {
   const esc = h.esc || ((s) => String(s == null ? '' : s));
@@ -394,7 +427,7 @@ export function connectionCard(service, conn, h = {}) {
   const hh = { esc, ic: h.ic || (() => ''), active: h.active };
   let body;
   if (!saved) {
-    body = `<div class="note">${esc(service.note)}</div>` + durableBlock(service, null, hh) + blocks(service, { ic: hh.ic }, esc);
+    body = `<div class="note">${esc(service.note)}</div>` + durableBlock(service, null, hh) + ownClientBlock(service, hh) + blocks(service, { ic: hh.ic }, esc);
   } else {
     const what = conn.kind === 'oauth2' ? 'signed in' : conn.kind === 'app_password' ? `a Gmail login for ${conn.email || 'its address'}` : conn.kind === 'basic' ? `a username and password${conn.url ? ' for ' + conn.url : ''}` : 'an API key';
     const extra = conn.access_token && conn.until && conn.until > Date.now() ? ' (the token runs out and is fetched again)' : '';
@@ -409,7 +442,7 @@ export function connectionCard(service, conn, h = {}) {
         : row(`<button class="b" onclick="connUseChat('${id}')">${hh.ic('plug')} Use for chat &amp; coding</button>`))
       : '';
     body = `<div class="note">This device holds ${esc(what)}${esc(extra)}. It goes only to ${esc(service.name)}, for nothing else. Forgetting it here changes nothing there.</div>`
-      + failed + checkedLine + gmailNext + durableBlock(service, conn, hh)
+      + failed + checkedLine + gmailNext + durableBlock(service, conn, hh) + (id === 'google' && conn.kind !== 'oauth2' ? ownClientBlock(service, hh) : '')
       + (chatPick ? `<div style="margin-top:8px">${chatPick}</div>` : '')
       + row(`<button class="b" onclick="connTest('${id}')">${hh.ic('broadcast')} Check again</button><button class="b g" onclick="connForget('${id}')">${hh.ic('trash')} Forget</button>`);
   }
