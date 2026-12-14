@@ -5,7 +5,9 @@
 // and nothing left in the backend opens under the old device key, which is gone; a stop before the switch leaves the space as it was, with nothing
 // staged left behind; a stop after the switch is finished by the next open; another tab still holding the old key writes nothing and is told; the
 // engine keeps its entries, its device and its files, and refuses a second, different password on a change that stopped halfway.
-// Controls: before the change the old key opens every chunk and secret (so the check can fail), and the open store keeps reading and writing.
+// Also: a write refused before the switch is undone at once; a tab that was not told cannot set a second password over the first; a secret written
+// after a stop is the one kept. Controls: before the change the old key opens every chunk and secret (so the check can fail), and the open store
+// keeps reading and writing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -132,6 +134,62 @@ test('another tab that still holds the old key writes nothing once the password 
   assert.equal(told, 1); assert.equal(two.report().retired, true);
   await two.refresh(); assert.equal(told, 1, 'told once');
   one.close(); two.close();
+});
+
+// The three below were added after a mutation check (2026-12-14) in which the tests above stayed green with each of these parts of the change taken
+// out: the undo at the moment a write fails before the switch, the check that another tab has not already set a password, and the removal of a
+// staged secret that a newer write replaces after a stop. cutAt cannot show them, because it fails every call after the cut, so the undo and the
+// newer write never reach the backend; failOnce fails one call only, as a full disk or a refused write would, and the backend goes on working.
+/** a backend that refuses one call, the first that `at` names, and works before and after it */
+const failOnce = (raw, at) => {
+  let spent = false; const b = {};
+  for (const [k, f] of Object.entries(raw)) b[k] = typeof f !== 'function' ? f : (...a) => { if (!spent && at(k, a)) { spent = true; throw new Error('the disk is full'); } return f(...a); };
+  return b;
+};
+
+test('a write refused before the switch is undone at once, and the same open store can try again without leaving anything behind', async () => {
+  const raw = B.memoryBackend(); (await fill(raw)).close();
+  const before = { streams: raw.streamsSync().sort(), meta: Object.keys(raw.metaSync()).sort() };
+  const st = await B.openBrowserStore({ name: 's', backend: failOnce(raw, (k, a) => k === 'putMeta' && a[0] === 'keymode'), iterations: IT });
+  await assert.rejects(st.addPassphrase(PW), /the disk is full/);
+  assert.deepEqual(raw.streamsSync().sort(), before.streams, 'the staged copies are gone before the store is closed or opened again');
+  assert.deepEqual(Object.keys(raw.metaSync()).sort(), before.meta, 'and so is everything staged beside the data');
+  assert.equal(text(st, 'alpha'), 'one two', 'control: the open store still reads');
+  assert.deepEqual(await st.addPassphrase(PW), { finished: true }, 'the same store tries again');
+  assert.equal(raw.streamsSync().length, 2, 'one stream for each of alpha and beta, nothing orphaned by the first try');
+  st.close();
+  const again = await B.openBrowserStore({ name: 's', backend: raw, passphrase: PW });
+  assert.equal(text(again, 'alpha'), 'one two'); assert.equal(text(again, 'beta'), 'three');
+  assert.deepEqual(again.report().damaged, []);
+  again.close();
+});
+
+test('another tab that has not heard of the password cannot set its own over it: refused, and the first password and what was written under it hold', async () => {
+  const b = B.memoryBackend(), one = await fill(b), two = await B.openBrowserStore({ name: 's', backend: b, iterations: IT });
+  await one.addPassphrase(PW);
+  one.append('beta', te.encode(' four')); await one.flush();   // written under the new key after the change
+  assert.equal(two.report().retired, false, 'control: the second tab has not been told (no channel in this test)');
+  await assert.rejects(two.addPassphrase('another horse battery'), { code: 'REKEYED' });
+  one.close(); two.close();
+  await assert.rejects(B.openBrowserStore({ name: 's', backend: b, passphrase: 'another horse battery', iterations: IT }), { code: 'WRONG_PASSPHRASE' });
+  const again = await B.openBrowserStore({ name: 's', backend: b, passphrase: PW });
+  assert.equal(text(again, 'beta'), 'three four', 'what the first tab wrote after the change is still there');
+  again.close();
+});
+
+test('a secret written after a stop is the one kept: the staged older copy neither answers for it nor replaces it on the next open', async () => {
+  const raw = B.memoryBackend(); (await fill(raw)).close();
+  const st = await B.openBrowserStore({ name: 's', backend: failOnce(raw, (k, a) => k === 'putMeta' && a[0] === 'secret:seed'), iterations: IT });
+  assert.deepEqual(await st.addPassphrase(PW), { finished: false }, 'moving the staged secret into place was refused');
+  assert.ok(raw.metaSync()['rekey:secret:seed'], 'control: the staged copy of the secret is still there');
+  assert.deepEqual([...await st.getSecret('seed')], [1, 2, 3], 'the staged copy answers until it is replaced');
+  await st.putSecret('seed', new Uint8Array([9]));
+  assert.deepEqual([...await st.getSecret('seed')], [9]);
+  st.close();
+  const again = await B.openBrowserStore({ name: 's', backend: raw, passphrase: PW });
+  assert.deepEqual([...await again.getSecret('seed')], [9], 'the next open finished the change without putting the older copy back');
+  assert.ok(!Object.keys(raw.metaSync()).some((k) => k.startsWith('rekey')));
+  again.close();
 });
 
 // ---- the engine -------------------------------------------------------------------------------------------------------------------------------------

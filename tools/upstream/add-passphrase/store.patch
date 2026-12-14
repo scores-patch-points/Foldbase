@@ -1,0 +1,196 @@
+--- a/lib/browser-store.mjs
++++ b/lib/browser-store.mjs
+@@ -11,8 +11,9 @@
+ // flush() rejects with the real error, and the data stays in memory for the next flush. Stream names are stored as opaque ids (HMAC), and the real
+ // name travels inside each encrypted chunk, so writer names are not in the clear either.
+ //
+-// Keys: by default a random device key that cannot be exported, kept next to the data (this protects against reading the files or database
+-// without the page, not against someone using the unlocked profile or a compromised page). With a passphrase, the keys come from PBKDF2 and are
++// Keys: by default a random device key that cannot be exported, kept next to the data. That does NOT protect against reading the files: on
++// 2026-12-14 (exploratory, one run) its raw bytes were read from Chromium's IndexedDB files, so a copy of the profile opens the store. Nor against
++// someone using the unlocked profile or a compromised page. addPassphrase() moves a store from the device key to a passphrase. With a passphrase, the keys come from PBKDF2 and are
+ // not stored at all, so the data is unreadable without it. Not hidden: how many chunks there are, their sizes and timing.
+ // Two tabs: each writes only its own streams (give each tab its own writer id); a chunk is create-only, so two stores writing the SAME stream
+ // fail loudly instead of overwriting. refresh() reads other stores' chunks; listen() wires it to cross-tab notifications.
+@@ -37,6 +38,10 @@
+     async getMeta(k) { return meta[k]; },
+     async getOrCreateMeta(k, make) { if (!(k in meta)) meta[k] = await make(); return meta[k]; },
+     async putMeta(k, v) { meta[k] = v; },
++    // what a change of key needs (addPassphrase): removing a whole stream and a meta entry, and listing the meta entries
++    async deleteStream(stream) { chunks.delete(stream); },
++    async deleteMeta(k) { delete meta[k]; },
++    async metaKeys() { return Object.keys(meta); },
+     // test hooks
+     streamsSync: () => [...chunks.keys()], chunksSync: sorted, metaSync: () => meta, failNextPut(e, times = 1) { failPut = e; failLeft = times; }, dropChunk(stream, seq) { chunks.get(stream).delete(seq); },
+   };
+@@ -59,6 +64,9 @@
+     async getMeta(k) { return tx('meta', 'readonly', (s) => req(s.get(k))); },
+     async getOrCreateMeta(k, make) { const made = await make(); return tx('meta', 'readwrite', async (s) => { const have = await req(s.get(k)); if (have !== undefined) return have; await req(s.put(made, k)); return made; }); },
+     async putMeta(k, v) { return tx('meta', 'readwrite', (s) => req(s.put(v, k))); },
++    async deleteStream(stream) { return tx('chunks', 'readwrite', (s) => req(s.delete(IDBKeyRange.bound([stream, -Infinity], [stream, Infinity])))); },
++    async deleteMeta(k) { return tx('meta', 'readwrite', (s) => req(s.delete(k))); },
++    async metaKeys() { return tx('meta', 'readonly', (s) => req(s.getAllKeys())); },
+   };
+ }
+ 
+@@ -103,7 +111,9 @@
+         await w.write(concat([record.iv, record.ct])); await w.close();
+       });
+     },
++    async deleteStream(stream) { return locked(stream, async () => { try { await (await root()).removeEntry(stream, { recursive: true }); } catch (e) { if (!e || e.name !== 'NotFoundError') throw e; } }); },
+     getMeta: (k) => metaDb.getMeta(k), getOrCreateMeta: (k, make) => metaDb.getOrCreateMeta(k, make), putMeta: (k, v) => metaDb.putMeta(k, v),
++    deleteMeta: (k) => metaDb.deleteMeta(k), metaKeys: () => metaDb.metaKeys(),
+   };
+ }
+ 
+@@ -131,11 +141,36 @@
+ async function unseal(key, name, stream, seq, rec) { return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: rec.iv, additionalData: aad(name, stream, seq) }, key, rec.ct)); }
+ const streamId = async (mac, name, stream) => hex(new Uint8Array(await subtle().sign('HMAC', mac, te.encode(`pharos-store/1|${name}|${stream}`))).slice(0, 16));
+ 
++// ---- a change of key (addPassphrase) -----------------------------------------------------------------------------------------------------------
++// Every tab of one store takes this lock: shared to write under the device key, exclusive to change the key, so no tab writes under the old key
++// while the new one is put in place. Where there are no Web Locks (node), one process has one tab and the in-store turn (inTurn) is enough.
++const keyLock = (name, mode, fn) => (typeof navigator !== 'undefined' && navigator.locks && navigator.locks.request ? navigator.locks.request(`pharos-key:${name}`, { mode }, fn) : fn());
++const REKEY_OPS = ['deleteStream', 'deleteMeta', 'metaKeys'];
++/**
++ * A change of key that stopped part way (a closed tab, a crash) is finished if it got past its one switch (keymode = passphrase), and undone if it
++ * did not. Neither needs a key: finishing moves what was staged into place and removes the device key and the old copies; undoing removes what
++ * was staged. Safe to run again after any stop of its own.
++ */
++async function settleRekey(backend) {
++  const r = await backend.getMeta('rekey'); if (!r) return;
++  if (await backend.getMeta('keymode') === 'passphrase') {
++    for (const k of r.staged) { const v = await backend.getMeta(`rekey:${k}`); if (v !== undefined) { await backend.putMeta(k, v); await backend.deleteMeta(`rekey:${k}`); } }
++    await backend.deleteMeta('devicekeys');
++    for (const id of r.old) await backend.deleteStream(id);
++  } else {
++    for (const id of r.new) await backend.deleteStream(id);
++    for (const k of r.staged) await backend.deleteMeta(`rekey:${k}`);
++  }
++  await backend.deleteMeta('rekey');
++}
++
+ // ---- the store -------------------------------------------------------------------------------------------------
+ export async function openBrowserStore({ name = 'pharos', backend, passphrase, iterations = 600000, encrypt, unsafePlaintext } = {}) {
+   if (encrypt === false || unsafePlaintext) throw fail('NO_PLAINTEXT', 'persisted stores are always encrypted: there is no plaintext mode');
+   if (!backend) throw fail('NO_BACKEND', 'openBrowserStore needs a backend (idbBackend() in a browser)');
+-  const mode = await backend.getMeta('keymode');
++  const canRekey = REKEY_OPS.every((k) => typeof backend[k] === 'function');
++  if (canRekey && await backend.getMeta('rekey') !== undefined) await keyLock(name, 'exclusive', () => settleRekey(backend));
++  let mode = await backend.getMeta('keymode');
+   let keys;
+   if (mode === undefined) {
+     if (passphrase) {
+@@ -148,10 +183,20 @@
+     keys = await deriveFromPassphrase(passphrase, await backend.getMeta('salt'), await backend.getMeta('iterations'));
+     try { await unseal(keys.aes, name, '_check', 0, await backend.getMeta('check')); } catch (err) { throw fail('WRONG_PASSPHRASE', 'wrong passphrase'); }
+   } else { keys = await backend.getMeta('devicekeys'); if (!keys) throw fail('NO_KEY', 'the device key for this store is missing: the data cannot be read'); }
++  if (mode === undefined) mode = passphrase ? 'passphrase' : 'device';
+ 
+   const streams = new Map();   // stream name -> { bytes: Uint8Array, id, nextSeq, known: Set<seq> , chunks: number }
+   const queue = new Map();     // stream name -> [Uint8Array] not yet persisted
+   const damaged = [], gaps = []; let lastError = null, flushing = null, scheduled = false; const watchers = new Set();
++  // A change of key (addPassphrase). `retired`: another tab gave this store a password, so this tab's key is the old one and it writes nothing more.
++  // `rekeying`: this tab is giving it one (secrets wait for it; secrets already being written are let finish first). `unfinished`: the switch was
++  // made but removing the old copies stopped, so the staged copy of a secret is the one to read until the next open finishes it (settleRekey).
++  let retired = false, rekeying = null, unfinished = false; const rekeyWatchers = new Set(), secretWrites = new Set();
++  const retire = () => { if (retired) return; retired = true; clearTimeout(retryTimer); for (const w of rekeyWatchers) try { w(); } catch (e) { /* a watcher must not break the store */ } };
++  const REKEYED = () => fail('REKEYED', 'this space was given a password in another tab: open it again with the password');
++  /** before writing under the device key: no other tab has changed the key. Refused, and the store retired, if one has. */
++  const stillMine = async () => { if (retired) throw REKEYED(); if (mode === 'device' && canRekey && await backend.getMeta('keymode') !== 'device') { retire(); throw REKEYED(); } };
++  const underDeviceKey = (fn) => (mode === 'device' && canRekey ? keyLock(name, 'shared', fn) : fn());
+   // A stream is a buffer with room to spare (`buf`, of which `len` bytes are the stream). An append fills the room and, when it is full, copies once into one twice as large, so the cost of an append does not
+   // follow the size of the stream (it used to copy the whole stream into a new array every time: 25% of a write at 4,000 entries). Nothing outside reads `buf` beyond `len`.
+   const grab = (n) => { let s = streams.get(n); if (!s) streams.set(n, s = { buf: new Uint8Array(0), len: 0, id: null, nextSeq: 1, seen: new Set(), stamp: 0 }); return s; };
+@@ -207,11 +252,44 @@
+   }
+   let retries = 0, retryTimer = null;
+   // a background save that fails is retried with backoff (and stays visible in report() until it succeeds): a transient error heals, a persistent one is never silent
+-  const schedule = () => { if (scheduled) return; scheduled = true; queueMicrotask(() => { scheduled = false; flush().then(() => { retries = 0; }, () => { clearTimeout(retryTimer); retryTimer = setTimeout(schedule, Math.min(30000, 200 * 2 ** retries++)); if (retryTimer.unref) retryTimer.unref(); }); }); };
++  const schedule = () => { if (scheduled) return; scheduled = true; queueMicrotask(() => { scheduled = false; flush().then(() => { retries = 0; }, () => { clearTimeout(retryTimer); if (retired) return; retryTimer = setTimeout(schedule, Math.min(30000, 200 * 2 ** retries++)); if (retryTimer.unref) retryTimer.unref(); }); }); };
++  // every write of chunks, and a change of key, takes its turn here: one at a time, in order
++  const inTurn = (fn) => (flushing = (flushing || Promise.resolve()).catch(() => {}).then(fn));
+   function flush() {
+-    const run = async () => { try { await persist(); lastError = null; } catch (e) { lastError = e; throw (e && e.code === 'EXISTS' ? fail('EXISTS', `another writer already owns this stream (${e.message}); give each tab its own writer id`) : e); } };
+-    flushing = (flushing || Promise.resolve()).catch(() => {}).then(run).then(() => { if (store._announce) store._announce(); });
+-    return flushing;
++    const run = async () => { try { await underDeviceKey(async () => { await stillMine(); await persist(); }); lastError = null; } catch (e) { lastError = e; throw (e && e.code === 'EXISTS' ? fail('EXISTS', `another writer already owns this stream (${e.message}); give each tab its own writer id`) : e); } };
++    return inTurn(run).then(() => { if (store._announce) store._announce(); });
++  }
++
++  /** the change of key itself, in its turn and under the exclusive lock (addPassphrase) */
++  async function rekey(pass) {
++    if (await backend.getMeta('keymode') !== 'device') { retire(); throw REKEYED(); }   // another tab got there first
++    while (secretWrites.size) await Promise.all([...secretWrites].map((p) => p.catch(() => {})));
++    await persist(); await load(false);   // what this tab still had queued, and what other tabs wrote
++    const salt = globalThis.crypto.getRandomValues(new Uint8Array(16)), next = await deriveFromPassphrase(pass, salt, iterations);
++    const old = await backend.streams(), plan = [];
++    for (const [nm, s] of streams) {
++      if (!s.seen.size) continue;   // nothing of it is saved yet: it is saved under the new key when its turn comes
++      const queued = (queue.get(nm) || []).reduce((n, p) => n + p.length, 0), saved = s.buf.slice(0, s.len - queued);   // queued bytes follow under the new key
++      plan.push({ s, nm, saved, id: await streamId(next.mac, name, nm) });
++    }
++    const secrets = [];
++    for (const k of await backend.metaKeys()) if (typeof k === 'string' && k.startsWith('secret:')) { const rec = await backend.getMeta(k); if (rec != null) secrets.push([k, rec]); }
++    await backend.putMeta('rekey', { v: 1, old, new: plan.map((p) => p.id), staged: ['salt', 'iterations', 'check', ...secrets.map(([k]) => k)] });   // first: a stop anywhere after this is finished or undone
++    try {
++      for (const p of plan) { const nb = te.encode(p.nm); await backend.putChunk(p.id, 1, await seal(next.aes, name, p.id, 1, concat([new Uint8Array([nb.length >> 8, nb.length & 255]), nb, p.saved])), { replace: true }); }
++      for (const [k, rec] of secrets) {
++        let plain; try { plain = await unseal(keys.aes, name, k, 0, rec); } catch (err) { throw fail('BAD_SECRET', `secret "${k.slice(7)}" does not open under this device's key, so it cannot be carried over`); }
++        await backend.putMeta(`rekey:${k}`, await seal(next.aes, name, k, 0, plain));
++      }
++      await backend.putMeta('rekey:salt', salt); await backend.putMeta('rekey:iterations', iterations);
++      await backend.putMeta('rekey:check', await seal(next.aes, name, '_check', 0, te.encode('pharos-ok')));
++      await backend.putMeta('keymode', 'passphrase');   // THE switch: from here the store opens only with the passphrase
++    } catch (e) { try { await settleRekey(backend); } catch (err) { /* the next open undoes it */ } throw e; }
++    keys = next; mode = 'passphrase'; gaps.length = 0;
++    for (const s of streams.values()) { s.id = null; s.seen = new Set(); s.nextSeq = 1; }
++    for (const p of plan) { p.s.id = p.id; p.s.seen = new Set([1]); p.s.nextSeq = 2; }
++    try { await settleRekey(backend); unfinished = false; } catch (e) { unfinished = true; lastError = e; }
++    return { finished: !unfinished };
+   }
+ 
+   const store = {
+@@ -224,15 +302,38 @@
+     watch(cb) { watchers.add(cb); return () => watchers.delete(cb); },
+     flush,
+     /** keep a small secret (an account seed, a token) encrypted beside the data, bound to its name; null if absent */
+-    async putSecret(secretName, bytes) { const rec = await seal(keys.aes, name, `secret:${secretName}`, 0, bytes); await backend.putMeta(`secret:${secretName}`, rec); },
+-    async getSecret(secretName) { const rec = await backend.getMeta(`secret:${secretName}`); if (rec === undefined) return null; try { return await unseal(keys.aes, name, `secret:${secretName}`, 0, rec); } catch (err) { throw fail('BAD_SECRET', `secret "${secretName}" failed to decrypt: tampered, moved, or wrong key`); } },
++    async putSecret(secretName, bytes) {
++      while (rekeying) await rekeying.catch(() => {});
++      const k = `secret:${secretName}`;
++      const p = underDeviceKey(async () => { await stillMine(); await backend.putMeta(k, await seal(keys.aes, name, k, 0, bytes)); if (unfinished) await backend.deleteMeta(`rekey:${k}`); });
++      secretWrites.add(p); try { await p; } finally { secretWrites.delete(p); }
++    },
++    async getSecret(secretName) { while (rekeying) await rekeying.catch(() => {}); let rec = unfinished ? await backend.getMeta(`rekey:secret:${secretName}`) : undefined; if (rec === undefined) rec = await backend.getMeta(`secret:${secretName}`); if (rec === undefined) return null; try { return await unseal(keys.aes, name, `secret:${secretName}`, 0, rec); } catch (err) { throw fail('BAD_SECRET', `secret "${secretName}" failed to decrypt: tampered, moved, or wrong key`); } },
+     /** stop background retries and cross-tab listening */
+     close() { clearTimeout(retryTimer); },
+     /** read what other stores have written since (their chunks), into memory */
+-    async refresh() { const before = [...streams.values()].reduce((n, s) => n + s.len, 0); await load(false); if ([...streams.values()].reduce((n, s) => n + s.len, 0) !== before) for (const w of watchers) try { w(); } catch (e) { /* a watcher must not break refresh */ } },
++    async refresh() { if (retired || rekeying) return; if (mode === 'device' && canRekey && await backend.getMeta('keymode') !== 'device') return retire(); const before = [...streams.values()].reduce((n, s) => n + s.len, 0); await load(false); if ([...streams.values()].reduce((n, s) => n + s.len, 0) !== before) for (const w of watchers) try { w(); } catch (e) { /* a watcher must not break refresh */ } },
+     /** call refresh() whenever another tab announces a write (BroadcastChannel); returns a stop function */
+     listen(channelName = `pharos:${name}`) { if (typeof BroadcastChannel === 'undefined') return () => {}; const bc = new BroadcastChannel(channelName); bc.onmessage = () => { store.refresh().catch(() => {}); }; store._announce = () => { try { bc.postMessage(1); } catch (e) { /* closed */ } }; return () => { store._announce = null; bc.close(); }; },
+-    report() { const pending = [...queue.values()].reduce((n, parts) => n + parts.length, 0); return { encrypted: true, backend: backend.kind || 'custom', keymode: mode || (passphrase ? 'passphrase' : 'device'), streams: streams.size, unpersisted: pending, damaged: damaged.slice(), gaps: gaps.slice(), lastError: lastError && String(lastError.message || lastError) }; },
++    /**
++     * Put a password on a store that has none. Everything is sealed again under keys made from it (PBKDF2, as when a store is made with one), and the
++     * device key kept beside the data is deleted with the copies it opens. One switch decides (keymode): a stop before it leaves the store as it was,
++     * a stop after it is finished by the next open. Resolves { finished }: false means the password holds but removing the old copies stopped, and the
++     * next open removes them. What the device's own storage keeps of deleted records until it compacts is not in this code's reach.
++     */
++    async addPassphrase(pass) {
++      if (typeof pass !== 'string' || !pass) throw fail('NEEDS_PASSPHRASE', 'a passphrase is needed');
++      if (mode !== 'device') throw fail('HAS_PASSPHRASE', 'this store already has a passphrase');
++      if (!canRekey) throw fail('NO_REKEY', 'this backend cannot remove what it holds, so its key cannot be changed');
++      if (retired) throw REKEYED();
++      if (rekeying) throw fail('BUSY', 'a passphrase is already being added');
++      const job = inTurn(() => keyLock(name, 'exclusive', () => rekey(pass)));
++      rekeying = job;
++      try { const out = await job; if (store._announce) store._announce(); return out; } finally { rekeying = null; }
++    },
++    /** called once if another tab gives this store a password: this tab holds the old key, writes nothing more, and should open the store again */
++    onRekeyed(cb) { rekeyWatchers.add(cb); return () => rekeyWatchers.delete(cb); },
++    report() { const pending = [...queue.values()].reduce((n, parts) => n + parts.length, 0); return { encrypted: true, backend: backend.kind || 'custom', keymode: mode, retired, streams: streams.size, unpersisted: pending, damaged: damaged.slice(), gaps: gaps.slice(), lastError: lastError && String(lastError.message || lastError) }; },
+   };
+   return store;
+ }
