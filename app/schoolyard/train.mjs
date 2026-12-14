@@ -16,7 +16,7 @@ import { EXERCISES } from './pages.mjs';
 import { startYard } from './yard.mjs';
 
 const require = createRequire(import.meta.url);
-const { cdpDriver, makeAgent, loadHints, saveHint, loadRejects, saveReject } = require('../../desktop/drive-agent.cjs');
+const { cdpDriver, makeAgent, loadHints, saveHint, loadRejects, saveReject, saveFailure } = require('../../desktop/drive-agent.cjs');
 const HINTS = `${process.env.HOME}/.foldbase/schoolyard-hints.jsonl`;
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
 const PORT = Number(opt('--port', 9333)), ROUNDS = Number(opt('--rounds', 3)), INTERNET = argv.includes('--internet');
@@ -36,9 +36,9 @@ function connect(target) {
 }
 
 let asks = 0;
-const ask = async (model, prompt) => {
+const ask = async (model, prompt, { tokens = 8 } = {}) => {
   asks++;
-  const r = await fetch('http://127.0.0.1:11434/api/generate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, prompt, stream: false, options: { temperature: 0, num_predict: 8 } }) });
+  const r = await fetch('http://127.0.0.1:11434/api/generate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, prompt, stream: false, options: { temperature: 0, num_predict: tokens } }) });
   return String((await r.json()).response).trim();
 };
 
@@ -67,7 +67,7 @@ async function openAndDrive(url, goal, { check, verify, allow = null }) {
   if (allow) { const real = driver.click.bind(driver); driver.click = async (at) => { if (!allow.includes(String(at.text || '').trim())) throw new Error(`refused: ${JSON.stringify(at.text)} is not part of this lesson`); return real(at); }; }
   const hints = loadHints(HINTS, fs), negatives = loadRejects(HINTS, fs);   // both loops: what worked, and what did not
   const askedBefore = asks;
-  const agent = makeAgent({ driver, smart: { ask }, hints, negatives, attempts: 3, backoffMs: 300, learn: (x) => saveHint(HINTS, fs, x), reject: (x) => saveReject(HINTS, fs, x) });
+  const agent = makeAgent({ driver, smart: { ask, careful: false }, hints, negatives, attempts: 3, backoffMs: 300, learn: (x) => saveHint(HINTS, fs, x), reject: (x) => saveReject(HINTS, fs, x), fail: (x) => saveFailure(HINTS, fs, x) });
   let ok = false, why = '';
   try {
     await agent.pick(goal, { verify, expect: verify && verify.chooser ? (_a, { opened }) => opened : undefined });

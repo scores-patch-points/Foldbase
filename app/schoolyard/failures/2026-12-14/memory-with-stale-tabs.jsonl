@@ -1,0 +1,36 @@
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:08:23.065Z"}
+{"goal":"127.0.0.1 :: file-upload","control":{"text":"Upload file","aria":"","role":"button"},"at":"2026-12-14T15:08:29.097Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:08:29.098Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:08:39.863Z"}
+{"goal":"127.0.0.1 :: note-save","control":{"text":"Save as file","aria":"","role":"button"},"at":"2026-12-14T15:08:44.852Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:08:50.892Z"}
+{"goal":"127.0.0.1 :: file-upload","control":{"text":"Upload file","aria":"","role":"button"},"at":"2026-12-14T15:08:56.934Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:08:56.937Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:09:07.803Z"}
+{"goal":"127.0.0.1 :: note-save","control":{"text":"Save as file","aria":"","role":"button"},"at":"2026-12-14T15:09:12.587Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:09:18.649Z"}
+{"goal":"127.0.0.1 :: file-upload","control":{"text":"Upload file","aria":"","role":"button"},"at":"2026-12-14T15:09:24.704Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:09:24.706Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:09:35.514Z"}
+{"goal":"127.0.0.1 :: note-save","control":{"text":"Save as file","aria":"","role":"button"},"at":"2026-12-14T15:09:40.283Z"}
+{"concept":"file-step-upload","control":{"text":"New"},"strength":10,"sites":["127.0.0.1"],"kind":"lesson","goal":"127.0.0.1 :: file-step-upload","rejected":false,"at":"2026-12-14T15:09:55.392Z"}
+{"concept":"file-upload","control":{"text":"Upload file"},"strength":4,"sites":["127.0.0.1"],"kind":"lesson","goal":"127.0.0.1 :: file-upload","rejected":false,"at":"2026-12-14T15:09:55.393Z"}
+{"concept":"note-save","control":{"text":"Save as file"},"strength":4,"sites":["127.0.0.1"],"kind":"lesson","goal":"127.0.0.1 :: note-save","rejected":false,"at":"2026-12-14T15:09:55.393Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:10:01.488Z"}
+{"goal":"127.0.0.1 :: file-upload","control":{"text":"Upload file"},"at":"2026-12-14T15:10:07.558Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:10:07.560Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:10:18.408Z"}
+{"goal":"127.0.0.1 :: note-save","control":{"text":"Save as file"},"at":"2026-12-14T15:10:23.199Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:10:29.259Z"}
+{"goal":"127.0.0.1 :: file-upload","control":{"text":"Upload file"},"at":"2026-12-14T15:10:35.325Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:10:35.326Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:10:46.132Z"}
+{"goal":"127.0.0.1 :: note-save","control":{"text":"Save as file"},"at":"2026-12-14T15:10:50.900Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:10:56.949Z"}
+{"goal":"127.0.0.1 :: file-upload","control":{"text":"Upload file"},"at":"2026-12-14T15:11:03.006Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:11:03.008Z"}
+{"goal":"127.0.0.1 :: file-step-upload","control":{"text":"New","aria":""},"at":"2026-12-14T15:11:13.864Z"}
+{"goal":"127.0.0.1 :: note-save","control":{"text":"Save as file"},"at":"2026-12-14T15:11:18.658Z"}
+{"concept":"file-step-upload","control":{"text":"New"},"strength":19,"sites":["127.0.0.1"],"kind":"lesson","goal":"127.0.0.1 :: file-step-upload","rejected":false,"at":"2026-12-14T15:11:33.708Z"}
+{"concept":"file-upload","control":{"text":"Upload file"},"strength":7,"sites":["127.0.0.1"],"kind":"lesson","goal":"127.0.0.1 :: file-upload","rejected":false,"at":"2026-12-14T15:11:33.709Z"}
+{"concept":"note-save","control":{"text":"Save as file"},"strength":7,"sites":["127.0.0.1"],"kind":"lesson","goal":"127.0.0.1 :: note-save","rejected":false,"at":"2026-12-14T15:11:33.709Z"}

@@ -13,8 +13,7 @@ const require = createRequire(import.meta.url);
 const Alhazen = require('/Users/mlacy/Downloads/workspace/Alhazen/alhazen.js');
 export const NOTES = `${process.env.HOME}/.foldbase/study.jsonl`;
 
-const STOP = new Set(['the', 'a', 'an', 'my', 'to', 'of', 'on', 'in', 'with', 'and', 'or', 'for', 'it', 'this', 'that', 'is', 'from']);
-export const conceptOf = (goal) => [...new Set(String(goal || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)))].sort().join('-');
+export const { conceptOf } = require('../../desktop/drive-agent.cjs');   // the same referents the agent's memory uses
 
 /** the notes kept so far, by concept: Map<concept, string[]> */
 export function loadNotes(file = NOTES, fsLike = fs) {

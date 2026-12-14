@@ -13,9 +13,8 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
-const { idOf } = createRequire(import.meta.url)('../../desktop/drive-agent.cjs');   // a control is its name and where it sits
+const { idOf, conceptOf } = createRequire(import.meta.url)('../../desktop/drive-agent.cjs');   // one naming of controls and of concepts
 
-const conceptOf = (goal) => [...new Set(String(goal || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !new Set(['the', 'a', 'an', 'my', 'to', 'of', 'on', 'in', 'with', 'and', 'or', 'for', 'it', 'this', 'that', 'is', 'from']).has(w)))].sort().join('-');
 const siteOf = (goal) => String(goal || '').includes(' :: ') ? String(goal).split(' :: ')[0] : '';
 
 /** read the log into what was tried: Map<concept, { wins: Map<control, {sites:Set, n}>, losses: Map<control, {sites:Set, n}> }> */

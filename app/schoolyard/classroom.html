@@ -1,0 +1,201 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classroom</title>
+<style>
+  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent); --ok: #1a8f4c; --no: #c93a3a; --ask: #a86a00; }
+  body { font: 14px/1.45 system-ui; margin: 0; padding: 14px; }
+  h1 { font-size: 17px; margin: 0 0 2px; } h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; opacity: .65; margin: 14px 0 6px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; align-items: center; }
+  button, select { font: inherit; padding: 4px 10px; }
+  .grid { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  iframe { width: 100%; height: 330px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color-scheme: light; }
+  #goal { font-size: 16px; font-weight: 600; } #why { opacity: .7; margin-bottom: 8px; min-height: 2.9em; }
+  #log, #memory { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 12px/1.6 ui-monospace, monospace; height: 190px; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; } td, th { border: 1px solid var(--line); padding: 3px 7px; text-align: center; white-space: nowrap; } th:first-child, td:first-child { text-align: left; }
+  .ok { color: var(--ok); } .no { color: var(--no); } .ask { color: var(--ask); } .dim { opacity: .65; }
+  .scroll { overflow-x: auto; }
+  #prompt { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; max-height: 260px; overflow: auto; margin: 0; }
+  #say { flex: 1 1 260px; font: inherit; padding: 4px 8px; }
+</style>
+<h1>The agent's classroom</h1>
+<div id="status" class="dim">getting ready</div>
+<div class="bar">
+  <button id="again">Forget and watch from the start</button>
+  <button id="round">Teach one round</button>
+  <button id="nap">Sleep on it</button>
+  <button id="stop">Stop</button>
+  <label>Speed <select id="speed"><option value="1600">slow</option><option value="900" selected>steady</option><option value="250">fast</option></select></label>
+</div>
+<div class="bar">
+  <input id="say" placeholder="Type a goal in any language, typos and all, then pick a page">
+  <select id="where"></select>
+  <button id="try">Try it</button>
+</div>
+<div class="grid">
+  <section>
+    <div id="goal">&nbsp;</div>
+    <div id="why">&nbsp;</div>
+    <iframe id="room" title="the lesson page"></iframe>
+    <h2>What it is doing</h2>
+    <div id="log"></div>
+    <h2>The last thing it asked the model, word for word</h2>
+    <pre id="prompt">nothing yet</pre>
+  </section>
+  <section>
+    <h2 style="margin-top:0">Score (number = times it needed the model)</h2>
+    <div class="scroll"><table id="score"></table></div>
+    <h2>What it remembers (newest first)</h2>
+    <div id="memory"></div>
+  </section>
+</div>
+<script src="/agent.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const post = (url, data, method = 'POST') => fetch(url, { method, headers: { 'x-classroom': '1', 'content-type': 'application/json' }, body: data });
+const speed = () => Number($('speed').value);
+const room = $('room');
+let lessons = [], rounds = [], memory = '', saving = Promise.resolve(), busy = false, stopping = false;
+
+// the agent's memory functions expect a file: this is one, kept here and saved line by line
+const memFs = { readFileSync: () => memory, appendFileSync: (_f, line) => { memory += line; saving = saving.then(() => post('/memory', line)); showMemory(); } };
+
+const say = (text, cls = '') => { const d = document.createElement('div'); d.textContent = text; d.className = cls; $('log').append(d); $('log').scrollTop = $('log').scrollHeight; };
+const status = (text) => { $('status').textContent = text; };
+const lastPrompt = (prompt, answer) => { $('prompt').textContent = `${prompt}\n\n→ it answered: ${answer}`; };
+const named = (c) => `"${c.text || c.aria || 'it'}"${c.where && c.where !== 'page' ? ` (in ${c.where})` : ''}`;
+const about = (goal) => String(goal).split(' :: ').pop().split('-').join(' ');
+
+function showMemory() {
+  const rows = memory.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).reverse();
+  $('memory').replaceChildren(...rows.map((x) => {
+    const d = document.createElement('div');
+    if (x.failed) { d.textContent = `⚠ ${about(x.goal)}: ${x.tried ? `tried ${named(x.tried)}, ` : ''}${x.why}`; d.className = 'ask'; return d; }
+    d.textContent = x.kind === 'lesson' ? `★ lesson: ${about(x.goal)} → ${named(x.control)} (strength ${x.strength})`
+      : x.rejected ? `✗ ${about(x.goal)}: not ${named(x.control)}` : `✓ ${about(x.goal)} → ${named(x.control)}`;
+    d.className = x.rejected ? 'no' : 'ok';
+    return d;
+  }));
+  if (!rows.length) $('memory').textContent = 'nothing yet';
+}
+
+function showScore() {
+  const cell = (tag, text, cls = '') => { const c = document.createElement(tag); c.textContent = text; c.className = cls; return c; };
+  const row = (cells) => { const r = document.createElement('tr'); r.append(...cells); return r; };
+  const head = row([cell('th', 'lesson'), ...rounds.map((_r, i) => cell('th', `round ${i + 1}`))]);
+  const body = lessons.map((ex) => row([cell('td', ex.id), ...rounds.map((r) => { const x = r[ex.id]; return x ? cell('td', `${x.ok ? '✓' : '✗'} ${x.asks}`, x.ok ? 'ok' : 'no') : cell('td', '·', 'dim'); })]));
+  $('score').replaceChildren(head, ...body);
+}
+
+/** the real driver, given this page in place of a debugger connection: the same queries run in the lesson's frame */
+function driverFor() {
+  let chooser = null;
+  const api = {
+    on: (_e, cb) => { chooser = cb; },
+    async sendCommand(method, params = {}) {
+      const w = room.contentWindow;
+      if (method === 'Runtime.evaluate') return { result: { value: await w.eval(params.expression) } };
+      if (method === 'Input.dispatchMouseEvent' && params.type === 'mouseReleased') { const el = w.document.elementFromPoint(params.x, params.y); if (el) el.click(); }
+      return {};
+    },
+  };
+  const driver = DriveAgent.cdpDriver(api);
+  const real = driver.click.bind(driver);
+  driver.click = async (at) => { say(`clicks ${named(at)}`); await driver.spotlight(at); await pause(speed()); await real(at); };
+  driver.think = async (line) => say(line, 'ask');
+  driver.hidden = async () => false;   // a click made inside the page always lands, watched or not
+  // what the page would have shown as a system window is noted here, outside the page, so it never counts as the page changing
+  const w = room.contentWindow;
+  w.alert = (m) => say(`  a decoy answered: "${m}"`, 'dim');
+  w.document.addEventListener('click', (e) => { if (e.target.type !== 'file') return; e.preventDefault(); say('  the file chooser opened', 'ok'); chooser(null, 'Page.fileChooserOpened', { backendNodeId: 0 }); }, true);
+  return driver;
+}
+
+const open = (id) => new Promise((resolve) => { room.onload = () => resolve(); room.src = `/x/${id}?t=${Date.now()}`; });
+
+async function lesson(ex) {
+  $('goal').textContent = `Goal: ${ex.goal}`; $('why').textContent = ex.why;
+  await open(ex.id);
+  say(`— ${ex.id}: "${ex.goal}"`);
+  await pause(speed());
+  const driver = driverFor();
+  let asks = 0;
+  const ask = async (model, prompt, { tokens = 8 } = {}) => {
+    asks++; say(tokens > 8 ? '  nothing it knows fits: asks the model what the goal means' : '  asks the model which button', 'ask');
+    const r = await post('/ask', JSON.stringify({ model, prompt, tokens })); if (!r.ok) throw new Error(await r.text());
+    const { response } = await r.json(); lastPrompt(prompt, response); return response;
+  };
+  const agent = DriveAgent.makeAgent({
+    driver, smart: { ask, careful: false }, attempts: 3, backoffMs: 300,
+    hints: DriveAgent.loadHints('memory', memFs), negatives: DriveAgent.loadRejects('memory', memFs),
+    learn: (x) => { DriveAgent.saveHint('memory', memFs, x); say(`  remembers: ${about(x.goal)} → ${named(x.control)}`, 'ok'); },
+    reject: (x) => { DriveAgent.saveReject('memory', memFs, x); say(`  remembers this was wrong: ${named(x.control)}`, 'no'); },
+    fail: (x) => DriveAgent.saveFailure('memory', memFs, x),
+    journal: (x) => { if (x.ok === false) say(`  try ${x.attempt} did not do it`, 'dim'); },
+  });
+  let ok = false;
+  try {
+    const chooses = ex.check === 'chooser';
+    await agent.pick(ex.goal, { verify: chooses ? { chooser: true } : null, expect: chooses ? (_after, { opened }) => opened : undefined });
+    ok = chooses || room.contentWindow.__pressed.length === 1;
+  } catch (e) { say(`  gave up: ${String(e.message || e).slice(0, 120)}`, 'no'); }
+  say(ok ? '  reached the goal' : '  missed', ok ? 'ok' : 'no');
+  return { ok, asks };
+}
+
+async function round() {
+  const r = {}; rounds.push(r); showScore();
+  for (const ex of lessons) {
+    if (stopping) return;
+    status(`round ${rounds.length}: ${ex.id}`);
+    r[ex.id] = await lesson(ex); showScore();
+    await saving; await pause(speed());
+  }
+}
+
+async function nap() {
+  status('sleeping: turning experience into lessons');
+  await saving;
+  const r = await (await post('/sleep', '')).json();
+  memory = await (await fetch('/memory')).text(); showMemory();
+  say(`— slept over ${r.lines} lines: ${r.lessons.length} lessons`, 'ask');
+  for (const x of r.lessons) say(`  ★ ${about(x.concept)} → ${named(x.control)}`, 'ask');
+  await pause(speed() * 2);
+}
+
+async function run(work) {
+  if (busy) return;
+  busy = true; stopping = false;
+  for (const id of ['again', 'round', 'nap', 'try']) $(id).disabled = true;
+  try { await work(); status(stopping ? 'stopped' : 'done: press a button to go on'); }
+  catch (e) { status(`stopped by an error: ${e.message || e}`); }
+  busy = false;
+  for (const id of ['again', 'round', 'nap', 'try']) $(id).disabled = false;
+}
+
+async function course() {
+  await saving; await post('/memory', '', 'DELETE');
+  memory = ''; rounds = []; $('log').replaceChildren(); showMemory(); showScore();
+  say('starting with an empty memory', 'dim');
+  for (const step of [round, round, nap, round]) { if (stopping) return; await step(); }
+}
+
+$('again').onclick = () => run(course);
+$('round').onclick = () => run(round);
+$('nap').onclick = () => run(nap);
+// your own words, on one of the pages: nothing is scored, you just watch what it makes of them
+const tryIt = () => { const goal = $('say').value.trim(), ex = lessons.find((x) => x.id === $('where').value); if (!goal || !ex) return; run(async () => { say(`— your goal, on ${ex.id}`, 'ask'); await lesson({ ...ex, goal, why: 'your own goal', check: ex.check }); }); };
+$('try').onclick = tryIt;
+$('say').onkeydown = (e) => { if (e.key === 'Enter') tryIt(); };
+$('stop').onclick = () => { stopping = true; status('stopping after this lesson'); };
+
+(async () => {
+  lessons = await (await fetch('/lessons')).json();
+  $('where').replaceChildren(...lessons.map((x) => new Option(`on: ${x.id}`, x.id)));
+  memory = await (await fetch('/memory')).text();
+  showMemory(); showScore();
+  if (!memory) run(course); else status('it already has a memory here: teach a round, or forget and watch from the start');
+})();
+</script>
