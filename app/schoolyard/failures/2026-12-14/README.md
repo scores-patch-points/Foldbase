@@ -128,6 +128,13 @@ Cases: `massive-ask-cases.jsonl`; curves: `massive-ask-curves.json`; one round a
 | Calendar, first run: 7 done, 2 wrong, 1 not done | the model rewrote "le médecin" as "médical" | fixed: the title must be the request's own words, checked before saving |
 | Calendar, second run: 9 done, 1 not done | design 4: three tries went to "Add" and the video-link button, never the save button | open. Held designs 101-110 not run |
 
+## Exam 6, held designs 101-110 (run once, now used)
+
+6 done, 4 wrong, 0 not done. All four wrong ones are the date: "Saturday" (101, 106) and "金曜日", Friday
+(103, 108), were each saved as Sunday the 20th. The model's reading of the weekday was wrong, so the saved event
+matched what it expected and no error showed. Two passing German titles (102, 107) are the whole sentence.
+Not tried yet: check the date against a second source (the weekday the request names) before saving.
+
 ## Mistakes in how the work was done
 
 - "Closed my tabs: 5" was reported while nothing closed: the app has no `close` command, only `closetab`. 92 tabs piled up.
