@@ -151,7 +151,9 @@ export async function install({ home = process.env.HOME || os.homedir(), relay =
   // the desktop app's Electron is installed once, from the copy this was run from, and kept across updates (update.mjs sets it aside and puts it back):
   // without it the launcher stays an app window of Brave, Chrome or Edge. A failed copy only means that window, so it never fails the install.
   const srcDeps = path.join(here, '..', '..', 'desktop', 'node_modules'), dstDeps = path.join(dir, 'desktop', 'node_modules');
-  if (source === SOURCE && !exists(dstDeps) && exists(srcDeps)) await fsp.cp(srcDeps, dstDeps, { recursive: true }).catch(() => {});
+  // ditto, not a plain copy: an Electron .app is held together by relative symlinks inside its frameworks, and a copy that rewrites them
+  // breaks the bundle ("icudtl.dat not found in bundle"). ditto keeps the bundle as Apple made it.
+  if (source === SOURCE && !exists(dstDeps) && exists(srcDeps)) await exec(process.platform === 'darwin' ? '/usr/bin/ditto' : 'cp', process.platform === 'darwin' ? [srcDeps, dstDeps] : ['-R', srcDeps, dstDeps]).catch(() => {});
   await writeBundle(app, { node, iconSource: path.join(dir, 'app', 'icon-512.png') });
   return { app, dir, update: got, version: fs.readFileSync(path.join(dir, 'VERSION'), 'utf8').trim() };
 }
