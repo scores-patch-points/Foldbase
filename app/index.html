@@ -94,6 +94,7 @@ const framed=new URLSearchParams(location.search).get('framed');
 const spaceName=()=>framed||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||(JSON.parse(localStorage.getItem('eodb-spaces')||'[]')[0])||'Work';
 import * as Passkey from './keys/con-figure/passkey.mjs';window.EODB_PASSKEY=Passkey;
 import * as Stay from './keys/sig-figure/stay.mjs';
+import {nudge as safetyNudge} from './safety-nudge.mjs';window.EODB_NUDGE=safetyNudge;
 // is this the password of the open space? asked before a passkey is made to stand in for it
 window.EODB_CHECKPW=async(password)=>{const space=window.__SPACE||spaceName();try{const s=await B.openBrowserStore({name:space,backend:(await B.autoBackend('eodb-log-'+space)).backend,passphrase:password});s.close();return true;}catch(e){if(e&&e.code==='WRONG_PASSPHRASE')return false;throw e;}};
 const keymodeFor=async(space)=>{try{return await (await B.autoBackend('eodb-log-'+(space||spaceName()))).backend.getMeta('keymode');}catch{return null;}};
@@ -3026,7 +3027,7 @@ async function afterOpen(){
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share().then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
-   if(typeof presenceTick==='function')presenceTick();if(typeof rmDriveKick==='function')rmDriveKick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
+   if(typeof presenceTick==='function')presenceTick();if(typeof rmDriveKick==='function')rmDriveKick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});if(ENGINE.onLocked)ENGINE.onLocked(()=>{LOCKING=true;location.reload();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
  storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}});
  if(UNSAVED){guardUnsaved();render();}}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
@@ -3781,8 +3782,8 @@ let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidde
 function vSecurity(part){const sw=(icon,title,why,on,change,off)=>'<label class="mrow'+(off?' off':'')+'">'+ic(icon)+'<span><b>'+title+'</b><div class="note">'+why+'</div></span><input type="checkbox" role="switch" '+(on?'checked ':'')+(off?'disabled ':'')+'onchange="'+change+'"></label>';
     const erases=window.EODB_CANT_SAVE?' Here locking also erases this page\u2019s work, because this browser cannot save.':'';
     // what most people want to know stays on the page; the rest is in Advanced. A password's switches are shown only where there is a password to switch.
-    if(part==='more')return '<div class="gt">MORE PROTECTION</div><div class="card">'+(canLock()?'':'<div class="note" style="margin-bottom:6px">This space has no password, so it opens straight in and cannot be locked. Make a space with a password to use locking.</div>')+
-     sw('lock-simple','Lock this account when I switch away',canLock()?'Its key is forgotten when you switch, so no other open account can reach it. You unlock it again to come back.'+erases:'Needs a password: make an account with one to use this.',sealsAway(openingSpace())&&canLock(),'setSeal(this.checked)',!canLock())+
+    if(part==='more')return '<div class="gt">MORE PROTECTION</div><div class="card">'+(canLock()?'':'<div class="mrow" style="margin-bottom:6px">'+ic('key')+'<span class="note">This space has no password yet, so it opens straight in and cannot be locked.</span><button class="b" onclick="addPasswordSheet()">Add a password</button></div>')+
+     sw('lock-simple','Lock this account when I switch away',canLock()?'Its key is forgotten when you switch, so no other open account can reach it. You unlock it again to come back.'+erases:'Needs a password: add one above to use this.',sealsAway(openingSpace())&&canLock(),'setSeal(this.checked)',!canLock())+
      sw('shield-check','Double-check before giving full access','If you might tap the wrong button: asks before showing a code that lets a device change or delete things, and removes emailed links.',guard('ask'),'setGuard(\'ask\',this.checked)')+
      sw('git-branch','Let linked devices run automations here','Off is safer. On: anything another linked device automates will also run on this one.',automationsRunHere(),'setAutomationsHere(this.checked)')+'</div>';
     return '<div class="gt">PRIVACY</div><div class="card"><div class="note" style="margin-bottom:6px">Everything is always encrypted. These add extra care, and each is off until you turn it on.</div>'+
@@ -4599,6 +4600,34 @@ function folderIcons(){const per=new Map();
   const o=per.get(f)||{n:0,by:{}};o.n++;o.by[k]=(o.by[k]||0)+1;per.set(f,o);}
  const out=new Map();for(const [f,o] of per){const [top,c]=Object.entries(o.by).sort((a,b)=>b[1]-a[1])[0];out.set(f,c/o.n>=0.6?top:'folder-open');}return out;}
 let HS=[];   // the items drawn on the desk now, so an icon can say which one it is by number
+/* ---- a quiet note on Home: a password, and a second place for a locked copy. The app cannot do either for a person (safety-nudge.mjs says when it
+   asks); "Not now" holds it back until the app is opened again. The password is put on the space where it is (ENGINE.addPassword). ---- */
+function safetyCard(){if(!window.EODB_NUDGE||!window.ENGINE)return '';const r=ENGINE.report();let notNow=false;try{notNow=sessionStorage.getItem('eodb-nudge-later:'+openingSpace())==='1';}catch{}
+ let devices=0;try{devices=ENGINE.role==='founder'?ENGINE.devices().length:0;}catch{}
+ const n=EODB_NUDGE({keymode:r.keymode,blobKeymode:r.blobKeymode,routes:ENGINE.routeList(),devices,unsaved:UNSAVED,cantSave:!!window.EODB_CANT_SAVE,temporary:!!window.EODB_TEMPORARY,mirror:!!ENGINE.mirror,notNow});
+ if(!n.password&&!n.backup)return '';
+ const row=(icon,text,btn,act)=>'<div class="mrow">'+ic(icon)+'<span>'+text+'</span><button class="b" onclick="'+act+'">'+btn+'</button></div>';
+ return '<div class="card" id="safetynote" style="margin-top:12px"><div class="fh"><b>Keep this space safe</b></div>'+
+  (n.password?row('key','Add a password to encrypt your data.','Add a password','addPasswordSheet()'):'')+
+  (n.backup?row('upload-simple','Add a cloud service to back it up.','Add a backup',"U.sel='profile';U.setsec='backup';render()"):'')+
+  '<div style="margin-top:6px"><button class="b g" onclick="safetyLater()">Not now</button></div></div>';}
+function safetyLater(){try{sessionStorage.setItem('eodb-nudge-later:'+openingSpace(),'1');}catch{}render();}
+function addPasswordSheet(){
+ openSheet(sheetHead('Add a password')+'<p class="note">Choose a password for this space. It encrypts everything this space keeps on this device, and the space opens with it from now on. Keep it somewhere safe: without it, what is here cannot be opened.</p>'+
+  '<input id="apw" type="password" class="txt" placeholder="Password (8 or more characters)" aria-label="Password" autocomplete="new-password"><input id="apw2" type="password" class="txt" style="margin-top:8px" placeholder="Type it again" aria-label="Password again" autocomplete="new-password">'+
+  '<label class="mrow" style="margin-top:8px">'+ic('lock-simple')+'<span>Ask for it each time I open Foldbase<div class="note">Safest. If this device remembers it, the space opens without asking, and so does a copy of this device\u2019s files.</div></span><input type="checkbox" id="apwask" checked></label>'+
+  '<button class="b p wide" id="apwgo" style="margin-top:10px" onclick="addPasswordGo()">Add password</button><div class="note" id="apwout" role="status"></div>');
+ const pw2=document.getElementById('apw2');if(pw2)pw2.addEventListener('keydown',e=>{if(e.key==='Enter')addPasswordGo();});}
+async function addPasswordGo(){const v=document.getElementById('apw').value,v2=document.getElementById('apw2').value,ask=document.getElementById('apwask').checked,out=document.getElementById('apwout'),go=document.getElementById('apwgo');
+ const say=t=>{out.textContent=t;};
+ if(!v)return say('Enter a password.');if(v!==v2)return say('The passwords do not match.');if(v.length<8)return say('Use at least 8 characters.');
+ go.disabled=true;say('Adding your password\u2026');
+ try{const r=await ENGINE.addPassword(v);
+  if(ask)setGuard('askpw',true);else unlocked(openingSpace(),v);   // kept on this device only if the person chose that
+  try{await agentRekeyAll();}catch(e){console.warn('workspace re-key:',e&&e.message||e);}   // as when a space is first given a password (keepNow)
+  go.textContent='Done';go.disabled=false;go.onclick=()=>{closeM();render();};
+  say(r.finished?'Your password is set. This space now opens with it.':'Your password is set. Older copies on this device are cleared the next time this space opens.');
+ }catch(e){go.disabled=false;say('The password was not added: '+(e&&e.message||e));}}
 function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf||'all',cur=folderOf('home'),trail=pathOf('home',cur);
  const chip=(id,t)=>'<button class="chipb'+(f===id?' on':'')+'" aria-pressed="'+(f===id)+'" onclick="U.hf=\''+id+'\';render()">'+t+'</button>';
  HS=all.filter(x=>(f==='all'||x.k===f)&&inHere('home','home:'+x.key)).slice(0,300);
@@ -4607,7 +4636,7 @@ function vHome(){const all=homeItems(),kinds=KINDS.filter(k=>shows(k[2])),f=U.hf
   (ENGINE.mirror?'':'<button class="dkm" aria-label="More for '+esc(name)+'" data-more="1">'+ic('dots')+'</button>')+'</div>';
  const auto=folderIcons(),tiles=fl.map((g,i)=>{const h=FIC().get('home:'+g.id);return tile('home:'+g.id,g.id,'folder',auto.get(g.id)||'folder',g.name,'folder',h?iconUrl(h):'');}).join('')+HS.map((x,i)=>{const k=KINDS.find(k=>k[0]===x.k);return tile('home:'+x.key,i,'item',x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):k[3],x.name,k[1].replace(/s$/,'')+(x.extra?' · '+x.extra:'')+(x.ts?' · '+ago(x.ts):''),x.poster||'');}).join('');
  queueMicrotask(deskLayout);
- return '<h1>Home</h1>'+todayCard()
+ return '<h1>Home</h1>'+todayCard()+safetyCard()
   +'<div class="chips" style="margin-top:10px">'+chip('all','All')+kinds.map(k=>chip(k[0],k[1])).join('')+'</div>'
   +homeWid()
   +'<div class="dbar dtools" style="margin-top:14px"><div class="dpath" style="flex:1;min-width:0">'+(cur?'<nav class="dtrail" aria-label="Folders">'+crumb('','Everything')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':crumb(g.id,g.name))).join('')+'</nav>':'<b>Everything</b>')+'</div>'

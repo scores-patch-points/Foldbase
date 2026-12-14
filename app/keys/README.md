@@ -14,7 +14,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 - `declared`: the code says it itself (a kind's `cell`, a module header).
 - `nominated`: my reading, where neither covers the act. A proposal and nothing more.
 
-62 acts (41 encryption, 21 provisioning) fill 25 of 27 cells; 2 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 31 `nominated`; 22 are only partly built (marked ~).
+63 acts (42 encryption, 21 provisioning) fill 25 of 27 cells; 2 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 32 `nominated`; 22 are only partly built (marked ~).
 
 ## The cube
 
@@ -28,7 +28,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | **SYN** | `join-spaces` ~ | **gap** (none-found) | **gap** (not-built) |
 | **DEF** | `relay-pass`<br>`set-rules` | `publish-wrap-key` | `agent-lease` ~ |
 | **EVA** | `settle-revoke-clash` ~ | `open-object`<br>`verify-entry`<br>`check-lease`<br>`prove-membership-nearby`<br>`compare-code` | `agree-on-head` ~ |
-| **REC** | `change-rules` | `lock-one` | `rekey-group` |
+| **REC** | `change-rules` | `lock-one`<br>`add-password` | `rekey-group` |
 
 ## The 27 cells
 
@@ -59,7 +59,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `EVA·Figure` | Relate · Interpretation · Lens · Binding | `open-object` (nominated)<br>`verify-entry` (spec)<br>`check-lease` (nominated)<br>`prove-membership-nearby` (nominated)<br>`compare-code` (nominated) | `keys/ins-figure/envelope.mjs`<br>`engine.mjs`<br>`connect/leased.mjs`<br>`nearby.mjs`<br>`keys/ins-figure/welcome.mjs` |
 | `EVA·Pattern` | Relate · Interpretation · Paradigm · Tracing | `agree-on-head` (spec, partly) | `witness.mjs` |
 | `REC·Ground` | Generate · Interpretation · Atmosphere · Cultivating | `change-rules` (spec) | `engine.mjs` |
-| `REC·Figure` | Generate · Interpretation · Lens · Making | `lock-one` (spec) | `hyphae/reseal.mjs` |
+| `REC·Figure` | Generate · Interpretation · Lens · Making | `lock-one` (spec)<br>`add-password` (nominated) | `hyphae/reseal.mjs`<br>`vendor/pharos/browser-store.mjs` |
 | `REC·Pattern` | Generate · Interpretation · Paradigm · Composing | `rekey-group` (spec) | `engine.mjs` |
 
 ## Every act
@@ -72,7 +72,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `relay-store` | `NUL·Pattern` | encryption | The relay itself: list, get and create-only put of ciphertext, and no idea what it holds. | built | none | `relay.mjs` |
 | `read-audit` | `SIG·Figure` | provisioning | Who was given what and when, recorded on the account and never in the pocket. *Grants are journaled; reads, removals and key changes are not. An outside agent's calls leave one audit row each (agent-gate), kept in memory for the session and not in the journal.* | partly | none | `hyphae/access-journal.mjs` |
 | `agent-want` | `SIG·Ground` | provisioning | An outside agent (a model provider, an MCP client, the HTTP API) says what it wants: who it is, what for, which tools, and whether it gets sealed or gated content. *This is the outside agent's want only. The Beacon the spec means (a DEVICE says which slice of the space it wants, so that only that slice is wrapped to it) is still not built: hyphae/test/reseal.test.mjs holds it as a todo.* | partly | none | `keys/sig-ground/agent-want.mjs` |
-| `stay-unlocked` | `SIG·Figure` | encryption | A device that has unlocked a space keeps its password locked under a key the browser will not export, so the space opens again without asking. *It keeps the files safe from a reader, not the space from someone who can use this browser: any of the lock switches forgets it (its header).* | built | symmetric | `keys/sig-figure/stay.mjs` |
+| `stay-unlocked` | `SIG·Figure` | encryption | A device that has unlocked a space keeps its password locked under a key the browser will not export, so the space opens again without asking. *Its header said this keeps the files safe from a reader. It does not: on 2026-12-14 (exploratory, one run) the raw bytes of a key the browser will not export were read from Chromium's IndexedDB files, so a copy of the profile gives the password. Only "Ask for my password every time" (or a lock switch) keeps nothing here.* | built | symmetric | `keys/sig-figure/stay.mjs` |
 | `key-age` | `SIG·Pattern` | encryption | Reads from the log how long the key in use has been in use: since the founder last changed it, or since the log began. *A measure and nothing more. There is no limit and no default (when a key is old enough to change is the owner's to choose), the clock is the writer's own, and neither the engine nor a screen asks for it yet.* | partly | none | `keys/sig-pattern/key-age.mjs` |
 | `learn-lease-narrowing` | `SIG·Pattern` | provisioning | Finds which opened fields and files made a difference to what an outside agent did, by withholding them together and comparing the outcome with the baseline's own variation, and proposes a narrower lease. *A measurement and a tighten-only proposal (it can close, never open). Nothing runs it from a door or a screen; what counts as the outcome is the owner's stake; a noisy outcome key is not tested; no evidence of a difference is not no difference; and it runs the task again.* | partly | none | `keys/sig-pattern/lease-ablate.mjs` |
 | `learn-rekey-rhythm` | `SIG·Pattern` | encryption | Reads when the founder changed the key and says whether that is a rhythm: more regular than every random schedule of the same number of changes in the same span. If so, it proposes the median gap as an interval. *A proposal that nothing applies. It cannot tell a key change made for a removal from one made for age (one kind of entry), says "too few" or "not evidenced" for most real spaces, and uses the writer's clock.* | partly | none | `keys/sig-pattern/rekey-rhythm.mjs` |
@@ -127,6 +127,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `agree-on-head` | `EVA·Pattern` | encryption | A device records what it has already read of each writer, and says when a place no longer holds a piece it read (the Witness). *A signed head= entry would cover a whole prefix with one signature: the cheap place for a post-quantum signature (QUANTUM.md). pq-cosign is the primitive for it and is not wired.* | partly | forgery | `witness.mjs` |
 | `change-rules` | `REC·Ground` | provisioning | The founder changes who may do what, from now on. | built | none | `engine.mjs` |
 | `lock-one` | `REC·Figure` | encryption | One object is locked again for the readers named on a card, without changing the space key (the Resealer). *node-roles-data.mjs still says this cell is a gap: see the findings.* | built | mixed | `hyphae/reseal.mjs` |
+| `add-password` | `REC·Figure` | encryption | A space saved without a password gets one where it is: everything it keeps on this device is sealed again under keys made from the password (PBKDF2), and the device key kept beside it is deleted with the copies it opened. One switch decides; a stop before it changes nothing, a stop after it is finished by the next open. *What the browser's own storage keeps of deleted records until it compacts is out of reach (an overwrite is not an erasure), and a password the device remembers is kept as the device key was (stay-unlocked). Why it is needed: on 2026-12-14 (exploratory, one run) the raw bytes of a key the browser will not export were read from Chromium's IndexedDB files.* | built | symmetric | `vendor/pharos/browser-store.mjs` |
 | `rekey-group` | `REC·Pattern` | encryption | Gives every device that stays a new space key after someone leaves, or when the founder rotates it. *The `rekey` entry is woven at DEF·Figure, not REC·Pattern: see the findings.* | built | mixed | `engine.mjs` |
 
 ## The gaps
@@ -166,7 +167,7 @@ Acts that are only partly built (each is a gap inside a filled cell):
 Reasoning and rollout are in `QUANTUM.md` (the root of the repo). Here only where each class sits:
 
 - **mixed** (closed for a device made after the hybrid change, open for a device that published a P-256 key before): `device-wrap-key`, `offer-to-device`, `mail-key`, `wrap-to-device`, `publish-wrap-key`, `lock-one`, `rekey-group`
-- **symmetric** (no asymmetric agreement here): `stay-unlocked`, `space-key`, `workspace-key`, `seal-object`, `offer-by-password`, `workspace-seal`, `recover-from-route`, `sign-in-with-key`, `recovery-phrase`, `delete-for-good`, `split-key`, `bind-passkey`, `relay-pass`, `open-object`, `prove-membership-nearby`
+- **symmetric** (no asymmetric agreement here): `stay-unlocked`, `space-key`, `workspace-key`, `seal-object`, `offer-by-password`, `workspace-seal`, `recover-from-route`, `sign-in-with-key`, `recovery-phrase`, `delete-for-good`, `split-key`, `bind-passkey`, `relay-pass`, `open-object`, `prove-membership-nearby`, `add-password`
 - **broken** (open: P-256 key agreement. **Typed gap.**): `form-seal`
 - **forgery** (a signature: needs the computer at attack time. **Typed gap** (no ML-DSA vendored).): `sign-entry`, `stream-seal`, `pq-cosign`, `introduce-direct`, `leave-introduction`, `pair-devices`, `found-account`, `pin-pq-key`, `bind-node`, `join-spaces`, `verify-entry`, `agree-on-head`
 - **channel** (the act carries a key in the clear: as safe as its channel. **Typed gap** where the channel is recorded.): `offer-beside`, `carry-beside`, `offer-bearer-link`
