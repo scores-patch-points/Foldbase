@@ -57,6 +57,14 @@ const CSS = `
 .bz-menu{position:absolute;z-index:9;min-width:230px;padding:5px;background:var(--s);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0006}
 .bz-menu button{display:flex;width:100%;gap:18px;padding:6px 10px;text-align:left;justify-content:space-between}.bz-menu .k{color:var(--mut)}.bz-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .bz-empty{padding:24px;color:var(--mut)}
+.bz-traf{flex:none;display:flex;align-items:center;gap:5px;height:30px;padding:0 8px;border-radius:6px;color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
+.bz-traf i{width:7px;height:7px;border-radius:50%;background:var(--line);flex:none}
+.bz-traf.on i{background:var(--acc);box-shadow:0 0 6px var(--acc)}
+.bz-flows{max-height:260px;overflow:auto;background:var(--s);border-bottom:1px solid var(--line);padding:8px 12px;font-size:12.5px}
+.bz-flows .fh{display:flex;gap:10px;align-items:baseline;margin-bottom:6px}
+.bz-flow{display:flex;gap:10px;padding:3px 0;border-top:1px solid var(--line);align-items:baseline}
+.bz-flow .d{width:12px;flex:none;color:var(--acc)}.bz-flow .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bz-flow .n{flex:none;color:var(--mut)}
 `;
 
 const ICON_OK = /^(?:data:image\/(?:png|jpeg|gif|webp|x-icon|svg\+xml);|https:\/\/)/; // regex-ok: where an icon may come from
@@ -119,11 +127,43 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const suggEl = el('div', { class: 'bz-sug', role: 'listbox', hidden: true });
   const star = btn('Bookmark this page', '☆', () => command('bookmark')), more = btn('Menu', '⋮', (e) => openMenu(e.currentTarget)), homeBtn = btn('Home page', '⌂', () => command('home'));
   const ext = btn('Open in a browser tab', '↗', () => tab() && host.external?.(tab().id)); // a frame that was refused is blank and cannot say so
-  const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '←', onExit) : null, back, fwd, reload, homeBtn, el('div', { class: 'bz-addr' }, input, suggEl), ext, star, more);
+  // ---- traffic: a dot and the counts at the top bar, lit while data goes in or out; press it to read every recent flow ----
+  const canSeeTraffic = typeof host.net === 'function';   // the desktop app keeps the ledger; a framed Browser has none
+  let trafData = null, trafOpen = false, trafPrev = null, trafTimer = null;
+  const trafDot = el('i'), trafNum = el('span'), trafList = el('div', { class: 'bz-flows', hidden: true });
+  const traf = btn('Data going in and out', '', () => { trafOpen = !trafOpen; drawTraffic(); }, { class: 'bz-traf' });
+  traf.setAttribute('aria-expanded', 'false'); traf.append(trafDot, trafNum); traf.hidden = !canSeeTraffic;
+  const drawTraffic = () => {
+    const d = trafData; if (!d) return;
+    const c = d.counters || {}, n = c.bytesIn || 0, o = c.bytesOut || 0;
+    trafNum.textContent = `↑ ${size(o)}  ↓ ${size(n)}`;
+    traf.setAttribute('aria-expanded', String(trafOpen));
+    trafList.hidden = !trafOpen;
+    if (!trafOpen) return;
+    const rows = (d.recent || []).slice().reverse();
+    trafList.replaceChildren(
+      el('div', { class: 'fh' }, el('b', { text: 'Data in and out' }), el('span', { class: 'bz-mut', text: `${size(n)} in · ${size(o)} out · ${(d.ledgerDepth || 0)} flows · kept on this device` })),
+      ...(rows.length ? rows.map((x) => el('div', { class: 'bz-flow', title: [x.origin, x.action, x.verdict].filter(Boolean).join(' · ') },
+        el('span', { class: 'd', text: x.dir === 'in' ? '↓' : '↑' }),
+        el('span', { class: 't', text: x.target || '' }),
+        el('span', { class: 'n', text: String(x.action || '').replace(/^net:/, '') }),
+        el('span', { class: 'n', text: size(x.bytes || 0) }))) : el('div', { class: 'bz-mut', text: 'Nothing has gone in or out yet.' })));
+  };
+  const pollTraffic = async () => {
+    if (!canSeeTraffic) return;
+    let d = null; try { d = await host.net(); } catch { return; }
+    if (!d) return;
+    const c = d.counters || {}, now = `${c.bytesIn || 0}/${c.bytesOut || 0}/${d.ledgerDepth || 0}`;
+    trafData = d;
+    if (trafPrev !== null && now !== trafPrev) { traf.classList.add('on'); later('traf', 1500, () => traf.classList.remove('on')); }
+    trafPrev = now; drawTraffic();
+  };
+  if (canSeeTraffic) { trafTimer = setInterval(pollTraffic, 2000); pollTraffic(); }
+  const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '←', onExit) : null, back, fwd, reload, homeBtn, el('div', { class: 'bz-addr' }, input, suggEl), traf, ext, star, more);
   const noteEl = el('div'), findEl = el('div', { hidden: true }), bmEl = el('div', { hidden: true });
   const hole = el('div', { class: 'bz-hole' }), panelEl = el('div', { class: 'bz-panel' });
   const body = el('div', { class: 'bz-body' }, hole, panelEl);
-  root.replaceChildren(el('div', { class: 'bz' }, tabsEl, barEl, noteEl, findEl, bmEl, body));
+  root.replaceChildren(el('div', { class: 'bz' }, tabsEl, barEl, trafList, noteEl, findEl, bmEl, body));
   const shell = root.firstChild;
 
   // ---- tabs: the state is the core's; the host is told what changed -----------------------------------------------------------------------------
@@ -479,6 +519,6 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
 
   return {
     command, state: () => ({ tabs: b.tabs, active: b.active, panel: shown(), settings: settings(), bookmarks: folded.bookmarks }),
-    destroy() { for (const t of Object.values(timers)) clearTimeout(t); doc.removeEventListener('keydown', onKey, true); globalThis.removeEventListener?.('resize', onScroll); ro?.disconnect(); off?.(); offData(); data.close(); closeMenu(); host.dispose?.(); root.replaceChildren(); },
+    destroy() { for (const t of Object.values(timers)) clearTimeout(t); if (trafTimer) clearInterval(trafTimer); doc.removeEventListener('keydown', onKey, true); globalThis.removeEventListener?.('resize', onScroll); ro?.disconnect(); off?.(); offData(); data.close(); closeMenu(); host.dispose?.(); root.replaceChildren(); },
   };
 }

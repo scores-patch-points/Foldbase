@@ -105,7 +105,8 @@ ipcMain.handle(H + 'net', async (e) => {
     osFirewall(),
     ses.resolveProxy('https://example.com').catch(() => '(unresolved)'),
   ]);
-  return { counters: { ...netLog.counters }, osFirewall: osFw, vpn: vpnStatus(require('node:os').networkInterfaces()), proxy: String(proxy || ''), ledgerDepth: netLog.ledger.length };
+  // recent: the last flows themselves, not just the numbers, so the Browser's bar can be opened and read
+  return { counters: { ...netLog.counters }, osFirewall: osFw, vpn: vpnStatus(require('node:os').networkInterfaces()), proxy: String(proxy || ''), ledgerDepth: netLog.ledger.length, recent: netLog.ledger.slice(-50) };
 });
 ipcMain.handle(H + 'traffic', (_e, n) => browsers.traffic(n));
 ipcMain.handle(P + 'available', () => !!(passwords && passwords.available()));
