@@ -105,6 +105,29 @@ Cases: `massive-ask-cases.jsonl`; curves: `massive-ask-curves.json`; one round a
 | Some practice requests are broken in translation | a Georgian request is only the word "my"; a Khmer "slow the volume" lacks "slow" |
 | One answer does not always carry to new wording | of 6 new wordings, my answers changed 3; the other 3 came out the same without them |
 
+## Exam 5: several errands, some needing writing (DEV): `../../doer-PREREG.md`, runs in `doer-results.jsonl`
+
+| run | by `doer-score.mjs` | what failed |
+|---|---|---|
+| 1: one model plans from fragments | 1 done, 9 wrong | cut "on Friday at 3pm" into errands of their own; sent duplicates; "I'm" taken for a name |
+| 2: three models vote, worked examples, drafts, no double sends | 8 done, 1 not done, 1 wrong | see below |
+
+| failure in run 2 | evidence | state |
+|---|---|---|
+| An errand for the agent went out inside a message | Tom got "... then add lunch with Tom to my calendar"; Jonas was told to put bread on their list | Jonas fixed (each form is shown only its own part). Tom not: the vote drops the second errand, so the whole request is shown again |
+| The copy rule does not protect | those words were copied from the request, so nothing flagged them | open |
+| The scorer passes wrong things | it passed Jonas, and called Tom only "not done"; it passed a to-do item that is the whole sentence | open: stamped, so a stricter one is a new measure |
+| Japanese "send a message" sent as email | two of three planners said email | open: the planners disagreed, and it did not ask |
+| Planning is weak in small models | without examples, at most 4 of 10 right, and some chose "Delete all mail" | worked examples tie the planner to this page's buttons |
+
+## Exam 5, held (run once) and Exam 6, the redesigning calendar (DEV)
+
+| what | evidence | state |
+|---|---|---|
+| Multi-step held: 5 done, 2 wrong, 1 not done of 8 by the scorer; 4 trusted on reading. Asked on 6, answered from the key | `doer-results.jsonl`. "the same" sent literally; a German date and time scrambled; an email to "Grandma's email address"; a message to Kim never sent | held set is now used |
+| Calendar, first run: 7 done, 2 wrong, 1 not done | the model rewrote "le médecin" as "médical" | fixed: the title must be the request's own words, checked before saving |
+| Calendar, second run: 9 done, 1 not done | design 4: three tries went to "Add" and the video-link button, never the save button | open. Held designs 101-110 not run |
+
 ## Mistakes in how the work was done
 
 - "Closed my tabs: 5" was reported while nothing closed: the app has no `close` command, only `closetab`. 92 tabs piled up.

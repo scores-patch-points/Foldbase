@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const Alhazen = require('/Users/mlacy/Downloads/workspace/Alhazen/alhazen.js');
+const Alhazen = require('../vendor/alhazen/alhazen.js')   // the copy this repo carries, not a checkout that may not be there;
 export const NOTES = `${process.env.HOME}/.foldbase/study.jsonl`;
 
 export const { conceptOf } = require('../../desktop/drive-agent.cjs');   // the same referents the agent's memory uses
