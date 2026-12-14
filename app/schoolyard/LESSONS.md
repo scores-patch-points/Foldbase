@@ -64,3 +64,10 @@ Refuted by adding reverse and inflected links and rerunning. Do: fix upstream th
 ## Not yet measured
 
 Redesigned forms: test written and stamped (`shapeshift-PREREG.md`), no results seen when this was written. Sealed MASSIVE test rows: unread. Ask-when-unsure with a real person: untested.
+
+## Added after the held calendar designs
+
+**15. A stated expectation cannot catch an error that is inside it.** Redesigned calendar, held, once: 6 of 10 done,
+4 wrong, every one a weekday read as the wrong date (`shapeshift-results.jsonl`). The page was filled and saved
+exactly as intended. The forms' redesigns caused none of the four. Refuted if a wrong date is ever flagged by the
+current checks. Do: take the expectation from a second source, or show the person the date before saving.
