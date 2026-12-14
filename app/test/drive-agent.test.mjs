@@ -62,18 +62,18 @@ test('a step that is not there yet is retried, and the retry is what makes it wo
 
 test('when the plain finders see nothing, the local model may choose among the controls the page shows - and only those', async () => {
   let asked = null;
-  const smart = { ask: async (model, prompt) => { asked = prompt; return '2'; } };
+  const smart = { ask: async (model, prompt) => { asked = prompt; return '1'; } };   // 'File upload' ranks first
   const d = fakeDrive({ findFails: { 'File upload': 99 } });
   const agent = makeAgent({ driver: d, smart, attempts: 1, backoffMs: 1, toastMs: 300 });
   await agent.upload('f1');
-  assert.ok(asked && asked.includes('1. button "New"') && asked.includes('2. menuitem "File upload"'), 'the model was shown the page\'s real controls');
+  assert.ok(asked && asked.includes('1. menuitem "File upload"') && asked.includes('2. button "New"'), 'the model was shown the page\'s real controls, best fit first');
   assert.ok(d.log.some((x) => x[0] === 'click' && x[1] === 'File upload'), 'and its choice was the thing clicked');
 });
 
 test('learning: a renamed control is found by the model ONCE; the verified choice becomes a hint the next run uses without the model', async () => {
   const renamed = [{ i: 1, role: 'button', text: 'New' }, { i: 2, role: 'menuitem', text: 'Upload file' }];   // the UI changed: "File upload" is now "Upload file"
   let asks = 0;
-  const ask = async () => { asks++; return '2'; };
+  const ask = async () => { asks++; return '1'; };   // 'Upload file' ranks first for 'File upload'
   const hints = new Map(), learned = [];
   const learn = (x) => learned.push(x);
   const run = () => { const d = fakeDrive({ findFails: { 'File upload': 99 }, candidates: renamed }); return { d, agent: makeAgent({ driver: d, smart: { ask }, hints, learn, attempts: 1, backoffMs: 1, toastMs: 300 }) }; };
@@ -89,7 +89,7 @@ test('learning: a renamed control is found by the model ONCE; the verified choic
 test('a guess that does not verify is not learned: the upload failed, so nothing is kept', async () => {
   const renamed = [{ i: 1, role: 'button', text: 'New' }, { i: 2, role: 'menuitem', text: 'Upload file' }];
   const hints = new Map(), d = fakeDrive({ findFails: { 'File upload': 99 }, candidates: renamed, toast: () => 'upload failed' });
-  const agent = makeAgent({ driver: d, smart: { ask: async () => '2' }, hints, attempts: 1, backoffMs: 1, toastMs: 300 });
+  const agent = makeAgent({ driver: d, smart: { ask: async () => '1' }, hints, attempts: 1, backoffMs: 1, toastMs: 300 });
   await assert.rejects(agent.upload('f1'));
   assert.equal(hints.size, 0, 'Drive never confirmed it, so it is not remembered');
 });
@@ -107,7 +107,7 @@ test('the hints outlive the run: written as lines, read back by the next launch,
 test('a chooser-verified upload learns too: the pick is kept once the file chooser opened', async () => {
   const renamed = [{ i: 1, role: 'button', text: 'New' }, { i: 2, role: 'input', text: 'input file' }];
   const hints = new Map(), d = fakeDrive({ findFails: { 'File upload': 99 }, candidates: renamed });
-  const agent = makeAgent({ driver: d, smart: { ask: async () => '2' }, hints, attempts: 1, backoffMs: 1, toastMs: 300 });
+  const agent = makeAgent({ driver: d, smart: { ask: async () => '1' }, hints, attempts: 1, backoffMs: 1, toastMs: 300 });
   assert.equal(await agent.upload('f1', { verify: 'chooser' }), 'the file chooser opened');
   assert.deepEqual(hints.get('site.example :: File upload'), { text: 'input file', aria: '', role: 'input' });
 });
@@ -116,7 +116,7 @@ test('the ground decides: a figure that changes nothing is not offered again, an
   const candidates = [{ i: 1, role: 'button', text: 'New' }, { i: 2, role: 'button', text: 'Sign out' }, { i: 3, role: 'button', text: 'Sign in' }];
   const prompts = [];
   let n = 0;
-  const ask = async (model, prompt) => { prompts.push(prompt); return ['2', '2'][n++] || '2'; };   // the model first picks the wrong one, then the right one (the list is renumbered after each miss)
+  const ask = async (model, prompt) => { prompts.push(prompt); return ['2', '1'][n++] || '1'; };   // the model first picks the wrong one, then the right one (the list is renumbered after each miss)
   const d = fakeDrive({ candidates, findFails: { 'sign in': 99 } });   // no control is called that: only the model can choose
   const hints = new Map();
   const agent = makeAgent({ driver: d, smart: { ask }, hints, attempts: 2, backoffMs: 1 });
