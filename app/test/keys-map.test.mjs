@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { acts, occupancy, quantumClasses, counts, render, cellOfDir, dirOfCell } from '../keys/map.mjs';
-import { ACTS, GAPS, MOVED, ALSO, STAYS, UNPLACED, FINDINGS } from '../keys/map-data.mjs';
+import { ACTS, GAPS, MOVED, ALSO, STAYS, UNPLACED, FINDINGS, OPEN } from '../keys/map-data.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '..'), root = path.join(app, '..');
 const cells = JSON.parse(fs.readFileSync(path.join(app, 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -98,4 +98,14 @@ test('the map does not contradict node-roles-data.mjs where both say what a cell
   assert.ok(FINDINGS.some((f) => f.id === 'reseal-gap'));
   const lock = ACTS.find((a) => a.id === 'lock-one'); assert.equal(lock.cell, 'REC·Figure');
   assert.ok(nr.includes("'keys/ins-pattern/account-store.mjs'"), 'node-roles-data.mjs and this map agree that the account is founded at INS·Pattern in account-store.mjs');
+});
+
+test('what is still open says who decides and why, each once, and the README shows every one', () => {
+  const KINDS = ['owner', 'build', 'reader', 'by-design', 'unread', 'audit'];
+  assert.equal(new Set(OPEN.map((o) => o.id)).size, OPEN.length, 'an id twice');
+  for (const o of OPEN) { assert.ok(KINDS.includes(o.kind), `${o.id}: kind`); assert.ok(o.what.length > 20 && o.why.length > 40, `${o.id}: says what and why`); }
+  for (const k of KINDS) assert.ok(OPEN.some((o) => o.kind === k), `control: a ${k} is shown`);
+  const readme = fs.readFileSync(path.join(app, 'keys', 'README.md'), 'utf8');
+  for (const o of OPEN) assert.ok(readme.includes(`\`${o.id}\``), `${o.id} is in the README`);
+  for (const g of Object.keys(GAPS)) assert.ok(readme.includes(g), `the gap ${g} is in the README`);
 });
