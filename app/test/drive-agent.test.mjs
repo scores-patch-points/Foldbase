@@ -79,8 +79,8 @@ test('learning: a renamed control is found by the model ONCE; the verified choic
   const run = () => { const d = fakeDrive({ findFails: { 'File upload': 99 }, candidates: renamed }); return { d, agent: makeAgent({ driver: d, smart: { ask }, hints, learn, attempts: 1, backoffMs: 1, toastMs: 300 }) }; };
   const one = run(); await one.agent.upload('f1');
   assert.equal(asks, 1, 'the model had to choose');
-  assert.deepEqual(hints.get('site.example :: File upload'), { text: 'Upload file', aria: '', role: 'menuitem' }, 'the verified choice was kept, for this site');
-  assert.deepEqual(learned.map((x) => x.goal), ['site.example :: File upload']);
+  assert.deepEqual(hints.get('site.example :: file-upload'), { text: 'Upload file', aria: '', role: 'menuitem' }, 'the verified choice was kept, for this site');
+  assert.deepEqual(learned.map((x) => x.goal), ['site.example :: file-upload']); assert.equal(learned[0].concept, 'file-upload', 'the referent is the concept, not the words');
   const two = run(); await two.agent.upload('f2');
   assert.equal(asks, 1, 'the second run did not ask the model: the hint found it');
   assert.ok(two.d.log.some((x) => x[0] === 'click' && x[1] === 'Upload file'), 'it clicked the renamed control');
@@ -101,7 +101,10 @@ test('the hints outlive the run: written as lines, read back by the next launch,
   saveHint(file, fs, { goal: 'New', control: { text: 'Create' } });
   fs.appendFileSync(file, '{"goal": broken\n');
   const hints = loadHints(file, fs);
-  assert.deepEqual([...hints], [['File upload', { text: 'Upload file' }], ['New', { text: 'Create' }]]);
+  // each line is kept twice: under its literal goal, and under the CONCEPT (the referent), so it can loop onto another site
+  assert.deepEqual(hints.get('File upload'), { text: 'Upload file' });
+  assert.deepEqual(hints.get('file-upload'), { text: 'Upload file' });
+  assert.deepEqual(hints.get('new'), { text: 'Create' });
 });
 
 test('a chooser-verified upload learns too: the pick is kept once the file chooser opened', async () => {
@@ -109,7 +112,7 @@ test('a chooser-verified upload learns too: the pick is kept once the file choos
   const hints = new Map(), d = fakeDrive({ findFails: { 'File upload': 99 }, candidates: renamed });
   const agent = makeAgent({ driver: d, smart: { ask: async () => '1' }, hints, attempts: 1, backoffMs: 1, toastMs: 300 });
   assert.equal(await agent.upload('f1', { verify: 'chooser' }), 'the file chooser opened');
-  assert.deepEqual(hints.get('site.example :: File upload'), { text: 'input file', aria: '', role: 'input' });
+  assert.deepEqual(hints.get('site.example :: file-upload'), { text: 'input file', aria: '', role: 'input' });
 });
 
 test('the ground decides: a figure that changes nothing is not offered again, and the one that changes it is learned', async () => {
@@ -123,7 +126,7 @@ test('the ground decides: a figure that changes nothing is not offered again, an
   await agent.pick('sign in', {});
   assert.deepEqual(d.log.filter((x) => x[0] === 'click').map((x) => x[1]), ['Sign out', 'Sign in'], 'the wrong figure changed nothing, so the next try picked another');
   assert.ok(!prompts[1].includes('"Sign out"'), 'the one that changed nothing is not offered again');
-  assert.deepEqual(hints.get('site.example :: sign in'), { text: 'Sign in', aria: '', role: 'button' }, 'the figure that changed the ground as asked is learned');
+  assert.deepEqual(hints.get('site.example :: sign'), { text: 'Sign in', aria: '', role: 'button' }, 'the figure that changed the ground as asked is learned');
 });
 
 test('the model cannot make something up: an answer that names no control clicks nothing', async () => {
