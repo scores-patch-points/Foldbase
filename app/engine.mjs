@@ -1803,6 +1803,23 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** this device's box key: what another device seals a short secret to (a service password, on its way to a helper), so it never sits in the log in the clear */
     /** 32 bytes kept inside this space's encrypted store, for sealing what the page keeps beside it (accounts.js): readable only once unlocked */
     async vaultKey() { let k = await store.getSecret('vault-key'); if (!k) { k = globalThis.crypto.getRandomValues(new Uint8Array(32)); await store.putSecret('vault-key', k); } return new Uint8Array(k); },
+    /**
+     * Put a password on this space where it has none, on this device: both of its stores (the log first, so that a stop between the two still opens
+     * with the password, and calling this again with the same one finishes it; a different one is refused). Nothing leaves the device and the space
+     * is the same space: its entries, its device key and its files are sealed again, not changed (browser-store.mjs addPassphrase).
+     * Resolves { finished }: false means the password holds but removing the old copies stopped, and the next open removes them.
+     */
+    async addPassword(password) {
+      if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys');
+      if (typeof password !== 'string' || !password) throw new core.PharosError('NEEDS_PASSPHRASE', 'a password is needed');
+      if (store.report().keymode === 'passphrase' && password !== passphrase) throw new core.PharosError('WRONG_PASSPHRASE', 'that is not the password this space already has');
+      let finished = true;
+      for (const s of [store, blobStore]) if (s.report().keymode === 'device') finished = (await s.addPassphrase(password)).finished && finished;
+      passphrase = password; status();
+      return { finished };
+    },
+    /** called once if another tab gives this space a password: this tab holds the old key, writes nothing more, and should open the space again */
+    onLocked(cb) { let told = false; const once = () => { if (!told) { told = true; cb(); } }; const offs = [store.onRekeyed(once), blobStore.onRekeyed(once)]; return () => offs.forEach((off) => off()); },
     get boxPublic() { return boxPub; },
     async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!PQ.isWrapKey(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text))), sealAad(boxHex)); },
     async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxPrivate && !boxSecret) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await openWrap(w, sealAad(boxPub)))); },
@@ -2323,7 +2340,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** wait until everything so far is signed and saved; rejects with the real error if saving failed */
     async settle() { clearTimeout(timer); timer = null; signNow(); try { await store.flush(); await blobApi.settled(); await blobStore.flush(); } finally { status(); } },
     verify() { recompute(); return { counted: okSet.size, uncounted: A.verifyAccess(h, { roots }).uncounted }; },
-    report() { const r = store.report(), b = blobStore.report(); const dmReport = dmState ? { expect: dmState.expect, closed: dmState.closed } : null; const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id)).length; return { dm: dmReport, repaired: repaired.size, backend: r.backend, encrypted: r.encrypted, keymode: r.keymode, unpersisted: r.unpersisted + b.unpersisted + failedWrites.size, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError || ([...failedWrites.values()][0] || null), entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined, pending: share.removed ? 0 : undelivered(), unsynced: new Set(fileProblems().map((p) => p.hash)).size, removed: !!share.removed, ...(handOnly() ? { byHand: true } : {}), ...(syncState.alone && !share.removed ? { alone: true } : {}) } : null }; },
+    report() { const r = store.report(), b = blobStore.report(); const dmReport = dmState ? { expect: dmState.expect, closed: dmState.closed } : null; const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id)).length; return { dm: dmReport, repaired: repaired.size, backend: r.backend, encrypted: r.encrypted, keymode: r.keymode, blobKeymode: b.keymode, unpersisted: r.unpersisted + b.unpersisted + failedWrites.size, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError || ([...failedWrites.values()][0] || null), entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined, pending: share.removed ? 0 : undelivered(), unsynced: new Set(fileProblems().map((p) => p.hash)).size, removed: !!share.removed, ...(handOnly() ? { byHand: true } : {}), ...(syncState.alone && !share.removed ? { alone: true } : {}) } : null }; },
     /**
      * branching histories (branches.mjs). Which line is open is this device's own choice, kept on this device; what it writes goes onto that line until it opens another.
      * Everything here reads the whole log, whichever line is open.
