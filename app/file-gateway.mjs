@@ -18,11 +18,12 @@
 //
 //   const gw = await serveFiles(space);   // Finder: Go > Connect to Server > gw.webdav
 //   // Adobe opens gw.webdav + '/wedding.mp4' and scrubs; only the ranges it reads ever cross.
-import { deadSet } from './history.mjs';
+import { listFiles } from './space-files.mjs';
+export { listFiles };
 
-/** Node-only modules load where they run (a localhost server for real programs), never at module top: this file is imported by
- *  engine.mjs, which also runs in a browser, so the top-level graph must stay browser-safe. Anything Node-only below runs only
- *  inside serveFiles, which a browser never calls. */
+/** Node-only: a localhost server for real programs. The engine does not import this file (it runs in browsers too, and the extension
+ *  package refuses a module that reaches node:); the Node edge does (connect/cli.mjs: `serveFiles(space, opts)`). What the engine needs of
+ *  it, the list of files, is in space-files.mjs. The import stays lazy, so that importing this file costs nothing until a server starts. */
 const nodeHttp = () => import('node:http').then((m) => m.default || m);
 /* universal bytes: the same calls work in a browser tab and in Node, so no branch below needs to know where it runs */
 const randomHex = (n) => [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -83,16 +84,6 @@ export function readBody(req, res) {
 const STEP = 512 * 1024;   // typed gap: a hand-set number of bytes read ahead of what has been sent
 const esc = (s) => String(s).replace(/&(?!amp;|lt;|gt;|quot;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const href = (base, name) => base + '/' + encodeURIComponent(name);
-
-/** the files this device may read now: latest live file+ entry per name. Dead (tombstoned) names are gone. */
-export function listFiles(space) {
-  const view = space.viewAll(), dead = deadSet(view), out = new Map();
-  for (const e of view) {
-    if (e.op !== 'file+' || !e.body || typeof e.body.hash !== 'string' || dead.has(e.id)) continue;
-    out.set(String(e.body.name || e.body.hash), { name: String(e.body.name || e.body.hash), hash: e.body.hash, size: Number(e.body.size) || 0, type: e.body.type || 'application/octet-stream', id: e.id, at: e.at || e.ts || null });
-  }
-  return [...out.values()];
-}
 
 const multi = (items) => '<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">' + items.map((x) => '<D:response><D:href>' + esc(x.href) + '</D:href><D:propstat><D:prop>' + x.prop + '</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>').join('') + '</D:multistatus>';
 const fileProp = (f, h) => '<D:displayname>' + esc(f.name) + '</D:displayname><D:getcontentlength>' + f.size + '</D:getcontentlength><D:getcontenttype>' + esc(f.type) + '</D:getcontenttype><D:resourcetype/><D:getetag>"' + f.hash.slice(0, 16) + '"</D:getetag>';

@@ -10,6 +10,7 @@ import { openSpace, sha } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { serveFiles, listFiles } from '../file-gateway.mjs';
+import { importsOf } from '../../extension/package.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -240,7 +241,7 @@ test('another device serves what it never held, with the source offline: relay p
   assert.ok(!Bee.blobs.has(hash), 'B starts with no copy');
   await A.close();
   opened.splice(opened.indexOf(A), 1);
-  const gw = await Bee.serveFiles(); closers.push(gw.close);
+  const gw = await serveFiles(Bee); closers.push(gw.close);
   const full = await get(gw.file('remote.mp4'));
   assert.equal(full.status, 200);
   assert.deepEqual(full.bytes, bytes, 'every byte, with the source device dead');
@@ -250,16 +251,33 @@ test('another device serves what it never held, with the source offline: relay p
   assert.ok(!Bee.blobs.has(hash), 'and serving kept no copy on B either');
 });
 
-test('wired in: the space serves its own files, and names them', async () => {
+test('wired in: the space names its own files, and the Node edge serves them', async () => {
   const A = await open();
   const bytes = bytesOf(1000, 41);
   const hash = sha(bytes); A.blobs.put(hash, bytes, 'video/mp4');
   A.append('file+', { ws: 'w1', hash, name: 'wired.mp4', size: bytes.length, type: 'video/mp4' });
   assert.equal(A.files().length, 1);
   assert.equal(A.files()[0].name, 'wired.mp4');
-  const gw = await A.serveFiles(); closers.push(gw.close);
+  const gw = await serveFiles(A); closers.push(gw.close);   // the engine no longer has a serveFiles door: the server is Node-only (see the last test)
   assert.ok(gw.webdav.startsWith('http://127.0.0.1:'), 'a mountable URL');
   const back = await get(gw.file('wired.mp4'));
   assert.equal(back.status, 200);
   assert.deepEqual(back.bytes, bytes);
+});
+
+// engine.mjs runs in a browser too (the page, and the extension package, which refuses any module a browser cannot load). The WebDAV server is
+// Node-only, so it is reached from the Node edge (connect/cli.mjs), never from the engine's import graph: 79e4c5f had the engine import it, and
+// with it a lazy import('node:http') that left the extension package unbuildable. What would show it wrong: any node: module reached from engine.mjs.
+test('the engine reaches no Node-only module, and the gateway is the Node edge\'s to start', () => {
+  const app = path.join(here, '..'), seen = new Set(), todo = ['engine.mjs'], node = [];
+  while (todo.length) {
+    const f = todo.pop(); if (seen.has(f)) continue; seen.add(f);
+    for (const spec of importsOf(fs.readFileSync(path.join(app, f), 'utf8'))) {
+      if (!spec.startsWith('.')) { node.push(`${f} -> ${spec}`); continue; }
+      todo.push(path.posix.join(path.posix.dirname(f), spec));
+    }
+  }
+  assert.deepEqual(node, [], 'what the engine reaches loads in a browser');
+  assert.ok(!seen.has('file-gateway.mjs'), 'the engine does not import the WebDAV server');
+  assert.ok(fs.readFileSync(path.join(app, 'connect', 'cli.mjs'), 'utf8').includes("from '../file-gateway.mjs'"), 'the command line starts it');
 });

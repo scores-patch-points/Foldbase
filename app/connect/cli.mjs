@@ -11,6 +11,7 @@ import { callTool, TOOLS } from './tools.mjs';
 import { Refused, addFile } from './data.mjs';
 import { apiServer, apiOptions } from './api.mjs';
 import { bridgeTokenFor } from './guard.mjs';
+import { serveFiles } from '../file-gateway.mjs';   // Node-only, so started here and not by the engine (which runs in browsers too)
 
 const HELP = `foldbase: a Foldbase space from the command line.
 
@@ -145,7 +146,7 @@ async function serve(session, flags, env, out) {
   let webdav = null;
   if (flags.webdav !== undefined && session.hasSpace()) {
     const space = await session.get();
-    webdav = await space.serveFiles({ port: flags.webdav === true ? 0 : Number(flags.webdav) || 0 });
+    webdav = await serveFiles(space, { port: flags.webdav === true ? 0 : Number(flags.webdav) || 0 });
     out({ webdav: webdav.webdav + '/', mount: 'Finder > Go > Connect to Server with the URL above, then open files from the mounted volume' });
   }
   const stop = async () => { server.closeAllConnections(); server.close(); if (webdav) { try { await webdav.close(); } catch (e) {} } await session.close(); process.exit(0); };
