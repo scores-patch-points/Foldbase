@@ -12,7 +12,7 @@ const xcall = (name, ...args) => ipcRenderer.invoke(XH + name, ...args);
 const chromium = (navigator.userAgent.split('Chrome/')[1] || '').split(' ')[0];
 
 const browser = {
-  features: ['tabs', 'private', 'find', 'zoom', 'downloads', 'permissions', 'print', 'bookmarks', 'clear', 'send'],
+  features: ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'print', 'bookmarks', 'clear', 'send'],
   surface: true,
   about: [
     'Pages are drawn by Chromium, the engine this app is built on: one sandboxed view for each tab.',
@@ -35,7 +35,7 @@ const browser = {
   answer: (request, allow) => call('answer', request, !!allow),
   download: (id, action) => call('download', id, action),
   clear: (what) => call('clear', !!(what && what.cookies), !!(what && what.cache)),
-  configure: (settings) => call('configure', !!(settings && settings.keep)),
+  configure: (settings) => call('configure', !!(settings && settings.keep), !!(settings && settings.tor)),
   /** top strip: in/out traffic that touches Foldbase data + firewall/VPN/proxy facts */
   net: () => call('net'),
   traffic: (n) => call('traffic', n),
