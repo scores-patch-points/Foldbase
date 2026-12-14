@@ -8,7 +8,7 @@
 // to the screen, which answers from what the person chose for that site, or asks them.
 const { app, clipboard, Menu, session, shell, WebContentsView } = require('electron');
 const path = require('node:path');
-const { isProgram, isWebUrl, originOf, permissionName, shortcutOf, uniquePath } = require('./browser-rules.cjs');
+const { isProgram, isWebUrl, originOf, permissionName, shortcutOf, uniquePath, TOR_PROXY, torError, privateIcon } = require('./browser-rules.cjs');
 const { createNetLog, kindFor } = require('./net-status.cjs');
 
 const OUTCOME = { completed: 'done', cancelled: 'cancelled', interrupted: 'failed' };   // how a download ended, as the screen says it
@@ -46,7 +46,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
   const frameOf = (window) => {
     if (!window || window.isDestroyed()) return undefined;
     const have = frames.get(window.id); if (have) return have;
-    const frame = { window, tabs: new Map(), box: { x: 0, y: 0, width: 0, height: 0, visible: false }, shown: '', keep: true };
+    const frame = { window, tabs: new Map(), box: { x: 0, y: 0, width: 0, height: 0, visible: false }, shown: '', keep: true, tor: false };
     frames.set(window.id, frame); window.once('closed', () => frames.delete(window.id)); return frame;
   };
   const layout = (frame) => {
@@ -68,6 +68,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
       : cb({})));
     part.setPermissionRequestHandler((contents, permission, callback, details) => {
       const owner = owners.get(contents.id); if (!owner || !permissionName(permission)) return callback(false);
+      if (owner.tab.tor && permission === 'geolocation') return callback(false);   // where this computer is would undo what Tor is for
       const request = `p${++requests}`; pending.set(request, { answer: callback, tab: owner.tab });
       emit(owner.frame.window, { t: 'permission', id: owner.tab.id, origin: originOf(details.requestingUrl || contents.getURL()), permission, request });
     });
@@ -101,24 +102,32 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
     });
   };
 
+  const load = (tab, url) => tab.ready.then(() => tab.view.webContents.loadURL(url).catch(() => {}), () => emit(tab.window, { t: 'tab', id: tab.id, patch: { loading: false, error: 'Tor could not be set up for this tab, so nothing was loaded.' } }));
+
   const open = (window, input) => {
     const frame = frameOf(window); if (!frame || frame.tabs.has(input.id)) return;
     const partition = input.isPrivate ? `foldbase-private-${frame.window.id}-${input.id}` : frame.keep ? PERSISTENT : MEMORY, part = session.fromPartition(partition); prepare(part);
-    const view = new WebContentsView({ webPreferences: { session: part, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, safeDialogs: true, enableWebSQL: false, autoplayPolicy: 'document-user-activation-required' } });
-    const tab = { id: input.id, view, isPrivate: input.isPrivate, partition }, contents = view.webContents;
+    const tor = !!(input.isPrivate && frame.tor);
+    const view = new WebContentsView({ webPreferences: { session: part, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, safeDialogs: true, enableWebSQL: false, autoplayPolicy: 'document-user-activation-required' , spellcheck: !tor } });
+    const tab = { id: input.id, view, window: frame.window, isPrivate: input.isPrivate, tor, partition }, contents = view.webContents;
+    // nothing is loaded in a Tor tab until its session is pointed at Tor; if that cannot be done, nothing is loaded at all
+    tab.ready = tor ? part.setProxy(TOR_PROXY) : Promise.resolve();
     frame.tabs.set(tab.id, tab); owners.set(contents.id, { frame, tab });
-    contents.setWebRTCIPHandlingPolicy('default_public_interface_only');   // a page learns the address of nobody on this computer's network through a call: only the public one is offered
+    // a page learns the address of nobody on this computer's network through a call: only the public one is offered. In a Tor tab not even that one:
+    // nothing is sent but through the proxy
+    contents.setWebRTCIPHandlingPolicy('default_public_interface_only');
+    if (tor) contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
     const patch = (values) => emit(frame.window, { t: 'tab', id: tab.id, patch: values });
     const position = () => ({ url: contents.getURL(), title: contents.getTitle(), canBack: contents.navigationHistory.canGoBack(), canForward: contents.navigationHistory.canGoForward() });
     // A page that asks for a new window gets a new tab in the screen, and only a web address is ever followed.
-    contents.setWindowOpenHandler(({ url, disposition }) => { if (isWebUrl(url)) emit(frame.window, { t: 'open', url, background: disposition === 'background-tab' }); return { action: 'deny' }; });
+    contents.setWindowOpenHandler(({ url, disposition }) => { if (isWebUrl(url)) emit(frame.window, { t: 'open', url, background: disposition === 'background-tab', private: tab.isPrivate }); return { action: 'deny' }; });
     contents.on('will-navigate', (e, url) => { if (!isWebUrl(url)) e.preventDefault(); });
     contents.on('will-redirect', (e, url) => { if (!isWebUrl(url)) e.preventDefault(); });
     contents.on('did-start-loading', () => patch({ loading: true, error: null }));
     contents.on('did-stop-loading', () => patch({ loading: false, ...position() }));
     contents.on('did-navigate', () => patch(position())); contents.on('did-navigate-in-page', () => patch(position()));
     contents.on('page-title-updated', (_e, title) => patch({ title }));
-    contents.on('page-favicon-updated', (_e, icons) => patch({ icon: icons.find((i) => i.startsWith('https:') || i.startsWith('data:image/')) ?? null }));
+    contents.on('page-favicon-updated', (_e, icons) => patch({ icon: tab.isPrivate ? privateIcon(icons) : icons.find((i) => i.startsWith('https:') || i.startsWith('data:image/')) ?? null }));
     contents.on('did-finish-load', () => {   // sign-ins that stay: fill what this computer kept for this origin, and nothing else, never a private tab
       if (tab.isPrivate || !passwords) return;
       try {
@@ -128,7 +137,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
         if (kept) contents.executeJavaScript(fillScript(kept.username, kept.password)).catch(() => {});
       } catch { /* a page that will not be read keeps the person typing */ }
     });
-    contents.on('did-fail-load', (_e, code, description, _url, isMainFrame) => { if (isMainFrame && code !== -3) patch({ loading: false, error: description }); });
+    contents.on('did-fail-load', (_e, code, description, _url, isMainFrame) => { if (isMainFrame && code !== -3) patch({ loading: false, error: tor ? torError(code, description) : description }); });
     contents.on('render-process-gone', () => patch({ loading: false, error: 'The page stopped working' }));
     contents.on('audio-state-changed', (e) => patch({ audible: e.audible }));
     contents.on('found-in-page', (_e, r) => emit(frame.window, { t: 'found', id: tab.id, active: r.activeMatchOrdinal, matches: r.matches }));
@@ -139,7 +148,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
     });
     contents.on('context-menu', (_e, p) => {
       const items = [];
-      if (isWebUrl(p.linkURL)) items.push({ label: 'Open link in new tab', click: () => emit(frame.window, { t: 'open', url: p.linkURL, background: false }) }, { label: 'Copy link address', click: () => clipboard.writeText(p.linkURL) }, { type: 'separator' });
+      if (isWebUrl(p.linkURL)) items.push({ label: 'Open link in new tab', click: () => emit(frame.window, { t: 'open', url: p.linkURL, background: false, private: tab.isPrivate }) }, { label: 'Copy link address', click: () => clipboard.writeText(p.linkURL) }, { type: 'separator' });
       if (p.mediaType === 'image' && isWebUrl(p.srcURL)) items.push({ label: 'Save image', click: () => contents.downloadURL(p.srcURL) }, { label: 'Copy image address', click: () => clipboard.writeText(p.srcURL) }, { type: 'separator' });
       if (p.isEditable) items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }); else if (p.selectionText) items.push({ role: 'copy' });
       if (items.length) items.push({ type: 'separator' });
@@ -147,7 +156,8 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
       Menu.buildFromTemplate(items).popup({ window: frame.window });
     });
     frame.window.contentView.addChildView(view); view.setVisible(false); layout(frame);
-    if (isWebUrl(input.url)) contents.loadURL(input.url).catch(() => {});
+    if (tor) patch({ tor: true });
+    if (isWebUrl(input.url)) load(tab, input.url);
   };
 
   const close = async (window, id) => {
@@ -165,7 +175,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
     open, close,
     show(window, id) { const f = frameOf(window); if (!f) return; f.shown = id; layout(f); },
     bounds(window, box) { const f = frameOf(window); if (!f) return; f.box = box; layout(f); },
-    navigate(window, id, url) { const c = contentsOf(window, id); if (c && isWebUrl(url)) c.loadURL(url).catch(() => {}); },
+    navigate(window, id, url) { const t = tabOf(window, id); if (t && isWebUrl(url)) load(t, url); },
     action(window, id, action) {
       const f = frameOf(window), c = contentsOf(window, id); if (!f || !c) return;
       if (action === 'back' && c.navigationHistory.canGoBack()) c.navigationHistory.goBack();
@@ -200,7 +210,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
     zoom(window, id, factor) { const c = contentsOf(window, id), f = frameOf(window); if (!c || !f) return; const z = Math.min(5, Math.max(0.25, Number(factor) || 1)); c.setZoomFactor(z); emit(f.window, { t: 'tab', id, patch: { zoom: z } }); },
     answer(request, allow) { const e = pending.get(request); if (!e) return; pending.delete(request); e.answer(!!allow); },
     download(id, action) { const e = files.get(id); if (!e) return; if (action === 'cancel') e.item.cancel(); else if (action === 'show' || isProgram(e.file)) shell.showItemInFolder(e.file); else shell.openPath(e.file); },
-    configure(window, keep) { const f = frameOf(window); if (f) f.keep = !!keep; },
+    configure(window, keep, tor) { const f = frameOf(window); if (f) { f.keep = !!keep; f.tor = !!tor; } },
     /** Forgets what the persistent profile kept, as far as the person chose: sign-ins and site storage, and/or the cache. */
     async clear(cookies, cache) { const part = session.fromPartition(PERSISTENT); if (cookies) await part.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] }).catch(() => {}); if (cache) await part.clearCache().catch(() => {}); },
     /** Traffic counters + recent entries for the Who screen's top strip. Tabs are web-only; foldbase-sync comes from the main window's session. */
