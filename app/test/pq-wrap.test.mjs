@@ -3,7 +3,7 @@
 // a device still on the old shape. What it costs: the bytes the new shape adds, and the reads an old wrap still gets.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newBox, wrapKey, unwrapKey, newLegacyBox, legacyWrapKey, isWrapKey, isLegacyKey, isHybridKey, isHybridWrap, rekeyFields, KEM, HYBRID_PREFIX } from '../pq-wrap.mjs';
+import { newBox, wrapKey, unwrapKey, newLegacyBox, legacyWrapKey, isWrapKey, isLegacyKey, isHybridKey, isHybridWrap, rekeyFields, KEM, HYBRID_PREFIX } from '../keys/con-figure/pq-wrap.mjs';
 
 const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 const spaceKey = () => hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -61,7 +61,7 @@ test('a wrap recorded before this change still opens: the old shape is read, and
   const w = await legacyWrapKey(old.pub, key);
   assert.ok(!isHybridWrap(w));
   assert.equal(await unwrapKey(old.privateKey, w), key);
-  assert.equal(await unwrapKey(await (await import('../pq-wrap.mjs')).importBoxPrivate(old.pkcs8), w), key, 'imported from what a device stored');
+  assert.equal(await unwrapKey(await (await import('../keys/con-figure/pq-wrap.mjs')).importBoxPrivate(old.pkcs8), w), key, 'imported from what a device stored');
   assert.equal(await unwrapKey(newBox().secret, w), null, 'the new private key does not open the old wrap');
 });
 

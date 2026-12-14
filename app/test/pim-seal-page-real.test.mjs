@@ -11,7 +11,7 @@ import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { pimPass } from '../pim.mjs';
-import * as Seal from '../pim-seal.mjs';
+import * as Seal from '../keys/ins-figure/pim-seal.mjs';
 import * as Trust from '../pim-trust.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));

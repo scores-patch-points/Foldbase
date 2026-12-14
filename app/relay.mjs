@@ -6,7 +6,7 @@
 //   limits (limits.mjs): EODB_BOX_MB, EODB_MAX_BOXES, EODB_RELAY_MB, EODB_BOX_OBJECTS, EODB_MAX_PAIRS, EODB_IDLE_DAYS; 0 turns one off
 import http from 'node:http';
 import os from 'node:os';
-import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONLY } from './box.mjs';
+import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
 import { pull as pullFetch } from './pull.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
 import { DAY, DEFAULTS, limits as limitsOf, fromVars, mayPut, mayPair, expired } from './limits.mjs';

@@ -1,7 +1,7 @@
 // beside-carry.test.mjs: the carriers deliver bytes and refuse honestly; trust stays with the SAS.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TAG_BYTES, tagBytes, fitsTag, ndefForInvite, inviteFromNdef, sasTones, tonesToSas, CHIRP_PREAMBLE, offered } from '../beside-carry.mjs';
+import { TAG_BYTES, tagBytes, fitsTag, ndefForInvite, inviteFromNdef, sasTones, tonesToSas, CHIRP_PREAMBLE, offered } from '../keys/ins-figure/beside-carry.mjs';
 import { besideHtml, joinHtml, COPY } from '../network-ui.mjs';
 import fs from 'node:fs';
 

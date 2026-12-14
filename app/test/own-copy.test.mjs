@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import worker from '../inbox-worker.mjs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import { cloudOwnerKey } from '../box.mjs';
+import { cloudOwnerKey } from '../keys/def-ground/box.mjs';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const skip = sqlite ? false : 'node:sqlite is not in this Node';

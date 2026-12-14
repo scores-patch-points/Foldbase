@@ -1,5 +1,5 @@
 // The local changes to vendored code (app/vendor/README.txt): pharos/core.mjs is upstream's core plus tools/upstream/kept-view/core.patch plus tools/upstream/lazy-conflicts/core.patch (the second applied to the result of the first),
-// pharos/browser-store.mjs is upstream's plus tools/upstream/store-buffer/store.patch, and pharos/access.mjs is upstream's plus tools/upstream/effective-retractions/access.patch.
+// pharos/browser-store.mjs is upstream's plus tools/upstream/store-buffer/store.patch plus tools/upstream/add-passphrase/store.patch (the second applied to the result of the first), and pharos/access.mjs is upstream's plus tools/upstream/effective-retractions/access.patch.
 // This proves each is exactly that and nothing else: upstream's file, kept as a fixture, is the pinned one; each patch is the pinned one; and applying the patches to the fixture in order gives the vendored file, byte for byte.
 // What would show it wrong: a hand edit of a vendored file that is not in its patch; a patch that no longer applies to upstream's file; a fixture that is not upstream's.
 import { test } from 'node:test';
@@ -36,7 +36,8 @@ export function applyPatch(src, diff) {
 const PATCHED = [
   { file: 'core.mjs', up: 'pharos core.mjs upstream sha256', patchPin: 'kept-view patch sha256', fixture: '../../tools/upstream/kept-view/fixtures/core-before-kept-view.mjs', patch: '../../tools/upstream/kept-view/core.patch', produces: '../../tools/upstream/lazy-conflicts/fixtures/core-before-lazy-conflicts.mjs' },
   { file: 'core.mjs', up: 'pharos core.mjs with the kept view only sha256', patchPin: 'lazy-conflicts patch sha256', fixture: '../../tools/upstream/lazy-conflicts/fixtures/core-before-lazy-conflicts.mjs', patch: '../../tools/upstream/lazy-conflicts/core.patch' },
-  { file: 'browser-store.mjs', up: 'pharos browser-store.mjs upstream sha256', patchPin: 'store-buffer patch sha256', fixture: '../../tools/upstream/store-buffer/fixtures/browser-store-before.mjs', patch: '../../tools/upstream/store-buffer/store.patch' },
+  { file: 'browser-store.mjs', up: 'pharos browser-store.mjs upstream sha256', patchPin: 'store-buffer patch sha256', fixture: '../../tools/upstream/store-buffer/fixtures/browser-store-before.mjs', patch: '../../tools/upstream/store-buffer/store.patch', produces: '../../tools/upstream/add-passphrase/fixtures/browser-store-before-add-passphrase.mjs' },
+  { file: 'browser-store.mjs', up: 'pharos browser-store.mjs with the store buffer only sha256', patchPin: 'add-passphrase patch sha256', fixture: '../../tools/upstream/add-passphrase/fixtures/browser-store-before-add-passphrase.mjs', patch: '../../tools/upstream/add-passphrase/store.patch' },
   { file: 'access.mjs', up: 'pharos access.mjs upstream sha256', patchPin: 'effective-retractions patch sha256', fixture: '../../tools/upstream/effective-retractions/fixtures/access-before.mjs', patch: '../../tools/upstream/effective-retractions/access.patch' },
 ];
 for (const P of PATCHED) {

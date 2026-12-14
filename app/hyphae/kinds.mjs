@@ -52,7 +52,7 @@ export const HYPHAE_KINDS = [
   // Hyphae's own, not an app's (pair.mjs): one node of a person's asking, in a pocket someone else founded, for another of their nodes to be removed. They name pocket nodes only.
   { op: 'acct-pair+', kind: 'acct-pair', cell: 'INS·Figure', addr: (b) => `acct-pair:${b.younger}:${b.elder}:${b.sigElder ? 'both' : 'half'}` },
   { op: 'acct-ask+', kind: 'acct-ask', cell: 'INS·Figure', addr: (b) => `acct-ask:${b.node}` },
-  // the account's own log, in a space only the person's own devices are in (app/account-store.mjs): a record, and a new device's agreement to join
+  // the account's own log, in a space only the person's own devices are in (app/keys/ins-pattern/account-store.mjs): a record, and a new device's agreement to join
   { op: 'acct-rec+', kind: 'acct-rec', cell: 'INS·Figure', addr: (b) => `acct-rec:${b.id}` },
   { op: 'acct-join+', kind: 'acct-join', cell: 'INS·Figure', addr: (b) => `acct-join:${b.node}:${b.sponsor}` },
   // who was given what, when (access-journal.mjs): the account's own record of the access it handed out. It cites a

@@ -10,7 +10,7 @@ import { install, wire } from './rtc-standin.mjs';
 import { openSpace } from '../engine.mjs';
 import { peerLinks } from '../peers.mjs';
 import { pack, unpack } from '../media.mjs';
-import { inviteText, readInvite, INVITE, MOST, sasOf, sameSas, fitsQR, assertFitsQR } from '../beside.mjs';
+import { inviteText, readInvite, INVITE, MOST, sasOf, sameSas, fitsQR, assertFitsQR } from '../keys/ins-figure/beside.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 
 install();

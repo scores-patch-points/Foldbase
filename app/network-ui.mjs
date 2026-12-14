@@ -12,7 +12,7 @@ export const JARGON = ['oauth', 'api', 'token', 'json', 'encrypt', 'encrypted', 
 
 export const COPY = {
   title: 'Set up your network', alreadySetUp: 'Already set up.',
-  // my own devices as one account (app/account-store.mjs): one step to take a lost device out of every network it is in
+  // my own devices as one account (app/keys/ins-pattern/account-store.mjs): one step to take a lost device out of every network it is in
   account: {
     title: 'My devices, as one',
     intro: 'Link your own phone, laptop and other devices so Foldbase knows they are all you. Taking one away is then a single step, in every network it is in.',

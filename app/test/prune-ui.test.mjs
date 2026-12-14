@@ -15,7 +15,7 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import * as H from '../hyphae/index.mjs';
 import * as A from '../vendor/pharos/access.mjs';
 import * as I from '../vendor/pharos/identity-pure.mjs';
-import * as AP from '../account-pockets.mjs';
+import * as AP from '../keys/con-figure/account-pockets.mjs';
 import * as PUI from '../prune-ui.mjs';
 import { JARGON, peopleHtml, detailsHtml } from '../network-ui.mjs';
 import { PROMISES } from '../rules-ui.mjs';

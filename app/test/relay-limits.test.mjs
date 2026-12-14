@@ -8,7 +8,7 @@ import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import * as L from '../limits.mjs';
-import * as BX from '../box.mjs';
+import * as BX from '../keys/def-ground/box.mjs';
 import * as N from '../net.mjs';
 import { startRelay } from '../relay.mjs';
 import { openSpace } from '../engine.mjs';

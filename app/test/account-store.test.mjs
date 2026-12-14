@@ -13,10 +13,10 @@ import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as H from '../hyphae/index.mjs';
-import { honorAsks } from '../account-pockets.mjs';
+import { honorAsks } from '../keys/con-figure/account-pockets.mjs';
 import vm from 'node:vm';
 import * as NetUI from '../network-ui.mjs';
-import { createAccount, accountOf, stateOf, offerJoin, sponsorJoins, bindPocket, revokeDevice, devices, tendAccount, records, signerOf } from '../account-store.mjs';
+import { createAccount, accountOf, stateOf, offerJoin, sponsorJoins, bindPocket, revokeDevice, devices, tendAccount, records, signerOf } from '../keys/ins-pattern/account-store.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));

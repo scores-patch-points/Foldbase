@@ -13,7 +13,7 @@
     } catch (e) { return null; }
   };
   // The cloud is the person's own, so only they start a space on it (box.mjs). The key for that is made from the code's secret.
-  const ownerKeyOf = async (found) => (await import('./box.mjs')).cloudOwnerKey(found.token);
+  const ownerKeyOf = async (found) => (await import('./keys/def-ground/box.mjs')).cloudOwnerKey(found.token);
   // a connection code pasted where a relay asks for its owner's key: its key, if the code is for that very relay
   window.cloudKeyFromCode = async (text, uri) => { const found = read(text); try { return found && found.server === new URL(uri.slice(uri.indexOf(':') + 1)).origin ? await ownerKeyOf(found) : null; } catch (e) { return null; } };
   function takeLink() {

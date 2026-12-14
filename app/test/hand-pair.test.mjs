@@ -7,8 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { install } from './rtc-standin.mjs';
 import { openSpace } from '../engine.mjs';
-import { isEnvelope } from '../envelope.mjs';
-import { sasOf, sameSas } from '../beside.mjs';
+import { isEnvelope } from '../keys/ins-figure/envelope.mjs';
+import { sasOf, sameSas } from '../keys/ins-figure/beside.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 

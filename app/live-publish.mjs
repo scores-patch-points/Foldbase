@@ -4,7 +4,7 @@
 // Every chunk, the stream's description and its end marker are SIGNED with a key made for this stream and kept only here; the stream's id is the hash of its public half. So anyone with the password can open a stream
 // but only this sender can add to it, and a relay or a viewer passing chunks on can check each one without the password (live-crypto.mjs).
 import { spawn } from 'node:child_process'; import { randomBytes } from 'node:crypto'; import http from 'node:http'; import https from 'node:https';
-import { LIVE, deriveKey, sealChunk, toB64, randomB64, newSender, signChunk, signManifest, signEnd } from './live-crypto.mjs';
+import { LIVE, deriveKey, sealChunk, toB64, randomB64, newSender, signChunk, signManifest, signEnd } from './keys/ins-figure/live-crypto.mjs';
 
 /** split a stream of MP4 boxes into: the start (ftyp + moov) and then fragments (moof + mdat); anything else is skipped */
 export function makeBoxSplitter(onInit, onFragment) {

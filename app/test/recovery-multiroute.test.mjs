@@ -2,7 +2,7 @@
 // Falsifiers: copies on three carriers, two lost, still opens from the third (deduped to one entry); a wrong passphrase opens nothing anywhere.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { saveEntryOnAll, openAllOnAll, openAll, newRecoveryKey } from '../recovery.mjs';
+import { saveEntryOnAll, openAllOnAll, openAll, newRecoveryKey } from '../keys/ins-figure/recovery.mjs';
 
 const carrier = () => { const m = new Map(); return { m, list: async () => [...m.keys()], get: async (n) => m.get(n) || null, putNew: async (n, b) => { if (m.has(n)) throw Object.assign(new Error('taken'), { status: 409 }); m.set(n, b); } }; };
 const entry = { link: 'eodb-join:1:abc', label: 'My space', role: 'full' };

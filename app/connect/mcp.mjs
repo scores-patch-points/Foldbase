@@ -38,14 +38,14 @@ const error = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code,
 export function handler(session, { setup = !session.hasSpace(), log = () => {} } = {}) {
   const cancelled = new Set(), write = session.o.write, mirror = !!session.o.link && viewOnly(session.o.link);
   // settled by the settings alone, so that the list is the same however far opening has got
-  const list = () => offered({ write: write && !mirror, setup }).map(definition);
+  const list = () => offered({ write: write && !mirror, setup, leased: !!session.o.leaseFile }).map(definition);
 
   async function call(params) {
     const { name, arguments: args } = params || {};
     if (!TOOLS.some((t) => t.name === name)) throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
     try { return { content: [{ type: 'text', text: JSON.stringify(await callTool(session, name, args)) }] }; }
     catch (e) {
-      if (e.name !== 'Refused') log(`${name}: ${e.stack || e}`);
+      if (e.cause || e.name !== 'Refused') log(`${name}: ${(e.cause || e).stack || e.cause || e}`);   // an outside agent was told one fixed sentence (leased.mjs); the real reason is the owner's, here
       return { content: [{ type: 'text', text: String(e.message || e) }], isError: true };
     }
   }
