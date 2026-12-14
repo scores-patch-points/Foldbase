@@ -62,6 +62,8 @@ added; wrapping the key is enough). Files never sealed are sealed in at re-key a
 
 What it does not do: a pseudonym is not anonymity (a stand-in still says "the same one again"); free text is withheld because no reader is wired to find names in it; the lease is a file, not a signed entry in the log, so the owner's other devices do not see it; and without a lease nothing changes: whether a provider that is not local must have one is the owner's call. `test/agent-lease.test.mjs` holds these.
 
+What an agent actually used can be measured, and the lease narrowed to it: `keys/sig-pattern/lease-ablate.mjs` withholds each opened field and file (together with those already closed) and compares the task's outcome with the baseline's own variation; `narrow` in `agent-lease.mjs` then makes a lease that supersedes the old one and can only be tighter. The outcome is whatever you say the agent is for, passed in as numbers and choices, never prose (a string is language, which the reader reads). No evidence of a difference is not no difference: the answer holds for the tasks that were run. `test/lease-learn.test.mjs` holds these.
+
 ## What it cannot do
 
 A page has no process, so there is no shell, no `npm test`, no `git`, and no compiler. It reads, searches, writes and edits text.
