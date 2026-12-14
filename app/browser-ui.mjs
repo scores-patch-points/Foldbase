@@ -57,7 +57,8 @@ const CSS = `
 .bz-menu{position:absolute;z-index:9;min-width:230px;padding:5px;background:var(--s);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0006}
 .bz-menu button{display:flex;width:100%;gap:18px;padding:6px 10px;text-align:left;justify-content:space-between}.bz-menu .k{color:var(--mut)}.bz-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .bz-empty{padding:24px;color:var(--mut)}
-.bz-traf{flex:none;display:flex;align-items:center;gap:5px;height:30px;padding:0 8px;border-radius:6px;color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
+.bz-traf{flex:none;display:flex;align-items:center;gap:5px;height:30px;padding:0 8px;border-radius:6px;color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bz-traf span{white-space:nowrap}
 .bz-traf i{width:7px;height:7px;border-radius:50%;background:var(--line);flex:none}
 .bz-traf.on i{background:var(--acc);box-shadow:0 0 6px var(--acc)}
 .bz-flows{max-height:260px;overflow:auto;background:var(--s);border-bottom:1px solid var(--line);padding:8px 12px;font-size:12.5px}
@@ -136,8 +137,10 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const drawTraffic = () => {
     const d = trafData; if (!d) return;
     const c = d.counters || {}, n = c.bytesIn || 0, o = c.bytesOut || 0;
-    // bytes only when the server declares a length (many stream and declare none): otherwise the number of flows, which is always known
-    trafNum.textContent = n || o ? `↑ ${size(o)}  ↓ ${size(n)}` : `⇅ ${d.ledgerDepth || 0}`;
+    // bytes only when the server declares a length (many stream and declare none): otherwise the number of flows, which is always known.
+    // Short, on one line: the bar is narrow, and the address bar gives up the room.
+    const brief = (x) => size(x).replace(' ', '');
+    trafNum.textContent = n || o ? `↑${brief(o)} ↓${brief(n)}` : `⇅${d.ledgerDepth || 0}`;
     traf.setAttribute('aria-expanded', String(trafOpen));
     trafList.hidden = !trafOpen;
     if (!trafOpen) return;
