@@ -33,7 +33,7 @@ const exec = promisify(execFile);
 
 export const SOURCE = { repo: 'scores-patch-points/Foldbase', branch: 'main', api: 'https://api.github.com', codeload: 'https://codeload.github.com' };
 export const LIMITS = { askMs: 4000, downloadMs: 120_000, archiveBytes: 300 * 1024 * 1024, staleLockMs: 15 * 60 * 1000 };   // typed gap: hand-set
-const PARTS = ['app', 'extension'];
+const PARTS = ['app', 'extension', 'desktop'];   // desktop: the Electron app; its node_modules (Electron itself) is not in the archive and is kept across a swap
 const NEEDED = ['app/engine.mjs', 'app/serve.mjs', 'app/index.html', 'extension/package.mjs'];
 const AGENT = 'foldbase-local-app';
 const isSha = (s) => /^[0-9a-f]{40}$/.test(s);   // regex-ok: a commit id, not language
@@ -65,6 +65,7 @@ async function inspect(file, top) {
   if (!names.length) throw new Error('the archive is empty');
   for (const n of names) { const parts = n.split('/'); if (n.startsWith('/') || parts.includes('..') || parts[0] !== top) throw new Error(`the archive holds a name outside its own folder: ${n.slice(0, 80)}`); }
   for (const l of (await exec('tar', ['-tvzf', file], big)).stdout.split('\n').filter(Boolean)) if (l[0] !== '-' && l[0] !== 'd') throw new Error('the archive holds something that is not a plain file or a folder');
+  return names;
 }
 
 async function smoke(stage) {
@@ -76,17 +77,24 @@ async function swap(dir, stage, sha) {
   // this computer's settings go with it into the new copy
   const own = path.join(dir, 'config.js'), old = path.join(dir, 'app', 'config.js'), keep = exists(own) ? own : exists(old) ? old : null;
   if (keep) await fsp.copyFile(keep, path.join(stage, 'app', 'config.js'));
-  for (const p of PARTS) await fsp.rm(path.join(dir, `${p}.prev`), { recursive: true, force: true });
+  // the desktop app's Electron (node_modules) was installed once and is not in the archive: it is set aside and put back
+  const deps = path.join(dir, 'desktop', 'node_modules'), depsAs = path.join(dir, '.desktop-node_modules.swap');
+  if (exists(deps)) { await fsp.rm(depsAs, { recursive: true, force: true }); await fsp.rename(deps, depsAs); }
+  const putDepsBack = async () => { if (exists(depsAs)) { await fsp.rm(path.join(dir, 'desktop', 'node_modules'), { recursive: true, force: true }).catch(() => {}); await fsp.rename(depsAs, path.join(dir, 'desktop', 'node_modules')).catch(() => {}); } };
+  const parts = PARTS.filter((p) => p !== 'desktop' || exists(path.join(stage, p)));   // an older archive may have no desktop/
+  for (const p of parts) await fsp.rm(path.join(dir, `${p}.prev`), { recursive: true, force: true });
   const moved = [];
   try {
-    for (const p of PARTS) {
+    for (const p of parts) {
       if (exists(path.join(dir, p))) { await fsp.rename(path.join(dir, p), path.join(dir, `${p}.prev`)); moved.push(p); }
       await fsp.rename(path.join(stage, p), path.join(dir, p));
     }
   } catch (e) {
     for (const p of moved) { await fsp.rm(path.join(dir, p), { recursive: true, force: true }).catch(() => {}); await fsp.rename(path.join(dir, `${p}.prev`), path.join(dir, p)).catch(() => {}); }
+    await putDepsBack();
     throw e;
   }
+  await putDepsBack();
   const before = readTrim(path.join(dir, 'VERSION'));
   if (before) await fsp.writeFile(path.join(dir, 'VERSION.prev'), `${before}\n`);
   const tmp = path.join(dir, `.VERSION.${process.pid}`); await fsp.writeFile(tmp, `${sha}\n`); await fsp.rename(tmp, path.join(dir, 'VERSION'));
@@ -130,8 +138,10 @@ export async function updateOnce({ dir, source = SOURCE, fetch = globalThis.fetc
     await fsp.rm(stage, { recursive: true, force: true }); await fsp.mkdir(stage, { recursive: true });
     const top = `${source.repo.split('/')[1]}-${sha}`;
     await download(source, sha, archive, { fetch, timeoutMs: limits.downloadMs, maxBytes: limits.archiveBytes });
-    await inspect(archive, top);
-    await exec('tar', ['-xzf', archive, '-C', stage, '--strip-components=1', '--no-same-owner', ...PARTS.map((p) => `${top}/${p}`)]);
+    const names = await inspect(archive, top);
+    // only the parts this archive really holds: an older one may have no desktop/, and tar fails on a name it was given that is not there
+    const wanted = PARTS.map((p) => `${top}/${p}`).filter((n) => names.some((x) => x === n || x.startsWith(n + '/')));
+    await exec('tar', ['-xzf', archive, '-C', stage, '--strip-components=1', '--no-same-owner', ...wanted]);
     await smoke(stage);
     await swap(dir, stage, sha);
     await selfUpdate(dir).catch(() => {});

@@ -130,7 +130,20 @@ test('9. two launches at once do not both update; a lock left by a run that was 
   assert.equal((await updateOnce({ dir, source: g.source })).status, 'updated');
 });
 
-test('10. latest() asks GitHub for a commit id and refuses any other answer', async () => {
+test('10. desktop/ comes with the update, and an installed Electron (node_modules) is kept across the swap', async () => {
+  const g = await github(), dir = fresh();
+  const withDesktop = (v) => tree(v, { 'desktop/main.cjs': `// ${v}\n`, 'desktop/package.json': '{}\n' });
+  g.publish('v1', withDesktop('v1')); await updateOnce({ dir, source: g.source });
+  assert.ok(fs.existsSync(path.join(dir, 'desktop', 'main.cjs')), 'the desktop app comes with the copy');
+  fs.mkdirSync(path.join(dir, 'desktop', 'node_modules', 'electron'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'desktop', 'node_modules', 'electron', 'mark'), 'installed once');
+  g.publish('v2', withDesktop('v2')); const r = await updateOnce({ dir, source: g.source });
+  assert.equal(r.status, 'updated'); assert.match(read(dir, 'desktop/main.cjs'), /v2/, 'its code is replaced');
+  assert.equal(read(dir, 'desktop/node_modules/electron/mark'), 'installed once', 'the Electron install survives');
+  assert.ok(!fs.existsSync(path.join(dir, '.desktop-node_modules.swap')), 'nothing is left set aside');
+});
+
+test('11. latest() asks GitHub for a commit id and refuses any other answer', async () => {
   const g = await github(); g.state.head = 'not a commit id';
   await assert.rejects(latest(g.source), /commit id/);
   g.state.head = fakeSha('ok'); assert.equal(await latest(g.source), fakeSha('ok'));

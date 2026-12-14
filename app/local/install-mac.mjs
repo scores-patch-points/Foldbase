@@ -7,7 +7,11 @@
 // this computer's settings. Opening Foldbase.app does three things, in order:
 //   1. asks GitHub whether main has moved and, if it has, downloads and swaps in the new copy (update.mjs: it never stops the app opening; offline, the copy already here is used);
 //   2. starts Foldbase's own server on this computer (port 8890), or restarts it if step 1 changed the copy; a new copy that will not start is put back and the old one started;
-//   3. opens Foldbase in an app window of Brave, Chrome or Edge (whichever is installed first), or in the default browser.
+//   3. opens Foldbase: the desktop app (Electron, a real browser inside) when it is installed under the folder, else an app window of
+//      Brave, Chrome or Edge (whichever is installed first), else the default browser.
+//
+// The desktop app's Electron is installed once (desktop/node_modules) and kept across updates; the launcher prefers it because only it
+// can show a page that refuses to sit in a frame (a sign-in page, for one). Its spaces live in its own storage, not the browser window's.
 //
 // Nothing else is installed. The window is a page from this computer, so the person's data stays in that browser's own storage for 127.0.0.1:8890: uninstalling does not touch it, and the port and
 // address are kept the same on purpose, so a reinstall finds it again. `--relay` says which relay devices are linked through (a page on this computer cannot be reached from a phone); it is kept in
@@ -72,6 +76,10 @@ RESULT=$("$NODE" "$DIR/update.mjs" "$DIR" 2>>"$DIR/update.log")
 echo "$(date '+%Y-%m-%d %H:%M:%S') $RESULT" >> "$DIR/update.log"
 UPDATED=0
 case "$RESULT" in *'"status":"updated"'*) UPDATED=1;; esac
+
+# the desktop app (Electron) shows every page inside itself, sign-in pages included, so it is opened instead of a browser window when its Electron is installed
+ELECTRON="$DIR/desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+if [ -z "$FOLDBASE_NO_WINDOW" ] && [ -x "$ELECTRON" ]; then exec "$ELECTRON" "$DIR/desktop"; fi
 
 stop_server() {
   [ -f "$DIR/server.pid" ] || return 0
@@ -140,6 +148,10 @@ export async function install({ home = process.env.HOME || os.homedir(), relay =
   if (relay) await fsp.writeFile(path.join(dir, 'config.js'), relayConfig(relay));
   const got = await updateOnce({ dir, source, fetch, ...(limits ? { limits } : {}) });
   if (!exists(path.join(dir, 'app', 'serve.mjs'))) throw new Error(`Foldbase could not be downloaded (${got.status}: ${got.why || 'no reason given'}). Check the internet connection and try again.`);
+  // the desktop app's Electron is installed once, from the copy this was run from, and kept across updates (update.mjs sets it aside and puts it back):
+  // without it the launcher stays an app window of Brave, Chrome or Edge. A failed copy only means that window, so it never fails the install.
+  const srcDeps = path.join(here, '..', '..', 'desktop', 'node_modules'), dstDeps = path.join(dir, 'desktop', 'node_modules');
+  if (source === SOURCE && !exists(dstDeps) && exists(srcDeps)) await fsp.cp(srcDeps, dstDeps, { recursive: true }).catch(() => {});
   await writeBundle(app, { node, iconSource: path.join(dir, 'app', 'icon-512.png') });
   return { app, dir, update: got, version: fs.readFileSync(path.join(dir, 'VERSION'), 'utf8').trim() };
 }

@@ -57,7 +57,15 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
   const prepare = (part) => {
     if (prepared.has(part)) return; prepared.add(part);
     // A page that says it is "Electron" or this app gets the pages built for something that is not a browser; it is Chromium, so it says so.
-    part.setUserAgent(part.getUserAgent().split(' ').filter((t) => !t.startsWith('Electron/') && !t.startsWith(`${app.getName()}/`)).join(' '));
+    const nativeUA = part.getUserAgent();
+    part.setUserAgent(nativeUA.split(' ').filter((t) => !t.startsWith('Electron/') && !t.startsWith(`${app.getName()}/`)).join(' '));
+    // The sign-in hosts are the exception, and it is the other way round: from an embedded Chromium they refuse the plain browser user agent
+    // ("This browser or app may not be secure") and accept Electron's own, serving the lite flow they keep for embedded browsers. Measured by other
+    // Electron apps (orca #36519, t3code #45883, ostia #669); not tried here. Only those hosts see it, where the person is identifying to them anyway.
+    const SIGNIN = /^https:\/\/accounts\.(google|youtube)\.com\//;   // regex-ok: a host name, not language
+    part.webRequest.onBeforeSendHeaders((details, cb) => (SIGNIN.test(details.url)
+      ? cb({ requestHeaders: { ...details.requestHeaders, 'User-Agent': nativeUA } })
+      : cb({})));
     part.setPermissionRequestHandler((contents, permission, callback, details) => {
       const owner = owners.get(contents.id); if (!owner || !permissionName(permission)) return callback(false);
       const request = `p${++requests}`; pending.set(request, { answer: callback, tab: owner.tab });

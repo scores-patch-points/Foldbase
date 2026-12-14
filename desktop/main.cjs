@@ -4,6 +4,10 @@
 // The bridges the page uses (VLC, search, canon, Panini) are the server's, and this window is already given their key, so there is nothing to pair.
 const { app, BrowserWindow, Menu, ipcMain, session, shell, desktopCapturer } = require('electron');
 const path = require('node:path');
+// The app is Foldbase, not Electron: what the Dock, the menu bar and the About panel say, and the icon they show.
+// The data folder keeps the name it has always had, so an update finds what was already kept there.
+app.setName('Foldbase');
+app.setPath('userData', path.join(app.getPath('appData'), 'foldbase-desktop'));
 const { pathToFileURL } = require('node:url');
 const { createBrowsers } = require('./browser-host.cjs');
 const { isWebUrl } = require('./browser-rules.cjs');
@@ -76,7 +80,7 @@ async function pair(url) {
 
 const { createPasswords } = require('./passwords.cjs');
 const { createExtensions } = require('./extensions.cjs');
-// Stores are made once the app is ready (the user-data folder depends on the app name, set there).
+// Stores are made once the app is ready (the user-data folder is set at the top).
 let passwords = null, extensions = null, browsers = null;
 const from = (e) => BrowserWindow.fromWebContents(e.sender);
 const H = 'foldbase:browser:';
@@ -126,7 +130,7 @@ ipcMain.handle(X + 'remove', async (_e, folder) => !!(extensions && extensions.r
 ipcMain.handle(X + 'restart', () => { app.relaunch(); app.exit(0); });
 
 function makeWindow() {
-  win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true } });
+  win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', icon: path.join(__dirname, '..', 'app', 'icon-512.png'), backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true } });
   const wc = win.webContents;
   wc.setWindowOpenHandler(({ url }) => { if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
   wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
@@ -137,7 +141,8 @@ function makeWindow() {
 function menu() {
   const mac = process.platform === 'darwin';   // no accelerators that the Browser's own keys need (reload, close tab, find): those go to the page's screen
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...(mac ? [{ role: 'appMenu' }] : []),
+    // the app menu is written out, not the appMenu role: in a run from the source the role takes its title from Electron's own bundle, so it would say "Electron"
+    ...(mac ? [{ label: 'Foldbase', submenu: [{ role: 'about', label: 'About Foldbase' }, { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide', label: 'Hide Foldbase' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit', label: 'Quit Foldbase' }] }] : []),
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [{ label: 'Reload Foldbase', accelerator: 'CmdOrCtrl+Shift+Alt+R', click: () => win && win.webContents.reloadIgnoringCache() }, { role: 'toggleDevTools' }, { role: 'togglefullscreen' }] },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(mac ? [{ type: 'separator' }, { role: 'front' }] : [{ role: 'quit' }])] },
@@ -145,7 +150,8 @@ function menu() {
 }
 
 app.whenReady().then(async () => {
-  app.setName('Foldbase');
+  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, '..', 'app', 'icon-512.png'));   // the Dock shows Foldbase's icon, not Electron's
+  app.setAboutPanelOptions({ applicationName: 'Foldbase', applicationVersion: require('./package.json').version });
   const userData = app.getPath('userData');
   const { safeStorage, session: ses } = require('electron');
   passwords = createPasswords({ safeStorage, fs: require('node:fs'), path, dir: userData });
