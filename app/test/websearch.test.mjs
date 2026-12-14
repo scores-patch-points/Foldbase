@@ -11,12 +11,13 @@ const cut = (from, to) => { const a = page.indexOf(from), b = page.indexOf(to, a
 const web = cut('/** a setting of the Browser (its search engine', "BZ.command('closetab');}}");
 const list = cut('function jumpMatches(q){', 'function jumpRun(n)').replace(/function jumpRun\(n\)$/, '');   // the list builder and the matching of what is in the space that it shares with the search page, up to where the next function begins
 
-function load({ real = false, shownBrowser = false, local = [], blankTab = false } = {}) {
+function load({ real = false, shownBrowser = false, local = [], blankTab = false, ours = [] } = {}) {
   const calls = [], res = { html: '' };
   const ctx = vm.createContext({
     BZC: C, JSEL: 0, JUMP: [], jumpItems: () => local.map((l) => ({ icon: 'file-text', label: l, hint: 'Library', run() {} })), esc: (s) => String(s), ic: (n) => `[${n}]`,
     document: { getElementById: () => ({ set innerHTML(h) { res.html = h; } }) }, URL, Number, String, JSON,
     window: { foldbaseHost: real ? { browser: {} } : undefined, open: (...a) => calls.push(['open', ...a]) }, shows: (k) => k === 'browser' && shownBrowser,
+    usePasted: (t) => { if (!ours.includes(t)) return false; calls.push(['usePasted', t]); return true; },   // 88c3297: webGo first offers the text to the page's own link reader, so a Foldbase link opens here; anything else it declines
     readWikipedia: () => {}, openSearch: (q) => calls.push(['openSearch', q]), openBrowser: async () => { calls.push(['openBrowser']); }, BZ: { command: (...a) => calls.push(['command', ...a]), state: () => ({ tabs: blankTab ? [{ id: 't1', url: '' }] : [{ id: 't1', url: 'https://a.example/' }], active: 't1' }) }, alert: (m) => calls.push(['alert', m]),
   });
   vm.runInContext(`${web}\n${list}\n;globalThis.api = { webRow, webGo, jumpList, get JUMP() { return JUMP; } };`, ctx);
@@ -49,6 +50,7 @@ test('an address opens in the app\'s own Browser, in a new tab there, wherever t
   }
   const blank = load({ blankTab: true }); await blank.api.webGo('example.com'); assert.deepEqual(blank.calls, [['openBrowser'], ['command', 'open', 'example.com'], ['command', 'select', 1], ['command', 'closetab']], 'the empty first tab goes once the address has its own');
   const bad = load({ real: true }); await bad.api.webGo('javascript:alert(1)'); assert.deepEqual(bad.calls.map((c) => c[0]), ['alert'], 'refused, and said so'); assert.match(bad.calls[0][1], /only web addresses/);
+  const link = 'https://app.example/#join=abc', mine = load({ real: true, ours: [link] }); await mine.api.webGo(` ${link} `); assert.deepEqual(mine.calls, [['usePasted', link]], 'a Foldbase link typed in the box opens in this page, not in the Browser (88c3297)');
   const nothing = load({ real: true }); await nothing.api.webGo('  '); assert.deepEqual(nothing.calls, [], 'an empty box does nothing');
   assert.ok(!page.includes("window.open(c.url,'_blank'"), 'the page has no way left to hand an address to a tab of the browser around it from here');
 });
