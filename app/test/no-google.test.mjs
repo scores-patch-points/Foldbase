@@ -21,6 +21,10 @@
 //   - app/logins.mjs, the "Google" page entry: a card that only opens the normal sign-in page in a browser
 //     tab (`accounts.google.com`). No OAuth, no token, no route, no password, nothing saved, nothing checked:
 //     the ban above still holds for every integration, and this one named exception is the whole of it.
+//   - desktop/drive-agent.cjs, "a Google Drive folder by driving the Drive page": a recorded pin, not a loosened check. The agent (added in
+//     571a60f, 2026-12-13, after the purge) writes sealed files into a Drive folder by driving the Drive web page in the app's own Browser,
+//     as a person would: no OAuth, no token, no API. The owner decided on 2026-12-14 that it may drive Google ("yes it can drive google").
+//     The exception is that one file and that one phrase; any other Google string in it, or that phrase anywhere else, still fails.
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import fs from 'node:fs';
@@ -60,6 +64,7 @@ const ALLOW = [
   { file: 'app/logins.mjs', has: ['google-web', 'accounts.google.com', 'Google sign-in page'], why: 'the page-only entry: a link, no integration' },
   { file: 'desktop/browser-host.cjs', has: 'accounts\\.(google|youtube)', why: 'the sign-in host match: a user-agent exception, no integration' },
   { file: 'desktop/main.cjs', has: "app.getPath('appData')", why: "Electron's own API name for the per-user data folder; nothing to do with Google" },
+  { file: 'desktop/drive-agent.cjs', has: 'a Google Drive folder by driving the Drive page', why: "the owner's decision of 2026-12-14 (drive-agent, 571a60f): it may drive the Drive web page; no OAuth, token or API" },
 ];
 
 function* walk(dir) {
@@ -71,11 +76,29 @@ function* walk(dir) {
   }
 }
 
+const allowed = new Map(ALLOW.map((a) => [a.file, a]));
+const marks = (rule) => (Array.isArray(rule.has) ? rule.has : [rule.has]);
+/** one line of one file: 'clean' (no Google string), the allowlist rule it matches, or 'stray' */
+function judge(rel, line) {
+  if (!FORBIDDEN.some((re) => re.test(line))) return 'clean';
+  const rule = allowed.get(rel);
+  return rule && marks(rule).some((m) => line.includes(m)) ? rule : 'stray';
+}
+
+test('an exception covers its own file and its own words, and nothing else', () => {
+  const pinned = "// drive-agent.cjs: writing Foldbase's sealed files into a Google Drive folder by driving the Drive page in the app's";
+  assert.notEqual(judge('desktop/drive-agent.cjs', pinned), 'stray', 'the pinned line of the drive agent is allowed');
+  assert.equal(judge('desktop/main.cjs', pinned), 'stray', 'the same words in another file still fail');
+  assert.equal(judge('app/engine.mjs', pinned), 'stray', 'and in the app');
+  assert.equal(judge('desktop/drive-agent.cjs', "const token = await googleOAuth();"), 'stray', 'any other Google string in the drive agent still fails');
+  assert.equal(judge('desktop/drive-agent.cjs', "fetch('https://www.googleapis.com/drive/v3/files')"), 'stray', 'an API call from it would fail');
+  assert.equal(judge('app/index.html', 'Sign in with Google'), 'stray', 'and the ban holds everywhere else');
+  assert.equal(judge('desktop/drive-agent.cjs', 'nothing about it here'), 'clean');
+});
+
 test('no Google string survives except the tombstone and local-browser names', () => {
-  const allowed = new Map(ALLOW.map((a) => [a.file, a]));
   const seen = new Set();
   const strays = [];
-  const marks = (rule) => (Array.isArray(rule.has) ? rule.has : [rule.has]);
   for (const root of roots) {
     if (!fs.existsSync(root)) continue;
     for (const f of walk(root)) {
@@ -83,13 +106,10 @@ test('no Google string survives except the tombstone and local-browser names', (
       let lines;
       try { lines = fs.readFileSync(f, 'utf8').split('\n'); } catch { continue; }
       lines.forEach((line, i) => {
-        for (const re of FORBIDDEN) {
-          if (!re.test(line)) continue;
-          const rule = allowed.get(rel.startsWith('app/') || rel.startsWith('desktop/') ? rel : rel);
-          if (rule && marks(rule).some((m) => line.includes(m))) { seen.add(rel + ' :: ' + rule.why); return; }
-          strays.push(`${rel}:${i + 1}: ${line.trim().slice(0, 140)}`);
-          return;
-        }
+        const v = judge(rel, line);
+        if (v === 'clean') return;
+        if (v === 'stray') { strays.push(`${rel}:${i + 1}: ${line.trim().slice(0, 140)}`); return; }
+        seen.add(rel + ' :: ' + v.why);
       });
       if (strays.length > 60) break;
     }
