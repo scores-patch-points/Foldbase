@@ -150,26 +150,29 @@ async function chat({ url, key, model, messages, tools, signal, fetchImpl, strea
 
 /**
  * run a task: the model reads and changes the workspace until it answers without asking for a tool.
- * {provider:{url,key,model,stream?}, fs, task, history, maxSteps, signal, onText, onTool, onStep, lease?, revoked?, referentsOf?, onAudit?}
+ * {provider:{url,key,model,stream?}, fs, task, history, maxSteps, signal, onText, onTool, onStep, lease?, revoked?, referentsOf?, onAudit?, onError?}
+ * (onError is the OWNER's: under a lease the model is told that the workspace could not do something, never why; the reason goes here)
  * -> {text, steps, changes, stopped}
  *
  * `lease` (keys/def-pattern/agent-lease.mjs) is for a model that is NOT the person's own: the workspace it is handed is gated (what is already there is named by handles and read only where the owner opened a path;
  * what it writes passes), its answers come back with the handles put back for the owner, and the loop ends when the lease does ({stopped: 'lease'}). Without a lease nothing changes: whether an outside provider should
  * be refused without one is the owner's call (typed gap).
  */
-export async function run({ provider = {}, fs, task, history = [], maxSteps = 20, signal, onText = () => {}, onTool = () => {}, onStep = () => {}, fetchImpl = fetch, lease = null, revoked = [], referentsOf = null, onAudit = () => {} } = {}) {
+export async function run({ provider = {}, fs, task, history = [], maxSteps = 20, signal, onText = () => {}, onTool = () => {}, onStep = () => {}, fetchImpl = fetch, lease = null, revoked = [], referentsOf = null, onAudit = () => {}, onError = () => {} } = {}) {
   if (!provider.url || !provider.model) throw new Error('the agent needs a model: set its address and name');
   if (!fs) throw new Error('the agent needs a workspace to work in');
   // the prompts are the whole of what this sends: an address that carries them in the clear to another machine is not used
   const at = place(provider.url);
   if (at.abs && !at.encrypted) throw new Error(`${provider.url} is not encrypted, so nothing was sent: the task and the files it reads would be readable on the way. Use https, an .onion address, or a model on this computer`);
-  const gate = lease ? makeGate(lease, { referentsOf, audit: onAudit }) : null;
+  const owner = fs;   // the person's own workspace: the record of a change and its undo are made from THIS, never from what the gate showed the model (the placeholder, or a handle)
+  const gate = lease ? makeGate(lease, { referentsOf, audit: onAudit, onError }) : null;
   if (gate) fs = gateFs(fs, gate, lease);
+  const realPath = (p) => { const r = gate ? gate.resolve(p) : undefined; return clean(typeof r === 'string' ? r : p); };
   const set = makeTools(fs);
   const said = (t) => (gate ? gate.reveal(t) : t);
   const messages = [...history, { role: 'user', content: String(task || '') }];
   const changes = [];
-  const before = async (p) => { try { return String(await fs.read(p)); } catch { return null; } };
+  const before = async (p) => { try { return String(await owner.read(realPath(p))); } catch { return null; } };
 
   for (let step = 1; step <= maxSteps; step++) {
     if (lease) { try { leaseLive(lease, { revoked }); } catch (e) { return { text: said(''), steps: step - 1, changes, stopped: 'lease', why: e.message }; } }
@@ -188,8 +191,8 @@ export async function run({ provider = {}, fs, task, history = [], maxSteps = 20
       const out = await set.call(call.function.name, args);
       // what the page shows, and what an undo would put back: the file as it was, when a change landed
       if (out.ok && (call.function.name === 'write_file' || call.function.name === 'edit_file')) {
-        let now = null; try { now = String(await fs.read(p)); } catch { /* a write that left nothing readable is still a change */ }
-        changes.push({ path: clean(p), before: was, after: now, at: Date.now() });
+        let now = null; try { now = String(await owner.read(realPath(p))); } catch { /* a write that left nothing readable is still a change */ }
+        changes.push({ path: realPath(p), before: was, after: now, at: Date.now() });
       }
       onTool({ name: call.function.name, ok: out.ok, text: out.text, path: p });
       messages.push({ role: 'tool', tool_call_id: call.id, content: out.text });

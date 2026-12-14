@@ -6,6 +6,11 @@ import { Refused, model } from './data.mjs';
 import { check, fromLines, LeaseError } from '../keys/def-pattern/agent-lease.mjs';
 import { makeGate } from '../keys/seg-ground/agent-gate.mjs';
 
+/** An error whose words the gate wrote: they name no real thing. It is the only kind of error an outside agent is told. Anything else that goes wrong while serving one (a folder path, a file-system message, a library's text: connect/session.mjs
+ *  says "the copy in /home/<person>/... is sealed") is the OWNER's to read, so it becomes one fixed sentence, keeps its status class, and travels in `cause` for the owner's own log (mcp.mjs writes it to stderr, which is not the agent's channel).
+ *  Found by test/gate-falsify-wire.test.mjs: the first run returned the owner's folder path to a leased agent. */
+export class Said extends Refused { constructor(message, status = 400, cause) { super(message, status); if (cause) this.cause = cause; } }
+const said = (e) => (e instanceof Said ? e : new Said('the door could not answer that. The reason is shown to the owner, not to an outside agent', e && e.status >= 400 && e.status < 600 ? e.status : 500, e));
 const WHY_NOT = 'a lease releases space_overview and query only: the rest holds free text, and the reader that could say where a name is in a sentence is not given to this door';
 
 /** read the lease file now: the lease and who ended it */
@@ -27,11 +32,11 @@ function overview(m, gate, lease) {
 }
 
 function query(m, gate, lease, a) {
-  if (a.sql) throw new Refused('a SELECT names the real tables and fields, and the gate cannot rewrite it: read a table by its handle', 403);
+  if (a.sql) throw new Said('a SELECT names the real tables and fields, and the gate cannot rewrite it: read a table by its handle', 403);
   const at = gate.resolve(a.table);
-  if (!at || at.table !== undefined) throw new Refused('there is no table with that handle: call space_overview first and use the handle it gives', 404);
+  if (!at || at.table !== undefined) throw new Said('there is no table with that handle: call space_overview first and use the handle it gives', 404);
   const t = m.tables.find((x) => x.ws === at.ws && x.name === at.name);
-  if (!t) throw new Refused('that table is no longer there', 404);
+  if (!t) throw new Said('that table is no longer there', 404);
   if (lease.mode === 'sealed') return { mode: 'sealed', rows: t.rows.length, fields: t.columns.length };
   const limit = Math.min(200, Math.max(1, Number(a.limit) || 50)), offset = Math.max(0, Number(a.offset) || 0);
   const page = t.rows.slice(offset, offset + limit);
@@ -40,8 +45,12 @@ function query(m, gate, lease, a) {
 }
 
 export async function leasedCall(session, tool, validate, raw) {
+  try { return await serve(session, tool, validate, raw); } catch (e) { throw said(e); }   // the one place an outside agent's error is decided
+}
+async function serve(session, tool, validate, raw) {
   let rec; try { rec = current(session.o.leaseFile); check(rec.lease, tool.name, { revoked: rec.revoked }); }
-  catch (e) { if (e instanceof LeaseError) throw new Refused(e.code === 'TOOL' ? `${e.message}. ${WHY_NOT}` : e.message, 403); throw e; }
-  const args = validate(raw), gate = gateOf(session, rec.lease);
+  catch (e) { if (e instanceof LeaseError) throw new Said(e.code === 'TOOL' ? `${e.message}. ${WHY_NOT}` : e.message, 403); throw e; }
+  let args; try { args = validate(raw); } catch (e) { throw e instanceof Refused ? new Said(e.message, e.status) : e; }   // schema words and the agent's own keys: nothing from the space
+  const gate = gateOf(session, rec.lease);
   return gate.run(tool.name, () => session.one(async () => { const m = model(await session.fresh()); return tool.name === 'space_overview' ? overview(m, gate, rec.lease) : query(m, gate, rec.lease, args); }));
 }
