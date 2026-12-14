@@ -126,6 +126,8 @@ export function makeSecurity(env = {}) {
       if (ready) return api.state();
       ready = true;
       if (env.load) { try { const s = await env.load('security'); if (s && typeof s === 'object') state = { vaccines: s.vaccines || {}, withdrawn: s.withdrawn || [], quarantine: s.quarantine || {} }; } catch (e) { /* start clean */ } }
+      // what a vaccine brought is carried again: the record keeps the receptors themselves (data, not code), not only their ids
+      for (const v of Object.values(state.vaccines)) immune.adopt(v.held || []);
       return api.state();
     },
     state: () => ({ vaccines: Object.keys(state.vaccines).length, withdrawn: state.withdrawn.length, quarantine: Object.keys(state.quarantine).length }),
@@ -184,7 +186,7 @@ export function makeSecurity(env = {}) {
       const verdict = accept(bundle, { trusted: trusted(), self: snap.self || [], withdrawn: state.withdrawn });
       if (!verdict.ok) return verdict;
       const took = immune.adopt(bundle.receptors);
-      state.vaccines[verdict.digest] = { batch: bundle.batch, digest: verdict.digest, maker: verdict.maker, holder: verdict.holder, hops: verdict.hops, note: bundle.note || '', issued: bundle.issued || null, receptors: (bundle.receptors || []).map((r) => r.id), at: Date.now() };
+      state.vaccines[verdict.digest] = { batch: bundle.batch, digest: verdict.digest, maker: verdict.maker, holder: verdict.holder, hops: verdict.hops, note: bundle.note || '', issued: bundle.issued || null, receptors: (bundle.receptors || []).map((r) => r.id), held: JSON.parse(JSON.stringify(bundle.receptors || [])), at: Date.now() };
       if (bundle.supersedes && state.vaccines[bundle.supersedes]) api._retireBatch(bundle.supersedes);
       await persist();
       return { ...verdict, installed: took.added, repertoire: took.repertoire };
