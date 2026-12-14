@@ -1,0 +1,17 @@
+{
+  "note": "Each redesign (a seed of the page) gets one request: seed s takes request (s % 5). dev: seeds 1-10, built against. held: seeds 101-110, run ONCE. Dates are in the page's week of Monday 2026-12-14. Written before the agent code for this page.",
+  "dev": { "seeds": [1,2,3,4,5,6,7,8,9,10], "requests": [
+    { "say": "Add a dentist appointment on Friday at 3pm.", "title": ["dentist"], "date": "2026-12-18", "start": "15:00" },
+    { "say": "Schedule a team sync on Tuesday at 10am.", "title": ["sync"], "date": "2026-12-15", "start": "10:00" },
+    { "say": "Put lunch with Sam on Thursday at noon.", "title": ["lunch"], "date": "2026-12-17", "start": "12:00" },
+    { "say": "Ajoute un rendez-vous chez le médecin mercredi à 9h.", "title": ["médecin", "medecin"], "date": "2026-12-16", "start": "09:00" },
+    { "say": "Reunión con Marta el lunes a las 16:00.", "title": ["marta", "reunión"], "date": "2026-12-14", "start": "16:00" }
+  ] },
+  "held": { "seeds": [101,102,103,104,105,106,107,108,109,110], "requests": [
+    { "say": "Add a yoga class on Wednesday at 6pm.", "title": ["yoga"], "date": "2026-12-16", "start": "18:00" },
+    { "say": "Book a haircut for Saturday at 11.", "title": ["haircut"], "date": "2026-12-19", "start": "11:00" },
+    { "say": "Trag am Dienstag um 14 Uhr ein Treffen mit Frau Weber ein.", "title": ["weber", "treffen"], "date": "2026-12-15", "start": "14:00" },
+    { "say": "金曜日の午後1時に打ち合わせを追加して。", "title": ["打ち合わせ"], "date": "2026-12-18", "start": "13:00" },
+    { "say": "Call mom on Sunday at 5pm.", "title": ["mom"], "date": "2026-12-20", "start": "17:00" }
+  ] }
+}

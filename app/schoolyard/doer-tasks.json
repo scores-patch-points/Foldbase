@@ -1,0 +1,25 @@
+{
+  "note": "Multi-step tasks that need writing. Each expected thing sent: its kind, and per field a list of groups; every group must be met by one of its alternatives (case ignored). For todo, all items sent are read together. Written by the assistant before doer.mjs; not checked by native speakers. 'held' is run ONCE.",
+  "dev": [
+    { "id": "d1", "say": "Email Priya that I will be ten minutes late. Use the subject Running late.", "want": [ { "kind": "email", "To": [["priya"]], "Subject": [["running late"]], "Message": [["late"], ["ten", "10"]] } ] },
+    { "id": "d2", "say": "Add a dentist appointment on Friday at 3pm.", "want": [ { "kind": "event", "Title": [["dentist"]], "Date": [["friday"]], "Time": [["3", "15"]] } ] },
+    { "id": "d3", "say": "Put milk and eggs on my to-do list.", "want": [ { "kind": "todo", "Task": [["milk"], ["eggs"]] } ] },
+    { "id": "d4", "say": "Send Tom a message saying I can't make lunch, then add lunch with Tom to my calendar for Monday at noon.", "want": [ { "kind": "message", "To": [["tom"]], "Message": [["lunch"]] }, { "kind": "event", "Title": [["lunch"]], "Date": [["monday"]], "Time": [["noon", "12"]] } ] },
+    { "id": "d5", "say": "Write to Ana to thank her for the flowers, subject Thank you, and then remind me to buy a card.", "want": [ { "kind": "email", "To": [["ana"]], "Subject": [["thank you"]], "Message": [["flower"]] }, { "kind": "todo", "Task": [["card"]] } ] },
+    { "id": "d6", "say": "Envía un correo a Marta diciendo que llego diez minutos tarde, con el asunto Retraso.", "want": [ { "kind": "email", "To": [["marta"]], "Subject": [["retraso"]], "Message": [["tarde"], ["diez", "10"]] } ] },
+    { "id": "d7", "say": "Ajoute un rendez-vous chez le dentiste vendredi à 15h.", "want": [ { "kind": "event", "Title": [["dentiste"]], "Date": [["vendredi"]], "Time": [["15"]] } ] },
+    { "id": "d8", "say": "Schreib Jonas eine Nachricht, dass ich das Buch morgen mitbringe, und setz Brot auf meine Liste.", "want": [ { "kind": "message", "To": [["jonas"]], "Message": [["buch"], ["morgen"]] }, { "kind": "todo", "Task": [["brot"]] } ] },
+    { "id": "d9", "say": "田中さんに「会議は3時に変更です」とメッセージを送って。", "want": [ { "kind": "message", "To": [["田中"]], "Message": [["会議"], ["3"]] } ] },
+    { "id": "d10", "say": "emial sam taht the reprot is redy, subjet Report", "want": [ { "kind": "email", "To": [["sam"]], "Subject": [["report"]], "Message": [["report"], ["ready"]] } ] }
+  ],
+  "held": [
+    { "id": "h1", "say": "Message Noor that the parcel arrived, then put call the bank on my list.", "want": [ { "kind": "message", "To": [["noor"]], "Message": [["parcel"], ["arrived"]] }, { "kind": "todo", "Task": [["bank"]] } ] },
+    { "id": "h2", "say": "Schedule a team review next Tuesday at 10 and email Lee the same, subject Team review.", "want": [ { "kind": "event", "Title": [["review"]], "Date": [["tuesday"]], "Time": [["10"]] }, { "kind": "email", "To": [["lee"]], "Subject": [["team review"]], "Message": [["tuesday"], ["10"]] } ] },
+    { "id": "h3", "say": "Añade pan y leche a mi lista de tareas.", "want": [ { "kind": "todo", "Task": [["pan"], ["leche"]] } ] },
+    { "id": "h4", "say": "Envoie un message à Chloé pour lui dire que je serai là à 18h.", "want": [ { "kind": "message", "To": [["chloé", "chloe"]], "Message": [["18"]] } ] },
+    { "id": "h5", "say": "Trag am Montag um 9 Uhr ein Meeting mit Frau Weber in den Kalender ein.", "want": [ { "kind": "event", "Title": [["weber"]], "Date": [["montag"]], "Time": [["9"]] } ] },
+    { "id": "h6", "say": "Let Grandma know by email that we land on Sunday at 5, subject Flight.", "want": [ { "kind": "email", "To": [["grandma"]], "Subject": [["flight"]], "Message": [["sunday"], ["5"]] } ] },
+    { "id": "h7", "say": "Manda um e-mail para o Rui dizendo que a reunião foi cancelada, assunto Reunião.", "want": [ { "kind": "email", "To": [["rui"]], "Subject": [["reunião"]], "Message": [["cancel"]] } ] },
+    { "id": "h8", "say": "ad a todo to renwe my pasport and mesage Kim im on my way", "want": [ { "kind": "todo", "Task": [["passport", "pasport"]] }, { "kind": "message", "To": [["kim"]], "Message": [["way"]] } ] }
+  ]
+}

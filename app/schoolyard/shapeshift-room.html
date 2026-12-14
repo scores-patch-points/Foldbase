@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The same job, redesigned</title>
+<style>
+  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent); }
+  body { font: 14px/1.45 system-ui; margin: 0 auto; padding: 12px; max-width: 760px; }
+  h1 { font-size: 17px; margin: 0 0 8px; } .bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; } button { font: inherit; padding: 5px 10px; }
+  iframe { width: 100%; height: 620px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #say { font-weight: 600; margin: 8px 0; min-height: 1.5em; } #tally { margin: 6px 0; }
+  #log { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 12px/1.6 ui-monospace, monospace; height: 180px; overflow: auto; white-space: pre-wrap; }
+  .done { color: #1a8f4c; } .wrong { color: #c93a3a; } .other { color: #a86a00; }
+</style>
+<h1>The same job, on a form that keeps changing</h1>
+<div class="bar"><button id="dev">Practice designs (1–10)</button><button id="held">Held-back designs (once)</button><button id="stop">Stop</button></div>
+<div id="say" dir="auto"></div>
+<div id="tally"></div>
+<div id="log" dir="auto"></div>
+<iframe id="app" title="the calendar page"></iframe>
+<script src="/agent.js"></script>
+<script type="module">
+import { fillDialog } from '/doer.mjs';
+const $ = (id) => document.getElementById(id);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const post = async (path, x) => (await fetch(path, { method: 'POST', headers: { 'x-room': '1' }, body: JSON.stringify(x) })).json();
+const tasks = await (await fetch('/tasks')).json();
+const app = $('app');
+let stopping = false, busy = false;
+const say = (text, cls = '') => { const d = document.createElement('div'); d.textContent = text; d.className = cls; $('log').append(d); $('log').scrollTop = $('log').scrollHeight; };
+
+function driverFor() {
+  const w = () => app.contentWindow;
+  const driver = DriveAgent.cdpDriver({
+    on() {},
+    async sendCommand(method, p = {}) {
+      if (method === 'Runtime.evaluate') return { result: { value: await w().eval(p.expression) } };
+      if (method === 'Input.dispatchMouseEvent' && p.type === 'mouseReleased') { const el = w().document.elementFromPoint(p.x, p.y); if (el) el.click(); }
+      return {};
+    },
+  });
+  const click = driver.click.bind(driver), set = driver.set.bind(driver);
+  driver.click = async (at) => { await driver.spotlight(at); await pause(250); await click(at); };
+  driver.set = async (i, v) => { await pause(80); return set(i, v); };
+  return driver;
+}
+
+/** the page at one of its designs: the test's hand on the seed control, never the agent's */
+async function design(seed) {
+  await new Promise((r) => { app.onload = r; app.src = `/app?t=${Date.now()}`; });
+  const d = app.contentDocument, input = d.querySelector('#panel input[aria-label=seed]');
+  input.value = seed; [...d.querySelectorAll('#panel button')].find((b) => b.textContent === 'Apply').click();
+}
+function judge(request, events) {
+  if (!events.length) return 'not done';
+  const e = events[0], title = String(e.title || '').toLowerCase();
+  return events.length === 1 && request.title.some((t) => title.includes(t)) && e.date === request.date && e.start === request.start ? 'done' : 'wrong';
+}
+async function run(split) {
+  const counts = {}, { seeds, requests } = tasks[split];
+  for (const seed of seeds) {
+    if (stopping) break;
+    const request = requests[seed % requests.length];
+    $('say').textContent = `Design ${seed}: ${request.say}`; say(`design ${seed}`);
+    await design(seed);
+    let out = {}, error = '';
+    try { out = await fillDialog(request.say, { driver: driverFor(), ask: (prompt, schema) => post('/ask', { prompt, schema }), today: '2026-12-14', say: (t) => say('  ' + t) }); }
+    catch (e) { error = String(e.message || e); say(`  failed: ${error}`); }
+    const events = JSON.parse(app.contentDocument.getElementById('savedJson').textContent);
+    const outcome = judge(request, events);
+    counts[outcome] = (counts[outcome] || 0) + 1;
+    say(`design ${seed}: ${outcome.toUpperCase()}`, outcome === 'done' ? 'done' : outcome === 'wrong' ? 'wrong' : 'other');
+    await post('/result', { split, seed, say: request.say, outcome, events, filled: out.filled, button: out.button, tries: out.tries, tried: out.tried, error, run: 2 });
+    $('tally').textContent = `${split}: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(' · ')} (of ${seeds.length})`;
+    await pause(400);
+  }
+}
+async function guard(work) { if (busy) return; busy = true; stopping = false; try { await work(); } finally { busy = false; } }
+$('dev').onclick = () => guard(() => run('dev'));
+$('held').onclick = () => guard(() => run('held'));
+$('stop').onclick = () => { stopping = true; };
+await design(1);
+</script>

@@ -1,0 +1,11 @@
+stamped 2026-12-14T18:12:50Z, before doer.mjs was written
+601e7df87c8aa6172bbf56cb9e1be1a4e5dd96a3e3e47dddb8edff608f6d018c  doer-PREREG.md
+d2fb682c4cef4aab517c57cd4c7ee49a1c28a051b3c234401bd2bf158aa520a3  doer-tasks.json
+a88e91fbef15017904b317ca4037898b677c705518257c80dccca9679e6892b4  doer-score.mjs
+stamped 2026-12-14T19:15:35Z, before the held run
+827040ab0c7ccd12690b5ba17643ad55057cecef1330bcc3461ae961a397f6c8  doer.mjs
+d2fb682c4cef4aab517c57cd4c7ee49a1c28a051b3c234401bd2bf158aa520a3  doer-tasks.json
+a88e91fbef15017904b317ca4037898b677c705518257c80dccca9679e6892b4  doer-score.mjs
+14297dd56256aa52cfcdf53cd512f9a58e1dceb9da313538b8e0f712e32a4bf5  doer-app.html
+af243f5ab64cfdf95f93ebed0d74c38c421b91194ac526026e00a7c093f6a203  doer-room.html
+bc88e11c78ad7cf950e337e92abf739d4c4682ade7efae3f92a1e02d6d931876  doer-PREREG.md

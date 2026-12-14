@@ -366,6 +366,45 @@ function cdpDriver(debuggerApi) {
       return JSON.parse(await evaluate(`(() => { ${IN_PAGE} const e = document.querySelector('[data-fb-id="${Number(i)}"]'); if (!e) return 'null'; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, ...nameOf(e), where: whereOf(e), role: e.getAttribute('role') || e.tagName.toLowerCase() }); })()`));
     },
     async selectByName() { throw new Error('selecting a row is not built yet'); },
+    /** the places text can go, each by the name the page gives it */
+    async fields() {
+      return JSON.parse(await evaluate(`(() => { ${IN_PAGE} document.querySelectorAll('[data-fb-field]').forEach((e) => e.removeAttribute('data-fb-field')); const out = []; for (const e of document.querySelectorAll('input:not([type=hidden]):not([type=file]):not([type=submit]):not([type=button]), textarea')) { if (!shown(e) || e.disabled || e.readOnly) continue; const label = (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].textContent) || e.placeholder || e.name || '').trim().slice(0, 60); if (!label) continue; e.setAttribute('data-fb-field', String(out.length + 1)); out.push({ i: out.length + 1, label }); } return JSON.stringify(out); })()`));
+    },
+    /** put words in one of them, as typing does (the page hears it the same way) */
+    async type(i, text) {
+      const there = await evaluate(`(() => { const e = document.querySelector('[data-fb-field="${Number(i)}"]'); if (!e) return false; e.focus(); e.value = ''; return true; })()`);
+      if (there) await send('Input.insertText', { text: String(text) });
+      return there;
+    },
+    /** the control that sends the form that is open */
+    async submitBox() {
+      return JSON.parse(await evaluate(`(() => { ${IN_PAGE} const e = [...document.querySelectorAll('form button:not([type=button]):not([type=reset]), form input[type=submit]')].find(usable); if (!e) return 'null'; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, ...nameOf(e) }); })()`));
+    },
+    /** every place a value can go in what is open (a dialog if there is one, else the page), of any kind, as it now stands */
+    async controls() {
+      return JSON.parse(await evaluate(`(() => { ${IN_PAGE} document.querySelectorAll('[data-fb-control]').forEach((e) => e.removeAttribute('data-fb-control')); const root = [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].find(shown) || document.body; const out = [];
+        for (const e of root.querySelectorAll('input:not([type=hidden]):not([type=file]):not([type=submit]):not([type=button]), textarea, select')) { if (!shown(e) || e.disabled || e.readOnly) continue; const tag = e.tagName.toLowerCase(), type = tag === 'input' ? (e.type || 'text') : tag; const label = (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].textContent) || e.placeholder || e.name || '').trim().slice(0, 60); if (!label) continue; e.setAttribute('data-fb-control', String(out.length + 1)); const c = { i: out.length + 1, label, type };
+          if (type === 'select') { c.options = [...e.options].map((o) => o.textContent.trim()); c.value = c.options[e.selectedIndex]; } else if (type === 'checkbox') c.value = e.checked; else c.value = e.value; if (e.placeholder) c.placeholder = e.placeholder; out.push(c); }
+        return JSON.stringify(out); })()`));
+    },
+    /** give one of them a value, the way the page would hear a person doing it */
+    async set(i, value) {
+      return evaluate(`(() => { const e = document.querySelector('[data-fb-control="${Number(i)}"]'); if (!e) return false; const v = ${JSON.stringify(value)};
+        if (e.type === 'checkbox') { if (!!v !== e.checked) e.click(); return true; }
+        if (e.tagName === 'SELECT') { const k = [...e.options].findIndex((o) => o.textContent.trim() === String(v)); if (k < 0) return false; e.selectedIndex = k; } else { e.focus(); e.value = String(v); }
+        e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    },
+    /** the buttons of what is open, and whether anything is */
+    async dialogButtons() {
+      return JSON.parse(await evaluate(`(() => { ${IN_PAGE} document.querySelectorAll('[data-fb-button]').forEach((e) => e.removeAttribute('data-fb-button')); const root = [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].find(shown); if (!root) return '[]'; const out = [], seen = new Set();
+        for (const e of root.querySelectorAll('button,[role=button],input[type=submit]')) { if (!usable(e)) continue; const n = nameOf(e), text = n.text || n.aria; if (!text || seen.has(text)) continue; seen.add(text); e.setAttribute('data-fb-button', String(out.length + 1)); out.push({ i: out.length + 1, text }); }
+        return JSON.stringify(out); })()`));
+    },
+    async buttonBox(i) {
+      return JSON.parse(await evaluate(`(() => { const e = document.querySelector('[data-fb-button="${Number(i)}"]'); if (!e) return 'null'; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, text: (e.textContent || '').trim() }); })()`));
+    },
+    /** put away what was opened without sending it */
+    async dismiss() { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); },
   };
 }
 

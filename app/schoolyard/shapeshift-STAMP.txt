@@ -1,0 +1,4 @@
+stamped 2026-12-14T19:19:42Z, before the agent code for this page
+372a9a31e101f7378ffce822a8b3ec39b3b2565631ae67331469fa89839347e5  shapeshift-PREREG.md
+50da7d6015e012b3c302c23069a371bbd4b1f8965f93db62b0682998f088c41c  shapeshift-tasks.json
+bca8974ef4da4402ae8e736c5ec8237d1789106e078603b0dea4f30db4aab342  shapeshift-app.html

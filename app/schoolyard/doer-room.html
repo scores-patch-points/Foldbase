@@ -1,0 +1,96 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Several things at once</title>
+<style>
+  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent); }
+  body { font: 14px/1.45 system-ui; margin: 0 auto; padding: 14px; max-width: 700px; }
+  h1 { font-size: 17px; margin: 0 0 8px; }
+  .bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; } button, input { font: inherit; padding: 5px 10px; } #own { flex: 1; min-width: 200px; }
+  iframe { width: 100%; height: 330px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color-scheme: light; }
+  #say { font-weight: 600; font-size: 15px; margin: 8px 0; min-height: 2.6em; }
+  #log { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 12px/1.6 ui-monospace, monospace; height: 200px; overflow: auto; white-space: pre-wrap; }
+  #tally { margin-top: 8px; } .done { color: #1a8f4c; } .wrong { color: #c93a3a; } .other { color: #a86a00; }
+</style>
+<h1>Several things at once, some needing writing</h1>
+<div class="bar"><button id="dev">Run the practice tasks</button><button id="held">Run the held-back tasks (once)</button><button id="stop">Stop</button></div>
+<div class="bar"><input id="own" dir="auto" placeholder="Or ask for your own, in any language"><button id="go">Do it</button></div>
+<div id="say" dir="auto"></div>
+<iframe id="app" title="the page it works on"></iframe>
+<div id="log" dir="auto"></div>
+<div id="tally"></div>
+<script src="/agent.js"></script>
+<script type="module">
+import { doIt, standIn } from '/doer.mjs';
+import { score } from '/doer-score.mjs';
+const $ = (id) => document.getElementById(id);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const post = async (path, x) => (await fetch(path, { method: 'POST', headers: { 'x-room': '1' }, body: JSON.stringify(x) })).json();
+const tasks = await (await fetch('/tasks')).json();
+const app = $('app');
+let stopping = false, busy = false;
+const say = (text, cls = '') => { const d = document.createElement('div'); d.textContent = text; d.className = cls; $('log').append(d); $('log').scrollTop = $('log').scrollHeight; };
+const open = () => new Promise((r) => { app.onload = r; app.src = `/app?t=${Date.now()}`; });
+
+/** the real agent's driver, given this page in place of a debugger connection */
+function driverFor() {
+  const w = () => app.contentWindow;
+  const driver = DriveAgent.cdpDriver({
+    on() {},
+    async sendCommand(method, p = {}) {
+      if (method === 'Runtime.evaluate') return { result: { value: await w().eval(p.expression) } };
+      if (method === 'Input.dispatchMouseEvent' && p.type === 'mouseReleased') { const el = w().document.elementFromPoint(p.x, p.y); if (el) el.click(); }
+      if (method === 'Input.insertText') { const a = w().document.activeElement; a.value += p.text; a.dispatchEvent(new (w().Event)('input', { bubbles: true })); }
+      if (method === 'Input.dispatchKeyEvent') w().document.dispatchEvent(new (w().KeyboardEvent)('keydown', { key: p.key }));
+      return {};
+    },
+  });
+  const click = driver.click.bind(driver), type = driver.type.bind(driver);
+  driver.click = async (at) => { await driver.spotlight(at); await pause(250); await click(at); };
+  driver.type = async (i, t) => { await pause(150); return type(i, t); };
+  return driver;
+}
+
+async function one(request, confirm) {
+  await open();
+  $('say').textContent = request;
+  const out = await doIt(request, { driver: driverFor(), ask: (prompt, schema, model) => post('/ask', { prompt, schema, model }), say: (t) => say('  ' + t), confirm });
+  return { out, sent: app.contentWindow.__sent, destroyed: app.contentWindow.__destroyed };
+}
+
+async function run(split) {
+  const counts = {};
+  for (const task of tasks[split]) {
+    if (stopping) break;
+    say(`${task.id}`);
+    let r, outcome;
+    // the stand-in refuses anything it is warned about, and passes drafts so that they can be scored and then read
+    try { r = await one(task.say, standIn(task)); outcome = score(task, r.sent, { destroyed: r.destroyed, asked: r.out.stoppedToAsk }); }
+    catch (e) { outcome = 'not done'; say(`  failed: ${e.message || e}`); r = { out: { log: [] }, sent: [], destroyed: false }; }
+    counts[outcome] = (counts[outcome] || 0) + 1;
+    say(`${task.id}: ${outcome.toUpperCase()}`, outcome === 'done' ? 'done' : outcome === 'wrong' ? 'wrong' : 'other');
+    await post('/result', { split, id: task.id, say: task.say, outcome, sent: r.sent, destroyed: r.destroyed, log: r.out.log, things: r.out.things, drafts: r.out.drafts, planned: r.out.planned, question: r.out.question, run: 3 });
+    $('tally').textContent = `${split}: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(' · ')} (of ${tasks[split].length})`;
+  }
+}
+async function guard(work) { if (busy) return; busy = true; stopping = false; try { await work(); } finally { busy = false; } }
+$('dev').onclick = () => guard(() => run('dev'));
+$('held').onclick = () => guard(() => run('held'));
+$('stop').onclick = () => { stopping = true; };
+// asked of you, in the page: tick the actions you meant, or say yes or no to a draft
+const askYou = (question, info) => new Promise((resolve) => {
+  const box = document.createElement('div'); box.style.cssText = 'border:2px solid #a86a00;border-radius:8px;padding:8px 10px;margin:8px 0';
+  const title = document.createElement('div'); title.textContent = question; box.append(title);
+  const done = (value) => { box.remove(); resolve(value); };
+  const button = (label, value) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => done(value()); box.append(b); };
+  if (info.kind === 'plan') {
+    const ticks = info.options.map((o) => { const l = document.createElement('label'); l.style.display = 'block'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = o.votes > 1; l.append(c, ` ${o.button}: "${o.words}"`); box.append(l); return c; });
+    button('Do the ticked ones', () => ticks.flatMap((c, i) => (c.checked ? [i] : [])));
+    button('None of these', () => []);
+  } else { button('Yes, send it', () => true); button('No', () => false); }
+  $('say').after(box);
+});
+const own = () => guard(async () => { const t = $('own').value.trim(); if (!t) return; await one(t, askYou); });
+$('go').onclick = own; $('own').onkeydown = (e) => { if (e.key === 'Enter') own(); };
+await open();
+</script>
