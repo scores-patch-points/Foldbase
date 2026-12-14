@@ -55,7 +55,7 @@ import { makePeerReluctance, observeVerified } from './commons-peer.mjs';
 import { orderDirectPeers } from './commons-transport.mjs';
 import { APP_KINDS } from './kinds.mjs';
 import { withApp } from './space-app.mjs';
-import { serveFiles as serveSpaceFiles, listFiles as listSpaceFiles } from './file-gateway.mjs';
+import { listFiles as listSpaceFiles } from './space-files.mjs';   // the WebDAV server (file-gateway.mjs) is Node-only: the Node edge starts it with serveFiles(space)
 import { repack as runRepack, safety as safetyOf, liveFileEntries } from './repack.mjs';
 import { shredFile, shredAudit as auditShred } from './shred.mjs';
 import { makeSecurity, observationsOf } from './commons-security.mjs';
@@ -1361,9 +1361,6 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** the files this device may read now: the latest live file+ entry per name, tombstoned names gone */
     files() { return listSpaceFiles(space); },
-    /** serve those files as real files: a localhost WebDAV volume a program like Adobe can open, streamed by range,
-     *  writes weaving new versions. Resolves to { base, webdav, file(name), close() }. Nothing here keeps a copy. */
-    serveFiles(opts) { return serveSpaceFiles(space, opts); },
     /** one maintenance pass: rotate the epoch, verify the new one serves, prune the old keys, evict what the
      *  demand ledger calls cold where something else holds it, and tier the rest. Returns the four-number report. */
     repack(policy) { return runRepack(space, policy); },
