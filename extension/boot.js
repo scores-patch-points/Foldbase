@@ -42,5 +42,5 @@ export async function newerBuild(api = globalThis.chrome, get = fetch) {
   const mine = await get(api.runtime.getURL('build.json')).then((r) => r.json()).catch(() => null);
   if (!mine || !mine.origin) return null;
   const theirs = await get(new URL('/extension.json', mine.origin)).then((r) => r.json()).catch(() => null);
-  return theirs && theirs.stamp && theirs.stamp !== mine.stamp ? { stamp: theirs.stamp, download: new URL('/extension.zip', mine.origin).href } : null;
+  return theirs && theirs.stamp && theirs.stamp !== mine.stamp ? { stamp: theirs.stamp, download: new URL(api.runtime.getBrowserInfo ? '/extension-firefox.zip' : '/extension.zip', mine.origin).href } : null;
 }
