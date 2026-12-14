@@ -56,6 +56,12 @@ Adding a password re-keys every workspace: a fresh key, every file re-sealed und
 sealed before the password stays openable without it. The silent space made by a first question does not re-key (no password was
 added; wrapping the key is enough). Files never sealed are sealed in at re-key and counted, rather than left behind.
 
+## A model that is not yours: a lease
+
+`run` takes an optional `lease` (`keys/def-pattern/agent-lease.mjs`): made by the owner for one agent and one purpose, with an expiry the owner chooses (there is no default and no lease without one) and `mode`, `sealed` or `gated`. Under a lease the workspace the model is handed is gated (`keys/seg-ground/agent-gate.mjs`): what is already there is named by handles, a file is read only where the owner opened its path, and in `sealed` mode nothing is read at all. What the model writes passes. The answer comes back with the handles put back for the owner, and the loop ends when the lease does (`{stopped: 'lease'}`). The same lease and gate stand at the tool door of the MCP server and the HTTP API (`connect/leased.mjs`; `FOLDBASE_LEASE=<file>`), which then offers only the two read tools.
+
+What it does not do: a pseudonym is not anonymity (a stand-in still says "the same one again"); free text is withheld because no reader is wired to find names in it; the lease is a file, not a signed entry in the log, so the owner's other devices do not see it; and without a lease nothing changes: whether a provider that is not local must have one is the owner's call. `test/agent-lease.test.mjs` holds these.
+
 ## What it cannot do
 
 A page has no process, so there is no shell, no `npm test`, no `git`, and no compiler. It reads, searches, writes and edits text.
