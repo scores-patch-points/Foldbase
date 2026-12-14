@@ -78,7 +78,8 @@ UPDATED=0
 case "$RESULT" in *'"status":"updated"'*) UPDATED=1;; esac
 
 # the desktop app (Electron) shows every page inside itself, sign-in pages included, so it is opened instead of a browser window when its Electron is installed
-ELECTRON="$DIR/desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+ELECTRON="$DIR/desktop/node_modules/electron/dist/Foldbase.app/Contents/MacOS/Electron"
+[ -x "$ELECTRON" ] || ELECTRON="$DIR/desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
 if [ -z "$FOLDBASE_NO_WINDOW" ] && [ -x "$ELECTRON" ]; then exec "$ELECTRON" "$DIR/desktop"; fi
 
 stop_server() {
@@ -154,6 +155,13 @@ export async function install({ home = process.env.HOME || os.homedir(), relay =
   // ditto, not a plain copy: an Electron .app is held together by relative symlinks inside its frameworks, and a copy that rewrites them
   // breaks the bundle ("icudtl.dat not found in bundle"). ditto keeps the bundle as Apple made it.
   if (source === SOURCE && !exists(dstDeps) && exists(srcDeps)) await exec(process.platform === 'darwin' ? '/usr/bin/ditto' : 'cp', process.platform === 'darwin' ? [srcDeps, dstDeps] : ['-R', srcDeps, dstDeps]).catch(() => {});
+  // and the bundle is Foldbase's, not Electron's: the Dock, the menu bar and About take their name from it, not from the app's own setName.
+  if (process.platform === 'darwin' && exists(path.join(dstDeps, 'electron', 'dist'))) {
+    const dist = path.join(dstDeps, 'electron', 'dist'), from = path.join(dist, 'Electron.app'), to = path.join(dist, 'Foldbase.app');
+    if (exists(from) && !exists(to)) await fsp.rename(from, to).catch(() => {});
+    if (exists(to)) for (const [k, v] of [['CFBundleName', 'Foldbase'], ['CFBundleDisplayName', 'Foldbase'], ['CFBundleIdentifier', 'app.foldbase.desktop']])
+      await exec('/usr/libexec/PlistBuddy', ['-c', `Set :${k} ${v}`, path.join(to, 'Contents', 'Info.plist')]).catch(() => {});
+  }
   await writeBundle(app, { node, iconSource: path.join(dir, 'app', 'icon-512.png') });
   return { app, dir, update: got, version: fs.readFileSync(path.join(dir, 'VERSION'), 'utf8').trim() };
 }
