@@ -100,7 +100,7 @@ ipcMain.handle(H + 'clear', (_e, cookies, cache) => browsers.clear(!!cookies, !!
 ipcMain.handle(H + 'configure', (e, keep) => browsers.configure(from(e), !!keep));
 ipcMain.handle(H + 'dispose', (e) => browsers.dispose(from(e)));
 ipcMain.handle(H + 'net', async (e) => {
-  const ses = session.fromWebContents(e.sender);
+  const ses = e.sender.session;   // the session the asking page runs in (session.fromWebContents is gone)
   const [osFw, proxy] = await Promise.all([
     osFirewall(),
     ses.resolveProxy('https://example.com').catch(() => '(unresolved)'),

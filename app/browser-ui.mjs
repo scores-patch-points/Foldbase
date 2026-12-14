@@ -136,13 +136,14 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const drawTraffic = () => {
     const d = trafData; if (!d) return;
     const c = d.counters || {}, n = c.bytesIn || 0, o = c.bytesOut || 0;
-    trafNum.textContent = `↑ ${size(o)}  ↓ ${size(n)}`;
+    // bytes only when the server declares a length (many stream and declare none): otherwise the number of flows, which is always known
+    trafNum.textContent = n || o ? `↑ ${size(o)}  ↓ ${size(n)}` : `⇅ ${d.ledgerDepth || 0}`;
     traf.setAttribute('aria-expanded', String(trafOpen));
     trafList.hidden = !trafOpen;
     if (!trafOpen) return;
     const rows = (d.recent || []).slice().reverse();
     trafList.replaceChildren(
-      el('div', { class: 'fh' }, el('b', { text: 'Data in and out' }), el('span', { class: 'bz-mut', text: `${size(n)} in · ${size(o)} out · ${(d.ledgerDepth || 0)} flows · kept on this device` })),
+      el('div', { class: 'fh' }, el('b', { text: 'Data in and out' }), el('span', { class: 'bz-mut', text: `${(d.ledgerDepth || 0)} flows · ${size(n)} in · ${size(o)} out · kept on this device` })),
       ...(rows.length ? rows.map((x) => el('div', { class: 'bz-flow', title: [x.origin, x.action, x.verdict].filter(Boolean).join(' · ') },
         el('span', { class: 'd', text: x.dir === 'in' ? '↓' : '↑' }),
         el('span', { class: 't', text: x.target || '' }),
