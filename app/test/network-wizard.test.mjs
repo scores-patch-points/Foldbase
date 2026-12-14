@@ -79,6 +79,7 @@ test('the badge and the details window come from the engine\'s summary; a failin
   assert.ok(footEnd.includes("'Recycle bin'") && footEnd.includes("'Settings'") && !footEnd.includes("'Devices'"), 'the sidebar\'s foot has no Devices row any more: Devices is a part of Settings');
   assert.ok(page.includes("devices:P.device+P.link+") && page.includes("h+=thisDeviceCard(sign)||"), 'Settings > Devices opens on this device (one card: its badge, how it stands, how it signs, and the way into the network map)');
   assert.ok(page.includes("'sliders-horizontal','Settings','',netDot()"), 'Settings carries a dot only when the network needs a look, so a waiting private conversation is still seen from the sidebar');
-  assert.ok(page.includes("SECTIONS.filter(x=>x[0]!=='net').map("), 'and the menu choices do not offer a Devices entry that would show nothing');
+  // d08cdb7 (Remote access: a Devices place with cards) made Devices a place of its own, pinned beside Home, Chat and Browse, so the menu choices offer it like any other (home-layout and settings-layout were updated there; this line was not)
+  assert.ok(page.includes("'</div>'+SECTIONS.map(x=>'<label class=\"mrow\">'") && page.includes("const main=['chat','net','browser']"), 'and the menu choices offer Devices, which is now a place that shows the devices, not an entry that would show nothing');
   assert.ok(page.includes("NAVOPEN?'Close':'Menu',!NAVOPEN&&(NETINV.length>0?'a private conversation is waiting'"), 'on a phone the Menu tab says a private conversation is waiting, since the badge is now inside the menu (and, after it, that nothing is saved yet)');
 });
