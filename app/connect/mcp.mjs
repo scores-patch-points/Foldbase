@@ -45,7 +45,7 @@ export function handler(session, { setup = !session.hasSpace(), log = () => {} }
     if (!TOOLS.some((t) => t.name === name)) throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
     try { return { content: [{ type: 'text', text: JSON.stringify(await callTool(session, name, args)) }] }; }
     catch (e) {
-      if (e.name !== 'Refused') log(`${name}: ${e.stack || e}`);
+      if (e.cause || e.name !== 'Refused') log(`${name}: ${(e.cause || e).stack || e.cause || e}`);   // an outside agent was told one fixed sentence (leased.mjs); the real reason is the owner's, here
       return { content: [{ type: 'text', text: String(e.message || e) }], isError: true };
     }
   }
