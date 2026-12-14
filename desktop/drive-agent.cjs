@@ -38,9 +38,10 @@ async function smartFind(driver, goal, { model = 'gemma2:2b', ask = ollamaAsk, a
   if (!cands.length) return null;
   // the schema first: what kind of page this is, which controls are in a popup over it, and what each one is for.
   // A popup is read first because it covers the page: what it offers is usually the only thing that can be pressed.
-  const line = (c) => `${c.n}. ${c.role || 'control'} ${JSON.stringify(c.text || '')}${c.aria ? ` (label: ${JSON.stringify(c.aria)})` : ''}${c.enabled === false ? ' [disabled]' : ''}`;
+  const line = (c) => `${c.n}. ${c.role || 'control'} ${JSON.stringify(c.text || '')}${c.aria ? ` (label: ${JSON.stringify(c.aria)})` : ''}${c.where && c.where !== 'page' ? ` [in: ${c.where}]` : ''}${c.enabled === false ? ' [disabled]' : ''}`;
+  // a popup is a whole over the page: what is inside it is the part that can be used, and the rest is behind it
   const dialogs = cands.filter((c) => c.inDialog), onPage = cands.filter((c) => !c.inDialog);
-  const schema = [dialogs.length ? `In a popup over the page:\n${dialogs.map(line).join('\n')}` : '', onPage.length ? `On the page itself:\n${onPage.map(line).join('\n')}` : ''].filter(Boolean).join('\n');
+  const schema = [dialogs.length ? `In a popup over the page (it covers the rest; this is what can be pressed):\n${dialogs.map(line).join('\n')}` : '', onPage.length ? `${dialogs.length ? 'Behind the popup' : 'On the page itself'}:\n${onPage.map(line).join('\n')}` : ''].filter(Boolean).join('\n');
   const answer = await ask(model, `You pick one control on a web page. Goal: ${goal}.\n${schema}\n(The list is ordered by how much each control looks like the goal, best first.)\nA control named "input file" opens the file chooser.\nAnswer with ONLY the number of the control that does the goal, or 0 if none of them does.`);
   const n = Number((String(answer).match(/\d+/) || [0])[0]);
   const pick = cands.find((c) => c.n === n && c.enabled !== false);
@@ -61,7 +62,7 @@ const finders = (text) => [
  *  find(text) -> {x,y}|null   click({x,y})   setFiles(path) -> boolean   toast() -> string   files(folderUrl) -> [names]|null   go(url) */
 /** hints: what a goal looked like the last time it was found by the model and the action then verified ({goal} -> {text, aria, role}).
  *  They are tried as ordinary finders before the model: a UI that was renamed once is renamed for good, so the second run needs no model. */
-function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, smart = null, toastMs = 15000, hints = new Map(), learn = () => {} } = {}) {
+function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, smart = null, toastMs = 15000, hints = new Map(), learn = () => {}, negatives = new Map(), reject = () => {} } = {}) {
   const retry = async (what, fn) => {
     let why = '';
     for (let i = 1; i <= attempts; i++) {
@@ -73,16 +74,21 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
 
   // what was found by hint or model in this job, kept only if the job then succeeds (a wrong guess teaches nothing)
   let pending = new Map();
-  // a figure that changed nothing for a goal: not offered again, for this goal, in this run
-  const negatives = new Map();
-  const avoidOf = (goal) => negatives.get(goal) || new Set();
+  // a figure that changed nothing for a goal: not offered again. Kept in the log across runs (rejects), like the hints.
+  const rejected = negatives;
+  // a concept is the referent: the goal's significant words, sorted, so "File upload" and "Upload file" are the SAME thing to learn about.
+  // The loops: this site's line for the concept first, then the concept itself (learned on any site), and each success writes the site's line.
+  const conceptOf = (goal) => [...new Set(String(goal || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)))].sort().join('-');
+  const keyOf = async (goal) => ((driver.host ? await driver.host() : '') + ' :: ' + conceptOf(goal));
+  const avoidOf = async (goal) => negatives.get(await keyOf(goal)) || new Set();
   // the deterministic finders first, then a learned hint, and only then the local model choosing among what the page shows
   const locate = async (text) => {
-    const plain = await driver.find(text); if (plain) return plain;
-    const hint = hints.get((driver.host ? await driver.host() : '') + ' :: ' + text) || hints.get(text);   // learned for this site first, then anywhere
+    const key = await keyOf(text), avoid = rejected.get(key) || new Set();
+    const plain = await driver.find(text); if (plain && !avoid.has(plain.text || plain.aria)) return plain;   // a decoy already shown wrong stays wrong
+    const hint = hints.get(key) || hints.get(conceptOf(text)) || hints.get(text);   // this site, then the concept anywhere, then the old literal key
     if (hint && (hint.text || hint.aria)) { const at = await driver.find(hint.text || hint.aria); if (at) { pending.set(text, hint); return at; } }
     if (!smart) return null;
-    const pick = await smartFind(driver, text, { ...smart, avoid: avoidOf(text) }).catch(() => null);
+    const pick = await smartFind(driver, text, { ...smart, avoid }).catch(() => null);
     if (pick) pending.set(text, { text: pick.text || '', aria: pick.aria || '', role: pick.role || '' });
     return pick;
   };
@@ -92,7 +98,7 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
     if (driver.spotlight) await driver.spotlight(at, `click ${JSON.stringify(text)}`);
     await driver.click(at);
   });
-  const commit = async () => { const host = driver.host ? await driver.host() : ''; for (const [goal, control] of pending) if (control && (control.text || control.aria)) { const key = host + ' :: ' + goal; hints.set(key, control); learn({ goal: key, control }); journal({ step: 'learned', goal: key, control }); } pending = new Map(); };
+  const commit = async () => { for (const [goal, control] of pending) if (control && (control.text || control.aria)) { const key = await keyOf(goal); hints.set(key, control); learn({ goal: key, concept: conceptOf(goal), control }); journal({ step: 'learned', goal: key, control }); } pending = new Map(); };
 
   const waitToast = (want, ms = toastMs) => retry(`wait for "${want}"`, async () => {
     for (let t = 0; t < ms; t += 500) {
@@ -136,7 +142,7 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
         const opened = verify && verify.chooser ? await driver.chooserOpened() : false;
         const after = await ground();
         if (!satisfied(after, { before, opened })) {
-          const name = at.text || at.aria || ''; if (name) { const set = avoidOf(goal); set.add(name); negatives.set(goal, set); }
+          const name = at.text || at.aria || ''; if (name) { const key = await keyOf(goal), set = rejected.get(key) || new Set(); set.add(name); rejected.set(key, set); reject({ goal: key, control: { text: name } }); }
           throw new Error(`clicking ${JSON.stringify(at.text || at.aria || 'it')} did not reach what was expected (the ground ${before === after ? 'did not change' : 'changed, but not as expected'})`);
         }
         if (typeof verify === 'function') { if (!(await verify(driver))) throw new Error('the click did not verify'); }
@@ -219,7 +225,7 @@ function cdpDriver(debuggerApi) {
       })()`);
       if (label) await this.think(label);
     },
-    async chooserOpened() { for (let t = 0; t < 20 && !chooser; t += 250) await sleep(250); const had = !!chooser; chooser = null; return had; },
+    async chooserOpened() { for (let t = 0; t < 20 && !chooser; t += 250) await sleep(250); return !!chooser; },   // kept: setFiles can still answer it
     async setFiles(file) {
       for (let t = 0; t < 20 && !chooser; t += 250) await sleep(250);
       if (!chooser) return false;
@@ -231,7 +237,13 @@ function cdpDriver(debuggerApi) {
     async files() { return null; },   // the UI lists lazily and virtually: Drive's own confirmations are what is trusted
     async candidates() {
       // each control is tagged once (data-fb-id) and every later step names it by that tag: a re-counted index drifts when the page changes
-      return JSON.parse(await evaluate(`(() => { document.querySelectorAll('[data-fb-id]').forEach((e) => e.removeAttribute('data-fb-id')); const out = [], seen = new Set(); for (const e of ${CAND_Q}) { const text = ((e.textContent || '').trim() || (e.tagName === 'INPUT' ? 'input ' + (e.type || 'text') : '')).slice(0, 80), aria = (e.getAttribute('aria-label') || e.title || e.placeholder || '').trim().slice(0, 80); if (!text && !aria) continue; const sig = text + '|' + aria; if (seen.has(sig)) continue; seen.add(sig); e.setAttribute('data-fb-id', String(out.length + 1)); out.push({ i: out.length + 1, role: e.getAttribute('role') || e.tagName.toLowerCase(), text, aria, enabled: !e.disabled && e.getAttribute('aria-disabled') !== 'true', inDialog: !!(e.closest('[role=dialog],dialog,[aria-modal=true]')) }); if (out.length >= 40) break; } return JSON.stringify(out); })()`));
+      return JSON.parse(await evaluate(`(() => { document.querySelectorAll('[data-fb-id]').forEach((e) => e.removeAttribute('data-fb-id')); const out = [], seen = new Set(); for (const e of ${CAND_Q}) {
+        // what is hidden from a reader (aria-hidden, inert, visibility) is not offered: it is the thing to ignore, not a choice
+        if (e.closest('[aria-hidden=true],[inert]') || getComputedStyle(e).visibility === 'hidden') continue;
+        const text = ((e.textContent || '').trim() || (e.tagName === 'INPUT' ? 'input ' + (e.type || 'text') : '')).slice(0, 80), aria = (e.getAttribute('aria-label') || e.title || e.placeholder || '').trim().slice(0, 80); if (!text && !aria) continue; const sig = text + '|' + aria; if (seen.has(sig)) continue; seen.add(sig); e.setAttribute('data-fb-id', String(out.length + 1));
+        // the holonic path: the chain of containers this control is a part of, nearest first ("menu < dialog < page")
+        const where = []; for (let a = e; a && a !== document.documentElement; a = a.parentElement) { const r = a.getAttribute && (a.getAttribute('role') || ''); const tag = a.tagName ? a.tagName.toLowerCase() : ''; const name = r === 'dialog' || tag === 'dialog' ? 'dialog' : r === 'menu' || r === 'menubar' ? 'menu' : r === 'navigation' || tag === 'nav' ? 'nav' : r === 'toolbar' ? 'toolbar' : r === 'main' ? 'main' : null; if (name && !where.includes(name)) where.push(name); } if (!where.length) where.push('page');
+        out.push({ i: out.length + 1, role: e.getAttribute('role') || e.tagName.toLowerCase(), text, aria, where: where.join(' < '), enabled: !e.disabled && e.getAttribute('aria-disabled') !== 'true', inDialog: !!(e.closest('[role=dialog],dialog,[aria-modal=true]')) }); if (out.length >= 40) break; } return JSON.stringify(out); })()`));
     },
     async boxOf(i) {
       return JSON.parse(await evaluate(`(() => { const e = document.querySelector('[data-fb-id="${Number(i)}"]'); if (!e) return 'null'; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, text: (e.textContent || '').trim().slice(0, 80), aria: (e.getAttribute('aria-label') || e.title || '').trim().slice(0, 80), role: e.getAttribute('role') || e.tagName.toLowerCase() }); })()`));
@@ -244,9 +256,18 @@ function cdpDriver(debuggerApi) {
 function loadHints(file, fs) {
   const out = new Map();
   let raw = ''; try { raw = fs.readFileSync(file, 'utf8'); } catch { return out; }
-  for (const line of raw.split('\n')) { if (!line.trim()) continue; try { const x = JSON.parse(line); if (x && x.goal && x.control) out.set(x.goal, x.control); } catch { /* a half-written line */ } }
+  const concept = (goal) => [...new Set(String(goal || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)))].sort().join('-');
+  for (const line of raw.split('\n')) { if (!line.trim()) continue; try { const x = JSON.parse(line); if (x && x.goal && x.control) { out.set(x.goal, x.control); if (!x.rejected) out.set(x.concept || concept(String(x.goal).split(' :: ').pop()), x.control); } } catch { /* a half-written line */ } }
   return out;
 }
 const saveHint = (file, fs, { goal, control }) => fs.appendFileSync(file, JSON.stringify({ goal, control, at: new Date().toISOString() }) + '\n');
+/** the rejected lines of the same log: what changed nothing for a goal, read back as a Map of sets */
+function loadRejects(file, fs) {
+  const out = new Map();
+  let raw = ''; try { raw = fs.readFileSync(file, 'utf8'); } catch { return out; }
+  for (const line of raw.split('\n')) { if (!line.trim()) continue; try { const x = JSON.parse(line); if (x && x.rejected && x.goal && x.control) { const set = out.get(x.goal) || new Set(); set.add(x.control.text || x.control.aria || ''); out.set(x.goal, set); } } catch { /* a half-written line */ } }
+  return out;
+}
+const saveReject = (file, fs, { goal, control }) => fs.appendFileSync(file, JSON.stringify({ goal, control, rejected: true, at: new Date().toISOString() }) + '\n');
 
-module.exports = { makeAgent, cdpDriver, finders, loadHints, saveHint };
+module.exports = { makeAgent, cdpDriver, finders, loadHints, saveHint, loadRejects, saveReject };
