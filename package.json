@@ -99,7 +99,10 @@
     "app/remote-drive.mjs",
     "app/remote-input.mjs",
     "app/remote-page.mjs",
-    "app/remote-transport.mjs"
+    "app/remote-transport.mjs",
+    "app/matrix-shelf.mjs",
+    "app/ap.mjs",
+    "app/atproto.mjs"
   ],
   "engines": {
     "node": ">=18"
