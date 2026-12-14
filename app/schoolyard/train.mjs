@@ -16,7 +16,7 @@ import { EXERCISES } from './pages.mjs';
 import { startYard } from './yard.mjs';
 
 const require = createRequire(import.meta.url);
-const { cdpDriver, makeAgent, loadHints, saveHint } = require('../../desktop/drive-agent.cjs');
+const { cdpDriver, makeAgent, loadHints, saveHint, loadRejects, saveReject } = require('../../desktop/drive-agent.cjs');
 const HINTS = `${process.env.HOME}/.foldbase/schoolyard-hints.jsonl`;
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
 const PORT = Number(opt('--port', 9333)), ROUNDS = Number(opt('--rounds', 3)), INTERNET = argv.includes('--internet');
@@ -43,7 +43,7 @@ const ask = async (model, prompt) => {
 };
 
 /** open a page in the app's Browser and drive it: the Browser is the app's own, so the agent and the page are the same window. */
-async function openAndDrive(url, goal, { check, verify }) {
+async function openAndDrive(url, goal, { check, verify, allow = null }) {
   const main = (await targets()).find((t) => t.url.includes('/index.html'));
   const m = await connect(main);
   await m.call('Runtime.enable');
@@ -53,19 +53,22 @@ async function openAndDrive(url, goal, { check, verify }) {
   const tabId = await ev(`(() => { const t = BZ.state().tabs.find((x) => (x.url || '').startsWith(${JSON.stringify(url.split('/').slice(0, 3).join('/'))})); if (t) BZ.command('select', t.id); return t ? t.id : null; })()`);
   m.ws.close();
   if (!tabId) throw new Error('the tab did not open');
-  await new Promise((r) => setTimeout(r, 1200));
-  const tab = (await targets()).find((t) => t.url.startsWith(url.split('/').slice(0, 3).join('/')));
+  // the tab becomes a target a moment after it opens: wait for it rather than race it
+  let tab = null;
+  for (let t = 0; t < 20 && !tab; t++) { await new Promise((r) => setTimeout(r, 500)); tab = (await targets()).find((x) => x.url.startsWith(url.split('/').slice(0, 3).join('/'))); }
   if (!tab) throw new Error('the tab is not a target');
   const c = await connect(tab);
   await c.call('Runtime.enable'); await c.call('Page.enable'); await c.call('DOM.enable');
   const driver = cdpDriver(c.dbg);
-  const hints = loadHints(HINTS, fs);
+  // on the app itself, only the named nav items may be pressed: a lesson never becomes a stray click on the person's space
+  if (allow) { const real = driver.click.bind(driver); driver.click = async (at) => { if (!allow.includes(String(at.text || '').trim())) throw new Error(`refused: ${JSON.stringify(at.text)} is not part of this lesson`); return real(at); }; }
+  const hints = loadHints(HINTS, fs), negatives = loadRejects(HINTS, fs);   // both loops: what worked, and what did not
   const askedBefore = asks;
-  const agent = makeAgent({ driver, smart: { ask }, hints, attempts: 3, backoffMs: 300, learn: (x) => saveHint(HINTS, fs, x) });
+  const agent = makeAgent({ driver, smart: { ask }, hints, negatives, attempts: 3, backoffMs: 300, learn: (x) => saveHint(HINTS, fs, x), reject: (x) => saveReject(HINTS, fs, x) });
   let ok = false, why = '';
   try {
     await agent.pick(goal, { verify, expect: verify && verify.chooser ? (_a, { opened }) => opened : undefined });
-    ok = check === 'chooser' ? true : (await driver.evaluate('window.__pressed.length')) === 1;
+    ok = check === 'chooser' ? true : check === 'ground' ? true : (await driver.evaluate('window.__pressed.length')) === 1;
     if (!ok) why = 'pressed ' + JSON.stringify(await driver.evaluate('window.__pressed'));
   } catch (e) { why = String(e.message || e).slice(0, 90); }
   c.ws.close();
@@ -79,6 +82,7 @@ const SEEDS = [
   { url: 'https://www.gnu.org/', goal: 'read about the project' },
 ];
 
+// (the app cannot be its own lesson page: it refuses to show itself inside its own Browser, so the yard pages - ours, with the same UI patterns - are what it practices on.)
 const yard = await startYard(0);
 console.log(`schoolyard at ${yard.url}; hints in ${HINTS}`);
 let total = 0;

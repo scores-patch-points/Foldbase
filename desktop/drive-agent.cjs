@@ -23,17 +23,22 @@ async function ollamaAsk(model, prompt, { fetcher = (...a) => fetch(...a), base 
 const STOP = new Set(['the', 'a', 'an', 'my', 'to', 'of', 'on', 'in', 'with', 'and', 'or', 'for', 'it', 'this', 'that', 'is', 'from']);
 /** how much a control looks like the goal, in words: the whole goal as a phrase first, then each word.
  *  It only orders the list the model reads - it never decides, and never hides a control from the model. */
-function rank(cands, goal) {
+function scoreOf(c, goal) {
   const g = String(goal || '').toLowerCase().trim(), words = g.split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
-  const score = (c) => { const hay = `${c.text || ''} ${c.aria || ''} ${c.role || ''}`.toLowerCase(); let n = g && hay.includes(g) ? 4 : 0; for (const w of words) if (hay.includes(w)) n += 1; return n; };
-  return cands.map((c, k) => ({ c, k, n: score(c) })).sort((a, b) => b.n - a.n || a.k - b.k).map((x) => x.c);
+  const hay = `${c.text || ''} ${c.aria || ''} ${c.role || ''}`.toLowerCase(); let n = g && hay.includes(g) ? 4 : 0; for (const w of words) if (hay.includes(w)) n += 1; return n;
 }
+function rank(cands, goal) {
+  return cands.map((c, k) => ({ c, k, n: scoreOf(c, goal) })).sort((a, b) => b.n - a.n || a.k - b.k).map((x) => x.c);
+}
+/** the words of a name, for seeing whether two names are about the same thing */
+const wordsOf = (x) => new Set(String(x || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)));
+const overlap = (a, b) => { const A = wordsOf(a), B = wordsOf(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); };
 
 /** The model's one job: which control does this, when the plain finders do not see it.
  *  It may only CHOOSE among the controls the page really shows (candidates()); it cannot invent a
  *  selector or a place to click, and whatever it picks is clicked and then checked the ordinary way
  *  (the chooser opens, the upload toast says so). A wrong pick costs one retry, never a wrong action. */
-async function smartFind(driver, goal, { model = 'gemma2:2b', ask = ollamaAsk, avoid = new Set() } = {}) {
+async function smartFind(driver, goal, { model = 'gemma2:2b', ask = ollamaAsk, avoid = new Set(), notes = [] } = {}) {
   const cands = rank(((await driver.candidates()) || []).filter((c) => !avoid.has(c.text || c.aria)), goal).map((c, k) => ({ ...c, n: k + 1 }));   // best fit first, numbered as shown: an old index can never name a stray control
   if (!cands.length) return null;
   // the schema first: what kind of page this is, which controls are in a popup over it, and what each one is for.
@@ -42,7 +47,9 @@ async function smartFind(driver, goal, { model = 'gemma2:2b', ask = ollamaAsk, a
   // a popup is a whole over the page: what is inside it is the part that can be used, and the rest is behind it
   const dialogs = cands.filter((c) => c.inDialog), onPage = cands.filter((c) => !c.inDialog);
   const schema = [dialogs.length ? `In a popup over the page (it covers the rest; this is what can be pressed):\n${dialogs.map(line).join('\n')}` : '', onPage.length ? `${dialogs.length ? 'Behind the popup' : 'On the page itself'}:\n${onPage.map(line).join('\n')}` : ''].filter(Boolean).join('\n');
-  const answer = await ask(model, `You pick one control on a web page. Goal: ${goal}.\n${schema}\n(The list is ordered by how much each control looks like the goal, best first.)\nA control named "input file" opens the file chooser.\nAnswer with ONLY the number of the control that does the goal, or 0 if none of them does.`);
+  // what it learned by watching pages before is context for the choice, never a control of its own
+  const known = notes.length ? `What was learned by watching pages like this before:\n${notes.slice(0, 4).map((x) => '- ' + x).join('\n')}\n` : '';
+  const answer = await ask(model, `You pick one control on a web page. Goal: ${goal}.\n${known}${schema}\n(The list is ordered by how much each control looks like the goal, best first.)\nA control named "input file" opens the file chooser.\nAnswer with ONLY the number of the control that does the goal, or 0 if none of them does.`);
   const n = Number((String(answer).match(/\d+/) || [0])[0]);
   const pick = cands.find((c) => c.n === n && c.enabled !== false);
   if (driver.think) await driver.think(`model: ${goal} -> ${String(answer).trim().slice(0, 8)} ${pick ? JSON.stringify(pick.text || pick.aria) : '(nothing)'}`);
@@ -62,7 +69,7 @@ const finders = (text) => [
  *  find(text) -> {x,y}|null   click({x,y})   setFiles(path) -> boolean   toast() -> string   files(folderUrl) -> [names]|null   go(url) */
 /** hints: what a goal looked like the last time it was found by the model and the action then verified ({goal} -> {text, aria, role}).
  *  They are tried as ordinary finders before the model: a UI that was renamed once is renamed for good, so the second run needs no model. */
-function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, smart = null, toastMs = 15000, hints = new Map(), learn = () => {}, negatives = new Map(), reject = () => {} } = {}) {
+function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, smart = null, toastMs = 15000, hints = new Map(), learn = () => {}, negatives = new Map(), reject = () => {}, notes = new Map() } = {}) {
   const retry = async (what, fn) => {
     let why = '';
     for (let i = 1; i <= attempts; i++) {
@@ -87,8 +94,16 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
     const plain = await driver.find(text); if (plain && !avoid.has(plain.text || plain.aria)) return plain;   // a decoy already shown wrong stays wrong
     const hint = hints.get(key) || hints.get(conceptOf(text)) || hints.get(text);   // this site, then the concept anywhere, then the old literal key
     if (hint && (hint.text || hint.aria)) { const at = await driver.find(hint.text || hint.aria); if (at) { pending.set(text, hint); return at; } }
+    // the ordinary matching does most of the work; the model is the last resort
+    const open = ((await driver.candidates()) || []).filter((c) => !avoid.has(c.text || c.aria) && c.enabled !== false);
+    if (hint && (hint.text || hint.aria)) {   // the hint's words against the controls: a rename keeps most of the name
+      const best = open.map((c) => [c, overlap(hint.text || hint.aria, `${c.text || ''} ${c.aria || ''}`)]).sort((a, b) => b[1] - a[1])[0];
+      if (best && best[1] >= 0.5) { pending.set(text, { text: best[0].text, aria: best[0].aria || '' }); return driver.boxOf(best[0].i); }
+    }
+    const scored = open.map((c) => [c, scoreOf(c, text)]).sort((a, b) => b[1] - a[1]);
+    if (scored.length && scored[0][1] >= 2) { const c = scored[0][0]; pending.set(text, { text: c.text || '', aria: c.aria || '', role: c.role || '' }); return driver.boxOf(c.i); }   // the goal's own words already name it - and a verified success teaches it too
     if (!smart) return null;
-    const pick = await smartFind(driver, text, { ...smart, avoid }).catch(() => null);
+    const pick = await smartFind(driver, text, { ...smart, avoid, notes: notes.get(conceptOf(text)) || [] }).catch(() => null);
     if (pick) pending.set(text, { text: pick.text || '', aria: pick.aria || '', role: pick.role || '' });
     return pick;
   };
@@ -174,7 +189,7 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
 }
 
 // the controls the model may choose among: one query for both candidates() and boxOf(), so an index means the same element in each
-const CAND_Q = `[...document.querySelectorAll('button,[role=button],[role=menuitem],a[href],input,li')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2; })`;
+const CAND_Q = `[...document.querySelectorAll('button,[role=button],[role=menuitem],a[href],input,li,[onclick]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2; })`;   // [onclick]: a row that acts is a control, whatever tag it is
 
 /** the real driver: the Drive tab's contents, over the debugger (no window needs to be visible) */
 function cdpDriver(debuggerApi) {
