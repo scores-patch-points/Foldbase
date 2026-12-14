@@ -130,6 +130,56 @@ test('the ground decides: a figure that changes nothing is not offered again, an
   assert.deepEqual(hints.get('site.example :: sign'), { text: 'Continue', aria: '', role: 'button' }, 'the figure that changed the ground as asked is learned');
 });
 
+test('a wrong click found by its exact words is named, so it is remembered: by name AND where it sits', async () => {
+  const d = fakeDrive({ candidates: [] }), rejects = [];
+  d.find = async (text) => ({ x: 1, y: 1, text, where: 'nav' });
+  const agent = makeAgent({ driver: d, reject: (x) => rejects.push(x), attempts: 2, backoffMs: 1 });
+  await assert.rejects(agent.pick('Help'), /no control/);
+  assert.deepEqual(rejects.map((x) => x.control), [{ text: 'Help', where: 'nav' }]);
+  assert.equal(d.log.filter((x) => x[0] === 'click').length, 1, 'not clicked a second time');
+});
+
+test('a click that changed the ground is not remembered as wrong: it may be a step (a menu that opens)', async () => {
+  const d = fakeDrive(), rejects = [];
+  let n = 0; d.ground = async () => 'g' + n++;
+  const agent = makeAgent({ driver: d, reject: (x) => rejects.push(x), attempts: 1, backoffMs: 1 });
+  await assert.rejects(agent.pick('New', { expect: () => false }), /changed, but not as expected/);
+  assert.deepEqual(rejects, []);
+});
+
+test('a click on a hidden page is never held against the control: it may not have landed', async () => {
+  const d = fakeDrive({ candidates: [] }), rejects = [];
+  d.find = async (text) => ({ x: 1, y: 1, text }); d.hidden = async () => true;
+  const agent = makeAgent({ driver: d, reject: (x) => rejects.push(x), attempts: 1, backoffMs: 1 });
+  await assert.rejects(agent.pick('Help'), /did not change/);
+  assert.deepEqual(rejects, []);
+});
+
+test('a step on the way is learned as a step, not as the goal, and the next run needs no model', async () => {
+  let open = false, asks = 0;
+  const page = () => { open = false; const d = fakeDrive({ candidates: [{ i: 1, role: 'button', text: 'New' }] }), clicks = [];
+    d.find = async (text) => (text === 'New' || (open && text === 'File upload') ? { x: 1, y: 1, text } : null);
+    d.click = async (at) => { clicks.push(at.text); if (at.text === 'New') open = true; };
+    d.ground = async () => (clicks.includes('File upload') ? 'done' : open ? 'menu' : 'closed');
+    return { d, clicks }; };
+  const hints = new Map(), smart = { ask: async () => { asks++; return '1'; } };
+  const run = async () => { const p = page(); await makeAgent({ driver: p.d, smart, hints, attempts: 2, backoffMs: 1 }).pick('File upload', { expect: (after) => after === 'done' }); return p.clicks; };
+  assert.deepEqual(await run(), ['New', 'File upload']);
+  assert.equal(hints.get('site.example :: file-upload'), undefined, 'the step is not mistaken for the goal');
+  assert.equal(hints.get('site.example :: file-step-upload').text, 'New');
+  assert.deepEqual(await run(), ['New', 'File upload']);
+  assert.equal(asks, 1, 'the model was needed only the first time');
+});
+
+test('a rejected line is read back as a reject, never as a hint', async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const { saveReject, loadRejects } = require('../../desktop/drive-agent.cjs');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hints-')), 'log.jsonl');
+  saveReject(file, fs, { goal: 'a.example :: help', control: { text: 'Help', where: 'nav' } });
+  assert.equal(loadHints(file, fs).size, 0);
+  assert.deepEqual([...loadRejects(file, fs).get('a.example :: help')], ['Help [in nav]']);
+});
+
 test('the model cannot make something up: an answer that names no control clicks nothing', async () => {
   const candidates = [{ i: 1, role: 'button', text: 'New' }, { i: 2, role: 'menuitem', text: 'Open' }];   // none of them is about uploading
   const smart = { ask: async () => '99' };
