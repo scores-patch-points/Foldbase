@@ -175,6 +175,17 @@ const keyId = (key) => hex(core.sha256(enc8.encode(`eodb-keyid/1|${key}`))).slic
 const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
 /** what a wrap is for, bound into a hybrid wrap so that one made for a key change does not open as a sealed message, nor the reverse (an older wrap carries no such binding) */
 const rekeyAad = (log, from) => `eodb-rekey/1|${log}|${from}`, sealAad = (box) => `eodb-seal/1|${box}`;
+// An invitation sealed to a device says, INSIDE the seal, who wrote it, its id, the device it is for and what it is for. The seal is bound only to the device's key (an older P-256
+// one to nothing at all), and anyone can seal to a key, so a member could copy another member's sealed invitation and post it again as its own, under another id or purpose; the
+// device listed it as from the copier (found 2026-12-14). A copy does not agree with the entry it rides in and is not listed. A link sealed bare, the shape before, says
+// none of this and is not listed either: such an invitation is sent again. Typed gap: the other things sealed to a device in the log (pim-cred+, a "where" answer) are
+// not bound to their writer this way yet; each needs its own look at what a copy could do.
+const INVITE = 'eodb-invite/2';
+const inviteText = (f) => JSON.stringify({ v: INVITE, by: f.by, id: f.id, to: f.to, purpose: f.purpose, link: f.link });
+const inviteLink = (text, e) => {
+  let f = null; try { f = JSON.parse(text); } catch (err) { return null; }
+  return f && f.v === INVITE && f.by === e.by && f.id === e.body.id && f.to === e.body.to && f.purpose === e.body.purpose && typeof f.link === 'string' ? f.link : null;
+};
 const wrapKey = (box, payloadHex, aad) => (PQ.isHybridKey(box) ? PQ.wrapKey(box, payloadHex, { aad }) : PQ.legacyWrapKey(box, payloadHex));
 function scopeLookups(byId) {
   var tbWs = new Map(), docWs = new Map(), fileWs = new Map();
@@ -284,6 +295,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // this device's judgement, and another device's word that a key is right would be no better than the log's.
   let verifiedMembers = {}; try { const v = await store.getSecret('verified-members'); if (v) verifiedMembers = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   const mustWrite = () => { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys: it can look but not change anything, and never again as itself'); if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
+  // every revocation goes through here: pharos's revoke weaves the retraction BEFORE it signs it, so a key that refuses to sign (a dead device's) would
+  // still leave an unsigned retraction in the log. The refusal comes first. (Typed gap, pharos access.mjs: sign before weaving, and this guard is not needed.)
+  const retract = (id, why) => { mustWrite(); return A.revoke(h, root, id, why); };
   // branching histories: what is kept of the open line's view (the log only grows, so its length says whether it is still current), and the choice itself
   let viewKept = { n: -1, open: null, out: null };
   const keepOpen = () => { store.putSecret('branch', te.encode(openBranch)).catch(() => {}); };
@@ -302,8 +316,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let boxPrivate = null /* the P-256 key of an older device */, boxSecret = null /* the X-Wing secret of a newer one */, boxPub = null;
   try {
     const S = globalThis.crypto.subtle, pkcs = await store.getSecret('box-private'), pub = await store.getSecret('box-public');
-    if (pkcs && pub) { boxPrivate = await S.importKey('pkcs8', pkcs, ECDH, false, ['deriveKey']); boxPub = hex(pub); }
-    else { let xw = await store.getSecret('box-xw1'); if (!xw) { xw = PQ.newBox().secret; await store.putSecret('box-xw1', xw); } boxSecret = xw; boxPub = PQ.boxPublic(xw); }
+    // an empty slot is a slot a kill emptied (killSelf): as if it had never been, so a device restarted after a kill makes a box key of its own
+    if (pkcs?.length && pub?.length) { boxPrivate = await S.importKey('pkcs8', pkcs, ECDH, false, ['deriveKey']); boxPub = hex(pub); }
+    else { let xw = await store.getSecret('box-xw1'); if (!xw?.length) { xw = PQ.newBox().secret; await store.putSecret('box-xw1', xw); } boxSecret = xw; boxPub = PQ.boxPublic(xw); }
   } catch (e) { /* a runtime that cannot make or read a box key cannot receive a new key: it is treated as not updated */ }
   /** open a wrap made to this device, by the suite the wrap says it is (a wrap that does not open throws, as the P-256 one always did) */
   const openWrap = async (w, aad) => { const r = PQ.isHybridWrap(w) ? await PQ.unwrapKey(boxSecret, w, { aad }) : await PQ.unwrapKey(boxPrivate, w); if (r === null) throw new core.PharosError('NO_OPEN', 'that wrap does not open with this device\'s key'); return r; };
@@ -980,7 +995,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (!dmState || dmState.closed || guest || !share) return false;
     const here = space.devices().filter((d) => !d.mirror); if (here.length < dmState.expect) return false;
     for (const d of here) A.grantCap(h, root, { subject: d.pub, writer: `guest.${d.id}.*`, scope: '*', rights: ['read', 'write'] });
-    for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && x.body.grantedBy === root.pub && x.body.writer === 'guest.*')) A.revoke(h, root, e.id, 'conversation closed');
+    for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && x.body.grantedBy === root.pub && x.body.writer === 'guest.*')) retract(e.id, 'conversation closed');
     dmState = { ...dmState, closed: true }; await store.putSecret('dm', te.encode(JSON.stringify(dmState))); signNow(); recompute(); changed(); return true;
   }
   function ensureBox() {
@@ -1826,10 +1841,18 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** kill this device: withdraw, then destroy its keys so it can never speak as itself again. Irreversible. A new device joins fresh; the log it holds is untouched. */
     async killSelf(reason, { withRoot = false } = {}) {
       withdrawn = { reason: String(reason || 'killed'), at: Date.now() };
-      const shred = async (label, n = 32) => { try { await store.putSecret(label, globalThis.crypto.getRandomValues(new Uint8Array(n))); } catch (e) { /* best effort: the in-memory death below still holds */ } };
-      await shred('device-seed'); await shred('box-private', 97); await shred('box-public', 65);
-      if (withRoot && !guest) await shred('root-seed');
+      // every secret this device holds is overwritten, and only one it holds: the X-Wing box secret too (a kill that left it let a restart open what was sealed to the dead device).
+      // A seed becomes 32 random bytes (a restart reads a stranger); a box slot becomes empty, which a restart reads as no key, so it makes one of its own instead of failing on a decoy.
+      // Typed gap: overwriting is not erasing on every backend. IndexedDB keeps the old record in its log until it compacts it, and a disk may keep old blocks.
+      const shred = async (label, { seed = false } = {}) => { try { if (await store.getSecret(label)) await store.putSecret(label, seed ? globalThis.crypto.getRandomValues(new Uint8Array(32)) : new Uint8Array(0)); } catch (e) { /* best effort: the in-memory death below still holds */ } };
+      await shred('device-seed', { seed: true }); await shred('box-private'); await shred('box-public'); await shred('box-xw1');
+      if (withRoot && !guest) await shred('root-seed', { seed: true });
       dead = { reason: String(reason || 'killed'), at: Date.now(), withRoot: !!(withRoot && !guest) };
+      // and in memory: the keys this process still holds stop working, so no act signs as this device again, whatever path it takes (a dead founder used to rotate the
+      // key, report success and fork itself onto a key nobody followed). The public halves stay: the device is still named by them.
+      const gone = () => { throw new core.PharosError('DEAD', 'this device destroyed its keys: it can look but not change anything, and never again as itself'); };
+      for (const k of [dev, root]) if (k) Object.defineProperty(k, 'priv', { get: gone, configurable: false });
+      boxPrivate = null; boxSecret = null;
       return { ok: true, ...dead };
     },
     /** say that a linked mirror is an always-on server, or stop saying it. It is the founder's word: a mirror can write nothing, this included. */
@@ -1922,7 +1945,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!m) throw new core.PharosError('NO_SUCH_MEMBER', 'that device has not published a key it can be invited with');
       if (purpose === 'dm' && !m.verified && !allowUnverified) throw Object.assign(new core.PharosError('UNVERIFIED', m.changed ? 'that device now has a different key from the one that was checked: compare its code again' : 'compare that device\u2019s code with the person before a conversation is sealed to it'), { pubs: [toPub] });
       if (!/^[a-z-]{1,24}$/.test(String(purpose))) throw new core.PharosError('BAD_PURPOSE', 'what the invitation is for is a short lowercase word');   // regex-ok: a label
-      const sealed = await space.sealFor(m.box, link); const id = globalThis.crypto.randomUUID();
+      const id = globalThis.crypto.randomUUID(), sealed = await space.sealFor(m.box, inviteText({ by: writer, id, to: toPub, purpose, link }));
       await space.append('sinv+', { id, to: toPub, purpose, sealed }); return { id, to: toPub };
     },
     /** the invitations addressed to this device that it can open: [{ id, purpose, link, by, at }] */
@@ -1930,7 +1953,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const out = [];
       for (const e of core.entries(h)) {
         if (e.kind !== 'sealed-invite' || !e.body || e.body.to !== dev.pub || !e.body.sealed) continue;
-        try { out.push({ id: e.body.id, purpose: e.body.purpose, link: await space.openSealed(e.body.sealed), by: e.by, at: e.at }); } catch (err) { /* sealed to an older key of this device: cannot be opened */ }
+        let text; try { text = await space.openSealed(e.body.sealed); } catch (err) { continue; /* sealed to an older key of this device: cannot be opened */ }
+        const link = inviteLink(text, e); if (link !== null) out.push({ id: e.body.id, purpose: e.body.purpose, link, by: e.by, at: e.at });   // a copy, or a bare link: not listed
       }
       return out;
     },
@@ -2032,6 +2056,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      *  invitation made before stops working. A device not yet able to receive a key is cut off too. What a removed device already holds, it keeps. */
     async removeDevices(pubs) {
       if (guest || !share) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can remove devices');
+      mustWrite();   // refused before anything is synced, wrapped or granted
       await syncOnce(); recompute();
       const list = space.devices(), gone = list.filter((d) => pubs.includes(d.pub) || !d.ready), keep = list.filter((d) => !gone.includes(d));
       const oldKey = share.key, next = N.newSpaceKey(), wraps = {};
@@ -2048,7 +2073,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       try { planned = await space.planRelock({ except: gone.map((d) => d.pub) }); } catch (e) { planned = { plans: [], skipped: [{ name: '*', why: String((e && e.message) || e).slice(0, 80) }] }; }
       const handed = core.entries(h).filter((e) => String(e.by).startsWith(MINE)).map((e) => e.id);
       const dead = new Set(gone.map((d) => d.pub));
-      for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && x.body.grantedBy === root.pub && (x.body.writer === 'guest.*' || dead.has(x.body.subject)))) A.revoke(h, root, e.id, 'device removed');
+      for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && x.body.grantedBy === root.pub && (x.body.writer === 'guest.*' || dead.has(x.body.subject)))) retract(e.id, 'device removed');
       const old = new Set(share.skip || []);
       for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
       share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), assistants: keep.filter((d) => d.assistant).map((d) => d.pub), sponsors: { links: {}, entered } };
@@ -2090,6 +2115,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async rotateKeys() {
       if (!share) throw new core.PharosError('NOT_SHARED', 'nothing to rotate: this space is not shared yet');
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can rotate the key');
+      mustWrite();   // refused before anything is synced or wrapped
       await syncOnce(); recompute();
       const list = space.devices(), keep = list.filter((d) => d.ready), unwrapped = list.filter((d) => !d.ready).map((d) => d.pub);
       const oldKey = share.key, next = N.newSpaceKey(), wraps = {};
@@ -2146,7 +2172,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** stop sharing: every other device is removed, and no link is made again until one is asked for */
     async stopSharing() { return space.removeDevices(space.devices().map((d) => d.pub)); },
     /** stop admitting new devices through the link (devices already admitted stay until their grant is revoked) */
-    async unshare() { if (!share || guest || !share.inviteEntry) return false; for (const x of Object.values(share.assistant || {})) A.revoke(h, root, x.entry, 'assistant link revoked'); share.assistant = null; for (const x of Object.values((share.sponsors || {}).links || {})) A.revoke(h, root, x.entry, 'member link revoked'); if (share.sponsors) share.sponsors.links = {}; A.revoke(h, root, share.inviteEntry, 'share link revoked'); share.inviteEntry = null; if (share.own) { A.revoke(h, root, share.own.entry, 'own-device link revoked'); share.own = null; } if (share.mirrorEntry) { A.revoke(h, root, share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } for (const x of Object.values(share.scoped || {})) { if (x.entryId) A.revoke(h, root, x.entryId, 'scoped link revoked'); } share.scoped = null; await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
+    async unshare() { if (!share || guest || !share.inviteEntry) return false; for (const x of Object.values(share.assistant || {})) retract(x.entry, 'assistant link revoked'); share.assistant = null; for (const x of Object.values((share.sponsors || {}).links || {})) retract(x.entry, 'member link revoked'); if (share.sponsors) share.sponsors.links = {}; retract(share.inviteEntry, 'share link revoked'); share.inviteEntry = null; if (share.own) { retract(share.own.entry, 'own-device link revoked'); share.own = null; } if (share.mirrorEntry) { retract(share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } for (const x of Object.values(share.scoped || {})) { if (x.entryId) retract(x.entryId, 'scoped link revoked'); } share.scoped = null; await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
     /** a link made for an AI assistant or another program (app/connect): view only unless `write`. It is an invitation of its own, so the devices that came
      *  in by it are known (devices().assistant) and can be cut off with removeDevices, which also ends every link made before. */
     async assistantLink({ routes: rs = [], write = false } = {}) {
@@ -2188,7 +2214,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const keys = new Set([...links.map((x) => x.pub), ...(share.inviteEntry ? [A.parseInvite(share.invite).pub] : [])]), list = space.devices(), entered = { ...((share.sponsors || {}).entered || {}) };
       for (const l of lineageOf(list)) if (l.known) entered[l.pub] = l.sponsors;
       for (const d of list) { const mine = capsNow.filter((c) => c.subject === d.pub); if (mine.some((c) => keys.has(c.grantedBy))) A.grantCap(h, root, { subject: d.pub, writer: `guest.${d.id}.*`, scope: '*', rights: mine.some((c) => c.rights.includes('write')) ? ['read', 'write'] : ['read'] }); }
-      for (const id of ends) A.revoke(h, root, id, 'the rules changed what a link gives');
+      for (const id of ends) retract(id, 'the rules changed what a link gives');
       share.inviteEntry = null; share.sponsors = { links: {}, entered };
       await makeShare([]); recompute(); await syncOnce(); changed(); return true;   // the standing link again, now as the rules say (so `unshare` and the rest find one, as they always did)
     },
@@ -2510,9 +2536,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       repair: () => space.repair(),
       makers: () => makerList(),
       rekey: (pubs) => space.removeDevices(pubs),
-      revoke: async (entryId, reason) => { if (guest || !root) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can revoke'); A.revoke(h, root, entryId, reason || 'revoked'); signNow(); await store.flush(); return { ok: true, entry: entryId }; },
+      revoke: async (entryId, reason) => { if (guest || !root) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can revoke'); retract(entryId, reason || 'revoked'); signNow(); await store.flush(); return { ok: true, entry: entryId }; },
       load: async (k) => { try { const s = await store.getSecret(k); return s ? JSON.parse(td.decode(s)) : null; } catch (e) { return null; } },
-      save: async (k, v) => { try { await store.putSecret(k, td.encode(JSON.stringify(v))); } catch (e) { /* local only: losing it costs a re-vaccination, never a fold */ } },
+      save: async (k, v) => { try { await store.putSecret(k, te.encode(JSON.stringify(v))); } catch (e) { /* local only: losing it costs a re-vaccination, never a fold */ } },
     });
     await space.security.hydrate();
     /** the diagnostic: everything this instance can say about its own health, in one call */
