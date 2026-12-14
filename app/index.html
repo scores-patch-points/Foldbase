@@ -2031,6 +2031,7 @@ function side(){
  }
   if(shows('browser'))h+=nav(U.sel==='browser',"openBrowser()",'globe','Browse');   // Browse is a place like Home and Chat: the page leaves the menu in view (see openBrowser)
   h+=nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices');   // Devices sits with the places: a card for every device, and a tap opens its screen
+  h+=nav(false,"accountsSheet()",'users-three','Accounts');   // the mail accounts this device's helper keeps (people.js): a sheet, not a place
  h+='</div><div class="navscroll">';
  const S={},B={};let SEC='';
  {const people=[shows('mail')&&nav(U.sel==='mail',"U.sel='mail';U.mid=null;render()",'envelope','Mail',PIM().mail.filter(m=>m.box==='in').length),shows('calendar')&&nav(U.sel==='calendar',"U.sel='calendar';render()",'calendar-blank','Calendar'),shows('contacts')&&nav(U.sel==='contacts',"U.sel='contacts';render()",'users-three','Contacts',PIM().contacts.length)].filter(Boolean);if(people.length){B.people='<div class="nkids">'+people.join('')+'</div>';S.people='<div class="nsec">Comms and events</div>'+B.people;}}
@@ -3512,7 +3513,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(!window.EODB_SHELL)h+='<div class="gt">BROWSER EXTENSION</div><div class="card"><div class="note">Run this space in a background worker, and read any page you\'re on. Download, unzip, then load unpacked at chrome://extensions.</div><div style="margin-top:10px"><a class="b p" style="text-decoration:none" href="/extension.zip" download>'+ic('download-simple')+' Download the extension</a></div></div>';
  P.ext=h;h='';
  // Settings in sections: a person sees one at a time. Profile & Login, Devices, Backup & Sharing, Security, Appearance, Advanced.
- const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['who','Who can see what','eye'],['conn','Connections','plug'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
+ const sec=U.setsec||'profile',SECS=[['profile','Profile & Login','user'],['devices','Devices','broadcast'],['who','Who can see what','eye'],['conn','Connections','link'],['backup','Backup & Sharing','upload-simple'],['security','Security','shield-check'],['look','Appearance','sliders-horizontal'],['more','Advanced','cpu']];
  const nav='<div class="setnav" role="tablist" aria-label="Settings sections">'+SECS.map(([k,l,i])=>'<button role="tab" aria-selected="'+(sec===k)+'" class="'+(sec===k?'on':'')+'" onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></button>').join('')+'</div>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
 const body={profile:P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),conn:vConnections(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
@@ -3564,15 +3565,21 @@ function vConnections(){
     const byId=new Map(saved.map(c=>[String(c.id),c]));
     const active=CM.activeChat(localStorage)||(byId.get('opencode')?'opencode':null);
     const h={esc,ic,active};
-    const known=CM.SERVICES.filter(s=>!s.template&&s.id!=='opencode').map(s=>CM.connectionCard(s,byId.get(s.id)||null,h)).join('');
-    const ocMain=CM.connectionCard(CM.serviceById('opencode'),byId.get('opencode')||null,h);
-    const ocExtras=saved.filter(c=>String(c.id).startsWith('opencode:')).map(c=>CM.connectionCard(CM.opencodeService(c),c,h)).join('');
-    const ocAdd=CM.connectionCard({...CM.serviceById('opencode'),template:true,id:'opencode+',name:'Another OpenCode server'},null,h);
-    const customs=saved.filter(c=>String(c.id).startsWith('custom:')).map(c=>CM.connectionCard(CM.customService(c),c,h)).join('');
-    const tpl=CM.connectionCard(CM.serviceById('custom'),null,h);
-    const fresh=typeof CM.connectionsBoard==='function';   // a new page with an older cached module mid-deploy: the cards still work, the board arrives with the module
-    const board=fresh?CM.connectionsBoard(CM.SERVICES,saved,h):'<div class="note">A newer Connections is still arriving — reload in a moment.</div>';
-    return (say?'<div class="note" role="status">'+esc(say)+'</div>':'')+'<div class="note">Google sign-in was removed from this app outright: no accounts, no tokens, nothing to send anywhere. What is gone is listed in <span class="txt mono">app/test/no-google.test.mjs</span>, which fails if any of it comes back.</div>'+board+known+ocMain+ocExtras+ocAdd+customs+tpl;
+    // only the websites this device is logged into, one card each: the services with a saved login, and the page-only doors
+    const cards=[
+      ...CM.SERVICES.filter(s=>!s.template&&s.id!=='opencode'&&(byId.get(s.id)||s.page)).map(s=>CM.connectionCard(s,byId.get(s.id)||null,h)),
+      ...(byId.get('opencode')?[CM.connectionCard(CM.serviceById('opencode'),byId.get('opencode'),h)]:[]),
+      ...saved.filter(c=>String(c.id).startsWith('opencode:')).map(c=>CM.connectionCard(CM.opencodeService(c),c,h)),
+      ...saved.filter(c=>String(c.id).startsWith('custom:')).map(c=>CM.connectionCard(CM.customService(c),c,h)),
+    ];
+    // adding a login is still possible, but it is not what this page is: it sits folded away at the foot
+    const more='<details style="margin-top:14px"><summary class="note" style="cursor:pointer">Log in somewhere new</summary>'
+      +CM.connectionCard(CM.serviceById('custom'),null,h)
+      +CM.connectionCard({...CM.serviceById('opencode'),template:true,id:'opencode+',name:'Another OpenCode server'},null,h)+'</details>';
+    return (say?'<div class="note" role="status">'+esc(say)+'</div>':'')
+      +(cards.length?cards.join(''):'<div class="note">Nothing yet. You are not logged in anywhere on this device.</div>')
+      +'<div class="note" style="margin-top:10px">Google sign-in was removed from this app outright: no accounts, no tokens, nothing to send anywhere. What is gone is listed in <span class="txt mono">app/test/no-google.test.mjs</span>, which fails if any of it comes back.</div>'
+      +more;
   }catch(e){return '<div class="note">Could not show connections: '+esc(e&&e.message||e)+'</div>';}
 }
 /* the fields the card shows for one login; the names match what logins.mjs draws */
