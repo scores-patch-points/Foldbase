@@ -44,6 +44,7 @@ import { keptList } from './viewkept.mjs';
 import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { openWitness } from './witness.mjs';
 import * as E from './envelope.mjs';
+import * as PQ from './pq-wrap.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { deviceCode, sameCode, stillVerified } from './welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
@@ -161,25 +162,20 @@ const DROP_MAX = 4096;   // the most a relay takes in a one-time drop (relay.mjs
 const DIRECT = 'webrtc:peers';
 const isDirect = (uri) => uri.startsWith('webrtc:');
 /* A NEW KEY FOR THOSE WHO STAY. Taking a device away means everything written afterwards is sealed under a key it never receives. Each
-   device publishes an ECDH public key (signed by its device key, so nobody can swap it); the founder seals the new space key to each one that
-   stays, in a `rekey` entry signed by the account key. */
+   device publishes a box key (signed by its device key, so nobody can swap it); the founder seals the new space key to each one that
+   stays, in a `rekey` entry signed by the account key.
+   THE KEY AGREEMENT IS pq-wrap.mjs's, and a box key says which suite a wrap to it uses: "xw1." and 1216 bytes (X-Wing: X25519 + ML-KEM-768, a device made
+   since the hybrid was wired in) or the 130-digit P-256 point an older device published. A wrap to an older device is still written, because that device
+   cannot read the other kind; it is the one place left that a recorded rekey is not safe against a quantum adversary (QUANTUM.md). */
 const boxMsg = (log, b) => enc8.encode(`eodb-box/1|${log}|${b.device}|${b.box}`);
-// signed over a fixed order: the log keeps bodies in its own key order, not the writer's
-const rekeyMsg = (log, b) => enc8.encode(`eodb-rekey/1|${log}|${b.from}|${JSON.stringify(Object.keys(b.wraps).sort().map((k) => [k, b.wraps[k].eph, b.wraps[k].iv, b.wraps[k].ct]))}`);
-export const boxKeyValid = (log, b) => !!b && HEX(64)(b.device) && HEX(130)(b.box) && HEX(128)(b.sig) && I.verifyBytes(b.device, boxMsg(log, b), b.sig);
+// signed over a fixed order: the log keeps bodies in its own key order, not the writer's. A hybrid wrap signs its suite too (PQ.rekeyFields), so an older entry keeps the bytes it was signed over.
+const rekeyMsg = (log, b) => enc8.encode(`eodb-rekey/1|${log}|${b.from}|${JSON.stringify(Object.keys(b.wraps).sort().map((k) => [k, ...PQ.rekeyFields(b.wraps[k])]))}`);
+export const boxKeyValid = (log, b) => !!b && HEX(64)(b.device) && typeof b.box === 'string' && PQ.isWrapKey(b.box) && HEX(128)(b.sig) && I.verifyBytes(b.device, boxMsg(log, b), b.sig);
 const keyId = (key) => hex(core.sha256(enc8.encode(`eodb-keyid/1|${key}`))).slice(0, 32);
 const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
-async function wrapKey(boxHex, keyHex) {
-  const S = globalThis.crypto.subtle, theirs = await S.importKey('raw', unhex(boxHex), ECDH, false, []), mine = await S.generateKey(ECDH, true, ['deriveKey']);
-  const aes = await S.deriveKey({ name: 'ECDH', public: theirs }, mine.privateKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
-  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-  return { eph: hex(new Uint8Array(await S.exportKey('raw', mine.publicKey))), iv: hex(iv), ct: hex(new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv }, aes, unhex(keyHex)))) };
-}
-async function unwrapKey(privateKey, w) {
-  const S = globalThis.crypto.subtle, theirs = await S.importKey('raw', unhex(w.eph), ECDH, false, []);
-  const aes = await S.deriveKey({ name: 'ECDH', public: theirs }, privateKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-  return hex(new Uint8Array(await S.decrypt({ name: 'AES-GCM', iv: unhex(w.iv) }, aes, unhex(w.ct))));
-}
+/** what a wrap is for, bound into a hybrid wrap so that one made for a key change does not open as a sealed message, nor the reverse (an older wrap carries no such binding) */
+const rekeyAad = (log, from) => `eodb-rekey/1|${log}|${from}`, sealAad = (box) => `eodb-seal/1|${box}`;
+const wrapKey = (box, payloadHex, aad) => (PQ.isHybridKey(box) ? PQ.wrapKey(box, payloadHex, { aad }) : PQ.legacyWrapKey(box, payloadHex));
 function scopeLookups(byId) {
   var tbWs = new Map(), docWs = new Map(), fileWs = new Map();
   byId.forEach(function (e) {
@@ -300,13 +296,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const devId = dev.pub.slice(0, 8), tabId = tab || globalThis.crypto.getRandomValues(new Uint8Array(2)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
   const writer = guest ? `guest.${devId}.${tabId}` : `${devId}.${tabId}`, roots = guest ? { [share.root]: true } : { [root.pub]: true };
 
-  // this device's box key, for receiving a new space key
-  let boxPrivate = null, boxPub = null;
+  // this device's box key, for receiving a new space key. A device made now gets a HYBRID key (X-Wing, pq-wrap.mjs): one secret of 32 bytes, kept as 'box-xw1'. A device that already holds a P-256 key keeps it and keeps
+  // opening what was sealed to it: a device's published key is part of the code a person compared for it (welcome.mjs deviceCode, stillVerified), so publishing another one would make every such code stop
+  // matching. Moving an existing device to the hybrid key is therefore the person's step, not one taken here (QUANTUM.md).
+  let boxPrivate = null /* the P-256 key of an older device */, boxSecret = null /* the X-Wing secret of a newer one */, boxPub = null;
   try {
-    const S = globalThis.crypto.subtle; let pkcs = await store.getSecret('box-private'), pub = await store.getSecret('box-public');
-    if (!pkcs || !pub) { const k = await S.generateKey(ECDH, true, ['deriveKey']); pkcs = new Uint8Array(await S.exportKey('pkcs8', k.privateKey)); pub = new Uint8Array(await S.exportKey('raw', k.publicKey)); await store.putSecret('box-private', pkcs); await store.putSecret('box-public', pub); }
-    boxPrivate = await S.importKey('pkcs8', pkcs, ECDH, false, ['deriveKey']); boxPub = hex(pub);
-  } catch (e) { /* a runtime without ECDH cannot receive a new key: it is treated as not updated */ }
+    const S = globalThis.crypto.subtle, pkcs = await store.getSecret('box-private'), pub = await store.getSecret('box-public');
+    if (pkcs && pub) { boxPrivate = await S.importKey('pkcs8', pkcs, ECDH, false, ['deriveKey']); boxPub = hex(pub); }
+    else { let xw = await store.getSecret('box-xw1'); if (!xw) { xw = PQ.newBox().secret; await store.putSecret('box-xw1', xw); } boxSecret = xw; boxPub = PQ.boxPublic(xw); }
+  } catch (e) { /* a runtime that cannot make or read a box key cannot receive a new key: it is treated as not updated */ }
+  /** open a wrap made to this device, by the suite the wrap says it is (a wrap that does not open throws, as the P-256 one always did) */
+  const openWrap = async (w, aad) => { const r = PQ.isHybridWrap(w) ? await PQ.unwrapKey(boxSecret, w, { aad }) : await PQ.unwrapKey(boxPrivate, w); if (r === null) throw new core.PharosError('NO_OPEN', 'that wrap does not open with this device\'s key'); return r; };
 
   // the device's human-readable name (node-naming): spun up once at creation, kept beside the seed, and (for a founder) woven
   // into the log so peers see it. The Ed25519 key stays the UUID; this is the readable handle rendered in its deterministic colour.
@@ -996,7 +996,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (!e) return false;
     const w = e.body.wraps[dev.pub];
     if (!w) { share.removed = true; await saveShare(); clearInterval(syncState.timer); hangUp(); return false; }
-    const next = await unwrapKey(boxPrivate, w);
+    const next = await openWrap(w, rekeyAad(h.name, e.body.from));
     // only what this device actually read or wrote under the old key is known to be old: the list may already hold segments under the new one
     const old = new Set([...(share.skip || []), ...syncState.known, ...[...segmentIds.keys()].filter((n) => !fleeting.has(n))]);
     share = { ...share, key: next, oldKeys: [...(share.oldKeys || []), share.key].slice(-KEY_RING), skip: [...old] }; await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
@@ -1789,8 +1789,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** 32 bytes kept inside this space's encrypted store, for sealing what the page keeps beside it (accounts.js): readable only once unlocked */
     async vaultKey() { let k = await store.getSecret('vault-key'); if (!k) { k = globalThis.crypto.getRandomValues(new Uint8Array(32)); await store.putSecret('vault-key', k); } return new Uint8Array(k); },
     get boxPublic() { return boxPub; },
-    async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!HEX(130)(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text)))); },
-    async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxPrivate) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await unwrapKey(boxPrivate, w))); },
+    async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!PQ.isWrapKey(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text))), sealAad(boxHex)); },
+    async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxPrivate && !boxSecret) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await openWrap(w, sealAad(boxPub)))); },
     /** the lock ids this device can open, from the `lock=` cards in the log: Map<lockId hex, CryptoKey>, for reading a locked object off a route. Rebuilt when asked (lock cards are rare). */
     async lockRing() {
       const cards = core.entries(h).filter((e) => e.kind === 'lock').map((e) => e.body);
@@ -2036,7 +2036,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const list = space.devices(), gone = list.filter((d) => pubs.includes(d.pub) || !d.ready), keep = list.filter((d) => !gone.includes(d));
       const oldKey = share.key, next = N.newSpaceKey(), wraps = {};
       const entered = {}; for (const l of lineageOf(list)) if (l.known && keep.some((d) => d.pub === l.pub)) entered[l.pub] = l.sponsors;   // written down now: the grants below are the root's own and say no more
-      for (const d of keep) { A.grantCap(h, root, { subject: d.pub, writer: `guest.${d.id}.*`, scope: '*', rights: d.mirror ? ['read'] : ['read', 'write'] }); wraps[d.pub] = await wrapKey(d.box, next); }
+      for (const d of keep) { A.grantCap(h, root, { subject: d.pub, writer: `guest.${d.id}.*`, scope: '*', rights: d.mirror ? ['read'] : ['read', 'write'] }); wraps[d.pub] = await wrapKey(d.box, next, rekeyAad(h.name, keyId(oldKey))); }
       // what a removed device wrote while it belonged stays: the account vouches for it before the grant it was written under goes
       const kept = core.entries(h).filter((e) => !INFRA.has(e.kind) && okSet.has(e.id) && gone.some((d) => String(e.by).startsWith(`guest.${d.id}.`))).map((e) => e.id);
       if (kept.length) I.signIds(h, root, kept);
@@ -2093,7 +2093,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await syncOnce(); recompute();
       const list = space.devices(), keep = list.filter((d) => d.ready), unwrapped = list.filter((d) => !d.ready).map((d) => d.pub);
       const oldKey = share.key, next = N.newSpaceKey(), wraps = {};
-      for (const d of keep) wraps[d.pub] = await wrapKey(d.box, next);
+      for (const d of keep) wraps[d.pub] = await wrapKey(d.box, next, rekeyAad(h.name, keyId(oldKey)));
       const body = { from: keyId(oldKey), wraps }; body.sig = I.signBytes(root.priv, rekeyMsg(h.name, body));
       core.weave(h, { cell: 'DEF·Figure', kind: 'rekey', addr: `rekey:${body.from}`, body });
       signNow();

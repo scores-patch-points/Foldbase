@@ -34,7 +34,7 @@ async function network() {
 
 test('every member can see who can be written to, the person who made the network included, and which of them is an administrator', async () => {
   const { dana, alice, bob, carol } = await network();
-  for (const x of [dana, alice, bob, carol]) { const m = x.members(); assert.equal(m.length, 4, 'four devices, seen from each of them'); assert.deepEqual(m.filter((y) => y.admin).map((y) => y.pub), [dana.devicePub], 'one administrator, and every member can see which'); assert.ok(m.every((y) => /^[0-9a-f]{130}$/.test(y.box))); }
+  for (const x of [dana, alice, bob, carol]) { const m = x.members(); assert.equal(m.length, 4, 'four devices, seen from each of them'); assert.deepEqual(m.filter((y) => y.admin).map((y) => y.pub), [dana.devicePub], 'one administrator, and every member can see which'); assert.ok(m.every((y) => /^xw1\.[0-9a-f]{2432}$/.test(y.box)), 'every device made now publishes a hybrid (X-Wing) key, not a P-256 point'); }   // regex-ok: key format
   assert.deepEqual(adminsOf(alice).map((a) => a.pub), [dana.devicePub]); assert.equal(adminsOf(dana).length, 0, 'an administrator is not asked to invite themselves');
 });
 
