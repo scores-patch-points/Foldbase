@@ -15,8 +15,8 @@
 //   - Only the device that made the account space can mark a device as the person's (engine markMine), so a new device is let in only when that device has done it; the other
 //     devices then sponsor it. If the first device is lost before a second is marked, nothing here can add one, unless the person made a recovery phrase first (account-recovery.mjs: a new device with the phrase adds itself).
 //   - The page drives this: the "My devices, as one" card starts an account and shows the devices, and `accountTick` (index.html, every 8 s) calls `tendAccount` and `honorAsks`. A device with no page (the command line, the MCP server) does not tick: nothing there calls either.
-import * as H from './hyphae/index.mjs';
-import { tend } from './account-pockets.mjs';
+import * as H from '../../hyphae/index.mjs';
+import { tend } from '../con-figure/account-pockets.mjs';
 
 export class AccountStoreError extends Error { constructor(code, message) { super(message); this.name = 'AccountStoreError'; this.code = code; } }
 const REC = 'acct-rec+', JOIN = 'acct-join+';
@@ -124,7 +124,7 @@ export function bindPocket(accountSpace, pocketSpace) {
 /** put a device out of the account in one step: every pocket node bound to it goes with it, in every pocket. `pub` is the device's key in the account space. */
 export function revokeDevice(space, pub, opts) { const rec = H.revoke(own(space), signerOf(space), pub, opts); space.append(REC, rec); return rec; }
 
-/** keep records the account's other functions did not make (a recovery: app/account-recovery.mjs) in its log. A record that does not check is refused here, not carried to every device. */
+/** keep records the account's other functions did not make (a recovery: app/keys/ins-pattern/account-recovery.mjs) in its log. A record that does not check is refused here, not carried to every device. */
 export function addRecords(space, recs) { for (const r of recs) { const bad = H.problem(r); if (bad) throw new AccountStoreError('BAD_RECORD', bad); } for (const r of recs) space.append(REC, r); return recs; }
 
 /** the person's devices as this device sees them: [{ pub, name, self, status, sponsor, recovery }]. `recovery` is the node a recovery phrase makes: it is in the account and it is not a device (a screen leaves it out of the list of devices). */

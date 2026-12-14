@@ -83,7 +83,7 @@ test('the new device: the box takes our code or a link and says so for anything 
 test('a code made for adding a device sends the page to open the network from the link inside it, with the code beside it; a link and a bad code are told apart', () => {
   const calls = []; let url = '';
   const BesideCode = NetUI && null; void BesideCode;
-  return import('../beside.mjs').then(({ inviteText }) => {
+  return import('../keys/ins-figure/beside.mjs').then(({ inviteText }) => {
     const link = 'eodb-join:2:AbCd_-123', code = inviteText({ link, secret: 'ab'.repeat(16), offer: new Uint8Array([1, 2, 3]) });
     const ctx = vm.createContext({ EODB_BESIDE: { readInvite: (t) => (String(t).trim().startsWith('FBQ1.') ? { link } : null) }, EODB_LINK: { readPasted: (t) => (t.includes('eodb-join') ? { join: t } : null) },
       history: { replaceState: (a, b, u) => { url = u; } }, location: { pathname: '/app', search: '', reload: () => calls.push('reload') }, goJoin: (l) => calls.push(['goJoin', l]), Promise });

@@ -10,7 +10,7 @@ import * as V from '../hyphae/vault.mjs';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import * as E from '../envelope.mjs';
+import * as E from '../keys/ins-figure/envelope.mjs';
 
 const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const opened = [], relays = [];

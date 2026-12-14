@@ -14,7 +14,7 @@ import { parseEvents } from './dav.mjs';
 import { imapFetch as realImap, smtpSend as realSmtp, imapCheck as realImapCheck, smtpCheck as realSmtpCheck } from './mail.mjs';
 import { dav as realDav } from './dav.mjs';
 import { approvals, mayDeliver, ownedPubs, specOf } from './pim-trust.mjs';
-import * as Seal from './pim-seal.mjs';
+import * as Seal from './keys/ins-figure/pim-seal.mjs';
 
 const te = new TextEncoder();
 export const idOf = (prefix, s) => prefix + sha(te.encode(String(s))).slice(0, 14);

@@ -4,8 +4,8 @@
 //                           checked. The relay (or whoever runs it) sees object names, sizes and timing, never contents.
 // Nothing here names or assumes a particular server: the relay address is data in the share link.
 import { PharosError, sha256 } from './vendor/pharos/core.mjs';
-import { PASS_HEADER, KEY_HEADER, OWNER_ONLY, passFor } from './box.mjs';
-import { seal as sealEnvelope, open as openEnvelope, isEnvelope, EPOCH_LEN, ZERO_EPOCH } from './envelope.mjs';
+import { PASS_HEADER, KEY_HEADER, OWNER_ONLY, passFor } from './keys/def-ground/box.mjs';
+import { seal as sealEnvelope, open as openEnvelope, isEnvelope, EPOCH_LEN, ZERO_EPOCH } from './keys/ins-figure/envelope.mjs';
 const te = new TextEncoder();
 const httpErr = (r, what) => Object.assign(new Error(`relay ${what} failed: ${r.status}`), { status: r.status });
 // a route that is down must fail fast, not hang the whole sync: every request aborts after a short wait; one sending a large body is given

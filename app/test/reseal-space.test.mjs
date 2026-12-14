@@ -12,7 +12,7 @@ import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import * as I from '../vendor/pharos/identity-pure.mjs';
-import * as E from '../envelope.mjs';
+import * as E from '../keys/ins-figure/envelope.mjs';
 import * as N from '../net.mjs';
 import * as S from '../hyphae/reseal.mjs';
 

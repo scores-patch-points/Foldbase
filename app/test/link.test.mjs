@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseJoin, joinLink } from '../engine.mjs';
 import * as A from '../vendor/pharos/access.mjs';
-import { sealLink, openSealed, readPasted } from '../link.mjs';
+import { sealLink, openSealed, readPasted } from '../keys/ins-figure/link.mjs';
 
 const k = 'a'.repeat(64), r = 'b'.repeat(64);
 const invite = (over = {}) => `pharos-invite:1:${Buffer.from(JSON.stringify({ log: 'Work', seed: 'c'.repeat(64), pub: 'd'.repeat(64), writer: 'guest.*', scope: ['*'], rights: ['read', 'write'], until: null, ...over })).toString('base64url')}`;

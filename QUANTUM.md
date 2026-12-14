@@ -1,6 +1,8 @@
 # Quantum: what a recorded copy can and cannot give a future adversary
 
-Stamp: 2026-12-14, Foldbase `9feb9a5` plus the change described here (not pushed). Measures below are **exploratory**: one run, one machine, not a fresh or held-out split.
+Stamp: 2026-12-14, Foldbase `9feb9a5` plus the change described here (pushed as `8a97b08` on `claude/wizardly-cori-mj3hq6`; no pull request opened). Measures below are **exploratory**: one run, one machine, not a fresh or held-out split.
+
+Where each act of encryption and provisioning sits on the EO cube, and which cells are gaps: `app/keys/README.md` (generated; `app/test/keys-map.test.mjs` keeps it true, and checks that every `broken` act below is named here).
 
 ## The threat that matters: harvest now, decrypt later
 
@@ -10,11 +12,13 @@ A relay, a Drive folder or a mailbox keeps sealed bytes for years. An adversary 
 
 | Place | Primitive | Safe against a recorded copy? | State |
 |---|---|---|---|
-| Space key delivered on a key change (`rekey`), a sealed invitation, a mail key, a lock card (`sealFor` / `openSealed` / `deviceWrap`) | X-Wing (X25519 + ML-KEM-768) for a device made after this change; P-256 ECDH for a device that published a P-256 key before | **Yes** for the first; **no** for the second | **Wired in this change.** Before it, `app/pq-wrap.mjs` was built and tested and nothing called it: every wrap was P-256 (`git grep xw1` outside the test found nothing). `pathogens-and-vaccines.md` and the header of `pq-wrap.mjs` described it as in effect. |
+| Space key delivered on a key change (`rekey`), a sealed invitation, a mail key, a lock card (`sealFor` / `openSealed` / `deviceWrap`) | X-Wing (X25519 + ML-KEM-768) for a device made after this change; P-256 ECDH for a device that published a P-256 key before | **Yes** for the first; **no** for the second | **Wired in this change.** Before it, `app/keys/con-figure/pq-wrap.mjs` was built and tested and nothing called it: every wrap was P-256 (`git grep xw1` outside the test found nothing). `pathogens-and-vaccines.md` and the header of `pq-wrap.mjs` described it as in effect. |
 | Epoch key, per-object content keys, sealed names, MACs | AES-256-GCM, HMAC-SHA-256 | Yes | Unchanged. |
 | Recovery phrase (`FBRK-`) | 32 symbols of 5 bits = 160 bits, then a slow KDF | Symmetric; Grover takes 160 bits to about 80 of work | Not judged here. |
 | Entry, grant, account, `head=` signatures | Ed25519 | Not against forgery at attack time | **Typed gap.** ML-DSA is not vendored (`vendor/pharos/vendor/noble-pq` has `ml-kem` and `hybrid` only). The signed `head=` entry (`witness.mjs`) is the cheap place for a post-quantum signature: the log is already hash-chained, so one signature over a head covers the prefix. |
 | Live-stream chunk signatures (`live-crypto.mjs`) | ECDSA P-256 | Same class as above | Typed gap. |
+| A visitor's form answers (`forms.mjs`: `newInboxKey`, `sealReply`, `openReply`) | ECDH P-256, then HKDF, then AES-256-GCM, to the form's public key | **No.** An answer sealed to a form's P-256 key and kept on a private inbox is readable later by whoever recorded it | **Typed gap, found 2026-12-14 after the first version of this file; the change above does not touch it.** The key agreement is the same class the engine had; moving it to X-Wing means a form's published key changes shape, and a page already published carries the old key. |
+| Split key (`hyphae/vault.mjs`) | Shamir shares of a key over GF(2^8) | Not an asymmetric question: information-theoretic below k shares | No module outside `test/` imports it (`grep` of `app/` 2026-12-14); `engine.vaultKey` is a different thing (a stored secret). Built, not wired. Recorded so the map shows it as unwired rather than as a safeguard. |
 | Nostr notes | secp256k1 Schnorr, fixed by the protocol | Same class; throwaway keys, authenticity only | Not ours to change. |
 | Bearer link `eodb-join:` | Carries the space key in the clear | Not an asymmetric question: as safe as the channel it travelled | **Typed gap.** A link sent over a recorded classical channel hands the key to a future adversary. The beside/QR path touches no network (`PAIRING.md`); the far-apart path is not examined here. |
 | WebRTC data channels, Matrix shelf, browser TLS to a relay | The browser's DTLS / TLS; Olm and Megolm | Not examined | Typed gap: whether payloads are sealed again at the application layer was not checked. |
@@ -22,7 +26,7 @@ A relay, a Drive folder or a mailbox keeps sealed bytes for years. An adversary 
 ## What changed
 
 - `app/engine.mjs`: a device with no box key makes a hybrid one (`box-xw1`, 32 bytes) and publishes `xw1.` + 1216 bytes; `boxKeyValid`, `sealFor`, `openSealed` and `followRekey` accept both suites; `wrapKey` picks the suite from the recipient's published key; the `rekey` signature covers the suite (`PQ.rekeyFields`), so an older entry keeps the bytes it was signed over and a new one cannot be relabelled; hybrid wraps are bound to what they are for (`rekeyAad`, `sealAad`), so a key-change wrap does not open as a sealed message.
-- `app/pq-wrap.mjs`: takes a payload of any length (the engine seals links and mail keys, not only a 32-byte key); `boxPublic(secret)`.
+- `app/keys/con-figure/pq-wrap.mjs`: takes a payload of any length (the engine seals links and mail keys, not only a 32-byte key); `boxPublic(secret)`.
 - `app/hyphae/reseal.mjs`: frames a hybrid device wrap as `"XW1" | KEM ciphertext | IV | ct` (1215 bytes for a 32-byte lock key; a P-256 wrap is 157). `app/hyphae/splice.mjs`: accepts a hybrid box key.
 - Tests: `app/test/pq-wired.test.mjs` (7 pass, 1 `todo` typed gap). **Falsifier:** against the original `engine.mjs` the same file fails 7 of 7 (run 2026-12-14). Two older assertions that hard-coded the P-256 shape (`dm.test.mjs`, `reseal-space.test.mjs`) now say "hybrid".
 

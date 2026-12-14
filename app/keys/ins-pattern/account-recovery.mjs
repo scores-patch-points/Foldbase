@@ -25,11 +25,11 @@
 //   - The new device has no pair over the old devices' nodes in other people's pockets (hyphae/pair.mjs: the elder was lost), so a pocket someone else founded still lists them in `needsHand`.
 //   - Which box a new device looks in is the page's (`carrierFor`): today the page's own relay (index.html klBox). A person whose recovery box is on another relay is not found.
 //   - Whoever has the phrase AND can reach the box takes the account. The phrase carries 160 random bits, so it cannot be guessed; how well it is kept is the person's.
-import * as H from './hyphae/index.mjs';
-import * as K from './keylogin.mjs';
-import { newRecoveryKey, normalizeRecoveryKey } from './recovery.mjs';
+import * as H from '../../hyphae/index.mjs';
+import * as K from '../../keylogin.mjs';
+import { newRecoveryKey, normalizeRecoveryKey } from '../../recovery.mjs';
 import { stateOf, own, addRecords, signerOf } from './account-store.mjs';
-import { COPY } from './recovery-ui.mjs';
+import { COPY } from '../../recovery-ui.mjs';
 
 /** what the locked link is saved as, so a new device can tell it from another space kept under the same phrase */
 export const ENTRY_ROLE = 'Account recovery', ENTRY_LABEL = 'My devices';

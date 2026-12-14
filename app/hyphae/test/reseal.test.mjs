@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import * as core from '../../vendor/pharos/core.mjs';
 import * as I from '../../vendor/pharos/identity-pure.mjs';
 import * as A from '../../vendor/pharos/access.mjs';
-import * as E from '../../envelope.mjs';
+import * as E from '../../keys/ins-figure/envelope.mjs';
 import * as R from '../../recovery.mjs';
 import * as S from '../reseal.mjs';
 import { kindTable, HYPHAE_KINDS } from '../kinds.mjs';
@@ -359,7 +359,7 @@ test('14. the cost of one re-lock is that one object once, plus a wrap for each 
 test('13. no second crypto and no new dependency: reseal.mjs imports only the envelope and the vendored pharos, and calls no cipher of its own', () => {
   const src = fs.readFileSync(path.join(here, '..', 'reseal.mjs'), 'utf8'), code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');   // regex-ok: comments in source text
   const imports = [...code.matchAll(/^import\s[^'"`;]*?\bfrom\s*(['"])(.+?)\1/gm)].map((m) => m[2]).sort();   // regex-ok: module syntax in source text
-  assert.deepEqual(imports, ['../envelope.mjs', '../vendor/pharos/access.mjs', '../vendor/pharos/identity.mjs', './kinds.mjs'], 'envelope.mjs is Hyphae\'s by the plan and pure; it still sits in app/, so index.mjs does not export this file (the seam test). ./kinds.mjs is Hyphae\'s own kind table, for LOCK_KIND');
+  assert.deepEqual(imports, ['../keys/ins-figure/envelope.mjs', '../vendor/pharos/access.mjs', '../vendor/pharos/identity.mjs', './kinds.mjs'], 'envelope.mjs is Hyphae\'s by the plan and pure; it still sits in app/, so index.mjs does not export this file (the seam test). ./kinds.mjs is Hyphae\'s own kind table, for LOCK_KIND');
   assert.deepEqual(['.encrypt(', '.decrypt(', 'deriveKey', 'deriveBits', 'generateKey', 'wrapKey', 'unwrapKey', 'createCipher', 'PBKDF2', 'ECDH'].filter((w) => code.includes(w)), [], 'every cipher is the envelope\'s or the reader\'s own wrap function');
   assert.ok(code.includes('E.seal(') && code.includes('E.open('), 'control: it does use the envelope');
   assert.equal(/\bfrom\s*['"]\.\.\/(engine|net|kinds)\.mjs/.test(code), false, 'and it does not reach into the engine');   // regex-ok: module syntax in source text

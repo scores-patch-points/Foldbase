@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import { startDm, acceptDms } from '../dm.mjs';
-import { stillVerified, sameCode } from '../welcome.mjs';
+import { stillVerified, sameCode } from '../keys/ins-figure/welcome.mjs';
 import { grantOversight, acceptOversight, adminsOf } from '../oversight.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 

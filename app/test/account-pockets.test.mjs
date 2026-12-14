@@ -16,7 +16,7 @@ import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as I from '../vendor/pharos/identity-pure.mjs';
 import * as H from '../hyphae/index.mjs';
-import { bindNode, revokedIn, offerPairs, completePairs, askRemovals, honorAsks, tend } from '../account-pockets.mjs';
+import { bindNode, revokedIn, offerPairs, completePairs, askRemovals, honorAsks, tend } from '../keys/con-figure/account-pockets.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
