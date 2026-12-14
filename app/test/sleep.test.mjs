@@ -26,14 +26,14 @@ test('one sighting is not a lesson; two, or two sites, is', () => {
   assert.equal(l.kind, 'lesson'); assert.equal(l.concept, 'file-upload'); assert.deepEqual(l.control, { text: 'Upload file' }); assert.deepEqual(l.sites.sort(), ['a.example', 'b.example']);
 });
 
-test('a concept keeps its strongest control, and the others go back as rejected', () => {
+test('a concept leads with its strongest control, and one that also worked is not rejected', () => {
   const exp = experiences([
     { goal: 'a :: File upload', concept: 'file-upload', control: { text: 'Upload file' } },
     { goal: 'a :: File upload', concept: 'file-upload', control: { text: 'Upload file' } },
     { goal: 'a :: File upload', concept: 'file-upload', control: { text: 'Upload folder' } },
   ]);
   const out = induce(exp);
-  assert.deepEqual(out.map((x) => [x.kind, x.control.text]), [['lesson', 'Upload file'], ['reject', 'Upload folder']]);
+  assert.deepEqual(out.map((x) => [x.kind, x.control.text]), [['lesson', 'Upload file']]);
 });
 
 test('a control rejected twice with nothing to show for it is rejected for the concept everywhere', () => {
@@ -53,4 +53,5 @@ test('sleep writes its lessons into the same log, and the agent reads them as co
   assert.deepEqual(hints.get('file-upload'), { text: 'Upload file' }, 'the lesson is the concept level of what it learned');
   const again = sleep(f);
   assert.equal(again.lessons.length, 1, 'a second sleep finds it again - strength counts, nothing is lost');
+  assert.equal(again.lessons[0].strength, r.lessons[0].strength, 'sleeping twice does not make a lesson stronger: only experience does');
 });
