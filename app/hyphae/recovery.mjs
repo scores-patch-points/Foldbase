@@ -11,7 +11,7 @@
 // (app/recovery.mjs `newRecoveryKey`), because the node is made from it by a single hash and a phrase a person chose could be guessed offline. `isPhrase` refuses anything else.
 //
 // WHERE THE NEW DEVICE FINDS THE ACCOUNT is not in here: this module needs the account's records, and a device with nothing but a phrase has none. The link that opens the account's space
-// is kept locked under the same phrase (app/account-recovery.mjs, on top of app/keylogin.mjs), and the records come from that space.
+// is kept locked under the same phrase (app/keys/ins-pattern/account-recovery.mjs, on top of app/keylogin.mjs), and the records come from that space.
 //
 // Typed gaps:
 //   - One phrase makes one node, and a second `recoverRecords` with it puts out the device the first one made (whoever holds the phrase is the account). The phrase stays good until a device ends it.

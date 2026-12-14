@@ -3,7 +3,7 @@
 // the two spaces' objects are indistinguishable in form (same envelope, same name shape, different values); sizes ARE visible (pinned, not a violation).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as E from '../envelope.mjs';
+import * as E from '../keys/ins-figure/envelope.mjs';
 import { sha256 } from '../vendor/pharos/core.mjs';
 
 const te = new TextEncoder();

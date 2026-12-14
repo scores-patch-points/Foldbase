@@ -8,7 +8,7 @@
 //   @link   only if a password was given: a share link locked with it (link.mjs), so a device that is not linked yet can open the file
 import { PharosError } from './vendor/pharos/core.mjs';
 import { sealedCarrier } from './net.mjs';
-import { sealLink, openSealed } from './link.mjs';
+import { sealLink, openSealed } from './keys/ins-figure/link.mjs';
 
 export const EXTENSION = '.foldbase';
 const MAGIC = 'FOLDBASE-SEALED/1\n', LIST = 'eodb-hand-list/1';

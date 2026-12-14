@@ -13,7 +13,7 @@ import { createHash, randomBytes, webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { fsBackend } from '../fs-backend.mjs';
-import { readPasted, takeCode } from '../link.mjs';
+import { readPasted, takeCode } from '../keys/ins-figure/link.mjs';
 import { Refused, appAddress } from './data.mjs';
 
 globalThis.crypto ||= webcrypto;   // Node 18

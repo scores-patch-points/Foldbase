@@ -1,7 +1,7 @@
 // A stored file sealed under a key of its own: it opens only with that key, under that name, unaltered; and a destroyed key opens nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seal, open, pack, unpack, newKey, destroyedKey, isLive, VERSION } from '../sealed.mjs';
+import { seal, open, pack, unpack, newKey, destroyedKey, isLive, VERSION } from '../keys/seg-figure/sealed.mjs';
 
 const bytes = new TextEncoder().encode('the contract, in full');
 

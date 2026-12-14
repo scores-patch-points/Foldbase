@@ -43,7 +43,7 @@ export const DUTY_FACTS = {
   'SIG·Pattern': J('built', 'anyone', ['cache.mjs', 'activationIndex']),
   'INS·Ground': J('built', 'founder', ['engine.mjs', 'export async function openSpace']),
   'INS·Figure': J('built', 'anyone', ['engine.mjs', 'INS·Figure']),
-  'INS·Pattern': J('partly', 'founder', ['account-store.mjs', 'export function createAccount'], 'Your own devices are one account: added by a link and a short code, and cut off as one. If you make a written phrase, a new device can bring the account back after every device is lost. Not built: a team of different people.'),
+  'INS·Pattern': J('partly', 'founder', ['keys/ins-pattern/account-store.mjs', 'export function createAccount'], 'Your own devices are one account: added by a link and a short code, and cut off as one. If you make a written phrase, a new device can bring the account back after every device is lost. Not built: a team of different people.'),
   'SEG·Ground': J('partly', 'anyone', ['engine.mjs', 'holdEverything'], 'Applies to files. Every device still reads the whole record.'),
   'SEG·Figure': J('built', 'founder', ['engine.mjs', 'removeDevices']),
   'SEG·Pattern': J('partly', 'founder', ['engine.mjs', 'async prune('], 'Works only in a network you made, with a link made for each member (a design the owner has not confirmed). Cutting a member off also cuts off their other devices that you can see are theirs, and everyone who came in by a link made for any of them. Not built: a screen for it, a network someone else made, and a device of theirs that was never paired.'),

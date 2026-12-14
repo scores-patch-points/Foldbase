@@ -13,7 +13,7 @@
 import { directCarrier, directServer, bothWays, webrtcChannel } from './direct.mjs';
 import { pack, unpack } from './media.mjs';
 import { WHOLE_MAX } from './net.mjs';
-import { isFileName } from './box.mjs';
+import { isFileName } from './keys/def-ground/box.mjs';
 import { parseName } from './vendor/pharos/carrier.mjs';
 
 const MiB = 1024 * 1024;

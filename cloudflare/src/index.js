@@ -1,9 +1,9 @@
 // The eodb relay as a Cloudflare Worker, backed by D1 (strongly consistent SQLite).
 // It speaks the same three calls as the local relay: list / get / create-only put.
 // Everything it stores is sealed bytes (AES-GCM) from the client; it never reads them.
-// Each space has its own box, opened by a pass (app/box.mjs): without one nothing can be listed, read or put, apart from a shared file by its exact
+// Each space has its own box, opened by a pass (app/keys/def-ground/box.mjs): without one nothing can be listed, read or put, apart from a shared file by its exact
 // name and a one-time pairing drop. With the secret RELAY_KEY set, only a request carrying it can start a NEW box; without it anyone may start their own.
-import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONLY } from '../../app/box.mjs';
+import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONLY } from '../../app/keys/def-ground/box.mjs';
 import { parseAllow, allows, clientAddress } from '../../app/gate.mjs';
 import { pull } from '../../app/pull.mjs';
 import { limits as limitsOf, fromVars, mayPut, mayPair } from '../../app/limits.mjs';

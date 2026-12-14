@@ -9,7 +9,7 @@
 // rather than guessed at — open that space to read or adopt its files, or forget the key and start fresh.
 //
 // store is {get,set,del} over strings (localStorage in the page, a Map in a test); vaultKeyBytes is the space key or null.
-import { sealBytes, openBytes } from './agent-seal.mjs';
+import { sealBytes, openBytes } from '../ins-figure/agent-seal.mjs';
 
 const te = new TextEncoder(), td = new TextDecoder();
 const b64 = (b) => { const u = new Uint8Array(b); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };

@@ -2,7 +2,7 @@
 // a wrap taken from another object, a key change; and what it costs (the bytes added to an object, and the bytes a key change has to write).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seal, open, rewrap, openWith, exportKey, openWithKey, isEnvelope, isRecord, epochOf, recordEpoch, HEAD, RECORD, OVERHEAD, ZERO_EPOCH } from '../envelope.mjs';
+import { seal, open, rewrap, openWith, exportKey, openWithKey, isEnvelope, isRecord, epochOf, recordEpoch, HEAD, RECORD, OVERHEAD, ZERO_EPOCH } from '../keys/ins-figure/envelope.mjs';
 
 const aesKey = () => crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 const random = (n) => { const b = new Uint8Array(n); for (let i = 0; i < n; i += 65536) crypto.getRandomValues(b.subarray(i, Math.min(n, i + 65536))); return b; }, same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);

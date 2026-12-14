@@ -8,7 +8,7 @@ scope and cannot name it; a stranger with the whole pocket log learns the shape 
 ## Where it lives, and why not in the pocket
 
 `access-journal.mjs` (this folder) is pure: rows in, rows out. The rows are woven into the **account space**
-(`app/account-store.mjs`) — the space only the person's own devices are in — under the kind `acct-journal`,
+(`app/keys/ins-pattern/account-store.mjs`) — the space only the person's own devices are in — under the kind `acct-journal`,
 declared in `kinds.mjs`. The pocket never holds a name, so a member who can read the pocket still learns
 nothing about who was let in.
 

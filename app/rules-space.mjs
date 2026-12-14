@@ -3,7 +3,7 @@
 //
 // WHERE THINGS LIVE
 //   a pocket's rules   `rule-set` entries in the pocket's own log, written by the device that made it. Everyone in the pocket reads them; a device let in by a link may write one and it counts for nothing (rules.mjs `readRules`).
-//   the person's defaults   the same kind of entry, marked as a default, in the account's own log (app/account-store.mjs: a space only the person's own devices are in), never in a pocket. Written from a device of the person: the device that made the
+//   the person's defaults   the same kind of entry, marked as a default, in the account's own log (app/keys/ins-pattern/account-store.mjs: a space only the person's own devices are in), never in a pocket. Written from a device of the person: the device that made the
 //                     account space, or one the person marked as theirs. Copied into each new pocket the person makes (`copyDefaults`) and not read again: the pocket's own entry wins from then on.
 // WHAT THE ENGINE DOES WITH THEM (engine.mjs, three small hunks, none of which names the kind): the link it makes carries what `linkRights` says; `sponsorLink` refuses when `memberLinks` says no; a device that arrived on a link that
 // carries read only is a mirror until the founder's own grant says it may write (`letIn`), and then it writes; and when a rule changes what a link gives, `renewLinks` ends the standing links (everyone already in stays) so that the

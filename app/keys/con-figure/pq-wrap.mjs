@@ -24,7 +24,7 @@
 // THE AAD IS THE POINT OF THE SECOND HALF. A wrap is { eph, iv, ct } in both uses, so without binding, a rekey wrap (which carries the space key)
 // could be fed to openSealed (which returns whatever it opens) and the space key would be handed out as if it were a sealed message. Each wrap
 // is therefore bound to what it is for: "eodb-seal/1|log|box" or "eodb-rekey/1|log|from". A wrap made for one context does not open in another.
-import { ml_kem768_x25519 as XWING } from './vendor/pharos/vendor/noble-pq/hybrid.js';
+import { ml_kem768_x25519 as XWING } from '../../vendor/pharos/vendor/noble-pq/hybrid.js';
 
 export const SUITE = 'xw1';
 export const HYBRID_PREFIX = 'xw1.';

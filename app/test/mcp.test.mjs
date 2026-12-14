@@ -10,7 +10,7 @@ import path from 'node:path';
 import { startRelay } from '../relay.mjs';
 import { serve as startInbox } from '../inbox/server.mjs';
 import { sealReply, randomHex } from '../forms.mjs';
-import { offerCode } from '../link.mjs';
+import { offerCode } from '../keys/ins-figure/link.mjs';
 import { mcpClient, children } from './mcp-client.mjs';
 
 const OPERATOR = 'test-operator-token';

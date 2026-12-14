@@ -1,7 +1,7 @@
 // agent-seal.test.mjs: the workspace sealed at rest — ciphertext in, text out, and refusals where guessing would be.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sealed, sealBytes, openBytes } from '../agent-seal.mjs';
+import { sealed, sealBytes, openBytes } from '../keys/ins-figure/agent-seal.mjs';
 
 /** a workspace in a Map, holding exactly what was written */
 function memory() {

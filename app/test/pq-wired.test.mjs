@@ -11,7 +11,7 @@ import { openSpace } from '../engine.mjs';
 import { server } from '../serve.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as core from '../vendor/pharos/core.mjs';
-import * as PQ from '../pq-wrap.mjs';
+import * as PQ from '../keys/con-figure/pq-wrap.mjs';
 import { deviceWrap } from '../hyphae/reseal.mjs';
 
 const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));

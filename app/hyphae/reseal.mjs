@@ -17,7 +17,7 @@
 //  - A card's time is its writer's own clock, as in access.mjs: it bounds mistakes and old keys, not a writer that lies. A revoked grant takes the card with it (the grant is gone, not only its later cards).
 //  - Not built, and said as typed tests: where a card is kept, the engine reading a locked object, the device signing a card, locking again after a removal, a sweep when a lease ends. Nothing in the engine calls this file.
 //  - This file is not exported by index.mjs: it needs envelope.mjs, which is Hyphae's by the plan and pure, but still sits in app/ (the seam test would refuse it). One path changes when envelope.mjs moves.
-import * as E from '../envelope.mjs';
+import * as E from '../keys/ins-figure/envelope.mjs';
 import * as A from '../vendor/pharos/access.mjs';
 import { signBytes, verifyBytes, isLine } from '../vendor/pharos/identity.mjs';
 import { LOCK_KIND } from './kinds.mjs';
@@ -190,7 +190,7 @@ export const mayRelock = (h, pub, addr, { roots = {}, at = now() } = {}) => mayF
 
 // ---- a device as a reader -------------------------------------------------------------------------------------------------------------------------------------------------
 const EPH = 65, IV = 12, TAG = 16;   // the older wrap: an uncompressed P-256 point, an IV, and AES-GCM
-// The hybrid wrap (app/pq-wrap.mjs, suite "xw1") is written "XW1" | KEM ciphertext (1120) | IV | AES-GCM, as that file describes it. A P-256 point starts with 0x04, so the two cannot be taken for each other.
+// The hybrid wrap (app/keys/con-figure/pq-wrap.mjs, suite "xw1") is written "XW1" | KEM ciphertext (1120) | IV | AES-GCM, as that file describes it. A P-256 point starts with 0x04, so the two cannot be taken for each other.
 // (The numbers are repeated here, not imported: this folder loads no Foldbase file but the envelope. app/test/pq-wired.test.mjs round-trips a hybrid device through deviceWrap, so it fails if they drift.)
 const XW1 = Uint8Array.of(0x58, 0x57, 0x31), KEM_CT = 1120;
 /** the engine's own sealing to a device, for `space`: `to(boxHex)` is the reader function for the device whose box key that is, `unwrap` is this device's. Nothing here keys anything; it only changes the shape of `sealFor` and `openSealed`. */

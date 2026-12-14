@@ -2,7 +2,7 @@
 //
 // THE SHAPE. In this code one space is one pocket (one log, one key, one device that made it), so a pocket's list is entries of the kind `rule-set` in that pocket's own log, written by the device that made it.
 // A device that was let in by a link ("a guest": its writer starts `guest.`) may write one too, because the log cannot stop it, and it counts for NOTHING: every reader goes through `readRules`, which skips it.
-// The person's own DEFAULTS are the same kind of entry, marked `default`, in the account's own log (app/account-store.mjs), never in a pocket (the mark is in the address too, so a default and the log's own rule are two referents); a new pocket is given a copy of them once (`copyPlan`), and from then on the pocket's own entry wins.
+// The person's own DEFAULTS are the same kind of entry, marked `default`, in the account's own log (app/keys/ins-pattern/account-store.mjs), never in a pocket (the mark is in the address too, so a default and the log's own rule are two referents); a new pocket is given a copy of them once (`copyPlan`), and from then on the pocket's own entry wins.
 //
 // SCHEMA FIRST (the owner's rule: "declare what counts as latest per kind, then fold backward on a referent"). The kind declares `latest: 'descent'` (hyphae/kinds.mjs), and `readRules` honours it: the referent is one rule's name
 // (the entry's address is `rule:<name>`), its heads are found by causal descent (an entry that another rule entry of the same name saw is no longer a head), and a tie between two heads is broken by the entry's own
