@@ -59,7 +59,7 @@ test('the window shows Foldbase and only Foldbase; a link meant for elsewhere go
   assert.ok(main.includes("server.listen(port, '127.0.0.1')"), 'the server answers this computer only'); assert.ok(!/https?:\/\/(?!127\.0\.0\.1)[a-z]/i.test(main.replace(/\/\/.*$/gm, '')), 'no address of anyone else is loaded');   // regex-ok: our own source
   assert.ok(!/nodeIntegration:\s*true|webSecurity:\s*false|allowRunningInsecureContent/.test(main + host), 'nothing that weakens the page sandbox'); assert.ok(!/require\('node:/.test(pre), 'the preload reaches no Node module');   // regex-ok: our own source
   // A sign-in page refuses the plain browser user agent from an embedded Chromium; Electron's own is what it accepts. Only its sign-in hosts get it back.
-  assert.ok(host.includes('onBeforeSendHeaders') && host.includes('accounts\\.(google|youtube)') && host.includes("'User-Agent': nativeUA"), 'the sign-in hosts get Electron\'s user agent back, and nothing else does');
+  assert.ok(host.includes('onBeforeSendHeaders') && host.includes('const SIGNIN = /^https:\\/\\/accounts\\.') && host.includes("'User-Agent': nativeUA"), 'the sign-in hosts get Electron\'s user agent back, and nothing else does');
   assert.ok(host.indexOf('setUserAgent') < host.indexOf('onBeforeSendHeaders'), 'the strip is the rule; the sign-in exception sits after it');
   assert.ok(host.includes('permissionName(permission)') && host.includes('setDevicePermissionHandler(() => false)'), 'a page is asked about only what the short list allows');
 });
