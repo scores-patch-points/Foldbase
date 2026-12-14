@@ -250,11 +250,11 @@ const server = http.createServer((req, res) => {
   if (u.pathname === '/health') return send(res, 200, 'ok');
   if (u.pathname === '/version.json') return versionStamp().then((v) => (v ? send(res, 200, JSON.stringify(v), 'application/json') : send(res, 404, 'no version stamped')));
   const publicOrigin = () => process.env.EODB_PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
-  if (u.pathname === '/extension.zip') {   // build + serve the downloadable extension, once per address it is asked at
-    const origin = publicOrigin();
-    if (!extensionZips.has(origin)) { const r = buildExtension(path.join(dir, '..', 'extension', 'dist'), { origin }); extensionZips.set(origin, fs.readFileSync(r.file)); }
-    const zip = extensionZips.get(origin);
-    res.writeHead(200, { ...CORS, 'content-type': 'application/zip', 'content-length': zip.length, 'content-disposition': 'attachment; filename="eodb-extension.zip"' });
+  if (u.pathname === '/extension.zip' || u.pathname === '/extension-firefox.zip') {   // build + serve the downloadable extension, once per browser and address it is asked at
+    const origin = publicOrigin(), browser = u.pathname === '/extension.zip' ? 'chromium' : 'firefox', made = `${browser} ${origin}`;
+    if (!extensionZips.has(made)) { const r = buildExtension(path.join(dir, '..', 'extension', 'dist'), { origin, browser }); extensionZips.set(made, fs.readFileSync(r.file)); }
+    const zip = extensionZips.get(made);
+    res.writeHead(200, { ...CORS, 'content-type': 'application/zip', 'content-length': zip.length, 'content-disposition': `attachment; filename="${browser === 'firefox' ? 'eodb-extension-firefox' : 'eodb-extension'}.zip"` });
     return res.end(zip);
   }
   if (u.pathname === '/extension.json') return send(res, 200, JSON.stringify({ stamp: stampOf() }), 'application/json');   // what an installed copy compares itself with; read fresh, so it is current as the app's files change

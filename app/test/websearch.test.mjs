@@ -11,13 +11,13 @@ const cut = (from, to) => { const a = page.indexOf(from), b = page.indexOf(to, a
 const web = cut('/** a setting of the Browser (its search engine', "BZ.command('closetab');}}");
 const list = cut('function jumpMatches(q){', 'function jumpRun(n)').replace(/function jumpRun\(n\)$/, '');   // the list builder and the matching of what is in the space that it shares with the search page, up to where the next function begins
 
-function load({ real = false, shownBrowser = false, local = [], blankTab = false } = {}) {
+function load({ real = false, shownBrowser = false, local = [], blankTab = false, gate = false, extension = false } = {}) {
   const calls = [], res = { html: '' };
   const ctx = vm.createContext({
     BZC: C, JSEL: 0, JUMP: [], jumpItems: () => local.map((l) => ({ icon: 'file-text', label: l, hint: 'Library', run() {} })), esc: (s) => String(s), ic: (n) => `[${n}]`,
     document: { getElementById: () => ({ set innerHTML(h) { res.html = h; } }) }, URL, Number, String, JSON,
     window: { foldbaseHost: real ? { browser: {} } : undefined, open: (...a) => calls.push(['open', ...a]) }, shows: (k) => k === 'browser' && shownBrowser,
-    readWikipedia: () => {}, openSearch: (q) => calls.push(['openSearch', q]), openBrowser: async () => { calls.push(['openBrowser']); }, BZ: { command: (...a) => calls.push(['command', ...a]), state: () => ({ tabs: blankTab ? [{ id: 't1', url: '' }] : [{ id: 't1', url: 'https://a.example/' }], active: 't1' }) }, alert: (m) => calls.push(['alert', m]),
+    usePasted: () => false, needsExtension: () => gate, extensionHere: () => extension, readWikipedia: () => {}, openSearch: (q) => calls.push(['openSearch', q]), openBrowser: async () => { calls.push(['openBrowser']); }, BZ: { command: (...a) => calls.push(['command', ...a]), state: () => ({ tabs: blankTab ? [{ id: 't1', url: '' }] : [{ id: 't1', url: 'https://a.example/' }], active: 't1' }) }, alert: (m) => calls.push(['alert', m]),
   });
   vm.runInContext(`${web}\n${list}\n;globalThis.api = { webRow, webGo, jumpList, get JUMP() { return JUMP; } };`, ctx);
   return { api: ctx.api, calls, res, ctx };
@@ -57,6 +57,11 @@ test('a search of the web: where there is a real Chromium it opens in the Browse
   const real = load({ real: true }); await real.api.webGo('some words'); assert.deepEqual(real.calls, [['openBrowser'], ['command', 'open', 'some words']], 'the desktop app\'s Chromium can show a search engine');
   for (const opts of [{}, { shownBrowser: true }]) { const t = load(opts); await t.api.webGo('some words'); assert.deepEqual(t.calls, [['openSearch', 'some words']], 'drawn by the app: ' + JSON.stringify(opts)); }
   const addr = load(); await addr.api.webGo('example.com'); assert.deepEqual(addr.calls.map((c) => c[0]), ['openBrowser', 'command'], 'an address is still shown in the Browser');
+});
+
+test('in a browser tab that could have the extension and has not, searching and browsing wait for it; with it, a search opens in the Browser', async () => {
+  for (const what of ['some words', 'example.com']) { const t = load({ gate: true }); await t.api.webGo(what); assert.deepEqual(t.calls, [['openBrowser']], 'the Browser says what to install, and nothing is sent: ' + what); }
+  const has = load({ extension: true }); await has.api.webGo('some words'); assert.deepEqual(has.calls, [['openBrowser'], ['command', 'open', 'some words']]);
 });
 
 test('the page says in its words that the box takes an address, and loads the classifier without waiting for the first keystroke', () => {

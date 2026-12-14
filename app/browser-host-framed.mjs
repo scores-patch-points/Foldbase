@@ -5,12 +5,13 @@
 //   - what a frame shows from another site cannot be asked its title, its address after a link was followed, or its history, nor searched, zoomed or printed.
 //     So back and forward here follow the addresses typed in this browser; a link followed inside a page is not in that trail.
 // Real tabs, find, downloads and sign-ins that stay need a host that owns a browser: the desktop app (Chromium) or the extension (the browser itself).
+// With the extension installed, a Foldbase tab's frames are no longer refused (extension/frames.js) and say where they are.
 // This file never frames Foldbase itself: a page from this origin in a frame that allows scripts could reach the sealed store.
 import { classify } from './browser-core.mjs';
 
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox'; // no top navigation, no downloads, no modals, no pointer lock
 
-export function framedHost({ doc = globalThis.document, origin = globalThis.location?.origin, open: openWindow = (u) => globalThis.open?.(u, '_blank', 'noopener,noreferrer') } = {}) {
+export function framedHost({ doc = globalThis.document, origin = globalThis.location?.origin, open: openWindow = (u) => globalThis.open?.(u, '_blank', 'noopener,noreferrer'), view = globalThis, extension = false } = {}) {
   const tabs = new Map(); // id -> { frame, trail: [url], at }
   const listeners = new Set();
   let hole = null, visible = null;
@@ -25,15 +26,32 @@ export function framedHost({ doc = globalThis.document, origin = globalThis.loca
     const c = classify(url);
     if (c.kind !== 'web') return patch(id, { loading: false, error: c.why || 'not a web address' });
     if (new URL(c.url).origin === origin) return patch(id, { url: c.url, loading: false, error: 'This address is part of Foldbase itself, so it is not shown inside a frame.' });
+    t.asked = true;
     t.frame.src = c.url;
     patch(id, { url: c.url, title: new URL(c.url).host, loading: true, error: null, ...nav(id) });
   }
 
+  // with the extension (extension/frames.js) a frame says where it is, so the address and title follow links followed inside it. The browser names the
+  // frame it came from and that frame's origin: a page may say where it is only within its own origin, so it cannot put another's in the address bar.
+  view.addEventListener?.('message', (e) => {
+    const d = e.data;
+    if (!d || d.foldbase !== 'frame' || typeof d.url !== 'string') return;
+    for (const [id, t] of tabs) {
+      if (t.frame.contentWindow !== e.source) continue;
+      let u; try { u = new URL(d.url); } catch { return; }
+      if (u.origin !== e.origin || u.origin === origin || classify(u.href).kind !== 'web') return;
+      if (t.asked) t.trail[t.at] = u.href;   // the first word after being sent somewhere: where that address led
+      else if (here(t) !== u.href) { t.trail = [...t.trail.slice(0, t.at + 1), u.href]; t.at = t.trail.length - 1; }
+      t.asked = false;
+      patch(id, { url: u.href, title: String(d.title || u.host).slice(0, 300), loading: false, error: null, ...nav(id) });
+    }
+  });
+
   return {
     features: ['tabs', 'bookmarks', 'send'],
     surface: true,
-    note: 'A page shown here is inside a frame, so a site that refuses to be framed stays blank: open it in a browser tab from the menu. The desktop app shows every site.',
-    about: ['Pages are shown in sandboxed frames: no downloads, no camera, microphone or location, no top-level navigation.', 'Cookies and sign-ins are your browser\'s, not this app\'s. Find, zoom, printing and private tabs need the desktop app.'],
+    note: extension ? '' : 'A page shown here is inside a frame, so a site that refuses to be framed stays blank: open it in a browser tab from the menu. The desktop app shows every site.',
+    about: extension ? ['Sites show here through the Foldbase extension.', 'Sites treat you as signed out here: open one in a browser tab to sign in.'] : ['Pages are shown in sandboxed frames: no downloads, no camera, microphone or location, no top-level navigation.', 'Cookies and sign-ins are your browser\'s, not this app\'s. Find, zoom, printing and private tabs need the desktop app.'],
     mount(el) { hole = el; for (const t of tabs.values()) hole.append(t.frame); },
     open({ id, url }) {
       const frame = doc.createElement('iframe');
