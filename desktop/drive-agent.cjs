@@ -24,13 +24,17 @@ async function ollamaAsk(model, prompt, { fetcher = (...a) => fetch(...a), base 
  *  It may only CHOOSE among the controls the page really shows (candidates()); it cannot invent a
  *  selector or a place to click, and whatever it picks is clicked and then checked the ordinary way
  *  (the chooser opens, the upload toast says so). A wrong pick costs one retry, never a wrong action. */
-async function smartFind(driver, goal, { model = 'smollm2:1.7b', ask = ollamaAsk } = {}) {
-  const cands = (await driver.candidates()) || [];
+async function smartFind(driver, goal, { model = 'gemma2:2b', ask = ollamaAsk, avoid = new Set() } = {}) {
+  const cands = ((await driver.candidates()) || []).filter((c) => !avoid.has(c.text || c.aria)).map((c, k) => ({ ...c, n: k + 1 }));   // numbered as shown: an old index can never name a stray control
   if (!cands.length) return null;
-  const list = cands.map((c) => `${c.i}. ${c.role || 'control'} ${JSON.stringify(c.text || '')}${c.aria ? ` (label: ${JSON.stringify(c.aria)})` : ''}${c.enabled === false ? ' [disabled]' : ''}`).join('\n');
-  const answer = await ask(model, `You pick one control on a web page. Goal: ${goal}.\nThe controls on the page:\n${list}\nAnswer with ONLY the number of the control that does the goal, or 0 if none of them does.`);
+  // the schema first: what kind of page this is, which controls are in a popup over it, and what each one is for.
+  // A popup is read first because it covers the page: what it offers is usually the only thing that can be pressed.
+  const line = (c) => `${c.n}. ${c.role || 'control'} ${JSON.stringify(c.text || '')}${c.aria ? ` (label: ${JSON.stringify(c.aria)})` : ''}${c.enabled === false ? ' [disabled]' : ''}`;
+  const dialogs = cands.filter((c) => c.inDialog), onPage = cands.filter((c) => !c.inDialog);
+  const schema = [dialogs.length ? `In a popup over the page:\n${dialogs.map(line).join('\n')}` : '', onPage.length ? `On the page itself:\n${onPage.map(line).join('\n')}` : ''].filter(Boolean).join('\n');
+  const answer = await ask(model, `You pick one control on a web page. Goal: ${goal}.\n${schema}\nA control named "input file" opens the file chooser.\nAnswer with ONLY the number of the control that does the goal, or 0 if none of them does.`);
   const n = Number((String(answer).match(/\d+/) || [0])[0]);
-  const pick = cands.find((c) => c.i === n && c.enabled !== false);
+  const pick = cands.find((c) => c.n === n && c.enabled !== false);
   return pick ? driver.boxOf(pick.i) : null;
 }
 
@@ -39,6 +43,8 @@ const finders = (text) => [
   `[...document.querySelectorAll('button,[role=button],[role=menuitem],li,div,span')].filter((x) => (x.textContent || '').trim() === ${JSON.stringify(text)} && x.children.length === 0).pop()`,
   `[...document.querySelectorAll('[aria-label],[title]')].filter((x) => (x.getAttribute('aria-label') || x.title || '').trim() === ${JSON.stringify(text)}).pop()`,
   `[...document.querySelectorAll('button,[role=button],[role=menuitem]')].filter((x) => (x.textContent || '').includes(${JSON.stringify(text)})).pop()`,
+  // an input has no words of its own: the agent names it by its type ("input file"), and this is what finds that name again
+  `[...document.querySelectorAll('input')].filter((x) => 'input ' + (x.type || 'text') === ${JSON.stringify(text)}).pop()`,
 ];
 
 /** a driver is the page, as much of it as the agent needs:
@@ -57,13 +63,16 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
 
   // what was found by hint or model in this job, kept only if the job then succeeds (a wrong guess teaches nothing)
   let pending = new Map();
+  // a figure that changed nothing for a goal: not offered again, for this goal, in this run
+  const negatives = new Map();
+  const avoidOf = (goal) => negatives.get(goal) || new Set();
   // the deterministic finders first, then a learned hint, and only then the local model choosing among what the page shows
   const locate = async (text) => {
     const plain = await driver.find(text); if (plain) return plain;
-    const hint = hints.get(text);
+    const hint = hints.get((driver.host ? await driver.host() : '') + ' :: ' + text) || hints.get(text);   // learned for this site first, then anywhere
     if (hint && (hint.text || hint.aria)) { const at = await driver.find(hint.text || hint.aria); if (at) { pending.set(text, hint); return at; } }
     if (!smart) return null;
-    const pick = await smartFind(driver, text, smart).catch(() => null);
+    const pick = await smartFind(driver, text, { ...smart, avoid: avoidOf(text) }).catch(() => null);
     if (pick) pending.set(text, { text: pick.text || '', aria: pick.aria || '', role: pick.role || '' });
     return pick;
   };
@@ -72,7 +81,7 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
     if (!at) throw new Error(`"${text}" is not on the page`);
     await driver.click(at);
   });
-  const commit = () => { for (const [goal, control] of pending) if (control && (control.text || control.aria)) { hints.set(goal, control); learn({ goal, control }); journal({ step: 'learned', goal, control }); } pending = new Map(); };
+  const commit = async () => { const host = driver.host ? await driver.host() : ''; for (const [goal, control] of pending) if (control && (control.text || control.aria)) { const key = host + ' :: ' + goal; hints.set(key, control); learn({ goal: key, control }); journal({ step: 'learned', goal: key, control }); } pending = new Map(); };
 
   const waitToast = (want, ms = toastMs) => retry(`wait for "${want}"`, async () => {
     for (let t = 0; t < ms; t += 500) {
@@ -85,7 +94,7 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
 
   return {
     /** one file, through the New menu. Resolves when Drive itself says the upload is complete. */
-    async upload(file, { folderUrl } = {}) {
+    async upload(file, { folderUrl, verify = 'toast' } = {}) {
       if (folderUrl) await driver.go(folderUrl);
       // the chooser is opened by the menu item; the driver answers it with the file. Every try starts from the New menu again,
       // because a half-done try leaves the menu open or closed, and there is no way to know which
@@ -95,9 +104,34 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
         await clickText('File upload');
         if (!(await driver.setFiles(file))) throw new Error('the page did not open a file chooser');
       });
+      // the chooser opening proves the pick was right; a site with an upload toast is waited on for the whole upload
+      if (verify === 'chooser') { await commit(); return 'the file chooser opened'; }
       const said = await waitToast(/\bupload(s)? complete\b/i);
-      commit();   // the upload Drive itself confirms is what makes the guesses worth keeping
+      await commit();   // the upload the site itself confirms is what makes the guesses worth keeping
       return said;
+    },
+    /** any page: choose ONE control for a goal and click it, learning the choice only when the click verifies.
+     *  verify: { chooser: true } (a file chooser opened - nothing is put into it) or a function(driver) -> boolean. */
+    async pick(goal, { verify = null, expect = null } = {}) {
+      const ground = () => (driver.ground ? driver.ground() : Promise.resolve(''));
+      // what satisfaction will look like, said BEFORE acting: the ground after must satisfy it (a chooser opening counts as done of its own).
+      const satisfied = expect || ((after, { before, opened }) => opened || after !== before);
+      await retry(`pick "${goal}"`, async () => {
+        if (verify && verify.chooser) await driver.armChooser();
+        const before = await ground();
+        const at = await locate(goal);
+        if (!at) throw new Error(`no control for "${goal}"`);
+        await driver.click(at);
+        const opened = verify && verify.chooser ? await driver.chooserOpened() : false;
+        const after = await ground();
+        if (!satisfied(after, { before, opened })) {
+          const name = at.text || at.aria || ''; if (name) { const set = avoidOf(goal); set.add(name); negatives.set(goal, set); }
+          throw new Error(`clicking ${JSON.stringify(at.text || at.aria || 'it')} did not reach what was expected (the ground ${before === after ? 'did not change' : 'changed, but not as expected'})`);
+        }
+        if (typeof verify === 'function') { if (!(await verify(driver))) throw new Error('the click did not verify'); }
+      });
+      await commit();
+      return 'done';
     },
     /** a batch: every part first, the index LAST, so a reader never sees an index for parts that are not there. */
     async commitBatch({ parts, index }) {
@@ -152,6 +186,9 @@ function cdpDriver(debuggerApi) {
       await sleep(700);
     },
     async armChooser() { chooser = null; await send('Page.setInterceptFileChooserDialog', { enabled: true }); },
+    async ground() { return (await this.candidates()).map((c) => `${c.role}:${c.text}|${c.aria}`).join('\n') + '\n' + (await evaluate(`document.body.innerText.length + ':' + document.body.innerText.slice(0, 200)`)); },
+    async host() { return evaluate('location.hostname'); },
+    async chooserOpened() { for (let t = 0; t < 20 && !chooser; t += 250) await sleep(250); const had = !!chooser; chooser = null; return had; },
     async setFiles(file) {
       for (let t = 0; t < 20 && !chooser; t += 250) await sleep(250);
       if (!chooser) return false;
@@ -162,7 +199,7 @@ function cdpDriver(debuggerApi) {
     async toast() { return evaluate(`document.body.innerText.split('\\n').filter((x) => /upload|trash/i.test(x)).slice(0, 3).join(' | ')`); },
     async files() { return null; },   // the UI lists lazily and virtually: Drive's own confirmations are what is trusted
     async candidates() {
-      return JSON.parse(await evaluate(`(() => { const out = [], seen = new Set(); for (const e of ${CAND_Q}) { const text = (e.textContent || '').trim().slice(0, 80), aria = (e.getAttribute('aria-label') || e.title || '').trim().slice(0, 80); if (!text && !aria) continue; const sig = text + '|' + aria; if (seen.has(sig)) continue; seen.add(sig); out.push({ i: out.length + 1, role: e.getAttribute('role') || e.tagName.toLowerCase(), text, aria, enabled: !e.disabled && e.getAttribute('aria-disabled') !== 'true' }); if (out.length >= 40) break; } return JSON.stringify(out); })()`));
+      return JSON.parse(await evaluate(`(() => { const out = [], seen = new Set(); for (const e of ${CAND_Q}) { const text = ((e.textContent || '').trim() || (e.tagName === 'INPUT' ? 'input ' + (e.type || 'text') : '')).slice(0, 80), aria = (e.getAttribute('aria-label') || e.title || e.placeholder || '').trim().slice(0, 80); if (!text && !aria) continue; const sig = text + '|' + aria; if (seen.has(sig)) continue; seen.add(sig); out.push({ i: out.length + 1, role: e.getAttribute('role') || e.tagName.toLowerCase(), text, aria, enabled: !e.disabled && e.getAttribute('aria-disabled') !== 'true', inDialog: !!(e.closest('[role=dialog],dialog,[aria-modal=true]')) }); if (out.length >= 40) break; } return JSON.stringify(out); })()`));
     },
     async boxOf(i) {
       return JSON.parse(await evaluate(`(() => { const e = ${CAND_Q}[${Number(i)} - 1]; if (!e) return 'null'; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, text: (e.textContent || '').trim().slice(0, 80), aria: (e.getAttribute('aria-label') || e.title || '').trim().slice(0, 80), role: e.getAttribute('role') || e.tagName.toLowerCase() }); })()`));
@@ -171,4 +208,13 @@ function cdpDriver(debuggerApi) {
   };
 }
 
-module.exports = { makeAgent, cdpDriver, finders };
+/** hints on disk: one JSON line per learned hint, the last line for a goal winning. Reading is strict (a broken line is skipped, not fatal). */
+function loadHints(file, fs) {
+  const out = new Map();
+  let raw = ''; try { raw = fs.readFileSync(file, 'utf8'); } catch { return out; }
+  for (const line of raw.split('\n')) { if (!line.trim()) continue; try { const x = JSON.parse(line); if (x && x.goal && x.control) out.set(x.goal, x.control); } catch { /* a half-written line */ } }
+  return out;
+}
+const saveHint = (file, fs, { goal, control }) => fs.appendFileSync(file, JSON.stringify({ goal, control, at: new Date().toISOString() }) + '\n');
+
+module.exports = { makeAgent, cdpDriver, finders, loadHints, saveHint };

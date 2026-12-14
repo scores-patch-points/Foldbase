@@ -8,22 +8,24 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { makeAgent } = require('../../desktop/drive-agent.cjs');
+const { makeAgent, loadHints, saveHint } = require('../../desktop/drive-agent.cjs');
 
 function fakeDrive({ findFails = {}, toast = (said) => said, candidates = [{ i: 1, role: 'button', text: 'New' }, { i: 2, role: 'menuitem', text: 'File upload' }] } = {}) {
   const log = [], seen = {};
-  let armed = false, said = '1 upload complete';
+  let armed = false, said = '1 upload complete', groundSig = 'g0';
   return {
     log,
     async go(url) { log.push(['go', url]); },
     async find(text) { log.push(['find', text]); const n = seen[text] = (seen[text] || 0) + 1; return n <= (findFails[text] || 0) ? null : { x: 1, y: 1, text }; },
-    async click(at) { log.push(['click', at.text]); },
+    async click(at) { log.push(['click', at.text]); if (at.text === 'Upload file' || at.text === 'Sign in') groundSig = 'g' + (Number(groundSig.slice(1)) + 1); },
     async armChooser() { armed = true; },
     async setFiles(file) { log.push(['setFiles', file]); const ok = armed; armed = false; if (ok) said = '1 upload complete'; return ok; },
     async toast() { return toast(said); },
     async candidates() { return candidates; },
     async boxOf(i) { const c = candidates.find((x) => x.i === i) || {}; return { x: i, y: i, text: c.text || '', aria: c.aria || '', role: c.role || '' }; },
     async selectByName(n) { log.push(['select', n]); said = '1 item moved to trash'; },
+    async host() { return 'site.example'; },
+    async ground() { return groundSig; },
   };
 }
 
@@ -77,8 +79,8 @@ test('learning: a renamed control is found by the model ONCE; the verified choic
   const run = () => { const d = fakeDrive({ findFails: { 'File upload': 99 }, candidates: renamed }); return { d, agent: makeAgent({ driver: d, smart: { ask }, hints, learn, attempts: 1, backoffMs: 1, toastMs: 300 }) }; };
   const one = run(); await one.agent.upload('f1');
   assert.equal(asks, 1, 'the model had to choose');
-  assert.deepEqual(hints.get('File upload'), { text: 'Upload file', aria: '', role: 'menuitem' }, 'the verified choice was kept');
-  assert.deepEqual(learned.map((x) => x.goal), ['File upload']);
+  assert.deepEqual(hints.get('site.example :: File upload'), { text: 'Upload file', aria: '', role: 'menuitem' }, 'the verified choice was kept, for this site');
+  assert.deepEqual(learned.map((x) => x.goal), ['site.example :: File upload']);
   const two = run(); await two.agent.upload('f2');
   assert.equal(asks, 1, 'the second run did not ask the model: the hint found it');
   assert.ok(two.d.log.some((x) => x[0] === 'click' && x[1] === 'Upload file'), 'it clicked the renamed control');
@@ -90,6 +92,38 @@ test('a guess that does not verify is not learned: the upload failed, so nothing
   const agent = makeAgent({ driver: d, smart: { ask: async () => '2' }, hints, attempts: 1, backoffMs: 1, toastMs: 300 });
   await assert.rejects(agent.upload('f1'));
   assert.equal(hints.size, 0, 'Drive never confirmed it, so it is not remembered');
+});
+
+test('the hints outlive the run: written as lines, read back by the next launch, a broken line skipped', async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hints-')), 'drive-hints.jsonl');
+  saveHint(file, fs, { goal: 'File upload', control: { text: 'Upload file' } });
+  saveHint(file, fs, { goal: 'New', control: { text: 'Create' } });
+  fs.appendFileSync(file, '{"goal": broken\n');
+  const hints = loadHints(file, fs);
+  assert.deepEqual([...hints], [['File upload', { text: 'Upload file' }], ['New', { text: 'Create' }]]);
+});
+
+test('a chooser-verified upload learns too: the pick is kept once the file chooser opened', async () => {
+  const renamed = [{ i: 1, role: 'button', text: 'New' }, { i: 2, role: 'input', text: 'input file' }];
+  const hints = new Map(), d = fakeDrive({ findFails: { 'File upload': 99 }, candidates: renamed });
+  const agent = makeAgent({ driver: d, smart: { ask: async () => '2' }, hints, attempts: 1, backoffMs: 1, toastMs: 300 });
+  assert.equal(await agent.upload('f1', { verify: 'chooser' }), 'the file chooser opened');
+  assert.deepEqual(hints.get('site.example :: File upload'), { text: 'input file', aria: '', role: 'input' });
+});
+
+test('the ground decides: a figure that changes nothing is not offered again, and the one that changes it is learned', async () => {
+  const candidates = [{ i: 1, role: 'button', text: 'New' }, { i: 2, role: 'button', text: 'Sign out' }, { i: 3, role: 'button', text: 'Sign in' }];
+  const prompts = [];
+  let n = 0;
+  const ask = async (model, prompt) => { prompts.push(prompt); return ['2', '2'][n++] || '2'; };   // the model first picks the wrong one, then the right one (the list is renumbered after each miss)
+  const d = fakeDrive({ candidates, findFails: { 'sign in': 99 } });   // no control is called that: only the model can choose
+  const hints = new Map();
+  const agent = makeAgent({ driver: d, smart: { ask }, hints, attempts: 2, backoffMs: 1 });
+  await agent.pick('sign in', {});
+  assert.deepEqual(d.log.filter((x) => x[0] === 'click').map((x) => x[1]), ['Sign out', 'Sign in'], 'the wrong figure changed nothing, so the next try picked another');
+  assert.ok(!prompts[1].includes('"Sign out"'), 'the one that changed nothing is not offered again');
+  assert.deepEqual(hints.get('site.example :: sign in'), { text: 'Sign in', aria: '', role: 'button' }, 'the figure that changed the ground as asked is learned');
 });
 
 test('the model cannot make something up: an answer that names no control clicks nothing', async () => {
