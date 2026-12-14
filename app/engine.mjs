@@ -268,6 +268,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let localRoles = {}; try { const v = await store.getSecret('place-roles'); if (v) { const o = JSON.parse(td.decode(v)); for (const [u, r] of Object.entries(o)) if (r === 'dead-drop' || r === 'personal') localRoles[u] = r; } } catch (e) { /* none */ }
   // what this device keeps of the space: null is the whole space (the default; nothing changes). Set once, when joining on a narrowed link.
   let kept = null;
+  // a narrowed link names parts of the space, and what a part is (and which addresses it covers) is the app's to say: Foldbase's are databases (space-app.mjs: normScope). A space whose app names no parts refuses a scope rather than open the whole space.
+  const narrowTo = (scope) => { if (scope === undefined || scope === null) return null; if (typeof space.normScope !== 'function') throw new core.PharosError('BAD_SCOPE', 'this space names no parts to keep: share the whole space'); return space.normScope(scope); };
   try { const s = await store.getSecret('kept-scopes'); if (s) { const k = JSON.parse(td.decode(s)); if (k && Array.isArray(k.prefixes) && k.prefixes.length) kept = { dbs: Array.isArray(k.dbs) ? k.dbs : [], prefixes: k.prefixes }; } } catch (e) { /* whole space */ }
   let holdAll = holdEverything || nodeRole === 'server';   // a server keeps every file, as a headless node does
   // A link may only ever fill an EMPTY space: opening one over a space that already holds keys or entries would turn that space into the
@@ -1421,41 +1423,6 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     standing() { return capsNow.map((c) => ({ ...c, rights: [...c.rights] })); },
     /** make this space shareable: returns a link that opens it on another device. `routes` are the ways to reach this space (today: relay:<url>). */
     kept() { return kept ? { dbs: kept.dbs.slice(), prefixes: kept.prefixes.slice() } : null; },
-    keptWhere() {
-      if (!kept) return 'the whole space';
-      var names = {};
-      try { for (var e of space.viewAll()) if (e.op === 'ws+' && e.body && e.body.id) names[e.body.id] = e.body.name || e.body.id; } catch (err) {}
-      return kept.dbs.map(function (id) { return names[id] || id; }).join(', ');
-    },
-    normScope(scope) {
-      if (scope === undefined || scope === null) return null;
-      var raw = Array.isArray(scope.dbs) ? scope.dbs : [];
-      var dbs = [];
-      for (var i = 0; i < raw.length; i++) { var id = String(raw[i]); if (dbs.indexOf(id) < 0) dbs.push(id); }
-      if (!dbs.length) throw new core.PharosError('BAD_SCOPE', 'pick at least one database, or the whole space');
-      for (var j = 0; j < dbs.length; j++) { var n = dbs[j]; if (!n || n.length > 200 || n.indexOf(',') >= 0) throw new core.PharosError('BAD_SCOPE', 'a database name cannot hold that'); }
-      var known = {};
-      for (var e of space.viewAll()) if (e.op === 'ws+' && e.body && e.body.id) known[e.body.id] = true;
-      var missing = dbs.filter(function (x) { return !known[x]; });
-      if (missing.length) throw new core.PharosError('BAD_SCOPE', 'no such database here: ' + missing.join(', '));
-      return { dbs: dbs, prefixes: this.expandScope(dbs) };
-    },
-    expandScope(dbs) {
-      var out = [];
-      var seen = {};
-      var put = function (p) { if (!seen[p]) { seen[p] = true; out.push(p); } };
-      for (var e of space.viewAll()) {
-        if (!e.body) continue;
-        if (e.op === 'ws+' && dbs.indexOf(e.body.id) >= 0) put('ws:' + e.body.id);
-        else if (e.op === 'tb+' && dbs.indexOf(e.body.ws) >= 0 && e.body.id) {
-          put('tb:' + e.body.id);
-          var ks = ['fld', 'row', 'rows', 'cell', 'form', 'map'];
-          for (var k of ks) put(k + ':' + e.body.id + ':');
-        }
-        else if (e.op === 'file+' && dbs.indexOf(e.body.ws) >= 0 && e.body.hash) put('file:' + e.body.hash + ':');
-      }
-      return out.sort();
-    },
     scopedInvite(kind, sc, rights, until = weekFromNow()) {
       var key = kind + ':' + sc.prefixes.join(',') + ':' + (until || '');
       share.scoped = share.scoped || {};
@@ -1466,7 +1433,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     async share({ routes: rs = [], scope, until } = {}) {   // until: undefined joins for a week (scoped links expire by default); null asks for no end; a date is that date
       await makeShare(rs); await syncOnce(); startSync(syncMs);
-      var sc = this.normScope(scope);
+      var sc = narrowTo(scope);
       if (!sc) return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, keys: share.oldKeys || [] });
       var inv = await this.scopedInvite('share', sc, Rules.linkRights(rulesNow()), until);
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: inv.link, keys: share.oldKeys || [] });
@@ -1556,7 +1523,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async mirrorLink({ routes: rs = [], scope } = {}) {
       if (dmState) throw new core.PharosError('DM_NO_MIRROR', 'a conversation between people has no view-only link');
       await space.share({ routes: rs });
-      var msc = this.normScope(scope);
+      var msc = narrowTo(scope);
       if (msc) return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: (await this.scopedInvite('mirror', msc, ['read'])).link, keys: share.oldKeys || [] });
       if (!share.mirrorInvite) { const inv = A.createInvite(h, root, { scope: '*', rights: ['read'], writer: 'guest.*' }); share.mirrorInvite = inv.link; share.mirrorEntry = inv.entryId; await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); }
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.mirrorInvite, keys: share.oldKeys || [] });
