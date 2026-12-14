@@ -10,7 +10,7 @@
 
 // Typed gap: the reasons name Tor Browser as the usual cause. They come from Tor's own known-issues page (WebAuthn is switched off) and from Tor developers saying WebRTC is switched off at build time;
 // both were read in a search, not tried in a Tor Browser here. The checks themselves do not depend on that: they look for the feature.
-import { supported as passkeyOk } from './keylogin.mjs';
+import { supported as passkeyOk } from './keys/ins-pattern/keylogin.mjs';
 
 const RECOVERY = 'Use a recovery key: it opens your account the same way, on any browser.';
 

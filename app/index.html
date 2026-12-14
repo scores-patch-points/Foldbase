@@ -51,7 +51,7 @@ import {browserCache} from './cache.mjs';
 import * as SpaceFile from './space-file.mjs';window.EODB_FILE=SpaceFile;
 import {fetchSharedFile,httpCarrier,mailboxCarrier,parseMailboxRoute} from './net.mjs';window.EODB_HTTP=httpCarrier;window.EODB_MAILBOX={mailboxCarrier,parseMailboxRoute};
 import {isLoopbackRoute} from './route-policy.mjs';window.EODB_LOOPBACK=isLoopbackRoute;
-import * as KeyLogin from './keylogin.mjs';window.EODB_KEYLOGIN=KeyLogin;
+import * as KeyLogin from './keys/ins-pattern/keylogin.mjs';window.EODB_KEYLOGIN=KeyLogin;
 import * as Guide from './security-guide.mjs';window.EODB_GUIDE=Guide;
 import * as Features from './features.mjs';window.EODB_FEATURES=Features;
 import * as NetUI from './network-ui.mjs';window.EODB_NETUI=NetUI;
@@ -64,7 +64,7 @@ import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
 import * as Matrix from './matrix-shelf.mjs';window.EODB_MATRIX=Matrix;
-import * as Recovery from './recovery.mjs';window.EODB_RECOVERY=Recovery;
+import * as Recovery from './keys/ins-figure/recovery.mjs';window.EODB_RECOVERY=Recovery;
 import * as Link from './keys/ins-figure/link.mjs';window.EODB_LINK=Link;import * as PimTrust from './pim-trust.mjs';window.PIM_TRUST=PimTrust;import * as PimSeal from './keys/ins-figure/pim-seal.mjs';window.PIM_SEAL=PimSeal;
 import * as Chat from './chat.mjs';window.Chat=Chat;
 import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
@@ -92,8 +92,8 @@ const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
 // ?framed=Name is an account kept open inside this app's own window (see accounts, below): it is that one, whatever the tab says
 const framed=new URLSearchParams(location.search).get('framed');
 const spaceName=()=>framed||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||(JSON.parse(localStorage.getItem('eodb-spaces')||'[]')[0])||'Work';
-import * as Passkey from './passkey.mjs';window.EODB_PASSKEY=Passkey;
-import * as Stay from './stay.mjs';
+import * as Passkey from './keys/con-figure/passkey.mjs';window.EODB_PASSKEY=Passkey;
+import * as Stay from './keys/sig-figure/stay.mjs';
 // is this the password of the open space? asked before a passkey is made to stand in for it
 window.EODB_CHECKPW=async(password)=>{const space=window.__SPACE||spaceName();try{const s=await B.openBrowserStore({name:space,backend:(await B.autoBackend('eodb-log-'+space)).backend,passphrase:password});s.close();return true;}catch(e){if(e&&e.code==='WRONG_PASSPHRASE')return false;throw e;}};
 const keymodeFor=async(space)=>{try{return await (await B.autoBackend('eodb-log-'+(space||spaceName()))).backend.getMeta('keymode');}catch{return null;}};

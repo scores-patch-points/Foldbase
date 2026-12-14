@@ -70,6 +70,7 @@ export function toRoute(relay) {
 export class Session {
   constructor(o = {}) {
     this.o = { write: false, who: 'AI assistant', syncMs: 5000, ...o };
+    if (this.o.leaseFile) this.o.write = false;   // an outside agent on a lease only reads what the lease releases (connect/leased.mjs)
     if (this.o.link) { this.o.link = String(this.o.link).trim(); readLink(this.o.link); }   // one that cannot be read is said at once
     this.space = o.space || null; this.owned = false; this.opening = null; this.lastSync = 0; this.named = false; this.queue = Promise.resolve();
   }
@@ -77,7 +78,7 @@ export class Session {
   static fromEnv(env = process.env, over = {}) {
     return new Session({
       dir: env.FOLDBASE_DIR, link: env.FOLDBASE_LINK?.trim() || undefined, passphrase: env.FOLDBASE_PASSPHRASE || undefined, write: yes(env.FOLDBASE_WRITE),
-      relay: env.FOLDBASE_RELAY, relayKey: env.FOLDBASE_RELAY_KEY, appUrl: env.FOLDBASE_APP_URL, filesDir: env.FOLDBASE_FILES_DIR,
+      relay: env.FOLDBASE_RELAY, relayKey: env.FOLDBASE_RELAY_KEY, appUrl: env.FOLDBASE_APP_URL, filesDir: env.FOLDBASE_FILES_DIR, leaseFile: env.FOLDBASE_LEASE || undefined,
       inbox: { server: env.FOLDBASE_INBOX_SERVER, token: env.FOLDBASE_INBOX_TOKEN }, ...over,
     });
   }

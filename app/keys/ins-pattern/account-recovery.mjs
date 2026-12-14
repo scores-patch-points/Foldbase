@@ -1,9 +1,9 @@
 // account-recovery.mjs: a way back into the account when every device is lost. Foldbase's side of hyphae/recovery.mjs: it joins the pure part to spaces and to a place a new device can look.
 //
 // MAKING ONE (makeRecovery, on the device that made the account's space; opt-in: nothing here runs until a person asks for a phrase):
-//   1. a phrase is made (app/recovery.mjs newRecoveryKey: 160 random bits, written FBRK-XXXX-...) and is handed back to be shown once. It is an argument and a return value and nothing else:
+//   1. a phrase is made (app/keys/ins-figure/recovery.mjs newRecoveryKey: 160 random bits, written FBRK-XXXX-...) and is handed back to be shown once. It is an argument and a return value and nothing else:
 //      it is written nowhere by this module.
-//   2. the link to the account's space (the way to reach the account's records) is locked under the phrase and put in a box that only the phrase can find (app/keylogin.mjs: the box and the
+//   2. the link to the account's space (the way to reach the account's records) is locked under the phrase and put in a box that only the phrase can find (app/keys/ins-pattern/keylogin.mjs: the box and the
 //      lock are made from the phrase by two separate one-way steps, as for a recovery key that opens a list of spaces). The place that holds the box sees a locked object and a box it
 //      cannot tie to anyone.
 //   3. the phrase's node is added to the account (hyphae/recovery.mjs addRecoveryNode: an ordinary `add`, with the node's own agreement), so the account's records name it.
@@ -26,8 +26,8 @@
 //   - Which box a new device looks in is the page's (`carrierFor`): today the page's own relay (index.html klBox). A person whose recovery box is on another relay is not found.
 //   - Whoever has the phrase AND can reach the box takes the account. The phrase carries 160 random bits, so it cannot be guessed; how well it is kept is the person's.
 import * as H from '../../hyphae/index.mjs';
-import * as K from '../../keylogin.mjs';
-import { newRecoveryKey, normalizeRecoveryKey } from '../../recovery.mjs';
+import * as K from './keylogin.mjs';
+import { newRecoveryKey, normalizeRecoveryKey } from '../ins-figure/recovery.mjs';
 import { stateOf, own, addRecords, signerOf } from './account-store.mjs';
 import { COPY } from '../../recovery-ui.mjs';
 

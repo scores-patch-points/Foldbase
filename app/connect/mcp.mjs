@@ -38,7 +38,7 @@ const error = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code,
 export function handler(session, { setup = !session.hasSpace(), log = () => {} } = {}) {
   const cancelled = new Set(), write = session.o.write, mirror = !!session.o.link && viewOnly(session.o.link);
   // settled by the settings alone, so that the list is the same however far opening has got
-  const list = () => offered({ write: write && !mirror, setup }).map(definition);
+  const list = () => offered({ write: write && !mirror, setup, leased: !!session.o.leaseFile }).map(definition);
 
   async function call(params) {
     const { name, arguments: args } = params || {};
