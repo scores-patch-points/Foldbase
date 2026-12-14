@@ -57,6 +57,7 @@
     "app/commons-transport.mjs",
     "app/commons-vaccine.mjs",
     "app/file-gateway.mjs",
+    "app/space-files.mjs",
     "app/fs-backend.mjs",
     "app/link.mjs",
     "app/net.mjs",
@@ -99,7 +100,10 @@
     "app/remote-drive.mjs",
     "app/remote-input.mjs",
     "app/remote-page.mjs",
-    "app/remote-transport.mjs"
+    "app/remote-transport.mjs",
+    "app/matrix-shelf.mjs",
+    "app/ap.mjs",
+    "app/atproto.mjs"
   ],
   "engines": {
     "node": ">=18"

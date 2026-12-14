@@ -58,5 +58,10 @@ test('a headless node started with --infer serves a model to another device of t
   assert.equal(got.text, 'stub says: ping');
   assert.equal(got.model, 'stub:1b');
   assert.deepEqual(ollama.seen[0].messages, [{ role: 'system', content: 'be short' }, { role: 'user', content: 'ping' }]);
-  assert.ok(/"served":\[\{"req"/.test(out), `the node reported serving it: ${out}`);   // regex-ok: a line of JSON we wrote, not language
+  // the node writes the answer and syncs it BEFORE it prints what the pass served (infer.mjs serveOnce, then headless.mjs onPass), so the asker can hold
+  // the answer while that line is still on its way down the pipe: wait for it, as for the advertisement above, instead of reading stdout once
+  const said = () => /"served":\[\{"req"/.test(out);   // regex-ok: a line of JSON we wrote, not language
+  const by = Date.now() + 30_000;
+  while (Date.now() < by && !said()) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(said(), `the node reported serving it: ${out}`);
 });

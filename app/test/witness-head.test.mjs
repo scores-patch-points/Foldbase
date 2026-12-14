@@ -239,7 +239,7 @@ test('13. a new key starts new heads: heads written under the old key claim noth
   const sync = async (...all) => { for (const s of all) { await s.settle(); await s.syncOnce(); } };
   await sync(F, K, L, F, K, L); L.append('ws+', { id: 'fromL', name: 'from L' }); await sync(L, K, F);
   assert.ok(K.witness().heads[L.writer] >= 1, 'control: K reads L\'s head under the old key');
-  assert.deepEqual(await F.removeDevices([L.devicePub]), { removed: 1, kept: 1 }); await sync(F, K, K, F); await sync(K, F);
+  assert.deepEqual(await F.removeDevices([L.devicePub]), { removed: 1, kept: 1, relocked: [], relockSkipped: 0 }); await sync(F, K, K, F); await sync(K, F);
   for (const [who, s] of [['the one that stayed', K], ['the founder', F]]) { const x = s.witness(); assert.equal(x.judged, true, who); assert.deepEqual(x.lost, [], `${who}: a head from before the key changed says nothing of the new box`); }
   assert.equal(K.witness().heads[L.writer], undefined, 'and it is not carried into the new key\'s record');
   const g = await open({ join: await F.share({ routes: [`relay:${r.url}`] }) }); await rounds(3, g); assert.deepEqual(g.witness().lost, [], 'a device that joins after the change says nothing either');

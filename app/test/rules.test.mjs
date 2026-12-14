@@ -226,7 +226,7 @@ test('7. taking a device out (a new key) keeps the one that was let in writing a
   await RS.letIn(F, yes.devicePub); await sync([...w.all, kid]);
   say(yes, 'yes before'); await sync(w.all); assert.equal(counts(F, 'yes before'), true, 'control: let in, writing');
   assert.equal(F.devices().every((d) => d.ready), true, 'control: every device can be sent a new key');
-  const key0 = await currentKey(F), done = await F.removeDevices([out.devicePub]); assert.deepEqual(done, { removed: 1, kept: 3 });
+  const key0 = await currentKey(F), done = await F.removeDevices([out.devicePub]); assert.deepEqual(done, { removed: 1, kept: 3, relocked: [], relockSkipped: 0 });
   assert.notEqual(await currentKey(F), key0, 'control: the key changed');
   await sync([F, yes, wait, kid], 4);
   say(yes, 'yes after'); await sync([F, yes, wait, kid], 3);

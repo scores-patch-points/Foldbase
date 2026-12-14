@@ -52,3 +52,18 @@ test('4. the engine no longer imports the modules those methods need, nor names 
   const app = readFileSync(new URL('../space-app.mjs', import.meta.url), 'utf8');
   assert.ok(app.includes("'rows+'") && app.includes("'auto-run+'"), 'they are named in space-app.mjs, where the app is');
 });
+
+// What a narrowed link keeps is named in databases, and a database is Foldbase's (a `ws+` with its `tb+` tables and `file+` files): which addresses a
+// scope covers is the app's to say, not the engine's (4924e1a had put it in engine.mjs, which the ratchet in engine-ratchet.test.mjs then counted).
+// What would show it wrong: a space of another app that offers a database scope, or a default space that lost it.
+test('5. a scope in databases is the app\'s: a default space expands it, a space of another app refuses one rather than guess', () => using({}, async (s) => {
+  for (const m of ['normScope', 'expandScope', 'keptWhere']) assert.equal(typeof s[m], 'function', m);
+  s.append('ws+', { id: 'w1', name: 'One' });
+  s.append('tb+', { id: 't1', ws: 'w1', name: 'x', std: null });
+  assert.deepEqual(s.normScope({ dbs: ['w1'] }).prefixes, ['cell:t1:', 'fld:t1:', 'form:t1:', 'map:t1:', 'row:t1:', 'rows:t1:', 'tb:t1', 'ws:w1']);
+  assert.equal(s.keptWhere(), 'the whole space');
+  await using({ kinds: [NOTE] }, async (other) => {
+    for (const m of ['normScope', 'expandScope', 'keptWhere']) assert.equal(other[m], undefined, `${m} is Foldbase's`);
+    await assert.rejects(other.share({ routes: [], scope: { dbs: ['w1'] } }), (e) => e.code === 'BAD_SCOPE', 'a scope this app cannot name is refused, not widened to the whole space');
+  });
+}));
