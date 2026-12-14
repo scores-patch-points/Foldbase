@@ -110,7 +110,8 @@ test('every part that lists things has the toggle and draws the table from the l
   assert.ok(page.includes("objTable(isN?'notes':'docs',vmDocRows(L,isN?'notes':'docs'))") && page.includes("objTable('notes',vmDocRows(L,'notes'))"), 'Documents, and the notes board with its search and labels applied');
   assert.ok(edit.includes("objTable('sheets', vmDocRows(L, 'sheets'))"), 'Spreadsheets');
   assert.ok(page.includes("vmBody('videos',()=>vmVideoRows("), 'Videos'); assert.ok(page.includes("objTable('audio',vmAudioRows(L))"), 'Audio');
-  assert.ok(page.includes("viewToggle('home')") && page.includes("objTable('home',vmHomeRows(HS,fl))"), 'Home');
+  // c711414 ("Home as a widget mosaic ... no table view on Home") took Home off this list on purpose; home-layout.test.mjs holds that side, and this one no longer asks the opposite
+  assert.ok(!page.includes("viewToggle('home')") && !page.includes("objTable('home',"), 'Home is not a part that lists things: it draws icons and cards, and offers no table');
   assert.ok(page.includes("viewToggle('data',phone()?'objects':'table')") && page.includes("viewMode('data',phone()?'objects':'table')==='table'?vData(t):vRecords(t)"), 'data tables: the grid is the table and record cards are the objects, and a phone still begins on cards');
   assert.ok(read('installs.mjs').includes("'app/viewmode.js'"), 'it is installed with the page');
 });
