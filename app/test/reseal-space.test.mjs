@@ -12,7 +12,7 @@ import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import * as I from '../vendor/pharos/identity-pure.mjs';
-import * as E from '../envelope.mjs';
+import * as E from '../keys/ins-figure/envelope.mjs';
 import * as N from '../net.mjs';
 import * as S from '../hyphae/reseal.mjs';
 
@@ -44,7 +44,7 @@ const countKind = (s, kind) => core.entries(s._handle).filter((e) => e.kind === 
 test('1. ON REAL DEVICES: Carol is withdrawn from one object. She is still in the network with its key and cannot open the new lock; Dana, Alice and Bob can; there was no key change and no removal', async () => {
   const { dana, alice, bob, carol, link, routes, wrapTo, all } = await network(), key0 = parseJoin(link).key, plain = rnd(4000), route = new Map();
   assert.equal(dana.members().length, 4, 'control: four devices, each with a box key to be written to');
-  const probe = await wrapTo(dana, alice)(new Uint8Array(32)); assert.equal(probe.length, 157, 'a device\'s wrap is 157 bytes: a point of 65, an IV of 12, and the key as text with its tag, 80');
+  const probe = await wrapTo(dana, alice)(new Uint8Array(32)); assert.equal(probe.length, 1215, 'a hybrid device\'s wrap is 1215 bytes: "XW1" 3, a KEM ciphertext 1120, an IV 12, and the key as text with its tag 80 (an older device\'s is 157: pq-wired.test.mjs)');
   const g1 = await S.lockObject(plain, { space: 'net', addr: 'docs/plan', name: 'blob/0002', from: 'blob/0001', ...ctx, readers: [dana, alice, bob, carol].map((s) => wrapTo(dana, s)), sign: signer, at: new Date().toISOString() });
   route.set(g1.card.name, g1.object);
   for (const [n, s] of Object.entries(all)) assert.ok(same(await S.openLocked(g1.object, g1.card, { unwrap: S.deviceWrap(s).unwrap, ...ctx }), plain), `control: ${n}'s own device opens the first lock with its own key`);

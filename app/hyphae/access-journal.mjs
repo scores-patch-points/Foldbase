@@ -2,7 +2,7 @@
 //
 // A capability must be verifiable by every member, so it names a key, a scope and epochs, and nothing else. The mapping
 // from that key to a person, and the record of when access was given or taken back, is the grantor's own business: it
-// lives in the ACCOUNT SPACE (a space only the person's own devices are in, app/account-store.mjs) and it cites the
+// lives in the ACCOUNT SPACE (a space only the person's own devices are in, app/keys/ins-pattern/account-store.mjs) and it cites the
 // capability by id only. Neither log alone puts a name beside a scope; together, on the owner's devices, they answer
 // "who has access, since when".
 //

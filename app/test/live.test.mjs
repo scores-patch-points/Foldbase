@@ -1,6 +1,6 @@
 // a live stream sealed before it leaves the sender: a password makes the key, a relay that cannot read it carries it, and a viewer opens it or gets nothing
 import { test, after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
-import { LIVE, LiveError, deriveKey, sealChunk, openChunk, toB64, fromB64, randomB64, newSender, signChunk, signManifest, signEnd, verifyChunk, verifyManifest, verifyEnd, idOf, SIG } from '../live-crypto.mjs'; import { makeLiveRelay, LIVE_RELAY } from '../live-relay.mjs'; import { makeBoxSplitter, mimeOf, publish } from '../live-publish.mjs';
+import { LIVE, LiveError, deriveKey, sealChunk, openChunk, toB64, fromB64, randomB64, newSender, signChunk, signManifest, signEnd, verifyChunk, verifyManifest, verifyEnd, idOf, SIG } from '../keys/ins-figure/live-crypto.mjs'; import { makeLiveRelay, LIVE_RELAY } from '../live-relay.mjs'; import { makeBoxSplitter, mimeOf, publish } from '../live-publish.mjs';
 import { makeLiveOnlyServer, generatePassword } from '../live-node.mjs'; import { makeWatchOnlyServer } from '../watch-node.mjs'; import { toolPaths } from '../prepare.mjs';
 const IT = LIVE.minIterations, tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'fb-live-')), servers = new Set(); after(() => { for (const s of servers) { s.closeAllConnections?.(); s.close(); } });
 const ctxOf = (id, epoch) => (index, kind) => ({ id, epoch, index, kind });

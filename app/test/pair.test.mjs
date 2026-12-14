@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { server } from '../serve.mjs';
-import { offerCode, takeCode, readPasted } from '../link.mjs';
+import { offerCode, takeCode, readPasted } from '../keys/ins-figure/link.mjs';
 
 test('a pairing code hands the link over once, and the relay never sees it in the clear', async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

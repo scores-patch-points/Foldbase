@@ -11,7 +11,7 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import * as C from '../vendor/pharos/carrier.mjs';
 import * as N from '../net.mjs';
-import { PASS_HEADER, passFor } from '../box.mjs';
+import { PASS_HEADER, passFor } from '../keys/def-ground/box.mjs';
 
 const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });

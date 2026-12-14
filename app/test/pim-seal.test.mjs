@@ -12,7 +12,7 @@ import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { pimPass, loadConfig } from '../pim.mjs';
-import * as Seal from '../pim-seal.mjs';
+import * as Seal from '../keys/ins-figure/pim-seal.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));

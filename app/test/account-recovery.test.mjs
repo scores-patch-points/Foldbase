@@ -20,10 +20,10 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import { signBytes, generateKey } from '../vendor/pharos/identity-pure.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import * as H from '../hyphae/index.mjs';
-import * as K from '../keylogin.mjs';
-import { newRecoveryKey, normalizeRecoveryKey } from '../recovery.mjs';
-import { createAccount, stateOf, offerJoin, sponsorJoins, tendAccount, records, signerOf, own, addRecords, devices } from '../account-store.mjs';
-import { makeRecovery, endRecovery, recoverAccount, recoveryState, AccountRecoveryError, ENTRY_ROLE } from '../account-recovery.mjs';
+import * as K from '../keys/ins-pattern/keylogin.mjs';
+import { newRecoveryKey, normalizeRecoveryKey } from '../keys/ins-figure/recovery.mjs';
+import { createAccount, stateOf, offerJoin, sponsorJoins, tendAccount, records, signerOf, own, addRecords, devices } from '../keys/ins-pattern/account-store.mjs';
+import { makeRecovery, endRecovery, recoverAccount, recoveryState, AccountRecoveryError, ENTRY_ROLE } from '../keys/ins-pattern/account-recovery.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));

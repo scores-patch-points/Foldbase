@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
+import * as PQ from '../keys/con-figure/pq-wrap.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -73,6 +74,60 @@ test('3. a killed node cannot sign, sync or unseal, and reopening the same store
   const A2 = await open({}, bA);
   assert.notEqual(A2.devicePub, oldPub, 'reopening the same store makes a stranger: the old keys were shredded');
   assert.ok(!A2.viewAll().some((e) => e.by === oldPub && e.op === 'ws+' && e.body.id === 'after'), 'and nothing new was written as the old identity');
+});
+
+// Found 2026-12-14 (exploratory, one run): a kill overwrote the P-256 box slots, and wrote them where there had been none, but left the X-Wing secret
+// ('box-xw1') as it was. A restart then read the decoys and had no box at all; with the decoys cleared, it read the old X-Wing secret and opened what had
+// been sealed to the dead device. And a dead founder's key rotation ran, reported success, and forked the founder onto a key nobody followed.
+test('3b. a kill destroys the hybrid box key too: what was sealed to the device stays shut after a restart, even with the P-256 slots cleared', async () => {
+  const bA = mk();
+  const A = await open({}, bA), oldBox = A.boxPublic;
+  assert.ok(PQ.isHybridKey(oldBox), 'control: a device made now has a hybrid box key');
+  const sealed = await A.sealFor(oldBox, 'for this device only');
+  assert.equal(await A.openSealed(sealed), 'for this device only', 'control: the live device opens what was sealed to it');
+  await A.killSelf('key stolen');
+  A.close(); opened.splice(opened.indexOf(A), 1);
+  await bA.backend.putMeta('secret:box-private', undefined); await bA.backend.putMeta('secret:box-public', undefined);   // whoever holds the store clears the P-256 slots
+  const A2 = await open({}, bA);
+  assert.notEqual(A2.boxPublic, oldBox, 'the restarted device has another box key');
+  await assert.rejects(A2.openSealed(sealed), 'what was sealed to the killed device does not open');
+});
+
+test('3c. a device restarted after a kill has a box key of its own, a new device made now and an older P-256 device alike', async () => {
+  const fresh = mk(), legacy = mk();
+  const st = await B.openBrowserStore({ name: 'eodb', backend: legacy.backend }), k = await PQ.newLegacyBox();
+  await st.putSecret('box-private', k.pkcs8); await st.putSecret('box-public', new Uint8Array(Buffer.from(k.pub, 'hex')));
+  for (const [b, kind] of [[fresh, 'hybrid'], [legacy, 'P-256']]) {
+    const A = await open({}, b), was = A.boxPublic;
+    assert.ok(kind === 'hybrid' ? PQ.isHybridKey(was) : PQ.isLegacyKey(was), `control: the ${kind} device has its ${kind} box key`);
+    const sealed = await A.sealFor(was, 'before the kill');
+    await A.killSelf('key stolen'); A.close(); opened.splice(opened.indexOf(A), 1);
+    const A2 = await open({}, b);
+    assert.ok(PQ.isHybridKey(A2.boxPublic), `the ${kind} device, restarted, can be written to again: a fresh hybrid box key`);
+    assert.notEqual(A2.boxPublic, was);
+    await assert.rejects(A2.openSealed(sealed), `and what was sealed to the dead ${kind} device does not open`);
+  }
+});
+
+test('3d. a killed founder signs nothing: key rotation and removal refuse, and so does every other act signed with its keys; the log does not grow', async () => {
+  const { A, G } = await pair();
+  assert.equal(await A.verifyMember(G.devicePub, await A.memberCode(G.devicePub)), true, 'control: the member is compared, so a lease would reach its grant');
+  await sync(A, G, A, G);
+  const key = A.keyRing().current, n = A.raw().length;
+  assert.equal(G.keyRing().current, key, 'control: both hold the same key');
+  await A.killSelf('key stolen');
+  const refusal = async (f) => { try { await f(); return 'ran'; } catch (e) { return (e && e.code) || String(e); } };
+  assert.equal(await refusal(() => A.rotateKeys()), 'DEAD', 'a dead founder does not move everyone to a new key');
+  assert.equal(await refusal(() => A.removeDevices([G.devicePub])), 'DEAD', 'nor remove a device');
+  // not what the fix was built from: the other acts that sign with the root key or the device key
+  assert.equal(await refusal(() => A.leaseTo(G.devicePub, { scope: '*', rights: ['read'] })), 'DEAD', 'a lease');
+  assert.equal(await refusal(() => A.letIn(G.devicePub, ['read'])), 'DEAD', 'letting a device in');
+  assert.equal(await refusal(() => A.renewLinks()), 'DEAD', 'ending the links');
+  assert.equal(await refusal(() => A.unshare()), 'DEAD', 'unsharing');
+  assert.equal(await refusal(() => A.signStatement(`hyphae-ask/1\n${A.devicePub}\n${'ab'.repeat(32)}`)), 'DEAD', 'a statement signed with the device key');
+  assert.equal(A.raw().length, n, 'nothing was woven');
+  assert.equal(A.keyRing().current, key, 'the dead founder did not move to a key of its own');
+  await G.syncOnce(); assert.equal(G.keyRing().current, key, 'the member holds the key it held');
 });
 
 test('4. positive control: a healthy node that never withdraws syncs both ways', async () => {

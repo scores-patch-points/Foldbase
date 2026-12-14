@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JARGON } from '../network-ui.mjs';
 import { COPY, allWords, recoveryCardHtml, phraseSheetHtml, phraseFile, recoverFormHtml, recoveredHtml } from '../recovery-ui.mjs';
-import { AccountRecoveryError } from '../account-recovery.mjs';
-import { newRecoveryKey } from '../recovery.mjs';
+import { AccountRecoveryError } from '../keys/ins-pattern/account-recovery.mjs';
+import { newRecoveryKey } from '../keys/ins-figure/recovery.mjs';
 
 /** words that promise what the code does not: a person who has written a phrase down is told what can be done with it, not that it is safe */
 const PROMISES = ['safe', 'safely', 'secure', 'securely', 'security', 'anonymous', 'anonymously', 'anonymity', 'protect', 'protected', 'guarantee', 'guaranteed', 'unhackable', 'impossible', 'private'];

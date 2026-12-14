@@ -18,7 +18,7 @@
 //
 // WHO HOLDS IT. The devices the maker named as its own (engine markMine) and the maker; and helpers approved to hold accounts (pim-trust.mjs). A wrap another device wrote
 // counts only if that device is one of those, the same rule an account is delivered under. No Node in here: the page and the helper read the same rules.
-import { approvals, mayDeliver, ownedPubs, writerId } from './pim-trust.mjs';
+import { approvals, mayDeliver, ownedPubs, writerId } from '../../pim-trust.mjs';
 
 const te = new TextEncoder(), td = new TextDecoder();
 const subtle = () => globalThis.crypto.subtle;

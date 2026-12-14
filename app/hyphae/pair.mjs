@@ -16,7 +16,7 @@
 // Typed gaps:
 //   - A stolen ELDER can still ask for its younger nodes to be removed. That is the account's own gap (a stolen device can lock the person out), at pocket scale.
 //   - If the elder is the one lost, the younger cannot ask: the person tells the founder, by hand. So does a person whose nodes were never paired (the elder was
-//     offline when the younger joined). `needsHand` in app/account-pockets.mjs lists them.
+//     offline when the younger joined). `needsHand` in app/keys/con-figure/account-pockets.mjs lists them.
 //   - The pocket sees that two of its nodes are one person's. It already sees both devices by name; it learns nothing about any other pocket.
 import { verifyBytes } from '../vendor/pharos/identity.mjs';
 

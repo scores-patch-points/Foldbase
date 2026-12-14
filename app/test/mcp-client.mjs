@@ -11,13 +11,13 @@ export const children = [];
 export function mcpClient(home, env) {
   const child = spawn(process.execPath, [COMMAND], { env: { PATH: process.env.PATH, HOME: home, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   children.push(child);
-  const waiting = new Map(), stray = []; let buffer = '', errors = '', id = 0;
+  const waiting = new Map(), stray = [], raw = []; let buffer = '', errors = '', id = 0;   // raw: every line the command wrote to stdout, exactly as an agent on the other end receives it
   child.stderr.on('data', (d) => { errors += d; });
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (d) => {
     buffer += d;
     let at; while ((at = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, at); buffer = buffer.slice(at + 1);
+      const line = buffer.slice(0, at); buffer = buffer.slice(at + 1); raw.push(line);
       const message = JSON.parse(line);   // anything but a protocol message on stdout fails the test here
       assert.equal(message.jsonrpc, '2.0');
       if (waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id); } else stray.push(message);
@@ -30,7 +30,7 @@ export function mcpClient(home, env) {
     send({ jsonrpc: '2.0', id: n, method, ...(params ? { params } : {}) });
   });
   return {
-    child, stray, send, request, get stderr() { return errors; },
+    child, stray, raw, send, request, get stderr() { return errors; },
     async open(protocolVersion = '2025-06-18') {
       const r = await request('initialize', { protocolVersion, capabilities: {}, clientInfo: { name: 'test', version: '1' } });
       send({ jsonrpc: '2.0', method: 'notifications/initialized' });

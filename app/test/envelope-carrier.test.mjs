@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sealedCarrier, importKey, epochIdOf, newSpaceKey, sealBytes, openBytes } from '../net.mjs';
-import { isEnvelope, epochOf, OVERHEAD } from '../envelope.mjs';
+import { isEnvelope, epochOf, OVERHEAD } from '../keys/ins-figure/envelope.mjs';
 
 const memory = () => { const m = new Map(); return { m, list: async () => [...m.keys()], get: async (n) => m.get(n) || null, async putNew(n, b) { if (m.has(n)) throw Object.assign(new Error('exists'), { status: 409 }); m.set(n, b); } }; };
 const random = (n) => { const b = new Uint8Array(n); for (let i = 0; i < n; i += 65536) crypto.getRandomValues(b.subarray(i, Math.min(n, i + 65536))); return b; };

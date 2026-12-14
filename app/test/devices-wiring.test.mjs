@@ -20,11 +20,11 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import * as RS from '../rules-space.mjs';
 import * as RUI from '../rules-ui.mjs';
 import * as RCU from '../recovery-ui.mjs';
-import * as RCA from '../account-recovery.mjs';
+import * as RCA from '../keys/ins-pattern/account-recovery.mjs';
 import * as SPP from '../splice-pockets.mjs';
 import * as SPU from '../splice-ui.mjs';
 import * as NETUI from '../network-ui.mjs';
-import * as ACCOUNT from '../account-store.mjs';
+import * as ACCOUNT from '../keys/ins-pattern/account-store.mjs';
 import { APPS } from '../installs.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '..');
@@ -93,8 +93,8 @@ function world({ engine, acct = null, frames = [], relayUrl = '', join = null })
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 test('0. the page imports exactly what it needs, each file is in the install list, and each one it names exists', () => {
-  const names = [...BLOCK.matchAll(/import\('\.\/([a-z-]+\.mjs)'\)/g)].map((m) => m[1]).sort();   // regex-ok: JavaScript source, not language
-  assert.deepEqual([...new Set(names)], ['account-recovery.mjs', 'recovery-ui.mjs', 'rules-space.mjs', 'rules-ui.mjs', 'splice-pockets.mjs', 'splice-ui.mjs']);
+  const names = [...BLOCK.matchAll(/import\('\.\/([a-z/-]+\.mjs)'\)/g)].map((m) => m[1]).sort();   // regex-ok: JavaScript source, not language
+  assert.deepEqual([...new Set(names)], ['keys/ins-pattern/account-recovery.mjs', 'recovery-ui.mjs', 'rules-space.mjs', 'rules-ui.mjs', 'splice-pockets.mjs', 'splice-ui.mjs']);
   const web = APPS.find((a) => a.id === 'web-app').files.map((f) => f.replace(/^app\//, ''));
   for (const n of names) { assert.ok(fs.existsSync(path.join(app, n)), `${n} exists`); assert.ok(web.includes(n), `${n} is in the web app's files (installs.mjs)`); }
   for (const dep of ['hyphae/rules.mjs', 'hyphae/recovery.mjs', 'hyphae/splice.mjs']) assert.ok(web.includes(dep), `${dep} is in the web app's files`);

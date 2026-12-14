@@ -22,7 +22,7 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import * as A from '../vendor/pharos/access.mjs';
 import * as I from '../vendor/pharos/identity-pure.mjs';
 import * as H from '../hyphae/index.mjs';
-import * as AP from '../account-pockets.mjs';
+import * as AP from '../keys/con-figure/account-pockets.mjs';
 
 const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const opened = []; let relay;

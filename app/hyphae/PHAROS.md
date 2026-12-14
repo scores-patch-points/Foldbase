@@ -55,7 +55,7 @@ An append is 0.1 to 0.5 ms at every size, before and after. The first run of the
 
 - `durability.mjs`: `replication`, `publishAll`, `canWipe`. How many places hold each entry is derived from what the carriers hold, with no in-memory queue. Matches the file-row and "Connected" gaps in `test/sync-gaps.test.mjs`, and `docs/LESSONS-AB.md` lessons 1 and 4 ("here but unreadable" must look different from "nothing here").
 - `recovery.mjs`: a recovery key (Crockford base32 with a checksum) and Shamir helper shares; the log records only that recovery exists. Matches the M1 recovery-key item. Foldbase's accounts have no root seed (one key per device), so this needs a decision before it is copied.
-- `pairing.mjs`: commit-then-reveal six digits, payload that may be shown as a QR. Matches the M1 QR item. Foldbase's own code is an 80-bit fingerprint (`app/welcome.mjs:23-25`, a stated size, "not measured"); that is a different design and needs no commit step, so compare before adopting either.
+- `pairing.mjs`: commit-then-reveal six digits, payload that may be shown as a QR. Matches the M1 QR item. Foldbase's own code is an 80-bit fingerprint (`app/keys/ins-figure/welcome.mjs:23-25`, a stated size, "not measured"); that is a different design and needs no commit step, so compare before adopting either.
 - `status.mjs`: a summary built on `replication`.
 
 ## 3. Vendored but called by nothing outside the vendor folder (MEASURED, by script over `app/`, tests included)

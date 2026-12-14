@@ -113,7 +113,7 @@ export function recoveredHtml(result, h) {
 
 /*
  * The page hook (index.html and network-ui.mjs are not edited by this piece). In index.html:
- *   import * as RecoveryUI from './recovery-ui.mjs'; import * as AcctRecovery from './account-recovery.mjs'; window.EODB_RECOVERYUI = RecoveryUI; window.EODB_ACCT_RECOVERY = AcctRecovery;
+ *   import * as RecoveryUI from './recovery-ui.mjs'; import * as AcctRecovery from './keys/ins-pattern/account-recovery.mjs'; window.EODB_RECOVERYUI = RecoveryUI; window.EODB_ACCT_RECOVERY = AcctRecovery;
  *   // the box a phrase opens is on the page's relay, as klBox does it:
  *   const recoveryBox = (seedHex) => EODB_HTTP(relayOfPage(), { spaceKey: seedHex });
  *   // on the Devices screen, after the accountHtml card, when ACCT is set up:

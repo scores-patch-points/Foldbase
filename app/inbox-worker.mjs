@@ -9,7 +9,7 @@
 // is given the form's opening key. Without an automation nothing here can open anything.
 // The owner's own machine comes first: while one keeps visiting (it says how often), an arrival is left for it and this Worker does not run.
 import { sealReply, openSealed } from './forms.mjs';
-import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, cloudOwnerKey, NO_PASS, OWNER_ONLY } from './box.mjs';
+import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, cloudOwnerKey, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
 import { runAutomation } from './automation.mjs';
 import { prepare, openStorage, checkStorage } from './inbox-storage.mjs';
 

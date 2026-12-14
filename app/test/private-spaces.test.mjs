@@ -19,11 +19,11 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import * as RS from '../rules-space.mjs';
 import * as RUI from '../rules-ui.mjs';
 import * as RCU from '../recovery-ui.mjs';
-import * as RCA from '../account-recovery.mjs';
+import * as RCA from '../keys/ins-pattern/account-recovery.mjs';
 import * as SPP from '../splice-pockets.mjs';
 import * as SPU from '../splice-ui.mjs';
 import * as NETUI from '../network-ui.mjs';
-import * as ACCOUNT from '../account-store.mjs';
+import * as ACCOUNT from '../keys/ins-pattern/account-store.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '..');
 const cells = JSON.parse(fs.readFileSync(path.join(app, 'vendor', 'pharos', 'cells.json'), 'utf8'));

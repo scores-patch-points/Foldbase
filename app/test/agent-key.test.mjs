@@ -1,7 +1,7 @@
 // agent-key.test.mjs: the workspace key — a device-held key before any space, wrapped under the space once one opens.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openKey, forgetKey, rekeyWorkspace } from '../agent-key.mjs';
+import { openKey, forgetKey, rekeyWorkspace } from '../keys/ins-ground/agent-key.mjs';
 
 /** raw string workspace: exactly what OPFS holds, text in and text out */
 const memoryRaw = () => { const m = new Map(); const s = store(); return { m, store: s, async list(at) { const d = String(at || ''); const out = []; for (const k of m.keys()) if ((d === '' || k.startsWith(d + '/')) && !k.slice(d ? d.length + 1 : 0).includes('/')) out.push({ name: k.slice(d ? d.length + 1 : 0), dir: false, size: 0 }); return out; }, async read(p) { if (!m.has(p)) throw new Error('no such file: ' + p); return m.get(p); }, async write(p, text) { m.set(p, String(text)); }, async remove(p) { m.delete(p); } }; };
@@ -56,7 +56,7 @@ test('forgetting the key strands the sealed files but touches nothing else', asy
 });
 
 test('re-keying seals everything under a fresh key: the old key dies, the unsealed get sealed in', async () => {
-  const { sealed } = await import('../agent-seal.mjs');
+  const { sealed } = await import('../keys/ins-figure/agent-seal.mjs');
   const raw = memoryRaw();
   const old = await openKey({ store: raw.store, root: 'w', spaceId: 'none', vaultKeyBytes: null });
   raw.m.set('old.txt', 'plaintext from before');   // never sealed: sealed in, not left behind

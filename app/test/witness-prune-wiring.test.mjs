@@ -24,14 +24,14 @@ import * as H from '../hyphae/index.mjs';
 import * as RS from '../rules-space.mjs';
 import * as RUI from '../rules-ui.mjs';
 import * as RCU from '../recovery-ui.mjs';
-import * as RCA from '../account-recovery.mjs';
+import * as RCA from '../keys/ins-pattern/account-recovery.mjs';
 import * as SPP from '../splice-pockets.mjs';
 import * as SPU from '../splice-ui.mjs';
 import * as NETUI from '../network-ui.mjs';
-import * as ACCOUNT from '../account-store.mjs';
+import * as ACCOUNT from '../keys/ins-pattern/account-store.mjs';
 import * as WUI from '../witness-ui.mjs';
 import * as PUI from '../prune-ui.mjs';
-import * as APK from '../account-pockets.mjs';
+import * as APK from '../keys/con-figure/account-pockets.mjs';
 import * as SMP from '../syncmap.mjs';
 import { APPS } from '../installs.mjs';
 
@@ -108,8 +108,8 @@ function world({ engine, relayUrl = '' }) {
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 test('0. the page loads exactly the files it needs for these screens, each exists, each is in the install list, and every handler its markup names is a function the page defines', () => {
-  const names = [...MINE().matchAll(/import\('\.\/([a-z-]+\.mjs)'\)/g)].map((m) => m[1]).sort();   // regex-ok: JavaScript source, not language
-  assert.deepEqual([...new Set(names)], ['account-pockets.mjs', 'prune-ui.mjs', 'syncmap.mjs', 'witness-ui.mjs']);
+  const names = [...MINE().matchAll(/import\('\.\/([a-z/-]+\.mjs)'\)/g)].map((m) => m[1]).sort();   // regex-ok: JavaScript source, not language
+  assert.deepEqual([...new Set(names)], ['keys/con-figure/account-pockets.mjs', 'prune-ui.mjs', 'syncmap.mjs', 'witness-ui.mjs']);
   const web = APPS.find((a) => a.id === 'web-app').files.map((f) => f.replace(/^app\//, ''));
   for (const n of names) { assert.ok(fs.existsSync(path.join(app, n)), `${n} exists`); assert.ok(web.includes(n), `${n} is in the web app's files (installs.mjs)`); }
   const html = PUI.rowHtml({ pub: 'a'.repeat(64) }, { canLink: true }) + PUI.previewHtml({ node: 'a'.repeat(64), go: ['a'.repeat(64)], why: {}, stay: [] }) + PUI.doneHtml({ pruned: [] }) + PUI.linkSheetHtml('x', 'y');

@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import * as K from '../keylogin.mjs';
-import * as R from '../recovery.mjs';
+import * as K from '../keys/ins-pattern/keylogin.mjs';
+import * as R from '../keys/ins-figure/recovery.mjs';
 
 const relay = () => { const boxes = new Map(); return { boxes, at: (seed) => { const m = boxes.get(seed) || boxes.set(seed, new Map()).get(seed); return { list: async () => [...m.keys()], get: async (n) => m.get(n) || null, putNew: async (n, b) => { if (m.has(n)) throw Object.assign(new Error('taken'), { status: 409 }); m.set(n, b); } }; } }; };
 const entry = { link: 'eodb-join:1:SECRETLINKSECRETLINK', label: 'Grants', role: 'Administrator' };
