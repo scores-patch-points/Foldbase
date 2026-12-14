@@ -90,3 +90,10 @@ test('private tabs through Tor: no way round the proxy, no icon fetched by the s
   assert.equal(host.split("private: tab.isPrivate }").length, 3, 'a new window and "open in new tab" both say the opener was private');
   assert.ok(ui.includes('private: !!ev.private'), 'and the screen opens it so');
 });
+
+test('the packed app (pack-mac.mjs) sets the same name and data folder as the app it starts, holds only committed code, and keeps it current with the launcher\'s updater', () => {
+  const boot = read('desktop/packed-boot.cjs'), main = read('desktop/main.cjs'), pack = read('desktop/pack-mac.mjs');
+  for (const line of ["app.setName('Foldbase');", "app.setPath('userData', path.join(app.getPath('appData'), 'foldbase-desktop'));"]) assert.ok(main.includes(line) && boot.includes(line), line);
+  assert.ok(boot.includes("'update.mjs'") && boot.includes('ELECTRON_RUN_AS_NODE') && boot.includes("'--rollback'"), 'the updater, run by the app\'s own Electron, with a way back');
+  assert.ok(pack.includes("'archive'") && pack.includes("'app', 'extension', 'desktop'"), 'what goes in is what is committed');
+});

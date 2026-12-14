@@ -132,13 +132,20 @@ function relayConfig(relay) {
   return `// This copy runs on this computer only. Devices are linked through this relay, never through an address on this computer.\nwindow.EODB_ROUTES = [${JSON.stringify(`relay:${u.origin}`)}];\n`;
 }
 
+/** an .icns made from the app's icon (macOS) */
+export const makeIcon = (iconSource, out) => exec('/usr/bin/sips', ['-s', 'format', 'icns', iconSource, '--out', out]);
+/** the Dock, the menu bar and About take an app's name from its bundle: this makes an Electron bundle Foldbase's (pack-mac.mjs too) */
+export async function nameBundle(plist) {
+  for (const [k, v] of [['CFBundleName', 'Foldbase'], ['CFBundleDisplayName', 'Foldbase'], ['CFBundleIdentifier', 'app.foldbase.desktop']]) await exec('/usr/libexec/PlistBuddy', ['-c', `Set :${k} ${v}`, plist]).catch(() => {});
+}
+
 async function writeBundle(app, { node, iconSource }) {
   await fsp.rm(app, { recursive: true, force: true });
   await fsp.mkdir(path.join(app, 'Contents', 'MacOS'), { recursive: true }); await fsp.mkdir(path.join(app, 'Contents', 'Resources'), { recursive: true });
   await fsp.writeFile(path.join(app, 'Contents', 'Info.plist'), INFO_PLIST);
   await fsp.writeFile(path.join(app, 'Contents', 'PkgInfo'), 'APPL????');
   await fsp.writeFile(path.join(app, 'Contents', 'MacOS', 'Foldbase'), launcherScript({ node }), { mode: 0o755 });
-  if (iconSource && exists(iconSource) && process.platform === 'darwin') await exec('/usr/bin/sips', ['-s', 'format', 'icns', iconSource, '--out', path.join(app, 'Contents', 'Resources', 'Foldbase.icns')]).catch(() => {});   // an app without its icon still works
+  if (iconSource && exists(iconSource) && process.platform === 'darwin') await makeIcon(iconSource, path.join(app, 'Contents', 'Resources', 'Foldbase.icns')).catch(() => {});   // an app without its icon still works
 }
 
 /** install, or repair. Returns what happened, in words a person can read. */
@@ -159,8 +166,7 @@ export async function install({ home = process.env.HOME || os.homedir(), relay =
   if (process.platform === 'darwin' && exists(path.join(dstDeps, 'electron', 'dist'))) {
     const dist = path.join(dstDeps, 'electron', 'dist'), from = path.join(dist, 'Electron.app'), to = path.join(dist, 'Foldbase.app');
     if (exists(from) && !exists(to)) await fsp.rename(from, to).catch(() => {});
-    if (exists(to)) for (const [k, v] of [['CFBundleName', 'Foldbase'], ['CFBundleDisplayName', 'Foldbase'], ['CFBundleIdentifier', 'app.foldbase.desktop']])
-      await exec('/usr/libexec/PlistBuddy', ['-c', `Set :${k} ${v}`, path.join(to, 'Contents', 'Info.plist')]).catch(() => {});
+    if (exists(to)) await nameBundle(path.join(to, 'Contents', 'Info.plist'));
   }
   await writeBundle(app, { node, iconSource: path.join(dir, 'app', 'icon-512.png') });
   return { app, dir, update: got, version: fs.readFileSync(path.join(dir, 'VERSION'), 'utf8').trim() };
