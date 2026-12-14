@@ -115,8 +115,8 @@ export function settingsOf(raw = {}) {
 
 export const CLOSED_MAX = 25; // typed gap: how many closed tabs can be brought back; a quantity, not something measured
 
-const BLANK = { url: '', title: '', loading: false, canBack: false, canForward: false, pinned: false, private: false, audible: false, muted: false, zoom: 1, error: null, icon: null, find: null };
-const PATCH = new Set(['url', 'title', 'loading', 'canBack', 'canForward', 'audible', 'muted', 'zoom', 'error', 'icon', 'find']);
+const BLANK = { url: '', title: '', loading: false, canBack: false, canForward: false, pinned: false, private: false, tor: false, audible: false, muted: false, zoom: 1, error: null, icon: null, find: null };
+const PATCH = new Set(['url', 'title', 'loading', 'canBack', 'canForward', 'audible', 'muted', 'zoom', 'error', 'icon', 'find', 'tor']);
 
 export const newBrowser = () => ({ tabs: [], active: null, closed: [], next: 1 });
 
@@ -289,7 +289,7 @@ export function suggest(q, { bookmarks = [], tabs = [], history = [] } = {}, lim
  * What a surface provides so the UI can show real pages. Methods return promises. A host names what it can do in `features`, and the UI offers only
  * those: a missing feature is stated, never faked. `subscribe(fn)` is how a host tells the UI what happened to a page, as it happens (no polling):
  *   { t: 'tab', id, patch }                 a page's title, address, loading state, icon, zoom, sound or error changed
- *   { t: 'open', url, background }          a page asked for a new tab
+ *   { t: 'open', url, background, private } a page asked for a new tab (private when a private one asked)
  *   { t: 'closed', id }                     a page closed itself
  *   { t: 'permission', id, origin, permission, request }   a page asked for something: answer with host.answer(request, allow, remember)
  *   { t: 'download', item }                 a download started or moved on: { id, name, url, received, total, state: 'progress'|'done'|'failed'|'cancelled' }
@@ -297,7 +297,7 @@ export function suggest(q, { bookmarks = [], tabs = [], history = [] } = {}, lim
  *   { t: 'sync' }                           something outside the UI changed the host's own store (bookmarks, history), so read them again
  */
 export const HOST_METHODS = ['features', 'surface', 'open', 'close', 'show', 'navigate', 'action', 'subscribe'];
-export const FEATURES = ['tabs', 'private', 'find', 'zoom', 'downloads', 'permissions', 'cookies', 'print', 'history', 'bookmarks', 'clear', 'send'];
+export const FEATURES = ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'cookies', 'print', 'history', 'bookmarks', 'clear', 'send'];
 // Optional host members the UI uses when the feature is named: mount(hole), bounds({x,y,width,height,visible}), list() -> { tabs, active }, find(id, text, {forward, next}),
 // findStop(id), select(id)/move(id, to)/pin(id, on) (a host that owns its tabs, surface false), history(q, limit) -> rows and clearHistory() (feature 'history': the host keeps the history itself), zoom(id, 'in'|'out'|'reset', factor) (the factor to land on, already stepped), configure({ keep }) (whether a normal tab keeps its profile), dispose() (the screen is gone: close every page), print(id), answer(request, allow), download(id, 'cancel'|'open'|'show'), clear({cookies, cache}), about (a line or lines), note (a line for the new tab page).
 

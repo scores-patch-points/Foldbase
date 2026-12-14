@@ -217,7 +217,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       // a page that failed to load was not visited
       if (t && ev.patch.loading === false && !t.error && !t.private && settings().keep && t.url) { history = C.visit(history, t); later('history', 800, () => mine.set('bz-history', JSON.stringify(history))); }
     } else if (ev.t === 'tabs') apply({ t: 'sync', tabs: ev.tabs, active: ev.active });
-    else if (ev.t === 'open') { if (C.classify(ev.url).kind === 'web') apply({ t: 'open', url: ev.url, background: ev.background }); }
+    else if (ev.t === 'open') { if (C.classify(ev.url).kind === 'web') apply({ t: 'open', url: ev.url, background: ev.background, private: !!ev.private }); }
     else if (ev.t === 'closed') apply({ t: 'close', id: ev.id });
     else if (ev.t === 'permission') { // what this site was told before answers at once; only a first time asks
       const said = C.permissionFor(folded.sites, ev.origin, ev.permission);
@@ -228,8 +228,9 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     else if (ev.t === 'command') command(ev.name, ev.arg);
     else if (ev.t === 'sync') { folded = data.get(); paint(); }
   });
-  let told = null; // what the host was last told about keeping the profile
-  const configure = () => { const keep = settings().keep; if (keep !== told) { told = keep; host.configure?.({ keep }); } };
+  // Tor is a matter of this computer (is one running here?), so the choice is kept here and never written to the space
+  let told = null; // what the host was last told about keeping the profile and about Tor
+  const configure = () => { const keep = settings().keep, tor = has('tor') && read('bz-tor', false) === true, now = `${keep} ${tor}`; if (now !== told) { told = now; host.configure?.({ keep, tor }); } };
   configure();
   const offData = data.onChange(() => { folded = data.get(); configure(); paint(); });
 
@@ -295,7 +296,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         ondragstart: (e) => { e.dataTransfer.setData('text/x-bz-tab', t.id); e.dataTransfer.effectAllowed = 'move'; },
         ondragover: (e) => { if (e.dataTransfer.types.includes('text/x-bz-tab')) { e.preventDefault(); n.classList.add('over'); } }, ondragleave: () => n.classList.remove('over'),
         ondrop: (e) => { e.preventDefault(); n.classList.remove('over'); const id = e.dataTransfer.getData('text/x-bz-tab'); if (id && id !== t.id) apply({ t: 'move', id, to: i }); } },
-      icon, el('span', { class: 'tt', text: t.title || (t.url ? host_of(t.url) : 'New tab') + (t.private ? ' (private)' : '') }),
+      icon, el('span', { class: 'tt', text: t.title || (t.url ? host_of(t.url) : 'New tab') + (t.tor ? ' (private, Tor)' : t.private ? ' (private)' : '') }),
       t.audible ? el('span', { text: t.muted ? '🔇' : '🔊', 'aria-label': t.muted ? 'Muted' : 'Playing sound' }) : null,
       btn('Close tab', '×', (e) => { e.stopPropagation(); apply({ t: 'close', id: t.id }); }, { class: 'x' }));
       return n;
@@ -471,6 +472,8 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         toggle('httpsFirst', 'Try https first', 'A plain http address is tried over https; you are asked before it falls back. This machine and your own network are left alone.'),
         has('cookies') ? choose('thirdPartyCookies', 'Third-party cookies', [['block', 'Blocked'], ['allow', 'Allowed']], 'Applied to every page this browser shows.') : [],
         toggle('keep', 'Keep history and sign-ins', 'Off: nothing is kept after the browser closes, as the first Foldbase browser behaved. Private tabs always keep nothing.'),
+        has('tor') ? el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: 'Private tabs go through Tor' }), el('div', { class: 'bz-mut', text: 'Sites see a Tor address instead of yours, and nothing passes through any server of Foldbase’s. Tor has to be running on this computer (or Tor Browser open); if it is not, a private tab loads nothing. Applies to private tabs opened from now on. Sites can still recognise this browser by its fingerprint: for that, use Tor Browser.' })),
+          el('input', { type: 'checkbox', checked: read('bz-tor', false) === true, 'aria-label': 'Private tabs go through Tor', onchange: (e) => { mine.set('bz-tor', JSON.stringify(e.target.checked)); configure(); paint(); } })) : [],
         choose('startup', 'On start', [['newtab', 'Open a new tab'], ['home', 'Open my home page'], ['restore', 'Reopen the tabs from last time']]),
         has('send') ? toggle('sendTabs', 'Let my other devices list my open tabs', 'Off by default: what is written to the space cannot be un-written, only hidden. Private tabs are never listed.') : [],
         el('h3', { text: 'What sites may do' }),

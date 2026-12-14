@@ -79,3 +79,14 @@ test('the renderer surface is exactly the allowlist, and any new channel fails h
   const prefixes = new Set([...main.matchAll(/ipcMain\.handle\((\w) \+/g)].map((x) => x[1]));
   assert.deepEqual([...prefixes].sort(), ['H', 'P', 'X'], 'a new channel prefix (a future shell channel would be one) fails here until the allowlist above names it');
 });
+
+test('private tabs through Tor: no way round the proxy, no icon fetched by the screen, and what a private tab opens stays private', () => {
+  assert.ok(!rules.TOR_PROXY.proxyRules.includes('direct') && rules.TOR_PROXY.proxyRules.split(',').every((r) => r.startsWith('socks5://127.0.0.1:')), 'only Tor on this computer, and nothing to fall back to');
+  assert.equal(rules.TOR_PROXY.proxyBypassRules, '<-loopback>', 'this computer\'s own servers are not reached past it either');
+  assert.equal(rules.torError(-130, 'ERR_PROXY_CONNECTION_FAILED'), rules.TOR_DOWN); assert.match(rules.torError(-120, 'ERR_SOCKS_CONNECTION_FAILED'), /ERR_SOCKS/);   // regex-ok: an error code
+  assert.equal(rules.privateIcon(['https://tracker.example/i.png']), null); assert.equal(rules.privateIcon(['https://a.example/i.png', 'data:image/png;base64,AA==']), 'data:image/png;base64,AA==');
+  const host = read('desktop/browser-host.cjs'), ui = read('app/browser-ui.mjs');
+  assert.ok(host.includes("tab.ready = tor ? part.setProxy(TOR_PROXY)") && host.includes('tab.ready.then(') && host.split('.loadURL(').length === 2, 'there is one way to load a page, and it waits for the proxy');
+  assert.equal(host.split("private: tab.isPrivate }").length, 3, 'a new window and "open in new tab" both say the opener was private');
+  assert.ok(ui.includes('private: !!ev.private'), 'and the screen opens it so');
+});

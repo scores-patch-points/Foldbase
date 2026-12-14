@@ -45,7 +45,7 @@ test('1. the package carries the browser the app carries: the screen, the rules,
 
 test('2. the manifest asks for what the panel uses and no more, and the extension pages run no inline script', () => {
   const m = JSON.parse(fs.readFileSync(path.join(here, 'manifest.json'), 'utf8'));
-  assert.deepEqual([...m.permissions].sort(), ['activeTab', 'clipboardWrite', 'downloads', 'history', 'scripting', 'sidePanel', 'storage', 'unlimitedStorage']);
+  assert.deepEqual([...m.permissions].sort(), ['activeTab', 'clipboardWrite', 'declarativeNetRequestWithHostAccess', 'downloads', 'history', 'scripting', 'sidePanel', 'storage', 'unlimitedStorage', 'webNavigation']);
   assert.ok(m.commands['open-browser'], 'a keyboard shortcut opens the panel');
   assert.ok(Number(m.minimum_chrome_version) >= 114, 'the side panel API needs Chrome 114');
   for (const page of ['sidepanel.html', 'popup.html']) assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(fs.readFileSync(path.join(here, page), 'utf8')), `${page} has no inline script`);   // regex-ok: markup
