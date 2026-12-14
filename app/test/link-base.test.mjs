@@ -56,6 +56,7 @@ test('the Android app keeps its own kind of link', () => {
 test('no link, pairing code or file link is still built from this page\'s own address', () => {
   assert.ok(!page.includes("location.origin+location.pathname+'#"), 'index.html builds a link from its own address');
   assert.ok(!nearby.includes('location.origin + location.pathname'), 'nearby-ui.js builds a link from its own address');
-  assert.ok(page.includes('offerCode(l,new URL(linkBase()).origin'), 'the pairing code is left on the address a link opens at');
-  assert.ok(page.includes('relay:\'+location.origin]'), 'a page not on this computer still routes through itself');
+  // 5349097 (foldbase.org on GitHub Pages): a host that serves files only has no relay of its own, so both go through relayAt(), which names its relay (FILES_ONLY) and is the address itself anywhere else
+  assert.ok(page.includes('offerCode(l,relayAt(new URL(linkBase()).origin)'), 'the pairing code is left on the address a link opens at (or the relay of a host that serves files only)');
+  assert.ok(page.includes('relay:\'+relayAt(location.origin)]'), 'a page not on this computer still routes through itself (or its host\'s relay)');
 });
