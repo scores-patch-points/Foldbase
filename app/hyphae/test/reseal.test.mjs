@@ -13,7 +13,7 @@ import * as core from '../../vendor/pharos/core.mjs';
 import * as I from '../../vendor/pharos/identity-pure.mjs';
 import * as A from '../../vendor/pharos/access.mjs';
 import * as E from '../../keys/ins-figure/envelope.mjs';
-import * as R from '../../recovery.mjs';
+import * as R from '../../keys/ins-figure/recovery.mjs';
 import * as S from '../reseal.mjs';
 import { kindTable, HYPHAE_KINDS } from '../kinds.mjs';
 import { latestRuleOf } from '../latest.mjs';

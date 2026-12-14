@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import * as R from '../recovery.mjs';
-import * as P from '../passkey.mjs';
+import * as R from '../keys/ins-figure/recovery.mjs';
+import * as P from '../keys/con-figure/passkey.mjs';
 
 const carrier = () => { const m = new Map(); return { m, list: async () => [...m.keys()], get: async (n) => m.get(n) || null, putNew: async (n, b) => { if (m.has(n)) throw Object.assign(new Error('taken'), { status: 409 }); m.set(n, b); } }; };
 const entry = { link: 'eodb-join:1:SECRETLINKSECRETLINK', label: 'Grants', role: 'Administrator' };

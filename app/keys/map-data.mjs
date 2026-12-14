@@ -1,7 +1,7 @@
 // map-data.mjs: what is WRITTEN about every act of encryption and provisioning, placed on the EO cube (app/vendor/pharos/cells.json: 9 operators x 3 grains = 27 cells).
 // map.mjs derives the rest (which cells are filled, which are empty, the table, the quantum classes) and the test (test/keys-map.test.mjs) checks every claim of "where" still holds.
 //
-// Stamp: 2026-12-14, read at Foldbase 8a97b08 plus the move that made this folder. Scope: app/ only. extension/, desktop/, android/, cloudflare/ and the site were NOT read for this map (typed gap).
+// Stamp: 2026-12-14, read at Foldbase 8a97b08 plus the move that made this folder and the work after it (the outside-agent lease and gate, the post-quantum cosignature, the key-age measure, four unlock modules moved). Scope: app/ only. extension/, desktop/, android/, cloudflare/ and the site were NOT read for this map (typed gap).
 //
 // An ACT is one thing a person or a device does with a key or with who may hold one. kind: 'seal' (it makes, opens, wraps, destroys or vouches for a secret) or 'provision' (it decides who is in, or who may do what).
 // basis says who put the act in its cell, and it is the thing to doubt first:
@@ -14,9 +14,11 @@
 //   mixed      hybrid for a device made after 8a97b08, P-256 for a device that published a P-256 key before (it stays on it until its person moves it)
 //   symmetric  no asymmetric agreement at this act (AES-256, HMAC, a password-stretched key): a quantum computer only halves the exponent
 //   broken     a P-256 key agreement: a recorded copy opens later. A typed gap.
-//   forgery    a signature (Ed25519, ECDSA): needs the computer at attack time, not a recording. A typed gap (no ML-DSA is vendored).
+//   forgery    a signature (Ed25519, ECDSA): needs the computer at attack time, not a recording. A typed gap: ML-DSA-65 is vendored and a cosignature is built and tested (keys/ins-figure/pq-sign.mjs) but the engine does not make or ask for it yet.
 //   channel    the act carries a key in the clear: as safe as the channel it travels. A typed gap where the channel is recorded.
 //   none       no secret is established here
+/** the one stamp: what the map was read at, and what it did not read. The README and the header above say it from here. */
+export const STAMP = '2026-12-14, Foldbase `8a97b08` plus the work after it: the move that made this folder, the outside-agent lease and gate, the post-quantum cosignature, the key-age measure, and four unlock modules moved. Scope: `app/` only. `extension/`, `desktop/`, `android/`, `cloudflare/` and the site were not read for this map (typed gap).';
 export const KINDS = { seal: 'encryption', provision: 'provisioning' };
 export const BASIS = { spec: 'spec', declared: 'declared', nominated: 'nominated' };
 export const STATE = { built: 'built', partly: 'partly' };
@@ -36,7 +38,13 @@ export const ACTS = [
     'The relay itself: list, get and create-only put of ciphertext, and no idea what it holds.'),
   // ---- SIG: attend ------------------------------------------------------------------------------------------------------------------------------------------------------
   A('read-audit', 'provision', 'SIG·Figure', 'spec', 'partly', 'none', ['hyphae/access-journal.mjs', 'JOURNAL'],
-    'Who was given what and when, recorded on the account and never in the pocket.', 'Grants are journaled; reads, removals and key changes are not.'),
+    'Who was given what and when, recorded on the account and never in the pocket.', 'Grants are journaled; reads, removals and key changes are not. An outside agent\'s calls leave one audit row each (agent-gate), kept in memory for the session and not in the journal.'),
+  A('agent-want', 'provision', 'SIG·Ground', 'nominated', 'partly', 'none', ['keys/sig-ground/agent-want.mjs', 'export function want'],
+    'An outside agent (a model provider, an MCP client, the HTTP API) says what it wants: who it is, what for, which tools, and whether it gets sealed or gated content.', 'This is the outside agent\'s want only. The Beacon the spec means (a DEVICE says which slice of the space it wants, so that only that slice is wrapped to it) is still not built: hyphae/test/reseal.test.mjs holds it as a todo.'),
+  A('stay-unlocked', 'seal', 'SIG·Figure', 'nominated', 'built', 'symmetric', ['keys/sig-figure/stay.mjs', 'generateKey'],
+    'A device that has unlocked a space keeps its password locked under a key the browser will not export, so the space opens again without asking.', 'It keeps the files safe from a reader, not the space from someone who can use this browser: any of the lock switches forgets it (its header).'),
+  A('key-age', 'seal', 'SIG·Pattern', 'nominated', 'partly', 'none', ['keys/sig-pattern/key-age.mjs', 'export function keyAge'],
+    'Reads from the log how long the key in use has been in use: since the founder last changed it, or since the log began.', 'A measure and nothing more. There is no limit and no default (when a key is old enough to change is the owner\'s to choose), the clock is the writer\'s own, and neither the engine nor a screen asks for it yet.'),
   // ---- INS: make ------------------------------------------------------------------------------------------------------------------------------------------------------
   A('make-space', 'provision', 'INS·Ground', 'spec', 'built', 'none', ['engine.mjs', 'export async function openSpace'],
     'Makes an empty space, which has one key and one founder.'),
@@ -70,13 +78,25 @@ export const ACTS = [
     'A live stream is sealed chunk by chunk under a key made from a password; each chunk is signed so a relay can check it without the password.', 'The seal is symmetric; the chunk signature is ECDSA P-256.'),
   A('form-seal', 'seal', 'INS·Figure', 'nominated', 'built', 'broken', ['forms.mjs', 'export async function sealReply'],
     'A visitor\'s answer is sealed in their browser to the form\'s public key, so the inbox holds ciphertext.', 'P-256 ECDH. Found 2026-12-14 after QUANTUM.md was first written: a typed gap, untouched by the hybrid change.'),
+  A('recover-from-route', 'seal', 'INS·Figure', 'nominated', 'built', 'symmetric', ['keys/ins-figure/recovery.mjs', 'PBKDF2'],
+    'The device that has a space writes one more object to a route: its full-access share link locked under a passphrase, so a new device can open the space from the route.', 'The strength is the passphrase\'s: anyone who gets the object can try passphrases offline. The 600,000 PBKDF2 rounds are a stated default, not measured (its header says so: a typed gap under nexus rule 13).'),
+  A('pq-cosign', 'seal', 'INS·Figure', 'nominated', 'partly', 'forgery', ['keys/ins-figure/pq-sign.mjs', 'export function cosign'],
+    'A second signature on a signed batch, by an ML-DSA-65 key, so that a batch counts as signed only when both the Ed25519 one and this one check.', 'The primitive and its rules are built and tested (test/pq-sign.test.mjs); the engine does not make or ask for it, so the forgery class is still open. The header of pq-sign.mjs says what is missing.'),
+  A('introduce-direct', 'seal', 'INS·Figure', 'nominated', 'partly', 'forgery', ['peers.mjs', 'm.sig = self.sign('],
+    'Two devices of one space meet directly: each introduction is sealed under the space key, SIGNED by the device making it, and accepted only from a device that holds a grant.', 'Read from the header and the signing lines. The channel after the meeting is the browser\'s DTLS and was not examined, and the body of this 31 KB module was not read.'),
+  A('leave-introduction', 'seal', 'INS·Figure', 'nominated', 'built', 'forgery', ['nostr.mjs', 'schnorr'],
+    'An introduction sealed under the space key is left on a Nostr relay under a throwaway Schnorr key, so two devices can find each other where there is no relay of their own.', 'The signature authenticates the relay event only; the payload is sealed symmetrically, so a forged event holds no space key (its header).'),
   A('pair-devices', 'provision', 'INS·Figure', 'declared', 'built', 'forgery', ['hyphae/kinds.mjs', "'acct-pair+'"],
     'Two of a person\'s devices sign that they are the same person (the pair record).'),
   A('found-account', 'provision', 'INS·Pattern', 'declared', 'partly', 'forgery', ['keys/ins-pattern/account-store.mjs', 'export function createAccount'],
     'A person\'s devices become one account: the first device founds it in a space of its own that only their devices belong to, and the others are added by it (the Convener, hyphae/account.mjs).', 'Not built: a team of different people. If the first device is lost before a second is marked, only a recovery phrase brings the account back.'),
+  A('sign-in-with-key', 'provision', 'INS·Pattern', 'nominated', 'built', 'symmetric', ['keys/ins-pattern/keylogin.mjs', 'foldbase-keylogin/box/1'],
+    'A person\'s own 32-byte secret (what a passkey gives back, or a recovery key) makes, by two separate SHA-256 steps, where their list of spaces is kept on a relay and the lock on each entry, so no account exists anywhere.', 'It cannot be reset: lose every passkey and recovery key and nobody can open the list (its header).'),
   A('recovery-phrase', 'seal', 'INS·Pattern', 'declared', 'built', 'symmetric', ['keys/ins-pattern/account-recovery.mjs', 'makeRecovery'],
     'A written phrase of 160 bits that brings the account back after every device is lost (opt-in).'),
   // ---- SEG: cut ---------------------------------------------------------------------------------------------------------------------------------------------------------
+  A('agent-gate', 'seal', 'SEG·Ground', 'nominated', 'partly', 'none', ['keys/seg-ground/agent-gate.mjs', 'export function makeGate'],
+    'What an outside agent is shown is cut at the edge: sealed (counts only) or gated (names replaced by stand-ins, free text withheld).', 'Pseudonymised is not anonymised: a stand-in still says "the same one again". Free text is withheld unless the owner opens the field, because no reader is wired to find names inside it (nexus rule 8). One audit row per call, holding no values, is kept in memory for the session.'),
   A('destroy-own-keys', 'seal', 'SEG·Ground', 'nominated', 'built', 'none', ['engine.mjs', 'async killSelf'],
     'A device destroys its own keys for good ("dead": irreversible), or only withdraws (reversible).'),
   A('delete-for-good', 'seal', 'SEG·Figure', 'spec', 'built', 'symmetric', ['keys/seg-figure/sealed.mjs', 'objkey:'],
@@ -94,6 +114,10 @@ export const ACTS = [
     'Gives one new device its way into the space (the grant).'),
   A('wrap-to-device', 'seal', 'CON·Figure', 'nominated', 'built', 'mixed', ['keys/con-figure/pq-wrap.mjs', 'export async function wrapKey'],
     'Seals the space key to one device\'s published key: the key half of a grant.'),
+  A('bind-passkey', 'seal', 'CON·Figure', 'nominated', 'built', 'symmetric', ['keys/con-figure/passkey.mjs', 'async function lockingKey'],
+    'A passkey that gives back the same 32 bytes (WebAuthn prf) locks a space\'s password on this device, so the person opens it with a fingerprint, a face or a security key.', 'The password still works, and a passkey belongs to the web address it was made on (its header).'),
+  A('pin-pq-key', 'provision', 'CON·Figure', 'nominated', 'partly', 'forgery', ['keys/ins-figure/pq-sign.mjs', 'export function pinned'],
+    'The first post-quantum key a verifier sees for a device is pinned; a later one is taken only if the pinned key signed it, and two successors are a fork the owner settles.', 'Trust on first use: a forger who has the machine BEFORE the first sight can pin their own key. Not wired (see pq-cosign).'),
   A('bind-node', 'provision', 'CON·Figure', 'nominated', 'built', 'forgery', ['keys/con-figure/account-pockets.mjs', 'bindNode'],
     'A device binds the node key it uses in one pocket to its own device key, once per pocket.'),
   A('map-membership', 'provision', 'CON·Pattern', 'declared', 'partly', 'none', ['hyphae/commons.mjs', 'Cartographer'],
@@ -102,6 +126,8 @@ export const ACTS = [
   A('join-spaces', 'provision', 'SYN·Ground', 'spec', 'partly', 'forgery', ['hyphae/splice.mjs', 'export function joined'],
     'Two pockets become one by an agreement both founders sign, over two logs that stay two (the Splicer).', 'Not built: a device of one pocket asking to join the other from inside it.'),
   // ---- DEF: say what holds ----------------------------------------------------------------------------------------------------------------------------------------------
+  A('agent-lease', 'provision', 'DEF·Pattern', 'spec', 'partly', 'none', ['keys/def-pattern/agent-lease.mjs', 'export function grant'],
+    'The owner lends an outside agent a purpose-bound, expiring, revocable lease: which tools it may call, which fields and files are opened to it, until when. A revoke is a new line, never an edit.', 'owner-authority.md designs leases. This one is a prototype kept as a file, not a signed entry in the log, so the owner\'s other devices do not see it. No expiry has a default: the owner chooses one or no lease is made.'),
   A('relay-pass', 'seal', 'DEF·Ground', 'spec', 'built', 'symmetric', ['keys/def-ground/box.mjs', 'PASS_HEADER'],
     'Who may touch what on a blind relay: each space has its own box, opened by a pass made from the space key for one relay address.'),
   A('set-rules', 'provision', 'DEF·Ground', 'spec', 'built', 'none', ['engine.mjs', 'FOUNDER_ONLY'],
@@ -115,10 +141,14 @@ export const ACTS = [
     'Opening an object tests it against its key and its name, and refuses what does not fit.'),
   A('verify-entry', 'seal', 'EVA·Figure', 'spec', 'built', 'forgery', ['engine.mjs', 'okSet'],
     'Checks that a change really came from who it says (the signature) and that its signer was allowed.'),
+  A('check-lease', 'provision', 'EVA·Figure', 'nominated', 'built', 'none', ['connect/leased.mjs', 'export async function leasedCall'],
+    'Every call an outside agent makes through the tool door (MCP, the HTTP API, the CLI) is checked against its lease first: live, not revoked, tool allowed. Then the answer goes through the gate.', 'The lease file is read again at each call, and a deleted or unreadable one refuses. A call with no lease file behaves as before: making a lease mandatory for a non-local provider is the owner\'s call.'),
+  A('prove-membership-nearby', 'seal', 'EVA·Figure', 'nominated', 'built', 'symmetric', ['nearby.mjs', "name: 'HMAC'"],
+    'Before two phones beside each other exchange anything, each shows it holds the space key (an HMAC over both sides\' fresh random numbers).', 'It encrypts nothing: the link is plain text and every object is sealed by the engine before it leaves (its header). Read from the header; the body was not read.'),
   A('compare-code', 'seal', 'EVA·Figure', 'nominated', 'built', 'none', ['keys/ins-figure/welcome.mjs', 'deviceCode'],
     'Two people compare a short code for a device by eye or by voice.', 'The code hashes the device\'s public key and its box key, so a changed box key stops matching every code already compared.'),
   A('agree-on-head', 'seal', 'EVA·Pattern', 'spec', 'partly', 'forgery', ['witness.mjs', 'head='],
-    'A device records what it has already read of each writer, and says when a place no longer holds a piece it read (the Witness).', 'A signed head= entry would cover a whole prefix with one signature: the cheap place for a post-quantum signature (QUANTUM.md).'),
+    'A device records what it has already read of each writer, and says when a place no longer holds a piece it read (the Witness).', 'A signed head= entry would cover a whole prefix with one signature: the cheap place for a post-quantum signature (QUANTUM.md). pq-cosign is the primitive for it and is not wired.'),
   // ---- REC: change the frame --------------------------------------------------------------------------------------------------------------------------------------------
   A('change-rules', 'provision', 'REC·Ground', 'spec', 'built', 'none', ['engine.mjs', "'dev='"],
     'The founder changes who may do what, from now on.'),
@@ -130,30 +160,34 @@ export const ACTS = [
 
 /** an empty cell is a typed gap, with its reason. kind: 'not-built' (a document says what it would be), 'none-found' (looked, nothing; the stamp is 2026-12-14), 'by-design' */
 export const GAPS = {
-  'SIG·Ground': { kind: 'not-built', why: 'Say which part of the space a device wants, so that only that part is wrapped to it (the Beacon). The key side is a todo in hyphae/test/reseal.test.mjs ("a Beacon\'s declaration of the slice a device wants decides who is wrapped to").' },
-  'SIG·Pattern': { kind: 'none-found', why: 'Keep a record of how long a key has been held and when it is due to change. A search of app/ and hyphae/ for keyAge, rotateEvery, rotateAfter and keyExpir found nothing, and `rotateKeys` is called only by the engine and repack.mjs: a key changes when a person removes a device or asks for it.' },
-  'SYN·Figure': { kind: 'none-found', why: 'Merge two key changes made at the same time (the spec\'s "settlement when it merges the held heads"). `followRekey` in engine.mjs takes the first rekey entry that names the key the device holds; what happens when two founders each wrote one was not examined, and no code that reconciles them was found.' },
+  'SYN·Figure': { kind: 'none-found', why: 'Merge two key changes made at the same time (the spec\'s "settlement when it merges the held heads"). `followRekey` in engine.mjs takes the first rekey entry in the log that names the key the device holds and carries the root\'s signature; no code that reconciles two was found. Examined 2026-12-14: the root seed is made by one device (`seedOf(\'root-seed\')`) and nothing outside tests copies it, and `removeDevices` and `rotateKeys` refuse a guest, so two rekeys from one key would need the founder to race itself (two tabs). That was not reproduced, so no tie-break was added: a change to key-following that nothing shows to be needed cannot be shown to fix anything.' },
   'SYN·Pattern': { kind: 'not-built', why: 'Make one group key out of the keys of several groups. hyphae/SPLICE.md: "The splice moves no key"; letting each side\'s devices read the other\'s log needs a key handed to every device of the other pocket, and is listed there as not built.' },
-  'DEF·Pattern': { kind: 'not-built', why: 'A holon that looks after a whole area for the owner, with its own delegated authority. owner-authority.md designs leases and delegation; node-roles-data.mjs records the cell as a gap.' },
 };
 
 /** the modules moved into app/keys/<cell>/, and why each is in that cell (the folder is the cell: the test checks that every act that points into a folder is in that cell) */
 export const MOVED = {
-  'con-figure': { 'pq-wrap.mjs': 'it binds one key to one device', 'account-pockets.mjs': 'it binds a device to a node in one pocket' },
+  'con-figure': { 'pq-wrap.mjs': 'it binds one key to one device', 'account-pockets.mjs': 'it binds a device to a node in one pocket', 'passkey.mjs': 'it binds one passkey to one space on this device' },
   'ins-figure': {
     'envelope.mjs': 'it makes one sealed object', 'link.mjs': 'it makes an offer under a password', 'welcome.mjs': 'it makes an offer sealed to a device', 'beside.mjs': 'it makes an offer shown on a screen',
     'beside-carry.mjs': 'it carries that offer', 'pim-seal.mjs': 'it makes the mail key', 'agent-seal.mjs': 'it makes the agent\'s sealed files', 'live-crypto.mjs': 'it makes a sealed stream chunk',
+    'recovery.mjs': 'it makes one object that holds the share link under a passphrase', 'pq-sign.mjs': 'it makes a second signature on one signed batch (and checks it, and pins the key that made it: ALSO)',
   },
   'seg-figure': { 'sealed.mjs': 'it cuts one file for good by destroying its key' },
   'def-ground': { 'box.mjs': 'it says who may touch what on a relay' },
   'ins-ground': { 'agent-key.mjs': 'it makes the workspace key' },
-  'ins-pattern': { 'account-store.mjs': 'it founds the account (and also shares its space with the person\'s devices: a second cell, CON·Figure)', 'account-recovery.mjs': 'it makes the way back for a whole account' },
+  'sig-ground': { 'agent-want.mjs': 'it says what an outside agent wants of the whole space' },
+  'sig-figure': { 'stay.mjs': 'it keeps one password so one device need not ask again' },
+  'sig-pattern': { 'key-age.mjs': 'it keeps the record of how long the group\'s key has been held' },
+  'seg-ground': { 'agent-gate.mjs': 'it draws the edge of what an outside agent sees of the whole space' },
+  'def-pattern': { 'agent-lease.mjs': 'it delegates a bounded part of the owner\'s authority to an outside agent' },
+  'ins-pattern': { 'account-store.mjs': 'it founds the account (and also shares its space with the person\'s devices: a second cell, CON·Figure)', 'account-recovery.mjs': 'it makes the way back for a whole account', 'keylogin.mjs': 'it makes a person\'s way in from one secret, with no account' },
 };
 
 /** a moved module also holds acts in another cell: the folder is its main cell and these are the others. A module that does two things is shown, not hidden. */
 export const ALSO = {
   'keys/ins-figure/envelope.mjs': ['EVA·Figure'],      // seal makes (INS·Figure); open tests (EVA·Figure): the cipher pair is one pure module
   'keys/ins-figure/welcome.mjs': ['EVA·Figure'],       // the offer (INS·Figure) and the short code compared for a device (EVA·Figure)
+  'keys/ins-figure/pq-sign.mjs': ['CON·Figure'],       // the second signature (INS·Figure), its check, and the pin of the key that made it (CON·Figure)
 };
 
 /** an act that is placed on the cube and whose file is NOT in keys/, and why it stays where it is */
@@ -164,6 +198,10 @@ export const STAYS = {
   'forms.mjs': 'the form builder and the sealing of its answers are one file: split before moving (form-seal is a typed quantum gap)',
   'setup/wizard.mjs': 'the published `foldbase-setup` command points at it (package.json bin; a test asserts it)',
   'witness.mjs': 'about what was read, not about a key: its place in a key map is the signed head, so the act is mapped and the file left',
+  'connect/leased.mjs': 'the lease at the tool door: it belongs beside connect/tools.mjs that calls it, which is the single choke point of the MCP server, the HTTP API and the CLI',
+  'peers.mjs': 'a transport (the direct route); the introduction act is mapped where it stands and the module is imported by the page and the engine',
+  'nearby.mjs': 'a transport (a phone beside this one); the membership proof is mapped where it stands',
+  'nostr.mjs': 'a transport (an introduction on a relay); the act is mapped where it stands',
   'hyphae/': 'the Hyphae library is its own boundary (hyphae/SEAM.md and its seam test); its modules carry their own cell in a header or a kind and are mapped where they stand',
   'vendor/pharos/': 'vendored, never edited',
 };
@@ -183,15 +221,12 @@ export const UNPLACED = {
   'inbox-worker.mjs': 'the blind inbox on Cloudflare (a carrier): cell uncertain, reading needed',
   'live-publish.mjs': 'the sending side of a sealed stream; the act is stream-seal and its shared code is keys/ins-figure/live-crypto.mjs',
   'live-viewer.js': 'the viewing side of a sealed stream; same act (stream-seal)',
-  'nearby.mjs': 'sync with a phone beside this one (Bluetooth, no internet): cell uncertain, reading needed',
+  'nearby.mjs': 'placed: see STAYS',
   'net.mjs': 'placed: see STAYS',
-  'nostr.mjs': 'an introduction left on a Nostr relay; secp256k1 Schnorr, fixed by the protocol, throwaway keys, authenticity only (QUANTUM.md)',
-  'passkey.mjs': 'reopen a password space with a passkey: an unlock act, cell uncertain, reading needed',
-  'peers.mjs': 'the direct route between browsers (DTLS) and the first meeting beside: transport, not yet read for the cube',
+  'nostr.mjs': 'placed: see STAYS',
+  'peers.mjs': 'placed: see STAYS',
   'people.js': 'page glue that opens what the mail key sealed (pim-seal); not a key act of its own',
-  'recovery.mjs': 'reopen a space on a new device from a route that holds ciphertext: an unlock act, cell uncertain, reading needed',
   'security-demo.mjs': 'a demonstration of the commons security suite',
-  'stay.mjs': 'reopen a space without asking on a device that has unlocked it: an unlock act, cell uncertain, reading needed',
   'vaccine-make.mjs': 'the maker key of a vaccine giver (commons-vaccine): signing; reading needed',
 };
 
@@ -212,6 +247,12 @@ export const FINDINGS = [
   { id: 'forms-quantum', title: 'Form answers are sealed with P-256 ECDH, which QUANTUM.md missed at first',
     evidence: ['forms.mjs', 'export async function sealReply'], spec: 'QUANTUM.md inventory (row added 2026-12-14)',
     falsifier: 'If forms are never kept long enough to be worth recording (an answer is collected and deleted within hours), the harvest-now-decrypt-later cost is small. Whether collecting an answer deletes the sealed bytes from the inbox was not checked.' },
+  { id: 'form-seal-closure', title: 'The hybrid KEM cannot be put in the form page without a build step, and the page is where the P-256 seal runs',
+    evidence: ['forms.mjs', 'sealReply.toString()'], spec: 'forms.mjs: the form is ONE self-contained page and `sealReply` is written into it as source (`sealReply.toString()`); it uses nothing from the module',
+    falsifier: 'Measured 2026-12-14 (exploratory, one count): the import closure of vendor/pharos/vendor/noble-pq/hybrid.js is 620,618 bytes raw in 23 files (about 280,000 with comments and blank lines removed, not minified), and the repo has no bundler. A bundler or a hand-cut ML-KEM + X25519 + SHA-3 subset would change that; a hand-cut copy would be a second KEM implementation, which this app keeps in one place. Nothing here says the page cannot carry that much: no limit was found or tested.' },
+  { id: 'rekey-one-root', title: 'Two rekeys from one key would need the founder to race itself; none was reproduced',
+    evidence: ['engine.mjs', "seedOf('root-seed')"], spec: 'the SYN·Figure gap in this map (merge two key changes made at the same time)',
+    falsifier: 'A grep of app/ outside tests (2026-12-14) finds the root seed made and read in engine.mjs only and shredded on leaving, and the founder-only guards on removeDevices and rotateKeys. A path that copies the seed to a second device, or two tabs of one founder that each rotate from the same key, would make two rekeys from one key and make `followRekey` pick by log order.' },
   { id: 'vault-unwired', title: 'The split key (Shamir) is built and nothing uses it',
     evidence: ['hyphae/vault.mjs', 'export function split'], spec: 'hyphae/vault.mjs header: "A VAULT space splits its key k-of-n across the person\'s own nodes"',
     falsifier: 'A grep of app/ outside test/ for the module name finds no importer (2026-12-14). A dynamic import by a computed name would hide one.' },

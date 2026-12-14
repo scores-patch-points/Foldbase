@@ -8,6 +8,8 @@
 // The provider is anything that speaks the OpenAI chat-completions shape with tools (OpenAI, Ollama, Groq, OpenRouter, vLLM…).
 
 import { place } from './oc-find.mjs';
+import { makeGate, gateFs } from './keys/seg-ground/agent-gate.mjs';
+import { live as leaseLive } from './keys/def-pattern/agent-lease.mjs';
 
 export const VERSION = '1';   // the loop's behaviour; shown in the panel, bumped when a round of work changes it
 
@@ -148,26 +150,34 @@ async function chat({ url, key, model, messages, tools, signal, fetchImpl, strea
 
 /**
  * run a task: the model reads and changes the workspace until it answers without asking for a tool.
- * {provider:{url,key,model,stream?}, fs, task, history, maxSteps, signal, onText, onTool, onStep}
+ * {provider:{url,key,model,stream?}, fs, task, history, maxSteps, signal, onText, onTool, onStep, lease?, revoked?, referentsOf?, onAudit?}
  * -> {text, steps, changes, stopped}
+ *
+ * `lease` (keys/def-pattern/agent-lease.mjs) is for a model that is NOT the person's own: the workspace it is handed is gated (what is already there is named by handles and read only where the owner opened a path;
+ * what it writes passes), its answers come back with the handles put back for the owner, and the loop ends when the lease does ({stopped: 'lease'}). Without a lease nothing changes: whether an outside provider should
+ * be refused without one is the owner's call (typed gap).
  */
-export async function run({ provider = {}, fs, task, history = [], maxSteps = 20, signal, onText = () => {}, onTool = () => {}, onStep = () => {}, fetchImpl = fetch } = {}) {
+export async function run({ provider = {}, fs, task, history = [], maxSteps = 20, signal, onText = () => {}, onTool = () => {}, onStep = () => {}, fetchImpl = fetch, lease = null, revoked = [], referentsOf = null, onAudit = () => {} } = {}) {
   if (!provider.url || !provider.model) throw new Error('the agent needs a model: set its address and name');
   if (!fs) throw new Error('the agent needs a workspace to work in');
   // the prompts are the whole of what this sends: an address that carries them in the clear to another machine is not used
   const at = place(provider.url);
   if (at.abs && !at.encrypted) throw new Error(`${provider.url} is not encrypted, so nothing was sent: the task and the files it reads would be readable on the way. Use https, an .onion address, or a model on this computer`);
+  const gate = lease ? makeGate(lease, { referentsOf, audit: onAudit }) : null;
+  if (gate) fs = gateFs(fs, gate, lease);
   const set = makeTools(fs);
+  const said = (t) => (gate ? gate.reveal(t) : t);
   const messages = [...history, { role: 'user', content: String(task || '') }];
   const changes = [];
   const before = async (p) => { try { return String(await fs.read(p)); } catch { return null; } };
 
   for (let step = 1; step <= maxSteps; step++) {
+    if (lease) { try { leaseLive(lease, { revoked }); } catch (e) { return { text: said(''), steps: step - 1, changes, stopped: 'lease', why: e.message }; } }
     onStep({ step, messages: messages.length });
     const r = await chat({ ...provider, messages, tools: set.schema(), signal, fetchImpl });
-    if (r.text) onText(r.text);
+    if (r.text) onText(said(r.text));
     messages.push({ role: 'assistant', content: r.text || null, ...(r.toolCalls.length ? { tool_calls: r.toolCalls } : {}) });
-    if (!r.toolCalls.length) return { text: r.text, steps: step, changes, stopped: 'answered', usage: r.usage };
+    if (!r.toolCalls.length) return { text: said(r.text), steps: step, changes, stopped: 'answered', usage: r.usage };
 
     for (const call of r.toolCalls) {
       let args = {};

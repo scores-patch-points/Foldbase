@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import * as Stay from '../stay.mjs';
+import * as Stay from '../keys/sig-figure/stay.mjs';
 
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const between = (from, to) => { const a = page.indexOf(from), b = page.indexOf(to, a); assert.ok(a >= 0 && b > a, `index.html no longer has ${from}`); return page.slice(a, b); };

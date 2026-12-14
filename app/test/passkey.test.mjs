@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import * as P from '../passkey.mjs';
+import * as P from '../keys/con-figure/passkey.mjs';
 import fs from 'node:fs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';

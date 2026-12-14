@@ -8,10 +8,10 @@
 //
 // WHAT THE PHRASE IS. Whoever holds it can lock out every device and take the account over. That is what it is for, and it is why it is shown once and kept nowhere: not in a record, a
 // store or a place of any device. Nothing in here writes it down; it is an argument, used, and gone. It is 160 random bits in the form the app already writes a recovery key in
-// (app/recovery.mjs `newRecoveryKey`), because the node is made from it by a single hash and a phrase a person chose could be guessed offline. `isPhrase` refuses anything else.
+// (app/keys/ins-figure/recovery.mjs `newRecoveryKey`), because the node is made from it by a single hash and a phrase a person chose could be guessed offline. `isPhrase` refuses anything else.
 //
 // WHERE THE NEW DEVICE FINDS THE ACCOUNT is not in here: this module needs the account's records, and a device with nothing but a phrase has none. The link that opens the account's space
-// is kept locked under the same phrase (app/keys/ins-pattern/account-recovery.mjs, on top of app/keylogin.mjs), and the records come from that space.
+// is kept locked under the same phrase (app/keys/ins-pattern/account-recovery.mjs, on top of app/keys/ins-pattern/keylogin.mjs), and the records come from that space.
 //
 // Typed gaps:
 //   - One phrase makes one node, and a second `recoverRecords` with it puts out the device the first one made (whoever holds the phrase is the account). The phrase stays good until a device ends it.
@@ -31,7 +31,7 @@ export const RECOVERY_LABEL = 'recovery phrase';
 
 export class RecoveryError extends Error { constructor(code, message) { super(message); this.name = 'RecoveryError'; this.code = code; } }
 
-// The written form: FBRK, then eight groups of four of 32 symbols that cannot be misread on paper (no I, O, 0 or 1). It is the form app/recovery.mjs writes out (a test holds the two together).
+// The written form: FBRK, then eight groups of four of 32 symbols that cannot be misread on paper (no I, O, 0 or 1). It is the form app/keys/ins-figure/recovery.mjs writes out (a test holds the two together).
 const SYMBOLS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** is this text a phrase in its written form (capitals, dashes, eight groups of four)? Anything else, a short word or a sentence a person chose, is refused: it could be guessed. */
 export function isPhrase(text) {
@@ -42,7 +42,7 @@ export function isPhrase(text) {
 
 /**
  * the node a phrase makes: { pub, priv }, a signing key, the same one every time. Made by hashing the phrase under a name of its own, so that the key is not any other thing the
- * phrase makes elsewhere (the lock on the saved link: app/keylogin.mjs). Needs a signature provider to have been given (identity.mjs `useCrypto`), as account.mjs does.
+ * phrase makes elsewhere (the lock on the saved link: app/keys/ins-pattern/keylogin.mjs). Needs a signature provider to have been given (identity.mjs `useCrypto`), as account.mjs does.
  */
 export function nodeFromPhrase(phrase) {
   if (!isPhrase(phrase)) throw new RecoveryError('BAD_PHRASE', 'that is not a recovery phrase');

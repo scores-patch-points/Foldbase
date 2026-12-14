@@ -7,7 +7,7 @@
 // the box, fetches the list, and opens the space. A person with both a passkey and a recovery key has the entry kept under each, so either opens it, and losing one is not the end.
 //
 // What this does not do: it cannot be reset. Lose every passkey and every recovery key and the list cannot be opened, by anyone, including the relay. That is the point.
-import * as R from './recovery.mjs';
+import * as R from '../ins-figure/recovery.mjs';
 const te = new TextEncoder();
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
 const digest = async (label, bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...te.encode(label), ...bytes])));
