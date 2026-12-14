@@ -59,6 +59,7 @@ const ALLOW = [
   { file: 'app/pim.mjs', has: 'app-passwords', why: "Yahoo's own settings URL" },
   { file: 'app/logins.mjs', has: ['google-web', 'accounts.google.com', 'Google sign-in page'], why: 'the page-only entry: a link, no integration' },
   { file: 'desktop/browser-host.cjs', has: 'accounts\\.(google|youtube)', why: 'the sign-in host match: a user-agent exception, no integration' },
+  { file: 'desktop/main.cjs', has: "app.getPath('appData')", why: "Electron's own API name for the per-user data folder; nothing to do with Google" },
 ];
 
 function* walk(dir) {
