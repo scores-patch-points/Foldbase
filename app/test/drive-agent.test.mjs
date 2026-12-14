@@ -17,7 +17,7 @@ function fakeDrive({ findFails = {}, toast = (said) => said, candidates = [{ i: 
     log,
     async go(url) { log.push(['go', url]); },
     async find(text) { log.push(['find', text]); const n = seen[text] = (seen[text] || 0) + 1; return n <= (findFails[text] || 0) ? null : { x: 1, y: 1, text }; },
-    async click(at) { log.push(['click', at.text]); if (at.text === 'Upload file' || at.text === 'Sign in') groundSig = 'g' + (Number(groundSig.slice(1)) + 1); },
+    async click(at) { log.push(['click', at.text]); if (at.text === 'Upload file' || at.text === 'Continue') groundSig = 'g' + (Number(groundSig.slice(1)) + 1); },
     async armChooser() { armed = true; },
     async setFiles(file) { log.push(['setFiles', file]); const ok = armed; armed = false; if (ok) said = '1 upload complete'; return ok; },
     async toast() { return toast(said); },
@@ -60,14 +60,14 @@ test('a step that is not there yet is retried, and the retry is what makes it wo
   assert.equal(d.log.filter((x) => x[0] === 'click' && x[1] === 'New').length, 1, 'found on the second look, clicked once');
 });
 
-test('when the plain finders see nothing, the local model may choose among the controls the page shows - and only those', async () => {
+test('the ordinary matching does most of the work: when the goal\'s own words name a control, the model is never asked', async () => {
   let asked = null;
-  const smart = { ask: async (model, prompt) => { asked = prompt; return '1'; } };   // 'File upload' ranks first
-  const d = fakeDrive({ findFails: { 'File upload': 99 } });
+  const smart = { ask: async (model, prompt) => { asked = prompt; return '1'; } };
+  const d = fakeDrive({ findFails: { 'File upload': 99 } });   // the exact finder fails; the words still match
   const agent = makeAgent({ driver: d, smart, attempts: 1, backoffMs: 1, toastMs: 300 });
   await agent.upload('f1');
-  assert.ok(asked && asked.includes('1. menuitem "File upload"') && asked.includes('2. button "New"'), 'the model was shown the page\'s real controls, best fit first');
-  assert.ok(d.log.some((x) => x[0] === 'click' && x[1] === 'File upload'), 'and its choice was the thing clicked');
+  assert.equal(asked, null, 'no model call');
+  assert.ok(d.log.some((x) => x[0] === 'click' && x[1] === 'File upload'), 'the control the words named was clicked');
 });
 
 test('learning: a renamed control is found by the model ONCE; the verified choice becomes a hint the next run uses without the model', async () => {
@@ -78,11 +78,11 @@ test('learning: a renamed control is found by the model ONCE; the verified choic
   const learn = (x) => learned.push(x);
   const run = () => { const d = fakeDrive({ findFails: { 'File upload': 99 }, candidates: renamed }); return { d, agent: makeAgent({ driver: d, smart: { ask }, hints, learn, attempts: 1, backoffMs: 1, toastMs: 300 }) }; };
   const one = run(); await one.agent.upload('f1');
-  assert.equal(asks, 1, 'the model had to choose');
+  assert.equal(asks, 0, 'the words matched it: no model');
   assert.deepEqual(hints.get('site.example :: file-upload'), { text: 'Upload file', aria: '', role: 'menuitem' }, 'the verified choice was kept, for this site');
   assert.deepEqual(learned.map((x) => x.goal), ['site.example :: file-upload']); assert.equal(learned[0].concept, 'file-upload', 'the referent is the concept, not the words');
   const two = run(); await two.agent.upload('f2');
-  assert.equal(asks, 1, 'the second run did not ask the model: the hint found it');
+  assert.equal(asks, 0, 'the second run used the hint');
   assert.ok(two.d.log.some((x) => x[0] === 'click' && x[1] === 'Upload file'), 'it clicked the renamed control');
 });
 
@@ -116,23 +116,25 @@ test('a chooser-verified upload learns too: the pick is kept once the file choos
 });
 
 test('the ground decides: a figure that changes nothing is not offered again, and the one that changes it is learned', async () => {
-  const candidates = [{ i: 1, role: 'button', text: 'New' }, { i: 2, role: 'button', text: 'Sign out' }, { i: 3, role: 'button', text: 'Sign in' }];
+  // the page's real sign-in is labelled "Continue": the words point at "Sign in", which does nothing there
+  const candidates = [{ i: 1, role: 'button', text: 'Continue' }, { i: 2, role: 'button', text: 'Sign in' }];
   const prompts = [];
-  let n = 0;
-  const ask = async (model, prompt) => { prompts.push(prompt); return ['2', '1'][n++] || '1'; };   // the model first picks the wrong one, then the right one (the list is renumbered after each miss)
-  const d = fakeDrive({ candidates, findFails: { 'sign in': 99 } });   // no control is called that: only the model can choose
+  const ask = async (model, prompt) => { prompts.push(prompt); return '1'; };   // with "Sign in" excluded, only "Continue" is left
+  const d = fakeDrive({ candidates, findFails: { 'sign in': 99 } });
   const hints = new Map();
   const agent = makeAgent({ driver: d, smart: { ask }, hints, attempts: 2, backoffMs: 1 });
   await agent.pick('sign in', {});
-  assert.deepEqual(d.log.filter((x) => x[0] === 'click').map((x) => x[1]), ['Sign out', 'Sign in'], 'the wrong figure changed nothing, so the next try picked another');
-  assert.ok(!prompts[1].includes('"Sign out"'), 'the one that changed nothing is not offered again');
-  assert.deepEqual(hints.get('site.example :: sign'), { text: 'Sign in', aria: '', role: 'button' }, 'the figure that changed the ground as asked is learned');
+  assert.deepEqual(d.log.filter((x) => x[0] === 'click').map((x) => x[1]), ['Sign in', 'Continue'], 'the words picked first; it changed nothing, so the next try picked another');
+  assert.equal(prompts.length, 1, 'the model was asked only once, after the ordinary matching was spent');
+  assert.ok(!prompts[0].includes('"Sign in"'), 'the one that changed nothing is not offered again');
+  assert.deepEqual(hints.get('site.example :: sign'), { text: 'Continue', aria: '', role: 'button' }, 'the figure that changed the ground as asked is learned');
 });
 
 test('the model cannot make something up: an answer that names no control clicks nothing', async () => {
+  const candidates = [{ i: 1, role: 'button', text: 'New' }, { i: 2, role: 'menuitem', text: 'Open' }];   // none of them is about uploading
   const smart = { ask: async () => '99' };
-  const d = fakeDrive({ findFails: { 'File upload': 99 } });
+  const d = fakeDrive({ findFails: { 'File upload': 99 }, candidates });
   const agent = makeAgent({ driver: d, smart, attempts: 1, backoffMs: 1, toastMs: 300 });
   await assert.rejects(agent.upload('f1'), /not on the page/);
-  assert.ok(!d.log.some((x) => x[0] === 'click' && String(x[1]).startsWith('candidate')), 'nothing invented was clicked');
+  assert.ok(!d.log.some((x) => x[0] === 'click' && x[1] !== 'New'), 'nothing invented was clicked (New is the menu it must open first)');
 });
