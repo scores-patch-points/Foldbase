@@ -17,7 +17,17 @@ What it does, and does not do:
 - The page finds the Browser's host as `window.foldbaseHost.browser` (preload.cjs), which is where Foldbase looks for it; anywhere else Browse is the framed browser.
 - The window shows Foldbase and only Foldbase: a link meant for elsewhere opens in your own browser. Each tab is sandboxed; a page asks (through Foldbase's screen) before it may use the camera, microphone, location or notifications, and USB, serial and HID are never offered.
 - Its data is its own: a profile in this app's folder, not Brave's or Chrome's. To bring a space over, link the devices or move it by file.
-- Not done yet: an installer (`electron-builder`), blocking third-party cookies, the Mac launcher choosing this app over a browser window.
+- Not done yet: a signed and notarized installer, blocking third-party cookies.
+
+## One file to give someone
+
+```sh
+node desktop/pack-mac.mjs --out Foldbase-mac.zip
+```
+
+A Mac app with Electron and a copy of the committed code inside, for the chip of that Electron (Apple silicon or Intel). Whoever gets it needs nothing installed. Each time it opens it brings the code up to GitHub's `main` with the Mac launcher's updater (`app/local/update.mjs`), and goes back if the new copy does not start. Electron and `packed-boot.cjs` change only with a new download.
+
+It is signed only ad hoc, so macOS blocks it once: System Settings, Privacy & Security, Open Anyway. Nothing proves who wrote a commit, so whoever can push to `main` runs code on every computer with this app.
 
 `FOLDBASE_DEBUG_PORT=<n>` opens Chromium's debugging port on this computer, for checking what a window shows. Leave it unset otherwise.
 
