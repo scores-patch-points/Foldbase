@@ -3475,7 +3475,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(ENGINE.mirror)h+='<div class="note">This device is a mirror of the space.</div>';
  else if(role==='guest')h+='<div class="note">You joined this space. Ask whoever shared it with you for their sign-in code, and open the link it points to.</div>';
  else if(U.qr)h+=scopePickerHtml()+'<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><img id="qrimg" alt="Sign-in code" style="width:min(360px,100%);aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated"><div style="flex:1;min-width:260px"><div class="note"><b>'+(U.codeKind==='mirror'?'View-only code.':'Sign-in code for your other device.')+'</b> '+scopeLine()+' '+(window.EODB_SHELL?'Point the other phone\'s camera at it, or copy the link and paste it there. <b>This code does not expire:</b> anyone who photographs it can join until you stop sharing or remove them.':'Point your other device\'s camera at it, or open this link there. It works once, for ten minutes.')+'</div><input readonly style="width:100%;margin-top:8px" value="'+esc(U.codeLink)+'" onclick="this.select()"><div class="fh" style="margin-top:8px"><button class="b p" onclick="navigator.clipboard.writeText(U.codeLink)">Copy link</button><button class="b" onclick="showSignIn(U.codeKind===\'mirror\')">New code</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
- else h+=scopePickerHtml()+'<div class="note" style="margin:0 0 10px">Scan this code with your other device to open this space there.</div><button class="b p" onclick="showSignIn()">'+ic('link')+' Add a device</button>';
+ else h+=scopePickerHtml()+'<div class="note" style="margin:0 0 10px">Add this space to another device: beside you, with a link, or by file.</div><button class="b p" onclick="addDeviceSheet()">'+ic('link')+' Add a device</button>';
  // the one way in is "Add a device"; the rest are folded away
  h+='<details style="margin-top:10px"><summary class="note" style="cursor:pointer">More ways to add a device</summary>';
  if(role!=='guest')h+='<div style="margin-top:10px"><button class="b" onclick="showSignIn(true)">'+ic('eye')+' Link a view-only device</button></div><div class="note">A mirror sees the databases picked above, and can change nothing.</div>';
@@ -4181,6 +4181,15 @@ async function besideOpen(){
     h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.vpnAfter,true);});
   }catch(e){besideStop();closeM();alert(C.failed+': '+(e&&e.message||e));}
 }
+/* every way to get this space onto another device, in one chooser: beside you (no internet), a sign-in link (needs an https relay this copy can be reached at), or a sealed file */
+function addDeviceSheet(){
+ const link=linkBase();
+ const way=(ok,icon,name,line,go)=>'<button class="b'+(ok?'':' g')+'" style="width:100%;justify-content:flex-start;margin-top:8px" '+(ok?'onclick="closeM();'+go+'"':'disabled')+'>'+ic(icon)+' '+esc(name)+'</button><div class="note" style="margin:0 0 6px 2px">'+esc(line)+'</div>';
+ openSheet('<div class="fh" style="margin-bottom:6px"><h2>Add a device</h2><button class="b g" style="margin-left:auto" onclick="closeM()">'+ic('x')+'</button></div>'
+  +way(true,'broadcast','Beside you','No internet needed: show a code here and scan it with the other device.',"besideOpen()")
+  +way(!!link,'link','With a sign-in link',link?'Open a link on the other device.':'Off here: it needs an https relay this copy can be reached at, so another device could not open its links.',"showSignIn()")
+  +way(true,'upload-simple','By file','Save the space as a sealed file and open it on the other device.',"U.setsec='backup';render()"));
+}
 async function besideReply(text){
   const C=EODB_NETUI.COPY.beside,h=BESIDE;if(!h)return false;
   const t=text!==undefined?text:((document.getElementById('besidein')||{}).value||'');
@@ -4266,7 +4275,8 @@ async function joinScan(){
 }
 /** what the new device shows while the connection is made: its own code, to be read by the first device */
 window.EODB_BESIDE_SHOWN=async code=>{BESIDE_REPLY=code;bootScreen(EODB_NETUI.besideShowHtml({esc,ic}));const img=document.getElementById('besideqr2');if(img)img.src=await qrFor(code);};
-async function netMakeLink(){try{await shareSpace();}catch(e){alert('The link was not made: '+(e&&e.message||e));return;}if(U.shareLink)openNetwork();}
+async function netMakeLink(){if(!window.EODB_SHELL&&!linkBase())return addDeviceSheet();   // no relay to be reached at: the other ways, instead of an alert that ends there
+ try{await shareSpace();}catch(e){alert('The link was not made: '+(e&&e.message||e));return;}if(U.shareLink)openNetwork();}
 function netCopyLink(){copyLink();}
 function netSendLink(){sendSpace();}
 function wizHave(){const s=netSummary(),u=s?s.places.map(p=>p.uri):[];return {relay:u.some(x=>x.startsWith('relay:')||x.startsWith('http:'))};}
