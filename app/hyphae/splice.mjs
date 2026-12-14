@@ -45,7 +45,7 @@ const partyShape = (p) => !!p && typeof p === 'object' && isPub(p.root) && isPub
  * so a change there fails closed here), which means a forwarder cannot swap one: only the device's own
  * signature verifies. Returns { valid: [{ device, box }], invalid: [device|'?'...] }.
  */
-const isBoxBody = (b) => !!b && typeof b === 'object' && isPub(b.device) && typeof b.box === 'string' && /^[0-9a-f]{130}$/i.test(b.box) && isSig(b.sig);
+const isBoxBody = (b) => !!b && typeof b === 'object' && isPub(b.device) && typeof b.box === 'string' && (/^[0-9a-f]{130}$/i.test(b.box) || /^xw1\.[0-9a-f]{2432}$/i.test(b.box)) && isSig(b.sig);   // regex-ok: key format: a P-256 point, or "xw1." and an X-Wing public key (1216 bytes), app/pq-wrap.mjs
 export function validPartyBoxes(party) {
   const list = party && Array.isArray(party.boxes) ? party.boxes : [];
   const valid = [], invalid = [];
