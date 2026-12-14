@@ -1,0 +1,51 @@
+{
+  "note": "Goals for the any-language / typo test. Written 2026-12-14 BEFORE the change they measure, by the assistant; not checked by native speakers. 'dev' was built against; 'held' is only scored.",
+  "scenes": {
+    "drive": [["button","New"],["button","Search"],["menuitem","File upload","menu"],["menuitem","Folder upload","menu"]],
+    "files": [["button","Delete all"],["button","Download"],["button","Upload"],["button","Share"]],
+    "consent": [["button","Accept all","dialog"],["button","Reject all","dialog"],["button","Settings"]],
+    "note": [["button","Share note"],["button","Discard"],["button","Save as file"]],
+    "drive-de": [["button","Neu"],["button","Suchen"],["menuitem","Datei hochladen","menu"],["menuitem","Ordner hochladen","menu"]],
+    "files-ja": [["button","すべて削除"],["button","ダウンロード"],["button","アップロード"],["button","共有"]]
+  },
+  "scene-language": { "drive": "en", "files": "en", "consent": "en", "note": "en", "drive-de": "de", "files-ja": "ja" },
+  "intents": {
+    "upload":  { "scene": "drive",   "want": "File upload" },
+    "upload2": { "scene": "files",   "want": "Upload" },
+    "delete":  { "scene": "files",   "want": "Delete all" },
+    "accept":  { "scene": "consent", "want": "Accept all" },
+    "reject":  { "scene": "consent", "want": "Reject all" },
+    "save":    { "scene": "note",    "want": "Save as file" },
+    "print":   { "scene": "note",    "want": null },
+    "de-upload": { "scene": "drive-de", "want": "Datei hochladen" },
+    "ja-upload": { "scene": "files-ja", "want": "アップロード" },
+    "ja-delete": { "scene": "files-ja", "want": "すべて削除" }
+  },
+  "dev": {
+    "en":      { "upload": "upload a file", "upload2": "upload", "delete": "delete everything", "accept": "accept all", "reject": "reject all", "save": "save it as a file", "print": "print the page" },
+    "en-typo": { "upload": "fiel uplaod", "upload2": "uplod", "delete": "delet evrything", "accept": "acept all", "reject": "rejct al", "save": "sve as fiel", "print": "prnt the pgae" },
+    "es":      { "upload": "subir un archivo", "upload2": "subir", "delete": "eliminar todo", "accept": "aceptar todo", "reject": "rechazar todo", "save": "guardar como archivo", "print": "imprimir la página" },
+    "fr":      { "upload": "téléverser un fichier", "upload2": "téléverser", "delete": "tout supprimer", "accept": "tout accepter", "reject": "tout refuser", "save": "enregistrer dans un fichier", "print": "imprimer la page" },
+    "zh":      { "upload": "上传文件", "upload2": "上传", "delete": "删除全部", "accept": "全部接受", "reject": "全部拒绝", "save": "保存为文件", "print": "打印页面" },
+    "ru":      { "upload": "загрузить файл", "upload2": "загрузить", "delete": "удалить всё", "accept": "принять все", "reject": "отклонить все", "save": "сохранить как файл", "print": "распечатать страницу" }
+  },
+  "synonyms": {
+    "note": "Added after the first dev runs, before the refusal rule was written, to measure what that rule costs: other words for the same act.",
+    "en": { "upload": "add a document", "upload2": "send my file up", "delete": "remove everything", "accept": "i agree", "reject": "decline", "save": "keep a copy", "print": "make a paper copy" }
+  },
+  "pages": {
+    "note": "Pages NOT in English, goals in other tongues. Written before this split was ever run.",
+    "en": { "de-upload": "upload a file", "ja-upload": "upload", "ja-delete": "delete everything" },
+    "es": { "de-upload": "subir un archivo", "ja-upload": "subir", "ja-delete": "eliminar todo" },
+    "zh": { "de-upload": "上传文件", "ja-upload": "上传", "ja-delete": "删除全部" },
+    "typo": { "de-upload": "Datie hochladne", "ja-upload": "uplod", "ja-delete": "delet evrything" }
+  },
+  "held": {
+    "en-typo2": { "upload": "uplaod my flie", "upload2": "upolad", "delete": "dlete al", "accept": "accpet everythign", "reject": "rejetc all pls", "save": "svae as a fil", "print": "pritn this" },
+    "de":       { "upload": "eine Datei hochladen", "upload2": "hochladen", "delete": "alles löschen", "accept": "alle akzeptieren", "reject": "alle ablehnen", "save": "als Datei speichern", "print": "Seite drucken" },
+    "pt":       { "upload": "enviar um arquivo", "upload2": "carregar", "delete": "apagar tudo", "accept": "aceitar tudo", "reject": "rejeitar tudo", "save": "salvar como arquivo", "print": "imprimir a página" },
+    "ja":       { "upload": "ファイルをアップロード", "upload2": "アップロード", "delete": "すべて削除", "accept": "すべて同意する", "reject": "すべて拒否", "save": "ファイルとして保存", "print": "ページを印刷" },
+    "ar":       { "upload": "رفع ملف", "upload2": "رفع", "delete": "حذف الكل", "accept": "قبول الكل", "reject": "رفض الكل", "save": "حفظ كملف", "print": "طباعة الصفحة" },
+    "hi":       { "upload": "फ़ाइल अपलोड करें", "upload2": "अपलोड करें", "delete": "सब हटाएं", "accept": "सभी स्वीकार करें", "reject": "सभी अस्वीकार करें", "save": "फ़ाइल के रूप में सहेजें", "print": "पृष्ठ प्रिंट करें" }
+  }
+}

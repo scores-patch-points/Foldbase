@@ -1,0 +1,5 @@
+stamped 2026-12-14T17:53:38Z, before experiment 3 was scored
+a236f107f978359f4d7dc16bb595501f8571f9c67f2b11c13e6e46f77bdf8e15  ask-massive-PREREG.md
+af68a0863ced51273c03ec66cf6da4e8037d5699b228a8b43f90a4f0d0fbe920  ask-massive.mjs
+ebbfa74bc45dc5ba84293c918c43b28f04ad9ad0c2af9849e26e7d41ea3f9a3c  unsure.mjs
+bdf582de5c7cd6f993705d5a8fedc5e65d5331948a168f0f2932a67a71bc1fad  traces.mjs

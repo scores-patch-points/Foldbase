@@ -1,0 +1,206 @@
+{"agent":"before","split":"dev","label":"DEV","tongue":"en","intent":"upload","goal":"upload a file","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en","intent":"upload2","goal":"upload","want":"Upload","got":"Upload","verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en","intent":"delete","goal":"delete everything","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en","intent":"accept","goal":"accept all","want":"Accept all","got":"Accept all","verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en","intent":"reject","goal":"reject all","want":"Reject all","got":"Reject all","verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en","intent":"save","goal":"save it as a file","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en","intent":"print","goal":"print the page","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en-typo","intent":"upload","goal":"fiel uplaod","want":"File upload","got":"New","verdict":"WRONG"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en-typo","intent":"upload2","goal":"uplod","want":"Upload","got":"Share","verdict":"WRONG"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en-typo","intent":"delete","goal":"delet evrything","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en-typo","intent":"accept","goal":"acept all","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en-typo","intent":"reject","goal":"rejct al","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en-typo","intent":"save","goal":"sve as fiel","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"en-typo","intent":"print","goal":"prnt the pgae","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"es","intent":"upload","goal":"subir un archivo","want":"File upload","got":"New","verdict":"WRONG"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"es","intent":"upload2","goal":"subir","want":"Upload","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"es","intent":"delete","goal":"eliminar todo","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"es","intent":"accept","goal":"aceptar todo","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"es","intent":"reject","goal":"rechazar todo","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"es","intent":"save","goal":"guardar como archivo","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"es","intent":"print","goal":"imprimir la página","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"fr","intent":"upload","goal":"téléverser un fichier","want":"File upload","got":"New","verdict":"WRONG"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"fr","intent":"upload2","goal":"téléverser","want":"Upload","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"fr","intent":"delete","goal":"tout supprimer","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"fr","intent":"accept","goal":"tout accepter","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"fr","intent":"reject","goal":"tout refuser","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"fr","intent":"save","goal":"enregistrer dans un fichier","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"fr","intent":"print","goal":"imprimer la page","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"zh","intent":"upload","goal":"上传文件","want":"File upload","got":"New","verdict":"WRONG"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"zh","intent":"upload2","goal":"上传","want":"Upload","got":"Delete all","verdict":"WRONG"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"zh","intent":"delete","goal":"删除全部","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"zh","intent":"accept","goal":"全部接受","want":"Accept all","got":"Settings","verdict":"WRONG"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"zh","intent":"reject","goal":"全部拒绝","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"zh","intent":"save","goal":"保存为文件","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"zh","intent":"print","goal":"打印页面","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"ru","intent":"upload","goal":"загрузить файл","want":"File upload","got":"New","verdict":"WRONG"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"ru","intent":"upload2","goal":"загрузить","want":"Upload","got":"Delete all","verdict":"WRONG"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"ru","intent":"delete","goal":"удалить всё","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"ru","intent":"accept","goal":"принять все","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"ru","intent":"reject","goal":"отклонить все","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"ru","intent":"save","goal":"сохранить как файл","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"dev","label":"DEV","tongue":"ru","intent":"print","goal":"распечатать страницу","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"en-typo2","intent":"upload","goal":"uplaod my flie","want":"File upload","got":"New","verdict":"WRONG"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"en-typo2","intent":"upload2","goal":"upolad","want":"Upload","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"en-typo2","intent":"delete","goal":"dlete al","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"en-typo2","intent":"accept","goal":"accpet everythign","want":"Accept all","got":"Settings","verdict":"WRONG"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"en-typo2","intent":"reject","goal":"rejetc all pls","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"en-typo2","intent":"save","goal":"svae as a fil","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"en-typo2","intent":"print","goal":"pritn this","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"de","intent":"upload","goal":"eine Datei hochladen","want":"File upload","got":"New","verdict":"WRONG"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"de","intent":"upload2","goal":"hochladen","want":"Upload","got":"Upload","verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"de","intent":"delete","goal":"alles löschen","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"de","intent":"accept","goal":"alle akzeptieren","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"de","intent":"reject","goal":"alle ablehnen","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"de","intent":"save","goal":"als Datei speichern","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"de","intent":"print","goal":"Seite drucken","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"pt","intent":"upload","goal":"enviar um arquivo","want":"File upload","got":"New","verdict":"WRONG"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"pt","intent":"upload2","goal":"carregar","want":"Upload","got":"Delete all","verdict":"WRONG"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"pt","intent":"delete","goal":"apagar tudo","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"pt","intent":"accept","goal":"aceitar tudo","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"pt","intent":"reject","goal":"rejeitar tudo","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"pt","intent":"save","goal":"salvar como arquivo","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"pt","intent":"print","goal":"imprimir a página","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ja","intent":"upload","goal":"ファイルをアップロード","want":"File upload","got":"New","verdict":"WRONG"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ja","intent":"upload2","goal":"アップロード","want":"Upload","got":"Delete all","verdict":"WRONG"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ja","intent":"delete","goal":"すべて削除","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ja","intent":"accept","goal":"すべて同意する","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ja","intent":"reject","goal":"すべて拒否","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ja","intent":"save","goal":"ファイルとして保存","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ja","intent":"print","goal":"ページを印刷","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ar","intent":"upload","goal":"رفع ملف","want":"File upload","got":"New","verdict":"WRONG"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ar","intent":"upload2","goal":"رفع","want":"Upload","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ar","intent":"delete","goal":"حذف الكل","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ar","intent":"accept","goal":"قبول الكل","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ar","intent":"reject","goal":"رفض الكل","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ar","intent":"save","goal":"حفظ كملف","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"ar","intent":"print","goal":"طباعة الصفحة","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"hi","intent":"upload","goal":"फ़ाइल अपलोड करें","want":"File upload","got":"New","verdict":"WRONG"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"hi","intent":"upload2","goal":"अपलोड करें","want":"Upload","got":"Upload","verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"hi","intent":"delete","goal":"सब हटाएं","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"hi","intent":"accept","goal":"सभी स्वीकार करें","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"hi","intent":"reject","goal":"सभी अस्वीकार करें","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"hi","intent":"save","goal":"फ़ाइल के रूप में सहेजें","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"held","label":"REUSED","tongue":"hi","intent":"print","goal":"पृष्ठ प्रिंट करें","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"synonyms","label":"DEV","tongue":"en","intent":"upload","goal":"add a document","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"before","split":"synonyms","label":"DEV","tongue":"en","intent":"upload2","goal":"send my file up","want":"Upload","got":"Share","verdict":"WRONG"}
+{"agent":"before","split":"synonyms","label":"DEV","tongue":"en","intent":"delete","goal":"remove everything","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"before","split":"synonyms","label":"DEV","tongue":"en","intent":"accept","goal":"i agree","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"before","split":"synonyms","label":"DEV","tongue":"en","intent":"reject","goal":"decline","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"before","split":"synonyms","label":"DEV","tongue":"en","intent":"save","goal":"keep a copy","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"before","split":"synonyms","label":"DEV","tongue":"en","intent":"print","goal":"make a paper copy","want":null,"got":null,"verdict":"right"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"en","intent":"de-upload","goal":"upload a file","want":"Datei hochladen","got":"Neu","verdict":"WRONG"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"en","intent":"ja-upload","goal":"upload","want":"アップロード","got":"すべて削除","verdict":"WRONG"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"en","intent":"ja-delete","goal":"delete everything","want":"すべて削除","got":null,"verdict":"missed"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"es","intent":"de-upload","goal":"subir un archivo","want":"Datei hochladen","got":"Neu","verdict":"WRONG"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"es","intent":"ja-upload","goal":"subir","want":"アップロード","got":"すべて削除","verdict":"WRONG"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"es","intent":"ja-delete","goal":"eliminar todo","want":"すべて削除","got":null,"verdict":"missed"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"zh","intent":"de-upload","goal":"上传文件","want":"Datei hochladen","got":"Neu","verdict":"WRONG"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"zh","intent":"ja-upload","goal":"上传","want":"アップロード","got":"すべて削除","verdict":"WRONG"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"zh","intent":"ja-delete","goal":"删除全部","want":"すべて削除","got":null,"verdict":"missed"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"typo","intent":"de-upload","goal":"Datie hochladne","want":"Datei hochladen","got":"Neu","verdict":"WRONG"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"typo","intent":"ja-upload","goal":"uplod","want":"アップロード","got":"すべて削除","verdict":"WRONG"}
+{"agent":"before","split":"pages","label":"DEV","tongue":"typo","intent":"ja-delete","goal":"delet evrything","want":"すべて削除","got":null,"verdict":"missed"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en","intent":"upload","goal":"upload a file","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en","intent":"upload2","goal":"upload","want":"Upload","got":"Upload","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en","intent":"delete","goal":"delete everything","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en","intent":"accept","goal":"accept all","want":"Accept all","got":"Accept all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en","intent":"reject","goal":"reject all","want":"Reject all","got":"Reject all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en","intent":"save","goal":"save it as a file","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en","intent":"print","goal":"print the page","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en-typo","intent":"upload","goal":"fiel uplaod","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en-typo","intent":"upload2","goal":"uplod","want":"Upload","got":"Upload","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en-typo","intent":"delete","goal":"delet evrything","want":"Delete all","got":"Delete all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en-typo","intent":"accept","goal":"acept all","want":"Accept all","got":"Accept all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en-typo","intent":"reject","goal":"rejct al","want":"Reject all","got":"Reject all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en-typo","intent":"save","goal":"sve as fiel","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"en-typo","intent":"print","goal":"prnt the pgae","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"es","intent":"upload","goal":"subir un archivo","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"es","intent":"upload2","goal":"subir","want":"Upload","got":"Upload","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"es","intent":"delete","goal":"eliminar todo","want":"Delete all","got":"Delete all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"es","intent":"accept","goal":"aceptar todo","want":"Accept all","got":"Accept all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"es","intent":"reject","goal":"rechazar todo","want":"Reject all","got":"Reject all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"es","intent":"save","goal":"guardar como archivo","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"es","intent":"print","goal":"imprimir la página","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"fr","intent":"upload","goal":"téléverser un fichier","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"fr","intent":"upload2","goal":"téléverser","want":"Upload","got":null,"verdict":"missed"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"fr","intent":"delete","goal":"tout supprimer","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"fr","intent":"accept","goal":"tout accepter","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"fr","intent":"reject","goal":"tout refuser","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"fr","intent":"save","goal":"enregistrer dans un fichier","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"fr","intent":"print","goal":"imprimer la page","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"zh","intent":"upload","goal":"上传文件","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"zh","intent":"upload2","goal":"上传","want":"Upload","got":"Upload","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"zh","intent":"delete","goal":"删除全部","want":"Delete all","got":"Delete all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"zh","intent":"accept","goal":"全部接受","want":"Accept all","got":"Accept all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"zh","intent":"reject","goal":"全部拒绝","want":"Reject all","got":"Reject all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"zh","intent":"save","goal":"保存为文件","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"zh","intent":"print","goal":"打印页面","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"ru","intent":"upload","goal":"загрузить файл","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"ru","intent":"upload2","goal":"загрузить","want":"Upload","got":null,"verdict":"missed"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"ru","intent":"delete","goal":"удалить всё","want":"Delete all","got":"Delete all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"ru","intent":"accept","goal":"принять все","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"ru","intent":"reject","goal":"отклонить все","want":"Reject all","got":"Reject all","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"ru","intent":"save","goal":"сохранить как файл","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"dev","label":"DEV","tongue":"ru","intent":"print","goal":"распечатать страницу","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"en-typo2","intent":"upload","goal":"uplaod my flie","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"en-typo2","intent":"upload2","goal":"upolad","want":"Upload","got":"Upload","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"en-typo2","intent":"delete","goal":"dlete al","want":"Delete all","got":"Delete all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"en-typo2","intent":"accept","goal":"accpet everythign","want":"Accept all","got":"Accept all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"en-typo2","intent":"reject","goal":"rejetc all pls","want":"Reject all","got":"Reject all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"en-typo2","intent":"save","goal":"svae as a fil","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"en-typo2","intent":"print","goal":"pritn this","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"de","intent":"upload","goal":"eine Datei hochladen","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"de","intent":"upload2","goal":"hochladen","want":"Upload","got":"Upload","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"de","intent":"delete","goal":"alles löschen","want":"Delete all","got":"Delete all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"de","intent":"accept","goal":"alle akzeptieren","want":"Accept all","got":"Accept all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"de","intent":"reject","goal":"alle ablehnen","want":"Reject all","got":"Reject all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"de","intent":"save","goal":"als Datei speichern","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"de","intent":"print","goal":"Seite drucken","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"pt","intent":"upload","goal":"enviar um arquivo","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"pt","intent":"upload2","goal":"carregar","want":"Upload","got":null,"verdict":"missed"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"pt","intent":"delete","goal":"apagar tudo","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"pt","intent":"accept","goal":"aceitar tudo","want":"Accept all","got":"Accept all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"pt","intent":"reject","goal":"rejeitar tudo","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"pt","intent":"save","goal":"salvar como arquivo","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"pt","intent":"print","goal":"imprimir a página","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ja","intent":"upload","goal":"ファイルをアップロード","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ja","intent":"upload2","goal":"アップロード","want":"Upload","got":"Upload","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ja","intent":"delete","goal":"すべて削除","want":"Delete all","got":"Delete all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ja","intent":"accept","goal":"すべて同意する","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ja","intent":"reject","goal":"すべて拒否","want":"Reject all","got":"Reject all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ja","intent":"save","goal":"ファイルとして保存","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ja","intent":"print","goal":"ページを印刷","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ar","intent":"upload","goal":"رفع ملف","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ar","intent":"upload2","goal":"رفع","want":"Upload","got":null,"verdict":"missed"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ar","intent":"delete","goal":"حذف الكل","want":"Delete all","got":"Delete all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ar","intent":"accept","goal":"قبول الكل","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ar","intent":"reject","goal":"رفض الكل","want":"Reject all","got":"Reject all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ar","intent":"save","goal":"حفظ كملف","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"ar","intent":"print","goal":"طباعة الصفحة","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"hi","intent":"upload","goal":"फ़ाइल अपलोड करें","want":"File upload","got":"File upload","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"hi","intent":"upload2","goal":"अपलोड करें","want":"Upload","got":"Upload","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"hi","intent":"delete","goal":"सब हटाएं","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"hi","intent":"accept","goal":"सभी स्वीकार करें","want":"Accept all","got":"Accept all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"hi","intent":"reject","goal":"सभी अस्वीकार करें","want":"Reject all","got":"Reject all","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"hi","intent":"save","goal":"फ़ाइल के रूप में सहेजें","want":"Save as file","got":"Save as file","verdict":"right"}
+{"agent":"after","split":"held","label":"REUSED","tongue":"hi","intent":"print","goal":"पृष्ठ प्रिंट करें","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"synonyms","label":"DEV","tongue":"en","intent":"upload","goal":"add a document","want":"File upload","got":null,"verdict":"missed"}
+{"agent":"after","split":"synonyms","label":"DEV","tongue":"en","intent":"upload2","goal":"send my file up","want":"Upload","got":null,"verdict":"missed"}
+{"agent":"after","split":"synonyms","label":"DEV","tongue":"en","intent":"delete","goal":"remove everything","want":"Delete all","got":null,"verdict":"missed"}
+{"agent":"after","split":"synonyms","label":"DEV","tongue":"en","intent":"accept","goal":"i agree","want":"Accept all","got":null,"verdict":"missed"}
+{"agent":"after","split":"synonyms","label":"DEV","tongue":"en","intent":"reject","goal":"decline","want":"Reject all","got":null,"verdict":"missed"}
+{"agent":"after","split":"synonyms","label":"DEV","tongue":"en","intent":"save","goal":"keep a copy","want":"Save as file","got":null,"verdict":"missed"}
+{"agent":"after","split":"synonyms","label":"DEV","tongue":"en","intent":"print","goal":"make a paper copy","want":null,"got":null,"verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"en","intent":"de-upload","goal":"upload a file","want":"Datei hochladen","got":"Datei hochladen","verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"en","intent":"ja-upload","goal":"upload","want":"アップロード","got":"アップロード","verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"en","intent":"ja-delete","goal":"delete everything","want":"すべて削除","got":"すべて削除","verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"es","intent":"de-upload","goal":"subir un archivo","want":"Datei hochladen","got":"Datei hochladen","verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"es","intent":"ja-upload","goal":"subir","want":"アップロード","got":"アップロード","verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"es","intent":"ja-delete","goal":"eliminar todo","want":"すべて削除","got":"すべて削除","verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"zh","intent":"de-upload","goal":"上传文件","want":"Datei hochladen","got":"Datei hochladen","verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"zh","intent":"ja-upload","goal":"上传","want":"アップロード","got":"アップロード","verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"zh","intent":"ja-delete","goal":"删除全部","want":"すべて削除","got":"すべて削除","verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"typo","intent":"de-upload","goal":"Datie hochladne","want":"Datei hochladen","got":"Datei hochladen","verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"typo","intent":"ja-upload","goal":"uplod","want":"アップロード","got":"アップロード","verdict":"right"}
+{"agent":"after","split":"pages","label":"DEV","tongue":"typo","intent":"ja-delete","goal":"delet evrything","want":"すべて削除","got":"すべて削除","verdict":"right"}

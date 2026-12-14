@@ -21,18 +21,43 @@ async function ollamaAsk(model, prompt, { fetcher = (...a) => fetch(...a), base 
 }
 
 const STOP = new Set(['the', 'a', 'an', 'my', 'to', 'of', 'on', 'in', 'with', 'and', 'or', 'for', 'it', 'this', 'that', 'is', 'from']);
-/** how much a control looks like the goal, in words: the whole goal as a phrase first, then each word.
- *  It only orders the list the model reads - it never decides, and never hides a control from the model. */
-function scoreOf(c, goal) {
-  const g = String(goal || '').toLowerCase().trim(), words = g.split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
-  const hay = `${c.text || ''} ${c.aria || ''} ${c.role || ''}`.toLowerCase(); let n = g && hay.includes(g) ? 4 : 0; for (const w of words) if (hay.includes(w)) n += 1; return n;
-}
-function rank(cands, goal) {
-  return cands.map((c, k) => ({ c, k, n: scoreOf(c, goal) })).sort((a, b) => b.n - a.n || a.k - b.k).map((x) => x.c);
-}
+// words in ANY script, by the platform's own word breaker: a list of a-z letters drops every other script, and every goal
+// written in one then files under the same empty name ("upload file" and "delete all files" in Chinese became one memory)
+const breaker = new Intl.Segmenter(undefined, { granularity: 'word' });
+const tokens = (x) => [...breaker.segment(String(x || '').normalize('NFKC').toLowerCase())].filter((s) => s.isWordLike).map((s) => s.segment);
 /** the words of a name, for seeing whether two names are about the same thing */
-const wordsOf = (x) => new Set(String(x || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)));
+const wordsOf = (x) => new Set(tokens(x).filter((w) => !STOP.has(w) && (w.length > 1 || w.codePointAt(0) > 127)));
+/** a concept is the referent: the goal's words, sorted. A goal with no such words is itself, never the empty name */
+const conceptOf = (goal) => [...wordsOf(goal)].sort().join('-') || String(goal || '').normalize('NFKC').toLowerCase().trim();
+/** how much a control looks like the goal, in words: the whole goal as a phrase first, then each word.
+ *  It only orders the list the model reads - it never hides a control from the model. */
+function scoreOf(c, goal) {
+  const g = String(goal || '').normalize('NFKC').toLowerCase().trim();
+  const hay = `${c.text || ''} ${c.aria || ''} ${c.role || ''}`.normalize('NFKC').toLowerCase(), has = new Set(tokens(hay));
+  let n = g && hay.includes(g) ? 4 : 0; for (const w of wordsOf(g)) if (has.has(w) || (w.length > 2 && hay.includes(w))) n += 1; return n;
+}
+function rank(cands, goal, meaning = '') {
+  return cands.map((c, k) => ({ c, k, n: Math.max(scoreOf(c, goal), meaning ? scoreOf(c, meaning) : 0) })).sort((a, b) => b.n - a.n || a.k - b.k).map((x) => x.c);
+}
 const overlap = (a, b) => { const A = wordsOf(a), B = wordsOf(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); };
+/** the one control whose own words are all in what is asked for, if exactly one is closest */
+function namedBy(cands, asked) {
+  const said = new Set(tokens(asked));
+  const full = cands.map((c) => ({ c, words: tokens(c.text || c.aria) })).filter((x) => x.words.length && x.words.every((w) => said.has(w))).sort((a, b) => b.words.length - a.words.length);
+  return full.length && !(full[1] && full[1].words.length === full[0].words.length) ? full[0].c : null;
+}
+
+/** what a page says it is written in, as a language's name; where it declares none, the model is asked about its labels */
+async function pageLanguage(ask, model, tag, labels) {
+  try { if (tag) return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag); } catch { /* not a language tag: ask */ }
+  return String((await ask(model, `What language are these words written in: ${labels.join(', ')}? Answer with the name of the language only.`, { tokens: 6 })) || '').trim().split('\n')[0];
+}
+/** The model READING a goal: any language, any spelling, said again in the page's language. It is not shown the page's controls
+ *  (shown them, it repeats one back, and the check on its later choice is worth nothing), and it picks nothing here. */
+async function readGoal(ask, model, goal, language) {
+  const prompt = `Someone typed this request. It may be in any language and may be misspelled.\nRequest: ${goal}\nWrite what they want in ${language}, five words at most. Only the words.`;
+  return String((await ask(model, prompt, { tokens: 16 })) || '').trim().split('\n')[0].trim();
+}
 
 /** a control is its name AND what it sits inside: "File upload" in a nav bar is not "File upload" in a menu */
 const idOf = (c) => { const name = (c && (c.text || c.aria)) || ''; return name && c.where && c.where !== 'page' ? `${name} [in ${c.where}]` : name; };
@@ -41,8 +66,11 @@ const idOf = (c) => { const name = (c && (c.text || c.aria)) || ''; return name 
  *  It may only CHOOSE among the controls the page really shows (candidates()); it cannot invent a
  *  selector or a place to click, and whatever it picks is clicked and then checked the ordinary way
  *  (the chooser opens, the upload toast says so). A wrong pick costs one retry, never a wrong action. */
-async function smartFind(driver, goal, { model = 'gemma2:2b', ask = ollamaAsk, avoid = new Set(), notes = [] } = {}) {
-  const cands = rank(((await driver.candidates()) || []).filter((c) => !avoid.has(idOf(c))), goal).map((c, k) => ({ ...c, n: k + 1 }));   // best fit first, numbered as shown: an old index can never name a stray control
+async function smartFind(driver, goal, { model = 'gemma2:2b', ask = ollamaAsk, avoid = new Set(), notes = [], meaning = '', careful = true, refused = () => {} } = {}) {
+  const all = (await driver.candidates()) || [];
+  // what cannot be pressed is not offered: a greyed-out twin of the goal's words only draws the choice away from the live control
+  const cands = rank(all.filter((c) => c.enabled !== false && !avoid.has(idOf(c))), goal, meaning).map((c, k) => ({ ...c, n: k + 1 }));   // best fit first, numbered as shown: an old index can never name a stray control
+  const ordered = cands.some((c) => scoreOf(c, goal) > 0 || (meaning && scoreOf(c, meaning) > 0));   // said only when true: told that number 1 fits best when nothing fits, a small model presses number 1
   if (!cands.length) return null;
   // the schema first: what kind of page this is, which controls are in a popup over it, and what each one is for.
   // A popup is read first because it covers the page: what it offers is usually the only thing that can be pressed.
@@ -52,9 +80,15 @@ async function smartFind(driver, goal, { model = 'gemma2:2b', ask = ollamaAsk, a
   const schema = [dialogs.length ? `In a popup over the page (it covers the rest; this is what can be pressed):\n${dialogs.map(line).join('\n')}` : '', onPage.length ? `${dialogs.length ? 'Behind the popup' : 'On the page itself'}:\n${onPage.map(line).join('\n')}` : ''].filter(Boolean).join('\n');
   // what it learned by watching pages before is context for the choice, never a control of its own
   const known = notes.length ? `What was learned by watching pages like this before:\n${notes.slice(0, 4).map((x) => '- ' + x).join('\n')}\n` : '';
-  const answer = await ask(model, `You pick one control on a web page. Goal: ${goal}.\n${known}${schema}\n(The list is ordered by how much each control looks like the goal, best first.)\nA control named "input file" opens the file chooser.\nAnswer with ONLY the number of the control that does the goal, or 0 if none of them does.`);
+  const read = meaning && tokens(meaning).join(' ') !== tokens(goal).join(' ') ? ` (it asks for: ${meaning})` : '';
+  const answer = await ask(model, `You pick one control on a web page. Goal: ${goal}${read}.\n${known}${schema}\n${ordered ? '(The list is ordered by how much each control looks like the goal, best first.)\n' : ''}A control named "input file" opens the file chooser.\nThe goal may be in any language and may be misspelled: go by what it asks for.\nAnswer with ONLY the number of the control that does the goal, or 0 if none of them does.`);
   const n = Number((String(answer).match(/\d+/) || [0])[0]);
-  const pick = cands.find((c) => c.n === n && c.enabled !== false);
+  let pick = cands.find((c) => c.n === n);
+  // a small model rarely says "none". So when careful (the default: a real site), and nothing on the page shares a word with the
+  // goal as written, its choice must share a word with what the goal was read to mean, or nothing is pressed. The school yard
+  // turns this off: there a wrong press costs nothing and finds the steps (a button that opens a menu shares no word)
+  const shares = (c, x) => overlap(`${c.text || ''} ${c.aria || ''}`, x) > 0;
+  if (pick && careful && meaning && !all.some((c) => shares(c, goal)) && !shares(pick, meaning)) { refused(pick); pick = undefined; }
   if (driver.think) await driver.think(`model: ${goal} -> ${String(answer).trim().slice(0, 8)} ${pick ? JSON.stringify(pick.text || pick.aria) : '(nothing)'}`);
   return pick ? driver.boxOf(pick.i) : null;
 }
@@ -72,7 +106,9 @@ const finders = (text) => [
  *  find(text) -> {x,y}|null   click({x,y})   setFiles(path) -> boolean   toast() -> string   files(folderUrl) -> [names]|null   go(url) */
 /** hints: what a goal looked like the last time it was found by the model and the action then verified ({goal} -> {text, aria, role}).
  *  They are tried as ordinary finders before the model: a UI that was renamed once is renamed for good, so the second run needs no model. */
-function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, smart = null, toastMs = 15000, hints = new Map(), learn = () => {}, negatives = new Map(), reject = () => {}, notes = new Map() } = {}) {
+function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, smart = null, toastMs = 15000, hints = new Map(), learn = () => {}, negatives = new Map(), reject = () => {}, notes = new Map(), fail = () => {}, choose = null } = {}) {
+  const readings = new Map();   // goal -> what it was read to mean, asked once
+  const declined = new Set();   // goals the person has said "none of these" to: not asked again
   const retry = async (what, fn) => {
     let why = '';
     for (let i = 1; i <= attempts; i++) {
@@ -86,9 +122,8 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
   let pending = new Map();
   // a figure that changed nothing for a goal: not offered again. Kept in the log across runs (rejects), like the hints.
   const rejected = negatives;
-  // a concept is the referent: the goal's significant words, sorted, so "File upload" and "Upload file" are the SAME thing to learn about.
+  // a concept is the referent (conceptOf), so "File upload" and "Upload file" are the SAME thing to learn about.
   // The loops: this site's line for the concept first, then the concept itself (learned on any site), and each success writes the site's line.
-  const conceptOf = (goal) => [...new Set(String(goal || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)))].sort().join('-');
   const keyOf = async (goal) => ((driver.host ? await driver.host() : '') + ' :: ' + conceptOf(goal));
   const avoidOf = async (goal) => negatives.get(await keyOf(goal)) || new Set();
   // the deterministic finders first, then a learned hint, and only then the local model choosing among what the page shows
@@ -108,10 +143,44 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
     }
     const scored = open.map((c) => [c, scoreOf(c, text)]).sort((a, b) => b[1] - a[1]);
     if (scored.length && scored[0][1] >= 2) { const c = scored[0][0]; pending.set(text, { text: c.text || '', aria: c.aria || '', role: c.role || '' }); return driver.boxOf(c.i); }   // the goal's own words already name it - and a verified success teaches it too
-    if (!smart) return null;
-    const pick = await smartFind(driver, text, { ...smart, avoid, notes: notes.get(conceptOf(text)) || [] }).catch(() => null);
+    if (!smart) return asked(text, open);
+    // nothing matched the goal as written (another language, a typo, other words): read what it asks, then match THAT
+    if (!readings.has(text)) {
+      const ask = smart.ask || ollamaAsk, model = smart.model || 'gemma2:2b';
+      const said = await (async () => readGoal(ask, model, text, await pageLanguage(ask, model, driver.language ? await driver.language() : '', open.map((c) => c.text || c.aria).slice(0, 20))))().catch(() => '');
+      readings.set(text, said);
+      if (said && driver.think) await driver.think(`reads "${text}" as "${said}"`);
+    }
+    const meaning = readings.get(text);
+    if (meaning) {
+      for (const k of [await keyOf(meaning), conceptOf(meaning)]) { const h = hints.get(k); if (h && (h.text || h.aria)) { const at = await driver.find(h.text || h.aria); if (at && !avoid.has(idOf(at))) { pending.set(text, h); return at; } } }
+      // and the opening step learned under other words for the same thing (in another language, before the menu is open)
+      const way = hints.get(await keyOf(`${meaning} step`)) || hints.get(conceptOf(`${meaning} step`));
+      if (way && (way.text || way.aria) && !namedBy(open, meaning)) { const at = await driver.find(way.text || way.aria); if (at && !avoid.has(idOf(at))) return at; }
+      const sorted = open.map((c) => [c, scoreOf(c, meaning)]).sort((a, b) => b[1] - a[1]);
+      const c = namedBy(open, meaning) || (sorted[0] && sorted[0][1] >= 2 && !(sorted[1] && sorted[1][1] === sorted[0][1]) ? sorted[0][0] : null);
+      if (c) { pending.set(text, { text: c.text || '', aria: c.aria || '', role: c.role || '' }); return driver.boxOf(c.i); }
+    }
+    let turnedDown = null;
+    const refused = async (c) => { turnedDown = c; await fail({ goal: await keyOf(text), said: text, reading: meaning, tried: { text: c.text || c.aria || '', where: c.where }, why: 'the model chose it; refused, it shares no word with the goal or its reading' }); };
+    const pick = await smartFind(driver, text, { ...smart, avoid, meaning, refused, notes: notes.get(conceptOf(text)) || [] }).catch(async (e) => { await fail({ goal: await keyOf(text), said: text, reading: meaning, why: `the model could not be asked: ${(e && e.message) || e}` }); return null; });
+    // with a person there to ask, a guess is offered rather than pressed (in the school yard, careful is off and it explores)
+    if (choose && !(pick && smart.careful === false)) return asked(text, open, meaning, pick || turnedDown);
     if (pick) pending.set(text, { text: pick.text || '', aria: pick.aria || '', role: pick.role || '' });
     return pick;
+  };
+  // ask when unsure: nothing it has seen work, and no control the words name. Up to three are offered, the model's first;
+  // what the person picks is pressed and, if the page then does what was asked, learned - so the same words are not asked twice
+  const asked = async (text, open, meaning = '', guess = null) => {
+    if (!choose || declined.has(text) || !open.length) return null;
+    const first = guess && open.find((c) => idOf(c) === idOf(guess));
+    const offered = [...new Set([...(first ? [first] : []), ...rank(open, text, meaning)])].slice(0, 3);
+    const name = (c) => c.text || c.aria || 'it';
+    const said = await choose(text, offered.map(name), { meaning });
+    const c = offered.find((x) => name(x) === said);
+    if (!c) { declined.add(text); await fail({ goal: await keyOf(text), said: text, reading: meaning || undefined, offered: offered.map(name), why: 'asked; the person said none of these' }); return null; }
+    pending.set(text, { text: c.text || '', aria: c.aria || '', role: c.role || '' });
+    return driver.boxOf(c.i);
   };
   const clickText = (text) => retry(`click "${text}"`, async () => {
     const at = await locate(text);
@@ -156,9 +225,11 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
       const satisfied = expect || ((after, { before, opened }) => opened || after !== before);
       let way = null;   // a click that changed the ground without finishing: kept as the step, and only if the goal is then reached
       await retry(`pick "${goal}"`, async () => {
+        let at = null;
+        try {
         if (verify && verify.chooser) await driver.armChooser();
         const before = await ground();
-        const at = await locate(goal);
+        at = await locate(goal);
         if (!at) throw new Error(`no control for "${goal}"`);
         await driver.click(at);
         const opened = verify && verify.chooser ? await driver.chooserOpened() : false;
@@ -176,6 +247,11 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
           throw new Error(`clicking ${JSON.stringify(at.text || at.aria || 'it')} did not reach what was expected (the ground ${before === after ? 'did not change' : 'changed, but not as expected'})`);
         }
         if (typeof verify === 'function') { if (!(await verify(driver))) throw new Error('the click did not verify'); }
+        } catch (e) {
+          // every failed try is kept, whatever is or is not concluded from it: what went wrong teaches more than what went right
+          await fail({ goal: await keyOf(goal), said: goal, reading: readings.get(goal) || undefined, ...(at ? { tried: { text: at.text || at.aria || '', where: at.where } } : {}), why: (e && e.message) || String(e) });
+          throw e;
+        }
       });
       if (way) pending.set(`${goal} step`, way);
       await commit();
@@ -245,6 +321,7 @@ function cdpDriver(debuggerApi) {
     async armChooser() { chooser = null; await send('Page.setInterceptFileChooserDialog', { enabled: true }); },
     async ground() { return (await this.candidates()).map((c) => `${c.role}:${c.text}|${c.aria}`).join('\n') + '\n' + (await evaluate(`document.body.innerText.length + ':' + document.body.innerText.slice(0, 200)`)); },
     async host() { return evaluate('location.hostname'); },
+    async language() { return evaluate("document.documentElement.lang || ''"); },
     async hidden() { return (await evaluate('document.visibilityState')) === 'hidden'; },
     /** what it is doing, said in the page itself, in a corner panel. Only for watching: nothing acts on it. */
     async think(line) {
@@ -296,8 +373,7 @@ function cdpDriver(debuggerApi) {
 function loadHints(file, fs) {
   const out = new Map();
   let raw = ''; try { raw = fs.readFileSync(file, 'utf8'); } catch { return out; }
-  const concept = (goal) => [...new Set(String(goal || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)))].sort().join('-');
-  for (const line of raw.split('\n')) { if (!line.trim()) continue; try { const x = JSON.parse(line); if (x && x.goal && x.control && !x.rejected) { out.set(x.goal, x.control); out.set(x.concept || concept(String(x.goal).split(' :: ').pop()), x.control); } } catch { /* a half-written line */ } }
+  for (const line of raw.split('\n')) { if (!line.trim()) continue; try { const x = JSON.parse(line); if (x && x.goal && x.control && !x.rejected) { out.set(x.goal, x.control); out.set(x.concept || conceptOf(String(x.goal).split(' :: ').pop()), x.control); } } catch { /* a half-written line */ } }
   return out;
 }
 const saveHint = (file, fs, { goal, control }) => fs.appendFileSync(file, JSON.stringify({ goal, control, at: new Date().toISOString() }) + '\n');
@@ -308,6 +384,8 @@ function loadRejects(file, fs) {
   for (const line of raw.split('\n')) { if (!line.trim()) continue; try { const x = JSON.parse(line); if (x && x.rejected && x.goal && x.control) { const set = out.get(x.goal) || new Set(); set.add(idOf(x.control)); out.set(x.goal, set); } } catch { /* a half-written line */ } }
   return out;
 }
+/** a failed try, kept for study. It names what was tried as `tried`, never `control`, so no reader of the log (this one or an older one) takes it as something to do or to avoid */
+const saveFailure = (file, fs, x) => fs.appendFileSync(file, JSON.stringify({ ...x, failed: true, at: new Date().toISOString() }) + '\n');
 const saveReject = (file, fs, { goal, control }) => fs.appendFileSync(file, JSON.stringify({ goal, control, rejected: true, at: new Date().toISOString() }) + '\n');
 
-module.exports = { makeAgent, cdpDriver, finders, idOf, loadHints, saveHint, loadRejects, saveReject };
+module.exports = { makeAgent, cdpDriver, finders, idOf, conceptOf, loadHints, saveHint, loadRejects, saveReject, saveFailure };

@@ -1,0 +1,132 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training on MASSIVE</title>
+<style>
+  :root { color-scheme: light; --surface: #ffffff; --ink: #191919; --ink2: #666666; --line: #e3e3e3; --s1: #257de0; --s2: #f47230; --good: #008a17; --bad: #c93a3a; }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --line: #383838; --s1: #338ced; --s2: #e76624; --good: #0aac23; --bad: #eb6263; } }
+  body { font: 14px/1.45 system-ui; margin: 0; padding: 14px; background: var(--surface); color: var(--ink); max-width: 980px; }
+  h1 { font-size: 17px; margin: 0; } h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink2); margin: 18px 0 6px; }
+  .dim { color: var(--ink2); }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; } button, select { font: inherit; padding: 4px 10px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  #sent { font-size: 20px; margin: 4px 0 10px; min-height: 1.5em; }
+  #choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  #choices div { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 2.6em; }
+  #choices .want { border: 2px solid var(--good); } #choices .bad { border: 2px solid var(--bad); }
+  #verdict { margin-top: 8px; font-weight: 600; min-height: 1.45em; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; } .tile b { display: block; font-size: 26px; font-weight: 600; }
+  .key { display: flex; gap: 14px; flex-wrap: wrap; color: var(--ink2); font-size: 12px; } .key i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 5px; }
+  svg { width: 100%; height: auto; display: block; } svg text { font: 11px system-ui; fill: var(--ink2); }
+  #tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px #0003; display: none; white-space: pre; }
+  table { border-collapse: collapse; font-size: 12px; } td, th { border: 1px solid var(--line); padding: 2px 8px; text-align: right; }
+  ul { list-style: none; margin: 0; padding: 0; } li { border-bottom: 1px solid var(--line); padding: 4px 0; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+</style>
+<h1>Training on MASSIVE: 52 language variants</h1>
+<div class="dim" id="status">getting ready</div>
+<div class="bar">
+  <button id="restart">Start over</button>
+  <button id="pause">Pause</button>
+  <button data-speed="watch">Watch each lesson</button>
+  <button data-speed="normal">Normal</button>
+  <button data-speed="fast">Fast</button>
+</div>
+<div class="card">
+  <div class="dim" id="which">&nbsp;</div>
+  <div id="sent" dir="auto"></div>
+  <div id="choices"></div>
+  <div id="verdict"></div>
+</div>
+
+<h2>On requests it has never been taught</h2>
+<div class="tiles">
+  <div class="tile">pressed the right button<b id="found">–</b><span class="dim" id="found2"></span></div>
+  <div class="tile">pressed a wrong button<b id="wrong">–</b><span class="dim" id="wrong2"></span></div>
+  <div class="tile">rightly pressed nothing<b id="held">–</b><span class="dim" id="held2"></span></div>
+</div>
+<h2>Right button pressed, by lessons taken</h2>
+<div class="key"><span><i style="background:var(--s1)"></i>typed cleanly</span><span><i style="background:var(--s2)"></i>with typos</span><span>dashed lines: what else scores on the same requests</span></div>
+<svg id="chart" viewBox="0 0 640 260" role="img" aria-label="Right button pressed, by lessons taken"></svg>
+<details><summary class="dim">The same numbers as a table</summary><table id="table"></table></details>
+<div id="tip"></div>
+
+<div class="two">
+  <section><h2>Latest mistakes (all are saved)</h2><ul id="mistakes"></ul></section>
+  <section><h2>Weakest and strongest languages</h2><ul id="langs"></ul></section>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const pct = (x) => `${Math.round(x * 100)}%`;
+const names = new Intl.DisplayNames(['en'], { type: 'language' });
+const language = (locale) => { try { return names.of(locale); } catch { return locale; } };
+const control = (what) => fetch(`/control?do=${what}`, { method: 'POST', headers: { 'x-room': '1' } });
+$('restart').onclick = () => control('restart');
+$('pause').onclick = () => control('pause');
+for (const b of document.querySelectorAll('[data-speed]')) b.onclick = () => control(b.dataset.speed);
+
+function card(c) {
+  if (!c) { $('which').textContent = 'no lesson yet'; return; }
+  $('which').textContent = `lesson ${c.n.toLocaleString()} · ${language(c.locale)}`;
+  $('sent').textContent = c.sent;
+  $('choices').replaceChildren(...c.buttons.map((b) => el('div', `${b === c.want ? '✓ ' : ''}${b === c.got && b !== c.want ? '✗ ' : ''}${b}${b === c.got ? '  ← it pressed this' : ''}`, b === c.want ? 'want' : b === c.got ? 'bad' : '')));
+  $('verdict').textContent = c.got === c.want ? 'Right. The trace gets stronger.' : c.got ? 'Wrong. It is told the right one.' : c.means ? `Pressed nothing: it took this for "${c.means}", which is not here. It is told the right one.` : 'It knows nothing yet. It is told the right one.';
+  $('verdict').style.color = c.got === c.want ? 'var(--good)' : 'var(--bad)';
+}
+
+function chart(s) {
+  const W = 640, H = 260, L = 34, R = 112, T = 10, B = 30, marks = [0, 100, 300, 1000, 3000, 10000, 30000, 100000];
+  const x = (i) => L + (i * (W - L - R)) / (marks.length - 1), y = (v) => T + (1 - v) * (H - T - B);
+  const NS = 'http://www.w3.org/2000/svg';
+  const node = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text !== undefined) e.textContent = text; return e; };
+  const out = [];
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) out.push(node('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--line)' }), node('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, pct(v)));
+  marks.forEach((m, i) => out.push(node('text', { x: x(i), y: H - 12, 'text-anchor': 'middle' }, m >= 1000 ? `${m / 1000}k` : m)));
+  const refs = [['random press', s.refs.random], ['hyperlexicon', s.refs.lexicon && s.refs.lexicon.clean.found], ['small model', s.refs.model && s.refs.model.clean.found]].filter(([, v]) => typeof v === 'number');
+  let last = Infinity;
+  for (const [name, v] of refs.sort((a, b) => a[1] - b[1])) {
+    const ly = Math.min(y(v) + 4, last - 13); last = ly;
+    out.push(node('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--ink2)', 'stroke-dasharray': '4 4' }), node('text', { x: W - R + 6, y: ly }, `${name} ${pct(v)}`));
+  }
+  const at = (c) => marks.indexOf(c.lessons);
+  for (const [key, color] of [['typo', 'var(--s2)'], ['clean', 'var(--s1)']]) {
+    const pts = s.curve.map((c) => [x(at(c)), y(c[key].found), c[key].found]);
+    out.push(node('polyline', { points: pts.map((p) => `${p[0]},${p[1]}`).join(' '), fill: 'none', stroke: color, 'stroke-width': 2 }));
+    for (const p of pts) out.push(node('circle', { cx: p[0], cy: p[1], r: 4, fill: color, stroke: 'var(--surface)', 'stroke-width': 2 }));
+    const end = pts[pts.length - 1];
+    if (end && end[2] > 0) out.push(node('text', { x: end[0], y: end[1] + (key === 'clean' ? -9 : 17), 'text-anchor': 'middle' }, pct(end[2])));
+  }
+  for (const c of s.curve) {
+    const hit = node('rect', { x: x(at(c)) - 22, y: T, width: 44, height: H - T - B, fill: 'transparent' });
+    hit.onmousemove = (e) => { const t = $('tip'); t.style.display = 'block'; t.style.left = `${e.clientX + 12}px`; t.style.top = `${e.clientY + 12}px`; t.textContent = `${c.lessons.toLocaleString()} lessons\ntyped cleanly  ${pct(c.clean.found)}\nwith typos     ${pct(c.typo.found)}\nits old memory ${pct(c.recall.found)}`; };
+    hit.onmouseleave = () => { $('tip').style.display = 'none'; };
+    out.push(hit);
+  }
+  $('chart').replaceChildren(...out);
+  const row = (cells, tag = 'td') => { const r = el('tr'); r.append(...cells.map((c) => el(tag, c))); return r; };
+  $('table').replaceChildren(row(['lessons', 'right, clean', 'right, typos', 'wrong, clean', 'its old memory'], 'th'), ...s.curve.map((c) => row([c.lessons.toLocaleString(), pct(c.clean.found), pct(c.typo.found), pct(c.clean.wrong), pct(c.recall.found)])));
+}
+
+let seen = '';
+async function tick() {
+  try {
+    const s = await (await fetch('/state')).json();
+    $('status').textContent = `${s.lessons.toLocaleString()} of ${s.total.toLocaleString()} lessons · ${s.features.toLocaleString()} traces · ${s.phase === 'done' ? 'finished' : s.paused ? 'paused' : 'learning'}`;
+    $('pause').textContent = s.paused ? 'Resume' : 'Pause';
+    card(s.current);
+    const last = s.curve[s.curve.length - 1];
+    for (const [id, key] of [['found', 'found'], ['wrong', 'wrong'], ['held', 'held']]) { $(id).textContent = pct(last.clean[key]); $(`${id}2`).textContent = `with typos ${pct(last.typo[key])}`; }
+    const shape = `${s.run} ${s.curve.length} ${!!s.refs.model}`;
+    if (shape !== seen) {
+      seen = shape; chart(s);
+      const li = (x) => el('li', `${language(x.locale)}: ${pct(x.found)} right, ${pct(x.wrong)} wrong`);
+      $('langs').replaceChildren(...s.byLocale.slice(0, 5).map(li), el('li', '…', 'dim'), ...s.byLocale.slice(-5).map(li));
+    }
+    $('mistakes').replaceChildren(...s.mistakes.map((m) => { const e = el('li'); const a = el('div', m.sent); a.dir = 'auto'; e.append(a, el('div', `${language(m.locale)} · wanted "${m.want}", ${m.got ? `pressed "${m.got}"` : m.means ? `thought "${m.means}"` : 'knew nothing'}`, 'dim')); return e; }));
+  } catch { $('status').textContent = 'the training room is not answering'; }
+  setTimeout(tick, 350);
+}
+tick();
+</script>
