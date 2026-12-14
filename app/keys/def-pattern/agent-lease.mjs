@@ -10,6 +10,7 @@
 //   - a revoked or expired lease, at every call.
 // A lease is a record, not a secret: the owner keeps it where the door can read it (a JSON-lines file; connect/leased.mjs). A revision is a NEW line that supersedes the old one (revoke, below), never an edit: what was granted and when stays.
 // The command that writes and ends a lease is connect/lease.mjs (Node only: this file is also loaded by the page, through agent.mjs).
+// A lease can be NARROWED (narrow, below) and never widened by anything but a new grant: what is learned about what an agent used (sig-pattern/lease-ablate.mjs) can only close what was open.
 // Not built (typed gap): the lease is not a signed entry in the log, so the owner's OTHER devices do not see it and it is enforced only at the door that reads it.
 import { want as asWant, LeaseError, MODES } from '../sig-ground/agent-want.mjs';
 
@@ -34,15 +35,42 @@ export function grant(wanted, { expires, now = Date.now(), open = {}, tools } = 
 /** the one line that ends a lease. Append it to the lease file; the lease line stays, so the record of what was granted is kept */
 export const revoke = (lease, { now = Date.now(), why = '' } = {}) => ({ revoke: lease.id, at: now, why: String(why) });
 
-/** a lease file is lines of JSON: the lease first, then any revocations. A line that is not JSON, or a file with no lease, is refused: the door fails closed. */
+const within_ = (a, b) => a.every((x) => b.includes(x));
+/** is `next` no wider than `prev`: the same agent and mode, no later end, and no tool, field or file that `prev` did not have */
+export const within = (next, prev) => !!next && !!prev && next.agent === prev.agent && next.mode === prev.mode && next.expires <= prev.expires
+  && within_(next.tools, prev.tools) && within_(next.open.fields, prev.open.fields) && within_(next.open.files, prev.open.files);
+
+/**
+ * a NARROWER lease that supersedes this one: only the fields and files named stay open. It can only tighten: a field or file the lease does not already open, a later end, another mode or another tool is refused (WIDEN).
+ * Returns the new lease and the line that ends the old one; the caller appends both to the lease file, so what was granted and what replaced it both stay (a revision is a new entry, never an edit).
+ * Widening is the owner's alone and is a fresh `grant`: nothing that is learned can widen a lease.
+ */
+export function narrow(lease, { fields = lease.open.fields, files = lease.open.files, now = Date.now(), why = 'narrowed' } = {}) {
+  const f = strings(fields, 'fields'), g = strings(files, 'files');
+  const extra = [...f.filter((x) => !lease.open.fields.includes(x)), ...g.filter((x) => !lease.open.files.includes(x))];
+  if (extra.length) throw new LeaseError('WIDEN', `a narrower lease cannot open ${extra.join(', ')}: only a new grant by the owner can`);
+  const next = Object.freeze({ ...lease, id: randomHex(16), supersedes: lease.id, grantedAt: now, open: Object.freeze({ fields: Object.freeze([...new Set(f)]), files: Object.freeze([...new Set(g)]) }) });
+  return { lease: next, ends: revoke(lease, { now, why }) };
+}
+
+/**
+ * a lease file is lines of JSON: leases and revocations. The lease in force is the LAST one the owner has not ended; if every lease was ended, the last one is returned so the door says REVOKED. A line that says it supersedes
+ * another is refused if it is wider than the one it names (WIDEN): a revision can only tighten. A line that is not JSON, or a file with no lease, is refused: the door fails closed.
+ */
 export function fromLines(text) {
-  let lease = null; const revoked = [];
+  const leases = [], revoked = [];
   for (const line of String(text).split('\n')) {
     if (!line.trim()) continue;
     let j; try { j = JSON.parse(line); } catch { throw new LeaseError('SHAPE', 'the lease file has a line that is not JSON'); }
-    if (j && j.revoke) revoked.push(j); else if (j && j.v === 1 && !lease) lease = j;
+    if (j && j.revoke) revoked.push(j); else if (j && j.v === 1) leases.push(j);
   }
-  if (!lease) throw new LeaseError('NO_LEASE', 'the lease file holds no lease');
+  if (!leases.length) throw new LeaseError('NO_LEASE', 'the lease file holds no lease');
+  for (const l of leases) if (l.supersedes) {
+    const prev = leases.find((x) => x.id === l.supersedes);
+    if (!prev || !l.open || !prev.open || !Array.isArray(l.tools) || !Array.isArray(prev.tools) || !within(l, prev)) throw new LeaseError('WIDEN', 'a lease that says it replaces another is wider than it, or replaces one this file does not hold');
+  }
+  const ended = (l) => revoked.some((r) => r.revoke === l.id);
+  const lease = [...leases].reverse().find((l) => !ended(l)) || leases[leases.length - 1];
   return { lease, revoked };
 }
 
