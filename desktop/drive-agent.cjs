@@ -20,21 +20,31 @@ async function ollamaAsk(model, prompt, { fetcher = (...a) => fetch(...a), base 
   return String(j.response || '');
 }
 
+const STOP = new Set(['the', 'a', 'an', 'my', 'to', 'of', 'on', 'in', 'with', 'and', 'or', 'for', 'it', 'this', 'that', 'is', 'from']);
+/** how much a control looks like the goal, in words: the whole goal as a phrase first, then each word.
+ *  It only orders the list the model reads - it never decides, and never hides a control from the model. */
+function rank(cands, goal) {
+  const g = String(goal || '').toLowerCase().trim(), words = g.split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
+  const score = (c) => { const hay = `${c.text || ''} ${c.aria || ''} ${c.role || ''}`.toLowerCase(); let n = g && hay.includes(g) ? 4 : 0; for (const w of words) if (hay.includes(w)) n += 1; return n; };
+  return cands.map((c, k) => ({ c, k, n: score(c) })).sort((a, b) => b.n - a.n || a.k - b.k).map((x) => x.c);
+}
+
 /** The model's one job: which control does this, when the plain finders do not see it.
  *  It may only CHOOSE among the controls the page really shows (candidates()); it cannot invent a
  *  selector or a place to click, and whatever it picks is clicked and then checked the ordinary way
  *  (the chooser opens, the upload toast says so). A wrong pick costs one retry, never a wrong action. */
 async function smartFind(driver, goal, { model = 'gemma2:2b', ask = ollamaAsk, avoid = new Set() } = {}) {
-  const cands = ((await driver.candidates()) || []).filter((c) => !avoid.has(c.text || c.aria)).map((c, k) => ({ ...c, n: k + 1 }));   // numbered as shown: an old index can never name a stray control
+  const cands = rank(((await driver.candidates()) || []).filter((c) => !avoid.has(c.text || c.aria)), goal).map((c, k) => ({ ...c, n: k + 1 }));   // best fit first, numbered as shown: an old index can never name a stray control
   if (!cands.length) return null;
   // the schema first: what kind of page this is, which controls are in a popup over it, and what each one is for.
   // A popup is read first because it covers the page: what it offers is usually the only thing that can be pressed.
   const line = (c) => `${c.n}. ${c.role || 'control'} ${JSON.stringify(c.text || '')}${c.aria ? ` (label: ${JSON.stringify(c.aria)})` : ''}${c.enabled === false ? ' [disabled]' : ''}`;
   const dialogs = cands.filter((c) => c.inDialog), onPage = cands.filter((c) => !c.inDialog);
   const schema = [dialogs.length ? `In a popup over the page:\n${dialogs.map(line).join('\n')}` : '', onPage.length ? `On the page itself:\n${onPage.map(line).join('\n')}` : ''].filter(Boolean).join('\n');
-  const answer = await ask(model, `You pick one control on a web page. Goal: ${goal}.\n${schema}\nA control named "input file" opens the file chooser.\nAnswer with ONLY the number of the control that does the goal, or 0 if none of them does.`);
+  const answer = await ask(model, `You pick one control on a web page. Goal: ${goal}.\n${schema}\n(The list is ordered by how much each control looks like the goal, best first.)\nA control named "input file" opens the file chooser.\nAnswer with ONLY the number of the control that does the goal, or 0 if none of them does.`);
   const n = Number((String(answer).match(/\d+/) || [0])[0]);
   const pick = cands.find((c) => c.n === n && c.enabled !== false);
+  if (driver.think) await driver.think(`model: ${goal} -> ${String(answer).trim().slice(0, 8)} ${pick ? JSON.stringify(pick.text || pick.aria) : '(nothing)'}`);
   return pick ? driver.boxOf(pick.i) : null;
 }
 
@@ -79,6 +89,7 @@ function makeAgent({ driver, journal = () => {}, attempts = 3, backoffMs = 800, 
   const clickText = (text) => retry(`click "${text}"`, async () => {
     const at = await locate(text);
     if (!at) throw new Error(`"${text}" is not on the page`);
+    if (driver.spotlight) await driver.spotlight(at, `click ${JSON.stringify(text)}`);
     await driver.click(at);
   });
   const commit = async () => { const host = driver.host ? await driver.host() : ''; for (const [goal, control] of pending) if (control && (control.text || control.aria)) { const key = host + ' :: ' + goal; hints.set(key, control); learn({ goal: key, control }); journal({ step: 'learned', goal: key, control }); } pending = new Map(); };
@@ -188,6 +199,26 @@ function cdpDriver(debuggerApi) {
     async armChooser() { chooser = null; await send('Page.setInterceptFileChooserDialog', { enabled: true }); },
     async ground() { return (await this.candidates()).map((c) => `${c.role}:${c.text}|${c.aria}`).join('\n') + '\n' + (await evaluate(`document.body.innerText.length + ':' + document.body.innerText.slice(0, 200)`)); },
     async host() { return evaluate('location.hostname'); },
+    /** what it is doing, said in the page itself, in a corner panel. Only for watching: nothing acts on it. */
+    async think(line) {
+      await evaluate(`(() => {
+        let p = document.getElementById('__fb_think');
+        if (!p) { p = document.createElement('div'); p.id = '__fb_think'; p.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483647;max-width:46vw;max-height:40vh;overflow:auto;background:rgba(0,0,0,.82);color:#cfe;font:11px/1.4 ui-monospace,monospace;padding:8px 10px;border-radius:8px;pointer-events:none;white-space:pre-wrap'; document.documentElement.appendChild(p); }
+        p.append(document.createTextNode(${JSON.stringify(String(line).slice(0, 300))} + '\\n')); p.scrollTop = p.scrollHeight;
+      })()`);
+    },
+    /** the cursor: where it is about to act, drawn in the page before it does */
+    async spotlight({ x, y }, label = '') {
+      await evaluate(`(() => {
+        let c = document.getElementById('__fb_cursor');
+        if (!c) { c = document.createElement('div'); c.id = '__fb_cursor'; c.style.cssText = 'position:fixed;z-index:2147483647;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#ff3355cc;box-shadow:0 0 0 3px #ff335555;pointer-events:none;transition:left .25s,top .25s'; document.documentElement.appendChild(c); }
+        c.style.left = ${Number(x)} + 'px'; c.style.top = ${Number(y)} + 'px';
+        let r = document.getElementById('__fb_ring');
+        if (!r) { r = document.createElement('div'); r.id = '__fb_ring'; r.style.cssText = 'position:fixed;z-index:2147483646;border:2px solid #ff3355;border-radius:8px;pointer-events:none;transition:all .25s'; document.documentElement.appendChild(r); }
+        r.style.left = (${Number(x)} - 20) + 'px'; r.style.top = (${Number(y)} - 14) + 'px'; r.style.width = '40px'; r.style.height = '28px';
+      })()`);
+      if (label) await this.think(label);
+    },
     async chooserOpened() { for (let t = 0; t < 20 && !chooser; t += 250) await sleep(250); const had = !!chooser; chooser = null; return had; },
     async setFiles(file) {
       for (let t = 0; t < 20 && !chooser; t += 250) await sleep(250);
@@ -199,10 +230,11 @@ function cdpDriver(debuggerApi) {
     async toast() { return evaluate(`document.body.innerText.split('\\n').filter((x) => /upload|trash/i.test(x)).slice(0, 3).join(' | ')`); },
     async files() { return null; },   // the UI lists lazily and virtually: Drive's own confirmations are what is trusted
     async candidates() {
-      return JSON.parse(await evaluate(`(() => { const out = [], seen = new Set(); for (const e of ${CAND_Q}) { const text = ((e.textContent || '').trim() || (e.tagName === 'INPUT' ? 'input ' + (e.type || 'text') : '')).slice(0, 80), aria = (e.getAttribute('aria-label') || e.title || e.placeholder || '').trim().slice(0, 80); if (!text && !aria) continue; const sig = text + '|' + aria; if (seen.has(sig)) continue; seen.add(sig); out.push({ i: out.length + 1, role: e.getAttribute('role') || e.tagName.toLowerCase(), text, aria, enabled: !e.disabled && e.getAttribute('aria-disabled') !== 'true', inDialog: !!(e.closest('[role=dialog],dialog,[aria-modal=true]')) }); if (out.length >= 40) break; } return JSON.stringify(out); })()`));
+      // each control is tagged once (data-fb-id) and every later step names it by that tag: a re-counted index drifts when the page changes
+      return JSON.parse(await evaluate(`(() => { document.querySelectorAll('[data-fb-id]').forEach((e) => e.removeAttribute('data-fb-id')); const out = [], seen = new Set(); for (const e of ${CAND_Q}) { const text = ((e.textContent || '').trim() || (e.tagName === 'INPUT' ? 'input ' + (e.type || 'text') : '')).slice(0, 80), aria = (e.getAttribute('aria-label') || e.title || e.placeholder || '').trim().slice(0, 80); if (!text && !aria) continue; const sig = text + '|' + aria; if (seen.has(sig)) continue; seen.add(sig); e.setAttribute('data-fb-id', String(out.length + 1)); out.push({ i: out.length + 1, role: e.getAttribute('role') || e.tagName.toLowerCase(), text, aria, enabled: !e.disabled && e.getAttribute('aria-disabled') !== 'true', inDialog: !!(e.closest('[role=dialog],dialog,[aria-modal=true]')) }); if (out.length >= 40) break; } return JSON.stringify(out); })()`));
     },
     async boxOf(i) {
-      return JSON.parse(await evaluate(`(() => { const e = ${CAND_Q}[${Number(i)} - 1]; if (!e) return 'null'; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, text: (e.textContent || '').trim().slice(0, 80), aria: (e.getAttribute('aria-label') || e.title || '').trim().slice(0, 80), role: e.getAttribute('role') || e.tagName.toLowerCase() }); })()`));
+      return JSON.parse(await evaluate(`(() => { const e = document.querySelector('[data-fb-id="${Number(i)}"]'); if (!e) return 'null'; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, text: (e.textContent || '').trim().slice(0, 80), aria: (e.getAttribute('aria-label') || e.title || '').trim().slice(0, 80), role: e.getAttribute('role') || e.tagName.toLowerCase() }); })()`));
     },
     async selectByName() { throw new Error('selecting a row is not built yet'); },
   };
