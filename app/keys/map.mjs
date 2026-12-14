@@ -7,7 +7,7 @@
 // The folder is the cell: a module that lives in app/keys/<op>-<grain>/ makes that cell's act, and the test refuses a module whose acts say another cell.
 // Same pattern as node-roles.mjs (the jobs a device can have, on the same cube). That file asks what a DEVICE does; this one asks what is done with a KEY and with who may hold one.
 // No pattern is matched against language in this file; a path is read as a path.
-import { ACTS, GAPS, MOVED, ALSO, STAYS, UNPLACED, FINDINGS, KINDS, BASIS, STATE, QUANTUM, STAMP } from './map-data.mjs';
+import { ACTS, GAPS, MOVED, ALSO, STAYS, UNPLACED, FINDINGS, KINDS, BASIS, STATE, QUANTUM, STAMP, OPEN } from './map-data.mjs';
 
 const cellList = (cells) => cells.cells || cells;
 const list = (xs) => xs.join('<br>');
@@ -107,6 +107,9 @@ export function render(cells) {
   L.push('', '## Findings', '');
   L.push('Where the map and the code or a written fact disagree. Each says how it could be wrong; none is changed here, because a declared cell is in signed entries and a written fact is the owner\'s.', '');
   for (const f of FINDINGS) L.push(`- **${f.title}.** Evidence: \`${f.evidence[0]}\`, \`${f.evidence[1]}\`. Source: ${f.spec}. *How it could be wrong:* ${f.falsifier}`);
+  L.push('', '## Still open, and who decides', '');
+  L.push('What is not done, and why it was left. `owner`: a decision, not code. `build`: code that is missing. `reader`: needs the reader, which is another repo\'s. `by-design`: the owner\'s own documents say it is not wanted. `unread`: not looked at. `audit`: needs a person outside.', '');
+  for (const o of OPEN) L.push(`- \`${o.id}\` (${o.kind}): **${o.what}** ${o.why}`);
   L.push('', '## Where the files are', '');
   L.push('Moved into `app/keys/<cell>/` (file names unchanged; every import, test, install list and `package.json` path was rewritten):', '');
   for (const [dir, files] of Object.entries(MOVED)) for (const [f, w] of Object.entries(files)) L.push(`- \`app/keys/${dir}/${f}\` (${cellOfDir(dir)}): ${w}`);
