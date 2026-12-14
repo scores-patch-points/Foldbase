@@ -1,5 +1,5 @@
-// space-app.mjs: what Foldbase adds to a space, over the space's own `append` and `view` and nothing else: turn a file into a table, land rows, fold the log into tables, run SQL over them, export, and run and
-// record automations. None of it is the substrate's (a space does not know what a table is), so none of it is in engine.mjs. The engine applies `withApp` to a space by default; a program with its own kinds
+// space-app.mjs: what Foldbase adds to a space, over the space's own `append`, `view`, `viewAll` and `kept` and nothing else: turn a file into a table, land rows, fold the log into tables, run SQL over them, export, and run and
+// record automations, and say which addresses a link narrowed to some databases keeps. None of it is the substrate's (a space does not know what a table is), so none of it is in engine.mjs. The engine applies `withApp` to a space by default; a program with its own kinds
 // (`openSpace({ kinds })`) gets none of it, and can pass its own list in `extend`. The code below is moved verbatim from the engine (SEAM.md, third cut).
 import * as core from './vendor/pharos/core.mjs';
 import * as Tab from './tabular.mjs';
@@ -89,7 +89,45 @@ export function withApp(space) {
       return { ...t, eid: entry.id };
     },
     /** read the audit trail: every automation definition, run, node result, trigger and claim, in order. */
-    automationLog() { return space.view().filter((e) => ['auto+', 'auto-run+', 'auto-node+', 'auto-trigger+', 'auto-event+', 'auto-claim+'].includes(e.op)); }
+    automationLog() { return space.view().filter((e) => ['auto+', 'auto-run+', 'auto-node+', 'auto-trigger+', 'auto-event+', 'auto-claim+'].includes(e.op)); },
+    // what a narrowed link keeps, in Foldbase's parts: a database (a ws+), its tables (tb+, with the addresses of their fields, rows, cells, forms and maps) and its files (file+).
+    // The engine asks `normScope` when share() or mirrorLink() is given a scope, and keeps the prefixes it gets back; it knows no database. Moved verbatim from engine.mjs, where 4924e1a had put them.
+    keptWhere() {
+      var kept = space.kept();
+      if (!kept) return 'the whole space';
+      var names = {};
+      try { for (var e of space.viewAll()) if (e.op === 'ws+' && e.body && e.body.id) names[e.body.id] = e.body.name || e.body.id; } catch (err) {}
+      return kept.dbs.map(function (id) { return names[id] || id; }).join(', ');
+    },
+    normScope(scope) {
+      if (scope === undefined || scope === null) return null;
+      var raw = Array.isArray(scope.dbs) ? scope.dbs : [];
+      var dbs = [];
+      for (var i = 0; i < raw.length; i++) { var id = String(raw[i]); if (dbs.indexOf(id) < 0) dbs.push(id); }
+      if (!dbs.length) throw new core.PharosError('BAD_SCOPE', 'pick at least one database, or the whole space');
+      for (var j = 0; j < dbs.length; j++) { var n = dbs[j]; if (!n || n.length > 200 || n.indexOf(',') >= 0) throw new core.PharosError('BAD_SCOPE', 'a database name cannot hold that'); }
+      var known = {};
+      for (var e of space.viewAll()) if (e.op === 'ws+' && e.body && e.body.id) known[e.body.id] = true;
+      var missing = dbs.filter(function (x) { return !known[x]; });
+      if (missing.length) throw new core.PharosError('BAD_SCOPE', 'no such database here: ' + missing.join(', '));
+      return { dbs: dbs, prefixes: space.expandScope(dbs) };
+    },
+    expandScope(dbs) {
+      var out = [];
+      var seen = {};
+      var put = function (p) { if (!seen[p]) { seen[p] = true; out.push(p); } };
+      for (var e of space.viewAll()) {
+        if (!e.body) continue;
+        if (e.op === 'ws+' && dbs.indexOf(e.body.id) >= 0) put('ws:' + e.body.id);
+        else if (e.op === 'tb+' && dbs.indexOf(e.body.ws) >= 0 && e.body.id) {
+          put('tb:' + e.body.id);
+          var ks = ['fld', 'row', 'rows', 'cell', 'form', 'map'];
+          for (var k of ks) put(k + ':' + e.body.id + ':');
+        }
+        else if (e.op === 'file+' && dbs.indexOf(e.body.ws) >= 0 && e.body.hash) put('file:' + e.body.hash + ':');
+      }
+      return out.sort();
+    }
   });
   return space;
 }
