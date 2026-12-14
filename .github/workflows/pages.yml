@@ -9,6 +9,7 @@ on:
     paths:
       - 'app/**'
       - 'site/**'
+      - 'extension/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -35,6 +36,8 @@ jobs:
           rsync -a --exclude-from=app/.assetsignore app/ _site/
           cp site/* _site/
           printf '{"sha":"%s","at":"%s"}\n' "$GITHUB_SHA" "$(git log -1 --format=%cI)" > _site/version.json
+          # the extension the app asks people to install: this site only serves files, so the download is made here
+          node extension/package.mjs --publish _site --origin https://foldbase.org
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

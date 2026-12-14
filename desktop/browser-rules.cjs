@@ -37,4 +37,14 @@ function shortcutOf(input, mac) {
   if (key === 'j') return { name: 'panel', arg: 'downloads' };
   return undefined;
 }
-module.exports = { isWebUrl, originOf, permissionName, uniquePath, isProgram, shortcutOf, PERMISSIONS };
+// Private tabs through Tor, when the person has turned that on. The Tor is one already running on this computer: its own service (9050) or an open
+// Tor Browser (9150). There is no "direct" in the list, so with neither running nothing is loaded at all. `<-loopback>`: Chromium would otherwise
+// let a page reach this computer's own servers past the proxy.
+const TOR_PROXY = Object.freeze({ mode: 'fixed_servers', proxyRules: 'socks5://127.0.0.1:9050,socks5://127.0.0.1:9150', proxyBypassRules: '<-loopback>' });
+const TOR_DOWN = 'Tor is not running on this computer, so nothing was loaded. Start Tor (or open Tor Browser), then reload.';
+/** the words for a load that failed in a Tor tab: -130 is Chromium's "the proxy could not be reached" */
+const torError = (code, description) => (code === -130 ? TOR_DOWN : `Tor could not load it: ${description}`);
+/** an icon the screen may show for a private tab: only one that needs no request, since the screen's own window does not go through Tor */
+const privateIcon = (icons) => icons.find((i) => i.startsWith('data:image/')) ?? null;
+
+module.exports = { isWebUrl, originOf, permissionName, uniquePath, isProgram, shortcutOf, PERMISSIONS, TOR_PROXY, TOR_DOWN, torError, privateIcon };

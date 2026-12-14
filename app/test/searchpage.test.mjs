@@ -60,7 +60,7 @@ test('the page of results: web results open in the app\'s Browser, articles open
 test('the page loads the script, draws the results over the page like the clickable page, and keeps the Browser\'s tabs tidy', () => {
   const page = read('index.html');
   assert.match(page, /<script src="\.\/searchpage\.js"><\/script>/); for (const rule of ['#sp-layer{', '.sp-r{', '.sp-t{', '.sp-body{']) assert.ok(page.includes(rule), rule);
-  assert.ok(page.includes("if(c.kind==='search'&&!(window.foldbaseHost&&window.foldbaseHost.browser)&&typeof openSearch==='function'){openSearch(text);return;}"), 'a search draws its own results unless a real Chromium can show the search engine');
+  assert.ok(page.includes("if(c.kind==='search'&&!(window.foldbaseHost&&window.foldbaseHost.browser)&&!(typeof extensionHere==='function'&&extensionHere())&&typeof openSearch==='function'){openSearch(text);return;}"), 'a search draws its own results unless something can show the search engine: a real Chromium, or the extension');
   assert.ok(read('installs.mjs').includes("'app/searchpage.js'")); const own = [...read('searchpage.js').matchAll(/.{3}\bfetch\(/g)].map((m) => m[0]); assert.deepEqual(own, ['=> fetch(', '=> fetch('], 'two calls, both handed over as a fetcher: the one that asks the server which engines it has, and the one the cache uses to ask the bridge; a site is asked only through the cache'); // regex-ok: reading our own source for a call
   assert.ok(page.includes('function jumpMatches(q)') && page.includes('JUMP=jumpMatches(q).slice(0,40)'), 'the palette and the search page share one list of what is in the space')
 });

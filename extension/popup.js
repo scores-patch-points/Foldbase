@@ -5,7 +5,14 @@ chrome.runtime.sendMessage({t:'status'}).then(r=>{
  }else{s.textContent='not booted yet';}
 }).catch(()=>s.textContent='cannot reach the background worker');
 document.getElementById('open').onclick=()=>chrome.tabs.create({url:chrome.runtime.getURL('sidepanel.html')});
-document.getElementById('panel').onclick=async()=>{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(tab)await chrome.sidePanel.open({windowId:tab.windowId});window.close();};
+document.getElementById('panel').onclick=async()=>{
+ if(chrome.sidebarAction){await chrome.sidebarAction.open();window.close();return;}   // Firefox: asked first, while this is still the person's own click
+ if(!chrome.sidePanel){await chrome.tabs.create({url:chrome.runtime.getURL('sidepanel.html')});window.close();return;}   // a Chromium browser without a side panel
+ const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(tab)await chrome.sidePanel.open({windowId:tab.windowId});window.close();};
+// some browsers (Firefox) let the person withhold "every website", without which sites cannot be shown inside Foldbase: offer it again
+const all={origins:['<all_urls>']},allow=document.getElementById('allow');
+chrome.permissions?.contains(all).then(has=>{allow.hidden=has;});
+allow.onclick=()=>chrome.permissions.request(all).then(has=>{allow.hidden=has;});
 // what the side panel's "read this page" did: captured only when asked, from the page you are on
 document.getElementById('read').onclick=async()=>{
  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});

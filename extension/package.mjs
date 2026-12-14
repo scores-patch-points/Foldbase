@@ -4,18 +4,20 @@
 //   import { buildExtension }             -> { file, files }
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(here, '..', 'app');
 
-const EXTENSION_FILES = ['manifest.json', 'background.js', 'boot.js', 'mount.js', 'content.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.js', 'README.md'];
+const EXTENSION_FILES = ['manifest.json', 'background.js', 'boot.js', 'mount.js', 'content.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.js', 'frames.js', 'app-bridge.js', 'README.md'];
 // licences travel with the code they cover. app/filen.mjs is AGPL-3.0, and the engine imports it.
 const BESIDE = { 'filen.mjs': ['vendor/filen/LICENSE', 'vendor/filen/NOTICE.md'], 'vendor/dafthunk/anywhere.mjs': ['vendor/dafthunk/LICENSE', 'vendor/dafthunk/README.txt'] };
 const IMPORT = /(?:^|[\n;}])\s*(?:import|export)\b[^;'"()=]*?\bfrom\s*['"]([^'"]+)['"]|(?:^|[\n;}])\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]/g;   // regex-ok: import paths in source
-/** the module names a script asks for */
-export const importsOf = (src) => [...src.matchAll(IMPORT)].map((m) => m[1] || m[2] || m[3]);
+/** the module names a script asks a browser for. A lazy `import('node:…')` is not one: it is a door only Node goes through (file-gateway.mjs),
+ *  and no page calls it, so there is nothing to put in the package for it. */
+export const importsOf = (src) => [...src.matchAll(IMPORT)].filter((m) => !m[3]?.startsWith('node:')).map((m) => m[1] || m[2] || m[3]);
 
 /** every app file the extension's own scripts reach by import, so a new import in the engine is packaged without anyone listing it */
 function reached() {
@@ -81,17 +83,71 @@ export function stampOf(entries = collect()) {
   return h.digest('hex').slice(0, 12);
 }
 
+// ---- each browser gets the same files and a manifest in its own words --------------------------------------------------------------------------------
+export const ZIPS = { chromium: 'eodb-extension.zip', firefox: 'eodb-extension-firefox.zip' };
+
+/** Chromium's manifest is the one in this folder (Chrome, Edge, Brave and the rest read it as it is); Firefox's is made from it */
+export function manifestFor(browser, base = JSON.parse(fs.readFileSync(path.join(here, 'manifest.json'), 'utf8'))) {
+  if (browser !== 'firefox') return base;
+  const m = structuredClone(base);
+  m.background = { scripts: ['background.js'], type: 'module' };   // Firefox runs no service worker here
+  m.permissions = m.permissions.filter((p) => p !== 'sidePanel');
+  delete m.side_panel; delete m.minimum_chrome_version;
+  m.sidebar_action = { default_panel: 'sidepanel.html', default_title: 'Foldbase', open_at_install: false };
+  // what Mozilla asks every new extension to declare: nothing leaves by itself; bookmarks and page text only go to a space the person joins
+  m.browser_specific_settings = { gecko: { id: 'extension@foldbase.org', strict_min_version: '140.0', data_collection_permissions: { required: ['none'], optional: ['bookmarksInfo', 'websiteContent'] } } };
+  return m;
+}
+
+// Safari runs less of the extension (no side panel, downloads or history, and no module scripts in the background), so it gets only the part that
+// shows sites inside Foldbase (frames.js), rewritten as a plain script.
+export function safariFiles({ origin } = {}) {
+  const read = (f) => fs.readFileSync(path.join(here, f), 'utf8'), base = manifestFor('chromium');
+  const background = `// made from frames.js by package.mjs\n${read('frames.js').replace(/^export /gm, '')}\nwatchFrames(globalThis.browser || globalThis.chrome);\n`;   // regex-ok: our own source
+  const manifest = {
+    manifest_version: 3, name: 'Foldbase', version: base.version, description: 'Shows websites inside Foldbase.',
+    permissions: ['declarativeNetRequestWithHostAccess', 'webNavigation', 'scripting', 'storage', 'tabs'], host_permissions: ['<all_urls>'],
+    background: { scripts: ['background.js'] },
+    content_scripts: base.content_scripts.filter((c) => c.js.includes('app-bridge.js')),
+  };
+  return [
+    { name: 'manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2)) }, { name: 'background.js', data: Buffer.from(background) },
+    { name: 'app-bridge.js', data: Buffer.from(read('app-bridge.js')) }, { name: 'build.json', data: Buffer.from(JSON.stringify(origin ? { origin } : {})) },
+  ];
+}
+
 /** `origin` is where the app that serves this package is, so an installed copy can ask it whether a newer one exists (boot.js `newerBuild`); a package built by hand has none */
-export function buildExtension(outDir, { origin } = {}) {
-  const entries = collect(), stamp = stampOf(entries);
+export function buildExtension(outDir, { origin, browser = 'chromium' } = {}) {
+  const entries = collect(), stamp = stampOf(entries);   // the stamp is of the code, the same for every browser: /extension.json answers for all
+  entries.find((e) => e.name === 'manifest.json').data = browser === 'chromium' ? entries.find((e) => e.name === 'manifest.json').data : Buffer.from(JSON.stringify(manifestFor(browser), null, 2));
   entries.push({ name: 'build.json', data: Buffer.from(JSON.stringify({ stamp, ...(origin ? { origin } : {}) })) });
   fs.mkdirSync(outDir, { recursive: true });
-  const out = path.join(outDir, 'eodb-extension.zip');
+  const out = path.join(outDir, ZIPS[browser]);
   fs.writeFileSync(out, zip(entries));
   return { file: out, files: entries.length, stamp };
 }
 
+/** for a site that only serves files: the download and its stamp, written where the site will serve them (what serve.mjs answers on request) */
+export function publish(dir, { origin } = {}) {
+  const made = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-ext-'));
+  try {
+    const r = buildExtension(made, { origin });
+    fs.copyFileSync(r.file, path.join(dir, 'extension.zip'));
+    fs.copyFileSync(buildExtension(made, { origin, browser: 'firefox' }).file, path.join(dir, 'extension-firefox.zip'));
+    fs.writeFileSync(path.join(dir, 'extension.json'), JSON.stringify({ stamp: r.stamp }));
+    return r;
+  } finally { fs.rmSync(made, { recursive: true, force: true }); }
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const r = buildExtension(path.join(here, 'dist'));
-  console.log(`wrote ${r.file} (${r.files} files)`);
+  const value = (f) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : undefined; };
+  const into = value('--publish'), safari = value('--safari');
+  if (safari) {
+    fs.mkdirSync(safari, { recursive: true });
+    for (const { name, data } of safariFiles({ origin: value('--origin') })) fs.writeFileSync(path.join(safari, name), data);
+    console.log(`wrote ${safari}. Then, on a Mac with Xcode: xcrun safari-web-extension-converter ${safari} --macos-only`);
+  } else {
+    const r = into ? publish(into, { origin: value('--origin') }) : buildExtension(path.join(here, 'dist'), { browser: value('--browser') });
+    console.log(`wrote ${into ? path.join(into, 'extension.zip') : r.file} (${r.files} files)`);
+  }
 }

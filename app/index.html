@@ -27,6 +27,7 @@
 <script src="./wikiprofile.js"></script>
 <script src="./panini.js"></script>
 <script src="./searchpage.js"></script>
+<script src="./extension-gate.js"></script>
 <script src="./bookmarks.js"></script>
 <script src="./setuppaths.js"></script>
 <script src="./scope-ui.js"></script>
@@ -5155,6 +5156,7 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
 let BZ=null,BZ_SPACE=null;
 // the desktop app hands its browser over after this page has loaded: draw the menu again so the Browser appears
 window.addEventListener('foldbase-host',()=>{if(ENGINE&&D)render();});
+window.addEventListener('foldbase-extension',()=>{if(U.sel==='browser')browserMount();});   // the extension answered after the Browser was asked for
 /** Browse is a place like Home and Chat: U.sel is 'browser', the sidebar (or the phone's tab bar) stays in view, and the Browser fills the rest. Going anywhere else hides it; closing it goes back to where you were. */
 let BZ_BACK='home',BZ_P=null;
 async function openBrowser(){
@@ -5163,8 +5165,9 @@ async function openBrowser(){
 }
 /** where the Browser's layer sits: right of the sidebar on a computer, above the tab bar on a phone */
 function browserPlace(){const l=document.getElementById('bz-layer');if(!l)return;const side=document.getElementById('side'),tb=document.getElementById('tabbar');
- const sv=side&&side.offsetParent!==null&&side.offsetWidth>0&&getComputedStyle(side).position!=='fixed'?side.getBoundingClientRect().right:0,bv=tb&&tb.offsetParent!==null?tb.offsetHeight:0;
- l.style.left=sv+'px';l.style.bottom=bv+'px';}
+ // the sidebar is a column on the left, or, in a narrow window, a bar across the top: room is left on whichever side it is
+ const r=side&&side.offsetParent!==null&&side.offsetWidth>0&&getComputedStyle(side).position!=='fixed'?side.getBoundingClientRect():null,across=!!r&&r.width>=document.documentElement.clientWidth,bv=tb&&tb.offsetParent!==null?tb.offsetHeight:0;
+ l.style.left=(r&&!across?r.right:0)+'px';l.style.top=(across?r.bottom:0)+'px';l.style.bottom=bv+'px';}
 /** after every render: the layer shows when Browse is where you are (and the phone's Menu is not open), and is put away when you are anywhere else */
 function browserSync(){const l=document.getElementById('bz-layer');document.body.classList.toggle('in-browse',U.sel==='browser'&&!NAVOPEN);
  if(U.sel==='browser'&&!NAVOPEN){if(!l||l.hidden||!BZ)browserMount();else browserPlace();}
@@ -5176,6 +5179,9 @@ function browserMount(){
  let layer=document.getElementById('bz-layer');
  if(!layer){layer=document.createElement('div');layer.id='bz-layer';layer.style.cssText='position:fixed;top:0;right:0;left:0;bottom:0;z-index:60;background:var(--bg)';document.body.append(layer);}
  layer.hidden=false;browserPlace();
+ // a browser tab without the extension has no browser to show, only what to install (extension-gate.js)
+ if(typeof needsExtension==='function'&&needsExtension()){extensionNotice(layer);return;}
+ if(layer.querySelector('[data-xg]'))layer.innerHTML='';
  // the app opens a space that keeps nothing first and swaps in the real one when it is saved or signed in to, and Switch space opens another: bookmarks belong to a space, so follow it
  if(BZ&&BZ_SPACE!==ENGINE){BZ.destroy();BZ=null;}
  if(BZ)return;
@@ -5184,7 +5190,7 @@ function browserMount(){
   const hosted=window.foldbaseHost&&window.foldbaseHost.browser;
   const [ui,framed]=await Promise.all([import('./browser-ui.mjs'),hosted?null:import('./browser-host-framed.mjs')]);
   BZ_SPACE=ENGINE;
-  BZ=ui.mountBrowser({root:layer,host:hosted||framed.framedHost(),space:ENGINE||undefined,device:ENGINE?ENGINE.devicePub:'',name:ENGINE?ENGINE.deviceName:'This device',importBookmarks:typeof bmPickFile==='function'&&!ENGINE.mirror?bmPickFile:null});
+  BZ=ui.mountBrowser({root:layer,host:hosted||framed.framedHost({extension:typeof extensionHere==='function'&&extensionHere()}),space:ENGINE||undefined,device:ENGINE?ENGINE.devicePub:'',name:ENGINE?ENGINE.deviceName:'This device',importBookmarks:typeof bmPickFile==='function'&&!ENGINE.mirror?bmPickFile:null});
  }catch(err){layer.hidden=true;alert('The Browser could not start: '+(err&&err.message||err));}
  })().finally(()=>{BZ_P=null;});
 }
@@ -5211,12 +5217,14 @@ function webRow(q){const t=String(q||'').trim();if(!t||!BZC)return null;const c=
  return null;}
 async function webGo(text){const c=BZC?BZC.classify(text,bzOpts()):{kind:'empty'};if(c.kind!=='web'&&c.kind!=='search'){if(c.why)alert(c.why);return;}
  if(usePasted(String(text||'').trim()))return;   // a Foldbase link opens here, in this page, instead of becoming a web search
- // a search, where the app has no real Chromium to show a search engine in: its results are drawn by the app (searchpage.js), because a search engine refuses a frame and the Browser would show a blank
- if(c.kind==='search'&&!(window.foldbaseHost&&window.foldbaseHost.browser)&&typeof openSearch==='function'){openSearch(text);return;}
+ // a browser tab that could have the extension and has not: searching and browsing wait for it, and the Browser says so
+ if(typeof needsExtension==='function'&&needsExtension()){await openBrowser();return;}
+ // a search, where nothing can show a search engine (no desktop Chromium, no extension): its results are drawn by the app (searchpage.js), because a search engine refuses a frame and the Browser would show a blank
+ if(c.kind==='search'&&!(window.foldbaseHost&&window.foldbaseHost.browser)&&!(typeof extensionHere==='function'&&extensionHere())&&typeof openSearch==='function'){openSearch(text);return;}
  await openBrowser();if(!(BZ&&BZ.command))return;
  const st=BZ.state?BZ.state():null,blank=!!(st&&st.tabs&&st.tabs.length===1&&!st.tabs[0].url);   // the Browser starts with one empty tab: the address takes its place, not a second tab beside it
  BZ.command('open',text);if(blank){BZ.command('select',1);BZ.command('closetab');}}   // always in the app's own Browser, a new tab there: the Browser itself offers a browser tab of its own for a site that will not be shown in a frame
 /* a plain page (not a Foldbase link): in the app's own Browser where that is a real Chromium; where the Browser is only a frame, a site that refuses frames (a sign-in page does) cannot be shown inside the app at all, so it opens in a tab rather than as an error page */
-async function openPageInBrowser(u){if(window.foldbaseHost&&window.foldbaseHost.browser)return webGo(u);window.open(u,'_blank','noopener,noreferrer');}
+async function openPageInBrowser(u){if(window.foldbaseHost&&window.foldbaseHost.browser||typeof extensionHere==='function'&&extensionHere())return webGo(u);window.open(u,'_blank','noopener,noreferrer');}
 
 </script></body></html>

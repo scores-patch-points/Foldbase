@@ -95,13 +95,13 @@ export const APPS = [
   },
   {
     id: 'extension', label: 'Browser extension', role: 'surface', runtime: 'browser', status: 'tested',
-    what: 'The same engine in a background service worker, a content script that reads the page you are on when asked, and a browser panel (tabs, address bar, bookmarks, history, downloads) that is the same screen the web app and the desktop app show.',
-    needs: ['Chrome 114 or later, or Edge (Firefox has no side panel API)'],
+    what: 'The same engine in a background service worker, a content script that reads the page you are on when asked, and a browser panel (tabs, address bar, bookmarks, history, downloads) that is the same screen the web app and the desktop app show. It is what lets the web app, in a browser tab, search and browse: in Foldbase tabs only, sites may show inside the app\'s own Browser.',
+    needs: ['A Chromium browser on a computer (Chrome 114 or later, Edge, Brave and the rest), or Firefox 140 or later (its own package: extension/README.md)'],
     install: ['node extension/package.mjs          # writes extension/dist/eodb-extension.zip', 'unzip it, then chrome://extensions > Developer mode > Load unpacked'],
     run: ['open the browser panel (Alt+Shift+B, or the toolbar button): tabs, bookmarks, history, downloads', 'paste a link from the app (Devices, add a device) at the foot of the panel to join your space'],
     speaks: ['relay'], serves: [],
     writes: 'page readings, and the browser\'s bookmarks, settings, site decisions and pages sent between devices, into the space it holds', joins: 'a link from the app, pasted into the panel: it then holds that space instead of one of its own (boot.js connect)',
-    files: ['extension/manifest.json', 'extension/background.js', 'extension/boot.js', 'extension/mount.js', 'extension/package.mjs', 'app/browser-host-chrome.mjs', 'app/browser-core.mjs', 'app/browser-ui.mjs'], tests: ['extension/package.test.mjs', 'extension/boot.test.mjs', 'app/test/browser-host-chrome.test.mjs'],
+    files: ['extension/manifest.json', 'extension/background.js', 'extension/boot.js', 'extension/mount.js', 'extension/frames.js', 'extension/app-bridge.js', 'app/extension-gate.js', 'extension/package.mjs', 'app/browser-host-chrome.mjs', 'app/browser-core.mjs', 'app/browser-ui.mjs'], tests: ['extension/package.test.mjs', 'extension/boot.test.mjs', 'extension/frames.test.mjs', 'extension/browsers.test.mjs', 'app/test/browser-host-chrome.test.mjs', 'app/test/extension-gate.test.mjs'],
     limits: ['joining is by pasting a link, and was tried against a relay in a test, not against a second browser or a phone; only the relay route was tried from here', 'Chrome does not let an extension replace its own code: a newer build is found by comparing stamps and offered as a download to load again', 'find in page, private tabs, permission prompts and cookie settings are the browser\'s own: the panel does not offer them', 'the full app UI is not mounted in the side panel: the browser is'],
   },
   {

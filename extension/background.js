@@ -2,6 +2,10 @@
 // This is the same engine the web app and the headless node run (engine.mjs), backed by IndexedDB in the worker. Which space it holds (its own, or the one
 // the person joined from the side panel) is boot.js's to say, the same for every page of the extension.
 import { openExtensionSpace } from './boot.js';
+import { watchFrames } from './frames.js';
+
+// sites shown inside Foldbase's own Browser, in Foldbase tabs only. Listened for from the start: a worker woken by a tab must already be listening.
+watchFrames(chrome);
 
 // Nothing here may `await` at the top level: Chrome refuses to start a service worker that does.
 let space = null;
@@ -9,10 +13,11 @@ const boot = async () => { space = await openExtensionSpace(); return space; };
 let ready = boot().catch((e) => { console.error('eodb background boot failed', e); return null; });
 
 // the keyboard shortcut for the browser panel (a side panel opens only from a person's own action, and this is one)
-chrome.commands?.onCommand?.addListener((command, tab) => { if (command === 'open-browser' && tab) chrome.sidePanel?.open({ windowId: tab.windowId }); });
+chrome.commands?.onCommand?.addListener((command, tab) => { if (command !== 'open-browser' || !tab) return; if (chrome.sidePanel) chrome.sidePanel.open({ windowId: tab.windowId }); else chrome.sidebarAction?.toggle(); });   // Firefox has a sidebar, not a side panel
 
 // The store is the one place that survives page loads; the popup / side panel / content scripts talk to it here.
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (String(msg?.t).startsWith('foldbase:')) return false;   // frames.js answers these
   (async () => {
     const s = await ready; if (!s) return sendResponse({ ok: false, error: 'not booted' });
     if (msg && msg.t === 'status') return sendResponse({ ok: true, role: s.role, device: s.deviceName, peers: s.peers(), entries: s.report().entries, routesUp: s.report().share ? s.report().share.routesUp : null });
