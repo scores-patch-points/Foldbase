@@ -12,10 +12,10 @@ const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 // the files of the old integration. A name here is about the old file, not the subject: writing something new that deserves one of these names? Take it off the list.
 const OLD = [
-  'app/gmail.mjs', 'app/gdrive.mjs', 'app/google-account.mjs', 'app/google-setup-help.mjs',
+  'app/gmail.mjs', 'app/google-account.mjs', 'app/google-setup-help.mjs',   // gdrive.mjs and its test left this list on 2026-12-15: they were written again, new, on the own-app OAuth route
   'app/google-setup.html', 'app/google-setup.mjs', 'app/gshare.mjs', 'app/gas.mjs', 'app/gas',
   'app/maildrop.mjs', 'app/MAIL-DROP.md', 'app/setup/google.mjs',
-  'app/test/gmail.test.mjs', 'app/test/gmail-falsify.test.mjs', 'app/test/gdrive.test.mjs',
+  'app/test/gmail.test.mjs', 'app/test/gmail-falsify.test.mjs',
   'app/test/google-account.test.mjs', 'app/test/google-setup-help.test.mjs', 'app/test/gshare.test.mjs',
   'app/test/gas.test.mjs', 'app/test/gas-standin.mjs', 'app/test/maildrop.test.mjs', 'app/test/mail-world.mjs',
   'app/test/access-over-mail.test.mjs',
