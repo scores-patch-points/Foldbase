@@ -38,7 +38,8 @@
   /* the whole site: its name, its domain, its pages, the folder */
   function siteView(site, open) {
     const ro = ENGINE.mirror ? ' disabled' : '', out = P.buildSite(LOG), gone = out.remove.filter((f) => site.settings.sent.includes(f));
-    if (!site.pages.length && !gone.length) return '';   // nothing to name or download until a page is public
+    const publishing = (download) => (window.sitePublishView ? sitePublishView(site, out, download) : download);   // site-publish-ui.js
+    if (!site.pages.length && !gone.length) return publishing('');   // nothing to name or download until a page is public
     const field = (label, key, value, extra) => '<label class="su-field"><span>' + label + '</span><input class="txt" value="' + esc(value) + '"' + extra + ro + ' onchange="siteSet(\'' + key + '\',this.value)"></label>';
     let h = field('Name', 'title', site.settings.title, '') + field('Domain', 'domain', site.settings.domain, ' placeholder="example.com" autocapitalize="off" spellcheck="false"');
     for (const p of site.pages) {
@@ -46,8 +47,8 @@
       h += '<div class="su-row"><button class="b g" onclick="' + call('openSite', p.doc) + '"' + (p.doc === open ? ' aria-current="page"' : '') + '>' + esc((d && d.title) || p.title || 'Untitled') + '</button>' +
         '<span class="note">' + esc(file || '') + '</span>' + (held ? '<span class="chip">Held back: ' + esc(held.why) + '</span>' : d && P.changed(p, d) ? '<span class="chip">Changed</span>' : '') + '</div>';
     }
-    if (out.files.length) h += '<div class="su-acts"><button class="b" onclick="siteDownload()">Download</button></div>';
-    if (gone.length) h += '<div class="su-gone"><b>Delete on GitHub</b>' + gone.map((f) => '<div>' + esc(f) + '</div>').join('') + '</div>';
+    h += publishing(out.files.length ? '<div class="su-acts"><button class="b" onclick="siteDownload()">Download</button></div>' : '');
+    if (gone.length && !(window.sitePublishHas && sitePublishHas('github'))) h += '<div class="su-gone"><b>Delete on GitHub</b>' + gone.map((f) => '<div>' + esc(f) + '</div>').join('') + '</div>';
     return h;
   }
 
