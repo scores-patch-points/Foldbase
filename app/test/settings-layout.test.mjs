@@ -4,18 +4,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
+import { page as wholePage } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-const page = read('index.html');
+const page = wholePage();
 const vp = page.slice(page.indexOf('function vProfile(){'), page.indexOf("return '<h1>Settings</h1>'"));
 const body = vp.slice(vp.indexOf('const body={'), vp.indexOf('}[sec]||'));
 const tab = (k) => { const m = new RegExp(`\\b${k}:([^]*?)(?=,(?:devices|backup|security|look|more):|$)`).exec(body.replace(/^const body=\{/, '').replace(/^profile:/, 'profile:')); return m ? m[1] : ''; };   // regex-ok: our own source, not language
 
-test('six tabs, each with a line saying what it is for, and Advanced no longer wears Appearance\'s icon', () => {
+test('six of the sections, each with a line saying what it is for, and Advanced no longer wears Appearance\'s icon', () => {
   const secs = [...vp.matchAll(/\['(\w+)','([^']+)','([\w-]+)'\]/g)].map((m) => m.slice(1)).filter((x) => ['profile', 'devices', 'backup', 'security', 'look', 'more'].includes(x[0]));
   assert.deepEqual(secs.map((x) => x[0]), ['profile', 'devices', 'backup', 'security', 'look', 'more']);
   assert.notEqual(secs.find((x) => x[0] === 'more')[2], secs.find((x) => x[0] === 'look')[2], 'two tabs with one icon cannot be told apart at a glance');
   const lead = /const LEAD=\{([^}]*)\}\[sec\]/.exec(vp); assert.ok(lead, 'a line for each tab'); for (const k of ['profile', 'devices', 'backup', 'security', 'look', 'more']) assert.ok(new RegExp(`\\b${k}:'[^']{12,}'`).test(lead[1]), `${k} says what it is for`);   // regex-ok: our own source
-  assert.ok(page.includes("return '<h1>Settings</h1>'+nav+(LEAD?'<p class=\"note setlead\">'+LEAD+'</p>':'')+body;}"), 'the line is drawn under the tabs');
+  assert.ok(page.includes("</h2>'+(LEAD?'<p class=\"note setlead\">'+LEAD+'</p>':'')+body+'</section></div>';}"), 'the line is drawn under the section\'s title');
 });
 
 test('Devices: one card for this device first, then adding one, Foldbase as an app (one row), the devices that are linked, and the other ways of connecting folded under a line; the assistant is not here', () => {

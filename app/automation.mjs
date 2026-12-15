@@ -322,7 +322,8 @@ const RUNNERS = {
     return { rows, columns };
   },
   // A model on this device if the caller gave one (ctx.askModel); otherwise a device of the space that serves models, asked through the log (infer.mjs).
-  // The prompt and the answer are entries of the space either way the run is recorded (auto-node+), and the second way they are entries of their own too.
+  // The run's own record (auto-node+) holds the prompt and the answer for every member either way; the second way the request and reply also travel as
+  // entries of their own, sealed to the device that runs the model.
   model: async ({ fields, inputs, ctx }) => {
     const prompt = String(inputs.prompt !== undefined ? inputs.prompt : fields.prompt || ''), system = String(inputs.system !== undefined ? inputs.system : fields.system || '');
     if (!prompt) throw new Error('the model node needs something to ask: write it in the node or wire text into it');

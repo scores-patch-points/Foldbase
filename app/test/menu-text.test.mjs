@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+import { page as wholePage } from './page.mjs';
+const page = wholePage();
 
 test('menu items have their own weight (the space menu sits inside the bold space button and used to inherit its bold), the current one a little stronger, and the longest label is short enough for one line', () => {
   const rule = /\.menu \.mi\{[^}]*\}/.exec(page); assert.ok(rule, 'the item rule'); assert.match(rule[0], /font-weight:500/); assert.match(rule[0], /font-size:14\.5px/);   // regex-ok: our own CSS

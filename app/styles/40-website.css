@@ -1,0 +1,11 @@
+/* The Website page and a document's link button (site-ui.js). */
+.gtop .su-link { display: inline-flex; align-items: center; justify-content: center; }
+.gtop .su-link.su-shared { background: var(--accbg); color: var(--acc); }
+#siteui { display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
+#siteui .tbar { margin: 0; }
+#siteui .su-acts, #siteui .su-row, #siteui .su-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#siteui .su-row, #siteui .su-gone { overflow-wrap: anywhere; }
+#siteui .su-field > span { min-width: 5em; }
+#siteui .su-field > .txt { flex: 1; width: auto; min-width: 12em; }
+#siteui .su-preview { width: 100%; height: 60vh; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+#siteui .alert { margin: 0; }

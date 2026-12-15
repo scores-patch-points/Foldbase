@@ -13,16 +13,16 @@ import { APP_KINDS } from '../kinds.mjs';
 const rules = latestRules(kindTable(HYPHAE_KINDS, APP_KINDS));
 const withRule = (r) => [...rules].filter(([, x]) => x.rule === r).map(([op]) => op);
 
-test('1. every one of the 93 kinds has a rule (76 derived as descent, 14 derived as all; the founder\'s rule and the Resealer\'s lock card declared descent; the writer\'s head declared `at`), and none is a gap', () => {
-  assert.equal(rules.size, 93);
+test('1. every one of the 109 kinds has a rule (88 derived as descent, 18 derived as all; the founder\'s rule and the Resealer\'s lock card declared descent; the writer\'s head declared `at`), and none is a gap', () => {
+  assert.equal(rules.size, 109);
   assert.deepEqual([...rules].filter(([, x]) => x.gap).map(([op, x]) => `${op}: ${x.why}`), []);
-  assert.equal(withRule('descent').length, 78); assert.equal(withRule('all').length, 14);
+  assert.equal(withRule('descent').length, 90); assert.equal(withRule('all').length, 18);
   assert.deepEqual(withRule('at'), ['head='], '`at` is never derived: it needs a declaration. One kind declares it, the Witness\'s head (hyphae/kinds.mjs), and the reader that honours it is witness.mjs `headsOf`: the greatest number, wherever the log places it');
   assert.equal(rules.get('head=').how, 'declared');
 });
 
-test('2. the kinds that give every entry an address of its own are these 14', () => {
-  assert.deepEqual(withRule('all').sort(), ['auto+', 'auto-event+', 'auto-node+', 'cal+', 'ct+', 'file+', 'mail-st+', 'pim-cred+', 'pim-key+', 'read', 'rows+', 'share+', 'shc=', 'voice+'].sort());
+test('2. the kinds that give every entry an address of its own are these 18', () => {
+  assert.deepEqual(withRule('all').sort(), ['auto+', 'auto-event+', 'auto-node+', 'cal+', 'ct+', 'file+', 'fork-hold+', 'fork-judge+', 'fork-merge+', 'fork-rebase+', 'mail-st+', 'pim-cred+', 'pim-key+', 'read', 'rows+', 'share+', 'shc=', 'voice+'].sort());
 });
 
 test('3. the replacements that a reader needs the latest of (cell=, and the settings, names and marks) are all descent', () => {

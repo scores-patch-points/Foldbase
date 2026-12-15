@@ -73,7 +73,7 @@ test('1. ON REAL DEVICES: removing a device re-locks what it could open, without
 test('2. ON REAL DEVICES: an expired lease is swept — the member goes, the key changes, its locks are re-done', async () => {
   const { dana, relay, key } = await network(1), plain = rnd(300);
   dana.append('ws+', { id: 'w1', name: 'W' }); await dana.settle();
-  const link = await dana.share({ routes: [`relay:${relay.url}`], scope: { dbs: ['w1'] }, until: FUTURE(3600e3) });
+  const link = await dana.share({ routes: [`relay:${relay.url}`], scope: { dbs: ['w1'] }, readsAll: true, until: FUTURE(3600e3) });
   const guest = await open({ join: link });
   await until(() => { try { return !!boxOf(dana, guest); } catch (e) { return false; } }, [dana, guest], 'the leaseholder\u2019s box key arrived');
   await sync(dana, guest, dana);
@@ -109,7 +109,7 @@ test('4. leasing and sweeping refuse what they must: non-founders, strangers, an
 test('3. ON REAL DEVICES: a narrowed scope re-locks only its area, and only where coverage was lost', async () => {
   const { dana, carol, relay, key } = await network(2), plain = rnd(300);
   dana.append('ws+', { id: 'w1', name: 'W' }); dana.append('ws+', { id: 'w2', name: 'V' }); await dana.settle();
-  const link = await dana.share({ routes: [`relay:${relay.url}`], scope: { dbs: ['w2'] } });
+  const link = await dana.share({ routes: [`relay:${relay.url}`], scope: { dbs: ['w2'] }, readsAll: true });
   const m = await open({ join: link });
   await until(() => { try { return !!boxOf(dana, m); } catch (e) { return false; } }, [dana, m], 'the member\u2019s box key arrived');
   await sync(dana, m, dana);

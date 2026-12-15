@@ -69,12 +69,12 @@ export function placeHtml(place, o = {}) {
   let h = `<div class="lrow" style="display:block;padding:8px 0" data-contested="${esc(place.id)}"><div class="note"><b>${esc(where)}</b></div>`;
   place.versions.forEach((v, n) => {
     const raw = place.kind === 'block' ? fixed(v.text) : fixed(v.value), words = raw === null ? COPY.empty : cut(raw);
-    h += `<div class="card" style="margin:6px 0"><div class="note">${esc(whoLine(v, o))}${n === place.shown ? ` <span class="tag">${esc(COPY.shown)}</span>` : ''}</div>`
+    h += `<div class="card u-my6"><div class="note">${esc(whoLine(v, o))}${n === place.shown ? ` <span class="tag">${esc(COPY.shown)}</span>` : ''}</div>`
       + `<div style="white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 8px">${esc(words)}</div>`
       + (may ? `<button class="b p" ${mine(n)} onclick="settleContested(this.dataset.p, this.dataset.v)">${esc(COPY.keep)}</button>` : '') + '</div>';
   });
   if (may && place.kind === 'block') {
-    h += `<div style="margin-top:6px"><div class="note">${esc(COPY.own)}</div><textarea aria-label="${esc(COPY.ownHint)}" placeholder="${esc(COPY.ownHint)}" style="width:100%;min-height:64px;font:inherit;margin:4px 0"></textarea>`
+    h += `<div class="u-mt6"><div class="note">${esc(COPY.own)}</div><textarea aria-label="${esc(COPY.ownHint)}" placeholder="${esc(COPY.ownHint)}" style="width:100%;min-height:64px;font:inherit;margin:4px 0"></textarea>`
       + `<button class="b" data-p="${esc(place.id)}" onclick="settleContested(this.dataset.p, 'own', this.parentNode.querySelector('textarea').value)">${esc(COPY.useOwn)}</button></div>`;
   }
   return h + '</div>';
@@ -87,7 +87,7 @@ export function contestedHtml(places, o = {}) {
   return `<div class="alert" data-contested-panel="1"><b>${esc(COPY.count(places.length))}</b>`
     + `<div class="note" style="margin:4px 0 8px">${esc(COPY.intro)} ${esc(COPY.history)}${may ? ` ${esc(COPY.editToo)}` : ''}</div>`
     + places.map((p) => placeHtml(p, o)).join('')
-    + (may ? '' : `<div class="note" style="margin-top:8px">${esc(COPY.readOnly)}</div>`) + '</div>';
+    + (may ? '' : `<div class="note u-mt8">${esc(COPY.readOnly)}</div>`) + '</div>';
 }
 
 /** a small line for somewhere that only counts them (the home screen, the side): '' when there are none */

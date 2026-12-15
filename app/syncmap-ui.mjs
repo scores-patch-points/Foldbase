@@ -61,10 +61,12 @@ export function syncCard(map, h) {
     if (n.last) bits.push(`last synced ${h.ago ? h.ago(n.last) : ''}`.trim());
     if (n.pending) bits.push(`${plural(n.pending, 'change')} not sent yet`);
     if (n.quarantined) bits.push(`${plural(n.quarantined, 'entry', 'entries')} held back as not trusted`);
-    out += `<div class="note" style="margin:8px 0">${h.esc(bits.join(' · '))}</div>`;
+    out += `<div class="note u-my8">${h.esc(bits.join(' · '))}</div>`;
   }
-  if (map.devices.length > 1) out += `<div class="note" style="margin:4px 0">${h.esc('Only your own devices are listed: this one, the mirrors you linked, and any device whose code you checked on this one. Every device in a space holds its key, so each can read everything in it. Keeping one client\u2019s data from someone means giving it its own space: reading only part of a space is not built yet.')}</div>`;
+  out += '<details class="setmore"><summary>About this list</summary>';
+  if (map.devices.length > 1) out += `<div class="note u-my4">${h.esc('Only your own devices are listed: this one, the mirrors you linked, and any device whose code you checked on this one. Every device in a space holds its key, so each can read everything in it. Keeping one client\u2019s data from someone means giving it its own space: reading only part of a space is not built yet.')}</div>`;
   out += `<div class="note" style="margin:4px 0 10px">${h.esc('Read from what each device has written: a device shows what it had seen only when it makes a change, so this is as of its last one.')}</div>`;
+  out += '</details>';
   return out;
 }
 
@@ -85,8 +87,8 @@ export function holdingsCard(hold, h) {
     out += `<div class="lrow"><div class="lmain nrt"><i class="dot ${k.here === k.files ? 'ok' : ''}"></i><span><b>${h.esc(plural(k.files, w[0], w[1]))}</b><small>${h.esc(`${bytesWords(k.bytes)} in all \u00b7 ${k.here} here (${bytesWords(k.hereBytes)})`)}</small></span><em>${h.esc(everything || k.here === k.files ? 'All here' : k.here ? 'Some here' : 'Read on demand')}</em></div></div>`;
   }
   const c = hold.cache;
-  if (!everything && c && c.budget) out += `<div class="note" style="margin:6px 0">${h.esc(`Room for pieces read on demand: ${bytesWords(c.bytes)} used of ${bytesWords(c.budget)}. The least-read are let go first; a file you pin stays.`)}</div>`;
-  if (hold.media) out += `<div class="note" style="margin:6px 0">${h.esc(`${plural(hold.media, 'video')} kept on the device that made ${hold.media === 1 ? 'it' : 'them'} play on the others as a stream.`)}</div>`;
+  if (!everything && c && c.budget) out += `<div class="note u-my6">${h.esc(`Room for pieces read on demand: ${bytesWords(c.bytes)} used of ${bytesWords(c.budget)}. The least-read are let go first; a file you pin stays.`)}</div>`;
+  if (hold.media) out += `<div class="note u-my6">${h.esc(`${plural(hold.media, 'video')} kept on the device that made ${hold.media === 1 ? 'it' : 'them'} play on the others as a stream.`)}</div>`;
   return out;
 }
 

@@ -47,9 +47,10 @@ function scopeWithin(child, parent) {
 const canWithin = (child, parent) => child.every((c) => parent.includes(c));
 const untilWithin = (child, parent) => !parent.until || (child.until && Date.parse(child.until) <= Date.parse(parent.until));
 function scopeCovers(scope, addr) {
+  if (scope.view) return false;   // typed gap: a view is not evaluated here, so a grant narrowed to one discloses nothing (it used to disclose everything)
   if (scope.addr) return scope.addr === addr;
   if (scope.kind) return typeOf(addr) === scope.kind;
-  return true;   // a view or an empty scope is coarse: it covers every address
+  return true;   // an empty scope is everything, said on purpose
 }
 
 // ---- weave (supersede the prior live entry at the same address; sign if the writer has a key) --------------------------
@@ -204,7 +205,7 @@ export async function permissions(dir, reader, { now = Date.now() } = {}) {
 // discloses only those. Sealed bodies are whole-body seals, so field disclosure does not reach inside them (a stated boundary).
 export async function disclose(dir, reader, addr) {
   await load();
-  const rec = await get(dir, addr, { who: reader });
+  const rec = await get(dir, addr, { who: reader, unseal: reader !== '*' });   // the public holds no key
   const mine = rec.history.some((h) => h.by === reader);
   const grants = await grantsFor(dir, reader);
   const covering = grants.filter((g) => g.valid.ok && g.live && scopeCovers(g.scope, addr));

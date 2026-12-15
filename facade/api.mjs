@@ -131,7 +131,7 @@ export async function serve(dir, opts = {}) {
         const { renderSinglePageHtml, renderSiteHtml } = await import('./site.mjs');
         const pagePath = url === '/site' ? null : decodeURIComponent(url.slice('/site'.length)) || '/';
         const probe = door(req);
-        const named = probe.ok && probe.writer ? { reader: probe.writer, authed: true } : { reader: '*', authed: false };
+        const named = probe.ok && probe.writer ? { reader: probe.writer, authed: true } : { reader: '*', authed: false, shared: !probe.ok };
         if (pagePath === null) {
           const html = await renderSiteHtml(dir, named);
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(html), 'Cache-Control': 'no-store' });

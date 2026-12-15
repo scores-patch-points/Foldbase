@@ -29,7 +29,7 @@ test('a pocket lists what it handed out, by capability id, and forgets a capabil
   assert.match(one[0].capId, /^[0-9a-z]/i, 'the id is the capability entry, not a scope description');
   assert.deepEqual(one[0].scope, ['*']);
 
-  await F.share({ routes: [relay], scope: { dbs: ['w1'] } });
+  await F.share({ routes: [relay], scope: { dbs: ['w1'] }, readsAll: true });
   const two = F.grants();
   assert.equal(two.length, 2);
   const scoped = two.find((g) => g.purpose === 'w1');

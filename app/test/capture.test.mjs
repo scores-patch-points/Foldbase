@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+import { page as wholePage, rulesFor } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 function load({ devices = { getDisplayMedia: true, getUserMedia: true }, types = ['video/webm;codecs=vp9,opus', 'video/webm'], recorder = true, denied = null, added = [], addFails = false } = {}) {
   let clock = Date.UTC(2026, 11, 11, 10, 15, 0); const snacks = [], nodes = {}, stopped = [], recorders = [], renders = [];
@@ -61,7 +62,7 @@ test('the browser\'s own "Stop sharing" ends the recording and what was recorded
 });
 
 test('the page loads it, the Videos page offers the buttons, the bar is styled with only the theme\'s colours, and it asks nothing of any server', () => {
-  const page = read('index.html'), src = read('capture.js'); assert.match(page, /<script src="\.\/capture\.js"><\/script>/); assert.ok(page.includes("+(typeof capButtons==='function'?capButtons():'')+(mine.length?"), 'beside Add videos and Add a folder');
-  const css = page.slice(page.indexOf('#capbar{'), page.indexOf('#vlcbar{position')); assert.ok(css.length > 300 && !/#[0-9a-fA-F]{3,8}\b/.test(css.replace(/#capbar|#cap-t/g, '')), 'no colour written into it: the recording dot is the theme\'s own'); assert.ok(css.includes('var(--bad)'));   // regex-ok: reading our own CSS for colours
+  const page = wholePage(), src = read('capture.js'); assert.match(page, /<script src="\.\/capture\.js"><\/script>/); assert.ok(page.includes("+(typeof capButtons==='function'?capButtons():'')+(mine.length?"), 'beside Add videos and Add a folder');
+  const css = rulesFor(/#capbar|#cap-|\.cap-/);   // regex-ok: selectors assert.ok(css.length > 300 && !/#[0-9a-fA-F]{3,8}\b/.test(css.replace(/#capbar|#cap-t/g, '')), 'no colour written into it: the recording dot is the theme\'s own'); assert.ok(css.includes('var(--bad)'));   // regex-ok: reading our own CSS for colours
   assert.ok(!/\b(fetch|XMLHttpRequest)\(/.test(src), 'nothing leaves the device'); assert.ok(read('installs.mjs').includes("'app/capture.js'"));   // regex-ok: reading our own source for a call
 });

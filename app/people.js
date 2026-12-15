@@ -63,7 +63,7 @@ const strs = (a) => (Array.isArray(a) ? a : []).map(String);
 const bare = (a) => { const m = /<([^<>\s]+@[^<>\s]+)>/.exec(a) || /([^\s<>"]+@[^\s<>"]+)/.exec(a); return m ? m[1].toLowerCase() : ''; };   // regex-ok: address framing
 const nameOf = (a) => { const s = String(a).replace(/<[^>]*>/g, '').replace(/"/g, '').trim(); return s || bare(a) || 'Unknown'; };   // regex-ok: address framing
 const whenText = (iso) => { const d = new Date(iso); if (!iso || Number.isNaN(d.getTime())) return ''; const n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) }); };
-const setupHint = () => '<div class="empty tight">' + (ENGINE.mirror ? '' : '<button class="b p" onclick="accountsSheet()">' + ic('plus') + ' Connect an account</button>') + '</div>';
+const setupHint = () => '<div class="empty tight">' + (ENGINE.mirror ? '' : '<button class="b p" onclick="openLogins()">' + ic('plus') + ' Add a login</button>') + '</div>';
 async function copyHelper() {
   if (!mailShareOk()) return; const m = document.getElementById('hmsg');
   // the command carries a fresh invite link: show it as text the person can copy by hand, because the clipboard is not always there (an unfocused document refuses it)
@@ -94,12 +94,14 @@ function threadRow(t) {
 }
 function vMail() {
   const P = PIM(), box = U.mbox || 'in', filt = U.macct && P.accts.has(U.macct) ? U.macct : '';
+  const gm = typeof gmailSection === 'function';   // gmail-ui.js: the Gmail inbox, read-only, kept apart from the mail this space holds
+  if (gm && gmailOpenId()) return gmailMessage(gmailOpenId());
   if (U.mid) { const t = P.threads.find((x) => x.id === U.mid); if (t) return vThread(t); }
   const waiting = P.mout.filter((o) => !P.done[o.id]), failed = P.mout.filter((o) => P.done[o.id] && !P.done[o.id].ok);
   const forAcct = (t) => !filt || t.msgs.some((m) => (m.acct || 'a0') === filt);
   const inbox = P.threads.filter((t) => forAcct(t) && t.inbound.length && !t.archived), pools = { in: inbox, reply: inbox.filter((t) => t.needsReply), out: P.threads.filter((t) => forAcct(t) && t.msgs.some((m) => m.box === 'sent')), arch: P.threads.filter((t) => forAcct(t) && t.archived) };
   const list = pools[box] || [];
-  let h = peopleHead('Mail', (ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="compose()">' + ic('plus') + ' Write</button>') + '<button class="tool icon" aria-label="Accounts" onclick="accountsSheet()">' + ic('user') + '</button><button class="tool icon" aria-label="Rules" onclick="rulesSheet()">' + ic('sliders-horizontal') + '</button><button class="tool icon" aria-label="Keys" onclick="keysSheet()">' + ic('key') + '</button>');
+  let h = peopleHead('Mail', (ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="compose()">' + ic('plus') + ' Write</button>') + '<button class="tool icon" aria-label="Logins" onclick="openLogins()">' + ic('user') + '</button><button class="tool icon" aria-label="Rules" onclick="rulesSheet()">' + ic('sliders-horizontal') + '</button><button class="tool icon" aria-label="Keys" onclick="keysSheet()">' + ic('key') + '</button>');
   h += '<div class="dtabs">' + TABS.map(([k, n]) => '<button class="dtab' + (box === k ? ' on' : '') + '" onclick="U.mbox=\'' + k + '\';render()">' + n + (k === 'in' && pools.in.some((t) => t.unread) ? ' <span class="dc">' + pools.in.filter((t) => t.unread).length + '</span>' : k === 'reply' && pools.reply.length ? ' <span class="dc">' + pools.reply.length + '</span>' : '') + '</button>').join('') + '</div>';
   if (P.accts.size > 1) h += '<div class="chips" style="padding:2px 0 6px"><button class="chipb' + (filt ? '' : ' on') + '" onclick="U.macct=\'\';render()">All</button>' + [...P.accts.values()].map((a) => '<button class="chipb' + (filt === a.id ? ' on' : '') + '" onclick="U.macct=\'' + a.id + '\';render()">' + esc(a.label || a.address) + '</button>').join('') + '</div>';
   const seen = ENGINE.people().map((p) => p.name || p.device || 'a device'), S = window.PIM_SEAL, g = S && S.generation(ENGINE);
@@ -109,9 +111,12 @@ function vMail() {
   if (waiting.length) h += '<div class="note vis">' + ic('hourglass') + ' ' + waiting.length + ' waiting for your mail helper to send ' + (waiting.length === 1 ? 'it' : 'them') + '. It must be running.</div>';
   for (const o of failed) h += '<div class="alert">' + ic('warning') + ' “' + esc(o.subj || '(no subject)') + '” was not sent: ' + esc(P.done[o.id].err || 'unknown') + '</div>';
   if (box === 'out') h += waiting.map((o) => '<div class="lrow"><div class="lmain mrow">' + avatar(strs(o.to)[0] || '?', o.enc ? 'lock-simple' : '') + '<span class="mt"><span class="l1"><b>To ' + esc(strs(o.to).map(nameOf).join(', ')) + '</b><time>sending…</time></span><em>' + esc(o.subj || '(no subject)') + '</em><small>' + esc(o.enc ? 'Encrypted' : String(o.text || '').replace(/\s+/g, ' ').slice(0, 90)) + '</small></span></div></div>').join('');   // regex-ok: tidy whitespace for display
-  if (!P.mail.length && !waiting.length) return h + setupHint();
+  if (gm && box === 'in') h += gmailSection();
+  const onGmail = gm && box === 'in' && gmailOn();
+  if (!P.mail.length && !waiting.length) return h + (onGmail ? '' : setupHint());
+  if (!list.length && onGmail) return h;
   if (!list.length && !(box === 'out' && waiting.length)) return h + '<div class="empty tight"><p class="note">' + (box === 'reply' ? 'Nothing is waiting for your answer.' : box === 'arch' ? 'Nothing archived.' : 'Nothing here.') + '</p></div>';
-  return h + list.slice(0, 200).map(threadRow).join('');
+  return h + (box === 'in' ? mailTodos(pools.reply) : '') + list.slice(0, 200).map(threadRow).join('');
 }
 const isArmored = (t) => /^\s*-----BEGIN PGP MESSAGE-----/.test(String(t || ''));   // regex-ok: armor header
 const SHOWN = {};   // decrypted words, kept in this page only: never written anywhere
@@ -154,6 +159,7 @@ function vThread(t) {
   let h = '<div class="vhead"><button class="b g back" onclick="U.mid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(last.subj || '(no subject)') + '</span>' +
     (ENGINE.mirror ? '' : '<button class="b g" aria-label="' + (t.archived ? 'Move to inbox' : 'Archive') + '" onclick="archiveThread(\'' + t.id + '\',' + !t.archived + ')">' + ic(t.archived ? 'arrow-counter-clockwise' : 'archive') + '</button><button class="b g" aria-label="Make a note" onclick="mailToNote(\'' + last.id + '\')">' + ic('note-pencil') + '</button><button class="b g" aria-label="Reply" onclick="compose(\'' + last.id + '\')">' + ic('arrow-u-up-left') + '</button>') +
     '<button class="b g" aria-label="Delete" onclick="deleteThread(\'' + t.id + '\')">' + ic('trash') + '</button></div>';
+  h += summaryCard(t);
   h += t.msgs.map((m) => vMessage(m)).join('');
   return '<div class="vfile mail">' + h + '</div>';
 }
@@ -200,6 +206,62 @@ async function openSealed(id, usePassword) {
   } catch (e) { say('It did not open: ' + (/passphrase|password|Session key|decrypt/i.test(String(e.message)) ? 'wrong passphrase or password, or it was not for you' : e.message)); }   // regex-ok: library error text
 }
 
+/* ---- summed up on this device (mail-summary.mjs): what a conversation says and what it asks of you. Kept in this page only; no reply is written ---- */
+const SUMS = new Map(); let SUMMING = Promise.resolve();
+const sumKey = (t) => t.id + '/' + t.last.id;   // a new message is a new reading
+async function localModel() {
+  const I = await import('./infer.mjs'), g = I.ollama({});
+  const have = await g.models().catch(() => []); if (!have.length) return null;
+  return { g, model: have[0] };   // typed gap: which installed model reads mail best is not measured; the runtime's first is taken
+}
+/* one conversation at a time: a model on this computer is one worker */
+function sumThread(t) {
+  if (!t || SUMS.has(sumKey(t))) return;
+  const key = sumKey(t); SUMS.set(key, { busy: true });
+  SUMMING = SUMMING.then(async () => {
+    try {
+      const L = await localModel(), S = L && await import('./mail-summary.mjs');
+      if (!L) { SUMS.set(key, {}); return; }
+      const parts = [];
+      for (const m of t.msgs) {
+        if (armoredMail(m) && !SHOWN[m.id]) continue;   // sealed until you open it
+        const words = armoredMail(m) ? SHOWN[m.id].text : await loadWords(m).catch(() => null);
+        if (words != null) parts.push({ from: nameOf(m.from), words });
+      }
+      SUMS.set(key, (await S.sumUp(L.g, L.model, parts)) || {});
+    } catch (e) { console.warn('summary:', e && e.message || e); SUMS.set(key, {}); }
+    if (U.sel === 'mail') render();
+  });
+}
+function summaryCard(t) {
+  sumThread(t);
+  const s = SUMS.get(sumKey(t));
+  if (!s || (!s.busy && !s.summary)) return '';
+  if (s.busy) return '<div class="card msum"><div class="note">Reading…</div></div>';
+  return '<div class="card msum"><p>' + esc(s.summary) + '</p>' + s.todos.map((x, i) => todoRow(t, s, x, i)).join('') + '</div>';
+}
+const todoRow = (t, s, x, i) => '<div class="msumt"><span>' + esc(x) + '</span>' + (ENGINE.mirror ? '' : (s.added || []).includes(i) ? '<em>' + ic('check') + '</em>' : '<button class="b g" aria-label="Add to To do" title="Add to To do" onclick="addTodo(\'' + t.id + '\',' + i + ')">' + ic('plus') + '</button>') + '</div>';
+/* to-dos found in conversations that are waiting for you, above the inbox */
+function mailTodos(waiting) {
+  let h = '';
+  for (const t of waiting) {
+    sumThread(t);
+    const s = SUMS.get(sumKey(t));
+    if (s && s.todos) h += s.todos.map((x, i) => ((s.added || []).includes(i) ? '' : todoRow(t, s, x, i))).join('');
+  }
+  return h ? '<div class="gt">TO DO</div><div class="card msum">' + h + '</div>' : '';
+}
+/* added by your own tap: a line on your "To do" list, which is made the first time */
+async function addTodo(tid, i) {
+  const t = PIM().threads.find((x) => x.id === tid), s = t && SUMS.get(sumKey(t)); if (!s || !s.todos || ENGINE.mirror) return;
+  let list = D.docs.find((d) => d.kind === 'note' && !d.archived && d.title === 'To do' && d.ws === U.ws);
+  const id = list ? list.id : uid('d');
+  if (!list) await appendQ('doc+', { id, ws: U.ws, title: 'To do', kind: 'note' });
+  const last = list && list.blocks[list.blocks.length - 1];
+  await act('blk+', { doc: id, id: uid('b'), after: last ? last.id : null, t: 'todo', x: s.todos[i] });
+  (s.added = s.added || []).push(i); render(); snack('Added to To do');
+}
+
 /* ---- writing ---- */
 let DRAFT = null;
 function compose(replyTo, toList, files) {
@@ -207,16 +269,16 @@ function compose(replyTo, toList, files) {
   const P = PIM(), r = replyTo && P.mail.find((x) => x.id === replyTo);
   DRAFT = { att: (files || []).slice(), re: r ? r.mid : '', to: toList ? toList.join(', ') : r ? bare(r.from) : '', subj: r ? (/^re:/i.test(r.subj) ? r.subj : 'Re: ' + r.subj) : '', text: r ? '\n\n' + nameOf(r.from) + ' wrote:\n' + String(wordsOf(r) || '').split('\n').slice(0, 30).map((l) => '> ' + l).join('\n') : '' };   // regex-ok: subject prefix
   const emails = [...new Set(P.contacts.flatMap((c) => strs(c.emails)))];
-  openSheet('<div class="fh" style="margin-bottom:6px"><h2 class="shname">Write</h2><button class="b g" aria-label="Close" style="margin-left:auto" onclick="closeM()">' + ic('x') + '</button></div>' +
+  openSheet('<div class="fh u-mb6"><h2 class="shname">Write</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">' + ic('x') + '</button></div>' +
     '<datalist id="mto">' + emails.map((e) => '<option value="' + esc(e) + '">').join('') + '</datalist>' +
-    (P.accts.size > 1 ? '<select id="cfrom" class="txt" aria-label="Send from" style="margin-bottom:8px">' + [...P.accts.values()].filter((a) => a.ok && a.mail).map((a) => '<option value="' + esc(a.id) + '"' + (a.id === (U.macct || (r && r.acct)) ? ' selected' : '') + '>From ' + esc(a.label || a.address) + ' &lt;' + esc(a.address) + '&gt;</option>').join('') + '</select>' : '') +
+    (P.accts.size > 1 ? '<select id="cfrom" class="txt u-mb8" aria-label="Send from">' + [...P.accts.values()].filter((a) => a.ok && a.mail).map((a) => '<option value="' + esc(a.id) + '"' + (a.id === (U.macct || (r && r.acct)) ? ' selected' : '') + '>From ' + esc(a.label || a.address) + ' &lt;' + esc(a.address) + '&gt;</option>').join('') + '</select>' : '') +
     '<input id="cto" class="txt" list="mto" aria-label="To (separate with commas)" placeholder="To" value="' + esc(DRAFT.to) + '" inputmode="email" autocomplete="off">' +
-    '<input id="csub" class="txt" aria-label="Subject" placeholder="Subject" value="' + esc(DRAFT.subj) + '" style="margin-top:8px">' +
-    '<textarea id="ctxt" class="txt" aria-label="Message" rows="8" style="margin-top:8px;width:100%">' + esc(DRAFT.text) + '</textarea>' +
-    '<div id="catts" class="chips" style="margin-top:8px"></div><select id="cattpick" class="txt" aria-label="Attach a file from your space" onchange="attachPick(this)" style="margin-top:6px"><option value="">' + (D.files.length ? 'Attach a file…' : 'No files in this space to attach') + '</option>' + D.files.slice().reverse().slice(0, 100).map((f) => '<option value="' + f.hash + '">' + esc(f.name) + ' · ' + fmtSize(f.size || 0) + '</option>').join('') + '</select>' +
+    '<input id="csub" class="txt u-mt8" aria-label="Subject" placeholder="Subject" value="' + esc(DRAFT.subj) + '">' +
+    '<textarea id="ctxt" class="txt u-mt8 u-wide" aria-label="Message" rows="8">' + esc(DRAFT.text) + '</textarea>' +
+    '<div id="catts" class="chips u-mt8"></div><select id="cattpick" class="txt u-mt6" aria-label="Attach a file from your space" onchange="attachPick(this)"><option value="">' + (D.files.length ? 'Attach a file…' : 'No files in this space to attach') + '</option>' + D.files.slice().reverse().slice(0, 100).map((f) => '<option value="' + f.hash + '">' + esc(f.name) + ' · ' + fmtSize(f.size || 0) + '</option>').join('') + '</select>' +
     '<label class="note" style="display:block;margin-top:8px">Protection <select id="cenc" class="txt" style="width:auto" onchange="encHint()"><option value="">None: readable by the mail provider</option><option value="key">Encrypt to their key</option><option value="pw">Encrypt with a password you tell them separately</option></select></label>' +
     '<div id="chint" class="note"></div><div id="cerr" class="note" style="color:var(--bad)"></div>' +
-    '<button class="b p wide" id="csend" onclick="sendMailNow()" style="margin-top:8px">' + ic('arrow-right') + ' Send</button>');
+    '<button class="b p wide u-mt8" id="csend" onclick="sendMailNow()">' + ic('arrow-right') + ' Send</button>');
   document.getElementById('modal').classList.add('on'); if (matchMedia('(max-width:800px)').matches) document.getElementById('modal').classList.add('bottom');
   drawAtts(); focusId(DRAFT.to ? 'ctxt' : 'cto');
 }
@@ -263,9 +325,9 @@ function keysSheet() {
   bottomSheet('Keys',
     '<p class="note">An OpenPGP key lets you send and read encrypted mail with anyone whose program supports it. Your private key is stored locked with your passphrase; nobody, including this app, can open it without that.</p>' +
     (mine ? '<div class="card"><b>' + ic('key') + ' Your key</b><div class="note">' + esc(mine.email || '') + ' · ' + esc(String(mine.fp || '').toUpperCase().match(/.{1,4}/g)?.join(' ') || '') + '</div><button class="b" onclick="copyMyKey()">' + ic('link') + ' Copy my public key</button></div>' :   // regex-ok: fingerprint grouping
-      '<div class="card"><b>Make your key</b><input id="kname" class="txt" placeholder="Your name" aria-label="Your name" style="margin-top:6px"><input id="kmail" class="txt" placeholder="Your email address" aria-label="Your email address" style="margin-top:6px"><input id="kpass" class="txt" type="password" placeholder="A passphrase you will remember" aria-label="Passphrase" style="margin-top:6px"><button class="b p wide" style="margin-top:8px" onclick="makeMyKey()">Make key</button><div id="kerr" class="note"></div></div>') +
+      '<div class="card"><b>Make your key</b><input id="kname" class="txt u-mt6" placeholder="Your name" aria-label="Your name"><input id="kmail" class="txt u-mt6" placeholder="Your email address" aria-label="Your email address"><input id="kpass" class="txt u-mt6" type="password" placeholder="A passphrase you will remember" aria-label="Passphrase"><button class="b p wide u-mt8" onclick="makeMyKey()">Make key</button><div id="kerr" class="note"></div></div>') +
     '<div class="card"><b>People\'s keys</b>' + (P.keys.length ? P.keys.map((k) => '<div class="ver"><span>' + esc(strs(k.emails).join(', ')) + '<br><small>' + esc(String(k.fp).slice(0, 16).toUpperCase()) + '…</small></span><button class="b g" aria-label="Remove" onclick="act(\'retract\',{of:\'' + k.eid + '\'});closeM()">' + ic('trash') + '</button></div>').join('') : '<div class="note">None yet.</div>') +
-    '<textarea id="kpaste" class="txt" rows="4" placeholder="Paste a public key here" aria-label="Paste a public key" style="margin-top:8px;width:100%"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="b" onclick="addKey()">Add this key</button><input id="kfind" class="txt" placeholder="or an address to look up" aria-label="Look up an address" style="flex:1;min-width:150px"><button class="b" onclick="findKey()">Look up</button></div><div id="kmsg" class="note"></div></div>');
+    '<textarea id="kpaste" class="txt u-mt8 u-wide" rows="4" placeholder="Paste a public key here" aria-label="Paste a public key"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="b" onclick="addKey()">Add this key</button><input id="kfind" class="txt u-grow u-minw150" placeholder="or an address to look up" aria-label="Look up an address"><button class="b" onclick="findKey()">Look up</button></div><div id="kmsg" class="note"></div></div>');
 }
 const kmsg = (t) => { const e = document.getElementById('kmsg') || document.getElementById('kerr'); if (e) e.textContent = t; };
 async function makeMyKey() {
@@ -321,7 +383,7 @@ async function mountCalendar() {
 function vCalendar() {
   const P = PIM();
   let h = peopleHead('Calendar', '<button class="tool icon" aria-label="Calendars" onclick="calendarsSheet()">' + ic('list-checks') + '</button>' + (ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="newEvent()">' + ic('plus') + ' New event</button>'));
-  if (!P.sources.size) h += '<div class="empty tight"><p class="note" style="max-width:34em;margin:0 auto">Add the calendars you use: follow one by its link (Outlook, holidays, sports), import a file, keep one here, or connect one from iCloud, Fastmail or Nextcloud.</p>' + (ENGINE.mirror ? '' : '<button class="b p" style="margin-top:10px" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>') + '</div>';
+  if (!P.sources.size) h += '<div class="empty tight"><p class="note" style="max-width:34em;margin:0 auto">Add the calendars you use: follow one by its link (Outlook, holidays, sports), import a file, keep one here, or connect one from iCloud, Fastmail or Nextcloud.</p>' + (ENGINE.mirror ? '' : '<button class="b p u-mt10" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>') + '</div>';
   return h + '<div id="calhost" class="calhost"></div>';
 }
 function srcWritable() { return [...PIM().sources.values()].filter((x) => x.writable); }
@@ -339,11 +401,11 @@ function eventForm(id, range) {
   const day = (d) => (all && ex ? String(ex.start).slice(0, 10) : d.toLocaleDateString('en-CA')), tm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   const end = ex && ex.end ? new Date(ex.end) : range && range.end && !range.allDay ? new Date(range.end) : new Date(start.getTime() + 36e5);
   bottomSheet(ex ? 'Edit event' : 'New event', '<input id="etitle" class="txt" placeholder="Title" aria-label="Title" value="' + esc(ex ? ex.title : '') + '">' +
-    '<select id="esrc" class="txt" aria-label="Calendar" style="margin-top:8px">' + w.map((x) => '<option value="' + esc(x.id) + '"' + ((ex ? ex.sid : U.calnew) === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
+    '<select id="esrc" class="txt u-mt8" aria-label="Calendar">' + w.map((x) => '<option value="' + esc(x.id) + '"' + ((ex ? ex.sid : U.calnew) === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
     '<div style="display:flex;gap:8px;margin-top:8px"><input id="eday" class="txt" type="date" value="' + day(start) + '" aria-label="Day"><input id="etime" class="txt" type="time" value="' + tm(start) + '" aria-label="From"><input id="eend" class="txt" type="time" value="' + tm(end) + '" aria-label="To"></div>' +
-    '<label class="note" style="display:block;margin-top:6px"><input id="eall" type="checkbox"' + (all ? ' checked' : '') + '> All day</label><input id="eplace" class="txt" placeholder="Place" aria-label="Place" value="' + esc(ex ? ex.place : '') + '" style="margin-top:6px"><textarea id="enotes" class="txt" rows="2" placeholder="Notes" aria-label="Notes" style="margin-top:6px;width:100%">' + esc(ex ? ex.notes : '') + '</textarea><div id="eerr" class="note" style="color:var(--bad)"></div><button class="b p wide" style="margin-top:8px" onclick="saveEvent(' + (ex ? "'" + ex.id + "'" : 'null') + ')">' + (ex ? 'Save' : 'Add') + '</button>');
+    '<label class="note" style="display:block;margin-top:6px"><input id="eall" type="checkbox"' + (all ? ' checked' : '') + '> All day</label><input id="eplace" class="txt u-mt6" placeholder="Place" aria-label="Place" value="' + esc(ex ? ex.place : '') + '"><textarea id="enotes" class="txt u-mt6 u-wide" rows="2" placeholder="Notes" aria-label="Notes">' + esc(ex ? ex.notes : '') + '</textarea><div id="eerr" class="note" style="color:var(--bad)"></div><button class="b p wide u-mt8" onclick="saveEvent(' + (ex ? "'" + ex.id + "'" : 'null') + ')">' + (ex ? 'Save' : 'Add') + '</button>');
   // Tor Browser reports UTC wherever the person is, so a time typed as local would be saved hours out
-  if (['Atlantic/Reykjavik', 'UTC', 'Etc/UTC'].includes(Intl.DateTimeFormat().resolvedOptions().timeZone)) document.getElementById('etime').parentNode.insertAdjacentHTML('afterend', '<div class="note" style="margin-top:6px">This browser says its time zone is UTC, so enter times in UTC.</div>');
+  if (['Atlantic/Reykjavik', 'UTC', 'Etc/UTC'].includes(Intl.DateTimeFormat().resolvedOptions().timeZone)) document.getElementById('etime').parentNode.insertAdjacentHTML('afterend', '<div class="note u-mt6">This browser says its time zone is UTC, so enter times in UTC.</div>');
   focusId('etitle');
 }
 async function saveEvent(id) {
@@ -366,7 +428,7 @@ async function deleteEvent(id) { const e = PIM().events.find((x) => x.id === id)
 /* ---- the calendars themselves ---- */
 function calendarsSheet() {
   const P = PIM(), hide = hiddenCals(), list = [...P.sources.values()];
-  bottomSheet('Calendars', (list.length ? list.map((x) => { const st = P.subStatus.get(x.id); return '<div class="ver"><label class="calrow"><input type="checkbox" ' + (hide.has(x.id) ? '' : 'checked') + ' onchange="toggleCal(\'' + esc(x.id) + '\')"><i class="cdot" style="background:' + esc(x.color) + '"></i><span><b>' + esc(x.name) + '</b><small>' + (x.kind === 'local' ? 'Kept here' : x.kind === 'ics' ? (st ? (st.ok ? 'Followed · ' + (st.count ?? '') + ' events' : '<span style="color:var(--bad)">' + esc(st.err) + '</span>') : (hostFetch() ? 'Followed · waiting to be read' : 'Followed · waiting for your helper')) : 'From your account') + '</small></span></label>' + (x.kind === 'ics' && !ENGINE.mirror && hostFetch() ? '<button class="b g" aria-label="Refresh ' + esc(x.name) + '" onclick="refreshOne(\'' + esc(x.id) + '\')">' + ic('arrow-clockwise') + '</button>' : '') + (ENGINE.mirror || x.kind === 'caldav' ? '' : '<button class="b g" aria-label="Remove ' + esc(x.name) + '" onclick="removeCalendar(\'' + esc(x.id) + '\')">' + ic('trash') + '</button>') + '</div>'; }).join('') : '<p class="note">No calendars yet.</p>') + (ENGINE.mirror ? '' : '<button class="b p wide" style="margin-top:10px" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>'));
+  bottomSheet('Calendars', (list.length ? list.map((x) => { const st = P.subStatus.get(x.id); return '<div class="ver"><label class="calrow"><input type="checkbox" ' + (hide.has(x.id) ? '' : 'checked') + ' onchange="toggleCal(\'' + esc(x.id) + '\')"><i class="cdot" style="background:' + esc(x.color) + '"></i><span><b>' + esc(x.name) + '</b><small>' + (x.kind === 'local' ? 'Kept here' : x.kind === 'ics' ? (st ? (st.ok ? 'Followed · ' + (st.count ?? '') + ' events' : '<span style="color:var(--bad)">' + esc(st.err) + '</span>') : (hostFetch() ? 'Followed · waiting to be read' : 'Followed · waiting for your helper')) : 'From your login') + '</small></span></label>' + (x.kind === 'ics' && !ENGINE.mirror && hostFetch() ? '<button class="b g" aria-label="Refresh ' + esc(x.name) + '" onclick="refreshOne(\'' + esc(x.id) + '\')">' + ic('arrow-clockwise') + '</button>' : '') + (ENGINE.mirror || x.kind === 'caldav' ? '' : '<button class="b g" aria-label="Remove ' + esc(x.name) + '" onclick="removeCalendar(\'' + esc(x.id) + '\')">' + ic('trash') + '</button>') + '</div>'; }).join('') : '<p class="note">No calendars yet.</p>') + (ENGINE.mirror ? '' : '<button class="b p wide u-mt10" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>'));
 }
 function toggleCal(id) { const h = hiddenCals(); if (h.has(id)) h.delete(id); else h.add(id); localStorage.setItem('eodb-cal-hidden', JSON.stringify([...h])); render(); }
 async function removeCalendar(id) { const x = PIM().sources.get(id); if (!x || !confirm('Remove “' + x.name + '” and its events from this space?')) return; await act('retract', { of: x.eid }); for (const e of PIM().events.filter((v) => v.sid === id)) await appendQ('retract', { of: e.eid, why: 'cascade' }); D = fold(); closeM(); render(); }
@@ -374,15 +436,15 @@ function addCalendarSheet(why) {
   bottomSheet('Add a calendar', (why ? '<p class="note">' + esc(why) + '</p>' : '') +
     '<button class="srow" onclick="followSheet()">' + ic('link') + '<span>Follow a link<small>Outlook, holidays, sports: any calendar with an .ics or webcal address</small></span></button>' +
     '<button class="srow" onclick="importIcs()">' + ic('upload-simple') + '<span>Import a file<small>An .ics file, kept here</small></span></button>' +
-    '<button class="srow" onclick="localSheet()">' + ic('calendar-plus') + '<span>A calendar kept here<small>Yours alone, no account needed</small></span></button>' +
-    '<button class="srow" onclick="addAccount(\'caldav\')">' + ic('cloud') + '<span>Connect a calendar account<small>iCloud, Fastmail, Nextcloud, or any CalDAV address</small></span></button>');
+    '<button class="srow" onclick="localSheet()">' + ic('calendar-plus') + '<span>A calendar kept here<small>Yours alone, no login needed</small></span></button>' +
+    '<button class="srow" onclick="addAccount(\'caldav\')">' + ic('cloud') + '<span>Add a calendar login<small>iCloud, Fastmail, Nextcloud, or any CalDAV address</small></span></button>');
 }
 const COLOR_PICK = (id) => '<div class="swatches" id="' + id + '">' + CAL_COLORS.map((c, i) => '<button type="button" class="sw' + (i ? '' : ' on') + '" data-c="' + c + '" style="background:' + c + '" aria-label="Colour ' + (i + 1) + '" onclick="for(const b of this.parentNode.children)b.classList.toggle(\'on\',b===this)"></button>').join('') + '</div>';
 const pickedColor = (id) => (document.querySelector('#' + id + ' .sw.on') || {}).dataset?.c || CAL_COLORS[0];
-function localSheet() { bottomSheet('A calendar kept here', '<input id="lname" class="txt" placeholder="Name, e.g. Home" aria-label="Name">' + COLOR_PICK('lcol') + '<button class="b p wide" style="margin-top:8px" onclick="saveLocal()">Make calendar</button>'); focusId('lname'); }
+function localSheet() { bottomSheet('A calendar kept here', '<input id="lname" class="txt" placeholder="Name, e.g. Home" aria-label="Name">' + COLOR_PICK('lcol') + '<button class="b p wide u-mt8" onclick="saveLocal()">Make calendar</button>'); focusId('lname'); }
 async function saveLocal() { const name = document.getElementById('lname').value.trim(); if (!name) return; U.calnew = uid('c') + Date.now().toString(36); await pimPut('calsrc+', { id: U.calnew, kind: 'local', name, color: pickedColor('lcol') }); D = fold(); closeM(); render(); }
 function followSheet() {
-  bottomSheet('Follow a link', '<input id="furl" class="txt" placeholder="webcal:// or https:// address" aria-label="Calendar address" inputmode="url" autocapitalize="off"><input id="fname" class="txt" placeholder="Name, e.g. Holidays" aria-label="Name" style="margin-top:8px">' + COLOR_PICK('fcol') +
+  bottomSheet('Follow a link', '<input id="furl" class="txt" placeholder="webcal:// or https:// address" aria-label="Calendar address" inputmode="url" autocapitalize="off"><input id="fname" class="txt u-mt8" placeholder="Name, e.g. Holidays" aria-label="Name">' + COLOR_PICK('fcol') +
     '<p class="note">Outlook: open Publish calendar and copy the ICS link. It is looked at again every hour while this app is open.</p><div id="ferr" class="note" style="color:var(--bad)"></div><button class="b p wide" id="fok" onclick="saveFollow()">Follow</button>' + (hostFetch() ? '' : helperNote()));
   focusId('furl');
 }
@@ -462,7 +524,7 @@ function vContacts() {
   h += '<input class="txt" id="cqs" placeholder="Search contacts" aria-label="Search contacts" value="' + esc(U.cq || '') + '" oninput="U.cq=this.value;render();focusId(\'cqs\')" style="margin:0 0 4px">';
   return h + list.slice(0, 300).map((c) => { const key = P.keys.some((k) => strs(k.emails).some((e) => strs(c.emails).includes(e))); return '<div class="lrow"><button class="lmain" onclick="U.pid=\'' + c.id + '\';render()">' + avatar(c.name || strs(c.emails)[0] || '?') + '<span class="mt"><b>' + esc(c.name || strs(c.emails)[0] || 'No name') + '</b><small>' + esc(strs(c.emails).join(', ')) + (c.org ? ' · ' + esc(c.org) : '') + (key ? ' · has a key' : '') + (c.pending ? ' · waiting for your helper' : '') + '</small></span></button></div>'; }).join('');
 }
-function newContact() { bottomSheet('New contact', '<input id="nname" class="txt" placeholder="Name" aria-label="Name"><input id="nmail" class="txt" placeholder="Email" aria-label="Email" inputmode="email" style="margin-top:8px"><input id="ntel" class="txt" placeholder="Phone" aria-label="Phone" inputmode="tel" style="margin-top:8px"><div id="nerr" class="note" style="color:var(--bad)"></div><button class="b p wide" style="margin-top:8px" onclick="saveContact()">Add</button>'); focusId('nname'); }
+function newContact() { bottomSheet('New contact', '<input id="nname" class="txt" placeholder="Name" aria-label="Name"><input id="nmail" class="txt u-mt8" placeholder="Email" aria-label="Email" inputmode="email"><input id="ntel" class="txt u-mt8" placeholder="Phone" aria-label="Phone" inputmode="tel"><div id="nerr" class="note" style="color:var(--bad)"></div><button class="b p wide u-mt8" onclick="saveContact()">Add</button>'); focusId('nname'); }
 async function saveContact() {
   const name = document.getElementById('nname').value.trim(), mail = bare(document.getElementById('nmail').value), tel = document.getElementById('ntel').value.trim();
   if (!name) return (document.getElementById('nerr').textContent = 'A name.');
@@ -481,13 +543,6 @@ function mailFacts(hit, q) {
   for (const e of P.events) { const sc = hit(`${e.title} ${e.place} ${e.notes}`); if (sc) out.push({ sc: sc + 0.4, addr: 'cal:' + e.id, str: 'event "' + e.title + '" ' + (e.allDay ? 'on ' + day(e.start) + ' (all day)' : 'on ' + day(e.start) + ' at ' + new Date(e.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + (e.place ? ', at ' + e.place : '') + (e.repeats ? ', repeating' : '') }); }
   for (const c of P.contacts) { const sc = hit(`${c.name} ${strs(c.emails).join(' ')} ${c.org}`); if (sc) out.push({ sc: sc + 0.4, addr: 'ct:' + c.id, str: 'contact ' + c.name + (strs(c.emails).length ? ' <' + strs(c.emails).join(', ') + '>' : '') + (c.org ? ', ' + c.org : '') }); }
   return out;
-}
-/** a source link in an answer: take the person to the thing it came from */
-function goSrc(a) {
-  const [k, ...r] = String(a).split(':'), id = r.join(':');
-  if (k === 'mail') { U.sel = 'mail'; U.mid = id; } else if (k === 'cal') U.sel = 'calendar'; else if (k === 'ct') U.sel = 'contacts';
-  else if (k === 'file') { U.sel = 'files'; U.view = id; } else if (k === 'doc') U.sel = 'doc:' + id; else if (k === 'tb') { U.sel = id; U.tab = 'data'; } else return;
-  render();
 }
 
 /** one space key opens everything in a space, so a link to this space opens the mail in it too: say so before a link is made */
@@ -515,7 +570,8 @@ function vPerson(c) {
 function todayCard() {
   const P = PIM(); if (!P.mail.length && !P.events.length) return '';
   const today = new Date().toLocaleDateString('en-CA'), tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('en-CA');
-  const evs = P.events.filter((e) => [today, tomorrow].includes(dayKey(e))).slice(0, 4), need = P.threads.filter((t) => t.needsReply).slice(0, 3);
+  const listed = typeof widgetOn === 'function' && widgetOn('calendar');   // the calendar widget already lists them
+  const evs = listed ? [] : P.events.filter((e) => [today, tomorrow].includes(dayKey(e))).slice(0, 4), need = P.threads.filter((t) => t.needsReply).slice(0, 3);
   if (!evs.length && !need.length) return '';
   const t = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return '<div class="today"><div class="gt">TODAY</div>' + evs.map((e) => '<button class="trow" onclick="U.sel=\'calendar\';render()">' + ic('calendar-check') + '<span><b>' + esc(e.title) + '</b><small>' + (dayKey(e) === today ? 'Today' : 'Tomorrow') + ' · ' + (e.allDay ? 'All day' : esc(t(e.start))) + (e.place ? ' · ' + esc(e.place) : '') + '</small></span></button>').join('') +
@@ -527,7 +583,7 @@ function rulesSheet() {
   const P = PIM(), tables = D.tb.slice();
   bottomSheet('Rules', '<p class="note">Applied by your mail helper to new mail, by who it is from.</p>' +
     (P.rules.length ? P.rules.map((r) => '<div class="ver"><span><b>' + esc(r.from) + '</b><br><small>' + (r.do === 'archive' ? 'Archive it' : 'Add a row to ' + esc((TB(r.table) || { name: 'a table' }).name)) + '</small></span><button class="b g" aria-label="Remove rule" onclick="act(\'retract\',{of:\'' + r.eid + '\'});closeM()">' + ic('trash') + '</button></div>').join('') : '<p class="note">No rules yet.</p>') +
-    '<div class="card"><b>New rule</b><input id="rfrom" class="txt" placeholder="Mail from (address or @domain)" aria-label="Mail from" style="margin-top:6px"><select id="rdo" class="txt" aria-label="Then" style="margin-top:6px" onchange="document.getElementById(\'rtb\').hidden=this.value!==\'table\'"><option value="archive">Archive it</option><option value="table">Add a row to a table</option></select><select id="rtb" class="txt" aria-label="Table" hidden style="margin-top:6px"><option value="">A new table called Mail</option>' + tables.map((t) => '<option value="' + t.id + '">' + esc(t.name) + '</option>').join('') + '</select><div id="rerr" class="note" style="color:var(--bad)"></div><button class="b p wide" style="margin-top:8px" onclick="saveRule()">Add rule</button></div>');
+    '<div class="card"><b>New rule</b><input id="rfrom" class="txt u-mt6" placeholder="Mail from (address or @domain)" aria-label="Mail from"><select id="rdo" class="txt u-mt6" aria-label="Then" onchange="document.getElementById(\'rtb\').hidden=this.value!==\'table\'"><option value="archive">Archive it</option><option value="table">Add a row to a table</option></select><select id="rtb" class="txt u-mt6" aria-label="Table" hidden><option value="">A new table called Mail</option>' + tables.map((t) => '<option value="' + t.id + '">' + esc(t.name) + '</option>').join('') + '</select><div id="rerr" class="note" style="color:var(--bad)"></div><button class="b p wide u-mt8" onclick="saveRule()">Add rule</button></div>');
 }
 async function saveRule() {
   const from = document.getElementById('rfrom').value.trim().toLowerCase(), act_ = document.getElementById('rdo').value; let table = document.getElementById('rtb').value;
@@ -548,7 +604,7 @@ const PROV = {
   fastmail: { name: 'Fastmail', page: 'https://app.fastmail.com/settings/security/devicekeys/new', open: 'Open Fastmail service passwords', note: 'Choose “Mail (IMAP/SMTP)” and “Calendars and Contacts” so it can also read those.' },
   yahoo: { name: 'Yahoo', page: 'https://login.yahoo.com/account/security/app-passwords', open: 'Open Yahoo service passwords', note: 'Choose “Other app” and paste the password it shows.' },
   outlook: { name: 'Outlook.com', page: 'https://account.live.com/proofs/manage/additional', open: 'Open Microsoft security settings', note: 'Two-step verification must be on to make a service password.' },
-  caldav: { name: 'Calendar account (CalDAV)', page: '', note: 'iCloud: https://caldav.icloud.com/ · Fastmail: https://caldav.fastmail.com/ · Nextcloud: your server’s /remote.php/dav address. Use a service password if there is one.' },
+  caldav: { name: 'Calendar login (CalDAV)', page: '', note: 'iCloud: https://caldav.icloud.com/ · Fastmail: https://caldav.fastmail.com/ · Nextcloud: your server’s /remote.php/dav address. Use a service password if there is one.' },
   other: { name: 'Other mail server', page: '', note: 'Any provider that offers IMAP and SMTP. Use a service password if it has them.' },
 };
 /* Which devices may hold the accounts (pim-trust.mjs): only helpers the founder approved, each under the key it was approved with. An account is sealed to every approved
@@ -562,48 +618,85 @@ const forOthers = () => typeof ENGINE.audience === 'function' && ENGINE.audience
 const FOR_OTHERS = 'This space is for other people too, so your mail is not connected here: everyone who joins reads everything in it. Connect your mail in a space that only your own devices are in.';
 async function approveHelper(dev) {
   const h = helperStates().find((x) => x.dev === dev); if (!h || !isMine()) return;
-  if (!confirm('Let ' + (h.name || 'this device') + ' (' + h.dev.slice(0, 8) + ') hold your mail accounts?\n\nIt will be able to read your mail and send as you. Approve only a device that is yours.')) return;
-  await appendQ('pim-ok=', { dev: h.dev, box: h.box, on: true }); D = fold(); accountsSheet();
+  if (!confirm('Let ' + (h.name || 'this device') + ' (' + h.dev.slice(0, 8) + ') hold your mail logins?\n\nIt will be able to read your mail and send as you. Approve only a device that is yours.')) return;
+  await appendQ('pim-ok=', { dev: h.dev, box: h.box, on: true }); D = fold(); render();
 }
 async function revokeHelper(dev) {
-  if (!isMine() || !confirm('Take back this device\'s access to your mail accounts?\n\nIt is asked to forget them. If the device is lost or is not yours, also make a new service password at your provider: a device that does not obey keeps what it already has.')) return;
+  if (!isMine() || !confirm('Take back this device\'s access to your mail logins?\n\nIt is asked to forget them. If the device is lost or is not yours, also make a new service password at your provider: a device that does not obey keeps what it already has.')) return;
   await appendQ('pim-ok=', { dev, box: '', on: false });
   if (window.PIM_SEAL) await PIM_SEAL.rotate(ENGINE).catch(() => {});   // a helper taken back is given no new key: what it holds stays with it, what is written after is sealed under one it never gets
-  D = fold(); accountsSheet();
+  D = fold(); render();
 }
 function helperNote() {
   if (forOthers()) return '';
   const all = helperStates(), ok = all.filter((h) => h.approved), wait = all.filter((h) => !h.approved), founder = isMine();
   const who = (h) => esc(h.name || 'a helper') + ' (' + esc(String(h.dev).slice(0, 8)) + ')';
   let html = '';
-  if (ok.length) html += '<div class="note">' + ic('check-circle') + ' An account you connect is sealed to ' + (ok.length > 1 ? 'each of these devices, and only they can open it' : 'this device, and only it can open it') + ': ' + ok.map((h) => '<b>' + who(h) + '</b>' + (founder ? ' <a onclick="revokeHelper(\'' + h.dev + '\')">stop sharing</a>' : '')).join(' · ') + '.</div>';
-  for (const h of wait) html += '<div class="alert">' + ic('warning') + ' <b>' + who(h) + '</b> is running and has asked to hold your accounts' + (h.rekeyed ? ' (it has a new key since you approved it)' : '') + '. Approve it only if it is one of your own devices. ' + (founder ? '<button class="b" onclick="approveHelper(\'' + h.dev + '\')">' + ic('check') + ' Approve</button>' : 'Only the person who made this space can approve a device.') + '</div>';
-  if (!all.length) html += '<div class="alert">' + ic('warning') + ' No helper is running yet. On a device of yours that stays on (it can be this computer), run the command below, then come back.<div style="margin-top:6px"><button class="b" onclick="copyHelper()">' + ic('link') + ' Copy the helper command</button> <span id="hmsg" class="note"></span></div></div>';
+  if (ok.length) html += '<div class="note">' + ic('check-circle') + ' A login you add is sealed to ' + (ok.length > 1 ? 'each of these devices, and only they can open it' : 'this device, and only it can open it') + ': ' + ok.map((h) => '<b>' + who(h) + '</b>' + (founder ? ' <a onclick="revokeHelper(\'' + h.dev + '\')">stop sharing</a>' : '')).join(' · ') + '.</div>';
+  for (const h of wait) html += '<div class="alert">' + ic('warning') + ' <b>' + who(h) + '</b> is running and has asked to hold your logins' + (h.rekeyed ? ' (it has a new key since you approved it)' : '') + '. Approve it only if it is one of your own devices. ' + (founder ? '<button class="b" onclick="approveHelper(\'' + h.dev + '\')">' + ic('check') + ' Approve</button>' : 'Only the person who made this space can approve a device.') + '</div>';
+  if (!all.length) html += '<div class="alert">' + ic('warning') + ' No helper is running yet. On a device of yours that stays on (it can be this computer), run the command below, then come back.<div class="u-mt6"><button class="b" onclick="copyHelper()">' + ic('link') + ' Copy the helper command</button> <span id="hmsg" class="note"></span></div></div>';
   return html;
 }
-function accountsSheet() {
-  const P = PIM();
-  bottomSheet('Accounts',
-    (P.accts.size ? [...P.accts.values()].map((a) => '<div class="ver"><span><b>' + esc(a.label || a.address) + '</b><br><small>' + esc(a.address) + ' · ' + (a.ok ? 'connected' + (a.dav ? ', with calendar and contacts' : '') : '<span style="color:var(--bad)">' + esc(a.err || 'not connected') + '</span>') + '</small></span>' + (ENGINE.mirror ? '' : '<button class="b g" aria-label="Remove ' + esc(a.address) + '" onclick="removeAccount(\'' + a.id + '\')">' + ic('trash') + '</button>') + '</div>').join('') : '<p class="note">No account connected yet.</p>') +
-    (ENGINE.mirror ? '' : forOthers() ? '<div class="alert">' + ic('warning') + ' ' + esc(FOR_OTHERS) + '</div>' : '<div class="gt">ADD AN ACCOUNT</div><div class="provs">' + Object.entries(PROV).map(([k, p]) => '<button class="b" onclick="addAccount(\'' + k + '\')">' + ic('envelope') + ' ' + esc(p.name) + '</button>').join('') + '</div>') + helperNote());
+/* ---- Logins: a page, not a pop-up. Signing in is signing in on the service's own page, in the app's Browser where there is one, and the sign-in stays there.
+   Keeping a copy of the mail inside the space is the older way (a helper and a service password), folded under Advanced. The list of sites is kept on this device, where the sign-ins are. ---- */
+const LOGIN_SITES = [['iCloud Mail', 'https://www.icloud.com/mail'], ['Fastmail', 'https://app.fastmail.com/'], ['Outlook', 'https://outlook.live.com/mail/'], ['Yahoo Mail', 'https://mail.yahoo.com/']];
+const loginSites = () => [...LOGIN_SITES, ...((window.CM && window.CM.SERVICES) || []).filter((x) => x.page).map((x) => [x.name, x.page])];   // the page-only services Connections knows
+const LOGINS_KEY = 'foldbase-logins';
+const loginsKept = () => { try { const a = JSON.parse(localStorage.getItem(LOGINS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const loginsKeep = (a) => { try { localStorage.setItem(LOGINS_KEY, JSON.stringify(a)); } catch (e) { /* this browser will not keep it */ } };
+const siteHost = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
+function loginGo(name, url) {
+  const a = loginsKept(); if (!a.some((x) => x.url === url)) { a.push({ name, url }); loginsKeep(a); }
+  render(); openPageInBrowser(url);   // in the same click, so a browser window lets the new tab open
 }
-function addAccount(kind) {
+function loginSite(i) { const x = loginSites()[i]; if (x) loginGo(x[0], x[1]); }
+function loginOpen(i) { const x = loginsKept()[i]; if (x) loginGo(x.name, x.url); }
+function loginForget(i) { const a = loginsKept(); a.splice(i, 1); loginsKeep(a); render(); }
+function loginAnother() {
+  const typed = document.getElementById('lurl').value.trim(), say = (t) => { document.getElementById('lerr').textContent = t; };
+  let url = null; try { url = new URL(typed.includes('://') ? typed : 'https://' + typed); } catch (e) { /* not an address */ }
+  if (!typed || !url || (url.protocol !== 'https:' && url.protocol !== 'http:') || !url.hostname.includes('.')) return say('Type the site\u2019s address, such as example.com.');
+  loginGo(url.hostname.startsWith('www.') ? url.hostname.slice(4) : url.hostname, url.href);
+}
+function openLogins() { U.lform = null; goSection('logins'); }
+function vLogins() {
+  const P = PIM(), kept = loginsKept();
+  const row = (name, under, go, side) => '<div class="lgrow"><button class="lgopen"' + (go ? ' onclick="' + go + '"' : ' disabled') + '>' + ic('globe') + '<span><b>' + esc(name) + '</b><small>' + under + '</small></span></button>' + side + '</div>';
+  const mine = [...P.accts.values()].map((a) => row(a.label || a.address, esc(a.address) + ' · ' + (a.ok ? 'mail is copied into this space' : '<span style="color:var(--bad)">' + esc(a.err || 'not connected') + '</span>'), '', ENGINE.mirror ? '' : '<button class="b g" aria-label="Remove ' + esc(a.address) + '" onclick="removeAccount(\'' + a.id + '\')">' + ic('trash') + '</button>'))
+    .concat(kept.map((x, i) => row(x.name, esc(siteHost(x.url)), 'loginOpen(' + i + ')', '<button class="b g" aria-label="Remove ' + esc(x.name) + ' from this list" title="Remove from this list" onclick="loginForget(' + i + ')">' + ic('x') + '</button>')));
+  let h = '<h1>Logins</h1><p class="note">Sign in on the service\u2019s own page, as you would in any browser. There is nothing else to set up.</p>';
+  if (mine.length) h += '<div class="gt">YOUR LOGINS</div><div class="card">' + mine.join('') + '</div>';
+  h += '<div class="gt">ADD A LOGIN</div><div class="lgsites">' + loginSites().map((x, i) => '<button class="b" onclick="loginSite(' + i + ')">' + ic('globe') + ' ' + esc(x[0]) + '</button>').join('') + '</div>';
+  h += '<div class="lgany"><input id="lurl" class="txt" placeholder="Another site, e.g. example.com" aria-label="Address of another site" inputmode="url" autocapitalize="off" autocomplete="off" onkeydown="if(event.key===\'Enter\')loginAnother()"><button class="b" onclick="loginAnother()">Open</button></div><div id="lerr" class="note" style="color:var(--bad)" role="status"></div>';
+  if (!(window.foldbaseHost && window.foldbaseHost.browser)) h += '<p class="note">Here a sign-in opens in a new tab and stays in your web browser. The desktop app keeps logins inside Foldbase.</p>';
+  return h + mailCopyHtml();
+}
+function mailCopyHtml() {
+  if (ENGINE.mirror) return '';
+  const inside = forOthers() ? '<div class="alert">' + ic('warning') + ' ' + esc(FOR_OTHERS) + '</div>'
+    : '<p class="note">For mail that Foldbase can search and answer from, a computer of yours that stays on fetches it, using a password your provider makes for this.</p><div class="provs">' + Object.entries(PROV).map(([k, p]) => '<button class="b' + (U.lform === k ? ' p' : '') + '" onclick="addAccount(\'' + k + '\')">' + ic('envelope') + ' ' + esc(p.name) + '</button>').join('') + '</div>' + (PROV[U.lform] ? mailFormHtml(U.lform) : helperNote());
+  return '<details class="lgadv"' + (U.lform ? ' open' : '') + '><summary class="note">Advanced: keep a copy of your mail in this space</summary>' + inside + '</details>';
+}
+function mailFormHtml(kind) {
   const p = PROV[kind], other = kind === 'other';
-  if (!p) return;
-  bottomSheet('Connect ' + p.name,
+  return '<div class="card u-mt8"><b>' + esc(p.name) + '</b>' +
     (p.page ? '<div class="step"><b>1</b><span>Make a service password.<br><small>' + esc(p.note) + '</small><br><span class="links"><a class="b p" href="' + p.page + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' ' + esc(p.open || 'Open ' + p.name) + '</a>' + (p.also || []).map(([t, u]) => ' <a class="b" href="' + u + '" target="_blank" rel="noopener noreferrer">' + ic('arrow-right') + ' ' + esc(t) + '</a>').join('') + '</span></span></div>' : '<p class="note">' + esc(p.note) + '</p>') +
     '<div class="step"><b>' + (p.page ? '2' : '1') + '</b><span>Paste it here.</span></div>' +
     '<input id="aaddr" class="txt" type="email" inputmode="email" autocomplete="off" autocapitalize="off" placeholder="Email address" aria-label="Email address">' +
-    '<input id="apass" class="txt" type="password" autocomplete="new-password" placeholder="Service password (spaces are fine)" aria-label="Service password" style="margin-top:8px">' +
-    '<input id="alabel" class="txt" placeholder="A name for it, e.g. Work (optional)" aria-label="Name" style="margin-top:8px">' +
-    (kind === 'caldav' ? '<input id="adav" class="txt" placeholder="Calendar address, https://…" aria-label="CalDAV address" inputmode="url" style="margin-top:8px">' : '') + (other ? '<div style="display:flex;gap:8px;margin-top:8px"><input id="aimap" class="txt" placeholder="IMAP server" aria-label="IMAP server" style="flex:1"><input id="aimapp" class="txt" placeholder="993" value="993" inputmode="numeric" aria-label="IMAP port" style="width:76px"></div><div style="display:flex;gap:8px;margin-top:8px"><input id="asmtp" class="txt" placeholder="SMTP server" aria-label="SMTP server" style="flex:1"><input id="asmtpp" class="txt" placeholder="465 or 587" value="465" inputmode="numeric" aria-label="SMTP port" style="width:76px"></div><input id="adav" class="txt" placeholder="Calendar and contacts address, https://… (optional)" aria-label="CalDAV address" style="margin-top:8px">' : '') +
-    '<div id="aerr" class="note" style="color:var(--bad)"></div><button class="b p wide" id="aok" style="margin-top:8px" onclick="connectAccount(\'' + kind + '\')">Connect</button>' + helperNote());
+    '<input id="apass" class="txt u-mt8" type="password" autocomplete="new-password" placeholder="Service password (spaces are fine)" aria-label="Service password">' +
+    '<input id="alabel" class="txt u-mt8" placeholder="A name for it, e.g. Work (optional)" aria-label="Name">' +
+    (kind === 'caldav' ? '<input id="adav" class="txt u-mt8" placeholder="Calendar address, https://…" aria-label="CalDAV address" inputmode="url">' : '') + (other ? '<div style="display:flex;gap:8px;margin-top:8px"><input id="aimap" class="txt u-grow" placeholder="IMAP server" aria-label="IMAP server"><input id="aimapp" class="txt" placeholder="993" value="993" inputmode="numeric" aria-label="IMAP port" style="width:76px"></div><div style="display:flex;gap:8px;margin-top:8px"><input id="asmtp" class="txt u-grow" placeholder="SMTP server" aria-label="SMTP server"><input id="asmtpp" class="txt" placeholder="465 or 587" value="465" inputmode="numeric" aria-label="SMTP port" style="width:76px"></div><input id="adav" class="txt u-mt8" placeholder="Calendar and contacts address, https://… (optional)" aria-label="CalDAV address">' : '') +
+    '<div id="aerr" class="note" style="color:var(--bad)"></div><button class="b p wide u-mt8" id="aok" onclick="connectAccount(\'' + kind + '\')">Connect</button>' + helperNote() + '</div>';
+}
+function addAccount(kind) {
+  if (!PROV[kind]) return;
+  U.lform = kind; if (U.sel !== 'logins') goSection('logins'); else render();
   focusId('aaddr');
 }
 async function connectAccount(kind) {
   const say = (t, bad) => { const e = document.getElementById('aerr'); if (e) { e.textContent = t; e.style.color = bad ? 'var(--bad)' : 'var(--mut)'; } };
   if (forOthers()) return say(FOR_OTHERS, true);
-  if (!isMine()) return say('Only the device that made this space, or one it has marked as yours, can connect an account, because only those can approve the device that keeps it.', true);
+  if (!isMine()) return say('Only the device that made this space, or one it has marked as yours, can add a login, because only those can approve the device that keeps it.', true);
   const hs = approvedHelpers(); if (!hs.length) return say(helperStates().length ? 'Approve a helper first: it is listed below.' : 'Start a helper first: copy the command below and run it on the device that stays on.', true);
   const address = bare(document.getElementById('aaddr').value), pass = document.getElementById('apass').value.split(' ').join('').trim(), label = document.getElementById('alabel').value.trim() || address;
   if (!address || pass.length < 8) return say('An email address, and the service password you just made.', true);
@@ -621,14 +714,14 @@ async function connectAccount(kind) {
     say('Your helper is checking the sign-in with ' + (PROV[kind].name) + '…');
     for (let i = 0; i < 40; i++) {   // typed gap: how long this waits for the helper (it looks every minute)
       await new Promise((r) => setTimeout(r, 2000)); refreshLog(); D = fold(); const st = PIM().accts.get(id);
-      if (st && st.ok) { closeM(); render(); return snack('Connected ' + st.address); }
+      if (st && st.ok) { U.lform = null; render(); return snack('Connected ' + st.address); }
       if (st && !st.ok) { b.disabled = false; return say('Not connected: ' + (st.err || 'the sign-in did not work') + '. Check the address and make a fresh service password.', true); }
     }
-    b.disabled = false; say('The helper has not answered yet. It looks for new accounts about every minute; is it running? You can close this and check Accounts later.', true);
+    b.disabled = false; say('The helper has not answered yet. It looks for new logins about every minute; is it running? You can leave this page and look again later.', true);
   } catch (e) { b.disabled = false; say('Could not send it: ' + (e && e.message || e), true); }
 }
 async function removeAccount(id) {
-  const hs = approvedHelpers(); if (!hs.length || !confirm('Remove this account from your helpers? Mail already in your space stays.')) return;
+  const hs = approvedHelpers(); if (!hs.length || !confirm('Remove this login from your helpers? Mail already in your space stays.')) return;
   for (const h of hs) await pimPut('pim-cred+', { id, to: h.dev, rm: true });
   D = fold(); closeM(); snack('Asked your helpers to remove it');
 }

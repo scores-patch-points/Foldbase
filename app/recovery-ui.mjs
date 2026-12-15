@@ -74,8 +74,8 @@ export function recoveryCardHtml(view, h) {
   const { esc } = H(h), C = COPY.recovery, v = view || {};
   let out = `<div class="gt">${esc(C.title.toUpperCase())}</div>`;
   if (v.error) out += `<div class="note" style="color:var(--bad,#c0392b)">${esc(C.failed)}: ${esc(v.error)}</div>`;
-  if (v.have) return out + `<div class="note" style="margin-bottom:8px">${esc(C.have)}</div><div class="note" style="margin-bottom:8px">${esc(C.haveHelp)}</div><button class="b" onclick="recoveryEnd()">${esc(C.end)}</button>`;
-  out += `<div class="note" style="margin-bottom:8px">${esc(C.intro)}</div><div class="note" style="margin-bottom:8px">${esc(C.power)}</div>`;
+  if (v.have) return out + `<div class="note u-mb8">${esc(C.have)}</div><div class="note u-mb8">${esc(C.haveHelp)}</div><button class="b" onclick="recoveryEnd()">${esc(C.end)}</button>`;
+  out += `<div class="note u-mb8">${esc(C.intro)}</div><div class="note u-mb8">${esc(C.power)}</div>`;
   if (v.busy) return out + `<div class="note">${esc(C.making)}</div>`;
   if (!v.canMake) return out + `<div class="note">${esc(C.thisDevice)}</div>`;
   return out + `<button class="b nadd" onclick="recoveryMake()">${esc(C.make)}</button>`;
@@ -84,10 +84,10 @@ export function recoveryCardHtml(view, h) {
 /** the sheet that shows the phrase, once. It is the only place the phrase is drawn, and the only builder that is given it. The page supplies recoveryCopy(), recoverySave() and recoveryKept(). */
 export function phraseSheetHtml(phrase, h) {
   const { esc } = H(h), C = COPY.recovery;
-  return `<div class="gt">${esc(C.sheetTitle)}</div><div class="note" style="margin-bottom:8px">${esc(C.power)}</div><div class="note" style="margin-bottom:8px">${esc(C.once)}</div>`
-    + `<div class="note" style="margin-bottom:8px">${esc(C.sheetHelp)}</div>`
+  return `<div class="gt">${esc(C.sheetTitle)}</div><div class="note u-mb8">${esc(C.power)}</div><div class="note u-mb8">${esc(C.once)}</div>`
+    + `<div class="note u-mb8">${esc(C.sheetHelp)}</div>`
     + `<textarea readonly rows="3" style="width:100%;font-family:monospace;font-size:1.1em" onclick="this.select()" aria-label="${esc(C.sheetTitle)}">${esc(phrase)}</textarea>`
-    + `<div style="margin-top:8px"><button class="b" onclick="recoveryCopy()">${esc(C.copy)}</button> <button class="b" onclick="recoverySave()">${esc(C.save)}</button> <button class="b nadd" onclick="recoveryKept()">${esc(C.kept)}</button></div>`;
+    + `<div class="u-mt8"><button class="b" onclick="recoveryCopy()">${esc(C.copy)}</button> <button class="b" onclick="recoverySave()">${esc(C.save)}</button> <button class="b nadd" onclick="recoveryKept()">${esc(C.kept)}</button></div>`;
 }
 
 /** the file a person saves: the phrase, and what it is for */
@@ -99,7 +99,7 @@ export function phraseFile(phrase, when = new Date()) {
 /** the form on a new device: view { busy, error }. The page supplies recoveryGo() and reads #recoverPhrase. */
 export function recoverFormHtml(view, h) {
   const { esc } = H(h), U = COPY.recovery.use, v = view || {};
-  let out = `<div class="gt">${esc(U.title.toUpperCase())}</div><div class="note" style="margin-bottom:8px">${esc(U.line)}</div>`;
+  let out = `<div class="gt">${esc(U.title.toUpperCase())}</div><div class="note u-mb8">${esc(U.line)}</div>`;
   if (v.error) out += `<div class="note" style="color:var(--bad,#c0392b);margin-bottom:8px">${esc(v.error)}</div>`;
   return out + `<input id="recoverPhrase" type="text" autocomplete="off" spellcheck="false" style="width:100%;font-family:monospace" placeholder="${esc(U.placeholder)}" aria-label="${esc(U.aria)}"> `
     + (v.busy ? `<div class="note">${esc(U.working)}</div>` : `<button class="b nadd" onclick="recoveryGo()">${esc(U.go)}</button>`);
@@ -108,7 +108,7 @@ export function recoverFormHtml(view, h) {
 /** what the new device says when it is done: result { retired: [device], others: [kept space] } */
 export function recoveredHtml(result, h) {
   const { esc } = H(h), C = COPY.recovery, r = result || {}, n = (r.retired || []).length, more = (r.others || []).length;
-  return `<div class="note" style="margin-bottom:8px">${esc(C.back(n))}</div>` + (more ? `<div class="note" style="margin-bottom:8px">${esc(C.others(more))}</div>` : '') + `<div class="note">${esc(C.backNext)}</div>`;
+  return `<div class="note u-mb8">${esc(C.back(n))}</div>` + (more ? `<div class="note u-mb8">${esc(C.others(more))}</div>` : '') + `<div class="note">${esc(C.backNext)}</div>`;
 }
 
 /*

@@ -5,8 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
+import { page as wholePage } from './page.mjs';
 const app = process.env.APP_DIR || new URL('..', import.meta.url).pathname;
-const page = fs.readFileSync(app + '/index.html', 'utf8');
+const page = wholePage();
 
 test('a held icon lifts and the rest step back', () => {
   assert.ok(page.includes(".dk.drag .dki{transform:scale(1.15)}"), 'the held icon grows');

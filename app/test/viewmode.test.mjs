@@ -33,10 +33,10 @@ test('a part shows objects until the person chooses a table, the choice is kept 
   assert.equal(bad.api.viewMode('notes'), 'table', 'kept for the page when storage refuses');
 });
 
-test('the toggle names both ways in words and says which is on', () => {
+test('the toggle is two small pictures, each named in words, and says which is on', () => {
   const { api } = load(); api.setViewMode('docs', 'table');
   const h = api.viewToggle('docs');
-  assert.match(h, /aria-label="Show as"/); assert.match(h, /aria-pressed="true" onclick="setViewMode\('docs','table'\)">Table</); assert.match(h, /aria-pressed="false" onclick="setViewMode\('docs','objects'\)">Objects</);
+  assert.match(h, /aria-label="Show as"/); assert.match(h, /aria-pressed="true" aria-label="Table" title="Table" onclick="setViewMode\('docs','table'\)"><svg /); assert.match(h, /aria-pressed="false" aria-label="Objects" title="Objects" onclick="setViewMode\('docs','objects'\)"><svg /);
 });
 
 test('sorting: text by its words with numbers in order, numbers by value, empties last whichever way, ties keep the part\'s own order, the list is not changed', () => {

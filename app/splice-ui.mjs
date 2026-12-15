@@ -66,9 +66,9 @@ export function spliceHtml(model, h, { can = true } = {}) {
     : '';
   const btn = (act, label) => `<button class="btn" data-splice="${act}">${esc(label)}</button>`;
   const how = can
-    ? `<ol>${COPY.steps.map(li).join('')}</ol><div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${['copy', 'offer', 'answer', 'accept'].map((a) => btn(a, COPY.actions[a])).join('')}</div><textarea data-splice-text rows="4" style="width:100%"></textarea>`
+    ? `<ol>${COPY.steps.map(li).join('')}</ol><div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${['copy', 'offer', 'answer', 'accept'].map((a) => btn(a, COPY.actions[a])).join('')}</div><textarea data-splice-text rows="4" class="u-wide"></textarea>`
     : `<div class="note">${esc(COPY.onlyMaker)}</div>`;
-  return `<div class="gt">${esc(COPY.title)}</div><div class="note" style="margin-bottom:8px">${esc(COPY.intro)}</div>${state}${notes}${how}`;
+  return `<div class="gt">${esc(COPY.title)}</div><div class="note u-mb8">${esc(COPY.intro)}</div>${state}${notes}${how}`;
 }
 
 export function allWords() {

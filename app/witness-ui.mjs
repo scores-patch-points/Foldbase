@@ -41,7 +41,7 @@ export function witnessHtml(state, opts = {}, h) {
   const { esc } = { ...plainHelpers, ...(h || {}) }, ls = lines(state, opts);
   if (!ls.length) return '';
   const lost = ls.some((l) => l.kind === 'lost');
-  return `<div class="note ${lost ? 'wwarn' : ''}" style="margin:6px 0"><b>${esc(COPY.title)}</b>${ls.map((l) => `<div>${esc(l.text)}${l.how ? ` <small>${esc(l.how)}</small>` : ''}</div>`).join('')}${lost ? `<div><small>${esc(COPY.next)} ${esc(COPY.later)}</small></div>` : ''}</div>`;
+  return `<div class="u-my6 note ${lost ? 'wwarn' : ''}"><b>${esc(COPY.title)}</b>${ls.map((l) => `<div>${esc(l.text)}${l.how ? ` <small>${esc(l.how)}</small>` : ''}</div>`).join('')}${lost ? `<div><small>${esc(COPY.next)} ${esc(COPY.later)}</small></div>` : ''}</div>`;
 }
 
 /** every sentence a person can read here, for the lint (the ones that take a name or a number, with some) */

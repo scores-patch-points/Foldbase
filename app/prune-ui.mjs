@@ -69,7 +69,7 @@ export function rowHtml(member, { canLink = false } = {}, h) {
 /** the short card above the rules in the network window: what cutting off does, how a link for a member is what lets Foldbase tell who let whom in, and why a member may not have one. Only when there is someone to cut off. */
 export function cardHtml({ others = 0, canLink = false } = {}, h) {
   const { esc } = H(h); if (!others) return '';
-  return `<div class="gt">${esc(COPY.title.toUpperCase())}</div><div class="note" style="margin-bottom:6px">${esc(COPY.intro)}</div><div class="note" style="margin-bottom:6px">${esc(canLink ? COPY.introLinks : COPY.linksOff)}</div>`;
+  return `<div class="gt">${esc(COPY.title.toUpperCase())}</div><div class="note u-mb6">${esc(COPY.intro)}</div><div class="note u-mb6">${esc(canLink ? COPY.introLinks : COPY.linksOff)}</div>`;
 }
 
 const listHtml = (pubs, nameOf, esc, why = null) => pubs.map((p) => `<div class="mrow"><span><b>${esc(COPY.device(nameOf(p), codeOf(p)))}</b>${why && why[p] ? `<div class="note">${esc(COPY.why[why[p]] || '')}</div>` : ''}</span></div>`).join('');
@@ -79,30 +79,30 @@ const listHtml = (pubs, nameOf, esc, why = null) => pubs.map((p) => `<div class=
  * since the person last looked. Nothing to cut off: it says so and offers no button to cut.
  */
 export function previewHtml(preview, { nameOf = () => '', changed = false } = {}, h) {
-  const { esc, ic } = H(h), who = nameOf(preview.node) || 'this person', close = `<button class="b g" style="margin-left:auto" type="button" aria-label="${esc(COPY.back)}" onclick="openNetwork()">${ic('x')}</button>`;
-  const head = `<div class="fh" style="margin-bottom:6px"><h2>${esc(COPY.previewTitle(who))}</h2>${close}</div>${changed ? `<div class="note wwarn" style="margin:6px 0">${esc(COPY.changed)}</div>` : ''}`;
+  const { esc, ic } = H(h), who = nameOf(preview.node) || 'this person', close = `<button class="b g u-push" type="button" aria-label="${esc(COPY.back)}" onclick="openNetwork()">${ic('x')}</button>`;
+  const head = `<div class="fh u-mb6"><h2>${esc(COPY.previewTitle(who))}</h2>${close}</div>${changed ? `<div class="note wwarn u-my6">${esc(COPY.changed)}</div>` : ''}`;
   const stay = preview.stay && preview.stay.length ? `<div class="gt">${esc(COPY.stayHeading)}</div>${listHtml(preview.stay, nameOf, esc)}<div class="note">${esc(COPY.stayNote)}</div>` : '';
   if (!preview.go.length) return `${head}<div class="note">${esc(COPY.nothing)}</div>${stay}<button class="b" type="button" onclick="openNetwork()">${esc(COPY.back)}</button>`;
   return `${head}<div class="gt">${esc(COPY.goHeading)}</div>${listHtml(preview.go, nameOf, esc, preview.why)}${stay}`
-    + `<div class="note wwarn" style="margin:10px 0 6px"><b>${esc(COPY.limits[0])}</b> ${COPY.limits.slice(1).map((x) => esc(x)).join(' ')}</div><div class="note" style="margin-bottom:8px">${esc(COPY.findsOnly)}</div>`
+    + `<div class="note wwarn" style="margin:10px 0 6px"><b>${esc(COPY.limits[0])}</b> ${COPY.limits.slice(1).map((x) => esc(x)).join(' ')}</div><div class="note u-mb8">${esc(COPY.findsOnly)}</div>`
     + `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="b p" type="button" onclick="pruneGo('${esc(preview.node)}')">${esc(COPY.confirm)}</button><button class="b" type="button" onclick="openNetwork()">${esc(COPY.keep)}</button></div>`;
 }
 
 /** what was done: the devices that are gone (`went`, named from before they went; by default the ones `prune` named), and the ones still here that nothing says who let in. `result` is what `prunePersonChecked` gave. */
 export function doneHtml(result, { nameOf = () => '', went = null } = {}, h) {
   const { esc } = H(h), gone = went || result.pruned || [], stay = (result.unattributed || []).filter((p) => !gone.includes(p));
-  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(COPY.done(gone.length))}</h2></div>`
+  return `<div class="fh u-mb6"><h2>${esc(COPY.done(gone.length))}</h2></div>`
     + `${listHtml(gone, nameOf, esc)}`
     + (stay.length ? `<div class="gt">${esc(COPY.doneStay)}</div>${listHtml(stay, nameOf, esc)}<div class="note">${esc(COPY.stayNote)}</div>` : '')
-    + `<div class="note" style="margin:8px 0">${esc(COPY.limits[2])}</div><button class="b p" type="button" onclick="openNetwork()">${esc(COPY.back)}</button>`;
+    + `<div class="note u-my8">${esc(COPY.limits[2])}</div><button class="b p" type="button" onclick="openNetwork()">${esc(COPY.back)}</button>`;
 }
 
 /** the sheet that shows a link made for a member, once: in a box to copy from, with who it is for and what that means */
 export function linkSheetHtml(who, link, h) {
   const { esc, ic } = H(h), L = COPY.link;
-  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(L.title(who))}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(L.done)}" onclick="closeM()">${ic('x')}</button></div>`
-    + `<div class="note" style="margin-bottom:6px">${esc(L.line(who))}</div><div class="note wwarn" style="margin-bottom:6px">${esc(L.care)}</div>`
-    + `<textarea readonly rows="4" style="width:100%" onclick="this.select()" aria-label="${esc(L.title(who))}">${esc(link)}</textarea><div class="note" style="margin:6px 0 8px">${esc(L.once)}</div>`
+  return `<div class="fh u-mb6"><h2>${esc(L.title(who))}</h2><button class="b g u-push" type="button" aria-label="${esc(L.done)}" onclick="closeM()">${ic('x')}</button></div>`
+    + `<div class="note u-mb6">${esc(L.line(who))}</div><div class="note wwarn u-mb6">${esc(L.care)}</div>`
+    + `<textarea readonly rows="4" class="u-wide" onclick="this.select()" aria-label="${esc(L.title(who))}">${esc(link)}</textarea><div class="note" style="margin:6px 0 8px">${esc(L.once)}</div>`
     + `<button class="b p" type="button" onclick="closeM()">${esc(L.done)}</button>`;
 }
 

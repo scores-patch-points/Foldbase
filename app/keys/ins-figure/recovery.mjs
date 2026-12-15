@@ -71,6 +71,32 @@ export async function openAllOnAll(carriers, passphrase) {
   }
   return { entries: [...seen.values()].sort((x, y) => String(y.saved).localeCompare(String(x.saved))), locked };
 }
+// ---- one search over every place a sign-in reaches ------------------------------------------------------------------------------------------------------------------------
+// A place is { name, carrier }. Looking (findHeld) needs no password: it only says whether anything locked is kept there, so an account that keeps nothing is told nothing and
+// asked for nothing. Opening (openHeld) is what the password does: names, roles and links are inside the lock. A place that cannot be read is named and does not hide the others.
+export async function findHeld(places) {
+  const looked = await Promise.all((places || []).map(async (place) => { try { return { place, names: await find(place.carrier) }; } catch (error) { return { place, error }; } }));
+  return { held: looked.flatMap((l) => (l.names || []).map((name) => ({ place: l.place, name }))), failed: looked.filter((l) => l.error).map((l) => ({ name: l.place.name, error: l.error })) };
+}
+/** what the passphrase opens of what findHeld saw: { entries: [{ link, label, role, saved, places }], locked }. The same space kept in several places, or kept again with a newer
+ *  link, is one entry, the newest: `sameAs(link)` says what makes two links the same space (the page's: the space's own key). */
+export async function openHeld(held, passphrase, { sameAs = (link) => link } = {}) {
+  passphrase = normalizeRecoveryKey(passphrase) || passphrase;
+  const opened = []; let locked = 0;
+  for (const { place, name } of held || []) { try { const b = await place.carrier.get(name); if (!b) { locked++; continue; } opened.push({ ...(await unwrapEntry(b, passphrase)), place: place.name }); } catch (e) { locked++; } }
+  const bySpace = new Map();
+  for (const { place, ...e } of opened.sort((x, y) => String(y.saved).localeCompare(String(x.saved)))) {
+    const key = sameAs(e.link), had = bySpace.get(key); if (!had) bySpace.set(key, { ...e, places: [place] }); else if (!had.places.includes(place)) had.places.push(place);
+  }
+  return { entries: [...bySpace.values()], locked };
+}
+/** keep an entry in every place given: { saved: [names], failed: [{ name, error }] }. Throws only when no place took it. */
+export async function saveEntryInEvery(places, entry, passphrase, opts) {
+  const saved = [], failed = [];
+  for (const p of places || []) { try { await saveEntry(p.carrier, entry, passphrase, opts); saved.push(p.name); } catch (error) { failed.push({ name: p.name, error }); } }
+  if (!saved.length) throw failed.length ? failed[0].error : new Error('There is nowhere to keep it.');
+  return { saved, failed };
+}
 // ---- the recovery key: a long random key the person keeps (a file, a printout, a password manager), which opens the same entries as the passphrase does ----------------------
 // It is a SECOND lock on the same entry, not a copy of the passphrase. The account holds one more locked object per entry, and the key itself is never put there.
 const RK_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // 32 symbols with no I, O, 0 or 1, so a key read off paper is not misread
@@ -93,12 +119,17 @@ export async function saveEntryUnderKey(carrier, entry, key) {
   return saveEntry(carrier, entry, k, { iterations: RK_ROUNDS });
 }
 /** the file a person downloads and keeps: the key, in words, with what it is for */
-export function recoveryKeyFile(key, { label = '', when = new Date() } = {}) {
-  return ['Foldbase recovery key', '', `Space: ${label || 'My space'}`, `Made: ${when.toISOString().slice(0, 10)}`, '', `RECOVERY KEY: ${key}`, '',
-    'What it is for: if you forget your passphrase or lose your passkey, this key opens your space.',
-    'On a new device choose Continue with your account, sign in, and when asked for your passphrase choose "Use a recovery key" and enter this key.', '',
-    'Keep this file somewhere private: a password manager, or printed and put away.',
-    'Anyone who has this key and can sign in to your account can open your space. Foldbase cannot recover it for you, and it is not kept anywhere but here.', ''].join('\n');
+export function recoveryKeyFile(key, { label = '', when = new Date(), device = false } = {}) {
+  // `device`: the key of one device's own encrypted copy (a space sealed with a passkey and no password), which is typed where the password is asked, not used to sign in
+  const what = device
+    ? ['What it is for: this space is encrypted on your device with your passkey. If you lose the passkey, type this key where the space asks for it.', '',
+      'Keep this file somewhere private: a password manager, or printed and put away.',
+      'Anyone who has this key and this device\'s files can open the space. Foldbase cannot recover it for you, and it is not kept anywhere but here.']
+    : ['What it is for: if you forget your passphrase or lose your passkey, this key opens your space.',
+      'On a new device choose Continue with your account, sign in, and when asked for your passphrase choose "Use a recovery key" and enter this key.', '',
+      'Keep this file somewhere private: a password manager, or printed and put away.',
+      'Anyone who has this key and can sign in to your account can open your space. Foldbase cannot recover it for you, and it is not kept anywhere but here.'];
+  return ['Foldbase recovery key', '', `Space: ${label || 'My space'}`, `Made: ${when.toISOString().slice(0, 10)}`, '', `RECOVERY KEY: ${key}`, '', ...what, ''].join('\n');
 }
 /** the recovery keys a route holds */
 export async function find(carrier) { return (await carrier.list()).filter((n) => n.startsWith(PREFIX) && n.endsWith('.fbk')); }

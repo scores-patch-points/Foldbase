@@ -37,7 +37,7 @@ test('2. a paragraph: both texts, who wrote each and when, which one the page sh
   assert.equal(html.split('settleContested(this.dataset.p, this.dataset.v)').length - 1, p.versions.length, 'a button for each version');
   assert.equal((html.match(/data-v="\d"/g) || []).length, p.versions.length);   // regex-ok: counting attributes in our own HTML
   assert.equal(html.split(COPY.shown).length - 1, 1, 'one of them says it is the one showing now');
-  const shownText = shownBlock(D), at = html.indexOf(COPY.shown), mine = html.slice(html.lastIndexOf('<div class="card"', at), html.indexOf('</button>', at));
+  const shownText = shownBlock(D), at = html.indexOf(COPY.shown), mine = html.slice(html.lastIndexOf('<div class="card', at), html.indexOf('</button>', at));
   assert.ok(mine.includes(shownText), 'and it is the one the page\'s own fold shows');
   assert.ok(/<textarea/.test(html) && html.includes(COPY.useOwn), 'a box for words of one\'s own');   // regex-ok: reading our own HTML
 });

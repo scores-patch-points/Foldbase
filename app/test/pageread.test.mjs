@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import * as K from '../vendor/khora-text.js';
 import * as C from '../browser-core.mjs';
 
+import { page as wholePage } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const TEXT = 'Ada Lovelace was an English mathematician. Ada Lovelace worked with Charles Babbage on the Analytical Engine. Charles Babbage designed the Analytical Engine in London. Lovelace wrote the first program for the Analytical Engine. Babbage never built the Analytical Engine. London is the capital of England.';
@@ -68,7 +69,7 @@ test('the text and the panel: every sentence is clickable, admitted names are ma
 });
 
 test('"Read as a page" in the search box takes a Wikipedia title or address, and nothing else, and a note or document can be read the same way', () => {
-  const page = read('index.html'), from = page.indexOf('/** a setting of the Browser (its search engine'), to = page.indexOf('function webRow(q){', from);
+  const page = wholePage(), from = page.indexOf('/** a setting of the Browser (its search engine'), to = page.indexOf('function webRow(q){', from);
   const ctx = vm.createContext({ BZC: C, readWikipedia: () => {}, URL, decodeURIComponent, String });
   vm.runInContext(page.slice(from, to) + ';globalThis.readRow = readRow;', ctx);
   assert.deepEqual([ctx.readRow('ada lovelace').label, ctx.readRow('ada lovelace').hint, ctx.readRow('ada lovelace').read], ['Read “ada lovelace” as a page', 'From Wikipedia', 'search']);

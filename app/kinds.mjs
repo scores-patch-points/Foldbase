@@ -68,6 +68,17 @@ export const APP_KINDS = [
   { op: 'blkm=', kind: 'blk-move', cell: 'DEF·Figure', addr: (b) => `blk:${b.doc}:${b.id}:at` },
   { op: 'shc=', kind: 'sheet-cells', cell: 'DEF·Figure', addr: (b, n) => `sheet:${b.doc}:${n()}` },
   { op: 'shs=', kind: 'sheet-tabs', cell: 'DEF·Figure', addr: (b) => `sheet:${b.doc}:tabs` },
+  // the person's public website (publish-site.mjs): its name and domain, and, page by page, the copy they approved to go public (or that it is private)
+  { op: 'site=', kind: 'site-set', cell: 'DEF·Figure', addr: () => 'site:space' },
+  { op: 'site-page=', kind: 'site-page', cell: 'DEF·Figure', addr: (b) => `site-page:${b.doc}` },
+  // a link to one document (doc-link.mjs): where it is kept and the secrets that write it or turn it off, or that it is off
+  { op: 'link=', kind: 'link-set', cell: 'DEF·Figure', addr: (b) => `link:${b.doc}` },
+  // portals (portal.mjs): which tables outside people see, one seat per person (their invite and the link to their own space), and which row is whose
+  { op: 'portal=', kind: 'portal-set', cell: 'DEF·Figure', addr: (b) => `portal:${b.id}` },
+  { op: 'seat=', kind: 'seat-set', cell: 'DEF·Figure', addr: (b) => `seat:${b.id}` },
+  // what an outside person has written, exactly as they sealed it: this log holds it and cannot open it without their grant
+  { op: 'pdata=', kind: 'person-data', cell: 'DEF·Figure', addr: (b) => `pdata:${b.id}` },
+  { op: 'tie=', kind: 'tie-set', cell: 'DEF·Figure', addr: (b) => `tie:${b.tb}:${b.rid}` },
   // the video relay of this space
   { op: 'ice=', kind: 'ice-set', cell: 'DEF·Figure', addr: (b) => 'ice:relay' },
   // mail, calendar and contacts: the helper device (app/pim.mjs) holds the service password and writes what it reads from the person's own provider as
@@ -104,5 +115,16 @@ export const APP_KINDS = [
   { op: 'browse+', kind: 'browse', cell: 'INS·Figure', addr: (b) => `browse:${b.k}:${b.id}` },
   { op: 'browse=', kind: 'browse-set', cell: 'DEF·Figure', addr: (b) => `browse:${b.key}` },
   // who says a name is, or is not, the referent the reader bound it to (mentions.js): ONE kind in ONE cell (pharos refuses a kind in two), with a polarity, as janus writes same_referent. A writer saying it again at the same address is that writer changing what it said; the author is the entry's own writer, never a field of the body.
+  // what a device says it has to lend (resources.mjs): written only once the person shares that device
+  { op: 'node-res=', kind: 'node-res', cell: 'DEF·Figure', addr: (b) => `node-res:${b.device}` },
+  // document forks (forks.mjs): with the copy itself (doc+, INS) these are the nine operators, each a move a person makes
+  { op: 'fork+', kind: 'fork', cell: 'CON·Figure', addr: (b) => `fork:${b.doc}` },
+  { op: 'fork-part+', kind: 'fork-part', cell: 'SEG·Figure', addr: (b) => `fork:${b.doc}:part` },
+  { op: 'fork-name=', kind: 'fork-name', cell: 'DEF·Figure', addr: (b) => `fork:${b.doc}:name` },
+  { op: 'fork-flag=', kind: 'fork-flag', cell: 'SIG·Figure', addr: (b) => `fork:${b.doc}:ready` },
+  { op: 'fork-hold+', kind: 'fork-hold', cell: 'NUL·Figure', addr: (b, n) => `fork:${b.doc}:hold:${n()}` },
+  { op: 'fork-judge+', kind: 'fork-judge', cell: 'EVA·Figure', addr: (b, n) => `fork:${b.doc}:judge:${n()}` },
+  { op: 'fork-merge+', kind: 'fork-merge', cell: 'SYN·Figure', addr: (b, n) => `fork:${b.doc}:merge:${n()}` },
+  { op: 'fork-rebase+', kind: 'fork-rebase', cell: 'REC·Figure', addr: (b, n) => `fork:${b.doc}:rebase:${n()}` },
   { op: 'same=', kind: 'same_referent', cell: 'CON·Figure', addr: (b) => `same:${b.key}` },
 ];

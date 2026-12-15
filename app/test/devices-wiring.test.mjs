@@ -70,7 +70,7 @@ function world({ engine, acct = null, frames = [], relayUrl = '', join = null })
     document, ENGINE: engine, U: { sel: 'net' }, NETC: {}, NETINV: [], D: {}, LOG: [], window: null, ACCT_KEY: 'foldbase-account-space', ACCT: {}, accountsHost: () => host,
     localStorage: { setItem: (k, v) => seen.store.set(k, String(v)), getItem: (k) => (seen.store.has(k) ? seen.store.get(k) : null), removeItem: (k) => seen.store.delete(k) },
     acctName: () => (acct ? 'My devices 1' : null), acctEngine: () => acct, relayOfPage: () => relayUrl, EODB_HTTP: httpCarrier, EODB_ACCOUNT: ACCOUNT, EODB_NETUI: NETUI,
-    fold: () => ({}), render: () => { seen.renders++; }, refreshInvites: () => {}, refreshLog: () => {}, ic: () => '', spaceLabel: (n) => `the space ${n}`, snack: (t) => seen.snacks.push(t), saveFile: (n, t) => seen.saved.push([n, t]),
+    fold: () => ({}), render: () => { seen.renders++; }, refreshInvites: () => {}, refreshLog: () => {}, ic: () => '', spaceLabel: (n) => `the space ${n}`, snack: (t) => seen.snacks.push(t), downloadText: (n, t) => seen.saved.push([n, t]),
     alert: (m) => seen.alerts.push(String(m)), confirm: (m) => { seen.confirms.push(String(m)); return cx.__confirm; }, __confirm: true,
     navigator: { clipboard: { writeText: async (t) => { seen.clipboard.push(t); } } },
     accountOpenFrame: async (name, hash) => { seen.opened.push([name, hash]); return join(String(hash).slice('#join='.length)); }, closeAccountFrame: (n) => seen.closedFrames.push(n), convRegister: (n) => seen.registered.push(n), accountTick: async () => {},

@@ -87,6 +87,33 @@ test('export: public pages full, gated pages login shells with no rows', async (
   await open('bob');
 });
 
+test('export: a private row cannot leak — not its words, its address or its field names', async () => {
+  const alice = await setup();
+  await say(alice, 'add', 'contact:ana-surgery', { diagnosis: 'PRIVATE-DIAGNOSIS' });          // shared with no one
+  await say(alice, 'add', 'post:3', { title: 'PRIVATE-SEALED' }, { seal: true });
+  await lend(alice, { to: '*', scope: { kind: 'post' }, can: ['read'] });                        // the kind shared later
+  await lend(alice, { to: '*', scope: { view: 'front-page' }, can: ['read'] });                  // a grant narrowed to a view
+  await defineSite(alice, { title: 'T', pages: [{ path: '/', access: 'public' }, { path: '/posts', kind: 'post' }, { path: '/friends', access: 'group:secretclub' }] });
+  const to = path.join(TMP, 'leak');
+  fs.mkdirSync(to, { recursive: true });
+  fs.writeFileSync(path.join(to, 'posts.html'), 'from an earlier export');
+  const out = await exportSite(dir, to);
+  assert.equal(out.pages[1].status, 'left-out: not marked public');
+  assert.ok(!fs.existsSync(path.join(to, 'posts.html')), 'a page not marked public has no file');
+  const all = fs.readdirSync(to).map((f) => fs.readFileSync(path.join(to, f), 'utf8')).join('\n');
+  for (const no of ['ana-surgery', 'diagnosis', 'PRIVATE-DIAGNOSIS', 'PRIVATE-SEALED', 'post:3', 'secretclub']) assert.ok(!all.includes(no), no);
+  assert.match(all, /Hello/, 'what was shared with everyone is still there');
+});
+
+test('export: with no site defined, nothing is exported', async () => {
+  fs.rmSync(TMP, { recursive: true, force: true });
+  const alice = await openLog({ dir, writer: 'alice', store: 'lazy' });
+  await say(alice, 'add', 'contact:ana', { phone: 'PRIVATE-PHONE' });
+  const out = await exportSite(dir, path.join(TMP, 'none'));
+  assert.deepEqual(out.pages.map((p) => p.status), ['left-out: not marked public']);
+  assert.deepEqual(fs.readdirSync(path.join(TMP, 'none')), []);
+});
+
 test('http: /site serves public with no key; gated pages 401 without one, 200 with the reader\u2019s key', async () => {
   await setup();
   const s = await serve(dir, { site: true, port: 0 });
@@ -98,6 +125,7 @@ test('http: /site serves public with no key; gated pages 401 without one, 200 wi
     const pub = await get('/site/');
     assert.equal(pub.status, 200);
     assert.match(pub.text, /Hello/);
+    assert.doesNotMatch(pub.text, /post:2|secret/, 'a stranger is not told of rows that were not shared with everyone');
     const wall = await get('/site/members');
     assert.equal(wall.status, 401);
     assert.match(wall.text, /Login needed/);

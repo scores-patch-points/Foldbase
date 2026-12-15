@@ -59,14 +59,14 @@
 
   const command = () => (['localhost', '127.0.0.1'].includes(location.hostname) ? 'node app/setup/wizard.mjs --app ' + location.origin + location.pathname : 'npx github:scores-patch-points/Foldbase --app ' + location.origin + location.pathname);
   const card = (title, body) => '<div class="gt">' + title + '</div><div class="card">' + body + '</div>';
-  const line = (id, placeholder, button, run, type) => '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="' + id + '" class="txt" style="flex:1;min-width:200px" placeholder="' + esc(placeholder) + '"' + (type ? ' type="' + type + '" autocomplete="off"' : '') + '><button class="b p" onclick="' + run + '">' + button + '</button></div>';
+  const line = (id, placeholder, button, run, type) => '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="' + id + '" class="txt u-grow u-minw200" placeholder="' + esc(placeholder) + '"' + (type ? ' type="' + type + '" autocomplete="off"' : '') + '><button class="b p" onclick="' + run + '">' + button + '</button></div>';
 
   const size = (n) => (n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
   const row = (icon, title, detail, extra) => '<div class="mrow">' + ic(icon) + '<span><b>' + title + '</b><div class="note">' + detail + '</div></span>' + (extra || '') + '</div>';
   // how full the free space is, said before it is a problem. The warning line (80%) is a choice, not a measurement.
   function meter(r) {
     const room = r.room || 524288000, part = Math.min(1, r.stored / room), pct = Math.round(part * 100), low = part >= 0.8;
-    return '<div class="mrow">' + ic('hard-drives') + '<span style="flex:1"><b>' + size(r.stored) + ' of about ' + size(room) + ' free space used</b>' +
+    return '<div class="mrow">' + ic('hard-drives') + '<span class="u-grow"><b>' + size(r.stored) + ' of about ' + size(room) + ' free space used</b>' +
       '<div role="meter" aria-label="Free space used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" style="height:8px;border-radius:4px;background:var(--s2);margin:6px 0;overflow:hidden"><div style="height:100%;width:' + Math.max(pct, 1) + '%;background:' + (low ? 'var(--bad)' : 'var(--ok)') + '"></div></div>' +
       '<div class="note">' + (low ? '<b style="color:var(--bad)">Almost full. Add storage below now.</b> ' : '') + 'When it is full, new answers are turned away and syncing stops until you add storage or collect what is waiting. Nothing already kept is lost.</div></span></div>';
   }
@@ -88,7 +88,7 @@
     const dbs = (D.ws || []).map((w) => { const t = D.tb.filter((x) => x.ws === w.id); return row('database', esc(w.name), t.length + ' table' + (t.length === 1 ? '' : 's') + ' · ' + t.reduce((n, x) => n + x.r.length, 0) + ' rows'); }).join('');
     const r = health && health.report;
     const others = (ENGINE.routeList() || []).filter((x) => x.uri !== route && !x.uri.startsWith('webrtc:')).map((x) => row('broadcast', 'Also syncs through ' + esc(routeName(x.uri)), x.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(x.error || '') + '</span>' : x.ok ? 'Working' : 'Not tried yet')).join('');
-    if (!found) return card('SYNCED DATABASES', '<div class="note" style="margin-bottom:8px">None yet. Syncing through your cloud lets your devices reach each other while one is off. It carries everything in this space, locked: the cloud cannot read it.</div>' +
+    if (!found) return card('SYNCED DATABASES', '<div class="note u-mb8">None yet. Syncing through your cloud lets your devices reach each other while one is off. It carries everything in this space, locked: the cloud cannot read it.</div>' +
       (ENGINE.role === 'guest' ? '<div class="note">Only the device that made the space can add this.</div>' : '<button class="b p" onclick="cloudSync(true)">Sync this space through my cloud</button>') + others);
     return card('SYNCED DATABASES', row('broadcast', 'This space syncs through your cloud', (found.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(found.error || '') + '</span>' : found.ok ? 'Working' : 'Not tried yet') + (r ? ' · ' + r.sync.n + ' locked pieces, ' + size(r.sync.bytes) + ' of ' + size(r.sync.limit) : ''), '<button class="b g" onclick="cloudSync(false)">Stop</button>') + dbs + others);
   }
@@ -98,10 +98,10 @@
     let s = null; try { s = JSON.parse(D.filen || 'null'); } catch (e) { s = null; }
     const route = (ENGINE.routeList() || []).find((x) => x.uri === 'filen:foldbase');
     const cloudHas = health && health.report && health.report.storage && health.report.storage.kind === 'filen';
-    const shared = '<div class="note" style="margin-top:8px">The sign-in is kept inside this space so your devices can use it. It opens your whole Filen account, and so can anyone you add to this space as a member. A separate Filen account just for Foldbase is safest.</div>';
+    const shared = '<div class="note u-mt8">The sign-in is kept inside this space so your devices can use it. It opens your whole Filen account, and so can anyone you add to this space as a member. A separate Filen account just for Foldbase is safest.</div>';
     if (s) return card('FILEN', row('archive', 'Connected as ' + esc(s.email || 'your account'), route && route.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(route.error || '') + '</span>' : 'Every device of this space syncs a locked copy to a folder called foldbase.' + (cloudHas ? ' Your cloud stores there too.' : ''), '<button class="b g" onclick="cloudFilen(false)">Disconnect</button>') +
       (mine() && health && health.report && !cloudHas ? '<button class="b p" onclick="cloudFilenToCloud()">Let my cloud store there too</button>' : '') + shared);
-    return card('FILEN · RECOMMENDED', '<div class="note" style="margin-bottom:8px">Free extra room that locks your files before they leave. Connect it once and all your devices store there.</div>' +
+    return card('FILEN · RECOMMENDED', '<div class="note u-mb8">Free extra room that locks your files before they leave. Connect it once and all your devices store there.</div>' +
       (ENGINE.role === 'guest' ? '<div class="note">Only the person who made this space can connect it.</div>' : '<div id="filenbox">' + EODB_STORAGE.fields('filen') + '<button class="b p" onclick="cloudFilen(true)">Connect Filen</button></div>' + shared));
   }
   window.cloudFilen = async (yes) => {
@@ -139,7 +139,7 @@
 
   // the person's own other device may have connected or moved their cloud: only they can say it is theirs
   function offerCard() {
-    return offers().map((o) => card('FROM A LINKED DEVICE', '<div class="note" style="margin-bottom:10px">A linked device ' + (accounts().some((a) => a.id === o.id) ? 'says your cloud is now at' : 'connected a cloud at') + ' <b>' + esc(host(o.server)) + '</b>. This device sends nothing there. Use it only if it is yours: form pages, and storage passwords you enter here, would go to it.</div><button class="b" data-id="' + esc(o.id) + '" onclick="cloudTake(this.dataset.id)">Use it on this device</button>')).join('');
+    return offers().map((o) => card('FROM A LINKED DEVICE', '<div class="note u-mb10">A linked device ' + (accounts().some((a) => a.id === o.id) ? 'says your cloud is now at' : 'connected a cloud at') + ' <b>' + esc(host(o.server)) + '</b>. This device sends nothing there. Use it only if it is yours: form pages, and storage passwords you enter here, would go to it.</div><button class="b" data-id="' + esc(o.id) + '" onclick="cloudTake(this.dataset.id)">Use it on this device</button>')).join('');
   }
   window.cloudTake = async (id) => {
     const o = offers().find((a) => a.id === id); if (!o || busy) return;
@@ -152,7 +152,7 @@
   function claimCard() {
     const c = claim(); if (!c) return '';
     const until = c.by ? new Date(c.by).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'within the hour';
-    return card('ONE LAST STEP', '<div class="note" style="margin-bottom:10px"><b>Claim your account before ' + esc(until) + '</b>, or Cloudflare deletes it. Sign in or sign up there. This button stays here until you say you have.</div>' +
+    return card('ONE LAST STEP', '<div class="note u-mb10"><b>Claim your account before ' + esc(until) + '</b>, or Cloudflare deletes it. Sign in or sign up there. This button stays here until you say you have.</div>' +
       '<a class="b p" style="text-decoration:none" href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">Claim my account</a> <button class="b g" onclick="cloudClaimed()">I have claimed it</button>');
   }
   window.cloudClaimed = () => { localStorage.removeItem('eodb-cloud-claim'); redraw(); };
@@ -188,20 +188,21 @@
     let h = '<h1>My cloud</h1>';
     if (say) h += '<div class="alert" role="status">' + esc(say) + '</div>';
     if (pending) {
-      h += card('CONNECT', '<div class="note" style="margin-bottom:10px">Connect this space to <b>' + esc(host(pending.server)) + '</b>? Say yes only if you just set it up yourself.</div><button class="b p" onclick="cloudAccept()">Connect</button> <button class="b g" onclick="cloudCancel()">Not now</button>');
+      h += card('CONNECT', '<div class="note u-mb10">Connect this space to <b>' + esc(host(pending.server)) + '</b>? Say yes only if you just set it up yourself.</div><button class="b p" onclick="cloudAccept()">Connect</button> <button class="b g" onclick="cloudCancel()">Not now</button>');
     }
     h += claimCard() + offerCard();
+    if (window.cloudDesk) { h += window.cloudDesk.card(); if (!mine()) return h + window.cloudDesk.begin() + filenCard(); }   // the desktop app does the setup itself
     const a = mine();
-    if (step) return h + card('SETTING UP', '<div class="note" role="status">' + esc(step) + '…</div><div class="note" style="margin-top:8px">This takes a minute or two. Keep Foldbase open.</div>');
+    if (step) return h + card('SETTING UP', '<div class="note" role="status">' + esc(step) + '…</div><div class="note u-mt8">This takes a minute or two. Keep Foldbase open.</div>');
     if (!a) {
       if (pipeUp === null) lookForPipe();
       h += '<p class="note">A cloud of your own receives form answers and runs automations while your computer is off. It lives in your own free Cloudflare account. Form answers are locked before they get there; ordinary webhooks arrive readable.</p><p class="note">' + EODB_ALWAYS_ON.CLOUDFLARE_NOTE + '</p><p class="note"><b>The free space is small: about 500 MB.</b> That is plenty for answers and notes, not for lots of photos or files. You can add more room from other services at any time.</p>';
-      h += card(pipeUp ? 'ONE BUTTON' : '1 · MAKE IT', (pipeUp ? '<div class="note" style="margin-bottom:10px">By pressing the button you accept Cloudflare’s <a href="https://www.cloudflare.com/terms/" target="_blank" rel="noopener">terms</a> and <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">privacy policy</a>. At the end you claim the account, once.</div><button class="b p" onclick="cloudStart()">Accept and set up my cloud</button>'
-        : '<div class="note" style="margin-bottom:8px">' + (pipeUp === null ? 'Checking whether this browser can do it…' : 'Run this on your computer. A page opens and does the rest.') + '</div>') +
-        (pipeUp ? '<details style="margin-top:10px"><summary class="note">Or run it on your computer</summary>' : '') +
+      h += card(pipeUp ? 'ONE BUTTON' : '1 · MAKE IT', (pipeUp ? '<div class="note u-mb10">By pressing the button you accept Cloudflare’s <a href="https://www.cloudflare.com/terms/" target="_blank" rel="noopener">terms</a> and <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">privacy policy</a>. At the end you claim the account, once.</div><button class="b p" onclick="cloudStart()">Accept and set up my cloud</button>'
+        : '<div class="note u-mb8">' + (pipeUp === null ? 'Checking whether this browser can do it…' : 'Run this on your computer. A page opens and does the rest.') + '</div>') +
+        (pipeUp ? '<details class="u-mt10"><summary class="note">Or run it on your computer</summary>' : '') +
         '<div style="display:flex;gap:8px;margin-top:8px"><input id="cloudcmd" class="txt mono" readonly value="' + esc(command()) + '" onclick="this.select()"><button class="b" onclick="cloudCopy(\'cloudcmd\')">Copy</button></div>' + (pipeUp ? '</details>' : ''));
-      if (!pipeUp) h += card('2 · CONNECT IT', '<div class="note" style="margin-bottom:8px">The setup page has a button that brings you back here already filled in. Or paste its connection code.</div>' + line('cloudcode', 'Connection code', 'Connect', 'cloudPaste()', 'password') +
-        '<details style="margin-top:10px"><summary class="note">I have an address and a token instead</summary><div style="margin-top:8px"><input id="cloudurl" class="txt" placeholder="https://….workers.dev" style="margin-bottom:8px">' + line('cloudtoken', 'Token', 'Connect', 'cloudTwo()', 'password') + '</div></details>');
+      if (!pipeUp) h += card('2 · CONNECT IT', '<div class="note u-mb8">The setup page has a button that brings you back here already filled in. Or paste its connection code.</div>' + line('cloudcode', 'Connection code', 'Connect', 'cloudPaste()', 'password') +
+        '<details class="u-mt10"><summary class="note">I have an address and a token instead</summary><div class="u-mt8"><input id="cloudurl" class="txt u-mb8" placeholder="https://….workers.dev">' + line('cloudtoken', 'Token', 'Connect', 'cloudTwo()', 'password') + '</div></details>');
       return h + filenCard();
     }
     if (!health || health.server !== a.server) { health = { server: a.server, ok: null }; check(a); }
@@ -209,16 +210,16 @@
     const on = EODB_ALWAYS_ON.registered(a, location.hostname);
     if ((health.report && health.report.host === 'cloudflare') || host(a.server).endsWith('.workers.dev')) h += '<p class="note">' + EODB_ALWAYS_ON.CLOUDFLARE_NOTE + '</p>';
     h += card('ALWAYS-ON SERVER', '<div class="mrow">' + ic('hard-drives') + '<span><b>' + esc(host(a.server)) + '</b><div class="note">' + (health.ok === null ? 'Checking…' : health.ok ? 'Working.' : 'Not answering: ' + esc(health.why || '')) + '</div></span><button class="b" onclick="cloudRecheck()">Check</button></div>' +
-      '<div class="note" style="margin-bottom:8px">' + (on ? 'Registered: it can receive forms and webhooks while your devices sleep. <button class="b g" onclick="cloudRegister(false)">Stop receiving here</button>' : '<b>Not registered, so it cannot receive.</b> <button class="b p" onclick="cloudRegister(true)">Register as always-on</button>') + '</div>' +
+      '<div class="note u-mb8">' + (on ? 'Registered: it can receive forms and webhooks while your devices sleep. <button class="b g" onclick="cloudRegister(false)">Stop receiving here</button>' : '<b>Not registered, so it cannot receive.</b> <button class="b p" onclick="cloudRegister(true)">Register as always-on</button>') + '</div>' +
       '<div class="note"><a href="' + esc(a.server) + '/about-inbox" target="_blank" rel="noopener">What it can see</a> · <a href="' + esc(a.server) + '/log" target="_blank" rel="noopener">Its public log</a></div>');
     h += healthCard(health) + filenCard() + storageCard() + syncCard(a);
     // while the page is open the report is asked for again about every half minute
     clearTimeout(timer); timer = setTimeout(() => { const typing = kind || [...document.querySelectorAll('#filenbox input')].some((i) => i.value) || (document.activeElement && document.activeElement.matches('#main input, #main select'));   // never redraw under the person's hands
       if (U.sel === 'cloud' && !busy && !typing) check(a); }, 30000);
     h += card('FORMS', (forms.length ? forms.map((f) => '<div class="mrow">' + ic('list-checks') + '<span><b>' + esc(TB(f.tb).name) + '</b><div class="note">' + esc(a.server + '/f/' + f.id) + '</div></span><button class="b" onclick="cloudForm(\'' + esc(f.tb) + '\')">Open</button></div>').join('') : '<div class="note">None yet. Open a table, press <b>Form</b>, then <b>Publish</b>. It will use this cloud.</div>'));
-    h += card('YOUR OWN ADDRESS', '<div class="note" style="margin-bottom:8px">Optional. Use a domain you own, such as forms.yourname.org. Do this early: links already sent keep working, but a copy of Foldbase at the old address does not move by itself.</div>' +
+    h += card('YOUR OWN ADDRESS', '<div class="note u-mb8">Optional. Use a domain you own, such as forms.yourname.org. Do this early: links already sent keep working, but a copy of Foldbase at the old address does not move by itself.</div>' +
       '<ol class="steps"><li>In Cloudflare, add your domain to the same account (it will ask you to change the domain’s name servers).</li><li>Open <b>Workers &amp; Pages</b>, your inbox, <b>Settings</b>, <b>Domains &amp; Routes</b>, <b>Add</b>, <b>Custom Domain</b>.</li><li>Type it here and press Use it.</li></ol>' +
-      line('clouddomain', 'forms.yourname.org', 'Use it', 'cloudDomain()') + (a.also && a.also.length ? '<div class="note" style="margin-top:8px">Still answers at ' + esc(a.also.map(host).join(', ')) + '.</div>' : ''));
+      line('clouddomain', 'forms.yourname.org', 'Use it', 'cloudDomain()') + (a.also && a.also.length ? '<div class="note u-mt8">Still answers at ' + esc(a.also.map(host).join(', ')) + '.</div>' : ''));
     return h;
   };
 
@@ -309,4 +310,7 @@
     } catch (e) { say = host(next) + ' does not lead to your inbox yet. New domains can take a while.'; }
     busy = false; redraw();
   };
+  // the desktop app sets the server up itself (desktop/claim-run.cjs): no helper is needed, and the claim is on this page
+  // mounted once the page's own script has run: this file is read before it
+  if (window.foldbaseHost?.cloud) addEventListener('DOMContentLoaded', () => import('./cloud-claim-ui.mjs').then((m) => { m.mountCloudDesk({ host: window.foldbaseHost.cloud, connect: (code) => connect(read(code)), redraw, esc }); redraw(); }));
 })();

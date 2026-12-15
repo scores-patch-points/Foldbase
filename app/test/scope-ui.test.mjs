@@ -1,4 +1,4 @@
-// scope-ui.test.mjs: what the new device keeps — the picker, its reading, and the words around it. Run as the page runs it (a vm).
+// scope-ui.test.mjs: the sign-in link is for the whole space, and a device already linked to some databases is said to be able to read everything. Run as the page runs it (a vm).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,29 +15,25 @@ function load(over = {}) {
     DEFAULT_ROUTES: [],
   };
   const ctx = vm.createContext(Object.assign(base, over));
-  vm.runInContext(read('scope-ui.js') + '\n;globalThis.api = { wsTableCount, scopePickerHtml, readScopePicker, scopeLabel, scopeForDevice, scopeNames, makeSignInLink };', ctx);
+  vm.runInContext(read('scope-ui.js') + '\n;globalThis.api = { scopeLabel, scopeForDevice, scopeNames, makeSignInLink, deviceScopeSuffix, picker: typeof scopePickerHtml };', ctx);
   return ctx.api;
 }
 
-test('the picker names every database with its table count, defaulting to the whole space', () => {
-  const api = load();
-  const h = api.scopePickerHtml({});
-  assert.ok(h.indexOf('What the new device keeps') >= 0);
-  assert.ok(h.indexOf('Whole space') >= 0 && h.indexOf('checked') >= 0, 'whole space is pre-selected');
-  assert.ok(h.indexOf('Home') >= 0 && h.indexOf('Mail') >= 0);
-  assert.ok(h.indexOf('2 tables') >= 0 && h.indexOf('1 table') >= 0);
+test('no link to some databases is offered or asked for: the link is the whole space', async () => {
+  const asked = [];
+  const api = load({ window: { EODB_SHELL: {} }, ENGINE: { mirror: false, standing: () => [], share: async (o) => { asked.push(o); return 'link'; }, mirrorLink: async (o) => { asked.push(o); return 'view'; } } });
+  assert.equal(api.picker, 'undefined', 'there is no picker');
+  assert.equal(await api.makeSignInLink(false), 'link');
+  assert.equal(await api.makeSignInLink(true), 'view');
+  assert.ok(asked.every((o) => !o.scope && !o.readsAll), 'the engine is never asked for a narrowed link');
 });
 
-test('readScopePicker reads the choice, and refuses an empty narrowing', () => {
-  var checked = [{ value: 'all', checked: true }];
-  var api = load({ document: { querySelector: function () { return checked.filter(function (i) { return i.checked; })[0] || null; }, querySelectorAll: function () { return []; } } });
-  assert.deepEqual(plain(api.readScopePicker()), { mode: 'all', dbs: null });
-  var boxes = [{ value: 'w1', checked: true }];
-  var api2 = load({ document: { querySelector: function () { return { value: 'some', checked: true }; }, querySelectorAll: function () { return boxes; } } });
-  assert.deepEqual(plain(api2.readScopePicker()), { mode: 'some', dbs: ['w1'] });
-  var api3 = load({ document: { querySelector: function () { return { value: 'some', checked: true }; }, querySelectorAll: function () { return []; } } });
-  assert.equal(api3.readScopePicker(), 'ABORT');
+test('a device linked to some databases earlier is said to be able to read everything', () => {
+  const api = load({ ENGINE: { mirror: false, standing: () => [{ subject: 'd1', rights: ['read'], scope: ['ws:w1'] }] } });
+  assert.equal(api.deviceScopeSuffix({ pub: 'd1' }), ' &middot; keeps Home, can read everything');
+  assert.equal(api.deviceScopeSuffix({ pub: 'other' }), '');
 });
+
 test('the words name databases, and then whole space when nothing is narrowed', () => {
   const api = load();
   assert.equal(api.scopeLabel(null), 'the whole space');

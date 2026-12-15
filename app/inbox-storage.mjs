@@ -77,6 +77,20 @@ const KINDS = {
         async put(name, bytes) { const r = await call('PUT', name, bytes); if (!r.ok) throw refused('Saving', r.status); },
         async get(name) { const r = await call('GET', name); if (!r.ok) throw refused('Reading', r.status); return new Uint8Array(await r.arrayBuffer()); },
         async del(name) { const r = await call('DELETE', name); if (!r.ok && r.status !== 404) throw refused('Deleting', r.status); },
+        async list() {
+          const names = [];
+          for (let next = ''; ;) {
+            const q = [['list-type', '2'], ['prefix', 'foldbase/'], ...(next ? [['continuation-token', next]] : [])].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+            const url = `${c.endpoint}/${encodeURIComponent(c.bucket)}?${q}`;
+            const headers = await signV4({ method: 'GET', url, headers: { 'x-amz-content-sha256': await sha256('') }, accessKey: c.accessKey, secretKey: c.secretKey, region: c.region, service: 's3' });
+            const r = await fetcher(url, { method: 'GET', headers }); if (!r.ok) throw refused('Listing', r.status);
+            const xml = await r.text();
+            names.push(...[...xml.matchAll(/<Key>foldbase\/([^<]*)<\/Key>/g)].map((m) => m[1]));   // regex-ok: an object name in S3's XML answer
+            const more = /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml);   // regex-ok: S3's XML answer
+            if (!more) return names;
+            next = more[1];
+          }
+        },
       };
     },
   },
@@ -98,6 +112,17 @@ const KINDS = {
         async put(name, bytes) { const r = await fetcher(`${content}/files/upload`, { method: 'POST', headers: { Authorization: await bearer(), 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': JSON.stringify({ path: path(name), mode: 'overwrite', mute: true }) }, body: bytes }); if (!r.ok) throw refused('Saving', r.status); },
         async get(name) { const r = await fetcher(`${content}/files/download`, { method: 'POST', headers: { Authorization: await bearer(), 'Dropbox-API-Arg': JSON.stringify({ path: path(name) }) } }); if (!r.ok) throw refused('Reading', r.status === 409 ? 404 : r.status); return new Uint8Array(await r.arrayBuffer()); },
         async del(name) { const r = await fetcher(`${api}/files/delete_v2`, { method: 'POST', headers: { Authorization: await bearer(), 'Content-Type': 'application/json' }, body: JSON.stringify({ path: path(name) }) }); if (!r.ok && r.status !== 409) throw refused('Deleting', r.status); },
+        async list() {
+          const names = [];
+          for (let at = `${api}/files/list_folder`, ask = { path: '/foldbase' }; ;) {
+            const r = await fetcher(at, { method: 'POST', headers: { Authorization: await bearer(), 'Content-Type': 'application/json' }, body: JSON.stringify(ask) });
+            if (r.status === 409) return names;   // no such folder yet: nothing is kept there
+            if (!r.ok) throw refused('Listing', r.status);
+            const j = await r.json(); names.push(...(j.entries || []).filter((x) => x['.tag'] === 'file').map((x) => x.name));
+            if (!j.has_more) return names;
+            at = `${api}/files/list_folder/continue`; ask = { cursor: j.cursor };
+          }
+        },
       };
     },
   },

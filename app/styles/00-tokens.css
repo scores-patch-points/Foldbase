@@ -1,0 +1,80 @@
+/* 00-tokens.css: Colours, sizes and fonts as custom properties, for both themes. */
+
+/* a tint for each space, set on the page by spacetint.js as --th (hue) and --ts (strength) */
+/* dark theme: the accent is light, so its text is dark */
+/* the look is The Fold's: ink on white, one quiet grey, violet kept for the mark (brand/README of the-fold) */
+:root {
+  --bg: #17171a;
+  --s1: #1c1c20;
+  --s2: #29292e;
+  --sel: #26272c;
+  --sel2: #30333b;
+  --line: #2e2e33;
+  --line2: #3f3f46;
+  --ink: #f4f4f6;
+  --ink2: #c9c9d2;
+  --mut: #9d9da8;
+  --dim: #9494a0;
+  --acc: #ededf0;
+  --acc2: #d6d6dc;
+  --amber: #f0b429;
+  --blue: #8ab4ff;
+  --green: #56d364;
+  --pink: #e0a0c0;
+  --ok: #56d364;
+  --bad: #f87171;
+  --hdr: rgba(23,23,26,.95);
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --sans: Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  --mono: ui-monospace,SFMono-Regular,Menlo,monospace;
+  --card: var(--s1);
+  --accbg: #26272c;
+  --warn: var(--amber);
+  --warnbg: #2a2417;
+  --badbg: #2a1a1a;
+  --bluebg: #1c2433;
+  --pur: var(--pink);
+  --purbg: #2a1d2a;
+  color-scheme: dark;
+  --th: 212;
+  --ts: .07;
+  --tint: hsl(var(--th) 68% 52%);
+  --canvas: var(--bg);
+  --topH: 0px;
+}
+
+:root[data-theme="light"] {
+  --bg: #ffffff;
+  --s1: #ffffff;
+  --s2: #f1f1f4;
+  --sel: #eef0f4;
+  --sel2: #e4e7ee;
+  --line: #e4e4e9;
+  --line2: #cfcfd7;
+  --ink: #141416;
+  --ink2: #44444e;
+  --mut: #5f5f6b;
+  --dim: #666673;
+  --acc: #17171a;
+  --acc2: #2c2c33;
+  --amber: #a04a07;
+  --blue: #1d4ed8;
+  --green: #16793a;
+  --pink: #a84a78;
+  --ok: #16793a;
+  --bad: #c62828;
+  --hdr: rgba(255,255,255,.95);
+  --card: var(--s1);
+  --accbg: #eef0f4;
+  --warn: var(--amber);
+  --warnbg: #fbeed8;
+  --badbg: #f7e1e1;
+  --bluebg: #e3ebf8;
+  --pur: var(--pink);
+  --purbg: #efe6f6;
+  color-scheme: light;
+  --canvas: #ffffff;
+}
