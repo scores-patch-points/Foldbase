@@ -243,6 +243,27 @@ function canon(o){if(o===null||typeof o!=='object')return JSON.stringify(o);if(A
 const IDISH=v=>v==null||typeof v==='number'||(typeof v==='string'&&/^[\w.:\-]{0,200}$/.test(v));   // regex-ok: id format
 const IDKEYS=['chat','id','tb','ws','doc','rid','fid','after','projectId','of','blk','parent','project','hash','to','src','sequence','ref','folder'];
 const SHAPE={t:/^[\w\- ]{0,40}$/,color:/^[a-z]{0,16}$/,font:/^[a-z]{0,16}$/,mime:/^[\w.+\/;= \-]{0,120}$/,std:/^[\w .()\-]{0,60}$/,term:/^[\w:.\/#\-]{0,200}$/,rel:/^[\w:.\-]{0,60}$/};   // regex-ok: field formats
+/* What is read out of an entry's body to be written into markup is one of these. Any field may hold any JSON, so none is passed to String() or Number() as it comes: a list is a string again once concatenated, and an object can refuse to be either. */
+const entText=v=>typeof v==='string'?v:typeof v==='number'||typeof v==='boolean'?String(v):'',entNum=v=>(typeof v==='number'||typeof v==='string')&&Number.isFinite(Number(v))?Number(v):0;
+const entWord=v=>ENT_WORD.test(entText(v))?entText(v):'',ENT_WORD=/^[\w -]{0,40}$/;   // regex-ok: a kind or a standing is one short word of ours
+const entAddr=v=>entText(v).split("'").join('').split('\\').join('').split('\n').join('').split('\r').join('');   // it is written inside a quoted string of a handler, which it must not be able to end
+const entEach=(v,f)=>(Array.isArray(v)?v:[]).filter(x=>x&&typeof x==='object').map(f);
+// a change to a field is merged into the field, so it says only what a field says about itself, and never which field it is
+function safeFieldSet(s){const o={};for(const k of ['n','t','m','to','x'])if(Object.hasOwn(s,k))o[k]=s[k];
+ if('t' in o&&!(typeof o.t==='string'&&SHAPE.t.test(o.t)))delete o.t;
+ if('to' in o&&!IDISH(o.to))delete o.to;
+ return o;}
+// the second a word was heard at goes into an attribute and a handler
+const safeWords=v=>(Array.isArray(v)?v:[]).map(w=>Array.isArray(w)?[entText(w[0]),entNum(w[1]),entNum(w[2])]:w&&typeof w==='object'?{...w,t0:entNum(w.t0),t1:entNum(w.t1)}:null).filter(Boolean);
+// a chat message says how it came to be said, and the chat's markup (vendor/chat/view.mjs) writes parts of that into class names, counts and handlers
+function safeChatMsg(o){
+ if(o.account!=null){const a=o.account;o.account=typeof a==='object'&&!Array.isArray(a)?{...a,mode:entWord(a.mode),refused:Array.isArray(a.refused)?a.refused:[],parts:entEach(a.parts,p=>({...p,standing:entWord(p.standing),text:entText(p.text),...(p.at!=null?{at:entAddr(p.at)}:{}),...(p.truth!=null?{truth:entEach(p.truth,t=>({...t,text:entText(t.text),at:entAddr(t.at)}))}:{})}))}:null;}
+ if('sources' in o)o.sources=entEach(o.sources,x=>({...x,addr:entAddr(x.addr),at:entNum(x.at),of:entNum(x.of)}));
+ if('checks' in o)o.checks=entEach(o.checks,x=>({...x,standing:entWord(x.standing)}));
+ if('statements' in o)o.statements=entEach(o.statements,x=>({...x,text:entText(x.text)}));
+ if('att' in o)o.att=entEach(o.att,x=>x);
+ if('tools' in o)o.tools=Array.isArray(o.tools)?o.tools:[];
+ if('cites' in o)o.cites=(Array.isArray(o.cites)?o.cites:[]).map(entAddr).filter(Boolean);}
 function safeHtml(h){if(h==null)return null;const doc=new DOMParser().parseFromString('<body>'+String(h),'text/html');return cleanNode(doc.body);}
 function safeEntry(e){const b=e.body;if(!b||typeof b!=='object')return null;const o={...b};
  // where imported rows came from is a small record (a name, and the file or log entry), not an id: held to that shape here
@@ -250,7 +271,10 @@ function safeEntry(e){const b=e.body;if(!b||typeof b!=='object')return null;cons
  for(const k of IDKEYS)if(k in o&&!(k==='of'&&Array.isArray(o[k]))&&!(k==='to'&&e.op!=='fld+')&&!IDISH(o[k]))return null;
  if(Array.isArray(o.rows)){if(!o.rows.every(r=>r&&IDISH(r.id)&&Object.keys(r.v||{}).every(IDISH)))return null;}
  if(o.v&&e.op==='row+'&&!Object.keys(o.v).every(IDISH))return null;
- for(const k in SHAPE)if(typeof o[k]==='string'&&!SHAPE[k].test(o[k]))delete o[k];
+ for(const k in SHAPE)if(typeof o[k]==='string'?!SHAPE[k].test(o[k]):o[k]!==null&&typeof o[k]==='object')delete o[k];   // a list or an object is not of the shape either
+ if(e.op==='fld='){if(!o.set||typeof o.set!=='object')return null;o.set=safeFieldSet(o.set);}
+ if(e.op==='voice-t='&&'words' in o)o.words=safeWords(o.words);
+ if(e.op==='chatmsg+')safeChatMsg(o);
  if('font' in o&&o.font&&!FONTS[o.font])delete o.font;
  if('secs' in o)o.secs=o.secs==null?null:Number(o.secs)||0;
  if('h' in o)o.h=safeHtml(o.h);
@@ -675,7 +699,8 @@ async function autoRun(){
 }
 function autoSave(){if(!AUTO.nodes.length)return;const name='automation '+(ENGINE.view().filter(e=>e.op==='auto+').length+1);ENGINE.append('auto+',{name,nodes:AUTO.nodes,edges:AUTO.edges});drawAuto();}
 function autoClear(){AUTO={nodes:[],edges:[],conn:null,n:1};drawAuto();}
-function autoLoad(w){AUTO={nodes:(w.body.nodes||[]).map(n=>({...n,fields:n.fields||{}})),edges:w.body.edges||[],conn:null,n:1+(w.body.nodes||[]).length,name:w.body.name};
+function autoLoad(w){const b=w.body||{},all=Array.isArray(b.nodes)?b.nodes:[],ok=v=>typeof v==='string'&&IDISH(v),at=v=>typeof v==='number'&&Number.isFinite(v)?v:0;   // read straight from the log, and another member may have saved it: its ids and places are written into the page
+ AUTO={nodes:all.filter(n=>n&&ok(n.id)).map(n=>({...n,x:at(n.x),y:at(n.y),fields:n.fields||{}})),edges:(Array.isArray(b.edges)?b.edges:[]).filter(e=>e&&[e.from,e.fromPort,e.to,e.toPort].every(ok)),conn:null,n:1+all.length,name:b.name};
  const t=autoLive().find(x=>x.body.auto===w.id);if(t)AUTO.when={kind:t.body.type==='poll'?'hour':t.body.type,at:t.body.at||'08:00',tb:t.body.tb||''};drawAuto();}
 function autoLoadById(id){const w=ENGINE.view().find(e=>e.id===id);if(w)autoLoad(w);}
 function vAuto(){return crumb(ic('git-branch')+' Automations')+'<h1>Automations</h1><div id="auto-canv"></div>';}
@@ -685,7 +710,7 @@ function vSql(){const R=window.Relational;const db=R.materialize(ENGINE.view());
  h+='<div class="row"><div class="grow card"><b>Query</b><textarea id="sqlq" style="width:100%;height:96px;font-family:var(--mono);margin-top:6px" placeholder="SELECT * FROM Contracts WHERE amount > 5000 ORDER BY amount DESC"></textarea>';
  h+='<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="b p" onclick="runSql()">'+ic('magnifying-glass')+' Run</button><span class="u-grow"></span>'+convertMenu('cvdb')+'</div>';
  h+='<div id="sql-res" class="u-mt10"></div></div>';
- h+='<div class="grow card"><b>Tables ('+db.tables.length+')</b><div class="wrap u-mt8"><table><tr><th>Table</th><th>Fields</th><th>Rows</th><th></th></tr>'+db.tables.map(t=>'<tr><td class="mono">'+esc(t.name)+'</td><td>'+t.columns.map(c=>esc(c.name)).join(', ')+'</td><td class="num">'+t.rows.length+'</td><td><button class="b" onclick="convertDl(\'csv\',\''+t.id+'\')">'+ic('download-simple')+' CSV</button></td></tr>').join('')+'</table></div></div></div>';
+ h+='<div class="grow card"><b>Tables ('+db.tables.length+')</b><div class="wrap u-mt8"><table><tr><th>Table</th><th>Fields</th><th>Rows</th><th></th></tr>'+db.tables.map(t=>'<tr><td class="mono">'+esc(t.name)+'</td><td>'+t.columns.map(c=>esc(c.name)).join(', ')+'</td><td class="num">'+t.rows.length+'</td><td>'+(IDISH(t.id)?'<button class="b" onclick="convertDl(\'csv\',\''+t.id+'\')">'+ic('download-simple')+' CSV</button>':'')+'</td></tr>').join('')+'</table></div></div></div>';
  return h;}
 function runSql(){const el=document.getElementById('sql-res');const q=(document.getElementById('sqlq')||{}).value||'';if(!q){el.innerHTML='';return;}
  try{const r=ENGINE.sql(q);const cols=r.columns&&r.columns.length?r.columns:Object.keys(r.rows[0]||{});
@@ -2807,7 +2832,7 @@ async function openSharedFile(link){
  const fail=m=>document.body.innerHTML='<div style="max-width:520px;margin:12vh auto;padding:0 18px;font:15px/1.5 system-ui"><h2>Couldn\'t open this shared file</h2><p>'+esc(m)+'</p><p>Ask whoever shared it to send the link again.</p></div>';
  try{
   const f=await fetchSharedFile(decodeURIComponent(link));
-  const url=URL.createObjectURL(new Blob([f.bytes],{type:f.type||'application/octet-stream'}));
+  const url=URL.createObjectURL(new Blob([f.bytes],{type:'application/octet-stream'}));   // never the type its sender gave: this address, opened in a tab, is a page of this app's origin
   document.body.innerHTML='<div style="max-width:560px;margin:10vh auto;font:15px/1.5 system-ui;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px"><div style="display:flex;align-items:center;gap:12px"><span style="font-size:36px">'+ic('file')+'</span><div><h2 class="u-m0">'+esc(f.name||'Shared file')+'</h2><div style="color:var(--mut)">'+fmtSize(f.bytes.length)+' · '+esc(f.type||'unknown type')+'</div></div></div><p style="color:var(--mut)">Fetched and decrypted on this device, then verified against its fingerprint. The person who shared it cannot see whether you opened it.</p><a class="b p" style="text-decoration:none;margin-top:8px" href="'+url+'" download="'+esc(f.name||'file')+'">'+ic('download-simple')+' Download</a></div>';
  }catch(e){fail(String(e&&e.message||e));}
 }
@@ -4557,18 +4582,19 @@ const siteToggle=()=>'<button class="chipb talk'+(siteIcons()?' on':'')+'" aria-
 /* some saved files carry a leading "<2>" in their name; it is shown without it (the file keeps its name) */
 const shownName=n=>String(n||'').replace(/^(<\d+>\s*)+/,'');   // regex-ok: file name shape
 function srcLabel(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);let n='';try{if(k==='file'){const f=D.files.find(x=>x.hash===id);n=f&&f.name;}else if(k==='doc'){const d=D.docs.find(x=>x.id===id);n=d&&d.title;}else if(k==='tb'){const t=D.tb.find(x=>x.id===id);n=t&&t.name;}else if(k==='page'){const p=typeof PR_TEXT!=='undefined'&&PR_TEXT.get(id.split('.')[0]);n=p&&p.title;}}catch(e){}return esc(shownName(n||a).slice(0,60));}
-function md(s){if(!s)return'';const codes=[];let t=String(s).replace(/```([\s\S]*?)```/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});t=esc(t);
- t=t.replace(/\[((?:file|tb|doc|cell|mail|cal|ct|page):[A-Za-z0-9._-]+)\]/g,(m,a)=>'<a class="src" onclick="goSrc(\''+a+'\')" title="'+srcLabel(a)+'" aria-label="Open '+srcLabel(a)+'">↗ source</a>');
+/* Each step below reads what the steps before it wrote. So anything written with an attribute is set aside and put back at the end: a citation's title holds a file's name, and a name written like a link would otherwise become one inside the title and close it. */
+function md(s){if(!s)return'';const codes=[],held=[],hold=h=>'\u0001'+(held.push(h)-1)+'\u0001';let t=String(s).split('\u0001').join('').replace(/```([\s\S]*?)```/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});t=esc(t);
+ t=t.replace(/\[((?:file|tb|doc|cell|mail|cal|ct|page):[A-Za-z0-9._-]+)\]/g,(m,a)=>hold('<a class="src" onclick="goSrc(\''+a+'\')" title="'+srcLabel(a)+'" aria-label="Open '+srcLabel(a)+'">↗ source</a>'));
  t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
  t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');t=t.replace(/__([^_]+)__/g,'<b>$1</b>');
  t=t.replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
- t=t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+ t=t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(m,words,to)=>/^(?:https?:|mailto:|#)[^\u0000\u0001]*$/i.test(to)?hold('<a href="'+to+'" target="_blank" rel="noopener">')+words+'</a>':m);   // regex-ok: a link's scheme
  t=t.replace(/^###\s+(.+)$/gm,'<h4>$1</h4>').replace(/^##\s+(.+)$/gm,'<h3>$1</h3>').replace(/^#\s+(.+)$/gm,'<h2>$1</h2>');
  t=t.replace(/^&gt;\s?(.+)$/gm,'<blockquote>$1</blockquote>');
  t=t.replace(/((?:^[-*]\s+.+(?:\n|$))+)/gm,(m)=>{const it=m.trim().split('\n').map(x=>'<li>'+x.replace(/^[-*]\s+/,'')+'</li>').join('');return '<ul>'+it+'</ul>';});
  t=t.replace(/((?:^\d+\.\s+.+(?:\n|$))+)/gm,(m)=>{const it=m.trim().split('\n').map(x=>'<li>'+x.replace(/^\d+\.\s+/,'')+'</li>').join('');return '<ol>'+it+'</ol>';});
  t=t.replace(/\u0000(\d+)\u0000/g,(m,i)=>'<pre class="code">'+esc(codes[+i])+'</pre>');
- return t.replace(/\n/g,'<br>');}
+ return t.replace(/\n/g,'<br>').replace(/\u0001(\d+)\u0001/g,(m,i)=>held[+i]||'');}   // regex-ok: our own placeholder
 async function askModel(user,system,onChunk){const r=await fetch(EODB_MODEL.url+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:EODB_MODEL.model,stream:true,messages:[{role:'system',content:system||personaFor(user)},{role:'user',content:user}],options:{temperature:0.2}})});if(!r.ok)throw new Error('local model HTTP '+r.status);const reader=r.body.getReader(),dec=new TextDecoder();let buf='',full='';while(true){const {done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;let j;try{j=JSON.parse(line);}catch(e){continue;}const t=j.message&&j.message.content;if(t){full+=t;if(onChunk)onChunk(t);}if(j.done){const a=full.trim();if(!a)throw new Error('empty model response');return a;}}}const a=full.trim();if(!a)throw new Error('empty model response');return a;}
 // The judge is The Fold's own falsifier (fold-chat-falsify-answer.js), bundled WITH the real Zenodotus/treebank
 // language priors (multilingual detection). Verdicts -> standings, exactly as the profile does.
