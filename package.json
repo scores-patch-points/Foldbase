@@ -92,6 +92,7 @@
     "app/keys/con-figure/pq-wrap.mjs",
     "app/outlook.mjs",
     "app/route-memory.mjs",
+    "app/sweep.mjs",
     "app/vendor/noble-secp256k1/",
     "app/keys/ins-figure/welcome.mjs",
     "app/infer.mjs",
