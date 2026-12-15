@@ -1903,10 +1903,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** every device that has published a key to be written to with, and is part of this network (any member may ask): { pub, id, box, name, admin, self }. Whoever made the network is in it too. */
     members() {
       const names = new Map(space.people().map((p) => [p.id, p])), { admin, mine } = deviceMarks(), out = new Map(), madeHere = new Set();
+      // WHOSE A KEY IS comes from the account's grants, never from the name its entry was written under. A box-key entry is let in on the signature inside its body
+      // alone (admission), and that does not cover the name: anyone who reaches the space chooses it. The account grants a name that is no guest's only to the
+      // device that made the network, so that grant is what makes a device the maker's without being named.
+      const account = root ? root.pub : share.root;
+      const makers = (pub) => capsNow.some((c) => c.subject === pub && c.grantedBy === account && !String(c.writer).startsWith('guest.'));
       for (const e of core.entries(h)) {
         if (e.kind !== 'box-key' || !boxKeyValid(h.name, e.body)) continue; const pub = e.body.device;
-        if (!(pub === dev.pub || !String(e.by).startsWith('guest.') || capsNow.some((c) => c.subject === pub))) continue;   // a key counts only for a device that belongs
-        if (!String(e.by).startsWith('guest.')) madeHere.add(pub);   // the device that made the network publishes its own key as itself, not as a guest: it is the maker's, by being the maker
+        if (!(pub === dev.pub || capsNow.some((c) => c.subject === pub))) continue;   // a key counts only for a device that belongs
+        if (makers(pub)) madeHere.add(pub);
         const id = pub.slice(0, 8), m = { pub, id, box: e.body.box, name: (names.get(id) || {}).name || (names.get(id) || {}).device || '', admin: admin.get(pub) === true, self: pub === dev.pub };
         const changed = !!verifiedMembers[pub] && !stillVerified(verifiedMembers[pub], m);
         // MINE: the maker, or a device the maker named after its code was compared (markMine). A device whose key changed since is not named again until it is compared again.
