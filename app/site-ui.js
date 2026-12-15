@@ -42,7 +42,8 @@
   /* the whole site: its name, its domain, its pages, the folder */
   function siteView(site, open) {
     const me = ENGINE.owner(), ro = ENGINE.mirror || !me.here ? ' disabled' : '', out = P.buildSite(LOG, me), gone = out.remove.filter((f) => site.sent.has(f));
-    if (!site.pages.length && !site.held.length && !gone.length) return '';   // nothing to name or download until a page is public
+    const publishing = (download) => (window.sitePublishView && me.here ? sitePublishView(site, out, download) : download);   // site-publish-ui.js
+    if (!site.pages.length && !site.held.length && !gone.length) return publishing('');   // nothing to name or download until a page is public
     const field = (label, key, value, extra) => '<label class="su-field"><span>' + label + '</span><input class="txt" value="' + esc(value) + '"' + extra + ro + ' onchange="siteSet(\'' + key + '\',this.value)"></label>';
     let h = field('Name', 'title', site.settings.title, '') + field('Domain', 'domain', site.settings.domain, ' placeholder="example.com" autocapitalize="off" spellcheck="false"');
     if (site.domainHeld) h += '<div class="alert">' + esc(site.domainHeld + ' was typed on a device that is not marked as yours, so it is not used.') + '</div>';
@@ -55,8 +56,8 @@
       const d = DOC(p.doc), why = (out.left.find((x) => x.doc === p.doc) || {}).why || '';
       h += '<div class="su-row"><button class="b g" onclick="' + call('openSite', p.doc) + '"' + (p.doc === open ? ' aria-current="page"' : '') + '>' + esc((d && d.title) || p.title || 'Untitled') + '</button><span class="chip">Held back: ' + esc(why) + '</span></div>';
     }
-    if (out.files.length) h += '<div class="su-acts"><button class="b" onclick="siteDownload()">Download</button></div>';
-    if (gone.length) h += '<div class="su-gone"><b>Delete on GitHub</b>' + gone.map((f) => '<div>' + esc(f) + '</div>').join('') + '</div>';
+    h += publishing(out.files.length ? '<div class="su-acts"><button class="b" onclick="siteDownload()">Download</button></div>' : '');
+    if (gone.length && !(window.sitePublishHas && sitePublishHas('github'))) h += '<div class="su-gone"><b>Delete on GitHub</b>' + gone.map((f) => '<div>' + esc(f) + '</div>').join('') + '</div>';
     return h;
   }
 
