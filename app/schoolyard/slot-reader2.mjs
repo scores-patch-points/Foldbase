@@ -3,17 +3,18 @@
 // every step is one entry in the shared pharos log. node slot-reader2.mjs <cases.json> [...] (prints round 2, then round 3 with mined witnesses)
 // Typed gaps: the hyperlexicon holds forms and translations but no gloss and no synonym link; no web search door was
 // found on this machine, so nothing is looked up online.
+import { home } from './env.mjs';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const HOME = os.homedir();
 const AT = {
-  zenodotus: path.join(HOME, 'Downloads/workspace/Zenodotus'),
+  zenodotus: home('ZENODOTUS_HOME', 'the Zenodotus checkout'),
   priors: path.join(HOME, 'nexus/priors-data/janus'),
-  penelope: path.join(HOME, 'Documents/khora-cast/penelope'),
-  pharos: path.join(HOME, 'Downloads/workspace/pharos'),
-  hyperlexicon: path.join(HOME, 'Downloads/workspace/fold-live/janus/native/organs/hyperlexicon/bin.mjs'),
+  penelope: home('PENELOPE_HOME', 'the penelope checkout'),
+  pharos: home('PHAROS_HOME', 'the pharos checkout'),
+  hyperlexicon: home('HL_READER', 'the hyperlexicon bin.mjs'),
   store: path.join(HOME, 'hyperlexicon/v2'),
 };
 for (const [name, at] of Object.entries(AT)) if (!fs.existsSync(at)) throw new Error(`${name}_absent: ${at}`);

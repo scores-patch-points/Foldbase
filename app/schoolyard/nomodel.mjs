@@ -1,10 +1,11 @@
 // nomodel.mjs: which link does an errand mean, with NO model. Every visible link on the page is ranked by the errand's
 // words: the same word, or one hyperlexicon node (an inflected form, or a translation). A word's weight is how rare it
 // is among this page's links, so no list of small words is typed in. One clear winner is pressed; otherwise it asks.
+import { home } from './env.mjs';
 import os from 'node:os';
 import { pathWords, rankLinks } from './link-rank.mjs';
 
-const { openHyperlexiconBin } = await import(`${os.homedir()}/Downloads/workspace/fold-live/janus/native/organs/hyperlexicon/bin.mjs`);
+const { openHyperlexiconBin } = await import(home('HL_READER', 'the hyperlexicon bin.mjs'));
 const hyper = openHyperlexiconBin(`${os.homedir()}/hyperlexicon/v2`);
 const cut = new Intl.Segmenter(undefined, { granularity: 'word' });
 export const wordsOf = (s) => [...cut.segment(String(s).normalize('NFC'))].filter((x) => x.isWordLike).map((x) => x.segment.toLocaleLowerCase());

@@ -1,10 +1,11 @@
 // read-request.mjs: the parts of a request for an event, taken from the Pāṇini reader's marks (no pattern on the words):
 // the place is the adhikaraṇa, the two times the apādāna and sampradāna ("from … to …"), the repeating word the time
 // adverb, the name what stands between quotation marks. A guest's address is a file format, not language.
+import { home } from './env.mjs';
 import os from 'node:os';
 
 process.env.KHORA_PRIORS_DIR ||= `${os.homedir()}/nexus/priors-data/janus`;
-const { rowsOfWithPaniniRoles } = await import(`${os.homedir()}/Downloads/workspace/Zenodotus/native/reading.js`);
+const { rowsOfWithPaniniRoles } = await import(`${home('ZENODOTUS_HOME', 'the Zenodotus checkout')}/native/reading.js`);
 const parser = await rowsOfWithPaniniRoles('eng', { wiktionary: false });
 
 export function readRequest(text) {

@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const LIB = process.env.PHAROS_LIB || `${os.homedir()}/Documents/claude code/pharos/lib/pharos.mjs`;
-const skip = fs.existsSync(LIB) ? false : `pharos_absent: clone scores-patch-points/pharos (branch next) or set PHAROS_LIB`;
+const LIB = process.env.PHAROS_LIB;
+const skip = LIB && fs.existsSync(LIB) ? false : `pharos_absent: set PHAROS_LIB to the pharos library (scores-patch-points/pharos, branch next)`;
 
 test('each act lands in its own cell, and a check needs what was expected', { skip }, async () => {
   const log = await import('../schoolyard/log.mjs');

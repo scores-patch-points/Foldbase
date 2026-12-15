@@ -1,7 +1,8 @@
 // learn-core.mjs: an attempt's trace, and the kinds of mistake induced from attempts (learn-PREREG.md). Shared by the runners.
+import { home } from './env.mjs';
 import os from 'node:os';
 
-const { characteristicSetKinds } = await import(`${os.homedir()}/Downloads/workspace/Zenodotus/native/kernel/kind-functional-induction.js`);
+const { characteristicSetKinds } = await import(`${home('ZENODOTUS_HOME', 'the Zenodotus checkout')}/native/kernel/kind-functional-induction.js`);
 export const words = await import('./nomodel.mjs');
 export const reader = await import('./panini-pick.mjs');
 const DRAWS = 999, ALPHA = 0.05, SEED = 20261214;

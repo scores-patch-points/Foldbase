@@ -1,7 +1,8 @@
 // log.mjs: Prentice's one door to the shared pharos log, on the newer pharos (the owner's choice, 2026-12-14).
+import { home } from './env.mjs';
 import os from 'node:os';
 
-const P = await import(process.env.PHAROS_LIB || `${os.homedir()}/Documents/claude code/pharos/lib/pharos.mjs`);
+const P = await import(home('PHAROS_LIB', 'the pharos library, pharos.mjs'));
 export const open = P.open;
 export const weave = P.weave;
 export const weaveMany = P.weaveMany ?? ((h, inputs) => inputs.map((x) => P.weave(h, x)));

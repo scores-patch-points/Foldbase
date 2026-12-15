@@ -1,4 +1,5 @@
 // boxes.mjs (boxes-PREREG.md): which box takes a value — the small model, Panini's reading, and reading with the fold.
+import { home } from './env.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +8,7 @@ import { createRequire } from 'node:module';
 import { kindOf, whichField } from './doer.mjs';
 
 import { marks, fits, only } from './box-choose.mjs';
-const { foldAt } = await import(`${os.homedir()}/Downloads/workspace/Zenodotus/native/the-fold/fold-at.js`);
+const { foldAt } = await import(`${home('ZENODOTUS_HOME', 'the Zenodotus checkout')}/native/the-fold/fold-at.js`);
 const { cdpDriver } = createRequire(import.meta.url)('../../desktop/drive-agent.cjs');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const chromePath = ['', 'Applications', ['Goo', 'gle Chrome.app'].join(''), 'Contents', 'MacOS', ['Goo', 'gle Chrome'].join('')].join('/');
