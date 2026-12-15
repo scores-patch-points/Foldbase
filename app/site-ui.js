@@ -65,7 +65,7 @@
     if (!P) { load(); return '<div id="siteui"></div>'; }
     const site = P.foldSite(LOG, ENGINE.owner()), id = U.sel.startsWith('site:') ? U.sel.slice(5) : null, d = id && DOC(id);
     const back = d ? 'U.sel=' + JSON.stringify('doc:' + d.id) + ';render()' : "goSection('home')";   // a document's id is whatever its writer chose: it goes in as a string, never as code
-    return '<div id="siteui"><div class="tbar"><button class="tool tback" aria-label="Back" title="Back" onclick="' + esc(back) + '">' + ic('arrow-left') + '</button><h1>Website</h1></div>' + (said ? '<div class="alert">' + esc(said) + '</div>' : '') + (d ? pageView(site, d) : '') + siteView(site, id) + '</div>';
+    return '<div id="siteui"><div class="tbar"><button class="tool tback" aria-label="Back" title="Back" onclick="' + esc(back) + '">' + ic('arrow-left') + '</button><h1>Website</h1></div>' + (said ? '<div class="alert">' + esc(said) + '</div>' : '') + (window.siteOnline && ENGINE.owner().here ? siteOnline.card(site) : '') + (d ? pageView(site, d) : '') + siteView(site, id) + '</div>';
   };
 
   window.sitePublic = async (id) => {
