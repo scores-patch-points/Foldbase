@@ -1900,6 +1900,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** this device's box key: what another device seals a short secret to (a service password, on its way to a helper), so it never sits in the log in the clear */
     /** 32 bytes kept inside this space's encrypted store, for sealing what the page keeps beside it (accounts.js): readable only once unlocked */
     async vaultKey() { let k = await store.getSecret('vault-key'); if (!k) { k = globalThis.crypto.getRandomValues(new Uint8Array(32)); await store.putSecret('vault-key', k); } return new Uint8Array(k); },
+    /** what this device keeps to publish this space's website (site-publish.mjs): the site's signing key and the tokens for the person's own hosts. One of this device's secrets, as `relay-keys` is: never in the log, a link or a file. */
+    async hostingSecret() { const v = await store.getSecret('site-hosting'); return v && v.length ? td.decode(v) : ''; },
+    async keepHostingSecret(text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); await store.putSecret('site-hosting', te.encode(String(text))); },
     /**
      * Put a password on this space where it has none, on this device: both of its stores (the log first, so that a stop between the two still opens
      * with the password, and calling this again with the same one finishes it; a different one is refused). Nothing leaves the device and the space
@@ -1988,7 +1991,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // A seed becomes 32 random bytes (a restart reads a stranger); a box slot becomes empty, which a restart reads as no key, so it makes one of its own instead of failing on a decoy.
       // Typed gap: overwriting is not erasing on every backend. IndexedDB keeps the old record in its log until it compacts it, and a disk may keep old blocks.
       const shred = async (label, { seed = false } = {}) => { try { if (await store.getSecret(label)) await store.putSecret(label, seed ? globalThis.crypto.getRandomValues(new Uint8Array(32)) : new Uint8Array(0)); } catch (e) { /* best effort: the in-memory death below still holds */ } };
-      await shred('device-seed', { seed: true }); await shred('box-private'); await shred('box-public'); await shred('box-xw1');
+      await shred('device-seed', { seed: true }); await shred('box-private'); await shred('box-public'); await shred('box-xw1'); await shred('site-hosting');
       if (withRoot && !guest) await shred('root-seed', { seed: true });
       dead = { reason: String(reason || 'killed'), at: Date.now(), withRoot: !!(withRoot && !guest) };
       // and in memory: the keys this process still holds stop working, so no act signs as this device again, whatever path it takes (a dead founder used to rotate the
