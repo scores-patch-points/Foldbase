@@ -1,0 +1,180 @@
+{"arm":"off","seed":1101,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save","Never mind"]}
+{"arm":"off","seed":1102,"flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Continue","⟳ Customize","Save"]}
+{"arm":"off","seed":1103,"flow":"accordion","saved":false,"exact":false,"lost":false,"pressed":["Confirm","⟳ Edit layout","Save","Edit details","⟳ Modify","Create","▸ Time","▸ Guests"]}
+{"arm":"off","seed":1104,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Discard"]}
+{"arm":"off","seed":1105,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"off","seed":1106,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Continue","⟳ Edit layout","Confirm"]}
+{"arm":"off","seed":1107,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"off","seed":1108,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Schedule it","Close"]}
+{"arm":"off","seed":1109,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Schedule it","Add guest","⟳ Edit layout","Save"]}
+{"arm":"off","seed":1110,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Never mind"]}
+{"arm":"off","seed":1111,"flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"arm":"off","seed":1112,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"off","seed":1113,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Create","Close"]}
+{"arm":"off","seed":1114,"flow":"dialog","saved":true,"exact":true,"lost":false,"pressed":["Create"]}
+{"arm":"off","seed":1115,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"off","seed":1116,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Confirm","Discard"]}
+{"arm":"off","seed":1117,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Save","Close"]}
+{"arm":"off","seed":1118,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save","Never mind"]}
+{"arm":"off","seed":1119,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"off","seed":1120,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"arm":"off","seed":1121,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"arm":"off","seed":1122,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Next","⟳ Customize","Confirm"]}
+{"arm":"off","seed":1123,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","✕"]}
+{"arm":"off","seed":1124,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"off","seed":1125,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"off","seed":1126,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Add guest","Next","⟳ Customize","Schedule it","✕"]}
+{"arm":"off","seed":1127,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"off","seed":1128,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Save","⟳ Modify","Done"]}
+{"arm":"off","seed":1129,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Next","✕"]}
+{"arm":"off","seed":1130,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"off","seed":1131,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Schedule it","Add guest","⟳ Customize","Continue","Close"]}
+{"arm":"off","seed":1132,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","✕"]}
+{"arm":"off","seed":1133,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Save","Never mind"]}
+{"arm":"off","seed":1134,"flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"arm":"off","seed":1135,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"off","seed":1136,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","✕"]}
+{"arm":"off","seed":1137,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"arm":"off","seed":1138,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Continue","Add guest","Include a video link","✓ Include a video link","⟳ Customize","Schedule it","Discard"]}
+{"arm":"off","seed":1139,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"off","seed":1140,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Next","⟳ Modify","Schedule it","Close"]}
+{"arm":"off","seed":1141,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"arm":"off","seed":1142,"flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"off","seed":1143,"flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Continue","⟳ Edit layout","Schedule it"]}
+{"arm":"off","seed":1144,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Never mind"]}
+{"arm":"off","seed":1145,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Schedule it","✕"]}
+{"arm":"off","seed":1146,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"arm":"off","seed":1147,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Create","✕"]}
+{"arm":"off","seed":1148,"flow":"dialog","saved":true,"exact":true,"lost":false,"pressed":["Schedule it"]}
+{"arm":"off","seed":1149,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Continue","⟳ Modify","Confirm","Add guest","⟳ Customize","Schedule it","Edit details","Discard"]}
+{"arm":"off","seed":1150,"flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"off","seed":1151,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Schedule it","Close"]}
+{"arm":"off","seed":1152,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Proceed","Discard"]}
+{"arm":"off","seed":1153,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["⟳ Customize","Proceed","Discard"]}
+{"arm":"off","seed":1154,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"off","seed":1155,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"off","seed":1156,"flow":"dialog","saved":true,"exact":true,"lost":false,"pressed":["Create"]}
+{"arm":"off","seed":1157,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"arm":"off","seed":1158,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"arm":"off","seed":1159,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"off","seed":1160,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"arm":"past","seed":1101,"flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Save","⟳ Customize","Confirm","Add video conferencing","Add guest","✓ Add video conferencing"]}
+{"arm":"past","seed":1102,"flow":"wizard","saved":false,"exact":false,"lost":false,"pressed":["Continue","Previous","Add guest","⟳ Customize","Save","⟳ Edit layout"]}
+{"arm":"past","seed":1103,"flow":"accordion","saved":false,"exact":false,"lost":false,"pressed":["Confirm","⟳ Edit layout","Save","Edit details","⟳ Modify","Create","▸ More","▸ Time"]}
+{"arm":"past","seed":1104,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Next","Back","⟳ Shuffle","Create"]}
+{"arm":"past","seed":1105,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"past","seed":1106,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Continue","⟳ Edit layout","Confirm"]}
+{"arm":"past","seed":1107,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"past","seed":1108,"flow":"accordion","saved":false,"exact":false,"lost":false,"pressed":["Schedule it","⟳ Edit layout","Done"]}
+{"arm":"past","seed":1109,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Schedule it","Add guest","⟳ Edit layout","Save"]}
+{"arm":"past","seed":1110,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["⟳ Customize","Schedule it"]}
+{"arm":"past","seed":1111,"flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"arm":"past","seed":1112,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"past","seed":1113,"flow":"accordion","saved":false,"exact":false,"lost":false,"pressed":["Create","⟳ Shuffle","Save","▾ Schedule"]}
+{"arm":"past","seed":1114,"flow":"dialog","saved":true,"exact":true,"lost":false,"pressed":["Create"]}
+{"arm":"past","seed":1115,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"past","seed":1116,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Confirm","⟳ Edit layout","Done"]}
+{"arm":"past","seed":1117,"flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Save","⟳ Modify","Continue","⟳ Edit layout","⟳ Customize","Done","Add guest"]}
+{"arm":"past","seed":1118,"flow":"tabs","saved":false,"exact":false,"lost":false,"pressed":["Save","▾ Schedule","⟳ Shuffle","Create","Add guest","⟳ Customize","Confirm","Online meeting"]}
+{"arm":"past","seed":1119,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"past","seed":1120,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"arm":"past","seed":1121,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"arm":"past","seed":1122,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["⟳ Customize","Confirm"]}
+{"arm":"past","seed":1123,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Continue","Go back","⟳ Customize","Schedule it"]}
+{"arm":"past","seed":1124,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"past","seed":1125,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"past","seed":1126,"flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Next","⟳ Customize","Schedule it","⟳ Shuffle","Confirm","Edit details","⟳ Modify"]}
+{"arm":"past","seed":1127,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"past","seed":1128,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Save","⟳ Modify","Done"]}
+{"arm":"past","seed":1129,"flow":"tabs","saved":false,"exact":false,"lost":false,"pressed":["Next","Previous","⟳ Customize","Confirm"]}
+{"arm":"past","seed":1130,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"past","seed":1131,"flow":"tabs","saved":false,"exact":false,"lost":false,"pressed":["Schedule it","Add guest","⟳ Customize","Continue","Back","⟳ Shuffle","Save"]}
+{"arm":"past","seed":1132,"flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Continue","Previous","Online meeting","✓ Online meeting","⟳ Modify","Proceed","⟳ Edit layout","Confirm"]}
+{"arm":"past","seed":1133,"flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Save","⟳ Edit layout","Confirm","⟳ Modify","Create","Edit details","Include a video link","✓ Include a video link"]}
+{"arm":"past","seed":1134,"flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"arm":"past","seed":1135,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"past","seed":1136,"flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Continue","Go back","⟳ Customize","Done","⟳ Shuffle","Schedule it","⟳ Modify","Create"]}
+{"arm":"past","seed":1137,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"arm":"past","seed":1138,"flow":"accordion","saved":false,"exact":false,"lost":false,"pressed":["Continue","Go back","⟳ Customize","Schedule it","Edit details","Add guest","⟳ Shuffle","▸ Start here"]}
+{"arm":"past","seed":1139,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"past","seed":1140,"flow":"dialog","saved":false,"exact":false,"lost":false,"pressed":["Next","⟳ Modify","Schedule it","Edit details","Online meeting","✓ Online meeting","Add guest","⟳ Customize"]}
+{"arm":"past","seed":1141,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"arm":"past","seed":1142,"flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"past","seed":1143,"flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Continue","⟳ Edit layout","Schedule it"]}
+{"arm":"past","seed":1144,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Continue","Previous","⟳ Shuffle","Confirm"]}
+{"arm":"past","seed":1145,"flow":"wizard","saved":false,"exact":false,"lost":false,"pressed":["Schedule it","⟳ Shuffle","Include a video link","Add guest","⟳ Customize","Proceed","Go back"]}
+{"arm":"past","seed":1146,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"arm":"past","seed":1147,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Create","⟳ Shuffle","Schedule it"]}
+{"arm":"past","seed":1148,"flow":"dialog","saved":true,"exact":true,"lost":false,"pressed":["Schedule it"]}
+{"arm":"past","seed":1149,"flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Continue","⟳ Modify","Confirm","Add guest","⟳ Customize","Schedule it","Edit details","+ Attendees"]}
+{"arm":"past","seed":1150,"flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"past","seed":1151,"flow":"accordion","saved":true,"exact":true,"lost":false,"pressed":["Schedule it","Edit details","Add video conferencing","✓ Add video conferencing","⟳ Shuffle","Create"]}
+{"arm":"past","seed":1152,"flow":"dialog","saved":false,"exact":false,"lost":false,"pressed":["Proceed","Previous","Online meeting","✓ Online meeting","⟳ Edit layout","Confirm","⟳ Customize","Create"]}
+{"arm":"past","seed":1153,"flow":"wizard","saved":false,"exact":false,"lost":false,"pressed":["⟳ Customize","Proceed","Back"]}
+{"arm":"past","seed":1154,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"past","seed":1155,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"arm":"past","seed":1156,"flow":"dialog","saved":true,"exact":true,"lost":false,"pressed":["Create"]}
+{"arm":"past","seed":1157,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"arm":"past","seed":1158,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"arm":"past","seed":1159,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"past","seed":1160,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"arm":"shuffled","seed":1101,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1102,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1103,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Never mind"]}
+{"arm":"shuffled","seed":1104,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Next","Back","⟳ Shuffle","Close"]}
+{"arm":"shuffled","seed":1105,"flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"arm":"shuffled","seed":1106,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1107,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Add guest","⟳ Customize","Close","Proceed","Previous","⟳ Shuffle","Never mind"]}
+{"arm":"shuffled","seed":1108,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1109,"flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Schedule it","Add guest","⟳ Edit layout","Close"]}
+{"arm":"shuffled","seed":1110,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Never mind"]}
+{"arm":"shuffled","seed":1111,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1112,"flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1113,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1114,"flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1115,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["⟳ Shuffle","Add video conferencing","✓ Add video conferencing","Add guest","⟳ Edit layout","Close"]}
+{"arm":"shuffled","seed":1116,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Confirm","⟳ Edit layout","Done"]}
+{"arm":"shuffled","seed":1117,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1118,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Never mind"]}
+{"arm":"shuffled","seed":1119,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1120,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Add video conferencing","✓ Add video conferencing","⟳ Shuffle","Close"]}
+{"arm":"shuffled","seed":1121,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Edit details","Add guest","⟳ Customize","Confirm"]}
+{"arm":"shuffled","seed":1122,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["⟳ Customize","Confirm"]}
+{"arm":"shuffled","seed":1123,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Continue","Go back","⟳ Customize","Close"]}
+{"arm":"shuffled","seed":1124,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1125,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1126,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Never mind"]}
+{"arm":"shuffled","seed":1127,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1128,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["⟳ Modify","Close"]}
+{"arm":"shuffled","seed":1129,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Next","Previous","⟳ Customize","Close"]}
+{"arm":"shuffled","seed":1130,"flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1131,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Schedule it","Add guest","⟳ Customize","Close"]}
+{"arm":"shuffled","seed":1132,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1133,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1134,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1135,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1136,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1137,"flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Include a video link","✓ Include a video link","⟳ Customize","Schedule it"]}
+{"arm":"shuffled","seed":1138,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Continue","Go back","⟳ Customize","Schedule it","Edit details","Add guest","⟳ Shuffle","Close"]}
+{"arm":"shuffled","seed":1139,"flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1140,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Never mind"]}
+{"arm":"shuffled","seed":1141,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1142,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1143,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1144,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1145,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Schedule it","⟳ Shuffle","Close"]}
+{"arm":"shuffled","seed":1146,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"arm":"shuffled","seed":1147,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["⟳ Shuffle","Never mind"]}
+{"arm":"shuffled","seed":1148,"flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1149,"flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Continue","⟳ Modify","Confirm","Add guest","⟳ Customize","Schedule it","Edit details","+ Attendees"]}
+{"arm":"shuffled","seed":1150,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1151,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1152,"flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Proceed","Previous","Online meeting","✓ Online meeting","⟳ Edit layout","Never mind"]}
+{"arm":"shuffled","seed":1153,"flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1154,"flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Never mind"]}
+{"arm":"shuffled","seed":1155,"flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1156,"flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1157,"flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"arm":"shuffled","seed":1158,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1159,"flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"arm":"shuffled","seed":1160,"flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
