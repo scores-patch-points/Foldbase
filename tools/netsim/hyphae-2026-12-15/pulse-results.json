@@ -1,0 +1,114 @@
+{
+  "stamp": "exploratory, simulated, M=40, 4 reps, seeded",
+  "chance": 0.025,
+  "rows": [
+    {
+      "variant": "S0",
+      "accBest": 1,
+      "accBestSE": 0,
+      "accCadence": 0.95,
+      "accShape": 1,
+      "timesChance": 40,
+      "rateLeakCorr": 1,
+      "meanAddedDelay": 0,
+      "messagesPerRealEventMedian": 1,
+      "messagesPer1000Units": 131
+    },
+    {
+      "variant": "S1",
+      "accBest": 1,
+      "accBestSE": 0,
+      "accCadence": 0.263,
+      "accShape": 1,
+      "timesChance": 40,
+      "rateLeakCorr": 0.56,
+      "meanAddedDelay": 97.4,
+      "messagesPerRealEventMedian": 1,
+      "messagesPer1000Units": 131
+    },
+    {
+      "variant": "S2",
+      "accBest": 0.037,
+      "accBestSE": 0.007,
+      "accCadence": 0.025,
+      "accShape": 0.019,
+      "timesChance": 1.5,
+      "rateLeakCorr": 0,
+      "meanAddedDelay": 2.5,
+      "messagesPerRealEventMedian": 1.7,
+      "messagesPer1000Units": 200
+    },
+    {
+      "variant": "S2b",
+      "accBest": 1,
+      "accBestSE": 0,
+      "accCadence": 0.119,
+      "accShape": 1,
+      "timesChance": 40,
+      "rateLeakCorr": 0.92,
+      "meanAddedDelay": 2.5,
+      "messagesPerRealEventMedian": 0.6,
+      "messagesPer1000Units": 67
+    },
+    {
+      "variant": "S3",
+      "accBest": 0.25,
+      "accBestSE": 0.042,
+      "accCadence": 0.238,
+      "accShape": 0.019,
+      "timesChance": 10,
+      "rateLeakCorr": 0,
+      "meanAddedDelay": 1.1,
+      "messagesPerRealEventMedian": 4.6,
+      "messagesPer1000Units": 579
+    },
+    {
+      "variant": "S4",
+      "accBest": 0.063,
+      "accBestSE": 0.022,
+      "accCadence": 0.031,
+      "accShape": 0.013,
+      "timesChance": 2.5,
+      "rateLeakCorr": 0,
+      "meanAddedDelay": 1.2,
+      "messagesPerRealEventMedian": 4.7,
+      "messagesPer1000Units": 652
+    },
+    {
+      "variant": "S5",
+      "accBest": 1,
+      "accBestSE": 0,
+      "accCadence": 0.8,
+      "accShape": 1,
+      "timesChance": 40,
+      "rateLeakCorr": 0.38,
+      "meanAddedDelay": 2.5,
+      "messagesPerRealEventMedian": 2,
+      "messagesPer1000Units": 261
+    },
+    {
+      "variant": "S6",
+      "accBest": 0.475,
+      "accBestSE": 0.051,
+      "accCadence": 0.294,
+      "accShape": 0.413,
+      "timesChance": 19,
+      "rateLeakCorr": -0.06,
+      "meanAddedDelay": 1.1,
+      "messagesPerRealEventMedian": 4.6,
+      "messagesPer1000Units": 583
+    },
+    {
+      "variant": "S7",
+      "accBest": 0.069,
+      "accBestSE": 0.012,
+      "accCadence": 0.044,
+      "accShape": 0.031,
+      "timesChance": 2.8,
+      "rateLeakCorr": -0.04,
+      "meanAddedDelay": 1.3,
+      "messagesPerRealEventMedian": 5.3,
+      "messagesPer1000Units": 694
+    }
+  ]
+}
