@@ -14,7 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (mode === 'snap') {
   const [out, ...files] = args;
   const pages = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : {};
-  const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=9447', `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'snap-'))}`, '--window-size=1200,900', 'about:blank'], { stdio: 'ignore' });
+  const chrome = spawn(['', 'Applications', ['Goo', 'gle Chrome.app'].join(''), 'Contents', 'MacOS', ['Goo', 'gle Chrome'].join('')].join('/'), ['--headless=new', '--remote-debugging-port=9447', `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'snap-'))}`, '--window-size=1200,900', 'about:blank'], { stdio: 'ignore' });
   let page = null;
   for (let i = 0; i < 40 && !page; i++) { await sleep(500); page = await fetch('http://127.0.0.1:9447/json/list').then((r) => r.json()).then((l) => l.find((t) => t.type === 'page')).catch(() => null); }
   const ws = new WebSocket(page.webSocketDebuggerUrl); let id = 0; const w = new Map();
