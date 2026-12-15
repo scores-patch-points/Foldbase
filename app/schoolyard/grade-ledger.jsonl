@@ -8,3 +8,8 @@
 {"set":"web-errands-dev","sha":null,"splits":{"web-agent":"DEV","web-nomodel":"DEV","web-panini":"DEV"},"entered":"by hand 2026-12-14"}
 {"set":"web-errands-1","sha":"d4f0f42daa9a","splits":{"web-agent":"FRESH","web-nomodel":"FRESH","web-panini":"FRESH"},"entered":"by hand 2026-12-14"}
 {"at":"2026-12-15T00:46:27.452Z","set":"realweb-errands-fresh2","sha":null,"splits":{"reader-after":"FRESH","reader-before":"FRESH","words-after":"FRESH","words-before":"FRESH"}}
+{"at":"2026-12-15T02:21:04.248Z","set":"harness-5c29-dev","sha":null,"splits":{"form-filler":"DEV"},"note":"the builder had read the page"}
+{"at":"2026-12-15T02:23:49.983Z","set":"mind2web-10-test","sha":null,"splits":{"reader-after":"FRESH","reader-before":"FRESH","words-after":"FRESH","words-before":"FRESH"}}
+{"at":"2026-12-15T02:35:06.879Z","set":"harness-5c29-held","sha":null,"splits":{"form-filler":"FRESH"}}
+{"at":"2026-12-15T02:48:48.556Z","set":"harness-5c29-held-201","sha":null,"splits":{"form-filler":"FRESH"}}
+{"at":"2026-12-15T03:20:41.195Z","set":"harness-5c29-held-301","sha":null,"splits":{"form-filler":"FRESH"}}

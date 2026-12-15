@@ -27,9 +27,13 @@ export async function readErrand(goal, lang) {
 }
 
 const parsers = new Map();
+const seen = new Map();   // a label read once: pages repeat them by the thousand
 async function lemmasOf(text) {
+  if (seen.has(text)) return seen.get(text);
   if (!parsers.has('eng')) parsers.set('eng', await rowsOfFor('eng'));
-  return [parsers.get('eng').rowsOf(text)].flat(3).filter(Boolean).map((r) => low(r.lemma));
+  const out = [parsers.get('eng').rowsOf(text)].flat(3).filter(Boolean).map((r) => low(r.lemma));
+  seen.set(text, out);
+  return out;
 }
 
 export async function choose(goal, lang, links) {

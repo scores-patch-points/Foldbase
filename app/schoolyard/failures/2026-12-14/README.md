@@ -202,3 +202,58 @@ No kind of mistake was licensed (words: 20 presses, 9 wrong; reader: 15 presses,
 18 test errands: the first falsifier fired. Test: words 2/9 right with 12 wrong presses, reader 2/9 right with 4 wrong.
 EXPLORATORY, on the training presses: "matched a word that is neither the act nor what it is about" 8/12 wrong (words);
 "leaves the site" 3/5 and 3/4 wrong. Too few presses to tell from chance.
+
+## The new shapeshifting page (harness-PREREG.md, 20 seeds, DEV): 0 of 13 solvable, never pressed a save button
+The page's windows are not marked role=dialog, so the driver offered no buttons to fillDialog (20 of 20 pressed none).
+The 7 "held rightly" are incapacity, not caution. Fix upstream: find the open window by what it covers, not by a role.
+
+## Mind2Web, 9 tasks (m2w-PREREG.md): test of 23 click steps
+words 3/23 right, reader 5/23, both pressed wrong on the rest and never held back; no kind of mistake licensed from 19
+presses each. The goal given is the whole task, not the step, and a step has a median of 433 choices.
+
+## Same page after the pop-up fix (harness-PREREG.md, two amendments)
+Pop-up fix alone: it pressed Cancel/Close and claimed a save for every vanished window (19 of 20 wrong). With a save
+claimed only when the event shows on the page: DEV seeds 1–20: 0/13 right, 6 wrong. Unseen seeds 101–120, once: 0/10
+right, 2 wrong (stored events missing parts of the brief), 9/10 unsolvable held (mostly inability, not caution).
+Upstream: fillDialog reads only the name, date and start time from a request; place, guest and repeat are never filled.
+
+## Same page, whole request read by the Pāṇini reader (harness-PREREG.md, third amendment)
+DEV seeds 1–20: 0/13 right, 5 wrong. HELD-OUT seeds 201–220, once: 1/11 right, 5 wrong, 9/9 unsolvable held.
+The reader's parts were right on the probe brief, but the values land in the wrong boxes: the model, asked which box takes
+a part, put guest addresses in description or name boxes and place names in the name box; some place readings were a bare
+number. It still presses Cancel, Close and ✕. Upstream next: choose a box by what it is (its own label read by the same
+reader, its shape), and keep the model only for a box the marks leave open.
+
+## Which box takes a value (boxes-PREREG.md, seeds 501–540, HELD-OUT, once; boxes-results.jsonl)
+| arm | right | wrong | none | name | place | guest |
+|---|---|---|---|---|---|---|
+| model (gemma2:2b) | 48 | 32 | 0 | 40/40 | 1/33 | 7/7 |
+| Panini reading | 40 | 0 | 40 | 7/40 | 26/33 | 7/7 |
+| reading + fold | 40 | 0 | 40 | 7/40 | 26/33 | 7/7 |
+The registered falsifier fired: reading is not right more often than the model. It was never wrong. The fold added
+nothing on this layout. EXPLORATORY, chosen after seeing this: reading first, the model only where reading holds back.
+
+## Recall (recall-PREREG.md; train seeds 541–580 tutored, test 601–640 once; recall-results.jsonl)
+72 test items: model 45 right/27 wrong; combined (reading, then model) 64/8; with recall 72/0; marks shuffled 45.5/26.5.
+Repeated mistakes: 27, 8, 0, 21. Both falsifiers survived. Limits: feedback in training came from the page's answer key;
+labels come from short lists, so test labels were already seen (memory, not new wordings); one page, one layout.
+
+## Learning from what is seen, first run (seeing-PREREG.md, seeds 801–860; interrupted during the third arm)
+OFF 12 right / 34 saved wrong / 6 invites on a wrong event; SEEING 11 / 36 / 6 (last 30: 7/17 and 6/18). Falsifier fired.
+Cause: fillDialog typed the guest again on every tab or step, into whatever box was still empty (over a place at times),
+and the box traced for the lesson was the last one tried. Also: reading back does not check the date or unasked content.
+
+## Learning from the downloaded lessons (lessons-PREREG.md; train 7,620, test 1,867 from 361 unseen tasks)
+Pick the chosen element among at most 6. Chance 17.9%. Request -> label learner: 22.1% / 36.8% / 53.7% after 100 / 1,000 /
+7,620 lessons. "Does a label like this get pressed": 37.3 / 43.6 / 46.7%. Word matching 12.0% (handicapped: the other
+choices were stored as those sharing words with the request). Not the live task, which has hundreds of choices.
+
+## Learning from what is seen, second run (seeds 901–960, once, after the guest fix; seeing-results-2.jsonl)
+Events exactly right of 60: no memory 13, memory from seeing 14, shuffled marks 3 (43 not saved). Saved wrong 38 / 37 / 14;
+invites on a wrong event 5 / 4 / 3. SEEING beats SHUFFLED, but not OFF by any margin that means anything: the first
+falsifier stands. Feedback after saving does not yet teach. Reading back still does not check the date or unasked content.
+
+## Memory against belief, replayed (replay-PREREG.md, EXPLORATORY; 362 seen lessons, 3 blaming a right box)
+Next outcome (right/wrong/no view): last result 249/11/102, majority 249/10/103, Penelope's judge 197/8/157.
+Final claims (true/false/no view): last 97/5/0 (3 right boxes ruled out), majority 98/3/1, belief 42/0/60.
+Belief held nothing false and stayed silent on most claims; majority was nearly as accurate and far fuller.

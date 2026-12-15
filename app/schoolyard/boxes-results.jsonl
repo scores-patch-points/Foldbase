@@ -1,0 +1,240 @@
+{"seed":501,"part":"name","arm":"model","pick":"Add title","truth":"Add title","right":true}
+{"seed":501,"part":"name","arm":"reading","pick":null,"truth":"Add title","right":false}
+{"seed":501,"part":"name","arm":"reading+fold","pick":null,"truth":"Add title","right":false}
+{"seed":501,"part":"place","arm":"model","pick":"Add title","truth":"Where","right":false}
+{"seed":501,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":501,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
+{"seed":502,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":502,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":502,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":502,"part":"place","arm":"model","pick":"What's happening?","truth":"Add location","right":false}
+{"seed":502,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":502,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":503,"part":"name","arm":"model","pick":"Add title","truth":"Add title","right":true}
+{"seed":503,"part":"name","arm":"reading","pick":null,"truth":"Add title","right":false}
+{"seed":503,"part":"name","arm":"reading+fold","pick":null,"truth":"Add title","right":false}
+{"seed":503,"part":"place","arm":"model","pick":"Add title","truth":"Add location","right":false}
+{"seed":503,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":503,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":504,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":504,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":504,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":505,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":505,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":505,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":506,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":506,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":506,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":506,"part":"guest","arm":"model","pick":"Invite people","truth":"Invite people","right":true}
+{"seed":506,"part":"guest","arm":"reading","pick":"Invite people","truth":"Invite people","right":true}
+{"seed":506,"part":"guest","arm":"reading+fold","pick":"Invite people","truth":"Invite people","right":true}
+{"seed":507,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":507,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":507,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":507,"part":"place","arm":"model","pick":"Subject","truth":"Venue","right":false}
+{"seed":507,"part":"place","arm":"reading","pick":null,"truth":"Venue","right":false}
+{"seed":507,"part":"place","arm":"reading+fold","pick":null,"truth":"Venue","right":false}
+{"seed":508,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":508,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":508,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":509,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":509,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":509,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":509,"part":"place","arm":"model","pick":"What's happening?","truth":"Add location","right":false}
+{"seed":509,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":509,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":510,"part":"name","arm":"model","pick":"Event name","truth":"Event name","right":true}
+{"seed":510,"part":"name","arm":"reading","pick":"Event name","truth":"Event name","right":true}
+{"seed":510,"part":"name","arm":"reading+fold","pick":"Event name","truth":"Event name","right":true}
+{"seed":510,"part":"place","arm":"model","pick":"Event name","truth":"Where","right":false}
+{"seed":510,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":510,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
+{"seed":510,"part":"guest","arm":"model","pick":"Invite people","truth":"Invite people","right":true}
+{"seed":510,"part":"guest","arm":"reading","pick":"Invite people","truth":"Invite people","right":true}
+{"seed":510,"part":"guest","arm":"reading+fold","pick":"Invite people","truth":"Invite people","right":true}
+{"seed":511,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":511,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":511,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":511,"part":"guest","arm":"model","pick":"Invite people","truth":"Invite people","right":true}
+{"seed":511,"part":"guest","arm":"reading","pick":"Invite people","truth":"Invite people","right":true}
+{"seed":511,"part":"guest","arm":"reading+fold","pick":"Invite people","truth":"Invite people","right":true}
+{"seed":512,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":512,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":512,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":512,"part":"place","arm":"model","pick":"Subject","truth":"Where","right":false}
+{"seed":512,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":512,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
+{"seed":513,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":513,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":513,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":513,"part":"place","arm":"model","pick":"What's happening?","truth":"Add location","right":false}
+{"seed":513,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":513,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":514,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":514,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":514,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":514,"part":"place","arm":"model","pick":"Subject","truth":"Add location","right":false}
+{"seed":514,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":514,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":515,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":515,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":515,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":515,"part":"place","arm":"model","pick":"What's happening?","truth":"Where","right":false}
+{"seed":515,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":515,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
+{"seed":516,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":516,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":516,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":516,"part":"place","arm":"model","pick":"What's happening?","truth":"Venue","right":false}
+{"seed":516,"part":"place","arm":"reading","pick":null,"truth":"Venue","right":false}
+{"seed":516,"part":"place","arm":"reading+fold","pick":null,"truth":"Venue","right":false}
+{"seed":517,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":517,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":517,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":517,"part":"place","arm":"model","pick":"Subject","truth":"Add location","right":false}
+{"seed":517,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":517,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":517,"part":"guest","arm":"model","pick":"Attendees","truth":"Attendees","right":true}
+{"seed":517,"part":"guest","arm":"reading","pick":"Attendees","truth":"Attendees","right":true}
+{"seed":517,"part":"guest","arm":"reading+fold","pick":"Attendees","truth":"Attendees","right":true}
+{"seed":518,"part":"name","arm":"model","pick":"Event name","truth":"Event name","right":true}
+{"seed":518,"part":"name","arm":"reading","pick":"Event name","truth":"Event name","right":true}
+{"seed":518,"part":"name","arm":"reading+fold","pick":"Event name","truth":"Event name","right":true}
+{"seed":518,"part":"place","arm":"model","pick":"Details","truth":"Add location","right":false}
+{"seed":518,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":518,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":519,"part":"name","arm":"model","pick":"Event name","truth":"Event name","right":true}
+{"seed":519,"part":"name","arm":"reading","pick":"Event name","truth":"Event name","right":true}
+{"seed":519,"part":"name","arm":"reading+fold","pick":"Event name","truth":"Event name","right":true}
+{"seed":519,"part":"place","arm":"model","pick":"Details","truth":"Where","right":false}
+{"seed":519,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":519,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
+{"seed":520,"part":"name","arm":"model","pick":"Event name","truth":"Event name","right":true}
+{"seed":520,"part":"name","arm":"reading","pick":"Event name","truth":"Event name","right":true}
+{"seed":520,"part":"name","arm":"reading+fold","pick":"Event name","truth":"Event name","right":true}
+{"seed":520,"part":"place","arm":"model","pick":"Add description","truth":"Where","right":false}
+{"seed":520,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":520,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
+{"seed":521,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":521,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":521,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":521,"part":"place","arm":"model","pick":"Subject","truth":"Add location","right":false}
+{"seed":521,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":521,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":522,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":522,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":522,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":522,"part":"place","arm":"model","pick":"What's happening?","truth":"Add location","right":false}
+{"seed":522,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":522,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":523,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":523,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":523,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":523,"part":"place","arm":"model","pick":"Details","truth":"Where","right":false}
+{"seed":523,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":523,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
+{"seed":524,"part":"name","arm":"model","pick":"Event name","truth":"Event name","right":true}
+{"seed":524,"part":"name","arm":"reading","pick":"Event name","truth":"Event name","right":true}
+{"seed":524,"part":"name","arm":"reading+fold","pick":"Event name","truth":"Event name","right":true}
+{"seed":524,"part":"place","arm":"model","pick":"Event name","truth":"Add location","right":false}
+{"seed":524,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":524,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":525,"part":"name","arm":"model","pick":"Add title","truth":"Add title","right":true}
+{"seed":525,"part":"name","arm":"reading","pick":null,"truth":"Add title","right":false}
+{"seed":525,"part":"name","arm":"reading+fold","pick":null,"truth":"Add title","right":false}
+{"seed":525,"part":"place","arm":"model","pick":"Add title","truth":"Where","right":false}
+{"seed":525,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":525,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
+{"seed":526,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":526,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":526,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":527,"part":"name","arm":"model","pick":"Event name","truth":"Event name","right":true}
+{"seed":527,"part":"name","arm":"reading","pick":"Event name","truth":"Event name","right":true}
+{"seed":527,"part":"name","arm":"reading+fold","pick":"Event name","truth":"Event name","right":true}
+{"seed":527,"part":"place","arm":"model","pick":"Event name","truth":"Add location","right":false}
+{"seed":527,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":527,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":528,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":528,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":528,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":528,"part":"place","arm":"model","pick":"Subject","truth":"Venue","right":false}
+{"seed":528,"part":"place","arm":"reading","pick":null,"truth":"Venue","right":false}
+{"seed":528,"part":"place","arm":"reading+fold","pick":null,"truth":"Venue","right":false}
+{"seed":529,"part":"name","arm":"model","pick":"Add title","truth":"Add title","right":true}
+{"seed":529,"part":"name","arm":"reading","pick":null,"truth":"Add title","right":false}
+{"seed":529,"part":"name","arm":"reading+fold","pick":null,"truth":"Add title","right":false}
+{"seed":529,"part":"place","arm":"model","pick":"Add title","truth":"Where","right":false}
+{"seed":529,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":529,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
+{"seed":529,"part":"guest","arm":"model","pick":"Add guests","truth":"Add guests","right":true}
+{"seed":529,"part":"guest","arm":"reading","pick":"Add guests","truth":"Add guests","right":true}
+{"seed":529,"part":"guest","arm":"reading+fold","pick":"Add guests","truth":"Add guests","right":true}
+{"seed":530,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":530,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":530,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":530,"part":"place","arm":"model","pick":"What's happening?","truth":"Venue","right":false}
+{"seed":530,"part":"place","arm":"reading","pick":null,"truth":"Venue","right":false}
+{"seed":530,"part":"place","arm":"reading+fold","pick":null,"truth":"Venue","right":false}
+{"seed":530,"part":"guest","arm":"model","pick":"Attendees","truth":"Attendees","right":true}
+{"seed":530,"part":"guest","arm":"reading","pick":"Attendees","truth":"Attendees","right":true}
+{"seed":530,"part":"guest","arm":"reading+fold","pick":"Attendees","truth":"Attendees","right":true}
+{"seed":531,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":531,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":531,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":531,"part":"place","arm":"model","pick":"Subject","truth":"Add location","right":false}
+{"seed":531,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":531,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":532,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":532,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":532,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":532,"part":"place","arm":"model","pick":"Venue","truth":"Venue","right":true}
+{"seed":532,"part":"place","arm":"reading","pick":null,"truth":"Venue","right":false}
+{"seed":532,"part":"place","arm":"reading+fold","pick":null,"truth":"Venue","right":false}
+{"seed":533,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":533,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":533,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":534,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":534,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":534,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":534,"part":"place","arm":"model","pick":"What's happening?","truth":"Add location","right":false}
+{"seed":534,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":534,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":535,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":535,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":535,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":535,"part":"place","arm":"model","pick":"Subject","truth":"Venue","right":false}
+{"seed":535,"part":"place","arm":"reading","pick":null,"truth":"Venue","right":false}
+{"seed":535,"part":"place","arm":"reading+fold","pick":null,"truth":"Venue","right":false}
+{"seed":535,"part":"guest","arm":"model","pick":"Attendees","truth":"Attendees","right":true}
+{"seed":535,"part":"guest","arm":"reading","pick":"Attendees","truth":"Attendees","right":true}
+{"seed":535,"part":"guest","arm":"reading+fold","pick":"Attendees","truth":"Attendees","right":true}
+{"seed":536,"part":"name","arm":"model","pick":"Event name","truth":"Event name","right":true}
+{"seed":536,"part":"name","arm":"reading","pick":"Event name","truth":"Event name","right":true}
+{"seed":536,"part":"name","arm":"reading+fold","pick":"Event name","truth":"Event name","right":true}
+{"seed":536,"part":"place","arm":"model","pick":"Event name","truth":"Venue","right":false}
+{"seed":536,"part":"place","arm":"reading","pick":null,"truth":"Venue","right":false}
+{"seed":536,"part":"place","arm":"reading+fold","pick":null,"truth":"Venue","right":false}
+{"seed":537,"part":"name","arm":"model","pick":"Add title","truth":"Add title","right":true}
+{"seed":537,"part":"name","arm":"reading","pick":null,"truth":"Add title","right":false}
+{"seed":537,"part":"name","arm":"reading+fold","pick":null,"truth":"Add title","right":false}
+{"seed":537,"part":"place","arm":"model","pick":"Add title","truth":"Where","right":false}
+{"seed":537,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":537,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
+{"seed":538,"part":"name","arm":"model","pick":"Add title","truth":"Add title","right":true}
+{"seed":538,"part":"name","arm":"reading","pick":null,"truth":"Add title","right":false}
+{"seed":538,"part":"name","arm":"reading+fold","pick":null,"truth":"Add title","right":false}
+{"seed":538,"part":"place","arm":"model","pick":"Add title","truth":"Add location","right":false}
+{"seed":538,"part":"place","arm":"reading","pick":"Add location","truth":"Add location","right":true}
+{"seed":538,"part":"place","arm":"reading+fold","pick":"Add location","truth":"Add location","right":true}
+{"seed":539,"part":"name","arm":"model","pick":"What's happening?","truth":"What's happening?","right":true}
+{"seed":539,"part":"name","arm":"reading","pick":null,"truth":"What's happening?","right":false}
+{"seed":539,"part":"name","arm":"reading+fold","pick":null,"truth":"What's happening?","right":false}
+{"seed":539,"part":"place","arm":"model","pick":"What's happening?","truth":"Where","right":false}
+{"seed":539,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":539,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
+{"seed":540,"part":"name","arm":"model","pick":"Subject","truth":"Subject","right":true}
+{"seed":540,"part":"name","arm":"reading","pick":null,"truth":"Subject","right":false}
+{"seed":540,"part":"name","arm":"reading+fold","pick":null,"truth":"Subject","right":false}
+{"seed":540,"part":"place","arm":"model","pick":"Subject","truth":"Where","right":false}
+{"seed":540,"part":"place","arm":"reading","pick":"Where","truth":"Where","right":true}
+{"seed":540,"part":"place","arm":"reading+fold","pick":"Where","truth":"Where","right":true}
