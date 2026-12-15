@@ -18,6 +18,8 @@ assume somebody kept it.
 | 6. Update | **Publish changes**, then **Publish**. A page you made private leaves both hosts on the same press. **Built** | Press it |
 | 7. Take down | **More → Take down** replaces the website on both with a signed note that it was taken down. **Built** | Remove the DNS records at once. Delete the repositories if you want their history gone |
 
+**Never used GitHub?** **Put it online**, at the top of the Website page, does step 3 and the by-hand part of step 4 for them: [app/GITHUB-SITE.md](app/GITHUB-SITE.md).
+
 With nothing connected, **Download** still gives the pages as a zip to upload anywhere by hand, and so does `foldbase site <folder>`. A zip is not signed and has no failover.
 
 ## Where it goes, and with what permission
