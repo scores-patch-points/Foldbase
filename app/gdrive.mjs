@@ -1,0 +1,106 @@
+// gdrive.mjs: a shelf in the person's own Google Drive, in the app's hidden folder. It is the same three calls as every other route (list, get, create-only put, and del for
+// content keys): it stores sealed bytes by name and nothing else. Written new on 2026-12-15; it is not the Drive route of the first Google integration, which was stripped out on
+// 2026-12-13 (see test/old-google-code.test.mjs).
+//
+// SIGN-IN IS GOOGLE'S OAUTH WITH THE PERSON'S OWN APP. The route is   gdrive:<client id>   where the id is the one Mail's own-app setup makes (setup/own-app.mjs switches Drive on
+// in the same project). No client id is shared between people and none is built in, so Google cannot list the people who use Foldbase by the app they use. The one permission
+// is drive.appdata: this app can see only the folder Google keeps for it, never the rest of the Drive, and the folder does not show among the person's files. The sign-in is
+// gmail-read.mjs's web sign-in asked for that permission instead (signInWeb takes the scope). The token lasts about an hour and lives in this page's memory only (the page that
+// holds the keys to every space is no place for a long-lived one), so a reload asks again; the sealed refresh token the desktop app keeps for Gmail has no Drive form yet.
+//
+// WHAT GOOGLE SEES, said plainly (exposure.mjs repeats it): the account, which of the person's own apps (the client id), when a device syncs, how many files there are, each
+// one's name and size and the time it arrived. File names are the object names the space gives, which are sealed names, not words; but they are one recognisable kind of name
+// and the sizes are the objects' real sizes. Nothing here pads, mixes, delays or varies them: that is the wrapper that goes in front of every shelf, not built yet.
+//
+// NOT MEASURED, and said so it is not read as more: this has run against a stand-in for Drive's calls (test/gdrive.test.mjs), never against Google. Whether two clients of
+// one project (a web client and a desktop client) see the same app folder is not checked. Drive allows two files of one name: a create cannot be made atomic, so two devices
+// that make the same object at once leave two files; list() keeps the earliest one (createdTime, then id) so every device reads the same one. Drive's own limits (rate, size,
+// the person's storage quota) are met as errors, not planned for.
+import { signInWeb, isClientId, revoke } from './gmail-read.mjs';
+import { withRetry } from './mailstore.mjs';
+
+export const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+export const API = 'https://www.googleapis.com';
+const WAIT_MS = 30000;
+const FOLDER = 'appDataFolder';
+
+/** the part of a route after `gdrive:` -> the client id, or null when it is not a Google client id (nothing else can be dialled, so a route can point a sign-in nowhere but Google) */
+export const parseRoute = (rest) => (isClientId(rest) ? String(rest) : null);
+
+// ---- the sign-in: in this page's memory only ----
+const tokens = new Map();   // client id -> { token, until }
+export const savedToken = (clientId) => { const t = tokens.get(clientId); return t && t.until > Date.now() ? t.token : null; };
+export const forgetToken = (clientId) => { tokens.delete(clientId); };
+const ASK = { denied: 'You did not allow Foldbase to keep its locked data in your Google Drive.', missing: 'Google signed you in without access to the app folder in your Drive. Try again and leave the Drive box ticked.' };
+/** call from the tap itself (a popup). -> { done: Promise<token>, cancel() }. `more` is signInWeb's own options (a stand-in's addresses, in tests). */
+export function signIn(clientId, more = {}) {
+  const { done, cancel } = signInWeb({ clientId, scope: SCOPE, ask: ASK, ...more });
+  return { cancel, done: done.then((t) => { tokens.set(clientId, t); return t.token; }) };
+}
+/** forget the token and give the permission back to Google, best effort */
+export async function signOut(clientId, at) {
+  const t = tokens.get(clientId); tokens.delete(clientId);
+  if (t) await (at ? revoke(t.token, at) : revoke(t.token));
+}
+
+const signedOut = () => Object.assign(new Error('Sign in to Google Drive again.'), { code: 'signed-out' });   // no `status`: the engine reads that as "no answer", which it is
+const earlier = (a, b) => (a.createdTime || '') < (b.createdTime || '') || ((a.createdTime || '') === (b.createdTime || '') && String(a.id) < String(b.id));
+
+/**
+ * the shelf. `token()` gives the current token or null (asked at every call: a sign-in often comes after the route is made). `api` and `fetcher` are for tests.
+ * What an error means to the engine (app/engine.mjs): 409 a name taken with other bytes, 507 the person's Drive is full, 429 busy, anything with no status "no answer".
+ */
+export function driveCarrier(clientId, { token = () => savedToken(clientId), api = API, fresh = 15000, retries = 3, wait = WAIT_MS, fetcher = (...a) => fetch(...a) } = {}) {
+  const ids = new Map();   // object name -> Drive file id
+  let listedAt = 0;   // typed gap: a sync comes every few seconds; Drive is asked less often than that
+  async function call(path, init = {}) {
+    const t = await token(); if (!t) throw signedOut();
+    const r = await withRetry(() => fetcher(api + path, { ...init, headers: { ...(init.headers || {}), authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(wait) }), { retries });
+    if (r.status === 401) { forgetToken(clientId); throw signedOut(); }
+    return r;
+  }
+  /** what Drive said, as an error the engine can act on */
+  async function refused(r, verb) {
+    let reason = ''; try { const j = await r.json(); reason = String((((j.error || {}).errors || [])[0] || {}).reason || (j.error || {}).status || ''); } catch { /* no reason given */ }
+    const status = reason === 'storageQuotaExceeded' ? 507 : (reason === 'userRateLimitExceeded' || reason === 'rateLimitExceeded') ? 429 : r.status === 413 ? 413 : undefined;
+    return Object.assign(new Error(`Google Drive would not ${verb} (${r.status}${reason ? ` ${reason}` : ''})`), status ? { status } : {});
+  }
+  async function list() {
+    if (listedAt && Date.now() - listedAt < fresh) return [...ids.keys()];
+    const found = new Map(); let page = '';
+    do {
+      const r = await call(`/drive/v3/files?spaces=${FOLDER}&pageSize=1000&fields=nextPageToken,files(id,name,createdTime)${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`);
+      if (!r.ok) throw await refused(r, 'list');
+      const j = await r.json();
+      for (const f of j.files || []) { const had = found.get(f.name); if (!had || earlier(f, had)) found.set(f.name, f); }
+      page = j.nextPageToken || '';
+    } while (page);
+    ids.clear(); for (const [n, f] of found) ids.set(n, f.id); listedAt = Date.now();
+    return [...found.keys()];
+  }
+  async function get(name) {
+    if (!ids.has(name)) await list();
+    const id = ids.get(name); if (!id) return null;
+    const r = await call(`/drive/v3/files/${encodeURIComponent(id)}?alt=media`);
+    if (r.status === 404) { ids.delete(name); return null; }
+    if (!r.ok) throw await refused(r, 'read');
+    return new Uint8Array(await r.arrayBuffer());
+  }
+  async function putNew(name, bytes) {
+    const had = await get(name);
+    if (had) { if (had.length === bytes.length && had.every((x, i) => x === bytes[i])) return; throw Object.assign(new Error(`${name} exists with different bytes; carriers never overwrite`), { status: 409 }); }
+    const edge = `b${[...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('')}`;   // random, so it says nothing about the app that made it
+    const body = new Blob([`--${edge}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [FOLDER] })}\r\n--${edge}\r\ncontent-type: application/octet-stream\r\n\r\n`, bytes, `\r\n--${edge}--`]);
+    const r = await call('/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'content-type': `multipart/related; boundary=${edge}` }, body });
+    if (!r.ok) throw await refused(r, 'save');
+    ids.set(name, (await r.json()).id);
+  }
+  async function del(name) {
+    if (!ids.has(name)) await list();
+    const id = ids.get(name); if (!id) return;
+    const r = await call(`/drive/v3/files/${encodeURIComponent(id)}`, { method: 'DELETE' });   // gone for good, not to the trash
+    if (!r.ok && r.status !== 404) throw await refused(r, 'delete');
+    ids.delete(name);
+  }
+  return { list, get, putNew, del };
+}
