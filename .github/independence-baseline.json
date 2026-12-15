@@ -1,0 +1,132 @@
+[
+ {
+  "rule": "sibling",
+  "file": "app/panini-bridge.mjs",
+  "text": "if (env.PANINI && env.ZENODOTUS && !out.some((o) => o.name === 'PANINI' || o.name === 'ZENODOTUS') && path.resolve(env.ZENODOTUS, '..', 'Panini') !== path.resolve(env.PANINI)) out.push({ name: 'PANINI"
+ },
+ {
+  "rule": "sibling",
+  "file": "app/schoolyard/study.mjs",
+  "text": "const Alhazen = require('/Users/mlacy/Downloads/workspace/Alhazen/alhazen.js');"
+ },
+ {
+  "rule": "absolute",
+  "file": "app/schoolyard/study.mjs",
+  "text": "const Alhazen = require('/Users/mlacy/Downloads/workspace/Alhazen/alhazen.js');"
+ },
+ {
+  "rule": "sibling",
+  "file": "app/serve-reader.mjs",
+  "text": "const LOOKED = [process.env.THE_FOLD, path.resolve(APP, '..', '..', 'the-fold'), path.resolve(APP, '..', 'the-fold')].filter(Boolean).map((d) => path.resolve(d));"
+ },
+ {
+  "rule": "url",
+  "file": "app/serve-reader.mjs",
+  "text": "console.error('get it: git clone https://github.com/scores-patch-points/the-fold.git && node the-fold/bin/sync.mjs (or set THE_FOLD)');"
+ },
+ {
+  "rule": "absolute",
+  "file": "app/test/browser-host-chrome.test.mjs",
+  "text": "assert.deepEqual(downloadOf({ id: 1, filename: '/home/me/Downloads/a.zip', url: 'https://x.test/a.zip', bytesReceived: 5, totalBytes: 10, state: 'in_progress' }), { id: '1', name: 'a.zip', url: 'https"
+ },
+ {
+  "rule": "sibling",
+  "file": "app/test/canon-bridge.test.mjs",
+  "text": "const root = tmp(), a = path.join(root, 'Panini'), b = path.join(root, 'pharos');"
+ },
+ {
+  "rule": "escape",
+  "file": "app/test/commons-dmd.test.mjs",
+  "text": "const home = process.env.ZENODOTUS_HOME || path.join(here, '..', '..', '..', 'Zenodotus');"
+ },
+ {
+  "rule": "sibling",
+  "file": "app/test/commons-dmd.test.mjs",
+  "text": "const home = process.env.ZENODOTUS_HOME || path.join(here, '..', '..', '..', 'Zenodotus');"
+ },
+ {
+  "rule": "absolute",
+  "file": "app/test/prepare-page.test.mjs",
+  "text": "await w.api.setTools('/Users/me/slate/bin'); await w.api.setTools(''); deq(sent.filter((x) => x[0] === 'PUT').map((x) => x[2]), [{ ingest: false }, { tools: '/Users/me/slate/bin' }, { tools: null }]);"
+ },
+ {
+  "rule": "escape",
+  "file": "app/vendor/khora-text.js",
+  "text": "const root = path.join(here, \"..\", \"..\", \"..\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "app/vendor/khora-text.js",
+  "text": "const janus = path.join(root, \"janus\", \"priors\");"
+ },
+ {
+  "rule": "sibling",
+  "file": "app/vendor/khora-text.js",
+  "text": "const userJanus = os ? path.join(os.homedir(), \"Documents\", \"janus\", \"priors\") : null;"
+ },
+ {
+  "rule": "sibling",
+  "file": "app/vendor/khora-text.js",
+  "text": "return { kind: \"fs\", dir, also, shipped: fs.existsSync(shipped) ? shipped : null, base: null, root, janus: path.join(root, \"janus\") };"
+ },
+ {
+  "rule": "escape",
+  "file": "demo/automations/automations.html",
+  "text": "import * as core from '../../../pharos-clone/lib/core.mjs';"
+ },
+ {
+  "rule": "escape",
+  "file": "demo/automations/automations.html",
+  "text": "import * as B from '../../../pharos-clone/lib/browser-store.mjs';"
+ },
+ {
+  "rule": "escape",
+  "file": "demo/automations/automations.html",
+  "text": "import { readDocument } from '../../../holodeck/holodeck-reader.js';"
+ },
+ {
+  "rule": "sibling",
+  "file": "demo/automations/automations.html",
+  "text": "import { readDocument } from '../../../holodeck/holodeck-reader.js';"
+ },
+ {
+  "rule": "escape",
+  "file": "demo/landing/landing.html",
+  "text": "import * as core from '../../../pharos-clone/lib/core.mjs';"
+ },
+ {
+  "rule": "escape",
+  "file": "demo/landing/landing.html",
+  "text": "import * as B from '../../../pharos-clone/lib/browser-store.mjs';"
+ },
+ {
+  "rule": "escape",
+  "file": "demo/landing/landing.html",
+  "text": "import * as identity from '../../../pharos-clone/lib/identity-pure.mjs';"
+ },
+ {
+  "rule": "escape",
+  "file": "demo/landing/landing.html",
+  "text": "import { readDocument } from '../../../holodeck/holodeck-reader.js';"
+ },
+ {
+  "rule": "sibling",
+  "file": "demo/landing/landing.html",
+  "text": "import { readDocument } from '../../../holodeck/holodeck-reader.js';"
+ },
+ {
+  "rule": "url",
+  "file": "facade/stig.mjs",
+  "text": "if (!src) throw new Error('Set PHAROS_SRC to a clone of the pharos repo first (git clone https://github.com/scores-patch-points/pharos.git).');"
+ },
+ {
+  "rule": "sibling",
+  "file": "tools/bundle-falsify.mjs",
+  "text": "const KHORA = '/Users/mlacy/Downloads/workspace/khora-clone/vendor/the-fold';"
+ },
+ {
+  "rule": "absolute",
+  "file": "tools/bundle-falsify.mjs",
+  "text": "const KHORA = '/Users/mlacy/Downloads/workspace/khora-clone/vendor/the-fold';"
+ }
+]
