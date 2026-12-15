@@ -58,6 +58,7 @@ import { APP_KINDS } from './kinds.mjs';
 import { withApp } from './space-app.mjs';
 import { serveFiles as serveSpaceFiles, listFiles as listSpaceFiles } from './file-gateway.mjs';
 import { repack as runRepack, safety as safetyOf, liveFileEntries } from './repack.mjs';
+import { makeRedundancy } from './redundancy.mjs';
 import { shredFile, shredAudit as auditShred } from './shred.mjs';
 import { makeSecurity, observationsOf } from './commons-security.mjs';
 import { DEPS, starterBundle } from './vaccine-makers.mjs';
@@ -246,7 +247,7 @@ export function admission(inner, h, keptFn) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [] } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
@@ -785,7 +786,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return moved;
   }
   const objectNames = (names) => new Set(names.filter((n) => /^blob\/[0-9a-f]{64}$/.test(n)));   // regex-ok: object name format
-  let sweeper = null;
+  let sweeper = null, organ = null;   // organ: the redundancy organ (redundancy.mjs), off unless `redundancy` is asked for
   async function syncBlobs(r) {
     if (!blobApiRef) return 0;
     const keyHex = await spaceKeyHexOf(); if (!keyHex) return 0;
@@ -1147,6 +1148,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       else if (got.entries) ensureBox();
       if (sendError && !sentSomewhere && rs.length === everyRs.length) syncState.error = `could not send: ${String(sendError.message || sendError)}`;   // a partial pass runs only when nothing waits to be sent, so a failure to reach the routes it visited loses nothing
       const unsynced = fileProblems();
+      if (organ) organ.nudge({ fetched: got.entries, published });   // advice only: it reads, it may add copies, it never writes to the log (redundancy.mjs)
       status(); return { published, fetched: got.entries, quarantined: got.quarantined, routes: rs.length, ...(syncState.error ? { error: syncState.error } : {}), ...(unsynced.length ? { unsynced } : {}) };
     } catch (e) { syncState.error = String(e && e.message || e); status(); return { error: syncState.error }; } finally { syncState.busy = false; if (pacer) for (const r of visited) if (!r.direct && !r.live) pacer.visited(r.uri); }
   }
@@ -1354,6 +1356,18 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         for (const [hash, n] of names) if (listed.has(n)) (out[hash] || (out[hash] = [])).push(r.uri);
       }
       return out;
+    },
+    /** put one file's bytes at one place, whatever a `keep=` entry says about where it is stored. The redundancy organ's copy (redundancy.mjs): it adds a copy and writes nothing to the log. Resolves { ok, already?, why? } */
+    async copyFileTo(uri, hash) {
+      const r = (await routes()).find((x) => x.uri === uri && !x.direct && !x.live), keyHex = await spaceKeyHexOf();
+      if (!r || !keyHex || !blobApiRef) return { ok: false, why: !r ? 'no such place' : 'no key' };
+      if (!blobApiRef.has(hash)) return { ok: false, code: 'bytes-not-here', why: 'the bytes are not on this device' };
+      const listed = await r.raw.list(), name = await blobName(hash); if (objectNames(listed).has(name)) return { ok: true, already: true };
+      const waiting = stuck.get(`${uri} ${hash}`); if (waiting) waiting.until = 0;   // asked for now: a wait left by an earlier failure does not hold it back (and a new failure lengthens it as before)
+      await sendBlobs(r, keyHex, objectNames(listed), (h) => (h === hash ? null : []));
+      try { await syncKeys(r, keyHex, new Set(listed)); } catch (e) { /* asked again next time */ }
+      const x = stuck.get(`${uri} ${hash}`); if (x) return { ok: false, why: x.why };
+      return objectNames(await r.raw.list()).has(name) ? { ok: true } : { ok: false, why: 'the place does not list it after the send' };
     },
     /** prove every live file opens under the CURRENT epoch alone: full reads, no old-key fallbacks (files have none:
      *  their names and keys derive from the current key). Run after a rotation and its re-upload, before pruneEpochs. */
@@ -1768,7 +1782,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const places = space.routeList().filter((r) => !isDirect(r.uri) && !isHand(r.uri) && !String(r.error || '').startsWith('refused:')).map((r) => ({ uri: r.uri, ok: r.ok, local: !!r.local, error: r.error || null, role: roles[r.uri], label: placeName(r.uri) }));
       const marked = space.devices().filter((d) => d.alwaysOn && !nodes.some((n) => n.id === d.id)).map((d) => ({ id: d.id, nodeId: nodeIdOf(space.rootPub, d.pub), self: false, role: 'server', name: d.device || d.name || '' }));
       const everyone = [...nodes, ...marked];
-      return { ids: space.ids(), spaceName: name, deviceName, role: nodeRole, founder: !guest, mirror, audience, places, nodes: everyone, missing: core.status(h).dangling, members: space.members().map((m) => ({ pub: m.pub, id: m.id, name: m.name, self: m.self, admin: m.admin, verified: m.verified, changed: m.changed, mine: m.mine })), plan: networkPlan({ places, nodes: everyone, people: audience === 'others' ? 2 : 1, linked: !!share, byHand: handOnly() }) };
+      return { ids: space.ids(), spaceName: name, deviceName, role: nodeRole, founder: !guest, mirror, audience, places, nodes: everyone, missing: core.status(h).dangling, members: space.members().map((m) => ({ pub: m.pub, id: m.id, name: m.name, self: m.self, admin: m.admin, verified: m.verified, changed: m.changed, mine: m.mine })), plan: networkPlan({ places, nodes: everyone, people: audience === 'others' ? 2 : 1, linked: !!share, byHand: handOnly() }), ...(organ ? { redundancy: organ.summary() } : {}) };
     },
     /** stop using a route here (what it already holds stays there, sealed) */
     /**
@@ -2539,6 +2553,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return n;
   };
   sweeper = () => space.sweepTombstones();
+  space.redundancy = organ = redundancy ? makeRedundancy(space, { keep: { get: () => store.getSecret('redundancy'), put: (b) => store.putSecret('redundancy', b) }, ...(redundancy === true ? {} : redundancy) }) : null;   // see redundancy.mjs
   listeners.add(() => { space.sweepTombstones().catch(() => {}); });   // another device's tombstone arrived
   space.sweepTombstones().catch(() => {});
   /** true deletion, as far as this device can take it. Tombstone every live name (so nothing serves it again),
