@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+import { page as wholePage } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));   // the script runs in its own context, whose objects are not this one's
 
@@ -106,9 +107,9 @@ test('a finger held still opens the menu once, a click on lifting and the browse
 });
 
 test('the page loads the script, shows a menu as a small menu only while it is one and puts the sheet back on close, and every kind of thing carries its menu', () => {
-  const page = read('index.html'), drive = read('drive.js'), edit = read('editing.js'), vm_ = read('viewmode.js');
+  const page = wholePage(), drive = read('drive.js'), edit = read('editing.js'), vm_ = read('viewmode.js');
   assert.match(page, /<script src="\.\/contextmenu\.js"><\/script>/);
-  assert.ok(page.includes("classList.remove('on','ful','bottom','ctx');if(typeof ctxReset==='function')ctxReset();"), 'closing a sheet puts it back to a sheet');
+  assert.ok(page.includes("classList.remove('on','ful','bottom','ctx','center');if(typeof ctxReset==='function')ctxReset();"), 'closing a sheet puts it back to a sheet');
   assert.ok(page.includes('.modal.ctx.on{') && page.includes('.modal.ctx .sheet{position:fixed'), 'the small menu is the same sheet, placed');
   assert.ok(page.includes('function itemMenu(x,sec)') && page.includes('function itemSheet(i){const x=homeShown()[i];if(x)itemMenu(x,\'home\');}') && page.includes('function openItemObj(x)'), 'one item menu, which the Home icon\'s More is now a case of');
   const marks = [['a Files row', page, `data-menu="item" data-k="'+x.t+'" data-key="'+esc(x.t==='file'?x.hash:x.id)+'"`], ['a note card', page, 'data-menu="item" data-k="note" data-key="\'+d.id+\'" data-sec="notes"'], ['a document card', page, `data-menu="item" data-k="'+(isN?'note':'doc')+'"`],

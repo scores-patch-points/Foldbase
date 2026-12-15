@@ -18,6 +18,7 @@ import { mailCarrier, shardFromText, textPart, subjectOf, b64, unb64, b64url, wi
 const API = 'https://graph.microsoft.com/v1.0';
 const LOGIN = 'https://login.microsoftonline.com';
 export const SCOPE = 'Mail.ReadWrite offline_access';
+export const SCOPE_ALL = 'Mail.ReadWrite Files.ReadWrite.AppFolder offline_access';   // signing in to look for, or keep, a space: the mail folder, and this app's own folder in OneDrive
 export const FOLDER = 'Foldbase (locked)';
 export const SHARD = 1536 * 1024;   // Graph takes a file attachment up to about 3 MB in one create call; base64 makes 1.5 MiB about 2.1 MB
 const WAIT_MS = 30000;
@@ -39,7 +40,7 @@ export function savedToken(clientId) { const t = readTokens(clientId); return t 
 /** can this tab use the route without the person signing in again (a live token, or a refresh token to renew it)? */
 export function canResume(clientId) { const t = readTokens(clientId); return !!t && (t.until > Date.now() || !!t.refresh); }
 export function forgetToken(clientId) { try { store().removeItem(keyOf(clientId)); } catch (e) { /* nothing kept */ } }
-const keep = (clientId, r) => { const prior = readTokens(clientId) || {}; store().setItem(keyOf(clientId), JSON.stringify({ token: r.access_token, until: Date.now() + (Number(r.expires_in || 3600) - 60) * 1000, refresh: r.refresh_token || prior.refresh || '' })); return r.access_token; };
+const keep = (clientId, r, scope) => { const prior = readTokens(clientId) || {}; store().setItem(keyOf(clientId), JSON.stringify({ token: r.access_token, until: Date.now() + (Number(r.expires_in || 3600) - 60) * 1000, refresh: r.refresh_token || prior.refresh || '', scope: scope || prior.scope || SCOPE })); return r.access_token; };
 
 /** a PKCE pair: a random verifier, and its challenge (base64url of its SHA-256) */
 export async function pkce() {
@@ -47,37 +48,37 @@ export async function pkce() {
   return { verifier, challenge };
 }
 export const redirectUri = (origin = globalThis.location?.origin) => `${origin}/ms-callback.html`;
-export function authorizeUrl({ tenant, clientId, challenge, state, redirect }) {
-  const q = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirect, response_mode: 'query', scope: SCOPE, code_challenge: challenge, code_challenge_method: 'S256', state });
+export function authorizeUrl({ tenant, clientId, challenge, state, redirect, scope = SCOPE }) {
+  const q = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirect, response_mode: 'query', scope, code_challenge: challenge, code_challenge_method: 'S256', state });
   return `${LOGIN}/${tenant}/oauth2/v2.0/authorize?${q}`;
 }
-async function tokenCall({ tenant, clientId }, form, fetcher) {
-  const r = await fetcher(`${LOGIN}/${tenant}/oauth2/v2.0/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: clientId, scope: SCOPE, ...form }) });
+async function tokenCall({ tenant, clientId }, form, fetcher, scope = SCOPE) {
+  const r = await fetcher(`${LOGIN}/${tenant}/oauth2/v2.0/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: clientId, scope, ...form }) });
   const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw Object.assign(new Error(j.error_description || j.error || `Microsoft would not sign in (${r.status})`), { code: j.error });
   return j;
 }
-export const exchangeCode = ({ tenant, clientId, code, verifier, redirect }, fetcher = (...a) => fetch(...a)) => tokenCall({ tenant, clientId }, { grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect }, fetcher);
-export const refreshToken = ({ tenant, clientId, refresh }, fetcher = (...a) => fetch(...a)) => tokenCall({ tenant, clientId }, { grant_type: 'refresh_token', refresh_token: refresh }, fetcher);
+export const exchangeCode = ({ tenant, clientId, code, verifier, redirect, scope }, fetcher = (...a) => fetch(...a)) => tokenCall({ tenant, clientId }, { grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect }, fetcher, scope);
+export const refreshToken = ({ tenant, clientId, refresh, scope }, fetcher = (...a) => fetch(...a)) => tokenCall({ tenant, clientId }, { grant_type: 'refresh_token', refresh_token: refresh }, fetcher, scope);
 
 /** the person taps; a popup opens at Microsoft; the callback page (ms-callback.html) hands the code back. Call it from the tap itself so the popup is not blocked. */
-export async function signIn(tenantAndId, { fetcher, open = (u) => globalThis.open(u, 'eodb-outlook', 'width=520,height=700'), listen = (fn) => { globalThis.addEventListener('message', fn); return () => globalThis.removeEventListener('message', fn); }, redirect = redirectUri() } = {}) {
+export async function signIn(tenantAndId, { fetcher, open = (u) => globalThis.open(u, 'eodb-outlook', 'width=520,height=700'), listen = (fn) => { globalThis.addEventListener('message', fn); return () => globalThis.removeEventListener('message', fn); }, redirect = redirectUri(), scope = SCOPE } = {}) {
   const route = typeof tenantAndId === 'string' ? parseRoute(tenantAndId) : tenantAndId; if (!route) throw new Error('That is not a Microsoft application id.');
   const { verifier, challenge } = await pkce(), state = hex(crypto.getRandomValues(new Uint8Array(16)));
-  const win = open(authorizeUrl({ ...route, challenge, state, redirect })); if (!win) throw new Error('The browser blocked the Microsoft window: allow pop-ups and try again');
+  const win = open(authorizeUrl({ ...route, challenge, state, redirect, scope })); if (!win) throw new Error('The browser blocked the Microsoft window: allow pop-ups and try again');
   const q = await new Promise((res, rej) => {
     const stop = listen((e) => { if (e.origin !== new URL(redirect).origin || !e.data || !e.data.fbMsAuth) return; stop(); res(new URLSearchParams(e.data.search)); });
     const t = setInterval(() => { if (win.closed) { clearInterval(t); stop(); rej(new Error('The Microsoft window was closed')); } }, 500);
   });
   if (q.get('state') !== state) throw new Error('The Microsoft sign-in did not match this page: try again');
   if (q.get('error')) throw new Error(q.get('error_description') || q.get('error'));
-  return keep(route.clientId, await exchangeCode({ ...route, code: q.get('code'), verifier, redirect }, fetcher));
+  return keep(route.clientId, await exchangeCode({ ...route, code: q.get('code'), verifier, redirect, scope }, fetcher), scope);
 }
 /** a token for the carrier: the saved one, or a new one from the refresh token (kept for this tab), or null: the person must sign in again */
 export function tokenFor({ tenant, clientId }, { fetcher } = {}) {
   return async () => {
     const t = savedToken(clientId); if (t) return t;
     const k = readTokens(clientId); if (!k || !k.refresh) return null;
-    try { return keep(clientId, await refreshToken({ tenant, clientId, refresh: k.refresh }, fetcher)); } catch (e) { forgetToken(clientId); return null; }
+    try { return keep(clientId, await refreshToken({ tenant, clientId, refresh: k.refresh, scope: k.scope }, fetcher)); } catch (e) { forgetToken(clientId); return null; }
   };
 }
 
@@ -135,4 +136,41 @@ export function outlookAdapter({ tenant, clientId }, { token = tokenFor({ tenant
 export function outlookCarrier(rest, { token, api, shard = SHARD, fresh = 15000, retries = 3, concurrency = 4, cacheBytes } = {}) {
   const route = typeof rest === 'string' ? parseRoute(rest) : rest; if (!route) throw new Error('That is not a Microsoft application id.');
   return mailCarrier(outlookAdapter(route, { token, api, retries }), { shard, fresh, concurrency, cacheBytes });
+}
+
+/** this app's own folder in the same account's OneDrive (Apps/<app name>), as list / get / create-only put. Needs the SCOPE_ALL sign-in: it sees that folder and nothing else
+ *  of the drive. Tested against a stand-in for Graph's calls, not against Microsoft; whether a work account allows the app folder is not measured. */
+export function oneDriveCarrier(rest, { token, api = API, fetcher = (...a) => fetch(...a) } = {}) {
+  const route = typeof rest === 'string' ? parseRoute(rest) : rest; if (!route) throw new Error('That is not a Microsoft application id.');
+  const bearer = token || tokenFor(route);
+  async function call(pathOrUrl, opts = {}) {
+    if (!(await bearer())) throw new Error('sign in to Microsoft again');
+    const url = pathOrUrl.startsWith('http') ? pathOrUrl : api + pathOrUrl;
+    if (!url.startsWith(api)) throw new Error('Microsoft pointed somewhere else: refused');
+    const r = await withRetry(async () => fetcher(url, { ...opts, headers: { ...(opts.headers || {}), authorization: `Bearer ${await bearer()}` }, signal: AbortSignal.timeout(WAIT_MS) }), { retries: 3 });
+    if (r.status === 401) { forgetToken(route.clientId); throw new Error('sign in to Microsoft again'); }
+    return r;
+  }
+  const item = (name) => `/me/drive/special/approot:/${encodeURIComponent(name)}`;
+  return {
+    async list() {
+      const names = [];
+      for (let next = '/me/drive/special/approot/children?$select=name&$top=200'; next;) {
+        const r = await call(next); if (r.status === 404) break; if (!r.ok) throw new Error(`OneDrive would not list (${r.status})`);
+        const j = await r.json(); names.push(...(j.value || []).map((x) => x.name)); next = j['@odata.nextLink'] || '';
+      }
+      return names;
+    },
+    async get(name) {
+      const r = await call(item(name)); if (r.status === 404) return null; if (!r.ok) throw new Error(`OneDrive would not read (${r.status})`);
+      const at = (await r.json())['@microsoft.graph.downloadUrl']; if (!at) throw new Error('OneDrive gave no way to read it');
+      const d = await fetcher(at, { signal: AbortSignal.timeout(WAIT_MS) });   // a short-lived address of its own: the sign-in is not sent to it
+      if (!d.ok) throw new Error(`OneDrive would not read (${d.status})`);
+      return new Uint8Array(await d.arrayBuffer());
+    },
+    async putNew(name, bytes) {
+      const r = await call(`${item(name)}:/content?@microsoft.graph.conflictBehavior=fail`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: bytes });
+      if (!r.ok) throw Object.assign(new Error(`OneDrive would not save (${r.status})`), { status: r.status });
+    },
+  };
 }

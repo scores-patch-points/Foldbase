@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+import { page as wholePage, rulesFor } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const cls = () => { const s = new Set(); return { toggle: (c, on) => { const want = on === undefined ? !s.has(c) : !!on; if (want) s.add(c); else s.delete(c); return want; }, contains: (c) => s.has(c), list: () => [...s].sort() }; };
 
@@ -63,11 +64,11 @@ test('a peeking panel stays while the pointer is on it, goes a moment after the 
 });
 
 test('the page carries the button, the keys\' title, and styles that hide the panel only on a computer and keep the Browser\'s own bar uncovered', () => {
-  const page = read('index.html');
+  const page = wholePage();
   assert.match(page, /<script src="\.\/sidehide\.js"><\/script>/);
   assert.ok(page.includes(String.raw`class="topbtn sidehidebtn" aria-label="Hide the sidebar" title="Hide the sidebar (Ctrl+\\)" onclick="toggleSide()">«</button>`), 'a « button at the top of the panel');
   assert.ok(page.includes("if(typeof applySide==='function')applySide();"), 'applied whenever the page is drawn, and a page without the script is not broken by it');
-  const from = page.indexOf('/* hiding the left panel'), css = page.slice(from, page.indexOf('/* a tint for each space', from));
+  const css = rulesFor(/sidehide|sideedge/);   // regex-ok: selectors
   assert.ok(css.includes('@media (min-width:801px){') && css.includes('body.sidehide aside#side{display:none}'), 'hidden on a computer only');
   assert.ok(css.includes('body.sidehide.sidepeek aside#side{display:flex;position:fixed'), 'a peek lays the panel over the page, moving nothing');
   const z = (sel) => Number(new RegExp(`${sel}[^}]*z-index:(\\d+)`).exec(css)[1]);

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+import { page as wholePage } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const LAYERS = { schema: 'PaniniLayers@1', language: 'eng', gaps: [{ gap: 'no_morpheme_cut' }, { gap: 'no_pronoun_binding' }], sentences: [
@@ -64,7 +65,7 @@ test('starting the reading of a page: nothing is asked of the reader if it is no
 });
 
 test('the page reader starts it for each page, shows its line in the panel and its clauses on a sentence, works without it, and the page loads the script after the others', () => {
-  const reader = read('pageread.js'), page = read('index.html');
+  const reader = read('pageread.js'), page = wholePage();
   assert.ok(reader.includes("if (typeof prPaniniStart === 'function') prPaniniStart(PR, String(text));"), 'started when a page is opened');
   assert.ok(reader.includes("(typeof pnStatusHtml === 'function' ? pnStatusHtml(PR) : '')") && reader.includes("(typeof pnSentenceHtml === 'function' ? pnSentenceHtml(PR, i) : '')"), 'and drawn, guarded: the page reader works without it');
   assert.ok(page.indexOf('<script src="./wikiprofile.js">') < page.indexOf('<script src="./panini.js">')); assert.ok(page.includes('#pr-panel .pn-c{') && page.includes('.pn-w'));

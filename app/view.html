@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Shows what a link holds. It shares an origin with the app, so no script runs here but our own files, and what is shown is built from an allow-list. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Shared page</title>
+</head>
+<body dir="auto">
+<main id="page"></main>
+<script type="module" src="./view-page.mjs"></script>
+</body>
+</html>

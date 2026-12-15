@@ -71,7 +71,7 @@ function describe(e, byId) {
   }
   if (e.op === 'branch-merge+') { const nameOf = (id) => id === 'main' ? 'main' : (() => { for (const x of byId.values()) if (x.op === 'branch+' && x.body && x.body.id === id) return `“${String(x.body.name).slice(0, 48)}”`; return 'a branch'; })(); return { verb: 'Merged', what: `${nameOf(b.from)} into ${nameOf(b.into)}` }; }
   if (e.op === 'tomb+') return { verb: 'Deleted forever', what: b.kind ? `a ${b.kind}` : 'an item' };
-  if (e.op === 'doc=') return { verb: b.archived === true ? 'Archived' : b.archived === false ? 'Brought back' : b.title !== undefined ? 'Renamed' : 'Changed', what: named(itemOf(byId.get(e.of && e.of[0])) || { kind: 'note', name: b.title }) };
+  if (e.op === 'doc=') return { verb: b.kind === 'doc' ? 'Made into a document' : b.archived === true ? 'Archived' : b.archived === false ? 'Brought back' : b.title !== undefined ? 'Renamed' : 'Changed', what: named(itemOf(byId.get(e.of && e.of[0])) || { kind: 'note', name: b.title }) };
   if (e.op === 'tb=' || e.op === 'ws=') return { verb: 'Renamed', what: named({ kind: e.op === 'tb=' ? 'table' : 'database', name: b.name }) };
   if (e.op === 'fld=') return { verb: 'Changed', what: 'a field' };
   if (e.op === 'cell=') return { verb: 'Edited', what: 'a cell' };

@@ -7,28 +7,19 @@
 // proven is the whole path: with no space made first, a person presses the Agent chip, gives it an address, asks a question,
 // watches the answer land visibly in the chat, and finds the file it wrote in this browser's workspace — then puts the change back.
 //
-// Chrome is found at CHROME, /Applications/Google Chrome.app, or on PATH as chromium / google-chrome / chrome. With none, it says
-// so and exits 0: this is an e2e, not part of "node --test".
+// Chrome is found as chrome.mjs says. With none, it says so and exits 0: this is an e2e, not part of "node --test".
 import http from 'node:http';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CHROME, launch, connect, openTab } from './chrome.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const say = (...a) => console.log(...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const which = (names) => names.find((p) => existsSync(p));
-
-const CHROME = process.env.CHROME || which([
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-  '/snap/bin/chromium',
-]);
 if (!CHROME) { say('skipped: no Chrome found. Set CHROME=/path/to/chrome to run this.'); process.exit(0); }
 
 const freePort = () => new Promise((res, rej) => {
@@ -61,26 +52,6 @@ const model = http.createServer((req, res) => {
     res.write('data: [DONE]\n\n'); res.end();
   });
 });
-
-// ---------- a tiny CDP client ----------
-class CDP {
-  constructor(ws) {
-    this.ws = ws; this.id = 0; this.pending = new Map(); this.notes = []; this.logs = [];
-    ws.addEventListener('message', (e) => {
-      const m = JSON.parse(e.data);
-      if (m.id && this.pending.has(m.id)) {
-        const { resolve, reject } = this.pending.get(m.id); this.pending.delete(m.id);
-        m.error ? reject(new Error('CDP ' + JSON.stringify(m.error))) : resolve(m.result);
-      } else if (m.method === 'Runtime.exceptionThrown') this.notes.push('EXCEPTION: ' + (m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text));
-      else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') this.logs.push({ text: m.params.entry.text, url: m.params.entry.url || '' });
-    });
-  }
-  send(method, params = {}, sessionId) {
-    const id = ++this.id;
-    this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
-  }
-}
 
 async function waitFor(fn, ms = 30000, every = 200) {
   const end = Date.now() + ms; let last;
@@ -133,23 +104,15 @@ try {
   await waitFor(async () => (await fetch(origin + '/')).ok, 30000);
   ok('the app server answers', true, origin);
 
-  chrome = spawn(CHROME, [
-    '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir,
-    '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
-    '--disable-component-update', '--disable-sync', 'about:blank',
-  ], { stdio: 'ignore' });
-
-  // with port 0 Chrome writes the port it chose into DevToolsActivePort
-  const devPort = await waitFor(async () => {
-    const t = await readFile(path.join(dir, 'DevToolsActivePort'), 'utf8').catch(() => '');
-    return t.split('\n')[0].trim() || false;
-  }, 20000);
-  const ver = await waitFor(async () => (await fetch('http://127.0.0.1:' + devPort + '/json/version')).json(), 15000);
-  const ws = new WebSocket(ver.webSocketDebuggerUrl);
-  await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
-  cdp = new CDP(ws);
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
-  const session = (await cdp.send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
+  const started = await launch(dir, { args: ['--disable-background-networking', '--disable-component-update', '--disable-sync'] });
+  chrome = started.process;
+  cdp = await connect(started.version.webSocketDebuggerUrl);
+  cdp.notes = []; cdp.logs = [];
+  cdp.on((m) => {
+    if (m.method === 'Runtime.exceptionThrown') cdp.notes.push('EXCEPTION: ' + (m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text));
+    else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') cdp.logs.push({ text: m.params.entry.text, url: m.params.entry.url || '' });
+  });
+  const session = await openTab(cdp);
   await cdp.send('Runtime.enable', {}, session);
   await cdp.send('Log.enable', {}, session);
   await cdp.send('Page.enable', {}, session);

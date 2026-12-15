@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- A person's own page for what a business holds about them (portal.mjs). It shares an origin with the app: only our own files run here. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Your page</title>
+<link rel="stylesheet" href="./portal.css">
+</head>
+<body>
+<main id="portal"></main>
+<script type="module" src="./portal-page.mjs"></script>
+</body>
+</html>

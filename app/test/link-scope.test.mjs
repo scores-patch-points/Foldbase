@@ -38,7 +38,7 @@ test('a scoped link names the chosen databases and still joins', async () => {
   await new Promise(function (r) { server.listen(0, '127.0.0.1', r); });
   const relay = 'relay:http://127.0.0.1:' + server.address().port;
   const F = await pair(relay);
-  const link = await F.share({ routes: [relay], scope: { dbs: ['w1'] } });
+  const link = await F.share({ routes: [relay], scope: { dbs: ['w1'] }, readsAll: true });
   assert.ok(String(link).indexOf('eodb-join:') === 0, 'a link');
   const inv = A.parseInvite(parseJoin(link).invite);
   const days = (Date.parse(inv.until) - Date.now()) / 86400e3;
@@ -54,7 +54,7 @@ test('a scoped link names the chosen databases and still joins', async () => {
 test('out-of-scope writes are refused up front, with the whole-space link named', async () => {
   const relay = 'relay:http://127.0.0.1:' + server.address().port;
   const F = await pair(relay);
-  const G = await joinAs(await F.share({ routes: [relay], scope: { dbs: ['w1'] } }), 'b');
+  const G = await joinAs(await F.share({ routes: [relay], scope: { dbs: ['w1'] }, readsAll: true }), 'b');
   await round(F, G);
   G.append('row+', { tb: 't1', rid: 'r2' });
   await round(F, G);
@@ -72,21 +72,21 @@ test('a link can be asked to never end, or to end on a date: until: null, or a d
   if (!server.listening) await new Promise(function (r) { server.listen(0, '127.0.0.1', r); });
   const relay = 'relay:http://127.0.0.1:' + server.address().port;
   const F = await pair(relay);
-  assert.equal(A.parseInvite(parseJoin(await F.share({ routes: [relay], scope: { dbs: ['w1'] }, until: null })).invite).until, null, 'asked for no end: none');
+  assert.equal(A.parseInvite(parseJoin(await F.share({ routes: [relay], scope: { dbs: ['w1'] }, readsAll: true, until: null })).invite).until, null, 'asked for no end: none');
   const day = new Date(Date.now() + 86400e3).toISOString();
-  assert.equal(A.parseInvite(parseJoin(await F.share({ routes: [relay], scope: { dbs: ['w2'] }, until: day })).invite).until, day, 'asked for a date: that date');
+  assert.equal(A.parseInvite(parseJoin(await F.share({ routes: [relay], scope: { dbs: ['w2'] }, readsAll: true, until: day })).invite).until, day, 'asked for a date: that date');
 });
 test('a bad scope is refused when the link is made, not when it is opened', async () => {
   const relay = 'relay:http://127.0.0.1:' + server.address().port;
   const F = await pair(relay);
-  await assert.rejects(F.share({ routes: [relay], scope: { dbs: [] } }), /pick at least one/);
-  await assert.rejects(F.share({ routes: [relay], scope: { dbs: ['nope'] } }), /no such database/);
+  await assert.rejects(F.share({ routes: [relay], scope: { dbs: [] }, readsAll: true }), /pick at least one/);
+  await assert.rejects(F.share({ routes: [relay], scope: { dbs: ['nope'] }, readsAll: true }), /no such database/);
 });
 
 test('tables added later arrive read-only', async () => {
   const relay = 'relay:http://127.0.0.1:' + server.address().port;
   const F = await pair(relay);
-  const G = await joinAs(await F.share({ routes: [relay], scope: { dbs: ['w1'] } }), 'c');
+  const G = await joinAs(await F.share({ routes: [relay], scope: { dbs: ['w1'] }, readsAll: true }), 'c');
   await round(F, G);
   F.append('tb+', { id: 't9', ws: 'w1', name: 'Later' });
   await round(F, G);
@@ -97,7 +97,7 @@ test('tables added later arrive read-only', async () => {
 test('a scoped mirror sees its database and still writes nothing', async () => {
   const relay = 'relay:http://127.0.0.1:' + server.address().port;
   const F = await pair(relay);
-  const M = await joinAs(await F.mirrorLink({ routes: [relay], scope: { dbs: ['w1'] } }), 'm');
+  const M = await joinAs(await F.mirrorLink({ routes: [relay], scope: { dbs: ['w1'] }, readsAll: true }), 'm');
   await round(F, M);
   assert.equal(M.mirror, true);
   assert.deepEqual(names(M, 'ws+', 'id'), ['w1']);
@@ -107,9 +107,9 @@ test('a scoped mirror sees its database and still writes nothing', async () => {
 test('unshare retires scoped links: the next code is a fresh one', async () => {
   const relay = 'relay:http://127.0.0.1:' + server.address().port;
   const F = await pair(relay);
-  const first = await F.share({ routes: [relay], scope: { dbs: ['w1'] } });
+  const first = await F.share({ routes: [relay], scope: { dbs: ['w1'] }, readsAll: true });
   await F.unshare();
-  const second = await F.share({ routes: [relay], scope: { dbs: ['w1'] } });
+  const second = await F.share({ routes: [relay], scope: { dbs: ['w1'] }, readsAll: true });
   assert.notEqual(first, second);
 });
 
@@ -122,4 +122,14 @@ test('no scope means the whole space, exactly as before', async () => {
   const G = await joinAs(link, 'd');
   await round(F, G);
   assert.deepEqual(names(G, 'ws+', 'id').sort(), ['w1', 'w2']);
+});
+test('a link to some databases carries the key to everything, so it is not made unless the caller says it knows that', async () => {
+  if (!server.listening) await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const relay = 'relay:http://127.0.0.1:' + server.address().port;
+  const F = await pair(relay);
+  const whole = parseJoin(await F.share({ routes: [relay] }));
+  const narrow = parseJoin(await F.share({ routes: [relay], scope: { dbs: ['w1'] }, readsAll: true }));
+  assert.equal(narrow.key, whole.key, 'why: the narrowed link holds the same key, and whoever holds it reads every database');
+  await assert.rejects(F.share({ routes: [relay], scope: { dbs: ['w1'] } }), (e) => e.code === 'SCOPE_READS_ALL');
+  await assert.rejects(F.mirrorLink({ routes: [relay], scope: { dbs: ['w1'] } }), (e) => e.code === 'SCOPE_READS_ALL');
 });

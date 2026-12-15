@@ -23,11 +23,7 @@ test('a mirror is an explicit second choice, not the nudge', () => {
   assert.ok(html.indexOf('No view-only devices are linked') < 0, 'no empty mirror shelf');
 });
 
-test('the scope picker names databases and defaults to everything', () => {
-  assert.ok(ui.includes('What the new device keeps'), 'the choice is asked');
-  assert.ok(ui.includes('Whole space'), 'the default names itself');
-  assert.ok(ui.includes('Chosen databases'), 'narrowing is explicit');
-  assert.ok(ui.includes('New tables and files arrive read-only'), 'the limit of a narrowed link is stated');
-  assert.ok(html.includes('scopePickerHtml()'), 'the picker is in the page');
-  assert.ok(html.includes('keeps what this device keeps') === false, 'no stale copy');
+test('no narrowed link is offered: a link always carries the key to the whole space', () => {
+  assert.ok(!ui.includes('Chosen databases') && !ui.includes('function scopePickerHtml'), 'the choice that could not be kept is gone');
+  assert.ok(!html.includes('scopePickerHtml()'), 'and the page asks for no picker');
 });

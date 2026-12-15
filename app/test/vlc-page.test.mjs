@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+import { page as wholePage, rulesFor } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const reply = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
@@ -86,9 +87,9 @@ test('the Settings card appears only where a server can reach VLC, says what the
   t.api.setVlcPref('app'); assert.equal(t.stored.get('eodb-player'), 'app'); assert.ok(!/<input type="checkbox" checked /.test(t.api.vlcCardHtml()), 'unchecked');   // regex-ok: our own markup
   assert.match(t.api.vlcCardHtml(), /play in the app’s own player|play in the app\u2019s own player/); t.api.setVlcPref('vlc'); assert.equal(t.stored.has('eodb-player'), false);
   t.api.setState({ supported: true, installed: false }); assert.match(t.api.vlcCardHtml(), /VLC was not found on this computer\. It is a free player: <a href="https:\/\/www\.videolan\.org\/vlc\/"/);
-  const page = read('index.html'); assert.match(page, /<script src="\.\/vlc\.js"><\/script>/); assert.ok(page.includes("if(typeof vlcTry==='function'&&await vlcTry(m,from))return;stopPlayer();"), 'Play asks VLC first, and the app\'s player is what is left');
+  const page = wholePage(); assert.match(page, /<script src="\.\/vlc\.js"><\/script>/); assert.ok(page.includes("if(typeof vlcTry==='function'&&await vlcTry(m,from))return;stopPlayer();"), 'Play asks VLC first, and the app\'s player is what is left');
   assert.ok(page.includes("(vl?' in VLC':'')") && page.includes("playApp(\\''+id+'\\','+(at||0)+')\">Play in the app"), 'the sheet says which, and offers the other'); assert.ok(page.includes("(typeof vlcAudioBtn==='function'?vlcAudioBtn(x):'')") && page.includes("(typeof vlcCardHtml==='function'?vlcCardHtml():'')"));
-  const css = page.slice(page.indexOf('#vlcbar{'), page.indexOf('body.explore #main')); assert.ok(css.length > 300 && !/#[0-9a-fA-F]{3,8}\b/.test(css.replace(/#vlcbar/g, '')), 'no colour written into it'); assert.ok(read('installs.mjs').includes("'app/vlc.js'") && read('installs.mjs').includes("'app/vlc-bridge.mjs'"));   // regex-ok: reading our own CSS for colours
+  const css = rulesFor(/#vlcbar|\.vlc/);   // regex-ok: selectors assert.ok(css.length > 300 && !/#[0-9a-fA-F]{3,8}\b/.test(css.replace(/#vlcbar/g, '')), 'no colour written into it'); assert.ok(read('installs.mjs').includes("'app/vlc.js'") && read('installs.mjs').includes("'app/vlc-bridge.mjs'"));   // regex-ok: reading our own CSS for colours
 });
 
 test('a stream address: rtsp, rtmp, udp and the like, or a web address that is a playlist or a manifest; a plain web page, a file and a script are not', () => {
@@ -107,5 +108,5 @@ test('playing a stream: in VLC where the page has a server and VLC; with no serv
   const gone = load(); gone.api.setState({ supported: true, installed: false }); assert.equal(await gone.api.vlcStream('rtsp://cam.local/s1'), false); assert.equal(gone.sheets[0].t, 'This needs VLC'); assert.equal(sent.length, 0);
   globalThis.fetch = async () => reply({ error: 'that is not a stream address VLC is given', code: 'BAD' }, 400); const bad = load(); bad.api.setState(USABLE); assert.equal(await bad.api.vlcStream('rtsp://x/y'), false); assert.match(bad.snacks.at(-1), /VLC could not play it \(that is not a stream address VLC is given\)\./);
   globalThis.fetch = async () => reply({ error: 'VLC was not found on this computer', code: 'NO_VLC' }, 501); const missing = load(); missing.api.setState(USABLE); await missing.api.vlcStream('rtsp://x/y'); assert.equal(missing.api.vlcUsable(), false, 'remembered');
-  const page = read('index.html'); assert.ok(page.includes("function streamRow(q){const a=typeof vlcStreamAddress==='function'?vlcStreamAddress(q):null;") && page.includes("const sr=typeof streamRow==='function'?streamRow(q):null;if(sr)JUMP.unshift(sr);"), 'offered first in the search box');
+  const page = wholePage(); assert.ok(page.includes("function streamRow(q){const a=typeof vlcStreamAddress==='function'?vlcStreamAddress(q):null;") && page.includes("const sr=typeof streamRow==='function'?streamRow(q):null;if(sr)JUMP.unshift(sr);"), 'offered first in the search box');
 });

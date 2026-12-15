@@ -72,13 +72,13 @@ async function mountEditor() {
   if (preview && !ENGINE.mirror) el.ondblclick = () => openFull(id);
   const me = ED = { id, kind, el, preview, dark: isDark(), api: null, dirty: false, timer: 0, save() {}, refresh() {} };
   const changed = () => { if (ro) return; me.dirty = true; clearTimeout(me.timer); me.timer = setTimeout(() => me.save(), SAVE_MS); };
-  el.innerHTML = '<p class="note" style="padding:16px">Opening the editor…</p>';
+  el.innerHTML = '<p class="note u-p16">Opening the editor…</p>';
   try {
     const lib = await editorLib(kind === 'sheet' ? 'sheets' : 'docs');
     if (ED !== me) return;
     el.textContent = '';
     if (kind === 'sheet') startSheet(me, lib, changed, ro); else startDoc(me, lib, changed, ro);
-  } catch (e) { el.innerHTML = '<p class="note" style="padding:16px"></p>'; el.firstChild.textContent = 'The editor could not be loaded: ' + (e && e.message || e); if (ED === me) { ED = null; } }
+  } catch (e) { el.innerHTML = '<p class="note u-p16"></p>'; el.firstChild.textContent = 'The editor could not be loaded: ' + (e && e.message || e); if (ED === me) { ED = null; } }
 }
 
 /* ---- documents ---- */

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+import { page as wholePage, rulesFor } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
@@ -78,8 +79,8 @@ test('the canon section: it asks once for a name picked, says it is looking, the
 });
 
 test('the page loads it, styles it with only the theme\'s own colours (so it follows light and dark), offers it from the search box, and the name\'s panel carries the canon section', () => {
-  const page = read('index.html'), pr = read('pageread.js');
+  const page = wholePage(), pr = read('pageread.js');
   assert.match(page, /<script src="\.\/explore\.js"><\/script>/); assert.ok(page.includes("add('eye','Explore: click into anything','Mode',()=>{toggleExplore();});")); assert.ok(page.includes('if(typeof exSync===\'function\')exSync();'));
-  const css = page.slice(page.indexOf('body.explore #main'), page.indexOf('#pr-layer{position:fixed')); assert.ok(!page.includes('#ex-bar'), 'no button of its own'); assert.ok(css.length > 400); assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(css.replace(/#(ex-bar|ex-panel|main|bz-layer|pr-panel)\b/g, '')), 'no colour written into it: every colour is a variable of the theme'); assert.ok(css.includes('var(--acc)') && css.includes('var(--s1)'));   // regex-ok: reading our own CSS for colours
+  const css = rulesFor(/body\.explore|#ex-/);   // regex-ok: selectors assert.ok(!page.includes('#ex-bar'), 'no button of its own'); assert.ok(css.length > 400); assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(css.replace(/#(ex-bar|ex-panel|main|bz-layer|pr-panel)\b/g, '')), 'no colour written into it: every colour is a variable of the theme'); assert.ok(css.includes('var(--acc)') && css.includes('var(--s1)'));   // regex-ok: reading our own CSS for colours
   assert.ok(pr.includes("(typeof canonHtml === 'function' ? canonHtml(P) : '')")); assert.ok(read('installs.mjs').includes("'app/explore.js'") && read('installs.mjs').includes("'app/canon-bridge.mjs'"));
 });

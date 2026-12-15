@@ -89,7 +89,7 @@ async function mountViewer() {
     if (kind === 'old') return infoCard(el, f, 'this older or closed format has no preview here yet');
     if (kind === 'binary') return infoCard(el, f, 'no preview for this kind of file');
     if (kind === 'text') { const t = textOf(b.bytes.subarray(0, 600000), false); const p = document.createElement('pre'); let shown = t; if (extName(f.name) === 'json') try { shown = JSON.stringify(JSON.parse(t), null, 2); } catch (e) { /* shown as it is */ } p.textContent = shown + (b.bytes.length > 600000 ? '\n\n… the rest is in the download' : ''); el.appendChild(p); return; }
-    el.innerHTML = '<p class="note" style="padding:16px">Opening…</p>';
+    el.innerHTML = '<p class="note u-p16">Opening…</p>';
     if (kind === 'md') {
       const lib = await editorLib('docs'), blocks = await lib.parse(textOf(b.bytes, false), 'markdown'); if (VW !== me) return;
       el.textContent = ''; el.classList.add('edroot', 'ed-doc', 'preview'); const api = lib.mount(el, { blocks: safeBlock(blocks), theme: me.dark ? 'dark' : 'light', editable: false, onChange() {} }); me.destroy = () => api.destroy(); return;

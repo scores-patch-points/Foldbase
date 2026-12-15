@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import * as K from '../vendor/khora-text.js';
 
+import { page as wholePage } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const TEXT = 'Ada Lovelace was an English mathematician. Ada Lovelace worked with Charles Babbage on the Analytical Engine. Charles Babbage designed the Analytical Engine in London. Lovelace wrote the first program for the Analytical Engine. Babbage never built the Analytical Engine. London is the capital of England.';
@@ -88,7 +89,7 @@ test('a lookup that fails says so and can be tried again, and one with no candid
 });
 
 test('nothing is looked up unless the button is pressed, and the page loads the profile after the page reader', () => {
-  const profile = read('wikiprofile.js'), reader = read('pageread.js'), page = read('index.html');
+  const profile = read('wikiprofile.js'), reader = read('pageread.js'), page = wholePage();
   assert.ok(!reader.includes('wpLookup') && !reader.includes('wpSearch'), 'reading a page never asks the outside about a name');
   const callers = [...profile.matchAll(/\bwpLookup\(/g)].length; assert.equal(callers, 2, 'wpLookup is defined and called from the button\'s handler only'); // regex-ok: counting calls in our own source
   assert.ok(profile.includes('onclick="wpLookupPick()"') && profile.includes('Nothing is sent until you press it'));
