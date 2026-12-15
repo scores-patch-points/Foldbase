@@ -10,7 +10,7 @@
 //   limit       whoever opened the link may have kept a copy, and one who works at it can put that same old copy back under the link. They cannot change it.
 import { passFor, PASS_HEADER } from './keys/def-ground/box.mjs';
 import { deadSet } from './history.mjs';
-import { checkedPage, cleanPage } from './publish-site.mjs';
+import { checkedPage, cleanPage, told, standing, documentNow, documents } from './publish-site.mjs';
 
 const te = new TextEncoder(), td = new TextDecoder();
 const subtle = () => globalThis.crypto.subtle;
@@ -115,27 +115,43 @@ export async function turnOff(link, relay, { headers = {}, fetcher = (...a) => f
 }
 
 /* ---- what the log says about links ---- */
-// Like the website's marks, every doubt is resolved toward off: an undone "copy link", a "turn off" the copy had not heard of, a deleted document.
-/** -> { live: Map(doc -> the mark its link stands on), off: [marks whose copy should be gone from the relay], marks } */
-export function foldLinks(entries) {
-  const dead = deadSet(entries), exists = new Set(), made = new Set(), marks = new Map();
-  for (const e of entries) {
-    const b = e.body;
-    if (!b) continue;
-    if (e.op === 'doc+') { made.add(b.id); if (!dead.has(e.id)) exists.add(b.id); }
-    else if (e.op === 'link=' && typeof b.doc === 'string') { if (!marks.has(b.doc)) marks.set(b.doc, []); marks.get(b.doc).push(e); }
-  }
-  const live = new Map(), off = new Map();
+// Like the website's marks, and by the same rule about who wrote them (publish-site.mjs): anyone can turn a link off, and a device sends a document only to a link that the owner made or that it
+// made itself. Every doubt is resolved toward off: an undone "copy link", a "turn off" the copy had not heard of, a deleted document.
+const marksOf = (entries) => {
+  const marks = new Map();
+  for (const e of entries) if (e.op === 'link=' && e.body && typeof e.body.doc === 'string') { if (!marks.has(e.body.doc)) marks.set(e.body.doc, []); marks.get(e.body.doc).push(e); }
+  return marks;
+};
+/**
+ * `who`: the space's owner(). -> { live, out, off, marks }
+ *   live  Map(doc -> the mark of its link), only a link of the owner's or of this device's own: what Copy link uses again and what is sent
+ *   out   Map(doc -> the mark of a link to it that is on, whoever made it): what a person is told, and what Turn off turns off
+ *   off   marks whose copy should be gone from the relay
+ */
+export function foldLinks(entries, { owns, wrote } = {}) {
+  told(owns);
+  const { dead, undone } = standing(entries, told(wrote)), there = documents(entries, undone), made = new Set(), exists = new Set(), marks = marksOf(entries);
+  for (const e of entries) if (e.op === 'doc+' && e.body) { made.add(e.body.id); if (!dead.has(e.id)) exists.add(e.body.id); }
+  const live = new Map(), out = new Map(), off = new Map(), keep = new Set();
   for (const [doc, list] of marks) {
-    const last = list.at(-1), saw = new Set(Array.isArray(last.body.saw) ? last.body.saw : []);
-    const on = !dead.has(last.id) && last.body.on === true && exists.has(doc) && !list.some((e) => e.body.on !== true && !saw.has(e.id));
-    if (on) live.set(doc, last.body);
+    const offs = list.filter((e) => e.body.on !== true), ons = list.filter((e) => e.body.on === true);
+    const counts = (e) => {
+      if (!e || dead.has(e.id) || !there(e)) return false;
+      const saw = new Set(Array.isArray(e.body.saw) ? e.body.saw : []);
+      return offs.every((x) => saw.has(x.id));
+    };
+    const mine = ons.findLast(wrote), any = ons.at(-1);
+    if (counts(mine)) { live.set(doc, mine.body); keep.add(mine.body.reader); }
+    if (counts(any)) {
+      out.set(doc, any.body);
+      if (!ons.some((e) => wrote(e) && e.body.reader === any.body.reader)) keep.add(any.body.reader);   // somebody else's link is left to them; ours is not kept up by their saying it is on
+    }
     const gone = made.has(doc) && !exists.has(doc), unmade = !made.has(doc);   // a document that has not arrived yet is not one that was deleted
-    for (const e of list) if (e.body.on === true && !(on && e.body.reader === last.body.reader) && !unmade) off.set(e.body.reader, { ...e.body, deleted: gone });
+    if (!unmade) for (const e of ons) if (!off.has(e.body.reader) || wrote(e)) off.set(e.body.reader, { ...e.body, deleted: gone });   // taken down where its maker put it, not where a later mark says
   }
-  return { live, off: [...off.values()].filter((m) => ![...live.values()].some((l) => l.reader === m.reader)), marks };
+  return { live, out, off: [...off.values()].filter((m) => !keep.has(m.reader)), marks };
 }
-const before = (entries, doc) => { const list = foldLinks(entries).marks.get(doc) || []; return { saw: list.filter((e) => e.body.on !== true).map((e) => e.id), after: list.at(-1)?.id || null }; };
+const before = (entries, doc) => { const list = marksOf(entries).get(doc) || []; return { saw: list.filter((e) => e.body.on !== true).map((e) => e.id), after: list.at(-1)?.id || null }; };
 /** the body of the entry that says `doc` has this link, showing what it says now */
-export const onMark = (entries, doc, link, relay, now = Date.now()) => ({ doc: doc.id, on: true, relay: relayOrigin(relay), reader: link.reader, owner: link.owner, sign: link.sign, pub: link.pub, page: checkedPage(doc), ...before(entries, doc.id), at: now });
+export const onMark = (entries, doc, link, relay, now = Date.now()) => ({ doc: doc.id, ...documentNow(entries, doc.id), on: true, relay: relayOrigin(relay), reader: link.reader, owner: link.owner, sign: link.sign, pub: link.pub, page: checkedPage(doc), ...before(entries, doc.id), at: now });
 export const offMark = (entries, doc, now = Date.now()) => ({ doc: doc.id, on: false, after: before(entries, doc.id).after, at: now });
