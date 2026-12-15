@@ -63,6 +63,7 @@ import { repack as runRepack, safety as safetyOf, liveFileEntries } from './repa
 import { makeRedundancy } from './redundancy.mjs';
 import { shredFile, shredAudit as auditShred } from './shred.mjs';
 import { makeSecurity, observationsOf } from './commons-security.mjs';
+import { makeSuspect } from './suspect.mjs';
 import { DEPS, starterBundle } from './vaccine-makers.mjs';
 
 // the page's operation names  ->  [pharos kind, cell]. Creating things is INS; setting a value on an existing thing is DEF (so two devices setting the
@@ -408,6 +409,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // A ladder for REPAIR (commons-repair.mjs), off by default (`repair: true`): a name sent to a route and never shown by it is re-sent less and less often. It touches only the repair path
   // of a timer-driven pass: this device's own writes (deliver), and any pass someone asked for, are never held back.
   const ladder = repair ? makeLadder(repair === true ? {} : repair) : null;
+  // SUSPECT PLACES (suspect.mjs): a place that served an invalid object is suspect, one that only lags is lagging and is repaired, not blamed. ADVICE ONLY, and it rides with the trace (`commons`) because telling a lagging place from
+  // a refusing one needs its `sticks`. It weaves nothing and drops nothing; a failure inside it is swallowed. Private to this device, in memory. Surfaced in `routeList()` and `networkSummary()`.
+  const suspects = shadow ? makeSuspect({ self: new Set([writer]), witness: () => witness.state(), label: (uri) => placeName(uri), sticks: (uri) => { const row = (shadow.report() || []).find((x) => x.route === labelOf(uri)); return row && row.sticks ? row.sticks.verdict || null : null; } }) : null;
   const runsOn = new Map(); // relay uri -> 'cloudflare' | 'other', once it has said
   const relayBase = (uri) => (uri.startsWith('relay:') ? uri.slice(6) : uri.startsWith('http:') ? uri.slice(5) : '');
   // The connection type is invisible: a route is just a URI whose scheme names a transport that can store opaque blobs.
@@ -1104,7 +1108,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
           rs = due;
         }
       }
-      visited = rs;
+      visited = rs; if (suspects) rs = suspects.wrap(rs);   // suspect.mjs: what each place serves is checked as it is read (same bytes on, nothing written)
       if (!rs.length) {
         if (behind.length) await handOver(rs);
         if (!handOnly() && !waitingForDevices()) throw new Error(['no usable route to the other devices', ...new Set([...routeHealth.keys()].map(refusedHere).filter(Boolean))].join('; '));   // and why, where this node's own reach is the reason
@@ -1145,6 +1149,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       syncState.last = Date.now(); syncState.error = null; syncState.quarantined = got.quarantined;
       if (syncState.idler) syncState.idler.pass({ found: got.entries > 0 });   // a pass that failed (above) says nothing about quiet and is not counted
       if (got.entries) { recompute(); changed(); }
+      if (suspects) suspects.close({ h, roots });   // what this pass's places served is settled against what the log says of it (suspect.mjs)
       if (dmState && !dmState.closed && !guest) await closeDm().catch(() => {});
       if (await followRekey(rs)) { recompute(); changed(); queueMicrotask(() => { syncOnce(); }); }
       else if (share.removed) { changed(); syncState.error = 'this device was removed from the space'; }
@@ -1615,7 +1620,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     setGate(fn) { syncGate = typeof fn === 'function' ? fn : null; },
     routeList() {
       if (!share) return [];
-      const list = [...new Set([...share.routes, ...learned(), ...localRoutes])].filter((u) => !isHand(u) && !isDirect(u) && !(share.dropped || []).includes(u)).map((uri) => { const x = routeHealth.get(uri), l = memory.state(uri); return { uri, ok: x ? !!x.ok : null, error: x && x.error || null, ...(localRoutes.includes(uri) ? { local: true } : {}), ...(needsKey.has(uri) ? { needsKey: true } : {}), ...(l && (l.misses || l.ms !== null) ? { learned: l } : {}) }; });
+      const list = [...new Set([...share.routes, ...learned(), ...localRoutes])].filter((u) => !isHand(u) && !isDirect(u) && !(share.dropped || []).includes(u)).map((uri) => { const x = routeHealth.get(uri), l = memory.state(uri); return { uri, ok: x ? !!x.ok : null, error: x && x.error || null, ...(localRoutes.includes(uri) ? { local: true } : {}), ...(needsKey.has(uri) ? { needsKey: true } : {}), ...(l && (l.misses || l.ms !== null) ? { learned: l } : {}), ...(suspects ? suspects.row(uri) : {}) }; });
       if (directOn() && (canIntroduce() || space.directPeers().length)) { const n = space.directPeers().length; list.push({ uri: DIRECT, ok: n ? true : null, error: null, peers: n }); }
       return list;
     },
@@ -1782,7 +1787,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** what the badge, the details window and the wizard show: the IDs, this device's role, the places and devices with what each is for, and the verdict on whether everyone can stay in sync */
     networkSummary() {
       const roles = space.placeRoles(), nodes = space.nodeRoles(), audience = space.audience();
-      const places = space.routeList().filter((r) => !isDirect(r.uri) && !isHand(r.uri) && !String(r.error || '').startsWith('refused:')).map((r) => ({ uri: r.uri, ok: r.ok, local: !!r.local, error: r.error || null, role: roles[r.uri], label: placeName(r.uri) }));
+      const places = space.routeList().filter((r) => !isDirect(r.uri) && !isHand(r.uri) && !String(r.error || '').startsWith('refused:')).map((r) => ({ uri: r.uri, ok: r.ok, local: !!r.local, error: r.error || null, role: roles[r.uri], label: placeName(r.uri), ...(r.standing ? { standing: r.standing } : {}) }));
       const marked = space.devices().filter((d) => d.alwaysOn && !nodes.some((n) => n.id === d.id)).map((d) => ({ id: d.id, nodeId: nodeIdOf(space.rootPub, d.pub), self: false, role: 'server', name: d.device || d.name || '' }));
       const everyone = [...nodes, ...marked];
       return { ids: space.ids(), spaceName: name, deviceName, role: nodeRole, founder: !guest, mirror, audience, places, nodes: everyone, missing: core.status(h).dangling, members: space.members().map((m) => ({ pub: m.pub, id: m.id, name: m.name, self: m.self, admin: m.admin, verified: m.verified, changed: m.changed, mine: m.mine })), plan: networkPlan({ places, nodes: everyone, people: audience === 'others' ? 2 : 1, linked: !!share, byHand: handOnly() }), ...(organ ? { redundancy: organ.summary() } : {}) };
