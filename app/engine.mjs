@@ -18,6 +18,7 @@ import { vetRoute, hostsOf, isLoopbackRoute, internalHost, unreachableHere, rout
 import { ids as networkIds, nodeId as nodeIdOf } from './network-id.mjs';
 import { plan as networkPlan } from './network-plan.mjs';
 import { routeMemory, unreachable } from './route-memory.mjs';
+import * as Sw from './sweep.mjs';
 import * as Nostr from './nostr.mjs';
 import * as Ap from './ap.mjs';
 import * as At from './atproto.mjs';
@@ -2613,6 +2614,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     space.quarantineObject = (subject, reason) => space.security.quarantine(subject, reason);
     space.releaseObject = (subject) => space.security.release(subject);
   }
+  // THE FIRST-START SWEEP (sweep.mjs): one canary round trip on each place this space reaches (and any a caller offers: `places`, the ones a person signed in to), to learn which can hold sealed bytes. It runs
+  // when someone calls it, never by itself; one at a time; places this engine is waiting out are left alone. It writes only to the places (one sealed object under a key of its own, taken away where
+  // the place allows it): nothing goes in the log, nothing is sent, no fold changes, and its readings are a secret of this device's store.
+  let sweeping = null;
+  space.sweep = (opts = {}) => sweeping ||= (async () => {
+    try {
+      const { places } = Sw.placesFrom(share ? (await routes()).filter((r) => r.raw && !isHand(r.uri)) : [], opts.places || []);
+      return await Sw.sweep({ passMs: syncMs, stop: () => shut, keep: { load: async () => { const v = await store.getSecret('sweep'); return v ? JSON.parse(td.decode(v)) : null; }, save: (o) => store.putSecret('sweep', te.encode(JSON.stringify(o))) }, ...opts, places });
+    } finally { sweeping = null; }
+  })();
   for (const add of extend) add(space);   // what the app adds to a finished space: Foldbase's tables and automations (space-app.mjs) unless the caller gives its own
   if (file) { try { await space.importFile(file); } catch (e) { space.close(); throw e; } }   // the files in it, now that there is somewhere to keep them
   if (share && autosync) startSync(syncMs);
