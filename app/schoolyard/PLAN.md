@@ -19,4 +19,14 @@ a guess is a proposal until something checks it.
 Typed gaps: checking the gist's expectations needs the reader (matching them against page words would be a pattern match);
 start and end times are not readable by Apple Vision on the saved calendar; no knowledge of websites in general yet.
 
-Whether the box beliefs help is registered in ground-PREREG.md and not yet scored.
+## Scored once (one machine, one run each)
+
+| Test | Arm | Saved of 60 | Exactly right | Form lost |
+|---|---|---|---|---|
+| past-PREREG.md, seeds 1101-1160 (exploratory: restarted after an interrupted run) | no past | 35 | 3 | 24 |
+| | with past | 41 | 4 | 0 |
+| | past, verdicts scrambled | 7 | 0 | 52 |
+| ground-PREREG.md, seeds 1201-1260 | past, buttons only | 37 | 3 | 0 (5 broke) |
+| | plus box beliefs | 50 | 11 | 0 |
+
+Neither falsifier was met. The box beliefs are about this page's own labels: memory of the page, not of websites.
