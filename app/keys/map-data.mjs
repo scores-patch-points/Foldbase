@@ -237,6 +237,7 @@ export const UNPLACED = {
   'portal-node.mjs': 'an outside person\'s node: derives its keys and names from their own secret (PORTALS.md); no cell chosen: reading needed',
   'portal.mjs': 'outside people\'s data sealed and signed under a key they can take back (PORTALS.md); no cell chosen: reading needed',
   'security-demo.mjs': 'a demonstration of the commons security suite',
+  'site-bundle.mjs': 'signs a published website with a key that belongs to that site, so a copy from any host can be checked: signing',
   'vaccine-make.mjs': 'the maker key of a vaccine giver (commons-vaccine): signing; reading needed',
 };
 
