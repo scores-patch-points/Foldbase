@@ -2352,6 +2352,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     frontier() { return core.fold(h).frontier; },
     /** entries that competed on the same address from causally-concurrent writers (e.g. two devices claimed the same trigger). */
     conflicts() { return core.fold(h).conflicts; },
+    /** the places where what this device shows may not be the newest, because part of the history is not here: [{ addr, cell, shown, rivals, behind }] (core.mjs unsettled). Empty when nothing is missing. */
+    unsettled() { return core.unsettled(h); },
     /** a one-time drop between devices of this space, for introducing two of them (live video): sealed under the space key, collected once,
      *  gone within minutes, never part of the log. Uses the relay's /pair contract. */
     signal(label) {
