@@ -65,7 +65,7 @@ export const CLASSES = Object.freeze(['fast', 'slow', 'refused', 'full', 'lying'
 export const CAPS = Object.freeze({ rows: 32, places: 32 });
 export const GIVE_UP_MS = 15_000, BYTES_PER_MS = 32;   // net.mjs: manyCarrier's give-up, and fetchT's "32 KB a second"
 /** the kinds of place a sweep tries, and the kinds it leaves alone with the reason (a route scheme names them: installs.mjs ROUTES) */
-export const SWEPT = Object.freeze(['relay', 'http', 'mailbox', 'outlook', 'jmap', 'matrix', 'filen']);
+export const SWEPT = Object.freeze(['relay', 'http', 'mailbox', 'outlook', 'jmap', 'matrix', 'filen', 'gdrive']);
 export const LEFT_ALONE = Object.freeze({
   lora: 'a shared radio with a duty cycle: one probe is dozens of frames of airtime that other people share',
   webrtc: 'a device met live holds nothing: a probe would be a message to someone\'s other device',
