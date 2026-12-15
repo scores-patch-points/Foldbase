@@ -79,7 +79,12 @@ async function mountViewer() {
   const f = D.files.find((x) => x.hash === hash), b = BLOBS.get(hash); if (!f || !b) return;
   const el = document.createElement('div'), kind = viewKind(f, b.bytes); el.className = 'viewer v-' + kind; slot.appendChild(el);
   const me = VW = { hash, el, dark: isDark(), url: null, destroy: null };
-  const url = (type) => (me.url = URL.createObjectURL(new Blob([b.bytes], { type })));
+  // What is on screen can be opened in a tab of its own, and a blob: address opened that way is a page of this app's origin. An SVG is a page that runs script, so it is shown from a data: address, which is a page of nobody's.
+  const url = (type) => {
+    const t = String(type || '').split(';')[0].trim().toLowerCase();
+    if (t === 'image/svg+xml' || t.endsWith('+xml')) return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new TextDecoder().decode(b.bytes));
+    return (me.url = URL.createObjectURL(new Blob([b.bytes], { type: type || 'application/octet-stream' })));
+  };
   try {
     if (kind === 'image' || kind === 'audio' || kind === 'video') {
       const m = document.createElement(kind === 'image' ? 'img' : kind); m.src = url(MIME[extName(f.name)] || (String(f.type).startsWith(kind + '/') ? f.type : ''));

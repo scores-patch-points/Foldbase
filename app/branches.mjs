@@ -30,6 +30,7 @@ export const BRANCHABLE = new Set([
 export const isBranchable = (op) => BRANCHABLE.has(op);
 
 const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= 64;
+const PLAIN = /^[\w.:-]+$/;   // regex-ok: id format. A branch's id is written into the page's buttons, and another member chooses it.
 const tagOf = (e) => (e.br && isId(e.br) ? e.br : MAIN);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -42,7 +43,7 @@ export function branchesOf(L) {
   for (const e of L) {
     if (e.op !== 'branch+' || !e.ok || !e.body || dead.has(e.id)) continue;
     const { id, name, from } = e.body;
-    if (!isId(id) || id === MAIN || out.has(id)) continue;   // the first to take a name keeps it
+    if (!isId(id) || !PLAIN.test(id) || id === MAIN || out.has(id)) continue;   // the first to take a name keeps it
     out.set(id, { id, name: typeof name === 'string' && name ? name : id, parent: isId(from) ? from : MAIN, entry: e.id, by: e.writer, ts: e.ts, seen: e.seen || [] });
   }
   for (const b of out.values()) if (b.parent !== MAIN && !out.has(b.parent)) b.parent = MAIN;   // made on a branch that is gone: it stands on main
