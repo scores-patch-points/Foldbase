@@ -373,8 +373,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // the page's LOG, kept between calls and extended at the end (viewkept.mjs): `viewAll` and `view` were an object for every entry of the log each time they were asked. stale(): who is refused or has vouched changed; touched(ids): signing did.
   const keptAll = keptList({ entries: () => core.entries(h), include: (e) => !INFRA.has(e.kind) && !!KIND_OP[e.kind] && !refused.has(e.id), shape: (e, seq) => shape(e, seq), count: (x) => x.op === 'branch+' });
   const recompute = () => { keptAll.stale(); const v = A.verifyAccess(h, { roots }); capsNow = v.caps; okSet = new Set(v.counted); refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why)).map((u) => u.id)); sigOf = new Map(); const all = core.entries(h); for (const e of all) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write')); observeVerified(peerReluctance, { entries: all, counted: v.counted, uncounted: v.uncounted }); saveVerified(); };
+  /* A device signs only what it wrote, and its name on an entry does not show that: a link's key can grant any guest name, so an entry under THIS tab's name can come from the network. Such an entry
+     arrives signed by the key that wrote it (nothing unsigned is admitted), so what another key has vouched for is left alone: otherwise anyone with a link could have this device's signature on words
+     of their own. The account's signature is no bar: it signs some of the maker's own retractions before this runs. */
+  const unsignedOwn = () => {
+    const all = core.entries(h), covered = new Set();
+    for (const e of all) if (e.kind === 'signature' && e.body && Array.isArray(e.body.ids) && (e.body.key === dev.pub || !roots[e.body.key])) for (const id of e.body.ids) covered.add(id);
+    return all.filter((e) => e.by === writer && e.kind !== 'signature' && e.kind !== 'device-key' && !covered.has(e.id)).map((e) => e.id);
+  };
   const signNow = () => { if (dead) return 0; if (!core.entries(h).some((e) => e.kind === 'frame')) return 0;   // a dead device signs nothing; a guest has no frame until it has received the founder's
-    const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) { for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } keptAll.touched(e.body.ids); if (e.body.ids.some((id) => { const x = core.entries(h).find((y) => y.id === id); return x && x.kind === 'retract'; })) recompute(); } } return r.signed; };
+    const r = I.signIds(h, dev, unsignedOwn()); if (r.signed) { const e = r.entry; const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) { for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } keptAll.touched(e.body.ids); if (e.body.ids.some((id) => { const x = core.entries(h).find((y) => y.id === id); return x && x.kind === 'retract'; })) recompute(); } } return r.signed; };
   signNow(); recompute();
   // left unsigned by a tab that closed at once: before anything has come from the network, an unsigned entry under this device's name was written here
   for (const e of core.entries(h)) if (!sigOf.has(e.id) && String(e.by).startsWith(guest ? `guest.${devId}.` : `${devId}.`)) mineIds.add(e.id);
@@ -999,6 +1007,38 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if ('mine' in e.body) mine.set(e.body.device, e.body.mine === true);   // only the maker's word counts (a guest's entry is skipped above)
     }
     return { alwaysOn, admin, mine };
+  }
+  /** the owner's keys (each with the writer names it speaks under) and which entries they signed, for `owner()`. Kept until the log or the grants change. */
+  let ownerKept = { n: -1, caps: null };
+  function ownerState() {
+    const all = core.entries(h);
+    if (ownerKept.n === all.length && ownerKept.caps === capsNow) return ownerKept;
+    const account = root ? root.pub : share.root, keys = new Map(), writes = new Set(), signed = new Map();
+    for (const c of capsNow) {
+      if (!c.rights.includes('write')) continue;
+      writes.add(c.subject);
+      const own = `${String(c.subject).slice(0, 8)}.`;
+      if (c.grantedBy === account && c.writer === `${own}*`) keys.set(c.subject, own);   // the device that made the space
+    }
+    const signatures = all.filter((e) => e.kind === 'signature' && e.body && Array.isArray(e.body.ids));
+    const read = (from) => { for (const s of signatures) {
+      const k = s.body.key; if (!from.has(k) || !I.verifyBytes(k, enc8.encode(`pharos-sig/1\n${h.name}\n${[...s.body.ids].sort().join('\n')}`), s.body.sig)) continue;
+      for (const id of s.body.ids) (signed.get(id) || signed.set(id, []).get(id)).push(k);
+    } };
+    read(keys);
+    // the devices it has marked as the owner's. A mark that anybody has taken back is off; only a later mark of the maker's turns it on again.
+    const takenBack = new Set(all.filter((e) => e.kind === 'retract').flatMap((e) => e.of || [])), marked = new Map();
+    for (const e of all) {
+      if (e.kind !== 'device-set' || !e.body || !('mine' in e.body) || typeof e.body.device !== 'string') continue;
+      const by = String(e.by), ks = signed.get(e.id);
+      if (!(ks ? ks.some((k) => by.startsWith(keys.get(k))) : keys.has(dev.pub) && mineIds.has(e.id) && !sigOf.has(e.id) && by.startsWith(keys.get(dev.pub)))) continue;
+      marked.set(e.body.device, e.body.mine === true && !takenBack.has(e.id));
+    }
+    const others = new Map();
+    for (const [pub, on] of marked) if (on && writes.has(pub) && !keys.has(pub)) others.set(pub, `guest.${pub.slice(0, 8)}.`);
+    read(others);
+    for (const [pub, name] of others) keys.set(pub, name);
+    return (ownerKept = { n: all.length, caps: capsNow, keys, signed });
   }
   /** the conversation closes once every device it was made for is in: the invitation is taken back, and each device that joined keeps a grant of its own */
   async function closeDm() {
@@ -1849,6 +1889,21 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     trustsDevice(pub) {
       const account = root ? root.pub : share.root;
       return pub === dev.pub || capsNow.some((g) => g.subject === pub && g.grantedBy === account && !String(g.writer).startsWith('guest.')) || deviceMarks().mine.get(pub) === true || !!verifiedMembers[pub];
+    },
+    /**
+     * whose word decides what leaves this space for the public or for outside people: the website (publish-site.mjs), a document's link (doc-link.mjs), a portal (portal.mjs).
+     * Every member can write every kind of entry, and a writer's name proves nothing, so it is the key that signed: the key of the device that made the space, or of a device
+     * that one has marked as the owner's (markMine). `owns(e)`: an entry of view() that one of those wrote and signed. `wrote(e)`: the same, or one this very device wrote.
+     * `here`: this device is one of them. The answer is of the log as it is now: ask again for each fold.
+     */
+    owner() {
+      const { keys, signed } = ownerState(), here = keys.has(dev.pub);
+      const owns = (e) => {
+        const by = String(e.writer), ks = signed.get(e.id);
+        if (ks) return ks.some((k) => by.startsWith(keys.get(k)));
+        return here && mineIds.has(e.id) && !sigOf.has(e.id) && by.startsWith(keys.get(dev.pub));   // written here a moment ago, not signed yet
+      };
+      return { here, owns, wrote: (e) => owns(e) || (mineIds.has(e.id) && String(e.writer).startsWith(MINE)) };
     },
     async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!PQ.isWrapKey(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text))), sealAad(boxHex)); },
     async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxPrivate && !boxSecret) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await openWrap(w, sealAad(boxPub)))); },

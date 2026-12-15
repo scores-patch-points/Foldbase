@@ -1,8 +1,9 @@
 // publish-site.mjs: a person's public website, built from what they explicitly made public and from nothing else.
 // Publishing cannot be taken back, so the rule holds by construction, not by a filter: "Make public" writes a COPY of what a page says right
-// then (a 'site-page=' entry), and buildSite() reads only those copies and the site's name and domain. It has no path to a document's words,
-// a table, a file or a comment. Editing a page afterwards changes nothing public until the person approves it again. Every doubt is resolved
-// toward private: an undone approval, an undone "make private", an approval that had not seen a "make private" from another device.
+// then (a 'site-page=' entry), and buildSite() reads only those copies and the site's name and domain, and only those that one of the owner's own
+// devices signed: the log is written by every member of the space. It has no path to a document's words, a table, a file or a comment. Editing a
+// page afterwards changes nothing public until the person approves it again. Every doubt is resolved toward private: an undone approval, an undone
+// "make private", an approval that had not seen a "make private" from another device, anybody's "make private", anybody's deletion.
 // The preview is drawn by the same builder, so what is shown is what goes out.
 import { deadSet } from './history.mjs';
 
@@ -97,29 +98,87 @@ export function checkDomain(typed) {
   return { domain: host };
 }
 
+/* ---- whose word counts ---- */
+// Every member of a space can write every kind of entry, with a changed app if not with this one. So nothing here goes out on the word of an entry alone: each fold is told who the owner is
+// (the engine's owner()), and the rule is the same for the website, a document's link (doc-link.mjs) and a portal (portal.mjs): anyone can take a thing down, and only the owner can put it up
+// or bring it back.
+
+/** a fold that was not told who the owner is does not guess */
+export function told(owns) {
+  if (typeof owns !== 'function') throw new TypeError('who may make things public here is not known: pass what the space\'s owner() returns');
+  return owns;
+}
+/**
+ * what has been taken away. `dead`: by anybody's deletion or undo, until the OWNER takes that back, so nobody else's undo brings anything back.
+ * `undone`: by the owner alone, for what must not change on anybody else's word, either way (a domain).
+ */
+export function standing(entries, owns) {
+  const undone = new Set(), dead = new Set();
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (e.body && (e.op === 'tomb+' || (e.op === 'retract' && !undone.has(e.id))) && owns(e)) undone.add(e.body.of);
+  }
+  for (const e of entries) if (e.body && (e.op === 'tomb+' || (e.op === 'retract' && !undone.has(e.id)))) dead.add(e.body.of);
+  return { dead, undone };
+}
+/** what a mark that puts a document out says about it: the entry that made the document, and any deletions of it that had been undone by then */
+export function documentNow(entries, id) {
+  const gone = deadSet(entries), made = entries.findLast((e) => e.op === 'doc+' && e.body && e.body.id === id && !gone.has(e.id));
+  if (!made) return {};
+  const over = entries.filter((e) => e.body && e.op === 'retract' && e.body.of === made.id).map((e) => e.id);
+  return { made: made.id, ...(over.length ? { over } : {}) };
+}
+/** -> (mark) => is the document it put out still there? A mark from before marks named their document's entry ends with any deletion under that id. */
+export function documents(entries, undone) {
+  const made = new Map(), against = new Map();
+  const under = (map, key, e) => { if (!map.has(key)) map.set(key, []); map.get(key).push(e); };
+  for (const e of entries) {
+    if (!e.body) continue;
+    if (e.op === 'doc+') under(made, e.body.id, e);
+    else if (e.op === 'tomb+' || (e.op === 'retract' && !undone.has(e.id))) under(against, e.body.of, e);
+  }
+  const gone = (id, over) => (against.get(id) || []).some((r) => !over.has(r.id));
+  return (mark) => {
+    const b = mark.body, mine = made.get(b.doc) || [];
+    if (typeof b.made === 'string') return mine.some((e) => e.id === b.made) && !gone(b.made, new Set(Array.isArray(b.over) ? b.over : []));
+    return mine.length > 0 && !mine.some((e) => gone(e.id, new Set()));
+  };
+}
+
 /* ---- the site, folded from the log ---- */
-export function foldSite(entries) {
-  const dead = deadSet(entries), exists = new Set(), marks = new Map(), used = new Set();
-  let settings = { title: '', domain: '', sent: [] };
+const HELD = 'made public on a device that is not marked as yours';
+export function foldSite(entries, { owns } = {}) {
+  const { dead, undone } = standing(entries, told(owns)), there = documents(entries, undone);
+  const marks = new Map(), used = new Set(), sent = new Set();
+  let settings = { title: '', domain: '' }, hadDomain = false, otherDomain = '';
   for (const e of entries) {
     const b = e.body;
     if (!b) continue;
-    if (e.op === 'doc+' && !dead.has(e.id)) exists.add(b.id);
-    else if (e.op === 'site=' && !dead.has(e.id)) settings = { title: String(b.title ?? '').trim().slice(0, TITLE_MAX), domain: String(b.domain ?? ''), sent: (Array.isArray(b.sent) ? b.sent : []).filter((f) => typeof f === 'string') };
-    else if (e.op === 'site-page=' && typeof b.doc === 'string') {
+    if (e.op === 'site=') {
+      for (const f of Array.isArray(b.sent) ? b.sent : []) if (typeof f === 'string') sent.add(f);   // what was ever handed over, by any device: nobody can shorten the list of files to delete
+      if (!owns(e)) { otherDomain = checkDomain(b.domain).domain || otherDomain; continue; }
+      if (b.domain) hadDomain = true;
+      if (!undone.has(e.id)) settings = { title: String(b.title ?? '').trim().slice(0, TITLE_MAX), domain: String(b.domain ?? '') };
+    } else if (e.op === 'site-page=' && typeof b.doc === 'string') {
       if (!marks.has(b.doc)) marks.set(b.doc, []);
       marks.get(b.doc).push(e);
       if (b.public === true && nameOk(b.name)) used.add(b.name);
     }
   }
-  const pages = [];
+  const pages = [], held = [];
   for (const [doc, list] of marks) {
-    const last = list.at(-1), saw = new Set(Array.isArray(last.body.saw) ? last.body.saw : []);
-    if (dead.has(last.id) || last.body.public !== true || !nameOk(last.body.name) || !exists.has(doc)) continue;
-    if (list.some((e) => e.body.public !== true && !saw.has(e.id))) continue;
-    pages.push({ doc, name: last.body.name, ...cleanPage(last.body) });
+    const hidden = list.filter((e) => e.body.public !== true);
+    const counts = (e) => {
+      const saw = new Set(Array.isArray(e.body.saw) ? e.body.saw : []);
+      return !dead.has(e.id) && nameOk(e.body.name) && there(e) && hidden.every((x) => saw.has(x.id));
+    };
+    const mine = list.findLast((e) => e.body.public === true && owns(e));
+    if (mine) { if (counts(mine)) pages.push({ doc, name: mine.body.name, ...cleanPage(mine.body) }); continue; }
+    // never made public by the owner and never made private by anyone: a website from before this rule, approved on the owner's phone, looks like this. It is not exported, and not called gone.
+    const theirs = !hidden.length && list.findLast((e) => e.body.public === true);
+    if (theirs && counts(theirs)) held.push({ doc, name: theirs.body.name, title: cleanPage(theirs.body).title });
   }
-  return { settings, pages, marks, used };
+  return { settings, pages, held, marks, used, sent, domainHeld: hadDomain ? '' : otherDomain };
 }
 
 /** what of `doc` may go out, on a website or by link. Throws, with words for the person, when it must not. */
@@ -130,12 +189,14 @@ export function checkedPage(doc) {
   if (!page.title && !page.blocks.length) throw new Error('This page is empty.');
   return page;
 }
-/** the body of the entry that makes `doc` public on the website as it stands now */
-export function approve(entries, doc, now = Date.now()) {
-  const page = checkedPage(doc), { marks, pages } = foldSite(entries), mine = marks.get(doc.id) || [];
-  const taken = new Set(pages.filter((p) => p.doc !== doc.id).map((p) => p.name));
-  // a page keeps its address, even after being private for a while; the first public page is the home page
-  const had = mine.findLast((e) => e.body.public === true && nameOk(e.body.name))?.body.name;
+/** the body of the entry that makes `doc` public on the website as it stands now. `who`: the space's owner(). */
+export function approve(entries, doc, who, now = Date.now()) {
+  const page = checkedPage(doc), { marks, pages, held, sent } = foldSite(entries, who), mine = marks.get(doc.id) || [];
+  const online = (name) => sent.has(`${name}.html`);
+  const taken = new Set([...pages, ...held.filter((p) => online(p.name))].filter((p) => p.doc !== doc.id).map((p) => p.name));
+  // a page keeps its address, even after being private for a while, or the one it went online under from another device; the first public page is the home page
+  const before = mine.filter((e) => e.body.public === true && nameOk(e.body.name));
+  const had = (before.findLast((e) => who.owns(e)) || before.findLast((e) => online(e.body.name)))?.body.name;
   let name = had && !taken.has(had) ? had : !taken.has('index') ? 'index' : null;
   if (!name) {
     const base = slugOf(page.title) || 'page';
@@ -143,10 +204,10 @@ export function approve(entries, doc, now = Date.now()) {
     for (let n = 2; taken.has(name) || name === 'index' || name === '404'; n++) name = `${base}-${n}`;
   }
   // `after` names the mark before this one, so that saying the same thing again is never read as the same entry (and dropped)
-  return { doc: doc.id, public: true, name, title: page.title, blocks: page.blocks, saw: mine.filter((e) => e.body.public !== true).map((e) => e.id), after: mine.at(-1)?.id || null, at: now };
+  return { doc: doc.id, ...documentNow(entries, doc.id), public: true, name, title: page.title, blocks: page.blocks, saw: mine.filter((e) => e.body.public !== true).map((e) => e.id), after: mine.at(-1)?.id || null, at: now };
 }
-/** the body of the entry that takes `doc` out of the site */
-export const withdraw = (entries, doc, now = Date.now()) => ({ doc: doc.id, public: false, after: foldSite(entries).marks.get(doc.id)?.at(-1)?.id || null, at: now });
+/** the body of the entry that takes `doc` out of the site. Anyone's counts. */
+export const withdraw = (entries, doc, now = Date.now()) => ({ doc: doc.id, public: false, after: entries.findLast((e) => e.op === 'site-page=' && e.body && e.body.doc === doc.id)?.id || null, at: now });
 
 /* ---- pages ---- */
 export const PAGE_CSS = 'body{margin:0 auto;max-width:42rem;padding:1.5rem 1rem 4rem;font:18px/1.6 system-ui,sans-serif;color:#1d1d1b;background:#fff;overflow-wrap:anywhere}' +
@@ -189,11 +250,13 @@ ${links}<main>${contentOf({ title, blocks })}</main>
 }
 
 /**
- * The folder GitHub Pages serves: { files: [{ path, text }], pages: [{ doc, title, file }], domain, left: [{ doc, title, why }], remove: [file] }.
- * `left` is what was approved but is held back; `remove` is pages that were public once and are not now (they stay online until deleted there).
+ * The folder GitHub Pages serves: { files: [{ path, text }], pages: [{ doc, title, file }], domain, domainHeld, left: [{ doc, title, why }], remove: [file] }.
+ * `who`: the space's owner(). `left` is what was made public but is held back; `remove` is pages that were public once and are not now (they stay online until
+ * deleted there); `domainHeld` is a domain that only a device not the owner's has named, so whatever CNAME is in place is nobody's business here to change.
  */
-export function buildSite(entries) {
-  const { settings, pages, used } = foldSite(entries), out = [], left = [], taken = new Set();
+export function buildSite(entries, who) {
+  const { settings, pages, held, used, domainHeld } = foldSite(entries, who), out = [], left = [], taken = new Set();
+  const waiting = new Set(held.map((p) => p.name));   // whatever is online under these is left exactly as it is
   for (const p of pages) {
     const found = secretsIn(p);
     if (found.length) { left.push({ doc: p.doc, title: p.title, why: found.join(' and ') }); continue; }
@@ -202,21 +265,22 @@ export function buildSite(entries) {
     taken.add(name);
     out.push({ ...p, file: `${name}.html` });
   }
+  for (const p of held) left.push({ doc: p.doc, title: p.title, why: HELD });
   // with pages left, index.html is written again; with none, the old one is still online and has to go too
-  const remove = [...used].filter((n) => !taken.has(n) && (n !== 'index' || !out.length)).map((n) => `${n}.html`);
-  if (!out.length) return { files: [], pages: [], domain: '', left, remove };
+  const remove = [...used].filter((n) => !taken.has(n) && !waiting.has(n) && (n !== 'index' || !out.length)).map((n) => `${n}.html`);
+  if (!out.length) return { files: [], pages: [], domain: '', domainHeld, left, remove };
 
   out.sort((a, b) => (b.file === 'index.html') - (a.file === 'index.html'));
   const site = settings.title, nav = out.map((p) => ({ file: p.file, title: p.title }));
   const files = out.map((p) => ({ path: p.file, text: htmlOf(p, { site, nav, here: p.file }) }));
-  if (!taken.has('index')) {
+  if (!taken.has('index') && !waiting.has('index')) {
     const list = out.map((p) => ({ t: 'li', html: `<a href="${encodeURIComponent(p.file)}">${esc(p.title || p.file)}</a>` }));
     files.unshift({ path: 'index.html', text: htmlOf({ title: site, blocks: list }, { site, nav: [], here: 'index.html' }) });
   }
   const domain = checkDomain(settings.domain).domain || '';
   if (domain) files.push({ path: 'CNAME', text: `${domain}\n` });
   files.push({ path: '.nojekyll', text: '' });
-  return { files, pages: out.map(({ doc, title, file }) => ({ doc, title, file })), domain, left, remove };
+  return { files, pages: out.map(({ doc, title, file }) => ({ doc, title, file })), domain, domainHeld, left, remove };
 }
 
 /* ---- one file to download ---- */
