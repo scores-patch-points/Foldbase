@@ -29,8 +29,8 @@ function vNearby() {
   if (!window.EODB_NEARBY) return '';
   const [say, button] = nearbySays(window.EODB_NEARBY.status());
   return '<div id="nearbycard"><div class="gt">PHONES NEARBY</div><div class="card"><div class="fh"><b>' + ic('broadcast') + ' ' + say + '</b></div>'
-    + (button ? '<div style="margin-top:8px"><button class="b p" onclick="EODB_NEARBY.ask()">' + button + '</button></div>' : '')
-    + '<div class="note" style="margin-top:6px">Phones with this space sync over Bluetooth with no internet. What is sent is encrypted. Someone listening in with radio equipment could see how much is sent, and device ids, but not what it says.</div></div></div>';
+    + (button ? '<div class="u-mt8"><button class="b p" onclick="EODB_NEARBY.ask()">' + button + '</button></div>' : '')
+    + '<div class="note u-mt6">Phones with this space sync over Bluetooth with no internet. What is sent is encrypted. Someone listening in with radio equipment could see how much is sent, and device ids, but not what it says.</div></div></div>';
 }
 
 /** added to the question before a device is removed, in the app */
@@ -48,7 +48,7 @@ async function findPhone(find) {
   let gaveUp = false;
   bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">' + ic('broadcast') + '</div><h2>Looking for the other phone</h2>'
     + '<p class="sub">Keep Foldbase open on both phones, close together.</p><p class="sub" id="nstate"></p>'
-    + '<button class="b p" id="nask" style="display:none"></button><button class="b g" id="ncancel" style="margin-top:10px">Cancel</button></div></div>');
+    + '<button class="b p" id="nask" style="display:none"></button><button class="b g u-mt10" id="ncancel">Cancel</button></div></div>');
   const paint = () => {
     const s = window.EODB_NEARBY.status(), [say, button] = nearbySays(s), state = document.getElementById('nstate'), ask = document.getElementById('nask');
     if (!state) return;

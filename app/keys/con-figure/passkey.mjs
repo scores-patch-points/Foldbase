@@ -37,8 +37,9 @@ async function ask(credentials, rpId, ids, salt) {
   return { id: b64(got.rawId), prf: new Uint8Array(prf) };
 }
 
-/** make a passkey for this space and lock the password under it. The caller has already checked that the password is the right one. */
-export async function add({ space, password, label = 'Passkey', ...options }) {
+/** make a passkey for this space and lock the password under it. The caller has already checked that the password is the right one. `only`: the space has no password the
+ *  person chose, its key is the recovery key they were handed, so the screens ask for that and not for a password. */
+export async function add({ space, password, label = 'Passkey', only = false, ...options }) {
   const { storage, credentials, rpId } = defaults(options);
   const had = record(space, storage), salt = had ? unb64(had.salt) : random(32);
   const made = await credentials.create({ publicKey: {
@@ -55,7 +56,7 @@ export async function add({ space, password, label = 'Passkey', ...options }) {
   const prf = prfAtMake?.results?.first ? new Uint8Array(prfAtMake.results.first) : (await ask(credentials, rpId, [id], salt)).prf;
   const iv = random(12), ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bound(space, id) }, await lockingKey(prf, salt, 'encrypt'), te.encode(password));
   const now = record(space, storage);
-  storage.setItem(at(space), JSON.stringify({ v: 1, rpId, salt: b64(salt), keys: [...(now?.keys || []), { id, label: String(label).slice(0, 60), made: new Date().toISOString(), iv: b64(iv), ct: b64(ct) }] }));
+  storage.setItem(at(space), JSON.stringify({ v: 1, rpId, salt: b64(salt), ...(only || now?.only ? { only: true } : {}), keys: [...(now?.keys || []), { id, label: String(label).slice(0, 60), made: new Date().toISOString(), iv: b64(iv), ct: b64(ct) }] }));
   return id;
 }
 

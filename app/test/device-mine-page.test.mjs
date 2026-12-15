@@ -28,11 +28,12 @@ function page({ role = 'guest', mine = false, audience = 'me', helpers = [], con
 }
 const helper = { dev: 'h1', box: 'b1', approved: false, name: 'Helper' };
 
-test('1. the Accounts screen offers the providers to the maker and to a device it named', () => {
+test('1. the Logins page offers the providers to the maker and to a device it named', () => {
   for (const [who, args] of [['the maker', { role: 'founder' }], ['a named device', { role: 'guest', mine: true }]]) {
-    const p = page(args); p.run('accountsSheet()');
-    assert.match(p.shown[0][1], /ADD AN ACCOUNT/, who);
-    assert.doesNotMatch(p.shown[0][1], /for other people too/, who);
+    const p = page(args); const drawn = p.run('vLogins()');
+    assert.match(drawn, /keep a copy of your mail/, who);
+    assert.match(drawn, /addAccount\('fastmail'\)/, who);   // regex-ok: our own markup
+    assert.doesNotMatch(drawn, /for other people too/, who);
   }
 });
 
@@ -57,10 +58,10 @@ test('3. connecting an account: a joined device is told why not; a named one goe
 
 test('4. in a space for other people too, no account is offered or taken, whoever asks', async () => {
   for (const args of [{ role: 'founder' }, { role: 'guest', mine: true }]) {
-    const p = page({ ...args, audience: 'others' }); p.run('accountsSheet()');
-    assert.doesNotMatch(p.shown[0][1], /ADD AN ACCOUNT/);
-    assert.match(p.shown[0][1], /for other people too/);
-    assert.doesNotMatch(p.shown[0][1], /Copy the helper command/, 'and no helper is suggested');
+    const p = page({ ...args, audience: 'others' }); const drawn = p.run('vLogins()');
+    assert.doesNotMatch(drawn, /addAccount\(/);   // regex-ok: our own markup
+    assert.match(drawn, /for other people too/);
+    assert.doesNotMatch(drawn, /Copy the helper command/, 'and no helper is suggested');
     await p.run("connectAccount('fastmail')");
     assert.match(p.said.aerr, /for other people too/);
     assert.deepEqual(p.written, []);

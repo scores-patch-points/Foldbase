@@ -11,9 +11,9 @@ const DRV = (() => {
     const gone = new Set(), name = new Map(), folders = [];
     for (const e of LOG) if (e.op === 'retract') gone.add(e.body.of);
     for (const e of LOG) { if (e.op === 'folder=' && e.body.id) name.set(e.body.id, String(e.body.name || '').slice(0, 80)); }
-    for (const e of LOG) if (e.op === 'folder+' && DSEC[e.body.sec] && !gone.has(e.id)) folders.push({ id: e.body.id, sec: e.body.sec, name: name.get(e.body.id) || String(e.body.name || 'Folder').slice(0, 80), parent: e.body.parent || '', eid: e.id });
+    for (const e of LOG) if (e.op === 'folder+' && DSEC[e.body.sec] && !gone.has(e.id)) folders.push({ id: e.body.id, sec: e.body.sec, name: name.get(e.body.id) || String(e.body.name || 'Folder').slice(0, 80), parent: e.body.parent || '', projectId: e.body.projectId || '', eid: e.id });
     const ids = new Set(folders.map((f) => f.id)), place = new Map();
-    for (const e of LOG) if (e.op === 'in=' && e.body.ref && !gone.has(e.id)) place.set(e.body.sec + '|' + e.body.ref, e.body.folder && ids.has(e.body.folder) ? e.body.folder : '');
+    for (const e of LOG) if (e.op === 'in=' && e.body.ref && !gone.has(e.id)) place.set(e.body.sec + '|' + e.body.ref, e.body.folder && (e.body.sec === 'proj' || String(e.body.sec).startsWith('ent:') || ids.has(e.body.folder)) ? e.body.folder : '');
     at = LOG.length; return (v = { folders, ids, place });
   };
 })();
@@ -27,24 +27,26 @@ const goFolder = (sec, id) => { (U.fold ||= {})[sec] = id || ''; render(); };
 /** the bar at the top of each part of Drive: where you are, the folders here, and the icons (a new folder, and whatever else this part adds) */
 function driveBar(sec, extra = '', noFolderButton = false) {
   const cur = folderOf(sec), trail = pathOf(sec, cur), kids = kidsOf(sec, cur);
-  let h = '<div class="dbar"><nav class="dpath" aria-label="Folders">' + (cur ? '<button onclick="goFolder(\'' + sec + '\',\'\')">' + esc(DSEC[sec]) + '</button>' + trail.map((f, i) => '<i>' + ic('caret-right') + '</i>' + (i === trail.length - 1 ? '<b>' + esc(f.name) + '</b>' : '<button onclick="goFolder(\'' + sec + '\',\'' + f.id + '\')">' + esc(f.name) + '</button>')).join('') : '<b>' + esc(DSEC[sec]) + '</b>') + '</nav>' +
+  let h = '<div class="dbar">' + (cur ? '<button class="tool tback" aria-label="Back" title="Back" onclick="goFolder(\'' + sec + '\',\'' + (trail.length > 1 ? trail[trail.length - 2].id : '') + '\')">' + ic('arrow-left') + '</button>' : '') + '<nav class="dpath" aria-label="Folders">' + (cur ? '<button onclick="goFolder(\'' + sec + '\',\'\')">' + esc(DSEC[sec]) + '</button>' + trail.map((f, i) => '<i>' + ic('caret-right') + '</i>' + (i === trail.length - 1 ? '<b>' + esc(f.name) + '</b>' : '<button onclick="goFolder(\'' + sec + '\',\'' + f.id + '\')">' + esc(f.name) + '</button>')).join('') : '<b>' + esc(DSEC[sec]) + '</b>') + '</nav>' +
     '<span class="itools">' + viewToggle(sec) + extra + (ENGINE.mirror || noFolderButton ? '' : '<button class="ibtn" title="New folder" aria-label="New folder" onclick="newFolder(\'' + sec + '\')">' + ic('folder-plus') + '</button>') + '</span></div>';
   if (kids.length) h += '<div class="fgrid">' + kids.map((f) => '<div class="ftile" data-menu="folder" data-key="' + f.id + '"><button class="fgo" onclick="goFolder(\'' + sec + '\',\'' + f.id + '\')">' + ic('folder') + '<span>' + esc(f.name) + '</span></button>' + (ENGINE.mirror ? '' : '<button class="fmore" aria-label="Rename or delete ' + esc(f.name) + '" onclick="folderMenu(\'' + f.id + '\')">' + ic('dots') + '</button>') + '</div>').join('') + '</div>';
   return h;
 }
+/** the project row of a folder's sheet */
+const folderProjectRow = (id) => (typeof projectSheet === 'function' && D.projects.length ? '<button class="b wide u-mt8" onclick="closeM();projectSheet(\'f:' + id + '\')">' + ic('folder-open') + ' Move or copy to a project</button>' : '');
 const moveBtn = (sec, ref) => (ENGINE.mirror ? '' : '<button class="dmv" aria-label="Move to a folder" title="Move to a folder" onclick="event.stopPropagation();moveSheet(\'' + sec + '\',\'' + esc(ref) + '\')">' + ic('folder') + '</button>');
 
 function newFolder(sec) {
-  bottomSheet('New folder', '<input id="fname" class="txt" placeholder="Folder name" aria-label="Folder name" onkeydown="if(event.key===\'Enter\')saveFolder(\'' + sec + '\')"><button class="b p wide" style="margin-top:8px" onclick="saveFolder(\'' + sec + '\')">Make folder</button>');
+  bottomSheet('New folder', '<input id="fname" class="txt" placeholder="Folder name" aria-label="Folder name" onkeydown="if(event.key===\'Enter\')saveFolder(\'' + sec + '\')"><button class="b p wide u-mt8" onclick="saveFolder(\'' + sec + '\')">Make folder</button>');
   focusId('fname');
 }
 async function saveFolder(sec) {
   const name = document.getElementById('fname').value.trim().slice(0, 80); if (!name) return;
-  const id = uid('fo') + Date.now().toString(36); await appendQ('folder+', { id, sec, name, parent: folderOf(sec) || null }); D = fold(); closeM(); render();
+  const id = uid('fo') + Date.now().toString(36); await appendQ('folder+', { id, sec, name, parent: (U.sel === 'project' && sec === 'home' ? U.pfold : folderOf(sec)) || null }); D = fold(); closeM(); render();
 }
 function folderMenu(id) {
   const f = DRV().folders.find((x) => x.id === id); if (!f || ENGINE.mirror) return;
-  bottomSheet('Folder', '<input id="fren" class="txt" aria-label="Folder name" value="' + esc(f.name) + '" onkeydown="if(event.key===\'Enter\')renameFolder(\'' + id + '\')"><button class="b p wide" style="margin-top:8px" onclick="renameFolder(\'' + id + '\')">Rename</button>' + (f.sec === 'home' ? '<label class="srow">' + ic('image') + '<span>Choose a picture</span><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onchange="folderImage(\'' + id + '\',this.files)"></label>' + (FIC().get('home:' + id) ? '<button class="srow" onclick="folderImageClear(\'' + id + '\')">' + ic('arrow-counter-clockwise') + '<span>Automatic icon</span></button>' : '') : '') + '<button class="srow danger" onclick="deleteFolder(\'' + id + '\')">' + ic('trash') + '<span>Delete folder<small>What is inside goes back to the top of ' + esc(DSEC[f.sec]) + '</small></span></button>');
+  bottomSheet('Folder', '<input id="fren" class="txt" aria-label="Folder name" value="' + esc(f.name) + '" onkeydown="if(event.key===\'Enter\')renameFolder(\'' + id + '\')"><button class="b p wide u-mt8" onclick="renameFolder(\'' + id + '\')">Rename</button>' + (f.sec === 'home' ? '<label class="srow">' + ic('image') + '<span>Choose a picture</span><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onchange="folderImage(\'' + id + '\',this.files)"></label>' + (FIC().get('home:' + id) ? '<button class="srow" onclick="folderImageClear(\'' + id + '\')">' + ic('arrow-counter-clockwise') + '<span>Automatic icon</span></button>' : '') : '') + '<button class="srow danger" onclick="deleteFolder(\'' + id + '\')">' + ic('trash') + '<span>Delete folder<small>What is inside goes back to the top of ' + esc(DSEC[f.sec]) + '</small></span></button>' + folderProjectRow(id));
 }
 async function renameFolder(id) { const n = document.getElementById('fren').value.trim().slice(0, 80); closeM(); if (n) await act('folder=', { id, name: n }); }
 async function deleteFolder(id) {
@@ -206,7 +208,7 @@ async function fetchLink(text, row, forceName, nodes) {
     let name = forceName || decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() || '').replace(/[\\/\r\n]/g, '_').slice(0, 160) || url.hostname; if (!forceName && type === 'text/html' && !/\.html?$/i.test(name)) name += '.html';   // regex-ok: a file name
     const dup = await storeFile({ name, bytes, type, url: url.href, nodes }); row.set(dup || 'Added ' + name);
   } catch (e) {
-    if (!PIM().helpers.length) return row.set('This site does not let the browser read it. A helper device can: connect one in Mail → Accounts', true);
+    if (!PIM().helpers.length) return row.set('This site does not let the browser read it. A helper device can: connect one in Mail → Logins', true);
     await appendQ('url-in+', { id: uid('u') + Date.now().toString(36), url: url.href, ws: U.ws, folder: folderOf('files') || null, ...(forceName ? { name: forceName } : {}), ...(nodes ? { nodes } : {}) }); row.set('Asked your helper to fetch it: it will appear in a minute');
   }
 }

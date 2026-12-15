@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+import { page as wholePage } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 function load({ stored = new Map(), broken = false, space = 'Work', theme = null, extra = {} } = {}) {
@@ -84,7 +85,7 @@ test('every space in a list can show a dot in its own colour, and the sheet offe
 });
 
 test('the page uses it: the script is loaded, the tint is applied on every drawing, each space in the menus has its dot and a way to change it, and the style sheet draws it', () => {
-  const page = read('index.html');
+  const page = wholePage();
   assert.match(page, /<script src="\.\/spacetint\.js"><\/script>/);
   assert.ok(page.includes("if(typeof applySpaceTint==='function')applySpaceTint();"), 'applied when the page is drawn, and a page without the script (a test harness) is not broken by it');
   assert.ok(page.includes("'+spaceDot(x)+'") || page.includes('spaceDot(x)'), 'each space in the list has its dot');

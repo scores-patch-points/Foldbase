@@ -1,0 +1,233 @@
+/* 36-mail.css: Mail, calendar, contacts. */
+
+/* ---- msum: a conversation summed up, and its to-dos ---- */
+.msum { margin: 8px 12px; }
+.msum p { margin: 0 0 4px; }
+.msumt { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.msumt span { flex: 1; min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
+.msumt .b { min-width: 44px; min-height: 44px; }
+.msumt em { color: var(--mut); padding: 0 12px; }
+
+/* ---- mhead ---- */
+.mhead {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+/* ---- m ---- */
+.mbody {
+  margin: 0;
+  padding: 14px 16px 90px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 15px/1.6 system-ui;
+}
+
+/* ---- evrow ---- */
+.evrow {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.evrow>span { flex: 1; min-width: 0; }
+.evrow small,.lmain small { display: block; color: var(--mut); }
+.evrow {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 8px 2px;
+}
+
+/* ---- av ---- */
+.av {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--sel2);
+  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 16px system-ui;
+  font-style: normal;
+}
+.av svg { width: 18px; height: 18px; }
+
+/* ---- evt ---- */
+.evt {
+  flex: none;
+  width: 64px;
+  font: 600 13px system-ui;
+  color: var(--mut);
+  display: flex;
+  flex-direction: column;
+}
+.evt small { font-weight: 400; }
+
+/* ---- evb ---- */
+.evb {
+  flex: 1;
+  min-width: 0;
+  border-left: 3px solid var(--sel2);
+  padding-left: 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- msg ---- */
+.msg { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+
+/* ---- atts ---- */
+.atts {
+  padding: 2px 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ---- att ---- */
+.att {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.att>span {
+  flex: 1;
+  min-width: 140px;
+  overflow-wrap: anywhere;
+}
+.att small { display: block; color: var(--mut); }
+
+/* ---- pcard ---- */
+.pcard {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 4px;
+}
+.pcard small { display: block; color: var(--mut); }
+
+/* ---- pbtns ---- */
+.pbtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 0 4px 8px;
+}
+
+/* ---- today ---- */
+.today { margin: 0 0 6px; }
+
+/* ---- trow ---- */
+.trow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.trow svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--mut);
+}
+.trow span { flex: 1; min-width: 0; }
+.trow b,.trow small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trow small { color: var(--mut); }
+
+/* ---- calhost ---- */
+/* the calendar */
+.calhost {
+  position: relative;
+  height: calc(100dvh - 190px - var(--nlgd-h,0px));
+  min-height: 420px;
+}
+@media (max-width:800px) {
+  .calhost { height: calc(100dvh - 52px - 63px - 130px - var(--nlgd-h,0px)); }
+}
+
+/* ---- calgrid ---- */
+.calgrid { height: 100%; }
+.calgrid .fc {
+  --fc-border-color: var(--line);
+  --fc-page-bg-color: transparent;
+  --fc-neutral-bg-color: var(--sel);
+  --fc-neutral-text-color: var(--mut);
+  --fc-list-event-hover-bg-color: var(--sel);
+  --fc-today-bg-color: rgba(138,180,255,.10);
+  --fc-button-bg-color: var(--sel2);
+  --fc-button-border-color: transparent;
+  --fc-button-text-color: var(--fg);
+  --fc-button-hover-bg-color: var(--sel);
+  --fc-button-hover-border-color: transparent;
+  --fc-button-active-bg-color: var(--acc);
+  --fc-button-active-border-color: transparent;
+  --fc-event-border-color: transparent;
+  --fc-now-indicator-color: var(--bad);
+  font-size: 14px;
+}
+.calgrid .fc .fc-toolbar { gap: 8px; flex-wrap: wrap; }
+.calgrid .fc .fc-toolbar-title { font-size: 18px; }
+.calgrid .fc .fc-button {
+  min-height: 38px;
+  border-radius: 10px;
+  font-size: 13px;
+  text-transform: none;
+}
+.calgrid .fc .fc-button-primary:not(:disabled).fc-button-active { color: var(--bg); }
+.calgrid .fc a { color: inherit; text-decoration: none; }
+.calgrid .fc .fc-event {
+  border-radius: 6px;
+  padding: 0 3px;
+  cursor: pointer;
+}
+.calgrid .fc .fc-list-event { cursor: pointer; }
+.calgrid .fc-theme-standard .fc-scrollgrid { border-radius: 12px; overflow: hidden; }
+@media (max-width:800px) {
+  .calgrid .fc .fc-toolbar { margin-bottom: 8px; }
+  .calgrid .fc .fc-toolbar-title { font-size: 16px; }
+  .calgrid .fc .fc-footer-toolbar { margin-top: 8px; justify-content: center; }
+}
+
+/* ---- calrow ---- */
+.calrow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+.calrow span { flex: 1; min-width: 0; }
+.calrow small { display: block; color: var(--mut); }
+
+/* ---- evd ---- */
+.evd {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--mut);
+}
+
+/* Gmail's dialog (gmail-ui.js): one step, its buttons and, in the desktop app, Google's page inside it */
+#sheet:has(>.gmdlg.wide) { width: min(1080px, 96vw); max-height: 96vh; }
+.gmdlg .gmview { height: min(58vh, 720px); margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--s2); }
+.gmdlg .gmfoot { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 12px; }
+.gmdlg textarea { width: 100%; }

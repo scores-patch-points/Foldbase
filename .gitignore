@@ -46,3 +46,6 @@ tools/editors/node_modules/
 android/build/
 android/debug.keystore
 .claude/
+
+# written by desktop/sync-status.cjs when the app runs from this folder: facts about sync, never to be committed
+sync-status.json

@@ -47,7 +47,7 @@ test('the host object the page is given has every method the Browser screen call
   const sent = new Map([...pre.matchAll(/([px]?)call\('(\w+)'/g)].map((m) => [`${chan[m[1]]}:${m[2]}`, 1]));   // regex-ok: our own source
   const answered = new Set([...main.matchAll(/ipcMain\.handle\(([HPX]) \+ '(\w+)'/g)].map((m) => `${m[1]}:${m[2]}`));   // regex-ok: our own source
   assert.deepEqual([...sent.keys()].filter((n) => !answered.has(n)), [], 'every message the preload sends is answered'); assert.deepEqual([...answered].filter((n) => !sent.has(n)), [], 'and every handler is used');
-  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
+  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
   for (const f of ['tabs', 'private', 'find', 'zoom', 'downloads', 'print', 'bookmarks', 'clear']) assert.ok(pre.includes(`'${f}'`), `feature ${f}`);
 });
 
@@ -74,10 +74,24 @@ test('the package is its own small project (Electron is installed only here, nev
 test('the renderer surface is exactly the allowlist, and any new channel fails here until it is deliberately added', () => {
   const pre = read('desktop/preload.cjs'), main = read('desktop/main.cjs');
   const m = pre.match(/exposeInMainWorld\('foldbaseHost', \{([^}]*)\}\)/); assert.ok(m, 'one surface object');
-  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'extensions', 'passwords'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'extensions', 'gmail', 'passwords', 'system'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.deepEqual([...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((x) => x[1]), ['foldbase:system'], 'the one channel outside a prefix: read-only, processor, memory and disk, and it takes nothing from the page');
   assert.deepEqual([...pre.matchAll(/require\('([^']+)'\)/g)].map((x) => x[1]), ['electron'], 'the preload reaches nothing but the bridge');
   const prefixes = new Set([...main.matchAll(/ipcMain\.handle\((\w) \+/g)].map((x) => x[1]));
   assert.deepEqual([...prefixes].sort(), ['H', 'P', 'X'], 'a new channel prefix (a future shell channel would be one) fails here until the allowlist above names it');
+});
+
+// "My cloud": one channel, registered by claim-run.cjs, not by a prefix in main.cjs, so it is held here
+test('the cloud surface is one channel that answers only the app\'s own window, and only what it lists', () => {
+  const pre = read('desktop/preload.cjs'), run = read('desktop/claim-run.cjs'), main = read('desktop/main.cjs'), hands = read('desktop/claim-hands.cjs');
+  const asked = [...pre.matchAll(/\bask\('(\w+)'/g)].map((m) => m[1]).sort();   // regex-ok: our own source
+  const answered = [...run.matchAll(/what === '(\w+)'/g)].map((m) => m[1]);   // regex-ok: our own source
+  assert.deepEqual(asked, [...new Set(answered)].sort(), 'every message the preload sends is answered, and every answer is used');
+  assert.deepEqual([...run.matchAll(/ipcMain\.handle\((\w+)/g)].map((m) => m[1]), ['CHANNEL']);   // regex-ok: our own source
+  assert.ok(run.includes('window.webContents !== event.sender') && run.includes('own(event.senderFrame?.url'), 'only the app\'s own page is answered');
+  assert.ok(main.includes('createCloud(') && main.includes('own: (url) => !!origin && url.startsWith(`${origin}/`)'), 'its own address');
+  assert.ok(run.includes('sandbox: true') && run.includes('nodeIntegration: false') && run.includes('contextIsolation: true') && !run.includes('preload'), 'the claim\'s views are sandboxed pages with no bridge');
+  assert.ok(!run.includes('persist:') && !run.includes('.debugger') && !(run + hands).includes('sendInputEvent'), 'in memory only, and nothing that could press a button');
 });
 
 test('private tabs through Tor: no way round the proxy, no icon fetched by the screen, and what a private tab opens stays private', () => {
@@ -96,4 +110,23 @@ test('the packed app (pack-mac.mjs) sets the same name and data folder as the ap
   for (const line of ["app.setName('Foldbase');", "app.setPath('userData', path.join(app.getPath('appData'), 'foldbase-desktop'));"]) assert.ok(main.includes(line) && boot.includes(line), line);
   assert.ok(boot.includes("'update.mjs'") && boot.includes('ELECTRON_RUN_AS_NODE') && boot.includes("'--rollback'"), 'the updater, run by the app\'s own Electron, with a way back');
   assert.ok(pack.includes("'archive'") && pack.includes("'app', 'extension', 'desktop'"), 'what goes in is what is committed');
+});
+
+test('what both kinds of page view need is said once: the name the app gives itself, and what counts as visible', () => {
+  const { plainUserAgent, VISIBLE_IN_PAGE } = require('../../desktop/page-rules.cjs');
+  assert.equal(plainUserAgent('Mozilla/5.0 Foldbase/1.0 Chrome/140.0 Electron/45.7.0 Safari/537.36', 'Foldbase'), 'Mozilla/5.0 Chrome/140.0 Safari/537.36');
+  assert.ok(VISIBLE_IN_PAGE.startsWith('const vis = (e) =>'));
+  for (const f of ['browser-host.cjs', 'claim-run.cjs', 'claim-hands.cjs']) assert.ok(read(`desktop/${f}`).includes("require('./page-rules.cjs')"), f);
+  for (const f of ['browser-host.cjs', 'claim-run.cjs']) assert.ok(!read(`desktop/${f}`).includes("startsWith('Electron/')"), `${f} has its own copy of the name rule`);
+});
+
+// Gmail for Mail: one channel, registered by gmail-signin.cjs, held here the way the cloud channel is
+test('the Gmail surface is one channel that answers only the app\'s own window, and only what it lists', () => {
+  const pre = read('desktop/preload.cjs'), run = read('desktop/gmail-signin.cjs'), main = read('desktop/main.cjs');
+  const asked = [...pre.matchAll(/\bgask\('(\w+)'/g)].map((m) => m[1]).sort();   // regex-ok: our own source
+  const answered = [...run.matchAll(/what === '(\w+)'/g)].map((m) => m[1]);   // regex-ok: our own source
+  assert.deepEqual(asked, [...new Set(answered)].sort(), 'every message the preload sends is answered, and every answer is used');
+  assert.deepEqual([...run.matchAll(/ipcMain\.handle\((\w+)/g)].map((m) => m[1]), ['CHANNEL']);   // regex-ok: our own source
+  assert.ok(run.includes('window.webContents !== event.sender') && run.includes('own(event.senderFrame?.url'), 'only the app\'s own page is answered');
+  assert.ok(main.includes('createGmail(') && main.includes('own: (url) => !!origin && url.startsWith(`${origin}/`)'), 'its own address');
 });

@@ -84,7 +84,9 @@ async function groupsMap(dir) {
   return byName;
 }
 
-export async function renderPage(dir, page, { reader = '*', authed = false } = {}) {
+// shared: true is for a stranger (no key) and for anything published: only what was shared with the reader, not even the other rows' names.
+// A key holder's own view keeps listing every row with its fields redacted.
+export async function renderPage(dir, page, { reader = '*', authed = false, shared = false } = {}) {
   const gate = canReadPage(page, reader, { authed, groups: await groupsMap(dir).catch(() => new Map()) });
   if (gate !== true) return { gated: pageAccess(page), cards: [] };
   const rows = await pageRows(dir, page);
@@ -93,7 +95,8 @@ export async function renderPage(dir, page, { reader = '*', authed = false } = {
     const addr = r._addr;
     if (!addr) continue;
     const d = await disclose(dir, reader, addr);
-    cards.push({ addr, disclosed: d.disclosed, redacted: d.redacted, hidden: d.hidden, unreadSealed: d.unreadSealed });
+    if (shared && !Object.keys(d.disclosed || {}).length) continue;
+    cards.push({ addr, disclosed: d.disclosed, redacted: shared ? [] : d.redacted, hidden: d.hidden, unreadSealed: d.unreadSealed });
   }
   return { gated: null, cards };
 }
@@ -106,12 +109,12 @@ function cardHtml(c) {
   return `<article><h3>${esc(c.addr)} ${red}</h3><dl>${body}</dl></article>`;
 }
 
-export async function renderSiteHtml(dir, { reader = '*', authed = false } = {}) {
+export async function renderSiteHtml(dir, { reader = '*', authed = false, shared = false } = {}) {
   const site = await readSite(dir);
   const pages = site.pages.length ? site.pages : [{ path: '/', title: 'Entries' }];
   const sections = [];
   for (const p of pages) {
-    const { gated, cards } = await renderPage(dir, p, { reader, authed });
+    const { gated, cards } = await renderPage(dir, p, { reader, authed, shared });
     const badge = gated ? ` <span class="muted">· ${esc(gated)} · login needed</span>` : '';
     const body = gated ? loginHtml(p, reader) : (cards.length ? cards.map(cardHtml).join('') : '<p class="muted">(no rows)</p>');
     sections.push(`<section><h2>${esc(p.title || p.path)}${badge}</h2>${body}</section>`);
@@ -131,23 +134,24 @@ dt{color:#94a3b8}dd{margin:0;word-break:break-word}</style></head><body>
 }
 
 /** one page by path, for GET /site/<path>. Returns { status, html } — 404 unknown, 401 gated. */
-export async function renderSinglePageHtml(dir, pagePath, { reader = '*', authed = false } = {}) {
+export async function renderSinglePageHtml(dir, pagePath, { reader = '*', authed = false, shared = false } = {}) {
   const site = await readSite(dir);
   const pages = site.pages.length ? site.pages : [{ path: '/', title: 'Entries' }];
   const p = pages.find((x) => (x.path || '/') === pagePath) || null;
   if (!p) return { status: 404, html: null };
-  const { gated, cards } = await renderPage(dir, p, { reader, authed });
+  const { gated, cards } = await renderPage(dir, p, { reader, authed, shared });
   if (gated) return { status: 401, html: `<!doctype html><html><head><meta charset="utf-8"><title>Login needed</title></head><body>${loginHtml(p, reader)}</body></html>` };
   const body = cards.length ? cards.map(cardHtml).join('') : '<p class="muted">(no rows)</p>';
   return { status: 200, html: `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(p.title || p.path)} · ${esc(site.title)}</title></head><body><main><section><h2>${esc(p.title || p.path)}</h2>${body}</section></main></body></html>` };
 }
 
 /**
- * Static export for hosting anywhere. Public pages are written full (reader "*");
- * gated pages are written as a login shell naming who they are for — no rows leave the log.
+ * Static export for hosting anywhere. A published copy cannot be taken back, so only a page whose access SAYS "public" is written full
+ * (reader "*"); a page with no access set, and a log with no site defined, export nothing (the live server still treats unset as public).
+ * Gated pages are written as a bare login shell — no rows, and not the group's name, leave the log.
  * Returns { pages: [{ path, file, access, status }] }.
  */
-export async function exportSite(dir, outDir, { reader = '*' } = {}) {
+export async function exportSite(dir, outDir) {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const site = await readSite(dir);
@@ -159,14 +163,19 @@ export async function exportSite(dir, outDir, { reader = '*' } = {}) {
     const access = pageAccess(p);
     const file = fileOf(p.path || '/');
     const full = path.join(outDir, file);
+    if (p.access === undefined || p.access === null) {
+      fs.rmSync(full, { force: true });   // an earlier export may have written it
+      out.push({ path: p.path, file, access: null, status: 'left-out: not marked public' });
+      continue;
+    }
     fs.mkdirSync(path.dirname(full), { recursive: true });
     if (access === 'public') {
-      const { cards } = await renderPage(dir, p, { reader: '*', authed: false });
+      const { cards } = await renderPage(dir, p, { reader: '*', authed: false, shared: true });
       const body = cards.length ? cards.map(cardHtml).join('') : '<p>(no rows)</p>';
       fs.writeFileSync(full, `<!doctype html><html><head><meta charset="utf-8"><title>${esc(p.title || p.path)}</title></head><body><main>${body}</main></body></html>`);
       out.push({ path: p.path, file, access, status: 'public' });
     } else {
-      fs.writeFileSync(full, `<!doctype html><html><head><meta charset="utf-8"><title>Login needed</title></head><body>${loginHtml(p, reader)}</body></html>`);
+      fs.writeFileSync(full, `<!doctype html><html><head><meta charset="utf-8"><title>Login needed</title></head><body><p>Login needed.</p></body></html>`);
       out.push({ path: p.path, file, access, status: 'login-shell' });
     }
   }

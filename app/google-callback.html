@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Signing in…</title>
+<!-- The page Google sends a web copy of Foldbase back to after "Sign in with Gmail" (register <your address>/google-callback.html as the client's redirect URI).
+     It hands what is after the # in its address to the app that opened it, takes it out of its own address, and closes. It loads nothing and sends nothing anywhere else. -->
+<p style="font:16px system-ui;margin:24px">Signing you in. You can close this window.</p>
+<script>
+  const hash = location.hash;
+  history.replaceState(null, '', location.pathname);
+  if (hash) {
+    const answer = { fbGoogleAuth: true, hash };
+    if (window.opener) window.opener.postMessage(answer, location.origin);
+    if (window.BroadcastChannel) { const c = new BroadcastChannel('fb-google-auth'); c.postMessage(answer); c.close(); }
+  }
+  window.close();
+</script>

@@ -1,0 +1,32 @@
+/* 90-utilities.css: single spacing and sizing choices used across screens. They win over a component's rules, as the inline styles they replace did. */
+
+.u-grow { flex: 1 !important; }
+.u-upright { font-style: normal !important; }
+.u-m0 { margin: 0 !important; }
+.u-my4 { margin: 4px 0 !important; }
+.u-my6 { margin: 6px 0 !important; }
+.u-my8 { margin: 8px 0 !important; }
+.u-mb10 { margin-bottom: 10px !important; }
+.u-mb12 { margin-bottom: 12px !important; }
+.u-mb2 { margin-bottom: 2px !important; }
+.u-mb6 { margin-bottom: 6px !important; }
+.u-mb8 { margin-bottom: 8px !important; }
+.u-push { margin-left: auto !important; }
+.u-mt10 { margin-top: 10px !important; }
+.u-mt12 { margin-top: 12px !important; }
+.u-mt14 { margin-top: 14px !important; }
+.u-mt2 { margin-top: 2px !important; }
+.u-mt4 { margin-top: 4px !important; }
+.u-mt6 { margin-top: 6px !important; }
+.u-mt8 { margin-top: 8px !important; }
+.u-minw0 { min-width: 0 !important; }
+.u-minw140 { min-width: 140px !important; }
+.u-minw150 { min-width: 150px !important; }
+.u-minw180 { min-width: 180px !important; }
+.u-minw200 { min-width: 200px !important; }
+.u-minw220 { min-width: 220px !important; }
+.u-minw260 { min-width: 260px !important; }
+.u-p10 { padding: 10px !important; }
+.u-p16 { padding: 16px !important; }
+.u-p8 { padding: 8px !important; }
+.u-wide { width: 100% !important; }

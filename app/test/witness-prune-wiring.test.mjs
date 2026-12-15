@@ -87,7 +87,7 @@ function world({ engine, relayUrl = '' }) {
     localStorage: { setItem: (k, v) => seen.store.set(k, String(v)), getItem: (k) => (seen.store.has(k) ? seen.store.get(k) : null), removeItem: (k) => seen.store.delete(k) },
     acctName: () => null, acctEngine: () => null, relayOfPage: () => relayUrl, EODB_ACCOUNT: ACCOUNT, EODB_NETUI: NETUI,
     location: { hostname: 'app.test', origin: 'https://app.test', pathname: '/', search: '' }, EODB_ROUTES: [`relay:${relayUrl}`], mailShareOk: () => true,
-    fold: () => ({}), render: () => { seen.renders++; }, refreshInvites: () => {}, refreshLog: () => {}, ic: () => '', spaceLabel: (n) => `the space ${n}`, snack: (t) => seen.snacks.push(t), saveFile() {},
+    fold: () => ({}), render: () => { seen.renders++; }, refreshInvites: () => {}, refreshLog: () => {}, ic: () => '', spaceLabel: (n) => `the space ${n}`, snack: (t) => seen.snacks.push(t), downloadText() {},
     alert: (m) => seen.alerts.push(String(m)), confirm: (m) => { seen.confirms.push(String(m)); return true; },
     navigator: { clipboard: { writeText: async () => {} } }, accountOpenFrame: async () => null, closeAccountFrame() {}, convRegister() {}, accountTick: async () => {}, seedStart: async () => {}, __BOOT: { spaceOf: () => null },
   };

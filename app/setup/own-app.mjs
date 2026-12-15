@@ -1,0 +1,40 @@
+// own-app.mjs: how a person makes their OWN Google app, so that Gmail in Mail depends on nobody else's. Foldbase knows the whole procedure: which page comes
+// next, the one command that does the scripted part, what to press on each page, and what to take back at the end.
+//
+// THE PERSON PRESSES EVERY BUTTON ON GOOGLE'S PAGES, and nothing here clicks, types or reads them. Read 2026-12-14: Google's terms bar "using automated means to
+// access content" against a site's machine-readable instructions (policies.google.com/terms), and console.cloud.google.com/robots.txt disallows everything to all
+// robots. Do not make this drive those pages without the owner deciding that with those two facts in front of them.
+
+/** what gets switched on in the person's project. Switching one on grants nothing: a sign-in still asks for its own permissions, and Mail asks to read mail only. */
+export const APIS = ['gmail.googleapis.com', 'drive.googleapis.com', 'calendar-json.googleapis.com', 'people.googleapis.com'];
+
+export const newProjectId = () => `foldbase-${[...crypto.getRandomValues(new Uint8Array(4))].map((x) => x.toString(16).padStart(2, '0')).join('')}`;
+const isProjectId = (s) => /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(String(s));   // regex-ok: Google's project id format
+
+/** for Google's Cloud Shell: the one part Google offers a supported way to script */
+export function shellCommand(project) {
+  if (!isProjectId(project)) throw new Error('not a project id');   // it goes into a command line: nothing else may
+  return `gcloud projects create ${project} --name="Foldbase Mail" && gcloud services enable ${APIS.join(' ')} --project=${project}`;
+}
+
+/** the client file Google's console downloads -> { clientId, clientSecret }, or null if it is not the kind asked for */
+export function clientFrom(text, desktop) {
+  let c = null; try { const j = JSON.parse(text); c = desktop ? j.installed : j.web; } catch { /* not that file */ }
+  return c && typeof c.client_id === 'string' ? { clientId: c.client_id, clientSecret: String(c.client_secret || '') } : null;
+}
+
+/** the procedure: [{ id, title, open, say: [..], command?, done: 'person' | 'file' | 'allow' }]. `at` names the pages (gmail-read.mjs endpoints). */
+export function steps({ project, desktop, redirect = '', at }) {
+  const console_ = (path) => `${at.console}${path}?project=${encodeURIComponent(project)}`;
+  return [
+    { id: 'twostep', title: 'Turn on 2-Step Verification', open: at.twoStep, done: 'person', say: ['Google’s console requires it. If yours is already on, go on.'] },
+    { id: 'project', title: 'Make the project', open: at.shell, command: shellCommand(project), done: 'person',
+      say: ['Copy the command, paste it into Cloud Shell and press Enter. It makes your project and switches on Gmail, Drive, Calendar and Contacts.', 'If Google asks you to accept its terms or to authorize Cloud Shell, that is yours to decide.'] },
+    { id: 'consent', title: 'Say what the app is', open: console_('/auth/overview'), done: 'person',
+      say: ['Press Get started. App name: Foldbase Mail. Support email: your address.', 'Audience: Personal if it is offered (only you, no weekly sign-in), otherwise External.', 'Agree to the policy if you do, then Create.', 'If you chose External, add your own address under Audience, Test users.'] },
+    { id: 'client', title: 'Make the sign-in client', open: console_('/auth/clients/create'), done: 'file',
+      say: desktop ? ['Application type: Desktop app. Name: Foldbase. Press Create.', 'Press Download JSON. If you do that in Browse, Foldbase takes the file in by itself; otherwise choose it below.']
+        : ['Application type: Web application. Name: Foldbase.', `Under Authorized redirect URIs add exactly: ${redirect}`, 'Press Create, then Download JSON, and choose that file below.'] },
+    { id: 'allow', title: 'Sign in', open: '', done: 'allow', say: ['Press the button. Google opens its own page; read what it asks, and press Allow if you agree.'] },
+  ];
+}

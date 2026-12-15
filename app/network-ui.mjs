@@ -153,29 +153,29 @@ export function peopleHtml(members, h, { founder = false, extra = null } = {}) {
   const { esc, ic } = H(h), P = COPY.people, others = (members || []).filter((m) => !m.self); if (!others.length) return '';
   const rows = others.map((m) => {
     const state = m.changed ? ['c-w', P.changed] : m.verified ? ['c-ok', P.checked] : ['', P.notChecked];
-    return `<div class="mrow">${ic('shield-check')}<span><b>${esc(m.name || P.unnamed)}</b>${m.admin ? ` <i class="chip" style="font-style:normal">${esc(P.admin)}</i>` : ''}${m.mine ? ` <i class="chip c-ok" style="font-style:normal">${esc(P.mine)}</i>` : ''} <i class="chip ${state[0]}" style="font-style:normal">${esc(state[1])}</i><div class="note mono">${esc(m.id)}</div></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${m.verified && !m.changed ? `<button class="b p" type="button" onclick="startConversation('${esc(m.pub)}')">${esc(COPY.conversation.start)}</button>` : ''}${founder && m.verified && !m.changed ? `<button class="b${m.mine ? ' g' : ''}" type="button" onclick="markMine('${esc(m.pub)}',${m.mine ? 'false' : 'true'})">${esc(m.mine ? P.notMine : P.makeMine)}</button>` : ''}${founder && extra ? extra(m) : ''}<button class="b${m.verified ? ' g' : ''}" type="button" onclick="openCheck('${esc(m.pub)}')">${esc(m.verified ? P.again : P.check)}</button></span></div>`;
+    return `<div class="mrow">${ic('shield-check')}<span><b>${esc(m.name || P.unnamed)}</b>${m.admin ? ` <i class="chip u-upright">${esc(P.admin)}</i>` : ''}${m.mine ? ` <i class="chip c-ok u-upright">${esc(P.mine)}</i>` : ''} <i class="u-upright chip ${state[0]}">${esc(state[1])}</i><div class="note mono">${esc(m.id)}</div></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${m.verified && !m.changed ? `<button class="b p" type="button" onclick="startConversation('${esc(m.pub)}')">${esc(COPY.conversation.start)}</button>` : ''}${founder && m.verified && !m.changed ? `<button class="b${m.mine ? ' g' : ''}" type="button" onclick="markMine('${esc(m.pub)}',${m.mine ? 'false' : 'true'})">${esc(m.mine ? P.notMine : P.makeMine)}</button>` : ''}${founder && extra ? extra(m) : ''}<button class="b${m.verified ? ' g' : ''}" type="button" onclick="openCheck('${esc(m.pub)}')">${esc(m.verified ? P.again : P.check)}</button></span></div>`;
   }).join('');
-  return `<div class="gt">${esc(P.title)}</div><div class="note" style="margin-bottom:8px">${esc(P.intro)}${founder ? ' ' + esc(P.mineHelp) : ''}</div>${rows}`;
+  return `<div class="gt">${esc(P.title)}</div><div class="note u-mb8">${esc(P.intro)}${founder ? ' ' + esc(P.mineHelp) : ''}</div>${rows}`;
 }
 /** the invitations to private conversations waiting for this device: [{ id, who }] */
 export function invitesHtml(invites, h) {
   const { esc, ic } = H(h), V = COPY.conversation; if (!invites || !invites.length) return '';
-  return `<div class="gt">${esc(V.invitesTitle)}</div><div class="note" style="margin-bottom:8px">${esc(V.inviteHelp)}</div>` + invites.map((i) => `<div class="mrow">${ic('chat-circle-text')}<span><b>${esc(V.invitedYou(i.who))}</b></span><button class="b p" type="button" onclick="acceptConversation('${esc(i.id)}')">${esc(V.accept)}</button></div>`).join('');
+  return `<div class="gt">${esc(V.invitesTitle)}</div><div class="note u-mb8">${esc(V.inviteHelp)}</div>` + invites.map((i) => `<div class="mrow">${ic('chat-circle-text')}<span><b>${esc(V.invitedYou(i.who))}</b></span><button class="b p" type="button" onclick="acceptConversation('${esc(i.id)}')">${esc(V.accept)}</button></div>`).join('');
 }
 /** what is shown once a conversation has been started: where it is, and the way in */
 export function conversationStartedHtml(name, spaceName, h) {
   const { esc, ic } = H(h), V = COPY.conversation;
-  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(V.startedTitle)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(V.close)}" onclick="closeM()">${ic('x')}</button></div>`
+  return `<div class="fh u-mb6"><h2>${esc(V.startedTitle)}</h2><button class="b g u-push" type="button" aria-label="${esc(V.close)}" onclick="closeM()">${ic('x')}</button></div>`
     + `<div class="nstat ok">${ic('shield-check')}<div><b>${esc(V.started(name))}</b></div></div><button class="b p" type="button" onclick="openConversation('${esc(spaceName)}')">${esc(V.open)}</button>`;
 }
 /** the screen for checking one device: your own code to read out, a box for theirs. `mine` is this device's code (null if it has none yet). */
 export function checkHtml(member, { mine = null } = {}, h) {
   const { esc, ic } = H(h), C = COPY.check;
-  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(C.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(C.close)}" onclick="closeM()">${ic('x')}</button></div>`
-    + `<div class="card" style="margin-bottom:10px"><b>${esc(C.device(member.name, member.id))}</b></div>`
+  return `<div class="fh u-mb6"><h2>${esc(C.title)}</h2><button class="b g u-push" type="button" aria-label="${esc(C.close)}" onclick="closeM()">${ic('x')}</button></div>`
+    + `<div class="card u-mb10"><b>${esc(C.device(member.name, member.id))}</b></div>`
     + `<ol class="nhow">${C.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
     + `<div class="gt">${esc(C.theirs)}</div><div style="display:flex;gap:8px"><input id="checkcode" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.placeholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')checkDevice('${esc(member.pub)}')"><button class="b p" type="button" onclick="checkDevice('${esc(member.pub)}')">${esc(C.button)}</button></div>`
-    + `<div id="checkresult" role="status" aria-live="polite" style="margin-top:10px"></div>`
+    + `<div id="checkresult" role="status" aria-live="polite" class="u-mt10"></div>`
     + `<div class="gt">${esc(C.yours)}</div>${mine ? `<div class="codebig mono" aria-label="${esc(C.yours)}">${esc(mine)}</div><div class="note">${esc(C.yoursHelp)}</div>` : `<div class="note">${esc(C.notReady)}</div>`}`;
 }
 /** what the check said: shown under the box, and read out to a screen reader */
@@ -188,14 +188,14 @@ export function checkResultHtml(ok, h) {
 export function detailsHtml(summary, { link = '', invites = [], extra = null } = {}, h) {
   const { esc, ic } = H(h), D = COPY.details, p = summary.plan;
   const places = p.places.length ? p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))} · ${esc(x.down ? D.notWorking : D.working)}</div></span></div>`).join('') : `<div class="note">${esc(D.none)}</div>`;
-  const devices = summary.nodes.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${named(n.name || n.nodeId, esc)}</b>${n.self ? ` <i class="chip c-ok" style="font-style:normal">${esc(D.here)}</i>` : ''}<div class="note">${esc(n.nodeId)} · ${esc(roleName(n.role))}</div></span></div>`).join('');
+  const devices = summary.nodes.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${named(n.name || n.nodeId, esc)}</b>${n.self ? ` <i class="chip c-ok u-upright">${esc(D.here)}</i>` : ''}<div class="note">${esc(n.nodeId)} · ${esc(roleName(n.role))}</div></span></div>`).join('');
   const add = summary.founder && !summary.mirror
-    ? `<div class="gt">${esc(D.add)}</div><div class="note" style="margin-bottom:8px">${esc(D.addLine)}</div>${link ? `<div style="display:flex;gap:8px"><input class="txt mono" readonly value="${esc(link)}" aria-label="${esc(D.add)}" onclick="this.select()"><button class="b" type="button" onclick="netCopyLink()">${esc(D.copy)}</button><button class="b p" type="button" onclick="netSendLink()">${esc(D.send)}</button></div>` : `<button class="b p" type="button" onclick="netMakeLink()">${esc(D.add)}</button>`}`
+    ? `<div class="gt">${esc(D.add)}</div><div class="note u-mb8">${esc(D.addLine)}</div>${link ? `<div style="display:flex;gap:8px"><input class="txt mono" readonly value="${esc(link)}" aria-label="${esc(D.add)}" onclick="this.select()"><button class="b" type="button" onclick="netCopyLink()">${esc(D.copy)}</button><button class="b p" type="button" onclick="netSendLink()">${esc(D.send)}</button></div>` : `<button class="b p" type="button" onclick="netMakeLink()">${esc(D.add)}</button>`}`
     : `<div class="gt">${esc(D.add)}</div><div class="note">${esc(D.guest)}</div>`;
   const nearby = summary.founder && !summary.mirror ? `<div class="note" style="margin:10px 0 6px">${esc(COPY.beside.buttonLine)}</div><button class="b" type="button" onclick="besideOpen()">${esc(COPY.beside.button)}</button>` : '';
-  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(D.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="Close" onclick="closeM()">${ic('x')}</button></div>`
+  return `<div class="fh u-mb6"><h2>${esc(D.title)}</h2><button class="b g u-push" type="button" aria-label="Close" onclick="closeM()">${ic('x')}</button></div>`
     + invitesHtml(invites, h) + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${named(summary.deviceName, esc)} · ${esc(roleName(summary.role))}</small></div></div>`
-    + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn" style="margin:6px 0">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note" style="margin:6px 0">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
+    + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn u-my6">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note u-my6">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
     + (summary.founder && !summary.mirror ? `<button class="b ${p.state === 'ready' ? 'g' : 'p'}" type="button" onclick="openWizard()">${esc(p.state === 'ready' ? D.change : D.setup)}</button>` : '')
     + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h, { founder: summary.founder && !summary.mirror, extra })}${add}${nearby}`;
 }
@@ -203,7 +203,7 @@ export function detailsHtml(summary, { link = '', invites = [], extra = null } =
 /** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. `canNfc`, `canChirp`: this browser can write a tag, play the short code aloud. */
 export function besideHtml({ canScan = false, canNfc = false, canChirp = false } = {}, h) {
   const { esc, ic } = H(h), C = COPY.beside;
-  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(C.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`
+  return `<div class="fh u-mb6"><h2>${esc(C.title)}</h2><button class="b g u-push" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`
     + `<ol class="nhow">${C.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
     + `<div style="display:flex;justify-content:center"><img id="besideqr" alt="${esc(C.title)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>`
     + `<div class="note" style="text-align:center;margin-top:6px">${esc(C.sasLabel)} <span class="mono" id="besidesas" aria-live="polite"></span></div>`
@@ -213,26 +213,26 @@ export function besideHtml({ canScan = false, canNfc = false, canChirp = false }
     + (canChirp ? `<div class="note">${esc(C.playNote)}</div>` : '')
     + `<div class="gt">${esc(C.theirs)}</div>`
     + (canScan ? `<div id="besidecam" hidden><video id="besidevideo" playsinline muted style="width:100%;max-height:260px;border-radius:8px;background:#000"></video></div><button class="b p" id="besidescan" type="button" onclick="besideScan()">${esc(C.scan)}</button>` : '')
-    + `<div class="note" style="margin-top:8px">${esc(C.paste)}</div><div style="display:flex;gap:8px;margin-top:4px"><input id="besidein" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.pastePlaceholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')besideReply()"><button class="b" type="button" onclick="besideReply()">${esc(C.connect)}</button></div>`
-    + `<div id="besidesays" role="status" aria-live="polite" style="margin-top:10px"><div class="note">${esc(C.waiting)}</div></div>`
-    + `<div class="note" style="margin-top:12px">${esc(C.fine)}</div><div class="note" style="margin-top:6px">${esc(C.vpn)}</div>`;
+    + `<div class="note u-mt8">${esc(C.paste)}</div><div style="display:flex;gap:8px;margin-top:4px"><input id="besidein" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.pastePlaceholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')besideReply()"><button class="b" type="button" onclick="besideReply()">${esc(C.connect)}</button></div>`
+    + `<div id="besidesays" role="status" aria-live="polite" class="u-mt10"><div class="note">${esc(C.waiting)}</div></div>`
+    + `<div class="note u-mt12">${esc(C.fine)}</div><div class="note u-mt6">${esc(C.vpn)}</div>`;
 }
 /** the new device's first screen: a box for the link or code, the camera if this browser can use it, and an ear if it can hear the short code. */
 export function joinHtml({ canScan = false, canListen = false } = {}, h) {
   const { esc, ic } = H(h), C = COPY.join;
-  return `<div class="fh" style="margin-bottom:6px"><h2>${esc(C.title)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="${esc(C.cancel)}" onclick="joinClose()">${ic('x')}</button></div>`
-    + `<div class="note" style="margin-bottom:8px">${esc(C.line)}</div>`
+  return `<div class="fh u-mb6"><h2>${esc(C.title)}</h2><button class="b g u-push" type="button" aria-label="${esc(C.cancel)}" onclick="joinClose()">${ic('x')}</button></div>`
+    + `<div class="note u-mb8">${esc(C.line)}</div>`
     + (canScan ? `<div id="joincam" hidden><video id="joinvideo" playsinline muted style="width:100%;max-height:260px;border-radius:8px;background:#000"></video></div><button class="b p" id="joinscan" type="button" onclick="joinScan()">${esc(C.scan)}</button>` : '')
     + (canListen ? ` <button class="b" id="joinlisten" type="button" onclick="joinListen()">${esc(C.listen)}</button>` : '')
     + `<div style="display:flex;gap:8px;margin-top:8px"><input id="joinin" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.placeholder)}" aria-label="${esc(C.title)}" onkeydown="if(event.key==='Enter')joinGo()"><button class="b" type="button" onclick="joinGo()">${esc(C.go)}</button></div>`
-    + `<div id="joinsays" role="status" aria-live="polite" style="margin-top:10px"></div>`;
+    + `<div id="joinsays" role="status" aria-live="polite" class="u-mt10"></div>`;
 }
 /** what the new device shows while the connection is made: its own code, to be scanned by the first device */
 export function besideShowHtml(h) {
   const { esc } = H(h), C = COPY.join;
   return `<div class="bootwrap"><div class="bootcard"><h2>${esc(C.showTitle)}</h2><p class="sub">${esc(C.showLine)}</p>`
     + `<div style="display:flex;justify-content:center"><img id="besideqr2" alt="${esc(C.showTitle)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px"></div>`
-    + `<button class="b" type="button" style="margin-top:10px" onclick="besideCopy('reply')">${esc(C.showCopy)}</button><div class="note" id="besidesays2" role="status" style="margin-top:10px">${esc(C.showWaiting)}</div></div></div>`;
+    + `<button class="b u-mt10" type="button" onclick="besideCopy('reply')">${esc(C.showCopy)}</button><div class="note u-mt10" id="besidesays2" role="status">${esc(C.showWaiting)}</div></div></div>`;
 }
 
 const card = (id, c, state, esc, extra = '') => {
@@ -244,18 +244,18 @@ const card = (id, c, state, esc, extra = '') => {
 export function wizardHtml(state, summary, have = {}, h) {
   const { esc, ic } = H(h), C = COPY, B = C.buttons, others = state.who === 'others';
   const nav = (back, next, nextLabel) => `<div class="note wwarn" id="wizerr" role="status"></div><div class="wnav">${back ? `<button class="b g" type="button" onclick="wizBack()">${esc(B.back)}</button>` : '<span></span>'}${next ? `<button class="b p" type="button" ${canContinue(state) ? '' : 'disabled'} onclick="wizNext()">${esc(nextLabel || B.next)}</button>` : ''}</div>`;
-  const head = (t) => `<div class="fh" style="margin-bottom:6px"><h2>${esc(t)}</h2><button class="b g" style="margin-left:auto" type="button" aria-label="Close" onclick="closeM()">${ic('x')}</button></div><div class="wdots" aria-hidden="true">${STEPS.map((s) => `<i class="${s === state.step ? 'on' : ''}"></i>`).join('')}</div>`;
+  const head = (t) => `<div class="fh u-mb6"><h2>${esc(t)}</h2><button class="b g u-push" type="button" aria-label="Close" onclick="closeM()">${ic('x')}</button></div><div class="wdots" aria-hidden="true">${STEPS.map((s) => `<i class="${s === state.step ? 'on' : ''}"></i>`).join('')}</div>`;
   const setup = (id, c) => (have[id] ? `<div class="note wready">${esc(C.alreadySetUp)}</div>` : `<div class="wmore"><button class="b p" type="button" onclick="wizSetup('${id}')">${esc(B.setUp)} ${esc(c.name)}</button><span class="note">${esc(c.setup || '')}</span><div id="wizsetup-${id}"></div></div>`);
   if (state.step === 'who') {
-    return head(C.who.title) + ['me', 'others'].map((k) => `<button type="button" class="wpick wbig${state.who === k ? ' on' : ''}" aria-pressed="${state.who === k}" onclick="wizPick('who','${k}')"><b>${esc(C.who[k].name)}</b><span class="note">${esc(C.who[k].line)}</span></button>`).join('') + `<div class="note" style="margin-top:8px">${esc(C.who.note)}</div>` + nav(false, true);
+    return head(C.who.title) + ['me', 'others'].map((k) => `<button type="button" class="wpick wbig${state.who === k ? ' on' : ''}" aria-pressed="${state.who === k}" onclick="wizPick('who','${k}')"><b>${esc(C.who[k].name)}</b><span class="note">${esc(C.who[k].line)}</span></button>`).join('') + `<div class="note u-mt8">${esc(C.who.note)}</div>` + nav(false, true);
   }
   if (state.step === 'meet') {
     const P = C.places;
     const server = `<div class="wdetail"><div class="note">${esc(P.server.good)} ${esc(P.server.caution)}</div>${['browser', 'program'].map((k) => `<button type="button" class="wpick wsmall${state.serverHow === k ? ' on' : ''}" onclick="wizServer('${k}')"><b>${esc(P.server.options[k].name)}</b><span class="note">${esc(P.server.options[k].line)}</span></button>`).join('')}<div id="wizserver"></div></div>`;
-    return head(C.meet.title) + `<div class="note" style="margin-bottom:8px">${esc(C.meet.intro)}</div>`
+    return head(C.meet.title) + `<div class="note u-mb8">${esc(C.meet.intro)}</div>`
       + card('relay', P.relay, state, esc, `<div class="wdetail"><div class="note">${esc(P.relay.good)}</div>${have.relay ? `<div class="note wready">${esc(P.relay.ready)}</div>` : ''}</div>`)
       + card('server', P.server, state, esc, server)
-      + `<div class="note" style="margin-top:8px">${esc(C.meet.rule)}</div>` + nav(true, true);
+      + `<div class="note u-mt8">${esc(C.meet.rule)}</div>` + nav(true, true);
   }
   const p = summary.plan, rows = p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))}</div></span></div>`).join('') + p.servers.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${named(n.name || n.nodeId, esc)}</b><div class="note">${esc(roleName('server'))}</div></span></div>`).join('');
   return head(C.done.title) + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${rows || `<div class="note">${esc(C.done.nothing)}</div>`}`
@@ -273,17 +273,17 @@ export function accountHtml(view, h) {
   let out = `<div class="gt">${esc(A.title.toUpperCase())}</div>`;
   if (v.error) out += `<div class="note" style="color:var(--bad,#c0392b)">${esc(A.failed)}: ${esc(v.error)}</div>`;
   if (!v.have) {
-    out += `<div class="note" style="margin-bottom:8px">${esc(A.intro)}</div>`;
+    out += `<div class="note u-mb8">${esc(A.intro)}</div>`;
     if (v.busy) return out + `<div class="note">${esc(A.starting)}</div>`;
     return out + `<button class="b nadd" onclick="accountStart()">${ic('link')} ${esc(A.start)}</button> <button class="b nadd" onclick="accountJoinAsk()">${ic('plus')} ${esc(A.join)}</button>`;
   }
   const list = (v.devices || []).slice().sort((a, b) => Number(b.self) - Number(a.self) || (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
   if (!v.ready || !list.length) return out + `<div class="note">${esc(A.waiting)}</div><button class="b nadd" onclick="accountOpen()">${ic('broadcast')} ${esc(A.open)}</button>`;
   const active = list.filter((d) => d.status === 'active').length;
-  out += `<div class="note" style="margin-bottom:8px">${esc(A.count(active))}</div>`;
+  out += `<div class="note u-mb8">${esc(A.count(active))}</div>`;
   out += list.map((d) => {
     // this device, when it has no name, is called what it is; another device with no name is not called that. The tag says which is this one only when the name does not already.
-    const name = d.name || (d.self ? A.you : A.unnamed), tag = d.self ? (d.name ? ` <i class="chip c-ok" style="font-style:normal">${esc(A.you)}</i>` : '') : d.status !== 'active' ? ` <i class="chip" style="font-style:normal">${esc(A.gone)}</i>` : '';
+    const name = d.name || (d.self ? A.you : A.unnamed), tag = d.self ? (d.name ? ` <i class="chip c-ok u-upright">${esc(A.you)}</i>` : '') : d.status !== 'active' ? ` <i class="chip u-upright">${esc(A.gone)}</i>` : '';
     const rm = !d.self && d.status === 'active' ? `<button class="b" onclick="accountRemove('${esc(d.pub)}')">${esc(A.remove)}</button>` : '';
     return `<div class="lrow"><div class="lmain ndev">${ic('device-mobile')}<span><b>${esc(name)}</b>${tag}</span></div>${rm}</div>`;
   }).join('');
@@ -301,9 +301,9 @@ export async function accountAddHtml(link, h) {
   let src = '';
   try { src = qr ? await qr(link) : ''; } catch (e) { src = ''; }   // no picture: said on the sheet below, never logged
   const pic = typeof src === 'string' && src.startsWith('data:image/') ? src : '';
-  return `<div class="gt">${esc(A.add)}</div><div class="note" style="margin-bottom:8px">${esc(pic ? A.addScan : A.addHelp)}</div>`
-    + (pic ? `<div style="display:flex;justify-content:center"><img alt="${esc(A.addPicture)}" src="${esc(pic)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>` : `<div class="note" style="margin-bottom:8px">${esc(A.addNoPicture)}</div>`)
-    + `<div class="note" style="margin:8px 0">${esc(A.addCare)}</div><textarea readonly rows="4" style="width:100%" onclick="this.select()">${esc(link)}</textarea>`;
+  return `<div class="gt">${esc(A.add)}</div><div class="note u-mb8">${esc(pic ? A.addScan : A.addHelp)}</div>`
+    + (pic ? `<div style="display:flex;justify-content:center"><img alt="${esc(A.addPicture)}" src="${esc(pic)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>` : `<div class="note u-mb8">${esc(A.addNoPicture)}</div>`)
+    + `<div class="note u-my8">${esc(A.addCare)}</div><textarea readonly rows="4" class="u-wide" onclick="this.select()">${esc(link)}</textarea>`;
 }
 export function allWords() {
   const out = [];

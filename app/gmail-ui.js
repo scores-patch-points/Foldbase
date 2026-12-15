@@ -1,0 +1,272 @@
+// gmail-ui.js: the Gmail part of Mail. Sign in, the inbox, one message. Read-only, and nothing it reads is written into the space: it is held in this page's memory
+// and gone on reload or sign-out. How it signs in and what it may ask are gmail-read.mjs (window.EODB_GMAIL) and, in the desktop app, desktop/gmail-signin.cjs.
+// The desktop app has a second way, with no setup: the newest unread, read with the Google sign-in its own Browser keeps.
+//
+// WHATEVER TAKES CLICKS TO GET THROUGH HAPPENS IN ONE DIALOG: signing in, making your own Google app and, in the desktop app, Google's own pages, shown inside
+// it. The person presses everything on those pages; Foldbase shows the page, says what to press and keeps the place (setup/own-app.mjs).
+'use strict';
+
+// id: a number that changes at sign-in and sign-out, so an answer that arrives late for an earlier sign-in is dropped
+const GMAIL = { id: 0, token: null, until: 0, desk: null, asked: false, address: '', items: null, next: '', busy: false, waiting: null, error: '', open: new Map() };
+const gmailDesk = () => (window.foldbaseHost && window.foldbaseHost.gmail) || null;
+const gmailAt = () => window.EODB_GMAIL.endpoints(window.EODB_GOOGLE_STANDIN || '');
+const gmailClientId = () => String(window.EODB_GOOGLE_CLIENT_ID || localStorage.getItem('eodb-gmail-client') || '').trim();   // each person's own app: none is built in
+const gmailSigned = () => (gmailDesk() ? !!(GMAIL.desk && GMAIL.desk.signedIn) : !!GMAIL.token && GMAIL.until > Date.now());
+// unread with no setup (desktop only): the choice to show it is kept on this device, the mail is not
+const GMAIL_UNREAD = { asked: false, busy: false, out: false, feed: null, error: '', at: null };
+const gmailUnreadCan = () => !!(gmailDesk() && gmailDesk().unread);
+const gmailUnreadChosen = () => gmailUnreadCan() && localStorage.getItem('eodb-gmail-unread') === '1';
+/** is Mail showing Gmail messages (vMail leaves its empty state out then) */
+const gmailOn = () => gmailSigned() || (gmailUnreadChosen() && !!(GMAIL_UNREAD.feed && GMAIL_UNREAD.feed.items.length));
+const gmailDraw = () => { if (U.sel === 'mail') render(); gmailDialogDraw(); };
+/** the Android app's window cannot show Google's sign-in, and a shared view of someone's space is not the place for this device's mail */
+const gmailHere = () => !!window.EODB_GMAIL && !window.EODB_SHELL && !ENGINE.mirror;
+
+async function gmailAsk(what, arg) {   // the desktop app's main process
+  const r = await gmailDesk()[what](arg);
+  if (!r) throw new Error('The app did not answer.');
+  if (r.error) throw Object.assign(new Error(r.error), { code: r.code });
+  return r;
+}
+const gmailReading = () => window.EODB_GMAIL.gmailReader(gmailDesk() ? (path) => gmailAsk('get', path) : window.EODB_GMAIL.webGet(GMAIL.token, gmailAt()));
+
+function gmailForget(say = '') {
+  GMAIL.id++; GMAIL.token = null; GMAIL.until = 0; GMAIL.address = ''; GMAIL.items = null; GMAIL.next = ''; GMAIL.busy = false; GMAIL.error = say; GMAIL.open.clear();
+  if (GMAIL.desk) GMAIL.desk.signedIn = false;
+}
+function gmailFailed(e) { if (e && e.code === 'signed-out') gmailForget(e.message); else GMAIL.error = String((e && e.message) || e); }
+
+async function gmailLoad(older = false) {
+  if (GMAIL.busy || !gmailSigned()) return;
+  const mine = GMAIL.id; GMAIL.busy = true; GMAIL.error = ''; gmailDraw();
+  try {
+    const G = gmailReading(), address = GMAIL.address || await G.address(), got = await G.inbox({ page: older ? GMAIL.next : '' });
+    if (mine !== GMAIL.id) return;
+    GMAIL.address = address; GMAIL.items = older ? [...(GMAIL.items || []), ...got.items] : got.items; GMAIL.next = got.next;
+  } catch (e) { if (mine !== GMAIL.id) return; gmailFailed(e); if (!GMAIL.items && gmailSigned()) GMAIL.items = []; }
+  GMAIL.busy = false; gmailDraw();
+}
+
+async function gmailSignIn() {
+  GMAIL.error = ''; gmailGuideUnwatch();
+  const desk = gmailDesk();
+  try {
+    if (desk) {
+      if (!GMAIL.desk || !GMAIL.desk.configured) return gmailDialog('setup');
+      GMAIL.waiting = { cancel: () => { desk.cancel(); } }; gmailDialog('wait');
+      const state = await gmailAsk('signIn'); GMAIL.waiting = null; gmailForget(); GMAIL.desk = state;
+    } else {
+      if (window.foldbaseHost) throw new Error('Update the Foldbase app to sign in with Gmail.');   // an older app window: a popup from it would answer nobody
+      if (!window.EODB_GMAIL.isClientId(gmailClientId())) return gmailDialog('setup');
+      const go = window.EODB_GMAIL.signInWeb({ clientId: gmailClientId(), at: gmailAt() });   // before any await: the popup must open from the tap
+      GMAIL.waiting = go; gmailDialog('wait');
+      const got = await go.done; if (GMAIL.waiting !== go) return; GMAIL.waiting = null; gmailForget(); GMAIL.token = got.token; GMAIL.until = got.until;
+    }
+    GMAIL_GUIDE.at = -1; if (GMAIL_DLG.kind) closeM();
+  } catch (e) {
+    GMAIL.waiting = null;
+    if (!(e && e.code === 'cancelled')) { GMAIL.error = String((e && e.message) || e); if (!GMAIL_DLG.kind) return gmailDialog('wait'); }
+  }
+  gmailDraw();
+}
+function gmailCancel() { const w = GMAIL.waiting; GMAIL.waiting = null; if (w) w.cancel(); }
+
+async function gmailSignOut() {
+  const token = GMAIL.token, desk = gmailDesk();
+  gmailForget(); U.mid = null; gmailDraw();
+  if (desk) { try { GMAIL.desk = await gmailAsk('signOut'); } catch (e) { GMAIL.error = e.message; } gmailDraw(); }
+  else if (token) await window.EODB_GMAIL.revoke(token, gmailAt());
+}
+
+/* ---- the dialog: kind is null | 'setup' | 'guide' | 'wait' | 'page' ---- */
+const GMAIL_DLG = { kind: null, drawn: '', url: '', title: '', say: '', view: '', box: '', timer: null };
+function gmailDialog(kind, more = {}) { Object.assign(GMAIL_DLG, { kind, drawn: '' }, more); gmailDialogDraw(); if (U.sel === 'mail') render(); }
+/** however the dialog is closed, what it started is put away with it */
+function gmailDialogClosed() {
+  const was = GMAIL_DLG.kind; Object.assign(GMAIL_DLG, { kind: null, drawn: '' }); gmailGuideUnwatch(); gmailViewShow(''); gmailCancel();
+  if (was === 'page' && gmailUnreadChosen()) gmailUnreadLoad();
+  gmailDraw();
+}
+function gmailDialogDraw() {
+  if (!GMAIL_DLG.kind) return;
+  const d = { setup: gmailSetupDialog, guide: gmailGuideDialog, wait: gmailWaitDialog, page: gmailPageDialog }[GMAIL_DLG.kind]();
+  if (d.html !== GMAIL_DLG.drawn) { GMAIL_DLG.drawn = d.html; openCenter(d.html); window.KEEP_CLOSE = gmailDialogClosed; }
+  // what went wrong is written into its place, so that saying it never redraws the dialog and loses what was typed
+  const alert = document.getElementById('gmerr'); if (alert) { alert.textContent = (GMAIL_DLG.kind === 'guide' && GMAIL_GUIDE.why) || GMAIL.error; alert.hidden = !alert.textContent; }
+  gmailViewShow(d.url);
+}
+/** one dialog: a title, what to do, the page of Google's (desktop) and the buttons */
+function gmailFrame({ title, sub = '', body, foot, url = '' }) {
+  const page = gmailDesk() && gmailDesk().view ? url : '';
+  return { url: page, html: '<div class="gmdlg' + (page ? ' wide' : '') + '"><div class="fh"><b>' + esc(title) + '</b>' + (sub ? '<span class="note">' + esc(sub) + '</span>' : '') + '<button class="b g" aria-label="Close" onclick="closeM()">&times;</button></div>' +
+    body + '<div class="alert" id="gmerr" role="alert" hidden></div>' + (page ? '<div id="gmview" class="gmview"></div>' : '') + '<div class="gmfoot">' + foot + '</div></div>' };
+}
+const gmailButton = (label, call, main = false) => '<button class="b' + (main ? ' p' : '') + '" onclick="' + call + '">' + label + '</button>';
+
+/* Google's page inside the dialog (desktop): a view of the app's own laid over the box left for it, in the profile the Browser keeps */
+function gmailViewShow(url) {
+  const desk = gmailDesk(); if (!desk || !desk.view) return;
+  if (url !== GMAIL_DLG.view) { GMAIL_DLG.view = url; GMAIL_DLG.box = ''; if (url) desk.view(url); else desk.hide(); }
+  if (url && !GMAIL_DLG.timer) GMAIL_DLG.timer = setInterval(gmailViewPlace, 150);
+  if (!url && GMAIL_DLG.timer) { clearInterval(GMAIL_DLG.timer); GMAIL_DLG.timer = null; }
+  if (url) gmailViewPlace();
+}
+function gmailViewPlace() {
+  const at = document.getElementById('gmview'); let box = { visible: false };
+  if (at) {
+    const r = at.getBoundingClientRect(), x = Math.max(r.left, 0), y = Math.max(r.top, 0), width = Math.min(r.right, innerWidth) - x, height = Math.min(r.bottom, innerHeight) - y;
+    box = { x, y, width, height, visible: width > 100 && height > 100 && document.elementFromPoint(x + width / 2, y + height / 2) === at };   // never over something else
+  }
+  const line = JSON.stringify(box); if (line !== GMAIL_DLG.box) { GMAIL_DLG.box = line; gmailDesk().place(box); }
+}
+const gmailOutside = (url) => window.open(url, '_blank', 'noopener,noreferrer');   // your own browser (the app's window hands it there)
+
+function gmailWaitDialog() {
+  const waiting = !!GMAIL.waiting;
+  return gmailFrame({ title: 'Sign in with Gmail',
+    body: waiting ? '<p class="note">Finish the sign-in in ' + (gmailDesk() ? 'your own browser' : 'the Google window') + '. Read what Google asks, and press Allow if you agree.</p>' : '',
+    foot: waiting ? gmailButton('Cancel', 'closeM()') : gmailButton('Change setup', "gmailDialog('setup')") + gmailButton('Try again', 'gmailSignIn()', true) });
+}
+function gmailPageDialog() { return gmailFrame({ title: GMAIL_DLG.title, body: '<p class="note">' + esc(GMAIL_DLG.say) + '</p>', foot: gmailButton('Done', 'closeM()', true), url: GMAIL_DLG.url }); }
+
+/* ---- setting up by hand ---- */
+/** fills the two fields from the client file Google's console downloads; the person still presses Save, which keeps the sign-in window tied to their tap */
+async function gmailPickFile(input) {
+  const file = input.files && input.files[0]; if (!file) return;
+  const c = window.EODB_OWNAPP.clientFrom(await file.text(), !!gmailDesk());
+  if (!c) { GMAIL.error = 'That is not the client file for a ' + (gmailDesk() ? '“Desktop app”' : '“Web application”') + ' client.'; return gmailDraw(); }
+  document.getElementById('gmid').value = c.clientId;
+  const secret = document.getElementById('gmsecret'); if (secret) secret.value = c.clientSecret;
+}
+async function gmailSaveSetup() {
+  const id = (document.getElementById('gmid') || {}).value?.trim() || '', secret = (document.getElementById('gmsecret') || {}).value?.trim() || '';
+  if (!window.EODB_GMAIL.isClientId(id)) { GMAIL.error = 'That is not a Google client ID: it ends in .apps.googleusercontent.com'; return gmailDraw(); }
+  if (gmailDesk()) { try { GMAIL.desk = await gmailAsk('setup', { clientId: id, clientSecret: secret }); } catch (e) { GMAIL.error = e.message; return gmailDraw(); } }
+  else localStorage.setItem('eodb-gmail-client', id);
+  return gmailSignIn();
+}
+function gmailSetupDialog() {
+  const desk = !!gmailDesk(), link = (url, t) => '<a href="' + url + '" target="_blank" rel="noopener">' + t + '</a>';
+  return gmailFrame({ title: 'Set up Gmail sign-in once',
+    body: '<p class="note">Google asks every app for an ID of its own. Each person makes theirs, used only by them.</p>' + gmailButton('Walk me through it', 'gmailGuideTo(Math.max(0, GMAIL_GUIDE.at))', true) +
+      '<details class="u-mt10"><summary class="note">I have a client file already, or I will do it myself</summary><ol class="note">' +
+      '<li>In ' + link('https://console.cloud.google.com/', 'Google Cloud') + ' (it asks for 2-Step Verification), make a project and turn on the Gmail API.</li>' +
+      '<li>Under Google Auth Platform, set up the app. Choose <b>Personal</b> if offered (an app only you use); otherwise External, with your address as a test user.</li>' +
+      '<li>Under Data Access, add the scope <span class="txt mono">' + esc(window.EODB_GMAIL.SCOPE) + '</span></li>' +
+      (desk ? '<li>Under Clients, create a client of type <b>Desktop app</b>.</li>'
+        : '<li>Under Clients, create a client of type <b>Web application</b> with this authorized redirect URI:<input class="txt" readonly aria-label="Redirect URI" value="' + esc(window.EODB_GMAIL.redirectUri()) + '" onclick="this.select()"></li>') +
+      '</ol><label class="note">Choose the file Google gave you (client_secret….json) <input type="file" accept=".json,application/json" onchange="gmailPickFile(this)"></label><input id="gmid" class="txt" placeholder="Client ID (ends in .apps.googleusercontent.com)" aria-label="Client ID" autocomplete="off">' +
+      (desk ? '<input id="gmsecret" class="txt u-mt8" type="password" placeholder="Client secret (sealed on this computer)" aria-label="Client secret" autocomplete="off">' : '') + '</details>',
+    foot: gmailButton('Not now', 'closeM()') + gmailButton('Save and sign in', 'gmailSaveSetup()') });
+}
+
+/* ---- your own Google app, walked through ---- */
+const GMAIL_GUIDE = { at: -1, file: '', why: '', watch: null };
+const gmailProject = () => { let p = localStorage.getItem('eodb-gmail-project'); if (!p) { p = window.EODB_OWNAPP.newProjectId(); localStorage.setItem('eodb-gmail-project', p); } return p; };
+const gmailSteps = () => window.EODB_OWNAPP.steps({ project: gmailProject(), desktop: !!gmailDesk(), redirect: gmailDesk() ? '' : window.EODB_GMAIL.redirectUri(), at: (gmailDesk() && GMAIL.desk && GMAIL.desk.at) || gmailAt() });
+function gmailGuideUnwatch() { if (GMAIL_GUIDE.watch) clearInterval(GMAIL_GUIDE.watch); GMAIL_GUIDE.watch = null; }
+function gmailGuideTo(n) { gmailGuideUnwatch(); GMAIL_GUIDE.at = n; GMAIL_GUIDE.why = ''; GMAIL.error = ''; gmailDialog('guide'); }
+function gmailGuideCopy() { const step = gmailSteps()[GMAIL_GUIDE.at]; if (step && step.command) navigator.clipboard.writeText(step.command).then(() => snack('Copied'), () => snack('Select the command and copy it')); }
+/** desktop: while the client step is open, notice the file downloaded from the page in the dialog */
+function gmailGuideWatch(n) {
+  if (GMAIL_GUIDE.watch || !gmailDesk()) return;
+  GMAIL_GUIDE.watch = setInterval(async () => {
+    let r; try { r = await gmailAsk('pickup'); } catch (e) { r = { why: e.message }; }
+    if (GMAIL_GUIDE.at !== n || GMAIL_DLG.kind !== 'guide') return;
+    if (r.found) { GMAIL.desk = r; GMAIL_GUIDE.file = r.file; gmailGuideTo(n + 1); } else if (r.why && r.why !== GMAIL_GUIDE.why) { GMAIL_GUIDE.why = r.why; gmailDialogDraw(); }
+  }, 2000);
+}
+async function gmailGuideFile(input) {
+  const file = input.files && input.files[0]; if (!file) return;
+  const c = window.EODB_OWNAPP.clientFrom(await file.text(), !!gmailDesk());
+  if (!c) { GMAIL_GUIDE.why = 'That is not the client file for a ' + (gmailDesk() ? '“Desktop app”' : '“Web application”') + ' client.'; return gmailDialogDraw(); }
+  if (gmailDesk()) { try { GMAIL.desk = await gmailAsk('setup', c); } catch (e) { GMAIL_GUIDE.why = e.message; return gmailDialogDraw(); } }
+  else localStorage.setItem('eodb-gmail-client', c.clientId);
+  gmailGuideTo(GMAIL_GUIDE.at + 1);
+}
+async function gmailGuideDiscard() { try { GMAIL.desk = await gmailAsk('discard'); GMAIL_GUIDE.file = ''; snack('Deleted'); } catch (e) { GMAIL_GUIDE.why = e.message; } gmailDialogDraw(); }
+
+function gmailGuideDialog() {
+  const all = gmailSteps(), n = GMAIL_GUIDE.at, s = all[n], desk = !!gmailDesk();
+  if (s.done === 'file') gmailGuideWatch(n);
+  const body = '<ul class="note">' + s.say.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+    (s.command ? '<textarea class="txt mono" readonly rows="3" aria-label="Command" onclick="this.select()">' + esc(s.command) + '</textarea>' + gmailButton('Copy the command', 'gmailGuideCopy()') : '') +
+    (s.done === 'file' ? '<label class="note">Or choose the downloaded file yourself <input type="file" accept=".json,application/json" onchange="gmailGuideFile(this)"></label>' : '') +
+    (s.done === 'allow' && GMAIL_GUIDE.file ? '<p class="note">Foldbase took in ' + esc(GMAIL_GUIDE.file) + ' and sealed it. The file still holds your app’s secret. ' + gmailButton('Delete the downloaded file', 'gmailGuideDiscard()') + '</p>' : '') +
+    (s.open ? '<p class="note">You press everything on Google’s page; Foldbase keeps your place.' + (desk ? ' If Google will not sign you in here, use your own browser.' : '') + '</p>' : '');
+  const outside = s.open ? '<button class="b' + (desk ? '' : ' p') + '" data-url="' + esc(s.open) + '" onclick="gmailOutside(this.dataset.url)">' + (desk ? 'Open in my browser' : 'Open the page') + '</button>' : '';
+  return gmailFrame({ title: 'Your own Google app', sub: 'step ' + (n + 1) + ' of ' + all.length + ': ' + s.title, body, url: s.open,
+    foot: (n ? gmailButton('Back', 'gmailGuideTo(' + (n - 1) + ')') : '') + outside + (s.done === 'person' ? gmailButton('Done, next', 'gmailGuideTo(' + (n + 1) + ')', desk) : '') + (s.done === 'file' && (desk ? GMAIL.desk && GMAIL.desk.configured : gmailClientId()) ? gmailButton('Keep the client I have', 'gmailGuideTo(' + (n + 1) + ')') : '') + (s.done === 'allow' ? gmailButton(ic('envelope') + ' Sign in with Gmail', 'gmailSignIn()', true) : '') });
+}
+
+/* ---- unread with no setup ---- */
+async function gmailUnreadLoad() {
+  if (GMAIL_UNREAD.busy) return;
+  Object.assign(GMAIL_UNREAD, { asked: true, busy: true, error: '' }); gmailDraw();
+  let got = { out: false, feed: null, error: '' };
+  try {
+    const r = await gmailAsk('unread'); got.at = r.at;
+    if (r.status === 200) got.feed = window.EODB_GMAIL.readFeed(r.xml, r.at);
+    else if (r.status === 401) got.out = true;
+    else got.error = 'Gmail would not answer (' + r.status + ').';
+  } catch (e) { got.error = String((e && e.message) || e); }
+  Object.assign(GMAIL_UNREAD, gmailUnreadChosen() ? got : { out: false, feed: null, error: '' }, { busy: false }); gmailDraw();   // turned off while it was asking: nothing is kept
+}
+function gmailUnreadStart() { localStorage.setItem('eodb-gmail-unread', '1'); GMAIL_UNREAD.asked = false; gmailDraw(); }
+function gmailUnreadStop() { localStorage.removeItem('eodb-gmail-unread'); Object.assign(GMAIL_UNREAD, { asked: false, out: false, feed: null, error: '' }); gmailDraw(); }
+function gmailUnreadSignIn(url) { gmailDialog('page', { url, title: 'Sign in to Google', say: 'Sign in on Google’s page, then press Done. If Google refuses this window, use Sign in with Gmail instead.' }); }
+function gmailUnreadOpen(url, title) { gmailDialog('page', { url, title: title || 'Gmail', say: 'This is Gmail’s own page.' }); }
+
+function gmailUnreadSection() {
+  if (!gmailUnreadCan()) return '';
+  if (!gmailUnreadChosen()) return '<div class="note" style="padding:0 0 8px"><button class="b" onclick="gmailUnreadStart()">Show unread with no setup</button> The newest unread only, using the Google sign-in this app\'s Browse keeps.</div>';
+  if (!GMAIL_UNREAD.asked) gmailUnreadLoad();
+  const f = GMAIL_UNREAD.feed, home = (GMAIL_UNREAD.at || gmailAt()).web;
+  let h = '<div class="note vis">' + ic('envelope') + ' Unread in Gmail' + (f && f.address ? ' · ' + esc(f.address) : '') + ' <button class="b" onclick="gmailUnreadLoad()">Refresh</button> <button class="b" onclick="gmailUnreadStop()">Turn off</button></div>';
+  if (GMAIL_UNREAD.error) return h + '<div class="alert">' + ic('warning') + ' ' + esc(GMAIL_UNREAD.error) + '</div>';
+  if (GMAIL_UNREAD.out) return h + '<p class="note">This app is not signed in to Google. <button class="b" data-link="' + esc(home) + '" onclick="gmailUnreadSignIn(this.dataset.link)">Sign in to Google</button></p>';
+  if (!f) return h + '<p class="note">Getting your mail…</p>';
+  if (!f.items.length) return h + '<p class="note">No unread mail.</p>';
+  h += f.items.map((m) => '<div class="lrow"><button class="lmain mrow unread" data-link="' + esc(m.link || home) + '" data-title="' + esc(m.subject) + '" onclick="gmailUnreadOpen(this.dataset.link,this.dataset.title)">' + avatar(m.from) +
+    '<span class="mt"><span class="l1"><b>' + esc(nameOf(m.from)) + '</b><time>' + esc(whenText(m.date)) + '</time></span><em>' + esc(m.subject || '(no subject)') + '</em><small>' + esc(m.snippet.slice(0, 110)) + '</small></span></button></div>').join('');
+  return h + (f.count > f.items.length ? '<p class="note">The newest ' + f.items.length + ' of ' + f.count + ' unread.</p>' : '');
+}
+
+/** what Mail's inbox shows for Gmail: the way in, or the inbox */
+function gmailSection() {
+  if (!gmailHere()) return '';
+  if (gmailDesk() && !GMAIL.asked) { GMAIL.asked = true; gmailAsk('status').then((s) => { GMAIL.desk = s; gmailDraw(); }, (e) => { GMAIL.error = e.message; gmailDraw(); }); }
+  const error = GMAIL.error ? '<div class="alert">' + ic('warning') + ' ' + esc(GMAIL.error) + '</div>' : '';
+  if (!gmailSigned()) {
+    const own = gmailDesk() ? !!(GMAIL.desk && GMAIL.desk.configured) : !!localStorage.getItem('eodb-gmail-client');   // an id typed here can be typed again
+    const say = !gmailDesk() && GMAIL.token ? 'Your Gmail sign-in ran out: a web sign-in lasts about an hour.' : 'Read your inbox here. Read-only, shown on this device, never copied into your space.';
+    return error + '<div class="note" style="padding:8px 0"><button class="b" onclick="gmailSignIn()">' + ic('envelope') + ' Sign in with Gmail</button> ' + say + (own ? ' <button class="b g" onclick="gmailDialog(\'setup\')">Change setup</button>' : '') + '</div>' + gmailUnreadSection();
+  }
+  if (GMAIL.items === null && !GMAIL.busy) gmailLoad();
+  let h = error + '<div class="note vis">' + ic('envelope') + ' Gmail' + (GMAIL.address ? ' · ' + esc(GMAIL.address) : '') + ' <button class="b" onclick="gmailLoad()">Refresh</button> <button class="b" onclick="gmailSignOut()">Sign out</button></div>';
+  if (GMAIL.items === null) return h + '<p class="note">Getting your mail…</p>';
+  if (!GMAIL.items.length && !GMAIL.error) h += '<p class="note">Your Gmail inbox is empty.</p>';
+  h += GMAIL.items.map((m) => '<div class="lrow"><button class="lmain mrow' + (m.unread ? ' unread' : '') + '" data-gmail="' + esc(m.id) + '" onclick="openGmail(this.dataset.gmail)">' + avatar(m.from) +
+    '<span class="mt"><span class="l1"><b>' + esc(nameOf(m.from)) + '</b><time>' + esc(whenText(m.date)) + '</time></span><em>' + esc(m.subject || '(no subject)') + '</em><small>' + esc(m.snippet.slice(0, 110)) + '</small></span></button></div>').join('');
+  if (GMAIL.next) h += '<button class="b u-mt8" onclick="gmailLoad(true)">' + (GMAIL.busy ? 'Getting…' : 'Older mail') + '</button>';
+  return h;
+}
+
+function openGmail(id) { U.mid = 'gmail:' + id; render(); }
+const gmailOpenId = () => (typeof U.mid === 'string' && U.mid.startsWith('gmail:') ? U.mid.slice(6) : '');
+/** one Gmail message, as words */
+function gmailMessage(id) {
+  const head = (title) => '<div class="vhead"><button class="b g back" onclick="U.mid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(title) + '</span></div>';
+  if (!gmailSigned()) return '<div class="vfile mail">' + head('Gmail') + gmailSection() + '</div>';
+  const had = GMAIL.open.get(id);
+  if (!had) {
+    const mine = GMAIL.id; GMAIL.open.set(id, { busy: true });
+    gmailReading().message(id).then((m) => { if (mine !== GMAIL.id) return; GMAIL.open.set(id, m ? { m } : { gone: 'That message is no longer in your Gmail.' }); gmailDraw(); },
+      (e) => { if (mine !== GMAIL.id) return; if (e && e.code === 'signed-out') gmailForget(e.message); else GMAIL.open.set(id, { gone: e.message }); gmailDraw(); });
+  }
+  const got = GMAIL.open.get(id), m = got.m;
+  if (!m) return '<div class="vfile mail">' + head('Gmail') + '<p class="note" style="padding:0 16px">' + esc(got.gone || 'Getting the message…') + '</p>' + (got.gone ? '<button class="b" data-gmail="' + esc(id) + '" onclick="GMAIL.open.delete(this.dataset.gmail);render()">Try again</button>' : '') + '</div>';
+  return '<div class="vfile mail">' + head(m.subject || '(no subject)') + '<div class="msg"><div class="mhead"><b>' + esc(nameOf(m.from)) + '</b>' + (nameOf(m.from) === bare(m.from) ? '' : ' <small>' + esc(bare(m.from)) + '</small>') +
+    '<br><small>To ' + esc(m.to.map(nameOf).join(', ')) + (m.cc.length ? ' · Cc ' + esc(m.cc.map(nameOf).join(', ')) : '') + ' · ' + esc(whenText(m.date)) + '</small></div><pre class="mbody">' + esc(m.text) + '</pre>' +
+    (m.attachments.length ? '<div class="atts">' + m.attachments.map((a) => '<div class="att">' + ic('paperclip') + '<span>' + esc(a.name) + '<small>open it in Gmail</small></span></div>').join('') + '</div>' : '') + '</div></div>';
+}

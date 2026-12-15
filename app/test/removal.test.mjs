@@ -30,7 +30,7 @@ test('a removed device is out; the others and a later one carry on', async () =>
   add(L, 'from lost'); await sync(K, L, M, F, K, L, M, F);
   assert.equal(F.devices().length, 3); assert.ok(F.devices().every((d) => d.ready), 'every device can receive a key');
   const lost = F.devices().find((d) => d.pub === L.devicePub);
-  assert.deepEqual(await F.removeDevices([lost.pub]), { removed: 1, kept: 2 });
+  { const r = await F.removeDevices([lost.pub]); assert.deepEqual([r.removed, r.kept], [1, 2]); }
   add(F, 'after removal'); await sync(F); await sync(K, M, K, M); await sync(L, L);
   for (const s of [K, M]) assert.ok(names(s).includes('after removal'), 'those who stay receive new work');
   assert.ok(!names(L).includes('after removal')); assert.equal(L.report().share.removed, true);
@@ -61,7 +61,7 @@ test('a device that was offline during the change catches up, and stopping stays
   const link = await F.share({ routes }), sb = mk(), S = await open({ name: 'two', join: link }, sb), G = await open({ name: 'two', join: link }); await sync(S, G, F, S, G, F);
   await F.removeDevices([G.devicePub]); add(F, 'while away'); await sync(F);
   await sync(S, S, S); assert.ok(names(S).includes('while away'));
-  assert.deepEqual(await F.stopSharing(), { removed: 1, kept: 0 }); assert.equal(F.sharing, false);
+  { const r = await F.stopSharing(); assert.deepEqual([r.removed, r.kept], [1, 0]); } assert.equal(F.sharing, false);
   add(F, 'private again'); await sync(F, S, S); assert.equal(S.report().share.removed, true); assert.ok(!names(S).includes('private again'));
   F.close(); const F2 = await open({ name: 'two' }, fb); assert.equal(F2.sharing, false, 'reopening does not make a new invitation');
 });

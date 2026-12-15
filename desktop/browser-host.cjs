@@ -10,13 +10,14 @@ const { app, clipboard, Menu, session, shell, WebContentsView } = require('elect
 const path = require('node:path');
 const { isProgram, isWebUrl, originOf, permissionName, shortcutOf, uniquePath, TOR_PROXY, torError, privateIcon } = require('./browser-rules.cjs');
 const { createNetLog, kindFor } = require('./net-status.cjs');
+const { plainUserAgent, VISIBLE_IN_PAGE } = require('./page-rules.cjs');
 
 const OUTCOME = { completed: 'done', cancelled: 'cancelled', interrupted: 'failed' };   // how a download ended, as the screen says it
 const PERSISTENT = 'persist:foldbase-browser', MEMORY = 'foldbase-browser';
 
 /** read a login form from the page: the first visible password field and its username. Runs in the page, on the person's explicit tap only. */
 const SCRAPE_LOGIN = `(() => {
-  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  ${VISIBLE_IN_PAGE}
   const pw = [...document.querySelectorAll('input[type="password"]')].find(vis);
   if (!pw) return null;
   const form = pw.form;
@@ -26,7 +27,7 @@ const SCRAPE_LOGIN = `(() => {
 })()`;
 /** fill a login form, but only fields the person has not already typed in. Values are JSON passed in, never code. */
 const fillScript = (username, password) => `(function(u, p) {
-  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  ${VISIBLE_IN_PAGE}
   const set = (e, v) => { if (!v) return; const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value') || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'); if (d && d.set) d.set.call(e, v); else e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
   const pw = [...document.querySelectorAll('input[type="password"]')].find((e) => vis(e) && !e.value && !e.readOnly && !e.disabled);
   if (!pw || !p) return !!pw;
@@ -58,7 +59,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
     if (prepared.has(part)) return; prepared.add(part);
     // A page that says it is "Electron" or this app gets the pages built for something that is not a browser; it is Chromium, so it says so.
     const nativeUA = part.getUserAgent();
-    part.setUserAgent(nativeUA.split(' ').filter((t) => !t.startsWith('Electron/') && !t.startsWith(`${app.getName()}/`)).join(' '));
+    part.setUserAgent(plainUserAgent(nativeUA, app.getName()));
     // The sign-in hosts are the exception, and it is the other way round: from an embedded Chromium they refuse the plain browser user agent
     // ("This browser or app may not be secure") and accept Electron's own, serving the lite flow they keep for embedded browsers. Measured by other
     // Electron apps (orca #36519, t3code #45883, ostia #669); not tried here. Only those hosts see it, where the person is identifying to them anyway.
@@ -211,6 +212,10 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
     answer(request, allow) { const e = pending.get(request); if (!e) return; pending.delete(request); e.answer(!!allow); },
     download(id, action) { const e = files.get(id); if (!e) return; if (action === 'cancel') e.item.cancel(); else if (action === 'show' || isProgram(e.file)) shell.showItemInFolder(e.file); else shell.openPath(e.file); },
     configure(window, keep, tor) { const f = frameOf(window); if (f) { f.keep = !!keep; f.tor = !!tor; } },
+    /** The profile normal tabs keep their sign-ins in, for what the app itself reads with them (Mail's unread view). It never leaves this process. */
+    profile(window) { const f = frameOf(window), part = session.fromPartition(f && !f.keep ? MEMORY : PERSISTENT); prepare(part); return part; },
+    /** The newest finished download whose file name passes, for what the app itself takes in (a setup file), or null. */
+    downloaded(passes) { let best = null; for (const { item, file } of files.values()) if (item.getState() === 'completed' && passes(path.basename(file))) best = file; return best; },
     /** Forgets what the persistent profile kept, as far as the person chose: sign-ins and site storage, and/or the cache. */
     async clear(cookies, cache) { const part = session.fromPartition(PERSISTENT); if (cookies) await part.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] }).catch(() => {}); if (cache) await part.clearCache().catch(() => {}); },
     /** Traffic counters + recent entries for the Who screen's top strip. Tabs are web-only; foldbase-sync comes from the main window's session. */

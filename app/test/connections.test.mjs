@@ -9,6 +9,7 @@ import * as K from '../vendor/khora-text.js';
 import { ringBins, mapOrigin, mountMap } from '../vendor/holodeck/holodeck-map.js';
 import { nestByTies } from '../vendor/holodeck/holodeck-holons.js';
 
+import { page as wholePage } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const SHIP = 'Captain Edward Smith commanded the RMS Titanic. Smith had sailed with the White Star Line before. The RMS Titanic left Southampton on 10 April 1912, and Smith was aboard.';
@@ -81,6 +82,6 @@ test('the vendored map is the holodeck commit it is pinned to, is carried unedit
 });
 
 test('the page asks for the map without depending on it (a failed load must not stop the reader or the engine after it), loads this file after the reader\'s, and styles the layer to sit beside Explore\'s panel', () => {
-  const html = read('index.html'); assert.match(html, /import\('\.\/vendor\/holodeck\/holodeck-map\.js'\)\.then\(\(m\)=>\{window\.HolodeckMap=\{mountMap:m\.mountMap\};\}\)\.catch\(\(\)=>\{\}\);/); assert.doesNotMatch(html, /^import \{ mountMap \}/m, 'not a static import, which would take the others down with it');
+  const html = wholePage(); assert.match(html, /import\('\.\/vendor\/holodeck\/holodeck-map\.js'\)\.then\(\(m\)=>\{window\.HolodeckMap=\{mountMap:m\.mountMap\};\}\)\.catch\(\(\)=>\{\}\);/); assert.doesNotMatch(html, /^import \{ mountMap \}/m, 'not a static import, which would take the others down with it');
   assert.ok(html.indexOf('<script src="./connections.js">') > html.indexOf('<script src="./mentions.js">')); assert.match(html, /body\.ex-open #cn-layer\{right:/); assert.match(html, /body\.cn-open #ex-marks\{display:none\}/);
 });

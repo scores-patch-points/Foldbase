@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
+import { page as wholePage } from './page.mjs';
 const app = process.env.APP_DIR || new URL('..', import.meta.url).pathname;
-const page = fs.readFileSync(app + '/index.html', 'utf8');
+const page = wholePage();
 
 test('the fold keeps the transcript with its voice note: text, times, credit, and whether a person corrected it', () => {
   assert.ok(page.includes('v.words=b.words;v.tmodel=b.model;v.text=b.text||\'\';v.edited=!!b.edited;v.tlang=b.lang||\'\';v.twave=!!b.waveform;'), 'kept, overwriting the earlier reading or correction');
@@ -21,7 +22,7 @@ test('transcribing keeps one transcript per voice note on every path, not a prin
 test('the transcript is shown and corrected where the note is opened: the document and the note editor', () => {
   assert.ok(page.includes('function transcriptBox(d,v)') && page.includes('const transcriptText=v=>'), 'one renderer, words or text');
   assert.ok(page.includes("'+transcriptBox(d,v)+'</div>';}") && page.includes("transcriptBox(d,v)+'</div>').join('')"), 'under the player in the document card');
-  assert.ok(page.includes('<div class="ked" data-doc="\'+id+\'"') && page.includes('transcriptBox(d,v)'), 'and in the note editor, with the player above it');
+  assert.ok(page.includes('<div class="ned" data-doc="\'+id+\'"') && page.includes('transcriptBox(d,v)'), 'and in the note editor, with the player above it');
   assert.ok(page.includes('onclick="transcriptSave(') && page.includes('correctedTranscript({words:v.words||[],model:v.tmodel,lang:v.tlang,waveform:v.twave},{doc:docId,hash},text)'), 'saving corrects the transcript, keeping the machine times underneath');
   assert.ok(page.includes('ENGINE.mirror||U.hist||!t') && page.includes('U.tedit===v.hash&&!ENGINE.mirror&&!U.hist'), 'no editing on a mirror or over history, only where it can be kept');
   assert.ok(page.includes('<span class="chip c-n">corrected</span>') && page.includes("case 'voice-t=':return (b.edited?'Transcript corrected"), 'a corrected transcript says so, in place and in the log');
@@ -54,9 +55,9 @@ test('the transcript is the scrubber: a word seeks the audio, the heard word lig
 });
 
 test('the note editor is a full page on a phone, with its Done always reachable', () => {
-  assert.ok(page.includes("classList.add('on','ful')") && page.includes("classList.remove('on','ful','bottom','ctx')"), 'every editor opens full-bleed and closes it again');
+  assert.ok(page.includes("classList.add('on','ful')") && page.includes("classList.remove('on','ful','bottom','ctx','center')"), 'every editor opens full-bleed and closes it again');
   assert.ok(page.includes('.modal.ful .sheet') && page.includes('height:100dvh'), 'the sheet becomes the page on a narrow screen, down to the safe area');
-  assert.ok(page.includes('.kedfoot{position:sticky;bottom:'), 'the Done row sticks to the bottom of the scroll, it does not hide under it');
+  assert.ok(page.includes('.ned-body{flex:1;min-height:0;overflow-y:auto') && page.includes('.ned-bar,.ned-tools{display:flex'), 'only the words scroll: the way back and the tools stay put');
 });
 
 test('buttons are a finger wide on a phone, ghost buttons included', () => {

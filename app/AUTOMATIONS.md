@@ -60,7 +60,7 @@ ASK_MOUTH=gemma2:2b FOLD_MOUTH_URL=http://127.0.0.1:11435 APP=app node app/serve
 ```
 
 - **It has no key, so it is shut:** loopback addresses only (any other is refused at start), only that address's own host names, and nothing a browser sent. A web page cannot spend the space's devices through it.
-- **It is the one place the chat's passages leave the computer:** the reader runs "local only", but what the model is asked to word is written into the space (every member reads it, and the log keeps it). Run it only for a space whose members may read what you ask about.
+- **It is the one place the chat's passages leave the computer:** the reader runs "local only", but what the model is asked to word goes to the device that runs the model, written into the space sealed to it (`app/OPENCODE.md`: what still shows to members). Run it only where the devices serving models may read what you ask about.
 - **Streaming:** a client that asks for it gets the whole answer as one line, then the end. A client that goes away takes its request back.
 
 ## Triggers are entries, workers are peers (stigmergy)

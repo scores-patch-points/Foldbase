@@ -39,7 +39,7 @@ function foldDocs(entries, dead) {
     const b = e.body, d = b && docs.get(b.doc);
     const touch = (x) => { x.updated = Math.max(x.updated, e.ts || 0); };
     if (e.op === 'doc+') docs.set(b.id, { id: b.id, ws: b.ws, title: String(b.title ?? ''), kind: b.kind || 'doc', blocks: [], voice: [], tabs: {}, cells: {}, updated: e.ts || 0 });
-    else if (e.op === 'doc=') { const x = docs.get(b.id); if (x) { if (b.title != null) x.title = String(b.title); if ('archived' in b) x.archived = b.archived; touch(x); } }
+    else if (e.op === 'doc=') { const x = docs.get(b.id); if (x) { if (b.title != null) x.title = String(b.title); if (b.kind === 'doc' && x.kind === 'note') x.kind = 'doc'; if ('archived' in b) x.archived = b.archived; touch(x); } }
     else if (!d) continue;
     else if (e.op === 'blk+') { const block = { id: b.id, t: b.t || 'p', x: String(b.x ?? ''), done: false, dead: dead.has(e.id) }, i = b.after ? d.blocks.findIndex((y) => y.id === b.after) : -1; if (b.after && i < 0) d.blocks.push(block); else d.blocks.splice(i + 1, 0, block); touch(d); }
     else if (e.op === 'blk=') { const k = d.blocks.find((y) => y.id === b.id); if (k) { if (b.x != null) k.x = String(b.x); if (b.t) k.t = b.t; if (b.done != null) k.done = b.done; touch(d); } }

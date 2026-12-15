@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+import { page as wholePage } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const w = {}; new vm.Script(read('vendor/phosphor.js')).runInNewContext({ window: w }); const have = new Set(Object.keys(w.PHOSPHOR));
 
@@ -15,7 +16,7 @@ test('the icon set is read, and the pages written for the new screens only ask f
 });
 
 test('the sections the menu and the tabs draw, the search box\'s own items and the sidebar rows I added use icons that exist', () => {
-  const page = read('index.html');
+  const page = wholePage();
   const secs = /const SECTIONS=\[(.*?)\];/s.exec(page); assert.ok(secs); for (const m of secs[1].matchAll(/\['(\w+)','([a-z0-9-]+)','([^']+)'\]/g)) assert.ok(have.has(m[2]), `section ${m[1]}: "${m[2]}"`);   // regex-ok: our own source
   const tabs = /SECS=\[(.*?)\];/s.exec(page); assert.ok(tabs); for (const m of tabs[1].matchAll(/\['(\w+)','([^']+)','([a-z0-9-]+)'\]/g)) assert.ok(have.has(m[3]), `settings tab ${m[1]}: "${m[3]}"`);   // regex-ok: our own source
   for (const m of page.matchAll(/add\('([a-z0-9-]+)','(?:Chat|Browse|Explore: click into anything)'/g)) assert.ok(have.has(m[1]), `search item: "${m[1]}"`);   // regex-ok: our own source
@@ -24,7 +25,7 @@ test('the sections the menu and the tabs draw, the search box\'s own items and t
 });
 
 test('collapsing the left panel: a plain row at the foot (computers only), the « at the top, and the buttons that bring it back stay reachable over Browse, whose tabs leave room for them', () => {
-  const page = read('index.html'), side = read('sidehide.js');
+  const page = wholePage(), side = read('sidehide.js');
   assert.ok(page.includes(".sidehide-row{display:none!important}") && page.includes(".sidehide-row{display:flex!important}"), 'shown only where the panel can be hidden (a computer)');
   assert.ok(page.includes('body.in-browse #sidebtns{z-index:66}') && page.includes('body.sidehide.in-browse #bz-layer .bz-tabs{padding-left:54px}') && page.includes('body.in-browse #sideedge{z-index:67}'), 'over the Browser, which is at 60');
   assert.ok(page.includes("document.body.classList.toggle('in-browse',U.sel==='browser'&&!NAVOPEN);"));

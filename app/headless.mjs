@@ -6,6 +6,7 @@
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --join "eodb-join:1:…"                    # join an existing space
 //   ... --infer [--infer-model <name>] [--infer-url <url>] [--infer-api ollama|openai]   run a model for the space's other devices (infer.mjs; see below)
 //   ... --infer-proxy [11435]     answer as an Ollama on this computer only, with the models the space's devices serve (infer-proxy.mjs; what the Ask chat can be pointed at)
+//   ... --infer-agents            with --infer-proxy: let agent tools (OpenCode, any OpenAI-style client) work through it; what they read goes to the device that runs the model
 //   ... --collect [--collect-ms 15000]      empty the space's inboxes into the space (collector.mjs); add --worker to run automations on arrivals
 //                                           (with --worker, a Cloudflare inbox leaves its automations to this node while it keeps visiting)
 //   ... --inbox-server https://inbox.example.org --inbox-address <label>      make a webhook address (EODB_INBOX_TOKEN opens the first inbox)
@@ -153,15 +154,18 @@ if (flags.infer) {
 }
 
 // answer as an Ollama on THIS computer (127.0.0.1 only) with the models the space's devices serve, so a program that talks to Ollama, the Ask chat among them
-// (FOLD_MOUTH_URL), uses another device's model with nothing changed but an address (infer-proxy.mjs). What is asked through it becomes entries of the space:
-// every member reads them and the log keeps them. It has no key, so it is never offered beyond this computer.
+// (FOLD_MOUTH_URL), uses another device's model with nothing changed but an address (infer-proxy.mjs). What is asked through it becomes entries of the space,
+// sealed to the device that runs the model: that device reads them, and the log keeps them. It has no key, so it is never offered beyond this computer.
 //   --infer-proxy [port]          default port 11435
+//   --infer-agents                agent tools may work through it: the files and command output they read are written into the space too, sealed (infer.mjs)
+if (flags['infer-agents'] && !flags['infer-proxy']) { console.error('--infer-agents goes with --infer-proxy'); process.exit(2); }
 if (flags['infer-proxy']) {
   const { listenProxy } = await import('./infer-proxy.mjs');
   const port = flags['infer-proxy'] === true ? 11435 : Number(flags['infer-proxy']);
   if (!Number.isInteger(port) || port < 1 || port > 65535) { console.error('--infer-proxy takes a port number (default 11435)'); process.exit(2); }
-  const proxy = await listenProxy(space, { port, onAsk: (a) => process.stdout.write(JSON.stringify({ inferProxy: a }) + '\n') });
-  process.stdout.write(JSON.stringify({ inferProxy: { url: proxy.url, note: 'what is asked through this address is written into the space: every member can read it, and the log keeps it' } }) + '\n');
+  const agents = !!flags['infer-agents'];
+  const proxy = await listenProxy(space, { port, agents, onAsk: (a) => process.stdout.write(JSON.stringify({ inferProxy: a }) + '\n') });
+  process.stdout.write(JSON.stringify({ inferProxy: { url: proxy.url, agents, note: 'what is asked through this address is written into the space, sealed to the one device that runs the model' + (agents ? ', including the files and command output an agent reads: that device reads them' : ': that device reads it') } }) + '\n');
 }
 
 // a webhook address of this space: anything posted to it ends up here (and in the space's Inbox table)
