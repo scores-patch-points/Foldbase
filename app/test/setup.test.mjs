@@ -1,71 +1,16 @@
-// the one-command setup, against a stand-in for Cloudflare's API that then runs the very Worker code that was uploaded, over a SQLite stand-in
-// for D1. NOT Cloudflare: it shows the pieces fit each other, not that Cloudflare accepts them.
+// the one-command setup, against the stand-in for Cloudflare's API in cloudflare-standin.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import crypto from 'node:crypto';
-import { pathToFileURL } from 'node:url';
 import { setUpInbox, solve, scriptName } from '../setup/cloudflare.mjs';
 import { startWizard } from '../setup/wizard.mjs';
 import { newInbox, inboxClient } from '../inbox/client.mjs';
 import * as F from '../forms.mjs';
+import { cloudflare as standin, skip } from './cloudflare-standin.mjs';
 
-const sqlite = await import('node:sqlite').catch(() => null);
-const skip = sqlite ? false : 'node:sqlite is not in this Node';
-const closers = [], dirs = [];
-test.after(async () => { for (const c of closers) await c(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
-
-function d1() {
-  const db = new sqlite.DatabaseSync(':memory:');
-  const statement = (sql, args = []) => ({
-    bind: (...a) => statement(sql, a),
-    run: async () => { db.prepare(sql).run(...args); return {}; },
-    first: async () => db.prepare(sql).get(...args) || null,
-    all: async () => ({ results: db.prepare(sql).all(...args) }),
-  });
-  return { prepare: (sql) => statement(sql), batch: async (list) => { for (const s of list) await s.run(); }, raw: db };
-}
-const listen = async (handler) => { const s = http.createServer(handler); await new Promise((r) => s.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => { s.close(r); s.closeAllConnections(); })); return `http://127.0.0.1:${s.address().port}`; };
-const asRequest = async (req, base) => { const chunks = []; for await (const c of req) chunks.push(c); return new Request(base + req.url, { method: req.method, headers: req.headers, body: ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? undefined : Buffer.concat(chunks) }); };
-
-async function cloudflare({ failAt } = {}) {
-  const seen = { calls: [], metadata: null, db: null }, seed = crypto.randomBytes(32);
-  let worker = null, env = null;
-  const workerUrl = await listen(async (req, res) => { const r = await worker.fetch(await asRequest(req, 'http://worker.test'), env); res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer())); });
-  const api = await listen(async (req, res) => {
-    const request = await asRequest(req, 'http://api.test'), p = new URL(request.url).pathname;
-    const ok = (result) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: true, result })); };
-    const no = (code, message) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: false, errors: [{ message }] })); };
-    seen.calls.push(`${request.method} ${p}`);
-    if (failAt && p.endsWith(failAt)) return no(500, 'stand-in failure');
-    if (p === '/provisioning/previews/challenge') return ok({ challengeToken: 'ct', seed: seed.toString('base64url'), k: 3, g: 5 });
-    if (p === '/provisioning/previews') {
-      const b = await request.json(), got = Buffer.from(b.solution.checkpoints, 'base64');
-      const hash = (x) => crypto.createHash('sha256').update(x).digest();
-      let h = hash(seed); const want = [h]; for (let s = 0; s < 3; s++) { for (let i = 0; i < 5; i++) h = hash(h); want.push(h); }
-      if (!got.equals(Buffer.concat(want)) || b.acceptTermsOfService !== 'yes') return no(400, 'bad puzzle');
-      return ok({ account: { id: 'acc', apiToken: 'TEMP-TOKEN' }, claim: { url: 'https://dash.cloudflare.com/claim-preview?claimToken=abc', expiresAt: '2026-12-07T20:00:00Z' } });
-    }
-    if (request.headers.get('authorization') !== 'Bearer TEMP-TOKEN') return no(401, 'no token');
-    if (p === '/accounts/acc/d1/database') return ok({ uuid: 'db-1' });
-    if (p === '/accounts/acc/workers/scripts/my-inbox' && request.method === 'PUT') {
-      const form = await request.formData(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wrk-')); dirs.push(dir);
-      seen.metadata = JSON.parse(await form.get('metadata').text());
-      for (const [name, part] of form) if (name !== 'metadata') { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), await part.text()); }
-      worker = (await import(pathToFileURL(path.join(dir, seen.metadata.main_module)).href)).default;
-      seen.db = d1(); env = { DB: seen.db, OPERATOR_TOKEN: seen.metadata.bindings.find((b) => b.name === 'OPERATOR_TOKEN').text };
-      return ok({ id: 'my-inbox' });
-    }
-    if (p === '/accounts/acc/workers/scripts/my-inbox/subdomain') return ok({ enabled: true });
-    if (p === '/accounts/acc/workers/scripts/my-inbox/schedules') return ok({ schedules: [] });
-    if (p === '/accounts/acc/workers/subdomain') return ok({ subdomain: 'someone' });
-    return no(404, 'no route');
-  });
-  return { api, workerUrl, seen, options: { api, urlFor: () => workerUrl, waitMs: 10 } };
-}
+const closers = [];
+test.after(async () => { for (const c of closers) await c(); });
+const cloudflare = async (options) => { const cf = await standin(options); closers.push(cf.close); return cf; };
 
 test('names are made safe for a Worker', () => {
   assert.deepEqual([scriptName('My Inbox!'), scriptName('  --  '), scriptName('a/../b')], ['my-inbox', 'foldbase-inbox', 'a-b']);

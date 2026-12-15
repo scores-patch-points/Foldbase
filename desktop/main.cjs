@@ -11,6 +11,7 @@ app.setPath('userData', path.join(app.getPath('appData'), 'foldbase-desktop'));
 const { pathToFileURL } = require('node:url');
 const { createBrowsers } = require('./browser-host.cjs');
 const { isWebUrl } = require('./browser-rules.cjs');
+const { systemInfo } = require('./system-info.cjs');
 const { createNetLog, kindFor, parseFirewallOutput, vpnStatus } = require('./net-status.cjs');
 // One traffic ledger for the whole app: the main window's Foldbase sync (locked
 // bytes to providers) and every tab's web traffic share counters, but the top
@@ -109,6 +110,7 @@ ipcMain.handle(H + 'net', async (e) => {
   return { counters: { ...netLog.counters }, osFirewall: osFw, vpn: vpnStatus(require('node:os').networkInterfaces()), proxy: String(proxy || ''), ledgerDepth: netLog.ledger.length, recent: netLog.ledger.slice(-50) };
 });
 ipcMain.handle(H + 'traffic', (_e, n) => browsers.traffic(n));
+ipcMain.handle('foldbase:system', () => systemInfo(app.getPath('userData')));
 ipcMain.handle(P + 'available', () => !!(passwords && passwords.available()));
 ipcMain.handle(P + 'list', () => (passwords ? passwords.list() : []));
 ipcMain.handle(P + 'save', (_e, origin, username, password) => { if (!passwords) throw new Error('the password store is not ready'); return passwords.save(String(origin || ''), String(username || ''), String(password || '')); });
@@ -159,6 +161,8 @@ app.whenReady().then(async () => {
   extensions = createExtensions({ fs: require('node:fs'), path, dir: userData, load: async (folder) => ses.defaultSession.loadExtension(folder) });
   browsers = createBrowsers({ emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); }, passwords, netLog });
   wireFoldbaseTraffic(ses.defaultSession);
+  require('./claim-run.cjs').createCloud({ app, session: ses, shell, WebContentsView: require('electron').WebContentsView }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // "My cloud": set up and claim the person's own server
+  require('./gmail-signin.cjs').createGmail({ safeStorage, fs: require('node:fs'), path, dir: userData, openExternal: (url) => shell.openExternal(url), browserSession: (window) => browsers.profile(window), browserDownload: (passes) => browsers.downloaded(passes), View: require('electron').WebContentsView, userAgent: app.userAgentFallback, standin: process.env.FOLDBASE_GOOGLE_STANDIN || '' }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Sign in with Gmail, for Mail
   const ext = await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
   console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);
   const port = await startServer(); origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
@@ -169,6 +173,7 @@ app.whenReady().then(async () => {
   // recording the screen from Foldbase (capture.js): the system's own picker where there is one, else the first screen
   session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => { desktopCapturer.getSources({ types: ['screen', 'window'] }).then((s) => callback(s.length ? { video: s[0] } : {})).catch(() => callback({})); }, { useSystemPicker: true });
   menu(); makeWindow(); console.log('Foldbase: window opened');
+  require('./sync-status.cjs').watch(() => win, path.join(__dirname, '..', 'sync-status.json'));   // sync facts only, written for diagnosis; nothing comes in through it
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) makeWindow(); });
 }).catch((e) => { console.error('Foldbase could not start:', e && e.stack || e); app.exit(1); });
 app.on('window-all-closed', () => app.quit());   // the server is part of this app: closing the last window ends it

@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+import { page as wholePage } from './page.mjs';
+const html = wholePage();
 const rules = [...html.matchAll(/([^{}]*\.dot)\s*\{([^}]*)\}/g)].map((m) => ({ selector: m[1].trim(), body: m[2] }));   // regex-ok: CSS, not language
 const decl = (body, name) => { const m = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(body); return m ? m[1].trim() : null; };   // regex-ok: CSS, not language
 

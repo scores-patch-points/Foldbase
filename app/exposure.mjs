@@ -96,7 +96,7 @@ export function exposureCard(facts, h = {}) {
     for (const a of g.actors) {
       out += '<div style="display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-bottom:1px solid var(--line)">'
         + `<span style="flex:none;width:10px;height:10px;border-radius:50%;background:${DOT[a.level] || 'var(--mut)'};margin-top:5px"></span>`
-        + '<div style="flex:1;min-width:0">'
+        + '<div class="u-minw0 u-grow">'
         + `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:14px">${esc(a.name)}</b><span class="chip ${a.chip}">${esc(a.change)}</span></div>`
         + `<div style="margin-top:3px;font-size:13px">${esc(a.read)}</div>`
         + `<div style="margin-top:2px;font-size:12.5px;color:var(--mut)">${esc(a.about)}</div>`

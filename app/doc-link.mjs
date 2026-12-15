@@ -1,0 +1,141 @@
+// doc-link.mjs: a link to one document that anyone can open and its owner can turn off ("anyone with the link").
+// What goes out is the copy publish-site.mjs takes when the person asks for the link: the title and paragraphs, nothing else. It is sealed and signed here.
+//
+//   the link    <app>/view.html#l=  1 | relay | R (32 bytes) | H (32 bytes)
+//               R  the reader's secret: the name the copy is kept under and its key are both made from it
+//               H  the fingerprint of the signing key: only what the owner signed is ever shown
+//   on a relay  blob/<name> = public key (65) | signature (64) | iv (12) | AES-GCM(page)
+//   off switch  the copy is the only thing in a box of its own on the relay, opened by a pass made from the OWNER's secret, which is not in the link.
+//               Erasing that box removes the copy. relay.mjs and the Cloudflare Worker already do this, so a relay needs no change.
+//   limit       whoever opened the link may have kept a copy, and one who works at it can put that same old copy back under the link. They cannot change it.
+import { passFor, PASS_HEADER } from './keys/def-ground/box.mjs';
+import { deadSet } from './history.mjs';
+import { checkedPage, cleanPage } from './publish-site.mjs';
+
+const te = new TextEncoder(), td = new TextDecoder();
+const subtle = () => globalThis.crypto.subtle;
+const CURVE = { name: 'ECDSA', namedCurve: 'P-256' }, SIGN = { name: 'ECDSA', hash: 'SHA-256' };
+const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
+const unhex = (h) => Uint8Array.from({ length: h.length / 2 }, (_, i) => parseInt(h.slice(i * 2, i * 2 + 2), 16));
+const b64u = (u) => btoa(String.fromCharCode(...u)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const unb64u = (t) => Uint8Array.from(atob(t.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+const sha = async (bytes) => new Uint8Array(await subtle().digest('SHA-256', bytes));
+const random = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
+const join = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+const WORDS = {
+  off: 'This link is turned off.', bad: 'This link is not complete.', forged: 'What is kept under this link was not put there by its owner, so it is not shown.',
+  offline: 'The server did not answer.', 'owner-only': 'This server takes links only from its owner.', 'too-large': 'This document is too long for a link.', relay: 'The server did not take it.',
+};
+export class LinkError extends Error { constructor(code) { super(WORDS[code] || WORDS.relay); this.code = code; } }
+
+/** the relay as an origin: https, or http on this computer only */
+export function relayOrigin(address) {
+  let u; try { u = new URL(String(address)); } catch { throw new LinkError('bad'); }
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname))) throw new LinkError('bad');
+  return u.origin;
+}
+const objectUrl = (relay, name) => `${relay}/o/${encodeURIComponent(name)}`;
+/** fetch, with a server that cannot be reached said as that */
+const ask = async (fetcher, url, init) => { try { return await fetcher(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', ...init }); } catch { throw new LinkError('offline'); } };
+
+async function keysOf(reader) {
+  const base = await subtle().importKey('raw', reader, 'HKDF', false, ['deriveBits']);
+  const bits = async (info) => new Uint8Array(await subtle().deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('foldbase-link/1'), info: te.encode(info) }, base, 256));
+  return { name: `blob/${hex(await bits('name'))}`, key: await subtle().importKey('raw', await bits('key'), 'AES-GCM', false, ['encrypt', 'decrypt']) };
+}
+
+async function seal(link, name, key, page) {
+  const iv = random(12), sealed = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv }, key, te.encode(JSON.stringify(page))));
+  const sign = await subtle().importKey('jwk', link.sign, CURVE, false, ['sign']);
+  const signature = new Uint8Array(await subtle().sign(SIGN, sign, join(te.encode(name), iv, sealed)));
+  return join(unhex(link.pub), signature, iv, sealed);
+}
+/** the page, only if the holder of the link's signing key put it there */
+async function unseal(bytes, name, key, print) {
+  const pub = bytes.slice(0, 65), signature = bytes.slice(65, 129), iv = bytes.slice(129, 141), sealed = bytes.slice(141);
+  try {
+    if (!same(await sha(pub), print)) throw new Error('another key');
+    const check = await subtle().importKey('raw', pub, CURVE, false, ['verify']);
+    if (!await subtle().verify(SIGN, check, signature, join(te.encode(name), iv, sealed))) throw new Error('not signed');
+    return cleanPage(JSON.parse(td.decode(await subtle().decrypt({ name: 'AES-GCM', iv }, key, sealed))));
+  } catch { throw new LinkError('forged'); }
+}
+
+/* ---- the link ---- */
+export async function newLink() {
+  const pair = await subtle().generateKey(CURVE, true, ['sign', 'verify']);
+  return { reader: hex(random(32)), owner: hex(random(32)), sign: await subtle().exportKey('jwk', pair.privateKey), pub: hex(new Uint8Array(await subtle().exportKey('raw', pair.publicKey))) };
+}
+/** base: where the app is opened from */
+export async function linkUrl(link, relay, base) {
+  const where = te.encode(relayOrigin(relay));
+  return `${new URL('view.html', base).href}#l=${b64u(join(new Uint8Array([1, where.length]), where, unhex(link.reader), await sha(unhex(link.pub))))}`;
+}
+/** what a link's address says (the part after #) */
+export function readFragment(fragment) {
+  const text = new URLSearchParams(String(fragment).replace(/^#/, '')).get('l');   // regex-ok: the leading # of an address
+  let bytes; try { bytes = unb64u(text || ''); } catch { throw new LinkError('bad'); }
+  const n = bytes[1];
+  if (bytes[0] !== 1 || bytes.length !== 2 + n + 64) throw new LinkError('bad');
+  return { relay: relayOrigin(td.decode(bytes.slice(2, 2 + n))), reader: bytes.slice(2, 2 + n), at: 2 + n, secret: bytes.slice(2 + n, 34 + n), print: bytes.slice(34 + n) };
+}
+
+/** what the link shows: { title, blocks } */
+export async function openLink(fragment, { fetcher = (...a) => fetch(...a) } = {}) {
+  const { relay, secret, print } = readFragment(fragment), { name, key } = await keysOf(secret);
+  const res = await ask(fetcher, objectUrl(relay, name));
+  if (res.status === 404) throw new LinkError('off');
+  if (!res.ok) throw new LinkError('relay');
+  return unseal(new Uint8Array(await res.arrayBuffer()), name, key, print);
+}
+
+const passHeaders = async (link, origin, headers) => ({ ...headers, [PASS_HEADER]: await passFor(link.owner, origin) });
+const erase = async (link, origin, headers, fetcher) => { const res = await ask(fetcher, `${origin}/o`, { method: 'DELETE', headers: await passHeaders(link, origin, headers) }); if (!res.ok) throw new LinkError('relay'); };
+
+/** make the link show `page`. A copy that already says this is left alone. `headers`: the relay owner's key, where a relay asks for one. */
+export async function publishLink(link, relay, page, { headers = {}, fetcher = (...a) => fetch(...a) } = {}) {
+  const origin = relayOrigin(relay), { name, key } = await keysOf(unhex(link.reader)), print = await sha(unhex(link.pub));
+  const now = await ask(fetcher, objectUrl(origin, name));
+  if (now.ok) {
+    try { if (JSON.stringify(await unseal(new Uint8Array(await now.arrayBuffer()), name, key, print)) === JSON.stringify(cleanPage(page))) return; } catch { /* something else is there: replace it */ }
+    await erase(link, origin, headers, fetcher);   // a relay never writes over a name: the old copy goes first
+  }
+  const body = await seal(link, name, key, cleanPage(page));
+  const res = await ask(fetcher, objectUrl(origin, name), { method: 'PUT', headers: await passHeaders(link, origin, headers), body });
+  if (!res.ok) throw new LinkError(res.status === 403 ? 'owner-only' : res.status === 413 ? 'too-large' : 'relay');
+}
+
+/** take the copy down. True once the link no longer answers. */
+export async function turnOff(link, relay, { headers = {}, fetcher = (...a) => fetch(...a) } = {}) {
+  const origin = relayOrigin(relay), { name } = await keysOf(unhex(link.reader));
+  await erase(link, origin, headers, fetcher);
+  return (await ask(fetcher, objectUrl(origin, name))).status === 404;
+}
+
+/* ---- what the log says about links ---- */
+// Like the website's marks, every doubt is resolved toward off: an undone "copy link", a "turn off" the copy had not heard of, a deleted document.
+/** -> { live: Map(doc -> the mark its link stands on), off: [marks whose copy should be gone from the relay], marks } */
+export function foldLinks(entries) {
+  const dead = deadSet(entries), exists = new Set(), made = new Set(), marks = new Map();
+  for (const e of entries) {
+    const b = e.body;
+    if (!b) continue;
+    if (e.op === 'doc+') { made.add(b.id); if (!dead.has(e.id)) exists.add(b.id); }
+    else if (e.op === 'link=' && typeof b.doc === 'string') { if (!marks.has(b.doc)) marks.set(b.doc, []); marks.get(b.doc).push(e); }
+  }
+  const live = new Map(), off = new Map();
+  for (const [doc, list] of marks) {
+    const last = list.at(-1), saw = new Set(Array.isArray(last.body.saw) ? last.body.saw : []);
+    const on = !dead.has(last.id) && last.body.on === true && exists.has(doc) && !list.some((e) => e.body.on !== true && !saw.has(e.id));
+    if (on) live.set(doc, last.body);
+    const gone = made.has(doc) && !exists.has(doc), unmade = !made.has(doc);   // a document that has not arrived yet is not one that was deleted
+    for (const e of list) if (e.body.on === true && !(on && e.body.reader === last.body.reader) && !unmade) off.set(e.body.reader, { ...e.body, deleted: gone });
+  }
+  return { live, off: [...off.values()].filter((m) => ![...live.values()].some((l) => l.reader === m.reader)), marks };
+}
+const before = (entries, doc) => { const list = foldLinks(entries).marks.get(doc) || []; return { saw: list.filter((e) => e.body.on !== true).map((e) => e.id), after: list.at(-1)?.id || null }; };
+/** the body of the entry that says `doc` has this link, showing what it says now */
+export const onMark = (entries, doc, link, relay, now = Date.now()) => ({ doc: doc.id, on: true, relay: relayOrigin(relay), reader: link.reader, owner: link.owner, sign: link.sign, pub: link.pub, page: checkedPage(doc), ...before(entries, doc.id), at: now });
+export const offMark = (entries, doc, now = Date.now()) => ({ doc: doc.id, on: false, after: before(entries, doc.id).after, at: now });

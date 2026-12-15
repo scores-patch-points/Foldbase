@@ -11,6 +11,7 @@ import { callTool, TOOLS } from './tools.mjs';
 import { Refused, addFile } from './data.mjs';
 import { apiServer, apiOptions } from './api.mjs';
 import { bridgeTokenFor } from './guard.mjs';
+import { buildSite } from '../publish-site.mjs';
 
 const HELP = `foldbase: a Foldbase space from the command line.
 
@@ -22,6 +23,8 @@ const HELP = `foldbase: a Foldbase space from the command line.
   foldbase tools                           the operations and what each takes
   foldbase call TOOL ['{json}' | -]        run one (- reads the JSON from standard input); changes need --write
   foldbase add-file PATH [--database D] --write
+  foldbase site FOLDER                     write your public website (only pages you made public in the app) as a
+                                           folder GitHub Pages can serve
   foldbase devices                         the devices linked to a space made here
   foldbase cut-off DEVICE-ID --write       cut one off: it gets nothing new, and links made before stop working
   foldbase serve [--port 8852] [--host 127.0.0.1] [--write] [--relay URL] [--no-auth] [--allow-host NAME] [--allow-origin URL]
@@ -51,6 +54,22 @@ function parse(argv) {
     if (SWITCHES.has(k)) flags[k] = true; else { if (argv[i + 1] === undefined) throw new Refused(`--${k} needs a value`); flags[k] = argv[++i]; }
   }
   return { flags, words };
+}
+
+// The public site into a folder. Everything in a folder that gets uploaded becomes public, so one holding other things is refused;
+// only this site's own files are written or removed.
+const FRESH_REPO = new Set(['.git', '.gitignore', 'README.md', 'LICENSE', 'CNAME']);
+function writeSite(site, folder) {
+  const dir = path.resolve(folder), there = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  if (!there.includes('.nojekyll') && there.some((f) => !FRESH_REPO.has(f))) throw new Refused(`${dir} has other files in it, and everything you upload from it becomes public. Give an empty folder`);
+  if (there.includes('.nojekyll')) for (const f of site.remove) fs.rmSync(path.join(dir, f), { force: true });   // only from a folder this wrote before
+  if (!site.files.length) return { folder: dir, pages: [], removed: site.remove, held_back: site.left, note: 'No page is public. Unpublish the site on GitHub to take it down.' };
+  fs.mkdirSync(dir, { recursive: true });
+  if (!site.domain) fs.rmSync(path.join(dir, 'CNAME'), { force: true });
+  for (const f of site.files) fs.writeFileSync(path.join(dir, f.path), f.text);
+  const mine = new Set([...site.files.map((f) => f.path), '.git']);
+  const also = fs.readdirSync(dir).filter((f) => !mine.has(f));
+  return { folder: dir, domain: site.domain || null, pages: site.pages.map((p) => ({ title: p.title, file: p.file })), removed: site.remove, held_back: site.left, ...(also.length ? { also_in_folder: also } : {}) };
 }
 
 export async function run(argv, { env = process.env, out = (v) => process.stdout.write(`${typeof v === 'string' ? v : JSON.stringify(v, null, 2)}\n`) } = {}) {
@@ -93,6 +112,13 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
       const added = await addFile(space, { name: path.basename(rest[0]), bytes: new Uint8Array(fs.readFileSync(rest[0])), database: flags.database });
       session.nameMe();
       return out({ ...added, ...(await session.saved()) });
+    }
+    if (command === 'site') {
+      // not a tool, so callTool never sees it: a lease releases space_overview and query only (leased.mjs), and this would hand out page titles and text
+      if (session.o.leaseFile) throw new Refused('a lease releases space_overview and query only: the public site is the owner\'s to write', 403);
+      if (!rest[0]) throw new Refused('which folder?');
+      const space = await session.fresh();
+      return out(writeSite(buildSite(space.view()), rest[0]));
     }
     if (command === 'safety') {
       const space = await session.fresh();

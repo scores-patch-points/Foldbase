@@ -1,0 +1,146 @@
+// gmail-read.mjs: reading a person's own Gmail inbox, and nothing else. Sign-in is Google's OAuth (the password is typed at Google, never here) with the one
+// permission gmail.readonly: nothing can be sent, changed or deleted with it. What is read is shown in Mail and held in memory only: it is never written into a
+// space, so it is never synced or shared.
+//
+// TWO WAYS IN, by where the page runs (Google refuses a sign-in inside an app's own window):
+//   web      a popup at Google, which sends the person back to google-callback.html with a token in the address fragment (Google's redirect flow for a page with
+//            no server: there is no client secret). The token lasts about an hour and is held in this page's memory only, so a reload asks again.
+//   desktop  the person's own browser does the sign-in and answers an address on this computer (desktop/gmail-signin.cjs). The tokens stay in the app's main
+//            process, the long-lived one sealed with the computer's own key. The page is handed mail, never a token.
+//
+// NOT USED, ON PURPOSE: Google's Identity Services script, which Google recommends for web pages. It would run Google's code in the page that holds the keys to
+// every space, from an address that cannot be pinned the way vendor/ is. Google calls the redirect flow used here a legacy one: if it is ever closed to this app,
+// signInWeb() below is the one function to replace.
+import { parseMessage, decodeWords } from './mime.mjs';   // needs Node's Buffer: the page imports buffer-shim.mjs first
+import { pool, withRetry, unb64url, unescapeHtml } from './mailstore.mjs';
+
+export const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+const GOOGLE = { auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', revoke: 'https://oauth2.googleapis.com/revoke', api: 'https://gmail.googleapis.com', web: 'https://mail.google.com/mail/u/0/', feed: 'https://mail.google.com/mail/u/0/feed/atom', twoStep: 'https://myaccount.google.com/signinoptions/two-step-verification', shell: 'https://shell.cloud.google.com/?show=terminal', console: 'https://console.cloud.google.com' };
+const ME = '/gmail/v1/users/me', WAIT_MS = 30000, SIGN_IN_MS = 5 * 60 * 1000;
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/** Google's addresses, or a stand-in's on THIS computer (tests). Nothing else can be named, so no setting can send a sign-in or a token anywhere else. */
+export function endpoints(standin = '') {
+  if (!standin) return GOOGLE;
+  const u = new URL(standin);
+  if (u.protocol !== 'http:' || !LOOPBACK.has(u.hostname) || u.username || u.password) throw new Error('a stand-in for Google must be on this computer');
+  return { auth: `${u.origin}/o/oauth2/v2/auth`, token: `${u.origin}/token`, revoke: `${u.origin}/revoke`, api: u.origin, web: `${u.origin}/signin`, feed: `${u.origin}/mail/u/0/feed/atom`, twoStep: `${u.origin}/twostep`, shell: `${u.origin}/shell`, console: u.origin };
+}
+/** the id that names an app to Google (public, not a secret) */
+export const isClientId = (s) => /^[0-9]+-[a-z0-9_]+\.apps\.googleusercontent\.com$/.test(String(s || ''));   // regex-ok: Google's client id format
+
+/** the only things ever asked of Gmail, all reads: whose mailbox, the list of messages, one message. Returns the path as it will be sent, or null. */
+export function readPath(path) {
+  let u; try { u = new URL(String(path), 'https://gmail.invalid'); } catch { return null; }
+  if (u.origin !== 'https://gmail.invalid' || !u.pathname.startsWith(`${ME}/`)) return null;
+  const [kind, id, ...more] = u.pathname.slice(ME.length + 1).split('/');
+  const ok = !more.length && ((kind === 'profile' && id === undefined) || (kind === 'messages' && (id === undefined || /^[A-Za-z0-9_-]+$/.test(id))));   // regex-ok: a Gmail message id
+  return ok ? u.pathname + u.search : null;
+}
+
+// ---- the web sign-in ----
+const random = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
+/** where Google sends a web page's sign-in back to: register exactly this as the client's redirect address */
+export const redirectUri = (href = globalThis.location.href) => new URL('google-callback.html', href).href;
+export function authorizeUrl({ clientId, redirect, state, at = GOOGLE }) {
+  return `${at.auth}?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'token', scope: SCOPE, state, prompt: 'select_account' })}`;
+}
+/** the callback page's answer, from either way it can arrive: the opener's message, or a channel (Google's pages may cut the popup off from its opener) */
+function hear(take) {
+  const read = (data) => { if (data && data.fbGoogleAuth) take(String(data.hash || '')); };
+  const onMessage = (e) => { if (e.origin === globalThis.location.origin) read(e.data); };
+  globalThis.addEventListener('message', onMessage);
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('fb-google-auth') : null;
+  if (channel) channel.onmessage = (e) => read(e.data);
+  return () => { globalThis.removeEventListener('message', onMessage); if (channel) channel.close(); };
+}
+/** call from the tap itself, so the popup is not blocked. -> { done: Promise<{ token, until }>, cancel() }. A closed popup is not noticed (see hear): cancel says so. */
+export function signInWeb({ clientId, at = GOOGLE, redirect = redirectUri(), open = (u) => globalThis.open(u, 'fb-google', 'width=520,height=700'), listen = hear, wait = SIGN_IN_MS }) {
+  if (!isClientId(clientId)) throw new Error('That is not a Google client ID: it ends in .apps.googleusercontent.com');
+  const state = random();
+  if (!open(authorizeUrl({ clientId, redirect, state, at }))) throw new Error('The browser blocked the Google window: allow pop-ups for this page and try again');
+  let cancel;
+  const done = new Promise((res, rej) => {
+    let stop = () => {}, timer = null;
+    const end = (err, value) => { clearTimeout(timer); stop(); if (err) rej(err); else res(value); };
+    cancel = () => end(Object.assign(new Error('Sign-in cancelled'), { code: 'cancelled' }));
+    timer = setTimeout(() => end(new Error('Google did not answer. Try again.')), wait);
+    stop = listen((hash) => {
+      const q = new URLSearchParams(hash.replace('#', ''));
+      if (q.get('state') !== state) return;   // not the answer to this sign-in: keep waiting
+      const error = q.get('error'); if (error) return end(new Error(error === 'access_denied' ? 'You did not allow Foldbase to read your Gmail.' : `Google would not sign in (${error}).`));
+      if (q.has('scope') && !q.get('scope').split(' ').includes(SCOPE)) return end(new Error('Google signed you in without access to your mail. Try again and leave the Gmail box ticked.'));
+      const token = q.get('access_token'); if (!token) return end(new Error('Google answered but gave no token.'));
+      end(null, { token, until: Date.now() + (Number(q.get('expires_in') || 3600) - 60) * 1000 });
+    });
+  });
+  return { done, cancel };
+}
+/** give the permission back to Google, best effort */
+export async function revoke(token, at = GOOGLE, fetcher = (...a) => fetch(...a)) {
+  try { await fetcher(at.revoke, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token }), signal: AbortSignal.timeout(WAIT_MS) }); } catch { /* it expires on its own */ }
+}
+/** get(path) -> { status, body } straight to Gmail with a web page's token. The desktop page has its own get, which goes through the main process. */
+export const webGet = (token, at = GOOGLE, fetcher = (...a) => fetch(...a)) => async (path) => {
+  const safe = readPath(path); if (!safe) throw new Error('not something Foldbase asks Gmail');
+  const r = await fetcher(at.api + safe, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(WAIT_MS) });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+};
+
+// ---- reading ----
+export function gmailReader(get) {
+  async function call(path, { mayBeGone = false } = {}) {
+    const r = await withRetry(() => get(path));
+    if (r.status === 200) return r.body;
+    if (r.status === 404 && mayBeGone) return null;
+    if (r.status === 401) throw Object.assign(new Error('Sign in with Gmail again.'), { code: 'signed-out' });
+    const said = r.body && r.body.error && r.body.error.message;   // Google's own words say what is missing (the Gmail API not turned on, say)
+    throw new Error(`Gmail would not answer (${r.status}${said ? `: ${String(said).slice(0, 300)}` : ''})`);
+  }
+  const headerOf = (m, name) => decodeWords((((m.payload || {}).headers) || []).find((h) => String(h.name).toLowerCase() === name)?.value || '');
+  return {
+    address: async () => String((await call(`${ME}/profile`)).emailAddress || ''),
+    /** the inbox, newest first, headers and preview only: { items: [{ id, from, subject, date, snippet, unread }], next } */
+    async inbox({ page = '', max = 25 } = {}) {
+      const list = await call(`${ME}/messages?labelIds=INBOX&maxResults=${max}${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`);
+      const items = await pool(list.messages || [], 5, async ({ id }) => {
+        const m = await call(`${ME}/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`, { mayBeGone: true });
+        if (!m) return null;
+        const at = new Date(Number(m.internalDate));
+        return { id: m.id, from: headerOf(m, 'from'), subject: headerOf(m, 'subject'), date: Number.isNaN(at.getTime()) ? '' : at.toISOString(), snippet: unescapeHtml(m.snippet || ''), unread: (m.labelIds || []).includes('UNREAD') };
+      });
+      return { items: items.filter(Boolean), next: list.nextPageToken || '' };
+    },
+    /** one message as words and attachment names (mime.mjs: never markup, nothing fetched), or null if it is gone. Reading it here does not mark it read. */
+    async message(id) {
+      const m = await call(`${ME}/messages/${encodeURIComponent(id)}?format=raw`, { mayBeGone: true });
+      if (!m) return null;
+      return parseMessage(Uint8Array.from(unb64url(m.raw || ''), (c) => c.charCodeAt(0)));
+    },
+  };
+}
+
+// ---- unread, with no setup (desktop only) ----
+// Gmail answers a signed-in browser with a feed of its unread mail: about the twenty newest, sender, subject, preview and time, never the whole message. The desktop
+// app asks for it with the sign-in its own Browser keeps (desktop/gmail-signin.cjs). Google documents the feed for Workspace accounts and says to prefer OAuth;
+// that it answers a personal account's browser session is reported by others and has not been tried here.
+export const isFeed = (text) => String(text).slice(0, 600).includes('<feed');
+/** a link out of the feed, followed only back to where the feed came from */
+export function mailLink(href, at = GOOGLE) {
+  let u; try { u = new URL(href); } catch { return ''; }
+  const home = new URL(at.feed);
+  if (u.protocol === 'http:' && home.protocol === 'https:' && u.host === home.host) u.protocol = 'https:';
+  return u.origin === home.origin ? u.href : '';
+}
+/** the feed as text -> { address, count, items: [{ from, subject, snippet, date, link }] } (in a page: it needs DOMParser) */
+export function readFeed(xml, at = GOOGLE) {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('Gmail answered with something Foldbase cannot read.');
+  const text = (el, tag) => el.getElementsByTagName(tag)[0]?.textContent || '';
+  const items = [...doc.getElementsByTagName('entry')].map((e) => {
+    const name = text(e, 'name'), email = text(e, 'email'), when = new Date(text(e, 'issued') || text(e, 'modified'));
+    return { from: email ? `${name} <${email}>` : name, subject: text(e, 'title'), snippet: text(e, 'summary'), date: Number.isNaN(when.getTime()) ? '' : when.toISOString(), link: mailLink(e.getElementsByTagName('link')[0]?.getAttribute('href') || '', at) };
+  });
+  const head = text(doc.documentElement, 'title');   // the feed's own title names the account
+  return { address: head.split(' ').find((w) => w.includes('@')) || '', count: Number(text(doc.documentElement, 'fullcount')) || items.length, items };
+}

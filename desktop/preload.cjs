@@ -58,4 +58,23 @@ const extensions = {
   remove: (folder) => xcall('remove', folder),
   restart: () => xcall('restart'),
 };
-contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions });
+/** what this computer has to lend: processor, memory, disk */
+const system = () => ipcRenderer.invoke('foldbase:system');
+/** setting up the person's own Cloudflare server and claiming it, done by the app itself (claim-run.cjs). One channel; what it answers is listed there. */
+const ask = (what, arg) => ipcRenderer.invoke('foldbase:cloud', what, arg);
+const cloud = {
+  start: (options) => ask('start', options),
+  state: () => ask('state'),
+  place: (box) => ask('place', box),
+  show: (view) => ask('show', view),
+  go: (address) => ask('go', address),
+  answer: (yes) => ask('answer', yes),
+  claimed: () => ask('claimed'),
+  ownMail: () => ask('ownMail'),
+  stop: () => ask('stop'),
+  subscribe(listener) { const f = (_event, now) => listener(now); ipcRenderer.on('foldbase:cloud:event', f); return () => ipcRenderer.removeListener('foldbase:cloud:event', f); },
+};
+/** reading the person's own Gmail (gmail-signin.cjs): the sign-in happens in their own browser and the tokens stay in the main process. The page gets mail, never a token. */
+const gask = (what, arg) => ipcRenderer.invoke('foldbase:gmail', what, arg);
+const gmail = { status: () => gask('status'), setup: (client) => gask('setup', client), signIn: () => gask('signin'), cancel: () => gask('cancel'), signOut: () => gask('signout'), get: (path) => gask('get', path), unread: () => gask('unread'), pickup: () => gask('pickup'), discard: () => gask('discard'), view: (url) => gask('view', url), place: (box) => gask('place', box), hide: () => gask('hide') };
+contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail });

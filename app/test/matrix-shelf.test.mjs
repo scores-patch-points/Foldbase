@@ -10,7 +10,7 @@ import { homeserverBase, login, whoami, matrixCarrier, saveMatrixSession, matrix
 globalThis.sessionStorage = undefined;
 
 function fakeServer({ password = 'pw', token = 'tok' } = {}) {
-  const rooms = new Map(); // alias -> { id, index, media: Map<id, bytes> }
+  const rooms = new Map(), own = new Map(), media = new Map(); // id -> { id, index }; own: the account's own data. Media belongs to the server, not to a room
   let mediaN = 0;
   const json = (status, j) => ({ ok: status < 400, status, json: async () => j, arrayBuffer: async () => { throw new Error('no bytes here'); } });
   const bytes = (u8) => ({ ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => u8 });
@@ -25,8 +25,10 @@ function fakeServer({ password = 'pw', token = 'tok' } = {}) {
       const room = rooms.get(p.slice('/_matrix/client/v3/directory/room/'.length));
       return room ? json(200, { room_id: room.id }) : json(404, {});
     }
+    const data = p.match(/^\/_matrix\/client\/v3\/user\/([^/]+)\/account_data\/([^/]+)$/);
+    if (data) { if (m === 'PUT') { own.set(data[2], b); return json(200, {}); } return own.has(data[2]) ? json(200, own.get(data[2])) : json(404, {}); }
     if (p === '/_matrix/client/v3/createRoom') {
-      const id = `!r${rooms.size}:hs`; rooms.set(`#${b.room_alias_name}:hs`, { id, index: null, media: new Map() });
+      const id = `!r${rooms.size}:hs`; rooms.set(id, { id, index: null });
       return json(200, { room_id: id });
     }
     const st = p.match(/^\/_matrix\/client\/v3\/rooms\/([^/]+)\/state\/([^/]+)\/$/);
@@ -39,15 +41,14 @@ function fakeServer({ password = 'pw', token = 'tok' } = {}) {
       uploads++;
       const id = 'm' + (mediaN++);
       const body = o.body instanceof Uint8Array ? o.body : new Uint8Array(0);
-      const r = rooms.get(`#foldbase-shelf:hs`) || [...rooms.values()][0];
-      (r || { media: new Map() }).media.set(id, body);
+      media.set(id, body);
       return json(200, { content_uri: `mxc://hs/${id}` });
     }
     const dl = p.match(/^\/_matrix\/media\/v3\/download\/([^/]+)\/(.+)$/);
-    if (dl) { const body = [...rooms.values()][0].media.get(dl[2]); return body ? bytes(body) : json(404, {}); }
+    if (dl) { const body = media.get(dl[2]); return body ? bytes(body) : json(404, {}); }
     return json(404, {});
   };
-  return { fetchImpl, rooms, uploads: () => uploads };
+  return { fetchImpl, rooms, media, uploads: () => uploads };
 }
 
 test('a bare name becomes https; plain http is refused except localhost', () => {
@@ -107,6 +108,6 @@ test('a block that is not what its hash says fails the read instead of returning
   const srv = fakeServer();
   const c = matrixCarrier({ hs: 'https://matrix.example', token: async () => 'tok', userId: '@m:hs', fetcher: srv.fetchImpl });
   await c.putNew('x', new Uint8Array([7, 7, 7]));
-  for (const room of srv.rooms.values()) for (const [id, body] of room.media) room.media.set(id, new Uint8Array(body.length).fill(9));
+  for (const [id, body] of srv.media) srv.media.set(id, new Uint8Array(body.length).fill(9));
   await assert.rejects(c.get('x'), /not what .* hash says/);
 });

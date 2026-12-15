@@ -11,14 +11,19 @@ A page with `access: "public"` (the default) is served with no key at:
 - `GET /site/<path>` — one public page, read as `*`
 
 Static hosting works too: `db site export <out>` writes public pages full and
-gated pages as login shells, so no rows leave the log for gated pages.
+gated pages as login shells, so no rows leave the log for gated pages. A published
+copy cannot be taken back, so the export writes a page only if its `access` says
+`"public"` (unset stays public on the live server, not in an export), lists only rows
+shared with `*`, and never opens a sealed body. To publish pages made in the app
+to GitHub Pages, see [PUBLISHING.md](PUBLISHING.md).
 
 ```
 db site define --dir D --writer W --title T --pages '[{"path":"/","title":"News","kind":"post","access":"public"}]'
 db site export ./out
 ```
 
-Public means disclosed to `*` through grants (`facade/grant.mjs:disclose`).
+Public means disclosed to `*` through grants (`facade/grant.mjs:disclose`). A grant
+narrowed to a view discloses nothing yet (views are not evaluated there).
 Sealed bodies stay sealed for everyone without the key.
 
 ## 2. Login wall (you make it, one command each)

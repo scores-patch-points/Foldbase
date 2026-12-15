@@ -9,7 +9,8 @@ import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import { actions } from '../history.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import { ask, serve, serveOnce, pending, serving, nodesFor, answerOf, remoteAskModel, ollama, openaiCompatible, deviceOf, read, T } from '../infer.mjs';
+import { ask, serve, serveOnce, pending, serving, nodesFor, answerOf, remoteAskModel, ollama, openaiCompatible, deviceOf, read, T, askable } from '../infer.mjs';
+import { sealRequest } from '../infer-seal.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -85,13 +86,16 @@ test('a request cannot aim a node anywhere: the endpoint is the one its owner st
   const seen = [], fakeFetch = async (url, init) => { seen.push(url); return { ok: true, status: 200, json: async () => (String(url).endsWith('/api/tags') ? { models: [{ name: 'm:1' }] } : { message: { content: 'ok' } }) }; };
   const rt = ollama({ url: 'http://127.0.0.1:11434/', model: 'm:1', fetch: fakeFetch });
   await serveOnce(A, { generate: rt }); await G.syncOnce();
-  // a hostile writer puts extra fields on a request: none of them is read
-  G.append('infer+', { id: 'evil1', prompt: 'p', url: 'http://169.254.169.254/latest', endpoint: 'http://evil.example', model: 'm:1' }); await G.settle(); await G.syncOnce();
-  await serveOnce(A, { generate: rt });
-  assert.ok(seen.length >= 2 && seen.every((u) => u.startsWith('http://127.0.0.1:11434/api/')), `only its own runtime was called: ${seen.join(' ')}`);
+  // a hostile writer puts extra fields on a request, inside the seal and outside it: none of them is read
+  const node = askable(G, 'm:1')[0], ctx = { log: G.logName, id: 'evil1', from: deviceOf(G.writer), to: node.device, model: 'm:1' };
+  const aim = { url: 'http://169.254.169.254/latest', endpoint: 'http://evil.example' };
+  const { seal } = await sealRequest(node.card.box, ctx, { prompt: 'p', ...aim });
+  G.append('infer+', { id: 'evil1', to: node.device, model: 'm:1', seal, ...aim }); await G.settle(); await G.syncOnce();
+  assert.equal((await serveOnce(A, { generate: rt })).served.length, 1);
+  assert.ok(seen.some((u) => u.endsWith('/api/chat')) && seen.every((u) => u.startsWith('http://127.0.0.1:11434/api/')), `only its own runtime was called: ${seen.join(' ')}`);
 });
 
-test('two nodes: the one that claims first goes on, the other leaves the request alone', async () => {
+test('two nodes: the asker picks one, here the maker\'s own, and the other leaves the request alone', async () => {
   const [A, B2, G] = await world(3);
   const ra = runtime(['m:1']), rb = runtime(['m:1']);
   await serveOnce(A, { generate: ra }); await serveOnce(B2, { generate: rb }); await G.syncOnce();
@@ -101,7 +105,7 @@ test('two nodes: the one that claims first goes on, the other leaves the request
   const a = await serveOnce(A, { generate: ra });
   const b = await serveOnce(B2, { generate: rb });
   const got = await asking;
-  assert.equal(a.served.length + b.served.length, 1, 'answered once');
+  assert.deepEqual([a.served.length, b.served.length], [1, 0], 'answered once, by the device asked');
   assert.equal(ra.calls.length + rb.calls.length, 1, 'the model ran once');
   assert.equal(got.text, '[m:1] who');
 });

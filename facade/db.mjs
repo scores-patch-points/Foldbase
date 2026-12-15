@@ -282,7 +282,8 @@ export async function who(dir) {
 
 // get: the current record at an address (the add body, then each set body in order), plus its history and whether it was hidden.
 // Each move is its own entry of its own kind, so a plain read shows them separately; this merges them for a person.
-export async function get(dir, addr, { keysDir, who = 'reader' } = {}) {
+// unseal: false reads as someone without a key would: sealed bodies stay shut even though this machine holds the keys.
+export async function get(dir, addr, { keysDir, who = 'reader', unseal = true } = {}) {
   await load();
   const h = openRead(dir);
   try {
@@ -295,7 +296,7 @@ export async function get(dir, addr, { keysDir, who = 'reader' } = {}) {
     const history = rows.map((r) => {
       let body = r.body, sealed = null;
       if (isSealed(r.body)) {
-        const o = V.open(dir, { cell: r._cell, kind: r._kind, addr: r._addr }, r.body, { keysDir });
+        const o = unseal ? V.open(dir, { cell: r._cell, kind: r._kind, addr: r._addr }, r.body, { keysDir }) : { ok: false, reason: 'no key' };
         sealed = o.ok ? { readable: true } : { readable: false, reason: o.reason };
         body = o.ok ? o.body : null;
         if (!o.ok) unread++;
@@ -309,7 +310,7 @@ export async function get(dir, addr, { keysDir, who = 'reader' } = {}) {
     const hidden = rows.length > 0 && rows.every((r) => r._retracted === 1);
     const sealedRows = history.filter((x) => x.sealed);
     return { addr, current, hidden, unreadSealed: unread,
-      permanentlyDeleted: hidden && sealedRows.length > 0 && sealedRows.every((x) => !x.sealed.readable),
+      permanentlyDeleted: unseal && hidden && sealedRows.length > 0 && sealedRows.every((x) => !x.sealed.readable),
       history };
   } finally { E.close(h); }
 }

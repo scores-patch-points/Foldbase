@@ -168,6 +168,8 @@ const isDirect = (uri) => uri.startsWith('webrtc:');
    since the hybrid was wired in) or the 130-digit P-256 point an older device published. A wrap to an older device is still written, because that device
    cannot read the other kind; it is the one place left that a recorded rekey is not safe against a quantum adversary (QUANTUM.md). */
 const boxMsg = (log, b) => enc8.encode(`eodb-box/1|${log}|${b.device}|${b.box}`);
+// a serving node's key for sealed model requests (infer.mjs), signed by its device key in the same way. Its own purpose, so neither signature is read as the other.
+const inferMsg = (log, c) => enc8.encode(`eodb-infer-box/1|${log}|${c.pub}|${c.box}`);
 // signed over a fixed order: the log keeps bodies in its own key order, not the writer's. A hybrid wrap signs its suite too (PQ.rekeyFields), so an older entry keeps the bytes it was signed over.
 const rekeyMsg = (log, b) => enc8.encode(`eodb-rekey/1|${log}|${b.from}|${JSON.stringify(Object.keys(b.wraps).sort().map((k) => [k, ...PQ.rekeyFields(b.wraps[k])]))}`);
 export const boxKeyValid = (log, b) => !!b && HEX(64)(b.device) && typeof b.box === 'string' && PQ.isWrapKey(b.box) && HEX(128)(b.sig) && I.verifyBytes(b.device, boxMsg(log, b), b.sig);
@@ -294,6 +296,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // Devices whose short code this person has compared with the person it belongs to, by voice: { devicePub: the key to be written to that was compared }. Kept with this device's secrets, never in the log: it is
   // this device's judgement, and another device's word that a key is right would be no better than the log's.
   let verifiedMembers = {}; try { const v = await store.getSecret('verified-members'); if (v) verifiedMembers = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
+  const inferSigs = new Map();   // a serving node's card -> whether its signature is its key's: checked once (infer.mjs reads the cards at every look)
   const mustWrite = () => { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys: it can look but not change anything, and never again as itself'); if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
   // every revocation goes through here: pharos's revoke weaves the retraction BEFORE it signs it, so a key that refuses to sign (a dead device's) would
   // still leave an unsigned retraction in the log. The refusal comes first. (Typed gap, pharos access.mjs: sign before weaving, and this guard is not needed.)
@@ -409,6 +412,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // LoRa gateway are interchangeable. Add a scheme here and any device can use it by putting that URI in a share link.
   // A relay, or a LoRa gateway in front of one, is spoken to with the pass of the space's key (`keyHex`: the current one, or the one before it while
   // handing over).
+  // who is signed in is asked at every call, not when the route is made: a sign-in often comes after it, and may name another account (and, for a server on this computer, http)
+  const matrixRoute = (host) => {
+    let made = null, as = '';
+    const now = () => { const s = matrixSession(host), hs = s?.hs || 'https://' + host, who = `${hs} ${s?.userId || ''}`;
+      if (!made || as !== who) { made = matrixCarrier({ hs, userId: s?.userId || null, token: async () => matrixSession(host)?.token || null }); as = who; } return made; };
+    return { list: async () => now().list(), get: async (name) => now().get(name), putNew: async (name, bytes) => now().putNew(name, bytes) };
+  };
   const viaRelay = (uri, keyHex = share && share.key) => {
     const base = boxedBase(uri), plain = N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)], waitMs: waitFor(uri) });
     if (!uri.startsWith('lora:')) return plain;
@@ -422,7 +432,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     lora: (uri) => viaRelay(uri),
     outlook: (uri) => outlookCarrier(uri.slice('outlook:'.length)),   // the person's own Microsoft 365 / Outlook mailbox, through Graph
     jmap: (uri) => jmapCarrier(uri.slice('jmap:'.length)),   // a JMAP mailbox (Fastmail)
-    matrix: (uri) => matrixCarrier({ hs: 'https://' + uri.slice('matrix:'.length), token: async () => matrixSession(uri.slice('matrix:'.length))?.token || null }),   // the person's own Matrix server, as sealed bytes in one private room (matrix-shelf.mjs); sign in on each device with the same account
+    matrix: (uri) => matrixRoute(uri.slice('matrix:'.length)),   // the person's own Matrix server, as sealed bytes in one private room (matrix-shelf.mjs); sign in on each device with the same account
     filen: (uri) => filenRoute(() => space.view()),   // one folder of the person's Filen; the sign-in is in the space, never in the route
     file: (uri) => inHand,   // a file passed by hand: null unless one is being made or read
     webrtc: (uri) => direct(),   // the devices connected browser to browser: null where there are no peer connections
@@ -1479,9 +1489,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       share.scoped[key] = { link: inv.link, entryId: inv.entryId, dbs: sc.dbs };
       return store.putSecret('share', te.encode(JSON.stringify(share))).then(function () { signNow(); return share.scoped[key]; });
     },
-    async share({ routes: rs = [], scope, until } = {}) {   // until: undefined joins for a week (scoped links expire by default); null asks for no end; a date is that date
-      await makeShare(rs); await syncOnce(); startSync(syncMs);
+    /** every link carries the key that opens the whole space: a narrowed invitation limits what its holder may WRITE and what an honest app keeps, not what the holder can READ.
+     *  So a narrowed link is not made unless the caller says it knows that (`readsAll`); to show someone only some things, give them a space of their own. */
+    refuseNarrow(sc, readsAll) { if (sc && readsAll !== true) throw new core.PharosError('SCOPE_READS_ALL', 'a link to some databases only cannot be made: it would carry the key to the whole space, so whoever holds it could read everything. Put what they need in a space of its own.'); },
+    async share({ routes: rs = [], scope, until, readsAll } = {}) {   // until: undefined joins for a week (scoped links expire by default); null asks for no end; a date is that date
       var sc = this.normScope(scope);
+      this.refuseNarrow(sc, readsAll);
+      await makeShare(rs); await syncOnce(); startSync(syncMs);
       if (!sc) return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, keys: share.oldKeys || [] });
       var inv = await this.scopedInvite('share', sc, Rules.linkRights(rulesNow()), until);
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: inv.link, keys: share.oldKeys || [] });
@@ -1568,10 +1582,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** suggest a route to the other members: it becomes a locator entry in the log. Others dial it only if the route policy accepts it and the author is a verified non-guest writer. */
     announceRoute(uri) { Loc.announce(h, { scope: 'space', uri: String(uri) }); signNow(); return true; },
     /** a link that makes the other device a MIRROR: it receives what it keeps, live, and nothing it writes is accepted by anyone */
-    async mirrorLink({ routes: rs = [], scope } = {}) {
+    async mirrorLink({ routes: rs = [], scope, readsAll } = {}) {
       if (dmState) throw new core.PharosError('DM_NO_MIRROR', 'a conversation between people has no view-only link');
-      await space.share({ routes: rs });
       var msc = this.normScope(scope);
+      this.refuseNarrow(msc, readsAll);
+      await space.share({ routes: rs });
       if (msc) return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: (await this.scopedInvite('mirror', msc, ['read'])).link, keys: share.oldKeys || [] });
       if (!share.mirrorInvite) { const inv = A.createInvite(h, root, { scope: '*', rights: ['read'], writer: 'guest.*' }); share.mirrorInvite = inv.link; share.mirrorEntry = inv.entryId; await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); }
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.mirrorInvite, keys: share.oldKeys || [] });
@@ -1821,6 +1836,20 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** called once if another tab gives this space a password: this tab holds the old key, writes nothing more, and should open the space again */
     onLocked(cb) { let told = false; const once = () => { if (!told) { told = true; cb(); } }; const offs = [store.onRekeyed(once), blobStore.onRekeyed(once)]; return () => offs.forEach((off) => off()); },
     get boxPublic() { return boxPub; },
+    /** this device's word that model requests to it may be sealed to `box` (infer.mjs): what a serving node publishes */
+    inferCard(box) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); const c = { pub: dev.pub, box }; return { ...c, sig: I.signBytes(dev.priv, inferMsg(h.name, c)) }; },
+    /** whether a card was signed by the device key it names, that key is `device`'s (a writer name without its tab), and it still holds a grant here */
+    inferCardFrom(c, device) {
+      if (!(c && HEX(64)(c.pub) && typeof c.box === 'string' && HEX(128)(c.sig) && c.pub.startsWith(String(device).replace(/^guest\./, '')) && capsNow.some((g) => g.subject === c.pub))) return false;   // regex-ok: writer name format
+      const k = `${c.sig}${c.pub}${c.box}`;
+      if (!inferSigs.has(k)) inferSigs.set(k, I.verifyBytes(c.pub, inferMsg(h.name, c), c.sig));
+      return inferSigs.get(k);
+    },
+    /** a device this person has reason to send their words to: this one, the maker's own (the account granted it as itself), one the maker said is theirs, or one whose code was compared here */
+    trustsDevice(pub) {
+      const account = root ? root.pub : share.root;
+      return pub === dev.pub || capsNow.some((g) => g.subject === pub && g.grantedBy === account && !String(g.writer).startsWith('guest.')) || deviceMarks().mine.get(pub) === true || !!verifiedMembers[pub];
+    },
     async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!PQ.isWrapKey(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text))), sealAad(boxHex)); },
     async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxPrivate && !boxSecret) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await openWrap(w, sealAad(boxPub)))); },
     /** the lock ids this device can open, from the `lock=` cards in the log: Map<lockId hex, CryptoKey>, for reading a locked object off a route. Rebuilt when asked (lock cards are rare). */

@@ -17,6 +17,8 @@ export function snap(x, y, width) {
  */
 export function layout(items, saved, width) {
   const cols = Math.max(1, Math.floor(width / PITCH.x)), places = new Map(), taken = [];
+  // the columns share the whole width evenly, each icon in the middle of its own, so what is left over is not all on one side
+  const col = Math.max(TILE.w, width / cols), left = (i) => Math.round(i * col + (col - TILE.w) / 2);
   for (const it of items) {
     const s = saved && saved[it.key];
     if (s && s.x != null && s.y != null) { const p = snap(s.x, s.y, width); places.set(it.key, p); taken.push(p); }
@@ -26,7 +28,7 @@ export function layout(items, saved, width) {
   for (const it of items) {
     if (places.has(it.key)) continue;
     for (;; cell++) {
-      const x = (cell % cols) * PITCH.x, y = Math.floor(cell / cols) * PITCH.y;
+      const x = left(cell % cols), y = Math.floor(cell / cols) * PITCH.y;
       if (free(x, y)) { const p = { x, y }; places.set(it.key, p); taken.push(p); cell++; break; }
     }
   }

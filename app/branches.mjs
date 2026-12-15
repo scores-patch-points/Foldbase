@@ -25,6 +25,7 @@ export const MAIN = 'main';
 export const BRANCHABLE = new Set([
   'ws+', 'ws=', 'tb+', 'tb=', 'fld+', 'fld=', 'row+', 'rows+', 'cell=', 'doc+', 'doc=', 'blk+', 'blk=', 'blkm=', 'shc=', 'shs=', 'cmt+', 'cmt=',
   'file+', 'folder+', 'folder=', 'in=', 'pos=', 'ficon=', 'map', 'retract',
+  'fork+', 'fork-part+', 'fork-name=', 'fork-flag=', 'fork-hold+', 'fork-judge+', 'fork-merge+', 'fork-rebase+',
 ]);
 export const isBranchable = (op) => BRANCHABLE.has(op);
 

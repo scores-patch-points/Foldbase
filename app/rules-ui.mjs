@@ -68,19 +68,19 @@ const options = (rule, value, esc, founder) => RULES[rule].values.map((v) => `<o
  */
 export function rulesHtml(view, h) {
   const { esc } = H(h), v = view || {}, founder = !!v.founder, C = COPY;
-  let out = `<div class="gt">${esc(C.title.toUpperCase())}</div><div class="note" style="margin-bottom:8px">${esc(founder ? C.introYou : C.introMember)}</div>`;
+  let out = `<div class="gt">${esc(C.title.toUpperCase())}</div><div class="note u-mb8">${esc(founder ? C.introYou : C.introMember)}</div>`;
   for (const r of v.rules || []) {
     if (!known(r.rule, r.value)) continue;
     const t = C.rules[r.rule];
     out += `<div class="mrow"><span><b>${esc(t.title)}</b>`
-      + ` <i class="chip" style="font-style:normal">${esc(C.now)}: ${esc(labelOf(r.rule, r.value, founder))}</i>`
+      + ` <i class="chip u-upright">${esc(C.now)}: ${esc(labelOf(r.rule, r.value, founder))}</i>`
       + `<div class="note">${esc(detailOf(r.rule, r.value, founder))}</div>`
       + (r.set ? '' : `<div class="note">${esc(C.unset)}</div>`)
       + (r.contested ? `<div class="note">${esc(C.contested)}</div>` : '')
       + `<div class="note">${esc(C.who)}: ${esc(C.whoAnswer)}</div></span>`
       + (founder ? `<select aria-label="${esc(t.ask)}" onchange="setRule('${esc(r.rule)}', this.value)">${options(r.rule, r.value, esc, founder)}</select>` : '') + `</div>`;
   }
-  if (C.arrival[v.arrival]) out += `<div class="note" style="margin-top:8px">${esc(C.arrival[v.arrival])}</div>`;
+  if (C.arrival[v.arrival]) out += `<div class="note u-mt8">${esc(C.arrival[v.arrival])}</div>`;
   out += `<div class="note">${esc(C.limit)}</div>`;
   if (founder) out += waitingHtml(v.waiting || [], h);
   return out;
@@ -89,9 +89,9 @@ export function rulesHtml(view, h) {
 /** the devices waiting for the founder's yes: each with a button to let it change things and one to take it out. Nothing when nobody is waiting. */
 export function waitingHtml(list, h) {
   const { esc } = H(h), W = COPY.waiting;
-  let out = `<div class="gt" style="margin-top:12px">${esc(W.title.toUpperCase())}</div>`;
+  let out = `<div class="gt">${esc(W.title.toUpperCase())}</div>`;
   if (!list.length) return out + `<div class="note">${esc(W.none)}</div>`;
-  out += `<div class="note" style="margin-bottom:8px">${esc(W.help)}</div>`;
+  out += `<div class="note u-mb8">${esc(W.help)}</div>`;
   return out + list.map((d) => `<div class="mrow"><span><b>${esc(d.name || W.unnamed)}</b><div class="note mono">${esc(d.id || '')}</div></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="b p" type="button" onclick="letInDevice('${esc(d.pub)}')">${esc(W.letIn)}</button><button class="b" type="button" onclick="removeDevice('${esc(d.pub)}')">${esc(W.remove)}</button></span></div>`).join('');
 }
 
@@ -101,7 +101,7 @@ export function waitingHtml(list, h) {
  */
 export function defaultsHtml(view, h) {
   const { esc } = H(h), D = COPY.defaults, d = (view && view.defaults) || {};
-  let out = `<div class="gt">${esc(D.title.toUpperCase())}</div><div class="note" style="margin-bottom:8px">${esc(D.intro)}</div>`;
+  let out = `<div class="gt">${esc(D.title.toUpperCase())}</div><div class="note u-mb8">${esc(D.intro)}</div>`;
   for (const rule of RULE_NAMES) {
     const value = known(rule, d[rule]) ? d[rule] : RULES[rule].start, t = COPY.rules[rule];
     out += `<div class="mrow"><span><b>${esc(t.title)}</b><div class="note">${esc(D.start)}: ${esc(labelOf(rule, value, true))}</div><div class="note">${esc(detailOf(rule, value, true))}</div></span><select aria-label="${esc(t.ask)}" onchange="setDefaultRule('${esc(rule)}', this.value)">${options(rule, value, esc, true)}</select></div>`;

@@ -31,9 +31,14 @@ function setViewMode(sec, m) {
   try { localStorage.setItem(VM_KEY, JSON.stringify(v)); } catch (e) { /* kept for this page only */ }
   render();
 }
-/** the two-button choice that sits in each part's bar. Words, not pictures: "Objects" and "Table" say it. */
+/* two small pictures, so the choice takes little room beside a title: tiles for objects, lines for a table. Each button is still named in words for a tooltip and a screen reader. */
+const VM_ICONS = {
+  objects: '<svg class="i" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1"/></svg>',
+  table: '<svg class="i" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 4.5h14M3 10h14M3 15.5h14"/></svg>',
+};
+/** the two-button choice that sits in each part's bar */
 function viewToggle(sec, dflt = 'objects') {
-  const m = viewMode(sec, dflt), b = (v, label) => '<button class="vm' + (m === v ? ' on' : '') + '" type="button" aria-pressed="' + (m === v) + '" onclick="setViewMode(\'' + sec + '\',\'' + v + '\')">' + label + '</button>';
+  const m = viewMode(sec, dflt), b = (v, label) => '<button class="vm' + (m === v ? ' on' : '') + '" type="button" aria-pressed="' + (m === v) + '" aria-label="' + label + '" title="' + label + '" onclick="setViewMode(\'' + sec + '\',\'' + v + '\')">' + VM_ICONS[v] + '</button>';
   return '<span class="vmode" role="group" aria-label="Show as">' + b('objects', 'Objects') + b('table', 'Table') + '</span>';
 }
 function vSort(sec, k) {

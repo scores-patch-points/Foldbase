@@ -281,7 +281,7 @@ export async function testConnection(service, conn, { fetcher = (...a) => fetch(
 // matters — is this connected — instead of describing what is stored.
 
 const row = (inner) => `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">${inner}</div>`;
-const input = (id, what, placeholder, type = 'text', value = '') => `<input id="${id}" class="txt" type="${type}" aria-label="${what}" placeholder="${placeholder}"${value ? ` value="${String(value).replace(/"/g, '&quot;')}"` : ''} autocomplete="off" spellcheck="false" style="flex:1;min-width:180px">`;
+const input = (id, what, placeholder, type = 'text', value = '') => `<input id="${id}" class="txt u-grow u-minw180" type="${type}" aria-label="${what}" placeholder="${placeholder}"${value ? ` value="${String(value).replace(/"/g, '&quot;')}"` : ''} autocomplete="off" spellcheck="false">`;
 
 /** the status chip for a saved login: green while it works, amber while it does not, grey while unasked. */
 function statusChip(conn, h) {
@@ -315,7 +315,7 @@ export function connectionsBoard(services, conns, h = {}) {
   const ic = h.ic || (() => '');
   const dot = { ok: 'var(--ok)', bad: 'var(--warn)', idle: 'var(--line2)', off: 'var(--line2)' };
   const nodes = boardEntries(services, conns).map((e) =>
-    `<div class="connnode"><span class="conndot" style="background:${dot[e.state] || dot.off}"></span><div style="flex:1;min-width:0"><b>${ic(e.icon)} ${esc(e.name)}</b><small>${esc(e.detail)}</small></div></div>`).join('');
+    `<div class="connnode"><span class="conndot" style="background:${dot[e.state] || dot.off}"></span><div class="u-minw0 u-grow"><b>${ic(e.icon)} ${esc(e.name)}</b><small>${esc(e.detail)}</small></div></div>`).join('');
   return `<div class="gt">CONNECTED TO</div><div class="card" style="padding:12px 14px"><div class="connboard">${nodes}</div></div>`;
 }
 
@@ -328,22 +328,22 @@ function blocks(service, h, esc) {
     : '';
   const labelRow = service.template ? row(input(`conn-${id}-label`, 'name', 'What is this service called?')) : '';
   const presetRow = service.template
-    ? row(`<select id="conn-${id}-preset" class="txt" aria-label="Documented preset" onchange="connPreset('${id}',this.value)" style="flex:1;min-width:180px"><option value="">Start from a documented preset…</option>${PRESETS.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>`) + `<div id="conn-${id}-presetdocs"></div>`
+    ? row(`<select id="conn-${id}-preset" class="txt u-grow u-minw180" aria-label="Documented preset" onchange="connPreset('${id}',this.value)"><option value="">Start from a documented preset…</option>${PRESETS.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>`) + `<div id="conn-${id}-presetdocs"></div>`
     : '';
   for (const kind of service.auth) {
     if (kind === 'token') {
-      out.push(`<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>API key.</b> ${esc(AUTHKINDS.token.hint)}${service.id === 'github' ? ' A fine-grained personal access token does.' : ''}</div>${urlRow}${row(input(`conn-${id}-token`, 'api key', service.id === 'github' ? 'ghp_… / github_pat_…' : 'paste the key'))}</div>${row(`<button class="b p" onclick="connSave('${id}','token')">${h.ic('key')} Connect</button>`)}`);
+      out.push(`<div class="u-mt10"><div class="note u-mb6"><b>API key.</b> ${esc(AUTHKINDS.token.hint)}${service.id === 'github' ? ' A fine-grained personal access token does.' : ''}</div>${urlRow}${row(input(`conn-${id}-token`, 'api key', service.id === 'github' ? 'ghp_… / github_pat_…' : 'paste the key'))}</div>${row(`<button class="b p" onclick="connSave('${id}','token')">${h.ic('key')} Connect</button>`)}`);
     } else if (kind === 'basic') {
-      out.push(`<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Username &amp; password.</b> ${esc(AUTHKINDS.basic.hint)}</div>${urlRow}${row(input(`conn-${id}-username`, 'username', 'username') + input(`conn-${id}-password`, 'password', 'password', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','basic')">${h.ic('key')} Connect</button>`)}`);
+      out.push(`<div class="u-mt10"><div class="note u-mb6"><b>Username &amp; password.</b> ${esc(AUTHKINDS.basic.hint)}</div>${urlRow}${row(input(`conn-${id}-username`, 'username', 'username') + input(`conn-${id}-password`, 'password', 'password', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','basic')">${h.ic('key')} Connect</button>`)}`);
     } else if (kind === 'oauth2') {
       const customCfg = service.template ? presetRow + labelRow + urlRow + row(input(`conn-${id}-authorize`, 'sign-in address', 'https://…/oauth/authorize') + input(`conn-${id}-tokenUrl`, 'token address', 'https://…/oauth/token')) + row(input(`conn-${id}-client_id`, 'client id', 'the client id from your own app console') + input(`conn-${id}-scope`, 'scope', 'scope (optional)')) : '';
       const clientNow = service.template ? '' : clientFor(service.oauth && service.oauth.client).id;
       const who = !service.template && service.oauth && service.oauth.client && service.oauth.client !== 'CUSTOM'
-        ? (clientNow ? `<div class="note" style="margin-top:4px">Signs in with our ${esc(service.name)} app.</div>` : `<div class="note" style="margin-top:4px">No app is set up yet: add ours in config.js (${esc(`EODB_${service.oauth.client}_CLIENT_ID`)})${service.id === 'github' ? ', or connect with a personal access token above' : ''}.</div>`)
+        ? (clientNow ? `<div class="note u-mt4">Signs in with our ${esc(service.name)} app.</div>` : `<div class="note u-mt4">No app is set up yet: add ours in config.js (${esc(`EODB_${service.oauth.client}_CLIENT_ID`)})${service.id === 'github' ? ', or connect with a personal access token above' : ''}.</div>`)
         : customCfg;
       out.push(service.template
-        ? `<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Sign in with your own OAuth app (n8n style).</b> Pick a documented preset and only the secrets are yours; the secret itself is asked for after the sign-in, never kept in code.</div>${who}</div>${row(`<button class="b" onclick="connOAuth('${id}')">${h.ic('fingerprint')} Sign in</button>`)}`
-        : `<div style="margin-top:10px"><div class="note" style="margin-bottom:6px"><b>Or sign in.</b> ${esc(AUTHKINDS.oauth2.hint)}</div>${who}</div>${clientNow ? row(`<button class="b" onclick="connOAuth('${id}')">${h.ic('fingerprint')} Sign in with ${esc(service.name)}</button>`) : ''}`);
+        ? `<div class="u-mt10"><div class="note u-mb6"><b>Sign in with your own OAuth app (n8n style).</b> Pick a documented preset and only the secrets are yours; the secret itself is asked for after the sign-in, never kept in code.</div>${who}</div>${row(`<button class="b" onclick="connOAuth('${id}')">${h.ic('fingerprint')} Sign in</button>`)}`
+        : `<div class="u-mt10"><div class="note u-mb6"><b>Or sign in.</b> ${esc(AUTHKINDS.oauth2.hint)}</div>${who}</div>${clientNow ? row(`<button class="b" onclick="connOAuth('${id}')">${h.ic('fingerprint')} Sign in with ${esc(service.name)}</button>`) : ''}`);
     }
   }
   return out.join('');
@@ -364,7 +364,7 @@ export function connectionCard(service, conn, h = {}) {
     const what = conn.kind === 'oauth2' ? 'signed in' : conn.kind === 'basic' ? `a username and password${conn.url ? ' for ' + conn.url : ''}` : 'an API key';
     const extra = conn.access_token && conn.until && conn.until > Date.now() ? ' (the token runs out and is fetched again)' : '';
     const failed = conn.ok === false ? `<div class="note" style="margin-top:6px;color:var(--warn)">${esc(conn.error || 'The last check failed.')}</div>` : '';
-    const checkedLine = conn.ok === true ? `<div class="note" style="margin-top:6px">Checked and working${conn.account ? ` as ${esc(conn.account)}` : ''}.</div>` : '';
+    const checkedLine = conn.ok === true ? `<div class="note u-mt6">Checked and working${conn.account ? ` as ${esc(conn.account)}` : ''}.</div>` : '';
     const chatPick = service.chat
       ? (h.active && String(h.active) === id
         ? '<span class="chip c-ok">Used for chat &amp; coding</span>'
@@ -372,9 +372,9 @@ export function connectionCard(service, conn, h = {}) {
       : '';
     body = `<div class="note">This device holds ${esc(what)}${esc(extra)}. It goes only to ${esc(service.name)}, for nothing else. Forgetting it here changes nothing there.</div>`
       + failed + checkedLine
-      + (chatPick ? `<div style="margin-top:8px">${chatPick}</div>` : '')
+      + (chatPick ? `<div class="u-mt8">${chatPick}</div>` : '')
       + row(`<button class="b" onclick="connTest('${id}')">${hh.ic('broadcast')} Check again</button><button class="b g" onclick="connForget('${id}')">${hh.ic('trash')} Forget</button>`);
   }
   return `<div class="gt" style="display:flex;gap:8px;align-items:center">${esc(service.name.toUpperCase())}<span class="tag">${esc(service.cat)}</span></div>`
-    + `<div class="card" style="padding:12px 14px"><div class="fh" style="margin-bottom:2px"><b>${hh.ic(service.icon)} ${esc(service.name)}</b>${statusChip(conn, hh)}</div>${body}</div>`;
+    + `<div class="card" style="padding:12px 14px"><div class="fh u-mb2"><b>${hh.ic(service.icon)} ${esc(service.name)}</b>${statusChip(conn, hh)}</div>${body}</div>`;
 }

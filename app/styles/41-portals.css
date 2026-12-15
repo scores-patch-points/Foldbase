@@ -1,0 +1,15 @@
+/* The business's portal pages (portal-ui.js). One column; nothing scrolls sideways. */
+/* ---- pt ---- */
+#portalui { display: flex; flex-direction: column; gap: 10px; max-width: 720px; overflow-wrap: anywhere; }
+#portalui .tbar { margin: 0; }
+#portalui .pt-h { margin: 8px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
+#portalui .pt-row, #portalui .pt-acts, #portalui .pt-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#portalui .pt-name { flex: 1; min-width: 8em; text-align: left; justify-content: flex-start; }
+#portalui .pt-said { flex-basis: 100%; }
+#portalui .pt-from { flex: 1; width: auto; min-width: 10em; }
+#portalui dl { display: grid; grid-template-columns: minmax(6em, max-content) 1fr; gap: 2px 12px; margin: 0; }
+#portalui dt { opacity: .65; }
+#portalui dd { margin: 0; white-space: pre-wrap; }
+#portalui .pt-msg { background: var(--s2); border-radius: 12px; padding: 8px 12px; max-width: 85%; white-space: pre-wrap; }
+#portalui .pt-msg.mine { align-self: flex-end; background: var(--accbg); }
+#portalui .pt-send input { flex: 1; width: auto; min-width: 10em; }

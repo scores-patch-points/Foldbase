@@ -24,24 +24,24 @@
     if (ENGINE.mirror || ENGINE.role === 'guest') return h + '<div class="note">Only the device that made this space can connect an assistant to it.</div></div>';
     if (ENGINE.byHandOnly) return h + '<div class="note">This space only moves by file, so an assistant has no way to reach it. Share it by a link first.</div></div>';
     h += '<div class="note">Let Claude, or another app that speaks MCP, answer from this space: its databases, notes, documents, files and forms.</div>' +
-      '<div class="note" style="margin-top:6px"><b>It can see everything in this space</b>, including any mail, calendar or contacts kept here. What it reads goes to that assistant\'s AI service as part of your conversation.' +
+      '<div class="note u-mt6"><b>It can see everything in this space</b>, including any mail, calendar or contacts kept here. What it reads goes to that assistant\'s AI service as part of your conversation.' +
       (ENGINE.report().share ? '' : ' Making the text puts an encrypted copy of this space on ' + esc(relayHost()) + ', so that the assistant can reach it.') + '</div>';
     if (!A.text) {
-      h += '<label class="mrow" style="margin-top:8px">' + ic('note-pencil') + '<span>Let it add and change things<div class="note">It can change or empty values in your tables, but it cannot delete rows, notes or files. The text will then hold a link that can edit this space, and whoever gets hold of that link can change or delete anything.</div></span><input type="checkbox" id="astwrite"' + (A.write ? ' checked' : '') + ' onchange="assistantWrite(this.checked)"></label>' +
-        '<div style="margin-top:10px"><button class="b p" id="astmake" onclick="assistantMake()"' + (A.busy ? ' disabled' : '') + '>' + ic('plus') + (A.busy ? ' Making it…' : ' Show the setup text') + '</button></div>';
+      h += '<label class="mrow u-mt8">' + ic('note-pencil') + '<span>Let it add and change things<div class="note">It can change or empty values in your tables, but it cannot delete rows, notes or files. The text will then hold a link that can edit this space, and whoever gets hold of that link can change or delete anything.</div></span><input type="checkbox" id="astwrite"' + (A.write ? ' checked' : '') + ' onchange="assistantWrite(this.checked)"></label>' +
+        '<div class="u-mt10"><button class="b p" id="astmake" onclick="assistantMake()"' + (A.busy ? ' disabled' : '') + '>' + ic('plus') + (A.busy ? ' Making it…' : ' Show the setup text') + '</button></div>';
     } else {
       const tab = TABS.find((t) => t[0] === A.tab);
       h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">' + TABS.map((t) => '<button class="b' + (t[0] === A.tab ? ' p' : '') + '" onclick="assistantTab(\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>' +
-        '<div class="note" style="margin:8px 0">' + tab[2] + ' It needs Node and git on that computer. The first start takes longer, while it downloads.</div>' +
+        '<div class="note u-my8">' + tab[2] + ' It needs Node and git on that computer. The first start takes longer, while it downloads.</div>' +
         '<textarea id="asttext" readonly spellcheck="false" aria-label="Setup text" rows="' + (A.tab === 'apps' ? 10 : 5) + '" style="width:100%;box-sizing:border-box;font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--s2);border:1px solid var(--line2);border-radius:8px;padding:8px;' + (A.tab === 'apps' ? 'white-space:pre;overflow-wrap:normal' : 'word-break:break-all') + '" onclick="this.select()">' + esc(A.text[A.tab]) + '</textarea>' +
-        '<div class="fh" style="margin-top:8px"><button class="b p" onclick="assistantCopy()">' + (A.copied ? 'Copied' : 'Copy') + '</button><button class="b" onclick="assistantHide()">Hide</button></div>' +
-        '<div class="note" style="margin-top:6px">This text holds a key to your space (' + (A.write ? '<b>it can change things</b>' : 'view only') + '). Keep it as you would a password: do not post it or send it to anyone.</div>';
+        '<div class="fh u-mt8"><button class="b p" onclick="assistantCopy()">' + (A.copied ? 'Copied' : 'Copy') + '</button><button class="b" onclick="assistantHide()">Hide</button></div>' +
+        '<div class="note u-mt6">This text holds a key to your space (' + (A.write ? '<b>it can change things</b>' : 'view only') + '). Keep it as you would a password: do not post it or send it to anyone.</div>';
     }
     if (A.problem) h += '<div class="alert">' + ic('warning') + ' ' + esc(A.problem) + '</div>';
     const here = ENGINE.devices().filter((d) => d.assistant);
-    if (U.removing) h += '<div class="note" style="margin-top:10px">Changing the keys…</div>';
-    if (here.length) h += '<div class="gt" style="margin-top:14px">CONNECTED</div>' + here.map((d) => '<div class="mrow">' + ic(d.mirror ? 'eye' : 'note-pencil') + '<span><b>' + esc(personName(d)) + '</b><div class="note">' + (d.mirror ? 'View only' : 'Can add and change') + '</div></span><button class="b" onclick="assistantCutOff(\'' + esc(d.pub) + '\')">Cut off</button></div>').join('');
-    else if (ENGINE.assistantOffered) h += '<div class="note" style="margin-top:10px">No assistant has connected yet. <button class="b g" onclick="assistantCutOff()">Cancel the setup text</button></div>';
+    if (U.removing) h += '<div class="note u-mt10">Changing the keys…</div>';
+    if (here.length) h += '<div class="gt">CONNECTED</div>' + here.map((d) => '<div class="mrow">' + ic(d.mirror ? 'eye' : 'note-pencil') + '<span><b>' + esc(personName(d)) + '</b><div class="note">' + (d.mirror ? 'View only' : 'Can add and change') + '</div></span><button class="b" onclick="assistantCutOff(\'' + esc(d.pub) + '\')">Cut off</button></div>').join('');
+    else if (ENGINE.assistantOffered) h += '<div class="note u-mt10">No assistant has connected yet. <button class="b g" onclick="assistantCutOff()">Cancel the setup text</button></div>';
     return h + '</div>';
   };
 

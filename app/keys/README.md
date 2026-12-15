@@ -267,12 +267,13 @@ Mapped where they stand, not moved:
 - `app/hyphae/`: the Hyphae library is its own boundary (hyphae/SEAM.md and its seam test); its modules carry their own cell in a header or a kind and are mapped where they stand
 - `app/vendor/pharos/`: vendored, never edited
 
-Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 20. 6 are placed by an act above and stay where they are; the other 14 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
+Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 24. 6 are placed by an act above and stay where they are; the other 18 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
 
 - `app/accounts.js`: per-account browser storage; cell uncertain: reading needed
 - `app/commons-immune.mjs`: the commons security family (commons-*.mjs); the commons is mapped as one act (map-membership), its suite is not read here
 - `app/commons-security.mjs`: the commons security family; not read here
 - `app/connect/api.mjs`: a space over HTTP behind `foldbase serve`; its tokens are not read here
+- `app/doc-link.mjs`: a document's link: one page sealed and signed for whoever holds the link; no cell chosen: reading needed (header read only)
 - `app/engine.mjs`: placed: see STAYS
 - `app/filen.mjs`: a carrier client for Filen; key derivation fixed by Filen's own protocol
 - `app/forms-matrix.mjs`: public forms over Matrix; Matrix's own crypto and the form seal (form-seal): reading needed
@@ -280,6 +281,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/immune-bench.mjs`: a bench that signs with real keys; not a key act
 - `app/inbox-storage.mjs`: the blind inbox on Cloudflare (a carrier): cell uncertain, reading needed
 - `app/inbox-worker.mjs`: the blind inbox on Cloudflare (a carrier): cell uncertain, reading needed
+- `app/infer-seal.mjs`: a sealed model request and its reply, made from keys/con-figure/pq-wrap.mjs and keys/seg-figure/sealed.mjs, no cipher of its own; no cell chosen
 - `app/live-publish.mjs`: the sending side of a sealed stream; the act is stream-seal and its shared code is keys/ins-figure/live-crypto.mjs
 - `app/live-viewer.js`: the viewing side of a sealed stream; same act (stream-seal)
 - `app/nearby.mjs`: placed: see STAYS
@@ -287,6 +289,8 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/nostr.mjs`: placed: see STAYS
 - `app/peers.mjs`: placed: see STAYS
 - `app/people.js`: page glue that opens what the mail key sealed (pim-seal); not a key act of its own
+- `app/portal-node.mjs`: an outside person's node: derives its keys and names from their own secret (PORTALS.md); no cell chosen: reading needed
+- `app/portal.mjs`: outside people's data sealed and signed under a key they can take back (PORTALS.md); no cell chosen: reading needed
 - `app/security-demo.mjs`: a demonstration of the commons security suite
 - `app/vaccine-make.mjs`: the maker key of a vaccine giver (commons-vaccine): signing; reading needed
 

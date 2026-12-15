@@ -1,0 +1,381 @@
+/* 11-overlays.css: Things over the page: pop-ups, sheets, menus, the undo bar. */
+
+/* ---- srow ---- */
+.kedmenulist .srow {
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-height: 44px;
+  background: none;
+  color: var(--ink);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.srow small {
+  display: block;
+  color: var(--mut);
+  font-weight: 400;
+}
+.srow.on { background: var(--sel); }
+.srow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 6px;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.srow span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.srow .gap { width: 1em; }
+.srow.cur { color: var(--acc); font-weight: 600; }
+.srow.danger { color: var(--bad); }
+
+/* ---- modal ---- */
+@media (max-width:800px) {
+  .modal.ful { align-items: stretch; padding: 0; }
+  .modal.ful .sheet {
+    width: 100%;
+    max-height: none;
+    height: 100dvh;
+    border-radius: 0;
+  }
+}
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(20,20,15,.35);
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 6vh;
+  z-index: 9;
+}
+.modal.on { display: flex; }
+/* ===== shell: workspace header, search, New, grouped nav, top breadcrumb bar ===== */
+.modal { z-index: 100; }
+.modal.center.on { align-items: center; padding: 16px; }
+.modal.center .sheet {
+  width: min(440px,100%);
+  max-height: 82vh;
+  overflow: auto;
+  border-radius: 16px;
+}
+.modal.ctx.on {
+  display: block;
+  background: transparent;
+  padding: 0;
+}
+.modal.ctx .sheet {
+  position: fixed;
+  width: min(300px,92vw);
+  max-height: 70vh;
+  padding: 6px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0,0,0,.3);
+}
+.modal.ctx .sheet .fh { margin: 0 0 2px; padding: 2px 8px; }
+.modal.ctx .sheet .fh button { display: none; }
+.modal.ctx .sheet .shname {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mut);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0;
+}
+.modal.bottom.on { align-items: flex-end; padding: 0; }
+.modal.bottom .sheet {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  border-radius: 18px 18px 0 0;
+  padding-bottom: calc(22px + env(safe-area-inset-bottom));
+}
+@media (max-width:800px) {
+  .modal.bottom .sheet { max-width: none; }
+  .modal.bottom .sheet { max-height: 80vh; overflow: auto; }
+}
+
+/* ---- newgrid ---- */
+.widctl .b { padding: 2px 4px; min-height: 0; }
+.au-node .p {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  font-size: 10.5px;
+  font-family: ui-monospace,Menlo,monospace;
+  color: var(--mut);
+  min-height: 13px;
+}
+.newgrid .b:disabled { opacity: .45; cursor: default; }
+.newgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* ---- more ---- */
+button.b,a.b {
+  font: inherit;
+  border: 1px solid var(--line);
+  background: var(--s1);
+  border-radius: 8px;
+  padding: 6px 11px;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+button.b:hover,a.b:hover { border-color: var(--line2); }
+button.p,a.b.p {
+  background: var(--acc);
+  color: var(--bg);
+  border-color: var(--acc);
+}
+button.g {
+  border: 0;
+  background: none;
+  color: var(--mut);
+  padding: 6px 8px;
+}
+button.btn {
+  font: inherit;
+  border: 1px solid var(--line);
+  background: var(--s1);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 6px 11px;
+  cursor: pointer;
+}
+.presi {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--bg);
+  background: var(--accbg,var(--sel2));
+  color: var(--acc);
+  font: 600 12px/1 inherit;
+  font-style: normal;
+}
+.more {
+  position: absolute;
+  right: 10px;
+  top: 56px;
+  z-index: 25;
+  background: var(--s1);
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.35);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  min-width: 210px;
+}
+.more button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font: inherit;
+  padding: 11px 12px;
+  text-align: left;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* ---- fh ---- */
+.fh {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* ---- sheet ---- */
+.sheet {
+  background: var(--s1);
+  border-radius: 14px;
+  width: min(700px,94vw);
+  max-height: 84vh;
+  overflow: auto;
+  padding: 16px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.25);
+}
+@media (max-width:800px) {
+  .sheet { padding: 14px; }
+}
+/* writing a note: the page is the note */
+#sheet:has(>.ned) {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width:801px) {
+  #sheet:has(>.ned) { width: min(640px,92vw); height: min(600px,84vh); }
+}
+@media (max-width:800px) {
+  #sheet .ned input.ned-title { font-size: 22px!important; }
+}
+
+/* ---- pop ---- */
+.pop {
+  position: absolute;
+  right: 16px;
+  top: 56px;
+  z-index: 20;
+  background: var(--s1);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.18);
+  padding: 14px;
+  width: 380px;
+}
+@media (max-width:800px) {
+  .pop {
+    left: 8px;
+    right: 8px;
+    max-width: none;
+  }
+}
+
+/* ---- menu ---- */
+.menu .mh {
+  font-size: 11px;
+  letter-spacing: .08em;
+  font-weight: 600;
+  color: var(--mut);
+  padding: 8px 10px 4px;
+  text-transform: uppercase;
+}
+.menu .mi {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.menu .mi.cur { font-weight: 600; }
+.menu .mi span { min-width: 0; }
+/* the menu sits inside the space button, which is bold: its items are their own weight, not that one's */
+.menu .mi:hover { background: var(--sel); }
+.menu .mi svg { color: var(--mut); flex: none; }
+.menu .mi .gap { width: 1.15em; flex: none; }
+.menu .mi.cur { font-weight: 600; }
+.menu .mi.acc,.menu .mi.acc svg { color: var(--acc); }
+.menu .ms {
+  height: 1px;
+  background: var(--line);
+  margin: 6px 4px;
+}
+
+/* ---- snack ---- */
+#snack {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 20px;
+  max-width: 480px;
+  margin: 0 auto;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 4px 6px 4px 16px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 0 8px 28px rgba(0,0,0,.35);
+}
+#snack span { flex: 1; min-width: 0; }
+#snack button {
+  min-height: 44px;
+  min-width: 72px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  font: 700 14px system-ui;
+  cursor: pointer;
+}
+@media (max-width:800px) {
+  #snack { bottom: calc(142px + env(safe-area-inset-bottom)); }
+}
+
+/* ---- shname ---- */
+.shname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* ---- exp ---- */
+.exp { position: relative; display: inline-block; }
+.exp>summary {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+.exp>summary::-webkit-details-marker { display: none; }
+
+/* ---- expmenu ---- */
+.expmenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  min-width: 180px;
+  max-height: 50vh;
+  overflow: auto;
+  background: var(--s1);
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.25);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.expmenu button {
+  text-align: left;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}

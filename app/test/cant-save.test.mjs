@@ -90,7 +90,7 @@ test('a browser that can save gets no such warning', () => withIndexedDB({ value
   assert.equal(b.shown.size, 0, 'and nothing floats over the page to say so: it covered what was being read');
   assert.doesNotMatch(b.text(), /cannot save/);
   const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(page.includes("(UNSAVED?nav(false,\"keepNow(true)\",'warning','Nothing is saved yet','','<span class=\"stat warn\">Save</span>'):'')"), 'it is said in the sidebar\'s foot, with a way to save');
+  assert.ok(page.includes("(UNSAVED?nav(false,\"keepNow(true)\",'warning','Nothing is saved yet','','<span class=\"stat warn\">Save</span>','keep'):'')"), 'it is said in the sidebar\'s foot, with a way to save');
   assert.ok(page.includes("UNSAVED?'nothing is saved yet':''"), 'and on a phone by a dot on the Menu tab');
   assert.ok(!page.includes("b.id='unsaved'"), 'the floating button is gone');
   await b.run('keepNow(true)');

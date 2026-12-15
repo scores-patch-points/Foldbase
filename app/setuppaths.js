@@ -33,7 +33,7 @@ function setupHtml(w, prompt) {
   const here = setupHere(w, prompt);
   return '<div class="gt">FOLDBASE AS AN APP</div><div class="card"><div class="mrow">' + suIc('download-simple') + '<span><b>On this device</b><div class="note">' + suEsc(here.text) + '</div></span>'
     + (here.button ? '<button type="button" class="b p" onclick="suInstall()">' + suEsc(here.button) + '</button>' : '') + '</div>'
-    + '<div class="note" style="margin-top:10px">Servers, the extension and the other ways to run it are for the people who build it: <a href="https://github.com/scores-patch-points/Foldbase/blob/main/app/INSTALL.md" target="_blank" rel="noopener noreferrer">the list</a>.</div></div>';
+    + '<div class="note u-mt10">Servers, the extension and the other ways to run it are for the people who build it: <a href="https://github.com/scores-patch-points/Foldbase/blob/main/app/INSTALL.md" target="_blank" rel="noopener noreferrer">the list</a>.</div></div>';
 }
 /** the install button: the browser's own prompt, once, and the card draws again whatever was answered */
 async function suInstall() {

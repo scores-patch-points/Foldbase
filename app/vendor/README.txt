@@ -42,6 +42,11 @@ Also vendored, never edited: the universal web source of foldchat (github.com/sc
 Its hash is in VENDOR.sha256 under the name foldchat/web.mjs. To update: copy web.mjs from a newer commit of foldchat, regenerate that line, and change the commit below. The app's search bar and research path import it from there.
 foldchat commit: e2a44db0d441695d096e9b879ff009cdbf13dfbf
 
+Also vendored, never edited: the two modules of The Fold (github.com/scores-patch-points/the-fold) that app/agent-fold.mjs builds an agent's prompt with, copied to fold/ from its commit named below: vendor/the-fold/fold.js (the conversation fold) as fold/fold.js, and fold-chat-scope.js (which files a task bears on).
+fold/package.json is this app's, not The Fold's: it marks the two as modules for Node.
+Their hashes are in VENDOR.sha256 under the name fold/<file>. To update: copy the two files from a newer commit of the-fold, regenerate those lines (cd app/vendor && shasum -a 256 fold/*), and change the commit below.
+the-fold fold commit: 017eb0b67eb696246fc499798f3d8c64b14dee93
+
 Also vendored, never edited: alhazen.js (the structural reader; MIT per its package.json) of the Alhazen repository, copied to alhazen/ from its commit named below.
 It reads no scans itself (no OCR). It is carried for layout reading; the comparison view does not use it to decide what matches.
 Alhazen commit: 5ca3278ec2079342cad6daeb102661843868fad4

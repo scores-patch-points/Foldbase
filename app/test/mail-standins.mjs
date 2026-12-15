@@ -5,7 +5,7 @@ import http from 'node:http';
 const preview = (text, n) => text.replace(/\s+/g, ' ').trim().slice(0, n);   // regex-ok: whitespace of a test stand-in's preview
 const entities = (s) => s.replace(/&/g, '&amp;').replace(/'/g, '&#39;');
 const readBody = (req) => new Promise((res) => { const c = []; req.on('data', (x) => c.push(x)); req.on('end', () => res(Buffer.concat(c))); });
-const serve = (handler, latency = { ms: 0 }) => { const server = http.createServer(async (req, res) => { const body = await readBody(req); if (latency.ms) await new Promise((r) => setTimeout(r, latency.ms)); const send = (status, o, type = 'application/json') => { res.writeHead(status, { 'content-type': type }); res.end(typeof o === 'string' || Buffer.isBuffer(o) ? o : JSON.stringify(o)); }; if (req.headers.authorization !== 'Bearer ok') return send(401, {}); await handler(req, body, send, new URL(req.url, `http://${req.headers.host}`)); }); return server; };
+const serve = (handler, latency = { ms: 0 }) => { const server = http.createServer(async (req, res) => { const body = await readBody(req); if (latency.ms) await new Promise((r) => setTimeout(r, latency.ms)); const send = (status, o, type = 'application/json') => { res.writeHead(status, { 'content-type': type }); res.end(typeof o === 'string' || Buffer.isBuffer(o) ? o : JSON.stringify(o)); }; const open = String(req.url).startsWith('/dl/'); if (!open && req.headers.authorization !== 'Bearer ok') return send(401, {}); await handler(req, body, send, new URL(req.url, `http://${req.headers.host}`)); }); return server; };   // /dl/: a OneDrive download address carries its own right to be read
 const flakyFor = () => ({ fail429: 0, failShard0: 0 });
 const slow = () => ({ ms: 0 });   // g.latency.ms = 120 makes every call take that long, as a real mailbox over the internet does
 const textBetween = (raw) => (/Content-Type: text\/plain; charset=utf-8\r\n\r\n([\s\S]*?)\r\n\r\n/.exec(raw) || [])[1] || '';   // regex-ok: the text part of a message this test wrote
@@ -13,8 +13,17 @@ const textBetween = (raw) => (/Content-Type: text\/plain; charset=utf-8\r\n\r\n(
 export function graph({ page = 100, previewLen = 255, archive = false } = {}) {
   const box = Math.random().toString(36).slice(2, 8);   // a folder's id is not the same in any other mailbox
   const folders = [], messages = [], flaky = flakyFor(), stats = { pages: 0, reads: 0 }; let clock = 0, serial = 0;   // an id is never given twice, even after a delete
+  const drive = new Map();   // the app's own folder in OneDrive: name -> bytes
   const latency = slow(), server = serve(async (req, body, send, u) => {
     if (flaky.fail429 > 0) { flaky.fail429--; return send(429, {}); }
+    if (u.pathname.startsWith('/dl/')) { const n = decodeURIComponent(u.pathname.slice(4)); return drive.has(n) ? send(200, drive.get(n), 'application/octet-stream') : send(404, {}); }
+    if (u.pathname.startsWith('/v1.0/me/drive/special/approot')) {
+      const rest = u.pathname.slice('/v1.0/me/drive/special/approot'.length);
+      if (rest === '/children') return send(200, { value: [...drive.keys()].map((name) => ({ name })) });
+      const content = rest.endsWith(':/content'), name = decodeURIComponent(rest.slice(2, content ? -':/content'.length : undefined));
+      if (req.method === 'PUT' && content) { if (drive.has(name)) return send(409, { error: { code: 'nameAlreadyExists' } }); drive.set(name, body); return send(201, { name }); }
+      return drive.has(name) ? send(200, { name, '@microsoft.graph.downloadUrl': `${u.origin}/dl/${encodeURIComponent(name)}` }) : send(404, {});
+    }
     const p = u.pathname.replace('/v1.0', ''), j = body.length ? JSON.parse(body.toString()) : null, wanted = /displayName eq '([^']*)'/.exec(u.searchParams.get('$filter') || '');   // regex-ok: a test stand-in's filter
     if (p === '/me/mailFolders/archive/childFolders') {
       if (!archive) return send(404, { error: { code: 'ErrorItemNotFound' } });
@@ -40,7 +49,7 @@ export function graph({ page = 100, previewLen = 255, archive = false } = {}) {
     if (one && req.method === 'DELETE') { const i = messages.findIndex((x) => x.id === one[1]); if (i >= 0) messages.splice(i, 1); return send(204, ''); }
     send(404, {});
   }, latency);
-  return { latency, server, messages, flaky, stats, folders, plain: () => messages.map((m) => `${m.text}${Buffer.from(m.bytes, 'base64').toString('latin1')}`).join(''), tamper: (i) => { messages[i].bytes = Buffer.from('AAAA' + Buffer.from(messages[i].bytes, 'base64').toString('latin1'), 'latin1').toString('base64'); }, hiddenOnly: () => folders.length === 1 && messages.every((m) => m.folder === folders[0].id) };
+  return { latency, server, messages, drive, flaky, stats, folders, plain: () => messages.map((m) => `${m.text}${Buffer.from(m.bytes, 'base64').toString('latin1')}`).join(''), tamper: (i) => { messages[i].bytes = Buffer.from('AAAA' + Buffer.from(messages[i].bytes, 'base64').toString('latin1'), 'latin1').toString('base64'); }, hiddenOnly: () => folders.length === 1 && messages.every((m) => m.folder === folders[0].id) };
 }
 
 export function jmap({ previewLen = 256, evil = false } = {}) {

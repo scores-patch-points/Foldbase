@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import * as C from '../browser-core.mjs';
 
+import { page as wholePage } from './page.mjs';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const FILE = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
@@ -73,7 +74,7 @@ test('Home has a search box and nothing else of bookmarks: they live in the Brow
 });
 
 test('bringing a file in is offered where bookmarks are: the Browser\'s Bookmarks panel gets a button when the page gives it a way, a view-only device is given none, and the count of what came in is said in a snack', () => {
-  const ui = read('browser-ui.mjs'), page = read('index.html');
+  const ui = read('browser-ui.mjs'), page = wholePage();
   assert.ok(ui.includes("onExit, importBookmarks = null }) {") && ui.includes("...(importBookmarks ? [el('div', { class: 'bz-act' }, btn('Bring in bookmarks from another browser', 'Bring in a bookmarks file\\u2026', importBookmarks))] : [])"), 'the panel shows it only when given a way');
   assert.ok(page.includes("importBookmarks:typeof bmPickFile==='function'&&!ENGINE.mirror?bmPickFile:null"), 'the page gives one, unless the device only views');
   assert.ok(ui.includes('.bz-act{margin:0 0 10px}'));
@@ -81,7 +82,7 @@ test('bringing a file in is offered where bookmarks are: the Browser\'s Bookmark
 });
 
 test('the page loads the script, keeps the search box on Home above the path line, and lists the file', () => {
-  const page = read('index.html');
+  const page = wholePage();
   assert.match(page, /<script src="\.\/bookmarks\.js"><\/script>/); assert.ok(page.includes("(U.sel==='home'?homeTopHtml():'')+topCrumb()"), 'first thing on Home, above the path');
   assert.equal(page.split('homeWidgetsHtml()').length, 2, 'and drawn only once');
   assert.ok(page.includes("pwaBar()?'':homeWidgetsHtml()"), 'the installed app gets the bar at the very top instead, a browser tab keeps the card');
