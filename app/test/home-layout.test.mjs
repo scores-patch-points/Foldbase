@@ -57,7 +57,7 @@ test('the widgets are a person\'s to arrange: moved, widened, hidden and put bac
   for (const fn of ['widgetMove', 'widgetSpan', 'widgetHide', 'widgetShow', 'widgetEdit']) assert.ok(page.includes('function ' + fn + '('), fn + ' exists');
   assert.ok(page.includes("const hold=makeHold()") && page.includes("closest('.widgrid .wid')"), 'press and hold one to arrange, with the hold the menus use');
   assert.ok(page.includes('class="widdone"') && page.includes('<button class="sronly" onclick="widgetEdit()">Edit widgets</button>'), 'Done to finish, and a way in for a keyboard or screen reader');
-  assert.ok(page.includes('function widgetSheet()') && page.includes('function widgetAdd(id)') && page.includes("{id:'space',span:2,hidden:true}"), 'none is on Home until it is added, and one taken off can be added again');
+  assert.ok(page.includes('function widgetSheet()') && page.includes('function widgetAdd(id)') && page.includes("{id:'weather',span:2,hidden:true}"), 'a few start on Home, the rest are added when wanted, and one taken off can be added again');
   assert.ok(page.includes("closeM();widgetSheet()\">'+ic('square')+' Widget</button>") && page.includes("!!t.closest('#main')"), 'added from the + button, or by holding empty space on Home');
   assert.ok(page.includes(".modal.center.on{align-items:center") && page.includes('openCenter('), 'the pop-up sits in the middle of the screen');
   assert.ok(page.includes('data-wid="') && page.includes('document.elementFromPoint(ev.clientX,ev.clientY)'), 'a widget is dragged by its header, by pointer, so a phone works');
@@ -149,3 +149,40 @@ test('Devices says little and folds the rest; storage has its own page: how much
   for (const head of ['WHAT IT IS', 'WHERE IT IS KEPT', 'WHAT EACH DEVICE LENDS']) assert.ok(page.includes(head), head);
 });
 
+// what Home opens as before anyone has chosen: run the page's own functions with a stand-in for the device's storage and for the window's width
+import vm from 'node:vm';
+const between = (from, to) => { const a = page.indexOf(from), b = page.indexOf(to, a); assert.ok(a >= 0 && b > a, from + ' is in the page'); return page.slice(a, b + to.length); };
+const layoutCode = between('const HOME_LAYOUTS=', "return HOME_LAYOUTS.some(l=>l[0]===v)?v:'list';}");
+const widgetCode = between('const WDEF=()=>', 'return out;}');
+const device = ({ phone = false, kept = {} } = {}) => {
+  const store = { ...kept };
+  const sandbox = { localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, matchMedia: (q) => ({ matches: phone && q === '(max-width:800px)' }), WKEY: 'eodb-home-widgets' };
+  vm.runInNewContext(layoutCode + ';' + widgetCode + ';this.homeLayout=homeLayout;this.widgetsRead=widgetsRead;', sandbox);
+  return sandbox;
+};
+
+test('before anyone has chosen, a window wider than a phone opens Home on its widgets and a phone on the list; a choice, once made, always wins', () => {
+  assert.equal(device().homeLayout(), 'widgets', 'a computer or a tablet');
+  assert.equal(device({ phone: true }).homeLayout(), 'list', 'a phone');
+  for (const chosen of ['list', 'icons', 'widgets']) {
+    assert.equal(device({ kept: { 'eodb-home-layout': chosen } }).homeLayout(), chosen, chosen + ' chosen, on a computer');
+    assert.equal(device({ phone: true, kept: { 'eodb-home-layout': chosen } }).homeLayout(), chosen, chosen + ' chosen, on a phone');
+  }
+  assert.equal(device({ kept: { 'eodb-home-icons': '1' } }).homeLayout(), 'icons', 'the old icons switch is still a choice');
+  assert.equal(device({ phone: true, kept: { 'eodb-home-widgets-on': '1' } }).homeLayout(), 'widgets', 'so is the old widgets switch');
+  assert.equal(device({ kept: { 'eodb-home-layout': 'nonsense' } }).homeLayout(), 'list', 'a value nobody wrote falls to the list, not to a guess');
+});
+
+test('the widgets a person who has arranged none sees: Recent, Suggested, Calendar and This space; nothing that asks for a town stays on, and an arrangement made earlier is kept as it was', () => {
+  const plain = (x) => JSON.parse(JSON.stringify(x));   // what the page's own functions return was made in another realm, which deepEqual tells apart
+  const shown = (d) => plain(d.widgetsRead().filter((w) => !w.hidden).map((w) => w.id));
+  assert.deepEqual(shown(device()), ['recent', 'suggested', 'calendar', 'space']);
+  const all = plain(device().widgetsRead().map((w) => w.id));
+  assert.deepEqual(all, ['recent', 'suggested', 'todo', 'calendar', 'weather', 'space'], 'all six exist, in their order, the others one add away');
+  const hiddenAll = JSON.stringify(all.map((id) => ({ id, span: 2, hidden: true })));
+  assert.deepEqual(shown(device({ kept: { 'eodb-home-widgets': hiddenAll } })), [], 'one who hid every widget still has none');
+  const onlyTodo = JSON.stringify([{ id: 'todo', span: 1, hidden: false }]);
+  const mine = plain(device({ kept: { 'eodb-home-widgets': onlyTodo } }).widgetsRead());
+  assert.deepEqual(mine[0], { id: 'todo', span: 1, hidden: false }, 'what was stored comes first and as it was');
+  assert.ok(mine.some((w) => w.id === 'weather' && w.hidden), 'weather never comes on by itself');
+});
