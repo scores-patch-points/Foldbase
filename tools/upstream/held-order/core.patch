@@ -1,0 +1,143 @@
+--- a/lib/core.mjs
++++ b/lib/core.mjs
+@@ -402,7 +402,31 @@
+ const preds = (e, entries) => [...new Set([...e.seen, ...e.of])].filter((id) => entries.has(id));
+ const cmp = (a, b) => rank().get(a.cell) - rank().get(b.cell) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+ 
+-function causalOrder(entries) {
++// SOME OF THE LOG MAY NOT BE HERE: withheld by a place that holds it, deleted, evicted, or not synced yet. preds drops the ids that are not here, so on its own an entry that came after a missing one is ready as if it had come after
++// nothing: it sorted in front of older entries, and latest-wins showed the older value (tools/upstream/held-order). An entry is CUT if something it came after, at any distance, is not here.
++//   - An entry that is not cut has its whole history here and is placed exactly as the whole log places it. Those come first.
++//   - A cut entry comes after them all: whatever was written after a cut entry is cut too, so nothing that is not cut came after one.
++//   - Two cut entries with no path between them here are taken in the order of their own `at`. That is their writers' clocks and not proof: unsettled() says where it is all there is.
++// With nothing missing nothing is cut (null), and the order is the one it always was.
++function cutBy(entries, broken) {
++  if (!broken.length) return null;
++  const succ = new Map();
++  for (const e of entries.values()) for (const p of preds(e, entries)) (succ.get(p) || succ.set(p, []).get(p)).push(e.id);
++  const cut = new Set(broken), todo = [...cut];
++  while (todo.length) for (const s of succ.get(todo.pop()) || []) {
++    if (!cut.has(s)) { cut.add(s); todo.push(s); }
++  }
++  return cut;
++}
++const cmpCut = (cut) => (a, b) => {
++  const x = cut.has(a.id), y = cut.has(b.id);
++  if (x !== y) return x ? 1 : -1;
++  if (x && a.at !== b.at) return a.at < b.at ? -1 : 1;
++  return cmp(a, b);
++};
++
++function causalOrder(entries, cut) {
++  const before = cut ? cmpCut(cut) : cmp;
+   const indeg = new Map();
+   const succ = new Map();
+   for (const e of entries.values()) {
+@@ -410,10 +434,10 @@
+     indeg.set(e.id, ps.length);
+     for (const p of ps) (succ.get(p) || succ.set(p, []).get(p)).push(e.id);
+   }
+-  const ready = []; // kept sorted by (cell rank, id)
++  const ready = []; // kept sorted by `before`
+   const push = (e) => {
+     let lo = 0, hi = ready.length;
+-    while (lo < hi) { const m = (lo + hi) >> 1; if (cmp(ready[m], e) < 0) lo = m + 1; else hi = m; }
++    while (lo < hi) { const m = (lo + hi) >> 1; if (before(ready[m], e) < 0) lo = m + 1; else hi = m; }
+     ready.splice(lo, 0, e);
+   };
+   for (const e of entries.values()) if (indeg.get(e.id) === 0) push(e);
+@@ -461,6 +485,7 @@
+   // in place: order, entries and idx are the view's own and are never handed out (entries() and watch give copies); what IS handed out (frontier, writers) is replaced, not changed
+   const kept = c.ents[c.ents.length - 1]; // the entry as read back from the bytes, exactly what a rebuild would hold (not the object weave hands to its caller)
+   before.order.push(kept); before.entries.set(kept.id, kept); before.idx.set(kept.id, before.order.length - 1);
++  if (before.cut) before.cut.add(kept.id); // it saw the whole frontier, so whatever is missing is behind it too
+   if (before.kindsMap && kept.kind === 'kind' && isObj(kept.body) && typeof kept.body.name === 'string' && !before.kindsMap.has(kept.body.name)) before.kindsMap.set(kept.body.name, { name: kept.body.name, cell: kept.body.cell, schema: kept.body.schema, id: kept.id });
+   if (before.byAddr) (before.byAddr.get(kept.addr) || before.byAddr.set(kept.addr, []).get(kept.addr)).push(kept);
+   if (before.said && before.said.has(kept.addr)) { const m = before.said.get(kept.addr), k = contentKey(kept); (m.get(k) || m.set(k, []).get(k)).push(kept); }
+@@ -491,12 +516,18 @@
+ 
+ function buildView(h) {
+   const { entries, corrupt, writers, stamps } = load(h);
+-  const order = causalOrder(entries);
+   const referenced = new Set();
++  const broken = []; // the entries that name one that is not here
+   let dangling = 0;
+-  for (const e of entries.values()) for (const id of [...e.seen, ...e.of]) {
+-    if (entries.has(id)) referenced.add(id); else dangling++;
++  for (const e of entries.values()) {
++    const had = dangling;
++    for (const id of [...e.seen, ...e.of]) {
++      if (entries.has(id)) referenced.add(id); else dangling++;
++    }
++    if (dangling > had) broken.push(e.id);
+   }
++  const cut = cutBy(entries, broken);
++  const order = causalOrder(entries, cut);
+   const idx = new Map(order.map((e, i) => [e.id, i]));
+   const frontier = order.filter((e) => !referenced.has(e.id)).map((e) => e.id).sort();
+   // A retract is effective unless a later effective retract retracts it; retractors are causally later.
+@@ -510,7 +541,7 @@
+     }
+   }
+   retractions.reverse();
+-  return { entries, order, idx, frontier, retracted, retractions, corrupt, writers, dangling, stamps };
++  return { entries, order, idx, frontier, retracted, retractions, corrupt, writers, dangling, stamps, broken, cut };
+ }
+ 
+ // Marks every ancestor of `from` (stopping below topological index `lo`) in `seen`. Iterative: chains are long.
+@@ -609,9 +640,17 @@
+     }
+     return false;
+   };
++  // With entries missing, "already said" needs proof: that nothing which is not here came after it, and no other value held at its place did. Without proof it is said again, after everything here.
++  const unproven = (e) => {
++    const anc = new Set([e.id]), mine = canonical(e.body);
++    walkBack(v, e.id, 0, anc);
++    if (v.broken.some((id) => !anc.has(id))) return true;
++    for (const c of entriesAt(v, e.addr)) if (c.cell === e.cell && c.kind !== 'retract' && !v.retracted.has(c.id) && !anc.has(c.id) && canonical(c.body) !== mine) return true;
++    return false;
++  };
+   for (const e of (saidAt(v, addr).get(key) || [])) {
+     if (e.addr !== addr || e.cell !== cell || e.kind !== kind || e.by !== h.by || v.retracted.has(e.id)) continue;
+-    if (!superseded(e)) return e;
++    if (!superseded(e) && !(v.cut && unproven(e))) return e;
+   }
+   const entry = { v: 1, cell, kind, addr, body, of: ofSorted, basis, seen: v.frontier, by: h.by, at: new Date().toISOString() };
+   entry.id = entryId(entry);
+@@ -636,6 +675,36 @@
+   };
+ }
+ 
++/**
++ * The places where what is shown here may not be what the whole log shows, because entries are missing here. [] when none are.
++ * One { addr, cell, shown, rivals, behind } for each address and cell in doubt. `shown` is the id of the last live entry there, which is what latest-wins shows. `rivals` are the live entries held there
++ * that say something else and are not proven older. `behind` is true when something that is not here may have come after `shown`: a newer value, or a withdrawal.
++ * What it cannot say: that the newest entries are missing when nothing held came after them. That is the same log as a moment earlier.
++ */
++export function unsettled(h, filter = {}) {
++  const v = viewOf(h);
++  if (!v.cut) return [];
++  let first = Infinity;
++  for (const id of v.broken) first = Math.min(first, v.idx.get(id));
++  const places = new Map();
++  for (const e of v.order) {
++    if (e.kind === 'retract' || e.kind === 'frame' || v.retracted.has(e.id)) continue;
++    if ((filter.cell && e.cell !== filter.cell) || (filter.kind && e.kind !== filter.kind) || (filter.addr && e.addr !== filter.addr)) continue;
++    const k = e.addr + '\u0000' + e.cell;
++    (places.get(k) || places.set(k, []).get(k)).push(e);
++  }
++  const out = [];
++  for (const g of places.values()) {
++    const w = g[g.length - 1], mine = canonical(w.body), other = g.filter((e) => canonical(e.body) !== mine);
++    const anc = new Set([w.id]);
++    walkBack(v, w.id, Math.min(first, other.length ? v.idx.get(other[0].id) : Infinity), anc); // back to the oldest entry that is asked about, no further
++    const behind = v.broken.some((id) => !anc.has(id));
++    const rivals = other.filter((e) => !anc.has(e.id) && (v.cut.has(w.id) || v.cut.has(e.id))).map((e) => e.id);
++    if (behind || rivals.length) out.push({ addr: w.addr, cell: w.cell, shown: w.id, rivals, behind });
++  }
++  return out;
++}
++
+ // Views: the binary log is the root; JSON and JSONL are folded out of it on demand and never read back.
+ export function toJSON(h, filter = {}) { return jsonSafe(fold(h, filter)); }
+ export function toJSONL(h, filter = {}) {
