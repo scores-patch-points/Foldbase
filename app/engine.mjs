@@ -1036,6 +1036,38 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     }
     return { alwaysOn, admin, mine };
   }
+  /** the owner's keys (each with the writer names it speaks under) and which entries they signed, for `owner()`. Kept until the log or the grants change. */
+  let ownerKept = { n: -1, caps: null };
+  function ownerState() {
+    const all = core.entries(h);
+    if (ownerKept.n === all.length && ownerKept.caps === capsNow) return ownerKept;
+    const account = root ? root.pub : share.root, keys = new Map(), writes = new Set(), signed = new Map();
+    for (const c of capsNow) {
+      if (!c.rights.includes('write')) continue;
+      writes.add(c.subject);
+      const own = `${String(c.subject).slice(0, 8)}.`;
+      if (c.grantedBy === account && c.writer === `${own}*`) keys.set(c.subject, own);   // the device that made the space
+    }
+    const signatures = all.filter((e) => e.kind === 'signature' && e.body && Array.isArray(e.body.ids));
+    const read = (from) => { for (const s of signatures) {
+      const k = s.body.key; if (!from.has(k) || !I.verifyBytes(k, enc8.encode(`pharos-sig/1\n${h.name}\n${[...s.body.ids].sort().join('\n')}`), s.body.sig)) continue;
+      for (const id of s.body.ids) (signed.get(id) || signed.set(id, []).get(id)).push(k);
+    } };
+    read(keys);
+    // the devices it has marked as the owner's. A mark that anybody has taken back is off; only a later mark of the maker's turns it on again.
+    const takenBack = new Set(all.filter((e) => e.kind === 'retract').flatMap((e) => e.of || [])), marked = new Map();
+    for (const e of all) {
+      if (e.kind !== 'device-set' || !e.body || !('mine' in e.body) || typeof e.body.device !== 'string') continue;
+      const by = String(e.by), ks = signed.get(e.id);
+      if (!(ks ? ks.some((k) => by.startsWith(keys.get(k))) : keys.has(dev.pub) && mineIds.has(e.id) && !sigOf.has(e.id) && by.startsWith(keys.get(dev.pub)))) continue;
+      marked.set(e.body.device, e.body.mine === true && !takenBack.has(e.id));
+    }
+    const others = new Map();
+    for (const [pub, on] of marked) if (on && writes.has(pub) && !keys.has(pub)) others.set(pub, `guest.${pub.slice(0, 8)}.`);
+    read(others);
+    for (const [pub, name] of others) keys.set(pub, name);
+    return (ownerKept = { n: all.length, caps: capsNow, keys, signed });
+  }
   /** the conversation closes once every device it was made for is in: the invitation is taken back, and each device that joined keeps a grant of its own */
   async function closeDm() {
     if (!dmState || dmState.closed || guest || !share) return false;
@@ -1899,6 +1931,21 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     trustsDevice(pub) {
       const account = root ? root.pub : share.root;
       return pub === dev.pub || capsNow.some((g) => g.subject === pub && g.grantedBy === account && !String(g.writer).startsWith('guest.')) || deviceMarks().mine.get(pub) === true || !!verifiedMembers[pub];
+    },
+    /**
+     * whose word decides what leaves this space for the public or for outside people: the website (publish-site.mjs), a document's link (doc-link.mjs), a portal (portal.mjs).
+     * Every member can write every kind of entry, and a writer's name proves nothing, so it is the key that signed: the key of the device that made the space, or of a device
+     * that one has marked as the owner's (markMine). `owns(e)`: an entry of view() that one of those wrote and signed. `wrote(e)`: the same, or one this very device wrote.
+     * `here`: this device is one of them. The answer is of the log as it is now: ask again for each fold.
+     */
+    owner() {
+      const { keys, signed } = ownerState(), here = keys.has(dev.pub);
+      const owns = (e) => {
+        const by = String(e.writer), ks = signed.get(e.id);
+        if (ks) return ks.some((k) => by.startsWith(keys.get(k)));
+        return here && mineIds.has(e.id) && !sigOf.has(e.id) && by.startsWith(keys.get(dev.pub));   // written here a moment ago, not signed yet
+      };
+      return { here, owns, wrote: (e) => owns(e) || (mineIds.has(e.id) && String(e.writer).startsWith(MINE)) };
     },
     async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!PQ.isWrapKey(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text))), sealAad(boxHex)); },
     async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxPrivate && !boxSecret) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await openWrap(w, sealAad(boxPub)))); },

@@ -52,7 +52,7 @@ async function provider(relay, kind = 'patients') {
   const space = await openSpace({ name: `prov-${++n}`, backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false });
   closers.push(() => space.close());
   for (const [op, body] of P.exampleEntries(kind)) space.append(op, body);
-  const state = () => P.foldPortals(space.view());
+  const state = () => P.foldPortals(space.view(), space.owner());
   const portal = [...state().portals.values()][0];
   const rows = materialize(space.view()).tables.find((t) => t.id === portal.people.table).rows;
   const seat = async (row) => ({ invite: await P.newInvite({ relay: relay.url, business: portal.from }), row, node: null, grant: null });
