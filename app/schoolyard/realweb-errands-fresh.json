@@ -1,0 +1,14 @@
+[
+  {"start":"https://git-scm.com/","goal":"I want to sit down and read the whole book about how to use Git, free in my browser","lang":"en","want":"git-scm.com/book"},
+  {"start":"https://sqlite.org/index.html","goal":"help me figure out if this database is even a sensible choice for my project","lang":"en","want":"whentouse.html"},
+  {"start":"https://www.postgresql.org/","goal":"something's broken in the database software and I want to report it to the developers","lang":"en","want":"/account/submitbug"},
+  {"start":"https://curl.se/","goal":"I'm a total beginner, show me a step by step intro to using the command line tool","lang":"en","want":"docs/tutorial.html"},
+  {"start":"https://www.rust-lang.org/","goal":"how do i instal rust on my computor","lang":"en","want":"/tools/install"},
+  {"start":"https://nodejs.org/en","goal":"we're stuck on an old version that's no longer maintained and want to know about getting security fixes for it","lang":"en","want":"/about/eol"},
+  {"start":"https://www.bnf.fr/fr","goal":"je voudrais savoir quelles expositions je peux aller voir en ce moment","lang":"fr","want":"expositions"},
+  {"start":"https://www.debian.org/index.de.html","goal":"ich möchte selbst beim Projekt mitmachen, wie fange ich an?","lang":"de","want":"devel/join"},
+  {"start":"https://www.kernel.org/","goal":"I want to check that the file I downloaded really came from the kernel developers and wasn't tampered with","lang":"en","want":"category/signatures.html"},
+  {"start":"https://www.loc.gov/","goal":"I've got a question and I'd like to ask a librarian","lang":"en","want":"ask.loc.gov"},
+  {"start":"https://ffmpeg.org/","goal":"I'd like to chip in some money to support the people who make this","lang":"en","want":"donations.html"},
+  {"start":"https://www.rijksmuseum.nl/en","goal":"we're going with someone who uses a wheelchair, what will access be like for them?","lang":"en","want":"/visit/accessibility"}
+]

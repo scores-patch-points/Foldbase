@@ -71,3 +71,24 @@ Redesigned forms: test written and stamped (`shapeshift-PREREG.md`), no results 
 4 wrong, every one a weekday read as the wrong date (`shapeshift-results.jsonl`). The page was filled and saved
 exactly as intended. The forms' redesigns caused none of the four. Refuted if a wrong date is ever flagged by the
 current checks. Do: take the expectation from a second source, or show the person the date before saving.
+
+## Added after the slot and real-website work (2026-12-14)
+
+**16. Any lead is not a lead.** A picker that presses whenever one link scores above the next pressed a benchmark blog
+for a bug report, on the words "in, the, and, to" (seen errands, rerun headless). Do: count only words the reader marks
+as carrying meaning, and require the lead to beat what unrelated errands get on the same page. Not yet measured.
+
+**17. Practice errands flatter.** Words-only picker: 7 of 12 on errands it was built beside, 3 of 12 on errands written
+blind; Panini picker 8 and 1; model version 3 and 2. Loose phrasing that shares no word with the link is the real case.
+Do: quote only blind-written sets as evidence, each read once.
+
+**18. Matching words is not matching meaning, and the giver is missing.** The hyperlexicon gave word forms and
+translations, no synonyms or definitions; sentence-sharing is not a witness. Do: typed gap upstream, not a word list.
+
+**19. Cap after ranking, not before.** The agent offered the first 40 controls; on a 4062-link page the right one was
+never offered. Refuted if raising the cap changes nothing. Not yet fixed in desktop/drive-agent.cjs.
+
+## Process mistakes, same day
+- Built a matcher before reading what existed (hyperlexicon, Panini roles, the chat's model door, the archive index);
+  the owner had to name each. Do: prior-art search first, reuse, then write.
+- Wrote two pickers with the same scoring in both (now link-rank.mjs), and new reaches into sibling repos.
