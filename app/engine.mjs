@@ -23,6 +23,7 @@ import * as Ap from './ap.mjs';
 import * as At from './atproto.mjs';
 import { outlookCarrier } from './outlook.mjs';
 import { jmapCarrier } from './jmap.mjs';
+import { driveCarrier } from './gdrive.mjs';
 import { matrixCarrier, matrixSession } from './matrix-shelf.mjs';
 import { filenRoute } from './filen.mjs';
 import { inboxAccounts } from './inbox/client.mjs';
@@ -432,6 +433,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     lora: (uri) => viaRelay(uri),
     outlook: (uri) => outlookCarrier(uri.slice('outlook:'.length)),   // the person's own Microsoft 365 / Outlook mailbox, through Graph
     jmap: (uri) => jmapCarrier(uri.slice('jmap:'.length)),   // a JMAP mailbox (Fastmail)
+    gdrive: (uri) => driveCarrier(uri.slice('gdrive:'.length)),   // the person's own Google Drive, in the app's hidden folder, through their own Google app (gdrive.mjs)
     matrix: (uri) => matrixRoute(uri.slice('matrix:'.length)),   // the person's own Matrix server, as sealed bytes in one private room (matrix-shelf.mjs); sign in on each device with the same account
     filen: (uri) => filenRoute(() => space.view()),   // one folder of the person's Filen; the sign-in is in the space, never in the route
     file: (uri) => inHand,   // a file passed by hand: null unless one is being made or read
@@ -795,7 +797,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     try { await syncKeys(r, keyHex, new Set(listed)); } catch (e) { /* a route that cannot take or remove a key now is asked again next time */ }
     return sent + (await getBlobs(r, keyHex, r.raw.fetchable ? objectNames(await r.raw.fetchable()) : names, placed));
   }
-  const placeName = (uri) => { if (uri.startsWith('outlook:')) return 'Microsoft 365'; if (uri.startsWith('jmap:')) return 'Fastmail'; const m = /https?:\/\/([^/\s#?]+)/.exec(uri); return m ? m[1] : uri.split(':')[0]; };   // regex-ok: the host in an address
+  const placeName = (uri) => { if (uri.startsWith('outlook:')) return 'Microsoft 365'; if (uri.startsWith('jmap:')) return 'Fastmail'; if (uri.startsWith('gdrive:')) return 'Google Drive'; const m = /https?:\/\/([^/\s#?]+)/.exec(uri); return m ? m[1] : uri.split(':')[0]; };   // regex-ok: the host in an address
   /** the files that did not get through: { hash, name, uri, where, to: 'send' | 'get', why }. A file since deleted is not listed. */
   const fileProblems = () => {
     const b = blobApiRef; if (!b || !share || !stuck.size) return [];
@@ -1325,7 +1327,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (here) return { name, type, size: here.bytes.length, live: still, read: async (from, to) => here.bytes.slice(Math.max(0, from), Math.max(0, to)) };
       // every place that may hold it is read as one: pieces come from whichever answers soonest. A backup (Filen, a mailbox)
       // is asked only for what nothing else has: other devices and the person's own relay or mailbox come first.
-      const backup = (uri) => uri.startsWith('filen:') || uri.startsWith('outlook:') || uri.startsWith('jmap:');
+      const backup = (uri) => uri.startsWith('filen:') || uri.startsWith('outlook:') || uri.startsWith('jmap:') || uri.startsWith('gdrive:');
       if (keyHex) {
         const places = (await routes()).filter((r) => r.raw).map((r) => ({ raw: r.raw, key: r.uri, backup: backup(r.uri) }));
         const all = N.manyCarrier(places, { memory: sourceMemory });

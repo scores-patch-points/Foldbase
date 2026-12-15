@@ -41,6 +41,10 @@ The desktop app seals what it keeps with the computer's own key. The web app kee
 
 None of this has been tried in the console. `gmail.readonly` is a **restricted** scope, so an app shared widely would need Google's verification.
 
+### The same app as a place to keep a space (Google Drive)
+
+The project step above also switches on Drive. The same Web client can then be a place Foldbase keeps locked copies of a space: the route `gdrive:<client ID>` (`gdrive.mjs`, written 2026-12-15). It asks for one permission, `https://www.googleapis.com/auth/drive.appdata`: the hidden folder Google keeps for this app, never the rest of the Drive. If you use it, add that scope at step 5 as well. Not checked against Google: whether the console needs that scope listed before the sign-in will ask for it, and whether a Web client and a Desktop client of one project see the same folder. It signs in through a popup, so it works in a browser tab and not yet in the desktop app window; the page exposes it as `EODB_GDRIVE` (`signIn(clientId)`, then add the route), and has no screen for it yet. Google sees the account, which of your apps, when you sync, and the name and size of each locked file.
+
 ## Why Foldbase does not click through Google's console for you
 
 Read 2026-12-14:
