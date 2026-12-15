@@ -42,8 +42,8 @@ export function readPath(path) {
 const random = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
 /** where Google sends a web page's sign-in back to: register exactly this as the client's redirect address */
 export const redirectUri = (href = globalThis.location.href) => new URL('google-callback.html', href).href;
-export function authorizeUrl({ clientId, redirect, state, at = GOOGLE }) {
-  return `${at.auth}?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'token', scope: SCOPE, state, prompt: 'select_account' })}`;
+export function authorizeUrl({ clientId, redirect, state, at = GOOGLE, scope = SCOPE }) {
+  return `${at.auth}?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'token', scope, state, prompt: 'select_account' })}`;
 }
 /** the callback page's answer, from either way it can arrive: the opener's message, or a channel (Google's pages may cut the popup off from its opener) */
 function hear(take) {
@@ -54,11 +54,13 @@ function hear(take) {
   if (channel) channel.onmessage = (e) => read(e.data);
   return () => { globalThis.removeEventListener('message', onMessage); if (channel) channel.close(); };
 }
-/** call from the tap itself, so the popup is not blocked. -> { done: Promise<{ token, until }>, cancel() }. A closed popup is not noticed (see hear): cancel says so. */
-export function signInWeb({ clientId, at = GOOGLE, redirect = redirectUri(), open = (u) => globalThis.open(u, 'fb-google', 'width=520,height=700'), listen = hear, wait = SIGN_IN_MS }) {
+/** call from the tap itself, so the popup is not blocked. -> { done: Promise<{ token, until }>, cancel() }. A closed popup is not noticed (see hear): cancel says so.
+ *  `scope` is the one permission asked for (Gmail's read-only one unless a caller names another, as gdrive.mjs does); `ask` words the two refusals for it. */
+export function signInWeb({ clientId, scope = SCOPE, ask = {}, at = GOOGLE, redirect = redirectUri(), open = (u) => globalThis.open(u, 'fb-google', 'width=520,height=700'), listen = hear, wait = SIGN_IN_MS }) {
   if (!isClientId(clientId)) throw new Error('That is not a Google client ID: it ends in .apps.googleusercontent.com');
+  const denied = ask.denied || 'You did not allow Foldbase to read your Gmail.', missing = ask.missing || 'Google signed you in without access to your mail. Try again and leave the Gmail box ticked.';
   const state = random();
-  if (!open(authorizeUrl({ clientId, redirect, state, at }))) throw new Error('The browser blocked the Google window: allow pop-ups for this page and try again');
+  if (!open(authorizeUrl({ clientId, redirect, state, at, scope }))) throw new Error('The browser blocked the Google window: allow pop-ups for this page and try again');
   let cancel;
   const done = new Promise((res, rej) => {
     let stop = () => {}, timer = null;
@@ -68,8 +70,8 @@ export function signInWeb({ clientId, at = GOOGLE, redirect = redirectUri(), ope
     stop = listen((hash) => {
       const q = new URLSearchParams(hash.replace('#', ''));
       if (q.get('state') !== state) return;   // not the answer to this sign-in: keep waiting
-      const error = q.get('error'); if (error) return end(new Error(error === 'access_denied' ? 'You did not allow Foldbase to read your Gmail.' : `Google would not sign in (${error}).`));
-      if (q.has('scope') && !q.get('scope').split(' ').includes(SCOPE)) return end(new Error('Google signed you in without access to your mail. Try again and leave the Gmail box ticked.'));
+      const error = q.get('error'); if (error) return end(new Error(error === 'access_denied' ? denied : `Google would not sign in (${error}).`));
+      if (q.has('scope') && !q.get('scope').split(' ').includes(scope)) return end(new Error(missing));
       const token = q.get('access_token'); if (!token) return end(new Error('Google answered but gave no token.'));
       end(null, { token, until: Date.now() + (Number(q.get('expires_in') || 3600) - 60) * 1000 });
     });
