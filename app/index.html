@@ -4146,10 +4146,12 @@ function vProject(){const p=PROJ(U.project);if(!p){U.sel='home';return vHome();}
 /* Home is one list: folders, then each note, document, spreadsheet, table, file and video once, pinned first and then newest. The icons you can drag about and
    the widgets are both still here, as choices in the list's menu; which you chose is kept on this device. */
 /* how Home is laid out: one list, the icons you can drag about, or a home screen of widgets over the icons. One button, always at the top right, moves to the next;
-   the choice is kept on this device. */
+   the choice is kept on this device. Until one is made, a window wider than a phone opens on the widgets and a phone on the list: the same Home wherever it is opened,
+   only the room it has differs. */
 const HOME_LAYOUTS=[['list','List'],['icons','Icons'],['widgets','Widgets']];
 let HOMELAY=null;
-function homeLayout(){let v=HOMELAY;try{v=localStorage.getItem('eodb-home-layout')||v;if(!v&&localStorage.getItem('eodb-home-widgets-on')==='1')v='widgets';else if(!v&&localStorage.getItem('eodb-home-icons')==='1')v='icons';}catch(e){}return HOME_LAYOUTS.some(l=>l[0]===v)?v:'list';}
+const homeRoomy=()=>{try{return !matchMedia('(max-width:800px)').matches;}catch(e){return false;}};   // the same width the page calls a phone everywhere else
+function homeLayout(){let v=HOMELAY;try{v=localStorage.getItem('eodb-home-layout')||v;if(!v&&localStorage.getItem('eodb-home-widgets-on')==='1')v='widgets';else if(!v&&localStorage.getItem('eodb-home-icons')==='1')v='icons';}catch(e){}if(!v&&homeRoomy())v='widgets';return HOME_LAYOUTS.some(l=>l[0]===v)?v:'list';}
 function homeNext(){const i=HOME_LAYOUTS.findIndex(l=>l[0]===homeLayout());HOMELAY=HOME_LAYOUTS[(i+1)%HOME_LAYOUTS.length][0];try{localStorage.setItem('eodb-home-layout',HOMELAY);}catch(e){}WEDIT=false;pwaBarSync();render();}
 const WIDGET_GLYPH='<svg class="i" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linejoin="round" aria-hidden="true"><rect x="40" y="40" width="176" height="72" rx="10"/><rect x="40" y="144" width="72" height="72" rx="10"/><rect x="144" y="144" width="72" height="72" rx="10"/></svg>';
 function homeLayoutBtn(cls){const v=homeLayout(),name=HOME_LAYOUTS.find(l=>l[0]===v)[1],say='Layout: '+name+'. Change it';
@@ -4208,7 +4210,7 @@ function homeRecent(){
    and the widgets themselves are a person's to arrange: moved, widened, hidden, and put back. The arrangement is
    kept on this device only (a way of looking, like the view mode), in its own order. */
 const WTITLES={recent:'Recent',suggested:'Suggested',todo:'To do',calendar:'Calendar',weather:'Weather',space:'This space'}, WICON={recent:'clock',suggested:'sparkle',todo:'check-square',calendar:'calendar-blank',weather:'cloud',space:'database'}, WKEY='eodb-home-widgets';
-const WDEF=()=>[{id:'recent',span:2,hidden:true},{id:'suggested',span:2,hidden:true},{id:'todo',span:2,hidden:true},{id:'calendar',span:2,hidden:true},{id:'weather',span:2,hidden:true},{id:'space',span:2,hidden:true}];
+const WDEF=()=>[{id:'recent',span:2},{id:'suggested',span:2},{id:'todo',span:2,hidden:true},{id:'calendar',span:2},{id:'weather',span:2,hidden:true},{id:'space',span:2}];   // what a person who has arranged none sees: nothing that asks for a town or reaches out stays on until it is added
 let WEDIT=false;
 function widgetsRead(){let v=null;try{v=JSON.parse(localStorage.getItem(WKEY)||'null');}catch(e){}
  const out=[],known=new Set(WDEF().map(x=>x.id));
