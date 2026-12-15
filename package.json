@@ -105,6 +105,7 @@
     "app/agent-fold.mjs",
     "app/vendor/fold/",
     "app/branches.mjs",
+    "app/suspect.mjs",
     "app/syncmap.mjs",
     "app/witness.mjs",
     "app/vaccine-makers.mjs",
