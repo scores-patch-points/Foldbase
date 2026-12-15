@@ -185,8 +185,17 @@ export function kindOf(c) {
   return minutes(c.value) !== null ? 'time' : 'words';
 }
 
+/** which empty field takes a part: asked of the model among the fields' own names, "none" allowed */
+export async function whichField(ask, what, fields) {
+  if (!fields.length) return null;
+  const names = fields.map((c) => c.label);
+  const { field } = await ask(`A form for making a calendar event has these empty text fields: ${names.map((n) => `"${n}"`).join(', ')}.\nWhich one takes ${what}?`, object({ field: { type: 'string', enum: [...names, 'none'] } }));
+  return fields.find((c) => c.label === field) || null;
+}
+
 /** fill the dialog that is open from a request and save it: { saved, tries, filled } */
-export async function fillDialog(request, { driver, ask, today, say = () => {} }) {
+export async function fillDialog(request, { driver, ask, today, say = () => {}, read = null, pickBox = null, cube = null, belief = null, ground = null }) {
+  if (ground) { pickBox = ground.pickBox; belief = ground.belief; }   // the plan (PLAN.md): stand on what she holds
   const days = Array.from({ length: 7 }, (_x, i) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + i); return `${d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })} ${d.toISOString().slice(0, 10)}`; });
   const wanted = await ask(`Today is ${days[0]}. The days ahead: ${days.join(', ')}.\nA person asks: ${request}\nGive the name of the event in their own words, its date as YYYY-MM-DD, and its start time as HH:MM on a 24-hour clock.`, object({ title: { type: 'string' }, date: { type: 'string' }, start: { type: 'string' } }));
   // said before acting: the name of the event is made of the request's own words. A name that is not is an error seen
@@ -196,12 +205,33 @@ export async function fillDialog(request, { driver, ask, today, say = () => {} }
     const again = (await ask(`A person asks: ${request}\nCopy, letter for letter, the words of the request that name the event. Do not translate or rephrase.`, object({ title: { type: 'string' } }))).title;
     if (again && copied(again, request)) wanted.title = again;
   }
-  const start = minutes(wanted.start), date = String(wanted.date || '').split('-');
+  const act = (op, body) => cube?.record(op, body);   // each act in its own cell (cube-record.mjs); none without a recorder
+  act('INS', { request });
+  // the reader's own marks come before the model's reading of the same part
+  const parts = read ? read(request) : {};
+  if (parts.title) wanted.title = parts.title;
+  const start = minutes(parts.start) ?? minutes(wanted.start), end = minutes(parts.end), date = String(wanted.date || '').split('-');
   say(`it reads: "${wanted.title}" on ${wanted.date} at ${wanted.start}`);
-  const tried = new Set(), filled = {};
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  const tried = new Set(), filled = {}, opened = new Set();
+  let synthesised = false;
+  const used = {};   // which box each part went into, so what is seen afterwards can be traced back to the choice
+  const fieldFor = async (what, fields, part) => {
+    const box = pickBox ? await pickBox(part, fields) : await whichField(ask, what, fields);
+    if (box) used[part] ??= `${box.label}|${box.placeholder || ''}`;   // the choice that put it there, not a later try
+    return box;
+  };
+  const fill = async () => {
     const controls = await driver.controls(), by = (k) => controls.filter((c) => kindOf(c) === k);
-    const put = async (c, v) => { if (c && await driver.set(c.i, v)) filled[c.label] = v; };
+    act('SIG', { boxes: controls.map((c) => c.label) });
+    if (!synthesised) { act('SYN', { parts, boxes: controls.length }); synthesised = true; }
+    const put = async (c, v) => {
+      if (!c) return;
+      const expected = cube?.record('DEF', { box: c.label, holds: String(v) });   // said before it is done
+      const took = await driver.set(c.i, v);
+      act('CON', { box: c.label, value: String(v), took });
+      if (expected) { const seen = driver.value ? await driver.value(c.i) : null; cube.check(expected, { seen, right: seen === null ? null : String(seen) === String(v) }); }
+      if (took) filled[c.label] = v;
+    };
     if (date.length === 3) {
       for (const c of by('date')) await put(c, c.type === 'date' ? wanted.date : `${date[1]}/${date[2]}/${date[0]}`);
       await put(by('month')[0], MONTHS[Number(date[1]) - 1]); await put(by('day')[0], String(Number(date[2]))); await put(by('year')[0], date[0]);
@@ -210,22 +240,56 @@ export async function fillDialog(request, { driver, ask, today, say = () => {} }
       const times = by('time').sort((a, b) => (minutes(a.value) ?? 0) - (minutes(b.value) ?? 0));   // the earlier of the two is the start
       const write = (c, t) => (c.type === 'time' ? clock(t) : c.type === 'select' ? (c.options.find((o) => minutes(o) === t) ?? clock(t)) : clock12(t));
       if (times[0]) await put(times[0], write(times[0], start));
-      if (times[1] && (minutes(times[1].value) ?? 0) <= start) await put(times[1], write(times[1], start + 60));
+      if (times[1] && end !== null) await put(times[1], write(times[1], end));
+      else if (times[1] && (minutes(times[1].value) ?? 0) <= start) await put(times[1], write(times[1], start + 60));
     }
-    const free = by('words');
-    if (free.length) {
-      const name = free.length === 1 ? free[0].label : (await ask(`A form for making a calendar event has these empty text fields: ${free.map((c) => `"${c.label}"`).join(', ')}.\nWhich one takes the name of the event?`, object({ field: { type: 'string', enum: free.map((c) => c.label) } }))).field;
-      await put(free.find((c) => c.label === name), String(wanted.title || ''));
+    if (parts.repeat) for (const c of by('choice')) {
+      const option = (c.options || []).find((o) => o.toLocaleLowerCase() === parts.repeat);
+      if (option) await put(c, option);
     }
-    const buttons = (await driver.dialogButtons()).filter((b) => !tried.has(b.text));
-    if (!buttons.length) return { saved: false, tries: attempt, filled, tried: [...tried] };
-    const which = (await ask(`A calendar event form is filled in and has these buttons: ${buttons.map((b) => `"${b.text}"`).join(', ')}.\nWhich button saves the event?`, object({ button: { type: 'string', enum: buttons.map((b) => b.text) } }))).button;
+    let free = by('words').filter((c) => !c.value);
+    if (parts.guest && !Object.values(filled).includes(parts.guest)) {   // once: a second typing overwrites another part
+      const shaped = free.find((c) => String(c.placeholder || '').includes('@'));
+      if (shaped) used.guest = `${shaped.label}|${shaped.placeholder}`;
+      const box = shaped || (await fieldFor('the guest\'s e-mail address', free, 'guest'));
+      if (box) { await put(box, parts.guest); if (driver.enter) await driver.enter(box.i); free = free.filter((c) => c !== box); }
+    }
+    if (parts.place && !Object.values(filled).includes(parts.place)) { const box = await fieldFor('the place', free, 'place'); if (box) { await put(box, parts.place); free = free.filter((c) => c !== box); } }
+    if (wanted.title && !Object.values(filled).includes(String(wanted.title))) {
+      const box = free.length === 1 && !read ? free[0] : await fieldFor('the name of the event', free, 'name');
+      if (box) await put(box, String(wanted.title));
+    }
+  };
+  const absent = () => { for (const [part, value] of Object.entries(parts)) if (value && !Object.values(filled).some((v) => String(v).toLocaleLowerCase() === String(value).toLocaleLowerCase())) act('NUL', { part, value, why: 'asked for and put nowhere' }); };
+  for (let attempt = 1; attempt <= 8; attempt++) {   // typed: a wizard has several steps, a loop has no end
+    await fill();
+    // parts of the form that are folded away or behind a tab: open each once, and fill what appears
+    if (driver.openers) for (let o = (await driver.openers()).find((x) => !opened.has(x.text)); o; o = (await driver.openers()).find((x) => !opened.has(x.text))) {
+      opened.add(o.text);
+      act('SEG', { opened: o.text });
+      await driver.click(await driver.openerBox(o.i));
+      await fill();
+    }
+    // what she has seen a button do before: one that never saves is not offered, one that does is pressed first
+    const buttons = (await driver.dialogButtons()).filter((b) => !tried.has(b.text) && !opened.has(b.text) && belief?.(b.text) !== false);
+    if (!buttons.length) { absent(); return { saved: false, tries: attempt, filled, tried: [...tried] }; }
+    const known = buttons.find((b) => belief?.(b.text) === true);
+    const which = known ? known.text : (await ask(`A calendar event form is filled in and has these buttons: ${buttons.map((b) => `"${b.text}"`).join(', ')}.\nWhich button saves the event?`, object({ button: { type: 'string', enum: buttons.map((b) => b.text) } }))).button;
     const button = buttons.find((b) => b.text === which) || buttons[0];
     say(`try ${attempt}: fills ${Object.entries(filled).map(([k, v]) => `${k}=${v}`).join(', ')}; presses "${button.text}"`);
     tried.add(button.text);
+    const hoped = cube?.record('DEF', { press: button.text, then: 'the event is saved and seen' });
     await driver.click(await driver.buttonBox(button.i));
-    if (!(await driver.dialogButtons()).length) return { saved: true, tries: attempt, filled, button: button.text, tried: [...tried] };
+    act('CON', { pressed: button.text });
+    if (hoped) { const open = driver.windowOpen ? await driver.windowOpen() : null; cube.check(hoped, { windowOpen: open, shown: driver.shows && open === false ? await driver.shows(wanted.title) : null }); }
+    const still = driver.windowOpen ? await driver.windowOpen() : (await driver.dialogButtons()).length > 0;
+    // what was said would happen, against what did: a window still open says nothing yet
+    if (!still) ground?.met(button.text, driver.shows ? await driver.shows(wanted.title) : true);
+    // a window that is gone proves nothing: it may have been cancelled. The thing made has to be seen
+    if (!still) absent();
+    if (!still && driver.shows && !(await driver.shows(wanted.title))) return { saved: false, tries: attempt, filled, used, button: button.text, tried: [...tried], lost: true };
+    if (!still) return { saved: true, tries: attempt, filled, used, button: button.text, tried: [...tried] };
     say('  the form is still open');
   }
-  return { saved: false, tries: 3, filled, tried: [...tried] };
+  return { saved: false, tries: 8, filled, used, tried: [...tried] };
 }

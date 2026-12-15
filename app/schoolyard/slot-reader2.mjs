@@ -25,7 +25,7 @@ if (parser.gap || parser.paniniGap) throw new Error(`reader gap: ${JSON.stringif
 const { openHyperlexiconBin } = await import(AT.hyperlexicon);
 const hyper = openHyperlexiconBin(AT.store);
 const penelope = await import(path.join(AT.penelope, 'organs/equivalence.mjs'));
-const pharos = await import(path.join(AT.pharos, 'lib/pharos.mjs'));
+const pharos = await import('./log.mjs');
 const log = pharos.open('default', { writer: 'schoolyard-slot' });
 const KINDS = { 'slot-reading': 'SEG·Figure', 'slot-nomination': 'SIG·Figure', 'slot-witness': 'CON·Figure', 'slot-verdict': 'EVA·Figure' };
 for (const [name, cell] of Object.entries(KINDS)) {

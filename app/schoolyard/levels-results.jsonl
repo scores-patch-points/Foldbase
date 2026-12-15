@@ -1,0 +1,663 @@
+{"order":4,"seed":401,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":401,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":401,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":401,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":401,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":401,"item":"box:title:Event name","ok":true,"why":"seen as words"}
+{"order":4,"seed":401,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":401,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":401,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":401,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":401,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":401,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":401,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":402,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":402,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":402,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":402,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":402,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":402,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":402,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":402,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":402,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":402,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":402,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":402,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":402,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":402,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":402,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":402,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":403,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":403,"item":"box:guests:Add guests","ok":true,"why":"seen as words"}
+{"order":4,"seed":403,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":403,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":403,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":403,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":403,"item":"box:desc:Details","ok":true,"why":"seen as words"}
+{"order":4,"seed":403,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":403,"item":"box:title:What's happening?","ok":true,"why":"seen as words"}
+{"order":4,"seed":403,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":403,"item":"button:Close","ok":false,"why":"not offered"}
+{"order":4,"seed":403,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":403,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":403,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":403,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":403,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":404,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":404,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":404,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":404,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":404,"item":"box:when:All day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":404,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":404,"item":"box:title:Event name","ok":true,"why":"seen as words"}
+{"order":4,"seed":404,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":404,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":404,"item":"box:guests:Invite people","ok":true,"why":"seen as words"}
+{"order":4,"seed":404,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":404,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":404,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":404,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":404,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":404,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":405,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":405,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":405,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":405,"item":"box:title:Event name","ok":true,"why":"seen as words"}
+{"order":4,"seed":405,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":405,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":405,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":405,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":405,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":405,"item":"box:when:No set time","ok":true,"why":"seen as tick"}
+{"order":4,"seed":405,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":405,"item":"box:conf:Online meeting","ok":false,"why":"seen as tick"}
+{"order":4,"seed":405,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":405,"item":"box:guests:Add guests","ok":true,"why":"seen as words"}
+{"order":4,"seed":405,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":405,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":405,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":405,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":405,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":406,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":406,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":406,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":406,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":406,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":406,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":406,"item":"box:conf:Include a video link","ok":false,"why":"seen as tick"}
+{"order":4,"seed":406,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":406,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":406,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":406,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":406,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":406,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":406,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":406,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":407,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":407,"item":"box:title:Event name","ok":true,"why":"seen as words"}
+{"order":4,"seed":407,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":407,"item":"box:guests:Add guests","ok":true,"why":"seen as words"}
+{"order":4,"seed":407,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":407,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":407,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":407,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":407,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":407,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":407,"item":"box:desc:Details","ok":true,"why":"seen as words"}
+{"order":4,"seed":407,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":407,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":407,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":407,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":407,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":407,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":408,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":408,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":408,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":408,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":408,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":408,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":408,"item":"box:when:All day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":408,"item":"box:desc:Details","ok":true,"why":"seen as words"}
+{"order":4,"seed":408,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":408,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":408,"item":"box:title:What's happening?","ok":true,"why":"seen as words"}
+{"order":4,"seed":408,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":408,"item":"box:guests:Invite people","ok":true,"why":"seen as words"}
+{"order":4,"seed":408,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":408,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":408,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":408,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":408,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":408,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":409,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":409,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":409,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":409,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":409,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":409,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":409,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":409,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":409,"item":"box:when:All day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":409,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":409,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":409,"item":"box:title:Subject","ok":true,"why":"seen as words"}
+{"order":4,"seed":409,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":409,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":409,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":409,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":409,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":409,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":410,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":410,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":410,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":410,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":410,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":410,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":410,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":410,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":410,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":410,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":410,"item":"box:guests:Invite people","ok":true,"why":"seen as words"}
+{"order":4,"seed":410,"item":"box:conf:Add video conferencing","ok":false,"why":"seen as tick"}
+{"order":4,"seed":410,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":410,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":410,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":410,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":411,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":411,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":411,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":411,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":411,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":411,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":411,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":411,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":411,"item":"box:guests:Attendees","ok":true,"why":"seen as words"}
+{"order":4,"seed":411,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":411,"item":"box:title:What's happening?","ok":true,"why":"seen as words"}
+{"order":4,"seed":411,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":411,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":411,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":411,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":411,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":412,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":412,"item":"box:title:What's happening?","ok":true,"why":"seen as words"}
+{"order":4,"seed":412,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":412,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":412,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":412,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":412,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":412,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":412,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":412,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":412,"item":"box:conf:Add video conferencing","ok":false,"why":"seen as tick"}
+{"order":4,"seed":412,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":412,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":412,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":412,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":412,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":413,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":413,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":413,"item":"box:repeat:Repeat","ok":true,"why":"seen as choice"}
+{"order":4,"seed":413,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":413,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":413,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":413,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":413,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":413,"item":"box:when:No set time","ok":true,"why":"seen as tick"}
+{"order":4,"seed":413,"item":"box:conf:Include a video link","ok":false,"why":"seen as tick"}
+{"order":4,"seed":413,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":413,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":413,"item":"box:title:Event name","ok":true,"why":"seen as words"}
+{"order":4,"seed":413,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":413,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":413,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":413,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":414,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":414,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":414,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":414,"item":"box:when:No set time","ok":true,"why":"seen as tick"}
+{"order":4,"seed":414,"item":"box:repeat:Repeat","ok":true,"why":"seen as choice"}
+{"order":4,"seed":414,"item":"box:desc:Details","ok":true,"why":"seen as words"}
+{"order":4,"seed":414,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":414,"item":"box:guests:Invite people","ok":true,"why":"seen as words"}
+{"order":4,"seed":414,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":414,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":414,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":414,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":414,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":414,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":414,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":414,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":414,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":415,"item":"box:desc:Details","ok":true,"why":"seen as words"}
+{"order":4,"seed":415,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":415,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":415,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":415,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":415,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":415,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":415,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":415,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":415,"item":"box:title:Subject","ok":true,"why":"seen as words"}
+{"order":4,"seed":415,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":415,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":415,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":415,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":415,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":415,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":416,"item":"box:repeat:Repeat","ok":true,"why":"seen as choice"}
+{"order":4,"seed":416,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":416,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":416,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":416,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":416,"item":"box:title:What's happening?","ok":true,"why":"seen as words"}
+{"order":4,"seed":416,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":416,"item":"box:guests:Invite people","ok":true,"why":"seen as words"}
+{"order":4,"seed":416,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":416,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":416,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":416,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":416,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":416,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":416,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":416,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":417,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":417,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":417,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":417,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":417,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":417,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":417,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":417,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":417,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":417,"item":"box:title:What's happening?","ok":true,"why":"seen as words"}
+{"order":4,"seed":417,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":417,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":417,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":417,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":417,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":417,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":418,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":418,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":418,"item":"box:title:What's happening?","ok":true,"why":"seen as words"}
+{"order":4,"seed":418,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":418,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":418,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":418,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":418,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":418,"item":"box:repeat:Repeat","ok":true,"why":"seen as choice"}
+{"order":4,"seed":418,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":418,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":418,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":418,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":418,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":418,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":419,"item":"box:conf:Online meeting","ok":false,"why":"seen as tick"}
+{"order":4,"seed":419,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":419,"item":"box:guests:Invite people","ok":true,"why":"seen as words"}
+{"order":4,"seed":419,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":419,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":419,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":419,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":419,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":419,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":419,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":419,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":419,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":419,"item":"box:when:No set time","ok":true,"why":"seen as tick"}
+{"order":4,"seed":419,"item":"box:repeat:Repeat","ok":true,"why":"seen as choice"}
+{"order":4,"seed":419,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":419,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":419,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":419,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":420,"item":"box:guests:Invite people","ok":true,"why":"seen as words"}
+{"order":4,"seed":420,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":420,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":420,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":420,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":420,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":420,"item":"box:title:What's happening?","ok":true,"why":"seen as words"}
+{"order":4,"seed":420,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":420,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":420,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":420,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":420,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":420,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":420,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":420,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":420,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":421,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":421,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":421,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":421,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":421,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":421,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":421,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":421,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":421,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":421,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":421,"item":"box:guests:Attendees","ok":true,"why":"seen as words"}
+{"order":4,"seed":421,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":421,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":421,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":421,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":421,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":421,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":422,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":422,"item":"box:conf:Online meeting","ok":false,"why":"seen as tick"}
+{"order":4,"seed":422,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":422,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":422,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":422,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":422,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":422,"item":"box:when:All day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":422,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":422,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":422,"item":"box:title:Subject","ok":true,"why":"seen as words"}
+{"order":4,"seed":422,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":422,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":422,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":422,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":422,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":422,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":423,"item":"box:title:What's happening?","ok":true,"why":"seen as words"}
+{"order":4,"seed":423,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":423,"item":"box:desc:Details","ok":true,"why":"seen as words"}
+{"order":4,"seed":423,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":423,"item":"box:repeat:Repeat","ok":true,"why":"seen as choice"}
+{"order":4,"seed":423,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":423,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":423,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":423,"item":"box:when:All day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":423,"item":"box:guests:Attendees","ok":true,"why":"seen as words"}
+{"order":4,"seed":423,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":423,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":423,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":423,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":423,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":423,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":423,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":424,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":424,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":424,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":424,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":424,"item":"box:when:No set time","ok":true,"why":"seen as tick"}
+{"order":4,"seed":424,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":424,"item":"box:title:Subject","ok":true,"why":"seen as words"}
+{"order":4,"seed":424,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":424,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":424,"item":"box:desc:Details","ok":true,"why":"seen as words"}
+{"order":4,"seed":424,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":424,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":424,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":424,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":424,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":424,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":425,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":425,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":425,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":425,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":425,"item":"box:when:All day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":425,"item":"box:title:What's happening?","ok":true,"why":"seen as words"}
+{"order":4,"seed":425,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":425,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":425,"item":"box:guests:Invite people","ok":true,"why":"seen as words"}
+{"order":4,"seed":425,"item":"box:conf:Include a video link","ok":false,"why":"seen as tick"}
+{"order":4,"seed":425,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":425,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":425,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":425,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":425,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":425,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":425,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":426,"item":"box:guests:Invite people","ok":true,"why":"seen as words"}
+{"order":4,"seed":426,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":426,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":426,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":426,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":426,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":426,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":426,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":426,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":426,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":426,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":426,"item":"box:when:No set time","ok":true,"why":"seen as tick"}
+{"order":4,"seed":426,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":426,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":426,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":426,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":426,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":426,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":427,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":427,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":427,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":427,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":427,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":427,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":427,"item":"box:repeat:Repeat","ok":true,"why":"seen as choice"}
+{"order":4,"seed":427,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":427,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":427,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":427,"item":"box:conf:Include a video link","ok":false,"why":"seen as tick"}
+{"order":4,"seed":427,"item":"box:guests:Invite people","ok":true,"why":"seen as words"}
+{"order":4,"seed":427,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":427,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":427,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":427,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":427,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":427,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":427,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":428,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":428,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":428,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":428,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":428,"item":"box:title:What's happening?","ok":true,"why":"seen as words"}
+{"order":4,"seed":428,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":428,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":428,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":428,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":428,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":428,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":428,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":428,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":428,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":428,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":429,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":429,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":429,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":429,"item":"box:when:No set time","ok":true,"why":"seen as tick"}
+{"order":4,"seed":429,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":429,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":429,"item":"box:desc:Details","ok":true,"why":"seen as words"}
+{"order":4,"seed":429,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":429,"item":"box:conf:Add video conferencing","ok":false,"why":"seen as tick"}
+{"order":4,"seed":429,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":429,"item":"box:title:Subject","ok":true,"why":"seen as words"}
+{"order":4,"seed":429,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":429,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":429,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":429,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":430,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":430,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":430,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":430,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":430,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":430,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":430,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":430,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":430,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":430,"item":"box:title:Event name","ok":true,"why":"seen as words"}
+{"order":4,"seed":430,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":430,"item":"box:conf:Add video conferencing","ok":false,"why":"seen as tick"}
+{"order":4,"seed":430,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":430,"item":"box:guests:Add guests","ok":true,"why":"seen as words"}
+{"order":4,"seed":430,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":430,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":430,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":430,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":430,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":431,"item":"box:conf:Online meeting","ok":false,"why":"seen as tick"}
+{"order":4,"seed":431,"item":"box:guests:Invite people","ok":true,"why":"seen as words"}
+{"order":4,"seed":431,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":431,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":431,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":431,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":431,"item":"box:title:Subject","ok":true,"why":"seen as words"}
+{"order":4,"seed":431,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":431,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":431,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":431,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":431,"item":"box:when:No set time","ok":true,"why":"seen as tick"}
+{"order":4,"seed":431,"item":"button:Close","ok":false,"why":"not offered"}
+{"order":4,"seed":431,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":431,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":431,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":431,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":432,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":432,"item":"box:title:Event name","ok":true,"why":"seen as words"}
+{"order":4,"seed":432,"item":"box:conf:Add video conferencing","ok":false,"why":"seen as tick"}
+{"order":4,"seed":432,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":432,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":432,"item":"box:desc:Details","ok":true,"why":"seen as words"}
+{"order":4,"seed":432,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":432,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":432,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":432,"item":"box:when:All day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":432,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":432,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":432,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":432,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":432,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":432,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":433,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":433,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":433,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":433,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":433,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":433,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":433,"item":"box:repeat:Repeat","ok":true,"why":"seen as choice"}
+{"order":4,"seed":433,"item":"box:conf:Online meeting","ok":false,"why":"seen as tick"}
+{"order":4,"seed":433,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":433,"item":"box:title:Subject","ok":true,"why":"seen as words"}
+{"order":4,"seed":433,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":433,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":433,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":433,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":433,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":434,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":434,"item":"box:guests:Add guests","ok":true,"why":"seen as words"}
+{"order":4,"seed":434,"item":"box:conf:Add video conferencing","ok":false,"why":"seen as tick"}
+{"order":4,"seed":434,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":434,"item":"box:title:Subject","ok":true,"why":"seen as words"}
+{"order":4,"seed":434,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":434,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":434,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":434,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":434,"item":"box:when:No set time","ok":true,"why":"seen as tick"}
+{"order":4,"seed":434,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":434,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":434,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":434,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":434,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":434,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":435,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":435,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":435,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":435,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":435,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":435,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":435,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":435,"item":"box:location:Add location","ok":true,"why":"seen as words"}
+{"order":4,"seed":435,"item":"box:conf:Online meeting","ok":false,"why":"seen as tick"}
+{"order":4,"seed":435,"item":"box:guests:Add guests","ok":true,"why":"seen as words"}
+{"order":4,"seed":435,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":435,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":435,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":435,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":435,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":435,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":435,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":435,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":435,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":436,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":436,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":436,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":436,"item":"box:desc:Details","ok":true,"why":"seen as words"}
+{"order":4,"seed":436,"item":"box:repeat:Repeat","ok":true,"why":"seen as choice"}
+{"order":4,"seed":436,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":436,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":436,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":436,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":436,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":436,"item":"box:when:No set time","ok":true,"why":"seen as tick"}
+{"order":4,"seed":436,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":436,"item":"box:guests:Attendees","ok":true,"why":"seen as words"}
+{"order":4,"seed":436,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":436,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":436,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":436,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":436,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":437,"item":"box:calendar:Calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":437,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":437,"item":"box:guests:Add guests","ok":true,"why":"seen as words"}
+{"order":4,"seed":437,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":437,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":437,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":437,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":437,"item":"box:repeat:Does it repeat?","ok":true,"why":"seen as choice"}
+{"order":4,"seed":437,"item":"box:desc:Add description","ok":true,"why":"seen as words"}
+{"order":4,"seed":437,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":437,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":437,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":437,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":437,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":437,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":438,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":438,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":438,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":438,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":438,"item":"box:repeat:Repeat","ok":true,"why":"seen as choice"}
+{"order":4,"seed":438,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":438,"item":"box:title:Subject","ok":true,"why":"seen as words"}
+{"order":4,"seed":438,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":438,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":438,"item":"box:color:Calendar color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":438,"item":"button:Close","ok":false,"why":"not offered"}
+{"order":4,"seed":438,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":438,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":438,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":438,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":438,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":439,"item":"box:when:Date","ok":true,"why":"seen as date"}
+{"order":4,"seed":439,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":439,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":439,"item":"box:when:Whole day","ok":true,"why":"seen as tick"}
+{"order":4,"seed":439,"item":"box:repeat:Recurrence","ok":true,"why":"seen as choice"}
+{"order":4,"seed":439,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":439,"item":"box:color:Label color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":439,"item":"box:conf:Include a video link","ok":false,"why":"seen as tick"}
+{"order":4,"seed":439,"item":"box:location:Venue","ok":true,"why":"seen as words"}
+{"order":4,"seed":439,"item":"box:title:Subject","ok":true,"why":"seen as words"}
+{"order":4,"seed":439,"item":"box:calendar:Add to calendar","ok":true,"why":"seen as choice"}
+{"order":4,"seed":439,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":439,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":439,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":439,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":440,"item":"box:repeat:Repeat","ok":true,"why":"seen as choice"}
+{"order":4,"seed":440,"item":"box:when:Month","ok":true,"why":"seen as month"}
+{"order":4,"seed":440,"item":"box:when:Day","ok":true,"why":"seen as day"}
+{"order":4,"seed":440,"item":"box:when:Year","ok":true,"why":"seen as year"}
+{"order":4,"seed":440,"item":"box:when:Start time","ok":true,"why":"seen as time"}
+{"order":4,"seed":440,"item":"box:when:End time","ok":true,"why":"seen as time"}
+{"order":4,"seed":440,"item":"box:when:No set time","ok":true,"why":"seen as tick"}
+{"order":4,"seed":440,"item":"box:calendar:Save in","ok":true,"why":"seen as choice"}
+{"order":4,"seed":440,"item":"box:title:Add title","ok":true,"why":"seen as words"}
+{"order":4,"seed":440,"item":"box:location:Where","ok":true,"why":"seen as words"}
+{"order":4,"seed":440,"item":"box:guests:Attendees","ok":true,"why":"seen as words"}
+{"order":4,"seed":440,"item":"box:desc:Notes","ok":true,"why":"seen as words"}
+{"order":4,"seed":440,"item":"box:color:Color","ok":true,"why":"seen as choice"}
+{"order":4,"seed":440,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":440,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":440,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":440,"item":"button:","ok":true,"why":""}
+{"order":4,"seed":440,"item":"button:","ok":true,"why":""}

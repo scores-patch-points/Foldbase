@@ -286,6 +286,14 @@ const CAND_Q = `[...document.querySelectorAll('button,[role=button],[role=menuit
 // how an element reads, where it sits, and whether a person could use it: one definition for finding, listing and boxing,
 // so all three name a thing the same way (a wrong click that has no name can never be rejected; a right one, never learned)
 const IN_PAGE = `
+  // the window that is open: one the page labels as a dialog, or else whatever fixed layer covers the whole view and lies on top
+  const openWindow = () => {
+    const marked = [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].find(shown);
+    if (marked) return marked;
+    const covers = (e) => { const s = getComputedStyle(e); if (s.position !== 'fixed' || s.pointerEvents === 'none' || !shown(e)) return false; const r = e.getBoundingClientRect(); return r.left <= 0 && r.top <= 0 && r.right >= document.documentElement.clientWidth && r.bottom >= document.documentElement.clientHeight; };
+    const z = (e) => Number(getComputedStyle(e).zIndex) || 0;
+    return [...document.body.querySelectorAll('*')].filter(covers).sort((a, b) => z(a) - z(b)).pop() || null;
+  };
   const nameOf = (e) => ({ text: ((e.textContent || '').trim() || (e.tagName === 'INPUT' ? 'input ' + (e.type || 'text') : '')).slice(0, 80), aria: (e.getAttribute('aria-label') || e.title || e.placeholder || '').trim().slice(0, 80) });
   const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && !e.closest('[aria-hidden=true],[inert]') && (e.checkVisibility ? e.checkVisibility({ checkVisibilityCSS: true }) : getComputedStyle(e).visibility !== 'hidden'); };
   const usable = (e) => shown(e) && !e.closest('[disabled],[aria-disabled=true]');
@@ -382,7 +390,7 @@ function cdpDriver(debuggerApi) {
     },
     /** every place a value can go in what is open (a dialog if there is one, else the page), of any kind, as it now stands */
     async controls() {
-      return JSON.parse(await evaluate(`(() => { ${IN_PAGE} document.querySelectorAll('[data-fb-control]').forEach((e) => e.removeAttribute('data-fb-control')); const root = [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].find(shown) || document.body; const out = [];
+      return JSON.parse(await evaluate(`(() => { ${IN_PAGE} document.querySelectorAll('[data-fb-control]').forEach((e) => e.removeAttribute('data-fb-control')); const root = openWindow() || document.body; const out = [];
         for (const e of root.querySelectorAll('input:not([type=hidden]):not([type=file]):not([type=submit]):not([type=button]), textarea, select')) { if (!shown(e) || e.disabled || e.readOnly) continue; const tag = e.tagName.toLowerCase(), type = tag === 'input' ? (e.type || 'text') : tag; const label = (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].textContent) || e.placeholder || e.name || '').trim().slice(0, 60); if (!label) continue; e.setAttribute('data-fb-control', String(out.length + 1)); const c = { i: out.length + 1, label, type };
           if (type === 'select') { c.options = [...e.options].map((o) => o.textContent.trim()); c.value = c.options[e.selectedIndex]; } else if (type === 'checkbox') c.value = e.checked; else c.value = e.value; if (e.placeholder) c.placeholder = e.placeholder; out.push(c); }
         return JSON.stringify(out); })()`));
@@ -396,10 +404,30 @@ function cdpDriver(debuggerApi) {
     },
     /** the buttons of what is open, and whether anything is */
     async dialogButtons() {
-      return JSON.parse(await evaluate(`(() => { ${IN_PAGE} document.querySelectorAll('[data-fb-button]').forEach((e) => e.removeAttribute('data-fb-button')); const root = [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].find(shown); if (!root) return '[]'; const out = [], seen = new Set();
+      return JSON.parse(await evaluate(`(() => { ${IN_PAGE} document.querySelectorAll('[data-fb-button]').forEach((e) => e.removeAttribute('data-fb-button')); const root = openWindow(); if (!root) return '[]'; const out = [], seen = new Set();
         for (const e of root.querySelectorAll('button,[role=button],input[type=submit]')) { if (!usable(e)) continue; const n = nameOf(e), text = n.text || n.aria; if (!text || seen.has(text)) continue; seen.add(text); e.setAttribute('data-fb-button', String(out.length + 1)); out.push({ i: out.length + 1, text }); }
         return JSON.stringify(out); })()`));
     },
+    /** is a window still open (a spinner with no buttons is one: it is not a finished save) */
+    async windowOpen() { return evaluate(`(() => { ${IN_PAGE} return !!openWindow(); })()`); },
+    /** are these words on the page, outside any open window: the sight of what was asked for, not of a window gone */
+    async shows(words) { return evaluate(`(() => { ${IN_PAGE} const w = openWindow(); const all = document.body.innerText, inside = w ? w.innerText : ''; const want = ${JSON.stringify(String(words))}.toLocaleLowerCase(); return !!want && all.toLocaleLowerCase().split(want).length > inside.toLocaleLowerCase().split(want).length; })()`); },
+    /** the folded or tabbed parts of the open window not yet shown: marked by their state, not by their words */
+    async openers() {
+      return JSON.parse(await evaluate(`(() => { ${IN_PAGE} document.querySelectorAll('[data-fb-opener]').forEach((e) => e.removeAttribute('data-fb-opener')); const root = openWindow(); if (!root) return '[]'; const out = [];
+        for (const e of root.querySelectorAll('[aria-expanded=false],[role=tab][aria-selected=false]')) { const at = e.matches('button,a,summary,[role=button]') ? e : e.querySelector('button,a,summary') || e; if (!shown(at)) continue; const text = (at.textContent || '').trim(); if (!text) continue; at.setAttribute('data-fb-opener', String(out.length + 1)); out.push({ i: out.length + 1, text }); }
+        return JSON.stringify(out); })()`));
+    },
+    async openerBox(i) {
+      return JSON.parse(await evaluate(`(() => { const e = document.querySelector('[data-fb-opener="${Number(i)}"]'); if (!e) return 'null'; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()`));
+    },
+    /** press Enter in one of the fields: how a list of guests takes a name */
+    async enter(i) {
+      await evaluate(`(() => { const e = document.querySelector('[data-fb-control="${Number(i)}"]'); if (e) e.focus(); })()`);
+      for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+    },
+    /** what one box holds now, or null if it is gone */
+    async value(i) { return evaluate(`(() => { const e = document.querySelector('[data-fb-control="${Number(i)}"]'); if (!e) return null; if (e.tagName === 'SELECT') return (e.options[e.selectedIndex]?.textContent || '').trim(); return e.type === 'checkbox' ? String(e.checked) : e.value; })()`); },
     async buttonBox(i) {
       return JSON.parse(await evaluate(`(() => { const e = document.querySelector('[data-fb-button="${Number(i)}"]'); if (!e) return 'null'; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, text: (e.textContent || '').trim() }); })()`));
     },
