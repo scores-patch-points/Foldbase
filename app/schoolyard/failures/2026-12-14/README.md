@@ -149,3 +149,56 @@ Not tried yet: check the date against a second source (the weekday the request n
 - Pages that declare no language: the fallback asks the model and is not measured.
 - `chat.mjs` does not keep failures yet. The agent's `upload()` path only journals them.
 - Prior art in the archive: a spelling channel induced from EWT typo pairs was inconclusive, its null invalid by design.
+
+## Slot reader: which date box is meant (slot-PREREG.md, stamps in slot-STAMP.txt; rows in slot-results.jsonl)
+
+| split | arm | right | wrong writes | needless asks |
+|---|---|---|---|---|
+| DEV (10, builder's cases) | baseline, computed | 0 | 10 | 0 |
+| DEV | strict | 2 | 0 | 8 |
+| DEV | one-confirmed | 8 | 0 | 2 |
+| HELD-OUT (12, blind writer, run once) | baseline, computed | 1 | 11 | 0 |
+| HELD-OUT | strict | 3 | 0 | 9 |
+| HELD-OUT | one-confirmed | 2 | 1 | 9 |
+
+Both pre-registered falsifiers fired. STRICT asked about every case that had a right slot: nothing can rule a rival out.
+ONE-CONFIRMED wrote wrongly (h10): "Not needed before" matched the request's "need"; a shared verb was taken as a shared
+referent, and the negation was not read. DEV's 8 of 10 came from cases whose labels repeat the request's words.
+Cause, upstream: the reader is given no lexical relations ("DOB" / born, "Departing" / flying home, "Arrives on" / show up),
+so different words for one thing stay unsaid. Fix there, not with a word list in slot-reader.mjs.
+
+## Slot reader, round 2: witnessed word relations (slot-PREREG-2.md; rows in slot-results-2.jsonl)
+
+| split | arm | right | wrong writes | needless asks |
+|---|---|---|---|---|
+| DEV (22 seen cases) | one-confirmed | 11 | 0 | 11 |
+| FRESH (24, blind writer, run once) | round 1 (same lemma, plain grammar) | 6 | 0 | 18 |
+| FRESH | round 2 one-confirmed | 6 | 0 | 18 |
+| FRESH | round 2 strict | 5 | 0 | 19 |
+
+Falsifier fired: the witnesses added nothing over round 1. No tie came from the hyperlexicon (0 of all fresh ties).
+What it holds for English words is inflected, variant and abbreviated forms and translations: no gloss and no synonym
+link for the words probed. No web search door was found (`explore-server.mjs` is named by web.js and was not found
+tracked in the checkouts searched). The embedder's nominations are on the shared pharos log (~/.pharos/default, writer
+schoolyard-slot) as the list of pairs still needing a witness. Negation read from the Pāṇini rows removed round 1's
+one wrong write (on a seen case). Typed gap, upstream: a giver of English word relations.
+Zenodotus sentences were not searched for witnesses: only the hyperlexicon was.
+
+## Real public sites, look only (realweb.mjs; rows in realweb-results.jsonl). DEV, one machine, errands written first
+Round 1: 3 of 12 right. A first, stopped run had the builder's own bug: the link guard refused real links that the
+finder returned without a role (fixed). Causes, checked after the run by asking whether the right link was among the
+controls offered (a separate headless load, so pages may differ slightly):
+- never offered, the 40-control cap: page history, Spanish (of 4062 links), passport;
+- offered and still not taken: newest ("new" offered), jobs (pressed "show"), downlods ("Downloads" offered), CSS;
+- page did not load in time: Wikipedia main page, gnu.org (twice).
+Fix upstream: rank all controls before cutting to 40 (desktop/drive-agent.cjs candidates), then re-measure.
+
+## Real sites, 12 new errands (blind writer, run once, live pages): right
+words only 3/12, Panini picker 1/12, model version 2/12. Several were page-load timeouts. Words-only wrong presses were
+driven by filler words ("in, the, and, to"): any lead counted as a win.
+
+## Learning loop, first run (learn-PREREG.md; learn.mjs; grades from grade.mjs on learn-results.jsonl)
+No kind of mistake was licensed (words: 20 presses, 9 wrong; reader: 15 presses, 4 wrong), so AFTER equals BEFORE on the
+18 test errands: the first falsifier fired. Test: words 2/9 right with 12 wrong presses, reader 2/9 right with 4 wrong.
+EXPLORATORY, on the training presses: "matched a word that is neither the act nor what it is about" 8/12 wrong (words);
+"leaves the site" 3/5 and 3/4 wrong. Too few presses to tell from chance.

@@ -1,0 +1,2 @@
+{"file":"builtin","arm":"ANY-words","goal":"random article","got":"right press","chose":"Full article...","share":0.24272069915538427,"bar":0.2821055578127572}
+{"file":"builtin","arm":"NULL-words","goal":"random article","got":"needless hold","chose":null,"share":0.24272069915538427,"bar":0.2821055578127572}

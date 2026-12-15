@@ -1,0 +1,76 @@
+# date-field.eot -- what a box that says "Date" IS, on a page. A construction to be refuted; nothing here is built or measured.
+# THE CLAIM. A box has no meaning of its own. Its identity is the fold at one point: its address inside nested wholes, the
+# readings those wholes leave standing, and what the page does when the box is written. The box is a pointer at a referent
+# (here: a day somebody means), and the question "what does this box mean" is "which day, of what, is it a pointer to".
+# THE BOUND (DMD, the difference that makes a difference): widen from the box only while the next whole changes which
+# readings survive. When adding one more changes nothing, stop: the rest of the page is not part of this box's identity.
+
+page : assumed            # what the browser hands over
+request : assumed         # the person's words: a giver of the referent ("Friday", of a dentist visit)
+grid : assumed
+names : assumed
+
+# ── the box, held, with nothing yet said about it ──
+encounter : room
+encounter.contract.ops = NUL, SEG
+encounter.contract.terrains = Void, Entity, Link
+encounter.contract.stances = Clearing, Dissecting
+!NUL(Void, Clearing) ground_before reads page                       # the page before anything: the void the box stands in
+!NUL(Entity, Dissecting) box reads ground_before                    # one element, held
+!SEG(Link, Dissecting) region reads box                             # cut out: this element, not its neighbours
+!EVA encounter
+
+# ── the nested wholes it is part of (each one a bond, box to whole) ──
+wholes : room
+wholes.contract.ops = SEG, CON
+wholes.contract.terrains = Link, Network
+wholes.contract.stances = Dissecting, Binding, Tracing
+!SEG(Link, Dissecting) held_value reads box                         # what is in it now ("12/14/2026")
+!SEG(Link, Dissecting) label reads box                              # what it says of itself ("Date")
+!CON(Link, Binding) beside reads region, label                      # its neighbours: Start/End? Name/Passport number?
+!CON(Link, Binding) under reads region, label                       # its section: "Repeat", "About the guest"
+!CON(Network, Tracing) within reads beside, under                   # the window: "New event", "Sign up"
+!CON(Network, Tracing) toward reads within, region                  # the action: what the save button will make
+!EVA wholes
+
+# ── readings: every one a level allows is kept; higher levels weigh, none erases ──
+readings : room
+readings.contract.ops = DEF, EVA
+readings.contract.terrains = Atmosphere, Lens
+readings.contract.stances = Clearing, Dissecting, Binding
+!DEF(Atmosphere, Clearing) date_shaped reads held_value             # Ground: it takes a day. Says nothing of WHOSE day.
+!DEF(Lens, Dissecting) candidates reads date_shaped, label          # event day, repeat-until, birthday, due day, ...
+!DEF(Lens, Dissecting) narrowed_near reads candidates, beside, under
+!DEF(Lens, Dissecting) narrowed_far reads narrowed_near, within, toward
+!DEF(Lens, Dissecting) referent reads request, narrowed_far         # which day the person means, of which thing
+!EVA(Lens, Binding) dmd_cut reads candidates, narrowed_near, narrowed_far     # did that whole change the survivors? if not, stop
+!EVA(Lens, Binding) tie reads referent, dmd_cut                     # two readings still standing: a typed gap, ask the person
+!EVA readings
+
+# ── DEF the void: say what will be seen, act, read the ground, correct ──
+test : room
+test.contract.ops = NUL, DEF, EVA, REC
+test.contract.terrains = Void, Lens
+test.contract.stances = Clearing, Dissecting, Binding, Making
+!DEF(Lens, Dissecting) expected reads referent, toward              # "an event appears under Friday", said BEFORE writing
+!NUL(Void, Clearing) ground_after reads page                        # after writing and saving: the page again
+!DEF(Lens, Dissecting) seen reads ground_after, names
+!EVA(Lens, Binding) error reads expected, seen                      # the signal. Blind to a referent that was misread.
+!REC(Lens, Making) reread reads error, candidates                   # a new reading that supersedes; the old one stays
+!EVA test
+
+# ── identity: the fold at this point ──
+fold : room
+fold.contract.ops = REC
+fold.contract.terrains = Paradigm
+fold.contract.stances = Composing
+!REC(Paradigm, Composing) identity reads region, within, referent, error   # last in the order: there is no identity before the ground has answered
+!EVA fold
+
+# ── the whole box ──
+date_field : space
+date_field.parts = encounter, wholes, readings, test, fold
+date_field.contract.ops = NUL, SEG, CON, DEF, EVA, REC
+date_field.contract.terrains = Void, Entity, Link, Network, Atmosphere, Lens, Paradigm
+date_field.contract.stances = Clearing, Dissecting, Binding, Tracing, Making, Composing
+!EVA date_field

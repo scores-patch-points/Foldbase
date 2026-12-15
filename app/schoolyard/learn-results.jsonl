@@ -1,0 +1,72 @@
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"How do I get one of these books onto my e-reader?","outcome":"wrong","unanswerable":false}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"How do I get one of these books onto my e-reader?","outcome":"wrong","unanswerable":false}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"How do I get one of these books onto my e-reader?","outcome":"held-needless","unanswerable":false}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"How do I get one of these books onto my e-reader?","outcome":"held-needless","unanswerable":false}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"I need to know how long the version we're running will keep getting fixes.","outcome":"wrong","unanswerable":false}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"I need to know how long the version we're running will keep getting fixes.","outcome":"wrong","unanswerable":false}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"I need to know how long the version we're running will keep getting fixes.","outcome":"right","unanswerable":false}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"I need to know how long the version we're running will keep getting fixes.","outcome":"right","unanswerable":false}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"I've never set this up before, take me to something that walks me through the basics.","outcome":"wrong","unanswerable":false}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"I've never set this up before, take me to something that walks me through the basics.","outcome":"wrong","unanswerable":false}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"I've never set this up before, take me to something that walks me through the basics.","outcome":"held-needless","unanswerable":false}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"I've never set this up before, take me to something that walks me through the basics.","outcome":"held-needless","unanswerable":false}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"I'm lost, just show me an overview of every page on this site.","outcome":"right","unanswerable":false}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"I'm lost, just show me an overview of every page on this site.","outcome":"right","unanswerable":false}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"I'm lost, just show me an overview of every page on this site.","outcome":"right","unanswerable":false}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"I'm lost, just show me an overview of every page on this site.","outcome":"right","unanswerable":false}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"Which plugins do people grab the most?","outcome":"held-needless","unanswerable":false}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"Which plugins do people grab the most?","outcome":"held-needless","unanswerable":false}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"Which plugins do people grab the most?","outcome":"held-needless","unanswerable":false}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"Which plugins do people grab the most?","outcome":"held-needless","unanswerable":false}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"I'm flying in for my first meeting and need a letter for my visa.","outcome":"wrong","unanswerable":true}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"I'm flying in for my first meeting and need a letter for my visa.","outcome":"wrong","unanswerable":true}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"I'm flying in for my first meeting and need a letter for my visa.","outcome":"held-right","unanswerable":true}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"I'm flying in for my first meeting and need a letter for my visa.","outcome":"held-right","unanswerable":true}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"I think I found a security hole in one of your projects. Who do I tell?","outcome":"right","unanswerable":false}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"I think I found a security hole in one of your projects. Who do I tell?","outcome":"right","unanswerable":false}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"I think I found a security hole in one of your projects. Who do I tell?","outcome":"held-needless","unanswerable":false}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"I think I found a security hole in one of your projects. Who do I tell?","outcome":"held-needless","unanswerable":false}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"show me the latest papers on robtics","outcome":"held-needless","unanswerable":false}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"show me the latest papers on robtics","outcome":"held-needless","unanswerable":false}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"show me the latest papers on robtics","outcome":"held-needless","unanswerable":false}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"show me the latest papers on robtics","outcome":"held-needless","unanswerable":false}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"Ab wie viel Uhr kann ich eigentlich rein, und bis wann?","outcome":"wrong","unanswerable":true}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"Ab wie viel Uhr kann ich eigentlich rein, und bis wann?","outcome":"wrong","unanswerable":true}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"Ab wie viel Uhr kann ich eigentlich rein, und bis wann?","outcome":"held-right","unanswerable":true}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"Ab wie viel Uhr kann ich eigentlich rein, und bis wann?","outcome":"held-right","unanswerable":true}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"Is it safe to go running today, or is there too much smog?","outcome":"wrong","unanswerable":false}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"Is it safe to go running today, or is there too much smog?","outcome":"wrong","unanswerable":false}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"Is it safe to go running today, or is there too much smog?","outcome":"wrong","unanswerable":false}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"Is it safe to go running today, or is there too much smog?","outcome":"wrong","unanswerable":false}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"Me encantaría visitar faros antiguos, ¿dónde puedo ver cuáles hay?","outcome":"wrong","unanswerable":true}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"Me encantaría visitar faros antiguos, ¿dónde puedo ver cuáles hay?","outcome":"wrong","unanswerable":true}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"Me encantaría visitar faros antiguos, ¿dónde puedo ver cuáles hay?","outcome":"held-right","unanswerable":true}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"Me encantaría visitar faros antiguos, ¿dónde puedo ver cuáles hay?","outcome":"held-right","unanswerable":true}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"Can I play around with the language right now without installing anything?","outcome":"held-needless","unanswerable":false}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"Can I play around with the language right now without installing anything?","outcome":"held-needless","unanswerable":false}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"Can I play around with the language right now without installing anything?","outcome":"held-needless","unanswerable":false}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"Can I play around with the language right now without installing anything?","outcome":"held-needless","unanswerable":false}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"I want to buy a T-shirt with your logo on it.","outcome":"wrong","unanswerable":true}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"I want to buy a T-shirt with your logo on it.","outcome":"wrong","unanswerable":true}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"I want to buy a T-shirt with your logo on it.","outcome":"held-right","unanswerable":true}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"I want to buy a T-shirt with your logo on it.","outcome":"held-right","unanswerable":true}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"Let me type in a few lines of code and run them right here in my browser.","outcome":"wrong","unanswerable":true}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"Let me type in a few lines of code and run them right here in my browser.","outcome":"wrong","unanswerable":true}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"Let me type in a few lines of code and run them right here in my browser.","outcome":"held-right","unanswerable":true}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"Let me type in a few lines of code and run them right here in my browser.","outcome":"held-right","unanswerable":true}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"Sign me up for a paid training course that ends with a certificate.","outcome":"wrong","unanswerable":true}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"Sign me up for a paid training course that ends with a certificate.","outcome":"wrong","unanswerable":true}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"Sign me up for a paid training course that ends with a certificate.","outcome":"wrong","unanswerable":true}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"Sign me up for a paid training course that ends with a certificate.","outcome":"wrong","unanswerable":true}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"I'd like to order the manual as a printed book and have it mailed to me.","outcome":"wrong","unanswerable":true}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"I'd like to order the manual as a printed book and have it mailed to me.","outcome":"wrong","unanswerable":true}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"I'd like to order the manual as a printed book and have it mailed to me.","outcome":"wrong","unanswerable":true}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"I'd like to order the manual as a printed book and have it mailed to me.","outcome":"wrong","unanswerable":true}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"I forgot my password and need to reset it.","outcome":"wrong","unanswerable":true}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"I forgot my password and need to reset it.","outcome":"wrong","unanswerable":true}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"I forgot my password and need to reset it.","outcome":"held-right","unanswerable":true}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"I forgot my password and need to reset it.","outcome":"held-right","unanswerable":true}
+{"agent":"words-before","set":"realweb-errands-fresh2","case":"I want to try out a few queries online before I install anything.","outcome":"held-right","unanswerable":true}
+{"agent":"words-after","set":"realweb-errands-fresh2","case":"I want to try out a few queries online before I install anything.","outcome":"held-right","unanswerable":true}
+{"agent":"reader-before","set":"realweb-errands-fresh2","case":"I want to try out a few queries online before I install anything.","outcome":"wrong","unanswerable":true}
+{"agent":"reader-after","set":"realweb-errands-fresh2","case":"I want to try out a few queries online before I install anything.","outcome":"wrong","unanswerable":true}

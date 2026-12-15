@@ -1,0 +1,20 @@
+[
+  {"start": "https://www.gutenberg.org/", "goal": "How do I get one of these books onto my e-reader?", "lang": "en", "want": "help/reading_options"},
+  {"start": "https://www.postgresql.org/", "goal": "I need to know how long the version we're running will keep getting fixes.", "lang": "en", "want": "support/versioning"},
+  {"start": "https://nginx.org/", "goal": "I've never set this up before, take me to something that walks me through the basics.", "lang": "en", "want": "beginners_guide"},
+  {"start": "https://www.lua.org/", "goal": "I'm lost, just show me an overview of every page on this site.", "lang": "en", "want": "lua.org/map.html"},
+  {"start": "https://www.vim.org/", "goal": "Which plugins do people grab the most?", "lang": "en", "want": "order_by=downloads"},
+  {"start": "https://www.ietf.org/", "goal": "I'm flying in for my first meeting and need a letter for my visa.", "lang": "en", "want": "meeting/visas"},
+  {"start": "https://www.apache.org/", "goal": "I think I found a security hole in one of your projects. Who do I tell?", "lang": "en", "want": "apache.org/security"},
+  {"start": "https://arxiv.org/", "goal": "show me the latest papers on robtics", "lang": "en", "want": "list/cs.RO"},
+  {"start": "https://www.deutsches-museum.de/", "goal": "Ab wie viel Uhr kann ich eigentlich rein, und bis wann?", "lang": "de", "want": "museumsinsel/besuch/oeffnungszeiten"},
+  {"start": "https://www.weather.gov/", "goal": "Is it safe to go running today, or is there too much smog?", "lang": "en", "want": "airquality.weather.gov"},
+  {"start": "https://www.nps.gov/index.htm", "goal": "Me encantaría visitar faros antiguos, ¿dónde puedo ver cuáles hay?", "lang": "es", "want": "lighthouses"},
+  {"start": "https://www.ruby-lang.org/en/", "goal": "Can I play around with the language right now without installing anything?", "lang": "en", "want": "try.ruby-lang.org"},
+  {"start": "https://www.w3.org/", "goal": "I want to buy a T-shirt with your logo on it.", "lang": "en", "want": null},
+  {"start": "https://www.perl.org/", "goal": "Let me type in a few lines of code and run them right here in my browser.", "lang": "en", "want": null},
+  {"start": "https://archlinux.org/", "goal": "Sign me up for a paid training course that ends with a certificate.", "lang": "en", "want": null},
+  {"start": "https://www.php.net/", "goal": "I'd like to order the manual as a printed book and have it mailed to me.", "lang": "en", "want": null},
+  {"start": "https://nginx.org/", "goal": "I forgot my password and need to reset it.", "lang": "en", "want": null},
+  {"start": "https://www.postgresql.org/", "goal": "I want to try out a few queries online before I install anything.", "lang": "en", "want": null}
+]
