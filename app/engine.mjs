@@ -28,6 +28,7 @@ import { filenRoute } from './filen.mjs';
 import { inboxAccounts } from './inbox/client.mjs';
 import { gate } from './vendor/pharos/gate.mjs';
 import * as N from './net.mjs';
+import * as V from './veil.mjs';
 import { deadSet } from './history.mjs';
 import * as BX from './keys/def-ground/box.mjs';
 import * as F from './space-file.mjs';
@@ -246,7 +247,7 @@ export function admission(inner, h, keptFn) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [] } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, veil = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [] } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
@@ -629,7 +630,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       try { const r = await call(); memory.answered(uri, op === 'list' ? Date.now() - t0 : undefined); return r; }
       catch (e) { if (unreachable(e)) memory.missed(uri, e); else memory.answered(uri); throw e; }
     };
-    const g = Object.create(c);
+    const g = Object.create(c); g.routeUri = boxedBase(uri) ?? uri;   // its own address: what salts the names sealed on a route with no account (net.mjs)
     for (const k of ['list', 'get', 'putNew', 'del', 'erase', 'fetchable', 'compact', 'compactIfDue']) if (typeof c[k] === 'function') g[k] = (...a) => go(k, () => c[k](...a));
     return g;
   };
@@ -657,6 +658,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const m of ['putNew', 'put', 'delete', 'remove']) if (typeof raw[m] === 'function') once[m] = (...a) => { held = null; return raw[m](...a); };
     return once;
   };
+  // THE VEIL (veil.mjs), writing is off by default (`veil: true`): every object a route holds is one of the sizes of a ladder. It sits above the seal, so the real length is inside the sealed bytes; `overhead` is what sealing adds. Reading is always on, so a device without it reads one with it.
+  const veiled = (c, uri) => V.veil(c, { overhead: V.SEALED_OVERHEAD, salt: N.routeSalt(boxedBase(uri) ?? uri), pad: !!veil });
   async function routes() {
     const uris = [...new Set([...(share ? share.routes : []), ...learnedVetted(), ...(share ? localRoutes : []), ...(directOn() ? [DIRECT] : [])])].filter((u) => !(share && share.dropped && share.dropped.includes(u))), out = [];
     const key = share ? await getKey() : null;
@@ -664,7 +667,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const no = refusedHere(uri); if (no) { routeHealth.set(uri, { ok: false, error: `refused: ${no}`, at: Date.now() }); continue; }   // a link's route too
       // connected browsers: devices, so they are sent to and taken from, but nothing stays there (`direct`: what they hold is in their memory)
       if (isDirect(uri)) { const peers = await make(uri); const links = orderDirectPeers(peers ? peers.links() : [], { myDevices, reluctanceOf: (id) => peerReluctance.level(id) }); for (const l of links) out.push({ uri: l.uri, raw: l.raw, node: l.node, live: true, direct: true, carrier: track(l.uri, N.segmentCarrier(l.raw, key, keyId(share.key))) }); continue; }
-      try { const made1 = made.get(uri) || guard(uri, await make(uri, share && share.key)); made.set(uri, made1); const sealer = share ? N.nameSealer(share.key) : null, sealed = sealer ? N.sealedBlobNames(made1, sealer) : made1, raw = scheme === 'lora' ? listedOnce(sealed) : sealed; out.push({ uri, raw, carrier: track(uri, key ? N.segmentCarrier(raw, key, keyId(share.key), sealer) : raw) }); } catch (e) { routeHealth.set(uri, { ok: false, error: String(e.message || e), at: Date.now() }); } }
+      try { const made1 = made.get(uri) || guard(uri, await make(uri, share && share.key)); made.set(uri, made1); const sealer = share ? N.nameSealer(share.key) : null, sealed = sealer ? N.sealedBlobNames(made1, sealer) : made1, raw = scheme === 'lora' ? listedOnce(sealed) : sealed; out.push({ uri, raw, carrier: track(uri, key ? veiled(N.segmentCarrier(raw, key, keyId(share.key), sealer), uri) : raw) }); } catch (e) { routeHealth.set(uri, { ok: false, error: String(e.message || e), at: Date.now() }); } }
     // `live(key)` names the routes that exist only while someone is there (nearby.mjs: a phone beside this one). They are never saved, put in a link or
     // learned from the log, and one that has gone is forgotten, so that it does not go on counting as connected.
     if (live && share && !torOnly) {
@@ -879,7 +882,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const base = made.get(r.uri), out = [];
     for (const k of [...share.oldKeys].reverse()) {
       const id = `${r.uri} ${k}`; let e = ringMade.get(id);
-      if (!e || e.base !== base) { const sealer = N.nameSealer(k), raw = N.sealedBlobNames(base, sealer); e = { base, carrier: N.segmentCarrier(raw, await N.importKey(k), keyId(k), sealer) }; ringMade.set(id, e); }
+      if (!e || e.base !== base) { const sealer = N.nameSealer(k), raw = N.sealedBlobNames(base, sealer); e = { base, carrier: veiled(N.segmentCarrier(raw, await N.importKey(k), keyId(k), sealer), r.uri) }; ringMade.set(id, e); }
       out.push(e.carrier);
     }
     return out;
@@ -980,7 +983,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const p of behind) { const k = `${p.uri} ${step.key}`; if (p.old !== step.key || told.has(k)) continue; try { await send(N.segmentCarrier(p.carrier, key, keyId(step.key)), entries, used); told.add(k); } catch (e) { /* next pass */ } }
       for (const r of rs.filter((x) => !x.live)) {
         try {
-          const old = boxedBase(r.uri) !== null && !adapters[r.uri.slice(0, r.uri.indexOf(':'))] ? viaRelay(r.uri, step.key) : r.raw, carrier = N.segmentCarrier(old, key, keyId(step.key), N.nameSealer(step.key));
+          const old = boxedBase(r.uri) !== null && !adapters[r.uri.slice(0, r.uri.indexOf(':'))] ? Object.assign(viaRelay(r.uri, step.key), { routeUri: boxedBase(r.uri) }) : r.raw, carrier = veiled(N.segmentCarrier(old, key, keyId(step.key), N.nameSealer(step.key)), r.uri);
           // on a route that keeps its old epoch (the key ring) what this device already put there under that key is not put there again: only what is new since (the key change itself, the grants, the revocations)
           const have = ringable(r) ? await heldUnder(carrier) : new Set();
           await send(carrier, entries.filter((e) => !have.has(e.id)), used); done = true;
