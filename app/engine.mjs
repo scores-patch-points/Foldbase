@@ -46,6 +46,7 @@ import { openWitness } from './witness.mjs';
 import * as E from './keys/ins-figure/envelope.mjs';
 import * as PQ from './keys/con-figure/pq-wrap.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
+import { makePulse } from './pulse.mjs';
 import { deviceCode, sameCode, stillVerified } from './keys/ins-figure/welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
 import { bulkOf } from './hyphae/bulk.mjs';
@@ -246,7 +247,7 @@ export function admission(inner, h, keptFn) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [] } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [] } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
@@ -381,11 +382,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const changed = () => { for (const f of listeners) try { f(); } catch (err) { /* a listener must not break the engine */ } };       // the DATA changed (another tab wrote)
   const status = () => { for (const f of statusListeners) try { f(); } catch (err) { /* ditto */ } };                                      // only signing or saving progressed
   let wakeIdle = null;   // set when the sync loop starts (pacing.mjs): this device wrote, so it looks at its full rate for a while
+  let pulse = null;      // HIDING (pulse.mjs), off by default: every place is spoken to on one common beat, whatever this device did or the place answered
   // TOLD, NOT ASKED. A change is told to whoever is connected, instead of waiting for their next look. This device runs a pass soon after it wrote something (once the entry is signed), and soon after something
   // arrived over a direct link, so a connected pair see each other's changes in a fraction of a second. The clock (startSync) stays as the safety net for a notice that never came. Only when syncing is on at all
   // (`autosync`); passes do not overlap (syncOnce queues), so a burst of changes is one pass. Typed gap: the 50 ms that lets a burst gather is hand-set.
   let wakeTimer = null;
-  const wake = () => { if (!autosync || shut || !share || wakeTimer) return; wakeTimer = setTimeout(() => { wakeTimer = null; if (!shut) syncOnce().catch(() => {}); }, 50); if (wakeTimer.unref) wakeTimer.unref(); };
+  const wake = () => { if (!autosync || shut || !share || wakeTimer) return; wakeTimer = setTimeout(() => { wakeTimer = null; if (!shut) syncOnce(pulse ? { devices: true } : undefined).catch(() => {}); }, 50); if (wakeTimer.unref) wakeTimer.unref(); };   // hiding: a write goes at once to devices and direct links, and to the places on their next tick
   const soon = () => { if (wakeIdle) wakeIdle(); if (timer) return; timer = setTimeout(() => { timer = null; signNow(); status(); wake(); }, 120); };
   store.watch(() => { recompute(); changed(); });                  // another tab wrote: re-verify and tell the page
   const stopListen = store.listen();
@@ -401,10 +403,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // written to the log or sent anywhere, and whatever it does inside it cannot reach the engine (guardShadow). See commons-shadow.mjs.
   const shadow = commons ? guardShadow(commons === true ? makeShadow() : commons) : null, tnow = () => (globalThis.performance && globalThis.performance.now ? globalThis.performance.now() : Date.now());
   // Per-route pacing of TIMER-DRIVEN passes (commons-pace.mjs), off by default (`pace: true` or `{ ceiling }`). It decides when to look at a route, never what to believe or what to write.
-  const pacer = pace ? makePacer(pace === true ? {} : pace) : null;
+  const pacer = pace && !hiding ? makePacer(pace === true ? {} : pace) : null;   // (pace, idlePace and repair are OFF while `hiding`: each changes WHEN a place is spoken to by what the place answered or what this device did, and under the pulse that is the one thing that must not show: see pulse.mjs)
   // A ladder for REPAIR (commons-repair.mjs), off by default (`repair: true`): a name sent to a route and never shown by it is re-sent less and less often. It touches only the repair path
   // of a timer-driven pass: this device's own writes (deliver), and any pass someone asked for, are never held back.
-  const ladder = repair ? makeLadder(repair === true ? {} : repair) : null;
+  const ladder = repair && !hiding ? makeLadder(repair === true ? {} : repair) : null;
   const runsOn = new Map(); // relay uri -> 'cloudflare' | 'other', once it has said
   const relayBase = (uri) => (uri.startsWith('relay:') ? uri.slice(6) : uri.startsWith('http:') ? uri.slice(5) : '');
   // The connection type is invisible: a route is just a URI whose scheme names a transport that can store opaque blobs.
@@ -621,6 +623,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // path to it is counted and held back alike: the sealed carrier above it, blob sync, key objects, compaction. Wrapped higher up, a path that reaches the raw route (blob sync lists it every
   // pass) would go on waiting out a dead one.
   const memory = routeMemory({ base: retryMs || syncMs });   // `retryMs`: the first wait before a route that did not answer twice is asked again; unset, the pass interval
+  if (hiding) { memory.allow = () => true; pulse = makePulse({ ...(typeof hiding === 'object' ? hiding : {}), secret: async () => hex(core.sha256(te.encode(`eodb-cover-key/1|${await spaceKeyHexOf()}|${h.writer}`))), digest: () => syncOnce().catch(() => ({})), nameBytes: 12 + 8 + h.writer.length + 22, active: () => !(shut || withdrawn || dead || !share || share.removed), interest: (n) => { const p = C.parseName(n); return !p || p.writer !== h.writer; } }); }   // a place that did not answer is not left alone for a while: that silence would be the failure showing on the wire
   const guard = (uri, c) => {
     if (!c || typeof c.list !== 'function') return c;
     const go = async (op, call) => {
@@ -1045,7 +1048,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   function syncPass(opts) {
     const paced = !!(opts && opts.paced);
     if (running) { queuedPaced = queued ? (queuedPaced && paced) : paced; return (queued ||= running.then(() => { queued = null; return syncOnce(queuedPaced ? { paced: true } : undefined); })); }   // someone who asked for a FULL pass is never given a paced one
-    return (running = pass({ paced }).finally(() => { running = null; }));
+    return (running = pass({ paced, devices: !!(opts && opts.devices) }).finally(() => { running = null; }));
   }
   // a file by hand waits its turn: it and a sync pass never take from outside at the same time
   async function alone(work) {
@@ -1100,6 +1103,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
           rs = due;
         }
       }
+      if (pulse) { rs = pulse.take(everyRs, { epoch: keyId(share.key), devices: !!(opts && opts.devices) }); if (!rs.length && everyRs.length) return { published: 0, fetched: 0, quarantined: 0, routes: 0, skipped: true }; }   // hiding: a place is reached through its buffer, never straight; the beat alone reaches the wire
       visited = rs;
       if (!rs.length) {
         if (behind.length) await handOver(rs);
@@ -1176,11 +1180,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   const startSync = (ms) => {
     if (!share || syncState.loop) return;
-    syncState.loop = true; syncState.base = ms; idler = idlePace ? makeIdlePacer(ms, typeof idlePace === 'object' ? idlePace : {}) : null; syncState.idler = idler;
+    syncState.loop = true; syncState.base = ms; if (pulse) { pulse.start(); return; }   // hiding: the pulse keeps the beat, not this timer
+    idler = idlePace && !hiding ? makeIdlePacer(ms, typeof idlePace === 'object' ? idlePace : {}) : null; syncState.idler = idler;
     if (idler) wakeIdle = () => { idler.touch(); arm(ms); };
     arm(ms);
   };
-  const abandon = () => { shut = true; clearInterval(syncState.timer); hangUp(); stopListen(); store.close(); blobStore.close(); };   // an open that fails must not leave channels and timers running
+  const abandon = () => { shut = true; if (pulse) pulse.stop(); clearInterval(syncState.timer); hangUp(); stopListen(); store.close(); blobStore.close(); };   // an open that fails must not leave channels and timers running
   try {
   if (guest && core.entries(h).some((e) => e.kind === 'frame') && core.fold(h).entries.some((e) => e.kind === 'capability' && e.body && e.body.subject === dev.pub)) {
     setTimeout(() => { syncOnce(); }, 0);
@@ -2473,6 +2478,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** this device's own standings of its own routes (commons-standing.mjs), or null when the trace is off. Local to this device: it holds nothing about any other. */
     commons() { return shadow ? shadow.report() : null; },
     /** when this device will next look at each of its own routes (commons-pace.mjs), or null when pacing is off */
+    pulse() { return pulse; },   // hiding (pulse.mjs): null unless `hiding` is on
     pace() { return pacer ? pacer.state().map((x) => ({ route: labelOf(x.uri), wait: x.wait, dueIn: x.dueIn })) : null; },
     /** where repair is being held back on this device's own routes (commons-repair.mjs): names waiting, the most sends of one name, and whether the route is noted as suspect; or null when the ladder is off */
     repair() { return ladder ? ladder.state().map((x) => ({ route: labelOf(x.uri), waiting: x.waiting, worst: x.worst, suspect: x.suspect })) : null; },
@@ -2485,7 +2491,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     /** signing or saving progressed (flags and counts changed, the data did not) */
     onStatus(f) { statusListeners.add(f); return () => statusListeners.delete(f); },
-    close() { shut = true; clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); stopListen(); store.close(); blobStore.close(); },
+    close() { shut = true; if (pulse) pulse.stop(); clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); stopListen(); store.close(); blobStore.close(); },
     _handle: h, _store: store, _kept: keptAll, _peerReluctance: peerReluctance,
   };
   /** who let each of `list` (space.devices()) in. A device's grant leads back, key by key, to a link the founder made (a link's holder may make links from it, so there can be several steps); that link
