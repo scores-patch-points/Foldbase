@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import * as log from '../schoolyard/log.mjs';
-import { createRecorder } from '../schoolyard/cube-record.mjs';
 
-test('each act lands in its own cell, and a check needs what was expected', () => {
+const LIB = process.env.PHAROS_LIB || `${os.homedir()}/Documents/claude code/pharos/lib/pharos.mjs`;
+const skip = fs.existsSync(LIB) ? false : `pharos_absent: clone scores-patch-points/pharos (branch next) or set PHAROS_LIB`;
+
+test('each act lands in its own cell, and a check needs what was expected', { skip }, async () => {
+  const log = await import('../schoolyard/log.mjs');
+  const { createRecorder } = await import('../schoolyard/cube-record.mjs');
   process.env.PHAROS = fs.mkdtempSync(path.join(os.tmpdir(), 'cube-'));
   const r = createRecorder({ log, writer: 't', run: 'x' });
   assert.throws(() => r.record('EVA', {}), /check\(\)/);
