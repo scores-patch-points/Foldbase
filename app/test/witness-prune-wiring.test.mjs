@@ -123,9 +123,9 @@ test('0. the page loads exactly the files it needs for these screens, each exist
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
 const keyId = (k) => hex(core.sha256(new TextEncoder().encode(`eodb-keyid/1|${k}`))).slice(0, 32);
 const objects = (r) => [...new Set([...r.boxes.values()].flatMap((m) => [...m.keys()]))];
-const pieces = async (r, key) => { const sealer = N.nameSealer(key), out = []; for (const n of objects(r)) { if (!n.startsWith('s1/')) continue; const o = await sealer.open('seg', '', n); if (o) out.push(o); } return out; };
+const pieces = async (r, key) => { const sealer = N.nameSealer(key), out = []; for (const n of objects(r)) { if (!n.startsWith('s1/')) continue; const o = await sealer.open('seg', N.routeSalt(r.url), n); if (o) out.push(o); } return out; };
 const dataOf = (all, w) => all.filter((n) => n.startsWith(`${w}/`));
-const drop = async (r, key, ...clear) => { const sealer = N.nameSealer(key); let n = 0; for (const c of clear) { const raw = await sealer.seal('seg', '', c); for (const m of r.boxes.values()) if (m.delete(raw)) n++; } return n; };
+const drop = async (r, key, ...clear) => { const sealer = N.nameSealer(key); let n = 0; for (const c of clear) { const raw = await sealer.seal('seg', N.routeSalt(r.url), c); for (const m of r.boxes.values()) if (m.delete(raw)) n++; } return n; };
 /** the writer of `s` writes one change and sends it; returns the data piece that pass put (by name) */
 async function writeOne(s, r, key, id) { const before = new Set(await pieces(r, key)); s.append('ws+', { id, name: id }); await s.settle(); await s.syncOnce(); return dataOf((await pieces(r, key)).filter((n) => !before.has(n)), s.writer); }
 const wrap = (engine, witness) => Object.create(engine, { witness: { value: () => witness } });   // the same space, said to have found what we choose (the engine's own methods do not use `this`)
