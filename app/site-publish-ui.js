@@ -58,10 +58,11 @@
     if (!place) return '<div class="su-row"><span class="sp-name">' + host.name + '</span><button class="b" onclick="siteConnect(\'' + kind + '\')">Connect</button></div>';
     let h = '<div class="su-row"><span class="sp-name">' + host.name + '</span>' + (st.last ? out(place.address, bare(place.address)) + chip(place.address) : '<span class="note">' + esc(conf.owner + '/' + conf.repo) + '</span>') + '</div>';
     const e = errors[kind];
-    if (e) h += '<div class="alert">' + esc(e.error) + (e.code === 'other-key' ? ' <button class="b" onclick="siteReplace(\'' + kind + '\')">Replace it</button>' : '') + '</div>';
+    if (e && e.code === 'token' && conf.auto && window.siteOnline) h += '<div class="su-acts"><button class="b p" onclick="siteOnline.again()">Let Foldbase in again</button></div>';
+    else if (e) h += '<div class="alert">' + esc(e.error) + (e.code === 'other-key' ? ' <button class="b" onclick="siteReplace(\'' + kind + '\')">Replace it</button>' : '') + '</div>';
     // the one step each host wants done by hand, the first time, shown only while its address is not answering
     if (st.last && status[place.address] === 'off' && !(e && !e.ok)) {
-      if (kind === 'github') h += '<div class="sp-step">' + out(M.links.github.pages(conf), 'Turn on Pages') + ' for the gh-pages branch</div>';
+      if (kind === 'github' && !conf.auto) h += '<div class="sp-step">' + out(M.links.github.pages(conf), 'Turn on Pages') + ' for the gh-pages branch</div>';   // one set up by site-online-ui.js was switched on there
       if (kind === 'codeberg') for (const url of st.hooks) h += '<div class="sp-step">' + out(M.links.codeberg.hooks(conf), 'Add a git-pages webhook') + ' for ' + esc(url) + ', branch pages, then Publish again</div>';
     }
     return h;
@@ -94,12 +95,23 @@
     if (kinds.length && built.files.length) h += '<div class="su-acts"><button class="b p" onclick="sitePublishNow()"' + (busy || draft ? ' disabled' : '') + (draft ? ' title="Switch to main to publish"' : '') + '>' + (busy ? 'Publishing…' : 'Publish') + '</button></div>';
     if (said) h += '<div class="alert">' + esc(said) + '</div>';
     for (const kind of M.KINDS) h += placeView(kind, where);
-    if (!kinds.length) return h + download;
+    if (!kinds.length) return window.siteOnline && !form ? '<details class="setmore"><summary>More</summary>' + h + download + '</details>' : h + download;   // with "Put it online" above, connecting by hand is the rare way
     if (domain) h += domainView(domain, kinds);
     h += '<details class="setmore"><summary>More</summary><div class="su-acts">';
     if (st.last && !st.last.gone) h += '<button class="b" onclick="siteTakeDown()"' + (busy ? ' disabled' : '') + '>Take down</button>';
     for (const kind of kinds) h += '<button class="b" onclick="siteDisconnect(\'' + kind + '\')"' + (busy ? ' disabled' : '') + '>Disconnect ' + M.HOSTS[kind].name + '</button>';
     return h + '</div>' + download + '</details>';
+  };
+  /** for site-online-ui.js: what is connected and, for a website it put online, where that is (null while what is kept is still being read); and reading it again after it has connected something */
+  window.sitePublishHere = () => {
+    if (loadedFor !== ENGINE) { load(); return null; }
+    const place = st.hosts.github && st.hosts.github.auto && st.last && M.places(st, M.domainOf(LOG)).each.find((p) => p.kind === 'github');
+    return { kinds: M.connected(st), address: place ? place.address : '' };
+  };
+  window.sitePublishReload = () => {
+    const space = ENGINE;
+    if (loadedFor !== space) return load();
+    space.hostingSecret().then((text) => { if (space !== ENGINE || loadedFor !== space) return; st = M.readState(text); checking = ''; errors = {}; if (onPage()) render(); });
   };
   /** is the website published to `kind` from here? site-ui.js then has no files to tell the person to delete there by hand */
   window.sitePublishHas = (kind) => loadedFor === ENGINE && !!st.hosts[kind];

@@ -56,7 +56,7 @@
     if (!P) { load(); return '<div id="siteui"></div>'; }
     const site = P.foldSite(LOG), id = U.sel.startsWith('site:') ? U.sel.slice(5) : null, d = id && DOC(id);
     const back = d ? "U.sel='doc:" + d.id + "';render()" : "goSection('home')";
-    return '<div id="siteui"><div class="tbar"><button class="tool tback" aria-label="Back" title="Back" onclick="' + esc(back) + '">' + ic('arrow-left') + '</button><h1>Website</h1></div>' + (said ? '<div class="alert">' + esc(said) + '</div>' : '') + (d ? pageView(site, d) : '') + siteView(site, id) + '</div>';
+    return '<div id="siteui"><div class="tbar"><button class="tool tback" aria-label="Back" title="Back" onclick="' + esc(back) + '">' + ic('arrow-left') + '</button><h1>Website</h1></div>' + (said ? '<div class="alert">' + esc(said) + '</div>' : '') + (window.siteOnline ? siteOnline.card(site) : '') + (d ? pageView(site, d) : '') + siteView(site, id) + '</div>';
   };
 
   window.sitePublic = async (id) => {
