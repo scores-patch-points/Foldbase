@@ -3,15 +3,16 @@
 // Needs, outside this repo: Zenodotus (the reader), its English grammar pack, and Penelope. A missing one is a typed gap.
 // Known gap: no giver of lexical relations is read, so no slot is ever ruled "is-not" above takes-a-day, and words that
 // mean the same without being the same lemma ("visit", "appointment") stay unsaid.
+import { home } from './env.mjs';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const HOME = os.homedir();
 export const PATHS = {
-  zenodotus: process.env.ZENODOTUS_HOME || path.join(HOME, 'Downloads/workspace/Zenodotus'),
+  zenodotus: home('ZENODOTUS_HOME', 'the Zenodotus checkout'),
   priors: process.env.KHORA_PRIORS_DIR || path.join(HOME, 'nexus/priors-data/janus'),
-  penelope: process.env.PENELOPE_HOME || path.join(HOME, 'Documents/khora-cast/penelope'),
+  penelope: home('PENELOPE_HOME', 'the penelope checkout'),
 };
 
 export async function openReader() {

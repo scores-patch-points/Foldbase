@@ -1,8 +1,9 @@
 // past.mjs: what Prentice has done before, as beliefs she can consult. Penelope's test judges; nothing here does.
+import { home } from './env.mjs';
 import fs from 'node:fs';
 
-const PEN = process.env.PENELOPE_ORGANS || `${process.env.HOME}/Downloads/workspace/penelope/organs/`;
-process.env.PHAROS_LIB ||= `${process.env.HOME}/Downloads/workspace/pharos/lib/pharos.mjs`;
+const PEN = `${home('PENELOPE_ORGANS', 'the penelope organs folder')}/`.replace('//', '/');
+home('PHAROS_LIB', 'the pharos library log.mjs writes through');   // Penelope's organs read it from the environment too
 if (!fs.existsSync(`${PEN}beliefs.mjs`)) throw new Error(`penelope_absent: ${PEN}`);
 const { judge } = await import(`${PEN}beliefs.mjs`);
 

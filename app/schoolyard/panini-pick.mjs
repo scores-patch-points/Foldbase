@@ -1,11 +1,12 @@
 // panini-pick.mjs: the no-model picker, reading the errand through the reader's door (readDocument, written to pharos)
 // and matching on its marks. What the errand is ABOUT (its nominal and adjective nodes, with the role the arc gives them)
 // is matched first; its verb only breaks ties. A link that matches the verb alone is not pressed: it asks.
+import { home } from './env.mjs';
 import os from 'node:os';
 import { pathWords, rankLinks } from './link-rank.mjs';
 import { wordsOf, same } from './nomodel.mjs';
 
-const Z = `${os.homedir()}/Downloads/workspace/Zenodotus/native`;
+const Z = `${home('ZENODOTUS_HOME', 'the Zenodotus checkout')}/native`;
 process.env.KHORA_PRIORS_DIR ||= `${os.homedir()}/nexus/priors-data/janus`;
 process.env.KHORA_JANUS_HOME ||= `${os.homedir()}/nexus/janus`;
 const { readDocument, rowsOfFor } = await import(`${Z}/reading.js`);

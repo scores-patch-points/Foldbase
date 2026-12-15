@@ -3,6 +3,7 @@
 // Every case is written down, right or wrong, and a run that is stopped carries on where it left off.
 //
 //   node app/schoolyard/exam-massive.mjs model|lexicon <results.jsonl> [--locales en-US,es-ES] [--report]
+import { home } from './env.mjs';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -65,7 +66,7 @@ function modelReader() {
 
 // ---- reader 2: the hyperlexicon alone --------------------------------------------------------------------------------
 async function lexiconReader() {
-  const reader = process.env.HL_READER || `${HOME}/Downloads/workspace/fold-live/janus/native/organs/hyperlexicon/bin.mjs`, dir = process.env.HL_DIR || `${HOME}/hyperlexicon/v2`;
+  const reader = home('HL_READER', 'the hyperlexicon bin.mjs'), dir = home('HL_DIR', 'the hyperlexicon data folder');
   if (!fs.existsSync(reader) || !fs.existsSync(dir)) { console.error(`the hyperlexicon is needed: its reader (janus native/organs/hyperlexicon/bin.mjs, HL_READER) and its store (HL_DIR). Looked at ${reader} and ${dir}.`); process.exit(2); }
   const { openHyperlexiconBin } = await import(reader);
   const hl = openHyperlexiconBin(dir);

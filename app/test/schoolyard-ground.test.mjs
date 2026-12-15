@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const PEN = process.env.PENELOPE_ORGANS || `${os.homedir()}/Downloads/workspace/penelope/organs/`;
+const PEN = process.env.PENELOPE_ORGANS ? `${process.env.PENELOPE_ORGANS}/` : '/nonexistent/';
 test('a button that keeps losing the form stops being offered', { skip: fs.existsSync(`${PEN}beliefs.mjs`) ? false : 'penelope_absent: clone scores-patch-points/penelope' }, async () => {
   const { createGround } = await import('../schoolyard/ground.mjs');
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ground-')), 'steps.jsonl');

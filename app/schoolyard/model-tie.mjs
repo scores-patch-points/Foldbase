@@ -2,9 +2,10 @@
 // (never the page), and it NOMINATES one. It never presses; the person is asked, with its nomination first.
 // It is handed through the fold chat's own door (the-fold fold-chat-gary.js, Gary): the facts first, the person's own words as the
 // final turn, a schema in `format` and no JSON asked for in prose.
+import { home } from './env.mjs';
 import os from 'node:os';
 
-const FOLD = `${os.homedir()}/Downloads/workspace/fold-live/the-fold`;
+const FOLD = home('FOLD_HOME', 'the the-fold checkout');
 const { door } = await import(`${FOLD}/fold-chat-gary.js`);
 const { serviceUrl } = await import(`${FOLD}/chat/models.mjs`);
 const MODEL = 'gemma2:2b';
