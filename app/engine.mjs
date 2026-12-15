@@ -245,6 +245,7 @@ export function admission(inner, h, keptFn) {
     // a box key proves itself (signed by the device key it names), so a view-only device, which may write nothing else, can publish one
     const boxes = fine.filter((e) => e.kind === 'box-key');
     const r = inner.filter(replica, fine.filter((e) => e.kind !== 'box-key')); for (const [id, w] of why) r.why.set(id, w);
+    for (const e of fine) if (r.why.get(e.id) === A.NOT_SEEN) r.ok.add(e.id);   // written under a grant with dates: held, so that one of the maker's devices can sign for it in time (recompute), and neither counted nor shown until one has
     for (const e of boxes) if (boxKeyValid(h.name, e.body)) r.ok.add(e.id); else r.why.set(e.id, 'not signed by the device it names');
     return r;
   };
@@ -362,7 +363,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
 
   // verification: done in full once at open, then incrementally for what this device signs
   let capsNow = [];   // the grants in force, as of the last verification
-  let okSet = new Set(), sigOf = new Map(), signing = null, timer = null, listeners = new Set(), statusListeners = new Set();
+  let okSet = new Set(), waitingNow = new Set(), sigOf = new Map(), signing = null, timer = null, listeners = new Set(), statusListeners = new Set();
   // self-removal (an ant that leaves the nest): withdrawn (stop syncing/serving, keep secrets, reversible, in memory only so a restart resumes) and dead (withdrawn and the device keys destroyed, irreversible). Only ever about this device, never another.
   let withdrawn = null, dead = null;
   // stigmergic peer reluctance (trail evaporation, not exile): per-writer reluctance from MY verification, never shared, never a verdict. A writer whose entries stop verifying gets tried last, not refused; good behavior evaporates it.
@@ -376,9 +377,36 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const NOT_ALLOWED = ['signer not authorized', 'key may not speak as this writer', 'key has no write right', "outside the key's scope", 'capability not yet valid', 'capability expired'];
   // the page's LOG, kept between calls and extended at the end (viewkept.mjs): `viewAll` and `view` were an object for every entry of the log each time they were asked. stale(): who is refused or has vouched changed; touched(ids): signing did.
   const keptAll = keptList({ entries: () => core.entries(h), include: (e) => !INFRA.has(e.kind) && !!KIND_OP[e.kind] && !refused.has(e.id), shape: (e, seq) => shape(e, seq), count: (x) => x.op === 'branch+' });
-  const recompute = () => { keptAll.stale(); const v = A.verifyAccess(h, { roots }); capsNow = v.caps; okSet = new Set(v.counted); refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why)).map((u) => u.id)); sigOf = new Map(); const all = core.entries(h); for (const e of all) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub) mineIds.add(id); } mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write')); observeVerified(peerReluctance, { entries: all, counted: v.counted, uncounted: v.uncounted }); saveVerified(); };
+  const inMyName = (by) => String(by).startsWith(guest ? `guest.${devId}.` : `${devId}.`);
+  /* A GRANT WITH A START OR AN END, such as a link that joins for a week. The date on an entry is its writer's to choose, so what is written under such a grant counts only once one of the maker's devices has signed for it too
+     (access.mjs NOT_SEEN). This is where the maker's device does that: for what has reached it while the grant is open, by its own clock. What reaches it afterwards is held and not shown, however it is dated.
+     It signs for what a person wrote and for deletions of that, and nothing else: its signature under a withdrawal of anything more could lend that withdrawal the maker's authority. */
+  const signInTime = (v) => {
+    if (guest || dead || !v.waiting.length) return 0;
+    const now = new Date().toISOString(), byId = new Map(core.entries(h).map((e) => [e.id, e])), wrote = (e) => !!e && !INFRA.has(e.kind) && e.kind !== 'retract';
+    const open = v.waiting.filter((w) => w.during.some((d) => (!d.from || now >= d.from) && (!d.until || now <= d.until))).map((w) => byId.get(w.id));
+    const ids = open.filter((e) => wrote(e) || (!!e && e.kind === 'retract' && e.of.length > 0 && e.of.every((t) => wrote(byId.get(t))))).map((e) => e.id);
+    return ids.length ? I.signIds(h, dev, ids).signed : 0;
+  };
+  const recompute = () => {
+    keptAll.stale();
+    let v = A.verifyAccess(h, { roots }); if (signInTime(v)) v = A.verifyAccess(h, { roots });
+    capsNow = v.caps; okSet = new Set(v.counted); waitingNow = new Set(v.waiting.map((w) => w.id)); sigOf = new Map();
+    const all = core.entries(h), byId = new Map(all.map((e) => [e.id, e]));
+    for (const e of all) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub && (!byId.has(id) || inMyName(byId.get(id).by))) mineIds.add(id); }   // signing for somebody's entry does not make it this device's
+    refused = new Set(v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why) || (u.why === A.NOT_SEEN && !mineIds.has(u.id))).map((u) => u.id));
+    mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write'));
+    observeVerified(peerReluctance, { entries: all, counted: v.counted, uncounted: v.uncounted }); saveVerified();
+  };
+  /* What this device signs as its own: an entry in its name that nobody else has signed. Its own are unsigned until it signs them, and one from outside always arrives with its writer's signature. Signing by name alone (identity.mjs signNew)
+     would put this device's signature, and so its standing, under whatever somebody else chose to write in its name: the holder of an ended link would write as anyone who is still in. */
+  const signMine = () => {
+    const all = core.entries(h), done = new Set(), theirs = new Set();
+    for (const e of all) if (e.kind === 'signature' && e.body && Array.isArray(e.body.ids)) for (const id of e.body.ids) { if (e.body.key === dev.pub) done.add(id); else if (!(root && e.body.key === root.pub)) theirs.add(id); }
+    return I.signIds(h, dev, all.filter((e) => e.by === writer && e.kind !== 'signature' && e.kind !== 'device-key' && !done.has(e.id) && !theirs.has(e.id)).map((e) => e.id));
+  };
   const signNow = () => { if (dead) return 0; if (!core.entries(h).some((e) => e.kind === 'frame')) return 0;   // a dead device signs nothing; a guest has no frame until it has received the founder's
-    const r = I.signNew(h, dev); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) { for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } keptAll.touched(e.body.ids); if (e.body.ids.some((id) => { const x = core.entries(h).find((y) => y.id === id); return x && x.kind === 'retract'; })) recompute(); } } return r.signed; };
+    const r = signMine(); if (r.signed) { const e = r.entry || core.entries(h).filter((x) => x.kind === 'signature').at(-1); const valid = I.verifyBytes(dev.pub, new TextEncoder().encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig); if (valid) { for (const id of e.body.ids) { okSet.add(id); sigOf.set(id, e.body.sig); mineIds.add(id); } keptAll.touched(e.body.ids); if (e.body.ids.some((id) => { const x = core.entries(h).find((y) => y.id === id); return x && x.kind === 'retract'; })) recompute(); } } return r.signed; };
   signNow(); recompute();
   // left unsigned by a tab that closed at once: before anything has come from the network, an unsigned entry under this device's name was written here
   for (const e of core.entries(h)) if (!sigOf.has(e.id) && String(e.by).startsWith(guest ? `guest.${devId}.` : `${devId}.`)) mineIds.add(e.id);
@@ -2077,7 +2105,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const e of core.entries(h)) if (e.kind === 'box-key' && boxKeyValid(h.name, e.body)) boxed.set(e.body.device, e.body.box);
       if (except.length && !except.some((p) => boxed.has(p))) return { plans: [], skipped: [] };
       const cards = core.entries(h).filter((e) => e.kind === 'lock').map((e) => e.body);
-      const may = Reseal.mayFrom(h, roots);
+      const may = Reseal.mayFrom(h, roots, core.entries);
       const bySpace = new Map();
       for (const c of cards) { if (!bySpace.has(c.space)) bySpace.set(c.space, []); bySpace.get(c.space).push(c); }
       let heads = [];
@@ -2398,7 +2426,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** wait until everything so far is signed and saved; rejects with the real error if saving failed */
     async settle() { clearTimeout(timer); timer = null; signNow(); try { await store.flush(); await blobApi.settled(); await blobStore.flush(); } finally { status(); } },
     verify() { recompute(); return { counted: okSet.size, uncounted: A.verifyAccess(h, { roots }).uncounted }; },
-    report() { const r = store.report(), b = blobStore.report(); const dmReport = dmState ? { expect: dmState.expect, closed: dmState.closed } : null; const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id)).length; return { dm: dmReport, repaired: repaired.size, backend: r.backend, encrypted: r.encrypted, keymode: r.keymode, blobKeymode: b.keymode, unpersisted: r.unpersisted + b.unpersisted + failedWrites.size, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError || ([...failedWrites.values()][0] || null), entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined, pending: share.removed ? 0 : undelivered(), unsynced: new Set(fileProblems().map((p) => p.hash)).size, removed: !!share.removed, ...(handOnly() ? { byHand: true } : {}), ...(syncState.alone && !share.removed ? { alone: true } : {}) } : null }; },
+    report() { const r = store.report(), b = blobStore.report(); const dmReport = dmState ? { expect: dmState.expect, closed: dmState.closed } : null; const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id) && !waitingNow.has(e.id)).length; return { dm: dmReport, repaired: repaired.size, backend: r.backend, encrypted: r.encrypted, keymode: r.keymode, blobKeymode: b.keymode, unpersisted: r.unpersisted + b.unpersisted + failedWrites.size, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError || ([...failedWrites.values()][0] || null), entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined, pending: share.removed ? 0 : undelivered(), unsynced: new Set(fileProblems().map((p) => p.hash)).size, removed: !!share.removed, ...(handOnly() ? { byHand: true } : {}), ...(syncState.alone && !share.removed ? { alone: true } : {}) } : null }; },
     /**
      * branching histories (branches.mjs). Which line is open is this device's own choice, kept on this device; what it writes goes onto that line until it opens another.
      * Everything here reads the whole log, whichever line is open.
