@@ -2003,7 +2003,7 @@ function vRate(h,btn){const a=document.getElementById('va-'+h.slice(0,16));if(!a
 function vBack(h){const a=document.getElementById('va-'+h.slice(0,16));if(a)a.currentTime=Math.max(0,a.currentTime-10);}
 function vSeek(h,sec){const a=document.getElementById('va-'+h.slice(0,16));if(a){a.currentTime=sec;a.play();}}
 function vTick(a){const wrap=a.closest?a.closest('.vsec,.vcard,.kcard'):null;if(!wrap||!wrap.querySelector('.vw'))return;const t=a.currentTime;let best=null;wrap.querySelectorAll('.vw').forEach(s=>{const t0=parseFloat(s.dataset.t);if(t0<=t+0.05&&(!best||t0>=parseFloat(best.dataset.t)))best=s;});wrap.querySelectorAll('.vw.on').forEach(s=>{if(s!==best)s.classList.remove('on');});if(best)best.classList.add('on');}
-const URLS={};function audioUrl(h,mime){if(URLS[h])return URLS[h];const b=BLOBS.get(h);if(!b)return ENGINE.report().share&&navigator.serviceWorker&&navigator.serviceWorker.controller?'/media/00000000/'+h:'';return URLS[h]=URL.createObjectURL(new Blob([b.bytes],{type:mime||b.type||'audio/webm'}));}
+const URLS={};function audioUrl(h,mime){if(URLS[h])return URLS[h];const b=BLOBS.get(h);if(!b)return ENGINE.report().share&&navigator.serviceWorker&&navigator.serviceWorker.controller?'/media/00000000/'+h:'';const t=String(mime||b.type||''),k=t.slice(0,6).toLowerCase();return URLS[h]=URL.createObjectURL(new Blob([b.bytes],{type:k==='audio/'||k==='video/'?t:'audio/webm'}));}   // never a type a writer chose outside these: this address, opened in a tab, is a page of the app's origin
 const OKT={B:'b',STRONG:'b',I:'i',EM:'i',U:'u',S:'s',STRIKE:'s',CODE:'code',A:'a',BR:'br'};
 function cleanNode(n){let o='';for(const c of n.childNodes){if(c.nodeType===3)o+=esc(c.textContent);else if(c.nodeType===1){const t=OKT[c.tagName],inner=c.tagName==='BR'?'':cleanNode(c);
   if(t==='br')o+='<br>';else if(t==='a'){const h=c.getAttribute('href')||'';o+=/^(https?:|mailto:)/i.test(h)?'<a href="'+esc(h)+'" rel="noopener" target="_blank">'+inner+'</a>':inner;}else if(t)o+=inner?'<'+t+'>'+inner+'</'+t+'>':'';else o+=inner+(/^(DIV|P)$/.test(c.tagName)&&c.nextSibling?'<br>':'');}}return o;}
@@ -4034,7 +4034,7 @@ const FIC=(()=>{let at=-1,v=null;return()=>{if(at===LOG.length&&v)return v;const
 const _iurl=new Map();
 const ASKED=new Set();   // showing a thing is asking for it: fetched once, then drawn
 function askFor(hash){if(ASKED.has(hash)||!ENGINE.report().share)return;ASKED.add(hash);ENGINE.fetchFile(hash).then(ok=>{if(ok)render();}).catch(()=>{});}
-function iconUrl(hash){if(_iurl.has(hash))return _iurl.get(hash);const b=BLOBS.get(hash);if(!b){askFor(hash);return '';}const u=URL.createObjectURL(new Blob([b.bytes],{type:b.type||'image/png'}));_iurl.set(hash,u);return u;}
+function iconUrl(hash){if(_iurl.has(hash))return _iurl.get(hash);const b=BLOBS.get(hash);if(!b){askFor(hash);return '';}const u=URL.createObjectURL(new Blob([b.bytes],{type:['image/png','image/jpeg','image/gif','image/webp'].includes(b.type)?b.type:'image/png'}));_iurl.set(hash,u);return u;}
 function folderIcons(){const per=new Map();
  for(const x of homeItems()){const f=DRV().place.get('home|home:'+x.key)||'';if(!f)continue;const k=x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):KINDS.find(k=>k[0]===x.k)[3];
   const o=per.get(f)||{n:0,by:{}};o.n++;o.by[k]=(o.by[k]||0)+1;per.set(f,o);}

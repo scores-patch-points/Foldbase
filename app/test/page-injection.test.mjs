@@ -229,3 +229,36 @@ test("a contact's address is not written into the handler of the button that wri
   assert.deepEqual(handlersOf(html), ['compose(null,[this.dataset.to])', 'compose(null,[this.dataset.to])']);
   assert.ok(html.includes('data-to="ana@example.com"') && html.includes(`data-to="a@b.c${JS}"`), html);
 });
+
+// ---- the same for a file or a recording shown in the page: what is on screen can be opened in a tab of its own
+test('an SVG from another member is shown from an address that is a page of nobody, and a picture is shown as before', async () => {
+  const show = async (name, type) => {
+    let made = null, shown = null;
+    const node = () => ({ appendChild(x) { shown = x; }, classList: { toggle() {} } });
+    const cx = vm.createContext({ Blob, TextDecoder, encodeURIComponent, addEventListener: () => {}, isDark: () => false, U: {}, document: { documentElement: { dataset: {} }, getElementById: () => ({ dataset: { hash: HASH }, appendChild() {} }), createElement: node },
+      D: { files: [{ hash: HASH, name, type }] }, BLOBS: { get: () => ({ bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>') }) }, URL: { createObjectURL: (b) => { made = b.type; return 'blob:made'; } } });
+    vm.runInContext(read('viewing.js'), cx);
+    await vm.runInContext('mountViewer()', cx);
+    return { made, src: shown && shown.src };
+  };
+  for (const [name, type] of [['logo.svg', 'image/svg+xml'], ['logo.SVG', ''], ['logo', 'image/svg+xml'], ['logo', 'image/svg+xml; charset=utf-8'], ['logo', 'image/anything+XML']]) {
+    const r = await show(name, type);
+    assert.equal(r.made, null, `${name} ${type}: no address of this origin is made for it`);
+    assert.ok(r.src.startsWith('data:image/svg+xml;charset=utf-8,%3Csvg'), `${name} ${type}: ${r.src}`);
+  }
+  assert.deepEqual(await show('cat.png', 'image/png'), { made: 'image/png', src: 'blob:made' });
+  assert.deepEqual(await show('cat', 'image/webp'), { made: 'image/webp', src: 'blob:made' });
+});
+test('a voice note or a folder picture whose writer calls it a page is not handed to the browser as one', () => {
+  const typeOf = (code, given) => {
+    let made = null;
+    const cx = vm.createContext({ Blob, URL: { createObjectURL: (b) => { made = b.type; return 'blob:made'; } }, BLOBS: { get: () => ({ bytes: new Uint8Array([1]), type: given }) }, askFor: () => {}, GIVEN: given, HASH });
+    vm.runInContext(code, cx);
+    return made;
+  };
+  const audio = (t) => typeOf([line('const URLS={};function audioUrl'), 'audioUrl(HASH,GIVEN)'].join('\n'), t);
+  const icon = (t) => typeOf([line('const _iurl=new Map();'), line('function iconUrl(hash)'), 'iconUrl(HASH)'].join('\n'), t);
+  for (const t of ['text/html', 'image/svg+xml', 'application/xhtml+xml', 'text/xml']) { assert.equal(audio(t), 'audio/webm', t); assert.equal(icon(t), 'image/png', t); }
+  assert.equal(audio('audio/mp4'), 'audio/mp4'); assert.equal(audio('audio/webm;codecs=opus'), 'audio/webm;codecs=opus'); assert.equal(audio('video/webm'), 'video/webm'); assert.equal(audio(''), 'audio/webm');
+  for (const t of ['image/png', 'image/jpeg', 'image/webp', 'image/gif']) assert.equal(icon(t), t);
+});
