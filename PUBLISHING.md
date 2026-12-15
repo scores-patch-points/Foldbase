@@ -61,9 +61,10 @@ It cannot today: there is no way to ask one from inside Foldbase, and nothing in
 - Doubt means private: an undone approval, an undone "make private", two devices that disagree, a deleted document.
 - A page holding a link that opens your space, an API key or a private key is refused. This catches those formats only; it cannot tell that a sentence is private.
 - Pages can run no script and load nothing from elsewhere.
+- In a space shared with other people, a page goes out only if it was made public on the device that made the space, or on a device marked there as yours; the site's name and domain likewise.
+  Anyone in the space can take a page down. Each app checks who signed the entry, so this does not depend on the other person's app (`app/test/publish-author.test.mjs`).
 
-**Not covered.** Anyone who can edit a shared space can make a page in it public. No AI or API tool in Foldbase writes that mark. The export follows the
-branch of history open on the device that makes it.
+**Not covered.** The export follows the branch of history open on the device that makes it. No AI or API tool in Foldbase writes the mark that makes a page public.
 
 ## A link to one document, like Google Drive's "anyone with the link" (built)
 

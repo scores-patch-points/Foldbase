@@ -63,13 +63,14 @@ function writeSite(site, folder) {
   const dir = path.resolve(folder), there = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
   if (!there.includes('.nojekyll') && there.some((f) => !FRESH_REPO.has(f))) throw new Refused(`${dir} has other files in it, and everything you upload from it becomes public. Give an empty folder`);
   if (there.includes('.nojekyll')) for (const f of site.remove) fs.rmSync(path.join(dir, f), { force: true });   // only from a folder this wrote before
-  if (!site.files.length) return { folder: dir, pages: [], removed: site.remove, held_back: site.left, note: 'No page is public. Unpublish the site on GitHub to take it down.' };
+  const kept = site.domainHeld ? { domain_left_alone: site.domainHeld } : {};   // only a device that is not the owner's has named a domain: the CNAME in place is neither written nor removed
+  if (!site.files.length) return { folder: dir, pages: [], removed: site.remove, held_back: site.left, ...kept, note: site.left.length ? 'Nothing was written. held_back says why.' : 'No page is public. Unpublish the site on GitHub to take it down.' };
   fs.mkdirSync(dir, { recursive: true });
-  if (!site.domain) fs.rmSync(path.join(dir, 'CNAME'), { force: true });
+  if (!site.domain && !site.domainHeld) fs.rmSync(path.join(dir, 'CNAME'), { force: true });
   for (const f of site.files) fs.writeFileSync(path.join(dir, f.path), f.text);
   const mine = new Set([...site.files.map((f) => f.path), '.git']);
   const also = fs.readdirSync(dir).filter((f) => !mine.has(f));
-  return { folder: dir, domain: site.domain || null, pages: site.pages.map((p) => ({ title: p.title, file: p.file })), removed: site.remove, held_back: site.left, ...(also.length ? { also_in_folder: also } : {}) };
+  return { folder: dir, domain: site.domain || null, pages: site.pages.map((p) => ({ title: p.title, file: p.file })), removed: site.remove, held_back: site.left, ...kept, ...(also.length ? { also_in_folder: also } : {}) };
 }
 
 export async function run(argv, { env = process.env, out = (v) => process.stdout.write(`${typeof v === 'string' ? v : JSON.stringify(v, null, 2)}\n`) } = {}) {
@@ -118,7 +119,7 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
       if (session.o.leaseFile) throw new Refused('a lease releases space_overview and query only: the public site is the owner\'s to write', 403);
       if (!rest[0]) throw new Refused('which folder?');
       const space = await session.fresh();
-      return out(writeSite(buildSite(space.view()), rest[0]));
+      return out(writeSite(buildSite(space.view(), space.owner()), rest[0]));
     }
     if (command === 'safety') {
       const space = await session.fresh();

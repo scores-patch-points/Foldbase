@@ -140,12 +140,12 @@ const RELAY = 'https://relay.example';
 test('a link is on only while the space plainly says so', async () => {
   const s = await space(), link = await L.newLink();
   const on = () => s.append('link=', L.onMark(s.view(), doc(), link, RELAY)), off = () => s.append('link=', L.offMark(s.view(), doc()));
-  const state = () => { const f = L.foldLinks(s.view()); return { live: f.live.has('d1'), off: f.off.map((m) => m.reader) }; };
+  const state = () => { const f = L.foldLinks(s.view(), s.owner()); return { live: f.live.has('d1'), off: f.off.map((m) => m.reader) }; };
   const approval = on();
   assert.deepEqual(state(), { live: true, off: [] });
   assert.ok(!JSON.stringify(approval.body).includes('PRIVATE'), 'the copy holds the title and words only');
-  assert.equal(changed(L.foldLinks(s.view()).live.get('d1').page, doc()), false, 'a link just made is not called out of date');
-  assert.equal(changed(L.foldLinks(s.view()).live.get('d1').page, doc('d1', 'Sundays')), true);
+  assert.equal(changed(L.foldLinks(s.view(), s.owner()).live.get('d1').page, doc()), false, 'a link just made is not called out of date');
+  assert.equal(changed(L.foldLinks(s.view(), s.owner()).live.get('d1').page, doc('d1', 'Sundays')), true);
   off();
   assert.deepEqual(state(), { live: false, off: [link.reader] });
   const back = on();
@@ -158,7 +158,7 @@ test('a link is on only while the space plainly says so', async () => {
   assert.equal(state().live, false, 'a copy drawn up before "turn off" was heard of does not turn it on again');
   on();
   s.append('retract', { of: s.view().find((e) => e.op === 'doc+').id });
-  const f = L.foldLinks(s.view());
+  const f = L.foldLinks(s.view(), s.owner());
   assert.equal(f.live.size, 0, 'a deleted document has no link');
   assert.equal(f.off[0].deleted, true);
 });
@@ -166,7 +166,7 @@ test('a link is on only while the space plainly says so', async () => {
 test('a document that has not arrived yet is not a deleted one, and a key is never linked', async () => {
   const s = await space(), link = await L.newLink();
   s.append('link=', { ...L.onMark(s.view(), doc('later'), link, RELAY) });
-  const f = L.foldLinks(s.view());
+  const f = L.foldLinks(s.view(), s.owner());
   assert.equal(f.live.size, 0);
   assert.deepEqual(f.off, [], 'so its copy is left where it is');
   assert.throws(() => L.onMark(s.view(), doc('d1', 'see https://foldbase.org/#join=eodb-join:abc'), link, RELAY), /opens your space/);

@@ -27,6 +27,8 @@ The outside person is a **node**: their own signing and box keys, and a secret o
 2. **Copy invite** beside a person and send it to them. They press **Open my page**.
 3. Both screens show six digits. Check they match, then **Send records**. From then on their page follows your edits while your app is open.
 4. A row that names someone but was typed by hand is listed under **Not shared** until you press **Share**. Records are tied by row, never by name.
+5. Inviting, sending, and saying what is shown or whose a row is are done on the device that made the space, or one marked there as yours, and only that counts: the same entries written by
+   anyone else in the space change nothing. Anyone in the space can end a person's access.
 
 ## What it does not do
 
