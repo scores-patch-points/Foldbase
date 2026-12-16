@@ -84,3 +84,14 @@ export function beatsShuffleNull(seq, stat, { draws = DRAWS, seed = 0x85ebca6b ^
   for (let i = 0; i < draws; i++) { const a = [...seq]; for (let j = a.length - 1; j > 0; j--) { const k = Math.floor(R() * (j + 1)); [a[j], a[k]] = [a[k], a[j]]; } const v = stat(a); if (v > max) max = v; }
   return { observed, max, beats: observed > max, draws };
 }
+
+/** the same debt for a conclusion about several series at once: is `stat(rows)` strictly more than the most any of `draws` gives when EACH COLUMN is shuffled on its own? Every column keeps how often it is what it is and
+ *  loses only whether it is so at the same time as the others, so this is the null for "these happen together" (beatsShuffleNull shuffles whole observations, which cannot say that). rows: [[0 | 1, ...], ...]. */
+export function beatsColumnNull(rows, stat, { draws = DRAWS, seed = 0xc2b2ae35 ^ rows.length } = {}) {
+  const observed = stat(rows), R = mulberry32(seed), width = rows.length ? rows[0].length : 0, a = rows.map((r) => [...r]); let max = -Infinity;
+  for (let i = 0; i < draws; i++) {
+    for (let c = 0; c < width; c++) for (let j = a.length - 1; j > 0; j--) { const k = Math.floor(R() * (j + 1)), t = a[j][c]; a[j][c] = a[k][c]; a[k][c] = t; }
+    const v = stat(a); if (v > max) max = v;
+  }
+  return { observed, max, beats: observed > max, draws };
+}
