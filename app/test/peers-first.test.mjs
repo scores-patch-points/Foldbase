@@ -33,7 +33,7 @@ test.after(async () => { for (const sp of opened) sp.close(); for (const r of re
 test.afterEach(async () => { for (const sp of opened.splice(0)) sp.close(); for (const r of relays.splice(0)) await r.close(); });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const add = (s, name) => s.append('ws+', { id: name.replace(/ /g, '-'), name });
+const add = (s, name) => s.append('ws+', { id: name.split(' ').join('-'), name });
 const names = (s) => s.view().filter((e) => e.op === 'ws+').map((e) => e.body.name);
 const id = (s) => s.devicePub.slice(0, 8);
 const linked = (a, b) => a.directPeers().includes(id(b));
