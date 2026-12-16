@@ -1,8 +1,15 @@
 // dmd-sites-check.mjs — does the suite's own DMD code give the right answer on the shapes the NETWORK would feed it?
-// Imports the REAL modules, read-only:  eodb-clone/app/measured-loop.mjs (Koopman sense)  and  Zenodotus native/kernel/activation.js dmdWindow (difference-that-makes-a-difference sense).
+// Imports the REAL modules, read-only, from paths given in the environment: a measured loop (Koopman sense) and dmdWindow (difference-that-makes-a-difference sense).
 // EXPLORATORY: invented series with the shape of each site; no real traffic. A series that fools the module is a finding.
-import { makeMeasuredLoop } from '/Users/mlacy/Downloads/workspace/eodb-clone/app/measured-loop.mjs';
-import { dmdWindow } from '/Users/mlacy/Downloads/workspace/Zenodotus/native/kernel/activation.js';
+// The two libraries are handed in by whoever runs this (no default): a repo stands on its own.
+const MEASURED_LOOP = process.env.MEASURED_LOOP_MODULE; // path to a measured-loop.mjs
+const DMD_ACTIVATION = process.env.DMD_ACTIVATION_MODULE; // path to an activation.js exporting dmdWindow
+if (!MEASURED_LOOP || !DMD_ACTIVATION) {
+  console.error('TYPED GAP: set MEASURED_LOOP_MODULE and DMD_ACTIVATION_MODULE to the library files to check; there is no default.');
+  process.exit(2);
+}
+const { makeMeasuredLoop } = await import(MEASURED_LOOP);
+const { dmdWindow } = await import(DMD_ACTIVATION);
 
 console.log('PART 1: measured-loop (growth, stillness, cycling). One number per round = how much is still unresolved.\n');
 const first = (series) => { const L = makeMeasuredLoop({ ceiling: 64 }); const trace = []; for (const x of series) { L.push(x); const v = L.verdict(); trace.push(v.verdict); if (!v.continue) return { stopAt: L.rounds.length, verdict: v.verdict, trace }; } return { stopAt: null, verdict: 'never stopped', trace }; };
