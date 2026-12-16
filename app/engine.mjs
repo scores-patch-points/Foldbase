@@ -1446,10 +1446,29 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const i = Beside.readInvite(beside.text);
       if (!i || parseJoin(i.link).key !== share.key) throw new core.PharosError('BAD_CODE', 'that code is not for the network in this link');
       chosen = true; await store.putSecret('direct', te.encode('on'));   // opening a network this way is the choice to let devices connect straight
-      const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
-      const j = await peers.joinBeside(i.offer, i.secret, { waitMs: beside.waitMs || 600_000 });
-      if (beside.shown) beside.shown(await handSeal('beside-answer', await j.answer));
-      await j.done;
+      // Straight to the device that showed the code, when the network between the two allows it. When it does not (a VPN, two networks, a browser with no direct connections) the link's other places bring the same
+      // frame: the straight way is given a head start, and from then on both are tried until one of them is in.
+      const elsewhere = share.routes.some((r) => !isHand(r) && !isDirect(r)), peers = direct();
+      const none = () => new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
+      if (!peers && !elsewhere) throw none();
+      let straight = false, failed = peers ? null : none();
+      if (peers) {
+        const j = await peers.joinBeside(i.offer, i.secret, { waitMs: beside.waitMs || 600_000 });
+        j.done.then(() => { straight = true; }, (x) => { failed = x; });
+        j.answer.then(async (a) => { const text = await handSeal('beside-answer', a); if (!frame && !shut && beside.shown) beside.shown(text); }).catch((x) => { failed = x; });
+      }
+      const t0 = Date.now(), head = beside.headStartMs ?? 6000;   // typed gap: how long the straight way is tried alone
+      for (;;) {
+        if (straight) break;
+        if (failed && !elsewhere) throw failed;
+        if (elsewhere && (failed || Date.now() - t0 >= head)) {
+          const r = await syncOnce(); routeErr = r && r.error ? r.error : null;
+          frame = core.entries(h).some((x) => x.kind === 'frame');
+          if (frame) break;
+        }
+        if (Date.now() - t0 > (beside.waitMs || 600_000)) { if (failed) throw failed; break; }
+        await new Promise((res) => setTimeout(res, elsewhere ? 400 : 100));
+      }
       tries = beside.tries || 60;   // the other device sends what it holds when it sees the link: that can take longer than a relay's first answer
     }
     for (let attempt = 0; attempt < tries && !frame; attempt++) {
@@ -1904,16 +1923,40 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      * reply against the new device's spoken fingerprint before it is opened. Pressing this is the choice to let devices connect straight (they see each other's network address), so it
      * turns that on for this device. A network with no other way in gets the direct route in its link, so that the new device can open it at all.
      */
-    async besideStart() {
+    async besideStart({ routes = [] } = {}) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made a network can add a device to it');
-      await makeShare(share && share.routes.some((r) => !isHand(r)) ? [] : [DIRECT]); startSync(syncMs);   // as share() does, without its first pass: a network with nothing but this device has nothing to reach
+      // `routes`: where the two can still meet when they cannot connect straight (a VPN, two networks). Taken only by a network that has no such place yet: one that has keeps the ones it chose.
+      const placed = !!share && share.routes.some((r) => !isHand(r) && !isDirect(r));
+      await makeShare([...(share && share.routes.some((r) => !isHand(r)) ? [] : [DIRECT]), ...(placed ? [] : routes.filter((r) => !isHand(r) && !isDirect(r)))]); startSync(syncMs);   // as share() does, without its first pass: a network with nothing but this device has nothing to reach
       const link = joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, keys: share.oldKeys || [], eras: era.forLink() });
       if (!directOn()) await space.setDirect(true);
       const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
       const secret = hex(globalThis.crypto.getRandomValues(new Uint8Array(16))), inv = peers.inviteBeside(secret), offer = await inv.offer;
       const code = Beside.inviteText({ link, secret, offer });
+      // `done` is "the new device is in". Connected straight is one way; where the network has a place both can reach, the grant the new device signs for itself arriving from there is the other, and a straight
+      // connection that fails is then not the end of it.
+      let done = inv.done, stop = () => {};
+      if (share.routes.some((r) => !isHand(r) && !isDirect(r))) {
+        const had = new Set(members().map((m) => m.pub));
+        done = new Promise((ok, no) => {
+          let over = false, why = null;
+          stop = () => { if (!over) { over = true; no(new Error('cancelled')); } };
+          inv.done.then((who) => { if (!over) { over = true; ok(who); } }, (x) => { why = x; });
+          (async () => {
+            for (const t0 = Date.now(); !over && !shut && Date.now() - t0 < 600_000;) {
+              await new Promise((r) => setTimeout(r, 1500));   // typed gap: how often the device showing a code looks whether the other one has come in another way
+              if (over || shut) break;
+              try { await syncOnce(); } catch (x) { /* not reachable this time */ }
+              const came = members().find((m) => !had.has(m.pub));
+              if (came && !over) { over = true; return ok(came.id); }
+            }
+            if (!over) { over = true; no(why || new Error('the other device did not come')); }
+          })();
+        });
+        done.catch(() => {});
+      }
       return {
-        code, sas: await Beside.sasOf(code), done: inv.done, cancel: inv.cancel,
+        code, sas: await Beside.sasOf(code), done, cancel: () => { stop(); inv.cancel(); },
         reply: async (text, { expect } = {}) => {
           if (expect !== undefined && !Beside.sameSas(await Beside.sasOf(text), expect)) throw new Error('that reply does not match the code shown on the new device: it was changed on the way, or is from another pairing');
           const b = await handOpen('beside-answer', text); if (!b) throw new Error('that is not the reply to this code, or it is from another network'); await inv.reply(b);
