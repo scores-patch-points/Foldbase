@@ -48,7 +48,7 @@ const say = (s, name) => s.append('ws+', { id: name.replaceAll(' ', '-'), name }
 const keyOf = async (s) => { const k = I.keyFromSeed(hex(await s._store.getSecret('device-seed'))); assert.equal(k.pub, s.devicePub, 'the device key read out of the test device\'s own store is its key'); return k; };
 const keyId = (k) => hex(core.sha256(new TextEncoder().encode(`eodb-keyid/1|${k}`))).slice(0, 32);   // engine.mjs keyId
 /** the route a device sends through, made as engine.mjs routes() makes it (names sealed, segments sealed under the key) */
-const carrierFor = async (w, key) => { const sealer = N.nameSealer(key); return N.segmentCarrier(N.sealedBlobNames(N.httpCarrier(w.r.url, { spaceKey: key }), sealer), await N.importKey(key), keyId(key), sealer); };
+const carrierFor = async (w, key) => { const sealer = N.nameSealer(key); return N.segmentCarrier(N.sealedBlobNames(Object.assign(N.httpCarrier(w.r.url, { spaceKey: key }), { routeUri: w.r.url }), sealer), await N.importKey(key), keyId(key), sealer); };
 const currentKey = async (F) => JSON.parse(new TextDecoder().decode(await F._store.getSecret('share'))).key;   // the founder's own space key as it stands now (read out of the test founder's store)
 /** every ws+ name in every segment this key can open on the relay */
 const readNames = async (w, key) => { const c = await carrierFor(w, key), out = []; for (const n of await c.list()) { if (!Car.parseName(n)) continue; const b = await c.get(n).catch(() => null); if (b) for (const e of Car.segmentEntries(n, b).ents) if (e.body && typeof e.body.name === 'string') out.push(e.body.name); } return out; };

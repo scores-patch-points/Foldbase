@@ -63,15 +63,16 @@ test('4. a rogue writer with the right key but no grant: its entries are quarant
   assert.ok(!A.view().some((e) => e.body && e.body.name === 'INJECTED'), 'not in the founder\'s view'); assert.ok(!G.view().some((e) => e.body && e.body.name === 'INJECTED'), 'nor the guest\'s');
 });
 
+const shape = (r) => [...r.store.values()].map((b) => b.length).sort((a, b) => a - b);
 test('5. several routes at once: one relay down changes nothing for the user; a route that was down is repaired when it returns', async () => {
   const r1 = await relay(), r2 = await relay(); const { A, G } = await pair([r1.url, r2.url]);
-  assert.deepEqual([...r1.store.keys()].sort(), [...r2.store.keys()].sort(), 'both routes hold everything');
+  assert.deepEqual(shape(r1), shape(r2), 'both routes hold everything');   // by what each holds (how many objects, of what sizes): a segment has a name of its own on each route, so that two routes cannot be joined by it
   const port = new URL(r2.url).port; await r2.close(); relays.splice(relays.indexOf(r2), 1);
   A.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: 'while one route is down' }); const res = await A.syncOnce(); assert.ok(!res.error, 'sync still works'); await G.syncOnce();
   assert.equal(cell(G), 'while one route is down'); assert.ok(A.report().share.routesUp >= 1);
   const r2b = await relay(Number(port)); await A.networkBack();   // the route did not answer, so it is asked again after its wait; here the network is back, so at once (route-memory.mjs). A fixed sleep was fragile: the wait doubles with each miss
   await A.syncOnce();
-  assert.deepEqual([...r1.store.keys()].sort(), [...r2b.store.keys()].sort(), 'the returning route was repaired');
+  assert.deepEqual(shape(r1), shape(r2b), 'the returning route was repaired');
 });
 
 test('6. routes announced later are learned from the space itself: a guest that joined by one route ends up using the other too', async () => {
