@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const APP = '/Users/mlacy/Foldbase/app';
+const APP = decodeURIComponent(new URL('../../../app', import.meta.url).pathname);
 const imp = (p) => import(pathToFileURL(`${APP}/${p}`).href);
 const { openSpace } = await imp('engine.mjs');
 const B = await imp('vendor/pharos/browser-store.mjs');

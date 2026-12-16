@@ -1,7 +1,7 @@
 // Pulse and DMD simulation for pulse-prereg.md. EXPLORATORY. Uses the repo's own dmdValue/p95 (app/commons-dmd.mjs).
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-const { dmdValue, p95, mulberry32 } = await import(pathToFileURL('/Users/mlacy/Foldbase/app/commons-dmd.mjs').href);
+const { dmdValue, p95, mulberry32 } = await import(new URL('../../../app/commons-dmd.mjs', import.meta.url).href);
 
 const M = 40, D = 4000, BIN = 10, REPS = 4, T0 = 5, SHAPE_BIN = 50;
 const exp = (r, mean) => -Math.log(1 - r()) * mean;
