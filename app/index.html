@@ -2814,8 +2814,8 @@ async function stopSharing(){if(!confirm('Stop sharing? Every other device is cu
 async function removeNow(pub){if(U.removing)return;U.removing=true;U.livemsg='';render();
  try{await(pub?ENGINE.removeDevices([pub]):ENGINE.stopSharing());U.shareLink=null;U.codeLink=null;U.qr=false;}catch(e){alert('Could not remove: '+(e&&e.message||e));}
  U.removing=false;refreshLog();D=fold();render();}
-function removeAsk(pub){const L=ENGINE.devices(),x=L.find(d=>d.pub===pub);if(!x)return;const also=L.filter(d=>!d.ready&&d.pub!==pub);
- if(!confirm('Remove "'+personName(x)+'"? It gets nothing new and nothing it sends is accepted. It keeps what it already has. Old codes and links stop working.'+(also.length?'\n\nAlso cut off, because they have not opened the updated app yet: '+also.map(personName).join(', '):'')+nearbyRemovalNote()))return;removeNow(pub);}
+function removeAsk(pub){const L=ENGINE.devices(),x=L.find(d=>d.pub===pub);if(!x)return;let via=[];try{via=ENGINE.letInBy?ENGINE.letInBy(pub):[];}catch(e){}const also=L.filter(d=>!d.ready&&d.pub!==pub&&!via.some(v=>v.pub===d.pub));
+ if(!confirm('Remove "'+personName(x)+'"? It gets nothing new and nothing it sends is accepted. It keeps what it already has. Old codes and links stop working.'+(via.length?'\n\nAlso cut off, because this person let them in: '+via.map(personName).join(', '):'')+(also.length?'\n\nAlso cut off, because they have not opened the updated app yet: '+also.map(personName).join(', '):'')+nearbyRemovalNote()))return;removeNow(pub);}
 /* who was given access, and when: read from the account's own log. A capability is in the pocket; the name is here. */
 function vAccessJournal(){if(ENGINE.mirror||!window.EODB_ACCESS)return '';const E=acctEngine();if(!E)return '';
  let rows=[];try{rows=window.EODB_ACCESS.current(E.view());}catch(e){return '';}

@@ -178,3 +178,19 @@ test('9. a grant for a part of the space that the link\'s key had signed for a d
   await maker.removeDevices([other.devicePub]); await sync(maker, member, extra, maker, member, extra);
   assert.deepEqual(held(maker, extra), before);
 });
+
+test('10. the right to let others in is kept where members may add people, and is not signed again where the maker has said only they do', async () => {
+  for (const [rule, kept] of [[null, true], ['founder', false]]) {
+    const relay = await startRelay({ port: 0 }); relays.push(relay); const routes = [`relay:${relay.url}`], maker = await open();
+    if (rule) await RS.setRule(maker, 'add', rule);
+    const link = await maker.share({ routes }), member = await open({ join: link }), other = await open({ join: link });
+    await sync(maker, member, other, maker);
+    const share = JSON.parse(new TextDecoder().decode(await maker._store.getSecret('share'))), linkKey = I.keyFromSeed(A.parseInvite(share.invite).seed);
+    A.grantCap(member._handle, linkKey, { subject: member.devicePub, writer: `guest.${member.devicePub.slice(0, 8)}.*`, scope: '*', rights: ['read', 'grant'] });
+    I.signNew(member._handle, await keyOf(member), { writer: member._handle.writer }); await sync(member, maker);
+    const mayGrant = () => A.verifyAccess(maker._handle, { roots: { [maker.rootPub]: true } }).caps.some((c) => c.subject === member.devicePub && c.rights.includes('grant'));
+    assert.equal(mayGrant(), true, `control (${rule || 'no rule'}): before the removal the member holds the right`);
+    await maker.removeDevices([other.devicePub]);
+    assert.equal(mayGrant(), kept, rule ? 'the maker said only they add people: it does not come back' : 'nobody said otherwise: it stays');
+  }
+});
