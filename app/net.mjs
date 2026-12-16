@@ -183,6 +183,11 @@ async function getObject(raw, key, name, kinds, ring = null) {
  *  a piece; `held` is what the route already lists, so a file partly sent carries on from there. Throws what the route threw if it will not
  *  take it. A name already taken is another device having just put the same file. */
 export const putFile = (raw, key, name, payload, { pieceName, held = new Set(), pieceMax = Infinity, pad = false }) => putObject(raw, key, name, payload, FILE, { wholeUpTo: Math.min(WHOLE_MAX, pieceMax), takenIsFine: true, pieceName, held: async () => held, pieceMax, pad });
+/** the names of the pieces that a file's object at `name` is a list of, opened with `key` or one of `ring`: none when the object is the whole file, or will not open */
+export async function piecesOf(key, name, sealed, ring = null) {
+  const is = await openObject(key, name, sealed, FILE, ring);
+  return is && is.m ? is.m.pieces : [];
+}
 /** a file's payload from a route, whole or put back together. null if it is not there or cannot be opened with this key. */
 export const getFile = (raw, key, name, ring = null) => getObject(raw, key, name, FILE, ring);
 

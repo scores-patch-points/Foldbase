@@ -655,7 +655,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // the key new pieces of the log are wrapped under, which changes on a schedule while the space key stays (keys/rec-pattern/eras.mjs). `eras` ({ everyMs, now }) is for tests and for a caller with a schedule of its own.
   const era = keepEras({
     log: logName, me: dev.pub, share: () => share, keep: async (fields) => { share = { ...share, ...fields }; await saveShare(); },
-    founder: guest ? null : { secret: () => root.priv, sign: (bytes) => I.signBytes(root.priv, bytes), devices: () => space.devices() },
+    founder: guest ? null : { secret: () => root.priv, sign: (bytes) => I.signBytes(root.priv, bytes), devices: () => eraReaders() },
     verify: (bytes, sig) => HEX(128)(sig) && I.verifyBytes(guest ? share.root : root.pub, bytes, sig), openWrap, wrapTo: wrapKey, wrapFields: PQ.rekeyFields, importKey: N.importKey, sealed: N.sealedCarrier, ...eras, ...(hiding ? { everyMs: Infinity } : {}),   // on the common pulse a record could not be left for the others, so this device ends no era
   });
   // the space key (raw hex): exists once the space is shared, or is minted on demand for a solo founder. File keys derive from it.
@@ -860,7 +860,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // which files get a record of their own at which place: not one going to a phone, a connected browser or a file passed by hand, not one at a place that could never remove it, and not content that already has a removable key
   const recordsAt = async (r) => !r.direct && !r.live && !isHand(r.uri) && (await canRemove(r).catch(() => false));
   async function sendBlobs(r, keyHex, names, placed, listed = null) {
-    const { uri, raw, node } = r, recorded = await recordsAt(r);
+    const { uri, raw, node } = r; let recorded = null;   // asked only once there is a file to send: finding out whether a place removes things is itself a request to it
     const b = blobApiRef; let moved = 0;
     // smallest first, so that a large file does not keep the small ones waiting
     for (const [hash, v] of b.all().sort((x, y) => x[1].bytes.length - y[1].bytes.length)) {
@@ -870,7 +870,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (raw.maxFile && v.bytes.length > raw.maxFile) continue;   // too large to hold in another browser's memory: it goes by the other routes
       if (waitingStill(k)) continue;
       const t = te.encode(v.type || ''); const out = new Uint8Array(1 + t.length + v.bytes.length); out[0] = t.length; out.set(t, 1); out.set(v.bytes, 1 + t.length);
-      try { await N.putFile(raw, recorded && v.type !== SEALED_TYPE ? await records.forSending(raw, keyHex, hash, listed) : await fileKeyOf(keyHex, hash), n, out, { pieceName: (size, i) => keyedName(`piece/2|${hash}|${size}|${i}`), held: names, pieceMax: v.type === PAGED_TYPE ? PAGED_PIECE : undefined, pad: !!veil }); stuck.delete(k); moved++; }
+      try { if (recorded === null) recorded = await recordsAt(r); await N.putFile(raw, recorded && v.type !== SEALED_TYPE ? await records.forSending(raw, keyHex, hash, listed) : await fileKeyOf(keyHex, hash), n, out, { pieceName: (size, i) => keyedName(`piece/2|${hash}|${size}|${i}`), held: names, pieceMax: v.type === PAGED_TYPE ? PAGED_PIECE : undefined, pad: !!veil }); stuck.delete(k); moved++; }
       catch (e) { noteStuck(uri, hash, 'send', e); }
     }
     return moved;
@@ -901,9 +901,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const keyHex = await spaceKeyHexOf(); if (!keyHex) return 0;
     if (sweeper) await sweeper();   // what was deleted for good is gone from here before anything is sent
     const listed = await r.raw.list(), names = objectNames(listed), placed = placements();
-    if (reaper) { try { await reaper.at(r, names); } catch (e) { /* tried again at the next pass */ } }
+    const held = new Set(listed);
+    if (reaper) { try { await reaper.at(r, held); } catch (e) { /* tried again at the next pass */ } }
     if (await era.listed(r, listed)) queueMicrotask(() => { syncOnce(); });   // a new era's record for this device (keys/rec-pattern/eras.mjs)
-    const held = new Set(listed), sent = await sendBlobs(r, keyHex, names, placed, held);
+    const sent = await sendBlobs(r, keyHex, names, placed, held);
     try { await syncKeys(r, keyHex, held); } catch (e) { /* a route that cannot take or remove a key now is asked again next time */ }
     return sent + (await getBlobs(r, keyHex, r.raw.fetchable ? objectNames(await r.raw.fetchable()) : names, placed, held));
   }
@@ -2779,6 +2780,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const c of caps) if (c.writer !== 'guest.*' && c.rights.includes('read') && !(c.until && c.until < now) && boxes.has(c.subject) && c.subject !== dev.pub && !roots[c.subject]) out.set(c.subject, boxes.get(c.subject));
     return out;
   }
+  /** whom a new era's key is for: the same people a new space key would be for now (`readersFor`), so someone whose time is over is not left one while the space key is still to change. A device that stays and has no key to be written to yet holds the change back. */
+  function eraReaders() {
+    const now = new Date().toISOString(), caps = A.verifyAccess(h, { roots }).caps, ready = readersFor(caps, now);
+    const open = (pub) => caps.some((c) => c.subject === pub && c.rights.includes('read') && !(c.until && c.until < now));
+    return [...[...ready].map(([pub, box]) => ({ pub, box, ready: true })), ...space.devices().filter((d) => !d.ready && open(d.pub)).map((d) => ({ pub: d.pub, box: null, ready: false }))];
+  }
   /* WHAT HAS ENDED. A link carries the space's key. A grant running out stops what is written under it from counting and does nothing about reading, so the end of a link has to be a new key. This says, from the grants and by
      this device's clock: `people`, every one of whose grants to read has ended, and `due`, whether that is a reason for a new key now. It is one when a link of the account's has passed its end, or when somebody the account
      itself gave a grant or the present key has. A grant that a link's key or a member signed, already over, is no reason: anyone who can sign one could otherwise end the maker's links as often as they liked. Acting on it is
@@ -2892,14 +2899,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await blobStore.putSecret(`content:${hash}`, SEAL.destroyedKey); contentKeys.delete(hash);   // if it had a key of its own, that goes first
       await blobApi.erase(hash); if (cache) await cache.purge(hash); n++; cut.push(hash);
     }
-    if (cut.length) dropRecords(cut).catch(() => {});   // and its record at each place; a place that is away keeps it until a device that learns of the deletion can reach it
+    for (const hash of cut) await records.forget(hash);   // this device's memory of its key. The record at each place goes with the file's objects (place-delete.mjs), which decides which tombstones count for that
     return n;
   };
   sweeper = () => space.sweepTombstones();
   space.redundancy = organ = redundancy ? makeRedundancy(space, { keep: { get: () => store.getSecret('redundancy'), put: (b) => store.putSecret('redundancy', b) }, ...(redundancy === true ? {} : redundancy) }) : null;   // see redundancy.mjs
   listeners.add(() => { space.sweepTombstones().catch(() => {}); });   // another device's tombstone arrived
   reaper = makeReaper({ view: () => space.viewAll(), bulk: BK, kinds: K, own: (id) => mineIds.has(id), label: placeName, off: () => mirror || !!dead || !!withdrawn || shut,
-    keys: async () => { const k = await spaceKeyHexOf(); return k ? [k, ...[...((share && share.oldKeys) || [])].reverse()] : []; }, baseOf: (uri) => (boxedBase(uri) === null ? made.get(uri) || null : null) });
+    keys: async () => { const k = await spaceKeyHexOf(); return k ? [k, ...[...((share && share.oldKeys) || [])].reverse()] : []; }, baseOf: (uri) => (boxedBase(uri) === null ? made.get(uri) || null : null), records });
   /** after the entries `ids` were deleted for good: take their bytes away from every place that allows it, now. Resolves { files, places: [{ uri, name, state }], lines }, `lines` being what to tell the person (none when nothing was at any place) */
   space.deleteAtPlaces = async (ids) => { signNow(); const result = share ? await reaper.report(await routes(), ids) : { files: 0, places: [] }; return { ...result, lines: deleteLines(result) }; };
   space.sweepTombstones().catch(() => {});

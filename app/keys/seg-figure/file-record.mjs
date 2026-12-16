@@ -70,6 +70,8 @@ export function fileRecords({ eras, fileKeyHex, importKey, sealed, local }) {
     async forLink(raw, keyHex, hash) {
       return (raw && (await read(raw, keyHex, hash))) || fileKeyHex(keyHex, hash);
     },
+    /** every name a file's record may have at a place, under space key `keyHex`: for finding one in a listing */
+    names: (keyHex, hash) => { const s = spaceIdOf(keyHex); return [...eras().filter((e) => e[0] === s).map((e) => recordName(keyHex, hash, e[1])), recordName(keyHex, hash)]; },
     /** remove a file's record from a place, under every name it may have */
     async remove(raw, keyHex, hash) {
       for (const spot of await spots(keyHex, hash)) await raw.del(spot.name);
