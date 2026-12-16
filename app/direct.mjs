@@ -7,6 +7,7 @@
 //   directServer(otherChannel, store);                      // the other side (store = Map of name -> Uint8Array)
 //   c.list() / c.get(name) / c.putNew(name, bytes)          // the usual carrier contract, over JSON-RPC messages
 import { described } from './media.mjs';
+import { passesAlong } from './turn.mjs';
 
 const b64e = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(b); return btoa(s); };
 const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -93,6 +94,7 @@ const FRAME = 60 * 1024, WAITING_MAX = 1024 * 1024, MESSAGE_MAX = 32 * 1024 * 10
 export function webrtcChannel({ signaler, initiator = true, config = {}, openMs = 30000, signal }) {
   if (typeof globalThis.RTCPeerConnection !== 'function') throw new Error('webrtc: RTCPeerConnection is not available here (browser only)');
   if (signal && signal.aborted) return Promise.reject(new Error('webrtc: stopped'));
+  const gathered = { relay: passesAlong(config.iceServers) };   // with a TURN server, an introduction waits for that server's address
   return new Promise((resolve, reject) => {
     const pc = new RTCPeerConnection(config);
     let dc = null, opened = false, closed = false, listener = null, parts = [], size = 0, queue = Promise.resolve(), heard = 0;
@@ -140,14 +142,14 @@ export function webrtcChannel({ signaler, initiator = true, config = {}, openMs 
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') end(`connection ${pc.connectionState}`); };
     signaler.onMessage(async (m) => {
       try {
-        if (m.offer && !initiator) { await pc.setRemoteDescription(m.offer); await pc.setLocalDescription(await pc.createAnswer()); await signaler.send({ answer: { type: 'answer', sdp: await described(pc) } }); }
+        if (m.offer && !initiator) { await pc.setRemoteDescription(m.offer); await pc.setLocalDescription(await pc.createAnswer()); await signaler.send({ answer: { type: 'answer', sdp: await described(pc, gathered) } }); }
         else if (m.answer && initiator) await pc.setRemoteDescription(m.answer);
       } catch (e) { end(e); }
     });
     pc.ondatachannel = (e) => use(e.channel);
     if (initiator) {
       use(pc.createDataChannel('eodb'));
-      (async () => { await pc.setLocalDescription(await pc.createOffer()); await signaler.send({ offer: { type: 'offer', sdp: await described(pc) } }); })().catch(end);
+      (async () => { await pc.setLocalDescription(await pc.createOffer()); await signaler.send({ offer: { type: 'offer', sdp: await described(pc, gathered) } }); })().catch(end);
     }
   });
 }

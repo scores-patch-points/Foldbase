@@ -18,11 +18,13 @@ const POLL_MS = 1200, ANSWER_MS = 20000, REQUEST_MS = 20000;
 const rand = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 const GATHER_MS = 4000, QUIET_MS = 250;   // typed gap: hand-set waits
-export async function described(pc) {
+/** `relay`: a TURN server is in use, so it is its address that is waited for. An outside address alone often comes first, and an introduction that left on it would not work where the server is needed. */
+export async function described(pc, { relay = false } = {}) {
   if (pc.iceGatheringState !== 'complete') await new Promise((r) => {
     let quiet = null; const end = () => { clearTimeout(quiet); r(); };
+    const enough = (c) => c.includes(' typ relay') || (!relay && c.includes(' typ srflx'));
     pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') end(); });
-    pc.addEventListener('icecandidate', (e) => { if (e.candidate && /typ (srflx|relay)/.test(e.candidate.candidate)) { clearTimeout(quiet); quiet = setTimeout(end, QUIET_MS); } });   // regex-ok: ICE candidate format
+    pc.addEventListener('icecandidate', (e) => { if (e.candidate && enough(e.candidate.candidate)) { clearTimeout(quiet); quiet = setTimeout(end, QUIET_MS); } });
     setTimeout(end, GATHER_MS);
   });
   return pc.localDescription.sdp;
