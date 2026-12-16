@@ -77,6 +77,8 @@ GitHub may also ask them to sign in, or for their password or second factor, on 
   **What this allows**. With **Only select** it reaches that one website. Every approval after the first is **Only select**.
 - Kept where `site-publish-ui.js` keeps a key that was typed in: this device's secrets (`engine.mjs`, `hostingSecret`). Not in the space's log, not synced, not in a published
   file, not in an address. Sent only to `api.github.com`. **More → Disconnect GitHub** forgets it.
+- It is not saved as a connection until the website is switched on. If the tab is closed before that, **Put it online** is still there and finishes with the same key, without
+  another trip to GitHub. A key that GitHub refuses is dropped.
 
 ## Code
 
