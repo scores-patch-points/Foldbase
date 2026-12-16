@@ -35,6 +35,7 @@ import * as BX from './keys/def-ground/box.mjs';
 import * as F from './space-file.mjs';
 import { peerLinks } from './peers.mjs';
 import { makePeersFirst } from './peers-first.mjs';
+import { iceOf } from './turn.mjs';
 import * as Beside from './keys/ins-figure/beside.mjs';
 import { makeShadow, guard as guardShadow } from './commons-shadow.mjs';
 import { makePacer } from './commons-pace.mjs';
@@ -481,7 +482,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // secret of this device's own store. Nothing in the log, a link, a file or from another device sets it, and until it is on nothing is dialled,
   // nothing is left for another device on a relay, and nobody's introduction is looked for.
   const canDirect = !!rtc && !torOnly && typeof globalThis.RTCPeerConnection === 'function';
-  let hub = null, shut = false;
+  let hub = null, shut = false, iceSet = () => [];   // iceSet: the space's own TURN setting, read once there is a space to read it from (a device met beside this one is dialled before that)
   // LIVE NOTES. What devices connected directly tell each other while they are connected (who has a document open), heard now or never: not in the log, not in a file, not on a relay, not kept here.
   // `peer` is the device the connection was made with (its introduction is signed); what the note says about itself is the other device's word and is read as that.
   const liveListeners = new Set();
@@ -499,7 +500,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const direct = () => (directOn() ? hub || (hub = peerLinks({
     self: { pub: dev.pub, tab: tabId, sign: (text) => I.signBytes(dev.priv, te.encode(text)) },
     verify: (pub, text, sig) => HEX(128)(sig) && I.verifyBytes(pub, te.encode(text), sig),
-    members: rtc.meet ? () => members().filter(rtc.meet) : members, intro, holds, held: heldAnswer, ice: () => (rtc.ice ? rtc.ice() : []), arrived: () => wake(), live: liveIn, linked: () => wake(),   // a new connection is used at once: what the other device lacks is sent now, not at the next timed pass
+    members: rtc.meet ? () => members().filter(rtc.meet) : members, intro, holds, held: heldAnswer, ice: () => (rtc.ice ? rtc.ice(iceSet()) : iceSet()), arrived: () => wake(), live: liveIn, linked: () => wake(),   // a new connection is used at once: what the other device lacks is sent now, not at the next timed pass
     gone: (link) => { routeHealth.delete(link.uri); for (const [k, x] of stuck) if (x.uri === link.uri) stuck.delete(k); status(); },
     ...Object.fromEntries(['pollMs', 'listenMs', 'listenFirstMs', 'answerMs', 'callMs', 'waits', 'retryOpenMs', 'retryQuietMs', 'retryCapMs', 'limits'].filter((k) => rtc[k] !== undefined).map((k) => [k, rtc[k]])),
   })) : null);
@@ -2497,6 +2498,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** what this device has read of each writer's log, and what it found at the places: the pieces it read that none of them holds any more (`lost`), and the places that were behind and were topped up (`healed`) */
     witness() { return witness.state(); },
     syncOnce, get role() { return guest ? 'guest' : share ? 'founder' : 'solo'; },   // live: a solo space becomes a founder's the moment it is shared
+    /** the TURN server this space has set for itself, as `iceServers` for a peer connection: the owner's newest word, or nothing (turn.mjs). What the direct route uses, unless the page says otherwise on this device (`rtc.ice`). */
+    iceServers() { return iceOf(space.viewAll(), space.owner().owns); },
     /** devices seen in the log (the writer id before the tab part) */
     peers() { const d = new Set(); for (const e of core.entries(h)) if (!INFRA.has(e.kind) && KIND_OP[e.kind]) d.add(e.by.split('.').slice(0, e.by.startsWith('guest.') ? 2 : 1).join('.')); return [...d]; },
     /** this device's human-readable name (word_HEXCODE), spun up once at creation */
@@ -2778,6 +2781,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return await Sw.sweep({ passMs: syncMs, stop: () => shut, keep: { load: async () => { const v = await store.getSecret('sweep'); return v ? JSON.parse(td.decode(v)) : null; }, save: (o) => store.putSecret('sweep', te.encode(JSON.stringify(o))) }, ...opts, places });
     } finally { sweeping = null; }
   })();
+  iceSet = () => space.iceServers();
   for (const add of extend) add(space);   // what the app adds to a finished space: Foldbase's tables and automations (space-app.mjs) unless the caller gives its own
   if (file) { try { await space.importFile(file); } catch (e) { space.close(); throw e; } }   // the files in it, now that there is somewhere to keep them
   if (share && autosync) startSync(syncMs);
