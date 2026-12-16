@@ -93,3 +93,20 @@ test('what is kept says nothing of the network or the invitation, and a space in
   assert.ok(!kept.includes('invite-SECRET') && !kept.includes('root-a') && !kept.includes('a link'));
   assert.equal(await device({ framed: 'x' }).known('invite-1'), null);
 });
+
+test('a short code scanned a second time is the space it led to; another code is not, and neither is one whose space was removed', async () => {
+  const spaces = new Set(['Home stuff']), local = storage();
+  const ctx = vm.createContext({ crypto, TextEncoder, localStorage: local, FRAMED: null, EODB_BESIDE: { readInvite: (t) => (t.startsWith('FBQ1.') ? { link: t.slice(5) } : null) },
+    waitBoot: async () => ({ rootOf: (link) => link, keymodeFor: async (n) => (spaces.has(n) ? 'device' : null) }) });
+  vm.runInContext(cut('const printOf=async t=>', 'async function joinTarget('), ctx);
+  const run = (code) => vm.runInContext(code, ctx);
+  assert.equal(await run("codeKnown('scan-1')"), null, 'the first time it is just a code');
+  await run("codeNote('scan-1', 'FBQ1.root-a')");
+  assert.equal(await run("codeKnown('scan-1')"), null, 'collected, but nothing has been opened from it yet');
+  run(`joinedNote(${JSON.stringify(await run("printOf('eodb-joined/1|root-a')"))}, { name: 'Home stuff', done: true })`);
+  assert.equal((await run("codeKnown('scan-1')")).name, 'Home stuff');
+  assert.equal(await run("codeKnown('scan-2')"), null);
+  assert.ok(!local.getItem('eodb-joined').includes('scan-1') && !local.getItem('eodb-joined').includes('root-a'), 'kept as fingerprints');
+  spaces.clear();
+  assert.equal(await run("codeKnown('scan-1')"), null);
+});
