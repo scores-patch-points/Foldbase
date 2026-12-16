@@ -8,13 +8,20 @@
 /** what gets switched on in the person's project. Switching one on grants nothing: a sign-in still asks for its own permissions, and Mail asks to read mail only. */
 export const APIS = ['gmail.googleapis.com', 'drive.googleapis.com', 'calendar-json.googleapis.com', 'people.googleapis.com'];
 
-export const newProjectId = () => `foldbase-${[...crypto.getRandomValues(new Uint8Array(4))].map((x) => x.toString(16).padStart(2, '0')).join('')}`;
+// WHAT THE PROJECT IS CALLED says nothing about what it is for, so that a list of someone's Google projects or connected apps does not say they use Foldbase: the id is two
+// made-up words and a number, and the two words are the name of the project, of the app on Google's consent screen and of its sign-in client. (A web client's redirect
+// address still names the site it comes back to.)
+const pick = (from) => from[crypto.getRandomValues(new Uint32Array(1))[0] % from.length];
+const word = () => Array.from({ length: 3 }, () => pick('bdfklmnprstvz') + pick('aeiou')).join('');
+export const newProjectId = () => `${word()}-${word()}-${Array.from({ length: 4 }, () => pick('0123456789')).join('')}`;
 const isProjectId = (s) => /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(String(s));   // regex-ok: Google's project id format
+/** the name that goes with a project id: its words, capitalised */
+export const projectName = (project) => String(project).split('-').filter((p) => p && Number.isNaN(Number(p))).map((p) => p[0].toUpperCase() + p.slice(1)).join(' ');
 
 /** for Google's Cloud Shell: the one part Google offers a supported way to script */
 export function shellCommand(project) {
   if (!isProjectId(project)) throw new Error('not a project id');   // it goes into a command line: nothing else may
-  return `gcloud projects create ${project} --name="Foldbase Mail" && gcloud services enable ${APIS.join(' ')} --project=${project}`;
+  return `gcloud projects create ${project} --name="${projectName(project)}" && gcloud services enable ${APIS.join(' ')} --project=${project}`;
 }
 
 /** the client file Google's console downloads -> { clientId, clientSecret }, or null if it is not the kind asked for */
@@ -25,16 +32,16 @@ export function clientFrom(text, desktop) {
 
 /** the procedure: [{ id, title, open, say: [..], command?, done: 'person' | 'file' | 'allow' }]. `at` names the pages (gmail-read.mjs endpoints). */
 export function steps({ project, desktop, redirect = '', at }) {
-  const console_ = (path) => `${at.console}${path}?project=${encodeURIComponent(project)}`;
+  const console_ = (path) => `${at.console}${path}?project=${encodeURIComponent(project)}`, name = projectName(project);
   return [
     { id: 'twostep', title: 'Turn on 2-Step Verification', open: at.twoStep, done: 'person', say: ['Google’s console requires it. If yours is already on, go on.'] },
     { id: 'project', title: 'Make the project', open: at.shell, command: shellCommand(project), done: 'person',
       say: ['Copy the command, paste it into Cloud Shell and press Enter. It makes your project and switches on Gmail, Drive, Calendar and Contacts.', 'If Google asks you to accept its terms or to authorize Cloud Shell, that is yours to decide.'] },
     { id: 'consent', title: 'Say what the app is', open: console_('/auth/overview'), done: 'person',
-      say: ['Press Get started. App name: Foldbase Mail. Support email: your address.', 'Audience: Personal if it is offered (only you, no weekly sign-in), otherwise External.', 'Agree to the policy if you do, then Create.', 'If you chose External, add your own address under Audience, Test users.'] },
+      say: [`Press Get started. App name: ${name}. Support email: your address.`, 'Audience: Personal if it is offered (only you, no weekly sign-in), otherwise External.', 'Agree to the policy if you do, then Create.', 'If you chose External, add your own address under Audience, Test users.'] },
     { id: 'client', title: 'Make the sign-in client', open: console_('/auth/clients/create'), done: 'file',
-      say: desktop ? ['Application type: Desktop app. Name: Foldbase. Press Create.', 'Press Download JSON. If you do that in Browse, Foldbase takes the file in by itself; otherwise choose it below.']
-        : ['Application type: Web application. Name: Foldbase.', `Under Authorized redirect URIs add exactly: ${redirect}`, 'Press Create, then Download JSON, and choose that file below.'] },
+      say: desktop ? [`Application type: Desktop app. Name: ${name}. Press Create.`, 'Press Download JSON. If you do that in Browse, Foldbase takes the file in by itself; otherwise choose it below.']
+        : [`Application type: Web application. Name: ${name}.`, `Under Authorized redirect URIs add exactly: ${redirect}`, 'Press Create, then Download JSON, and choose that file below.'] },
     { id: 'allow', title: 'Sign in', open: '', done: 'allow', say: ['Press the button. Google opens its own page; read what it asks, and press Allow if you agree.'] },
   ];
 }

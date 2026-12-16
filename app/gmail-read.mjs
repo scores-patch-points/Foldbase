@@ -15,7 +15,7 @@ import { parseMessage, decodeWords } from './mime.mjs';   // needs Node's Buffer
 import { pool, withRetry, unb64url, unescapeHtml } from './mailstore.mjs';
 
 export const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
-const GOOGLE = { auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', revoke: 'https://oauth2.googleapis.com/revoke', api: 'https://gmail.googleapis.com', web: 'https://mail.google.com/mail/u/0/', feed: 'https://mail.google.com/mail/u/0/feed/atom', twoStep: 'https://myaccount.google.com/signinoptions/two-step-verification', shell: 'https://shell.cloud.google.com/?show=terminal', console: 'https://console.cloud.google.com' };
+const GOOGLE = { auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', revoke: 'https://oauth2.googleapis.com/revoke', api: 'https://gmail.googleapis.com', drive: 'https://www.googleapis.com', web: 'https://mail.google.com/mail/u/0/', feed: 'https://mail.google.com/mail/u/0/feed/atom', twoStep: 'https://myaccount.google.com/signinoptions/two-step-verification', shell: 'https://shell.cloud.google.com/?show=terminal', console: 'https://console.cloud.google.com' };
 const ME = '/gmail/v1/users/me', WAIT_MS = 30000, SIGN_IN_MS = 5 * 60 * 1000;
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
@@ -24,7 +24,7 @@ export function endpoints(standin = '') {
   if (!standin) return GOOGLE;
   const u = new URL(standin);
   if (u.protocol !== 'http:' || !LOOPBACK.has(u.hostname) || u.username || u.password) throw new Error('a stand-in for Google must be on this computer');
-  return { auth: `${u.origin}/o/oauth2/v2/auth`, token: `${u.origin}/token`, revoke: `${u.origin}/revoke`, api: u.origin, web: `${u.origin}/signin`, feed: `${u.origin}/mail/u/0/feed/atom`, twoStep: `${u.origin}/twostep`, shell: `${u.origin}/shell`, console: u.origin };
+  return { auth: `${u.origin}/o/oauth2/v2/auth`, token: `${u.origin}/token`, revoke: `${u.origin}/revoke`, api: u.origin, drive: u.origin, web: `${u.origin}/signin`, feed: `${u.origin}/mail/u/0/feed/atom`, twoStep: `${u.origin}/twostep`, shell: `${u.origin}/shell`, console: u.origin };
 }
 /** the id that names an app to Google (public, not a secret) */
 export const isClientId = (s) => /^[0-9]+-[a-z0-9_]+\.apps\.googleusercontent\.com$/.test(String(s || ''));   // regex-ok: Google's client id format
