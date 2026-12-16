@@ -174,3 +174,50 @@ Test 2, whole task, FRESH seeds 3101-3180, 80 pages each done both ways, 160 tri
 | Whole event exactly right | 29 of 80 (36%) | **49 of 80 (61%)** | better on 20, worse on 0 |
 
 No falsifier is met. Limits as registered: the sentences are mine and English; one page family; one run.
+
+## The third axis, this one or its kind (kind-axis-PREREG.md, stamp 58f47322; 2026-12-16)
+
+The owner's cube: Aristotle x Wilber. Same learner (naive Bayes, no model), same 30 training pages per arm, six skins each held out once, FRESH.
+
+| | this one | its kind | chance |
+|---|---|---|---|
+| Place box, home | 100% | 100% | 21% |
+| Place box, new skin, words seen | 74% | **100%** | 21% |
+| Place box, new skin, words never seen | 87% | 84% | 21% |
+| Save button, home | 100% | 100% | 22% |
+| Save button, new skin, words seen | 80% | **98%** | 21% |
+| Save button, new skin, words never seen | 73% | 71% | 21% |
+
+K1, K2, K3 hold. **K4 fails on both targets.** As registered: what looked like knowledge of the kind was a longer list of this-ones, and the axis is NOT shown here. Seeing five other skins taught the vocabulary ("Where", "Create") and nothing that reached "Venue" or "Schedule it". Not tested: a learner that has the tie between the words (hyperlexicon), which is the obvious next hypothesis and is only a hypothesis.
+
+## The four causes: take each away (causes-PREREG.md, stamp 44b9f8b2; 2026-12-16)
+
+FRESH seeds 3301-3360, 60 pages x 4 arms paired, plus 80 fake saves whose toast quotes the name (seeds 3201-3240, REUSED). 320 episodes, none broke. Failures read from the page's store.
+
+| Taken away | misplaced a value | stalled | wrong event |
+|---|---|---|---|
+| nothing | 3 of 60 | 2 of 60 | 0 |
+| material | **25 of 60** | 11 of 60 | 20 |
+| efficient | 0 of 60 (17 stored) | **43 of 60** | 0 |
+| final (wrong one) | 3 of 60 | 2 of 60 | **58 of 58 stored** |
+
+Formal, on 80 fake saves with the toast up and saying the name: without it she says done **80 of 80**, with it **0 of 80**; with it she still says done on 58 of 58 real saves. (This also meets the chatbot agent's echo falsifier: clear.mjs's count judge alone does not fill NUL at Figure; the form judge does.)
+
+P1, P2, P3, P4 all hold. **Not yet called shown:** the chatbot agent's P5, a random removal matched in size, has not run; the removals differ in size.
+
+## Look it up (lookup-PREREG.md, stamp d3f5bbf4; 2026-12-16)
+
+Same re-skin test, fresh seeds from 9000, every label word expanded with its Wiktionary definitions. New words: place box 83% -> **35%** (wrong dictionary 43%), save button 73% -> **13%** (wrong dictionary 99%, so that number is noise). **L1 is false: looking it up this way is much worse than not.** Every sense of every word went in unselected ("save" brings baseball and wrestling). Untested hypothesis: the lookup needs a question to choose the sense ("can Union Station be a venue?"), not a bag of definitions.
+
+## Look it up with a stance: only the DMDs for this purpose (dmd-PREREG.md, stamp fa8f2dc3; addendum 4cea22bc; 2026-12-16)
+
+A definition word is taken only if it is in the definitions of at least two different words that have served this purpose AND falls on right answers more than a permutation null. Only never-seen words are looked up. For the place box the DMDs came out as `place` in all six folds (with `the`, `that`, usually `act`, which the null did not stop).
+
+| Place box, never-seen words | no lookup | whole dictionary | with a stance | wrong dictionary, same stance |
+|---|---|---|---|---|
+| only the place box is unfamiliar (8 words, seeds 13000, FRESH) | 84% | 33% | **93%** | 91% |
+| every box is unfamiliar (seeds 17000, FRESH) | 55% | 41% | **42%** | 55% |
+
+D1, D2, D4, D5 hold. **D3 and D6 fail**: the first gain was mostly elimination (the only stranger on the page), and with that removed the stance does not beat no lookup.
+
+EXPLORATORY, read after: the second row splits by whether the word's definition says "place". Says it early: Venue 56 -> 75, Locale 60 -> 90, Destination 65 -> 88. Never says it: Address 50 -> 25, Spot 46 -> 10, Whereabouts 45 -> 12. (Place itself 58 -> 13 and Site 64 -> 26 say it in a later or self-referring sense.) Hypothesis: a definition that is silent is being counted as a no. To test: silence = still unknown, look once more. Not run.
