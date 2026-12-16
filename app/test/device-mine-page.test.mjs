@@ -15,7 +15,7 @@ function page({ role = 'guest', mine = false, audience = 'me', helpers = [], con
   const shown = [], written = [], said = {};
   const el = (id) => ({ id, value: '', set textContent(t) { said[id] = t; }, get textContent() { return said[id] || ''; }, style: {}, disabled: false });
   const fields = { aerr: el('aerr'), aaddr: { ...el('aaddr'), value: 'me@fastmail.com' }, apass: { ...el('apass'), value: 'abcdefghijklmnop' }, alabel: el('alabel'), aok: el('aok') };
-  const window = { addEventListener() {}, PIM_TRUST: { helpersOf: () => helpers } }; window.parent = window;
+  const window = { addEventListener() {}, PIM_TRUST: { helpersOf: () => helpers, trustOf: () => null } }; window.parent = window;
   const ctx = vm.createContext({
     console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, PIM_TRUST: window.PIM_TRUST, addEventListener() {}, removeEventListener() {}, window, LOG: [], D: {}, U: {}, location: {}, navigator: {},
     document: { getElementById: (id) => fields[id] || null }, confirm: () => confirmed, alert() {},

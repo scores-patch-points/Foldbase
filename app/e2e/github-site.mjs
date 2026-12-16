@@ -407,6 +407,43 @@ try {
   await waitFor(() => gil.me.run(`(document.getElementById('snack')?.textContent || '').includes('Your website is online')`), 'the message');
   ok('and says so when it is up, without opening anything over what they are doing', await gil.me.run(`!document.querySelector('#modal.on')`));
 
+  /* ---- gil disconnects ---- */
+  await gil.me.run(`window.confirm = () => true; openSite('d1')`);
+  await gil.press('Disconnect GitHub');
+  await waitFor(() => gil.me.run(`document.querySelector('#siteui .so-card button')?.textContent === 'Put it online'`), 'Put it online again');
+  const askedSoFar = gh.state.requests.length;
+  await gil.press('Put it online');
+  const after = await waitFor(() => gil.me.run(`document.querySelector('#modal.on #sheet > .sodlg')?.dataset.screen || null`), 'a screen');
+  await sleep(1500);
+  ok('after Disconnect, Put it online asks him again: the code went with it', after === 'start' && gh.state.requests.length === askedSoFar, `${after}, ${gh.state.requests.length - askedSoFar} requests to GitHub`);
+  await gil.me.run('closeM()');
+
+  /* ---- hal's phone closes the tab while the website is being switched on ---- */
+  gh.person('hal');
+  gh.state.auto = true;
+  let halfway = false;
+  gh.state.before = (method, path) => (method === 'POST' && path === '/repos/hal/website/pages' ? new Promise(() => { halfway = true; }) : null);
+  const hal = await somebody({ account: 'hal' });
+  await hal.readyToPut();
+  await hal.press('Put it online');
+  await hal.screen('start');
+  await hal.dialog('I have an account');
+  await hal.screen('narrow');
+  await hal.unfold();
+  await hal.dialog('My GitHub account is empty');
+  await hal.screen('allow');
+  await hal.bring(gh.key('hal'));
+  await waitFor(() => halfway, 'the moment before it is switched on');
+  await hal.me.reload();
+  gh.state.before = null;
+  await sleep(800);
+  await hal.ready();
+  await hal.me.run(`openSite('d1')`);
+  const back = await waitFor(() => hal.me.run(`document.querySelector('#siteui .so-card button')?.textContent === 'Put it online'`), 'Put it online after the reload').then(() => true, () => false);
+  ok('closed halfway, he comes back to Put it online and not to a website that will never appear', back);
+  await hal.press('Put it online');
+  ok('and one press finishes it, without going back to GitHub’s pages', (await hal.screen('live')).includes('hal.github.io/website') && (await hal.me.run('window.__opened.length')) === 0);
+
   /* ---- what Foldbase said on the way, all of it ---- */
   const words = said.join('\n').toLowerCase();
   for (const w of ['repo', 'branch', 'token', 'commit', 'dns']) ok(`nobody was shown the word “${w}”`, !words.includes(w), words.includes(w) ? words.slice(Math.max(0, words.indexOf(w) - 120), words.indexOf(w) + 120) : '');

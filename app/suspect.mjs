@@ -21,7 +21,8 @@
 //   SLOW: `judge()` hands every report about a place to `immune.immune()`: harm needs a QUORUM of INDEPENDENT witnesses (QUORUM: witnesses, and distinct addresses by `effectiveN`). Only then is the
 //         place CONFIRMED, which holds it suspect past the startle's own wait until valid answers bring it back. One device's own incidents are ONE voice, whatever their number. Reports with no
 //         harm in them come back 'repair' (commons-immune: "lagging is not malicious").
-// Both are recommendations about an OBJECT (a place is the engine's `route` / `shelf` object, commons-security.mjs OBJECT_KINDS). Nothing here weaves, signs, deletes, drops a route, or changes what
+// Both are recommendations about an OBJECT (a place is the engine's `route` / `shelf` object, commons-security.mjs OBJECT_KINDS). The engine takes one of them: a pass it starts by itself leaves a waiting place out
+// (`rest`), while another place that keeps things is there. Nothing here weaves, signs, deletes, drops a route, or changes what
 // the log folds to: with it on and with it off every device ends in the same state (app/test/suspect.test.mjs; the gate pattern of commons-gate.test.mjs). A throw inside it is swallowed (`safe`).
 // Private to this device, in memory only, bounded, forgotten at a restart (a device that has just opened asks every place once); it is never written to the log or sent anywhere.
 //
@@ -231,8 +232,11 @@ export function makeSuspect({ self = new Set(), witness = () => null, sticks = (
   /** the order to dial places in, advice: those waiting go last, never dropped. Ties keep their order. */
   const order = (uris, at = tick) => { const list = [...(uris || [])], rank = new Map(list.map((u, i) => [u, i])); return list.sort((a, b) => ((waitLeft(a, at) > 0) - (waitLeft(b, at) > 0)) || (rank.get(a) - rank.get(b))); };
 
+  /** the routes a pass the engine started by itself goes to: a place still waiting is left out until its wait is over, unless no place that keeps things would be left. A pass someone asked for is not put through this. */
+  const rest = (routes) => { const list = [...(routes || [])], out = list.filter((r) => r.direct || r.live || waitLeft(r.uri, tick + 1) <= 0); return out.some((r) => !r.direct && !r.live) ? out : list; };
+
   const api = {
-    wrap, tap, served, cleared, settle, witnessed, judge, close, standing, lagOf, order, waitFor: waitLeft,
+    wrap, rest, tap, served, cleared, settle, witnessed, judge, close, standing, lagOf, order, waitFor: waitLeft,
     get tick() { return tick; },
     /** one row for a place, for what the person sees: nothing when it is fine */
     row(uri) { const s = standing(uri); return s.state === 'ok' ? {} : { standing: s }; },
@@ -241,7 +245,7 @@ export function makeSuspect({ self = new Set(), witness = () => null, sticks = (
     forget() { places.clear(); immune.forget(); dirty = false; },
   };
   // nothing in here may reach the engine: every method is wrapped, and a failure gives the answer that changes nothing (`wrap` hands the routes back as they came)
-  const safe = {}; for (const k of Object.keys(api)) { const f = Object.getOwnPropertyDescriptor(api, k); if (typeof f.value === 'function') safe[k] = (...a) => { try { return f.value(...a); } catch (e) { safe.errors++; return k === 'wrap' ? a[0] : k === 'row' ? {} : k === 'view' ? [] : k === 'order' ? [...(a[0] || [])] : undefined; } }; else Object.defineProperty(safe, k, f); }
+  const safe = {}; for (const k of Object.keys(api)) { const f = Object.getOwnPropertyDescriptor(api, k); if (typeof f.value === 'function') safe[k] = (...a) => { try { return f.value(...a); } catch (e) { safe.errors++; return k === 'wrap' || k === 'rest' ? a[0] : k === 'row' ? {} : k === 'view' ? [] : k === 'order' ? [...(a[0] || [])] : undefined; } }; else Object.defineProperty(safe, k, f); }
   safe.errors = 0;
   return safe;
 }

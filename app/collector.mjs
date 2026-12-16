@@ -4,7 +4,7 @@
 //   anything sent to an address -> a row of that inbox's table, and an `auto-event` whose path is the address's label, so automations can act on it
 // A node that also runs automations says so on each visit (`runsEvery`, in seconds): a Cloudflare inbox then leaves its automations to this node.
 import { collect as collectForm, openSealed, answerEvent, foldForms } from './forms.mjs';
-import { inboxClient, addressSource } from './inbox/client.mjs';
+import { inboxClient, addressSource, shareOwnerKeys } from './inbox/client.mjs';
 import * as M from './forms-matrix.mjs';
 import { materialize } from './relational.mjs';
 import { sha } from './engine.mjs';
@@ -67,6 +67,7 @@ async function takeArrivals(space, account, boundToForms, fetcher, runsEvery) {
 }
 
 export async function collectSpace(space, { fetcher, runsEvery } = {}) {
+  await shareOwnerKeys(space);   // on one of the owner's devices: a device marked as theirs since can publish
   const forms = heldForms(space), inboxes = space.inboxAccounts().use, out = { added: 0, unreadable: 0, errors: [] };
   const tally = (r) => { out.added += r.added; out.unreadable += r.unreadable; };
   for (const { id, tb, conf } of forms) {

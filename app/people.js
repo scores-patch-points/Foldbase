@@ -609,7 +609,7 @@ const PROV = {
 };
 /* Which devices may hold the accounts (pim-trust.mjs): only helpers the founder approved, each under the key it was approved with. An account is sealed to every approved
    helper, so the password is typed once and any of them that is on keeps the mail coming; one approved later is given it by the others. */
-function helperStates() { return window.PIM_TRUST ? PIM_TRUST.helpersOf(ENGINE.view(), ENGINE.members()) : []; }
+function helperStates() { return window.PIM_TRUST ? PIM_TRUST.helpersOf(ENGINE.view(), ENGINE.members(), PIM_TRUST.trustOf(ENGINE)) : []; }
 function approvedHelpers() { return helperStates().filter((h) => h.approved); }
 // who may approve a helper to hold mail accounts: the device that made the space, and a device it named as its own after comparing codes (Devices → check, then "this is mine")
 const isMine = () => ENGINE.role === 'founder' || (typeof ENGINE.members === 'function' && ENGINE.members().some((m) => m.self && m.mine));

@@ -28,6 +28,8 @@ export function makeReserve() {
       draws.push(d);
       return d;
     },
+    /** a member takes a host back out of the reserve. What was already drawn stays on the books. */
+    release(host) { return pledged.delete(host); },
     /** who pledged what, what is free, what was drawn and for what. The whole reserve, inspectable. */
     audit() {
       return {

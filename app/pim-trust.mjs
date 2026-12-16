@@ -10,9 +10,8 @@
 //   - So a helper holds accounts only when a founder-level entry approves it, naming the device AND the key it was approved with. A later announcement
 //     with another key does not move an approval; it has to be approved again.
 //
-// Typed gap: the engine names a device by the first 8 hex characters of its key (writers, grants and members all do). An entry written by an approved
-// helper (an account passed on to another approved helper) is recognized by that id, so its strength is the engine's own, not more. What an approval pins
-// is the full key and the encryption key.
+// EVERY ONE OF THESE DECISIONS IS MADE ON THE SIGNATURE. An entry's writer name is text; what counts is which key wrote and signed the entry (engine `authors`, writers.mjs), compared whole with the
+// keys entitled. `trustOf(space)` is that: the owner's keys and the question. With none given, nothing is approved and nothing is delivered.
 // Whose devices count as the maker's: the one that made the space, and any device the maker NAMED as its own (engine markMine), which it can do only for a
 // device whose code it compared, and which it can take back. A named device may approve a helper and hand it an account (the maker's phone, a second
 // laptop); a device that merely joined may not, so a person invited to the space, or a link that leaked, never holds anyone's mail.
@@ -22,30 +21,38 @@
 // Typed gap: naming is one-way trust in the maker's judgement of a code compared aloud; it is as strong as that comparison.
 
 const isGuest = (writer) => String(writer).startsWith('guest.');
-/** the device id a writer name carries: `guest.612aa2ea.2008` and `612aa2ea.2008` are both device 612aa2ea */
+/** the device id a writer name carries: `guest.612aa2ea.2008` and `612aa2ea.2008` are both device 612aa2ea. For showing only: a name decides nothing. */
 export const writerId = (writer) => String(writer).split('.')[isGuest(writer) ? 1 : 0];
 
 /** the devices the maker named as theirs (engine markMine, after comparing each one's code): the pubs of members() rows that say `mine` */
 export const ownedPubs = (members) => new Set((members || []).filter((m) => m && m.mine === true && typeof m.pub === 'string').map((m) => m.pub));
-const isOwnedWriter = (writer, owned) => {
-  if (!owned || !owned.size) return false; const id = writerId(writer);
-  return /^[0-9a-f]{8}$/.test(id) && [...owned].some((p) => p.startsWith(id));   // regex-ok: a device id
-};
+
+/** what every rule here is asked against: the keys of the owner's devices, and who wrote and signed an entry. The device that made the space is the owner's even before it has published a key to be written to. */
+export function trustOf(space, members = space.members()) {
+  const owned = ownedPubs(members);
+  if (space.devicePub && space.role !== 'guest') owned.add(space.devicePub);
+  return { owned, authors: (e) => space.authors(e) };
+}
+const signers = (e, trust) => (e && trust && typeof trust.authors === 'function' ? trust.authors(e) : []);
 
 /**
- * An entry written by a founder-level device: the one that made the space, or a device it named as its own (`owned`, ownedPubs), and verified against the space's own grants.
- * A device is named only by the maker, after its code was compared, so a link that leaked, or a person who joined, is never one. What this lets a named device do is what
- * the maker could do about mail accounts and nothing wider: the other things the maker alone may write (the space's frame, its routes) stay the maker's, in the engine.
+ * An entry written and signed by a founder-level device: the one that made the space, or a device it named as its own.
+ * A device is named only by the maker, after its code was compared. What this lets a named device do is what the maker could do about mail accounts and nothing wider:
+ * the other things the maker alone may write (the space's frame, its routes) stay the maker's, in the engine.
  */
-export const founderLevel = (e, owned) => !!e && e.ok === true && (!isGuest(e.writer) || isOwnedWriter(e.writer, owned));
+export const founderLevel = (e, trust) => signers(e, trust).some((k) => trust.owned.has(k));
 
-/** the helpers approved to hold accounts: Map of device -> { box, at, by }. The last approval entry for a device counts; one a guest wrote (not named as the maker's) counts for nothing.
+/** the entries of `L` that something in `L` withdraws. Anyone may withdraw, so it is only ever read in the direction that takes trust away. */
+const withdrawn = (L) => new Set(L.filter((e) => e.op === 'retract' && e.body).map((e) => e.body.of));
+
+/** the helpers approved to hold accounts: Map of device -> { box, at, by }. The last approval entry for a device that a founder-level device signed counts. An approval that was withdrawn is off; a refusal stays
+ *  one whoever withdraws it, until a later approval.
  *  Typed gap: when a device stops being named, what it wrote stops counting, so an approval it superseded counts again; the maker takes that back by revoking the helper. */
-export function approvals(L, owned) {
-  const out = new Map();
+export function approvals(L, trust) {
+  const out = new Map(), off = withdrawn(L);
   for (const e of L) {
-    if (e.op !== 'pim-ok=' || !e.body || typeof e.body.dev !== 'string' || !founderLevel(e, owned)) continue;
-    if (e.body.on === true && typeof e.body.box === 'string') out.set(e.body.dev, { box: e.body.box, at: e.ts, by: e.writer });
+    if (e.op !== 'pim-ok=' || !e.body || typeof e.body.dev !== 'string' || !founderLevel(e, trust)) continue;
+    if (e.body.on === true && typeof e.body.box === 'string' && !off.has(e.id)) out.set(e.body.dev, { box: e.body.box, at: e.ts, by: e.writer });
     else out.delete(e.body.dev);
   }
   return out;
@@ -53,32 +60,32 @@ export function approvals(L, owned) {
 
 /**
  * The helpers that have announced themselves and are real devices of this space. `members` is engine members(): devices with a key the space verified.
- * The key returned is the verified one, never the announcement's. An announcement is ignored when it names a device other than the one that wrote it.
+ * The key returned is the verified one, never the announcement's. An announcement counts only when the device it names signed it.
  */
-export function announced(L, members) {
+export function announced(L, members, trust) {
   const known = new Map(members.map((m) => [m.pub, m])), out = new Map();
   for (const e of L) {
     if (e.op !== 'pim-helper=' || !e.body || typeof e.body.dev !== 'string') continue;
     const m = known.get(e.body.dev);
-    if (!m || !m.box || !e.body.dev.startsWith(writerId(e.writer))) continue;
+    if (!m || !m.box || !signers(e, trust).includes(e.body.dev)) continue;
     out.set(e.body.dev, { dev: m.pub, box: m.box, name: String(e.body.name || m.name || '').slice(0, 60) });
   }
   return [...out.values()];
 }
 
 /** the announced helpers, each with what the person has decided: approved (with the key it was approved with), waiting, or approved before under another key */
-export function helpersOf(L, members) {
-  const appr = approvals(L, ownedPubs(members));
-  return announced(L, members).map((h) => {
+export function helpersOf(L, members, trust) {
+  const appr = approvals(L, trust);
+  return announced(L, members, trust).map((h) => {
     const a = appr.get(h.dev);
     return { ...h, approved: !!a && a.box === h.box, rekeyed: !!a && a.box !== h.box };
   });
 }
 
-/** may a helper act on this account entry (one that names it)? The maker's own devices (the maker, and those it named), and an approved helper passing an account on with `fwd` */
-export function mayDeliver(e, appr, owned) {
-  if (founderLevel(e, owned)) return true;
-  return e.ok === true && e.body?.fwd === true && [...appr.keys()].some((dev) => dev.startsWith(writerId(e.writer)));
+/** may a helper act on this account entry (one that names it)? Signed by one of the owner's devices, or by an approved helper passing an account on with `fwd` */
+export function mayDeliver(e, appr, trust) {
+  if (founderLevel(e, trust)) return true;
+  return e.body?.fwd === true && signers(e, trust).some((k) => appr.has(k));
 }
 
 /** the account as the person gave it (what the page sealed), made again from what a helper keeps, so an approved helper can seal it to another */

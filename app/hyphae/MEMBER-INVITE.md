@@ -65,6 +65,12 @@ joiner never writes, made-up device never sent. An eleventh took a gap's deliver
 - **Key change:** the new key goes to listed devices only, so a friend is cut off with its member.
 - **Who brought whom:** nothing records it for a forwarded link.
 
+## Since 15 Dec 2026: what a removal does
+The three bullets above about `removeDevices`, the key change and writer naming describe aff4ba7. Now:
+- Whoever stays keeps the grants they had, the right to invite among them (unless the founder's rule says members do not add people), so a kept member's friends go on counting, and the new key is wrapped for them too, at a removal and at `rotateKeys`.
+- Whoever is here only through a device that goes, goes with it: a friend under the member's grant, and a device that came in on the link made for the member (`sponsorLink`), with no separate `prune`. The founder can also take out such a friend alone.
+- Still open: a friend who opened the founder's OWN link, passed on by a member (a typed gap in the test file). Nothing says who passed it on.
+
 ## What the founder's rules list closed, and what it did not (added with `rules.mjs`; run: `app/test/rules.test.mjs`, 9 tests, and the twins below)
 The finding above stands for a pocket with NO rule written: a link carries read and write, the key in it signs grants, and the founder's "no" has nothing to stand on. Two of the typed gaps are now closed where the founder has said so:
 - **Q0 (a second person on the same link) and Q4 (a device a member makes up from the link): closed when the founder's rule is "only I add people" (or "I approve each new device").** The link then carries read only, so the key in it cannot sign a write; a device that arrives looks and cannot change anything until the founder's own grant (`space.letIn`, signed by the account itself) says it may; that grant carries no right to hand on, so a device let in cannot let in another. The twins are `Q0 ... with the founder's rule on` and `Q4 ... with the founder's rule on` in `member-invite-falsify.test.mjs`; the two original gap tests are left as they were and still fail as todo, because with no rule written the same scene still adds people. `rules.test.mjs` test 2 drives the same attacks with a modified client (the engine's own READ_ONLY check bypassed) and asserts the controls first; test 8 asks the engine, for each of the six pairs of values, whether a person who opens the link writes at once, waits, or only looks, and the screen's sentence is that answer.

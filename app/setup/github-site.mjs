@@ -12,7 +12,8 @@
 // WHAT IT TAKES, in the person's account: a place it has just made, an empty place the person made for it, or one already holding this website. A
 // website made by Foldbase that this device did not sign is taken only when the person says it is the same one. Anything else is looked at and left
 // alone, whatever it is called. There is no call here that deletes a place.
-// WHERE THE KEY GOES: api.github.com, in the Authorization header, and this device's own secrets (site-publish.mjs keeps it with the connection).
+// WHERE THE KEY GOES: api.github.com, in the Authorization header, and this device's own secrets: with the connection once there is one and, until then,
+// with `making`, so that a tab closed halfway can finish. A key that was refused is not kept.
 import { buildSite } from '../publish-site.mjs';
 import { LIST, reader } from '../site-bundle.mjs';
 import { domainOf, liveAt, places, publishSite } from '../site-publish.mjs';
@@ -242,7 +243,12 @@ export async function putOnline({ key, state, save, entries, who, own = '', use 
   if (built.some((f) => f.text.includes(key))) throw new Refused('leak');
   const api = client(key, fetcher);
   onStep('account');
-  const me = await whoAmI(api);
+  let me;
+  try { me = await whoAmI(api); }
+  catch (e) {
+    if (e.kind === 'key' && state.making?.token === key) { delete state.making.token; await save(state); }   // kept to finish with, and GitHub no longer knows it
+    throw e;
+  }
   const had = state.hosts.github || null;
   if (had && !same(had.owner, me.login)) throw new Refused('account', { step: 'account', name: had.owner });
   const hadSite = !had && await hasSite(api, me);
@@ -257,20 +263,29 @@ export async function putOnline({ key, state, save, entries, who, own = '', use 
         throw e;
       }
     }
-    state.making = { name: place.name, id: place.id };
+    // Until it is switched on this is not a connection. A closed tab runs nothing that could tidy up, so what is kept meanwhile must already be right:
+    // where it was going and the key to finish with, and no connection. site-publish.mjs saves as it works, and its saves are held to the same.
+    const already = !!had && same(had.repo, place.name);
+    const meanwhile = (s) => {
+      if (already) return save(s);
+      const { github, ...hosts } = s.hosts;
+      return save({ ...s, hosts });
+    };
+    state.making = { name: place.name, id: place.id, ...(already ? {} : { token: key }) };
     state.hosts.github = { owner: place.owner, repo: place.name, token: key, auto: true };
     if (!state.on) state.on = 'github';
-    await save(state);   // before anything is written there, so that a stop loses nothing
+    await meanwhile(state);   // before anything is written there
     try {
       onStep('pages');
-      const done = await publishSite(state, entries, { save, who, fetch: fetcher, replace: spot.replace ? ['github'] : [] });
+      const done = await publishSite(state, entries, { save: meanwhile, who, fetch: fetcher, replace: spot.replace ? ['github'] : [] });
       const r = done.results.github;
       if (!r?.ok) throw new Refused(FROM_PUBLISH[r?.code] || 'other', { step: 'pages', name: place.name, said: r?.error || '' });
       onStep('on');
       await switchOn(api, place, { sleep });
     } catch (e) {
-      // not connected until it is on: "Put it online" stays the thing to press. `making` remembers the place for the next try.
+      // "Put it online" stays the thing to press. `making` remembers the place for the next try, without the key that has just failed.
       if (had) state.hosts.github = { ...had, token: key }; else delete state.hosts.github;
+      delete state.making.token;
       await save(state);
       throw e;
     }
