@@ -105,6 +105,8 @@ export const ACTS = [
     'A device destroys its own keys for good ("dead": irreversible), or only withdraws (reversible).'),
   A('delete-for-good', 'seal', 'SEG·Figure', 'spec', 'built', 'symmetric', ['keys/seg-figure/sealed.mjs', 'objkey:'],
     'A stored file has a key of its own; deleting it for good is destroying that key.'),
+  A('shred-at-a-place', 'seal', 'SEG·Figure', 'nominated', 'built', 'symmetric', ['keys/seg-figure/file-record.mjs', 'export function fileRecords'],
+    'A file is sealed under a key of its own, and that key sits at each place in a small record; deleting the file for good removes the record, and what is left there no longer opens with the space key.', 'It takes nothing back from whoever opened the file, was sent a link to it, or copied the record first. A place that cannot remove anything keeps the record, and so does one that was away.'),
   A('split-key', 'seal', 'SEG·Figure', 'nominated', 'partly', 'symmetric', ['hyphae/vault.mjs', 'export function split'],
     'A key split k-of-n so that fewer than k shares tell nothing (Shamir over GF(2^8)).', 'Built and tested; no module outside test/ imports it, so no vault space exists yet.'),
   A('remove-device', 'provision', 'SEG·Figure', 'spec', 'built', 'none', ['engine.mjs', 'removeDevices'],
@@ -160,6 +162,8 @@ export const ACTS = [
     'One object is locked again for the readers named on a card, without changing the space key (the Resealer).', 'node-roles-data.mjs still says this cell is a gap: see the findings.'),
   A('add-password', 'seal', 'REC·Figure', 'nominated', 'built', 'symmetric', ['vendor/pharos/browser-store.mjs', 'addPassphrase'],
     'A space saved without a password gets one where it is: everything it keeps on this device is sealed again under keys made from the password (PBKDF2), and the device key kept beside it is deleted with the copies it opened. One switch decides; a stop before it changes nothing, a stop after it is finished by the next open.', 'What the browser\'s own storage keeps of deleted records until it compacts is out of reach (an overwrite is not an erasure), and a password the device remembers is kept as the device key was (stay-unlocked). Why it is needed: on 2026-12-14 (exploratory, one run) the raw bytes of a key the browser will not export were read from Chromium\'s IndexedDB files.'),
+  A('rotate-era', 'seal', 'REC·Pattern', 'nominated', 'built', 'mixed', ['keys/rec-pattern/eras.mjs', 'export function keepEras'],
+    'On a schedule, the founder\'s device makes a new key for new pieces of the log to be wrapped under, and leaves it for each admitted device, wrapped to that device\'s key. Nothing already stored is sealed again.', 'The interval is hand-set (a typed gap). It takes nothing back, it is not forward secrecy, and it happens only while the founder\'s device is opened.'),
   A('rekey-group', 'seal', 'REC·Pattern', 'spec', 'built', 'mixed', ['engine.mjs', 'rotateKeys'],
     'Gives every device that stays a new space key after someone leaves, or when the founder rotates it.', 'The `rekey` entry is woven at DEF·Figure, not REC·Pattern: see the findings.'),
 ];
@@ -178,7 +182,7 @@ export const MOVED = {
     'beside-carry.mjs': 'it carries that offer', 'pim-seal.mjs': 'it makes the mail key', 'agent-seal.mjs': 'it makes the agent\'s sealed files', 'live-crypto.mjs': 'it makes a sealed stream chunk',
     'recovery.mjs': 'it makes one object that holds the share link under a passphrase', 'pq-sign.mjs': 'it makes a second signature on one signed batch (and checks it, and pins the key that made it: ALSO)',
   },
-  'seg-figure': { 'sealed.mjs': 'it cuts one file for good by destroying its key' },
+  'seg-figure': { 'sealed.mjs': 'it cuts one file for good by destroying its key', 'file-record.mjs': 'it cuts one file at a place by removing the record that holds its key' },
   'def-ground': { 'box.mjs': 'it says who may touch what on a relay' },
   'ins-ground': { 'agent-key.mjs': 'it makes the workspace key' },
   'sig-ground': { 'agent-want.mjs': 'it says what an outside agent wants of the whole space' },
@@ -186,6 +190,7 @@ export const MOVED = {
   'sig-pattern': { 'key-age.mjs': 'it keeps the record of how long the group\'s key has been held', 'lease-ablate.mjs': 'it keeps the record of what a pattern of use turned on, so the rest can be closed', 'rekey-rhythm.mjs': 'it keeps the record of when the founder changed the key, and whether that is a rhythm' },
   'seg-ground': { 'agent-gate.mjs': 'it draws the edge of what an outside agent sees of the whole space' },
   'def-pattern': { 'agent-lease.mjs': 'it delegates a bounded part of the owner\'s authority to an outside agent' },
+  'rec-pattern': { 'eras.mjs': 'it changes the key the group wraps new writing under, on a schedule' },
   'ins-pattern': { 'account-store.mjs': 'it founds the account (and also shares its space with the person\'s devices: a second cell, CON·Figure)', 'account-recovery.mjs': 'it makes the way back for a whole account', 'keylogin.mjs': 'it makes a person\'s way in from one secret, with no account' },
 };
 
@@ -236,6 +241,7 @@ export const UNPLACED = {
   'peers.mjs': 'placed: see STAYS',
   'people.js': 'page glue that opens what the mail key sealed (pim-seal); not a key act of its own',
   'portal-node.mjs': 'an outside person\'s node: derives its keys and names from their own secret (PORTALS.md); no cell chosen: reading needed',
+  'pulse.mjs': 'the common pulse (off by default): makes its cover objects and their names from a keyed hash, so they cannot be told from sealed objects and their names. It seals nobody\'s data; no cell chosen',
   'portal.mjs': 'outside people\'s data sealed and signed under a key they can take back (PORTALS.md); no cell chosen: reading needed',
   'security-demo.mjs': 'a demonstration of the commons security suite',
   'place-delete.mjs': 'works out the keyed name a deleted file is kept under at a place, and opens its list of pieces, so the pieces can be taken away',

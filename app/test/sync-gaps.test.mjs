@@ -246,11 +246,11 @@ test('a file link opens the version it was made for and nothing later: the later
   const v2 = v1.slice(); v2[15_000] ^= 1; const h2 = sha(v2); A.blobs.put(h2, v2, 'application/octet-stream');
   A.append('file+', { ws: 'w1', hash: h2, name: 'plan.bin', size: v2.length, type: 'application/octet-stream', at: 'now', prev: f1.e.id }); A.append('retract', { of: f1.e.id });
   await rounds(2, A);
-  const s = N.parseFileShare(pinned), pass = N.httpCarrier(s.routes[0], { spaceKey: parseJoin(link).key });   // the pass is given too, so only the key stands in the way
+  const s = N.parseFileShare(pinned), key = parseJoin(link).key, pass = N.sealedBlobNames(Object.assign(N.httpCarrier(s.routes[0], { spaceKey: key }), { routeUri: r.url }), N.nameSealer(key));   // the pass is given too, and the relay's own names, so only the key stands in the way
   const n2 = await A.blobName(h2);
   assert.ok((await pass.list()).includes(n2), 'the later version is on the relay');
   assert.equal(await N.getFile(pass, await N.importKey(s.key), n2), null, 'the link\'s key does not open it');
-  assert.ok(await N.getFile(pass, await N.importKey(await N.deriveFileKeyHex(parseJoin(link).key, h2)), n2), 'its own key does');
+  assert.ok(await N.getFile(pass, await N.importKey(N.parseFileShare(await A.shareFile(h2)).key), n2), 'its own key does');
 });
 
 test('a device that was closed while a file was shared has the listing and the bytes within three passes of opening again, with nothing new from the sender', async () => {
