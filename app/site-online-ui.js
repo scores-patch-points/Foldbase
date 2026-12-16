@@ -8,8 +8,7 @@
 (function () {
   let G = null, loading = null;
   const load = () => loading || (loading = Promise.all([import('./setup/github-site.mjs'), import('./site-publish.mjs')]).then(([g, p]) => (G = { ...g, P: p }), (e) => { loading = null; throw e; }));
-  const readState = async () => G.P.readState(await ENGINE.hostingSecret());
-  const save = (state) => ENGINE.keepHostingSecret(JSON.stringify(state));
+  const readState = async (space = ENGINE) => G.P.readState(await space.hostingSecret());
   const told = () => { if (window.sitePublishReload) sitePublishReload(); render(); };   // the rest of the Website page reads what is kept again
 
   // screen: '' when no dialog is wanted. run: the one putting-online that may be going. own: the place the person is making themselves.
@@ -110,7 +109,7 @@
   function unwatch() { clearInterval(SO.watch); SO.watch = null; }
 
   /* ---- doing it ---- */
-  let key = '';   // the code that was brought back, for as long as this page is open: what is kept is kept by github-site.mjs, once it works
+  let key = '';   // the code that was brought back, held here only until there is a connection that keeps it: after that Disconnect has to be able to forget it
   async function run({ use = '', fresh = false, quiet = false } = {}) {
     if (SO.run || !key) return;
     if (typeof UNSAVED !== 'undefined' && UNSAVED && !(await keepNow())) return;   // somewhere to keep the code first
@@ -127,9 +126,9 @@
     };
     try {
       await load();
-      const state = await readState();
+      const state = await readState(space);
       const out = await G.putOnline({
-        key, state, save, entries: LOG, who: typeof ENGINE.owner === 'function' ? ENGINE.owner() : undefined, own: use || fresh ? '' : SO.own, use, fresh,
+        key, state, save: (s) => space.keepHostingSecret(JSON.stringify(s)), entries: LOG, who: typeof ENGINE.owner === 'function' ? ENGINE.owner() : undefined, own: use || fresh ? '' : SO.own, use, fresh,
         onStep: (step) => {
           if (me.stop || space !== ENGINE) throw new G.Refused('stopped');
           SO.step = step;
@@ -137,7 +136,7 @@
           else if (!quiet && SO.screen === 'work' && showing()) draw();
         },
       });
-      SO.own = ''; SO.step = 'wait';
+      key = ''; SO.own = ''; SO.step = 'wait';
       if (SO.screen === 'work' && showing()) draw();
       told();
       const pace = window.EODB_GITHUB_WAIT || {};   // a test waits less; nothing else is taken from it
@@ -170,6 +169,7 @@
     async put() {
       if (SO.run) return go('work');
       try { await load(); } catch (e) { snack('This didn’t load. Check that you are online.'); return; }
+      if (!key) key = (await readState()).making?.token || '';   // cut off last time, by a closed tab: it finishes with the code it had
       if (key) return run();
       go('start');
     },
@@ -180,7 +180,11 @@
       key = '';
       go('again', { name: conf ? conf.repo : 'website' });
     },
-    retry() { if (key) return run(); this.redo(); },
+    async retry() {
+      if (!key) { const conf = (await readState()).hosts.github; key = (conf && conf.auto && conf.token) || ''; }   // GitHub could not build it: it is connected already
+      if (key) return run();
+      this.redo();
+    },
     redo() { go(SO.back || 'start'); },
     same() { run({ use: SO.name }); },
     another() { run({ fresh: true }); },

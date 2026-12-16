@@ -229,6 +229,8 @@ test('a device marked as the owner\'s changes the form and publishes it', async 
   assert.equal(await owner.verifyMember(phone.devicePub, await phone.myCode()), true);
   owner.markMine(phone.devicePub);
   await sync();
+  await I.shareOwnerKeys(owner);   // what the owner's app does by itself: the phone is given the owner's key for the inbox
+  await sync();
   await Data.publishForm(phone, { table: 'Volunteers', title: 'Sign up to drive' });
   assert.ok((await served()).includes('Sign up to drive'));
   await sync();

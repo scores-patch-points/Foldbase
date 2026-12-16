@@ -15,7 +15,7 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import * as I from '../vendor/pharos/identity.mjs';
 import * as Seal from '../keys/ins-figure/pim-seal.mjs';
-import { ownedPubs, approvals } from '../pim-trust.mjs';
+import { ownedPubs, approvals, trustOf } from '../pim-trust.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -86,7 +86,7 @@ test('a stranger that writes its own box key under an unguested name is not take
   // nor can it approve itself as a helper, which is how an account's password would be passed to it (pim.mjs)
   S.append('pim-ok=', { dev: pub, box: S.boxPublic, on: true }); await w.sync(S, w.A);
   assert.ok(w.A.view().some((e) => e.op === 'pim-ok=' && e.body.dev === pub), 'control: its approval reached the maker');
-  assert.equal(approvals(w.A.view(), ownedPubs(w.A.members())).has(pub), false);
+  assert.equal(approvals(w.A.view(), trustOf(w.A)).has(pub), false);
 });
 
 test('nor does writing another device\'s box key under such a name make that device the maker\'s own', async () => {

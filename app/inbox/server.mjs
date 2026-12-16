@@ -7,9 +7,12 @@
 //
 //   POST /in/:address            anyone: leave something               GET /f/:address   anyone: the address's page, if it has one
 //   GET  /  /about  /log         anyone: what is recorded, and what the operator could see
-//   POST /v1/inboxes             operator: { id, secretHash, pub }
-//   PUT / DELETE /v1/inboxes/:i/addresses/:a          owner: switch an address on / off        PUT .../:a/page   owner: its page
-//   GET  /v1/inboxes/:i/items    owner    GET / DELETE /v1/inboxes/:i/items/:name   owner: take one / shred it
+//   POST /v1/inboxes             operator: { id, secretHash, ownerHash, pub }
+//   PUT /v1/inboxes/:i/addresses/:a    owner's key: switch an address on        PUT .../:a/page   owner's key: its page
+//   DELETE /v1/inboxes/:i/addresses/:a     secret: switch an address off
+//   GET  /v1/inboxes/:i/items    secret    GET / DELETE /v1/inboxes/:i/items/:name   secret: take one / shred it
+// Two keys, because the inbox's secret is kept in its owner's space, where every member reads it. The secret collects and closes. What the public is served takes the owner's key, which only the owner's
+// devices hold (inbox/client.mjs), and which does everything the secret does. An inbox registered without an owner's key opens no address and takes no page.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,6 +22,8 @@ import { fileURLToPath } from 'node:url';
 import { sealReply } from '../forms.mjs';
 
 const HOUR = 3600_000;
+const OWNER_ONLY = 'only the owner’s devices can open an address or change its page';
+const NO_OWNER_KEY = 'this inbox was opened without an owner’s key, so it opens no address and takes no page: connect the server again from Foldbase';
 const ID = /^[a-f0-9]{32}$/, ITEM = /^[a-f0-9]{32}\.[a-f0-9]{24}$/, HEX64 = /^[a-f0-9]{64}$/;
 // typed in, not measured: what keeps an open address from being filled
 export const LIMITS = { item: 5 * 1024 * 1024, page: 16 * 1024 * 1024, waiting: 5000, waitingBytes: 500 * 1024 * 1024, posts: 30, windowMs: 10 * 60_000 };
@@ -133,7 +138,9 @@ export function serve(opts = {}) {
 
   function owner(req, res, inbox, rest) {
     const rec = read(at('inboxes', `${inbox}.json`));
-    if (!rec || !same(sha(bearer(req)), rec.secretHash)) return fail(res, 401, 'not your inbox');
+    const given = sha(bearer(req)), held = !!rec?.ownerHash && same(given, rec.ownerHash);
+    if (!rec || !(held || same(given, rec.secretHash))) return fail(res, 401, 'not your inbox');
+    if (!held && req.method === 'PUT' && rest.startsWith('addresses/')) return fail(res, 403, rec.ownerHash ? OWNER_ONLY : NO_OWNER_KEY);
     let m;
     if ((m = rest.match(/^addresses\/([^/]+)(\/page)?$/)) && ID.test(m[1])) {
       const file = at('addresses', `${m[1]}.json`), had = read(file), page = at('pages', m[1]);
@@ -178,10 +185,10 @@ export function serve(opts = {}) {
         if (!operator || !same(bearer(req), operator)) return fail(res, 401, 'the operator token is needed to open an inbox');
         return body(req, res, 4096, (b) => {
           const v = JSON.parse(b);
-          if (!ID.test(v.id) || !HEX64.test(v.secretHash) || !v.pub || v.pub.kty !== 'EC' || v.pub.d) return fail(res, 400, 'not an inbox');
+          if (!ID.test(v.id) || !HEX64.test(v.secretHash) || (v.ownerHash !== undefined && (!HEX64.test(v.ownerHash) || v.ownerHash === v.secretHash)) || !v.pub || v.pub.kty !== 'EC' || v.pub.d) return fail(res, 400, 'not an inbox');
           const file = at('inboxes', `${v.id}.json`);
           if (fs.existsSync(file)) return fail(res, 409, 'that inbox exists');
-          fs.writeFileSync(file, JSON.stringify({ secretHash: v.secretHash, pub: v.pub }), { mode: 0o600 });
+          fs.writeFileSync(file, JSON.stringify({ secretHash: v.secretHash, ...(v.ownerHash ? { ownerHash: v.ownerHash } : {}), pub: v.pub }), { mode: 0o600 });
           send(res, 201, { id: v.id });
         });
       }

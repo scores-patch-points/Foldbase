@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { materialize, parse, query as runSql, MATCH_BUDGET } from '../relational.mjs';
 import { deadSet } from '../history.mjs';
 import * as F from '../forms.mjs';
-import { newInbox, inboxClient, serverOrigin } from '../inbox/client.mjs';
+import { newInbox, inboxClient, serverOrigin, publisherFor, shareOwnerKeys } from '../inbox/client.mjs';
 import { collectSpace } from '../collector.mjs';
 
 /** something asked for that cannot be done: the words are for whoever asked. `status` is what an HTTP answer carries. */
@@ -415,7 +415,7 @@ export async function publishForm(space, { table, database, title, fields }, inb
   const m = model(space), t = findTable(m, table, database), shaped = tableForForm(t);
   // what goes out is built on the owner's own definition of the form, never on what somebody else wrote over it
   const had = F.formFor(space.view(), t.id, who);
-  const id = had ? had.id : F.randomHex(16), conf = had && had.owned ? JSON.parse(had.json) : F.defaultForm(shaped);
+  const conf = had && had.owned ? JSON.parse(had.json) : F.defaultForm(shaped);
   if (!Array.isArray(conf.def.pages)) { conf.def.pages = [{ name: 'page1', elements: conf.def.elements || [] }]; delete conf.def.elements; }
   if (fields) {
     const asked = fields.map((n) => { const f = findField(t, n); if (!f) throw new Refused(`"${t.name}" has no field "${n}". Its fields: ${listed(t.columns.map((c) => c.name))}`); const sf = shaped.f.find((x) => x.id === f.id); if (!F.askable(sf)) throw new Refused(`a form cannot ask for "${f.name}"`); return F.questionFor(sf, shaped.r); });
@@ -424,27 +424,31 @@ export async function publishForm(space, { table, database, title, fields }, inb
   if (title) conf.def.title = cleanName(title, 'form');
   if (!F.questions(conf.def).length) throw new Refused(`"${t.name}" has no field a stranger can answer: add one first`);
 
-  // the server first: nothing is written to the space unless the form can be received somewhere
-  const accounts = space.inboxAccounts().use.filter((a) => a.alwaysOn !== false);
+  // the server first: nothing is written to the space unless the form can be received somewhere. A page is put up with the owner's key for the inbox, so it goes through one this device holds that key for.
+  await shareOwnerKeys(space);
   const wanted = inbox.server ? serverOrigin(inbox.server) : null;
-  let account = wanted ? accounts.find((a) => a.server === wanted) : accounts.find((a) => a.server === conf.server) || accounts[0], registered = false;
-  if (!account && wanted) {
+  const accounts = space.inboxAccounts().use.filter((a) => a.alwaysOn !== false && (!wanted || a.server === wanted));
+  let at = await publisherFor(space, { address: had && had.id, server: conf.server, accounts }), registered = false;
+  if (!at && wanted) {
     if (!inbox.token) throw new Refused(`${wanted} needs its operator token to open an inbox: set FOLDBASE_INBOX_TOKEN`);
-    account = await newInbox({ server: wanted, operatorToken: inbox.token }); registered = true;
+    const account = await newInbox({ server: wanted, operatorToken: inbox.token, seal: (text) => space.sealForOwners(text) }); registered = true;
     space.append('inbox+', { id: account.id, json: JSON.stringify({ ...account, alwaysOn: true, registered: new Date().toISOString() }) });
+    at = { account, ownerKey: account.ownerKey };
   }
-  if (!account) throw new Refused('a public form needs a server that receives answers while your devices sleep, and this space has none. Connect one under "My cloud" in the app, or set FOLDBASE_INBOX_SERVER and FOLDBASE_INBOX_TOKEN (app/inbox/server.mjs is one you can run)', 409);
-  const client = inboxClient(account);
+  if (!at) throw new Refused(accounts.length ? 'this device cannot publish through this space’s server. Connect the server again under "My cloud" in the app, or open Foldbase on the device that connected it and then try again here' : 'a public form needs a server that receives answers while your devices sleep, and this space has none. Connect one under "My cloud" in the app, or set FOLDBASE_INBOX_SERVER and FOLDBASE_INBOX_TOKEN (app/inbox/server.mjs is one you can run)', 409);
+  const account = at.account, client = inboxClient(account, undefined, { ownerKey: at.ownerKey });
   try { await client.items(); } catch (e) { throw new Refused(`the inbox server at ${account.server} is not answering: ${e.message}`, 502); }
+  // an address stays with the inbox that opened it, so a form that was published through another one gets a new link
+  let id = had ? had.id : F.randomHex(16), fresh = !had;
+  try { await client.on(id); } catch (e) { if (e.status !== 409) throw e; id = F.randomHex(16); fresh = true; await client.on(id); }
 
   const { add, map } = F.missingFields(shaped, conf, () => newId('f'));
   for (const f of add) space.append('fld+', { tb: t.id, ...f });
   conf.map = map; conf.key ||= await F.newInboxKey(); conf.via = 'inbox'; conf.server = account.server;
-  space.append(had ? 'form=' : 'form+', { id, tb: t.id, json: JSON.stringify(conf) });
+  space.append(fresh ? 'form+' : 'form=', { id, tb: t.id, json: JSON.stringify(conf) });
   account.addresses[id] = { label: t.name };
   space.append('inbox=', { id: account.id, json: JSON.stringify(account) });
-  await space.settle();   // kept before anything is sent to it
-  await client.on(id);
+  await space.settle();   // kept before anything is served
   await client.page(id, F.buildPage({ id, conf, pub: conf.key.pub, submit: `/in/${id}`, lib: library() }));
   return { form: id, table: t.name, web_address: client.pageUrl(id), questions: F.questions(conf.def).map((q) => (typeof q.title === 'string' && q.title) || q.name), ...(registered ? { note: `A new inbox was opened on ${account.server} for this space.` } : {}) };
 }

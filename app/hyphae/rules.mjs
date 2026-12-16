@@ -46,13 +46,13 @@ export const byFounder = (by) => !String(by).startsWith('guest.');
  * The rules as set, from the entries of a log (raw entries: `{ id, kind, by, at, seen, of, body }`).
  * @param counted    (entry) => boolean: does the log vouch for this entry (a valid signature of a device that may speak as its writer), or is it this device's own? Default: yes
  * @param defaults   false (the default): the rules of THIS log. true: the person's defaults for pockets to come, which an account's log holds beside its own rules and which never change them
- * @param trustedBy  (writer) => boolean: whose word is a rule. A pocket: the device that made it (not a guest). The account's defaults: also the devices the person has marked as theirs. Default: not a guest
+ * @param trustedBy  (writer, entry) => boolean: whose word is a rule. A caller that trusts particular devices asks who signed the entry: the writer is only a name. A pocket: the device that made it (not a guest). The account's defaults: also the devices the person has marked as theirs. Default: not a guest
  * @returns { [rule]: { value, id, by, at, contested } } for each rule that has been set; a rule nobody has set is absent
  */
 export function readRules(entries, { counted = () => true, trustedBy = byFounder, defaults = false } = {}) {
   const all = new Map(), out = {};
   for (const e of entries) if (e && typeof e.id === 'string') all.set(e.id, e);
-  const word = (e) => trustedBy(e.by) && counted(e);   // one test for every entry, retractions too: a guest's word is skipped by the default `trustedBy`
+  const word = (e) => trustedBy(e.by, e) && counted(e);   // one test for every entry, retractions too: a guest's word is skipped by the default `trustedBy`
   const gone = new Set();
   for (const e of all.values()) if (e.kind === 'retract' && word(e)) for (const id of e.of || []) gone.add(id);
   const live = [...all.values()].filter((e) => isRuleEntry(e, defaults) && !gone.has(e.id) && word(e));

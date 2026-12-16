@@ -29,6 +29,7 @@ import * as Car from '../vendor/pharos/carrier.mjs';
 import { gate } from '../vendor/pharos/gate.mjs';
 import * as N from '../net.mjs';
 import * as RS from '../rules-space.mjs';
+import * as PQ from '../keys/con-figure/pq-wrap.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -73,11 +74,18 @@ function raw(w, { key = I.generateKey(), writer = `guest.${key.pub.slice(0, 8)}.
     send: async (k = w.j.key) => Car.publish(h, await carrierFor(w, k)),
     /** a box key the founder could wrap a new key to: signed by this device's key, as engine.mjs ensureBox signs it */
     boxKey: async () => {
-      const pair = await globalThis.crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
-      const body = { device: d.key.pub, box: hex(new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', pair.publicKey))) };
+      d.boxSecret = PQ.newBox().secret;
+      const body = { device: d.key.pub, box: PQ.boxPublic(d.boxSecret) };
       body.sig = I.signBytes(d.key.priv, new TextEncoder().encode(`eodb-box/1|${h.name}|${body.device}|${body.box}`));
       assert.equal(boxKeyValid(h.name, body), true, 'the box key made here is one the engine accepts');
       core.weave(h, { cell: 'DEF·Figure', kind: 'box-key', addr: `box-key:${d.id}`, body }); return body;
+    },
+    /** what a device that stayed does about a key change: read it at the relay under the key it holds, and open the wrap made to it. The new key, or null when none was wrapped for this device. */
+    follow: async (old) => {
+      const c = await carrierFor(w, old);
+      for (const n of await c.list()) { if (!Car.parseName(n)) continue; const b = await c.get(n).catch(() => null); if (!b) continue;
+        for (const e of Car.segmentEntries(n, b).ents) if (e.kind === 'rekey' && e.body.from === keyId(old)) { const x = e.body.wraps[d.key.pub]; return x ? PQ.unwrapKey(d.boxSecret, x, { aad: `eodb-rekey/1|${h.name}|${e.body.from}` }) : null; } }
+      throw new Error('the key change is not at the relay');
     },
   };
   return d;
@@ -153,11 +161,12 @@ const delegated = (remove, capForm = 'exact') => memo(async () => {
     friendListed: F.devices().some((d) => d.pub === friend.key.pub), memberListed: F.devices().some((d) => d.pub === mem.pub), memberGrant: w.caps().some((c) => c.subject === mem.pub && c.rights.includes('grant')), memberCanGrant: grantable(),
     friendBoxReachedFounder: core.entries(F._handle).some((e) => e.kind === 'box-key' && e.body && e.body.device === friend.key.pub), stranger: await stranger(w) };
   const oldKey = w.j.key, removed = await F.removeDevices([gone.devicePub]);
-  say(F, 'founder after'); say(Mem, 'member after'); say(By, 'bystander after'); friend.say('friend after'); const sent = await friend.send(); await w.sync();
+  const friendKey = await friend.follow(oldKey);
+  say(F, 'founder after'); say(Mem, 'member after'); say(By, 'bystander after'); friend.say('friend after'); const sent = await friend.send(friendKey || oldKey); await w.sync();
   const rekey = core.entries(F._handle).find((e) => e.kind === 'rekey'), newKey = await currentKey(F);
   const after = { removed, friendSent: sent.published, friend: counts(F, 'friend after'), friendEarlier: counts(F, 'friend before'), member: counts(F, 'member after'), bystander: counts(F, 'bystander after'), memberEarlier: counts(F, 'member before'),
     founderReachesBystander: counts(By, 'founder after'), founderReachesMember: counts(Mem, 'founder after'), memberCanGrant: grantable(), memberCaps: w.caps().filter((c) => c.subject === mem.pub).map((c) => c.rights.join('/')),
-    wrapsFor: Object.keys(rekey.body.wraps), keyChanged: newKey !== oldKey, oldKeyReads: await readNames(w, oldKey), newKeyReads: await readNames(w, newKey), friendCapsInForce: friendCaps().length };
+    wrapsFor: Object.keys(rekey.body.wraps), friendReadsFounder: !!friendKey && (await readNames(w, friendKey)).includes('founder after'), keyChanged: newKey !== oldKey, oldKeyReads: await readNames(w, oldKey), newKeyReads: await readNames(w, newKey), friendCapsInForce: friendCaps().length };
   return { w, Mem, By, friend, mem, box, before, after, remove };
 });
 const delegatedMember = delegated('member', 'exact'), delegatedMemberPattern = delegated('member', 'pattern'), delegatedOther = delegated('other', 'exact');
@@ -233,7 +242,7 @@ function room(rights = ['read', 'write', 'grant']) {
     note: (m, text, key = m.key) => { const e = core.weave(m.h, { cell: 'INS·Figure', kind: 'note', addr: `note:${m.writer}:${text}`, body: { text } }); I.signIds(m.h, key, [e.id]); return e; },
     counted: (e) => Acc.verifyAccess(founder, { roots }).counted.has(e.id),
     /** the engine's own admission rule (engine.mjs admission over pharos gate), asked of one entry against the rest of the log */
-    admitted: (e) => { const replica = core.open('eodb', { writer: 'replica', store: core.memoryStore(), frame: false }); core.appendTo(replica, 'all.phr', core.entries(founder).filter((x) => x.id !== e.id)); return admission(gate(replica, { roots }), replica).filter(replica, [e]).ok.has(e.id); },
+    admitted: (e) => { const replica = core.open('eodb', { writer: 'replica', store: core.memoryStore(), frame: false }); core.appendTo(replica, 'all.phr', core.entries(founder).filter((x) => x.id !== e.id)); return admission(gate(replica, { roots }), replica, undefined, roots).filter(replica, [e]).ok.has(e.id); },
     grantable: (m, to, r = ['read', 'write']) => Acc.canGrant(founder, m.key.pub, { writer: to.writer, rights: r }, { roots }),
     capsOf: (m) => Acc.verifyAccess(founder, { roots }).caps.filter((c) => c.subject === m.key.pub),
     /** what removeDevices does to the grants, copied from engine.mjs as read at aff4ba7: each KEPT device is granted again at the root (read and write: `regrant`), the root vouches for what each
@@ -356,13 +365,42 @@ test('Q2 [engine+raw] removing a member who has no tie to the friend: the remova
   assert.equal(after.member, true, 'control: the kept member still writes and counts'); assert.equal(after.founderReachesMember, true, 'and reads what the founder writes next');
 });
 
-test('typed gap: removing one member leaves the other members\' right to invite, and the friends they brought, as they were', { todo: 'removeDevices re-grants each kept device at the root with read and write only and revokes the invite everything else hung from, so a kept member loses grant and every friend it brought is out, earlier entries too (engine.mjs removeDevices). Observed: the kept member could no longer grant, its friend (earlier entries too) no longer counted, and no new key was wrapped for the friend' }, async () => {
-  const { friend, before, after } = await delegatedOther();
+test('Q2 [engine+raw] removing one member leaves the other members\' right to invite, and the friends they brought, as they were', async () => {
+  const { friend, mem, before, after } = await delegatedOther();
   assert.equal(before.friend, true, 'control: the friend counted before'); assert.equal(before.memberCanGrant, true, 'control: the member could invite before');
   assert.equal(after.member, true, 'control: the kept member still writes'); assert.equal(after.bystander, false, 'control: the removal took effect');
   assert.equal(after.friendSent > 0, true, 'control: the friend\'s later entry was sent');
-  assert.deepEqual({ memberMayStillInvite: after.memberCanGrant, friendCountsNow: after.friend, friendWroteBeforeCounts: after.friendEarlier, friendGetsTheNewKey: after.wrapsFor.includes(friend.key.pub) },
-    { memberMayStillInvite: true, friendCountsNow: true, friendWroteBeforeCounts: true, friendGetsTheNewKey: true }, 'after the founder removed a different member, what the kept member and its friend have');
+  assert.deepEqual({ memberMayStillInvite: after.memberCanGrant, friendCountsNow: after.friend, friendWroteBeforeCounts: after.friendEarlier, friendGetsTheNewKey: after.wrapsFor.includes(friend.key.pub), friendReadsWhatTheFounderWroteAfter: after.friendReadsFounder },
+    { memberMayStillInvite: true, friendCountsNow: true, friendWroteBeforeCounts: true, friendGetsTheNewKey: true, friendReadsWhatTheFounderWroteAfter: true }, 'after the founder removed a different member, what the kept member and its friend have');
+  assert.ok(after.wrapsFor.includes(mem.pub));
+});
+
+test('Q3 [engine+raw] a key change with nobody removed is for a member\'s friend too', async () => {
+  const w = await world(1), [Mem] = w.joined, F = w.F, mem = await keyOf(Mem), mid = mem.pub.slice(0, 8);
+  Acc.grantCap(Mem._handle, w.K, { subject: mem.pub, writer: `guest.${mid}.*`, scope: '*', rights: ['read', 'write', 'grant'] }); await w.sync();
+  const friend = raw(w, { writer: `guest.${mid}.c1` });
+  Acc.grantCap(Mem._handle, mem, { subject: friend.key.pub, writer: friend.writer, scope: '*', rights: ['read', 'write'] });
+  await friend.boxKey(); await w.sync(Mem, F); friend.say('friend before'); await friend.send(); await w.sync();
+  assert.equal(counts(F, 'friend before'), true, 'control: the friend counts');
+  const oldKey = w.j.key; await F.rotateKeys();
+  const next = await friend.follow(oldKey);
+  assert.equal(next, await currentKey(F), 'the friend can open the new key');
+});
+
+test('Q2 [engine+raw] the founder can take out the friend alone: the grant the member gave ends with the removal, the member stays', async () => {
+  const w = await world(1), [Mem] = w.joined, F = w.F, mem = await keyOf(Mem), mid = mem.pub.slice(0, 8);
+  Acc.grantCap(Mem._handle, w.K, { subject: mem.pub, writer: `guest.${mid}.*`, scope: '*', rights: ['read', 'write', 'grant'] }); await w.sync();
+  const friend = raw(w, { writer: `guest.${mid}.c1` });
+  Acc.grantCap(Mem._handle, mem, { subject: friend.key.pub, writer: friend.writer, scope: '*', rights: ['read', 'write'] });
+  await friend.boxKey(); await w.sync(Mem, F); friend.say('friend before'); await friend.send(); await w.sync();
+  assert.equal(counts(F, 'friend before'), true, 'control: the friend counts');
+  const oldKey = w.j.key; await F.removeDevices([friend.key.pub]);
+  assert.equal(await friend.follow(oldKey), null, 'no new key for the friend');
+  assert.deepEqual(w.caps().filter((c) => c.subject === friend.key.pub), [], 'and no grant for it stands, though the member who signed one stays');
+  friend.say('friend after'); await friend.send(await currentKey(F)); say(Mem, 'member after'); await w.sync();
+  assert.ok((await readNames(w, await currentKey(F))).includes('friend after'), 'control: what it sent did arrive');
+  assert.equal(counts(F, 'friend after'), false); assert.equal(counts(F, 'member after'), true, 'control: the member carries on');
+  assert.equal(counts(F, 'friend before'), true, 'and what the friend wrote while it belonged stays');
 });
 
 test('Q2 [access+copy] what would have to change in the removal, as a model and not the engine: re-grant the members who stay WITH grant, and their friends go on counting; the one removed still takes theirs with them', () => {
@@ -385,7 +423,37 @@ test('Q2, Q3 [engine] a friend who opened the member\'s link, when the member is
   assert.equal(after.memberOut, true, 'control: the removed member knows it is out'); assert.equal(after.memberReadsFounder, false, 'and does not read what the founder writes next');
 });
 
-test('typed gap: when the founder removes a member, a device that member let in with the link stops counting and cannot read what the founder writes next', { todo: 'the friend\'s grant is signed by the invite key exactly as the member\'s is, so the log holds no record of who brought whom, and the founder\'s device list shows the friend as one more device (engine.mjs join, removeDevices). Observed: the friend went on counting and reading' }, async () => {
+// ---- [engine] the link made for a member: what comes in on it goes with the member ----------------------------------------------------------------------------------------------------------------------------
+/** the founder, a member and a bystander on the founder's link, and a friend on the link the founder made FOR the member. `earlier`: the founder first removes a fourth device, which ends the links and signs the kept grants again. */
+const sponsored = (earlier) => memo(async () => {
+  const w = await world(earlier ? 3 : 2), [Mem, Keep, Extra] = w.joined, F = w.F;
+  const Fri = await open({ join: await F.sponsorLink({ routes: [`relay:${w.r.url}`], for: Mem.devicePub }) });
+  const sync = (...who) => w.sync(F, Mem, Keep, Fri, ...who);
+  await sync(); say(Mem, 'member before'); say(Fri, 'friend before'); say(Keep, 'keeper before'); await sync();
+  if (earlier) { await F.removeDevices([Extra.devicePub]); await sync(); await sync(); }
+  const before = { member: counts(F, 'member before'), friend: counts(F, 'friend before'), keeper: counts(F, 'keeper before'), letIn: F.letInBy(Mem.devicePub).map((d) => d.pub), keeperLetIn: F.letInBy(Keep.devicePub).map((d) => d.pub) };
+  const oldKey = await currentKey(F), removed = await F.removeDevices([Mem.devicePub]);
+  say(F, 'founder after'); say(Mem, 'member after'); say(Fri, 'friend after'); say(Keep, 'keeper after'); await sync();
+  const rekey = core.entries(F._handle).find((e) => e.kind === 'rekey' && e.body.from === keyId(oldKey));
+  const after = { removed, member: counts(F, 'member after'), friend: counts(F, 'friend after'), friendReadsFounder: counts(Fri, 'founder after'), memberReadsFounder: counts(Mem, 'founder after'), keeper: counts(F, 'keeper after'), keeperReadsFounder: counts(Keep, 'founder after'),
+    friendOut: Fri.report().share.removed, friendEarlier: counts(F, 'friend before'), wrapsFor: Object.keys(rekey.body.wraps).sort(), friendGrants: w.caps().filter((c) => c.subject === Fri.devicePub).length };
+  return { w, Mem, Fri, Keep, before, after };
+});
+for (const [when, run] of [['', sponsored(false)], [', also after an earlier removal of somebody else', sponsored(true)]]) {
+  test(`Q2, Q3 [engine] when the founder removes a member, a device that member let in with the link made for them stops counting and cannot read what the founder writes next${when}`, async () => {
+    const { Fri, Keep, before, after } = await run();
+    assert.equal(before.member && before.friend && before.keeper, true, 'control: all three counted before the removal');
+    assert.deepEqual(before.letIn, [Fri.devicePub], 'the founder is told beforehand who would go with the member'); assert.deepEqual(before.keeperLetIn, [], 'and that nobody would go with the bystander');
+    assert.deepEqual([after.removed.removed, after.removed.kept], [2, 1], 'the member and the friend go, the bystander stays');
+    assert.equal(after.member, false); assert.equal(after.memberReadsFounder, false, 'control: the removal took effect');
+    assert.equal(after.keeper, true, 'control: a device that stays still writes and counts'); assert.equal(after.keeperReadsFounder, true, 'and reads what the founder wrote after the removal');
+    assert.deepEqual({ friendCountsNow: after.friend, friendReadsWhatTheFounderWroteAfter: after.friendReadsFounder, friendKnowsItIsOut: after.friendOut, friendGrants: after.friendGrants }, { friendCountsNow: false, friendReadsWhatTheFounderWroteAfter: false, friendKnowsItIsOut: true, friendGrants: 0 }, 'after the founder removed the member who let it in, what the friend has');
+    assert.deepEqual(after.wrapsFor, [Keep.devicePub], 'the new key is for the bystander alone');
+    assert.equal(after.friendEarlier, true, 'what the friend wrote while it belonged stays');
+  });
+}
+
+test('typed gap: a friend who opened the founder\'s OWN link, passed on by a member, goes when that member is removed', { todo: 'the founder\'s own link admits whoever holds it, and the friend\'s grant is signed by the invite key exactly as the member\'s and a bystander\'s are, so nothing in the log or on the founder\'s device says who passed it on. A link made for the member (sponsorLink, the tests above) is what says so. Observed: the friend goes on counting and reading' }, async () => {
   const { before, after } = await forwarded();
   assert.equal(before.friend, true, 'control: the friend counted before'); assert.equal(after.member, false, 'control: the removal took effect');
   assert.equal(after.memberReadsFounder, false, 'control: and the removed member reads nothing of the founder\'s next entry');
