@@ -14,7 +14,9 @@
 //
 // ESCAPE (the McCauley rule, commons-escape.mjs, with the reserve of commons-fdic.mjs). When a place stops answering for the `answers` standing, or its host is reclaimed (`reclaim({ uri | host })`), every file that
 // only that place holds is copied to a place of ANOTHER operator first, before any top-up: `escapePlan` plans it, the pledged reserve (`pledge(uri, member, capacity)`) is the fallback when no ordinary place can take it,
-// and every pledge, draw and reclaim is a line in the ledger (`audit()`), kept with the device's other small state when a `keep` port is given. Then the top-up above runs with the leaving place counted as gone.
+// and every pledge, draw and reclaim is a line in the ledger (`audit()`), kept with the device's other small state when a `keep` port is given. Then the top-up above runs with the leaving place counted as gone,
+// and last, a file the leaving place held that would STILL be left with one owner (nowhere ordinary to take it, or the person's choice of places kept the top-up off it) is copied to a place held in reserve.
+// The engine calls `reclaim` when a place is taken off a space (engine.mjs removeRoute), and `restore` when it is added back.
 //
 // THE LAW. This is ADVICE in the sense of the shadow law (commons-shadow.mjs, tested by redundancy.test.mjs as commons-gate.test.mjs tests the trace): the final state of the log is identical with it on and off.
 //   - It writes NOTHING to the log: no `keep=`, no retract, no entry of any kind. A move only ADDS a copy of bytes at a place; nothing is deleted, evicted or moved away.
@@ -72,6 +74,7 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
       for (const row of o.ledger) {
         if (!row || typeof row !== 'object') continue;
         if (row.kind === 'pledge' && typeof row.uri === 'string') { if (reserve.pledge(row.uri, row.member, row.capacity)) { pledged.add(row.uri); ledger.push(row); } }
+        else if (row.kind === 'unpledge' && typeof row.uri === 'string') { reserve.release(row.uri); pledged.delete(row.uri); ledger.push(row); }
         else if (row.kind === 'draw' && typeof row.uri === 'string') { if (reserve.draw(row.uri, row.file, row.bytes)) ledger.push(row); }
         else if (row.kind === 'reclaim' && Array.isArray(row.uris)) { for (const u of row.uris) leaving.add(u); ledger.push(row); }
         else if (row.kind === 'restore' && Array.isArray(row.uris)) { for (const u of row.uris) leaving.delete(u); ledger.push(row); }
@@ -194,6 +197,37 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
     return report;
   }
 
+  // ---- the reserve's own turn: after the escape and the top-up, what a leaving place held and one owner or none would be left holding ----
+  async function fromTheReserve(gone) {
+    if (!reserve.size()) return;
+    const c = await census(space), places = placesNow(), out = goneNow(); for (const u of gone) out.add(u);
+    const goneOps = new Set([...gone].map(operatorOf)), ids = nodeIds(), up = new Set(places.filter((p) => p.ok !== false && !out.has(p.uri)).map((p) => p.uri));
+    const reserved = [];
+    for (const f of c.files) {
+      const listed = (c.locations || {})[f.hash] || [];
+      if (!listed.some((u) => out.has(u)) && ![...out].some((u) => (lastSeen.get(u) || new Set()).has(f.hash))) continue;   // the leaving place never had it
+      const left = new Set(listed.filter((u) => !out.has(u)).map(operatorOf));
+      if (left.size >= 2) continue;
+      const size = Math.max(1, Number(f.size) || 0);
+      for (const cand of reserve.candidates()) {
+        if (!up.has(cand.host) || cand.free < size || listed.includes(cand.host) || left.has(operatorOf(cand.host)) || goneOps.has(operatorOf(cand.host))) continue;
+        let r;
+        try {
+          if (!space.blobs.has(f.hash)) { try { await space.fetchFile(f.hash); } catch (e) { /* said below */ } }
+          r = space.blobs.has(f.hash) ? await space.copyFileTo(cand.host, f.hash) : { ok: false, code: BYTES, why: 'the bytes are not on this device and the place did not give them' };
+        } catch (e) { r = { ok: false, why: say(e) }; }
+        if (!r.ok) { record('draw-failed', { uri: cand.host, operator: operatorOf(cand.host), file: f.hash, why: r.why }); if (r.code === BYTES) break; continue; }
+        const d = reserve.draw(cand.host, f.hash, size), pin = placementOf(f.hash), overrodePin = !!pin && !(ids.has(cand.host) && pin.includes(ids.get(cand.host)));
+        record('draw', { uri: cand.host, operator: operatorOf(cand.host), file: f.hash, bytes: size, ok: !!d, ...(overrodePin ? { overrodePin: true } : {}) });
+        reserved.push({ hash: f.hash, to: cand.host, size, via: 'reserve', ...(overrodePin ? { overrodePin: true } : {}) });
+        break;
+      }
+    }
+    if (!reserved.length) return;
+    if (state.lastEscape) { state.lastEscape.moved.push(...reserved); const done = new Set(reserved.map((x) => x.hash)); state.lastEscape.uncovered = state.lastEscape.uncovered.filter((u) => !done.has(u.hash)); }
+    await topUp(['reserve-drawn'], new Set(reserved.map((x) => x.hash)));   // counted again, so what the summary says is what is true now
+  }
+
   // ---- the work: serialised, coalesced, and it never rejects ----
   async function work(job) {
     if (shut) return;
@@ -201,6 +235,7 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
     let moved = new Set();
     if (job.escape.size) { try { moved = new Set((await escape(job.escape, [...job.reasons], job.note)).moved.map((m) => m.hash)); } catch (e) { state.error = say(e); } }
     try { await topUp(job.reasons, moved); state.error = null; } catch (e) { state.error = say(e); }
+    if (job.escape.size) { try { await fromTheReserve(job.escape); } catch (e) { state.error = say(e); } }
     await save();
   }
   async function loop() {
@@ -261,12 +296,20 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
     return { found: true, leaving: hit, escape: state.lastEscape, check: state.last };
   };
   const restore = async (uri) => { await ready; const was = leaving.delete(uri); if (was) { record('restore', { uris: [uri] }); await save(); schedule(['place-restored']); await settled(); } return was; };
-  const pledge = async (uri, member, capacity) => {
+  // with nothing said about who or how much: this device's person, and as much as the place will take
+  const pledge = async (uri, member = 'this device', capacity = Number.MAX_SAFE_INTEGER) => {
     await ready;
     if (typeof uri !== 'string' || !uri) return null;
     const r = reserve.pledge(uri, member, capacity); if (!r) return null;
     pledged.add(uri); record('pledge', { uri, operator: operatorOf(uri), member, capacity }); await save();
     return r;
+  };
+  const unpledge = async (uri) => {
+    await ready;
+    if (!reserve.release(uri)) return false;
+    pledged.delete(uri); record('unpledge', { uri }); await save();
+    schedule(['reserve-released']); await settled();
+    return true;
   };
   const summary = () => {
     const l = state.last, places = placesNow(), ops = new Map(); for (const p of places) { const o = operatorOf(p.uri); (ops.get(o) || ops.set(o, []).get(o)).push(hostOf(p.uri) || p.uri); }
@@ -280,12 +323,12 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
       files: l ? l.files : null, atRisk: l ? l.atRisk : null, why: l ? l.why : [], moves: l ? l.moves : null,
       operators: [...ops].map(([operator, hosts]) => ({ operator, places: hosts.length })), busy: !!running, error: state.error,
       leaving: [...leaving], silent: [...silent.keys()], standing: state.signals.standing,
-      reserve: { pledged: r.pledged.length, free: r.pledged.reduce((n, p) => n + p.free, 0), draws: r.draws.length },
+      reserve: { pledged: r.pledged.length, places: r.pledged.map((p) => p.host), free: r.pledged.reduce((n, p) => n + p.free, 0), draws: r.draws.length },
       escape: state.lastEscape ? { at: state.lastEscape.at, moved: state.lastEscape.moved.length, uncovered: state.lastEscape.uncovered.length } : null,
     };
   };
   return {
-    nudge, summary, settled, reclaim, restore, pledge,
+    nudge, summary, settled, reclaim, restore, pledge, unpledge,
     /** run the check now, whatever happened; resolves to what it found */
     async check(reason = 'asked') { await ready; schedule([reason]); await settled(); return state.last; },
     /** everything, for a person who wants to read it: the last check and escape, the recent checks, the ledger, and the reserve as makeReserve audits it */
