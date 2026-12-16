@@ -48,6 +48,7 @@ export function keepEras({ log, me, share, keep, founder = null, verify, openWra
   const imported = async (k) => { if (!made.has(k)) made.set(k, await importKey(k)); return made.get(k); };
   const current = () => { const s = spaceIdOf(share().key), own = all().filter((e) => e[0] === s).sort((x, y) => x[1] - y[1]); return own.length ? own[own.length - 1] : null; };
   const boxOf = async (raw) => sealed(raw, await importKey(share().key), { aad: AAD });
+  const readOf = (r) => r.records || r.raw;   // where a place's records are read: a place on the common pulse (pulse.mjs) reads them on its beat
 
   async function turn() {
     const sh = share(), s = spaceIdOf(sh.key), t = now();
@@ -79,7 +80,7 @@ export function keepEras({ log, me, share, keep, founder = null, verify, openWra
     for (let n = from + AHEAD; n > from; n--) {
       const name = recordName(key, me, n); if (!names.has(name)) continue;
       try {
-        const bytes = await (await boxOf(r.raw)).get(name); if (!bytes) continue;
+        const bytes = await (await boxOf(readOf(r))).get(name); if (!bytes) continue;
         const rec = JSON.parse(td.decode(bytes));
         if (!rec || rec.v !== 1 || !rec.wrap || !verify(statement(log, s, me, n, wrapFields(rec.wrap)), rec.sig)) continue;
         const got = readEras(JSON.parse(td.decode(unhex(await openWrap(rec.wrap, `${AAD}|${log}|${s}|${n}`)))));
@@ -93,7 +94,7 @@ export function keepEras({ log, me, share, keep, founder = null, verify, openWra
     let learned = false;
     for (const r of routes) {
       if (!r.raw) continue;
-      let names; try { names = new Set(await r.raw.list()); } catch (e) { continue; }
+      let names; try { names = new Set(await readOf(r).list()); } catch (e) { continue; }
       if (await take(r, names)) learned = true;
     }
     return learned;

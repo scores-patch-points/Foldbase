@@ -113,6 +113,7 @@
     "app/witness.mjs",
     "app/vaccine-makers.mjs",
     "app/pacing.mjs",
+    "app/pulse.mjs",
     "app/remote-drive.mjs",
     "app/remote-input.mjs",
     "app/remote-page.mjs",
