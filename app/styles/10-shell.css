@@ -1531,3 +1531,49 @@ body.mirror .newbtn,body.mirror #tabbar .tnew,body.mirror .ktake,body.mirror .ka
 .mk-l { display: none; }
 :root[data-theme="light"] .mk-l { display: inline; }
 :root[data-theme="light"] .mk-d { display: none; }
+
+/* ---- which space this is: a row of its own under the logo and the buttons, so the name is never squeezed by them. Tinted with the space's colour (spacetint.js). ---- */
+html body #side .brand.sw { flex-wrap: wrap; }
+html body #side .sw .swbtn { margin-right: auto; }
+html body #side .sw .swname {
+  order: 10;
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 2px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, hsl(var(--th) 68% 52%) calc(var(--ts) * 500%), var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, hsl(var(--th) 68% 52%) calc(var(--ts) * 250%), var(--s2));
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+html body #side .sw .swname:hover { filter: brightness(1.06); }
+html body #side .sw .swname .nm {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+html body #side .sw .swname .sdot { flex: none; width: 12px; height: 12px; }
+html body #side .sw .swname svg { flex: none; width: 16px; height: 16px; color: var(--mut); }
+@media (max-width:800px) {
+  /* a phone has one row: the name takes it, and the theme switch (also in Settings) gives up its place */
+  html body #side .brand.sw { flex-wrap: nowrap; }
+  html body #side .sw .swbtn { margin-right: 0; }
+  html body #side .sw .swname { order: 0; flex: 1 1 auto; min-height: 40px; margin: 0; padding: 4px 9px; gap: 7px; font-size: 14.5px; }
+  html body #side.nav .sw .themebtn { display: none!important; }
+}

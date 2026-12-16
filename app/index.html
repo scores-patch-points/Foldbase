@@ -1219,7 +1219,9 @@ const SUN_SVG='<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentCol
 const MOON_SVG='<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z"/></svg>';
 function themeBtn(){const dark=isDark(),say=dark?'Light mode':'Dark mode';return '<button class="topbtn themebtn" aria-label="'+say+'" title="'+say+'" onclick="setTheme(isDark()?\'light\':\'dark\')">'+(dark?SUN_SVG:MOON_SVG)+'</button>';}
 function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.username||'').trim().charAt(0).toUpperCase();}catch{}
- return '<div class="brand sw"><button class="swbtn" onclick="goSection(\'home\')" title="Home" aria-label="Home"><span class="logo">'+MARK+'</span>'+(typeof spaceDot==='function'?spaceDot(currentSpace()):'')+'<span class="nm">'+esc(spaceLabel())+'</span></button><button class="swmore" onclick="spaceTap(event)" title="Spaces and settings" aria-label="Spaces and settings">'+ic('caret-down')+'</button>'
+ const name=esc(spaceLabel());   // which space this is gets a row of its own, under the buttons: the whole name, in the space's colour
+ return '<div class="brand sw"><button class="swbtn" onclick="goSection(\'home\')" title="Home" aria-label="Home"><span class="logo">'+MARK+'</span></button>'
+  +'<button class="swname" onclick="spaceTap(event)" title="'+name+'" aria-label="You are in '+name+'. Spaces and settings">'+(typeof spaceDot==='function'?spaceDot(currentSpace()):'')+'<span class="nm">'+name+'</span>'+ic('caret-down')+'</button>'
   +'<button class="topbtn sidehidebtn" aria-label="Hide the sidebar" title="Hide the sidebar (Ctrl+\\)" onclick="toggleSide()">«</button>'
   +(U.sel==='home'?homeLayoutBtn('topbtn'):'')
   +themeBtn()+'<button class="topbtn" aria-label="Search" onclick="openJump()">'+ic('magnifying-glass')+'</button>'
