@@ -81,7 +81,7 @@ export const stateRank = (s) => ORDER[s];
  *   state: solo | by-hand | needs-meeting-point | down | partial | ready     dot: ok | warn | solo (for a badge)
  */
 export function plan({ places = [], nodes = [], people = 1, linked = false, byHand = false } = {}) {
-  const ps = places.map((p) => { const k = placeKind(p.uri); return { uri: p.uri, kind: k.id, label: p.label || k.label, reaches: k.reaches, role: roleOf(p.uri, p.role), down: p.ok === false, note: k.note, ...(p.standing ? { standing: p.standing } : {}) }; }).filter((p) => p.role !== 'live');
+  const ps = places.map((p) => { const k = placeKind(p.uri); return { uri: p.uri, kind: k.id, label: p.label || k.label, reaches: k.reaches, role: roleOf(p.uri, p.role), down: p.ok === false, note: k.note, ...(p.standing ? { standing: p.standing } : {}), ...(p.check ? { check: p.check } : {}) }; }).filter((p) => p.role !== 'live');
   const drops = ps.filter((p) => p.role === 'dead-drop'), personal = ps.filter((p) => p.role === 'personal'), servers = nodes.filter((n) => n.role === 'server');
   const live = drops.filter((p) => !p.down), everyone = live.filter((p) => p.reaches === 'everyone' || p.reaches === 'bridge'), ownOnly = live.filter((p) => p.reaches === 'same-account');
   const names = (l) => l.map((p) => p.label).join(', ');
