@@ -19,6 +19,7 @@ import { ids as networkIds, nodeId as nodeIdOf } from './network-id.mjs';
 import { plan as networkPlan } from './network-plan.mjs';
 import { routeMemory, unreachable } from './route-memory.mjs';
 import * as Sw from './sweep.mjs';
+import { makePlaceCare } from './place-care.mjs';
 import * as Nostr from './nostr.mjs';
 import * as Ap from './ap.mjs';
 import * as At from './atproto.mjs';
@@ -251,7 +252,7 @@ export function admission(inner, h, keptFn) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
@@ -821,7 +822,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return moved;
   }
   const objectNames = (names) => new Set(names.filter((n) => /^blob\/[0-9a-f]{64}$/.test(n)));   // regex-ok: object name format
-  let sweeper = null, organ = null;   // organ: the redundancy organ (redundancy.mjs), off unless `redundancy` is asked for
+  let sweeper = null, organ = null, care = null;   // care: when the places are swept (place-care.mjs), off unless `placeCare` is asked for.  organ: the redundancy organ (redundancy.mjs), off unless `redundancy` is asked for
   async function syncBlobs(r) {
     if (!blobApiRef) return 0;
     const keyHex = await spaceKeyHexOf(); if (!keyHex) return 0;
@@ -1217,6 +1218,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (sendError && !sentSomewhere && rs.length === everyRs.length) syncState.error = `could not send: ${String(sendError.message || sendError)}`;   // a partial pass runs only when nothing waits to be sent, so a failure to reach the routes it visited loses nothing
       const unsynced = fileProblems();
       if (organ) organ.nudge({ fetched: got.entries, published });   // advice only: it reads, it may add copies, it never writes to the log (redundancy.mjs)
+      if (care) care.look(everyRs);   // a place with no reading yet is swept once, behind the pass
       status(); return { published, fetched: got.entries, quarantined: got.quarantined, routes: rs.length, ...(syncState.error ? { error: syncState.error } : {}), ...(unsynced.length ? { unsynced } : {}) };
     } catch (e) { syncState.error = String(e && e.message || e); status(); return { error: syncState.error }; } finally { syncState.busy = false; if (pacer) for (const r of visited) if (!r.direct && !r.live) pacer.visited(r.uri); }
   }
@@ -1758,17 +1760,21 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async addRoute(uri, first = []) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can add a route');
       if (!share) await space.share({ routes: first });
+      const fresh = !share.routes.includes(uri) || (share.dropped || []).includes(uri);
       if (!share.routes.includes(uri)) share.routes.push(uri);
       share.dropped = (share.dropped || []).filter((u) => u !== uri);
       if (!learned().includes(uri)) Loc.announce(h, { scope: 'space', uri });
-      await saveShare(); signNow(); await syncOnce(); startSync(syncMs);
+      await saveShare(); if (care && fresh) care.added(uri);
+      signNow(); await syncOnce(); startSync(syncMs);
     },
     /** a route for THIS device only: an address only this computer can reach (a bridge on 127.0.0.1, with its own token). It is kept with this device's secrets and is never announced in the log, put in a link or a file. A guest may have one too: it announces nothing. */
     async addLocalRoute(uri, first = []) {
       if (!isLoopbackRoute(uri)) throw new core.PharosError('BAD_ROUTE', 'a route for this device only must be an address on this computer (127.0.0.1)');
       if (!share) await space.share({ routes: first });
-      if (!localRoutes.includes(uri)) localRoutes.push(uri);
-      await store.putSecret('local-routes', te.encode(JSON.stringify(localRoutes))); await syncOnce(); startSync(syncMs);
+      const fresh = !localRoutes.includes(uri);
+      if (fresh) localRoutes.push(uri);
+      await store.putSecret('local-routes', te.encode(JSON.stringify(localRoutes))); if (care && fresh) care.added(uri);
+      await syncOnce(); startSync(syncMs);
     },
     /** stop using a device-only route (what it already holds stays there, sealed). Resolves false when there was no such route. */
     async removeLocalRoute(uri) {
@@ -2715,15 +2721,20 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     space.releaseObject = (subject) => space.security.release(subject);
   }
   // THE FIRST-START SWEEP (sweep.mjs): one canary round trip on each place this space reaches (and any a caller offers: `places`, the ones a person signed in to), to learn which can hold sealed bytes. It runs
-  // when someone calls it, never by itself; one at a time; places this engine is waiting out are left alone. It writes only to the places (one sealed object under a key of its own, taken away where
-  // the place allows it): nothing goes in the log, nothing is sent, no fold changes, and its readings are a secret of this device's store.
+  // when someone calls it, and with `placeCare` by itself (place-care.mjs says when: the app asks for that); places this engine is waiting out are left alone. It writes only to the places (one sealed object under
+  // a key of its own, taken away where the place allows it): nothing goes in the log, nothing is sent, no fold changes, and its readings are a secret of this device's store.
+  const sweepKeep = { load: async () => { const v = await store.getSecret('sweep'); return v ? JSON.parse(td.decode(v)) : null; }, save: (o) => store.putSecret('sweep', te.encode(JSON.stringify(o))) };
+  if (placeCare) care = makePlaceCare({ routes: () => (share ? routes() : []), passMs: syncMs, keep: sweepKeep, stopped: () => shut || !!withdrawn || !!dead, ...(placeCare === true ? {} : { sweepWith: placeCare }) });
   let sweeping = null;
   space.sweep = (opts = {}) => sweeping ||= (async () => {
     try {
       const { places } = Sw.placesFrom(share ? (await routes()).filter((r) => r.raw && !isHand(r.uri)) : [], opts.places || []);
-      return await Sw.sweep({ passMs: syncMs, stop: () => shut, keep: { load: async () => { const v = await store.getSecret('sweep'); return v ? JSON.parse(td.decode(v)) : null; }, save: (o) => store.putSecret('sweep', te.encode(JSON.stringify(o))) }, ...opts, places });
+      return await Sw.sweep({ passMs: syncMs, stop: () => shut, ...(care ? { memory: care.memory } : { keep: sweepKeep }), ...opts, places });
     } finally { sweeping = null; }
   })();
+  /** the person signed in to a place of this space (its address), or to an account ({ places }): it is swept again. Does nothing unless the space was opened with `placeCare`. */
+  space.placeSignedIn = (what) => { if (care) care.signedIn(what); };
+  space.placeCare = care;
   for (const add of extend) add(space);   // what the app adds to a finished space: Foldbase's tables and automations (space-app.mjs) unless the caller gives its own
   if (file) { try { await space.importFile(file); } catch (e) { space.close(); throw e; } }   // the files in it, now that there is somewhere to keep them
   if (share && autosync) startSync(syncMs);
