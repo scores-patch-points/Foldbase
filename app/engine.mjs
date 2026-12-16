@@ -658,7 +658,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // WHAT THIS DEVICE LEARNS ABOUT EACH ROUTE, and the hold on one that has not answered (route-memory.mjs). A route is wrapped ONCE at the bottom (`guard`), where the transport is called, so every
   // path to it is counted and held back alike: the sealed carrier above it, blob sync, key objects, compaction. Wrapped higher up, a path that reaches the raw route (blob sync lists it every
   // pass) would go on waiting out a dead one.
-  const memory = routeMemory({ base: retryMs || syncMs });   // `retryMs`: the first wait before a route that did not answer twice is asked again; unset, the pass interval
+  const memory = routeMemory({ base: retryMs || syncMs, keep: { load: async () => { const v = await store.getSecret('route-waits'); return v ? JSON.parse(td.decode(v)) : null; }, save: (o) => store.putSecret('route-waits', te.encode(JSON.stringify(o))) } });   // `retryMs`: the shortest wait before a route that did not answer twice is asked again; unset, the pass interval. What its outages have been is this device's own record
   const guard = (uri, c) => {
     if (!c || typeof c.list !== 'function') return c;
     const go = async (op, call) => {
