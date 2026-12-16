@@ -170,3 +170,11 @@ test('a device that came by a short code sends its answer back, and shows it onl
     assert.equal(a.shown.at(-1).includes('besideqr2'), !works);
   }
 });
+
+test('a device that is already in by another way sends its answer back without putting a screen over the app', async () => {
+  const a = app(), sent = [];
+  Object.assign(a.ctx, { location: { origin: 'https://foldbase.org' }, relayAt: (o) => o, EODB_LINK: { offerReply: async (...x) => { sent.push(x); } } });
+  await a.ctx.window.EODB_BESIDE_SHOWN('FBH1.mine', 'thecode', { in: true });
+  assert.deepEqual(sent, [['thecode', 'FBH1.mine', 'https://foldbase.org']]);
+  assert.deepEqual(a.shown, []);
+});

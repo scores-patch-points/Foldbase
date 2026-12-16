@@ -1447,7 +1447,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!i || parseJoin(i.link).key !== share.key) throw new core.PharosError('BAD_CODE', 'that code is not for the network in this link');
       chosen = true; await store.putSecret('direct', te.encode('on'));   // opening a network this way is the choice to let devices connect straight
       // Straight to the device that showed the code, when the network between the two allows it. When it does not (a VPN, two networks, a browser with no direct connections) the link's other places bring the same
-      // frame: the straight way is given a head start, and from then on both are tried until one of them is in.
+      // frame. Both are tried from the first moment and whichever brings it first is the way in: a person is waiting on this screen.
       const elsewhere = share.routes.some((r) => !isHand(r) && !isDirect(r)), peers = direct();
       const none = () => new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
       if (!peers && !elsewhere) throw none();
@@ -1455,9 +1455,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (peers) {
         const j = await peers.joinBeside(i.offer, i.secret, { waitMs: beside.waitMs || 600_000 });
         j.done.then(() => { straight = true; }, (x) => { failed = x; });
-        j.answer.then(async (a) => { const text = await handSeal('beside-answer', a); if (!frame && !shut && beside.shown) beside.shown(text); }).catch((x) => { failed = x; });
+        j.answer.then(async (a) => { const text = await handSeal('beside-answer', a); if (!shut && beside.shown) beside.shown(text, { in: frame }); }).catch((x) => { failed = x; });   // sent even when the other way was quicker, so the two can still connect straight; `in`: there is nothing left to wait for on screen
       }
-      const t0 = Date.now(), head = beside.headStartMs ?? 6000;   // typed gap: how long the straight way is tried alone
+      const t0 = Date.now(), head = beside.headStartMs ?? 0;
       for (;;) {
         if (straight) break;
         if (failed && !elsewhere) throw failed;
@@ -1487,7 +1487,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       A.grantCap(h, K, { subject: dev.pub, writer: `guest.${devId}.*`, scope: inv.scope, rights: inv.rights, until: inv.until });
     }
     signNow(); recompute();
-    if (!file) await syncOnce(); else { ensureBox(); await store.flush(); if (autosync) setTimeout(() => { syncOnce(); }, 0); }   // opened from a file: no server is waited for
+    if (file) { ensureBox(); await store.flush(); if (autosync) setTimeout(() => { syncOnce(); }, 0); }   // opened from a file: no server is waited for
+    else if (beside) { await store.flush(); setTimeout(() => { if (!shut) syncOnce(); }, 0); }   // a scanned code: everything needed to open is here, so this device's own grant goes out behind the open
+    else await syncOnce();
   }
   } catch (e) { abandon(); throw e; }
 

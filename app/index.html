@@ -86,9 +86,9 @@ const HOLODECK_PROXY='https://holodeck-proxy.prometheoid.workers.dev'; // the fo
 import * as B from './vendor/pharos/browser-store.mjs';
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
-const join=new URLSearchParams(location.hash.slice(1)).get('join')||undefined;
-const besideText=new URLSearchParams(location.hash.slice(1)).get('beside')||undefined;   // a device being added beside another: the first meeting happens inside the open (beside.mjs)
-const besideVia=new URLSearchParams(location.hash.slice(1)).get('via')||undefined;   // the short code it came by, if it did: its answer goes back the same way
+let join=new URLSearchParams(location.hash.slice(1)).get('join')||undefined;
+let besideText=new URLSearchParams(location.hash.slice(1)).get('beside')||undefined;   // a device being added beside another: the first meeting happens inside the open (beside.mjs)
+let besideVia=new URLSearchParams(location.hash.slice(1)).get('via')||undefined;   // the short code it came by, if it did: its answer goes back the same way
 if(join||besideText)history.replaceState(history.state,'',location.pathname+location.search);   // a link that lets a device in is read once and leaves the address bar at once: a reload is not another join
 const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
 // "Remove this space" queues the space's stores; they go before anything is opened (nothing holds them yet).
@@ -125,7 +125,7 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  const [log,blobs]=unsaved?[{backend:B.memoryBackend()},{backend:B.memoryBackend()}]:kept;window.__SPACE=space;if(!framed&&!(join&&!open.joined))sessionStorage.setItem('eodb-space',space);   // a join becomes this tab's space when it has worked, not before; and once the link has got this device in, no later open uses it
  // what is read from elsewhere is kept here, sealed, by how often and how lately it is read; the history stays on this device
  const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
- window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText&&!open.joined?{beside:{text:besideText,shown:t=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
+ window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText&&!open.joined?{beside:{text:besideText,shown:(t,o)=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia,o)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
@@ -139,7 +139,17 @@ const beside=nearby&&join&&(()=>{try{return parseJoin(join).routes.includes('nea
 const addFromFile=async(name,link,file)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a space from a file cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,file,autosync:false});await e.settle();e.close();};
 // a space found in an account: joined and brought down while this window still holds the sign-in, which a reload forgets (accounts.js keeps sign-ins in memory only)
 const addFromAccount=async(name,link)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a space cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,autosync:false});await e.settle();e.close();};
-window.__EODB_BOOT={findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code:new URLSearchParams(location.hash.slice(1)).get('p')||undefined,file,open,keymodeFor,joinSpace};
+// A short code (a scanned QR) is collected here, before the app starts, so the page goes straight on into joining instead of loading twice. One that was scanned here before opens what it led to.
+let code=new URLSearchParams(location.hash.slice(1)).get('p')||undefined,codeSaid='';
+if(code&&!join&&!file){history.replaceState(history.state,'',location.pathname+location.search);
+ const had=await codeKnown(code,keymodeFor);
+ if(had){if(had.done)rememberSpace(had.name,null);else sessionStorage.setItem('eodb-space',had.name);window.EODB_AT.show(had.name);}
+ else try{const t=await Link.takeCode(code,relayAt(location.origin)),i=BesideCode.readInvite(t),link=i?i.link:t;
+  await codeNote(code,parseJoin(link).root);
+  join=link;if(i){besideText=t;besideVia=code;}
+ }catch(e){codeSaid=String(e&&e.message||e);}
+ code=undefined;}
+window.__EODB_BOOT={codeSaid,findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code,file,open,keymodeFor,joinSpace};
 </script>
 <script type="module">
 import * as Automation from './automation.mjs';
@@ -2288,7 +2298,7 @@ function openSealedLink(token){
 async function openCodeLink(code,from){history.replaceState(null,'',location.pathname+location.search);
  const had=await codeKnown(code);if(had){if(had.done)rememberSpace(had.name,null);if(window.EODB_AT)EODB_AT.show(had.name);location.reload();return;}
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub" id="cmsg">Collecting your link…</p></div></div>');
- try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));await codeNote(code,t);if(!besideGo(t,code))goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
+ try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));const i=EODB_BESIDE.readInvite(t);try{await codeNote(code,window.__EODB_BOOT.rootOf(i?i.link:t));}catch(x){/* not a link: the open says so */}if(!besideGo(t,code))goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
 function besideGo(text,via){const i=EODB_BESIDE.readInvite(text);if(!i)return false;history.replaceState(null,'',location.pathname+location.search+'#join='+i.link+'&beside='+String(text).replace(/\s+/g,'')+(via?'&via='+via:''));location.reload();return true;}   // regex-ok: whitespace in a pasted code
 function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
 function pasteLink(){joinOpen();}
@@ -2372,11 +2382,11 @@ async function joinedNow(){if(FRAMED||UNSAVED||!ENGINE.rootPub)return;
 /* A joined space is stored under the name its founder gave it, made unique on this device so it never lands in (and is never hidden by) a local space
    of the same name. A link with no name falls back to the current space, as before. */
 /* a short code is good once, and a QR code gets scanned twice: what each one led to is kept, as fingerprints, so the second scan opens the space instead of saying the code is used */
-async function codeKnown(code){if(FRAMED)return null;
+async function codeKnown(code,keymode=async n=>(await waitBoot()).keymodeFor(n)){if(FRAMED)return null;
  try{const m=joinedHere(),c=m['code:'+await printOf('eodb-joined-code/1|'+code)],had=c&&m[c.net];
-  return had&&(await (await waitBoot()).keymodeFor(had.name))!=null?had:null;}catch(e){return null;}}
-async function codeNote(code,text){if(FRAMED)return;
- try{const i=EODB_BESIDE.readInvite(text),B=await waitBoot();joinedNote('code:'+await printOf('eodb-joined-code/1|'+code),{net:await printOf('eodb-joined/1|'+B.rootOf(i?i.link:text))});}catch(e){/* only so a second scan finds its way */}}
+  return had&&(await keymode(had.name))!=null?had:null;}catch(e){return null;}}
+async function codeNote(code,root){if(FRAMED)return;
+ try{joinedNote('code:'+await printOf('eodb-joined-code/1|'+code),{net:await printOf('eodb-joined/1|'+root)});}catch(e){/* only so a second scan finds its way */}}
 async function joinTarget(B){const base=B.joinSpace&&B.joinSpace();if(!base)return null;
  const taken=async n=>listSpaces().includes(n)||(await B.keymodeFor(n))!=null;
  let n=base,i=1;while(await taken(n))n=base+(i++===1?' (shared)':' (shared '+i+')');return n;}
@@ -2389,6 +2399,7 @@ async function boot(){
  const B=await waitBoot();
  if(B.file){return openSharedFile(B.file);}
  if(B.sealed){return openSealedLink(B.sealed);}
+ if(B.codeSaid){bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub">'+esc(B.codeSaid)+'</p><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>');return;}
  if(B.code){return openCodeLink(B.code);}
  if(B.join){const known=await joinKnown(B);
   if(known&&known.done){rememberSpace(known.name,null);if(window.EODB_AT)EODB_AT.show(known.name);location.reload();return new Promise(()=>{});}   // already in: it opens from what is here, and nothing connects
@@ -3723,7 +3734,8 @@ async function joinScan(){
   catch(e){cam.hidden=true;btn.textContent=C.scan;joinSay(e&&e.name==='NotAllowedError'?C.cameraRefused:C.noCamera);}
 }
 /** what the new device shows while the connection is made: its own code, to be read by the first device */
-window.EODB_BESIDE_SHOWN=async(code,via)=>{BESIDE_REPLY=code;
+window.EODB_BESIDE_SHOWN=async(code,via,o)=>{BESIDE_REPLY=code;
+ if(o&&o.in){if(via)EODB_LINK.offerReply(via,code,relayAt(location.origin)).catch(()=>{});return;}   // already in by another way: the answer still goes back, and nothing is shown
  if(via){bootScreen(EODB_NETUI.besideSendingHtml({esc}));try{await EODB_LINK.offerReply(via,code,relayAt(location.origin));return;}catch(e){/* it could not be sent back, so it is shown, to be scanned */}}
  bootScreen(EODB_NETUI.besideShowHtml({esc,ic}));const img=document.getElementById('besideqr2');if(img)img.src=await qrFor(code);};
 async function netMakeLink(){if(!window.EODB_SHELL&&!linkBase())return addDeviceSheet();   // no relay to be reached at: the other ways, instead of an alert that ends there
