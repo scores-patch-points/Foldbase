@@ -1072,7 +1072,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   async function closeDm() {
     if (!dmState || dmState.closed || guest || !share) return false;
     const here = space.devices().filter((d) => !d.mirror); if (here.length < dmState.expect) return false;
-    for (const d of here) A.grantCap(h, root, { subject: d.pub, writer: `guest.${d.id}.*`, scope: '*', rights: ['read', 'write'] });
+    const before = A.verifyAccess(h, { roots }).caps; regrant(before, linkKeysOf(before, linksFrom(before)), new Set(here.map((d) => d.pub)));
     for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && x.body.grantedBy === root.pub && x.body.writer === 'guest.*')) retract(e.id, 'conversation closed');
     dmState = { ...dmState, closed: true }; await store.putSecret('dm', te.encode(JSON.stringify(dmState))); signNow(); recompute(); changed(); return true;
   }
@@ -2212,7 +2212,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const list = space.devices(), gone = list.filter((d) => pubs.includes(d.pub) || !d.ready), keep = list.filter((d) => !gone.includes(d));
       const oldKey = share.key, next = N.newSpaceKey(), wraps = {};
       const entered = {}; for (const l of lineageOf(list)) if (l.known && keep.some((d) => d.pub === l.pub)) entered[l.pub] = l.sponsors;   // written down now: the grants below are the root's own and say no more
-      for (const d of keep) { A.grantCap(h, root, { subject: d.pub, writer: `guest.${d.id}.*`, scope: '*', rights: d.mirror ? ['read'] : ['read', 'write'] }); wraps[d.pub] = await wrapKey(d.box, next, rekeyAad(h.name, keyId(oldKey))); }
+      const before = A.verifyAccess(h, { roots }).caps; regrant(before, linkKeysOf(before, linksFrom(before)), new Set(keep.map((d) => d.pub)));
+      for (const d of keep) wraps[d.pub] = await wrapKey(d.box, next, rekeyAad(h.name, keyId(oldKey)));
       // what a removed device wrote while it belonged stays: the account vouches for it before the grant it was written under goes
       const kept = core.entries(h).filter((e) => !INFRA.has(e.kind) && okSet.has(e.id) && gone.some((d) => String(e.by).startsWith(`guest.${d.id}.`))).map((e) => e.id);
       if (kept.length) I.signIds(h, root, kept);
@@ -2224,7 +2225,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       try { planned = await space.planRelock({ except: gone.map((d) => d.pub) }); } catch (e) { planned = { plans: [], skipped: [{ name: '*', why: String((e && e.message) || e).slice(0, 80) }] }; }
       const handed = core.entries(h).filter((e) => String(e.by).startsWith(MINE)).map((e) => e.id);
       const dead = new Set(gone.map((d) => d.pub));
-      for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && x.body.grantedBy === root.pub && (x.body.writer === 'guest.*' || dead.has(x.body.subject)))) retract(e.id, 'device removed');
+      for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && ((x.body.grantedBy === root.pub && x.body.writer === 'guest.*') || dead.has(x.body.subject)))) retract(e.id, 'device removed');   // every grant to a removed device goes, whoever signed it: one from a device that stays would otherwise leave it in
       const old = new Set(share.skip || []);
       for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
       share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), assistants: keep.filter((d) => d.assistant).map((d) => d.pub), sponsors: { links: {}, entered } };
@@ -2364,7 +2365,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await syncOnce(); recompute();
       const keys = new Set([...links.map((x) => x.pub), ...(share.inviteEntry ? [A.parseInvite(share.invite).pub] : [])]), list = space.devices(), entered = { ...((share.sponsors || {}).entered || {}) };
       for (const l of lineageOf(list)) if (l.known) entered[l.pub] = l.sponsors;
-      for (const d of list) { const mine = capsNow.filter((c) => c.subject === d.pub); if (mine.some((c) => keys.has(c.grantedBy))) A.grantCap(h, root, { subject: d.pub, writer: `guest.${d.id}.*`, scope: '*', rights: mine.some((c) => c.rights.includes('write')) ? ['read', 'write'] : ['read'] }); }
+      const before = A.verifyAccess(h, { roots }).caps; regrant(before, linkKeysOf(before, keys), new Set(list.map((d) => d.pub)));
       for (const id of ends) retract(id, 'the rules changed what a link gives');
       share.inviteEntry = null; share.sponsors = { links: {}, entered };
       await makeShare([]); recompute(); await syncOnce(); changed(); return true;   // the standing link again, now as the rules say (so `unshare` and the rest find one, as they always did)
@@ -2607,6 +2608,29 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       }
       return { pub: d.pub, sponsors: [...out], known: out.size > 0 };
     });
+  }
+  /* WHAT THE PEOPLE WHO STAY ARE LEFT WITH. A device that came in by a link holds grants the link's key signed, so ending the link would take them with it. Before a link ends, the account signs each of them again as it is
+     held: one grant for one grant, with that grant's own scope, rights, start and end, so that none loses its date and no two are read as one wider grant. A grant the account signed itself, and one signed by a device that stays,
+     are not touched. A name is the one field that may come out narrower: what is signed again is for the device's own lane, whatever wider name a link's key had let it take. */
+  /** the keys of the links the account made, among `caps` */
+  function linksFrom(caps) { return caps.filter((c) => c.grantedBy === root.pub && c.writer === 'guest.*').map((c) => c.subject); }
+  /** `ended`, and the keys of the links made from them */
+  function linkKeysOf(caps, ended) {
+    const out = new Set(ended);
+    for (let grew = true; grew;) { grew = false; for (const c of caps) if (c.writer === 'guest.*' && out.has(c.grantedBy) && !out.has(c.subject)) { out.add(c.subject); grew = true; } }
+    return out;
+  }
+  /** sign again, as the account, every grant in `caps` that a key in `links` gave to a device in `stay` */
+  function regrant(caps, links, stay) {
+    const said = new Set();
+    for (const c of caps) {
+      if (!stay.has(c.subject) || !links.has(c.grantedBy)) continue;
+      const lane = `guest.${String(c.subject).slice(0, 8)}.*`, writer = I.covers(lane, c.writer) ? c.writer : I.covers(c.writer, lane) ? lane : null;
+      if (writer === null) continue;   // a grant to speak in somebody else's name is not the device's to keep
+      const g = { subject: c.subject, writer, scope: [...c.scope], rights: [...c.rights], from: c.from || null, until: c.until || null }, k = JSON.stringify(g);
+      if (said.has(k)) continue;
+      said.add(k); A.grantCap(h, root, g);
+    }
   }
   /** the founder's rules as this device holds them now (hyphae/rules.mjs): a rule counts only if the founder wrote it and the log vouches for it or this device wrote it itself */
   function rulesNow() { return Rules.effectiveRules(Rules.readRules(core.entries(h), { counted: (e) => okSet.has(e.id) || mineIds.has(e.id) })); }
