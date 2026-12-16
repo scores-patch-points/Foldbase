@@ -399,7 +399,7 @@ const tableForForm = (t) => ({ id: t.id, ws: t.ws, name: t.name, f: t.columns.ma
 const accountFor = (space, formId, conf) => { const all = space.inboxAccounts().use; return all.find((a) => a.server === conf.server && a.addresses?.[formId]) || all.find((a) => a.addresses?.[formId]) || null; };
 export async function listForms(space) {
   const m = model(space), out = [];
-  for (const form of m.forms) {
+  for (const form of F.foldForms(space.view(), space.owner()).values()) {
     const t = m.tables.find((x) => x.id === form.tb), account = accountFor(space, form.id, form.conf);
     const item = { form: form.id, table: t ? t.name : null, title: typeof form.conf.def.title === 'string' ? form.conf.def.title : '', questions: F.questions(form.conf.def).map((q) => (typeof q.title === 'string' && q.title) || q.name), published: !!form.conf.server };
     if (form.conf.server) item.web_address = `${form.conf.server}/f/${form.id}`;
@@ -410,9 +410,12 @@ export async function listForms(space) {
 }
 /** `inbox`: { server, token } from the person's own settings, never from a request: where strangers' answers are sent is theirs to say */
 export async function publishForm(space, { table, database, title, fields }, inbox = {}) {
+  const who = space.owner();
+  if (!who.here) throw new Refused('a public form is published from the device that made this space, or one marked there as yours', 403);
   const m = model(space), t = findTable(m, table, database), shaped = tableForForm(t);
-  const had = m.forms.filter((f) => f.tb === t.id).at(-1);
-  const id = had ? had.id : F.randomHex(16), conf = had ? had.conf : F.defaultForm(shaped);
+  // what goes out is built on the owner's own definition of the form, never on what somebody else wrote over it
+  const had = F.formFor(space.view(), t.id, who);
+  const id = had ? had.id : F.randomHex(16), conf = had && had.owned ? JSON.parse(had.json) : F.defaultForm(shaped);
   if (!Array.isArray(conf.def.pages)) { conf.def.pages = [{ name: 'page1', elements: conf.def.elements || [] }]; delete conf.def.elements; }
   if (fields) {
     const asked = fields.map((n) => { const f = findField(t, n); if (!f) throw new Refused(`"${t.name}" has no field "${n}". Its fields: ${listed(t.columns.map((c) => c.name))}`); const sf = shaped.f.find((x) => x.id === f.id); if (!F.askable(sf)) throw new Refused(`a form cannot ask for "${f.name}"`); return F.questionFor(sf, shaped.r); });
