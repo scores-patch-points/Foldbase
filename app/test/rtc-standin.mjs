@@ -21,7 +21,8 @@ class Channel extends EventTarget {
     if (data.length > MESSAGE_LIMIT) throw new TypeError('OperationError: message too large');
     wire.push(String(data));
     if (muted) return;
-    const to = this.other, arrive = () => { if (to.readyState === 'open' && to.onmessage) to.onmessage({ data }); };
+    const what = ArrayBuffer.isView(data) ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : data;   // bytes arrive as an ArrayBuffer of their own, as with binaryType 'arraybuffer'
+    const to = this.other, arrive = () => { if (to.readyState === 'open' && to.onmessage) to.onmessage({ data: what }); };
     if (!each && !this.line) return void setImmediate(arrive);
     const line = (this.line || Promise.resolve()).then(() => new Promise((r) => setTimeout(r, each))).then(() => { arrive(); if (this.line === line) this.line = null; });
     this.line = line;
