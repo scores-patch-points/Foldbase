@@ -87,7 +87,7 @@ test('every object is exactly a bucket of the ladder, at the edges of each one, 
 test('the cost of sealing is measured, not assumed: what the envelope adds to a payload is what the veil allows for', async () => {
   const hex = N.newSpaceKey(), s = shelf(), c = await seg(s, hex, { sealer: false }); await c.putNew(NAME, random(777));
   assert.equal([...s.store.values()][0].length, 777 + OVERHEAD, 'a sealed object is its payload and the envelope');
-  assert.equal(SEALED_OVERHEAD, OVERHEAD); assert.equal(OVERHEAD, 108, 'typed gap: the figure the owner named; the veil takes it from the envelope, and this test fails if the envelope changes it');
+  assert.equal(SEALED_OVERHEAD, OVERHEAD); assert.equal(OVERHEAD, 96, 'typed gap: 108 until the marker and the epoch id came off the front; the veil takes the figure from the envelope, and this test fails if the envelope changes it');
 });
 
 test('the length is inside the sealed bytes: the shelf holds nothing of the frame, and two objects of different lengths in one bucket look the same', async () => {

@@ -122,11 +122,8 @@ async function captured({ veil }) {
 const LEARNED = {
   'as built': [
     'how many objects a place holds',
-    'objects sort into groups by the bytes at 0 to 20: 6 groups (one for each key era, and one for each file in each era)',
     'the exact size of an object',
-    'two places carry the same bytes at 0 to 20 (a key era, or one file, joins them)',
     'two places hold objects of the same exact sizes',
-    'a marker in the clear at the front of objects: FBE2',
     'what an object is for, from its name: b1/<sealed>',
     'what an object is for, from its name: blob/<64 hex>',
     'what an object is for, from its name: key/<64 hex>',
@@ -134,10 +131,7 @@ const LEARNED = {
   ],
   'with the veil on': [
     'how many objects a place holds',
-    'objects sort into groups by the bytes at 0 to 20: 6 groups (one for each key era, and one for each file in each era)',
-    'two places carry the same bytes at 0 to 20 (a key era, or one file, joins them)',
     'which rung of the size ladder an object is on',
-    'a marker in the clear at the front of objects: FBE2',
     'what an object is for, from its name: b1/<sealed>',
     'what an object is for, from its name: blob/<64 hex>',
     'what an object is for, from its name: key/<64 hex>',

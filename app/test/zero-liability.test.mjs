@@ -20,7 +20,7 @@ async function blobName(spaceKeyHex, hash) {
 async function sealFor(spaceKeyHex, hash, bytes, name) {
   const fileKeyHex = hex(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', te.encode(`${spaceKeyHex}|${hash}`)))).slice(0, 64);
   const key = await globalThis.crypto.subtle.importKey('raw', Uint8Array.from(fileKeyHex.match(/../g).map((x) => parseInt(x, 16))), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  return E.seal(bytes, { key, epoch: rand(16), aad: 'eodb-file/1', name });
+  return E.seal(bytes, { key, tag: E.tagKeyOf(fileKeyHex), aad: 'eodb-file/1', name });
 }
 
 test('1. sealed bytes do not open without the key, and hold no owner string', async () => {
@@ -28,10 +28,10 @@ test('1. sealed bytes do not open without the key, and hold no owner string', as
   const ownerA = 'alice-pub-9f2c', ownerB = 'bob-pub-71de', file = 'payroll-2026.csv';
   const bytesA = te.encode(`salary,row\n${ownerA},100\n`);
   const objA = await sealFor(spaceA, 'h1', bytesA, 'blob/0001');
-  assert.ok(E.isEnvelope(objA), 'control: it is an envelope');
+  assert.equal(objA.length, bytesA.length + E.OVERHEAD, 'control: it is an envelope');
   const wrong = await globalThis.crypto.subtle.importKey('raw', rand(32), 'AES-GCM', false, ['decrypt']);
   assert.equal(await E.open(objA, { key: wrong, aad: 'eodb-file/1', name: 'blob/0001' }), null, 'a wrong key opens nothing');
-  assert.equal(await E.open(objA, { ring: () => null, aad: 'eodb-file/1', name: 'blob/0001' }), null, 'no key at all opens nothing');
+  assert.equal(await E.open(objA, { ring: [], aad: 'eodb-file/1', name: 'blob/0001' }), null, 'no key at all opens nothing');
   for (const needle of [te.encode(ownerA), te.encode(ownerB), te.encode(file), te.encode(spaceA), te.encode(spaceB)]) {
     assert.equal(has(objA, needle), false, 'no owner, file, or key string in the sealed bytes');
   }

@@ -3,7 +3,7 @@
 //
 // WHERE IT SITS. ABOVE the seal, not below it. The real length is written into the payload BEFORE the carrier seals it (net.mjs: segmentCarrier), so it is inside the encrypted bytes
 // and the shelf cannot read it; under the seal the length would sit in the clear next to the padding. Sealing adds a fixed cost (`overhead`: the envelope's, envelope.mjs OVERHEAD,
-// 108 bytes), so the payload is padded to the bucket LESS that cost, and what lands on the shelf is exactly a bucket. Wrapping a bare shelf (nothing seals it) is `overhead: 0`, and
+// 96 bytes), so the payload is padded to the bucket LESS that cost, and what lands on the shelf is exactly a bucket. Wrapping a bare shelf (nothing seals it) is `overhead: 0`, and
 // then the length is in the clear and only the size on the wire is hidden: the veil is for a carrier that seals.
 //
 //   payload = "FBV1" | kind (1) | real length (u32 be) | the object | zeros       kind 0: the object itself;  kind 1: a list of the pieces of one too large for the top bucket

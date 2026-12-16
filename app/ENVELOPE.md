@@ -6,17 +6,17 @@ Written 2026-12-09. Code: `envelope.mjs` (pure), wired in `net.mjs` (`sealedCarr
 
 Everything sealed under the network's key is written as
 
-    "FBE2" | epoch id (16) | wrap IV (12) | wrapped content key (32+16) | IV (12) | ciphertext+tag
+    tag (8) | wrap IV (12) | wrapped content key (32+16) | IV (12) | ciphertext+tag
 
-A **fresh random content key for every object**, and that key **wrapped under the network's current key** (the epoch key). The epoch id is the same `keyId` the key-change entries name a key by. Nothing is written the old way any more (a bare IV and ciphertext under the network key). That covers log segments, files' pieces and lists, the one-time introductions a relay holds, and the codes a person carries between devices.
+A **fresh random content key for every object**, and that key **wrapped under the network's current key** (the epoch key). Nothing in front of it is in the clear: the tag is a hash of the wrap IV under a key made from the epoch key, so a holder of the key tells its objects from others without decrypting, and anyone else sees random bytes. Until 15 Dec 2026 an object began `FBE2` and then the epoch's 16-byte id, which sorted a place's objects by key and by file and joined the same key across places (`test/no-keys.test.mjs` is the standing list of what is left); those objects still open. Nothing is written the old way any more (a bare IV and ciphertext under the network key). That covers log segments, files' pieces and lists, the one-time introductions a relay holds, and the codes a person carries between devices.
 
-What an attacker can do to an object was tried one byte at a time: every byte of an object flipped, one at a time, makes it unreadable; an object moved to another name or read as another kind does not open; a wrap lifted from one object onto another opens neither; a changed epoch id does not open it (the id is part of what the wrap proves); 300 seals of one payload share no wrap, IV or ciphertext.
+What an attacker can do to an object was tried one byte at a time: every byte of an object flipped, one at a time, makes it unreadable; an object moved to another name or read as another kind does not open; a wrap lifted from one object onto another opens neither; a changed tag does not open it (the tag is part of what the wrap proves); 300 seals of one payload share no tag, wrap, IV or ciphertext.
 
 ## What it buys
 
 - **A leak is one object.** A content key opens one object. No key is used for many objects, so the limit on how many random IVs one key may see is gone, and the epoch key touches only 48-byte wraps.
 - **One object can be shared.** `exportKey` hands over one object's content key; it opens that object and nothing else. This is the base the narrower shares of `sharing-levels.md` need (a document, a file, a row), and what retracting one thing will need.
-- **A key change need not touch the object.** `rewrap` (tested: a 250,000-byte object needs an 80-byte record) lets someone with only the new key open an old object, and is kept for what it will be needed for: letting someone read some history but not all, and handing over one object. The engine does not use it: it keeps the old keys instead (see below), which turned out simpler and is what removes the cost.
+- **A key change need not touch the object.** `rewrap` (tested: a 250,000-byte object needs a 68-byte record) lets someone with only the new key open an old object, and is kept for what it will be needed for: letting someone read some history but not all, and handing over one object. The engine does not use it: it keeps the old keys instead (see below), which turned out simpler and is what removes the cost.
 
 ## What it does not do
 
@@ -28,7 +28,7 @@ What an attacker can do to an object was tried one byte at a time: every byte of
 
 **An older build cannot read what this one writes.** Every device has to run a build that reads envelopes before the first one writes them (this build reads both). Old data still opens (tested). A device on an older build will see nothing newer until it is updated. Pushing to main deploys the relay only: the app's own update is separate, so the order matters.
 
-An object is 80 bytes larger than before (108 over its payload, 28 before): a thousand small objects is 80 KB.
+An object is 68 bytes larger than before envelopes (96 over its payload, 28 before): a thousand small objects is 68 KB.
 
 ## Taking a device out no longer sends the history again (built, for routes that are an account)
 

@@ -43,7 +43,7 @@ Plan M4 (Reach). Roles: REC·Figure "Resealer" (lock one object again) and DEF·
 - A key change does not lock locked objects again, since they are not under the epoch key. A removed device keeps its wraps. A full removal locks again each locked object that person could read: `removeDevices` re-locks every head the removed devices could open and writes the new objects before the new cards, so a card never names an object nobody holds.
 
 ## The cost
-- One re-lock writes the object once (its own size and the envelope's 108 bytes) and a card: about 390 bytes, and 213 for each device reader (a 157-byte wrap, written as text). A card of three device readers is about 1,030 bytes. It reads and writes nothing else: the log and every other object are not touched, so what it costs is that one object and the number of readers, not the size of the log. A 250,000-byte object is over 99% of what one re-lock writes.
+- One re-lock writes the object once (its own size and the envelope's 96 bytes) and a card: about 390 bytes, and 213 for each device reader (a 157-byte wrap, written as text). A card of three device readers is about 1,030 bytes. It reads and writes nothing else: the log and every other object are not touched, so what it costs is that one object and the number of readers, not the size of the log. A 250,000-byte object is over 99% of what one re-lock writes.
 - A whole-network key change writes about 100 bytes a device and no objects. This is the other trade: more for one object, but only for the people who stay. A reader tries each wrap until one opens.
 
 ## What the engine would have to change (not done)
