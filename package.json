@@ -64,6 +64,7 @@
     "app/keys/ins-figure/link.mjs",
     "app/net.mjs",
     "app/relay-work.mjs",
+    "app/limits.mjs",
     "app/keys/seg-figure/sealed.mjs",
     "app/repack.mjs",
     "app/shred.mjs",
