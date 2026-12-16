@@ -38,9 +38,9 @@ function write(s, id, title, blocks, kind = 'doc') {
   });
 }
 const doc = (s, id) => model(s).docs.find((d) => d.id === id);
-const publish = (s, id) => s.append('site-page=', approve(s.view(), doc(s, id)));
+const publish = (s, id) => s.append('site-page=', approve(s.view(), doc(s, id), s.owner()));
 const hide = (s, id) => s.append('site-page=', withdraw(s.view(), { id }));
-const site = (s) => buildSite(s.view());
+const site = (s) => buildSite(s.view(), s.owner());
 const everything = (out) => out.files.map((f) => `${f.path}\n${f.text}`).join('\n') + Buffer.from(zipOf(out.files)).toString('utf8');
 const fileNames = (out) => out.files.map((f) => f.path);
 
@@ -87,13 +87,13 @@ test('writing on a public page changes nothing public until it is approved again
   s.append('doc=', { id: 'd1', title: `${PRIVATE} new title` });
   s.append('blk=', { doc: 'd1', id: 'd1-0', x: `${PRIVATE} rewritten` });
   assert.equal(site(s).files[0].text, before);
-  assert.ok(changed(foldSite(s.view()).pages[0], doc(s, 'd1')), 'the screen can say it changed');
+  assert.ok(changed(foldSite(s.view(), s.owner()).pages[0], doc(s, 'd1')), 'the screen can say it changed');
   s.append('blk=', { doc: 'd1', id: 'd1-0', x: 'We grow mint.' });
   s.append('doc=', { id: 'd1', title: 'Garden notes' });
   s.append('retract', { of: s.view().find((e) => e.op === 'blk+' && e.body.id === 'late').id });
   publish(s, 'd1');
   assert.match(site(s).files[0].text, /We grow mint\./);
-  assert.ok(!changed(foldSite(s.view()).pages[0], doc(s, 'd1')));
+  assert.ok(!changed(foldSite(s.view(), s.owner()).pages[0], doc(s, 'd1')));
   assert.ok(!everything(site(s)).includes(PRIVATE));
 });
 
@@ -101,7 +101,7 @@ test('made private stays private, however often it goes back and forth', async (
   const s = await garden();
   const at = 1;   // the same instant every time: two marks must still be two entries
   for (let i = 0; i < 3; i++) {
-    s.append('site-page=', approve(s.view(), doc(s, 'd1'), at));
+    s.append('site-page=', approve(s.view(), doc(s, 'd1'), s.owner(), at));
     assert.equal(site(s).pages.length, 1, `public, round ${i}`);
     s.append('site-page=', withdraw(s.view(), { id: 'd1' }, at));
     assert.deepEqual(site(s).files, [], `private, round ${i}`);
@@ -121,7 +121,7 @@ test('every doubt is resolved toward private', async () => {
   assert.deepEqual(site(s).files, [], 'undoing "make private" does not publish again');
 
   publish(s, 'd1');
-  const stale = approve(s.view(), doc(s, 'd1'), 5);   // drawn up on a device that has not heard of what comes next
+  const stale = approve(s.view(), doc(s, 'd1'), s.owner(), 5);   // drawn up on a device that has not heard of what comes next
   hide(s, 'd1');
   s.append('site-page=', stale);
   assert.deepEqual(site(s).files, [], 'an approval that had not seen "make private" does not count');
@@ -141,9 +141,9 @@ test('a link or key that opens the space is never published', async () => {
   write(s, 'a', 'Links', ['Join us: https://foldbase.org/#join=eodb-join:abc123']);
   write(s, 'b', 'Key', ['use eok_0123456789abcdef']);
   write(s, 'c', 'Fine', ['A normal link https://example.com/page?file=report.pdf']);
-  assert.throws(() => approve(s.view(), doc(s, 'a')), /a link that opens your space/);
-  assert.throws(() => approve(s.view(), doc(s, 'b')), /an API key/);
-  assert.throws(() => approve(s.view(), { id: 'x', kind: 'doc', title: 'split', blocks: [{ t: 'p', x: '', h: 'eodb-<b>join:</b>zzz' }] }), /opens your space/);
+  assert.throws(() => approve(s.view(), doc(s, 'a'), s.owner()), /a link that opens your space/);
+  assert.throws(() => approve(s.view(), doc(s, 'b'), s.owner()), /an API key/);
+  assert.throws(() => approve(s.view(), { id: 'x', kind: 'doc', title: 'split', blocks: [{ t: 'p', x: '', h: 'eodb-<b>join:</b>zzz' }] }, s.owner()), /opens your space/);
   publish(s, 'c');
   // an entry another program wrote, around the screen: the builder holds it back all the same
   s.append('site-page=', { doc: 'a', public: true, name: 'links', title: 'Links', blocks: [{ t: 'p', html: '<a href="https://foldbase.org/#join=eodb-join:abc123">here</a>' }] });

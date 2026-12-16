@@ -1,10 +1,12 @@
-// site-ui.js: the Website page, and a document's link. What may go out is decided in publish-site.mjs and doc-link.mjs; this shows it and writes
-// the person's choice.
+// site-ui.js: the Website page, and a document's link. What may go out, and on whose word, is decided in publish-site.mjs and doc-link.mjs; this shows it and writes
+// the person's choice. A button that is not shown here stops nobody: the folds check who signed.
 (function () {
   let P = null, L = null, loading = null, said = '';
+  const NOT_HERE = 'This is published from the device that made this space, or one marked there as yours.';
   const load = () => loading || (loading = Promise.all([import('./publish-site.mjs'), import('./doc-link.mjs')]).then(([p, l]) => { P = p; L = l; if (U.sel.startsWith('doc:')) stamp(U.sel.slice(4)); render(); }));
   // the page leaves an open document's header as it is while the editor is up, and refreshes only its status line: so that is where a link is said
-  const linked = (id) => !!L && L.foldLinks(LOG).live.has(id);
+  const linksNow = () => (L && LOG.some((e) => e.op === 'link=') ? L.foldLinks(LOG, ENGINE.owner()) : null);
+  const linked = (id) => !!linksNow()?.out.has(id);
   const stamp = (id) => {
     const d = DOC(id); if (!d || U.sel !== 'doc:' + id) return;
     const at = document.getElementById('dstat'); if (at) at.innerHTML = docStat(d, U.hist);
@@ -16,20 +18,22 @@
 
   /* one document: what would go out, and the choice */
   function pageView(site, d) {
-    const page = site.pages.find((p) => p.doc === d.id), stale = page && P.changed(page, d);
+    const page = site.pages.find((p) => p.doc === d.id), held = site.held.find((p) => p.doc === d.id), stale = page && P.changed(page, d), me = ENGINE.owner();
     let preview = '', refused = '';
-    // the preview is the file the builder would write, not a likeness of it
+    // the preview is the file the builder would write once the owner says so, not a likeness of it
     try {
-      const entries = page && !stale ? LOG : [...LOG, { id: 'preview', op: 'site-page=', body: P.approve(LOG, d) }];
-      const out = P.buildSite(entries), mine = out.pages.find((p) => p.doc === d.id);
+      const owns = (e) => e.id === 'preview' || me.owns(e);
+      const entries = page && !stale ? LOG : [...LOG, { id: 'preview', op: 'site-page=', body: P.approve(LOG, d, { owns }) }];
+      const out = P.buildSite(entries, { owns }), mine = out.pages.find((p) => p.doc === d.id);
       preview = mine ? out.files.find((f) => f.path === mine.file).text : '';
     } catch (e) { refused = e.message; }
     let h = '<div class="su-acts">';
     if (!ENGINE.mirror) {
-      if (!refused && (!page || stale)) h += '<button class="b p" onclick="' + call('sitePublic', d.id) + '">' + (page ? 'Publish changes' : 'Make public') + '</button>';
-      if (page) h += '<button class="b" onclick="' + call('sitePrivate', d.id) + '">Make private</button>';
+      if (me.here && !refused && (!page || stale)) h += '<button class="b p" onclick="' + call('sitePublic', d.id) + '">' + (page ? 'Publish changes' : 'Make public') + '</button>';
+      if (page || held) h += '<button class="b" onclick="' + call('sitePrivate', d.id) + '">Make private</button>';
     }
     h += '</div>';
+    if (!ENGINE.mirror && !me.here) h += '<div class="alert">' + esc(NOT_HERE) + '</div>';
     if (refused) h += '<div class="alert">' + esc(refused) + '</div>';
     if (preview) h += '<iframe class="su-preview" sandbox="" title="Preview of ' + esc(d.title) + '" srcdoc="' + esc(preview) + '"></iframe>';
     return h;
@@ -37,48 +41,58 @@
 
   /* the whole site: its name, its domain, its pages, the folder */
   function siteView(site, open) {
-    const ro = ENGINE.mirror ? ' disabled' : '', out = P.buildSite(LOG), gone = out.remove.filter((f) => site.settings.sent.includes(f));
-    if (!site.pages.length && !gone.length) return '';   // nothing to name or download until a page is public
+    const me = ENGINE.owner(), ro = ENGINE.mirror || !me.here ? ' disabled' : '', out = P.buildSite(LOG, me), gone = out.remove.filter((f) => site.sent.has(f));
+    const publishing = (download) => (window.sitePublishView && me.here ? sitePublishView(site, out, download) : download);   // site-publish-ui.js
+    if (!site.pages.length && !site.held.length && !gone.length) return publishing('');   // nothing to name or download until a page is public
     const field = (label, key, value, extra) => '<label class="su-field"><span>' + label + '</span><input class="txt" value="' + esc(value) + '"' + extra + ro + ' onchange="siteSet(\'' + key + '\',this.value)"></label>';
     let h = field('Name', 'title', site.settings.title, '') + field('Domain', 'domain', site.settings.domain, ' placeholder="example.com" autocapitalize="off" spellcheck="false"');
+    if (site.domainHeld) h += '<div class="alert">' + esc(site.domainHeld + ' was typed on a device that is not marked as yours, so it is not used.') + '</div>';
     for (const p of site.pages) {
       const d = DOC(p.doc), file = (out.pages.find((x) => x.doc === p.doc) || {}).file, held = out.left.find((x) => x.doc === p.doc);
       h += '<div class="su-row"><button class="b g" onclick="' + call('openSite', p.doc) + '"' + (p.doc === open ? ' aria-current="page"' : '') + '>' + esc((d && d.title) || p.title || 'Untitled') + '</button>' +
         '<span class="note">' + esc(file || '') + '</span>' + (held ? '<span class="chip">Held back: ' + esc(held.why) + '</span>' : d && P.changed(p, d) ? '<span class="chip">Changed</span>' : '') + '</div>';
     }
-    if (out.files.length) h += '<div class="su-acts"><button class="b" onclick="siteDownload()">Download</button></div>';
-    if (gone.length) h += '<div class="su-gone"><b>Delete on GitHub</b>' + gone.map((f) => '<div>' + esc(f) + '</div>').join('') + '</div>';
+    for (const p of site.held) {
+      const d = DOC(p.doc), why = (out.left.find((x) => x.doc === p.doc) || {}).why || '';
+      h += '<div class="su-row"><button class="b g" onclick="' + call('openSite', p.doc) + '"' + (p.doc === open ? ' aria-current="page"' : '') + '>' + esc((d && d.title) || p.title || 'Untitled') + '</button><span class="chip">Held back: ' + esc(why) + '</span></div>';
+    }
+    h += publishing(out.files.length ? '<div class="su-acts"><button class="b" onclick="siteDownload()">Download</button></div>' : '');
+    if (gone.length && !(window.sitePublishHas && sitePublishHas('github'))) h += '<div class="su-gone"><b>Delete on GitHub</b>' + gone.map((f) => '<div>' + esc(f) + '</div>').join('') + '</div>';
     return h;
   }
 
   window.vSite = () => {
     if (!P) { load(); return '<div id="siteui"></div>'; }
-    const site = P.foldSite(LOG), id = U.sel.startsWith('site:') ? U.sel.slice(5) : null, d = id && DOC(id);
-    const back = d ? "U.sel='doc:" + d.id + "';render()" : "goSection('home')";
-    return '<div id="siteui"><div class="tbar"><button class="tool tback" aria-label="Back" title="Back" onclick="' + esc(back) + '">' + ic('arrow-left') + '</button><h1>Website</h1></div>' + (said ? '<div class="alert">' + esc(said) + '</div>' : '') + (d ? pageView(site, d) : '') + siteView(site, id) + '</div>';
+    const site = P.foldSite(LOG, ENGINE.owner()), id = U.sel.startsWith('site:') ? U.sel.slice(5) : null, d = id && DOC(id);
+    const back = d ? 'U.sel=' + JSON.stringify('doc:' + d.id) + ';render()' : "goSection('home')";   // a document's id is whatever its writer chose: it goes in as a string, never as code
+    return '<div id="siteui"><div class="tbar"><button class="tool tback" aria-label="Back" title="Back" onclick="' + esc(back) + '">' + ic('arrow-left') + '</button><h1>Website</h1></div>' + (said ? '<div class="alert">' + esc(said) + '</div>' : '') + (window.siteOnline && ENGINE.owner().here ? siteOnline.card(site) : '') + (d ? pageView(site, d) : '') + siteView(site, id) + '</div>';
   };
 
   window.sitePublic = async (id) => {
     const d = DOC(id); if (!d) return;
-    let body; try { body = P.approve(LOG, d); said = ''; } catch (e) { said = e.message; render(); return; }
+    const me = ENGINE.owner();
+    if (!me.here) { said = NOT_HERE; render(); return; }
+    let body; try { body = P.approve(LOG, d, me); said = ''; } catch (e) { said = e.message; render(); return; }
     await act('site-page=', body);
   };
   window.sitePrivate = async (id) => { said = ''; await act('site-page=', P.withdraw(LOG, { id })); };
   window.siteSet = async (key, value) => {
-    const now = P.foldSite(LOG).settings, next = { title: now.title, domain: now.domain, sent: now.sent };
+    const me = ENGINE.owner();
+    if (!me.here) { said = NOT_HERE; render(); return; }
+    const site = P.foldSite(LOG, me), now = site.settings, next = { title: now.title, domain: now.domain, sent: [...site.sent] };
     if (key === 'domain') { const c = P.checkDomain(value); if (c.error) { said = c.error; render(); return; } next.domain = c.domain; } else next.title = value.trim();
     said = '';
     if (next.title !== now.title || next.domain !== now.domain) await act('site=', next); else render();
   };
   window.siteDownload = () => {
-    const out = P.buildSite(LOG); if (!out.files.length) return;
+    const out = P.buildSite(LOG, ENGINE.owner()); if (!out.files.length) return;
     const url = URL.createObjectURL(new Blob([P.zipOf(out.files)], { type: 'application/zip' })), a = document.createElement('a');
     a.href = url; a.download = (out.domain || 'website') + '.zip';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     // remembered, so that only files that were handed over are ever listed as ones to delete
-    const now = P.foldSite(LOG).settings, sent = [...new Set([...now.sent, ...out.files.map((f) => f.path)])];
-    if (sent.length !== now.sent.length) act('site=', { title: now.title, domain: now.domain, sent });
+    const site = P.foldSite(LOG, ENGINE.owner()), sent = [...new Set([...site.sent, ...out.files.map((f) => f.path)])];
+    if (sent.length !== site.sent.size) act('site=', { title: site.settings.title, domain: site.settings.domain, sent });
   };
 
   /* ---- a link to one document: one tap makes it and copies it ---- */
@@ -91,16 +105,21 @@
   // only the relay owner's key, where one is kept: each link has a pass of its own, never the space's
   const relayKey = async (relay) => { try { const k = (await ENGINE.relayHeaders(relay))['x-relay-key']; return k ? { 'x-relay-key': k } : {}; } catch { return {}; } };
   const making = new Set(), erased = new Set();
+  // what writes a link and turns it off is sealed to the owner's devices and the one that made it: null here means this device is neither
+  const keysFor = (mark) => L.withKeys(mark, (sealed) => ENGINE.openForMe(sealed));
   async function makeLink(id) {
     await load();
     const d = DOC(id); if (!d) throw new Error('That document is not here any more.');
-    const page = P.checkedPage(d), had = L.foldLinks(LOG).live.get(id), relay = had ? had.relay : relayFor();
+    const page = P.checkedPage(d), had = L.foldLinks(LOG, ENGINE.owner()).live.get(id);   // only a link of the owner's, or one made on this device, is used again
+    let link = had ? await keysFor(had) : null;
+    if (had && !link && !P.changed(had.page, d)) return L.linkUrl(had, had.relay, linkBase() || had.relay + '/');   // nothing to send: the link is handed out as it is
+    const fresh = !link, relay = fresh ? relayFor() : had.relay;
     if (!relay) throw new Error('This copy has no server to keep links on yet.');
-    const link = had || await L.newLink();
+    if (fresh) link = await L.newLink();
     // written down before anything is sent: a copy must never be out there with no record of how to take it down
-    if (!had || P.changed(had.page, d)) await act('link=', L.onMark(LOG, d, link, relay));
+    if (fresh || P.changed(had.page, d)) await act('link=', await L.onMark(LOG, d, link, relay, (text) => ENGINE.sealForOwners(text)));
     try { await L.publishLink(link, relay, page, { headers: await relayKey(relay) }); }
-    catch (e) { if (!had) await act('link=', L.offMark(LOG, d)); throw e; }
+    catch (e) { if (fresh) await act('link=', L.offMark(LOG, d)); throw e; }
     return L.linkUrl(link, relay, linkBase() || relay + '/');
   }
   window.docLinkCopy = async (id) => {
@@ -121,18 +140,19 @@
   };
   window.docLinkOff = async (id) => {
     U.more = false; await load();
-    const on = L.foldLinks(LOG).live.get(id); if (!on) { render(); return; }
+    const f = L.foldLinks(LOG, ENGINE.owner()), on = f.live.get(id) || f.out.get(id); if (!on) { render(); return; }
     await act('link=', L.offMark(LOG, { id }));
     stamp(id);
-    try { snack(await L.turnOff(on, on.relay, { headers: await relayKey(on.relay) }) ? 'Link turned off' : 'The link still answers: someone who had it has put a copy back.'); }
+    const link = await keysFor(on);
+    if (!link) { snack('Turned off. The copy comes down when one of the owner\u2019s devices is next open.'); return; }
+    try { snack(await L.turnOff(link, on.relay, { headers: await relayKey(on.relay) }) ? 'Link turned off' : 'The link still answers: someone who had it has put a copy back.'); }
     catch { snack('Not off yet: the server did not answer. It will be tried again.'); }
   };
   // tinted while there is a link: a phone has no room for the words, and a person has to be able to see that a document is out
   window.docLinkButton = (d) => (d.kind === 'sheet' || ENGINE.mirror ? '' : '<button class="b g su-link' + (linked(d.id) ? ' su-shared' : '') + '" aria-pressed="' + linked(d.id) + '" title="Copy link" aria-label="Copy link" onclick="' + call('docLinkCopy', d.id) + '">' + ic('link') + '</button>');
-  window.docLinkMenu = (d) => (L && !ENGINE.mirror && L.foldLinks(LOG).live.has(d.id) ? '<button onclick="' + call('docLinkOff', d.id) + '">' + ic('link') + ' Turn off link</button>' : '');
+  window.docLinkMenu = (d) => (L && !ENGINE.mirror && linked(d.id) ? '<button onclick="' + call('docLinkOff', d.id) + '">' + ic('link') + ' Turn off link</button>' : '');
   window.docLinkStat = (d) => {
-    if (!L) return '';
-    const on = L.foldLinks(LOG).live.get(d.id);
+    const f = linksNow(), on = f && (f.live.get(d.id) || f.out.get(d.id));
     return on ? ' \u00b7 ' + (P.changed(on.page, d) ? 'Link shows an older version' : 'Shared by link') : '';
   };
   // Links that should be off are taken down wherever this space is open: turned off on another device, or the document was deleted.
@@ -143,13 +163,15 @@
     if (!LOG.some((e) => e.op === 'link=')) return;
     sweeping = true;
     load().then(async () => {
-      const main = !ENGINE.branch || ENGINE.branch.open === 'main', state = L.foldLinks(LOG);
+      const main = !ENGINE.branch || ENGINE.branch.open === 'main', state = L.foldLinks(LOG, ENGINE.owner());
       for (const m of state.off) {
         if (erased.has(m.reader) || (m.deleted && !main)) continue;   // a document deleted on a draft branch is still there on main
-        try { await L.turnOff(m, m.relay, { headers: await relayKey(m.relay) }); erased.add(m.reader); } catch { failed = Date.now(); seen = -1; }
+        const link = await keysFor(m); if (!link) continue;   // another device can take it down
+        try { await L.turnOff(link, m.relay, { headers: await relayKey(m.relay) }); erased.add(m.reader); } catch { failed = Date.now(); seen = -1; }
       }
       for (const m of state.live.values()) if (erased.has(m.reader)) {   // a delete that was undone brings its link back
-        try { await L.publishLink(m, m.relay, m.page, { headers: await relayKey(m.relay) }); erased.delete(m.reader); } catch { failed = Date.now(); seen = -1; }
+        const link = await keysFor(m); if (!link) continue;
+        try { await L.publishLink(link, m.relay, m.page, { headers: await relayKey(m.relay) }); erased.delete(m.reader); } catch { failed = Date.now(); seen = -1; }
       }
     }).catch(() => {}).finally(() => { sweeping = false; });
   };

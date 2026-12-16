@@ -37,3 +37,24 @@ export function shouldCover({ lastRealAt = 0, lastTickAt = 0, now = Date.now(), 
   if (now < nextTick(lastTickAt, baseMs, jitterMs, rand)) return { cover: false, why: 'not-yet' };
   return { cover: true, why: 'cadence' };
 }
+
+// ---- THE COMMON PULSE (pulse.mjs): constants only. Nothing above this line changes: shouldCover / nextTick / bucketFor / padTo behave as they did. ----
+// One convention for every device, the same in advance (the essay's "convention that is not a centre"): nothing here is tuned to a device, because anything that adapts to the device shows on the wire
+// (simulation of 2026-12-15, exploratory: 40 devices x 2 places, chance 2.5%; as built 100% paired; one fixed jittered cadence, a message every tick, one size: 3.7%; a cadence tuned per device 25%;
+// a cadence that follows recent activity 100%). So these are typed in, public and rarely changed, and the engine never moves them for a device.
+//
+// TYPED GAPS (declared, not derived; each is the owner's to set from a measurement that does not exist yet):
+//   BASE_MS 60000 and JITTER_MS 5000 above: the beat and its slip. A real event waits half a beat on average (a minute at worst) before a place hears of it; a place sees about 1,380 ticks a day from a device.
+//   readsPerTick, preMs, cacheBytes, confirmLists, ring: below.
+export const PULSE = Object.freeze({
+  slotPeriods: 2,                 // from the design (the essay, part seven): a cover slot is deleted by its writer when it is two periods old
+  coverBucket: BUCKETS[0],        // the ONE size cover goes out at: the arm that held used one size. A real message that does not fit it goes out at its own bucket: that is a size signal, closed by the wrapper that pads (veil), not here
+  readsPerTick: 4,                // TYPED GAP: how many objects a tick fetches after its listing. The count follows what OTHER devices wrote (the place sees those writes anyway), never what this device wrote
+  preMs: 500,                     // TYPED GAP: how long before a tick the device's own buffer is turned into the one piece that tick will carry (buffer-only work: no wire)
+  cacheBytes: 8 * 1024 * 1024,    // TYPED GAP: how much fetched-but-not-yet-taken data a place's buffer keeps
+  confirmLists: 3,                // TYPED GAP: a piece this device sent is believed to be there until three listings in a row fail to show it; then the device sends it again (self-repair without a ladder)
+  queue: 1,                       // TYPED GAP: how many real pieces a place's buffer holds unsent. Past it the buffer answers "the next beat is already carrying one", so everything written meanwhile reaches the engine's NEXT piece as one batch (one message a tick can never carry three pieces a write: a segment, a head, the head's own entry)
+  retryCap: 8,                    // TYPED GAP: after a real piece fails, the buffer takes no new one for 2, 4, 8 ... ticks up to this many (cover goes out meanwhile); then the engine, which no longer sees the piece listed, builds it again with whatever came after
+  ring: 3,                        // a place that cannot delete (create-only): cover reuses this many names, so cover can never take more than this many objects of a box (limits.mjs: boxObjects)
+  staleTicks: 3,                  // a place no pass has named for this many periods is let go
+});

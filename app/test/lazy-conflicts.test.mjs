@@ -26,6 +26,8 @@ const seeded = (seed) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f
 const norm = (x) => JSON.stringify(x, (k, v) => (v instanceof Uint8Array ? { $b: Buffer.from(v).toString('hex') } : v));
 const cpu = (fn) => { const c0 = process.cpuUsage(); const r = fn(); const c = process.cpuUsage(c0); return { ms: (c.user + c.system) / 1000, r }; };
 
+/** the last `n` entries of another log and everything they came after: a part of it with nothing missing. A part with entries missing is ordered differently on purpose (tools/upstream/held-order), and held-order.test.mjs holds those. */
+const withPast = (ents, n) => { const want = new Set(ents.slice(-n).map((e) => e.id)); for (let i = ents.length - 1; i >= 0; i--) if (want.has(ents[i].id)) for (const id of [...ents[i].seen, ...ents[i].of]) want.add(id); return ents.filter((e) => want.has(e.id)); };
 const SEEDS = 40, STEPS = 70, CELL = 'INS·Figure', DEF = 'DEF·Figure';
 const FILTERS = [undefined, { addr: 'a1' }, { cell: CELL }, { kind: 'k1' }, { addr: 'a3', cell: CELL }];
 
@@ -48,7 +50,7 @@ function session(seed, core, seen) {
         else if (r < 0.64) weave(peer, { cell: CELL, kind: 'k1', addr: `a${int(5)}`, body: { v: int(3) } });
         else if (r < 0.72) weave(other, { cell: CELL, kind: 'k1', addr: `a${int(5)}`, body: { v: int(3) } });
         else if (r < 0.78) core.merge(mine, other);
-        else if (r < 0.84) core.appendTo(mine, 'them.phr', core.entries(other).slice(-3));
+        else if (r < 0.84) core.appendTo(mine, 'them.phr', withPast(core.entries(other), 3));
         else if (r < 0.92) { const body = { v: int(2) }; weave(mine, { cell: CELL, kind: 'k1', addr: 'a0', body }); weave(mine, { cell: CELL, kind: 'k1', addr: 'a0', body }); }
         else { const again = core.open('oracle', { store, writer: 'me' }); log.push(['reopen', norm(core.fold(again)), norm(core.status(again))]); }
       } catch (e) { log.push(['threw', e.code || e.message]); }

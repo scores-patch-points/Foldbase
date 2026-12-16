@@ -1,0 +1,1026 @@
+{
+  "schema": "join-attack-baseline/1",
+  "prereg": {
+    "file": "tools/netsim/join-attack-prereg.md",
+    "sha256": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49",
+    "stamped": "2026-12-15",
+    "note": "stamped before any run of tools/netsim/join-attack.mjs; a change after data goes in an erratum file, never in the prereg"
+  },
+  "rows": [
+    {
+      "id": "S0@join-attack/1#2026-12-15",
+      "attacker": "join-attack/1",
+      "variant": "S0",
+      "kind": "population",
+      "label": "as built: a message at each event",
+      "metric": "credited accuracy: best of cadence, shape, both (size, name where present)",
+      "mean": 1,
+      "se": 0,
+      "reps": 8,
+      "n_per_rep": 40,
+      "chance": 0.025,
+      "split": "fresh",
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005,
+        7006,
+        7007
+      ],
+      "params": {
+        "M": 40,
+        "D": 4000,
+        "BIN": 10,
+        "T0": 5,
+        "EP": 500,
+        "JITTER": 0.2,
+        "SHAPE_BIN": 50,
+        "CADENCE_WEIGHT": 0.5,
+        "DRAWS": 99,
+        "SIZE_LO": 1041,
+        "SIZE_SPAN": 2300
+      },
+      "stamp": {
+        "date": "2026-12-15",
+        "base": "ca75f6c",
+        "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+        "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49"
+      },
+      "note": "first scoring of these seeds, recorded with the pre-registered attacker join-attack/1; engine rows measured against exact twins (erratum 1)",
+      "components": {
+        "cadence": {
+          "mean": 0.9063,
+          "se": 0.014
+        },
+        "shape": {
+          "mean": 1,
+          "se": 0
+        },
+        "both": {
+          "mean": 1,
+          "se": 0
+        },
+        "size": {
+          "mean": 1,
+          "se": 0
+        },
+        "meanAddedDelay": 0,
+        "messagesPerRealEvent": 1,
+        "rateLeakCorr": 1
+      }
+    },
+    {
+      "id": "S1@join-attack/1#2026-12-15",
+      "attacker": "join-attack/1",
+      "variant": "S1",
+      "kind": "population",
+      "label": "delay only: each message delayed, mean 10x the device's own gap",
+      "metric": "credited accuracy: best of cadence, shape, both (size, name where present)",
+      "mean": 1,
+      "se": 0,
+      "reps": 8,
+      "n_per_rep": 40,
+      "chance": 0.025,
+      "split": "fresh",
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005,
+        7006,
+        7007
+      ],
+      "params": {
+        "M": 40,
+        "D": 4000,
+        "BIN": 10,
+        "T0": 5,
+        "EP": 500,
+        "JITTER": 0.2,
+        "SHAPE_BIN": 50,
+        "CADENCE_WEIGHT": 0.5,
+        "DRAWS": 99,
+        "SIZE_LO": 1041,
+        "SIZE_SPAN": 2300
+      },
+      "stamp": {
+        "date": "2026-12-15",
+        "base": "ca75f6c",
+        "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+        "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49"
+      },
+      "note": "first scoring of these seeds, recorded with the pre-registered attacker join-attack/1; engine rows measured against exact twins (erratum 1)",
+      "components": {
+        "cadence": {
+          "mean": 0.3094,
+          "se": 0.0081
+        },
+        "shape": {
+          "mean": 1,
+          "se": 0
+        },
+        "both": {
+          "mean": 1,
+          "se": 0
+        },
+        "size": {
+          "mean": 1,
+          "se": 0
+        },
+        "meanAddedDelay": 95.9,
+        "messagesPerRealEvent": 1,
+        "rateLeakCorr": 0.556
+      }
+    },
+    {
+      "id": "S2@join-attack/1#2026-12-15",
+      "attacker": "join-attack/1",
+      "variant": "S2",
+      "kind": "population",
+      "label": "one common fixed pulse for everyone, padded sizes, cover when idle",
+      "metric": "credited accuracy: best of cadence, shape, both (size, name where present)",
+      "mean": 0.034375,
+      "se": 0.006576,
+      "reps": 8,
+      "n_per_rep": 40,
+      "chance": 0.025,
+      "split": "fresh",
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005,
+        7006,
+        7007
+      ],
+      "params": {
+        "M": 40,
+        "D": 4000,
+        "BIN": 10,
+        "T0": 5,
+        "EP": 500,
+        "JITTER": 0.2,
+        "SHAPE_BIN": 50,
+        "CADENCE_WEIGHT": 0.5,
+        "DRAWS": 99,
+        "SIZE_LO": 1041,
+        "SIZE_SPAN": 2300
+      },
+      "stamp": {
+        "date": "2026-12-15",
+        "base": "ca75f6c",
+        "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+        "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49"
+      },
+      "note": "first scoring of these seeds, recorded with the pre-registered attacker join-attack/1; engine rows measured against exact twins (erratum 1)",
+      "components": {
+        "cadence": {
+          "mean": 0.0125,
+          "se": 0.0094
+        },
+        "shape": {
+          "mean": 0.0219,
+          "se": 0.0057
+        },
+        "both": {
+          "mean": 0.0187,
+          "se": 0.0062
+        },
+        "size": null,
+        "meanAddedDelay": 2.51,
+        "messagesPerRealEvent": 1.69,
+        "rateLeakCorr": 0.005
+      }
+    },
+    {
+      "id": "S2b@join-attack/1#2026-12-15",
+      "attacker": "join-attack/1",
+      "variant": "S2b",
+      "kind": "population",
+      "label": "the common pulse, silent when there is no news",
+      "metric": "credited accuracy: best of cadence, shape, both (size, name where present)",
+      "mean": 1,
+      "se": 0,
+      "reps": 8,
+      "n_per_rep": 40,
+      "chance": 0.025,
+      "split": "fresh",
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005,
+        7006,
+        7007
+      ],
+      "params": {
+        "M": 40,
+        "D": 4000,
+        "BIN": 10,
+        "T0": 5,
+        "EP": 500,
+        "JITTER": 0.2,
+        "SHAPE_BIN": 50,
+        "CADENCE_WEIGHT": 0.5,
+        "DRAWS": 99,
+        "SIZE_LO": 1041,
+        "SIZE_SPAN": 2300
+      },
+      "stamp": {
+        "date": "2026-12-15",
+        "base": "ca75f6c",
+        "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+        "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49"
+      },
+      "note": "first scoring of these seeds, recorded with the pre-registered attacker join-attack/1; engine rows measured against exact twins (erratum 1)",
+      "components": {
+        "cadence": {
+          "mean": 0.1437,
+          "se": 0.0187
+        },
+        "shape": {
+          "mean": 1,
+          "se": 0
+        },
+        "both": {
+          "mean": 1,
+          "se": 0
+        },
+        "size": null,
+        "meanAddedDelay": 2.51,
+        "messagesPerRealEvent": 0.56,
+        "rateLeakCorr": 0.912
+      }
+    },
+    {
+      "id": "S3@join-attack/1#2026-12-15",
+      "attacker": "join-attack/1",
+      "variant": "S3",
+      "kind": "population",
+      "label": "per-device DMD cadence, the same on both places",
+      "metric": "credited accuracy: best of cadence, shape, both (size, name where present)",
+      "mean": 0.24375,
+      "se": 0.029787,
+      "reps": 8,
+      "n_per_rep": 40,
+      "chance": 0.025,
+      "split": "fresh",
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005,
+        7006,
+        7007
+      ],
+      "params": {
+        "M": 40,
+        "D": 4000,
+        "BIN": 10,
+        "T0": 5,
+        "EP": 500,
+        "JITTER": 0.2,
+        "SHAPE_BIN": 50,
+        "CADENCE_WEIGHT": 0.5,
+        "DRAWS": 99,
+        "SIZE_LO": 1041,
+        "SIZE_SPAN": 2300
+      },
+      "stamp": {
+        "date": "2026-12-15",
+        "base": "ca75f6c",
+        "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+        "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49"
+      },
+      "note": "first scoring of these seeds, recorded with the pre-registered attacker join-attack/1; engine rows measured against exact twins (erratum 1)",
+      "components": {
+        "cadence": {
+          "mean": 0.2437,
+          "se": 0.0298
+        },
+        "shape": {
+          "mean": 0.0125,
+          "se": 0.0047
+        },
+        "both": {
+          "mean": 0.1281,
+          "se": 0.016
+        },
+        "size": null,
+        "meanAddedDelay": 1.04,
+        "messagesPerRealEvent": 4.52,
+        "rateLeakCorr": -0.001
+      }
+    },
+    {
+      "id": "S4@join-attack/1#2026-12-15",
+      "attacker": "join-attack/1",
+      "variant": "S4",
+      "kind": "population",
+      "label": "S3 with an independent lognormal factor per place",
+      "metric": "credited accuracy: best of cadence, shape, both (size, name where present)",
+      "mean": 0.053125,
+      "se": 0.007376,
+      "reps": 8,
+      "n_per_rep": 40,
+      "chance": 0.025,
+      "split": "fresh",
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005,
+        7006,
+        7007
+      ],
+      "params": {
+        "M": 40,
+        "D": 4000,
+        "BIN": 10,
+        "T0": 5,
+        "EP": 500,
+        "JITTER": 0.2,
+        "SHAPE_BIN": 50,
+        "CADENCE_WEIGHT": 0.5,
+        "DRAWS": 99,
+        "SIZE_LO": 1041,
+        "SIZE_SPAN": 2300
+      },
+      "stamp": {
+        "date": "2026-12-15",
+        "base": "ca75f6c",
+        "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+        "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49"
+      },
+      "note": "first scoring of these seeds, recorded with the pre-registered attacker join-attack/1; engine rows measured against exact twins (erratum 1)",
+      "components": {
+        "cadence": {
+          "mean": 0.0344,
+          "se": 0.0115
+        },
+        "shape": {
+          "mean": 0.0188,
+          "se": 0.0103
+        },
+        "both": {
+          "mean": 0.0312,
+          "se": 0.0063
+        },
+        "size": null,
+        "meanAddedDelay": 1.21,
+        "messagesPerRealEvent": 4.76,
+        "rateLeakCorr": -0.003
+      }
+    },
+    {
+      "id": "S5@join-attack/1#2026-12-15",
+      "attacker": "join-attack/1",
+      "variant": "S5",
+      "kind": "population",
+      "label": "activity-adaptive cadence (rate over a DMD-chosen window)",
+      "metric": "credited accuracy: best of cadence, shape, both (size, name where present)",
+      "mean": 1,
+      "se": 0,
+      "reps": 8,
+      "n_per_rep": 40,
+      "chance": 0.025,
+      "split": "fresh",
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005,
+        7006,
+        7007
+      ],
+      "params": {
+        "M": 40,
+        "D": 4000,
+        "BIN": 10,
+        "T0": 5,
+        "EP": 500,
+        "JITTER": 0.2,
+        "SHAPE_BIN": 50,
+        "CADENCE_WEIGHT": 0.5,
+        "DRAWS": 99,
+        "SIZE_LO": 1041,
+        "SIZE_SPAN": 2300
+      },
+      "stamp": {
+        "date": "2026-12-15",
+        "base": "ca75f6c",
+        "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+        "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49"
+      },
+      "note": "first scoring of these seeds, recorded with the pre-registered attacker join-attack/1; engine rows measured against exact twins (erratum 1)",
+      "components": {
+        "cadence": {
+          "mean": 0.7563,
+          "se": 0.022
+        },
+        "shape": {
+          "mean": 1,
+          "se": 0
+        },
+        "both": {
+          "mean": 1,
+          "se": 0
+        },
+        "size": null,
+        "meanAddedDelay": 2.5,
+        "messagesPerRealEvent": 2.02,
+        "rateLeakCorr": 0.388
+      }
+    },
+    {
+      "id": "S6@join-attack/1#2026-12-15",
+      "attacker": "join-attack/1",
+      "variant": "S6",
+      "kind": "population",
+      "label": "coarse power-of-two class from DMD demand, set every epoch",
+      "metric": "credited accuracy: best of cadence, shape, both (size, name where present)",
+      "mean": 0.50625,
+      "se": 0.023025,
+      "reps": 8,
+      "n_per_rep": 40,
+      "chance": 0.025,
+      "split": "fresh",
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005,
+        7006,
+        7007
+      ],
+      "params": {
+        "M": 40,
+        "D": 4000,
+        "BIN": 10,
+        "T0": 5,
+        "EP": 500,
+        "JITTER": 0.2,
+        "SHAPE_BIN": 50,
+        "CADENCE_WEIGHT": 0.5,
+        "DRAWS": 99,
+        "SIZE_LO": 1041,
+        "SIZE_SPAN": 2300
+      },
+      "stamp": {
+        "date": "2026-12-15",
+        "base": "ca75f6c",
+        "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+        "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49"
+      },
+      "note": "first scoring of these seeds, recorded with the pre-registered attacker join-attack/1; engine rows measured against exact twins (erratum 1)",
+      "components": {
+        "cadence": {
+          "mean": 0.3312,
+          "se": 0.023
+        },
+        "shape": {
+          "mean": 0.4531,
+          "se": 0.0238
+        },
+        "both": {
+          "mean": 0.5062,
+          "se": 0.023
+        },
+        "size": null,
+        "meanAddedDelay": 1.13,
+        "messagesPerRealEvent": 4.67,
+        "rateLeakCorr": -0.049
+      }
+    },
+    {
+      "id": "S7@join-attack/1#2026-12-15",
+      "attacker": "join-attack/1",
+      "variant": "S7",
+      "kind": "population",
+      "label": "S6 with each place drawing its own class each epoch",
+      "metric": "credited accuracy: best of cadence, shape, both (size, name where present)",
+      "mean": 0.090625,
+      "se": 0.006576,
+      "reps": 8,
+      "n_per_rep": 40,
+      "chance": 0.025,
+      "split": "fresh",
+      "seeds": [
+        7000,
+        7001,
+        7002,
+        7003,
+        7004,
+        7005,
+        7006,
+        7007
+      ],
+      "params": {
+        "M": 40,
+        "D": 4000,
+        "BIN": 10,
+        "T0": 5,
+        "EP": 500,
+        "JITTER": 0.2,
+        "SHAPE_BIN": 50,
+        "CADENCE_WEIGHT": 0.5,
+        "DRAWS": 99,
+        "SIZE_LO": 1041,
+        "SIZE_SPAN": 2300
+      },
+      "stamp": {
+        "date": "2026-12-15",
+        "base": "ca75f6c",
+        "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+        "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49"
+      },
+      "note": "first scoring of these seeds, recorded with the pre-registered attacker join-attack/1; engine rows measured against exact twins (erratum 1)",
+      "components": {
+        "cadence": {
+          "mean": 0.0656,
+          "se": 0.0156
+        },
+        "shape": {
+          "mean": 0.0437,
+          "se": 0.0123
+        },
+        "both": {
+          "mean": 0.0656,
+          "se": 0.0156
+        },
+        "size": null,
+        "meanAddedDelay": 1.28,
+        "messagesPerRealEvent": 5.4,
+        "rateLeakCorr": -0.026
+      }
+    },
+    {
+      "id": "engine:no-account@join-attack/1#2026-12-15",
+      "attacker": "join-attack/1",
+      "variant": "engine:no-account",
+      "kind": "engine",
+      "label": "engine as built, neither place has an account() (a Drive and a relay)",
+      "metric": "credited precision: best of time (same bucket), name, bytes, size",
+      "mean": 1,
+      "se": 0,
+      "reps": 5,
+      "n_per_rep": 166,
+      "chance": 0.012048,
+      "split": "fresh",
+      "seeds": [
+        101,
+        102,
+        103,
+        104,
+        105
+      ],
+      "params": {
+        "writes": 40,
+        "routes": [
+          "gdrive:123-abc.apps.googleusercontent.com",
+          "jmap:api.fastmail.com"
+        ],
+        "buckets": [
+          1024,
+          16384,
+          262144,
+          1048576
+        ]
+      },
+      "stamp": {
+        "date": "2026-12-15",
+        "base": "ca75f6c",
+        "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+        "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49"
+      },
+      "note": "first scoring of these seeds, recorded with the pre-registered attacker join-attack/1; engine rows measured against exact twins (erratum 1)",
+      "components": {
+        "time": {
+          "mean": 0.0373,
+          "se": 0.0144
+        },
+        "name": {
+          "mean": 1,
+          "se": 0
+        },
+        "bytes": {
+          "mean": 0.006,
+          "se": 0
+        },
+        "size": {
+          "mean": 0.2639,
+          "se": 0.0012
+        },
+        "nameShared": {
+          "mean": 1,
+          "se": 0
+        },
+        "bytesShared": {
+          "mean": 0,
+          "se": 0
+        },
+        "sizeEqualTwin": {
+          "mean": 1,
+          "se": 0
+        },
+        "gapMsMedian": {
+          "mean": 219.1898,
+          "se": 1.8225
+        },
+        "objects": 166,
+        "twins": 166
+      }
+    },
+    {
+      "id": "engine:b-account@join-attack/1#2026-12-15",
+      "attacker": "join-attack/1",
+      "variant": "engine:b-account",
+      "kind": "engine",
+      "label": "engine as built, the second place has an account() (a mailbox)",
+      "metric": "credited precision: best of time (same bucket), name, bytes, size",
+      "mean": 0.263855,
+      "se": 0.001205,
+      "reps": 5,
+      "n_per_rep": 166,
+      "chance": 0.012048,
+      "split": "fresh",
+      "seeds": [
+        101,
+        102,
+        103,
+        104,
+        105
+      ],
+      "params": {
+        "writes": 40,
+        "routes": [
+          "gdrive:123-abc.apps.googleusercontent.com",
+          "jmap:api.fastmail.com"
+        ],
+        "buckets": [
+          1024,
+          16384,
+          262144,
+          1048576
+        ]
+      },
+      "stamp": {
+        "date": "2026-12-15",
+        "base": "ca75f6c",
+        "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+        "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49"
+      },
+      "note": "first scoring of these seeds, recorded with the pre-registered attacker join-attack/1; engine rows measured against exact twins (erratum 1)",
+      "components": {
+        "time": {
+          "mean": 0.0663,
+          "se": 0.0161
+        },
+        "name": {
+          "mean": 0.006,
+          "se": 0
+        },
+        "bytes": {
+          "mean": 0.006,
+          "se": 0
+        },
+        "size": {
+          "mean": 0.2639,
+          "se": 0.0012
+        },
+        "nameShared": {
+          "mean": 0,
+          "se": 0
+        },
+        "bytesShared": {
+          "mean": 0,
+          "se": 0
+        },
+        "sizeEqualTwin": {
+          "mean": 1,
+          "se": 0
+        },
+        "gapMsMedian": {
+          "mean": 235.587,
+          "se": 10.1619
+        },
+        "objects": 166,
+        "twins": 166
+      }
+    }
+  ],
+  "errata": [
+    {
+      "file": "tools/netsim/join-attack-erratum-1.md",
+      "sha256": "ca5a58eb5f4cac4f75f2732ca0273d9745ee22c1c66bfb2b5c82dd7dac46244f",
+      "stamped": "2026-12-15",
+      "note": "twin truth at the event level is exact identity (the opened sealed name), not ordinal-in-pass; found on development seed 9001, before any run on the reproduction or baseline seeds"
+    }
+  ],
+  "reproductions": {
+    "stamped": "2026-12-15",
+    "attacker": "join-attack/1",
+    "base": "ca75f6c",
+    "prereg": "4de23b5293677fd240fcc0aec0358cd1ebd191ede11a9dde7a3f32cc884e3e49",
+    "engineSha256": "c4ad5f7201c60498b9b02d9ee5a0546f2856526c536aa82bd4abff55a552b5ab",
+    "C1": {
+      "split": "reused",
+      "seeds": [
+        1000,
+        1001,
+        1002,
+        1003
+      ],
+      "tolerance": "sqrt(se_ours^2 + se_earlier^2) + 0.0005",
+      "rows": [
+        {
+          "variant": "S0",
+          "ours": {
+            "mean": 1,
+            "se": 0
+          },
+          "earlier": {
+            "mean": 1,
+            "se": 0
+          },
+          "diff": 0,
+          "tolerance": 0.0005,
+          "within": true
+        },
+        {
+          "variant": "S1",
+          "ours": {
+            "mean": 1,
+            "se": 0
+          },
+          "earlier": {
+            "mean": 1,
+            "se": 0
+          },
+          "diff": 0,
+          "tolerance": 0.0005,
+          "within": true
+        },
+        {
+          "variant": "S2",
+          "ours": {
+            "mean": 0.0375,
+            "se": 0.007217
+          },
+          "earlier": {
+            "mean": 0.037,
+            "se": 0.007
+          },
+          "diff": 0.0005,
+          "tolerance": 0.010554,
+          "within": true
+        },
+        {
+          "variant": "S2b",
+          "ours": {
+            "mean": 1,
+            "se": 0
+          },
+          "earlier": {
+            "mean": 1,
+            "se": 0
+          },
+          "diff": 0,
+          "tolerance": 0.0005,
+          "within": true
+        },
+        {
+          "variant": "S3",
+          "ours": {
+            "mean": 0.25,
+            "se": 0.042081
+          },
+          "earlier": {
+            "mean": 0.25,
+            "se": 0.042
+          },
+          "diff": 0,
+          "tolerance": 0.059954,
+          "within": true
+        },
+        {
+          "variant": "S4",
+          "ours": {
+            "mean": 0.0625,
+            "se": 0.021651
+          },
+          "earlier": {
+            "mean": 0.063,
+            "se": 0.022
+          },
+          "diff": -0.0005,
+          "tolerance": 0.031367,
+          "within": true
+        },
+        {
+          "variant": "S5",
+          "ours": {
+            "mean": 1,
+            "se": 0
+          },
+          "earlier": {
+            "mean": 1,
+            "se": 0
+          },
+          "diff": 0,
+          "tolerance": 0.0005,
+          "within": true
+        },
+        {
+          "variant": "S6",
+          "ours": {
+            "mean": 0.475,
+            "se": 0.051031
+          },
+          "earlier": {
+            "mean": 0.475,
+            "se": 0.051
+          },
+          "diff": 0,
+          "tolerance": 0.072647,
+          "within": true
+        },
+        {
+          "variant": "S7",
+          "ours": {
+            "mean": 0.06875,
+            "se": 0.011968
+          },
+          "earlier": {
+            "mean": 0.069,
+            "se": 0.012
+          },
+          "diff": -0.00025,
+          "tolerance": 0.017448,
+          "within": true
+        }
+      ],
+      "verdict": "reproduced: 9 of 9 within standard error"
+    },
+    "C2": {
+      "split": "reused",
+      "seeds": [
+        7
+      ],
+      "rows": [
+        {
+          "variant": "engine:no-account",
+          "checks": {
+            "objects": {
+              "ours": 166,
+              "earlier": 166,
+              "ok": true
+            },
+            "namesShared": {
+              "ours": 1,
+              "earlier": 1,
+              "ok": true
+            },
+            "bytesShared": {
+              "ours": 0,
+              "earlier": 0,
+              "ok": true
+            },
+            "sizeEqualTwinByEarlierDefinition": {
+              "ours": 0.981928,
+              "earlier": 0.981928,
+              "tolerance": 0.014594,
+              "ok": true
+            },
+            "medianGapMsUnder1000": {
+              "oursByEarlierDefinition": 6.03175,
+              "oursByExactTwins": 65.869833,
+              "earlierMs": 3.05,
+              "ok": true
+            }
+          },
+          "exactTwins": {
+            "twins": 166,
+            "sizeEqualTwin": 1,
+            "gapMsMedian": 65.869833,
+            "gapMsP95": 133.318125
+          },
+          "attackerOnExactTwins": {
+            "credited": 1,
+            "time": 0.018072,
+            "timeChance": 0.012048,
+            "name": 1,
+            "bytes": 0.006024,
+            "size": 0.26506
+          },
+          "attackerUnderEarlierDefinition": {
+            "time": 0.457831,
+            "note": "this near-half precision is an artefact of pairing objects that are not twins; not a result"
+          }
+        },
+        {
+          "variant": "engine:b-account",
+          "checks": {
+            "objects": {
+              "ours": 166,
+              "earlier": 166,
+              "ok": true
+            },
+            "namesShared": {
+              "ours": 0,
+              "earlier": 0,
+              "ok": true
+            },
+            "bytesShared": {
+              "ours": 0,
+              "earlier": 0,
+              "ok": true
+            },
+            "sizeEqualTwinByEarlierDefinition": {
+              "ours": 0.981928,
+              "earlier": 0.981928,
+              "tolerance": 0.014594,
+              "ok": true
+            },
+            "medianGapMsUnder1000": {
+              "oursByEarlierDefinition": 3.257875,
+              "oursByExactTwins": 48.045458,
+              "earlierMs": 5.92,
+              "ok": true
+            }
+          },
+          "exactTwins": {
+            "twins": 166,
+            "sizeEqualTwin": 1,
+            "gapMsMedian": 48.045458,
+            "gapMsP95": 146.810375
+          },
+          "attackerOnExactTwins": {
+            "credited": 0.26506,
+            "time": 0.012048,
+            "timeChance": 0.012048,
+            "name": 0.006024,
+            "bytes": 0.006024,
+            "size": 0.26506
+          },
+          "attackerUnderEarlierDefinition": {
+            "time": 0.46988,
+            "note": "this near-half precision is an artefact of pairing objects that are not twins; not a result"
+          }
+        }
+      ],
+      "verdict": "reproduced under the earlier definition of a twin; by exact twins the gap and the time-match differ (erratum 1)"
+    },
+    "C3": {
+      "split": "exploratory",
+      "N1_independent_devices": {
+        "mean": 0.034375,
+        "se": 0.006576,
+        "chance": 0.025,
+        "n": 8
+      },
+      "N2_all_streams_tie": {
+        "mean": 0.034375,
+        "se": 0.011512,
+        "chance": 0.025,
+        "n": 8
+      },
+      "P1_exact_sizes": {
+        "sizeAttacker": 1,
+        "best": 1
+      },
+      "P1_padded_sizes": {
+        "mean": 0.0375,
+        "se": 0.01567,
+        "chance": 0.025,
+        "n": 8
+      },
+      "P2_shared_names": {
+        "nameAttacker": 1
+      },
+      "P2_salted_names": {
+        "mean": 0.0375,
+        "se": 0.01567,
+        "chance": 0.025,
+        "n": 8
+      }
+    }
+  }
+}

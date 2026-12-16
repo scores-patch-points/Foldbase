@@ -8,12 +8,18 @@
 // The owner may also switch an automation (automation.mjs) on for an address. TO ACT ON SOMETHING IT HAS TO READ IT: for a form that means this Worker
 // is given the form's opening key. Without an automation nothing here can open anything.
 // The owner's own machine comes first: while one keeps visiting (it says how often), an arrival is left for it and this Worker does not run.
+// Each inbox has two keys, as on inbox/server.mjs. Its secret is kept in the owner's space, where every member reads it: it collects, closes and reads how things are going. Opening an address, its page,
+// an automation and where answers are kept take the owner's key, which only the owner's devices hold. An inbox registered without one takes none of those.
 import { sealReply, openSealed } from './forms.mjs';
 import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, cloudOwnerKey, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
 import { runAutomation } from './automation.mjs';
 import { prepare, openStorage, checkStorage } from './inbox-storage.mjs';
 
 const HOUR = 3600_000, DAYS = 30, PIECE = 1_500_000;
+const OWNER_ONLY_WORDS = 'only the owner’s devices can change what this inbox publishes, what it does with answers or where it keeps them';
+const NO_OWNER_KEY = 'this inbox was opened without an owner’s key, so it publishes nothing new: connect the server again from Foldbase';
+/** what takes the owner's key */
+const ownersOnly = (method, rest) => (method === 'PUT' && (rest.startsWith('addresses/') || rest.startsWith('automation/'))) || ((method === 'PUT' || method === 'DELETE') && rest === 'storage');
 const ROOM = 500 * 1024 * 1024;   // one database on Cloudflare's free plan
 const ID = /^[a-f0-9]{32}$/, ITEM = /^[a-f0-9]{32}\.[a-f0-9]{24}$/, HEX64 = /^[a-f0-9]{64}$/;
 // typed in, not measured. A webhook is smaller than on the Node server: sealing it costs this Worker's limited processor time.
@@ -40,6 +46,7 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS inboxes (id TEXT PRIMARY KEY, secret TEXT NOT NULL, pub TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS inbox_owners (inbox TEXT PRIMARY KEY, hash TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS addresses (id TEXT PRIMARY KEY, inbox TEXT NOT NULL, live INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS items (name TEXT PRIMARY KEY, inbox TEXT NOT NULL, address TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL, outside INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS storage (inbox TEXT PRIMARY KEY, kind TEXT NOT NULL, sealed BLOB NOT NULL, ok INTEGER NOT NULL, error TEXT NOT NULL, checked INTEGER NOT NULL)',
@@ -239,8 +246,12 @@ async function owner(env, request, inbox, rest) {
   const db = env.DB;
   const rec = await q(db, 'SELECT secret FROM inboxes WHERE id = ?', inbox).first();
   const bearer = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
-  if (!rec || !same(await sha(bearer), rec.secret)) return fail(401, 'not your inbox');
+  if (!rec) return fail(401, 'not your inbox');
+  const ownerHash = (await q(db, 'SELECT hash FROM inbox_owners WHERE inbox = ?', inbox).first())?.hash || '';
+  const given = await sha(bearer), held = !!ownerHash && same(given, ownerHash);
+  if (!held && !same(given, rec.secret)) return fail(401, 'not your inbox');
   const method = request.method;
+  if (!held && ownersOnly(method, rest)) return fail(403, ownerHash ? OWNER_ONLY_WORDS : NO_OWNER_KEY);
   let m;
   if ((m = rest.match(/^addresses\/([a-f0-9]{32})(\/page)?$/))) {
     const had = await q(db, 'SELECT inbox FROM addresses WHERE id = ?', m[1]).first();
@@ -332,9 +343,9 @@ async function openInbox(db, request, operator) {
   if (!operator || !same(bearer, operator)) return fail(401, 'the operator token is needed to open an inbox');
   const bytes = await read(request, 4096);
   let v; try { v = JSON.parse(new TextDecoder().decode(bytes)); } catch { return fail(400, 'not an inbox'); }
-  if (!ID.test(v.id) || !HEX64.test(v.secretHash) || !v.pub || v.pub.kty !== 'EC' || v.pub.d) return fail(400, 'not an inbox');
+  if (!ID.test(v.id) || !HEX64.test(v.secretHash) || (v.ownerHash !== undefined && (!HEX64.test(v.ownerHash) || v.ownerHash === v.secretHash)) || !v.pub || v.pub.kty !== 'EC' || v.pub.d) return fail(400, 'not an inbox');
   if (await q(db, 'SELECT id FROM inboxes WHERE id = ?', v.id).first()) return fail(409, 'that inbox exists');
-  await q(db, 'INSERT INTO inboxes (id, secret, pub) VALUES (?, ?, ?)', v.id, v.secretHash, JSON.stringify(v.pub)).run();
+  await db.batch([q(db, 'INSERT INTO inboxes (id, secret, pub) VALUES (?, ?, ?)', v.id, v.secretHash, JSON.stringify(v.pub)), ...(v.ownerHash ? [q(db, 'INSERT INTO inbox_owners (inbox, hash) VALUES (?, ?)', v.id, v.ownerHash)] : [])]);
   return json(201, { id: v.id });
 }
 

@@ -14,6 +14,7 @@
 <script src="./fileedit.js"></script>
 <script src="./people.js"></script>
 <script src="./gmail-ui.js"></script>
+<script src="./gdrive-ui.js"></script>
 <script src="./drive.js"></script>
 <script src="./viewmode.js"></script>
 <script src="./presence.js"></script>
@@ -40,6 +41,8 @@
 <script src="./always-on.js"></script>
 <script src="./forms-ui.js"></script>
 <script src="./site-ui.js"></script>
+<script src="./site-publish-ui.js"></script>
+<script src="./site-online-ui.js"></script>
 <script src="./portal-ui.js"></script>
 <script src="./assistant-ui.js"></script>
 <script src="./pipe-address.js"></script>
@@ -70,6 +73,7 @@ import * as Paths from './paths.mjs';window.EODB_PATHS=Paths;
 import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
+import * as Gdrive from './gdrive.mjs';window.EODB_GDRIVE=Gdrive;
 import * as Matrix from './matrix-shelf.mjs';window.EODB_MATRIX=Matrix;
 import * as Recovery from './keys/ins-figure/recovery.mjs';window.EODB_RECOVERY=Recovery;
 import * as AccountPlaces from './account-places.mjs';window.EODB_PLACES=AccountPlaces;
@@ -84,6 +88,7 @@ const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
 const join=new URLSearchParams(location.hash.slice(1)).get('join')||undefined;
 const besideText=new URLSearchParams(location.hash.slice(1)).get('beside')||undefined;   // a device being added beside another: the first meeting happens inside the open (beside.mjs)
+const besideVia=new URLSearchParams(location.hash.slice(1)).get('via')||undefined;   // the short code it came by, if it did: its answer goes back the same way
 const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
 // "Remove this space" queues the space's stores; they go before anything is opened (nothing holds them yet).
 {let drop=[];try{drop=JSON.parse(localStorage.getItem('eodb-drop')||'[]');}catch{}
@@ -119,7 +124,7 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  const [log,blobs]=unsaved?[{backend:B.memoryBackend()},{backend:B.memoryBackend()}]:kept;window.__SPACE=space;if(!framed)sessionStorage.setItem('eodb-space',space);
  // what is read from elsewhere is kept here, sealed, by how often and how lately it is read; the history stays on this device
  const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
- window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,join,rtc:{ice:()=>window.EODB_ICE?window.EODB_ICE():[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText?{beside:{text:besideText,shown:t=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(besideText&&join)history.replaceState(null,'',location.pathname+location.search+'#join='+join);window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
+ window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText?{beside:{text:besideText,shown:t=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(besideText&&join)history.replaceState(null,'',location.pathname+location.search+'#join='+join);window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
@@ -243,6 +248,27 @@ function canon(o){if(o===null||typeof o!=='object')return JSON.stringify(o);if(A
 const IDISH=v=>v==null||typeof v==='number'||(typeof v==='string'&&/^[\w.:\-]{0,200}$/.test(v));   // regex-ok: id format
 const IDKEYS=['chat','id','tb','ws','doc','rid','fid','after','projectId','of','blk','parent','project','hash','to','src','sequence','ref','folder'];
 const SHAPE={t:/^[\w\- ]{0,40}$/,color:/^[a-z]{0,16}$/,font:/^[a-z]{0,16}$/,mime:/^[\w.+\/;= \-]{0,120}$/,std:/^[\w .()\-]{0,60}$/,term:/^[\w:.\/#\-]{0,200}$/,rel:/^[\w:.\-]{0,60}$/};   // regex-ok: field formats
+/* What is read out of an entry's body to be written into markup is one of these. Any field may hold any JSON, so none is passed to String() or Number() as it comes: a list is a string again once concatenated, and an object can refuse to be either. */
+const entText=v=>typeof v==='string'?v:typeof v==='number'||typeof v==='boolean'?String(v):'',entNum=v=>(typeof v==='number'||typeof v==='string')&&Number.isFinite(Number(v))?Number(v):0;
+const entWord=v=>ENT_WORD.test(entText(v))?entText(v):'',ENT_WORD=/^[\w -]{0,40}$/;   // regex-ok: a kind or a standing is one short word of ours
+const entAddr=v=>entText(v).split("'").join('').split('\\').join('').split('\n').join('').split('\r').join('');   // it is written inside a quoted string of a handler, which it must not be able to end
+const entEach=(v,f)=>(Array.isArray(v)?v:[]).filter(x=>x&&typeof x==='object').map(f);
+// a change to a field is merged into the field, so it says only what a field says about itself, and never which field it is
+function safeFieldSet(s){const o={};for(const k of ['n','t','m','to','x'])if(Object.hasOwn(s,k))o[k]=s[k];
+ if('t' in o&&!(typeof o.t==='string'&&SHAPE.t.test(o.t)))delete o.t;
+ if('to' in o&&!IDISH(o.to))delete o.to;
+ return o;}
+// the second a word was heard at goes into an attribute and a handler
+const safeWords=v=>(Array.isArray(v)?v:[]).map(w=>Array.isArray(w)?[entText(w[0]),entNum(w[1]),entNum(w[2])]:w&&typeof w==='object'?{...w,t0:entNum(w.t0),t1:entNum(w.t1)}:null).filter(Boolean);
+// a chat message says how it came to be said, and the chat's markup (vendor/chat/view.mjs) writes parts of that into class names, counts and handlers
+function safeChatMsg(o){
+ if(o.account!=null){const a=o.account;o.account=typeof a==='object'&&!Array.isArray(a)?{...a,mode:entWord(a.mode),refused:Array.isArray(a.refused)?a.refused:[],parts:entEach(a.parts,p=>({...p,standing:entWord(p.standing),text:entText(p.text),...(p.at!=null?{at:entAddr(p.at)}:{}),...(p.truth!=null?{truth:entEach(p.truth,t=>({...t,text:entText(t.text),at:entAddr(t.at)}))}:{})}))}:null;}
+ if('sources' in o)o.sources=entEach(o.sources,x=>({...x,addr:entAddr(x.addr),at:entNum(x.at),of:entNum(x.of)}));
+ if('checks' in o)o.checks=entEach(o.checks,x=>({...x,standing:entWord(x.standing)}));
+ if('statements' in o)o.statements=entEach(o.statements,x=>({...x,text:entText(x.text)}));
+ if('att' in o)o.att=entEach(o.att,x=>x);
+ if('tools' in o)o.tools=Array.isArray(o.tools)?o.tools:[];
+ if('cites' in o)o.cites=(Array.isArray(o.cites)?o.cites:[]).map(entAddr).filter(Boolean);}
 function safeHtml(h){if(h==null)return null;const doc=new DOMParser().parseFromString('<body>'+String(h),'text/html');return cleanNode(doc.body);}
 function safeEntry(e){const b=e.body;if(!b||typeof b!=='object')return null;const o={...b};
  // where imported rows came from is a small record (a name, and the file or log entry), not an id: held to that shape here
@@ -250,7 +276,10 @@ function safeEntry(e){const b=e.body;if(!b||typeof b!=='object')return null;cons
  for(const k of IDKEYS)if(k in o&&!(k==='of'&&Array.isArray(o[k]))&&!(k==='to'&&e.op!=='fld+')&&!IDISH(o[k]))return null;
  if(Array.isArray(o.rows)){if(!o.rows.every(r=>r&&IDISH(r.id)&&Object.keys(r.v||{}).every(IDISH)))return null;}
  if(o.v&&e.op==='row+'&&!Object.keys(o.v).every(IDISH))return null;
- for(const k in SHAPE)if(typeof o[k]==='string'&&!SHAPE[k].test(o[k]))delete o[k];
+ for(const k in SHAPE)if(typeof o[k]==='string'?!SHAPE[k].test(o[k]):o[k]!==null&&typeof o[k]==='object')delete o[k];   // a list or an object is not of the shape either
+ if(e.op==='fld='){if(!o.set||typeof o.set!=='object')return null;o.set=safeFieldSet(o.set);}
+ if(e.op==='voice-t='&&'words' in o)o.words=safeWords(o.words);
+ if(e.op==='chatmsg+')safeChatMsg(o);
  if('font' in o&&o.font&&!FONTS[o.font])delete o.font;
  if('secs' in o)o.secs=o.secs==null?null:Number(o.secs)||0;
  if('h' in o)o.h=safeHtml(o.h);
@@ -675,7 +704,8 @@ async function autoRun(){
 }
 function autoSave(){if(!AUTO.nodes.length)return;const name='automation '+(ENGINE.view().filter(e=>e.op==='auto+').length+1);ENGINE.append('auto+',{name,nodes:AUTO.nodes,edges:AUTO.edges});drawAuto();}
 function autoClear(){AUTO={nodes:[],edges:[],conn:null,n:1};drawAuto();}
-function autoLoad(w){AUTO={nodes:(w.body.nodes||[]).map(n=>({...n,fields:n.fields||{}})),edges:w.body.edges||[],conn:null,n:1+(w.body.nodes||[]).length,name:w.body.name};
+function autoLoad(w){const b=w.body||{},all=Array.isArray(b.nodes)?b.nodes:[],ok=v=>typeof v==='string'&&IDISH(v),at=v=>typeof v==='number'&&Number.isFinite(v)?v:0;   // read straight from the log, and another member may have saved it: its ids and places are written into the page
+ AUTO={nodes:all.filter(n=>n&&ok(n.id)).map(n=>({...n,x:at(n.x),y:at(n.y),fields:n.fields||{}})),edges:(Array.isArray(b.edges)?b.edges:[]).filter(e=>e&&[e.from,e.fromPort,e.to,e.toPort].every(ok)),conn:null,n:1+all.length,name:b.name};
  const t=autoLive().find(x=>x.body.auto===w.id);if(t)AUTO.when={kind:t.body.type==='poll'?'hour':t.body.type,at:t.body.at||'08:00',tb:t.body.tb||''};drawAuto();}
 function autoLoadById(id){const w=ENGINE.view().find(e=>e.id===id);if(w)autoLoad(w);}
 function vAuto(){return crumb(ic('git-branch')+' Automations')+'<h1>Automations</h1><div id="auto-canv"></div>';}
@@ -685,7 +715,7 @@ function vSql(){const R=window.Relational;const db=R.materialize(ENGINE.view());
  h+='<div class="row"><div class="grow card"><b>Query</b><textarea id="sqlq" style="width:100%;height:96px;font-family:var(--mono);margin-top:6px" placeholder="SELECT * FROM Contracts WHERE amount > 5000 ORDER BY amount DESC"></textarea>';
  h+='<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="b p" onclick="runSql()">'+ic('magnifying-glass')+' Run</button><span class="u-grow"></span>'+convertMenu('cvdb')+'</div>';
  h+='<div id="sql-res" class="u-mt10"></div></div>';
- h+='<div class="grow card"><b>Tables ('+db.tables.length+')</b><div class="wrap u-mt8"><table><tr><th>Table</th><th>Fields</th><th>Rows</th><th></th></tr>'+db.tables.map(t=>'<tr><td class="mono">'+esc(t.name)+'</td><td>'+t.columns.map(c=>esc(c.name)).join(', ')+'</td><td class="num">'+t.rows.length+'</td><td><button class="b" onclick="convertDl(\'csv\',\''+t.id+'\')">'+ic('download-simple')+' CSV</button></td></tr>').join('')+'</table></div></div></div>';
+ h+='<div class="grow card"><b>Tables ('+db.tables.length+')</b><div class="wrap u-mt8"><table><tr><th>Table</th><th>Fields</th><th>Rows</th><th></th></tr>'+db.tables.map(t=>'<tr><td class="mono">'+esc(t.name)+'</td><td>'+t.columns.map(c=>esc(c.name)).join(', ')+'</td><td class="num">'+t.rows.length+'</td><td>'+(IDISH(t.id)?'<button class="b" onclick="convertDl(\'csv\',\''+t.id+'\')">'+ic('download-simple')+' CSV</button>':'')+'</td></tr>').join('')+'</table></div></div></div>';
  return h;}
 function runSql(){const el=document.getElementById('sql-res');const q=(document.getElementById('sqlq')||{}).value||'';if(!q){el.innerHTML='';return;}
  try{const r=ENGINE.sql(q);const cols=r.columns&&r.columns.length?r.columns:Object.keys(r.rows[0]||{});
@@ -746,6 +776,8 @@ async function rmAskWhere(pub){
   if(RM.why)RM.waiting=false;
   if(U.sel==='net')render();
 }
+// an ask or an answer is from a device only if that device signed it: `from` is what the entry says about itself
+function rmSaid(){const asks=[],tells=[];for(const e of LOG){const ask=e.op==='remote-ask+';if((ask||e.op==='remote-tell+')&&e.body&&ENGINE.authors(e).includes(e.body.from))(ask?asks:tells).push(e.body);}return{asks,tells};}
 // host: answer the asks addressed to this device, from its own devices. Background only: reading U.sel/U.view changes nothing visible.
 // Who counts as its own is the space's own mark (members(): the maker named this device theirs after comparing codes),
 // not a list kept here: unmarking revokes, the same pass that stops the mail key stops the answers.
@@ -755,8 +787,7 @@ const RM_CAPS={};
 async function rmAnswer(){
   if(!ENGINE)return;
   let M;try{M=await rmMods();}catch(e){return;}
-  const asks=[],tells=[];
-  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
+  const {asks,tells}=rmSaid();
   let allowed=new Set();try{allowed=new Set(ENGINE.members().filter(m=>m.mine).map(m=>m.pub));}catch(e){}
   let mine=[];try{mine=await M.answerAsks({asks,tells,me:ENGINE.devicePub,state:{},caps:RM_CAPS,paired:(bodies,a)=>allowed.has(a)});}catch(e){return;}
   // what it is looking at is said only inside a seal to the asker's own box key: the log carries ciphertext, so no member learns
@@ -776,7 +807,7 @@ async function rmAnswer(){
 // viewer: look for the host's answer to my ask, and for any new tell to me (the pool journal below stays live).
 async function rmReadTells(){
   if(!ENGINE)return;
-  const tells=[];for(const e of LOG)if(e.op==='remote-tell+')tells.push(e.body);
+  const {tells}=rmSaid();
   const mine=tells.filter(t=>t&&t.to===ENGINE.devicePub).length;
   if(mine!==RM.seenTells){RM.seenTells=mine;if(U.sel==='net'&&!RM.viewing)render();}
   if(!RM.viewing||!RM.askId)return;
@@ -802,8 +833,7 @@ function rmTopHtml(){return RM.viewing?rmSessionHtml():(rmKnocksHtml()+rmPoolHtm
 // knocks: the asks other devices left for this one, newest first, with whether each was answered. This is the visible
 // side of pairing: a merged device's questions arrive here, in the open, and are answered in the background.
 function rmKnocksHtml(){
-  const asks=[],tells=[];
-  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
+  const {asks,tells}=rmSaid();
   const mine=asks.filter(a=>a&&a.to===ENGINE.devicePub).slice(-3).reverse();
   if(!mine.length)return '';
   let L=[];try{L=ENGINE.devices()||[];}catch(e){}
@@ -814,8 +844,7 @@ function rmKnocksHtml(){
 // the pool journal: what this device asked of others, newest first, with whether each was answered and by whom.
 // Same log both devices fold, so both see the same journal: where the work went and where it came back from.
 function rmPoolHtml(){
-  const asks=[],tells=[];
-  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
+  const {asks,tells}=rmSaid();
   const mine=asks.filter(a=>a&&a.from===ENGINE.devicePub).slice(-5).reverse();
   if(!mine.length)return '';
   let L=[];try{L=ENGINE.devices()||[]}catch(e){}
@@ -833,7 +862,9 @@ function rmCardsHtml(){
   h+=others.length?'<div class="sgrid">'+others.map(d=>{
     const nm=esc(personName(d)||d.device||d.name||'Unnamed device');
     const sub=esc((d.mirror?'View only':'Can edit')+(helpers.has(String(d.pub||'').slice(0,8))?' · reads and sends mail':'')+(d.ready?'':' · open the updated app on it'));
-    return '<button class="sg" onclick="openRemote(\''+esc(d.pub)+'\')"><span class="sgic">'+ic(d.mirror?'eye':'broadcast')+'</span><span class="sgn">'+nm+'</span><span class="sgs">'+sub+'</span></button>';
+    const card='<button class="sg" onclick="openRemote(\''+esc(d.pub)+'\')"><span class="sgic">'+ic(d.mirror?'eye':'broadcast')+'</span><span class="sgn">'+nm+'</span><span class="sgs">'+sub+'</span></button>';
+    if(ENGINE.role!=='founder'||ENGINE.mirror)return card;
+    return '<div style="display:flex;flex-direction:column;gap:6px">'+card+'<button class="b g" style="justify-content:center"'+(U.removing?' disabled':'')+' onclick="removeAsk(\''+esc(d.pub)+'\')">Unlink</button></div>';
   }).join('')+'</div>':'<div class="note">No other devices are linked.</div>';
   return h;
 }
@@ -913,7 +944,7 @@ function vStorage(){
  return h;}
 function vNetwork(){
   const g=ENGINE.networkGraph(),routes=g.nodes.filter(n=>n.kind==='transport');
-  const kindName={nearby:'Nearby phone',webrtc:'Straight to a device',relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',outlook:'Microsoft 365',jmap:'Fastmail',matrix:'Your Matrix server',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
+  const kindName={nearby:'Nearby phone',webrtc:'Straight to a device',relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',outlook:'Microsoft 365',jmap:'Fastmail',gdrive:'Google Drive',matrix:'Your Matrix server',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
   const route=n=>{const t=String(n.label||''),k=t.split(/[\s:·]/)[0],host=(t.match(/https?:\/\/([^\/\s#]+)/)||[])[1]||'';return {name:kindName[k]||'Connection',host,ok:n.ok!==false};};
   const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,byHand=!!(linked&&ENGINE.report().share.byHand);
   let h=crumb(ic('broadcast')+' Devices')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>')+'</span></div>';
@@ -1978,7 +2009,7 @@ function vRate(h,btn){const a=document.getElementById('va-'+h.slice(0,16));if(!a
 function vBack(h){const a=document.getElementById('va-'+h.slice(0,16));if(a)a.currentTime=Math.max(0,a.currentTime-10);}
 function vSeek(h,sec){const a=document.getElementById('va-'+h.slice(0,16));if(a){a.currentTime=sec;a.play();}}
 function vTick(a){const wrap=a.closest?a.closest('.vsec,.vcard,.kcard'):null;if(!wrap||!wrap.querySelector('.vw'))return;const t=a.currentTime;let best=null;wrap.querySelectorAll('.vw').forEach(s=>{const t0=parseFloat(s.dataset.t);if(t0<=t+0.05&&(!best||t0>=parseFloat(best.dataset.t)))best=s;});wrap.querySelectorAll('.vw.on').forEach(s=>{if(s!==best)s.classList.remove('on');});if(best)best.classList.add('on');}
-const URLS={};function audioUrl(h,mime){if(URLS[h])return URLS[h];const b=BLOBS.get(h);if(!b)return ENGINE.report().share&&navigator.serviceWorker&&navigator.serviceWorker.controller?'/media/00000000/'+h:'';return URLS[h]=URL.createObjectURL(new Blob([b.bytes],{type:mime||b.type||'audio/webm'}));}
+const URLS={};function audioUrl(h,mime){if(URLS[h])return URLS[h];const b=BLOBS.get(h);if(!b)return ENGINE.report().share&&navigator.serviceWorker&&navigator.serviceWorker.controller?'/media/00000000/'+h:'';const t=String(mime||b.type||''),k=t.slice(0,6).toLowerCase();return URLS[h]=URL.createObjectURL(new Blob([b.bytes],{type:k==='audio/'||k==='video/'?t:'audio/webm'}));}   // never a type a writer chose outside these: this address, opened in a tab, is a page of the app's origin
 const OKT={B:'b',STRONG:'b',I:'i',EM:'i',U:'u',S:'s',STRIKE:'s',CODE:'code',A:'a',BR:'br'};
 function cleanNode(n){let o='';for(const c of n.childNodes){if(c.nodeType===3)o+=esc(c.textContent);else if(c.nodeType===1){const t=OKT[c.tagName],inner=c.tagName==='BR'?'':cleanNode(c);
   if(t==='br')o+='<br>';else if(t==='a'){const h=c.getAttribute('href')||'';o+=/^(https?:|mailto:)/i.test(h)?'<a href="'+esc(h)+'" rel="noopener" target="_blank">'+inner+'</a>':inner;}else if(t)o+=inner?'<'+t+'>'+inner+'</'+t+'>':'';else o+=inner+(/^(DIV|P)$/.test(c.tagName)&&c.nextSibling?'<br>':'');}}return o;}
@@ -2253,8 +2284,8 @@ function openSealedLink(token){
 }
 async function openCodeLink(code,from){history.replaceState(null,'',location.pathname+location.search);
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub" id="cmsg">Collecting your link…</p></div></div>');
- try{goJoin(await EODB_LINK.takeCode(code,relayAt(from||location.origin)));}catch(x){document.getElementById('cmsg').textContent=x.message;}}
-function besideGo(text){const i=EODB_BESIDE.readInvite(text);if(!i)return false;history.replaceState(null,'',location.pathname+location.search+'#join='+i.link+'&beside='+String(text).replace(/\s+/g,''));location.reload();return true;}   // regex-ok: whitespace in a pasted code
+ try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));if(!besideGo(t,code))goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
+function besideGo(text,via){const i=EODB_BESIDE.readInvite(text);if(!i)return false;history.replaceState(null,'',location.pathname+location.search+'#join='+i.link+'&beside='+String(text).replace(/\s+/g,'')+(via?'&via='+via:''));location.reload();return true;}   // regex-ok: whitespace in a pasted code
 function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
 function pasteLink(){joinOpen();}
 function emailSheet(){openSheet('<div class="fh u-mb10"><h2>Email a link to your phone</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div><div class="note u-mb10">The email carries the link locked with this password. You type the password on the phone. Anyone who has both can open your space.</div><div class="field"><input id="epw" type="password" placeholder="Link password (8 or more characters)" autocomplete="new-password"><input id="epw2" type="password" placeholder="Type it again" autocomplete="new-password" class="u-mt8"></div><div class="fh u-mt10"><button class="b p" onclick="makeEmailLink()">Make locked link</button></div><div id="eout"></div>');}
@@ -2369,7 +2400,7 @@ async function afterOpen(){
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}).then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{});   // talks to the relay: never holds up opening
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
-   if(typeof presenceTick==='function')presenceTick();if(typeof rmDriveKick==='function')rmDriveKick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});if(ENGINE.onLocked)ENGINE.onLocked(()=>{LOCKING=true;location.reload();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});storebar();warnCantSave();
+   if(typeof presenceTick==='function')presenceTick();if(typeof rmDriveKick==='function')rmDriveKick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});if(ENGINE.onLocked)ENGINE.onLocked(()=>{LOCKING=true;location.reload();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});if(ENGINE.onPlaceChecked)ENGINE.onPlaceChecked(x=>{NETC={};render();if(x.words)alert(x.words);});storebar();warnCantSave();
  storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}});
  if(UNSAVED){guardUnsaved();render();}}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
@@ -2784,17 +2815,17 @@ function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.err
 async function shareSpace(){if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=joinUrl(l);render();storebar();}
 async function stopSharing(){if(!confirm('Stop sharing? Every other device is cut off: nothing new reaches them and nothing they send is accepted. They keep what they already have.'+nearbyRemovalNote()))return;await removeNow(null);}
 async function removeNow(pub){if(U.removing)return;U.removing=true;U.livemsg='';render();
- try{await(pub?ENGINE.removeDevices([pub]):ENGINE.stopSharing());U.shareLink=null;U.codeLink=null;U.qr=false;}catch(e){alert('Could not remove: '+(e&&e.message||e));}
+ try{await(pub?ENGINE.removeDevices([pub]):ENGINE.stopSharing());U.shareLink=null;U.codeLink=null;U.qr=false;}catch(e){alert('Could not unlink: '+(e&&e.message||e));}
  U.removing=false;refreshLog();D=fold();render();}
-function removeAsk(pub){const L=ENGINE.devices(),x=L.find(d=>d.pub===pub);if(!x)return;const also=L.filter(d=>!d.ready&&d.pub!==pub);
- if(!confirm('Remove "'+personName(x)+'"? It gets nothing new and nothing it sends is accepted. It keeps what it already has. Old codes and links stop working.'+(also.length?'\n\nAlso cut off, because they have not opened the updated app yet: '+also.map(personName).join(', '):'')+nearbyRemovalNote()))return;removeNow(pub);}
+function removeAsk(pub){const L=ENGINE.devices(),x=L.find(d=>d.pub===pub);if(!x)return;let via=[];try{via=ENGINE.letInBy?ENGINE.letInBy(pub):[];}catch(e){}const also=L.filter(d=>!d.ready&&d.pub!==pub&&!via.some(v=>v.pub===d.pub));
+ if(!confirm('Unlink "'+personName(x)+'"? It gets nothing new and nothing it sends is accepted. It keeps what it already has. Old codes and links stop working.'+(via.length?'\n\nAlso cut off, because this person let them in: '+via.map(personName).join(', '):'')+(also.length?'\n\nAlso cut off, because they have not opened the updated app yet: '+also.map(personName).join(', '):'')+nearbyRemovalNote()))return;removeNow(pub);}
 /* who was given access, and when: read from the account's own log. A capability is in the pocket; the name is here. */
 function vAccessJournal(){if(ENGINE.mirror||!window.EODB_ACCESS)return '';const E=acctEngine();if(!E)return '';
  let rows=[];try{rows=window.EODB_ACCESS.current(E.view());}catch(e){return '';}
  if(!rows.length)return '';
  return '<div class="gt">WHO WAS GIVEN ACCESS</div><div class="card">'+rows.slice().reverse().map(x=>'<div class="mrow">'+ic(x.until===null?'user':'eye-slash')+'<span><b>'+esc(x.name)+'</b><div class="note">'+esc(x.space)+' · '+(x.scope.length?esc((typeof scopeNames==='function'?scopeNames(x.scope):x.scope.join(', '))):'the whole space')+' · since '+esc(String(x.since==null?'an earlier version':x.since))+(x.until===null?'':' · ended '+esc(String(x.until)))+'</div></span></div>').join('')+'<div class="note u-mt8">Kept on your account, sealed: your other devices see this list. The name is never written into the space itself.</div></div>';}
 function vDevices(){if(ENGINE.role!=='founder')return '';const L=ENGINE.devices();
- return '<div class="gt">YOUR LINKED DEVICES</div><div class="card">'+(U.removing?'<div class="note">Changing the keys…</div>':'')+(L.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+esc(personName(d))+'</b><div class="note">'+(d.mirror?'View only':'Can edit')+deviceScopeSuffix(d)+(d.ready?'':' · open the updated app on it to keep it when another is removed')+'</div></span><button class="b" onclick="removeAsk(\''+d.pub+'\')">Remove</button></div>').join('')||'<div class="note">No other devices are linked.</div>')+
+ return '<div class="gt">YOUR LINKED DEVICES</div><div class="card">'+(U.removing?'<div class="note">Changing the keys…</div>':'')+(L.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+esc(personName(d))+'</b><div class="note">'+(d.mirror?'View only':'Can edit')+deviceScopeSuffix(d)+(d.ready?'':' · open the updated app on it to keep it when another is removed')+'</div></span><button class="b"'+(U.removing?' disabled':'')+' onclick="removeAsk(\''+d.pub+'\')">Unlink</button></div>').join('')||'<div class="note">No other devices are linked.</div>')+
  (L.length||ENGINE.sharing?'<div class="u-mt10"><button class="b g" onclick="stopSharing()">Stop sharing with every device</button></div>':'')+'</div>';}
 function copyLink(){try{navigator.clipboard.writeText(U.shareLink);}catch(e){}}
 /* ---- sending links to people: the OS share sheet (messages, mail, AirDrop, contacts) with a clipboard fallback ---- */
@@ -2807,7 +2838,7 @@ async function openSharedFile(link){
  const fail=m=>document.body.innerHTML='<div style="max-width:520px;margin:12vh auto;padding:0 18px;font:15px/1.5 system-ui"><h2>Couldn\'t open this shared file</h2><p>'+esc(m)+'</p><p>Ask whoever shared it to send the link again.</p></div>';
  try{
   const f=await fetchSharedFile(decodeURIComponent(link));
-  const url=URL.createObjectURL(new Blob([f.bytes],{type:f.type||'application/octet-stream'}));
+  const url=URL.createObjectURL(new Blob([f.bytes],{type:'application/octet-stream'}));   // never the type its sender gave: this address, opened in a tab, is a page of this app's origin
   document.body.innerHTML='<div style="max-width:560px;margin:10vh auto;font:15px/1.5 system-ui;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px"><div style="display:flex;align-items:center;gap:12px"><span style="font-size:36px">'+ic('file')+'</span><div><h2 class="u-m0">'+esc(f.name||'Shared file')+'</h2><div style="color:var(--mut)">'+fmtSize(f.bytes.length)+' · '+esc(f.type||'unknown type')+'</div></div></div><p style="color:var(--mut)">Fetched and decrypted on this device, then verified against its fingerprint. The person who shared it cannot see whether you opened it.</p><a class="b p" style="text-decoration:none;margin-top:8px" href="'+url+'" download="'+esc(f.name||'file')+'">'+ic('download-simple')+' Download</a></div>';
  }catch(e){fail(String(e&&e.message||e));}
 }
@@ -3204,27 +3235,31 @@ function setProgress(id,t,d){const p=progress();if(!t||t<5||(d&&t>d-8))delete p[
 let SERVER=null,PLAYER=null;const LINKS=new Map(),VIEW={n:0};
 const serverName=sv=>{if(sv===myServer())return 'this device';const x=ENGINE.people().find(p=>p.id===sv);return x?personName(x):'another device';};
 function startServing(){if(SERVER||!window.RTCPeerConnection||!ENGINE.report().share||!videos().some(m=>m.server===myServer()))return;
- SERVER=EODB_MEDIA.serve({signal:l=>ENGINE.signal(l),serverId:myServer(),ice:ICE,open:async id=>videos().some(m=>m.id===id&&m.server===myServer())?EODB_MEDIA.fileFor(id):null,onViewers:n=>{VIEW.n=n;const e=document.getElementById('viewers');if(e)e.textContent=viewerWords();}});}
+ const au=ENGINE.videoAuth();SERVER=EODB_MEDIA.serve({signal:l=>ENGINE.signal(l),auth:au,ice:ICE,open:async id=>EODB_MEDIA.keptHere(au,videos(),id)?EODB_MEDIA.fileFor(id):null,onViewers:n=>{VIEW.n=n;const e=document.getElementById('viewers');if(e)e.textContent=viewerWords();}});}
 const viewerWords=()=>VIEW.n?VIEW.n+' watching now':'ready for your other devices';
 const netKind=()=>String((navigator.connection&&(navigator.connection.type||navigator.connection.effectiveType))||'unknown').slice(0,16);
 const myTraces=()=>{try{return JSON.parse(localStorage.getItem('foldbase-paths')||'[]');}catch{return [];}};
 /* how connections went stays on this device: nothing about your networks is written to the log or sent anywhere */
 function leaveTrace(t){try{localStorage.setItem('foldbase-paths',JSON.stringify([...myTraces(),t].slice(-200)));}catch(e){}}
-async function tryWays(sv){const net=netKind(),ways=EODB_PATHS.order(myTraces(),{peer:sv,net,hasRelay:!!relayServer()&&!guard('private')});let last=null;
+async function tryWays(sv,key){const net=netKind(),ways=EODB_PATHS.order(myTraces(),{peer:sv,net,hasRelay:!!relayServer()&&!guard('private')});let last=null;
  for(const w of ways){const t0=performance.now();
-  try{const c=await EODB_MEDIA.connect({signal:l=>ENGINE.signal(l),serverId:sv,ice:ICE(),policy:EODB_PATHS.WAYS[w.way].policy});const ms=Math.round(performance.now()-t0),path=await c.path();c.how={ms,path};leaveTrace({peer:sv,net,way:w.way,ok:true,ms,path});return c;}
+  try{const c=await EODB_MEDIA.connect({signal:l=>ENGINE.signal(l),server:key,auth:ENGINE.videoAuth(),ice:ICE(),policy:EODB_PATHS.WAYS[w.way].policy});const ms=Math.round(performance.now()-t0),path=await c.path();c.how={ms,path};leaveTrace({peer:sv,net,way:w.way,ok:true,ms,path});return c;}
   catch(e){last=e;const why=String(e&&e.message||e);leaveTrace({peer:sv,net,way:w.way,ok:false,ms:Math.round(performance.now()-t0),why:why.slice(0,80)});if(/did not answer/.test(why))break;}}   // regex-ok: our own message: a silent device is silent every way
  throw last;}
-function linkTo(sv){let p=LINKS.get(sv);if(p)return p;p=tryWays(sv);LINKS.set(sv,p);p.catch(()=>LINKS.delete(sv));return p;}
+/* the full key of the device that keeps a video: the 8 characters in its entry can be matched on purpose, so a connection is asked for, and kept, by the whole key (media.mjs, keeperOf) */
+function keeperKey(sv,id){const k=EODB_MEDIA.keeperOf(ENGINE.videoAuth(),ENGINE.viewAll(),id,sv);if(!k)throw new Error('This device cannot tell which device has this video. Open Foldbase on both, let them sync, then try again.');return k;}
+function linkTo(sv,id){const k=keeperKey(sv,id);let p=LINKS.get(k);if(p)return p;p=tryWays(sv,k);LINKS.set(k,p);p.catch(()=>LINKS.delete(k));return p;}
 /* connect while the person is still choosing, so pressing play does not wait for it */
 const WARMED=new Map();function warmLinks(){if(!ENGINE.report().share||!navigator.serviceWorker||!navigator.serviceWorker.controller)return;
- for(const sv of new Set(videos().map(m=>m.server)))if(sv!==myServer()&&!LINKS.has(sv)&&Date.now()-(WARMED.get(sv)||0)>60000){WARMED.set(sv,Date.now());linkTo(sv).then(()=>{if(U.sel==='videos')render();}).catch(()=>{});}}
+ const tried=new Set();for(const m of videos()){const sv=m.server;if(sv===myServer()||tried.has(sv)||Date.now()-(WARMED.get(sv)||0)<=60000)continue;
+  let k;try{k=keeperKey(sv,m.id);}catch(e){continue;}
+  tried.add(sv);if(LINKS.has(k))continue;WARMED.set(sv,Date.now());linkTo(sv,m.id).then(()=>{if(U.sel==='videos')render();}).catch(()=>{});}}
 const HOW={'direct local':'directly on your network','direct internet':'directly over the internet'};
 const howWords=h=>h?(HOW[h.path]||(h.path.startsWith('relay')?'through your video relay'+(h.path.slice(6)?' ('+h.path.slice(6)+')':''):'connected'))+' · '+(h.ms/1000).toFixed(1)+' s to connect':'';
 const LINKHOW=new Map();
 /* ---- the video relay (TURN): a server that passes sealed video along when two devices cannot reach each other ---- */
 /* ---- straight between devices (peers.mjs): OFF until the person turns it on, on each device, since connected devices see each other's network address ---- */
-window.EODB_ICE=()=>guard('private')?[]:(relayServer()?[relayServer()]:[]);   // no outside address server: the same network, or through your own video relay
+window.EODB_ICE=(set)=>guard('private')?[]:(set||[]);   // no outside address server: the same network, or through the video relay this space has set, which the engine reads as its owner signed it (turn.mjs)
 function directWords(){const n=ENGINE.directPeers().length;return !ENGINE.directOn?'Off':n?'Connected to '+n+(n===1?' device':' devices'):ENGINE.routeList().some(r=>r.uri==='webrtc:peers')?'Waiting for another device that has this on':'Needs a relay to meet through, or a code';}
 function vDirect(){const s=ENGINE.report().share;if(!s||s.removed||s.byHand)return '';const fd=feat().direct;if(!fd.ok)return '<div class="gt">STRAIGHT BETWEEN DEVICES</div><div class="card"><div class="note">'+esc(fd.why+' '+fd.instead)+'</div></div>';const on=ENGINE.directOn;
  return '<div class="gt">STRAIGHT BETWEEN DEVICES</div><div class="card"><div class="mrow">'+ic('arrows-left-right')+'<span><b id="directsays">'+esc(directWords())+'</b><div class="note">Two devices that both have this on, and can reach each other, usually on the same network, also send changes straight across. They meet through your relay, which cannot read anything. This is set for this device only.</div><div class="note u-mt4" id="directreveals">Turning it on lets the other devices in this space, and its video relay if it has one, see this device\u2019s network address.</div></span><button class="b'+(on?' g':' p')+'" onclick="toggleDirect('+!on+')">'+(on?'Turn off':'Turn on')+'</button></div>'+(on?handBlock():'')+presenceSetting(on)+'</div>';}
@@ -3256,7 +3291,7 @@ async function handHave(){
   document.getElementById('handno').onclick=()=>closeM();
   a.done.then(()=>{handSay('Connected.');setTimeout(()=>{closeM();render();},900);},e=>handSay(e&&e.message||String(e)));
  }catch(e){handSay(e&&e.message||String(e));}};}
-function vVideoRelay(){if(ENGINE.role!=='founder'&&!relayServer())return '';const r=relayServer();let h='<div class="gt">VIDEO RELAY</div><div class="card"><div class="note u-mb8">Needed when two devices cannot reach each other directly, for example with a VPN on. It passes along video it cannot read. This is a "TURN server" you run or rent.</div>';
+function vVideoRelay(){if(ENGINE.role!=='founder'&&!relayServer())return '';const r=relayServer();let h='<div class="gt">VIDEO RELAY</div><div class="card"><div class="note u-mb8">Needed when two devices cannot reach each other directly, for example with a VPN on. It passes along video, and the changes of devices connected straight to each other, and can read neither. This is a "TURN server" you run or rent.</div>';
  if(r)h+='<div class="mrow">'+ic('broadcast')+'<span><b>'+esc(r.urls.join(' '))+'</b><div class="note" id="turnsays">Set for every linked device</div></span><button class="b" onclick="testRelay()">Test</button>'+(ENGINE.role==='founder'?'<button class="b g" onclick="setRelay(null)">Remove</button>':'')+'</div>';
  else h+='<input id="turl" class="txt" aria-label="Video relay address" placeholder="turn:example.org:3478"><div style="display:flex;gap:8px;margin-top:8px"><input id="tuser" class="txt" aria-label="Relay user name" placeholder="User name"><input id="tpass" class="txt" type="password" aria-label="Relay password" placeholder="Password" autocomplete="off"></div><button class="b p u-mt8" onclick="saveRelay()">Save</button>';
  return h+'</div>';}
@@ -3272,11 +3307,11 @@ async function mediaRange(sv,id,start,end){
  // the newest successful connection is described on the video's sheet
 
  if(sv===myServer()){const f=await EODB_MEDIA.fileFor(id);return {bytes:await f.slice(start,end).arrayBuffer(),size:f.size,mime:f.type};}
- let c=await linkTo(sv);if(!c.alive()){LINKS.delete(sv);c=await linkTo(sv);}
+ let c=await linkTo(sv,id);if(!c.alive()){LINKS.delete(keeperKey(sv,id));c=await linkTo(sv,id);}
  const r=await c.read(id,start,end);return {bytes:r.bytes.buffer,size:r.size,mime:r.mime};}
 if('serviceWorker' in navigator){navigator.serviceWorker.addEventListener('message',async e=>{const m=e.data;if(!m||m.type!=='media-range'||!e.ports[0])return;
  try{const r=m.server==='00000000'?await fileRange(m.id,m.start,m.end):await mediaRange(m.server,m.id,m.start,m.end);e.ports[0].postMessage(r,[r.bytes]);}catch(x){playerSays(String(x&&x.message||x));e.ports[0].postMessage({error:String(x&&x.message||x)});}});navigator.serviceWorker.startMessages();}
-function vVideos(){queueMicrotask(()=>{warmLinks();for(const [sv,p] of LINKS)p.then(c=>LINKHOW.set(sv,c.how)).catch(()=>{});});const L=videos().filter(m=>inHere('videos',m.id)),p=progress(),mine=L.filter(m=>m.server===myServer()),linked=!!ENGINE.report().share,folder=!!window.showDirectoryPicker;
+function vVideos(){queueMicrotask(()=>{warmLinks();for(const [k,p] of LINKS)p.then(c=>LINKHOW.set(k.slice(0,8),c.how)).catch(()=>{});});const L=videos().filter(m=>inHere('videos',m.id)),p=progress(),mine=L.filter(m=>m.server===myServer()),linked=!!ENGINE.report().share,folder=!!window.showDirectoryPicker;
  const card=m=>'<button class="vcardx" data-menu="video" data-key="'+m.id+'" onclick="videoSheet(\''+m.id+'\')"><span class="poster">'+(posterSrc(m.poster)?'<img src="'+posterSrc(m.poster)+'" alt="">':ic('film-slate'))+(m.secs?'<i>'+clock(m.secs)+'</i>':'')+(p[m.id]&&p[m.id].d?'<u style="width:'+Math.min(100,Math.round(p[m.id].t/p[m.id].d*100))+'%"></u>':'')+'</span><b>'+esc(m.title)+'</b><small>'+esc('on '+serverName(m.server))+'</small></button>';
  const going=L.filter(m=>p[m.id]).sort((a,b)=>p[b.id].at-p[a.id].at);
  let h=crumb(ic('film-slate')+' Videos')+'<h1>Videos</h1>'+driveBar('videos');
@@ -3317,7 +3352,7 @@ async function play(id,from){const m=videos().find(x=>x.id===id);if(!m)return;if
  try{
   if(m.server===myServer()){const f=await EODB_MEDIA.fileFor(id);if(!f)throw new Error('The file is no longer on this device.');url=URL.createObjectURL(f);PLAYER.url=url;v.src=url;}
   else{if(!ENGINE.report().share)throw new Error('This device is not linked.');{const fv=feat().video;if(!fv.ok)throw new Error(fv.why+' '+fv.instead);}if(!navigator.serviceWorker.controller)throw new Error('Reload the app once, then play again.');
-   playerSays('Connecting to '+serverName(m.server)+'…');await linkTo(m.server);playerSays('Loading…');v.src='/media/'+m.server+'/'+id;}
+   playerSays('Connecting to '+serverName(m.server)+'…');await linkTo(m.server,m.id);playerSays('Loading…');v.src='/media/'+m.server+'/'+id;}
   v.play().catch(()=>{});}
  catch(e){playerSays(e&&e.code==='NEEDS_PERMISSION'?e.message:String(e&&e.message||e));const t=document.getElementById('pmsg');if(t)t.dataset.why='1';}}
 function stopPlayer(){const v=document.getElementById('pvid');if(v){if(PLAYER&&v.currentTime)setProgress(PLAYER.id,v.currentTime,v.duration);v.pause();v.removeAttribute('src');v.load();}
@@ -3329,7 +3364,7 @@ const KEEP_MIN=10;   // typed gap: the shortest passphrase for the copy kept in 
 /* a mailbox route needs the person to sign in again (its token ran out and cannot be renewed on its own) */
 function mailNeed(u){if(u.startsWith('outlook:')){const r=EODB_OUTLOOK.parseRoute(u.slice(8));return !r||!EODB_OUTLOOK.canResume(r.clientId);}if(u.startsWith('jmap:'))return !EODB_JMAP.savedToken(u.slice(5));return false;}
 function mailCarrierOf(u){if(u.startsWith('outlook:'))return EODB_OUTLOOK.outlookCarrier(u.slice(8));if(u.startsWith('jmap:'))return EODB_JMAP.jmapCarrier(u.slice(5));throw new Error('not a route that can keep an account list');}
-function routeName(u){if(u.startsWith('nostr:'))return 'Introduction relay ('+u.slice(6).replace('wss://','').replace('ws://','')+')';if(u.startsWith('webrtc:'))return 'Straight between devices';if(u.startsWith('nearby:'))return 'Phones nearby';if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('outlook:'))return 'Your Microsoft 365 mail';if(u.startsWith('jmap:'))return 'Your Fastmail';if(u.startsWith('matrix:'))return 'Your Matrix server ('+u.slice(7)+')';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
+function routeName(u){if(u.startsWith('nostr:'))return 'Introduction relay ('+u.slice(6).replace('wss://','').replace('ws://','')+')';if(u.startsWith('webrtc:'))return 'Straight between devices';if(u.startsWith('nearby:'))return 'Phones nearby';if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('outlook:'))return 'Your Microsoft 365 mail';if(u.startsWith('jmap:'))return 'Your Fastmail';if(u.startsWith('gdrive:'))return 'Your Google Drive';if(u.startsWith('matrix:'))return 'Your Matrix server ('+u.slice(7)+')';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
 /* networks: which network and which device this is (a small badge), its details and how to add someone, and the setup wizard (network-ui.mjs, network-plan.mjs). The engine says what is true; this only shows it and asks. */
 let NETC={};
 function netSummary(){const now=Date.now();if(NETC.v&&NETC.d===D&&now-NETC.t<4000)return NETC.v;try{NETC={v:ENGINE.networkSummary(),t:now,d:D};}catch(e){NETC={v:NETC.v||null,t:now,d:D};}return NETC.v;}
@@ -3532,17 +3567,37 @@ const besideSay=(t,bad)=>{const e=document.getElementById('besidesays');if(e)e.i
 async function qrFor(text){try{return await qrUrl(text,{margin:2,width:560,errorCorrectionLevel:'M'});}catch(e){return await qrUrl(text,{margin:2,width:560,errorCorrectionLevel:'L'});}}
 function besideStop(){if(BESIDE_CAM){BESIDE_CAM.stop();BESIDE_CAM=null;}chirpStop();const h=BESIDE;BESIDE=null;if(h)h.cancel();}
 function besideClose(){besideStop();closeM();}
+/* the code on the screen is a short address a phone's own camera opens. What it stands for (the invite, and later the other device's answer) waits on the relay, locked under the part after the #, once each and for ten
+   minutes (link.mjs). Null when that cannot be done (no internet, no relay, no address another device can open): the sheet then shows the long code, which needs none of them. */
+async function besideShort(code){
+  try{if(window.EODB_SHELL)return null;const base=linkBase();if(!base)return null;const relay=relayAt(new URL(base).origin);
+    const made=(async()=>EODB_LINK.offerCode(code,relay,await ENGINE.relayHeaders(relay)))();made.catch(()=>{});let t=null;
+    const c=await Promise.race([made,new Promise(r=>{t=setTimeout(()=>r(null),6000);})]);clearTimeout(t);   // typed gap: how long a person waits for the short code before the long one is shown
+    return c?{code:c,relay,url:base+'#p='+c}:null;
+  }catch(e){return null;}
+}
+async function besideWait(h){
+  for(const until=Date.now()+600000;BESIDE===h&&Date.now()<until;){
+    const t=await EODB_LINK.takeReply(h.short.code,h.short.relay);
+    if(BESIDE!==h)return;
+    if(t){await besideReply(t);return;}
+    await new Promise(r=>setTimeout(r,1500));
+  }
+  if(BESIDE===h)besideSay(EODB_NETUI.COPY.beside.expired,true);
+}
 async function besideOpen(){
   const C=EODB_NETUI.COPY.beside,fd=feat().direct;
   if(!fd.ok){alert(fd.why+' '+fd.instead);return;}
   try{
     besideStop();openSheet('<div class="note">'+esc(C.making)+'</div>');window.KEEP_CLOSE=besideStop;
-    const h=await ENGINE.besideStart();BESIDE=h;
-    openSheet(EODB_NETUI.besideHtml({canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
+    const h=await ENGINE.besideStart({routes:DEFAULT_ROUTES});BESIDE=h;   // the relay is where the two meet if they cannot connect straight
+    h.short=await besideShort(h.code);if(BESIDE!==h)return;
+    openSheet(EODB_NETUI.besideHtml({short:!!h.short,canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
     try{const q=document.getElementById('besidesas');if(q&&window.EODB_BESIDE)q.textContent=await window.EODB_BESIDE.sasOf(h.code);}catch{}
-    try{besideChirp();}catch{}
+    if(h.short){document.getElementById('besideshort').src=await qrFor(h.short.url);besideWait(h);}
+    else try{besideChirp();}catch{}
     document.getElementById('besideqr').src=await qrFor(h.code);
-    h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.vpnAfter,true);});
+    h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.stuck,true);});
   }catch(e){besideStop();closeM();alert(C.failed+': '+(e&&e.message||e));}
 }
 /* every way to get this space onto another device, in one chooser: beside you (no internet), a sign-in link (needs an https relay this copy can be reached at), or a sealed file */
@@ -3550,7 +3605,7 @@ function addDeviceSheet(){
  const link=linkBase();
  const way=(ok,icon,name,line,go)=>'<button class="b'+(ok?'':' g')+'" style="width:100%;justify-content:flex-start;margin-top:8px" '+(ok?'onclick="closeM();'+go+'"':'disabled')+'>'+ic(icon)+' '+esc(name)+'</button><div class="note" style="margin:0 0 6px 2px">'+esc(line)+'</div>';
  openSheet('<div class="fh u-mb6"><h2>Add a device</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'
-  +way(true,'broadcast','Beside you','No internet needed: show a code here and scan it with the other device.',"besideOpen()")
+  +way(true,'broadcast','Beside you','Show a code here and point the other device\u2019s camera at it.',"besideOpen()")
   +way(!!link,'link','With a sign-in link',link?'Open a link on the other device.':'Off here: it needs an https relay this copy can be reached at, so another device could not open its links.',"U.setsec='devices';U.sel='profile';render();showSignIn()")
   +way(true,'upload-simple','By file','Save the space as a sealed file and open it on the other device.',"U.setsec='backup';U.sel='profile';render()"));
 }
@@ -3624,7 +3679,7 @@ async function joinListen(){
     }
   }catch(e){listenStop();if(btn)btn.textContent=C.listen;say(e&&e.name==='NotAllowedError'?C.micRefused:String(e&&e.message||e));}
 }
-function besideCopy(which){const t=which==='reply'?BESIDE_REPLY:(BESIDE&&BESIDE.code)||'';if(t&&navigator.clipboard)navigator.clipboard.writeText(t).then(()=>{const e=document.getElementById(which==='reply'?'besidesays2':'besidesays');if(e)e.textContent=EODB_NETUI.COPY.beside.copied;});}
+function besideCopy(which){const t=which==='reply'?BESIDE_REPLY:which==='short'?(BESIDE&&BESIDE.short&&BESIDE.short.url)||'':(BESIDE&&BESIDE.code)||'';if(t&&navigator.clipboard)navigator.clipboard.writeText(t).then(()=>{const e=document.getElementById(which==='reply'?'besidesays2':'besidesays');if(e)e.textContent=EODB_NETUI.COPY.beside.copied;});}
 /* the new device: a link or a code, pasted or scanned. A code made for adding a device carries the link, so the page opens the network from it and does the first meeting inside that open. */
 function joinStop(){if(JOIN_CAM){JOIN_CAM.stop();JOIN_CAM=null;}listenStop();}
 function joinClose(){joinStop();closeM();}
@@ -3638,7 +3693,9 @@ async function joinScan(){
   catch(e){cam.hidden=true;btn.textContent=C.scan;joinSay(e&&e.name==='NotAllowedError'?C.cameraRefused:C.noCamera);}
 }
 /** what the new device shows while the connection is made: its own code, to be read by the first device */
-window.EODB_BESIDE_SHOWN=async code=>{BESIDE_REPLY=code;bootScreen(EODB_NETUI.besideShowHtml({esc,ic}));const img=document.getElementById('besideqr2');if(img)img.src=await qrFor(code);};
+window.EODB_BESIDE_SHOWN=async(code,via)=>{BESIDE_REPLY=code;
+ if(via){bootScreen(EODB_NETUI.besideSendingHtml({esc}));try{await EODB_LINK.offerReply(via,code,relayAt(location.origin));return;}catch(e){/* it could not be sent back, so it is shown, to be scanned */}}
+ bootScreen(EODB_NETUI.besideShowHtml({esc,ic}));const img=document.getElementById('besideqr2');if(img)img.src=await qrFor(code);};
 async function netMakeLink(){if(!window.EODB_SHELL&&!linkBase())return addDeviceSheet();   // no relay to be reached at: the other ways, instead of an alert that ends there
  try{await shareSpace();}catch(e){alert('The link was not made: '+(e&&e.message||e));return;}if(U.shareLink)openNetwork();}
 function netCopyLink(){copyLink();}
@@ -3670,7 +3727,7 @@ async function wizServer(k){if(!U.wiz)return;U.wiz.serverHow=k;wizRender();const
 function copyRow(v){return '<div style="display:flex;gap:8px;margin-top:6px"><input class="txt mono" readonly value="'+esc(v)+'" aria-label="Command to copy" onclick="this.select()"><button type="button" class="b" data-v="'+esc(v)+'" onclick="navigator.clipboard.writeText(this.dataset.v)">Copy</button></div>';}
 function vBridge(){const L=ENGINE.routeList?ENGINE.routeList():[],mine=L.map((r,i)=>[r,i]).filter(([r])=>r.local),o=location.origin;
  let h='<div class="gt">BRIDGE ON THIS COMPUTER</div><div class="card"><div class="note u-mb8">Some places cannot be reached from a browser: a radio mesh (Reticulum, LoRa), or a cloud that needs its own program to sign in. A small program on this computer can reach them for you, and passes on only locked bytes. Start it, then paste the line it prints. It stays on this device: it is never put in a link or shown to anyone else in the space.</div>';
- h+=mine.map(([r,i])=>'<div class="mrow">'+ic('broadcast')+'<span><b>Bridge on this computer</b><div class="note">'+(r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'. Only this device uses it.</div></span><button class="b g" onclick="bridgeRemove('+i+')">Remove</button></div>').join('');
+ h+=mine.map(([r,i])=>'<div class="mrow">'+ic('broadcast')+'<span><b>Bridge on this computer</b><div class="note">'+(r.ok!==false&&r.check?esc(r.check.words):(r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'. Only this device uses it.')+'</div></span><button class="b g" onclick="bridgeRemove('+i+')">Remove</button></div>').join('');
  h+='<details class="u-mt10"><summary class="note" style="cursor:pointer">How to start one</summary><div class="u-my8"><b>Radio mesh (Reticulum).</b> Needs Python with <span class="mono">pip install rns</span>. The hash is printed by the machine that holds the store.'+copyRow('node app/reticulum/mailbox-bridge.mjs --dest <hash> --spawn --cors '+o)+'</div><div style="margin:12px 0 8px"><b>Any cloud rclone can reach</b> (Drive, Dropbox, S3 and many more). Needs rclone, set up once with <span class="mono">rclone config</span>.'+copyRow('node app/rclone-bridge.mjs --remote <remote>:<folder> --cors '+o)+'</div><div class="note">Chrome and Firefox let this page reach your own computer. Safari may refuse: run the app itself from this computer instead.</div></details>';
  h+='<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="broute" class="txt mono u-grow u-minw220" aria-label="The route the bridge printed" placeholder="mailbox:http://127.0.0.1:8854#…" autocomplete="off"><button class="b p" onclick="bridgeConnect()">Connect</button></div><div id="bmsg" class="note u-mt8" role="status"></div>';
  return h+'</div>';}
@@ -3686,18 +3743,23 @@ async function bridgeConnect(){const el=document.getElementById('broute'),v=((el
  try{await ENGINE.addLocalRoute(v,DEFAULT_ROUTES);}catch(e){return say('The bridge answers, but it was not added: '+(e&&e.message||e));}
  if(el)el.value='';refreshLog();D=fold();render();if(connecting)say('Added. The bridge is still connecting over the mesh, which can take about half a minute. It shows as working when it is.');}
 async function bridgeRemove(i){const r=ENGINE.routeList()[i];if(!r||!r.local||!confirm('Stop using this bridge from this device? What it already holds stays there, locked.'))return;await ENGINE.removeLocalRoute(r.uri);refreshLog();D=fold();render();}
-function vRoutes(){const L=ENGINE.routeList(),founder=ENGINE.role!=='guest',hasOutlook=L.some(r=>r.uri.startsWith('outlook:')),hasJmap=L.some(r=>r.uri.startsWith('jmap:')),hasMatrix=L.some(r=>r.uri.startsWith('matrix:')),hasMail=L.some(r=>isMail(r.uri));if(!founder&&!hasMail&&!hasMatrix)return '';
+function vRoutes(){const L=ENGINE.routeList(),founder=ENGINE.role!=='guest',hasOutlook=L.some(r=>r.uri.startsWith('outlook:')),hasJmap=L.some(r=>r.uri.startsWith('jmap:')),hasMatrix=L.some(r=>r.uri.startsWith('matrix:')),hasMail=L.some(r=>isMail(r.uri));if(!founder&&!hasMail&&!hasMatrix&&!L.some(r=>r.uri.startsWith('gdrive:')))return '';
  let h='<div class="gt">BACKUP</div><div class="card"><div class="note u-mb6">Where locked copies of this space are kept, so nothing is lost if a device is. None of these places can read anything.</div>';
  const places=L.filter(r=>!r.uri.startsWith('webrtc:')&&!r.local).length;   // direct connections have their own card, below
- h+=L.map((r,i)=>{if(r.uri.startsWith('webrtc:')||r.local)return '';if(r.uri==='nearby:')return '<div class="mrow">'+ic('broadcast')+'<span><b>Phones nearby</b><div class="note">Over Bluetooth, in the Android app.</div></span></div>';const mail=isMail(r.uri),matrix=r.uri.startsWith('matrix:'),need=(mail&&mailNeed(r.uri))||(matrix&&matrixNeed(r.uri));return '<div class="mrow">'+ic(mail||matrix?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(need?'Sign in on this device to use it':r.needsKey?'Takes new spaces only from its owner':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'</div></span>'+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&(mail||matrix)&&!need?'<button class="b" onclick="saveRecoveryKey('+i+')">'+ic('key')+' Keep with this login</button>':'')+(founder&&mail&&!need?'<button class="b g" onclick="speedTest('+i+')">'+ic('timer')+' Test speed</button><button class="b g" onclick="tidyUp('+i+')">'+ic('archive')+' Tidy up</button>':'')+(founder&&r.needsKey?'<button class="b p" onclick="relayKey('+i+')">Enter owner key</button>':'')+(founder&&places>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">'+(ENGINE.byHandOnly?'No server is used: this space moves by file.':'This space is only on this device so far.')+'</div>';
+ h+=L.map((r,i)=>{if(r.uri.startsWith('webrtc:')||r.local)return '';if(r.uri==='nearby:')return '<div class="mrow">'+ic('broadcast')+'<span><b>Phones nearby</b><div class="note">Over Bluetooth, in the Android app.</div></span></div>';const mail=isMail(r.uri),matrix=r.uri.startsWith('matrix:'),gd=gdriveRow(r.uri),need=(mail&&mailNeed(r.uri))||(matrix&&matrixNeed(r.uri));return '<div class="mrow">'+ic(mail||matrix||gd?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(gd&&gd.note||(need?'Sign in on this device to use it':r.needsKey?'Takes new spaces only from its owner':r.ok===false?'Not working: '+esc(r.error||''):r.check?esc(r.check.words):r.ok?'Working':'Not tried yet'))+'</div></span>'+(gd?gd.button:'')+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&(mail||matrix)&&!need?'<button class="b" onclick="saveRecoveryKey('+i+')">'+ic('key')+' Keep with this login</button>':'')+(founder&&mail&&!need?'<button class="b g" onclick="speedTest('+i+')">'+ic('timer')+' Test speed</button><button class="b g" onclick="tidyUp('+i+')">'+ic('archive')+' Tidy up</button>':'')+(founder&&r.needsKey?'<button class="b p" onclick="relayKey('+i+')">Enter owner key</button>':'')+(founder&&places>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">'+(ENGINE.byHandOnly?'No server is used: this space moves by file.':'This space is only on this device so far.')+'</div>';
  if(founder){
   h+='<div class="u-mt10"><button class="b" onclick="keepWithAccount()">'+ic('key')+' Keep with an account</button></div>';
   h+='<details class="u-mt14"><summary class="note" style="cursor:pointer">More places to keep a copy</summary>';
   if(!hasOutlook&&!guard('private'))h+='<details class="u-mt10"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('envelope')+' Keep encrypted copies in your Microsoft 365 / Outlook mail</summary>'+outlookSteps()+'</details>';
   if(!hasJmap)h+='<details class="u-mt10"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('envelope')+' Keep encrypted copies in your Fastmail</summary>'+jmapSteps()+'</details>';
+  h+=gdriveAddHtml();
   if(!hasMatrix)h+='<details class="u-mt10"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('broadcast')+' Keep a locked copy on your Matrix server</summary>'+matrixSteps()+'</details>';
-  h+='<details class="u-mt10"><summary class="b g" style="cursor:pointer">Add another relay'+sbadge('relay')+'</summary><div class="note u-my8">The address of another Foldbase relay you or someone you trust runs. One that answers only on your own VPN is stronger: run it with EODB_ALLOW_FROM set to your VPN\u2019s range.</div><div style="display:flex;gap:8px"><input id="rurl" class="txt" placeholder="https://…"><button class="b p" onclick="addRelay()">Add</button></div></details>';h+='</details>';}
+  h+='<details class="u-mt10"><summary class="b g" style="cursor:pointer">Add another relay'+sbadge('relay')+'</summary><div class="note u-my8">The address of another Foldbase relay you or someone you trust runs. One that answers only on your own VPN is stronger: run it with EODB_ALLOW_FROM set to your VPN\u2019s range.</div><div style="display:flex;gap:8px"><input id="rurl" class="txt" placeholder="https://…"><button class="b p" onclick="addRelay()">Add</button></div></details>';h+=vReserve(L)+'</details>';}
  return h+'</div>';}
+/* a place held in reserve is used only when another place is taken off and a file would be left with one copy (redundancy.mjs) */
+function vReserve(L){const R=ENGINE.redundancy;if(!R)return '';const held=new Set(R.summary().reserve.places),P=L.map((r,i)=>[r,i]).filter(([r])=>!r.uri.startsWith('webrtc:')&&r.uri!=='nearby:'&&!r.local);if(P.length<2)return '';
+ return '<details class="u-mt10"><summary class="b g" style="cursor:pointer">Hold a place in reserve</summary>'+P.map(([r,i])=>'<label class="mrow"><span><b>'+esc(routeName(r.uri))+'</b></span><input type="checkbox"'+(held.has(r.uri)?' checked':'')+' onchange="setReserve('+i+',this.checked)"></label>').join('')+'</details>';}
+async function setReserve(i,on){const r=ENGINE.routeList()[i],R=ENGINE.redundancy;if(!r||!R)return;try{if(on)await R.pledge(r.uri);else await R.unpledge(r.uri);}catch(e){alert(e&&e.message||e);}render();}
 /* a masked box for one secret: a passphrase typed into a prompt() would show on screen */
 function askSecret(message,again,extra){return new Promise(resolve=>{const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.5);display:flex;padding:18px;overflow:auto';
  o.innerHTML='<form class="card" style="margin:auto;width:min(420px,100%);padding:16px" autocomplete="off"><div class="note u-mb10">'+esc(message)+'</div>'+(extra&&extra.passkey?'<button class="b p" type="button" id="secpk" style="width:100%;min-height:44px;justify-content:center">'+ic('fingerprint')+' Use passkey</button><div class="orline">or type your passphrase</div>':'')+'<input type="password" class="txt" aria-label="Passphrase" placeholder="Passphrase" autocomplete="new-password" id="sec1">'+(again?'<input type="password" class="txt u-mt8" aria-label="Passphrase again" autocomplete="new-password" id="sec2" placeholder="Again, to be sure">':'')+'<div class="note" id="secerr" style="color:var(--bad);margin-top:6px"></div><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="b p" type="submit">OK</button><button class="b g" type="button" id="seccancel">Cancel</button>'+(extra&&extra.recovery?'<button class="b g u-push" type="button" id="secrk">Use a recovery key instead</button>':'')+'</div></form>';
@@ -3815,7 +3877,7 @@ async function keepSpaceIn(places,where){
  return true;}
 async function keepWithAccount(){
  const kind=await askPick('Keep this space with which account?',ACCOUNT_KINDS,'database');if(!kind)return;
- try{const places=await signInAccount(kind);if(places)await keepSpaceIn(places,'that account');}
+ try{const places=await signInAccount(kind);if(places){ENGINE.placeSignedIn({places});await keepSpaceIn(places,'that account');}}
  catch(e){alert('It was not kept: '+(e&&e.message||e));}}
 /* a person's own Matrix server as a shelf: sign in with any account, on any
    server, and restore the spaces kept there. The password goes to that server
@@ -3830,7 +3892,7 @@ async function matrixSignInAccount(known={}){
  catch(e){alert(e&&e.message||e);return null;}}
 function matrixNeed(u){return !EODB_MATRIX.matrixSession(u.slice('matrix:'.length));}
 async function matrixSignIn(i){const r=ENGINE.routeList()[i];if(!r)return;const s=await matrixSignInAccount({host:r.uri.slice('matrix:'.length)});if(!s)return;
- try{await ENGINE.syncOnce();}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
+ ENGINE.placeSignedIn(r.uri);try{await ENGINE.syncOnce();}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 function outlookSteps(){const go=(url,t)=>'<a href="'+url+'" target="_blank" rel="noopener">'+t+'</a>';
  return '<div class="note u-my8">Your encrypted changes can also be kept as messages in a folder of your own Microsoft mailbox. They are never sent and never reach your inbox, nothing in them can be read, and a large file is split across several messages. Microsoft asks you to register your own app once (it is free).</div><ol class="steps">'+
   '<li>'+go('https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade','Open App registrations')+' and choose New registration (any name). For account types choose the one that fits your mail (work accounts, or work and personal).</li>'+
@@ -3852,7 +3914,7 @@ async function addMatrix(){const f=(id)=>((document.getElementById(id)||{}).valu
  const s=await matrixSignInAccount({host:f('mxhs'),user:f('mxuser'),password:f('mxpw')});if(!s)return;
  const pw=document.getElementById('mxpw');if(pw)pw.value='';
  try{await EODB_MATRIX.matrixCarrier({hs:s.hs,token:async()=>EODB_MATRIX.matrixSession(s.host)?.token||null,userId:s.userId}).list();await ENGINE.addRoute('matrix:'+s.host,DEFAULT_ROUTES);await offerKeep('matrix:');}catch(e){alert('Your Matrix server was not added: '+(e&&e.message||e));}refreshLog();D=fold();render();}
-async function driveSignIn(i){const r=ENGINE.routeList()[i];if(!r)return;if(r.uri.startsWith('matrix:'))return matrixSignIn(i);try{if(r.uri.startsWith('outlook:'))await EODB_OUTLOOK.signIn(r.uri.slice(8));else if(r.uri.startsWith('jmap:')){const t=await askSecret('Paste the API token from your Fastmail settings. It is kept in this tab only and sent only to Fastmail.',false);if(!t)return;EODB_JMAP.signIn(r.uri.slice(5),t);}else throw new Error('that route is not signed in from here');await ENGINE.syncOnce();}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
+async function driveSignIn(i){const r=ENGINE.routeList()[i];if(!r)return;if(r.uri.startsWith('matrix:'))return matrixSignIn(i);try{if(r.uri.startsWith('outlook:'))await EODB_OUTLOOK.signIn(r.uri.slice(8));else if(r.uri.startsWith('jmap:')){const t=await askSecret('Paste the API token from your Fastmail settings. It is kept in this tab only and sent only to Fastmail.',false);if(!t)return;EODB_JMAP.signIn(r.uri.slice(5),t);}else throw new Error('that route is not signed in from here');ENGINE.placeSignedIn(r.uri);await ENGINE.syncOnce();}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 async function addRelay(){let v=document.getElementById('rurl').value.trim().replace(/\/+$/,'');   // regex-ok: url
  let u;try{u=new URL(v);}catch{return alert('That is not a web address.');}if(u.protocol!=='https:')return alert('Use an https address.');
  try{const r=await fetch(u.origin+'/health',{signal:AbortSignal.timeout(6000)});if(!r.ok)throw new Error(r.status);}catch(e){return alert('No relay answered there.');}
@@ -3862,7 +3924,7 @@ async function relayKey(i){const r=ENGINE.routeList()[i];if(!r)return;const k=pr
 async function dropRoute(i){const r=ENGINE.routeList()[i];if(!r||!confirm('Stop using '+routeName(r.uri)+' from this device?'))return;
  /* a relay can be asked to forget the space too, so that you, not it, decide how long it keeps it: it is a request (it cannot prove it did), and what it held was locked anyway */
  const canErase=r.uri.startsWith('relay:')||r.uri.startsWith('http:'),erase=canErase&&confirm('Also ask '+routeName(r.uri)+' to delete what it holds of this space?\n\nIt can only be asked: it cannot prove it did. What it holds is locked, and nobody there can read it.');
- try{const out=await ENGINE.removeRoute(r.uri,{erase});if(erase&&out&&!out.erased)alert('Stopped using it, but it did not delete the space: '+out.why+'.');}catch(e){alert(e&&e.message||e);}render();}
+ try{const out=await ENGINE.removeRoute(r.uri,{erase});gdriveForget(r.uri);if(erase&&out&&!out.erased)alert('Stopped using it, but it did not delete the space: '+out.why+'.');}catch(e){alert(e&&e.message||e);}render();}
 /* ---- staying current: a deployed update is picked up by itself; earlier versions are on their own page ---- */
 let RUNNING=null;
 function vVersion(){if(RUNNING===null){RUNNING=false;EODB_VERSIONS.running().then(v=>{RUNNING=v||false;if(U.sel==='profile')render();});}
@@ -3882,7 +3944,7 @@ const phone=()=>matchMedia('(max-width:800px)').matches;
 /* ---- branches: a line of work that starts from where the space is, goes its own way, and can be merged back (branches.mjs does the reading; syncmap-ui.js draws the map) ---- */
 let SM=null;import('./syncmap-ui.mjs').then(m=>{SM=m;if(U.sel==='net'||U.sel==='branches')render();}).catch(()=>{});
 let EXPO=null;import('./exposure.mjs').then(m=>{EXPO=m;if(U.sel==='profile')render();}).catch(()=>{});
-let CM=null;import('./logins.mjs').then(m=>{CM=m;if(U.sel==='profile')render();}).catch(()=>{});
+let CM=null;import('./logins.mjs').then(m=>{CM=m;if(U.sel==='profile'||U.sel==='logins')render();}).catch(()=>{});
 // while a branch is open, everywhere says so: what is changed then stays on it
 function branchBar(){if(!ENGINE||!ENGINE.branch)return;let b=document.getElementById('branchbar');const open=ENGINE.branch.open;
  if(open==='main'){if(b)b.remove();return;}
@@ -3943,14 +4005,15 @@ function askForever(eid){
  const x=binItems().find(i=>i.eid===eid);if(!x)return;const p=H.forever(x,LOG);
  const hash=(LOG.find(e=>e.id===eid)||{body:{}}).body.hash,plain=!!hash&&ENGINE.blobs.isPlain&&ENGINE.blobs.isPlain(hash);
  const lines=[];
- if(p.holdsBytes)lines.push(plain?'It was stored before files were sealed: it will be hidden for good, but its stored bytes cannot be destroyed on this device.':'Its stored bytes are destroyed: the key to them is shredded.');
+ if(p.holdsBytes)lines.push(plain?'It was stored before files were sealed: it will be hidden for good, but its stored bytes cannot be destroyed on this device.':'Its copy on this device is destroyed, and it is removed from the places that allow it.');
  if(p.textRemains)lines.push('Its words stay in the history until text can be kept apart from the history.');
  bottomSheet('Delete “'+String(x.name||x.kind).slice(0,40)+'” forever?','<p class="note">This cannot be undone.</p>'+lines.map(t=>'<p class="note">'+esc(t)+'</p>').join('')+'<button class="b p wide u-mt10" onclick="foreverDo(\''+eid+'\')">'+ic('trash')+' Delete forever</button>');
 }
 async function foreverDo(eid){
  const x=binItems().find(i=>i.eid===eid);if(!x||ENGINE.mirror)return;closeM();
- for(const t of H.forever(x,LOG).tombstones)await appendQ(t.op,t.body);   // the tombstone first; then every copy destroys its key
+ const T=H.forever(x,LOG).tombstones;for(const t of T)await appendQ(t.op,t.body);   // the tombstone first; then every copy destroys its key
  await ENGINE.sweepTombstones();D=fold();render();snack('Deleted forever');
+ if(ENGINE.deleteAtPlaces)ENGINE.deleteAtPlaces(T.map(t=>t.body.of)).then(r=>{if(r.lines.length)bottomSheet('Deleted forever',r.lines.map(t=>'<p class="note">'+esc(t)+'</p>').join(''));}).catch(e=>console.warn('delete at places:',e&&e.message||e));
 }
 function vActions(){
  if(!H)return '<h1>Actions</h1>';
@@ -4009,7 +4072,7 @@ const FIC=(()=>{let at=-1,v=null;return()=>{if(at===LOG.length&&v)return v;const
 const _iurl=new Map();
 const ASKED=new Set();   // showing a thing is asking for it: fetched once, then drawn
 function askFor(hash){if(ASKED.has(hash)||!ENGINE.report().share)return;ASKED.add(hash);ENGINE.fetchFile(hash).then(ok=>{if(ok)render();}).catch(()=>{});}
-function iconUrl(hash){if(_iurl.has(hash))return _iurl.get(hash);const b=BLOBS.get(hash);if(!b){askFor(hash);return '';}const u=URL.createObjectURL(new Blob([b.bytes],{type:b.type||'image/png'}));_iurl.set(hash,u);return u;}
+function iconUrl(hash){if(_iurl.has(hash))return _iurl.get(hash);const b=BLOBS.get(hash);if(!b){askFor(hash);return '';}const u=URL.createObjectURL(new Blob([b.bytes],{type:['image/png','image/jpeg','image/gif','image/webp'].includes(b.type)?b.type:'image/png'}));_iurl.set(hash,u);return u;}
 function folderIcons(){const per=new Map();
  for(const x of homeItems()){const f=DRV().place.get('home|home:'+x.key)||'';if(!f)continue;const k=x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):KINDS.find(k=>k[0]===x.k)[3];
   const o=per.get(f)||{n:0,by:{}};o.n++;o.by[k]=(o.by[k]||0)+1;per.set(f,o);}
@@ -4557,18 +4620,19 @@ const siteToggle=()=>'<button class="chipb talk'+(siteIcons()?' on':'')+'" aria-
 /* some saved files carry a leading "<2>" in their name; it is shown without it (the file keeps its name) */
 const shownName=n=>String(n||'').replace(/^(<\d+>\s*)+/,'');   // regex-ok: file name shape
 function srcLabel(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);let n='';try{if(k==='file'){const f=D.files.find(x=>x.hash===id);n=f&&f.name;}else if(k==='doc'){const d=D.docs.find(x=>x.id===id);n=d&&d.title;}else if(k==='tb'){const t=D.tb.find(x=>x.id===id);n=t&&t.name;}else if(k==='page'){const p=typeof PR_TEXT!=='undefined'&&PR_TEXT.get(id.split('.')[0]);n=p&&p.title;}}catch(e){}return esc(shownName(n||a).slice(0,60));}
-function md(s){if(!s)return'';const codes=[];let t=String(s).replace(/```([\s\S]*?)```/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});t=esc(t);
- t=t.replace(/\[((?:file|tb|doc|cell|mail|cal|ct|page):[A-Za-z0-9._-]+)\]/g,(m,a)=>'<a class="src" onclick="goSrc(\''+a+'\')" title="'+srcLabel(a)+'" aria-label="Open '+srcLabel(a)+'">↗ source</a>');
+/* Each step below reads what the steps before it wrote. So anything written with an attribute is set aside and put back at the end: a citation's title holds a file's name, and a name written like a link would otherwise become one inside the title and close it. */
+function md(s){if(!s)return'';const codes=[],held=[],hold=h=>'\u0001'+(held.push(h)-1)+'\u0001';let t=String(s).split('\u0001').join('').replace(/```([\s\S]*?)```/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});t=esc(t);
+ t=t.replace(/\[((?:file|tb|doc|cell|mail|cal|ct|page):[A-Za-z0-9._-]+)\]/g,(m,a)=>hold('<a class="src" onclick="goSrc(\''+a+'\')" title="'+srcLabel(a)+'" aria-label="Open '+srcLabel(a)+'">↗ source</a>'));
  t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
  t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');t=t.replace(/__([^_]+)__/g,'<b>$1</b>');
  t=t.replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
- t=t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+ t=t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(m,words,to)=>/^(?:https?:|mailto:|#)[^\u0000\u0001]*$/i.test(to)?hold('<a href="'+to+'" target="_blank" rel="noopener">')+words+'</a>':m);   // regex-ok: a link's scheme
  t=t.replace(/^###\s+(.+)$/gm,'<h4>$1</h4>').replace(/^##\s+(.+)$/gm,'<h3>$1</h3>').replace(/^#\s+(.+)$/gm,'<h2>$1</h2>');
  t=t.replace(/^&gt;\s?(.+)$/gm,'<blockquote>$1</blockquote>');
  t=t.replace(/((?:^[-*]\s+.+(?:\n|$))+)/gm,(m)=>{const it=m.trim().split('\n').map(x=>'<li>'+x.replace(/^[-*]\s+/,'')+'</li>').join('');return '<ul>'+it+'</ul>';});
  t=t.replace(/((?:^\d+\.\s+.+(?:\n|$))+)/gm,(m)=>{const it=m.trim().split('\n').map(x=>'<li>'+x.replace(/^\d+\.\s+/,'')+'</li>').join('');return '<ol>'+it+'</ol>';});
  t=t.replace(/\u0000(\d+)\u0000/g,(m,i)=>'<pre class="code">'+esc(codes[+i])+'</pre>');
- return t.replace(/\n/g,'<br>');}
+ return t.replace(/\n/g,'<br>').replace(/\u0001(\d+)\u0001/g,(m,i)=>held[+i]||'');}   // regex-ok: our own placeholder
 async function askModel(user,system,onChunk){const r=await fetch(EODB_MODEL.url+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:EODB_MODEL.model,stream:true,messages:[{role:'system',content:system||personaFor(user)},{role:'user',content:user}],options:{temperature:0.2}})});if(!r.ok)throw new Error('local model HTTP '+r.status);const reader=r.body.getReader(),dec=new TextDecoder();let buf='',full='';while(true){const {done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;let j;try{j=JSON.parse(line);}catch(e){continue;}const t=j.message&&j.message.content;if(t){full+=t;if(onChunk)onChunk(t);}if(j.done){const a=full.trim();if(!a)throw new Error('empty model response');return a;}}}const a=full.trim();if(!a)throw new Error('empty model response');return a;}
 // The judge is The Fold's own falsifier (fold-chat-falsify-answer.js), bundled WITH the real Zenodotus/treebank
 // language priors (multilingual detection). Verdicts -> standings, exactly as the profile does.

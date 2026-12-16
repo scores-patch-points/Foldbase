@@ -1,6 +1,7 @@
 // forms-ui.js: the table's Form screen: questions, look, publish, and the raw definition, with a live preview. The logic is in forms.mjs.
 (function () {
   let F = null, M = null, I = null, S = null, storageForm = { kind: '', verifier: '' }, lib = null, mod = null, FU = null, previewTimer = null, saving = Promise.resolve(), collecting = false;
+  const NOT_HERE = 'A form is published from the device that made this space, or one marked there as yours.';
   const load = async () => { if (!F) { [F, M, I, S] = await (mod || (mod = Promise.all([import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs'), import('./inbox-storage.mjs')]))); } return F; };
   const HS = () => window.EODB_MATRIX || 'https://hyphae.social';
   // a person who has connected their own cloud means to use it
@@ -14,8 +15,9 @@
   };
   const library = async () => lib || (lib = await Promise.all(['survey.core.min.js', 'survey-js-ui.min.js', 'survey-core.min.css'].map(async (n) => { const r = await fetch('./vendor/forms/' + n); if (!r.ok) throw new Error('the form library did not load'); return r.text(); })).then(([core, ui, css]) => ({ core, ui, css })));
 
-  const formOf = (tb) => (D.forms || []).filter((x) => x.tb === tb).at(-1);
   const parse = (x) => { try { const c = JSON.parse(x.json); return c && c.def && c.look ? c : null; } catch { return null; } };
+  // a table's form as the space's owner has it (forms.mjs foldForms): what is published, and what answers are opened and filed with
+  const heldFor = (tb) => F.formFor(ENGINE.view(), tb, ENGINE.owner());
 
   // the space's private inboxes are kept in the space, so every device (and a screenless one at home) can collect from them. Where they are is only
   // taken from the maker's word or this device's own (inbox/client.mjs): a form is never shown, collected or sent anywhere else.
@@ -42,8 +44,10 @@
   /* ---- the screen ---- */
   window.openForm = async function (tb) {
     await load(); D = fold(); const t = TB(tb); if (!t || ENGINE.mirror) return;
-    const have = formOf(tb), conf = have && parse(have);
-    FU = { tb, id: conf ? have.id : F.randomHex(16), conf: conf || F.defaultForm(t), created: !!conf, json: conf ? have.json : null, tab: conf && published(conf) ? 'publish' : 'questions', open: null };
+    // on the owner's devices what is edited and published is the owner's own definition, and anybody else's is offered beside it; elsewhere it is the newest, to suggest changes to
+    const here = ENGINE.owner().here, have = heldFor(tb), base = !have ? null : !here ? have.theirs || have : have.owned ? have : null;
+    const conf = base && parse(base), theirs = here && have ? (have.owned ? have.theirs && have.theirs.conf : have.conf) : null;
+    FU = { tb, id: have ? have.id : F.randomHex(16), conf: conf || F.defaultForm(t), theirs, created: !!have, json: conf ? base.json : null, tab: conf && published(conf) ? 'publish' : 'questions', open: null };
     if (!Array.isArray(FU.conf.def.pages)) FU.conf.def.pages = [{ name: 'page1', elements: FU.conf.def.elements || [] }], delete FU.conf.def.elements;
     let el = document.getElementById('formui');
     if (!el) {
@@ -123,7 +127,8 @@
   function publishPanel() {
     const c = FU.conf, matrix = viaOf(c) === 'matrix', up = published(c), account = chosen(), elsewhere = up && !matrix && !inboxFor(c.server), link = !up || elsewhere ? '' : matrix ? matrixLink(c) : c.server + '/f/' + FU.id;
     let h;
-    if (matrix && up) h = '<p class="note">This form was published through Matrix. Answers wait there, not on a server of yours. New forms need an always-on server.</p><div class="fu-acts"><button class="b p" data-do="move">Move it to my always-on server</button></div>';
+    if (matrix && up) h = '<p class="note">This form was published through Matrix. Answers wait there, not on a server of yours. New forms need an always-on server.</p>' + (ENGINE.owner().here ? '<div class="fu-acts"><button class="b p" data-do="move">Move it to my always-on server</button></div>' : '');
+    else if (!ENGINE.owner().here) h = '<p class="note">' + esc(NOT_HERE) + '</p>';
     else if (!account) h = '<p class="note"><b>A form needs an always-on server to receive answers.</b> A phone or computer that sleeps cannot take them. Register one under My cloud: your own free Cloudflare is the easy one.</p><div class="fu-acts"><button class="b p" data-do="mycloud">Open My cloud</button></div>';
     else {
       const list = servers();
@@ -147,7 +152,8 @@
     const el = document.getElementById('formui'); if (!el || !FU) return;
     el.querySelector('nav').innerHTML = [['questions', 'Questions'], ['look', 'Look'], ['publish', 'Publish'], ['definition', 'Definition']].map(([k, n]) => '<button data-tab="' + k + '"' + (FU.tab === k ? ' class="on"' : '') + '>' + n + '</button>').join('');
     const panel = el.querySelector('.fu-panel'), top = panel.scrollTop;
-    panel.innerHTML = FU.tab === 'questions' ? questionsPanel() : FU.tab === 'look' ? lookPanel() : FU.tab === 'publish' ? publishPanel() : definitionPanel();
+    panel.innerHTML = (FU.theirs ? '<p class="note">This form was also written on a device that is not marked as yours. What that says is not used.</p><div class="fu-acts"><button class="b" data-do="theirs">Use its questions and look</button></div>' : '') +
+      (FU.tab === 'questions' ? questionsPanel() : FU.tab === 'look' ? lookPanel() : FU.tab === 'publish' ? publishPanel() : definitionPanel());
     panel.scrollTop = top;
     if (FU.tab === 'publish' && document.getElementById('fu-storage')) showStorage();
     if (FU.tab === 'publish' && document.getElementById('fu-auto')) showAuto();
@@ -176,8 +182,10 @@
     catch (e) { if (e.status === 404) return drawAutoPanel({ on: false, noCloud: true }); const el = document.getElementById('fu-auto'); if (el) el.innerHTML = '<p class="note">' + esc(e.message) + '</p>'; }
   }
   async function autoAction(what) {
-    const el = document.getElementById('fu-auto'), account = inboxHere(); if (!el || !account) return;
-    const c = I.inboxClient(account), was = JSON.parse(el.dataset.status || '{"on":false}');
+    const el = document.getElementById('fu-auto'); if (!el || !inboxHere()) return;
+    if ((what === 'auto-mine' || what === 'auto-cloud') && !ENGINE.owner().here) return status(NOT_HERE);
+    const at = await I.publisherFor(ENGINE, { address: FU.id, server: inboxHere().server, accounts: servers() });
+    const c = I.inboxClient(at ? at.account : inboxHere(), undefined, { ownerKey: at && at.ownerKey }), was = JSON.parse(el.dataset.status || '{"on":false}');
     // the key is taken back from Cloudflare before anything else changes: if that fails, nothing else does
     const takeBack = async () => (was.noCloud ? was : c.removeAutomation(FU.id));
     const unwatch = () => { for (const t of answerTriggers()) ENGINE.append('retract', { of: t.id }); };
@@ -239,7 +247,7 @@
   }
   async function storageAction(what) {
     const el = document.getElementById('fu-storage'), account = inboxHere(); if (!el || !account) return;
-    const c = I.inboxClient(account), was = JSON.parse(el.dataset.status || '{"kind":null}');
+    const c = I.inboxClient(account, undefined, { ownerKey: await I.heldOwnerKey(ENGINE, account.id) }), was = JSON.parse(el.dataset.status || '{"kind":null}');
     const values = Object.fromEntries([...el.querySelectorAll('[data-s]')].map((i) => [i.dataset.s, storageForm.kind === 'filen' && i.dataset.s === 'password' ? i.value : i.value.trim()]));
     try {
       if (what === 'dropbox') {
@@ -330,6 +338,13 @@
     if (what === 'reset') { if (!confirm('Replace the questions with one per field of the table?')) return; FU.conf.def = F.defaultForm(TB(FU.tb)).def; FU.conf.map = {}; return changed(true); }
     if (what === 'copy') { const e = document.getElementById('fu-link'); e.select(); try { await navigator.clipboard.writeText(e.value); status('Copied.'); } catch { status('Select the link and copy it.'); } return; }
     if (what === 'publish') return publish(b);
+    if (what === 'theirs') {
+      // the questions and the look only: the key answers are sealed to, the server and what is switched on stay the owner's
+      const t = FU.theirs; FU.theirs = null; if (!t) return draw();
+      FU.conf.def = JSON.parse(JSON.stringify(t.def)); FU.conf.look = { ...t.look };
+      if (!Array.isArray(FU.conf.def.pages)) FU.conf.def.pages = [{ name: 'page1', elements: FU.conf.def.elements || [] }], delete FU.conf.def.elements;
+      FU.open = null; changed(true); return status('Read the preview before you publish.');
+    }
     if (what === 'move') { FU.conf.via = 'inbox'; delete FU.conf.server; status('Press Publish. The old link stops being read once you do.'); return draw(); }
     if (what === 'mycloud') { await saving; document.getElementById('formui').remove(); FU = null; U.sel = 'cloud'; return render(); }
     if (what === 'dropbox' || what.startsWith('storage-')) return storageAction(what);
@@ -345,16 +360,27 @@
   /* ---- publishing ---- */
   const pageFor = async (server) => F.buildPage({ id: FU.id, conf: FU.conf, pub: FU.conf.key.pub, submit: server + '/in/' + FU.id, lib: await library() });   // '' = the address the page came from
   async function publishInbox() {
-    const account = chosen();
-    if (!account) throw new Error('A form needs an always-on server. Register one under My cloud.');
-    const box = I.inboxClient(account);
+    const near = chosen();
+    if (!near) throw new Error('A form needs an always-on server. Register one under My cloud.');
+    // a page is put up with the owner's key for the inbox, so it goes through one this device holds that key for
+    await I.shareOwnerKeys(ENGINE);
+    const at = await I.publisherFor(ENGINE, { address: FU.id, server: near.server, accounts: servers() });
+    if (!at) throw new Error(I.NOT_THE_OWNERS);
+    const account = at.account, box = I.inboxClient(account, undefined, { ownerKey: at.ownerKey });
     try { await box.items(); } catch (e) { throw new Error('Your server is not answering, so it cannot receive. Check it under My cloud.'); }
+    // an address stays with the inbox that opened it, so a form that was published through another one gets a new link
+    try { await box.on(FU.id); } catch (e) {
+      if (e.status !== 409) throw e;
+      FU.id = F.randomHex(16); FU.created = false; FU.json = null; await save();
+      await box.on(FU.id);
+    }
     account.addresses[FU.id] = { label: TB(FU.tb).name };
-    await appendQ('inbox=', { id: account.id, json: JSON.stringify(account) }); D = fold(); await ENGINE.settle();   // kept before anything is sent to it
-    await box.on(FU.id); await box.page(FU.id, await pageFor(''));   // relative: the page posts to whatever address it was opened at
+    await appendQ('inbox=', { id: account.id, json: JSON.stringify(account) }); D = fold(); await ENGINE.settle();   // kept before anything is served
+    await box.page(FU.id, await pageFor(''));   // relative: the page posts to whatever address it was opened at
     FU.conf.server = account.server; localStorage.setItem('eodb-inbox-server', account.server);
   }
   async function publish(button) {
+    if (!ENGINE.owner().here) return status(NOT_HERE);
     button.disabled = true; status('Publishing…');
     try {
       const via = viaOf(FU.conf);
@@ -398,7 +424,9 @@
   async function getAnswers() {
     if (collecting) return; collecting = true; status('Getting answers…');
     try {
-      const r = await collectInto(source(FU.id, FU.conf), FU.id, FU.tb, FU.conf);
+      await saving;
+      const have = heldFor(FU.tb), conf = have && have.id === FU.id ? have.conf : FU.conf;
+      const r = await collectInto(source(FU.id, conf), FU.id, FU.tb, conf);
       D = fold(); render();
       status((r.added ? r.added + ' new answer' + (r.added === 1 ? '' : 's') + ' added to the table.' : 'No new answers.') + (r.unreadable ? ' ' + r.unreadable + ' could not be opened and were left on the server.' : ''));
     } catch (e) { status(e.message); } finally { collecting = false; }
@@ -406,7 +434,8 @@
   // answers are checked for while the app is open, for every published form
   async function collectAll() {
     if (collecting || !window.ENGINE_READY || document.hidden) return;
-    const forms = new Map(); for (const x of (D && D.forms) || []) forms.set(x.tb, x);
+    const forms = new Set(((D && D.forms) || []).map((x) => x.tb));
+    if (inboxes().length) try { await load(); await I.shareOwnerKeys(ENGINE); } catch (e) { /* tried again in a minute */ }
     if (!forms.size) return;
     collecting = true;
     try {   // asking also makes the inbox test the storage again when its last answer is old
@@ -416,10 +445,10 @@
     } catch (e) { /* offline: nothing to say */ }
     try {
       await load(); let added = 0;
-      for (const x of forms.values()) {
-        const conf = parse(x); if (!conf || !conf.key || !published(conf)) continue;
-        const from = source(x.id, conf); if (!from) continue;
-        try { added += (await collectInto(from, x.id, x.tb, conf)).added; } catch (e) { /* offline or refused: the Publish tab says why when asked */ }
+      for (const tb of forms) {
+        const x = heldFor(tb); if (!x || !x.conf.key || !published(x.conf)) continue;
+        const from = source(x.id, x.conf); if (!from) continue;
+        try { added += (await collectInto(from, x.id, tb, x.conf)).added; } catch (e) { /* offline or refused: the Publish tab says why when asked */ }
       }
       if (added) { D = fold(); render(); }
     } finally { collecting = false; }

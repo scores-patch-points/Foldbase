@@ -4,14 +4,16 @@
 //   capability   DEF·Pattern   body { subject, writer, scope:[prefix...], rights:[read|write|grant], from, until, grantedBy, sig }
 //                sig = sign(grantedBy, "pharos-cap/1\n<log>\n<subject>\n<writer>\n<scopes>\n<rights>\n<from>\n<until>")
 // An entry COUNTS iff a valid signature by key K vouches for it and K is a root, or holds a valid capability that
-//   - lets it speak as the entry's writer, - has the write right, - covers the entry's address, - was live at the entry's own time.
+//   - lets it speak as the entry's writer, - has the write right, - covers the entry's address, - was live at the entry's own time,
+//   - and, if the capability has a `from` or an `until`, a STANDING key has signed for the entry as well (see NOT_SEEN).
 // A capability is valid iff its signature is right and its grantor is a root, or holds a valid grant-capability that covers it
 // (scope, rights, writer, from and until all within the grantor's). Revoking (retracting) one kills everything delegated from it.
 // What a revocation takes away is the GRANT, the grantor's signature over that text, so every entry carrying it goes, copies included.
 // A revocation stops counting only if its signer is put out by one that holds whatever happens (a root's, or one nobody contests). So a
 // key may revoke itself, and keys that revoke each other are ALL out until a root revokes one of them.
-// Time is judged at the ENTRY's `at`, so an expired key does not unwrite what it legitimately wrote. `at` is a device clock: this bounds
-// honest mistakes and old keys, not a writer who lies about the time; stronger needs a checkpoint authority.
+// An entry's `at` is chosen by its writer, so it can keep an entry out and is never enough to let one in. Under a capability with dates, what lets it in is a
+// standing key's signature over that entry, given while the capability is open. So an expired key does not unwrite what was signed for in time, and cannot
+// add to it by dating an entry back. A capability with no dates is judged on the signature alone, as before.
 import * as core from './core.mjs';
 import { generateKey, keyFromSeed, signBytes, verifyBytes, covers, signIds, isLine } from './identity.mjs';
 
@@ -63,6 +65,13 @@ export function revoke(h, key, capEntryId, why = 'revoked') {
   signIds(h, key, [e.id]); // sign ONLY the retraction: a revoker must not endorse everyone else's entries
   return e;
 }
+
+// A capability with a start or an end. Its dates cannot be held against `at` alone: a key whose time is over would go on writing by dating its entries back. So an entry under one counts only
+// when a standing key has signed for that very entry too: a root, or a key that a root itself gave write and grant over everything, with no dates (a founder's own device). No clock is read here,
+// so replicas holding the same entries agree. A host signs, while the capability is open by its own clock, for what verifyAccess lists in `waiting`. What reaches no such host in time does not count.
+export const NOT_SEEN = 'capability has dates, and no standing key has signed for this entry';
+const dated = (c) => !!(c.from || c.until);
+const standing = (caps, roots, key) => !!roots[key] || caps.some((d) => d.subject === key && roots[d.grantedBy] && !dated(d) && d.scope.includes('*') && d.rights.includes('write') && d.rights.includes('grant'));
 
 const scopeCovers = (parent, child) => child.every((s) => parent.some((p) => p === '*' || (s !== '*' && s.startsWith(p))));
 const narrows = (d, c) => scopeCovers(d.scope, c.scope) && c.rights.every((r) => d.rights.includes(r)) && covers(d.writer, c.writer)
@@ -120,16 +129,18 @@ function analyse(h, roots) {
   return { all, vouched, caps, retracts };
 }
 
-/** @param roots { <pub>: true } keys believed from the start (all rights, everywhere). @returns { counted:Set<id>, uncounted:[{id, why}], caps } */
+/** @param roots { <pub>: true } keys believed from the start (all rights, everywhere). @returns { counted:Set<id>, uncounted:[{id, why}], waiting:[{id, during:[{from, until}]}], caps }
+ *  `waiting`: the uncounted entries that lack nothing but a standing key's signature, each with the dates of the capabilities it would count under. */
 export function verifyAccess(h, { roots = {} } = {}) {
   const { all, vouched, caps, retracts } = analyse(h, roots);
-  const counted = new Set(), uncounted = [];
+  const counted = new Set(), uncounted = [], waiting = [];
   for (const e of all) {
     if (e.kind === 'signature' || e.kind === 'capability' || e.kind === 'device-key') continue;
     const v = vouched.get(e.id) || [];
     if (!v.length) { uncounted.push({ id: e.id, why: 'unsigned' }); continue; }
     if (!v.some((x) => x.valid)) { uncounted.push({ id: e.id, why: 'bad signature' }); continue; }
-    let best = { stage: 0, why: 'signer not authorized' }, ok = false;
+    let best = { stage: 0, why: 'signer not authorized' }, ok = false, seen = null;
+    const during = [];
     for (const x of v.filter((y) => y.valid)) {
       if (roots[x.key]) { ok = true; break; }
       for (const c of caps.filter((k) => k.subject === x.key)) {
@@ -137,12 +148,14 @@ export function verifyAccess(h, { roots = {} } = {}) {
         if (covers(c.writer, e.by)) { st = 2; why = 'key has no write right';
           if (c.rights.includes('write')) { st = 3; why = 'outside the key\'s scope';
             if (scopeCovers(c.scope, [e.addr])) {
-              if (c.from && e.at < c.from) { st = 4; why = 'capability not yet valid'; } else if (c.until && e.at > c.until) { st = 4; why = 'capability expired'; } else { ok = true; break; } } } }
+              if (c.from && e.at < c.from) { st = 4; why = 'capability not yet valid'; } else if (c.until && e.at > c.until) { st = 4; why = 'capability expired'; }
+              else if (dated(c) && !(seen ??= v.some((y) => y.valid && standing(caps, roots, y.key)))) { st = 5; why = NOT_SEEN; during.push({ from: c.from || null, until: c.until || null }); } else { ok = true; break; } } } }
         if (st > best.stage) best = { stage: st, why };
       }
       if (ok) break;
     }
     if (ok) counted.add(e.id); else uncounted.push({ id: e.id, why: best.why });
+    if (!ok && during.length) waiting.push({ id: e.id, during });
   }
   // A retraction of data takes effect only if it counted AND is not itself withdrawn by a later one that counts: the target is taken out only by an
   // effective retraction, newest first, as core.mjs viewOf does. (A retraction of a retraction is how a thing comes back, so a withdrawn withdrawal
@@ -154,7 +167,7 @@ export function verifyAccess(h, { roots = {} } = {}) {
     for (const t of r.of) gone.add(t);
   }
   for (const id of gone) counted.delete(id);
-  return { counted, uncounted: uncounted.filter((u) => !gone.has(u.id)), caps };
+  return { counted, uncounted: uncounted.filter((u) => !gone.has(u.id)), waiting: waiting.filter((w) => !gone.has(w.id)), caps };
 }
 
 /** may `pub` grant exactly this capability right now? (a root can; others only within a valid grant-capability that covers it) */

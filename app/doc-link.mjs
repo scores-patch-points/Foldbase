@@ -7,10 +7,13 @@
 //   on a relay  blob/<name> = public key (65) | signature (64) | iv (12) | AES-GCM(page)
 //   off switch  the copy is the only thing in a box of its own on the relay, opened by a pass made from the OWNER's secret, which is not in the link.
 //               Erasing that box removes the copy. relay.mjs and the Cloudflare Worker already do this, so a relay needs no change.
+//   who holds   the signing key and the owner's secret are never written in the open: every member of a space reads its whole log, one who may only look
+//               included. The mark in the log carries them sealed to the device that made the link and to the owner's devices (engine.mjs sealForOwners).
+//               So any member can turn a link off in the log, and the copy comes off the relay when a device that can open them is next open.
 //   limit       whoever opened the link may have kept a copy, and one who works at it can put that same old copy back under the link. They cannot change it.
 import { passFor, PASS_HEADER } from './keys/def-ground/box.mjs';
 import { deadSet } from './history.mjs';
-import { checkedPage, cleanPage } from './publish-site.mjs';
+import { checkedPage, cleanPage, told, standing, documentNow, documents } from './publish-site.mjs';
 
 const te = new TextEncoder(), td = new TextDecoder();
 const subtle = () => globalThis.crypto.subtle;
@@ -115,27 +118,63 @@ export async function turnOff(link, relay, { headers = {}, fetcher = (...a) => f
 }
 
 /* ---- what the log says about links ---- */
-// Like the website's marks, every doubt is resolved toward off: an undone "copy link", a "turn off" the copy had not heard of, a deleted document.
-/** -> { live: Map(doc -> the mark its link stands on), off: [marks whose copy should be gone from the relay], marks } */
-export function foldLinks(entries) {
-  const dead = deadSet(entries), exists = new Set(), made = new Set(), marks = new Map();
-  for (const e of entries) {
-    const b = e.body;
-    if (!b) continue;
-    if (e.op === 'doc+') { made.add(b.id); if (!dead.has(e.id)) exists.add(b.id); }
-    else if (e.op === 'link=' && typeof b.doc === 'string') { if (!marks.has(b.doc)) marks.set(b.doc, []); marks.get(b.doc).push(e); }
-  }
-  const live = new Map(), off = new Map();
+// Like the website's marks, and by the same rule about who wrote them (publish-site.mjs): anyone can turn a link off, and a device sends a document only to a link that the owner made or that it
+// made itself. Every doubt is resolved toward off: an undone "copy link", a "turn off" the copy had not heard of, a deleted document.
+const marksOf = (entries) => {
+  const marks = new Map();
+  for (const e of entries) if (e.op === 'link=' && e.body && typeof e.body.doc === 'string') { if (!marks.has(e.body.doc)) marks.set(e.body.doc, []); marks.get(e.body.doc).push(e); }
+  return marks;
+};
+/** a mark that names a link's keys in the open, as builds before this rule wrote them */
+const inTheOpen = (body) => body.sign !== undefined || body.owner !== undefined;
+/**
+ * `who`: the space's owner(). -> { live, out, off, marks }
+ *   live  Map(doc -> the mark of its link), only a link of the owner's or of this device's own: what Copy link uses again and what is sent
+ *   out   Map(doc -> the mark of a link to it that is on, whoever made it): what a person is told, and what Turn off turns off
+ *   off   marks whose copy should be gone from the relay
+ * A link whose keys were ever written in the open is neither live nor out, whatever else is said of it: any member could be the one deciding what it shows.
+ */
+export function foldLinks(entries, { owns, wrote } = {}) {
+  told(owns);
+  const { dead, undone } = standing(entries, told(wrote)), there = documents(entries, undone), made = new Set(), exists = new Set(), marks = marksOf(entries);
+  for (const e of entries) if (e.op === 'doc+' && e.body) { made.add(e.body.id); if (!dead.has(e.id)) exists.add(e.body.id); }
+  const exposed = new Set();
+  for (const list of marks.values()) for (const e of list) if (e.body.on === true && inTheOpen(e.body)) exposed.add(e.body.reader);
+  const live = new Map(), out = new Map(), off = new Map(), keep = new Set();
   for (const [doc, list] of marks) {
-    const last = list.at(-1), saw = new Set(Array.isArray(last.body.saw) ? last.body.saw : []);
-    const on = !dead.has(last.id) && last.body.on === true && exists.has(doc) && !list.some((e) => e.body.on !== true && !saw.has(e.id));
-    if (on) live.set(doc, last.body);
+    const offs = list.filter((e) => e.body.on !== true), ons = list.filter((e) => e.body.on === true);
+    const counts = (e) => {
+      if (!e || dead.has(e.id) || !there(e) || exposed.has(e.body.reader)) return false;
+      const saw = new Set(Array.isArray(e.body.saw) ? e.body.saw : []);
+      return offs.every((x) => saw.has(x.id));
+    };
+    const mine = ons.findLast(wrote), any = ons.at(-1);
+    if (counts(mine)) { live.set(doc, mine.body); keep.add(mine.body.reader); }
+    if (counts(any)) {
+      out.set(doc, any.body);
+      if (!ons.some((e) => wrote(e) && e.body.reader === any.body.reader)) keep.add(any.body.reader);   // somebody else's link is left to them; ours is not kept up by their saying it is on
+    }
     const gone = made.has(doc) && !exists.has(doc), unmade = !made.has(doc);   // a document that has not arrived yet is not one that was deleted
-    for (const e of list) if (e.body.on === true && !(on && e.body.reader === last.body.reader) && !unmade) off.set(e.body.reader, { ...e.body, deleted: gone });
+    if (!unmade) for (const e of ons) if (!off.has(e.body.reader) || wrote(e)) off.set(e.body.reader, { ...e.body, deleted: gone });   // taken down where its maker put it, not where a later mark says
   }
-  return { live, off: [...off.values()].filter((m) => ![...live.values()].some((l) => l.reader === m.reader)), marks };
+  return { live, out, off: [...off.values()].filter((m) => !keep.has(m.reader)), marks };
 }
-const before = (entries, doc) => { const list = foldLinks(entries).marks.get(doc) || []; return { saw: list.filter((e) => e.body.on !== true).map((e) => e.id), after: list.at(-1)?.id || null }; };
-/** the body of the entry that says `doc` has this link, showing what it says now */
-export const onMark = (entries, doc, link, relay, now = Date.now()) => ({ doc: doc.id, on: true, relay: relayOrigin(relay), reader: link.reader, owner: link.owner, sign: link.sign, pub: link.pub, page: checkedPage(doc), ...before(entries, doc.id), at: now });
+const before = (entries, doc) => { const list = marksOf(entries).get(doc) || []; return { saw: list.filter((e) => e.body.on !== true).map((e) => e.id), after: list.at(-1)?.id || null }; };
+const KEYS = 'foldbase-link-keys/1';
+/** the body of the entry that says `doc` has this link, showing what it says now. `seal`: the space's sealForOwners, which is how the link's keys go into the log. */
+export async function onMark(entries, doc, link, relay, seal, now = Date.now()) {
+  const where = relayOrigin(relay), page = checkedPage(doc);
+  const keys = await seal(JSON.stringify({ v: KEYS, doc: doc.id, relay: where, reader: link.reader, pub: link.pub, owner: link.owner, sign: link.sign }));
+  return { doc: doc.id, ...documentNow(entries, doc.id), on: true, relay: where, reader: link.reader, pub: link.pub, keys, page, ...before(entries, doc.id), at: now };
+}
+/**
+ * A link's mark with the keys that write it and turn it off, or null where this device cannot read them. `open`: the space's openForMe. What was sealed has to be for
+ * this document, this link and this relay. A mark from before the rule has them in the open, and they are good for taking it down.
+ */
+export async function withKeys(mark, open) {
+  if (inTheOpen(mark)) return typeof mark.owner === 'string' ? mark : null;
+  let k = null; try { k = JSON.parse(await open(mark.keys)); } catch { return null; }
+  if (!k || k.v !== KEYS || k.doc !== mark.doc || k.relay !== mark.relay || k.reader !== mark.reader || k.pub !== mark.pub || typeof k.owner !== 'string' || !k.sign || typeof k.sign !== 'object') return null;
+  return { ...mark, owner: k.owner, sign: k.sign };
+}
 export const offMark = (entries, doc, now = Date.now()) => ({ doc: doc.id, on: false, after: before(entries, doc.id).after, at: now });

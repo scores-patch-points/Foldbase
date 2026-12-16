@@ -32,6 +32,7 @@ export const PLACE_KINDS = {
   lxmf: K('lxmf', 'Radio mesh (messages)', 'everyone', 'dead-drop', 'Store-and-forward over Reticulum: members collect what was left for them.'),
   outlook: K('outlook', 'Microsoft 365', 'same-account', 'personal', 'A folder in one Microsoft mailbox. Only devices signed in to that account can use it.'),
   jmap: K('jmap', 'Fastmail', 'same-account', 'personal', 'A folder in one Fastmail account. Only devices signed in to that account can use it.'),
+  gdrive: K('gdrive', 'Google Drive', 'same-account', 'personal', 'The hidden app folder in one Google Drive, reached through your own Google app. Only devices signed in to that account can use it.'),
   matrix: K('matrix', 'Matrix', 'same-account', 'personal', 'A private room on your own Matrix server. Only devices signed in to the same account can use it.'),
   filen: K('filen', 'Filen', 'same-account', 'personal', 'A folder in one Filen account. Only devices signed in to that account can use it.'),
   direct: K('direct', 'Direct link', 'live', 'node', 'Devices connect straight to each other. Both must be on at the same moment.'),
@@ -80,7 +81,7 @@ export const stateRank = (s) => ORDER[s];
  *   state: solo | by-hand | needs-meeting-point | down | partial | ready     dot: ok | warn | solo (for a badge)
  */
 export function plan({ places = [], nodes = [], people = 1, linked = false, byHand = false } = {}) {
-  const ps = places.map((p) => { const k = placeKind(p.uri); return { uri: p.uri, kind: k.id, label: p.label || k.label, reaches: k.reaches, role: roleOf(p.uri, p.role), down: p.ok === false, note: k.note }; }).filter((p) => p.role !== 'live');
+  const ps = places.map((p) => { const k = placeKind(p.uri); return { uri: p.uri, kind: k.id, label: p.label || k.label, reaches: k.reaches, role: roleOf(p.uri, p.role), down: p.ok === false, note: k.note, ...(p.standing ? { standing: p.standing } : {}), ...(p.check ? { check: p.check } : {}) }; }).filter((p) => p.role !== 'live');
   const drops = ps.filter((p) => p.role === 'dead-drop'), personal = ps.filter((p) => p.role === 'personal'), servers = nodes.filter((n) => n.role === 'server');
   const live = drops.filter((p) => !p.down), everyone = live.filter((p) => p.reaches === 'everyone' || p.reaches === 'bridge'), ownOnly = live.filter((p) => p.reaches === 'same-account');
   const names = (l) => l.map((p) => p.label).join(', ');

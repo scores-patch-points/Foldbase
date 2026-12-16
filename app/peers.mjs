@@ -17,6 +17,8 @@ import { isFileName } from './keys/def-ground/box.mjs';
 import { parseName } from './vendor/pharos/carrier.mjs';
 
 const MiB = 1024 * 1024;
+/** listed by a device that answers `held` (peers-first.mjs). An older one does not list it and is never asked: it would not answer, and a call that is not answered ends the connection. */
+const ANSWERS_HELD = 'eodb-cap/held1';
 /** typed gap: hand-set ceilings, none of them measured */
 export const LIMITS = {
   file: 64 * MiB,        // a larger file is not sent this way: it goes by the other routes
@@ -87,7 +89,7 @@ export const listenWait = (step, firstMs = 400, capMs = 5000) => Math.min(capMs,
 export const retryWait = ({ kind, fails, waits = null, openMs = 1000, quietMs = 5000, capMs = 300000 }) =>
   waits ? waits[Math.min(fails, waits.length - 1)] : Math.min(capMs, (kind === 'open' ? openMs : quietMs) * 2 ** Math.max(0, fails - 1));
 
-export function peerLinks({ self, members, verify, intro, holds, ice = () => [], gone = () => {}, arrived = () => {}, live: onLive = () => {}, linked: opened = () => {}, pollMs = 700, listenMs = 5000, listenFirstMs = 400, answerMs = 20000, callMs = 10000, waits = null, retryOpenMs = 1000, retryQuietMs = 5000, retryCapMs = 300000, limits = {} }) {
+export function peerLinks({ self, members, verify, intro, holds, held: heldFor = null, ice = () => [], gone = () => {}, arrived = () => {}, live: onLive = () => {}, linked: opened = () => {}, pollMs = 700, listenMs = 5000, listenFirstMs = 400, answerMs = 20000, callMs = 10000, waits = null, retryOpenMs = 1000, retryQuietMs = 5000, retryCapMs = 300000, limits = {} }) {
   const most = { ...LIMITS, ...limits };
   const me = self.pub.slice(0, 8);
   // What each attempt did and why it failed, for the person to read ("Why isn't it connecting?"). The code below swallows errors on purpose (a device that does not answer is normal), so without this a failed
@@ -134,7 +136,8 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
     const { serving, calling, live } = bothWays(channel);
     live.onMessage((note) => { try { onLive(peer, tab, note); } catch (e) { /* a listener must not break the link */ } });   // `peer` is the device the introduction was signed by, never something the note says
     directServer(serving, {
-      keys: async () => new Set([...box.keys(), ...await holds()]), get: (n) => box.get(n),
+      keys: async () => new Set([...box.keys(), ...await holds(), ...(heldFor ? [ANSWERS_HELD] : [])]), get: (n) => box.get(n),
+      held: heldFor,
       set: (n, b) => {
         if (!wanted(n)) throw new Error('only sealed parts of the space are taken this way');
         if (box.count() >= most.objects || box.bytes() + b.length > most.box || held() + b.length > most.boxes) throw new Error('no room for more over this connection');
@@ -156,9 +159,12 @@ export function peerLinks({ self, members, verify, intro, holds, ice = () => [],
       finally { clearTimeout(t); }
     };
     const read = new Set();   // taken from the box since it was last cleared
+    let answersHeld = false;
     const link = { peer, dialer, uri: `webrtc:${key}`, node: `d:${peer}`, close: () => channel.close(), live: (note) => live.send(note) };
+    /** what the other device says about who holds `ids` (peers-first.mjs), or null when it is a build that cannot say */
+    link.held = async (ids) => (answersHeld ? call(remote.held(ids)) : null);
     link.raw = {
-      list: async () => { const theirs = await call(remote.list()); return [...new Set([...(Array.isArray(theirs) ? theirs.filter((n) => typeof n === 'string') : []), ...box.keys()])]; },
+      list: async () => { const theirs = await call(remote.list()), names = Array.isArray(theirs) ? theirs.filter((n) => typeof n === 'string') : []; answersHeld = names.includes(ANSWERS_HELD); return [...new Set([...names.filter((n) => n !== ANSWERS_HELD), ...box.keys()])]; },
       fetchable: async () => box.keys(),   // what can be taken is what has been sent here
       get: async (n) => { const here = box.get(n); if (here) read.add(n); return here || null; },   // the other end is never asked: it has only what this one sent
       maxFile: most.file,
