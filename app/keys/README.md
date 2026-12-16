@@ -14,7 +14,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 - `declared`: the code says it itself (a kind's `cell`, a module header).
 - `nominated`: my reading, where neither covers the act. A proposal and nothing more.
 
-63 acts (42 encryption, 21 provisioning) fill 25 of 27 cells; 2 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 32 `nominated`; 22 are only partly built (marked ~).
+65 acts (44 encryption, 21 provisioning) fill 25 of 27 cells; 2 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 34 `nominated`; 22 are only partly built (marked ~).
 
 ## The cube
 
@@ -23,12 +23,12 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | **NUL** | `keep-nothing` ~ | `erase-one` ~ | `hold-locked`<br>`relay-store` |
 | **SIG** | `agent-want` ~ | `read-audit` ~<br>`stay-unlocked` | `key-age` ~<br>`learn-lease-narrowing` ~<br>`learn-rekey-rhythm` ~ |
 | **INS** | `make-space`<br>`space-key`<br>`workspace-key`<br>`provision-relay` ~ | `device-wrap-key`<br>`seal-object`<br>`sign-entry`<br>`offer-by-password`<br>`offer-to-device` ~<br>`offer-beside`<br>`carry-beside` ~<br>`offer-bearer-link`<br>`mail-key`<br>`workspace-seal`<br>`stream-seal`<br>`form-seal`<br>`recover-from-route`<br>`pq-cosign` ~<br>`introduce-direct` ~<br>`leave-introduction`<br>`pair-devices` | `found-account` ~<br>`sign-in-with-key`<br>`recovery-phrase` |
-| **SEG** | `agent-gate` ~<br>`destroy-own-keys` | `delete-for-good`<br>`split-key` ~<br>`remove-device` | `cut-person` ~ |
+| **SEG** | `agent-gate` ~<br>`destroy-own-keys` | `delete-for-good`<br>`shred-at-a-place`<br>`split-key` ~<br>`remove-device` | `cut-person` ~ |
 | **CON** | `add-route` | `add-device`<br>`wrap-to-device`<br>`bind-passkey`<br>`pin-pq-key` ~<br>`bind-node` | `map-membership` ~ |
 | **SYN** | `join-spaces` ~ | **gap** (none-found) | **gap** (not-built) |
 | **DEF** | `relay-pass`<br>`set-rules` | `publish-wrap-key` | `agent-lease` ~ |
 | **EVA** | `settle-revoke-clash` ~ | `open-object`<br>`verify-entry`<br>`check-lease`<br>`prove-membership-nearby`<br>`compare-code` | `agree-on-head` ~ |
-| **REC** | `change-rules` | `lock-one`<br>`add-password` | `rekey-group` |
+| **REC** | `change-rules` | `lock-one`<br>`add-password` | `rotate-era`<br>`rekey-group` |
 
 ## The 27 cells
 
@@ -44,7 +44,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `INS·Figure` | Generate · Existence · Entity · Making | `device-wrap-key` (nominated)<br>`seal-object` (nominated)<br>`sign-entry` (spec)<br>`offer-by-password` (spec)<br>`offer-to-device` (spec, partly)<br>`offer-beside` (spec)<br>`carry-beside` (nominated, partly)<br>`offer-bearer-link` (spec)<br>`mail-key` (declared)<br>`workspace-seal` (nominated)<br>`stream-seal` (nominated)<br>`form-seal` (nominated)<br>`recover-from-route` (nominated)<br>`pq-cosign` (nominated, partly)<br>`introduce-direct` (nominated, partly)<br>`leave-introduction` (nominated)<br>`pair-devices` (declared) | `engine.mjs`<br>`keys/ins-figure/envelope.mjs`<br>`vendor/pharos/identity.mjs`<br>`keys/ins-figure/link.mjs`<br>`keys/ins-figure/welcome.mjs`<br>`keys/ins-figure/beside.mjs`<br>`keys/ins-figure/beside-carry.mjs`<br>`keys/ins-figure/pim-seal.mjs`<br>`keys/ins-figure/agent-seal.mjs`<br>`keys/ins-figure/live-crypto.mjs`<br>`forms.mjs`<br>`keys/ins-figure/recovery.mjs`<br>`keys/ins-figure/pq-sign.mjs`<br>`peers.mjs`<br>`nostr.mjs`<br>`hyphae/kinds.mjs` |
 | `INS·Pattern` | Generate · Existence · Kind · Composing | `found-account` (declared, partly)<br>`sign-in-with-key` (nominated)<br>`recovery-phrase` (declared) | `keys/ins-pattern/account-store.mjs`<br>`keys/ins-pattern/keylogin.mjs`<br>`keys/ins-pattern/account-recovery.mjs` |
 | `SEG·Ground` | Differentiate · Structure · Field · Clearing | `agent-gate` (nominated, partly)<br>`destroy-own-keys` (nominated) | `keys/seg-ground/agent-gate.mjs`<br>`engine.mjs` |
-| `SEG·Figure` | Differentiate · Structure · Link · Dissecting | `delete-for-good` (spec)<br>`split-key` (nominated, partly)<br>`remove-device` (spec) | `keys/seg-figure/sealed.mjs`<br>`hyphae/vault.mjs`<br>`engine.mjs` |
+| `SEG·Figure` | Differentiate · Structure · Link · Dissecting | `delete-for-good` (spec)<br>`shred-at-a-place` (nominated)<br>`split-key` (nominated, partly)<br>`remove-device` (spec) | `keys/seg-figure/sealed.mjs`<br>`keys/seg-figure/file-record.mjs`<br>`hyphae/vault.mjs`<br>`engine.mjs` |
 | `SEG·Pattern` | Differentiate · Structure · Network · Unraveling | `cut-person` (spec, partly) | `engine.mjs` |
 | `CON·Ground` | Relate · Structure · Field · Tending | `add-route` (spec) | `engine.mjs` |
 | `CON·Figure` | Relate · Structure · Link · Binding | `add-device` (spec)<br>`wrap-to-device` (nominated)<br>`bind-passkey` (nominated)<br>`pin-pq-key` (nominated, partly)<br>`bind-node` (nominated) | `engine.mjs`<br>`keys/con-figure/pq-wrap.mjs`<br>`keys/con-figure/passkey.mjs`<br>`keys/ins-figure/pq-sign.mjs`<br>`keys/con-figure/account-pockets.mjs` |
@@ -60,7 +60,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `EVA·Pattern` | Relate · Interpretation · Paradigm · Tracing | `agree-on-head` (spec, partly) | `witness.mjs` |
 | `REC·Ground` | Generate · Interpretation · Atmosphere · Cultivating | `change-rules` (spec) | `engine.mjs` |
 | `REC·Figure` | Generate · Interpretation · Lens · Making | `lock-one` (spec)<br>`add-password` (nominated) | `hyphae/reseal.mjs`<br>`vendor/pharos/browser-store.mjs` |
-| `REC·Pattern` | Generate · Interpretation · Paradigm · Composing | `rekey-group` (spec) | `engine.mjs` |
+| `REC·Pattern` | Generate · Interpretation · Paradigm · Composing | `rotate-era` (nominated)<br>`rekey-group` (spec) | `keys/rec-pattern/eras.mjs`<br>`engine.mjs` |
 
 ## Every act
 
@@ -103,6 +103,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `agent-gate` | `SEG·Ground` | encryption | What an outside agent is shown is cut at the edge: sealed (counts only) or gated (names replaced by stand-ins, free text withheld). *Pseudonymised is not anonymised: a stand-in still says "the same one again". Free text is withheld unless the owner opens the field, because no reader is wired to find names inside it (nexus rule 8). A value goes out as plain only when its SHAPE is its type's (a name sitting in a date field is withheld), and an error reaches an outside agent only as words the gate wrote, never the system's own (folder paths, file names). test/gate-falsify.test.mjs and gate-falsify-wire.test.mjs try to break each of these and are themselves checked against gates that are wrong on purpose. One audit row per call, holding no values, is kept in memory for the session.* | partly | none | `keys/seg-ground/agent-gate.mjs` |
 | `destroy-own-keys` | `SEG·Ground` | encryption | A device destroys its own keys for good ("dead": irreversible), or only withdraws (reversible). | built | none | `engine.mjs` |
 | `delete-for-good` | `SEG·Figure` | encryption | A stored file has a key of its own; deleting it for good is destroying that key. | built | symmetric | `keys/seg-figure/sealed.mjs` |
+| `shred-at-a-place` | `SEG·Figure` | encryption | A file is sealed under a key of its own, and that key sits at each place in a small record; deleting the file for good removes the record, and what is left there no longer opens with the space key. *It takes nothing back from whoever opened the file, was sent a link to it, or copied the record first. A place that cannot remove anything keeps the record, and so does one that was away.* | built | symmetric | `keys/seg-figure/file-record.mjs` |
 | `split-key` | `SEG·Figure` | encryption | A key split k-of-n so that fewer than k shares tell nothing (Shamir over GF(2^8)). *Built and tested; no module outside test/ imports it, so no vault space exists yet.* | partly | symmetric | `hyphae/vault.mjs` |
 | `remove-device` | `SEG·Figure` | provisioning | Cuts one device off, and gives the devices that stay a new key. | built | none | `engine.mjs` |
 | `cut-person` | `SEG·Pattern` | provisioning | Removes a person and everything they brought in, at once (the Pruner). *Only the founder of a pocket can do it; a guest gets NOT_FOUNDER (a typed gap in the test).* | partly | none | `engine.mjs` |
@@ -128,6 +129,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `change-rules` | `REC·Ground` | provisioning | The founder changes who may do what, from now on. | built | none | `engine.mjs` |
 | `lock-one` | `REC·Figure` | encryption | One object is locked again for the readers named on a card, without changing the space key (the Resealer). *node-roles-data.mjs still says this cell is a gap: see the findings.* | built | mixed | `hyphae/reseal.mjs` |
 | `add-password` | `REC·Figure` | encryption | A space saved without a password gets one where it is: everything it keeps on this device is sealed again under keys made from the password (PBKDF2), and the device key kept beside it is deleted with the copies it opened. One switch decides; a stop before it changes nothing, a stop after it is finished by the next open. *What the browser's own storage keeps of deleted records until it compacts is out of reach (an overwrite is not an erasure), and a password the device remembers is kept as the device key was (stay-unlocked). Why it is needed: on 2026-12-14 (exploratory, one run) the raw bytes of a key the browser will not export were read from Chromium's IndexedDB files.* | built | symmetric | `vendor/pharos/browser-store.mjs` |
+| `rotate-era` | `REC·Pattern` | encryption | On a schedule, the founder's device makes a new key for new pieces of the log to be wrapped under, and leaves it for each admitted device, wrapped to that device's key. Nothing already stored is sealed again. *The interval is hand-set (a typed gap). It takes nothing back, it is not forward secrecy, and it happens only while the founder's device is opened.* | built | mixed | `keys/rec-pattern/eras.mjs` |
 | `rekey-group` | `REC·Pattern` | encryption | Gives every device that stays a new space key after someone leaves, or when the founder rotates it. *The `rekey` entry is woven at DEF·Figure, not REC·Pattern: see the findings.* | built | mixed | `engine.mjs` |
 
 ## The gaps
@@ -166,8 +168,8 @@ Acts that are only partly built (each is a gap inside a filled cell):
 
 Reasoning and rollout are in `QUANTUM.md` (the root of the repo). Here only where each class sits:
 
-- **mixed** (closed for a device made after the hybrid change, open for a device that published a P-256 key before): `device-wrap-key`, `offer-to-device`, `mail-key`, `wrap-to-device`, `publish-wrap-key`, `lock-one`, `rekey-group`
-- **symmetric** (no asymmetric agreement here): `stay-unlocked`, `space-key`, `workspace-key`, `seal-object`, `offer-by-password`, `workspace-seal`, `recover-from-route`, `sign-in-with-key`, `recovery-phrase`, `delete-for-good`, `split-key`, `bind-passkey`, `relay-pass`, `open-object`, `prove-membership-nearby`, `add-password`
+- **mixed** (closed for a device made after the hybrid change, open for a device that published a P-256 key before): `device-wrap-key`, `offer-to-device`, `mail-key`, `wrap-to-device`, `publish-wrap-key`, `lock-one`, `rotate-era`, `rekey-group`
+- **symmetric** (no asymmetric agreement here): `stay-unlocked`, `space-key`, `workspace-key`, `seal-object`, `offer-by-password`, `workspace-seal`, `recover-from-route`, `sign-in-with-key`, `recovery-phrase`, `delete-for-good`, `shred-at-a-place`, `split-key`, `bind-passkey`, `relay-pass`, `open-object`, `prove-membership-nearby`, `add-password`
 - **broken** (open: P-256 key agreement. **Typed gap.**): `form-seal`
 - **forgery** (a signature: needs the computer at attack time. **Typed gap** (no ML-DSA vendored).): `sign-entry`, `stream-seal`, `pq-cosign`, `introduce-direct`, `leave-introduction`, `pair-devices`, `found-account`, `pin-pq-key`, `bind-node`, `join-spaces`, `verify-entry`, `agree-on-head`
 - **channel** (the act carries a key in the clear: as safe as its channel. **Typed gap** where the channel is recorded.): `offer-beside`, `carry-beside`, `offer-bearer-link`
@@ -233,6 +235,7 @@ Moved into `app/keys/<cell>/` (file names unchanged; every import, test, install
 - `app/keys/ins-figure/recovery.mjs` (INS·Figure): it makes one object that holds the share link under a passphrase
 - `app/keys/ins-figure/pq-sign.mjs` (INS·Figure): it makes a second signature on one signed batch (and checks it, and pins the key that made it: ALSO)
 - `app/keys/seg-figure/sealed.mjs` (SEG·Figure): it cuts one file for good by destroying its key
+- `app/keys/seg-figure/file-record.mjs` (SEG·Figure): it cuts one file at a place by removing the record that holds its key
 - `app/keys/def-ground/box.mjs` (DEF·Ground): it says who may touch what on a relay
 - `app/keys/ins-ground/agent-key.mjs` (INS·Ground): it makes the workspace key
 - `app/keys/sig-ground/agent-want.mjs` (SIG·Ground): it says what an outside agent wants of the whole space
@@ -242,6 +245,7 @@ Moved into `app/keys/<cell>/` (file names unchanged; every import, test, install
 - `app/keys/sig-pattern/rekey-rhythm.mjs` (SIG·Pattern): it keeps the record of when the founder changed the key, and whether that is a rhythm
 - `app/keys/seg-ground/agent-gate.mjs` (SEG·Ground): it draws the edge of what an outside agent sees of the whole space
 - `app/keys/def-pattern/agent-lease.mjs` (DEF·Pattern): it delegates a bounded part of the owner's authority to an outside agent
+- `app/keys/rec-pattern/eras.mjs` (REC·Pattern): it changes the key the group wraps new writing under, on a schedule
 - `app/keys/ins-pattern/account-store.mjs` (INS·Pattern): it founds the account (and also shares its space with the person's devices: a second cell, CON·Figure)
 - `app/keys/ins-pattern/account-recovery.mjs` (INS·Pattern): it makes the way back for a whole account
 - `app/keys/ins-pattern/keylogin.mjs` (INS·Pattern): it makes a person's way in from one secret, with no account
@@ -291,6 +295,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/peers.mjs`: placed: see STAYS
 - `app/people.js`: page glue that opens what the mail key sealed (pim-seal); not a key act of its own
 - `app/portal-node.mjs`: an outside person's node: derives its keys and names from their own secret (PORTALS.md); no cell chosen: reading needed
+- `app/pulse.mjs`: the common pulse (off by default): makes its cover objects and their names from a keyed hash, so they cannot be told from sealed objects and their names. It seals nobody's data; no cell chosen
 - `app/portal.mjs`: outside people's data sealed and signed under a key they can take back (PORTALS.md); no cell chosen: reading needed
 - `app/security-demo.mjs`: a demonstration of the commons security suite
 - `app/place-delete.mjs`: works out the keyed name a deleted file is kept under at a place, and opens its list of pieces, so the pieces can be taken away

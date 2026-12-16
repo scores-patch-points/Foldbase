@@ -53,10 +53,10 @@ function wire() {
 // ---- what is on a relay, by the names the pieces have (the relay holds them sealed: they are opened here with the space's key, as a member would) -----------------------------------------------
 const objects = (r) => [...new Set([...r.boxes.values()].flatMap((m) => [...m.keys()]))];
 /** every piece on the relay by its own name: `<writer>/<n>-<count>-<hash>.seg` for data, `<writer>.head/...` for heads */
-const pieces = async (r, key) => { const sealer = N.nameSealer(key), out = []; for (const n of objects(r)) { if (!n.startsWith('s1/')) continue; const o = await sealer.open('seg', '', n); if (o) out.push(o); } return out; };
+const pieces = async (r, key) => { const sealer = N.nameSealer(key), out = []; for (const n of objects(r)) { if (!n.startsWith('s1/')) continue; const o = await sealer.open('seg', N.routeSalt(r.url), n); if (o) out.push(o); } return out; };
 const dataOf = (all, w) => all.filter((n) => n.startsWith(`${w}/`)), headsOf = (all, w) => all.filter((n) => n.startsWith(`${w}.head/`));
-const drop = async (r, key, ...clear) => { const sealer = N.nameSealer(key); let n = 0; for (const c of clear) { const raw = await sealer.seal('seg', '', c); for (const m of r.boxes.values()) if (m.delete(raw)) n++; } return n; };
-const carrierFor = async (r, key) => { const sealer = N.nameSealer(key); return N.segmentCarrier(N.sealedBlobNames(N.httpCarrier(r.url, { spaceKey: key }), sealer), await N.importKey(key), keyId(key), sealer); };
+const drop = async (r, key, ...clear) => { const sealer = N.nameSealer(key); let n = 0; for (const c of clear) { const raw = await sealer.seal('seg', N.routeSalt(r.url), c); for (const m of r.boxes.values()) if (m.delete(raw)) n++; } return n; };
+const carrierFor = async (r, key) => { const sealer = N.nameSealer(key); return N.segmentCarrier(N.sealedBlobNames(Object.assign(N.httpCarrier(r.url, { spaceKey: key }), { routeUri: r.url }), sealer), await N.importKey(key), keyId(key), sealer); };
 const newest = (names) => Math.max(0, ...names.map((n) => Car.parseName(n).seq));
 /** a founder over one relay, a second device that has joined, and the key everything is sealed under */
 async function world(extra = {}) {

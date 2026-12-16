@@ -6,17 +6,17 @@ Written 2026-12-09. Code: `envelope.mjs` (pure), wired in `net.mjs` (`sealedCarr
 
 Everything sealed under the network's key is written as
 
-    "FBE2" | epoch id (16) | wrap IV (12) | wrapped content key (32+16) | IV (12) | ciphertext+tag
+    tag (8) | wrap IV (12) | wrapped content key (32+16) | IV (12) | ciphertext+tag
 
-A **fresh random content key for every object**, and that key **wrapped under the network's current key** (the epoch key). The epoch id is the same `keyId` the key-change entries name a key by. Nothing is written the old way any more (a bare IV and ciphertext under the network key). That covers log segments, files' pieces and lists, the one-time introductions a relay holds, and the codes a person carries between devices.
+A **fresh random content key for every object**, and that key **wrapped under the network's current key** (the epoch key). Nothing in front of it is in the clear: the tag is a hash of the wrap IV under a key made from the epoch key, so a holder of the key tells its objects from others without decrypting, and anyone else sees random bytes. Until 15 Dec 2026 an object began `FBE2` and then the epoch's 16-byte id, which sorted a place's objects by key and by file and joined the same key across places (`test/no-keys.test.mjs` is the standing list of what is left); those objects still open. Nothing is written the old way any more (a bare IV and ciphertext under the network key). That covers log segments, files' pieces and lists, the one-time introductions a relay holds, and the codes a person carries between devices.
 
-What an attacker can do to an object was tried one byte at a time: every byte of an object flipped, one at a time, makes it unreadable; an object moved to another name or read as another kind does not open; a wrap lifted from one object onto another opens neither; a changed epoch id does not open it (the id is part of what the wrap proves); 300 seals of one payload share no wrap, IV or ciphertext.
+What an attacker can do to an object was tried one byte at a time: every byte of an object flipped, one at a time, makes it unreadable; an object moved to another name or read as another kind does not open; a wrap lifted from one object onto another opens neither; a changed tag does not open it (the tag is part of what the wrap proves); 300 seals of one payload share no tag, wrap, IV or ciphertext.
 
 ## What it buys
 
 - **A leak is one object.** A content key opens one object. No key is used for many objects, so the limit on how many random IVs one key may see is gone, and the epoch key touches only 48-byte wraps.
 - **One object can be shared.** `exportKey` hands over one object's content key; it opens that object and nothing else. This is the base the narrower shares of `sharing-levels.md` need (a document, a file, a row), and what retracting one thing will need.
-- **A key change need not touch the object.** `rewrap` (tested: a 250,000-byte object needs an 80-byte record) lets someone with only the new key open an old object, and is kept for what it will be needed for: letting someone read some history but not all, and handing over one object. The engine does not use it: it keeps the old keys instead (see below), which turned out simpler and is what removes the cost.
+- **A key change need not touch the object.** `rewrap` (tested: a 250,000-byte object needs a 68-byte record) lets someone with only the new key open an old object, and is kept for what it will be needed for: letting someone read some history but not all, and handing over one object. The engine does not use it: it keeps the old keys instead (see below), which turned out simpler and is what removes the cost.
 
 ## What it does not do
 
@@ -28,7 +28,17 @@ What an attacker can do to an object was tried one byte at a time: every byte of
 
 **An older build cannot read what this one writes.** Every device has to run a build that reads envelopes before the first one writes them (this build reads both). Old data still opens (tested). A device on an older build will see nothing newer until it is updated. Pushing to main deploys the relay only: the app's own update is separate, so the order matters.
 
-An object is 80 bytes larger than before (108 over its payload, 28 before): a thousand small objects is 80 KB.
+An object is 68 bytes larger than before envelopes (96 over its payload, 28 before): a thousand small objects is 68 KB.
+
+## The key new writing is wrapped under changes on a schedule (15 Dec 2026)
+
+Code: `keys/rec-pattern/eras.mjs`. There are two keys where there was one. The space key still names things, opens a relay's box and changes when a device is removed. New pieces of the log are wrapped under an **era key**, which the founder's device replaces every 30 days (hand-set) and leaves for each admitted device in one small record wrapped to that device. Nothing already stored is sealed again or sent again; each file's key record (below) is made again under the new era. In `test/eras.test.mjs` a change of era wrote under 3 KB where a change of the space key on the same space wrote 123,737 (12 rows, one 120,000-byte file, one other device).
+
+So a link made before the last change gives what was written before it and no more, until the founder's device has seen whoever used it. It is not forward secrecy, and a device that is taken over holds every era key.
+
+## A file's key is in a record of its own (15 Dec 2026)
+
+Code: `keys/seg-figure/file-record.mjs`. A file (whole, or its pieces and the list of them) is sealed under 32 random bytes made for that file, and those sit at each place in one small `key/` record. Deleting the file for good removes the record; what is left there does not open with the space key, whether or not the place lets the file's own objects go (a relay removes a `key/` name and nothing else). It takes nothing back from whoever opened the file, was sent a link to it, or copied the record first. Files written before this have no record and open as they did.
 
 ## Taking a device out no longer sends the history again (built, for routes that are an account)
 
