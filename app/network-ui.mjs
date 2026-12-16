@@ -66,6 +66,7 @@ export const COPY = {
     guest: 'Ask whoever made this network to add devices or people.', setup: 'Set up network', change: 'Change set-up', none: 'Nothing yet.',
     working: 'Working', notWorking: 'Not answering', askedLess: 'Asked less often', notTried: 'Not tried yet', here: 'This device', copyId: 'Copy',
     missing: 'Some changes made on other devices are missing from the places you keep this network. Open Foldbase on those devices so they can put them back.',
+    single: (n) => (n === 1 ? '1 file is kept in only one place' : `${n} files are kept in only one place`), onlyHere: 'Only on this device', onlyAt: (who) => `Only at ${who}`, nowhere: 'Not found at any place',
   },
   // adding a device that is beside this one, with two codes and nothing in between. Plain words: "a code", "straight to each other"; never a link, a server or a key.
   beside: {
@@ -130,6 +131,14 @@ export const toggle = (list, x) => (list.includes(x) ? list.filter((y) => y !== 
 const plainHelpers = { esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), ic: () => '' };
 const H = (h) => ({ ...plainHelpers, ...(h || {}) });
 const roleName = (role) => (ROLE_INFO[role] || ROLE_INFO.node).name;
+/** what an operator (repack.mjs operatorOf) is called; one not named here is shown as the domain it is */
+const OWNERS = { google: 'Google', microsoft: 'Microsoft', fastmail: 'Fastmail', filen: 'Filen' };
+/** the files held by one owner or fewer, out of the way until asked for: nothing at all when there are none */
+function singleHtml(files, esc, ic) {
+  const D = COPY.details, list = files || []; if (!list.length) return '';
+  const where = (f) => (f.operators.length ? D.onlyAt(OWNERS[f.operators[0]] || f.operators[0]) : f.local ? D.onlyHere : D.nowhere);
+  return `<details class="u-mt10"><summary class="note" style="cursor:pointer">${esc(D.single(list.length))}</summary>${list.map((f) => `<div class="mrow">${ic('file')}<span><b>${esc(f.name)}</b><div class="note">${esc(where(f))}</div></span></div>`).join('')}</details>`;
+}
 
 /** a device node's name, read as its colour word + its noun, the word said in the app's language; the dot is the chip,
  *  coloured with the word's own colour. The hex the node carries is its deeper name and is not shown. */
@@ -197,7 +206,7 @@ export function detailsHtml(summary, { link = '', invites = [], extra = null } =
     + invitesHtml(invites, h) + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${named(summary.deviceName, esc)} · ${esc(roleName(summary.role))}</small></div></div>`
     + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn u-my6">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note u-my6">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
     + (summary.founder && !summary.mirror ? `<button class="b ${p.state === 'ready' ? 'g' : 'p'}" type="button" onclick="openWizard()">${esc(p.state === 'ready' ? D.change : D.setup)}</button>` : '')
-    + `<div class="gt">${esc(D.places)}</div>${places}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h, { founder: summary.founder && !summary.mirror, extra })}${add}${nearby}`;
+    + `<div class="gt">${esc(D.places)}</div>${places}${singleHtml(summary.redundancy && summary.redundancy.single, esc, ic)}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h, { founder: summary.founder && !summary.mirror, extra })}${add}${nearby}`;
 }
 
 /** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. `canNfc`, `canChirp`: this browser can write a tag, play the short code aloud. */

@@ -60,7 +60,7 @@ import { orderDirectPeers } from './commons-transport.mjs';
 import { APP_KINDS } from './kinds.mjs';
 import { withApp } from './space-app.mjs';
 import { serveFiles as serveSpaceFiles, listFiles as listSpaceFiles } from './file-gateway.mjs';
-import { repack as runRepack, safety as safetyOf, liveFileEntries } from './repack.mjs';
+import { repack as runRepack, safety as safetyOf, liveFileEntries, operatorOf } from './repack.mjs';
 import { makeRedundancy } from './redundancy.mjs';
 import { shredFile, shredAudit as auditShred } from './shred.mjs';
 import { makeSecurity, observationsOf } from './commons-security.mjs';
@@ -2393,10 +2393,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** this device as a node that can hold a file */
     nodeId: selfNode,
-    /** everywhere else a file can be stored: the routes ({ id, kind: 'place', type, name, uri, ok }) and the other devices ({ id, kind: 'device', dev, mirror, name, device }) */
+    /** everywhere else a file can be stored: the routes ({ id, kind: 'place', type, name, operator, uri, ok }; two of one operator fail together) and the other devices ({ id, kind: 'device', dev, mirror, name, device }) */
     nodes() {
       if (!share) return [];
-      const places = space.routeList().filter((r) => !isDirect(r.uri) && !String(r.error || '').startsWith('refused:')).map((r) => ({ id: routeNode(r.uri), kind: 'place', type: r.uri.split(':')[0], name: placeName(r.uri), uri: r.uri, ok: r.ok }));
+      const places = space.routeList().filter((r) => !isDirect(r.uri) && !String(r.error || '').startsWith('refused:')).map((r) => ({ id: routeNode(r.uri), kind: 'place', type: r.uri.split(':')[0], name: placeName(r.uri), operator: operatorOf(r.uri), uri: r.uri, ok: r.ok }));
       const known = new Map(space.people().map((p) => [p.id, p])), handles = space.deviceNames(), devices = new Map();
       for (const c of A.verifyAccess(h, { roots }).caps) {
         const m = /^(?:guest\.)?([0-9a-f]{8})\.\*$/.exec(c.writer); if (!m || m[1] === devId || !String(c.subject).startsWith(m[1])) continue;   // regex-ok: writer format
