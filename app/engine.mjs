@@ -764,6 +764,53 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   // THE VEIL (veil.mjs), writing is off by default (`veil: true`): every object a route holds is one of the sizes of a ladder. It sits above the seal, so the real length is inside the sealed bytes; `overhead` is what sealing adds. Reading is always on, so a device without it reads one with it.
   const veiled = (c, uri) => V.veil(c, { overhead: V.SEALED_OVERHEAD, salt: N.routeSalt(boxedBase(uri) ?? uri), pad: !!veil });
+  /* WHEN A DEVICE THAT JOINED MAY SEAL AND SEND. A change of key is news read from a place. Until it has been read, the key this device holds is the old one, which is also a removed device's (after a
+     removal) or opens with the space key alone (after an era has ended), so what it sealed and sent would be theirs to read. So before the first thing it puts on any route, it looks:
+       - a key change is waiting for it: nothing is sent under this key again. The pass goes on reading, follows the change (followRekey), and the next pass sends under the new key;
+       - an era has ended: its record is taken now, so that what follows is sealed under the new era;
+       - a place does not answer the look: nothing is sent to it, since it is not known what it holds.
+     A pass with nothing to put never looks. With no place answering, a device connected here is still sent to: cut off from every place, there is nobody to hear it from. */
+  let keyNews = null;           // the id of a key this device has seen a change away from
+  const lookedAt = new Set();   // pieces read and found to hold no change of key, so that a look does not read them again
+  const newKeyIn = (e) => e.kind === 'rekey' && !!e.body && e.body.from === keyId(share.key) && HEX(128)(e.body.sig) && I.verifyBytes(share.root, rekeyMsg(h.name, e.body), e.body.sig);
+  const keyMoved = () => { if (keyNews !== keyId(share.key) && core.entries(h).some(newKeyIn)) keyNews = keyId(share.key); return keyNews === keyId(share.key); };
+  async function lookForNews(rs) {
+    const deaf = new Set(), id = keyId(share.key);
+    for (const r of rs) {
+      if (keyMoved()) break;
+      const place = !r.direct && !r.live;
+      try {
+        if (place && r.raw) await era.listed(r, await r.raw.list());
+        for (const n of await r.carrier.list()) {
+          const p = C.parseName(n), at = `${id} ${n}`;
+          if (!p || syncState.known.has(n) || lookedAt.has(at) || p.writer.startsWith(MINE) || (place && p.writer.startsWith('guest.'))) continue;   // at a place, a key change is put there by the device that made the space
+          const bytes = await r.carrier.get(n);
+          if (!bytes || C.hash8(bytes) !== p.hash8) continue;
+          if (C.segmentEntries(n, bytes).ents.some(newKeyIn)) { keyNews = id; break; }
+          lookedAt.add(at);
+        }
+      } catch (e) { if (place) deaf.add(r.uri); }
+    }
+    return deaf;
+  }
+  function keyFirst(rs) {
+    let looking = null;
+    const look = () => (looking ||= lookForNews([...rs.filter((r) => !r.direct && !r.live), ...rs.filter((r) => r.direct || r.live)]));   // the places first: that is where the news is left
+    for (const r of rs) {
+      const may = async () => {
+        const deaf = await look();
+        if (keyMoved()) throw Object.assign(new core.PharosError('KEY_FIRST', 'the key of this network has changed: that is read before anything more is sent'), { later: true });
+        if (deaf.has(r.uri)) throw new core.PharosError('KEY_FIRST', 'it did not answer when asked whether the key had changed');
+      };
+      for (const k of ['carrier', 'raw']) {
+        const c = r[k]; if (!c || typeof c.putNew !== 'function') continue;
+        const w = Object.assign(Object.create(Object.getPrototypeOf(c)), c); w.putNew = async (n, b) => { await may(); return c.putNew(n, b); };   // the same carrier, own and inherited as it was (witness.tap spreads it)
+        r[k] = w;
+      }
+      r.look = look;
+    }
+    return rs;
+  }
   async function routes() {
     const uris = [...new Set([...(share ? share.routes : []), ...learnedVetted(), ...(share ? localRoutes : []), ...(directOn() ? [DIRECT] : [])])].filter((u) => !(share && share.dropped && share.dropped.includes(u))), out = [];
     const key = share ? await getKey() : null;
@@ -781,7 +828,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       liveSeen = here.map((p) => p.uri);
       for (const p of here) out.push({ uri: p.uri, raw: p.carrier, live: true, carrier: track(p.uri, N.segmentCarrier(p.carrier, key, keyId(share.key), null, era.keys)) });
     }
-    return out;
+    return guest && share && !share.removed ? keyFirst(out) : out;
   }
   // File contents travel as sealed objects. Their NAMES are a keyed hash of the file's hash (blob/<hmac>), per space: two spaces on one server never
   // collide, and the server cannot tell which file an object is or whether two spaces hold the same one. Each object is sealed under ITS OWN file key
@@ -906,7 +953,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (waitingStill(k)) continue;
       const t = te.encode(v.type || ''); const out = new Uint8Array(1 + t.length + v.bytes.length); out[0] = t.length; out.set(t, 1); out.set(v.bytes, 1 + t.length);
       try { if (recorded === null) recorded = await recordsAt(r); await N.putFile(raw, recorded && v.type !== SEALED_TYPE ? await records.forSending(raw, keyHex, hash, listed) : await fileKeyOf(keyHex, hash), n, out, { pieceName: (size, i) => keyedName(`piece/2|${hash}|${size}|${i}`), held: names, pieceMax: v.type === PAGED_TYPE ? PAGED_PIECE : undefined, pad: !!veil }); stuck.delete(k); moved++; }
-      catch (e) { noteStuck(uri, hash, 'send', e); }
+      catch (e) { if (!e.later) noteStuck(uri, hash, 'send', e); }
     }
     return moved;
   }
@@ -1305,7 +1352,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       let published = 0, sendError = null, sentSomewhere = false, hold; const reached = []; heard = false;
       for (const r of [...rs.filter((x) => x.direct || x.live), ...rs.filter((x) => !x.direct && !x.live)]) {   // the pocket's own devices first, then the places (peers-first.mjs)
         if (hold === undefined && !r.direct && !r.live) hold = await peersFirstHold(rs);
-        try { published = Math.max(published, await deliver(r.direct || r.live ? r : witness.tap(r, keyId(share.key)), hold)); sentSomewhere = true; if (boxedBase(r.uri) !== null) reached.push(r.uri); } catch (e) { heldBy.has(r.uri) || heldBy.set(r.uri, new Set()); sendError = e; }
+        try { published = Math.max(published, await deliver(r.direct || r.live ? r : witness.tap(r, keyId(share.key)), hold)); sentSomewhere = true; if (boxedBase(r.uri) !== null) reached.push(r.uri); } catch (e) { heldBy.has(r.uri) || heldBy.set(r.uri, new Set()); if (!e.later) sendError = e; }
       }
       await witness.head({ epoch: keyId(share.key) });   // a new data piece went to a place that keeps: its writer's newest head, in a lane beside it (witness.mjs; never throws)
       // `refill` is spent only on a relay that has boxes: one still on the old code takes it all, and its boxes would start empty once it is updated
@@ -1326,7 +1373,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         got.entries += more.entries; if (more.segments) got.quarantined = more.quarantined;
       }
       const placesOnly = hold && hold.size ? T.union(rs.filter((x) => !x.direct && !x.live).map((x) => x.carrier), { minOk: 1 }) : all;   // while something waits, a phone beside this one is not a way for it into a place
-      for (const r of rs) { try { witness.bridged(r.uri, await T.bridge(r.direct || r.live ? all : placesOnly, ladder && !r.direct && !r.live ? ladder.gate(r.uri, r.carrier) : r.carrier), !r.direct && !r.live); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything that does not wait; a place that was behind is told of by witness.state()
+      if (!(guest && keyMoved())) for (const r of rs) { try { witness.bridged(r.uri, await T.bridge(r.direct || r.live ? all : placesOnly, ladder && !r.direct && !r.live ? ladder.gate(r.uri, r.carrier) : r.carrier), !r.direct && !r.live); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything that does not wait; a place that was behind is told of by witness.state()
       let blobsMoved = 0; for (const r of rs) { try { blobsMoved += await syncBlobs(r); } catch (e) { /* ditto */ } }                        // and so does every file kept there; one it will not take is noted (fileProblems)
       // what came from connected browsers is let go from memory once it is on disk; if it cannot be saved yet it is kept
       if (wired.length) { try { await store.flush(); if (blobApiRef) await blobApiRef.settled(); const here = new Set(await holds()); for (const r of wired) r.raw.letGo(here); } catch (e) { /* kept */ } }
@@ -1559,6 +1606,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!r || !keyHex || !blobApiRef) return { ok: false, why: !r ? 'no such place' : 'no key' };
       if (!blobApiRef.has(hash)) return { ok: false, code: 'bytes-not-here', why: 'the bytes are not on this device' };
       const listed = await r.raw.list(), name = await blobName(hash); if (objectNames(listed).has(name)) return { ok: true, already: true };
+      if (r.look) await r.look();   // before anything is sealed for it (keyFirst)
       const waiting = stuck.get(`${uri} ${hash}`); if (waiting) waiting.until = 0;   // asked for now: a wait left by an earlier failure does not hold it back (and a new failure lengthens it as before)
       await sendBlobs(r, keyHex, objectNames(listed), (h) => (h === hash ? null : []));
       try { await syncKeys(r, keyHex, new Set(listed)); } catch (e) { /* asked again next time */ }

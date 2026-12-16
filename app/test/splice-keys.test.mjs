@@ -212,8 +212,7 @@ test('8. a network that is for its own devices only gives nothing, and one that 
   const round = await reconcile(a.founder.space, a.founder.reads);
   assert.deepEqual(round.shut.sort(), [b.founder.space.devicePub, b1.space.devicePub].sort(), 'every device of the other network loses its way in');
   assert.deepEqual(round.given, []);
-  for (let r = 0; r < 2; r++) await syncOf([a.founder, ...a.members]);   // the writer has heard of the new key before it writes (SPLICE.md, limits)
-  write(a.members[0].space, 'after closing');
+  write(a.members[0].space, 'after closing');   // written before this device has heard of the new key: it looks before it sends (removal-unsent.test.mjs)
   for (let r = 0; r < 3; r++) { await syncOf([a.founder, ...a.members]); await way.syncOnce(); }
   assert.ok(way.report().share.removed, 'the way in is shut');
   assert.ok(!names(way.view()).includes('after closing'), 'and nothing written afterwards is read');

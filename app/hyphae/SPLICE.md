@@ -34,7 +34,7 @@ A device of B reads A as a view-only member of A, in a store of its own. Nothing
 Limits, plainly:
 - Whoever can get into either pocket can read both.
 - A removal reaches the other pocket when that pocket's founder device next runs `reconcile` with a fresh copy. Until then the removed device still reads the other pocket.
-- A new key stops what is sealed under it. A member that has not yet heard of the change seals its next write under the old key, and the removed device can read that write. This is the engine's rekey, and is just as true of a removal in a single pocket.
+- A new key stops what is sealed under it. A member looks for a key change before it sends anything, so what it wrote while away goes out under the new key. One that can reach no place at all cannot hear of the change, and still sends to a device connected straight to it.
 - What a device already read, it keeps.
 
 ## What a clash is

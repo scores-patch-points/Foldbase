@@ -292,7 +292,7 @@ test('Q1 [access] the invite as the engine makes it today (no grant in the link)
 // ---- [engine+raw] Q2, Q3: the founder removes the member (the real removeDevices) --------------------------------------------------------------------------------------------------------------
 for (const [label, run] of [['named guest.<member>.c1', delegatedMember], ['named guest.<member>.* (the member\'s own pattern)', delegatedMemberPattern]]) {
   test(`Q1, Q2 [engine+raw] the member's friend (capability ${label}) counts, is not found by the founder's device list, and stops counting when the founder removes the member`, async () => {
-    const { before, after } = await run();
+    const { before, after, w, friend } = await run();
     assert.equal(before.friend, true, 'control: the friend\'s entry counts at the founder before the removal: the member\'s capability to the friend, and the path, work');
     assert.equal(before.friendGrantedByMember, true, 'the friend\'s grant is signed by the member, not by the invite key or the founder');
     assert.equal(before.friendListed, false, 'the founder\'s device list does not show the friend: no name of the form the device finder reads (guest.<8 hex>.* for a key that starts with those 8)');
@@ -304,9 +304,14 @@ for (const [label, run] of [['named guest.<member>.c1', delegatedMember], ['name
     assert.equal(after.bystander, true, 'control: the device that was kept still writes and counts');
     assert.equal(after.founderReachesBystander, true, 'control: and reads what the founder writes next');
     assert.equal(after.friendSent > 0, true, 'control: the friend\'s later entry did go out to the relay');
-    assert.ok(after.oldKeyReads.includes('friend after') && after.oldKeyReads.includes('bystander after'), 'control: it sits in the old key\'s box beside the kept device\'s, which the founder reads and counts: so the friend is refused on its grant, not left unread');
+    assert.ok(after.oldKeyReads.includes('friend after'), 'control: it sits in the old key\'s box, the one the friend can still put into');
+    assert.ok(!after.oldKeyReads.includes('bystander after') && after.newKeyReads.includes('bystander after'), 'the kept device had not heard of the removal when it wrote, and it looked before it sent: its entry is under the new key only (removal-unsent.test.mjs)');
     assert.equal(after.friend, false, 'the friend\'s entry written after the removal does not count');
     assert.equal(after.friendCapsInForce, 0, 'and no capability for the friend is in force any more');
+    const now = await currentKey(w.F);
+    await friend.send(now); await w.sync(w.F);
+    assert.ok((await readNames(w, now)).includes('friend after'), 'control: put under the new key, where the founder reads');
+    assert.equal(counts(w.F, 'friend after'), false, 'and it still does not count: the friend is refused on its grant, not left unread');
   });
 }
 
