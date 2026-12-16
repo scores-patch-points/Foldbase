@@ -170,18 +170,19 @@ if (flags['infer-proxy']) {
 
 // a webhook address of this space: anything posted to it ends up here (and in the space's Inbox table)
 if (flags['inbox-address']) {
-  const { newInbox, inboxClient, serverOrigin } = await import('./inbox/client.mjs');
+  const { newInbox, inboxClient, serverOrigin, publisherFor } = await import('./inbox/client.mjs');
   const { randomHex } = await import('./forms.mjs');
   await space.syncOnce().catch(() => {});
   const server = serverOrigin(flags['inbox-server'] || ''), label = String(flags['inbox-address']);
-  let account = space.inboxAccounts().use.find((a) => a.server === server);
-  const had = !!account;
-  account ||= await newInbox({ server, operatorToken: process.env.EODB_INBOX_TOKEN || '' });
+  // opening an address takes the owner's key for the inbox, so this uses an inbox the node holds that key for, or opens one
+  const held = await publisherFor(space, { accounts: space.inboxAccounts().use.filter((a) => a.server === server) }), had = !!held;
+  const account = held ? held.account : await newInbox({ server, operatorToken: process.env.EODB_INBOX_TOKEN || '', seal: (text) => space.sealForOwners(text) });
+  const ownerKey = held ? held.ownerKey : account.ownerKey;
   let address = Object.keys(account.addresses).find((a) => account.addresses[a].label === label);
   if (!address) { address = randomHex(16); account.addresses[address] = { label }; }
   space.append(had ? 'inbox=' : 'inbox+', { id: account.id, json: JSON.stringify(account) });
   await space.settle();   // kept before the address starts receiving
-  await inboxClient(account).on(address);
+  await inboxClient(account, undefined, { ownerKey }).on(address);
   await space.syncOnce().catch(() => {});
   process.stdout.write(JSON.stringify({ label, sendTo: inboxClient(account).sendUrl(address) }) + '\n');
 }
