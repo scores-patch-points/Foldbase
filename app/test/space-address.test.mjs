@@ -101,7 +101,7 @@ test('a short code scanned a second time is the space it led to; another code is
   vm.runInContext(cut('const printOf=async t=>', 'async function joinTarget('), ctx);
   const run = (code) => vm.runInContext(code, ctx);
   assert.equal(await run("codeKnown('scan-1')"), null, 'the first time it is just a code');
-  await run("codeNote('scan-1', 'FBQ1.root-a')");
+  await run("codeNote('scan-1', 'root-a')");
   assert.equal(await run("codeKnown('scan-1')"), null, 'collected, but nothing has been opened from it yet');
   run(`joinedNote(${JSON.stringify(await run("printOf('eodb-joined/1|root-a')"))}, { name: 'Home stuff', done: true })`);
   assert.equal((await run("codeKnown('scan-1')")).name, 'Home stuff');
