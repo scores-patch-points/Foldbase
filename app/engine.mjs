@@ -1768,6 +1768,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       share.dropped = (share.dropped || []).filter((u) => u !== uri);
       if (!learned().includes(uri)) Loc.announce(h, { scope: 'space', uri });
       await saveShare(); if (care && fresh) care.added(uri);
+      if (organ && fresh) organ.restore(uri).catch(() => {});   // a place taken off and added back is no longer counted as gone
       signNow(); await syncOnce(); startSync(syncMs);
     },
     /** a route for THIS device only: an address only this computer can reach (a bridge on 127.0.0.1, with its own token). It is kept with this device's secrets and is never announced in the log, put in a link or a file. A guest may have one too: it announces nothing. */
@@ -1869,6 +1870,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async removeRoute(uri, { erase = false } = {}) {
       if (!share) return; if (isDirect(uri)) return space.setDirect(false);
       if (share.routes.filter((u) => u !== uri && !isHand(u) && !u.startsWith('nostr:')).length === 0) throw new core.PharosError('LAST_ROUTE', 'this is the only route');
+      if (organ) await organ.reclaim({ uri, reason: 'taken off this space' }).catch(() => {});   // while it still answers: what only it holds goes elsewhere first, and what it would leave with one copy goes to a place held in reserve
       const erased = erase ? await space.eraseFrom(uri) : undefined;
       share.routes = share.routes.filter((u) => u !== uri); share.dropped = [...new Set([...(share.dropped || []), uri])]; made.delete(uri); routeHealth.delete(uri); memory.drop(uri); await saveShare();
       return erased;
