@@ -305,7 +305,9 @@
       await (await client()).inboxClient({ ...a, server: next }).items();
       const old = a.server, moved = { ...a, server: next, also: [...new Set([old, ...(a.also || [])])].filter((x) => x !== next) };
       await appendQ('inbox=', { id: a.id, json: JSON.stringify(moved) });
-      for (const x of D.forms || []) { const c = JSON.parse(x.json); if (c.via === 'inbox' && c.server === old) await appendQ('form=', { id: x.id, tb: x.tb, json: JSON.stringify({ ...c, server: next }) }); }
+      // each form as the owner has it: a definition somebody else wrote is not carried over under this device's name (forms.mjs foldForms)
+      const who = ENGINE.owner(), F = await import('./forms.mjs');
+      if (who.here) for (const f of F.foldForms(ENGINE.view(), who).values()) if (f.owned && f.conf.via === 'inbox' && f.conf.server === old) await appendQ('form=', { id: f.id, tb: f.tb, json: JSON.stringify({ ...f.conf, server: next }) });
       localStorage.setItem('eodb-inbox-server', next); D = fold(); await ENGINE.settle(); health = null; say = 'Done. New links use ' + host(next) + '.';
     } catch (e) { say = host(next) + ' does not lead to your inbox yet. New domains can take a while.'; }
     busy = false; redraw();
