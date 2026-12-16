@@ -302,7 +302,7 @@ export function placeNames(nameKeyHex) {
   const k = unhex(nameKeyHex);
   const f = (kind, i, half) => { const head = te.encode(`${kind}|${i}|`), msg = new Uint8Array(k.length + head.length + 16); msg.set(k); msg.set(head, k.length); msg.set(half, k.length + head.length); return sha256(msg).subarray(0, 16); };
   const turn = (name, forward) => {
-    const x = PLACED.exec(name); if (!x) return name;
+    const x = PLACED.exec(name); if (!x) return name;   // regex-ok: object name format
     const b = unhex(x[2]); let l = b.slice(0, 16), r = b.slice(16);
     for (let i = 0; i < 4; i++) {
       if (forward) { const m = f(x[1], i, r), t = l.map((v, j) => v ^ m[j]); l = r; r = t; }
@@ -366,7 +366,7 @@ export function sealedBlobNames(raw, sealer) {
   if (!raw || (!raw.account && !routeSalt(raw.routeUri))) return raw;
   const salt = saltOf(raw), open = opener(raw, sealer, 'blob', salt), forms = mapOf(FORMS, raw), form = (n) => forms.get(`blob|${n}`);
   const w = Object.assign(Object.create(raw), raw);   // its own fields stay its own: a caller that copies a route (engine.mjs listedOnce) keeps its address
-  const permuted = (n) => typeof n === 'string' && PLACED.test(n) && !(raw.account && n.startsWith('blob/'));
+  const permuted = (n) => typeof n === 'string' && PLACED.test(n) && !(raw.account && n.startsWith('blob/'));   // regex-ok: object name format
   let own = null; const names = async () => (own ||= placeNames(sealer.placeKey(await salt())));
   const listed = async (from) => {
     const out = new Set(), p = await names();
