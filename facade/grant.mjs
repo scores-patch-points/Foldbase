@@ -157,7 +157,7 @@ function validateChain(chain, ctx = null) {
     const parent = chain[i - 1], child = chain[i];
     if (ctx) {   // a delegation is valid only if its author held the parent grant and was allowed to delegate
       if (!parent.can.includes('delegate')) return { ok: false, why: `${parent.to} was not allowed to delegate` };
-      if (!ctx.holds(parent.to, child.from)) return { ok: false, why: `${child.from} does not hold the grant it delegates (${parent.to})` };
+      if (!ctx.holds(parent.to, child.from, parent.from)) return { ok: false, why: `${child.from} does not hold the grant it delegates (${parent.to})` };
     }
     if (!scopeWithin(child.scope, parent.scope)) return { ok: false, why: `scope of ${child.to} exceeds the basis granted to ${parent.to}` };
     if (!canWithin(child.can, parent.can)) return { ok: false, why: `actions of ${child.to} exceed the basis granted to ${parent.to}` };
@@ -200,12 +200,66 @@ export async function permissions(dir, reader, { now = Date.now() } = {}) {
   return { reader, now: new Date(now).toISOString(), groups: list, grants: await grantsFor(dir, reader, { now }) };
 }
 
+// ---- what everyone ("*") is shown ----------------------------------------------------------------------------------------
+// Anyone who can write to a log can write a grant, a group and a retraction in it, and everyone is who a published site is for. So a value is public only if the writer of that value
+// shared it with "*", themselves or through a grant they allowed to be passed on (a group there is who that writer says is in it), and has not taken either back. Nobody else's entry
+// shares it, and nobody else's undo shares it again.
+export async function publicView(dir, { now = Date.now() } = {}) {
+  await load();
+  const h = openRead(dir);
+  let rows;
+  try { rows = E.run(h, 'DEF(SEG(sources); collapse: ["all"])', { params: {} }).rows.slice().sort((a, b) => (a._pos ?? 0) - (b._pos ?? 0)); } finally { E.close(h); }
+  const at = new Map(rows.map((r) => [r._id, r])), taken = new Set();
+  for (let i = rows.length - 1; i >= 0; i--) {   // newest first, so a writer's undo of their own retraction counts
+    const r = rows[i];
+    if (r._kind === 'retract' && !taken.has(r._id)) for (const id of r._of || []) if (at.get(id)?._by === r._by) taken.add(id);
+  }
+  const stands = (r) => r._retracted === 0 && !taken.has(r._id);
+  const last = new Map();   // a grant or a group is what its writer last said at that address: an earlier version does not come back when the last is gone
+  for (const r of rows) if (r._kind === 'grant' || r._kind === 'group') last.set(JSON.stringify([r._kind, r._by, r._addr]), r);
+  const heads = [...last.values()].filter((r) => stands(r) && r.body && typeof r.body === 'object');
+  const groupsOf = (writer) => new Map(heads.filter((r) => r._kind === 'group' && r._by === writer && Array.isArray(r.body.members)).map((r) => [r.body.name, r.body.members]));
+  const grants = heads.filter((r) => r._kind === 'grant' && r.body.from === r._by && typeof r.body.to === 'string').map((r) => ({
+    id: r._id, addr: r._addr, from: r._by, to: r.body.to, scope: cleanScope(r.body.scope || {}), can: Array.isArray(r.body.can) ? r.body.can : ['read'],
+    until: r.body.until || null, gift: !!r.body.gift, basis: Array.isArray(r.body.basis) ? r.body.basis : [], meta: r.body.meta || null,
+  }));
+  const byId = new Map(grants.map((g) => [g.id, g])), shares = [];
+  for (const g of grants) {
+    if (g.to !== '*' || !g.can.includes('read')) continue;
+    const chain = chainFor(g, byId);
+    if (chain[0].basis.length || chain.some((x) => expired(x, now))) continue;
+    const holds = (to, who, from) => to === who || to === '*' || (to.startsWith('group:') && membersOf(groupsOf(from), to.slice(6)).has(who));
+    if (validateChain(chain, { holds }).ok) shares.push({ owner: chain[0].from, grant: g });
+  }
+  /** the fields at `addr` that are public, each with the value its own writer shared */
+  const at_ = (addr) => {
+    const t = typeOf(addr), shown = new Map(), used = new Map();
+    for (const r of rows) {
+      if (r._addr !== addr || !(r._kind === t || r._kind === `${t}.set`) || !stands(r)) continue;
+      if (!r.body || typeof r.body !== 'object' || Array.isArray(r.body) || (r.body.sealed === 2 && typeof r.body.bodyc === 'string')) continue;
+      const theirs = shares.filter((s) => s.owner === r._by && scopeCovers(s.grant.scope, addr));
+      for (const [k, v] of Object.entries(r.body)) {
+        const by = theirs.find((s) => !s.grant.scope.fields || s.grant.scope.fields.includes(k));
+        if (by) { shown.set(k, v); used.set(by.grant.id, by.grant); }
+      }
+    }
+    return { disclosed: Object.fromEntries(shown), chains: [...used.values()].map(summarize) };
+  };
+  return { at: at_ };
+}
+
 // disclose: what fields of a record is `reader` allowed to see, with the authority chains that admit each field.
 // A reader always sees their own entries. A covering grant without a field list discloses every field; a grant with fields
 // discloses only those. Sealed bodies are whole-body seals, so field disclosure does not reach inside them (a stated boundary).
-export async function disclose(dir, reader, addr) {
+// For everyone ("*") the answer is publicView's; `publicly` is one already made, for a page with many rows.
+export async function disclose(dir, reader, addr, { publicly = null } = {}) {
   await load();
   const rec = await get(dir, addr, { who: reader, unseal: reader !== '*' });   // the public holds no key
+  if (reader === '*') {
+    const { disclosed, chains } = (publicly || await publicView(dir)).at(addr);
+    const all = rec.current && typeof rec.current === 'object' ? Object.keys(rec.current) : [];
+    return { addr, reader, mine: false, disclosed, redacted: all.filter((k) => !Object.prototype.hasOwnProperty.call(disclosed, k)), hidden: rec.hidden, unreadSealed: rec.unreadSealed, chains };
+  }
   const mine = rec.history.some((h) => h.by === reader);
   const grants = await grantsFor(dir, reader);
   const covering = grants.filter((g) => g.valid.ok && g.live && scopeCovers(g.scope, addr));
