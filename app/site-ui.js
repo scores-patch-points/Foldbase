@@ -105,16 +105,21 @@
   // only the relay owner's key, where one is kept: each link has a pass of its own, never the space's
   const relayKey = async (relay) => { try { const k = (await ENGINE.relayHeaders(relay))['x-relay-key']; return k ? { 'x-relay-key': k } : {}; } catch { return {}; } };
   const making = new Set(), erased = new Set();
+  // what writes a link and turns it off is sealed to the owner's devices and the one that made it: null here means this device is neither
+  const keysFor = (mark) => L.withKeys(mark, (sealed) => ENGINE.openForMe(sealed));
   async function makeLink(id) {
     await load();
     const d = DOC(id); if (!d) throw new Error('That document is not here any more.');
-    const page = P.checkedPage(d), had = L.foldLinks(LOG, ENGINE.owner()).live.get(id), relay = had ? had.relay : relayFor();   // only a link of the owner's, or one made on this device, is used again
+    const page = P.checkedPage(d), had = L.foldLinks(LOG, ENGINE.owner()).live.get(id);   // only a link of the owner's, or one made on this device, is used again
+    let link = had ? await keysFor(had) : null;
+    if (had && !link && !P.changed(had.page, d)) return L.linkUrl(had, had.relay, linkBase() || had.relay + '/');   // nothing to send: the link is handed out as it is
+    const fresh = !link, relay = fresh ? relayFor() : had.relay;
     if (!relay) throw new Error('This copy has no server to keep links on yet.');
-    const link = had || await L.newLink();
+    if (fresh) link = await L.newLink();
     // written down before anything is sent: a copy must never be out there with no record of how to take it down
-    if (!had || P.changed(had.page, d)) await act('link=', L.onMark(LOG, d, link, relay));
+    if (fresh || P.changed(had.page, d)) await act('link=', await L.onMark(LOG, d, link, relay, (text) => ENGINE.sealForOwners(text)));
     try { await L.publishLink(link, relay, page, { headers: await relayKey(relay) }); }
-    catch (e) { if (!had) await act('link=', L.offMark(LOG, d)); throw e; }
+    catch (e) { if (fresh) await act('link=', L.offMark(LOG, d)); throw e; }
     return L.linkUrl(link, relay, linkBase() || relay + '/');
   }
   window.docLinkCopy = async (id) => {
@@ -138,7 +143,9 @@
     const f = L.foldLinks(LOG, ENGINE.owner()), on = f.live.get(id) || f.out.get(id); if (!on) { render(); return; }
     await act('link=', L.offMark(LOG, { id }));
     stamp(id);
-    try { snack(await L.turnOff(on, on.relay, { headers: await relayKey(on.relay) }) ? 'Link turned off' : 'The link still answers: someone who had it has put a copy back.'); }
+    const link = await keysFor(on);
+    if (!link) { snack('Turned off. The copy comes down when one of the owner\u2019s devices is next open.'); return; }
+    try { snack(await L.turnOff(link, on.relay, { headers: await relayKey(on.relay) }) ? 'Link turned off' : 'The link still answers: someone who had it has put a copy back.'); }
     catch { snack('Not off yet: the server did not answer. It will be tried again.'); }
   };
   // tinted while there is a link: a phone has no room for the words, and a person has to be able to see that a document is out
@@ -159,10 +166,12 @@
       const main = !ENGINE.branch || ENGINE.branch.open === 'main', state = L.foldLinks(LOG, ENGINE.owner());
       for (const m of state.off) {
         if (erased.has(m.reader) || (m.deleted && !main)) continue;   // a document deleted on a draft branch is still there on main
-        try { await L.turnOff(m, m.relay, { headers: await relayKey(m.relay) }); erased.add(m.reader); } catch { failed = Date.now(); seen = -1; }
+        const link = await keysFor(m); if (!link) continue;   // another device can take it down
+        try { await L.turnOff(link, m.relay, { headers: await relayKey(m.relay) }); erased.add(m.reader); } catch { failed = Date.now(); seen = -1; }
       }
       for (const m of state.live.values()) if (erased.has(m.reader)) {   // a delete that was undone brings its link back
-        try { await L.publishLink(m, m.relay, m.page, { headers: await relayKey(m.relay) }); erased.delete(m.reader); } catch { failed = Date.now(); seen = -1; }
+        const link = await keysFor(m); if (!link) continue;
+        try { await L.publishLink(link, m.relay, m.page, { headers: await relayKey(m.relay) }); erased.delete(m.reader); } catch { failed = Date.now(); seen = -1; }
       }
     }).catch(() => {}).finally(() => { sweeping = false; });
   };

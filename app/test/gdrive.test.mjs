@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
-import { SCOPE, parseRoute, driveCarrier, signIn, savedToken, forgetToken } from '../gdrive.mjs';
+import { SCOPE, parseRoute, sameProject, driveCarrier, signIn, savedToken, forgetToken } from '../gdrive.mjs';
 import { SCOPE as GMAIL_SCOPE, authorizeUrl } from '../gmail-read.mjs';
 import { vetRoute } from '../route-policy.mjs';
 import { placeKind } from '../network-plan.mjs';
@@ -110,6 +110,22 @@ test('the sign-in asks for the app folder and nothing else, and refuses an answe
   const denied = signIn(ID, { redirect: 'http://127.0.0.1:1/x', open: (u) => { asked.push(new URL(u)); return {}; }, listen: (t) => { take = t; return () => {}; } });
   take(`#state=${asked[2].searchParams.get('state')}&error=access_denied`);
   await assert.rejects(denied.done, /Google Drive/, 'a refusal is worded for Drive, not for Gmail');
+});
+
+test('a place made with another client of the same project is signed in to with this device\'s own, and the token is the place\'s', async () => {
+  const web = '123-web.apps.googleusercontent.com';
+  assert.ok(sameProject(web, ID)); assert.ok(sameProject(ID, ID));
+  for (const no of ['456-abc.apps.googleusercontent.com', '1234-abc.apps.googleusercontent.com', '', '123-abc.evil.example']) assert.ok(!sameProject(no, ID), no);
+  let asked, take;
+  const go = signIn(ID, { as: web, redirect: 'http://127.0.0.1:1/google-callback.html', open: (u) => { asked = new URL(u); return {}; }, listen: (t) => { take = t; return () => {}; } });
+  assert.equal(asked.searchParams.get('client_id'), web);
+  take(`#state=${asked.searchParams.get('state')}&access_token=t3&expires_in=3600&scope=${encodeURIComponent(SCOPE)}`);
+  await go.done; assert.equal(savedToken(ID), 't3'); assert.equal(savedToken(web), null); forgetToken(ID);
+});
+
+test('a project with the Drive API off is told what to turn on', async () => {
+  const off = drive({ fail: () => new Response(JSON.stringify({ error: { code: 403, errors: [{ reason: 'accessNotConfigured' }] } }), { status: 403 }) });
+  await assert.rejects(carrier(off, { retries: 0 }).list(), (e) => /Drive API is off/.test(e.message) && e.status === undefined);   // regex-ok: our own message
 });
 
 test('the route is a Google client id and nothing else, from the log too; the plan names it', () => {

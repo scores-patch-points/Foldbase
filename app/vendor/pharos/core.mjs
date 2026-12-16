@@ -629,16 +629,11 @@ export function weave(h, input) {
   const ofSorted = [...new Set(of)].sort();
   // Identical content from the same writer is the same weft: re-weaving is a no-op (unless it was retracted).
   const key = canonical({ cell, kind, addr, body, of: ofSorted, basis, by: h.by });
-  // Not a no-op once a later live entry at the same addr+cell has changed the value (x=1, x=2, x=1 is a revert).
+  // Not a no-op once a live entry that is placed after it at the same addr+cell says something else, because that is what latest-wins shows. It may have been written after it
+  // (x=1, x=2, x=1 is a revert) or by a writer who had not heard of it: asking only about the first dropped a write whenever the second sorted last (tools/upstream/said-again).
   const superseded = (e) => {
     const lo = v.idx.get(e.id), mine = canonical(e.body);
-    for (const c of entriesAt(v, e.addr)) {   // only what is at this address can supersede it (it used to walk every entry after it in the order)
-      if (v.idx.get(c.id) <= lo || c.cell !== e.cell || c.kind === 'retract' || v.retracted.has(c.id) || canonical(c.body) === mine) continue;
-      const anc = new Set();
-      walkBack(v, c.id, lo, anc);
-      if (anc.has(e.id)) return true;
-    }
-    return false;
+    return entriesAt(v, e.addr).some((c) => v.idx.get(c.id) > lo && c.cell === e.cell && c.kind !== 'retract' && !v.retracted.has(c.id) && canonical(c.body) !== mine);
   };
   // With entries missing, "already said" needs proof: that nothing which is not here came after it, and no other value held at its place did. Without proof it is said again, after everything here.
   const unproven = (e) => {
