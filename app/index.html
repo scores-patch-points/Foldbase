@@ -14,6 +14,7 @@
 <script src="./fileedit.js"></script>
 <script src="./people.js"></script>
 <script src="./gmail-ui.js"></script>
+<script src="./gdrive-ui.js"></script>
 <script src="./drive.js"></script>
 <script src="./viewmode.js"></script>
 <script src="./presence.js"></script>
@@ -941,7 +942,7 @@ function vStorage(){
  return h;}
 function vNetwork(){
   const g=ENGINE.networkGraph(),routes=g.nodes.filter(n=>n.kind==='transport');
-  const kindName={nearby:'Nearby phone',webrtc:'Straight to a device',relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',outlook:'Microsoft 365',jmap:'Fastmail',matrix:'Your Matrix server',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
+  const kindName={nearby:'Nearby phone',webrtc:'Straight to a device',relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',outlook:'Microsoft 365',jmap:'Fastmail',gdrive:'Google Drive',matrix:'Your Matrix server',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
   const route=n=>{const t=String(n.label||''),k=t.split(/[\s:·]/)[0],host=(t.match(/https?:\/\/([^\/\s#]+)/)||[])[1]||'';return {name:kindName[k]||'Connection',host,ok:n.ok!==false};};
   const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,byHand=!!(linked&&ENGINE.report().share.byHand);
   let h=crumb(ic('broadcast')+' Devices')+'<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>')+'</span></div>';
@@ -3232,21 +3233,25 @@ function setProgress(id,t,d){const p=progress();if(!t||t<5||(d&&t>d-8))delete p[
 let SERVER=null,PLAYER=null;const LINKS=new Map(),VIEW={n:0};
 const serverName=sv=>{if(sv===myServer())return 'this device';const x=ENGINE.people().find(p=>p.id===sv);return x?personName(x):'another device';};
 function startServing(){if(SERVER||!window.RTCPeerConnection||!ENGINE.report().share||!videos().some(m=>m.server===myServer()))return;
- SERVER=EODB_MEDIA.serve({signal:l=>ENGINE.signal(l),serverId:myServer(),ice:ICE,open:async id=>videos().some(m=>m.id===id&&m.server===myServer())?EODB_MEDIA.fileFor(id):null,onViewers:n=>{VIEW.n=n;const e=document.getElementById('viewers');if(e)e.textContent=viewerWords();}});}
+ const au=ENGINE.videoAuth();SERVER=EODB_MEDIA.serve({signal:l=>ENGINE.signal(l),auth:au,ice:ICE,open:async id=>EODB_MEDIA.keptHere(au,videos(),id)?EODB_MEDIA.fileFor(id):null,onViewers:n=>{VIEW.n=n;const e=document.getElementById('viewers');if(e)e.textContent=viewerWords();}});}
 const viewerWords=()=>VIEW.n?VIEW.n+' watching now':'ready for your other devices';
 const netKind=()=>String((navigator.connection&&(navigator.connection.type||navigator.connection.effectiveType))||'unknown').slice(0,16);
 const myTraces=()=>{try{return JSON.parse(localStorage.getItem('foldbase-paths')||'[]');}catch{return [];}};
 /* how connections went stays on this device: nothing about your networks is written to the log or sent anywhere */
 function leaveTrace(t){try{localStorage.setItem('foldbase-paths',JSON.stringify([...myTraces(),t].slice(-200)));}catch(e){}}
-async function tryWays(sv){const net=netKind(),ways=EODB_PATHS.order(myTraces(),{peer:sv,net,hasRelay:!!relayServer()&&!guard('private')});let last=null;
+async function tryWays(sv,key){const net=netKind(),ways=EODB_PATHS.order(myTraces(),{peer:sv,net,hasRelay:!!relayServer()&&!guard('private')});let last=null;
  for(const w of ways){const t0=performance.now();
-  try{const c=await EODB_MEDIA.connect({signal:l=>ENGINE.signal(l),serverId:sv,ice:ICE(),policy:EODB_PATHS.WAYS[w.way].policy});const ms=Math.round(performance.now()-t0),path=await c.path();c.how={ms,path};leaveTrace({peer:sv,net,way:w.way,ok:true,ms,path});return c;}
+  try{const c=await EODB_MEDIA.connect({signal:l=>ENGINE.signal(l),server:key,auth:ENGINE.videoAuth(),ice:ICE(),policy:EODB_PATHS.WAYS[w.way].policy});const ms=Math.round(performance.now()-t0),path=await c.path();c.how={ms,path};leaveTrace({peer:sv,net,way:w.way,ok:true,ms,path});return c;}
   catch(e){last=e;const why=String(e&&e.message||e);leaveTrace({peer:sv,net,way:w.way,ok:false,ms:Math.round(performance.now()-t0),why:why.slice(0,80)});if(/did not answer/.test(why))break;}}   // regex-ok: our own message: a silent device is silent every way
  throw last;}
-function linkTo(sv){let p=LINKS.get(sv);if(p)return p;p=tryWays(sv);LINKS.set(sv,p);p.catch(()=>LINKS.delete(sv));return p;}
+/* the full key of the device that keeps a video: the 8 characters in its entry can be matched on purpose, so a connection is asked for, and kept, by the whole key (media.mjs, keeperOf) */
+function keeperKey(sv,id){const k=EODB_MEDIA.keeperOf(ENGINE.videoAuth(),ENGINE.viewAll(),id,sv);if(!k)throw new Error('This device cannot tell which device has this video. Open Foldbase on both, let them sync, then try again.');return k;}
+function linkTo(sv,id){const k=keeperKey(sv,id);let p=LINKS.get(k);if(p)return p;p=tryWays(sv,k);LINKS.set(k,p);p.catch(()=>LINKS.delete(k));return p;}
 /* connect while the person is still choosing, so pressing play does not wait for it */
 const WARMED=new Map();function warmLinks(){if(!ENGINE.report().share||!navigator.serviceWorker||!navigator.serviceWorker.controller)return;
- for(const sv of new Set(videos().map(m=>m.server)))if(sv!==myServer()&&!LINKS.has(sv)&&Date.now()-(WARMED.get(sv)||0)>60000){WARMED.set(sv,Date.now());linkTo(sv).then(()=>{if(U.sel==='videos')render();}).catch(()=>{});}}
+ const tried=new Set();for(const m of videos()){const sv=m.server;if(sv===myServer()||tried.has(sv)||Date.now()-(WARMED.get(sv)||0)<=60000)continue;
+  let k;try{k=keeperKey(sv,m.id);}catch(e){continue;}
+  tried.add(sv);if(LINKS.has(k))continue;WARMED.set(sv,Date.now());linkTo(sv,m.id).then(()=>{if(U.sel==='videos')render();}).catch(()=>{});}}
 const HOW={'direct local':'directly on your network','direct internet':'directly over the internet'};
 const howWords=h=>h?(HOW[h.path]||(h.path.startsWith('relay')?'through your video relay'+(h.path.slice(6)?' ('+h.path.slice(6)+')':''):'connected'))+' · '+(h.ms/1000).toFixed(1)+' s to connect':'';
 const LINKHOW=new Map();
@@ -3300,11 +3305,11 @@ async function mediaRange(sv,id,start,end){
  // the newest successful connection is described on the video's sheet
 
  if(sv===myServer()){const f=await EODB_MEDIA.fileFor(id);return {bytes:await f.slice(start,end).arrayBuffer(),size:f.size,mime:f.type};}
- let c=await linkTo(sv);if(!c.alive()){LINKS.delete(sv);c=await linkTo(sv);}
+ let c=await linkTo(sv,id);if(!c.alive()){LINKS.delete(keeperKey(sv,id));c=await linkTo(sv,id);}
  const r=await c.read(id,start,end);return {bytes:r.bytes.buffer,size:r.size,mime:r.mime};}
 if('serviceWorker' in navigator){navigator.serviceWorker.addEventListener('message',async e=>{const m=e.data;if(!m||m.type!=='media-range'||!e.ports[0])return;
  try{const r=m.server==='00000000'?await fileRange(m.id,m.start,m.end):await mediaRange(m.server,m.id,m.start,m.end);e.ports[0].postMessage(r,[r.bytes]);}catch(x){playerSays(String(x&&x.message||x));e.ports[0].postMessage({error:String(x&&x.message||x)});}});navigator.serviceWorker.startMessages();}
-function vVideos(){queueMicrotask(()=>{warmLinks();for(const [sv,p] of LINKS)p.then(c=>LINKHOW.set(sv,c.how)).catch(()=>{});});const L=videos().filter(m=>inHere('videos',m.id)),p=progress(),mine=L.filter(m=>m.server===myServer()),linked=!!ENGINE.report().share,folder=!!window.showDirectoryPicker;
+function vVideos(){queueMicrotask(()=>{warmLinks();for(const [k,p] of LINKS)p.then(c=>LINKHOW.set(k.slice(0,8),c.how)).catch(()=>{});});const L=videos().filter(m=>inHere('videos',m.id)),p=progress(),mine=L.filter(m=>m.server===myServer()),linked=!!ENGINE.report().share,folder=!!window.showDirectoryPicker;
  const card=m=>'<button class="vcardx" data-menu="video" data-key="'+m.id+'" onclick="videoSheet(\''+m.id+'\')"><span class="poster">'+(posterSrc(m.poster)?'<img src="'+posterSrc(m.poster)+'" alt="">':ic('film-slate'))+(m.secs?'<i>'+clock(m.secs)+'</i>':'')+(p[m.id]&&p[m.id].d?'<u style="width:'+Math.min(100,Math.round(p[m.id].t/p[m.id].d*100))+'%"></u>':'')+'</span><b>'+esc(m.title)+'</b><small>'+esc('on '+serverName(m.server))+'</small></button>';
  const going=L.filter(m=>p[m.id]).sort((a,b)=>p[b.id].at-p[a.id].at);
  let h=crumb(ic('film-slate')+' Videos')+'<h1>Videos</h1>'+driveBar('videos');
@@ -3345,7 +3350,7 @@ async function play(id,from){const m=videos().find(x=>x.id===id);if(!m)return;if
  try{
   if(m.server===myServer()){const f=await EODB_MEDIA.fileFor(id);if(!f)throw new Error('The file is no longer on this device.');url=URL.createObjectURL(f);PLAYER.url=url;v.src=url;}
   else{if(!ENGINE.report().share)throw new Error('This device is not linked.');{const fv=feat().video;if(!fv.ok)throw new Error(fv.why+' '+fv.instead);}if(!navigator.serviceWorker.controller)throw new Error('Reload the app once, then play again.');
-   playerSays('Connecting to '+serverName(m.server)+'…');await linkTo(m.server);playerSays('Loading…');v.src='/media/'+m.server+'/'+id;}
+   playerSays('Connecting to '+serverName(m.server)+'…');await linkTo(m.server,m.id);playerSays('Loading…');v.src='/media/'+m.server+'/'+id;}
   v.play().catch(()=>{});}
  catch(e){playerSays(e&&e.code==='NEEDS_PERMISSION'?e.message:String(e&&e.message||e));const t=document.getElementById('pmsg');if(t)t.dataset.why='1';}}
 function stopPlayer(){const v=document.getElementById('pvid');if(v){if(PLAYER&&v.currentTime)setProgress(PLAYER.id,v.currentTime,v.duration);v.pause();v.removeAttribute('src');v.load();}
@@ -3357,7 +3362,7 @@ const KEEP_MIN=10;   // typed gap: the shortest passphrase for the copy kept in 
 /* a mailbox route needs the person to sign in again (its token ran out and cannot be renewed on its own) */
 function mailNeed(u){if(u.startsWith('outlook:')){const r=EODB_OUTLOOK.parseRoute(u.slice(8));return !r||!EODB_OUTLOOK.canResume(r.clientId);}if(u.startsWith('jmap:'))return !EODB_JMAP.savedToken(u.slice(5));return false;}
 function mailCarrierOf(u){if(u.startsWith('outlook:'))return EODB_OUTLOOK.outlookCarrier(u.slice(8));if(u.startsWith('jmap:'))return EODB_JMAP.jmapCarrier(u.slice(5));throw new Error('not a route that can keep an account list');}
-function routeName(u){if(u.startsWith('nostr:'))return 'Introduction relay ('+u.slice(6).replace('wss://','').replace('ws://','')+')';if(u.startsWith('webrtc:'))return 'Straight between devices';if(u.startsWith('nearby:'))return 'Phones nearby';if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('outlook:'))return 'Your Microsoft 365 mail';if(u.startsWith('jmap:'))return 'Your Fastmail';if(u.startsWith('matrix:'))return 'Your Matrix server ('+u.slice(7)+')';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
+function routeName(u){if(u.startsWith('nostr:'))return 'Introduction relay ('+u.slice(6).replace('wss://','').replace('ws://','')+')';if(u.startsWith('webrtc:'))return 'Straight between devices';if(u.startsWith('nearby:'))return 'Phones nearby';if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('outlook:'))return 'Your Microsoft 365 mail';if(u.startsWith('jmap:'))return 'Your Fastmail';if(u.startsWith('gdrive:'))return 'Your Google Drive';if(u.startsWith('matrix:'))return 'Your Matrix server ('+u.slice(7)+')';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
 /* networks: which network and which device this is (a small badge), its details and how to add someone, and the setup wizard (network-ui.mjs, network-plan.mjs). The engine says what is true; this only shows it and asks. */
 let NETC={};
 function netSummary(){const now=Date.now();if(NETC.v&&NETC.d===D&&now-NETC.t<4000)return NETC.v;try{NETC={v:ENGINE.networkSummary(),t:now,d:D};}catch(e){NETC={v:NETC.v||null,t:now,d:D};}return NETC.v;}
@@ -3714,15 +3719,16 @@ async function bridgeConnect(){const el=document.getElementById('broute'),v=((el
  try{await ENGINE.addLocalRoute(v,DEFAULT_ROUTES);}catch(e){return say('The bridge answers, but it was not added: '+(e&&e.message||e));}
  if(el)el.value='';refreshLog();D=fold();render();if(connecting)say('Added. The bridge is still connecting over the mesh, which can take about half a minute. It shows as working when it is.');}
 async function bridgeRemove(i){const r=ENGINE.routeList()[i];if(!r||!r.local||!confirm('Stop using this bridge from this device? What it already holds stays there, locked.'))return;await ENGINE.removeLocalRoute(r.uri);refreshLog();D=fold();render();}
-function vRoutes(){const L=ENGINE.routeList(),founder=ENGINE.role!=='guest',hasOutlook=L.some(r=>r.uri.startsWith('outlook:')),hasJmap=L.some(r=>r.uri.startsWith('jmap:')),hasMatrix=L.some(r=>r.uri.startsWith('matrix:')),hasMail=L.some(r=>isMail(r.uri));if(!founder&&!hasMail&&!hasMatrix)return '';
+function vRoutes(){const L=ENGINE.routeList(),founder=ENGINE.role!=='guest',hasOutlook=L.some(r=>r.uri.startsWith('outlook:')),hasJmap=L.some(r=>r.uri.startsWith('jmap:')),hasMatrix=L.some(r=>r.uri.startsWith('matrix:')),hasMail=L.some(r=>isMail(r.uri));if(!founder&&!hasMail&&!hasMatrix&&!L.some(r=>r.uri.startsWith('gdrive:')))return '';
  let h='<div class="gt">BACKUP</div><div class="card"><div class="note u-mb6">Where locked copies of this space are kept, so nothing is lost if a device is. None of these places can read anything.</div>';
  const places=L.filter(r=>!r.uri.startsWith('webrtc:')&&!r.local).length;   // direct connections have their own card, below
- h+=L.map((r,i)=>{if(r.uri.startsWith('webrtc:')||r.local)return '';if(r.uri==='nearby:')return '<div class="mrow">'+ic('broadcast')+'<span><b>Phones nearby</b><div class="note">Over Bluetooth, in the Android app.</div></span></div>';const mail=isMail(r.uri),matrix=r.uri.startsWith('matrix:'),need=(mail&&mailNeed(r.uri))||(matrix&&matrixNeed(r.uri));return '<div class="mrow">'+ic(mail||matrix?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(need?'Sign in on this device to use it':r.needsKey?'Takes new spaces only from its owner':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet')+'</div></span>'+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&(mail||matrix)&&!need?'<button class="b" onclick="saveRecoveryKey('+i+')">'+ic('key')+' Keep with this login</button>':'')+(founder&&mail&&!need?'<button class="b g" onclick="speedTest('+i+')">'+ic('timer')+' Test speed</button><button class="b g" onclick="tidyUp('+i+')">'+ic('archive')+' Tidy up</button>':'')+(founder&&r.needsKey?'<button class="b p" onclick="relayKey('+i+')">Enter owner key</button>':'')+(founder&&places>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">'+(ENGINE.byHandOnly?'No server is used: this space moves by file.':'This space is only on this device so far.')+'</div>';
+ h+=L.map((r,i)=>{if(r.uri.startsWith('webrtc:')||r.local)return '';if(r.uri==='nearby:')return '<div class="mrow">'+ic('broadcast')+'<span><b>Phones nearby</b><div class="note">Over Bluetooth, in the Android app.</div></span></div>';const mail=isMail(r.uri),matrix=r.uri.startsWith('matrix:'),gd=gdriveRow(r.uri),need=(mail&&mailNeed(r.uri))||(matrix&&matrixNeed(r.uri));return '<div class="mrow">'+ic(mail||matrix||gd?'upload-simple':'broadcast')+'<span><b>'+esc(routeName(r.uri))+'</b><div class="note">'+(gd&&gd.note||(need?'Sign in on this device to use it':r.needsKey?'Takes new spaces only from its owner':r.ok===false?'Not working: '+esc(r.error||''):r.ok?'Working':'Not tried yet'))+'</div></span>'+(gd?gd.button:'')+(need?'<button class="b p" onclick="driveSignIn('+i+')">Sign in</button>':'')+(founder&&(mail||matrix)&&!need?'<button class="b" onclick="saveRecoveryKey('+i+')">'+ic('key')+' Keep with this login</button>':'')+(founder&&mail&&!need?'<button class="b g" onclick="speedTest('+i+')">'+ic('timer')+' Test speed</button><button class="b g" onclick="tidyUp('+i+')">'+ic('archive')+' Tidy up</button>':'')+(founder&&r.needsKey?'<button class="b p" onclick="relayKey('+i+')">Enter owner key</button>':'')+(founder&&places>1?'<button class="b g" onclick="dropRoute('+i+')">Remove</button>':'')+'</div>';}).join('')||'<div class="note">'+(ENGINE.byHandOnly?'No server is used: this space moves by file.':'This space is only on this device so far.')+'</div>';
  if(founder){
   h+='<div class="u-mt10"><button class="b" onclick="keepWithAccount()">'+ic('key')+' Keep with an account</button></div>';
   h+='<details class="u-mt14"><summary class="note" style="cursor:pointer">More places to keep a copy</summary>';
   if(!hasOutlook&&!guard('private'))h+='<details class="u-mt10"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('envelope')+' Keep encrypted copies in your Microsoft 365 / Outlook mail</summary>'+outlookSteps()+'</details>';
   if(!hasJmap)h+='<details class="u-mt10"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('envelope')+' Keep encrypted copies in your Fastmail</summary>'+jmapSteps()+'</details>';
+  h+=gdriveAddHtml();
   if(!hasMatrix)h+='<details class="u-mt10"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('broadcast')+' Keep a locked copy on your Matrix server</summary>'+matrixSteps()+'</details>';
   h+='<details class="u-mt10"><summary class="b g" style="cursor:pointer">Add another relay'+sbadge('relay')+'</summary><div class="note u-my8">The address of another Foldbase relay you or someone you trust runs. One that answers only on your own VPN is stronger: run it with EODB_ALLOW_FROM set to your VPN\u2019s range.</div><div style="display:flex;gap:8px"><input id="rurl" class="txt" placeholder="https://…"><button class="b p" onclick="addRelay()">Add</button></div></details>';h+='</details>';}
  return h+'</div>';}
@@ -3890,7 +3896,7 @@ async function relayKey(i){const r=ENGINE.routeList()[i];if(!r)return;const k=pr
 async function dropRoute(i){const r=ENGINE.routeList()[i];if(!r||!confirm('Stop using '+routeName(r.uri)+' from this device?'))return;
  /* a relay can be asked to forget the space too, so that you, not it, decide how long it keeps it: it is a request (it cannot prove it did), and what it held was locked anyway */
  const canErase=r.uri.startsWith('relay:')||r.uri.startsWith('http:'),erase=canErase&&confirm('Also ask '+routeName(r.uri)+' to delete what it holds of this space?\n\nIt can only be asked: it cannot prove it did. What it holds is locked, and nobody there can read it.');
- try{const out=await ENGINE.removeRoute(r.uri,{erase});if(erase&&out&&!out.erased)alert('Stopped using it, but it did not delete the space: '+out.why+'.');}catch(e){alert(e&&e.message||e);}render();}
+ try{const out=await ENGINE.removeRoute(r.uri,{erase});gdriveForget(r.uri);if(erase&&out&&!out.erased)alert('Stopped using it, but it did not delete the space: '+out.why+'.');}catch(e){alert(e&&e.message||e);}render();}
 /* ---- staying current: a deployed update is picked up by itself; earlier versions are on their own page ---- */
 let RUNNING=null;
 function vVersion(){if(RUNNING===null){RUNNING=false;EODB_VERSIONS.running().then(v=>{RUNNING=v||false;if(U.sel==='profile')render();});}
