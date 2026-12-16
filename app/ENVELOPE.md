@@ -30,6 +30,12 @@ What an attacker can do to an object was tried one byte at a time: every byte of
 
 An object is 68 bytes larger than before envelopes (96 over its payload, 28 before): a thousand small objects is 68 KB.
 
+## The key new writing is wrapped under changes on a schedule (15 Dec 2026)
+
+Code: `keys/rec-pattern/eras.mjs`. There are two keys where there was one. The space key still names things, opens a relay's box and changes when a device is removed. New pieces of the log are wrapped under an **era key**, which the founder's device replaces every 30 days (hand-set) and leaves for each admitted device in one small record wrapped to that device. Nothing already stored is sealed again or sent again: in `test/eras.test.mjs` a change of era wrote 2,822 bytes where a change of the space key on the same space wrote 123,737 (12 rows, one 120,000-byte file, one other device).
+
+So a link made before the last change gives what was written before it and no more, until the founder's device has seen whoever used it. It is not forward secrecy, and a device that is taken over holds every era key.
+
 ## Taking a device out no longer sends the history again (built, for routes that are an account)
 
 I had planned to rewrap every object's key and said the obstacle was names (they are sealed under the key that changes). The better way round it: **keep the old keys.** A device that stays already has them; a link made after a change carries them (`oldKeys`, up to 32; a link grows by about 90 characters a change); a device that follows a key change keeps the one it leaves. Names under an old epoch are then listed with the old key, and objects opened with it, so what is already on the route is read where it lies and is not sent again. Measured, in one test (a mailbox, a founder and three devices, thirty entries of 15 KB, one device removed; `test/rotation-ring.test.mjs`):

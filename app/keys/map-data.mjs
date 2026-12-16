@@ -160,6 +160,8 @@ export const ACTS = [
     'One object is locked again for the readers named on a card, without changing the space key (the Resealer).', 'node-roles-data.mjs still says this cell is a gap: see the findings.'),
   A('add-password', 'seal', 'REC·Figure', 'nominated', 'built', 'symmetric', ['vendor/pharos/browser-store.mjs', 'addPassphrase'],
     'A space saved without a password gets one where it is: everything it keeps on this device is sealed again under keys made from the password (PBKDF2), and the device key kept beside it is deleted with the copies it opened. One switch decides; a stop before it changes nothing, a stop after it is finished by the next open.', 'What the browser\'s own storage keeps of deleted records until it compacts is out of reach (an overwrite is not an erasure), and a password the device remembers is kept as the device key was (stay-unlocked). Why it is needed: on 2026-12-14 (exploratory, one run) the raw bytes of a key the browser will not export were read from Chromium\'s IndexedDB files.'),
+  A('rotate-era', 'seal', 'REC·Pattern', 'nominated', 'built', 'mixed', ['keys/rec-pattern/eras.mjs', 'export function keepEras'],
+    'On a schedule, the founder\'s device makes a new key for new pieces of the log to be wrapped under, and leaves it for each admitted device, wrapped to that device\'s key. Nothing already stored is sealed again.', 'The interval is hand-set (a typed gap). It takes nothing back, it is not forward secrecy, and it happens only while the founder\'s device is opened.'),
   A('rekey-group', 'seal', 'REC·Pattern', 'spec', 'built', 'mixed', ['engine.mjs', 'rotateKeys'],
     'Gives every device that stays a new space key after someone leaves, or when the founder rotates it.', 'The `rekey` entry is woven at DEF·Figure, not REC·Pattern: see the findings.'),
 ];
@@ -186,6 +188,7 @@ export const MOVED = {
   'sig-pattern': { 'key-age.mjs': 'it keeps the record of how long the group\'s key has been held', 'lease-ablate.mjs': 'it keeps the record of what a pattern of use turned on, so the rest can be closed', 'rekey-rhythm.mjs': 'it keeps the record of when the founder changed the key, and whether that is a rhythm' },
   'seg-ground': { 'agent-gate.mjs': 'it draws the edge of what an outside agent sees of the whole space' },
   'def-pattern': { 'agent-lease.mjs': 'it delegates a bounded part of the owner\'s authority to an outside agent' },
+  'rec-pattern': { 'eras.mjs': 'it changes the key the group wraps new writing under, on a schedule' },
   'ins-pattern': { 'account-store.mjs': 'it founds the account (and also shares its space with the person\'s devices: a second cell, CON·Figure)', 'account-recovery.mjs': 'it makes the way back for a whole account', 'keylogin.mjs': 'it makes a person\'s way in from one secret, with no account' },
 };
 

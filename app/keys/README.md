@@ -14,7 +14,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 - `declared`: the code says it itself (a kind's `cell`, a module header).
 - `nominated`: my reading, where neither covers the act. A proposal and nothing more.
 
-63 acts (42 encryption, 21 provisioning) fill 25 of 27 cells; 2 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 32 `nominated`; 22 are only partly built (marked ~).
+64 acts (43 encryption, 21 provisioning) fill 25 of 27 cells; 2 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 33 `nominated`; 22 are only partly built (marked ~).
 
 ## The cube
 
@@ -28,7 +28,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | **SYN** | `join-spaces` ~ | **gap** (none-found) | **gap** (not-built) |
 | **DEF** | `relay-pass`<br>`set-rules` | `publish-wrap-key` | `agent-lease` ~ |
 | **EVA** | `settle-revoke-clash` ~ | `open-object`<br>`verify-entry`<br>`check-lease`<br>`prove-membership-nearby`<br>`compare-code` | `agree-on-head` ~ |
-| **REC** | `change-rules` | `lock-one`<br>`add-password` | `rekey-group` |
+| **REC** | `change-rules` | `lock-one`<br>`add-password` | `rotate-era`<br>`rekey-group` |
 
 ## The 27 cells
 
@@ -60,7 +60,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `EVA·Pattern` | Relate · Interpretation · Paradigm · Tracing | `agree-on-head` (spec, partly) | `witness.mjs` |
 | `REC·Ground` | Generate · Interpretation · Atmosphere · Cultivating | `change-rules` (spec) | `engine.mjs` |
 | `REC·Figure` | Generate · Interpretation · Lens · Making | `lock-one` (spec)<br>`add-password` (nominated) | `hyphae/reseal.mjs`<br>`vendor/pharos/browser-store.mjs` |
-| `REC·Pattern` | Generate · Interpretation · Paradigm · Composing | `rekey-group` (spec) | `engine.mjs` |
+| `REC·Pattern` | Generate · Interpretation · Paradigm · Composing | `rotate-era` (nominated)<br>`rekey-group` (spec) | `keys/rec-pattern/eras.mjs`<br>`engine.mjs` |
 
 ## Every act
 
@@ -128,6 +128,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `change-rules` | `REC·Ground` | provisioning | The founder changes who may do what, from now on. | built | none | `engine.mjs` |
 | `lock-one` | `REC·Figure` | encryption | One object is locked again for the readers named on a card, without changing the space key (the Resealer). *node-roles-data.mjs still says this cell is a gap: see the findings.* | built | mixed | `hyphae/reseal.mjs` |
 | `add-password` | `REC·Figure` | encryption | A space saved without a password gets one where it is: everything it keeps on this device is sealed again under keys made from the password (PBKDF2), and the device key kept beside it is deleted with the copies it opened. One switch decides; a stop before it changes nothing, a stop after it is finished by the next open. *What the browser's own storage keeps of deleted records until it compacts is out of reach (an overwrite is not an erasure), and a password the device remembers is kept as the device key was (stay-unlocked). Why it is needed: on 2026-12-14 (exploratory, one run) the raw bytes of a key the browser will not export were read from Chromium's IndexedDB files.* | built | symmetric | `vendor/pharos/browser-store.mjs` |
+| `rotate-era` | `REC·Pattern` | encryption | On a schedule, the founder's device makes a new key for new pieces of the log to be wrapped under, and leaves it for each admitted device, wrapped to that device's key. Nothing already stored is sealed again. *The interval is hand-set (a typed gap). It takes nothing back, it is not forward secrecy, and it happens only while the founder's device is opened.* | built | mixed | `keys/rec-pattern/eras.mjs` |
 | `rekey-group` | `REC·Pattern` | encryption | Gives every device that stays a new space key after someone leaves, or when the founder rotates it. *The `rekey` entry is woven at DEF·Figure, not REC·Pattern: see the findings.* | built | mixed | `engine.mjs` |
 
 ## The gaps
@@ -166,7 +167,7 @@ Acts that are only partly built (each is a gap inside a filled cell):
 
 Reasoning and rollout are in `QUANTUM.md` (the root of the repo). Here only where each class sits:
 
-- **mixed** (closed for a device made after the hybrid change, open for a device that published a P-256 key before): `device-wrap-key`, `offer-to-device`, `mail-key`, `wrap-to-device`, `publish-wrap-key`, `lock-one`, `rekey-group`
+- **mixed** (closed for a device made after the hybrid change, open for a device that published a P-256 key before): `device-wrap-key`, `offer-to-device`, `mail-key`, `wrap-to-device`, `publish-wrap-key`, `lock-one`, `rotate-era`, `rekey-group`
 - **symmetric** (no asymmetric agreement here): `stay-unlocked`, `space-key`, `workspace-key`, `seal-object`, `offer-by-password`, `workspace-seal`, `recover-from-route`, `sign-in-with-key`, `recovery-phrase`, `delete-for-good`, `split-key`, `bind-passkey`, `relay-pass`, `open-object`, `prove-membership-nearby`, `add-password`
 - **broken** (open: P-256 key agreement. **Typed gap.**): `form-seal`
 - **forgery** (a signature: needs the computer at attack time. **Typed gap** (no ML-DSA vendored).): `sign-entry`, `stream-seal`, `pq-cosign`, `introduce-direct`, `leave-introduction`, `pair-devices`, `found-account`, `pin-pq-key`, `bind-node`, `join-spaces`, `verify-entry`, `agree-on-head`
@@ -242,6 +243,7 @@ Moved into `app/keys/<cell>/` (file names unchanged; every import, test, install
 - `app/keys/sig-pattern/rekey-rhythm.mjs` (SIG·Pattern): it keeps the record of when the founder changed the key, and whether that is a rhythm
 - `app/keys/seg-ground/agent-gate.mjs` (SEG·Ground): it draws the edge of what an outside agent sees of the whole space
 - `app/keys/def-pattern/agent-lease.mjs` (DEF·Pattern): it delegates a bounded part of the owner's authority to an outside agent
+- `app/keys/rec-pattern/eras.mjs` (REC·Pattern): it changes the key the group wraps new writing under, on a schedule
 - `app/keys/ins-pattern/account-store.mjs` (INS·Pattern): it founds the account (and also shares its space with the person's devices: a second cell, CON·Figure)
 - `app/keys/ins-pattern/account-recovery.mjs` (INS·Pattern): it makes the way back for a whole account
 - `app/keys/ins-pattern/keylogin.mjs` (INS·Pattern): it makes a person's way in from one secret, with no account

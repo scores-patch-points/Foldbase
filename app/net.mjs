@@ -151,9 +151,9 @@ async function putObject(raw, key, name, payload, kinds, { wholeUpTo, takenIsFin
   }
 }
 
-/** what is at a name, opened as whichever it is: { whole } the object itself, { m, piece(name, bytes) } a list of its pieces and how one of them opens, or null */
-async function openObject(key, name, sealed, kinds) {
-  const open = (aad, n, bytes) => sealedCarrier({ get: async () => bytes }, key, { aad }).get(n);
+/** what is at a name, opened as whichever it is: { whole } the object itself, { m, piece(name, bytes) } a list of its pieces and how one of them opens, or null. `ring`: further keys it may be under. */
+async function openObject(key, name, sealed, kinds, ring = null) {
+  const open = (aad, n, bytes) => sealedCarrier({ get: async () => bytes }, key, { aad, ring }).get(n);
   for (const [K, un] of kinds.padded ? [[kinds, (b) => b], [kinds.padded, unframed]] : [[kinds, (b) => b]]) {
     const w = await open(K.whole, name, sealed), whole = w && un(w); if (whole) return { whole };
     const l = await open(K.list, name, sealed), list = l && un(l); if (!list) continue;
@@ -163,9 +163,9 @@ async function openObject(key, name, sealed, kinds) {
   return null;
 }
 
-async function getObject(raw, key, name, kinds) {
+async function getObject(raw, key, name, kinds, ring = null) {
   const sealed = await raw.get(name); if (!sealed) return null;
-  const is = await openObject(key, name, sealed, kinds); if (!is) return null;
+  const is = await openObject(key, name, sealed, kinds, ring); if (!is) return null;
   if (is.whole) return is.whole;
   const m = is.m, parts = []; let at = 0;
   for (const p of m.pieces) {
@@ -405,7 +405,9 @@ export function sealedBlobNames(raw, sealer) {
  *  that one large entry cannot stop every later one. A name already taken is still refused (409): the sender steps past it. `tag` names the
  *  key, so that pieces sealed under one key are never taken for pieces sealed under another. With a `sealer` the names are sealed too (above);
  *  without one, as before: a carrier between two connected devices, or a file passed by hand, has no third party to hide a name from. */
-export function segmentCarrier(raw, key, tag, sealer = null) {
+export function segmentCarrier(raw, key, tag, sealer = null, keys = null) {
+  // `keys` (keys/rec-pattern/eras.mjs): { seal() the key new pieces are wrapped under, if it is not `key`;  ring() further keys a piece may be under }
+  const sealing = async () => (keys && keys.seal && (await keys.seal())) || key, ring = async () => (keys && keys.ring ? keys.ring() : null);
   // what a piece's name is made with: a secret of the key's where it is known. `tag` alone is the epoch id, which older objects carry in the clear.
   const secret = TAGS.has(key) ? hex(sha256(te.encode(`eodb-seg-piece-key/1|${hex(TAGS.get(key))}`))) : tag;
   if (!sealer) {
@@ -413,12 +415,12 @@ export function segmentCarrier(raw, key, tag, sealer = null) {
       inner: raw,
       list: () => raw.list(),
       // a segment with a piece missing is one that cannot be read yet, as any other: it is asked for again
-      async get(name) { try { return await getObject(raw, key, name, SEGMENT); } catch (e) { if (e.broken) return null; throw e; } },
+      async get(name) { try { return await getObject(raw, key, name, SEGMENT, await ring()); } catch (e) { if (e.broken) return null; throw e; } },
       ...(raw.verify === false ? { verify: false } : {}), version: (name) => (raw.version ? raw.version(name) : undefined),
-      putNew(name, bytes) {
+      async putNew(name, bytes) {
         let of = null;   // the content's hash, worked out only if it has to be cut up
         const pieceName = (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/2|${secret}|${(of ||= hex(sha256(bytes)))}|${size}|${i}`)))}`;
-        return putObject(raw, key, name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
+        return putObject(raw, await sealing(), name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
       },
     };
   }
@@ -448,7 +450,7 @@ export function segmentCarrier(raw, key, tag, sealer = null) {
       }
       return [...out];
     },
-    async get(name) { try { return await getObject(view, key, name, SEGMENT); } catch (e) { if (e.broken) return null; throw e; } },
+    async get(name) { try { return await getObject(view, key, name, SEGMENT, await ring()); } catch (e) { if (e.broken) return null; throw e; } },
     ...(raw.verify === false ? { verify: false } : {}),
     /** a mark that changes when what the place holds under this name may have changed, or undefined where the place cannot say */
     async version(name) {
@@ -456,11 +458,11 @@ export function segmentCarrier(raw, key, tag, sealer = null) {
       if (form(name) === 'old') return raw.version(await wire(name, 'old'));
       return (await raw.version(await wire(name, 'sealed'))) ?? (earlier !== null ? await raw.version(await wire(name, 'old')) : undefined) ?? raw.version(name);
     },
-    putNew(name, bytes) {
+    async putNew(name, bytes) {
       let of = null;   // the content's hash, worked out only if it has to be cut up
       // a piece's name is the same in every copy unless the route's account (or its address) is in it
       const pieceName = async (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/2|${secret}|${(of ||= hex(sha256(bytes)))}|${size}|${i}|${await salt()}`)))}`;
-      return putObject(view, key, name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
+      return putObject(view, await sealing(), name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
     },
   };
 }
