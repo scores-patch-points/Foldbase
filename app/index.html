@@ -3971,14 +3971,15 @@ function askForever(eid){
  const x=binItems().find(i=>i.eid===eid);if(!x)return;const p=H.forever(x,LOG);
  const hash=(LOG.find(e=>e.id===eid)||{body:{}}).body.hash,plain=!!hash&&ENGINE.blobs.isPlain&&ENGINE.blobs.isPlain(hash);
  const lines=[];
- if(p.holdsBytes)lines.push(plain?'It was stored before files were sealed: it will be hidden for good, but its stored bytes cannot be destroyed on this device.':'Its stored bytes are destroyed: the key to them is shredded.');
+ if(p.holdsBytes)lines.push(plain?'It was stored before files were sealed: it will be hidden for good, but its stored bytes cannot be destroyed on this device.':'Its copy on this device is destroyed, and it is removed from the places that allow it.');
  if(p.textRemains)lines.push('Its words stay in the history until text can be kept apart from the history.');
  bottomSheet('Delete “'+String(x.name||x.kind).slice(0,40)+'” forever?','<p class="note">This cannot be undone.</p>'+lines.map(t=>'<p class="note">'+esc(t)+'</p>').join('')+'<button class="b p wide u-mt10" onclick="foreverDo(\''+eid+'\')">'+ic('trash')+' Delete forever</button>');
 }
 async function foreverDo(eid){
  const x=binItems().find(i=>i.eid===eid);if(!x||ENGINE.mirror)return;closeM();
- for(const t of H.forever(x,LOG).tombstones)await appendQ(t.op,t.body);   // the tombstone first; then every copy destroys its key
+ const T=H.forever(x,LOG).tombstones;for(const t of T)await appendQ(t.op,t.body);   // the tombstone first; then every copy destroys its key
  await ENGINE.sweepTombstones();D=fold();render();snack('Deleted forever');
+ if(ENGINE.deleteAtPlaces)ENGINE.deleteAtPlaces(T.map(t=>t.body.of)).then(r=>{if(r.lines.length)bottomSheet('Deleted forever',r.lines.map(t=>'<p class="note">'+esc(t)+'</p>').join(''));}).catch(e=>console.warn('delete at places:',e&&e.message||e));
 }
 function vActions(){
  if(!H)return '<h1>Actions</h1>';

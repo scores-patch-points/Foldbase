@@ -20,6 +20,7 @@ import { plan as networkPlan } from './network-plan.mjs';
 import { routeMemory, unreachable } from './route-memory.mjs';
 import * as Sw from './sweep.mjs';
 import { makePlaceCare } from './place-care.mjs';
+import { makeReaper, deleteLines } from './place-delete.mjs';
 import * as Nostr from './nostr.mjs';
 import * as Ap from './ap.mjs';
 import * as At from './atproto.mjs';
@@ -822,12 +823,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return moved;
   }
   const objectNames = (names) => new Set(names.filter((n) => /^blob\/[0-9a-f]{64}$/.test(n)));   // regex-ok: object name format
-  let sweeper = null, organ = null, care = null;   // care: when the places are swept (place-care.mjs), off unless `placeCare` is asked for.  organ: the redundancy organ (redundancy.mjs), off unless `redundancy` is asked for
+  let sweeper = null, organ = null, care = null, reaper = null;   // reaper: takes what was deleted for good away from the places (place-delete.mjs).  care: when the places are swept (place-care.mjs), off unless `placeCare` is asked for.  organ: the redundancy organ (redundancy.mjs), off unless `redundancy` is asked for
   async function syncBlobs(r) {
     if (!blobApiRef) return 0;
     const keyHex = await spaceKeyHexOf(); if (!keyHex) return 0;
     if (sweeper) await sweeper();   // what was deleted for good is gone from here before anything is sent
     const listed = await r.raw.list(), names = objectNames(listed), placed = placements();
+    if (reaper) { try { await reaper.at(r, names); } catch (e) { /* tried again at the next pass */ } }
     const sent = await sendBlobs(r, keyHex, names, placed);
     try { await syncKeys(r, keyHex, new Set(listed)); } catch (e) { /* a route that cannot take or remove a key now is asked again next time */ }
     return sent + (await getBlobs(r, keyHex, r.raw.fetchable ? objectNames(await r.raw.fetchable()) : names, placed));
@@ -2650,6 +2652,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   sweeper = () => space.sweepTombstones();
   space.redundancy = organ = redundancy ? makeRedundancy(space, { keep: { get: () => store.getSecret('redundancy'), put: (b) => store.putSecret('redundancy', b) }, ...(redundancy === true ? {} : redundancy) }) : null;   // see redundancy.mjs
   listeners.add(() => { space.sweepTombstones().catch(() => {}); });   // another device's tombstone arrived
+  reaper = makeReaper({ view: () => space.viewAll(), bulk: BK, kinds: K, own: (id) => mineIds.has(id), label: placeName, off: () => mirror || !!dead || !!withdrawn || shut,
+    keys: async () => { const k = await spaceKeyHexOf(); return k ? [k, ...[...((share && share.oldKeys) || [])].reverse()] : []; }, baseOf: (uri) => (boxedBase(uri) === null ? made.get(uri) || null : null) });
+  /** after the entries `ids` were deleted for good: take their bytes away from every place that allows it, now. Resolves { files, places: [{ uri, name, state }], lines }, `lines` being what to tell the person (none when nothing was at any place) */
+  space.deleteAtPlaces = async (ids) => { signNow(); const result = share ? await reaper.report(await routes(), ids) : { files: 0, places: [] }; return { ...result, lines: deleteLines(result) }; };
   space.sweepTombstones().catch(() => {});
   /** true deletion, as far as this device can take it. Tombstone every live name (so nothing serves it again),
    *  destroy its local keys and forget its bytes (so nothing here opens it again), purge it from the blob cache,
