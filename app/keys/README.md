@@ -271,7 +271,7 @@ Mapped where they stand, not moved:
 - `app/hyphae/`: the Hyphae library is its own boundary (hyphae/SEAM.md and its seam test); its modules carry their own cell in a header or a kind and are mapped where they stand
 - `app/vendor/pharos/`: vendored, never edited
 
-Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 27. 6 are placed by an act above and stay where they are; the other 21 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
+Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 28. 6 are placed by an act above and stay where they are; the other 22 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
 
 - `app/accounts.js`: per-account browser storage; cell uncertain: reading needed
 - `app/commons-immune.mjs`: the commons security family (commons-*.mjs); the commons is mapped as one act (map-membership), its suite is not read here

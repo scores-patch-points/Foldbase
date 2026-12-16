@@ -79,10 +79,16 @@ test('"Delete forever" (a tombstone) removes the record too, on the device that 
   const link = await A.share({ routes: ['gdrive:one'] }), f = add(A, 'a.bin', random(3000));
   await rounds(2, A);
   assert.equal(namesAt(shelf, 'key').length, 1);
-  A.append('tomb+', { of: f.e.id, kind: 'file' }); await A.settle();
-  await A.sweepTombstones();
-  for (let i = 0; i < 100 && namesAt(shelf, 'key').length; i++) await new Promise((r) => setTimeout(r, 20));
+  const G = await open({ join: link });
+  await rounds(2, G, A);
+  A.append('retract', { of: f.e.id }); A.append('tomb+', { of: f.e.id, kind: 'file' }); await A.settle();
+  shelf.del = async () => { throw new TypeError('fetch failed'); };   // the device that deletes it cannot reach the place
+  await rounds(1, A);
+  assert.equal(namesAt(shelf, 'key').length, 1);
+  A.close(); shelf.del = async (n) => { shelf.store.delete(n); };
+  await rounds(3, G);
   assert.equal(namesAt(shelf, 'key').length, 0);
+  assert.deepEqual(namesAt(shelf, 'blob'), [], 'and the file with it');
   assert.equal(await readAsNewcomer(shelf, parseJoin(link).key, A, f.hash), null);
 });
 
