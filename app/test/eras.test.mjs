@@ -69,7 +69,7 @@ test('before the era is over nothing changes; once it is, what is written is shu
   assert.equal(theirs.opens, 0, 'and it writes under the new era too');
 });
 
-test('a change of era seals nothing again: every object that was at the place is untouched, and all it writes is one record for each other device', async () => {
+test('a change of era seals nothing again: the log and the files at the place are untouched, and what it writes is a record for each other device and one for each file', async () => {
   const { shelf, t, open } = world();
   const A = await open();
   const link = await A.share({ routes: ['gdrive:one'] });
@@ -81,10 +81,10 @@ test('a change of era seals nothing again: every object that was at the place is
   const was = new Map([...shelf.store].map(([n, b]) => [n, sha(b)])), wrote = shelf.written;
   t.now += 8 * DAY;
   await A.syncOnce();
-  for (const [n, h] of was) assert.equal(sha(shelf.store.get(n)), h, `${n} is as it was`);
+  for (const [n, h] of was) if (!n.startsWith('key/')) assert.equal(sha(shelf.store.get(n)), h, `${n} is as it was`);
   const fresh = [...shelf.store.keys()].filter((n) => !was.has(n)), byEra = shelf.written - wrote;
-  assert.equal(fresh.length, 1, `one object: the other device's record (${fresh.join(', ')})`);
-  assert.ok(fresh[0].startsWith('key/'));
+  assert.equal(fresh.length, 2, `two small objects: the other device's record, and the file's made again (${fresh.join(', ')})`);
+  assert.ok(fresh.every((n) => n.startsWith('key/')));
   assert.ok(byEra < 8_000, `${byEra} bytes`);
 
   // beside it, what a change of the SPACE key writes on the same place (the older way to rotate)

@@ -94,7 +94,7 @@ test('5. a wrong key cannot open the file, and wrong bytes under the real name a
   // the content hash must refuse it. Simulated by overwriting the relay object directly, as a hostile relay would.
   const fake = new TextEncoder().encode('SUBSTITUTED'); const payload = new Uint8Array(1 + fake.length); payload.set(fake, 1);
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`eodb-file/1|blob/${s.blob}`) }, await N.importKey(await N.deriveFileKeyHex(spaceKey, h)), payload));
+  const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`eodb-file/1|blob/${s.blob}`) }, await N.importKey(s.key), payload));
   const sealed = new Uint8Array(12 + ct.length); sealed.set(iv); sealed.set(ct, 12);
   r.files.set(N.placeNames(s.names).wire(`blob/${s.blob}`), Buffer.from(sealed));   // what a reader with only the link is served, under the relay's own name for it
 

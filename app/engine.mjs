@@ -32,6 +32,7 @@ import { gate } from './vendor/pharos/gate.mjs';
 import * as N from './net.mjs';
 import * as V from './veil.mjs';
 import { keepEras, readEras } from './keys/rec-pattern/eras.mjs';
+import { fileRecords } from './keys/seg-figure/file-record.mjs';
 import { deadSet } from './history.mjs';
 import * as BX from './keys/def-ground/box.mjs';
 import * as F from './space-file.mjs';
@@ -755,6 +756,40 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const clearWaits = (uri) => { for (const x of stuck.values()) if (!uri || x.uri === uri) x.until = 0; };
   const fileKeyOf = async (keyHex, hash) => N.importKey(await N.deriveFileKeyHex(keyHex, hash));
   const sourceMemory = new Map();   // what is known of each route's speed, kept between files
+  // a file's content key is in a record of its own at each place (keys/seg-figure/file-record.mjs): deleting the file for good removes the record
+  const records = fileRecords({
+    eras: () => readEras(share && share.eras), fileKeyHex: N.deriveFileKeyHex, importKey: N.importKey, sealed: (raw, key) => V.veil(N.sealedCarrier(raw, key, { aad: 'eodb-file-record/1' }), { overhead: V.SEALED_OVERHEAD, pad: !!veil }),
+    local: { get: async (h) => { const v = await blobStore.getSecret(`filekey:${h}`); return v && v.length === 32 ? hex(v) : null; }, put: (h, k) => blobStore.putSecret(`filekey:${h}`, unhex(k)), drop: (h) => blobStore.putSecret(`filekey:${h}`, new Uint8Array(0)) },
+  });
+  /** take these files' records away from every place that will remove them: { removed, kept: [{ uri, why }] } */
+  async function dropRecords(hashes) {
+    const out = { removed: 0, kept: [] };
+    if (!share || !hashes.length) return out;
+    const keyHex = await spaceKeyHexOf();
+    for (const r of await routes()) {
+      if (r.direct || r.live || !r.raw) continue;
+      if (!r.raw.del) { out.kept.push({ uri: r.uri, why: 'this kind of place cannot be asked to remove anything' }); continue; }
+      try {   // under the space key in use, and under each earlier one: a place may still hold the file as it was before a key change
+        for (const k of [keyHex, ...(share.oldKeys || [])]) {
+          const raw = k === keyHex ? r.raw : N.sealedBlobNames(boxedBase(r.uri) !== null && !adapters[r.uri.slice(0, r.uri.indexOf(':'))] ? Object.assign(viaRelay(r.uri, k), { routeUri: boxedBase(r.uri) }) : made.get(r.uri), N.nameSealer(k));
+          for (const h of hashes) await records.remove(raw, k, h);
+        }
+        out.removed++;
+      } catch (e) { out.kept.push({ uri: r.uri, why: whyNot(e) }); }
+    }
+    for (const h of hashes) await records.forget(h);
+    return out;
+  }
+  const rewrapped = new Set();
+  /** once an era has changed, the files' records at each place are made again under it (the founder's device, once for each place and era) */
+  async function rewrapRecords(rs) {
+    if (guest || !share) return;
+    const newest = readEras(share.eras).filter((e) => e[0] === keyId(share.key)).reduce((n, e) => Math.max(n, e[1]), 0); if (!newest) return;
+    for (const r of rs) {
+      const at = `${r.uri} ${newest}`; if (rewrapped.has(at) || r.direct || r.live || !r.raw || !r.raw.del) continue;
+      try { await records.rewrap(r.raw, share.key, referencedHashes(), new Set(await r.raw.list())); rewrapped.add(at); } catch (e) { /* a place that is away: the next pass */ }
+    }
+  }
   const bytesNamedBy = BK.named;
   /* CONTENT THAT CAN BE DELETED FOR GOOD (an email's text). The log names it and holds none of it. The bytes are sealed under a random key of their
      own and stored like any file: they may sit anywhere, even where nothing can be removed. The KEY is the one thing ever removed, so it is kept only
@@ -795,8 +830,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       try { await (await keyRoute(r.raw, keyHex, h)).putNew(name, key); } catch (e) { if (e.status !== 409) throw e; }
     }
   }
+  const SEALED_TYPE = 'application/x-foldbase-sealed';   // bytes sealed under a key of their own before they were kept as a file
   const PAGED_TYPE = 'application/vnd.sqlite3', PAGED_PIECE = 64 * 1024;   // a database is read a page at a time, so it is cut small. typed gap: a hand-set size
-  async function sendBlobs({ uri, raw, node }, keyHex, names, placed) {
+  // which files get a record of their own at which place: not one going to a phone, a connected browser or a file passed by hand, not one at a place that could never remove it, and not content that already has a removable key
+  const recordsAt = async (r) => !r.direct && !r.live && !isHand(r.uri) && (await canRemove(r).catch(() => false));
+  async function sendBlobs(r, keyHex, names, placed, listed = null) {
+    const { uri, raw, node } = r, recorded = await recordsAt(r);
     const b = blobApiRef; let moved = 0;
     // smallest first, so that a large file does not keep the small ones waiting
     for (const [hash, v] of b.all().sort((x, y) => x[1].bytes.length - y[1].bytes.length)) {
@@ -806,13 +845,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (raw.maxFile && v.bytes.length > raw.maxFile) continue;   // too large to hold in another browser's memory: it goes by the other routes
       if (waitingStill(k)) continue;
       const t = te.encode(v.type || ''); const out = new Uint8Array(1 + t.length + v.bytes.length); out[0] = t.length; out.set(t, 1); out.set(v.bytes, 1 + t.length);
-      try { await N.putFile(raw, await fileKeyOf(keyHex, hash), n, out, { pieceName: (size, i) => keyedName(`piece|${hash}|${size}|${i}`), held: names, pieceMax: v.type === PAGED_TYPE ? PAGED_PIECE : undefined, pad: !!veil }); stuck.delete(k); moved++; }
+      try { await N.putFile(raw, recorded && v.type !== SEALED_TYPE ? await records.forSending(raw, keyHex, hash, listed) : await fileKeyOf(keyHex, hash), n, out, { pieceName: (size, i) => keyedName(`piece/2|${hash}|${size}|${i}`), held: names, pieceMax: v.type === PAGED_TYPE ? PAGED_PIECE : undefined, pad: !!veil }); stuck.delete(k); moved++; }
       catch (e) { noteStuck(uri, hash, 'send', e); }
     }
     return moved;
   }
-  async function getBlobs({ uri, raw }, keyHex, names, placed) {
-    const b = blobApiRef; let moved = 0;
+  async function getBlobs(r, keyHex, names, placed, listed = null) {
+    const { uri, raw } = r, b = blobApiRef; let moved = 0;
     for (const hash of referencedHashes()) {
       if (b.has(hash) || erasedHashes.has(hash)) continue;
       const k = `${uri} ${hash}`, nodes = placed(hash);
@@ -823,7 +862,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       absent.delete(k);
       if (waitingStill(k)) continue;
       try {
-        const got = await N.getFile(raw, await fileKeyOf(keyHex, hash), n), tl = got ? got[0] : 0, bytes = got && got.slice(1 + tl);
+        const fk = r.direct || r.live || isHand(uri) ? { key: await fileKeyOf(keyHex, hash), ring: null } : await records.forReading(raw, keyHex, hash, listed), got = await N.getFile(raw, fk.key, n, fk.ring), tl = got ? got[0] : 0, bytes = got && got.slice(1 + tl);
         if (!got || sha(bytes) !== hash) throw new Error('the copy there cannot be opened, or is not this file');
         b.put(hash, bytes, td.decode(got.subarray(1, 1 + tl))); stuck.delete(k); moved++;
       } catch (e) { noteStuck(uri, hash, 'get', e); }
@@ -837,9 +876,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const keyHex = await spaceKeyHexOf(); if (!keyHex) return 0;
     if (sweeper) await sweeper();   // what was deleted for good is gone from here before anything is sent
     const listed = await r.raw.list(), names = objectNames(listed), placed = placements();
-    const sent = await sendBlobs(r, keyHex, names, placed);
-    try { await syncKeys(r, keyHex, new Set(listed)); } catch (e) { /* a route that cannot take or remove a key now is asked again next time */ }
-    return sent + (await getBlobs(r, keyHex, r.raw.fetchable ? objectNames(await r.raw.fetchable()) : names, placed));
+    if (await era.listed(r, listed)) queueMicrotask(() => { syncOnce(); });   // a new era's record for this device (keys/rec-pattern/eras.mjs)
+    const held = new Set(listed), sent = await sendBlobs(r, keyHex, names, placed, held);
+    try { await syncKeys(r, keyHex, held); } catch (e) { /* a route that cannot take or remove a key now is asked again next time */ }
+    return sent + (await getBlobs(r, keyHex, r.raw.fetchable ? objectNames(await r.raw.fetchable()) : names, placed, held));
   }
   const placeName = (uri) => { if (uri.startsWith('outlook:')) return 'Microsoft 365'; if (uri.startsWith('jmap:')) return 'Fastmail'; if (uri.startsWith('gdrive:')) return 'Google Drive'; const m = /https?:\/\/([^/\s#?]+)/.exec(uri); return m ? m[1] : uri.split(':')[0]; };   // regex-ok: the host in an address
   /** the files that did not get through: { hash, name, uri, where, to: 'send' | 'get', why }. A file since deleted is not listed. */
@@ -1190,6 +1230,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const n of share.skip || []) syncState.known.add(n);
       ensureBox(); signNow(); await store.flush();
       await era.before(rs);
+      await rewrapRecords(rs);
       await handOver(rs);
       // a send that fails must not stop this device receiving: it is reported at the end
       let published = 0, sendError = null, sentSomewhere = false; const reached = []; heard = false;
@@ -1409,10 +1450,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // is asked only for what nothing else has: other devices and the person's own relay or mailbox come first.
       const backup = (uri) => uri.startsWith('filen:') || uri.startsWith('outlook:') || uri.startsWith('jmap:') || uri.startsWith('gdrive:');
       if (keyHex) {
-        const places = (await routes()).filter((r) => r.raw).map((r) => ({ raw: r.raw, key: r.uri, backup: backup(r.uri) }));
-        const all = N.manyCarrier(places, { memory: sourceMemory });
+        const every = (await routes()).filter((r) => r.raw), from = (rs) => N.manyCarrier(rs.map((r) => ({ raw: r.raw, key: r.uri, backup: backup(r.uri) })), { memory: sourceMemory });
+        const all = from(every);
         try {
-          const f = await N.openFile(cache ? cache.carrier(all, hash) : all, await fileKeyOf(keyHex, hash), await blobName(hash), { onFetch });
+          const fk = await records.forReading(from(every.filter((r) => !r.direct && !r.live)), keyHex, hash), f = await N.openFile(cache ? cache.carrier(all, hash) : all, fk.key, await blobName(hash), { onFetch, ring: fk.ring });
           // the payload is the type's length, the type, then the file
           const head = !f ? 0 : size === undefined ? 1 + (await f.read(0, 1))[0] : f.size - size, length = f ? f.size - head : 0;
           if (head >= 1 && head <= 256) return { name, type, size: length, live: still, sources: all.seen, read: (from, to) => f.read(head + Math.max(0, from), head + Math.min(length, to)) };
@@ -2436,8 +2477,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const problems = fileProblems().filter((p) => p.hash === hash), via = kept.filter((r) => !problems.some((p) => p.uri === r));
       if (!via.length) throw new core.PharosError('NOT_STORED', `the file could not be stored on ${problems[0].where}: ${problems[0].why}`);
       const nm = name || (space.viewAll().find((e) => e.op === 'file+' && e.body && e.body.hash === hash) || {}).body?.name || hash.slice(0, 8);
-      const at = boxedBase(via[0]), keyHex = await spaceKeyHexOf();   // a place with an address has names of its own for files, so the link carries the key to them
-      return N.fileShareLink({ routes: via.map((r) => r.replace(/^relay:/, '')), blob: (await blobName(hash)).slice(5), hash, key: await N.deriveFileKeyHex(keyHex, hash), names: at === null ? '' : N.nameSealer(keyHex).placeKey(N.routeSalt(at)), type: b.type || '', name: nm });
+      const at = boxedBase(via[0]), keyHex = await spaceKeyHexOf(), place = (await routes()).find((r) => r.uri === via[0]);   // a place with an address has names of its own for files, so the link carries the key to them
+      return N.fileShareLink({ routes: via.map((r) => r.replace(/^relay:/, '')), blob: (await blobName(hash)).slice(5), hash, key: await records.forLink(place && place.raw, keyHex, hash), names: at === null ? '' : N.nameSealer(keyHex).placeKey(N.routeSalt(at)), type: b.type || '', name: nm });
     },
     /** the current causal frontier (heads) of the log — what any new entry will `see`, i.e. the lightcone of whoever acts now. */
     frontier() { return core.fold(h).frontier; },
@@ -2646,11 +2687,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (!gone.size) return 0;
     const held = new Map();
     for (const e of v) for (const hash of [bytesNamedBy(e), ...sealedBlobs(e)]) if (hash) (held.get(hash) || held.set(hash, []).get(hash)).push(e.id);
-    let n = 0;
+    let n = 0; const cut = [];
     for (const [hash, ids] of held) if (ids.every((id) => gone.has(id)) && (blobs.has(hash) || !erasedHashes.has(hash))) {
       await blobStore.putSecret(`content:${hash}`, SEAL.destroyedKey); contentKeys.delete(hash);   // if it had a key of its own, that goes first
-      await blobApi.erase(hash); if (cache) await cache.purge(hash); n++;
+      await blobApi.erase(hash); if (cache) await cache.purge(hash); n++; cut.push(hash);
     }
+    if (cut.length) dropRecords(cut).catch(() => {});   // and its record at each place; a place that is away keeps it until a device that learns of the deletion can reach it
     return n;
   };
   sweeper = () => space.sweepTombstones();
@@ -2668,7 +2710,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     await blobStore.putSecret(`content:${hash}`, SEAL.destroyedKey); contentKeys.delete(hash);
     const done = await shredFile(space, hash);
     if (cache) await cache.purge(hash).catch(() => {});
-    return done;
+    return { ...done, records: await dropRecords([hash]) };
   };
   /** what shredding leaves behind: every log entry that still names the hash (they stay - the log forgets nothing),
    *  every retract that names it (who, when, why), local key/copy state, and how many epochs could still open
