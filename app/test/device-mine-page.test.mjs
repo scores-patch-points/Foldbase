@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SERVICES } from '../logins.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', 'people.js'), 'utf8');
@@ -66,4 +67,13 @@ test('4. in a space for other people too, no account is offered or taken, whoeve
     assert.match(p.said.aerr, /for other people too/);
     assert.deepEqual(p.written, []);
   }
+});
+
+test('5. the Logins page offers the services that are only a sign-in page, Google among them, as index.html hands them over: a `let`, which is not on window', () => {
+  const p = page({ role: 'founder' });
+  assert.doesNotMatch(p.run('vLogins()'), /Google/, 'before logins.mjs has arrived the page is drawn without them');   // regex-ok: a name in our own markup
+  p.ctx.__services = SERVICES; p.run('let CM = { SERVICES: __services };');
+  assert.equal(p.run('window.CM'), undefined, 'control: it is not on window');
+  assert.ok(p.run('vLogins()').includes('> Google</button>'));
+  assert.equal(p.run("loginSites().find((x) => x[0] === 'Google')[1]"), 'https://accounts.google.com/');
 });

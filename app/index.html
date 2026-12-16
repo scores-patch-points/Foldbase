@@ -3919,7 +3919,7 @@ const phone=()=>matchMedia('(max-width:800px)').matches;
 /* ---- branches: a line of work that starts from where the space is, goes its own way, and can be merged back (branches.mjs does the reading; syncmap-ui.js draws the map) ---- */
 let SM=null;import('./syncmap-ui.mjs').then(m=>{SM=m;if(U.sel==='net'||U.sel==='branches')render();}).catch(()=>{});
 let EXPO=null;import('./exposure.mjs').then(m=>{EXPO=m;if(U.sel==='profile')render();}).catch(()=>{});
-let CM=null;import('./logins.mjs').then(m=>{CM=m;if(U.sel==='profile')render();}).catch(()=>{});
+let CM=null;import('./logins.mjs').then(m=>{CM=m;if(U.sel==='profile'||U.sel==='logins')render();}).catch(()=>{});
 // while a branch is open, everywhere says so: what is changed then stays on it
 function branchBar(){if(!ENGINE||!ENGINE.branch)return;let b=document.getElementById('branchbar');const open=ENGINE.branch.open;
  if(open==='main'){if(b)b.remove();return;}
