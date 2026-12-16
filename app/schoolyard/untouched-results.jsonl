@@ -1,0 +1,400 @@
+{"page":"as it is","seed":2701,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["P|Add event|","BUTTON|⟳ Shuffle|"]}
+{"page":"as it is","seed":2701,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2701,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2701,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2701,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["P|Add event|","BUTTON|⟳ Shuffle|"]}
+{"page":"moving","seed":2701,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2701,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2701,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2701,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["P|Add event|","BUTTON|⟳ Shuffle|"]}
+{"page":"moving","seed":2701,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["P|Add event|","BUTTON|⟳ Shuffle|"]}
+{"page":"as it is","seed":2702,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2702,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2702,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|New event|","BUTTON|⟳ Shuffle|"]}
+{"page":"as it is","seed":2702,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2702,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|New event|","BUTTON|⟳ Shuffle|"]}
+{"page":"moving","seed":2702,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2702,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2702,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|New event|","BUTTON|⟳ Shuffle|"]}
+{"page":"moving","seed":2702,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2702,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|New event|","BUTTON|⟳ Shuffle|"]}
+{"page":"as it is","seed":2703,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2703,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2703,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2703,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["B|New event · step 1 of 4 · Start here|","LABEL|Calendar|"]}
+{"page":"as it is","seed":2703,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["B|New event · step 1 of 4 · Start here|","LABEL|Calendar|"]}
+{"page":"moving","seed":2703,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2703,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2703,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["B|New event · step 1 of 4 · Start here|","LABEL|Calendar|"]}
+{"page":"moving","seed":2703,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2703,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["B|New event · step 1 of 4 · Start here|","LABEL|Calendar|"]}
+{"page":"as it is","seed":2704,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2704,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2704,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2704,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|Event details|","A|[+] Extras|false"]}
+{"page":"as it is","seed":2704,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|Event details|","A|[+] Extras|false"]}
+{"page":"moving","seed":2704,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2704,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2704,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|Event details|","A|[+] Extras|false"]}
+{"page":"moving","seed":2704,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2704,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|Event details|","A|[+] Extras|false"]}
+{"page":"as it is","seed":2705,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2705,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2705,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Event details|","BUTTON|Save|"]}
+{"page":"as it is","seed":2705,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2705,"kind":"type","truth":"changed","skipped":true}
+{"page":"moving","seed":2705,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2705,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2705,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Event details|","BUTTON|Save|"]}
+{"page":"moving","seed":2705,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2705,"kind":"type","truth":"changed","skipped":true}
+{"page":"as it is","seed":2706,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2706,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2706,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2706,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","BUTTON|Done|"]}
+{"page":"as it is","seed":2706,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","BUTTON|Done|"]}
+{"page":"moving","seed":2706,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2706,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2706,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","BUTTON|Done|"]}
+{"page":"moving","seed":2706,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2706,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","BUTTON|Done|"]}
+{"page":"as it is","seed":2707,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2707,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2707,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","BUTTON|✕|"]}
+{"page":"as it is","seed":2707,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2707,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","BUTTON|✕|"]}
+{"page":"moving","seed":2707,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2707,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2707,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","BUTTON|✕|"]}
+{"page":"moving","seed":2707,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2707,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","BUTTON|✕|"]}
+{"page":"as it is","seed":2708,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2708,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2708,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2708,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event|","LABEL|When|"]}
+{"page":"as it is","seed":2708,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event|","LABEL|When|"]}
+{"page":"moving","seed":2708,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2708,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2708,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event|","LABEL|When|"]}
+{"page":"moving","seed":2708,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2708,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event|","LABEL|When|"]}
+{"page":"as it is","seed":2709,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2709,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2709,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2709,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|Create event|","BUTTON|⟳ Modify|"]}
+{"page":"as it is","seed":2709,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|Create event|","BUTTON|⟳ Modify|"]}
+{"page":"moving","seed":2709,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2709,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2709,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|Create event|","BUTTON|⟳ Modify|"]}
+{"page":"moving","seed":2709,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2709,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|Create event|","BUTTON|⟳ Modify|"]}
+{"page":"as it is","seed":2710,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2710,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2710,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2710,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["BUTTON|✕|","B|Add event|"]}
+{"page":"as it is","seed":2710,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["BUTTON|✕|","B|Add event|"]}
+{"page":"moving","seed":2710,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2710,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2710,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["BUTTON|✕|","B|Add event|"]}
+{"page":"moving","seed":2710,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2710,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["BUTTON|✕|","B|Add event|"]}
+{"page":"as it is","seed":2711,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2711,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2711,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2711,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event|","BUTTON|✕|"]}
+{"page":"as it is","seed":2711,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event|","BUTTON|✕|"]}
+{"page":"moving","seed":2711,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2711,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2711,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event|","BUTTON|✕|"]}
+{"page":"moving","seed":2711,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2711,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event|","BUTTON|✕|"]}
+{"page":"as it is","seed":2712,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2712,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2712,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2712,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["P|New event|","LABEL|Repeat|"]}
+{"page":"as it is","seed":2712,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["P|New event|","LABEL|Repeat|"]}
+{"page":"moving","seed":2712,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2712,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2712,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["P|New event|","LABEL|Repeat|"]}
+{"page":"moving","seed":2712,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2712,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["P|New event|","LABEL|Repeat|"]}
+{"page":"as it is","seed":2713,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2713,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2713,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2713,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["H3|Create event|","BUTTON|⟳ Shuffle|"]}
+{"page":"as it is","seed":2713,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["H3|Create event|","BUTTON|⟳ Shuffle|"]}
+{"page":"moving","seed":2713,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2713,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2713,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2713,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["H3|Create event|","BUTTON|⟳ Shuffle|"]}
+{"page":"moving","seed":2713,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["H3|Create event|","BUTTON|⟳ Shuffle|"]}
+{"page":"as it is","seed":2714,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2714,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2714,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Event details|","BUTTON|⟳ Customize|"]}
+{"page":"as it is","seed":2714,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2714,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Event details|","BUTTON|⟳ Customize|"]}
+{"page":"moving","seed":2714,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2714,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2714,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2714,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Event details|","BUTTON|⟳ Customize|"]}
+{"page":"moving","seed":2714,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Event details|","BUTTON|⟳ Customize|"]}
+{"page":"as it is","seed":2715,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2715,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2715,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["BUTTON|✕|","B|Event details|"]}
+{"page":"as it is","seed":2715,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2715,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["BUTTON|✕|","B|Event details|"]}
+{"page":"moving","seed":2715,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2715,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2715,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2715,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["BUTTON|✕|","B|Event details|"]}
+{"page":"moving","seed":2715,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["BUTTON|✕|","B|Event details|"]}
+{"page":"as it is","seed":2716,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2716,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2716,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2716,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Event details · step 1 of 4 · Extras|","LABEL|Details|"]}
+{"page":"as it is","seed":2716,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Event details · step 1 of 4 · Extras|","LABEL|Details|"]}
+{"page":"moving","seed":2716,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2716,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2716,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Event details · step 1 of 4 · Extras|","LABEL|Details|"]}
+{"page":"moving","seed":2716,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2716,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Event details · step 1 of 4 · Extras|","LABEL|Details|"]}
+{"page":"as it is","seed":2717,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2717,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2717,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2717,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event|","BUTTON|Guests|"]}
+{"page":"as it is","seed":2717,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event|","BUTTON|Guests|"]}
+{"page":"moving","seed":2717,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2717,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2717,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event|","BUTTON|Guests|"]}
+{"page":"moving","seed":2717,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2717,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event|","BUTTON|Guests|"]}
+{"page":"as it is","seed":2718,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2718,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2718,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2718,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["H3|Add event|","DIV|▸ Title|"]}
+{"page":"as it is","seed":2718,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["H3|Add event|","DIV|▸ Title|"]}
+{"page":"moving","seed":2718,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2718,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2718,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["H3|Add event|","DIV|▸ Title|"]}
+{"page":"moving","seed":2718,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2718,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["H3|Add event|","DIV|▸ Title|"]}
+{"page":"as it is","seed":2719,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2719,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2719,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2719,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event|","INPUT||value:"]}
+{"page":"as it is","seed":2719,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event|","INPUT||value:Dentist appointment"]}
+{"page":"moving","seed":2719,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2719,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2719,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event|","INPUT||value:"]}
+{"page":"moving","seed":2719,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2719,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event|","INPUT||value:Dentist appointment"]}
+{"page":"as it is","seed":2720,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2720,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2720,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2720,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["BUTTON|✕|","B|Event details|"]}
+{"page":"as it is","seed":2720,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["BUTTON|✕|","B|Event details|"]}
+{"page":"moving","seed":2720,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2720,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2720,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2720,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["BUTTON|✕|","B|Event details|"]}
+{"page":"moving","seed":2720,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["BUTTON|✕|","B|Event details|"]}
+{"page":"as it is","seed":2721,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2721,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2721,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2721,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|Add event|","A|[+] Schedule|false"]}
+{"page":"as it is","seed":2721,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|Add event|","A|[+] Schedule|false"]}
+{"page":"moving","seed":2721,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2721,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2721,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|Add event|","A|[+] Schedule|false"]}
+{"page":"moving","seed":2721,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2721,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|Add event|","A|[+] Schedule|false"]}
+{"page":"as it is","seed":2722,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2722,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2722,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2722,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","SUMMARY|Title|"]}
+{"page":"as it is","seed":2722,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","SUMMARY|Title|"]}
+{"page":"moving","seed":2722,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2722,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2722,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","SUMMARY|Title|"]}
+{"page":"moving","seed":2722,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2722,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","SUMMARY|Title|"]}
+{"page":"as it is","seed":2723,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2723,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2723,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2723,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["P|Create event · step 1 of 4 · Basics|","LABEL|Calendar|"]}
+{"page":"as it is","seed":2723,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["P|Create event · step 1 of 4 · Basics|","LABEL|Calendar|"]}
+{"page":"moving","seed":2723,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2723,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2723,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["P|Create event · step 1 of 4 · Basics|","LABEL|Calendar|"]}
+{"page":"moving","seed":2723,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2723,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["P|Create event · step 1 of 4 · Basics|","LABEL|Calendar|"]}
+{"page":"as it is","seed":2724,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2724,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2724,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2724,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["H3|Add event · step 1 of 4 · Guests|","LABEL|Add guests|"]}
+{"page":"as it is","seed":2724,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["H3|Add event · step 1 of 4 · Guests|","LABEL|Add guests|"]}
+{"page":"moving","seed":2724,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2724,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["H3|Add event · step 1 of 4 · Guests|","LABEL|Add guests|"]}
+{"page":"moving","seed":2724,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2724,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2724,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["H3|Add event · step 1 of 4 · Guests|","LABEL|Add guests|"]}
+{"page":"as it is","seed":2725,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2725,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2725,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2725,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["H3|Event details|","BUTTON|⟳ Modify|"]}
+{"page":"as it is","seed":2725,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["H3|Event details|","BUTTON|⟳ Modify|"]}
+{"page":"moving","seed":2725,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2725,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2725,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["H3|Event details|","BUTTON|⟳ Modify|"]}
+{"page":"moving","seed":2725,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2725,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["H3|Event details|","BUTTON|⟳ Modify|"]}
+{"page":"as it is","seed":2726,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2726,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2726,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2726,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|Add event|","A|[+] Basics|false"]}
+{"page":"as it is","seed":2726,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|Add event|","A|[+] Basics|false"]}
+{"page":"moving","seed":2726,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2726,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|Add event|","A|[+] Basics|false"]}
+{"page":"moving","seed":2726,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2726,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2726,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|Add event|","A|[+] Basics|false"]}
+{"page":"as it is","seed":2727,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2727,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2727,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2727,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event · step 1 of 4 · Details|","LABEL|Label color|"]}
+{"page":"as it is","seed":2727,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event · step 1 of 4 · Details|","LABEL|Label color|"]}
+{"page":"moving","seed":2727,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2727,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2727,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2727,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event · step 1 of 4 · Details|","LABEL|Label color|"]}
+{"page":"moving","seed":2727,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event · step 1 of 4 · Details|","LABEL|Label color|"]}
+{"page":"as it is","seed":2728,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2728,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2728,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2728,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","BUTTON|Basics|false"]}
+{"page":"as it is","seed":2728,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","BUTTON|Basics|false"]}
+{"page":"moving","seed":2728,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2728,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2728,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","BUTTON|Basics|false"]}
+{"page":"moving","seed":2728,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2728,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","BUTTON|Basics|false"]}
+{"page":"as it is","seed":2729,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2729,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2729,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2729,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["BUTTON|✕|","B|Create event|"]}
+{"page":"as it is","seed":2729,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["BUTTON|✕|","B|Create event|"]}
+{"page":"moving","seed":2729,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2729,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2729,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2729,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["BUTTON|✕|","B|Create event|"]}
+{"page":"moving","seed":2729,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["BUTTON|✕|","B|Create event|"]}
+{"page":"as it is","seed":2730,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2730,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2730,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2730,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|Add event|","LABEL|Add description|"]}
+{"page":"as it is","seed":2730,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|Add event|","LABEL|Add description|"]}
+{"page":"moving","seed":2730,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2730,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2730,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|Add event|","LABEL|Add description|"]}
+{"page":"moving","seed":2730,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2730,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|Add event|","LABEL|Add description|"]}
+{"page":"as it is","seed":2731,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2731,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2731,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2731,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","LABEL|Repeat|"]}
+{"page":"as it is","seed":2731,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","LABEL|Repeat|"]}
+{"page":"moving","seed":2731,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2731,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2731,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2731,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","LABEL|Repeat|"]}
+{"page":"moving","seed":2731,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","LABEL|Repeat|"]}
+{"page":"as it is","seed":2732,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2732,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2732,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2732,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Event details|","BUTTON|⟳ Edit layout|"]}
+{"page":"as it is","seed":2732,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Event details|","BUTTON|⟳ Edit layout|"]}
+{"page":"moving","seed":2732,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2732,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2732,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2732,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Event details|","BUTTON|⟳ Edit layout|"]}
+{"page":"moving","seed":2732,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Event details|","BUTTON|⟳ Edit layout|"]}
+{"page":"as it is","seed":2733,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2733,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2733,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2733,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["H3|Event details · step 1 of 4 · Details|","BUTTON|✕|"]}
+{"page":"as it is","seed":2733,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["H3|Event details · step 1 of 4 · Details|","BUTTON|✕|"]}
+{"page":"moving","seed":2733,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2733,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2733,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2733,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["H3|Event details · step 1 of 4 · Details|","BUTTON|✕|"]}
+{"page":"moving","seed":2733,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["H3|Event details · step 1 of 4 · Details|","BUTTON|✕|"]}
+{"page":"as it is","seed":2734,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2734,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2734,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2734,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["B|Event details|","LABEL|Add to calendar|"]}
+{"page":"as it is","seed":2734,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["B|Event details|","LABEL|Add to calendar|"]}
+{"page":"moving","seed":2734,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2734,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2734,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["B|Event details|","LABEL|Add to calendar|"]}
+{"page":"moving","seed":2734,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2734,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["B|Event details|","LABEL|Add to calendar|"]}
+{"page":"as it is","seed":2735,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2735,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2735,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2735,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","INPUT||value:"]}
+{"page":"as it is","seed":2735,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Create event|","INPUT||value:Dentist appointment"]}
+{"page":"moving","seed":2735,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2735,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2735,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","INPUT||value:"]}
+{"page":"moving","seed":2735,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2735,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Create event|","INPUT||value:Dentist appointment"]}
+{"page":"as it is","seed":2736,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2736,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2736,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2736,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|New event|","BUTTON|Done|"]}
+{"page":"as it is","seed":2736,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|New event|","BUTTON|Done|"]}
+{"page":"moving","seed":2736,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2736,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2736,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|New event|","BUTTON|Done|"]}
+{"page":"moving","seed":2736,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2736,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|New event|","BUTTON|Done|"]}
+{"page":"as it is","seed":2737,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2737,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2737,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event|","BUTTON|⟳ Shuffle|"]}
+{"page":"as it is","seed":2737,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2737,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["STRONG|Add event|","BUTTON|⟳ Shuffle|"]}
+{"page":"moving","seed":2737,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2737,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2737,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event|","BUTTON|⟳ Shuffle|"]}
+{"page":"moving","seed":2737,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2737,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["STRONG|Add event|","BUTTON|⟳ Shuffle|"]}
+{"page":"as it is","seed":2738,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2738,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2738,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2738,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["P|New event|","BUTTON|Create|"]}
+{"page":"as it is","seed":2738,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["P|New event|","BUTTON|Create|"]}
+{"page":"moving","seed":2738,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2738,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2738,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["P|New event|","BUTTON|Create|"]}
+{"page":"moving","seed":2738,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2738,"kind":"type","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["P|New event|","BUTTON|Create|"]}
+{"page":"as it is","seed":2739,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2739,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2739,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2739,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["B|Create event · step 1 of 4 · Time|","BUTTON|⟳ Modify|"]}
+{"page":"as it is","seed":2739,"kind":"type","truth":"changed","skipped":true}
+{"page":"moving","seed":2739,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2739,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2739,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["B|Create event · step 1 of 4 · Time|","BUTTON|⟳ Modify|"]}
+{"page":"moving","seed":2739,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2739,"kind":"type","truth":"changed","skipped":true}
+{"page":"as it is","seed":2740,"kind":"blank","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2740,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2740,"kind":"wait","truth":"untouched","ground":"untouched","naive":"untouched","restless":0,"sample":[]}
+{"page":"as it is","seed":2740,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":0,"sample":["DIV|New event · step 1 of 4 · Schedule|","LABEL|When|"]}
+{"page":"as it is","seed":2740,"kind":"type","truth":"changed","skipped":true}
+{"page":"moving","seed":2740,"kind":"blank","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2740,"kind":"wait","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2740,"kind":"open","truth":"changed","ground":"changed","naive":"changed","restless":2,"sample":["DIV|New event · step 1 of 4 · Schedule|","LABEL|When|"]}
+{"page":"moving","seed":2740,"kind":"round trip","truth":"untouched","ground":"untouched","naive":"changed","restless":2,"sample":[]}
+{"page":"moving","seed":2740,"kind":"type","truth":"changed","skipped":true}

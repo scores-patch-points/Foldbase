@@ -19,7 +19,7 @@ export function createRecorder({ log, writer = 'prentice', run = new Date().toIS
     return log.weave(h, { cell, kind, addr: `run:${run}:${n++}`, body, ...(of.length ? { of } : {}) }).id;
   };
   return {
-    record: (op, body, depth = 'Figure') => { if (op === 'EVA') throw new Error('a check goes through check(), with what was expected'); const id = write(op, depth, body); if (op === 'DEF') said.add(id); return id; },
+    record: (op, body, depth = 'Figure', of = []) => { if (op === 'EVA') throw new Error('a check goes through check(), with what was expected'); const id = write(op, depth, body, of); if (op === 'DEF') said.add(id); return id; },
     /** compare what was seen with what was said; refused without the saying */
     check: (expectation, body, depth = 'Figure') => { if (!said.has(expectation)) throw new Error('nothing was expected: no check without a DEF'); return write('EVA', depth, body, [expectation]); },
   };

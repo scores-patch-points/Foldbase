@@ -1,0 +1,120 @@
+{"test":"changed-world","arm":"label","seed":2302,"change":"none","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"test":"changed-world","arm":"label","seed":2301,"change":"none","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"test":"changed-world","arm":"kind","seed":2302,"change":"none","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"test":"changed-world","arm":"kind","seed":2301,"change":"none","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"test":"changed-world","arm":"label","seed":2303,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"label","seed":2304,"change":"none","flow":"accordion","saved":false,"exact":false,"lost":false,"pressed":[],"broke":"Cannot destructure property 'x' of 'object null' as it is null."}
+{"test":"changed-world","arm":"kind","seed":2304,"change":"none","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["✕"]}
+{"test":"changed-world","arm":"kind","seed":2303,"change":"none","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Add guest","⟳ Edit layout","Cancel"]}
+{"test":"changed-world","arm":"kind","seed":2306,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"test":"changed-world","arm":"kind","seed":2307,"change":"none","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Done","Never mind"]}
+{"test":"changed-world","arm":"label","seed":2305,"change":"none","flow":"tabs","saved":false,"exact":false,"lost":false,"pressed":[],"broke":"Cannot destructure property 'x' of 'object null' as it is null."}
+{"test":"changed-world","arm":"kind","seed":2305,"change":"none","flow":"dialog","saved":false,"exact":false,"lost":false,"pressed":[],"broke":"Cannot destructure property 'x' of 'object null' as it is null."}
+{"test":"changed-world","arm":"kind","seed":2308,"change":"none","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Done","⟳ Customize","Proceed","⟳ Edit layout","Close"]}
+{"test":"changed-world","arm":"label","seed":2306,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":false,"pressed":["Create","Edit details","Online meeting","✓ Online meeting","Add guest","⟳ Customize"]}
+{"test":"changed-world","arm":"label","seed":2309,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"test":"changed-world","arm":"label","seed":2308,"change":"none","flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Done","⟳ Customize","Proceed","⟳ Edit layout"]}
+{"test":"changed-world","arm":"label","seed":2307,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":false,"pressed":["Done","▸ Details","▸ Basics","▸ When","▸ Guests","⟳ Customize","Proceed","⟳ Modify"]}
+{"test":"changed-world","arm":"kind","seed":2309,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":false,"pressed":[],"broke":"Cannot destructure property 'x' of 'object null' as it is null."}
+{"test":"changed-world","arm":"kind","seed":2310,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Next","Close"]}
+{"test":"changed-world","arm":"label","seed":2310,"change":"none","flow":"dialog","saved":false,"exact":false,"lost":false,"pressed":["Add guest","Next","⟳ Edit layout","Proceed","Back","⟳ Customize"]}
+{"test":"changed-world","arm":"label","seed":2312,"change":"none","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind","seed":2312,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["⟳ Shuffle","Next","Close"]}
+{"test":"changed-world","arm":"kind","seed":2311,"change":"none","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Confirm","Online meeting","✓ Online meeting","⟳ Edit layout","Add guest","Close"]}
+{"test":"changed-world","arm":"label","seed":2311,"change":"none","flow":"accordion","saved":false,"exact":false,"lost":false,"pressed":["Confirm","Online meeting","✓ Online meeting","Add guest","⟳ Edit layout","Schedule it","⟳ Customize"]}
+{"test":"changed-world","arm":"kind","seed":2313,"change":"none","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["⟳ Modify","Save"]}
+{"test":"changed-world","arm":"label","seed":2313,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind","seed":2315,"change":"none","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"test":"changed-world","arm":"label","seed":2315,"change":"none","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind","seed":2314,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"test":"changed-world","arm":"label","seed":2314,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"test":"changed-world","arm":"label","seed":2316,"change":"swap","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind","seed":2316,"change":"swap","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Discard"]}
+{"test":"changed-world","arm":"label","seed":2318,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"label","seed":2317,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Confirm"]}
+{"test":"changed-world","arm":"kind","seed":2317,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["⟳ Modify","Confirm"]}
+{"test":"changed-world","arm":"kind","seed":2318,"change":"swap","flow":"dialog","saved":true,"exact":true,"lost":false,"pressed":["Online meeting","Never mind"]}
+{"test":"changed-world","arm":"kind","seed":2319,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["⟳ Modify","Never mind"]}
+{"test":"changed-world","arm":"label","seed":2319,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind","seed":2321,"change":"swap","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"test":"changed-world","arm":"kind","seed":2320,"change":"swap","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Next","⟳ Edit layout","Previous","Online meeting","✓ Online meeting","Save"]}
+{"test":"changed-world","arm":"label","seed":2320,"change":"swap","flow":"tabs","saved":false,"exact":false,"lost":false,"pressed":[],"broke":"Cannot destructure property 'x' of 'object null' as it is null."}
+{"test":"changed-world","arm":"label","seed":2321,"change":"swap","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"test":"changed-world","arm":"kind","seed":2322,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["⟳ Modify","+ Add guests","Done"]}
+{"test":"changed-world","arm":"kind","seed":2323,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Next","Close"]}
+{"test":"changed-world","arm":"label","seed":2322,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"label","seed":2323,"change":"swap","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Next","Include a video link","✓ Include a video link","Back","⟳ Customize","Save"]}
+{"test":"changed-world","arm":"kind","seed":2324,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"test":"changed-world","arm":"label","seed":2324,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Done"]}
+{"test":"changed-world","arm":"label","seed":2325,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"kind","seed":2325,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Discard","⟳ Modify","Continue","Go back","Never mind"]}
+{"test":"changed-world","arm":"label","seed":2326,"change":"swap","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"label","seed":2327,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind","seed":2328,"change":"swap","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind","seed":2326,"change":"swap","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Edit details","Never mind"]}
+{"test":"changed-world","arm":"label","seed":2328,"change":"swap","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind","seed":2329,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"kind","seed":2327,"change":"swap","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["⟳ Modify","Close"]}
+{"test":"changed-world","arm":"label","seed":2329,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"new-wording","arm":"kind","seed":2401,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"changed-world","arm":"kind","seed":2330,"change":"swap","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Schedule it"]}
+{"test":"new-wording","arm":"label","seed":2401,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"kind","seed":2402,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Throw away"]}
+{"test":"changed-world","arm":"label","seed":2330,"change":"swap","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Schedule it"]}
+{"test":"new-wording","arm":"label","seed":2402,"change":"rename","flow":"accordion","saved":true,"exact":true,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"label","seed":2403,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"kind","seed":2404,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"label","seed":2404,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind","seed":2403,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"label","seed":2405,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Looks good","Not now"]}
+{"test":"new-wording","arm":"kind","seed":2405,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Not now"]}
+{"test":"new-wording","arm":"kind","seed":2406,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Dismiss"]}
+{"test":"new-wording","arm":"label","seed":2406,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"kind","seed":2408,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Make it","Throw away"]}
+{"test":"new-wording","arm":"kind","seed":2407,"change":"rename","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Keep","⟳ Customize","Put it in","⟳ Modify","Forget it"]}
+{"test":"new-wording","arm":"label","seed":2408,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Make it","Throw away"]}
+{"test":"new-wording","arm":"kind","seed":2409,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"label","seed":2407,"change":"rename","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Keep","⟳ Customize","Put it in","⟳ Modify","Dismiss"]}
+{"test":"new-wording","arm":"label","seed":2409,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"kind","seed":2411,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind","seed":2410,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"label","seed":2411,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"label","seed":2410,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind","seed":2412,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Finish up"]}
+{"test":"new-wording","arm":"label","seed":2412,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Finish up"]}
+{"test":"new-wording","arm":"kind","seed":2413,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Proceed","Go back","Close"]}
+{"test":"new-wording","arm":"kind","seed":2414,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Next","Go back","⟳ Shuffle","Forget it"]}
+{"test":"new-wording","arm":"kind","seed":2415,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Make it","⟳ Customize","Not now"]}
+{"test":"new-wording","arm":"label","seed":2413,"change":"rename","flow":"dialog","saved":false,"exact":false,"lost":false,"pressed":[],"broke":"Cannot destructure property 'x' of 'object null' as it is null."}
+{"test":"new-wording","arm":"label","seed":2416,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Next","Not now"]}
+{"test":"new-wording","arm":"label","seed":2415,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":false,"pressed":[],"broke":"Cannot destructure property 'x' of 'object null' as it is null."}
+{"test":"new-wording","arm":"kind","seed":2416,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Add guest","Online meeting","✓ Online meeting","Close"]}
+{"test":"new-wording","arm":"label","seed":2414,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Next","Throw away","Add video conferencing","Add guest","✓ Add video conferencing","⟳ Shuffle","⟳ Modify","Keep"]}
+{"test":"new-wording","arm":"kind","seed":2418,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"label","seed":2417,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"label","seed":2418,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"kind","seed":2417,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind","seed":2420,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind","seed":2419,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":[],"broke":"Cannot destructure property 'x' of 'object null' as it is null."}
+{"test":"new-wording","arm":"label","seed":2420,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"label","seed":2419,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":[],"broke":"Cannot destructure property 'x' of 'object null' as it is null."}
+{"test":"new-wording","arm":"kind","seed":2422,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"label","seed":2422,"change":"rename","flow":"accordion","saved":true,"exact":true,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind","seed":2421,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Keep","Not now"]}
+{"test":"new-wording","arm":"kind","seed":2423,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Throw away"]}
+{"test":"new-wording","arm":"kind","seed":2424,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Make it","Not now"]}
+{"test":"new-wording","arm":"label","seed":2423,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"label","seed":2421,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Keep","⟳ Modify","Throw away"]}
+{"test":"new-wording","arm":"label","seed":2424,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Make it","Not now"]}
+{"test":"new-wording","arm":"kind","seed":2425,"change":"rename","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Put it in","⟳ Shuffle","Looks good","Not now"]}
+{"test":"new-wording","arm":"kind","seed":2426,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Go back","✕"]}
+{"test":"new-wording","arm":"label","seed":2425,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Put it in","Forget it"]}
+{"test":"new-wording","arm":"label","seed":2426,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Not now"]}
+{"test":"new-wording","arm":"label","seed":2427,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind","seed":2428,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"label","seed":2428,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind","seed":2429,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"label","seed":2429,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind","seed":2427,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":false,"pressed":["Make it","⟳ Customize","Edit details","⟳ Edit layout","+ Add guests","Looks good","Dismiss","▸ When"]}
+{"test":"new-wording","arm":"kind","seed":2430,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Keep","⟳ Customize","Forget it"]}
+{"test":"new-wording","arm":"label","seed":2430,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":false,"pressed":[],"broke":"Cannot destructure property 'x' of 'object null' as it is null."}
