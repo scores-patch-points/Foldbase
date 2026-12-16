@@ -640,7 +640,7 @@ function helperNote() {
 /* ---- Logins: a page, not a pop-up. Signing in is signing in on the service's own page, in the app's Browser where there is one, and the sign-in stays there.
    Keeping a copy of the mail inside the space is the older way (a helper and a service password), folded under Advanced. The list of sites is kept on this device, where the sign-ins are. ---- */
 const LOGIN_SITES = [['iCloud Mail', 'https://www.icloud.com/mail'], ['Fastmail', 'https://app.fastmail.com/'], ['Outlook', 'https://outlook.live.com/mail/'], ['Yahoo Mail', 'https://mail.yahoo.com/']];
-const loginSites = () => [...LOGIN_SITES, ...((window.CM && window.CM.SERVICES) || []).filter((x) => x.page).map((x) => [x.name, x.page])];   // the page-only services Connections knows
+const loginSites = () => [...LOGIN_SITES, ...((typeof CM !== 'undefined' && CM && CM.SERVICES) || []).filter((x) => x.page).map((x) => [x.name, x.page])];   // the page-only services Connections knows. CM is index.html's `let`, which is not on window
 const LOGINS_KEY = 'foldbase-logins';
 const loginsKept = () => { try { const a = JSON.parse(localStorage.getItem(LOGINS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
 const loginsKeep = (a) => { try { localStorage.setItem(LOGINS_KEY, JSON.stringify(a)); } catch (e) { /* this browser will not keep it */ } };
