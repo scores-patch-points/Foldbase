@@ -32,7 +32,12 @@
   // where this device may send is only the maker's word or its own (inbox/client.mjs); what only a linked device named is offered, never used
   const accounts = () => ENGINE.inboxAccounts().use;
   const offers = () => ENGINE.inboxAccounts().offered.filter((a) => EODB_ALWAYS_ON.reachable(a.server, location.hostname));
-  const mine = () => accounts().find((a) => a.server === localStorage.getItem('eodb-inbox-server')) || accounts()[0];
+  const mine = () => { const l = [...accounts()].sort((a, b) => !!b.ownerKeys - !!a.ownerKeys); return l.find((a) => a.server === localStorage.getItem('eodb-inbox-server')) || l[0]; };
+  // where answers are kept takes the owner's key for the inbox (inbox/client.mjs): without one the client says so and sends nothing
+  const ownersClient = async (a) => {
+    const C = await client(), at = await C.publisherFor(ENGINE, { server: a.server, accounts: accounts().filter((x) => x.server === a.server).map((x) => ({ ...x, alwaysOn: true })) });
+    return at ? C.inboxClient(at.account, undefined, { ownerKey: at.ownerKey }) : C.inboxClient(a);
+  };
   const host = (url) => { try { return new URL(url).host; } catch (e) { return url; } };
   const redraw = () => { if (U.sel === 'cloud') render(); };
 
@@ -112,7 +117,7 @@
     busy = true; say = yes ? 'Signing in to Filen…' : 'Disconnecting…'; redraw();
     try {
       if (yes) {
-        const a = mine(), s = await EODB_STORAGE.connectFilen(values, a ? (await client()).inboxClient(a) : null);
+        const a = mine(), s = await EODB_STORAGE.connectFilen(values, a ? await ownersClient(a) : null);
         say = s && !s.ok ? 'Your devices now store in Filen. Your cloud could not use it: ' + s.error : 'Filen is connected.';
       } else {
         await ENGINE.removeRoute('filen:foldbase'); await appendQ('filen=', { json: '' }); D = fold(); refreshLog(); say = 'Filen disconnected.';
@@ -123,7 +128,7 @@
   };
   window.cloudFilenToCloud = async () => {
     const a = mine(); if (!a || busy) return; busy = true;
-    try { const { email, ...session } = JSON.parse(D.filen); const s = await (await client()).inboxClient(a).setStorage({ kind: 'filen', ...session }); say = s.ok ? 'Your cloud stores in Filen too.' : 'Your cloud could not use it: ' + s.error; health = null; } catch (e) { say = e.message; }
+    try { const { email, ...session } = JSON.parse(D.filen); const s = await (await ownersClient(a)).setStorage({ kind: 'filen', ...session }); say = s.ok ? 'Your cloud stores in Filen too.' : 'Your cloud could not use it: ' + s.error; health = null; } catch (e) { say = e.message; }
     busy = false; redraw();
   };
 
@@ -230,19 +235,23 @@
     if (!await keepNow()) { busy = false; return redraw(); }   // saved first: the key for the cloud is kept inside this space, so there has to be one
     U.sel = 'cloud'; say = 'Connecting…'; redraw();   // saving for the first time goes to Home: come back
     try {
-      const had = accounts().find((a) => a.server === found.server);
+      // forms are published through an inbox whose owner's key this device holds, so only such an inbox counts as already connected
+      const C = await client(), here = accounts().filter((a) => a.server === found.server), known = here.length > 0;
+      let had = null;
+      for (const a of here) if (await C.heldOwnerKey(ENGINE, a.id)) { had = a; break; }
       if (!had) {
-        // a linked device may have connected this same server first: the person has now named it here, so its inbox (and the forms on it) is taken over
-        let theirs = offers().find((a) => a.server === found.server);
-        if (theirs) { try { await (await client()).inboxClient(theirs).items(); } catch (e) { theirs = null; } }
-        const account = theirs || await (await client()).newInbox({ server: found.server, operatorToken: found.token });
+        // another of the person's devices may have connected this same server first: the person has now named it here, so its inbox (and the forms on it) is taken over
+        let theirs = null;
+        for (const a of offers().filter((x) => x.server === found.server)) if (await C.heldOwnerKey(ENGINE, a.id)) { theirs = a; break; }
+        if (theirs) { try { await C.inboxClient(theirs).items(); } catch (e) { theirs = null; } }
+        const account = theirs || await C.newInbox({ server: found.server, operatorToken: found.token, seal: (text) => ENGINE.sealForOwners(text) });
         await appendQ(theirs ? 'inbox=' : 'inbox+', { id: account.id, json: JSON.stringify({ ...account, alwaysOn: true, registered: new Date().toISOString() }) }); D = fold(); await ENGINE.settle();
       }
       localStorage.setItem('eodb-inbox-server', found.server);
       await ENGINE.setRelayKey('relay:' + found.server, await ownerKeyOf(found));   // before syncing through it is turned on; when already connected, a newer code takes over
       pending = null; health = null; say = had ? 'Already connected.' : 'Connected and registered as an always-on server.';
       // wired in all the way: this space also syncs through it (locked), so other devices reach each other while one is off
-      if (!had && ENGINE.role !== 'guest') { try { await ENGINE.addRoute('relay:' + found.server, DEFAULT_ROUTES); refreshLog(); D = fold(); say += ' This space now syncs through it.'; } catch (e) { say += ' Syncing through it can be turned on below.'; } }
+      if (!known && ENGINE.role !== 'guest') { try { await ENGINE.addRoute('relay:' + found.server, DEFAULT_ROUTES); refreshLog(); D = fold(); say += ' This space now syncs through it.'; } catch (e) { say += ' Syncing through it can be turned on below.'; } }
     } catch (e) { say = 'Could not connect: ' + (e.message || e) + ' If you just set it up, give it a minute and try again.'; }
     busy = false; redraw();
   }
@@ -280,7 +289,7 @@
     if (what === 'remove' && !confirm('Stop using this storage?')) return;
     busy = true;
     try {
-      const c = (await client()).inboxClient(a);
+      const c = await ownersClient(a);
       const s = what === 'check' ? await c.checkStorage() : what === 'remove' ? await c.removeStorage() : await c.setStorage({ kind, ...values, verifier });
       if (what === 'save') { kind = ''; verifier = ''; }
       say = !s.kind ? 'Storage removed.' : s.ok ? 'Storage is working.' : 'Storage is not working: ' + s.error;

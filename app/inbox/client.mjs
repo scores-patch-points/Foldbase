@@ -1,13 +1,19 @@
 // inbox/client.mjs: the owner's side of a blind inbox (inbox/server.mjs). An inbox "account" is made on the device and kept in the space:
-// { server, id, secret, pub, priv, addresses: { <address>: { label } } }. The server is given only the public key and a fingerprint of the secret.
+// { server, id, secret, pub, priv, addresses: { <address>: { label } }, ownerKeys }. The server is given only the public key and a fingerprint of each of its two keys.
+// `secret` is read by every member of the space, and collects and closes. Opening an address, its page, an automation and where answers are kept take the owner's key: it is in the space only as
+// `ownerKeys`, sealed to the owner's devices (engine.mjs sealForOwners).
 // Read what a space holds with inboxAccounts(), never straight from the log: it decides whose word says where to send.
 import { newInboxKey, randomHex } from '../forms.mjs';
 
 const sha = async (s) => [...new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const fetched = (...a) => globalThis.fetch(...a);
+const HEX64 = /^[0-9a-f]{64}$/;   // regex-ok: key format
+const OWNER_KEY = 'foldbase-inbox-owner/1';
+const ownerText = (id, key) => JSON.stringify({ v: OWNER_KEY, id, key });
+export const NOT_THE_OWNERS = 'This device cannot publish through this server. Connect the server again under My cloud, or open Foldbase on the device that connected it and then try again here.';
 async function ok(r) {
   if (r.ok) return r;
-  throw Object.assign(new Error(r.status === 401 ? 'The inbox server refused the token.' : r.status === 413 ? 'Too large for the inbox server.' : `The inbox server answered ${r.status}.`), { status: r.status });
+  throw Object.assign(new Error(r.status === 401 ? 'The inbox server refused the token.' : r.status === 403 ? NOT_THE_OWNERS : r.status === 413 ? 'Too large for the inbox server.' : `The inbox server answered ${r.status}.`), { status: r.status });
 }
 
 /** where the server is: an https origin (or this computer, for trying it out) */
@@ -47,16 +53,68 @@ export function inboxAccounts(entries, own = () => false) {
   return { use: [...use.values()], offered: [...offered.values()] };
 }
 
-export async function newInbox({ server, operatorToken, fetcher = fetched }) {
-  const account = { server: serverOrigin(server), id: randomHex(16), secret: randomHex(32), ...(await newInboxKey()), addresses: {} };
-  await ok(await fetcher(`${account.server}/v1/inboxes`, { method: 'POST', headers: { Authorization: `Bearer ${operatorToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: account.id, secretHash: await sha(account.secret), pub: account.pub }) }));
-  return account;
+/** open a new inbox. `seal` is the space's sealForOwners, which is how the owner's key gets into `ownerKeys`. The key itself is on the returned account for this device to use now, and is not
+ *  enumerable: writing the account into the space, or copying it, never carries it. */
+export async function newInbox({ server, operatorToken, seal, fetcher = fetched }) {
+  const account = { server: serverOrigin(server), id: randomHex(16), secret: randomHex(32), ...(await newInboxKey()), addresses: {} }, ownerKey = randomHex(32);
+  await ok(await fetcher(`${account.server}/v1/inboxes`, { method: 'POST', headers: { Authorization: `Bearer ${operatorToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: account.id, secretHash: await sha(account.secret), ownerHash: await sha(ownerKey), pub: account.pub }) }));
+  if (seal) account.ownerKeys = await seal(ownerText(account.id, ownerKey));
+  return Object.defineProperty(account, 'ownerKey', { value: ownerKey });
 }
 
-export function inboxClient(account, fetcher = fetched) {
-  const call = async (p, init = {}) => ok(await fetcher(`${account.server}/v1/inboxes/${account.id}/${p}`, { cache: 'no-store', ...init, headers: { Authorization: `Bearer ${account.secret}`, ...(init.headers || {}) } }));
-  const asked = async (p, init) => {
-    const r = await fetcher(`${account.server}/v1/inboxes/${account.id}/${p}`, { cache: 'no-store', ...init, headers: { Authorization: `Bearer ${account.secret}`, 'Content-Type': 'application/json' } });
+/** the owner's key for inbox `id`, where this device can open it, or null. Only what one of the owner's devices wrote, or this device itself, is read: a key that somebody else sealed here is not one. */
+export async function heldOwnerKey(space, id) {
+  const who = space.owner(), entries = space.viewAll();
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if ((e.op !== 'inbox+' && e.op !== 'inbox=') || !e.body || e.body.id !== id || !who.wrote(e)) continue;
+    let k = null; try { k = JSON.parse(await space.openForMe(JSON.parse(e.body.json).ownerKeys)); } catch { continue; }
+    if (k && k.v === OWNER_KEY && k.id === id && HEX64.test(k.key)) return k.key;
+  }
+  return null;
+}
+
+/** where this device can publish, among `accounts`: an inbox it holds the owner's key for, the one that has `address` first, then one at `server`. -> { account, ownerKey }, or null */
+export async function publisherFor(space, { address = null, server = null, accounts = space.inboxAccounts().use } = {}) {
+  const held = [];
+  for (const account of accounts) {
+    if (account.alwaysOn === false) continue;
+    const ownerKey = await heldOwnerKey(space, account.id);
+    if (ownerKey) held.push({ account, ownerKey });
+  }
+  return held.find((x) => address && x.account.addresses?.[address]) || held.find((x) => server && x.account.server === server) || held[0] || null;
+}
+
+/** give each inbox's owner's key to whichever of the owner's devices does not have it yet: one marked as theirs since it was sealed. Run on a device that holds it. -> how many inboxes it wrote for */
+export async function shareOwnerKeys(space) {
+  if (!space.owner().here) return 0;
+  let wrote = 0;
+  for (const account of space.inboxAccounts().use) {
+    const key = await heldOwnerKey(space, account.id);
+    if (!key) continue;
+    const given = new Set(), who = space.owner();
+    for (const e of space.viewAll()) {
+      if ((e.op !== 'inbox+' && e.op !== 'inbox=') || !e.body || e.body.id !== account.id || !who.wrote(e)) continue;
+      try { for (const device of Object.keys(JSON.parse(e.body.json).ownerKeys || {})) given.add(device); } catch { /* not an account */ }
+    }
+    const ownerKeys = await space.sealForOwners(ownerText(account.id, key));
+    if (Object.keys(ownerKeys).every((device) => given.has(device))) continue;
+    space.append('inbox=', { id: account.id, json: JSON.stringify({ ...account, ownerKeys }) });
+    wrote++;
+  }
+  return wrote;
+}
+
+/** the calls to one inbox. What takes the owner's key is sent with `ownerKey`, and is not sent at all without one. */
+export function inboxClient(account, fetcher = fetched, { ownerKey = account.ownerKey } = {}) {
+  const bearer = (owners) => {
+    if (!owners) return account.secret;
+    if (!ownerKey) throw Object.assign(new Error(NOT_THE_OWNERS), { code: 'NOT_THE_OWNERS' });
+    return ownerKey;
+  };
+  const call = async (p, init = {}, owners = false) => ok(await fetcher(`${account.server}/v1/inboxes/${account.id}/${p}`, { cache: 'no-store', ...init, headers: { Authorization: `Bearer ${bearer(owners)}`, ...(init.headers || {}) } }));
+  const asked = async (p, init, owners = false) => {
+    const r = await fetcher(`${account.server}/v1/inboxes/${account.id}/${p}`, { cache: 'no-store', ...init, headers: { Authorization: `Bearer ${bearer(owners)}`, 'Content-Type': 'application/json' } });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(r.status === 404 && (!d.error || d.error === 'no route') ? 'This inbox server cannot do that.' : d.error || `The inbox server answered ${r.status}.`), { status: r.status });
     return d;
@@ -66,18 +124,18 @@ export function inboxClient(account, fetcher = fetched) {
     status: () => asked('status'),
     /** the owner's extra storage: { kind, ok, error, checked, holding }, or { kind: null } */
     storage: () => asked('storage'),
-    setStorage: (config) => asked('storage', { method: 'PUT', body: JSON.stringify(config) }),
+    setStorage: (config) => asked('storage', { method: 'PUT', body: JSON.stringify(config) }, true),
     checkStorage: () => asked('storage/check', { method: 'POST' }),
-    removeStorage: () => asked('storage', { method: 'DELETE' }),
+    removeStorage: () => asked('storage', { method: 'DELETE' }, true),
     /** an automation run in the owner's cloud for one address: { on, ok, error, ran, runs, every } */
     automation: (a) => asked(`automation/${a}`),
-    setAutomation: (a, body) => asked(`automation/${a}`, { method: 'PUT', body: JSON.stringify(body) }),
+    setAutomation: (a, body) => asked(`automation/${a}`, { method: 'PUT', body: JSON.stringify(body) }, true),
     removeAutomation: (a) => asked(`automation/${a}`, { method: 'DELETE' }),
     sendUrl: (a) => `${account.server}/in/${a}`,
     pageUrl: (a) => `${account.server}/f/${a}`,
-    on: async (a) => { await call(`addresses/${a}`, { method: 'PUT' }); },
+    on: async (a) => { await call(`addresses/${a}`, { method: 'PUT' }, true); },
     off: async (a) => { await call(`addresses/${a}`, { method: 'DELETE' }); },
-    page: async (a, html) => { await call(`addresses/${a}/page`, { method: 'PUT', headers: { 'Content-Type': 'text/html' }, body: html }); },
+    page: async (a, html) => { await call(`addresses/${a}/page`, { method: 'PUT', headers: { 'Content-Type': 'text/html' }, body: html }, true); },
     /** `runsEvery` (seconds) is said by your own machine that runs automations, so a Cloudflare inbox leaves them to it */
     items: async (runsEvery) => (await (await call('items', runsEvery ? { headers: { 'X-Foldbase-Runs-Every': String(runsEvery) } } : {})).json()).items,
     get: async (name) => new Uint8Array(await (await call(`items/${name}`)).arrayBuffer()),

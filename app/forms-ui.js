@@ -182,9 +182,10 @@
     catch (e) { if (e.status === 404) return drawAutoPanel({ on: false, noCloud: true }); const el = document.getElementById('fu-auto'); if (el) el.innerHTML = '<p class="note">' + esc(e.message) + '</p>'; }
   }
   async function autoAction(what) {
-    const el = document.getElementById('fu-auto'), account = inboxHere(); if (!el || !account) return;
+    const el = document.getElementById('fu-auto'); if (!el || !inboxHere()) return;
     if ((what === 'auto-mine' || what === 'auto-cloud') && !ENGINE.owner().here) return status(NOT_HERE);
-    const c = I.inboxClient(account), was = JSON.parse(el.dataset.status || '{"on":false}');
+    const at = await I.publisherFor(ENGINE, { address: FU.id, server: inboxHere().server, accounts: servers() });
+    const c = I.inboxClient(at ? at.account : inboxHere(), undefined, { ownerKey: at && at.ownerKey }), was = JSON.parse(el.dataset.status || '{"on":false}');
     // the key is taken back from Cloudflare before anything else changes: if that fails, nothing else does
     const takeBack = async () => (was.noCloud ? was : c.removeAutomation(FU.id));
     const unwatch = () => { for (const t of answerTriggers()) ENGINE.append('retract', { of: t.id }); };
@@ -246,7 +247,7 @@
   }
   async function storageAction(what) {
     const el = document.getElementById('fu-storage'), account = inboxHere(); if (!el || !account) return;
-    const c = I.inboxClient(account), was = JSON.parse(el.dataset.status || '{"kind":null}');
+    const c = I.inboxClient(account, undefined, { ownerKey: await I.heldOwnerKey(ENGINE, account.id) }), was = JSON.parse(el.dataset.status || '{"kind":null}');
     const values = Object.fromEntries([...el.querySelectorAll('[data-s]')].map((i) => [i.dataset.s, storageForm.kind === 'filen' && i.dataset.s === 'password' ? i.value : i.value.trim()]));
     try {
       if (what === 'dropbox') {
@@ -359,13 +360,23 @@
   /* ---- publishing ---- */
   const pageFor = async (server) => F.buildPage({ id: FU.id, conf: FU.conf, pub: FU.conf.key.pub, submit: server + '/in/' + FU.id, lib: await library() });   // '' = the address the page came from
   async function publishInbox() {
-    const account = chosen();
-    if (!account) throw new Error('A form needs an always-on server. Register one under My cloud.');
-    const box = I.inboxClient(account);
+    const near = chosen();
+    if (!near) throw new Error('A form needs an always-on server. Register one under My cloud.');
+    // a page is put up with the owner's key for the inbox, so it goes through one this device holds that key for
+    await I.shareOwnerKeys(ENGINE);
+    const at = await I.publisherFor(ENGINE, { address: FU.id, server: near.server, accounts: servers() });
+    if (!at) throw new Error(I.NOT_THE_OWNERS);
+    const account = at.account, box = I.inboxClient(account, undefined, { ownerKey: at.ownerKey });
     try { await box.items(); } catch (e) { throw new Error('Your server is not answering, so it cannot receive. Check it under My cloud.'); }
+    // an address stays with the inbox that opened it, so a form that was published through another one gets a new link
+    try { await box.on(FU.id); } catch (e) {
+      if (e.status !== 409) throw e;
+      FU.id = F.randomHex(16); FU.created = false; FU.json = null; await save();
+      await box.on(FU.id);
+    }
     account.addresses[FU.id] = { label: TB(FU.tb).name };
-    await appendQ('inbox=', { id: account.id, json: JSON.stringify(account) }); D = fold(); await ENGINE.settle();   // kept before anything is sent to it
-    await box.on(FU.id); await box.page(FU.id, await pageFor(''));   // relative: the page posts to whatever address it was opened at
+    await appendQ('inbox=', { id: account.id, json: JSON.stringify(account) }); D = fold(); await ENGINE.settle();   // kept before anything is served
+    await box.page(FU.id, await pageFor(''));   // relative: the page posts to whatever address it was opened at
     FU.conf.server = account.server; localStorage.setItem('eodb-inbox-server', account.server);
   }
   async function publish(button) {
@@ -424,6 +435,7 @@
   async function collectAll() {
     if (collecting || !window.ENGINE_READY || document.hidden) return;
     const forms = new Set(((D && D.forms) || []).map((x) => x.tb));
+    if (inboxes().length) try { await load(); await I.shareOwnerKeys(ENGINE); } catch (e) { /* tried again in a minute */ }
     if (!forms.size) return;
     collecting = true;
     try {   // asking also makes the inbox test the storage again when its last answer is old
