@@ -1,27 +1,45 @@
 // gdrive-ui.js: Google Drive as a place to keep locked copies of a space, in Settings > Backup. The place and its sign-in are gdrive.mjs (window.EODB_GDRIVE). Waiting for
 // Google, and making your own Google app first if you have none, happen in the dialog Mail has for Gmail (gmail-ui.js), opened `for: 'drive'`. A web sign-in lasts about
-// an hour: the place then says it is signed out and offers Sign in again.
+// an hour: the place then says it is signed out and offers Sign in again. In the desktop app the app holds the sign-in (desktop/gmail-signin.cjs) and keeps it.
 'use strict';
 
-const GDRIVE = { waiting: null, error: '', drawn: '' };
+// desk: what the desktop app last said of its sign-in, or null until it has
+const GDRIVE = { waiting: null, error: '', drawn: '', desk: null };
+const gdriveDesk = () => (window.foldbaseHost && window.foldbaseHost.gmail && window.foldbaseHost.gmail.drive) || null;
+async function gdriveAsk(what) {
+  const r = await gdriveDesk()[what]();
+  if (!r) throw new Error('The app did not answer.');
+  if (r.error) throw Object.assign(new Error(r.error), { code: r.code });
+  GDRIVE.desk = r; return r;
+}
 const gdriveIdOf = (uri) => uri.slice('gdrive:'.length);
 const gdriveUri = () => (ENGINE.routeList().find((r) => r.uri.startsWith('gdrive:')) || {}).uri || '';
 /** the client id this device signs in with, for the place made with `id` ('' before there is one): its own where that is of the same Google project, else the place's */
 const gdriveClient = (id) => { const mine = gmailClientId(); return !id || window.EODB_GDRIVE.sameProject(mine, id) ? mine : id; };
-/** not in the Android app (Google refuses a sign-in in its window), not in a desktop app window (a popup from it answers nobody), not with outside services off */
-const gdriveHere = () => !!window.EODB_GDRIVE && !window.EODB_SHELL && !window.foldbaseHost && !guard('private');
-const gdriveSignedIn = (id) => !!window.EODB_GDRIVE.savedToken(id);
+/** not in the Android app (Google refuses a sign-in in its window), not in a desktop app window from before this (a popup from it answers nobody), not with outside services off */
+const gdriveHere = () => !!window.EODB_GDRIVE && !window.EODB_SHELL && (!window.foldbaseHost || !!gdriveDesk()) && !guard('private');
+const gdriveSignedIn = (id) => (gdriveDesk() ? !!GDRIVE.desk && GDRIVE.desk.signedIn && window.EODB_GDRIVE.sameProject(GDRIVE.desk.clientId, id) : !!window.EODB_GDRIVE.savedToken(id));
 
 function gdriveCancel() { const w = GDRIVE.waiting; GDRIVE.waiting = null; if (w) w.cancel(); }
 
 /** add Drive, or sign in to the Drive this space already has. Called from the tap itself: the Google window opens from it. */
 async function gdriveConnect() {
-  const uri = gdriveUri(), as = gdriveClient(uri ? gdriveIdOf(uri) : ''), id = uri ? gdriveIdOf(uri) : as;
+  const uri = gdriveUri(), desk = gdriveDesk();
+  let id = uri ? gdriveIdOf(uri) : '', go;
   GDRIVE.error = '';
-  if (!window.EODB_GMAIL.isClientId(as)) return gmailDialog('setup', { for: 'drive' });
   gdriveCancel();
   try {
-    const go = window.EODB_GDRIVE.signIn(id, { as });   // before any await, or the browser blocks the window
+    if (desk) {
+      GMAIL.desk = await gmailAsk('status');   // the client this computer has, and the pages the walkthrough shows
+      if (!GMAIL.desk.configured) return gmailDialog('setup', { for: 'drive' });
+      id ||= GMAIL.desk.clientId;
+      if (!window.EODB_GDRIVE.sameProject(GMAIL.desk.clientId, id)) throw new Error('This space’s Google Drive belongs to another Google app. Add a Desktop app client to that same Google project, and give Foldbase its file.');
+      go = { done: gdriveAsk('signIn'), cancel: () => { gmailDesk().cancel(); } };
+    } else {
+      const as = gdriveClient(id); id ||= as;
+      if (!window.EODB_GMAIL.isClientId(as)) return gmailDialog('setup', { for: 'drive' });
+      go = window.EODB_GDRIVE.signIn(id, { as });   // before any await, or the browser blocks the window
+    }
     GDRIVE.waiting = go; gmailDialog('wait', { for: 'drive' });
     await go.done; if (GDRIVE.waiting !== go) return;
     await window.EODB_GDRIVE.driveCarrier(id).list();   // a folder that cannot be read is said now, not left as a place that never works
@@ -46,6 +64,7 @@ function gdriveRow(uri) {
   if (!uri.startsWith('gdrive:')) return null;
   const id = gdriveIdOf(uri), signed = gdriveSignedIn(id);
   GDRIVE.drawn = String(signed);
+  if (gdriveDesk() && !GDRIVE.desk) { gdriveLook(); return { note: '', button: '' }; }
   if (signed || !gdriveHere()) return { note: '', button: '' };
   const before = localStorage.getItem('eodb-gdrive') === id;
   return { note: before ? 'Signed out' : 'Sign in on this device to use it', button: '<button class="b p" onclick="gdriveConnect()">' + (before ? 'Sign in again' : 'Sign in') + '</button>' };
@@ -60,10 +79,15 @@ function gdriveAddHtml() {
 function gdriveForget(uri) {
   if (!uri.startsWith('gdrive:')) return;
   window.EODB_GDRIVE.forgetToken(gdriveIdOf(uri)); localStorage.removeItem('eodb-gdrive');
+  if (gdriveDesk()) gdriveAsk('forget').catch(() => { /* it stays signed in, and uses nothing */ });
 }
 
-// the hour can end, or Google can end the sign-in, while Settings is open: the row says so without a reload. typed gap: how often it looks
-setInterval(() => {
+/** the hour can end, or Google can end the sign-in, while Settings is open: the row says so without a reload */
+async function gdriveLook() {
   if (!GDRIVE.drawn || typeof ENGINE === 'undefined' || !ENGINE || U.sel !== 'profile') return;
-  const uri = gdriveUri(); if (uri && String(gdriveSignedIn(gdriveIdOf(uri))) !== GDRIVE.drawn) render();
-}, 5000);
+  const uri = gdriveUri(); if (!uri) return;
+  const before = GDRIVE.desk;
+  if (gdriveDesk()) { try { await gdriveAsk('status'); } catch { return; } }
+  if (String(gdriveSignedIn(gdriveIdOf(uri))) !== GDRIVE.drawn || (gdriveDesk() && !before)) render();
+}
+setInterval(gdriveLook, 5000);   // typed gap: how often it looks

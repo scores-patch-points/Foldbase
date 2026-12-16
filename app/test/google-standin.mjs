@@ -45,6 +45,8 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
     const form = new URLSearchParams(u.pathname.startsWith('/upload/') ? '' : text);
     state.seen.push({ method: req.method, path: u.pathname, query: Object.fromEntries(q), form: Object.fromEntries(form), auth: req.headers.authorization || '', cookie: req.headers.cookie || '', ua: req.headers['user-agent'] || '' });
     if (req.method === 'OPTIONS') return send(204, '');
+    // not Google's: what a test in another process asks about, in counts
+    if (u.pathname === '/__look') return send(200, { files: state.files.length, grants: state.seen.filter((s) => s.path === '/token').map((s) => s.form.grant_type), asked: state.seen.filter((s) => s.path === '/o/oauth2/v2/auth').map((s) => s.query.scope) });
 
     if (u.pathname === '/o/oauth2/v2/auth' || u.pathname === '/consent') {
       const back = q.get('redirect_uri') || '', type = q.get('response_type');
