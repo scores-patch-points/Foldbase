@@ -28,7 +28,7 @@ You press everything on Google's pages. The procedure is `setup/own-app.mjs`. Th
 
 Nothing is built into Foldbase: there is no shared client ID. Each person makes an app in their own Google account, used only by them.
 
-1. <https://console.cloud.google.com/> asks for [2-Step Verification](https://docs.cloud.google.com/docs/authentication/mfa-requirement) on personal accounts too, so turn that on first. Make a new project, for example "Foldbase Mail".
+1. <https://console.cloud.google.com/> asks for [2-Step Verification](https://docs.cloud.google.com/docs/authentication/mfa-requirement) on personal accounts too, so turn that on first. Make a new project. Call it, and the app and client below, anything that does not say what it is for: the walkthrough makes up two words.
 2. APIs & Services → Library → **Gmail API** → Enable.
 3. **Google Auth Platform** → Branding: app name, support email, developer contact.
 4. User type. For an app only you use, choose **Personal** when you first set up Google Auth Platform, if it is offered. Google [says](https://support.google.com/cloud/answer/15549945) a Personal app needs no verification, shows no unverified-app warning and is not cut off after 7 days. It is a one-time choice: only the account that made the app can ever use it, and an External app cannot be switched.

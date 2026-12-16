@@ -162,7 +162,7 @@ function gmailSetupDialog() {
 
 /* ---- your own Google app, walked through ---- */
 const GMAIL_GUIDE = { at: -1, file: '', why: '', watch: null };
-const gmailProject = () => { let p = localStorage.getItem('eodb-gmail-project'); if (!p) { p = window.EODB_OWNAPP.newProjectId(); localStorage.setItem('eodb-gmail-project', p); } return p; };
+const gmailProject = () => { let p = localStorage.getItem('eodb-gmail-project'); if (!p || p.startsWith('foldbase-')) { p = window.EODB_OWNAPP.newProjectId(); localStorage.setItem('eodb-gmail-project', p); } return p; };   // a foldbase- id is from before project names were neutral
 const gmailSteps = () => window.EODB_OWNAPP.steps({ project: gmailProject(), desktop: !!gmailDesk(), redirect: gmailDesk() ? '' : window.EODB_GMAIL.redirectUri(), at: (gmailDesk() && GMAIL.desk && GMAIL.desk.at) || gmailAt() });
 function gmailGuideUnwatch() { if (GMAIL_GUIDE.watch) clearInterval(GMAIL_GUIDE.watch); GMAIL_GUIDE.watch = null; }
 function gmailGuideTo(n) { gmailGuideUnwatch(); GMAIL_GUIDE.at = n; GMAIL_GUIDE.why = ''; GMAIL.error = ''; gmailDialog('guide'); }
