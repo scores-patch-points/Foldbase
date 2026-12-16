@@ -4,7 +4,8 @@
 //                           checked. The relay (or whoever runs it) sees object names, sizes and timing, never contents.
 // Nothing here names or assumes a particular server: the relay address is data in the share link.
 import { PharosError, sha256 } from './vendor/pharos/core.mjs';
-import { PASS_HEADER, KEY_HEADER, OWNER_ONLY, passFor } from './keys/def-ground/box.mjs';
+import { PASS_HEADER, KEY_HEADER, OWNER_ONLY, passFor, boxOf } from './keys/def-ground/box.mjs';
+import { paying } from './relay-work.mjs';
 import { seal as sealEnvelope, open as openEnvelope, isEnvelope, EPOCH_LEN, ZERO_EPOCH } from './keys/ins-figure/envelope.mjs';
 const te = new TextEncoder();
 const httpErr = (r, what) => Object.assign(new Error(`relay ${what} failed: ${r.status}`), { status: r.status });
@@ -19,7 +20,7 @@ export function httpCarrier(base, { spaceKey, ownerKey, waitMs } = {}) {
   const url = (p) => base.replace(/\/+$/, '') + p;
   let pass = null, plain = false;
   const call = async (p, opts = {}) => {
-    const headers = spaceKey ? { [PASS_HEADER]: await (pass ||= passFor(spaceKey, base)) } : {}, key = opts.method === 'PUT' && ownerKey && ownerKey();
+    const headers = { ...opts.headers, ...(spaceKey ? { [PASS_HEADER]: await (pass ||= passFor(spaceKey, base)) } : {}) }, key = opts.method === 'PUT' && ownerKey && ownerKey();
     if (key) headers[KEY_HEADER] = key;
     if (plain) { const r = await fetchT(url(p), opts, waitMs); if (r.status !== 401) return r; plain = false; }   // 401: it has boxes now
     try { return await fetchT(url(p), { ...opts, headers }, waitMs); }
@@ -37,7 +38,8 @@ export function httpCarrier(base, { spaceKey, ownerKey, waitMs } = {}) {
     /** ask the relay to forget this space: it erases the box this pass opens. A request, not a proof; a relay on older code answers 405 and keeps it. */
     async erase() { const r = await call('/o', { method: 'DELETE' }); if (!r.ok) throw httpErr(r, 'erase'); },
     async putNew(name, bytes) {
-      const r = await call('/o/' + encodeURIComponent(name), { method: 'PUT', body: bytes });
+      // a relay that anyone may put into can ask for work first (relay-work.mjs): it is done here, and the put sent again
+      const r = await paying((headers) => call('/o/' + encodeURIComponent(name), { method: 'PUT', body: bytes, headers }), async () => ({ box: await boxOf(await (pass ||= passFor(spaceKey, base))), name, size: bytes.length }));
       if (r.status === 409) throw Object.assign(new Error(`${name} exists with different bytes; carriers never overwrite`), { status: 409 });
       if (r.status === 403) throw Object.assign(new Error(OWNER_ONLY), { status: 403 });
       if (r.status === 507) throw Object.assign(new Error(await r.text().catch(() => 'this relay is full')), { status: 507 });   // full, not too big: never a reason to send smaller pieces (relay limits, limits.mjs)
@@ -57,7 +59,7 @@ export function mailboxCarrier(base, token, { waitMs } = {}) {
     async get(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { headers }, waitMs); if (r.status === 404) return null; if (!r.ok) throw bad(r, 'get'); return new Uint8Array(await r.arrayBuffer()); },
     async del(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { method: 'DELETE', headers }, waitMs); if (!r.ok && r.status !== 404) throw bad(r, 'delete'); },
     async putNew(name, bytes) {
-      const r = await fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers, body: bytes }, waitMs);
+      const r = await paying((more) => fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes }, waitMs), () => ({ box: 'mailbox', name, size: bytes.length }));   // a mailbox nobody owns asks for work from whoever has no token
       if (r.status === 409) throw Object.assign(new Error(`${name} exists; carriers never overwrite`), { status: 409 });
       if (!r.ok) throw bad(r, 'put');
     },

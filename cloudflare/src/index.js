@@ -3,10 +3,12 @@
 // Everything it stores is sealed bytes (AES-GCM) from the client; it never reads them.
 // Each space has its own box, opened by a pass (app/keys/def-ground/box.mjs): without one nothing can be listed, read or put, apart from a shared file by its exact
 // name and a one-time pairing drop. With the secret RELAY_KEY set, only a request carrying it can start a NEW box; without it anyone may start their own.
+// With the variable WORK set to 1 (and no RELAY_KEY), starting a box and filling one past its allowance cost the sender some work (app/relay-work.mjs). Off unless set.
 import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONLY } from '../../app/keys/def-ground/box.mjs';
 import { parseAllow, allows, clientAddress } from '../../app/gate.mjs';
 import { pull } from '../../app/pull.mjs';
 import { limits as limitsOf, fromVars, mayPut, mayPair } from '../../app/limits.mjs';
+import * as Work from '../../app/relay-work.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -146,10 +148,15 @@ export default {
         const L = limitsFor(env), now = Date.now();
         let use = await env.DB.prepare('SELECT bytes, objects FROM box_use WHERE box = ?').bind(box).first();
         if (!use) use = await env.DB.prepare('SELECT COALESCE(SUM(LENGTH(value)), 0) AS bytes, COUNT(*) AS objects FROM boxed WHERE box = ?').bind(box).first();
-        const isNew = !use.objects;
+        const isNew = !use.objects, W = env.WORK === '1' && !env.RELAY_KEY ? Work.settings(Work.fromVars(env)) : null;
         if (isNew) await sweepIdle(env, L, now);   // make room before saying no
-        const boxes = isNew && L.boxes ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM box_use').first()).n : 0;
+        const boxes = (isNew || W) && L.boxes ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM box_use').first()).n : 0;
         const total = L.totalBytes ? (await env.DB.prepare('SELECT COALESCE(SUM(bytes), 0) AS n FROM box_use').first()).n : 0;
+        if (W) {
+          const size = body.byteLength, bits = Work.price(W, L, { size, isNew, used: use.bytes, total, boxes });
+          if (bits && !Work.paysFor(request.headers.get(Work.WORK_HEADER), { box, name, size, bits, now })) return say(428, Work.ask(bits, now));
+          const full = Work.room(W, L, { size, total, paid: bits > 0 }); if (full) return say(full.status, full.why);
+        }
         const no = mayPut(L, { size: body.byteLength, use, isNew, boxes, total });
         if (no) return say(no.status, no.why);
         await env.DB.batch([

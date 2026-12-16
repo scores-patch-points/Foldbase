@@ -1,0 +1,106 @@
+// relay-work.mjs: what a put into a box nobody owns costs the sender, so that one flooder cannot fill a relay for everyone. Used by the client (net.mjs) and by the three places that hold sealed bytes:
+// relay.mjs, the Cloudflare Worker, and a mailbox started with --open.
+//
+// A relay that anyone may put into knows nothing about who is putting, and is not to learn anything: no accounts, no addresses, no cookies. So what it asks for is work: a number that, hashed with the
+// put it is for, comes out with enough leading zero bits. Checking it is one hash. Finding it is 2^bits of them on average.
+//
+// THE RULE
+//   - A put is FREE while its box stays inside the box's own allowance. A space that is already here and small is never asked for anything, however full the relay is getting.
+//   - Starting a box, and putting past the allowance, is PAID for. The price rises with the size of the put past the allowance, and with how full the pool is.
+//   - The last part of the pool is NOT SOLD: paid puts stop short of it, and what is left is for the free puts of spaces already here.
+//   - A proof names the box, the object, its size and the hour. It buys that one put, at that relay's clock, and cannot be saved up or spent twice.
+//
+// WHAT THIS DOES NOT DO. It bounds what a sender can take for what it is willing to compute. It does not stop one with a great deal of hardware, or one that starts its boxes slowly over days. A relay
+// that must hold against those has an owner key (box.mjs: only its holder starts a box), and a relay with an owner key asks nobody for work.
+import { sha256 } from './vendor/pharos/core.mjs';
+import { FULL_RELAY } from './limits.mjs';
+
+export const WORK_HEADER = 'x-relay-work';
+const KB = 1024, HOUR = 60 * 60 * 1000;
+/**
+ * typed gaps: every number here is hand-set, and none is measured against real traffic. An operator sets their own (fromVars). What the work costs was measured once, to know the order of it (exploratory,
+ * 15 Dec 2026, this hash in Node 24 on one Mac at a load average near 300): 46,000 hashes a second, so the 16 bits to start a box took about 1.4 s there. A browser and an idle machine will differ.
+ */
+export const DEFAULTS = {
+  freeBytes: 1024 * KB,   // what a box holds before a put into it costs anything
+  boxBits: 16,            // starting a box, with the pool empty
+  unitBytes: 64 * KB,     // past the allowance: unitBits for a put of up to this, and one bit more each time the put doubles
+  unitBits: 12,
+  pressureBits: 10,       // added to every price in proportion to how full the pool is: nothing when it is empty, this when it is full
+  reserve: 0.2,           // the share of the pool that is not sold
+};
+/** typed gap: hand-set. The most a device will compute for one put (2^22 hashes on average) before it says the relay asks too much. */
+export const MOST_BITS = 22;
+
+const num = (v, d) => { if (v === undefined || v === null || v === '') return d; const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : d; };
+/** the settings to use: what was given, over the defaults. Anything that is not a number of zero or more is ignored. */
+export const settings = (given = {}) => Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, num(given[k], DEFAULTS[k])]));
+/** the settings named in environment or Worker variables: <prefix>WORK_FREE_KB, WORK_BOX_BITS, WORK_UNIT_BITS, WORK_PRESSURE_BITS */
+export function fromVars(vars = {}, prefix = '') {
+  const get = (k) => vars[`${prefix}WORK_${k}`], kb = get('FREE_KB');
+  return settings({ freeBytes: kb === undefined || kb === '' ? undefined : Number(kb) * KB, boxBits: get('BOX_BITS'), unitBits: get('UNIT_BITS'), pressureBits: get('PRESSURE_BITS') });
+}
+
+/** how full the pool is, from 0 to 1: by bytes or by boxes, whichever is nearer its limit (L is limits.mjs's) */
+export function fillOf(L, { total = 0, boxes = 0 }) {
+  return Math.min(1, Math.max(L.totalBytes ? total / L.totalBytes : 0, L.boxes ? boxes / L.boxes : 0));
+}
+/** what this put is asked for, in bits; 0 is free. `used` is what its box holds now, `isNew` whether the box holds nothing, `total` and `boxes` what the whole relay holds. */
+export function price(W, L, { size, isNew, used, total = 0, boxes = 0 }) {
+  const past = Math.max(0, used + size - Math.max(used, W.freeBytes));
+  if (!isNew && !past) return 0;
+  const size_ = past ? W.unitBits + Math.ceil(Math.log2(Math.max(1, Math.ceil(past / W.unitBytes)))) : 0;
+  return Math.max(isNew ? W.boxBits : 0, size_) + Math.floor(W.pressureBits * fillOf(L, { total, boxes }));
+}
+/** is there room for this put, given whether it had to be paid for? null when there is, else the refusal */
+export function room(W, L, { size, total, paid }) {
+  return paid && L.totalBytes && total + size > L.totalBytes * (1 - W.reserve) ? { status: 507, why: FULL_RELAY } : null;
+}
+
+const te = new TextEncoder();
+const about = ({ box, name, size, hour }) => `foldbase-work/1|${box}|${size}|${hour}|${name}|`;
+function zeroBits(h) {
+  let n = 0;
+  for (const b of h) { if (b === 0) { n += 8; continue; } return n + Math.clz32(b) - 24; }
+  return n;
+}
+export const hourOf = (now) => Math.floor(now / HOUR);
+/** does this header pay `bits` for this very put, now? */
+export function paysFor(header, { box, name, size, bits, now }) {
+  if (typeof header !== 'string' || header.length > 64) return false;
+  const [h, nonce, ...rest] = header.split('.'), hour = Number(h);
+  if (rest.length || !nonce || !Number.isSafeInteger(hour) || Math.abs(hour - hourOf(now)) > 1) return false;
+  return zeroBits(sha256(te.encode(about({ box, name, size, hour }) + nonce))) >= bits;
+}
+/** what a relay answers, with 428, to a put it wants work for */
+export const ask = (bits, now) => JSON.stringify({ work: { bits, hour: hourOf(now) } });
+export function readAsk(body) {
+  try { const w = JSON.parse(body).work; return w && Number.isInteger(w.bits) && w.bits > 0 && w.bits <= 256 && Number.isSafeInteger(w.hour) ? { bits: w.bits, hour: w.hour } : null; } catch (e) { return null; }
+}
+
+/** do the work for one put: the header to send with it, or null if it is more than `most`, or `spend(hashes)` said to stop. The event loop is given back every few thousand hashes, so a page stays usable. */
+export async function solve({ box, name, size, hour, bits, most = MOST_BITS, spend = () => true }) {
+  if (bits > most) return null;
+  const head = about({ box, name, size, hour });
+  for (let i = 0, n = 0; ; i++) {
+    const nonce = i.toString(36);
+    if (zeroBits(sha256(te.encode(head + nonce))) >= bits) { spend(n + 1); return `${hour}.${nonce}`; }
+    if (++n === 4096) { if (spend(n) === false) return null; n = 0; await new Promise((r) => setTimeout(r, 0)); }
+  }
+}
+
+/**
+ * send a put, and if the answer is that it costs work, do the work and send it again. `send(headers)` -> a Response; `of()` -> { box, name, size } of the put.
+ * A price this device will not pay is thrown as a 507, which the sync pass reads as "that place is full" and never as "send smaller pieces".
+ */
+export async function paying(send, of) {
+  let r = await send({});
+  for (let tries = 0; r.status === 428 && tries < 3; tries++) {   // the price can rise between the asking and the paying
+    const a = readAsk(await r.text().catch(() => '')); if (!a) break;
+    const header = await solve({ ...(await of()), ...a });
+    if (!header) throw Object.assign(new Error('this relay is busy enough that it asks for more work than this device will do'), { status: 507 });
+    r = await send({ [WORK_HEADER]: header });
+  }
+  if (r.status === 428) throw Object.assign(new Error('this relay would not take the work that was done for it'), { status: 507 });
+  return r;
+}
