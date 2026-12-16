@@ -1,0 +1,8 @@
+{"goal":"127.0.0.1 :: file-upload","control":{"text":"New"},"rejected":true,"at":"2026-12-14T15:00:19.291Z"}
+{"goal":"127.0.0.1 :: file-upload","control":{"text":"Search"},"rejected":true,"at":"2026-12-14T15:00:26.287Z"}
+{"goal":"127.0.0.1 :: accept-all","control":{"text":"Accept all","where":"dialog"},"rejected":true,"at":"2026-12-14T15:00:41.665Z"}
+{"goal":"127.0.0.1 :: accept-all","control":{"text":"Reject all","where":"dialog"},"rejected":true,"at":"2026-12-14T15:00:48.492Z"}
+{"goal":"127.0.0.1 :: accept-all","control":{"text":"Settings"},"rejected":true,"at":"2026-12-14T15:00:55.481Z"}
+{"goal":"127.0.0.1 :: file-upload","control":{"text":"File upload","where":"nav"},"rejected":true,"at":"2026-12-14T15:01:05.500Z"}
+{"goal":"127.0.0.1 :: file-upload","control":{"text":"About","where":"nav"},"rejected":true,"at":"2026-12-14T15:01:12.169Z"}
+{"goal":"127.0.0.1 :: note-save","control":{"text":"Save as file"},"rejected":true,"at":"2026-12-14T15:01:23.236Z"}

@@ -1,0 +1,47 @@
+PART 1: measured-loop (growth, stillness, cycling). One number per round = how much is still unresolved.
+
+hole shelf: entries it still lacks after each repair round
+   series [10,10,10,10,10]
+   verdict by round: insufficient_history > converged
+   stops at round 2 as "converged"      wanted: stop early: it is not mending
+
+honest SLOW shelf, mends after a delay
+   series [10,10,6,2,0]
+   verdict by round: insufficient_history > converged
+   stops at round 2 as "converged"      wanted: keep going, then resolved (a stop at round 2 is a FALSE ALARM)
+
+honest shelf, mends from the first round
+   series [10,7,4,2,0]
+   verdict by round: insufficient_history > decaying > decaying > decaying > resolved
+   stops at round 5 as "resolved"      wanted: keep going, then resolved
+
+flapping route: failures in the last 4 calls, visit by visit
+   series [3,1,3,1,3,1]
+   verdict by round: insufficient_history > decaying > decaying > cycling
+   stops at round 4 as "cycling"      wanted: stop: cycling
+
+flood: one box's size per window, doubling
+   series [1,2,4,8,16]
+   verdict by round: insufficient_history > diverging
+   stops at round 2 as "diverging"      wanted: stop: diverging
+
+noisy backlog with no trend (real data is noisy)
+   series [10,9,10,11,10,9,10,10]
+   verdict by round: insufficient_history > decaying > decaying > diverging
+   stops at round 4 as "diverging"      wanted: stop: nothing moving
+
+noisy backlog that IS mending
+   series [12,10,11,8,9,6,5,3]
+   verdict by round: insufficient_history > decaying > decaying > decaying > decaying > decaying > decaying > decaying
+   stops at round - as "never stopped"      wanted: keep going
+
+PART 2: dmdWindow (shallowest depth of the material that already gives the whole's conclusion).
+
+(a) discrete: route that always behaves (90% answers, 128 calls)
+    whole says "answers"; result {"window":2,"gap":null,"tried":[{"depth":2,"agrees":true}]}
+
+(a) discrete: route that behaved for 96 calls then went dark for 32
+    whole says "answers"; result {"window":null,"gap":"reach_exceeds_candidates","tried":[{"depth":2,"agrees":false},{"depth":4,"agrees":false},{"depth":8,"agrees":false},{"depth":16,"agrees":false},{"depth":32,"agrees":false},{"depth":64,"agrees":false}]}
+
+(b) continuous, default exact equality: {"window":null,"gap":"reach_exceeds_candidates"}   <- exact equality of a quantile never holds on noisy data: a hidden hand-set number would have to be added
+(b) continuous, tolerance DERIVED from the material (the bootstrap spread of the whole's own p95 = 35.9 ms): {"window":16,"gap":null}   whole p95 = 601 ms

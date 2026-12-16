@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Which date box?</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; max-width: 900px; }
+  article { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; border-top: 1px solid #8885; padding: 12px 0; }
+  form { border: 1px solid #8886; border-radius: 8px; padding: 8px 12px; }
+  h2 { font-size: 15px; margin: 0 0 6px; } fieldset { margin: 6px 0; } label { display: block; margin: 4px 0; }
+  .chosen { outline: 3px solid #1a73e8; }
+  .right { color: #188038; } .wrong { color: #d93025; font-weight: 600; } .ask { color: #b06000; }
+</style>
+<h1>Which date box is meant?</h1>
+<p id="total">running…</p>
+<main id="list"></main>
+<script type="module">
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+function render(c) {
+  const form = el('form', { onsubmit: (ev) => ev.preventDefault() }, el('h2', { textContent: c.window }));
+  c.slots.forEach((s, i) => {
+    const label = el('label', {}, el('span', { textContent: s.label }), ' ', el('input', { type: 'date', id: `${c.id}-${i}` }));
+    form.append(s.section ? el('fieldset', {}, el('legend', { textContent: s.section }), label) : label);
+  });
+  form.append(el('button', { textContent: c.button }));
+  return form;
+}
+
+// read back from the DOM only: what a driver could see
+const wholes = (form) => ({
+  window: form.querySelector('h2').textContent,
+  button: form.querySelector('button').textContent,
+  slots: [...form.querySelectorAll('input[type=date]')].map((input) => ({
+    label: input.closest('label').querySelector('span').textContent,
+    section: input.closest('fieldset')?.querySelector('legend').textContent ?? '',
+  })),
+});
+
+const { split, cases } = await (await fetch('/cases')).json();
+const count = {};
+const cls = (m) => (m === 'right' ? 'right' : m === 'needless ask' ? 'ask' : 'wrong');
+for (const c of cases) {
+  const form = render(c), out = el('div', {}, el('p', { textContent: `“${c.request}”` }));
+  document.querySelector('#list').append(el('article', {}, form, out));
+  const r = await (await fetch('/judge', { method: 'POST', body: JSON.stringify({ id: c.id, request: c.request, form: wholes(form) }) })).json();
+  if (r.oneConfirmed !== 'ask') form.querySelectorAll('input[type=date]')[r.oneConfirmed].classList.add('chosen');
+  for (const [arm, m] of Object.entries(r.marks)) {
+    const said = arm === 'baseline' ? 'writes every box' : r[arm] === 'ask' ? 'asks you' : `writes “${r.slots[r[arm]].label}”`;
+    out.append(el('div', { className: cls(m), textContent: `${arm}: ${said} (${m})` }));
+    ((count[arm] ??= {})[m] = (count[arm][m] ?? 0) + 1);
+  }
+  document.querySelector('#total').textContent = `${split.toUpperCase()} · ${Object.entries(count).map(([a, v]) => `${a}: ${v.right ?? 0} right, ${v['wrong write'] ?? 0} wrong writes, ${v['needless ask'] ?? 0} needless asks`).join(' · ')}`;
+}
+document.title = 'done';
+</script>

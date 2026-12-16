@@ -1,0 +1,57 @@
+{
+ "label": "DEV",
+ "curves": {
+  "es-ES": [
+   {
+    "requests": 300,
+    "asks": 267,
+    "askedLast100": 0.75,
+    "wrongWhenSure": 0.08,
+    "found": 0.5020746887966805,
+    "told": 0.487551867219917
+   },
+   {
+    "requests": 1000,
+    "asks": 670,
+    "askedLast100": 0.5,
+    "wrongWhenSure": 0.04,
+    "found": 0.6685684647302904,
+    "told": 0.6281120331950207
+   },
+   {
+    "requests": 3000,
+    "asks": 1262,
+    "askedLast100": 0.24,
+    "wrongWhenSure": 0.13157894736842105,
+    "found": 0.7676348547717843,
+    "told": 0.7110995850622407
+   }
+  ],
+  "sw-KE": [
+   {
+    "requests": 300,
+    "asks": 263,
+    "askedLast100": 0.71,
+    "wrongWhenSure": 0.06896551724137931,
+    "found": 0.5124481327800829,
+    "told": 0.5015560165975104
+   },
+   {
+    "requests": 1000,
+    "asks": 633,
+    "askedLast100": 0.48,
+    "wrongWhenSure": 0.11538461538461539,
+    "found": 0.6773858921161826,
+    "told": 0.6436721991701245
+   },
+   {
+    "requests": 3000,
+    "asks": 1201,
+    "askedLast100": 0.18,
+    "wrongWhenSure": 0.13414634146341464,
+    "found": 0.7520746887966805,
+    "told": 0.7053941908713693
+   }
+  ]
+ }
+}

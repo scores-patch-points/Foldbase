@@ -1,0 +1,15 @@
+{"set":"calendar-dev","sha":"50da7d6015e0","splits":{"form-filler":"DEV"},"entered":"by hand 2026-12-14"}
+{"set":"calendar-held","sha":"50da7d6015e0","splits":{"form-filler":"FRESH"},"entered":"by hand 2026-12-14"}
+{"set":"errands-dev","sha":"d2fb682c4cef","splits":{"multi-step":"DEV"},"entered":"by hand 2026-12-14"}
+{"set":"errands-held","sha":"d2fb682c4cef","splits":{"multi-step":"FRESH"},"note":"a stand-in with the answer key was asked on 6 of 8","entered":"by hand 2026-12-14"}
+{"set":"slot-dev","sha":"66cdc12f574d","splits":{"slot1-lenient":"DEV","slot2-lenient":"DEV","every-box":"DEV"},"entered":"by hand 2026-12-14"}
+{"set":"slot-held","sha":"5ff3e38d9385","splits":{"slot1-lenient":"FRESH","every-box":"FRESH","slot2-lenient":"REUSED"},"entered":"by hand 2026-12-14"}
+{"set":"slot-fresh-1","sha":"01ecb60a4312","splits":{"slot2-lenient":"FRESH"},"note":"rerun once by the same code; the later rows are the ones graded","entered":"by hand 2026-12-14"}
+{"set":"web-errands-dev","sha":null,"splits":{"web-agent":"DEV","web-nomodel":"DEV","web-panini":"DEV"},"entered":"by hand 2026-12-14"}
+{"set":"web-errands-1","sha":"d4f0f42daa9a","splits":{"web-agent":"FRESH","web-nomodel":"FRESH","web-panini":"FRESH"},"entered":"by hand 2026-12-14"}
+{"at":"2026-12-15T00:46:27.452Z","set":"realweb-errands-fresh2","sha":null,"splits":{"reader-after":"FRESH","reader-before":"FRESH","words-after":"FRESH","words-before":"FRESH"}}
+{"at":"2026-12-15T02:21:04.248Z","set":"harness-5c29-dev","sha":null,"splits":{"form-filler":"DEV"},"note":"the builder had read the page"}
+{"at":"2026-12-15T02:23:49.983Z","set":"mind2web-10-test","sha":null,"splits":{"reader-after":"FRESH","reader-before":"FRESH","words-after":"FRESH","words-before":"FRESH"}}
+{"at":"2026-12-15T02:35:06.879Z","set":"harness-5c29-held","sha":null,"splits":{"form-filler":"FRESH"}}
+{"at":"2026-12-15T02:48:48.556Z","set":"harness-5c29-held-201","sha":null,"splits":{"form-filler":"FRESH"}}
+{"at":"2026-12-15T03:20:41.195Z","set":"harness-5c29-held-301","sha":null,"splits":{"form-filler":"FRESH"}}

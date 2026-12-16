@@ -1,0 +1,50 @@
+{
+ "first": 5000,
+ "N": 30,
+ "folds": 6,
+ "skipped": 0,
+ "out": {
+  "home": {
+   "place": {
+    "n": 180,
+    "chance": 38.30238095238097,
+    "this one": 180,
+    "its kind": 180
+   },
+   "save": {
+    "n": 180,
+    "chance": 38.883333333333326,
+    "this one": 180,
+    "its kind": 180
+   }
+  },
+  "reskin": {
+   "place": {
+    "n": 360,
+    "chance": 75.11428571428584,
+    "this one": 265,
+    "its kind": 360
+   },
+   "save": {
+    "n": 360,
+    "chance": 76.78333333333353,
+    "this one": 287,
+    "its kind": 353
+   }
+  },
+  "new words": {
+   "place": {
+    "n": 360,
+    "chance": 75.559523809524,
+    "this one": 313,
+    "its kind": 301
+   },
+   "save": {
+    "n": 360,
+    "chance": 76.86666666666677,
+    "this one": 264,
+    "its kind": 257
+   }
+  }
+ }
+}
