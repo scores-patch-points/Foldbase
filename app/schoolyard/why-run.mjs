@@ -12,6 +12,8 @@ import { choose } from './box-choose.mjs';
 import { createGround } from './ground.mjs';
 import { LOOK, watch, against } from './untouched.mjs';
 import { freshRequest } from './fresh-request.mjs';
+import { couldHold } from './could-hold.mjs';
+import { boxBeliefs } from './past.mjs';
 import * as pharos from './log.mjs';
 
 const { cdpDriver } = createRequire(import.meta.url)('../../desktop/drive-agent.cjs');
@@ -53,6 +55,7 @@ fs.writeFileSync(out, '');
 const STEPS = new URL('./harness-trace.jsonl', import.meta.url);
 const SEEN = ['./seeing-results.jsonl', './seeing-results-2.jsonl'].map((f) => new URL(f, import.meta.url));
 const workers = await Promise.all(Array.from({ length: 4 }, (_x, i) => boot(9520 + i)));
+const could = couldHold(boxBeliefs(SEEN));
 const KEYS = { title: 'title', location: 'location', guest: 'guests' };
 async function trial(w, seed) {
   const brief = await freshRequest(w.ev, sleep, seed);
@@ -71,7 +74,7 @@ async function trial(w, seed) {
     },
   };
   const look = () => w.ev(LOOK);
-  const cells = { settle: true, nul: { look, watch: () => watch(look, sleep), changed: (g, l) => against(g, l).verdict === 'changed' } };
+  const cells = { settle: true, hold: could, nul: { look, watch: () => watch(look, sleep), changed: (g, l) => against(g, l).verdict === 'changed' } };
   const ground = createGround({ steps: STEPS, seen: SEEN, otherwise: plain });
   try { await fillDialog(brief, { driver, ask, today: '2026-12-14', read: readRequest, ground, cells, attempts: 14 }); } catch (e) { fs.appendFileSync(out, `${JSON.stringify({ seed, broke: String(e.message || e).slice(0, 100) })}\n`); return; }
   const t = await w.ev(`({ task: window.__harness.scenario.task, saved: window.__harness.saved, flow: window.__harness.scenario.arch })`), e = t.saved[0];
@@ -91,7 +94,7 @@ async function trial(w, seed) {
   fs.appendFileSync(out, `${JSON.stringify({ seed, flow: t.flow, saved: !!e, parts })}\n`);
 }
 const jobs = [];
-for (let seed = 2901; seed <= 2960; seed++) jobs.push(seed);
+for (let seed = 3001; seed <= 3080; seed++) jobs.push(seed);
 await Promise.all(workers.map(async (w) => { for (let seed = jobs.shift(); seed !== undefined; seed = jobs.shift()) { try { await trial(w, seed); } catch (e) { fs.appendFileSync(out, `${JSON.stringify({ seed, broke: String(e.message || e).slice(0, 120) })}\n`); } } }));
 console.log('done');
 process.exit(0);
