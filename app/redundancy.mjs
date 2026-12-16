@@ -22,8 +22,10 @@
 //   - A file the person pinned with `keep=` (it is stored only where they chose) is not copied past that choice by the top-up: it is reported with its cause, `pinned`. The one exception is escape: a file that only
 //     the leaving place holds is copied wherever it can go, because the choice cannot be kept at a place that is gone and a lost file cannot be chosen back; the draw says `overrodePin`.
 //
+// THE TARGET. With no `copies` given, how many owners a file should be at is worked out from this device's own record of which owners have failed together (copy-target.mjs), kept with the ledger; until that record
+// can support an answer it is the repack's typed 2, and summary() says which of the two it is.
+//
 // TYPED GAPS (ours, not measured; none decides more than the line it is on):
-//   - `copies` is 2, the repack's typed target (REPACK_DEFAULTS.copies). No measured one exists, and none is invented here; summary() says so.
 //   - The operator map is small and hand-kept (repack.mjs): an operator it does not know counts by its registrable domain, or as itself.
 //   - A place's free space is not measured. An ordinary candidate is assumed to fit and a refusal is handled by trying the next; only the reserve has a stated capacity (what its member pledged).
 //   - A pledge is a record and an order of use, not a lock: it does not stop the ordinary sync from using that place, and a pledged place is drawn on only if it is one of this space's places (a carrier to write to).
@@ -38,6 +40,7 @@ import { census, planMoves, safetyFromCensus, operatorOf, hostOf, REPACK_DEFAULT
 import { escapePlan } from './commons-escape.mjs';
 import { makeReserve } from './commons-fdic.mjs';
 import { labelOf } from './commons-trace.mjs';
+import { copyTarget, describeTarget, stateOf, record as recordState, ROWS } from './copy-target.mjs';
 
 export { operatorOf };
 export const TRAIL_CAP = 32;   // typed gap: how many recent checks are kept in memory (a bound on memory, not a conclusion)
@@ -47,7 +50,9 @@ const te = new TextEncoder(), td = new TextDecoder();
 const say = (e) => String((e && e.message) || e).slice(0, 160);
 
 export function makeRedundancy(space, { copies, keep = null, reserve = makeReserve(), standing, now = Date.now } = {}) {
-  const target = Number.isInteger(copies) && copies > 0 ? copies : REPACK_DEFAULTS.copies;
+  const fixed = Number.isInteger(copies) && copies > 0 ? copies : null;
+  const fails = []; let measured = null;   // which owners were not answering, at each change (copy-target.mjs); measured again only when a row is added
+  const targetNow = () => (fixed ? { copies: fixed } : (measured ||= copyTarget(fails)));
   const readStanding = typeof standing === 'function' ? standing : () => (typeof space.commons === 'function' ? space.commons() : null);
   const seen = { routes: null, files: null, behind: new Set(), down: new Set() };
   const silent = new Map(), leaving = new Set(), lastSeen = new Map(), pledged = new Set();
@@ -56,13 +61,14 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
   let running = null, pending = null, shut = false;
 
   // ---- the ledger: every pledge, draw and reclaim, in order. Rebuilt from the keep port at the start. ----
-  const save = async () => { if (!keep || typeof keep.put !== 'function') return; try { await keep.put(te.encode(JSON.stringify({ v: 1, ledger }))); } catch (e) { /* kept in memory; written again at the next entry */ } };
+  const save = async () => { if (!keep || typeof keep.put !== 'function') return; try { await keep.put(te.encode(JSON.stringify({ v: 1, ledger, fails }))); } catch (e) { /* kept in memory; written again at the next entry */ } };
   const record = (kind, data) => { const row = { kind, at: now(), ...data }; ledger.push(row); return row; };
   const ready = (async () => {
     if (!keep || typeof keep.get !== 'function') return;
     try {
       const raw = await keep.get(); const o = raw ? JSON.parse(td.decode(raw)) : null;
       if (!o || o.v !== 1 || !Array.isArray(o.ledger)) return;
+      if (Array.isArray(o.fails)) { fails.unshift(...o.fails.filter((x) => Array.isArray(x) && x.every((s) => typeof s === 'string')).slice(-ROWS)); measured = null; }
       for (const row of o.ledger) {
         if (!row || typeof row !== 'object') continue;
         if (row.kind === 'pledge' && typeof row.uri === 'string') { if (reserve.pledge(row.uri, row.member, row.capacity)) { pledged.add(row.uri); ledger.push(row); } }
@@ -85,8 +91,8 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
 
   // ---- the check: count by operator, plan, perform, list again ----
   async function topUp(reasons, unpinned = new Set()) {   // unpinned: files escape already moved past their pin; the pin is set aside for them until they reach the target
-    const c = await census(space), places = placesNow(); noteSeen(c, places);
-    const out = goneNow(), ids = nodeIds(), byUri = new Map(places.map((p) => [p.uri, p]));
+    const c = await census(space), places = placesNow(), target = targetNow().copies; noteSeen(c, places);
+    const out = goneNow(), ids = nodeIds();
     const loc = {}; for (const [h, us] of Object.entries(c.locations || {})) loc[h] = us.filter((u) => !out.has(u));
     const judged = (l) => safetyFromCensus({ ...c, locations: l }, { copies: target });
     const before = judged(loc), files = new Map(c.files.map((f) => [f.hash, f]));
@@ -225,6 +231,10 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
       for (const u of behind) if (!seen.behind.has(u)) { why.push('place-behind'); break; }
       seen.behind = behind;
       for (const p of places) { if (p.ok === false) seen.down.add(p.uri); else if (p.ok === true && seen.down.delete(p.uri)) why.push('place-answers-again'); }
+      if (!fixed && recordState(fails, stateOf(places))) {   // which owners are not answering has changed: a row of the record the target is worked out from
+        const was = targetNow().copies; measured = null; save();
+        if (targetNow().copies > was) why.push('target-raised');
+      }
       // the standings are costly to reach, and only a place that is not answering can be called silent: they are asked for while one is, or to learn once whether there is a trace at all
       let rows = null;
       if (state.signals.standing === null || silent.size || places.some((p) => p.ok !== true)) { try { rows = readStanding(); } catch (e) { rows = null; } state.signals.standing = Array.isArray(rows); }
@@ -265,7 +275,7 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
     try { if (single.length) { const live = new Set(liveFileEntries(space.viewAll()).map((e) => e.body.hash)); single = single.filter((f) => live.has(f.hash)); } } catch (e) { /* as of the last check */ }
     return {
       single: single.map((f) => ({ ...f, operators: [...f.operators] })),
-      on: true, copies: target, copiesIs: copies === undefined ? 'a typed gap: the repack\'s target of 2, not measured' : 'set by the caller, not measured',
+      on: true, copies: targetNow().copies, copiesIs: fixed ? 'set by the caller, not measured' : describeTarget(targetNow()),
       checked: !!l && !l.skipped, at: l ? l.at : null, trigger: l ? l.trigger : [], skipped: l && l.skipped ? l.skipped : null,
       files: l ? l.files : null, atRisk: l ? l.atRisk : null, why: l ? l.why : [], moves: l ? l.moves : null,
       operators: [...ops].map(([operator, hosts]) => ({ operator, places: hosts.length })), busy: !!running, error: state.error,
