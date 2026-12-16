@@ -621,6 +621,21 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return null;
     },
   };
+  // VIDEO INTRODUCTIONS this device has answered (media.mjs), each until it could no longer pass for new. Kept on the device, so a reload does not forget them, and read again every time, for another window of it.
+  const ANSWERED_MAX = 2000;   // typed gap: hand-set. At this many nothing new is answered until some have lapsed: forgetting one early would let it be answered again
+  let answeredTurn = Promise.resolve();
+  const answeredOnce = (nonce, until) => {
+    const work = async () => {
+      const now = Date.now(); let seen = [];
+      try { const v = await store.getSecret('video-answered'); if (v) seen = JSON.parse(td.decode(v)).filter((x) => x[1] > now); } catch (e) { seen = []; /* unreadable: begun again */ }
+      if (seen.length >= ANSWERED_MAX || seen.some((x) => x[0] === nonce)) return false;
+      await store.putSecret('video-answered', te.encode(JSON.stringify([...seen, [nonce, until]])));
+      return true;
+    };
+    const locks = globalThis.navigator && globalThis.navigator.locks;
+    const done = answeredTurn.then(() => (locks ? locks.request(`foldbase-video-answered:${name}:${devId}`, work) : work()));
+    answeredTurn = done.then(() => {}, () => {}); return done;
+  };
   // the objects already here, so that a connected device does not send them again
   const holds = async () => [...syncState.known, ...segmentIds.keys(), ...(blobApiRef ? await Promise.all([...blobApiRef.all().map(([hash]) => hash), ...erasedHashes].map(blobName)) : [])];
   await readChoice();
@@ -2438,6 +2453,37 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const relay = share && share.routes.find((r) => r.startsWith('relay:'));
       if (!relay) throw new core.PharosError('NOT_SHARED', 'link another device first');
       return drop(relay.slice('relay:'.length), label);
+    },
+    /**
+     * who is who when two devices are introduced for live video (media.mjs). The drop above is open to whoever holds the space key, so an introduction is believed for its signature and nothing else:
+     * this device's key (which signs a video introduction here and nothing else), whether a message carries a key's signature, the keys that signed an entry, and the devices that count NOW,
+     * by full key: a grant taken back or past its date counts for nothing, and a link's own key is not a device.
+     */
+    videoAuth() {
+      const devices = () => {
+        if (withdrawn || dead || !share || share.removed) return [];
+        const now = new Date().toISOString(), out = new Set();
+        for (const c of capsNow) { const m = /^(?:guest\.)?([0-9a-f]{8})\.\*$/.exec(c.writer); if (m && String(c.subject).startsWith(m[1]) && c.rights.includes('read') && (!c.from || now >= c.from) && (!c.until || now <= c.until)) out.add(c.subject); }   // regex-ok: writer format
+        return [...out];
+      };
+      return {
+        pub: dev.pub, space: space.rootPub, devices, once: answeredOnce,
+        counts: (pub) => devices().includes(pub),
+        wrote: (id) => { const e = graphOf().get(id); return !!e && mineIds.has(id) && inMyName(e.by); },   // this device's own entry, in its own name
+        sign(text) {
+          if (typeof text !== 'string' || !text.startsWith('eodb-media/2|')) throw new core.PharosError('NOT_A_STATEMENT', 'here this key signs a video introduction, and nothing else');
+          return I.signBytes(dev.priv, te.encode(text));
+        },
+        verify(pub, text, sig) { try { return HEX(64)(pub) && HEX(128)(sig) && I.verifyBytes(pub, te.encode(text), sig); } catch (e) { return false; } },
+        signersOf(id) {
+          const out = [];
+          for (const e of core.entries(h)) {
+            const b = e.body; if (e.kind !== 'signature' || !b || !Array.isArray(b.ids) || !b.ids.includes(id) || !HEX(64)(b.key) || !HEX(128)(b.sig)) continue;
+            try { if (I.verifyBytes(b.key, te.encode(`pharos-sig/1\n${h.name}\n${[...b.ids].sort().join('\n')}`), b.sig)) out.push(b.key); } catch (err) { /* not a signature */ }
+          }
+          return out;
+        },
+      };
     },
     /** how often this device is looking now (pacing.mjs), or null when it looks at a fixed rate */
     idlePace() { return syncState.idler ? syncState.idler.state() : null; },
