@@ -74,7 +74,8 @@ const cloud = {
   stop: () => ask('stop'),
   subscribe(listener) { const f = (_event, now) => listener(now); ipcRenderer.on('foldbase:cloud:event', f); return () => ipcRenderer.removeListener('foldbase:cloud:event', f); },
 };
-/** reading the person's own Gmail (gmail-signin.cjs): the sign-in happens in their own browser and the tokens stay in the main process. The page gets mail, never a token. */
+/** the person's own Google (gmail-signin.cjs): reading their Gmail, and keeping a space in their Drive. The sign-in happens in their own browser and the tokens stay in the main process. The page gets mail, or a file's locked bytes, never a token. */
 const gask = (what, arg) => ipcRenderer.invoke('foldbase:gmail', what, arg);
-const gmail = { status: () => gask('status'), setup: (client) => gask('setup', client), signIn: () => gask('signin'), cancel: () => gask('cancel'), signOut: () => gask('signout'), get: (path) => gask('get', path), unread: () => gask('unread'), pickup: () => gask('pickup'), discard: () => gask('discard'), view: (url) => gask('view', url), place: (box) => gask('place', box), hide: () => gask('hide') };
+const drive = { status: () => gask('drivestatus'), signIn: () => gask('drivesignin'), forget: () => gask('driveforget'), call: (ask) => gask('drive', ask) };
+const gmail = { status: () => gask('status'), setup: (client) => gask('setup', client), signIn: () => gask('signin'), cancel: () => gask('cancel'), signOut: () => gask('signout'), get: (path) => gask('get', path), unread: () => gask('unread'), pickup: () => gask('pickup'), discard: () => gask('discard'), view: (url) => gask('view', url), place: (box) => gask('place', box), hide: () => gask('hide'), drive };
 contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail });

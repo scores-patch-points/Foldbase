@@ -27,7 +27,7 @@ export const ROUTES = [
   { scheme: 'jmap', carrier: 'your own Fastmail mailbox (or another listed JMAP host), as sealed messages in a folder that never reaches the inbox (needs an API token)', runtimes: ['browser', 'node'], file: 'app/jmap.mjs', test: 'app/test/mailstore.test.mjs', status: 'kit',
     address: 'jmap:api.fastmail.com  (tested against a stand-in only, not yet against Fastmail itself)' },
   { scheme: 'gdrive', carrier: 'your own Google Drive, as sealed files in the hidden folder Google keeps for the app (only that folder, never the rest of the Drive), through your own Google app (needs its client id and a Google sign-in)', runtimes: ['browser'], file: 'app/gdrive.mjs', test: 'app/test/gdrive.test.mjs', status: 'kit',
-    address: 'gdrive:<client id>.apps.googleusercontent.com  (tested against a stand-in only, not yet against Google itself; signs in in a browser tab, not yet in the desktop app)' },
+    address: 'gdrive:<client id>.apps.googleusercontent.com  (tested against a stand-in only, not yet against Google itself; signs in from a browser tab or the desktop app)' },
   { scheme: 'matrix', carrier: 'your own Matrix server, as sealed bytes in one private room shared by every device signed into the same account (needs your Matrix id and sign-in on each device; the password is never kept)', runtimes: ['browser', 'node'], file: 'app/matrix-shelf.mjs', test: 'app/test/matrix-shelf.test.mjs', status: 'kit',
     address: 'matrix:<host>  (tested against a stand-in only, not yet against a live homeserver)' },
   { scheme: 'filen', carrier: 'one folder of your own Filen account (you sign in once; every device of the space uses it)', runtimes: ['browser', 'node'], file: 'app/filen.mjs', test: 'app/test/filen.test.mjs', status: 'kit',
