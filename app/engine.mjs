@@ -2113,6 +2113,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         'hyphae-account-join/1': () => n === 4 && ids(1) && lines[2] === dev.pub,
         'hyphae-lock/1': () => n === 4 && /^[0-9a-f]{32}$/.test(lines[1]) && /^\d+$/.test(lines[2]) && Number.isSafeInteger(Number(lines[2])) && Number(lines[2]) >= 1 && lines[3] === dev.pub,   // regex-ok: a lock id is 32 hex (2*EPOCH_LEN), a generation counts up from 1
         'hyphae-splice/1': () => n === 7 && id(lines[1]) && id(lines[3]) && id(lines[4]) && id(lines[6]) && lines[1] !== lines[4] && !guest && ((lines[3] === dev.pub && roots[lines[1]] && lines[2] === logName) || (lines[6] === dev.pub && roots[lines[4]] && lines[5] === logName)),   // the founder's key, for its own pocket's side only (hyphae/splice.mjs)
+        'hyphae-splice-keys/1': () => n === 9 && !guest && id(lines[1]) && !!roots[lines[1]] && lines[2] === logName && lines[3] === dev.pub && [4, 5, 6, 7].every((i) => id(lines[i])) && /^[0-9a-f]{32}$/.test(lines[8]) && lines[4] !== lines[1],   // the founder's key, giving one device of another pocket a way to read its own (splice-keys.mjs). regex-ok: a key id's hex format
         // op, account, citations, node, signer, label, proof, keptThrough
         'hyphae-account/1': () => n === 9 && ['found', 'add', 'revoke', 'bind'].includes(lines[1]) && (lines[2] === '' || id(lines[2])) && prevs(lines[3]) && id(lines[4]) && lines[5] === dev.pub
           && lines[6].length <= 400 && (lines[7] === '' || sig(lines[7])) && /^[0-9]{0,15}$/.test(lines[8]),   // regex-ok: a number's format
@@ -2370,6 +2371,19 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const slot = write ? 'write' : 'read'; share.assistant ||= {};
       if (!share.assistant[slot]) { const inv = A.createInvite(h, root, { scope: '*', rights: write ? ['read', 'write'] : ['read'], writer: 'guest.*' }); share.assistant[slot] = { invite: inv.link, entry: inv.entryId, pub: inv.pub }; await saveShare(); signNow(); await syncOnce(); }
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.assistant[slot].invite });
+    },
+    /** a view-only link for ONE device of a network this one is joined to (splice-keys.mjs seals it to that device). It is an invitation of its own, so whoever comes in by it can be found and taken out again.
+     *  Only where this network is for other people too, never a conversation, and never one that holds someone's mail. */
+    async readerLink() {
+      if (guest || !share) throw new core.PharosError('NOT_FOUNDER', 'only the device that made a network can let another network read it');
+      mustWrite();
+      if (dmState) throw new core.PharosError('DM_NO_READERS', 'a conversation between people cannot be read by another network');
+      if (space.audience() !== 'others') throw new core.PharosError('NOT_FOR_OTHERS', 'this network is for its own devices only');
+      if (core.entries(h).some((e) => PERSONAL_KINDS.has(e.kind))) throw Object.assign(new core.PharosError('HOLDS_MAIL', 'this space holds your mail, calendar, contacts or the list of your own devices, and anyone who reads it reads all of that'), { gap: 'holds-mail' });
+      const inv = A.createInvite(h, root, { scope: '*', rights: ['read'], writer: 'guest.*' });
+      if (pf) pf.release();
+      signNow(); recompute(); await syncOnce();
+      return { invite: inv.pub, link: joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: inv.link, keys: share.oldKeys || [] }) };
     },
     /** has a link for assistants been handed out that still opens the space? */
     get assistantOffered() { return !!(share && !guest && Object.keys(share.assistant || {}).length); },

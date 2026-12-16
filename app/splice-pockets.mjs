@@ -7,10 +7,42 @@
 //   4. the first pastes the finished agreement:                 accept(space, agreementText) -> written into this pocket
 // Each founder's pocket then holds the same record, signed by both. The engine signs it only for the founder device of the pocket it names (`signStatement`). A member cannot start, answer or accept.
 // What a person sees of the joined pocket is `joinedView`: who is in, the history of both, and where the two founders say different things. Nothing is merged or moved: see SPLICE.md.
-// Typed gaps: no device is yet given the other pocket's key, so a device of one pocket does not yet READ the other's entries (a founder can see only that the agreement exists); a rules list
-// does not exist, so only `audience` can clash; the details and the offer travel by hand and nothing compares codes first.
+// Letting each pocket's devices READ the other's entries is the step after the agreement: splice-keys.mjs. What it writes in a pocket (a handout, `splice-key+`) is read here too, because the devices
+// that come in by one are the OTHER pocket's and must not be counted as this one's.
+// Typed gaps: a rules list does not exist, so only `audience` can clash; the details and the offer travel by hand and nothing compares codes first.
 import * as H from './hyphae/index.mjs';
+import { verifyBytes } from './vendor/pharos/identity.mjs';
+import { sha256 } from './vendor/pharos/core.mjs';
 const S = H.splice;
+
+export const HANDOUT_OP = 'splice-key+';
+const te = new TextEncoder();
+const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
+/** JSON with every object's keys in order: a log keeps a body in its own key order, not the writer's, and a signature has to survive that */
+const ordered = (v) => (Array.isArray(v) ? `[${v.map(ordered).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${ordered(v[k])}`).join(',')}}` : JSON.stringify(v ?? null));
+/** what a founder's device signs when it gives one device of another pocket a way to read its own: both pockets, the device, the invitation, the sealed bytes and the key they are under (by its id) */
+export const handoutText = (b) => ['hyphae-splice-keys/1', b.from.root, b.from.name, b.from.founder, b.into, b.to, b.invite, hex(sha256(te.encode(ordered(b.sealed)))), b.key].join('\n');
+
+/** the handouts this pocket has made: those in its log that the device which made it signed, for this pocket */
+export function handoutsBy(space, root) {
+  const founders = new Set(space.standing().filter((c) => c.grantedBy === root && !String(c.writer).startsWith('guest.') && c.rights.includes('grant')).map((c) => c.subject));
+  return space.view().filter((e) => e.op === HANDOUT_OP).map((e) => e.body).filter((b) => {
+    if (!b || b.v !== 1 || !b.from || b.from.root !== root || b.from.name !== space.logName || !founders.has(b.from.founder) || typeof b.sig !== 'string') return false;
+    try { return verifyBytes(b.from.founder, te.encode(handoutText(b)), b.sig); } catch (e) { return false; }
+  });
+}
+/** every device that ever came into this pocket by one invitation, whether or not it is still in */
+export const readersOf = (space, invite) => new Set(space.raw().filter((e) => e.kind === 'capability' && e.body && e.body.grantedBy === invite).map((e) => e.body.subject));
+/** the devices that are in this pocket now as its own: not an invitation, not one whose time is over, and not one that came in to read it from a pocket it is joined to */
+export function devicesOf(space, now = new Date().toISOString()) {
+  const readers = new Set(handoutsBy(space, space.rootPub).flatMap((b) => [...readersOf(space, b.invite)]));
+  const out = new Set();
+  for (const c of space.standing()) {
+    const w = String(c.writer), id = String(c.subject).slice(0, 8);
+    if ((w === `guest.${id}.*` || w === `${id}.*`) && !(c.until && c.until < now) && !readers.has(c.subject)) out.add(c.subject);
+  }
+  return [...out];
+}
 
 export class SpliceRefusal extends Error { constructor(code, message) { super(message); this.name = 'SpliceRefusal'; this.code = code; } }
 
@@ -65,8 +97,9 @@ export const agreementsIn = (space) => space.view().filter((e) => e.op === 'spli
 
 /** what a reader holds of one pocket: its people (from the grants in force), its history (what the page shows), and what its founder has stated. `audience` is stated even when never set: it then says "only mine". */
 export function sideOfSpace(space) {
+  const own = new Set(devicesOf(space));   // a device reading this pocket from a pocket it is joined to is that pocket's, and is not listed here
   return S.sideFrom({
-    root: space.rootPub, name: space.logName, caps: space.standing(), settings: { audience: space.audience() },
+    root: space.rootPub, name: space.logName, caps: space.standing().filter((c) => own.has(c.subject)), settings: { audience: space.audience() },
     entries: space.view().map((e) => ({ id: e.id, by: e.writer, kind: e.op, at: new Date(e.ts).toISOString(), counts: e.ok === true })),
   });
 }

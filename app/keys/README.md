@@ -14,7 +14,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 - `declared`: the code says it itself (a kind's `cell`, a module header).
 - `nominated`: my reading, where neither covers the act. A proposal and nothing more.
 
-64 acts (43 encryption, 21 provisioning) fill 25 of 27 cells; 2 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 33 `nominated`; 22 are only partly built (marked ~).
+65 acts (43 encryption, 22 provisioning) fill 25 of 27 cells; 2 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 34 `nominated`; 23 are only partly built (marked ~).
 
 ## The cube
 
@@ -25,7 +25,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | **INS** | `make-space`<br>`space-key`<br>`workspace-key`<br>`provision-relay` ~ | `device-wrap-key`<br>`seal-object`<br>`sign-entry`<br>`offer-by-password`<br>`offer-to-device` ~<br>`offer-beside`<br>`carry-beside` ~<br>`offer-bearer-link`<br>`mail-key`<br>`workspace-seal`<br>`stream-seal`<br>`form-seal`<br>`recover-from-route`<br>`pq-cosign` ~<br>`held-receipt`<br>`introduce-direct` ~<br>`leave-introduction`<br>`pair-devices` | `found-account` ~<br>`sign-in-with-key`<br>`recovery-phrase` |
 | **SEG** | `agent-gate` ~<br>`destroy-own-keys` | `delete-for-good`<br>`split-key` ~<br>`remove-device` | `cut-person` ~ |
 | **CON** | `add-route` | `add-device`<br>`wrap-to-device`<br>`bind-passkey`<br>`pin-pq-key` ~<br>`bind-node` | `map-membership` ~ |
-| **SYN** | `join-spaces` ~ | **gap** (none-found) | **gap** (not-built) |
+| **SYN** | `join-spaces` ~<br>`joined-read` ~ | **gap** (none-found) | **gap** (not-built) |
 | **DEF** | `relay-pass`<br>`set-rules` | `publish-wrap-key` | `agent-lease` ~ |
 | **EVA** | `settle-revoke-clash` ~ | `open-object`<br>`verify-entry`<br>`check-lease`<br>`prove-membership-nearby`<br>`compare-code` | `agree-on-head` ~ |
 | **REC** | `change-rules` | `lock-one`<br>`add-password` | `rekey-group` |
@@ -49,7 +49,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `CON·Ground` | Relate · Structure · Field · Tending | `add-route` (spec) | `engine.mjs` |
 | `CON·Figure` | Relate · Structure · Link · Binding | `add-device` (spec)<br>`wrap-to-device` (nominated)<br>`bind-passkey` (nominated)<br>`pin-pq-key` (nominated, partly)<br>`bind-node` (nominated) | `engine.mjs`<br>`keys/con-figure/pq-wrap.mjs`<br>`keys/con-figure/passkey.mjs`<br>`keys/ins-figure/pq-sign.mjs`<br>`keys/con-figure/account-pockets.mjs` |
 | `CON·Pattern` | Relate · Structure · Network · Tracing | `map-membership` (declared, partly) | `hyphae/commons.mjs` |
-| `SYN·Ground` | Generate · Structure · Field · Cultivating | `join-spaces` (spec, partly) | `hyphae/splice.mjs` |
+| `SYN·Ground` | Generate · Structure · Field · Cultivating | `join-spaces` (spec, partly)<br>`joined-read` (nominated, partly) | `hyphae/splice.mjs`<br>`splice-keys.mjs` |
 | `SYN·Figure` | Generate · Structure · Link · Making | **gap** (none-found) | |
 | `SYN·Pattern` | Generate · Structure · Network · Composing | **gap** (not-built) | |
 | `DEF·Ground` | Differentiate · Interpretation · Atmosphere · Clearing | `relay-pass` (spec)<br>`set-rules` (spec) | `keys/def-ground/box.mjs`<br>`engine.mjs` |
@@ -115,6 +115,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `bind-node` | `CON·Figure` | provisioning | A device binds the node key it uses in one pocket to its own device key, once per pocket. | built | forgery | `keys/con-figure/account-pockets.mjs` |
 | `map-membership` | `CON·Pattern` | provisioning | Keeps a picture of who is linked to whom across pockets (the Cartographer). *Shows the devices and places this device knows of, not who can reach whom (node-roles-data.mjs).* | partly | none | `hyphae/commons.mjs` |
 | `join-spaces` | `SYN·Ground` | provisioning | Two pockets become one by an agreement both founders sign, over two logs that stay two (the Splicer). *Not built: a device of one pocket asking to join the other from inside it.* | partly | forgery | `hyphae/splice.mjs` |
+| `joined-read` | `SYN·Ground` | provisioning | After two founders have agreed, each gives the other pocket's devices a view-only link to its own, sealed to one device and signed by the founder, and takes it back with a key change when that device is removed there. *No screen runs it. A removal reaches the other pocket when that pocket's founder device next runs its round.* | partly | mixed | `splice-keys.mjs` |
 | `agent-lease` | `DEF·Pattern` | provisioning | The owner lends an outside agent a purpose-bound, expiring, revocable lease: which tools it may call, which fields and files are opened to it, until when. A revoke is a new line, never an edit. *owner-authority.md designs leases. This one is a prototype kept as a file, not a signed entry in the log, so the owner's other devices do not see it. No expiry has a default: the owner chooses one or no lease is made. A lease can be narrowed (a new line that supersedes it) and never widened except by a new grant.* | partly | none | `keys/def-pattern/agent-lease.mjs` |
 | `relay-pass` | `DEF·Ground` | encryption | Who may touch what on a blind relay: each space has its own box, opened by a pass made from the space key for one relay address. | built | symmetric | `keys/def-ground/box.mjs` |
 | `set-rules` | `DEF·Ground` | provisioning | The founder sets who may add people and what each may do. *Declared DEF·Figure in hyphae/kinds.mjs (`rule=`): see the findings.* | built | none | `engine.mjs` |
@@ -159,6 +160,7 @@ Acts that are only partly built (each is a gap inside a filled cell):
 - `pin-pq-key` in `CON·Figure`: Trust on first use: a forger who has the machine BEFORE the first sight can pin their own key. Not wired (see pq-cosign).
 - `map-membership` in `CON·Pattern`: Shows the devices and places this device knows of, not who can reach whom (node-roles-data.mjs).
 - `join-spaces` in `SYN·Ground`: Not built: a device of one pocket asking to join the other from inside it.
+- `joined-read` in `SYN·Ground`: No screen runs it. A removal reaches the other pocket when that pocket's founder device next runs its round.
 - `agent-lease` in `DEF·Pattern`: owner-authority.md designs leases. This one is a prototype kept as a file, not a signed entry in the log, so the owner's other devices do not see it. No expiry has a default: the owner chooses one or no lease is made. A lease can be narrowed (a new line that supersedes it) and never widened except by a new grant.
 - `settle-revoke-clash` in `EVA·Ground`: Typed gap in the file: the way back is a recovery node, which exists only if the person made one.
 - `agree-on-head` in `EVA·Pattern`: A signed head= entry would cover a whole prefix with one signature: the cheap place for a post-quantum signature (QUANTUM.md). pq-cosign is the primitive for it and is not wired.
@@ -167,7 +169,7 @@ Acts that are only partly built (each is a gap inside a filled cell):
 
 Reasoning and rollout are in `QUANTUM.md` (the root of the repo). Here only where each class sits:
 
-- **mixed** (closed for a device made after the hybrid change, open for a device that published a P-256 key before): `device-wrap-key`, `offer-to-device`, `mail-key`, `wrap-to-device`, `publish-wrap-key`, `lock-one`, `rekey-group`
+- **mixed** (closed for a device made after the hybrid change, open for a device that published a P-256 key before): `device-wrap-key`, `offer-to-device`, `mail-key`, `wrap-to-device`, `joined-read`, `publish-wrap-key`, `lock-one`, `rekey-group`
 - **symmetric** (no asymmetric agreement here): `stay-unlocked`, `space-key`, `workspace-key`, `seal-object`, `offer-by-password`, `workspace-seal`, `recover-from-route`, `sign-in-with-key`, `recovery-phrase`, `delete-for-good`, `split-key`, `bind-passkey`, `relay-pass`, `open-object`, `prove-membership-nearby`, `add-password`
 - **broken** (open: P-256 key agreement. **Typed gap.**): `form-seal`
 - **forgery** (a signature: needs the computer at attack time. **Typed gap** (no ML-DSA vendored).): `sign-entry`, `stream-seal`, `pq-cosign`, `held-receipt`, `introduce-direct`, `leave-introduction`, `pair-devices`, `found-account`, `pin-pq-key`, `bind-node`, `join-spaces`, `verify-entry`, `agree-on-head`

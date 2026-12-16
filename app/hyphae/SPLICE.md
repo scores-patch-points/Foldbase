@@ -1,6 +1,6 @@
 # The Splicer (SYN·Ground): two pockets become one
 
-Status: a design note and the part of it that needs no new path through the engine. Nothing here has run on two real devices. The owner has not confirmed the PICKs below.
+Status: the agreement and the key exchange are built and tested on real engines in Node. No screen runs the key exchange yet, and nothing here has run on two real devices. The owner has not confirmed the PICKs below.
 
 ## What a pocket is in this code
 One log. One space key (it changes when a device is removed). One root key, which every grant in the log traces back to. One founder device, which holds the root key and is the only one that can remove a device. The log's name is part of every signature and every grant in it.
@@ -19,9 +19,23 @@ A pocket is proved to exist by the grant the root signed to its founder, which t
 
 ## Devices, keys, history
 - **Devices.** A device keeps its grant in its own pocket. After a splice the view lists the members of both, each with the pocket it belongs to. A founder removes a device from its own pocket only (PICK: the minimal reading of "either founder can still remove"; a founder cannot remove the other pocket's people). Removal is the engine's, unchanged.
-- **Keys.** Each pocket keeps its own space key and root key. The splice moves no key.
+- **Keys.** Each pocket keeps its own space key and root key. The agreement moves no key; the key exchange after it does (below).
 - **History.** Both histories are kept whole, ids unchanged, and listed together. Whether an entry counts is still decided by its own pocket, so an entry from a device that was removed stays refused. Order across pockets is by each device's own clock, then id: it proves nothing about what was seen first.
-- **What is not built: letting each side's devices read the other's log.** That needs a key handed to every device of the other pocket, and every later removal must hand the new key on. See typed gaps.
+
+## How each side's devices come to read the other (app/splice-keys.mjs)
+A device of B reads A as a view-only member of A, in a store of its own. Nothing is copied between the logs.
+
+1. **A handout** is a `splice-key+` entry: a view-only link into A, made from an invitation of its own, sealed to ONE device of B and signed by A's founder device (`signStatement` signs it only for its own pocket). A reader opens it only if the signature is the founder's named in a counted agreement, it is addressed to that device, and what opens is a read-only link into that pocket by that invitation.
+2. **The first one is by hand**, founder to founder (`offerKey`, `takeKey`), because until then neither can read the other's log. It is sealed to the box key the other founder's device signed for itself.
+3. **The rest travel as entries.** Each founder device runs `reconcile`: it reads who is in the other pocket from that pocket's own log (through its view-only copy, never from the other founder's say-so), gives each of those devices a handout, and copies what was given to its own devices into its own log, where each device finds its own (`readsFor`).
+4. **One view** is `sharedView`: both logs' entries, each with the pocket it was written in.
+5. **A removal shuts the device out of both.** B's founder removes b1 as always. At A's founder's next `reconcile` b1's grant is gone from B's log, so A's key changes without the device b1 read A by. If either founder says their pocket is for its own devices only, all of the other side's ways in close the same way.
+
+Limits, plainly:
+- Whoever can get into either pocket can read both.
+- A removal reaches the other pocket when that pocket's founder device next runs `reconcile` with a fresh copy. Until then the removed device still reads the other pocket.
+- A new key stops what is sealed under it. A member that has not yet heard of the change seals its next write under the old key, and the removed device can read that write. This is the engine's rekey, and is just as true of a removal in a single pocket.
+- What a device already read, it keeps.
 
 ## What a clash is
 Something both founders have stated, with different values: today who the network is for (me or others). A rules list (for example, may members add other people) will use the same list when it exists. A clash is listed as open, with both sides' words. Nothing picks a side, not the older pocket, not the one named first. It stays open until a founder changes their own side to match, by the setting they already have; then it is no longer a clash. Until it is settled each pocket keeps its own rule for its own people (PICK).
@@ -40,11 +54,13 @@ Something both founders have stated, with different values: today who the networ
 - `hyphae/splice.mjs` (pure): the record and its two halves, `sideFrom`/`sideOfLog`, `joined`, `clashes`, `mayOpen`, `keyPlan`, `validPartyBoxes`, text for passing an offer by hand. Tests: `hyphae/test/splice.test.mjs` (17, on real pharos logs).
 - `app/splice-pockets.mjs`: Foldbase's side. A real space as a side; `offer`, `answer`, `accept`; `giveWay` (settle `audience`); `partyOf` bundles the pocket's device box keys as the log holds them. Tests: `test/splice-pockets.test.mjs` (6, real spaces over relays, the engine's own removal).
 - `app/splice-ui.mjs`: the sheet and its words. Tests: `test/splice-ui.test.mjs` (6).
-- In the engine, two small places: `signStatement` signs the splice text for the founder device of the pocket it names, and `standing()` reads the grants in force. In `hyphae/kinds.mjs`, one kind: `splice+`.
+- `app/splice-keys.mjs`: the key exchange. Tests: `test/splice-keys.test.mjs` (10, two pockets of real engines over two real relays, including removal in each direction).
+- In the engine, small places: `signStatement` signs the splice text and a handout for the founder device of the pocket it names, `standing()` reads the grants in force, `readerLink()` makes a view-only link of its own. In `hyphae/kinds.mjs`, two kinds: `splice+` and `splice-key+`.
 
 ## Typed gaps (todo tests state each)
-- Who receives a key is decided (`keyPlan` in `hyphae/splice.mjs`, tests 12-16): for a counted link with the door open, every member device of each side with a verified box key; a member with no known box is named `unready`, never skipped silently; a side that has not said `audience: others` hands nothing, even with no open clash — agreement is not admission. Full blur by key, never by filter. The other founder's box keys travel bundled in its party details (`partyOf`), each verified under its own device's signature (`validPartyBoxes`, test 17; `splice-pockets` test 6).
-- A device of A reading what B's devices write still needs the engine half: each founder wrapping its pocket key for `keyPlan`'s list (a sealed invitation to each device, the `sinv+` shape that exists for conversations, but across pockets where the device is no member of the founder's space), the access journal recording what was handed out, and every later removal handing the new key to the stayers on both sides.
+- A screen for the key exchange: passing the first key, running `reconcile` while the founder's device is open, and keeping each device's view-only copies open.
+- The access journal does not record handouts.
+- `keyPlan` in `hyphae/splice.mjs` states the same rule as `reconcile` over pure sides (tests 12-16); `reconcile` does not call it, because it has to read grants and dates from real logs.
 - Where a new entry is written in the joined pocket, and how a page shows two logs as one list.
 - A rules list: none exists in the engine, so only `audience` can clash from a real pocket.
 - The founders' devices being sure whom they are signing with: an offer travels by hand and nothing compares codes yet.
