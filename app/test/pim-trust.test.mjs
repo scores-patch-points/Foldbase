@@ -13,7 +13,7 @@ import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { pimPass, putAccount, loadConfig, accountFrom } from '../pim.mjs';
-import { approvals, announced, helpersOf, specOf, writerId } from '../pim-trust.mjs';
+import { approvals, announced, helpersOf, specOf, trustOf, writerId } from '../pim-trust.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -40,19 +40,19 @@ const ops = (s, op) => s.view().filter((e) => e.op === op);
 test('1. a helper that announces itself is offered with the key the space verified, and is waiting until the founder approves that key', async () => {
   const { A, devices: [H], sync } = await space(1), dir = empty();
   await pimPass(H, dir, deps); await sync();
-  let h = helpersOf(A.view(), A.members());
+  let h = helpersOf(A.view(), A.members(), trustOf(A));
   assert.deepEqual(h.map((x) => [x.dev, x.box, x.approved, x.rekeyed]), [[H.devicePub, H.boxPublic, false, false]]);
   approve(A, H); await sync();
-  h = helpersOf(A.view(), A.members());
+  h = helpersOf(A.view(), A.members(), trustOf(A));
   assert.deepEqual([h[0].approved, h[0].rekeyed], [true, false]);
-  assert.equal(approvals(A.view()).get(H.devicePub).box, H.boxPublic);
+  assert.equal(approvals(A.view(), trustOf(A)).get(H.devicePub).box, H.boxPublic);
 });
 
 test('2. an announcement that names another device does not move where the password is sealed', async () => {
   const { A, devices: [H, G], sync } = await space(2), dir = empty();
   await pimPass(H, dir, deps); await sync();
   G.append('pim-helper=', { dev: H.devicePub, box: G.boxPublic, name: 'Not the helper' }); await sync();
-  const seen = announced(A.view(), A.members()).filter((x) => x.dev === H.devicePub);
+  const seen = announced(A.view(), A.members(), trustOf(A)).filter((x) => x.dev === H.devicePub);
   assert.equal(seen.length, 1);
   assert.equal(seen[0].box, H.boxPublic, 'the key is the one the space verified for that device, never the announcement\'s');
   assert.equal(seen[0].name, H.deviceName, 'and the name shown is the helper\'s own, not the impostor\'s');
@@ -64,10 +64,10 @@ test('3. an approval a guest wrote counts for nothing', async () => {
   await sync();
   G.append('pim-ok=', { dev: G.devicePub, box: G.boxPublic, on: true });
   H.append('pim-ok=', { dev: H.devicePub, box: H.boxPublic, on: true }); await sync();
-  assert.equal(approvals(A.view()).size, 0);
-  assert.equal(approvals(G.view()).size, 0);
+  assert.equal(approvals(A.view(), trustOf(A)).size, 0);
+  assert.equal(approvals(G.view(), trustOf(G)).size, 0);
   approve(A, H); await sync();
-  assert.deepEqual([...approvals(A.view()).keys()], [H.devicePub], 'only the founder\'s is taken');
+  assert.deepEqual([...approvals(A.view(), trustOf(A)).keys()], [H.devicePub], 'only the founder\'s is taken');
 });
 
 test('4. a helper nobody approved takes nothing, not even from the founder', async () => {
@@ -136,7 +136,7 @@ test('8. an approval pins the key: the same device under another key is not trus
   const { A, devices: [H], sync } = await space(1), dir = empty();
   await pimPass(H, dir, deps); await sync();
   A.append('pim-ok=', { dev: H.devicePub, box: 'ab'.repeat(65), on: true }); await sync();
-  assert.deepEqual(helpersOf(A.view(), A.members()).map((x) => [x.approved, x.rekeyed]), [[false, true]]);
+  assert.deepEqual(helpersOf(A.view(), A.members(), trustOf(A)).map((x) => [x.approved, x.rekeyed]), [[false, true]]);
   await give(A, H, 'acct1'); await sync();
   assert.equal((await pimPass(H, dir, deps)).accounts.approved, false, 'the helper itself checks that its key is the approved one');
   assert.deepEqual(kept(dir), []);
@@ -152,7 +152,7 @@ test('9. taking the approval back makes a helper forget what the space gave it, 
   const r = await pimPass(H, dir, deps);
   assert.deepEqual([r.accounts.approved, r.accounts.removed], [false, 1]);
   assert.deepEqual(kept(dir).map((a) => a.id), ['byhand']);
-  assert.equal(approvals(A.view()).size, 0);
+  assert.equal(approvals(A.view(), trustOf(A)).size, 0);
 });
 
 test('10. a removed account is not passed on, and does not come back from a late copy', async () => {

@@ -775,6 +775,8 @@ async function rmAskWhere(pub){
   if(RM.why)RM.waiting=false;
   if(U.sel==='net')render();
 }
+// an ask or an answer is from a device only if that device signed it: `from` is what the entry says about itself
+function rmSaid(){const asks=[],tells=[];for(const e of LOG){const ask=e.op==='remote-ask+';if((ask||e.op==='remote-tell+')&&e.body&&ENGINE.authors(e).includes(e.body.from))(ask?asks:tells).push(e.body);}return{asks,tells};}
 // host: answer the asks addressed to this device, from its own devices. Background only: reading U.sel/U.view changes nothing visible.
 // Who counts as its own is the space's own mark (members(): the maker named this device theirs after comparing codes),
 // not a list kept here: unmarking revokes, the same pass that stops the mail key stops the answers.
@@ -784,8 +786,7 @@ const RM_CAPS={};
 async function rmAnswer(){
   if(!ENGINE)return;
   let M;try{M=await rmMods();}catch(e){return;}
-  const asks=[],tells=[];
-  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
+  const {asks,tells}=rmSaid();
   let allowed=new Set();try{allowed=new Set(ENGINE.members().filter(m=>m.mine).map(m=>m.pub));}catch(e){}
   let mine=[];try{mine=await M.answerAsks({asks,tells,me:ENGINE.devicePub,state:{},caps:RM_CAPS,paired:(bodies,a)=>allowed.has(a)});}catch(e){return;}
   // what it is looking at is said only inside a seal to the asker's own box key: the log carries ciphertext, so no member learns
@@ -805,7 +806,7 @@ async function rmAnswer(){
 // viewer: look for the host's answer to my ask, and for any new tell to me (the pool journal below stays live).
 async function rmReadTells(){
   if(!ENGINE)return;
-  const tells=[];for(const e of LOG)if(e.op==='remote-tell+')tells.push(e.body);
+  const {tells}=rmSaid();
   const mine=tells.filter(t=>t&&t.to===ENGINE.devicePub).length;
   if(mine!==RM.seenTells){RM.seenTells=mine;if(U.sel==='net'&&!RM.viewing)render();}
   if(!RM.viewing||!RM.askId)return;
@@ -831,8 +832,7 @@ function rmTopHtml(){return RM.viewing?rmSessionHtml():(rmKnocksHtml()+rmPoolHtm
 // knocks: the asks other devices left for this one, newest first, with whether each was answered. This is the visible
 // side of pairing: a merged device's questions arrive here, in the open, and are answered in the background.
 function rmKnocksHtml(){
-  const asks=[],tells=[];
-  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
+  const {asks,tells}=rmSaid();
   const mine=asks.filter(a=>a&&a.to===ENGINE.devicePub).slice(-3).reverse();
   if(!mine.length)return '';
   let L=[];try{L=ENGINE.devices()||[];}catch(e){}
@@ -843,8 +843,7 @@ function rmKnocksHtml(){
 // the pool journal: what this device asked of others, newest first, with whether each was answered and by whom.
 // Same log both devices fold, so both see the same journal: where the work went and where it came back from.
 function rmPoolHtml(){
-  const asks=[],tells=[];
-  for(const e of LOG){if(e.op==='remote-ask+')asks.push(e.body);else if(e.op==='remote-tell+')tells.push(e.body);}
+  const {asks,tells}=rmSaid();
   const mine=asks.filter(a=>a&&a.from===ENGINE.devicePub).slice(-5).reverse();
   if(!mine.length)return '';
   let L=[];try{L=ENGINE.devices()||[]}catch(e){}

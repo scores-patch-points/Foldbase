@@ -86,12 +86,14 @@ test('3. a modified client writes in the OTHER person\'s name, with the key from
   forged.id = core.entryId(forged);
   const scratch = core.open(member.logName, { writer: 'guest.deadbeef.t1', store: core.memoryStore(), frame: false });
   core.appendTo(scratch, 's.phr', member.raw());
-  const bytes = core.recordBytes([forged, I.signIds(scratch, linkKey, [forged.id]).entry]);
+  const signature = I.signIds(scratch, linkKey, [forged.id]).entry, bytes = core.recordBytes([forged, signature]);
   await N.sealedCarrier(N.httpCarrier(relayOf(j), { spaceKey: j.key }), await N.importKey(j.key)).putNew(`guest.deadbeef.t1/000001-2-${C.hash8(bytes)}.seg`, bytes);
   await sync(member, maker, member, maker);
-  assert.ok(entryOf(member, 'forged'), 'control: it reached the device it names as its writer');
+  assert.ok(!entryOf(member, 'forged') && !entryOf(maker, 'forged'), 'it is not let in: that device did not sign it');
+  core.appendTo(member._handle, member._handle.writer + '.phr', [forged, signature]); member.verify(); await member.settle();   // and if a build from before had let it in
+  assert.ok(entryOf(member, 'forged'), 'control: it is in the log of the device it names as its writer');
   assert.ok(signers(member, forged.id).includes(linkKey.pub), 'control: with the link key\'s signature on it');
-  assert.ok(!signers(member, forged.id).includes(member.devicePub), 'that device did not add its own');
+  assert.ok(!signers(member, forged.id).includes(member.devicePub), 'that device does not add its own');
   assert.deepEqual(rows(member), ['in-time']);
   assert.deepEqual(rows(maker), ['in-time']);
   await write(member, 'mine'); await sync(member, maker);
