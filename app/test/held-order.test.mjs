@@ -363,8 +363,8 @@ test('10. a log with nothing missing is exactly what it was: every entry written
 
 // ---- 11 and 12. the real thing: a relay with one object taken out of it, and a device that joins --------------------------------------------------------------------------------------------------
 const objects = (r) => [...new Set([...r.boxes.values()].flatMap((m) => [...m.keys()]))];
-const pieces = async (r, key) => { const sealer = N.nameSealer(key), out = []; for (const n of objects(r)) { if (!n.startsWith('s1/')) continue; const o = await sealer.open('seg', '', n); if (o) out.push(o); } return out; };
-const drop = async (r, key, clear) => { const sealer = N.nameSealer(key); let n = 0; for (const c of clear) { const raw = await sealer.seal('seg', '', c); for (const m of r.boxes.values()) if (m.delete(raw)) n++; } return n; };
+const pieces = async (r, key) => { const sealer = N.nameSealer(key), out = []; for (const n of objects(r)) { if (!n.startsWith('s1/')) continue; const o = await sealer.open('seg', N.routeSalt(r.url), n); if (o) out.push(o); } return out; };
+const drop = async (r, key, clear) => { const sealer = N.nameSealer(key); let n = 0; for (const c of clear) { const raw = await sealer.seal('seg', N.routeSalt(r.url), c); for (const m of r.boxes.values()) if (m.delete(raw)) n++; } return n; };
 /** a space on a relay: a table with one cell, then `writes` each sent as a piece of its own, then the piece of write number `withhold` is deleted from the relay, and a fresh device joins */
 async function joinedWithout(writes, withhold) {
   const r = await startRelay({ port: 0 }), opened = [];

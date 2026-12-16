@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { install } from './rtc-standin.mjs';
-import { openSpace } from '../engine.mjs';
-import { isEnvelope } from '../keys/ins-figure/envelope.mjs';
+import { openSpace, parseJoin } from '../engine.mjs';
+import { fits, tagKeyOf } from '../keys/ins-figure/envelope.mjs';
 import { sasOf, sameSas } from '../keys/ins-figure/beside.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
@@ -35,7 +35,7 @@ async function met(count = 2) {
   const r = await startRelay(); relays.push(r);
   const A = await open(); add(A, 'start'); const link = await A.share({ routes: [`relay:${r.url}`] }); await A.settle();
   const rest = []; for (let i = 1; i < count; i++) rest.push(await open({ join: link }));
-  const all = [A, ...rest];
+  const all = [A, ...rest]; all.key = parseJoin(link).key;
   for (let round = 0; round < 3; round++) for (const s of all) { await s.settle(); await s.syncOnce(); }
   await r.close(); relays.splice(relays.indexOf(r), 1);
   for (const s of all) await s.setDirect(true);
@@ -61,11 +61,11 @@ test('1. two devices with no relay connect by carrying two codes, and then sync 
 });
 
 test('2. what is carried shows nothing: it is sealed, the offer cannot pass for an answer, and a code from another space is not a code here', async () => {
-  const [A, G] = await met(); const [X, Y] = await met();
+  const both = await met(), [A, G] = both; const [X, Y] = await met();
   const offer = await A.pairByHandStart(id(G));
   assert.ok(offer.code.startsWith('FBH1.') && offer.code.length > 100);
   const plain = Buffer.from(offer.code.slice(5), 'base64url').toString('latin1');
-  assert.ok(isEnvelope(new Uint8Array(Buffer.from(offer.code.slice(5), 'base64url'))), 'and it is in the envelope: a content key of its own, like everything else that is sealed');
+  assert.ok(fits(new Uint8Array(Buffer.from(offer.code.slice(5), 'base64url')), tagKeyOf(both.key)), 'and it is in the envelope, marked for the space key and for nobody else to see');
   for (const word of ['ice-ufrag', 'candidate', 'a=group', 'sha-256', 'v=0']) assert.ok(!plain.includes(word) && !offer.code.includes(word), `${word} is not readable in the code`);
   await assert.rejects(offer.reply(offer.code), /not the reply to this code/, 'the offer is not accepted as the reply');
   await assert.rejects(G.pairByHandAnswer('not a code at all'), /not a code made for this space/);

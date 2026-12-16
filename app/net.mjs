@@ -6,7 +6,8 @@
 import { PharosError, sha256 } from './vendor/pharos/core.mjs';
 import { PASS_HEADER, KEY_HEADER, OWNER_ONLY, passFor, boxOf } from './keys/def-ground/box.mjs';
 import { paying } from './relay-work.mjs';
-import { seal as sealEnvelope, open as openEnvelope, isEnvelope, EPOCH_LEN, ZERO_EPOCH } from './keys/ins-figure/envelope.mjs';
+import { seal as sealEnvelope, open as openEnvelope, fits as tagFits, tagKeyOf, EPOCH_LEN, OVERHEAD } from './keys/ins-figure/envelope.mjs';
+import { BUCKETS, bucketFor, padTo } from './commons-cover.mjs';
 const te = new TextEncoder();
 const httpErr = (r, what) => Object.assign(new Error(`relay ${what} failed: ${r.status}`), { status: r.status });
 // a route that is down must fail fast, not hang the whole sync: every request aborts after a short wait; one sending a large body is given
@@ -67,14 +68,16 @@ export function mailboxCarrier(base, token, { waitMs } = {}) {
 }
 export const parseMailboxRoute = (uri) => { const body = uri.slice('mailbox:'.length), i = body.lastIndexOf('#'); return i < 0 ? { base: body, token: '' } : { base: body.slice(0, i), token: decodeURIComponent(body.slice(i + 1)) }; };
 
-// the epoch id of a key made here: what an object's wrap says it is under, so that a reader with several keys can pick the right one. Kept beside the key, not inside it (a CryptoKey cannot be read back).
-const EPOCHS = new WeakMap();
-export const epochIdOf = (hex) => sha256(te.encode(`eodb-keyid/1|${hex}`)).slice(0, EPOCH_LEN);   // the same id the engine's key-change entries name a key by (its `keyId`), so an object and a `rekey` entry speak of one epoch the same way
-export const importKey = async (hex) => { const k = await globalThis.crypto.subtle.importKey('raw', Uint8Array.from(hex.match(/../g), (x) => parseInt(x, 16)), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']); EPOCHS.set(k, epochIdOf(hex)); return k; };
+// what is known of a key made here, kept beside it (a CryptoKey cannot be read back): its tag key, which marks what is sealed under it (envelope.mjs), and its epoch id, which is in the clear on objects from before the tag.
+const EPOCHS = new WeakMap(), TAGS = new WeakMap();
+export const epochIdOf = (hex) => sha256(te.encode(`eodb-keyid/1|${hex}`)).slice(0, EPOCH_LEN);   // the same id the engine's key-change entries name a key by (its `keyId`)
+export const importKey = async (hex) => { const k = await globalThis.crypto.subtle.importKey('raw', Uint8Array.from(hex.match(/../g), (x) => parseInt(x, 16)), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']); EPOCHS.set(k, epochIdOf(hex)); TAGS.set(k, tagKeyOf(hex)); return k; };
+/** a key as the envelope takes it */
+export const handleOf = (key) => ({ key, tag: TAGS.get(key) || null, epoch: EPOCHS.get(key) || null });
 export const newSpaceKey = () => [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** Every object is written in the envelope (envelope.mjs): a content key of its own, wrapped under this key. Both kinds are read: one written before envelopes (a bare IV and ciphertext under the network key)
- *  still opens, and nothing is written that way any more. `ring(epochHex)` may give the keys of earlier epochs. */
+ *  still opens, and nothing is written that way any more. `ring` may be a list of further keys (earlier epochs) to read with. */
 export function sealedCarrier(inner, key, { aad = 'eodb-seg/1', ring = null } = {}) {
   return {
     inner,
@@ -84,10 +87,11 @@ export function sealedCarrier(inner, key, { aad = 'eodb-seg/1', ring = null } = 
   };
 }
 /** seal bytes under the network key, in the envelope. For a carrier's objects and for anything else sealed under that key (an introduction, a code a person carries). `name` is what the bytes are bound to. */
-export const sealBytes = (key, aad, name, bytes) => sealEnvelope(bytes, { key, epoch: EPOCHS.get(key) || ZERO_EPOCH, aad, name });
+export const sealBytes = (key, aad, name, bytes) => sealEnvelope(bytes, { ...handleOf(key), aad, name });
 /** open either kind: an envelope, or what was sealed before envelopes (a bare IV and ciphertext under the network key). null if it will not open. */
 export async function openBytes(key, aad, name, sealed, ring = null) {
-  if (isEnvelope(sealed)) { const p = await openEnvelope(sealed, { key, ring, aad, name }); if (p) return p; }
+  const keys = [...(ring || []), key].filter(Boolean).map(handleOf), p = await openEnvelope(sealed, { ring: keys, aad, name }); if (p) return p;
+  if (!key || keys.some((h) => tagFits(sealed, h.tag))) return null;   // marked for a key held here and it did not open: it is not one of the old bare ones either
   try { return new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.slice(0, 12), additionalData: te.encode(`${aad}|${name}`) }, key, sealed.slice(12))); }
   catch (err) { return null; }
 }
@@ -98,7 +102,7 @@ export async function openBytes(key, aad, name, sealed, ring = null) {
 // file's, so a route cannot tell them apart. Behind the Cloudflare relay is D1, which holds 2,000,000 bytes in a row.
 export const WHOLE_MAX = 1_500_000;   // typed gap: the largest file sent as one object
 export const PIECE_SIZES = [900 * 1024, 256 * 1024, 64 * 1024, 16 * 1024];   // typed gap: a route that refuses one size is offered the next
-const FILE = { whole: 'eodb-file/1', list: 'eodb-file-list/1', piece: 'eodb-file-piece/1' };
+const FILE = { whole: 'eodb-file/1', list: 'eodb-file-list/1', piece: 'eodb-file-piece/1', padded: { whole: 'eodb-file/1+pad', list: 'eodb-file-list/1+pad', piece: 'eodb-file-piece/1+pad' } };
 const SEGMENT = { whole: 'eodb-seg/1', list: 'eodb-seg-list/1', piece: 'eodb-seg-piece/1' };
 const isFileObject = (n) => typeof n === 'string' && /^blob\/[0-9a-f]{64}$/.test(n);   // regex-ok: object name format
 // refused for its size: said outright, or as good as (a large body cut off before any answer, or failed by what stands behind the relay)
@@ -108,38 +112,66 @@ const tooBig = (e, sent) => e.status !== 409 && (e.status === 413 || sent > WHOL
 // more than is there
 function readList(bytes) {
   let m; try { m = JSON.parse(new TextDecoder().decode(bytes)); } catch (e) { return null; }
-  if (!m || !Array.isArray(m.pieces) || !Number.isSafeInteger(m.size) || m.size < 0 || m.size > m.pieces.length * PIECE_SIZES[0] || !m.pieces.every(isFileObject) || new Set(m.pieces).size !== m.pieces.length) return null;
+  const most = m && Number.isSafeInteger(m.step) && m.step > 0 && m.step <= BUCKETS.at(-1) ? m.step : PIECE_SIZES[0];   // a padded list says its own step
+  if (!m || !Array.isArray(m.pieces) || !Number.isSafeInteger(m.size) || m.size < 0 || m.size > m.pieces.length * most || !m.pieces.every(isFileObject) || new Set(m.pieces).size !== m.pieces.length) return null;
   return m;
 }
 
-async function putObject(raw, key, name, payload, kinds, { wholeUpTo, takenIsFine, pieceName, held, pieceMax = Infinity }) {
+/* A PADDED OBJECT (a file written with `pad`): its real length (u32), the bytes, then zeros up to a size of the ladder (commons-cover BUCKETS) less what sealing adds, so that what lands on
+   the place is exactly a bucket. It is sealed as a kind of its own (`+pad`), so nothing a person stores is ever taken for one. A list of pieces too long for the top bucket is not padded. */
+const roomOf = (bucket) => bucket - OVERHEAD - 4;
+function framed(bytes, bucket = bucketFor(bytes.length + 4 + OVERHEAD)) {
+  const head = new Uint8Array(4 + bytes.length); new DataView(head.buffer).setUint32(0, bytes.length); head.set(bytes, 4);
+  return bucket === null ? head : padTo(head, bucket - OVERHEAD);
+}
+function unframed(bytes) {
+  if (!bytes || bytes.length < 4) return null;
+  const n = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+  return n <= bytes.length - 4 ? bytes.subarray(4, 4 + n) : null;
+}
+
+async function putObject(raw, key, name, payload, kinds, { wholeUpTo, takenIsFine, pieceName, held, pieceMax = Infinity, pad = false }) {
+  const K = pad ? kinds.padded : kinds, body = (bytes, bucket) => (pad ? framed(bytes, bucket) : bytes);
   const put = async (aad, n, bytes, fine) => { try { await sealedCarrier(raw, key, { aad }).putNew(n, bytes); } catch (e) { if (!(fine && e.status === 409)) throw e; } };
-  if (payload.length <= wholeUpTo) {
-    try { return await put(kinds.whole, name, payload, takenIsFine); }
-    catch (e) { if (!tooBig(e, payload.length) || payload.length <= PIECE_SIZES.at(-1)) throw e; }
+  if (payload.length <= wholeUpTo && (!pad || payload.length <= roomOf(BUCKETS.at(-1)))) {
+    const whole = body(payload);
+    try { return await put(K.whole, name, whole, takenIsFine); }
+    catch (e) { if (!tooBig(e, whole.length) || payload.length <= PIECE_SIZES.at(-1)) throw e; }
   }
-  const sizes = PIECE_SIZES.filter((s) => s < payload.length && s <= pieceMax), there = await held();
+  const every = pad ? BUCKETS.slice(1).reverse().map(roomOf) : PIECE_SIZES, fit = every.filter((s) => s < payload.length && s <= pieceMax);
+  const sizes = fit.length || !pad ? fit : [every.at(-1)], there = await held();
   for (const [k, size] of sizes.entries()) {
     const pieces = []; let sent = 0;
     try {
       for (let at = 0; at < payload.length; at += size) {
         const p = await pieceName(size, pieces.length); pieces.push(p);
-        if (!there.has(p)) await put(kinds.piece, p, payload.subarray(at, at + size), true);   // a piece's name says what is in it
+        if (!there.has(p)) await put(K.piece, p, body(payload.subarray(at, at + size), size + 4 + OVERHEAD), true);   // a piece's name says what is in it. Padded: every piece a full bucket, the last too
         sent++;
       }
     } catch (e) { if (!sent && k + 1 < sizes.length && tooBig(e, size)) continue; throw e; }
-    return put(kinds.list, name, te.encode(JSON.stringify({ size: payload.length, pieces })), takenIsFine);
+    return put(K.list, name, body(te.encode(JSON.stringify({ size: payload.length, pieces, ...(pad ? { step: size } : {}) }))), takenIsFine);
   }
 }
 
-async function getObject(raw, key, name, kinds) {
+/** what is at a name, opened as whichever it is: { whole } the object itself, { m, piece(name, bytes) } a list of its pieces and how one of them opens, or null. `ring`: further keys it may be under. */
+async function openObject(key, name, sealed, kinds, ring = null) {
+  const open = (aad, n, bytes) => sealedCarrier({ get: async () => bytes }, key, { aad, ring }).get(n);
+  for (const [K, un] of kinds.padded ? [[kinds, (b) => b], [kinds.padded, unframed]] : [[kinds, (b) => b]]) {
+    const w = await open(K.whole, name, sealed), whole = w && un(w); if (whole) return { whole };
+    const l = await open(K.list, name, sealed), list = l && un(l); if (!list) continue;
+    const m = readList(list); if (!m) return null;
+    return { m, piece: async (n, bytes) => { const p = await open(K.piece, n, bytes); return p && un(p); } };
+  }
+  return null;
+}
+
+async function getObject(raw, key, name, kinds, ring = null) {
   const sealed = await raw.get(name); if (!sealed) return null;
-  const open = (aad, n, bytes) => sealedCarrier({ get: async () => bytes }, key, { aad }).get(n);
-  const whole = await open(kinds.whole, name, sealed); if (whole) return whole;
-  const list = await open(kinds.list, name, sealed), m = list && readList(list); if (!m) return null;
-  const parts = []; let at = 0;
+  const is = await openObject(key, name, sealed, kinds, ring); if (!is) return null;
+  if (is.whole) return is.whole;
+  const m = is.m, parts = []; let at = 0;
   for (const p of m.pieces) {
-    const part = await open(kinds.piece, p, await raw.get(p));
+    const part = await is.piece(p, await raw.get(p));
     if (!part || at + part.length > m.size) throw Object.assign(new Error('a piece of it is missing or damaged there'), { broken: true });
     parts.push(part); at += part.length;
   }
@@ -152,30 +184,34 @@ async function getObject(raw, key, name, kinds) {
 /** put a file's payload on a route under `name`, in pieces if it is large or the route will not take it whole. `pieceName(size, index)` names
  *  a piece; `held` is what the route already lists, so a file partly sent carries on from there. Throws what the route threw if it will not
  *  take it. A name already taken is another device having just put the same file. */
-export const putFile = (raw, key, name, payload, { pieceName, held = new Set(), pieceMax = Infinity }) => putObject(raw, key, name, payload, FILE, { wholeUpTo: Math.min(WHOLE_MAX, pieceMax), takenIsFine: true, pieceName, held: async () => held, pieceMax });
+export const putFile = (raw, key, name, payload, { pieceName, held = new Set(), pieceMax = Infinity, pad = false }) => putObject(raw, key, name, payload, FILE, { wholeUpTo: Math.min(WHOLE_MAX, pieceMax), takenIsFine: true, pieceName, held: async () => held, pieceMax, pad });
+/** the names of the pieces that a file's object at `name` is a list of, opened with `key` or one of `ring`: none when the object is the whole file, or will not open */
+export async function piecesOf(key, name, sealed, ring = null) {
+  const is = await openObject(key, name, sealed, FILE, ring);
+  return is && is.m ? is.m.pieces : [];
+}
 /** a file's payload from a route, whole or put back together. null if it is not there or cannot be opened with this key. */
-export const getFile = (raw, key, name) => getObject(raw, key, name, FILE);
+export const getFile = (raw, key, name, ring = null) => getObject(raw, key, name, FILE, ring);
 
 /** a file's payload on a route, read a part at a time: only the pieces that cover what is asked are fetched, and only the last `held` are kept.
  *  Resolves to null if it is not there or cannot be opened with this key, else { size, pieces, read(from, to) }. A part cannot be checked against
  *  the whole file's hash. Each piece is checked by its seal, which is bound to its name: whoever runs the route cannot alter or swap one, but a
  *  holder of the key could. `onFetch(name, bytes)` is told of every object fetched. */
-export async function openFile(raw, key, name, { held = 16, onFetch = () => {} } = {}) {   // typed gap: a hand-set number of pieces kept
+export async function openFile(raw, key, name, { held = 16, onFetch = () => {}, ring = null } = {}) {   // typed gap: a hand-set number of pieces kept
   const fetched = async (n) => { const b = await raw.get(n); if (b) onFetch(n, b.length); return b; };
-  const open = (aad, n, bytes) => sealedCarrier({ get: async () => bytes }, key, { aad }).get(n);
   const sealed = await fetched(name); if (!sealed) return null;
-  const whole = await open(FILE.whole, name, sealed);
-  if (whole) return { size: whole.length, pieces: 1, read: async (from, to) => whole.slice(Math.max(0, from), Math.max(0, to)) };
-  const list = await open(FILE.list, name, sealed), m = list && readList(list); if (!m) return null;
-  // every piece but the last is one size, so the size follows from how many there are
-  const step = PIECE_SIZES.find((s) => s < m.size && Math.ceil(m.size / s) === m.pieces.length); if (!step) return null;
+  const is = await openObject(key, name, sealed, FILE, ring); if (!is) return null;
+  if (is.whole) { const whole = is.whole; return { size: whole.length, pieces: 1, read: async (from, to) => whole.slice(Math.max(0, from), Math.max(0, to)) }; }
+  const m = is.m;
+  // every piece but the last is one size: a padded list says which, and otherwise the size follows from how many there are
+  const fits = (s) => Math.ceil(m.size / s) === m.pieces.length, step = m.step !== undefined ? (Number.isSafeInteger(m.step) && m.step > 0 && fits(m.step) ? m.step : 0) : PIECE_SIZES.find((s) => s < m.size && fits(s)); if (!step) return null;
   const cache = new Map();   // piece index -> its plain bytes, on the way or here
   const piece = (i) => {
     let p = cache.get(i);
     if (p) { cache.delete(i); cache.set(i, p); return p; }
     p = (async () => {
       for (let again = false; ; again = true) {   // a damaged one is asked for once more, of a reader that can ask elsewhere
-        const part = await fetched(m.pieces[i]), plain = part && await open(FILE.piece, m.pieces[i], part);
+        const part = await fetched(m.pieces[i]), plain = part && await is.piece(m.pieces[i], part);
         if (plain && plain.length === Math.min(step, m.size - i * step)) return plain;
         await raw.forget?.(m.pieces[i]);
         if (again || !raw.forget) throw Object.assign(new Error('a piece of it is missing or damaged there'), { broken: true });
@@ -246,8 +282,13 @@ export function manyCarrier(sources, { memory = new Map(), clock = () => perform
 // the mailbox's account, for a route one person owns), so the same name comes out differently in every account. It is made the same way each time within one account
 // (the nonce is a keyed hash of the name), so a name already taken is still refused by the route itself (409), as it was.
 //   s1/<seal>   a log segment        b1/<seal>   a file's object (blob/<64 hex>), on a route that has an account to salt it with
-// A route that is shared (a relay, a mailbox server) has no account: the salt is empty, so every member makes the same name, which is what they need to find each other.
-// What is still readable to the route: that something was put, when, and how big (sizes are not hidden here). Old names, written before this, are still read, and listed as they are.
+// A route with no account (a relay, a mailbox server, a drive that cannot name its account) is salted with its OWN ADDRESS (`raw.routeUri`, given by whoever made the route: the address
+// the space's link names, without a token after #, without a closing slash). Every member names the same route the same way, so they still find each other there, and two places never
+// hold the same sealed name for one segment: a relay and a drive that held it for the same space were joined by it. A route that does not know its address (a bare carrier handed in by a
+// test or a caller) is salted with nothing, as it always was. Typed gap: two spellings of one address are two routes here, and the address is not checked to be the one reached.
+// Names sealed before this, under an empty salt on a route that has no account, are still opened, listed, read, refused when taken (409) and kept in the form they have: nothing is written
+// twice, and nothing written before is lost. What is still readable to the route: that something was put, when, and how big (sizes are hidden by veil.mjs, not here).
+// A device on the older code does not open the names the newer one writes on such a route: a space whose devices run both is read in full by the new, and only in part by the old.
 const SEAL_KINDS = { seg: 's1/', blob: 'b1/' };
 const NAME_TAG = 64;   // typed gap: the bits of check on a sealed name, chosen so that one still fits in a mailbox's short preview
 const nameKeyCache = new Map();
@@ -260,11 +301,31 @@ function nameKeys(keyHex) {
   }
   return p;
 }
-/** seals and opens names for one space key (hex). `kind` is 'seg' or 'blob'; `salt` is the route's account, or '' */
+/** A PLACE'S OWN NAMES FOR FILES. A file's object, a piece of one and a content key are named `blob/<64 hex>` and `key/<64 hex>`, the same for every holder of the space, so two places that held one
+ *  file held one name. On a place the 64 hex go through a keyed permutation instead (four Feistel rounds over the 32 bytes, keyed by the space key and the place's salt): the form is unchanged, which
+ *  matters because a relay serves a shared file to someone with no pass by a name of exactly that form, and it is undone by whoever holds the key, so a listing reads back. */
+const PLACED = /^(blob|key)\/([0-9a-f]{64})$/;   // regex-ok: object name format
+export function placeNames(nameKeyHex) {
+  const k = unhex(nameKeyHex);
+  const f = (kind, i, half) => { const head = te.encode(`${kind}|${i}|`), msg = new Uint8Array(k.length + head.length + 16); msg.set(k); msg.set(head, k.length); msg.set(half, k.length + head.length); return sha256(msg).subarray(0, 16); };
+  const turn = (name, forward) => {
+    const x = PLACED.exec(name); if (!x) return name;   // regex-ok: object name format
+    const b = unhex(x[2]); let l = b.slice(0, 16), r = b.slice(16);
+    for (let i = 0; i < 4; i++) {
+      if (forward) { const m = f(x[1], i, r), t = l.map((v, j) => v ^ m[j]); l = r; r = t; }
+      else { const m = f(x[1], 3 - i, l), t = r.map((v, j) => v ^ m[j]); r = l; l = t; }
+    }
+    return `${x[1]}/${hex(l)}${hex(r)}`;
+  };
+  return { wire: (name) => turn(name, true), plain: (name) => turn(name, false) };
+}
+/** seals and opens names for one space key (hex). `kind` is 'seg' or 'blob'; `salt` is the route's account, or its address (routeSalt) */
 export function nameSealer(keyHex) {
   const aad = (kind, salt) => te.encode(`eodb-name/1|${kind}|${salt}`), sub = () => globalThis.crypto.subtle;
   return {
     id: hex(sha256(te.encode(`eodb-name-id/1|${keyHex}`))).slice(0, 16),
+    /** the key of this space's names for files on the place salted `salt` (placeNames) */
+    placeKey: (salt) => hex(sha256(te.encode(`eodb-place-names/1|${keyHex}|${salt}`))),
     async seal(kind, salt, name) {
       const { mac, aes } = await nameKeys(keyHex);
       const iv = new Uint8Array(await sub().sign('HMAC', mac, te.encode(`iv|${kind}|${salt}|${name}`))).slice(0, 12);
@@ -285,41 +346,61 @@ export function nameSealer(keyHex) {
 }
 // what a route knows about itself, kept on the route's own object for as long as it is held
 const SALTS = new WeakMap(), FORMS = new WeakMap(), OPENED = new WeakMap();
+/** a route's own address as a salt: what it is called in the link, without a token that rides after #, without a closing slash. '' when the route does not know its address. */
+export const routeSalt = (uri) => (typeof uri === 'string' && uri ? `route|${uri.split('#')[0].replace(/\/+$/, '')}` : '');   // regex-ok: a closing slash of an address
 const saltOf = (raw) => () => {
   let p = SALTS.get(raw);
-  if (!p) { p = Promise.resolve(raw.account ? raw.account() : '').then(String); p.catch(() => { if (SALTS.get(raw) === p) SALTS.delete(raw); }); SALTS.set(raw, p); }   // a failed look-up is made again next time, never kept
+  if (!p) { p = Promise.resolve(raw.account ? raw.account() : routeSalt(raw.routeUri)).then(String); p.catch(() => { if (SALTS.get(raw) === p) SALTS.delete(raw); }); SALTS.set(raw, p); }   // a failed look-up is made again next time, never kept
   return p;
 };
+/** the salt names were sealed under before a route with no account was salted with its address: empty. Only a route that has an address and no account has an earlier one; any other is salted as it was. */
+const earlierSalt = (raw) => (!raw.account && routeSalt(raw.routeUri) ? '' : null);
 const mapOf = (weak, raw) => weak.get(raw) || weak.set(raw, new Map()).get(raw);
-/** a sealed name opened, remembered: a long listing is not opened again at every pass */
-const opener = (raw, sealer, kind, salt) => async (wire) => {
+/** a sealed name opened, remembered: a long listing is not opened again at every pass. Gives { name, old } (`old`: it is under the earlier salt), or null if it is not this space's. */
+const opener = (raw, sealer, kind, salt, earlier = null) => async (wire) => {
   const cache = mapOf(OPENED, raw), k = `${sealer.id}|${wire}`;
   if (cache.has(k)) return cache.get(k);
-  const name = await sealer.open(kind, await salt(), wire); if (cache.size > 100_000) cache.clear(); cache.set(k, name); return name;
+  let hit = null, name = await sealer.open(kind, await salt(), wire);
+  if (name !== null) hit = { name, old: false };
+  else if (earlier !== null && (name = await sealer.open(kind, earlier, wire)) !== null) hit = { name, old: true };
+  if (cache.size > 100_000) cache.clear(); cache.set(k, hit); return hit;
 };
 
-/** On a route that has an account (a mailbox, a drive), a file's object names, `blob/<64 hex>`, are sealed too: they are the same in every copy of a space that holds the
- *  file. The names that other code asks for stay as they were: this answers to the same list / get / putNew / del. A route without an account is returned as it is. */
+/** On a route, a file's object names and a content key's (`blob/<64 hex>`, `key/<64 hex>`) are this place's own, so that no two places of a space hold one name for one file: where the route has an
+ *  account a file's name is sealed (`b1/`), and where it has only an address it is permuted (placeNames), as a content key's is on either. The names that other code asks for stay as they were: this
+ *  answers to the same list / get / putNew / del. What was written before under the name itself is still listed, read and removed. A route that knows neither is returned as it is. */
 export function sealedBlobNames(raw, sealer) {
-  if (!raw || !raw.account) return raw;
+  if (!raw || (!raw.account && !routeSalt(raw.routeUri))) return raw;
   const salt = saltOf(raw), open = opener(raw, sealer, 'blob', salt), forms = mapOf(FORMS, raw), form = (n) => forms.get(`blob|${n}`);
-  const w = Object.create(raw);
-  w.list = async () => {
-    const out = new Set();
-    for (const n of await raw.list()) {
-      if (n.startsWith(SEAL_KINDS.blob)) { const o = await open(n); if (o) { out.add(o); forms.set(`blob|${o}`, 'sealed'); } }   // not this space's: not listed
-      else { out.add(n); if (isFileObject(n)) forms.set(`blob|${n}`, 'plain'); }
+  const w = Object.assign(Object.create(raw), raw);   // its own fields stay its own: a caller that copies a route (engine.mjs listedOnce) keeps its address
+  const permuted = (n) => typeof n === 'string' && PLACED.test(n) && !(raw.account && n.startsWith('blob/'));   // regex-ok: object name format
+  let own = null; const names = async () => (own ||= placeNames(sealer.placeKey(await salt())));
+  const listed = async (from) => {
+    const out = new Set(), p = await names();
+    for (const n of from) {
+      if (raw.account && n.startsWith(SEAL_KINDS.blob)) { const o = await open(n); if (o) { out.add(o.name); forms.set(`blob|${o.name}`, 'sealed'); } continue; }   // not this space's: not listed
+      out.add(n);
+      if (permuted(n)) out.add(p.plain(n));   // both: the name it stands for here, and itself, in case it was written before places had names of their own
+      else if (isFileObject(n)) forms.set(`blob|${n}`, 'plain');
     }
     return [...out];
   };
+  w.list = async () => listed(await raw.list());
+  if (raw.fetchable) w.fetchable = async () => listed(await raw.fetchable());
   w.get = async (n) => {
+    if (permuted(n)) return (await raw.get((await names()).wire(n))) || raw.get(n);
     if (!isFileObject(n) || form(n) === 'plain') return raw.get(n);
     const x = await raw.get(await sealer.seal('blob', await salt(), n)); if (x) { forms.set(`blob|${n}`, 'sealed'); return x; }
     if (form(n) === 'sealed') return null;
     const y = await raw.get(n); if (y) forms.set(`blob|${n}`, 'plain'); return y;   // written before names were sealed
   };
-  w.putNew = async (n, bytes) => { if (!isFileObject(n) || form(n) === 'plain') return raw.putNew(n, bytes); await raw.putNew(await sealer.seal('blob', await salt(), n), bytes); forms.set(`blob|${n}`, 'sealed'); };
+  w.putNew = async (n, bytes) => {
+    if (permuted(n)) return raw.putNew((await names()).wire(n), bytes);
+    if (!isFileObject(n) || form(n) === 'plain') return raw.putNew(n, bytes);
+    await raw.putNew(await sealer.seal('blob', await salt(), n), bytes); forms.set(`blob|${n}`, 'sealed');
+  };
   if (raw.del) w.del = async (n) => {
+    if (permuted(n)) { await raw.del((await names()).wire(n)); return raw.del(n); }   // both forms: the key of a file deleted for good must not be left
     if (!isFileObject(n)) return raw.del(n);
     if (form(n) !== 'plain') await raw.del(await sealer.seal('blob', await salt(), n));
     if (form(n) !== 'sealed') await raw.del(n);   // a name not yet seen either way is removed in both forms: the key of a file deleted for good must not be left
@@ -331,52 +412,64 @@ export function sealedBlobNames(raw, sealer) {
  *  that one large entry cannot stop every later one. A name already taken is still refused (409): the sender steps past it. `tag` names the
  *  key, so that pieces sealed under one key are never taken for pieces sealed under another. With a `sealer` the names are sealed too (above);
  *  without one, as before: a carrier between two connected devices, or a file passed by hand, has no third party to hide a name from. */
-export function segmentCarrier(raw, key, tag, sealer = null) {
+export function segmentCarrier(raw, key, tag, sealer = null, keys = null) {
+  // `keys` (keys/rec-pattern/eras.mjs): { seal() the key new pieces are wrapped under, if it is not `key`;  ring() further keys a piece may be under }
+  const sealing = async () => (keys && keys.seal && (await keys.seal())) || key, ring = async () => (keys && keys.ring ? keys.ring() : null);
+  // what a piece's name is made with: a secret of the key's where it is known. `tag` alone is the epoch id, which older objects carry in the clear.
+  const secret = TAGS.has(key) ? hex(sha256(te.encode(`eodb-seg-piece-key/1|${hex(TAGS.get(key))}`))) : tag;
   if (!sealer) {
     return {
       inner: raw,
       list: () => raw.list(),
       // a segment with a piece missing is one that cannot be read yet, as any other: it is asked for again
-      async get(name) { try { return await getObject(raw, key, name, SEGMENT); } catch (e) { if (e.broken) return null; throw e; } },
+      async get(name) { try { return await getObject(raw, key, name, SEGMENT, await ring()); } catch (e) { if (e.broken) return null; throw e; } },
       ...(raw.verify === false ? { verify: false } : {}), version: (name) => (raw.version ? raw.version(name) : undefined),
-      putNew(name, bytes) {
+      async putNew(name, bytes) {
         let of = null;   // the content's hash, worked out only if it has to be cut up
-        const pieceName = (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/1|${tag}|${(of ||= hex(sha256(bytes)))}|${size}|${i}`)))}`;
-        return putObject(raw, key, name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
+        const pieceName = (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/2|${secret}|${(of ||= hex(sha256(bytes)))}|${size}|${i}`)))}`;
+        return putObject(raw, await sealing(), name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
       },
     };
   }
-  const salt = saltOf(raw), open = opener(raw, sealer, 'seg', salt), forms = mapOf(FORMS, raw), form = (n) => forms.get(`seg|${n}`);
-  // what the route is asked for: the sealed name, or the old plain one where that is what was listed
+  const salt = saltOf(raw), earlier = earlierSalt(raw), open = opener(raw, sealer, 'seg', salt, earlier), forms = mapOf(FORMS, raw), form = (n) => forms.get(`seg|${n}`);
+  // a name is found in one of three forms: sealed under this route's salt ('sealed'), sealed under the earlier, empty one ('old'; only where there is one), or as it was written before names were sealed ('plain').
+  // Which one is learned from the listing, and kept: what is held in a form is read, refused when taken, and removed in that form.
+  const wire = async (n, f) => sealer.seal('seg', f === 'old' ? earlier : await salt(), n);
+  // what the route is asked for: the sealed name, or the older form where that is what was listed
   const view = {
     list: () => raw.list(),
     async get(n) {
       if (isFileObject(n) || form(n) === 'plain') return raw.get(n);
-      const x = await raw.get(await sealer.seal('seg', await salt(), n)); if (x) { forms.set(`seg|${n}`, 'sealed'); return x; }
-      if (form(n) === 'sealed') return null;
+      const f = form(n) === 'old' ? 'old' : 'sealed', x = await raw.get(await wire(n, f)); if (x) { forms.set(`seg|${n}`, f); return x; }
+      if (form(n) === 'sealed' || form(n) === 'old') return null;
+      if (earlier !== null) { const o = await raw.get(await wire(n, 'old')); if (o) { forms.set(`seg|${n}`, 'old'); return o; } }   // written before a route with no account had an address to salt with
       const y = await raw.get(n); if (y) forms.set(`seg|${n}`, 'plain'); return y;
     },
-    async putNew(n, bytes) { if (isFileObject(n) || form(n) === 'plain') return raw.putNew(n, bytes); await raw.putNew(await sealer.seal('seg', await salt(), n), bytes); forms.set(`seg|${n}`, 'sealed'); },
+    async putNew(n, bytes) { if (isFileObject(n) || form(n) === 'plain') return raw.putNew(n, bytes); const f = form(n) === 'old' ? 'old' : 'sealed'; await raw.putNew(await wire(n, f), bytes); forms.set(`seg|${n}`, f); },
   };
   return {
     inner: raw,
     async list() {
       const out = new Set();
       for (const n of await raw.list()) {
-        if (n.startsWith(SEAL_KINDS.seg)) { const o = await open(n); if (o) { out.add(o); forms.set(`seg|${o}`, 'sealed'); } }   // not this space's, or from another account: not listed
+        if (n.startsWith(SEAL_KINDS.seg)) { const o = await open(n); if (o) { out.add(o.name); forms.set(`seg|${o.name}`, o.old ? 'old' : 'sealed'); } }   // not this space's, or from another account: not listed
         else if (!n.startsWith(SEAL_KINDS.blob)) { out.add(n); if (!isFileObject(n)) forms.set(`seg|${n}`, 'plain'); }
       }
       return [...out];
     },
-    async get(name) { try { return await getObject(view, key, name, SEGMENT); } catch (e) { if (e.broken) return null; throw e; } },
+    async get(name) { try { return await getObject(view, key, name, SEGMENT, await ring()); } catch (e) { if (e.broken) return null; throw e; } },
     ...(raw.verify === false ? { verify: false } : {}),
     /** a mark that changes when what the place holds under this name may have changed, or undefined where the place cannot say */
-    async version(name) { if (!raw.version) return undefined; if (isFileObject(name) || form(name) === 'plain') return raw.version(name); return (await raw.version(await sealer.seal('seg', await salt(), name))) ?? raw.version(name); },
-    putNew(name, bytes) {
+    async version(name) {
+      if (!raw.version) return undefined; if (isFileObject(name) || form(name) === 'plain') return raw.version(name);
+      if (form(name) === 'old') return raw.version(await wire(name, 'old'));
+      return (await raw.version(await wire(name, 'sealed'))) ?? (earlier !== null ? await raw.version(await wire(name, 'old')) : undefined) ?? raw.version(name);
+    },
+    async putNew(name, bytes) {
       let of = null;   // the content's hash, worked out only if it has to be cut up
-      // a piece's name is the same in every copy unless the route's account is in it
-      const pieceName = async (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/1|${tag}|${(of ||= hex(sha256(bytes)))}|${size}|${i}|${await salt()}`)))}`;
-      return putObject(view, key, name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
+      // a piece's name is the same in every copy unless the route's account (or its address) is in it
+      const pieceName = async (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/2|${secret}|${(of ||= hex(sha256(bytes)))}|${size}|${i}|${await salt()}`)))}`;
+      return putObject(view, await sealing(), name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
     },
   };
 }
@@ -472,7 +565,8 @@ export function chunkedCarrier(inner, { mtu = 200 } = {}) {
 // server), so the recipient fetches it without ever learning the space key. The human name and type ride along
 // because a file-share recipient has no access to the log that records them.
 //   Link layout: `eodb-file:1:<base64url>` over a compact binary body:
-//     kind(1)=file | routeLen(1)+route | blob(32) | hash(32) | key(32) | typeLen(1)+type | nameLen(2)+name
+//     kind(1) | routeLen(1)+route | blob(32) | hash(32) | key(32) | (kind 2: names(32)) | typeLen(1)+type | nameLen(2)+name
+//   kind 2 is a file on a place with names of its own (placeNames): `names` is that place's name key, without which the reader could not ask for the object or its pieces.
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
 const unhex = (h) => Uint8Array.from(String(h).match(/../g) || [], (x) => parseInt(x, 16));
 const b64u = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -486,15 +580,15 @@ export async function deriveFileKeyHex(spaceKeyHex, name) {
 }
 
 /** build a short file-share link. `routes` are bare relay URLs; `blob`/`hash`/`key` are 64 hex chars (`blob` is the keyed object name, no `blob/` prefix). */
-export function fileShareLink({ routes, blob, hash, key, type = '', name = '' }) {
+export function fileShareLink({ routes, blob, hash, key, type = '', name = '', names = '' }) {
   if (!Array.isArray(routes) || !routes.length || typeof blob !== 'string' || typeof hash !== 'string' || typeof key !== 'string') throw new PharosError('BAD_LINK', 'fileShareLink needs routes, blob, hash and key');
-  const rb = te.encode(routes[0]), bb = unhex(blob), hb = unhex(hash), kb = unhex(key), tb = te.encode(type), nb = te.encode(name);
-  if (bb.length !== 32 || hb.length !== 32 || kb.length !== 32) throw new PharosError('BAD_LINK', 'blob, hash and key must be 64 hex characters');
-  const out = new Uint8Array(1 + 1 + rb.length + 32 + 32 + 32 + 1 + tb.length + 2 + nb.length);
+  const rb = te.encode(routes[0]), bb = unhex(blob), hb = unhex(hash), kb = unhex(key), pb = unhex(names), tb = te.encode(type), nb = te.encode(name);
+  if (bb.length !== 32 || hb.length !== 32 || kb.length !== 32 || (names && pb.length !== 32)) throw new PharosError('BAD_LINK', 'blob, hash and key must be 64 hex characters');
+  const out = new Uint8Array(1 + 1 + rb.length + 32 + 32 + 32 + pb.length + 1 + tb.length + 2 + nb.length);
   let o = 0;
-  out[o++] = 1;                                     // kind: file
+  out[o++] = pb.length ? 2 : 1;                     // kind: file, or file on a place with names of its own
   out[o++] = rb.length; out.set(rb, o); o += rb.length;
-  out.set(bb, o); o += 32; out.set(hb, o); o += 32; out.set(kb, o); o += 32;
+  out.set(bb, o); o += 32; out.set(hb, o); o += 32; out.set(kb, o); o += 32; out.set(pb, o); o += pb.length;
   out[o++] = tb.length; out.set(tb, o); o += tb.length;
   out[o++] = (nb.length >> 8) & 255; out[o++] = nb.length & 255; out.set(nb, o); o += nb.length;
   return `eodb-file:1:${b64u(out)}`;
@@ -507,21 +601,23 @@ export function parseFileShare(link) {
   let b; try { b = unb64u(m[1]); } catch (err) { throw new PharosError('BAD_LINK', 'not a file-share link (malformed)'); }
   const fail = () => { throw new PharosError('BAD_LINK', 'not a file-share link (incomplete)'); };
   let o = 0;
-  if (b.length < 3 || b[o++] !== 1) fail();
-  const rl = b[o++]; if (b.length < o + rl + 32 + 32 + 32) fail(); const route = new TextDecoder().decode(b.subarray(o, o + rl)); o += rl;
+  const kind = b[o++]; if (b.length < 3 || (kind !== 1 && kind !== 2)) fail();
+  const rl = b[o++]; if (b.length < o + rl + 32 + 32 + 32 + (kind === 2 ? 32 : 0)) fail(); const route = new TextDecoder().decode(b.subarray(o, o + rl)); o += rl;
   const blob = hex(b.subarray(o, o + 32)); o += 32;
   const hash = hex(b.subarray(o, o + 32)); o += 32;
   const key = hex(b.subarray(o, o + 32)); o += 32;
+  const names = kind === 2 ? hex(b.subarray(o, o + 32)) : ''; if (kind === 2) o += 32;
   if (b.length < o + 1) fail(); const tl = b[o++]; const type = new TextDecoder().decode(b.subarray(o, o + tl)); o += tl;
   if (b.length < o + 2) fail(); const nl = (b[o] << 8) | b[o + 1]; o += 2; const name = new TextDecoder().decode(b.subarray(o, o + nl)); o += nl;
   if (!route || !/^[0-9a-f]{64}$/.test(blob) || !/^[0-9a-f]{64}$/.test(hash) || !/^[0-9a-f]{64}$/.test(key)) fail();
-  return { routes: [route], blob, hash, key, type, name };
+  return { routes: [route], blob, hash, key, type, name, ...(names ? { names } : {}) };
 }
 
 /** open a shared file with nothing but its link: fetch by its keyed object name, decrypt with the file key, and check the bytes hash to their fingerprint. */
 export async function fetchSharedFile(link) {
-  const s = parseFileShare(link);
-  const raw = await getFile(httpCarrier(s.routes[0]), await importKey(s.key), `blob/${s.blob}`);
+  const s = parseFileShare(link), there = httpCarrier(s.routes[0]), p = s.names && placeNames(s.names);
+  const from = p ? { get: async (n) => (await there.get(p.wire(n))) || there.get(n) } : there;
+  const raw = await getFile(from, await importKey(s.key), `blob/${s.blob}`);
   if (!raw) throw new PharosError('NO_FILE', 'the shared file is not reachable (relay down, or the sharer has not synced it)');
   const tl = raw[0], bytes = raw.slice(1 + tl);
   if (hex(sha256(bytes)) !== s.hash) throw new PharosError('BAD_FILE', 'file bytes do not match their fingerprint');

@@ -150,14 +150,14 @@ test('a removed device sees nothing written afterwards; those who stay follow in
 
   const newKey = parseJoin(await F.share({ routes })).key, newPass = await BX.passFor(newKey, r.url), old = await listed(r.url, oldPass), now = await listed(r.url, newPass);
   assert.notEqual(newPass, oldPass);
-  const reader = N.segmentCarrier(N.httpCarrier(r.url, { spaceKey: oldKey }), await N.importKey(oldKey), 'reader', N.nameSealer(oldKey));   // opens names as well as contents: with sealed names a bare sealedCarrier would read nothing and this would pass for nothing
+  const reader = N.segmentCarrier(Object.assign(N.httpCarrier(r.url, { spaceKey: oldKey }), { routeUri: r.url }), await N.importKey(oldKey), 'reader', N.nameSealer(oldKey));   // opens names as well as contents: with sealed names a bare sealedCarrier would read nothing and this would pass for nothing
   let seen = ''; for (const n of await reader.list()) { const bytes = await reader.get(n); if (bytes) seen += Buffer.from(bytes).toString('utf8'); }
   assert.ok(!seen.includes('after removal') && !seen.includes('the stayer still writes'), 'the old box holds nothing written since');
   assert.ok(!old.includes(await F.blobName(h)));
   for (const n of now) if (!old.includes(n)) assert.equal((await call(r.url, obj(n), { pass: oldPass })).status, 404, 'the new box is shut to the old pass');
   // segment numbers carry on into the new box: a name used again would be taken for the old one and never read
   const number = (n) => Number(n.split('/').at(-1).split('-')[0]), writer = (n) => n.slice(0, n.lastIndexOf('/'));
-  const real = async (list, key) => (await Promise.all(list.map((n) => (n.startsWith('s1/') ? N.nameSealer(key).open('seg', '', n) : n)))).filter(Boolean), was = await real(before, oldKey), is = (await real(now, newKey)).filter((x) => x.endsWith('.seg'));
+  const real = async (list, key) => (await Promise.all(list.map((n) => (n.startsWith('s1/') ? N.nameSealer(key).open('seg', N.routeSalt(r.url), n) : n)))).filter(Boolean), was = await real(before, oldKey), is = (await real(now, newKey)).filter((x) => x.endsWith('.seg'));
   assert.ok(is.length > 0 && was.some((x) => x.endsWith('.seg')), 'the names were opened: there are segments to count');
   for (const n of is) assert.ok(number(n) > Math.max(0, ...was.filter((o) => writer(o) === writer(n)).map(number)), `${n} is a new number`);
   await sync(L, L); assert.equal(L.report().share.removed, true, 'it still learns that it is out');
@@ -167,7 +167,7 @@ test('junk in the old box, under anyone\'s name and put there before or after th
   const r = await memoryRelay(), routes = [`relay:${r.url}`];
   const F = await open(); add(F, 'start'); const link = await F.share({ routes }), K = await open({ join: link }), L = await open({ join: link });
   await sync(K, L, F, K, L, F);
-  const key = parseJoin(link).key, raw = N.httpCarrier(r.url, { spaceKey: key }), aes = await N.importKey(key), sealed = N.sealedCarrier(raw, aes), seg = N.segmentCarrier(raw, aes, 'junk', N.nameSealer(key));
+  const key = parseJoin(link).key, raw = Object.assign(N.httpCarrier(r.url, { spaceKey: key }), { routeUri: r.url }), aes = await N.importKey(key), sealed = N.sealedCarrier(raw, aes), seg = N.segmentCarrier(raw, aes, 'junk', N.nameSealer(key));
   const writers = [...new Set((await seg.list()).filter((n) => n.endsWith('.seg')).map((n) => n.split('/')[0]))];   // the names are read with the key, as the one holding it can
   assert.ok(writers.some((w) => !w.startsWith('guest.')), 'the founder\'s name is among them');
   // what a removed device can do with the old key it keeps: junk not sealed at all, and sealed junk named exactly as its bytes say

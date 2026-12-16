@@ -32,9 +32,10 @@ const sees = (s, id) => s.view().some((e) => e.op === 'row+' && e.body.id === id
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
 const keyId = (k) => hex(core.sha256(new TextEncoder().encode(`eodb-keyid/1|${k}`))).slice(0, 32);   // engine.mjs keyId
 const keyNow = async (s) => JSON.parse(new TextDecoder().decode(await s._store.getSecret('share'))).key;
-/** every name anyone holding `key` and nothing else can read at the relay */
-async function readable(relay, key) {
-  const sealer = N.nameSealer(key), c = N.segmentCarrier(N.sealedBlobNames(N.httpCarrier(relay.url, { spaceKey: key }), sealer), await N.importKey(key), keyId(key), sealer), out = new Set();
+const erasOf = async (s) => JSON.parse(new TextDecoder().decode(await s._store.getSecret('share'))).eras || [];
+/** every name anyone holding `key` and nothing else (and, if given, some era keys) can read at the relay. A place's names are sealed under its address. */
+async function readable(relay, key, eras = []) {
+  const sealer = N.nameSealer(key), raw = Object.assign(N.httpCarrier(relay.url, { spaceKey: key }), { routeUri: relay.url }), c = N.segmentCarrier(N.sealedBlobNames(raw, sealer), await N.importKey(key), keyId(key), sealer, { ring: () => Promise.all(eras.map((e) => N.importKey(e[2]))) }), out = new Set();
   for (const n of await c.list()) { if (!C.parseName(n)) continue; const b = await c.get(n).catch(() => null); if (b) for (const e of C.segmentEntries(n, b).ents) if (e.kind === 'row' && e.body) out.add(e.body.id); }
   return out;
 }
@@ -157,4 +158,38 @@ test('8. only an end the maker set, or the end of someone the maker gave the key
   offset = 2 * HOUR;
   await sync(maker, member, guest);
   assert.notEqual(await keyNow(maker), key, 'control: an end the maker did set is acted on');
+});
+
+// The key new writing is wrapped under changes on a schedule too (keys/rec-pattern/eras.mjs), and each person who may read is left the new one. Twenty minutes to an era here, so one ends inside the hour.
+const ERAS = { everyMs: 20 * 60e3 };
+
+test('9. an era changed while the hour was still running: what is written after the end is shut to the link\'s key and to every era key the person was given', async () => {
+  const { relay, maker, member, guest, key } = await room({ maker: { autosync: true, eras: ERAS } });
+  offset = 40 * 60e3;
+  await sync(maker, member, guest);
+  await say(maker, 'under the new era'); await sync(maker, member, guest);
+  const given = await erasOf(guest);
+  assert.equal(await keyNow(maker), key, 'control: the space key is still the one in the link');
+  assert.ok(given.length, 'control: the person was left the new era\'s key');
+  assert.ok(sees(guest, 'under the new era'), 'control: and reads what is written under it');
+  assert.ok((await readable(relay, key, given)).has('under the new era'), 'control: with that key and the link\'s, so does anyone');
+  assert.equal((await readable(relay, key)).has('under the new era'), false, 'control: the link\'s key alone does not');
+  offset = 2 * HOUR;
+  await say(maker, 'after the end'); await sync(maker, member, guest);
+  assert.notEqual(await keyNow(maker), key);
+  assert.ok(sees(member, 'after the end'), 'control: the person who stays reads it');
+  assert.equal(sees(guest, 'after the end'), false);
+  assert.equal((await readable(relay, key, given)).has('after the end'), false, 'and every key the person was ever given does not open it');
+});
+
+test('10. someone whose hour is over is not left the next era\'s key, even while the space key is still to change', async () => {
+  const { maker, member, guest, key } = await room({ maker: { eras: ERAS } });   // not running by itself, so nothing changes the space key here
+  offset = 2 * HOUR;
+  await sync(maker);
+  await say(maker, 'a new era, the same space key'); await sync(maker, member, guest);
+  assert.equal(await keyNow(maker), key, 'control: the space key has not changed');
+  assert.equal((await erasOf(maker)).length, 1, 'control: the era has');
+  assert.ok((await erasOf(member)).length && sees(member, 'a new era, the same space key'), 'control: the person who stays is left the key and reads');
+  assert.deepEqual(await erasOf(guest), [], 'the person whose hour is over is not');
+  assert.equal(sees(guest, 'a new era, the same space key'), false);
 });
