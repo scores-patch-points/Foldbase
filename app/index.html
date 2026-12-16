@@ -122,7 +122,7 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  const [log,blobs]=unsaved?[{backend:B.memoryBackend()},{backend:B.memoryBackend()}]:kept;window.__SPACE=space;if(!framed)sessionStorage.setItem('eodb-space',space);
  // what is read from elsewhere is kept here, sealed, by how often and how lately it is read; the history stays on this device
  const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
- window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,join,rtc:{ice:()=>window.EODB_ICE?window.EODB_ICE():[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText?{beside:{text:besideText,shown:t=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(besideText&&join)history.replaceState(null,'',location.pathname+location.search+'#join='+join);window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
+ window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,join,rtc:{ice:()=>window.EODB_ICE?window.EODB_ICE():[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText?{beside:{text:besideText,shown:t=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(besideText&&join)history.replaceState(null,'',location.pathname+location.search+'#join='+join);window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
@@ -3843,7 +3843,7 @@ async function keepSpaceIn(places,where){
  return true;}
 async function keepWithAccount(){
  const kind=await askPick('Keep this space with which account?',ACCOUNT_KINDS,'database');if(!kind)return;
- try{const places=await signInAccount(kind);if(places)await keepSpaceIn(places,'that account');}
+ try{const places=await signInAccount(kind);if(places){ENGINE.placeSignedIn({places});await keepSpaceIn(places,'that account');}}
  catch(e){alert('It was not kept: '+(e&&e.message||e));}}
 /* a person's own Matrix server as a shelf: sign in with any account, on any
    server, and restore the spaces kept there. The password goes to that server
@@ -3858,7 +3858,7 @@ async function matrixSignInAccount(known={}){
  catch(e){alert(e&&e.message||e);return null;}}
 function matrixNeed(u){return !EODB_MATRIX.matrixSession(u.slice('matrix:'.length));}
 async function matrixSignIn(i){const r=ENGINE.routeList()[i];if(!r)return;const s=await matrixSignInAccount({host:r.uri.slice('matrix:'.length)});if(!s)return;
- try{await ENGINE.syncOnce();}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
+ ENGINE.placeSignedIn(r.uri);try{await ENGINE.syncOnce();}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 function outlookSteps(){const go=(url,t)=>'<a href="'+url+'" target="_blank" rel="noopener">'+t+'</a>';
  return '<div class="note u-my8">Your encrypted changes can also be kept as messages in a folder of your own Microsoft mailbox. They are never sent and never reach your inbox, nothing in them can be read, and a large file is split across several messages. Microsoft asks you to register your own app once (it is free).</div><ol class="steps">'+
   '<li>'+go('https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade','Open App registrations')+' and choose New registration (any name). For account types choose the one that fits your mail (work accounts, or work and personal).</li>'+
@@ -3880,7 +3880,7 @@ async function addMatrix(){const f=(id)=>((document.getElementById(id)||{}).valu
  const s=await matrixSignInAccount({host:f('mxhs'),user:f('mxuser'),password:f('mxpw')});if(!s)return;
  const pw=document.getElementById('mxpw');if(pw)pw.value='';
  try{await EODB_MATRIX.matrixCarrier({hs:s.hs,token:async()=>EODB_MATRIX.matrixSession(s.host)?.token||null,userId:s.userId}).list();await ENGINE.addRoute('matrix:'+s.host,DEFAULT_ROUTES);await offerKeep('matrix:');}catch(e){alert('Your Matrix server was not added: '+(e&&e.message||e));}refreshLog();D=fold();render();}
-async function driveSignIn(i){const r=ENGINE.routeList()[i];if(!r)return;if(r.uri.startsWith('matrix:'))return matrixSignIn(i);try{if(r.uri.startsWith('outlook:'))await EODB_OUTLOOK.signIn(r.uri.slice(8));else if(r.uri.startsWith('jmap:')){const t=await askSecret('Paste the API token from your Fastmail settings. It is kept in this tab only and sent only to Fastmail.',false);if(!t)return;EODB_JMAP.signIn(r.uri.slice(5),t);}else throw new Error('that route is not signed in from here');await ENGINE.syncOnce();}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
+async function driveSignIn(i){const r=ENGINE.routeList()[i];if(!r)return;if(r.uri.startsWith('matrix:'))return matrixSignIn(i);try{if(r.uri.startsWith('outlook:'))await EODB_OUTLOOK.signIn(r.uri.slice(8));else if(r.uri.startsWith('jmap:')){const t=await askSecret('Paste the API token from your Fastmail settings. It is kept in this tab only and sent only to Fastmail.',false);if(!t)return;EODB_JMAP.signIn(r.uri.slice(5),t);}else throw new Error('that route is not signed in from here');ENGINE.placeSignedIn(r.uri);await ENGINE.syncOnce();}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 async function addRelay(){let v=document.getElementById('rurl').value.trim().replace(/\/+$/,'');   // regex-ok: url
  let u;try{u=new URL(v);}catch{return alert('That is not a web address.');}if(u.protocol!=='https:')return alert('Use an https address.');
  try{const r=await fetch(u.origin+'/health',{signal:AbortSignal.timeout(6000)});if(!r.ok)throw new Error(r.status);}catch(e){return alert('No relay answered there.');}
