@@ -2228,9 +2228,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const members = space.devices(), all = A.verifyAccess(h, { roots }).caps, ended = endedIn(all, now);
       const caps = all.filter((c) => c.subject && Array.isArray(c.rights) && c.rights.includes('read'));
       const live = (c) => !c.until || c.until >= now;
-      const swept = members.filter((d) => ended.people.includes(d.pub)).map((d) => d.pub);
+      const swept = ended.due ? members.filter((d) => ended.people.includes(d.pub)).map((d) => d.pub) : [];
       let removed = { removed: 0, kept: members.length, relocked: [], relockSkipped: 0 };
-      if (ended.links || ended.people.length) removed = await space.removeDevices(ended.people, { now });
+      if (ended.due) removed = await space.removeDevices(ended.people, { now });
       const gone = new Set(swept), scopeRelocked = [];
       const coversLive = (pub, addr) => caps.some((c) => c.subject === pub && live(c) && c.scope.some((q) => q === '*' || addr === q || (typeof addr === 'string' && typeof q === 'string' && addr.startsWith(`${q}/`))));
       for (const d of members) {
@@ -2637,18 +2637,23 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return out;
   }
   /* WHAT HAS ENDED. A link carries the space's key. A grant running out stops what is written under it from counting and does nothing about reading, so the end of a link has to be a new key. This says, from the grants and by
-     this device's clock, what has ended and not yet been acted on: links of the account's whose end has passed, and people every one of whose grants to read has ended. Acting on it is a removal, which takes those grants
-     away, so nothing is found twice. */
+     this device's clock: `people`, every one of whose grants to read has ended, and `due`, whether that is a reason for a new key now. It is one when a link of the account's has passed its end, or when somebody the account
+     itself gave a grant or the present key has. A grant that a link's key or a member signed, already over, is no reason: anyone who can sign one could otherwise end the maker's links as often as they liked. Acting on it is
+     a removal, which takes those grants away, so nothing is found twice. */
   function endedIn(caps, now) {
-    const over = (c) => !!c.until && c.until < now, reads = new Map();
-    for (const c of caps) if (c.writer !== 'guest.*' && c.rights.includes('read') && c.subject !== dev.pub && !roots[c.subject]) reads.set(c.subject, reads.get(c.subject) || !over(c));
-    return { links: caps.filter((c) => c.grantedBy === root.pub && c.writer === 'guest.*' && over(c)).length, people: [...reads].filter(([, open]) => !open).map(([k]) => k) };
+    const over = (c) => !!c.until && c.until < now, reads = new Map(), given = new Set();
+    for (const c of caps) if (c.writer !== 'guest.*' && c.rights.includes('read') && c.subject !== dev.pub && !roots[c.subject]) { reads.set(c.subject, reads.get(c.subject) || !over(c)); if (roots[c.grantedBy]) given.add(c.subject); }
+    const people = [...reads].filter(([, open]) => !open).map(([k]) => k);
+    if (caps.some((c) => c.grantedBy === root.pub && c.writer === 'guest.*' && over(c)) || people.some((k) => given.has(k))) return { people, due: true };
+    const before = (share.oldKeys || []).at(-1), from = people.length && before ? keyId(before) : null;
+    const told = from && core.entries(h).find((e) => e.kind === 'rekey' && e.body && e.body.from === from && HEX(128)(e.body.sig) && I.verifyBytes(root.pub, rekeyMsg(h.name, e.body), e.body.sig));
+    return { people, due: !!told && people.some((k) => Object.hasOwn(told.body.wraps, k)) };
   }
   /** the maker's device acts on it by itself, at the start of a pass and so before anything more is sent under the key the link carries. It takes in what is at the places first: whoever came in on a link that is still good
    *  has to be known to be given the new key. One window at a time, where the browser can say so. */
   async function endOver() {
     if (guest || dead || mirror || !share || share.removed) return;
-    const due = () => { const e = endedIn(capsNow, new Date().toISOString()); return e.links > 0 || e.people.length > 0; };
+    const due = () => endedIn(capsNow, new Date().toISOString()).due;
     if (!due()) return;
     const work = async () => {
       const saved = await store.getSecret('share');

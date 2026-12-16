@@ -11,6 +11,8 @@ import { startRelay } from '../relay.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as C from '../vendor/pharos/carrier.mjs';
+import * as I from '../vendor/pharos/identity-pure.mjs';
+import * as A from '../vendor/pharos/access.mjs';
 import * as N from '../net.mjs';
 
 const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -140,4 +142,19 @@ test('7. what the person wrote while their hour lasted stays after they are put 
   assert.deepEqual(done.swept, [guest.devicePub]);
   await sync(maker, member);
   assert.ok(sees(maker, 'theirs, in time') && sees(member, 'theirs, in time'));
+});
+
+test('8. only an end the maker set, or the end of someone the maker gave the key to, is acted on: a grant a member makes up, already over, moves nothing', async () => {
+  const { maker, member, guest, link, key } = await room({ maker: { autosync: true } });
+  const linkKey = I.keyFromSeed(A.parseInvite(parseJoin(link).invite).seed), nobody = I.generateKey();
+  A.grantCap(member._handle, linkKey, { subject: nobody.pub, writer: `guest.${nobody.pub.slice(0, 8)}.*`, scope: '*', rights: ['read', 'write'], until: new Date(Date.now() - HOUR).toISOString() });
+  I.signNew(member._handle, I.keyFromSeed(hex(await member._store.getSecret('device-seed'))), { writer: member._handle.writer });
+  await sync(member, maker, member, maker);
+  assert.ok(maker.raw().some((e) => e.kind === 'capability' && e.body.subject === nobody.pub), 'control: the grant reached the maker');
+  await maker.sweepLeases(); await sync(maker, member, guest);
+  assert.equal(await keyNow(maker), key, 'no new key: otherwise any member could end the maker\'s links as often as they liked');
+  assert.ok(maker.sharing, 'and the maker\'s link still stands');
+  offset = 2 * HOUR;
+  await sync(maker, member, guest);
+  assert.notEqual(await keyNow(maker), key, 'control: an end the maker did set is acted on');
 });
