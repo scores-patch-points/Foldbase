@@ -2286,8 +2286,9 @@ function openSealedLink(token){
  document.getElementById('lgo').onclick=go;document.getElementById('lpw').addEventListener('keydown',e=>{if(e.key==='Enter')go();});
 }
 async function openCodeLink(code,from){history.replaceState(null,'',location.pathname+location.search);
+ const had=await codeKnown(code);if(had){if(had.done)rememberSpace(had.name,null);if(window.EODB_AT)EODB_AT.show(had.name);location.reload();return;}
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub" id="cmsg">Collecting your link…</p></div></div>');
- try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));if(!besideGo(t,code))goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
+ try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));await codeNote(code,t);if(!besideGo(t,code))goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
 function besideGo(text,via){const i=EODB_BESIDE.readInvite(text);if(!i)return false;history.replaceState(null,'',location.pathname+location.search+'#join='+i.link+'&beside='+String(text).replace(/\s+/g,'')+(via?'&via='+via:''));location.reload();return true;}   // regex-ok: whitespace in a pasted code
 function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
 function pasteLink(){joinOpen();}
@@ -2370,6 +2371,12 @@ async function joinedNow(){if(FRAMED||UNSAVED||!ENGINE.rootPub)return;
  try{const k=await printOf('eodb-joined/1|'+ENGINE.rootPub),had=joinedHere()[k],name=openingSpace();joinedNote(k,{name,invite:had&&had.name===name&&had.invite||null,done:true});}catch(e){/* only a convenience */}}
 /* A joined space is stored under the name its founder gave it, made unique on this device so it never lands in (and is never hidden by) a local space
    of the same name. A link with no name falls back to the current space, as before. */
+/* a short code is good once, and a QR code gets scanned twice: what each one led to is kept, as fingerprints, so the second scan opens the space instead of saying the code is used */
+async function codeKnown(code){if(FRAMED)return null;
+ try{const m=joinedHere(),c=m['code:'+await printOf('eodb-joined-code/1|'+code)],had=c&&m[c.net];
+  return had&&(await (await waitBoot()).keymodeFor(had.name))!=null?had:null;}catch(e){return null;}}
+async function codeNote(code,text){if(FRAMED)return;
+ try{const i=EODB_BESIDE.readInvite(text),B=await waitBoot();joinedNote('code:'+await printOf('eodb-joined-code/1|'+code),{net:await printOf('eodb-joined/1|'+B.rootOf(i?i.link:text))});}catch(e){/* only so a second scan finds its way */}}
 async function joinTarget(B){const base=B.joinSpace&&B.joinSpace();if(!base)return null;
  const taken=async n=>listSpaces().includes(n)||(await B.keymodeFor(n))!=null;
  let n=base,i=1;while(await taken(n))n=base+(i++===1?' (shared)':' (shared '+i+')');return n;}
