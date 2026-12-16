@@ -70,7 +70,7 @@ export const COPY = {
   },
   // adding a device that is beside this one, with two codes and nothing in between. Plain words: "a code", "straight to each other"; never a link, a server or a key.
   beside: {
-    button: 'Add a device beside you', buttonLine: 'No internet needed. Show a code on this screen and scan it with the other device.', title: 'Add a device beside you',
+    button: 'Add a device beside you', buttonLine: 'Show a code on this screen and point the other device\u2019s camera at it.', title: 'Add a device beside you',
     steps: ['On the other device, open Foldbase and choose \u201cI have a link from another device\u201d.', 'Scan the code below with it, or paste it there.', 'It will show a code of its own. Scan that one here.'],
     fine: 'The two devices connect straight to each other, so they need to be near each other, on the same Wi-Fi. Nothing goes through anyone else. While they are connected they can see each other\u2019s network address.',
     vpn: 'If either device is using a VPN, this may not connect. Use \u201cAdd a device or person\u201d instead.', vpnAfter: 'If either device is using a VPN, turn it off for a minute and try again.',
@@ -78,6 +78,10 @@ export const COPY = {
     waiting: 'Waiting for the other device\u2026', connecting: 'Connecting\u2026', connected: 'Connected. The other device is now part of this network.', failed: 'It did not connect',
     notOurs: 'That is not a code made by this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste the code instead.',
     copy: 'Copy the code', copied: 'Copied.', close: 'Close', making: 'Making the code\u2026',
+    shortLine: 'Point the other device’s camera at this.', offline: 'No internet?',
+    shortFine: 'Keep both devices on the same Wi-Fi. The code works once, for ten minutes, and waits online locked until it is read. After that the two devices talk straight to each other.',
+    expired: 'This code is more than ten minutes old. Close this and open it again for a new one.',
+    sending: 'Connecting to your other device…', sendingLine: 'Keep both on the same Wi-Fi.',
     sasLabel: 'If asked, read these sixteen letters aloud:',
     tap: 'Tap a tag instead', tapWrote: 'The tag holds the code. Hold a phone to it and it reads the code.',
     play: 'Play the short code', stopPlay: 'Stop playing', playNote: 'The other device hears sixteen letters and checks them itself. Nothing to read aloud.',
@@ -210,10 +214,11 @@ export function detailsHtml(summary, { link = '', invites = [], extra = null } =
 }
 
 /** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. `canNfc`, `canChirp`: this browser can write a tag, play the short code aloud. */
-export function besideHtml({ canScan = false, canNfc = false, canChirp = false } = {}, h) {
+export function besideHtml({ short = false, canScan = false, canNfc = false, canChirp = false } = {}, h) {
   const { esc, ic } = H(h), C = COPY.beside;
-  return `<div class="fh u-mb6"><h2>${esc(C.title)}</h2><button class="b g u-push" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`
-    + `<ol class="nhow">${C.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
+  const head = `<div class="fh u-mb6"><h2>${esc(C.title)}</h2><button class="b g u-push" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`;
+  // the long way: the whole code on the screen and a second one read back. It needs no internet, so it is the whole sheet when no short code could be made and a fold when one was
+  const long = `<ol class="nhow">${C.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
     + `<div style="display:flex;justify-content:center"><img id="besideqr" alt="${esc(C.title)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>`
     + `<div class="note" style="text-align:center;margin-top:6px">${esc(C.sasLabel)} <span class="mono" id="besidesas" aria-live="polite"></span></div>`
     + `<div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap"><button class="b" type="button" onclick="besideCopy('first')">${esc(C.copy)}</button>`
@@ -222,9 +227,22 @@ export function besideHtml({ canScan = false, canNfc = false, canChirp = false }
     + (canChirp ? `<div class="note">${esc(C.playNote)}</div>` : '')
     + `<div class="gt">${esc(C.theirs)}</div>`
     + (canScan ? `<div id="besidecam" hidden><video id="besidevideo" playsinline muted style="width:100%;max-height:260px;border-radius:8px;background:#000"></video></div><button class="b p" id="besidescan" type="button" onclick="besideScan()">${esc(C.scan)}</button>` : '')
-    + `<div class="note u-mt8">${esc(C.paste)}</div><div style="display:flex;gap:8px;margin-top:4px"><input id="besidein" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.pastePlaceholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')besideReply()"><button class="b" type="button" onclick="besideReply()">${esc(C.connect)}</button></div>`
-    + `<div id="besidesays" role="status" aria-live="polite" class="u-mt10"><div class="note">${esc(C.waiting)}</div></div>`
-    + `<div class="note u-mt12">${esc(C.fine)}</div><div class="note u-mt6">${esc(C.vpn)}</div>`;
+    + `<div class="note u-mt8">${esc(C.paste)}</div><div style="display:flex;gap:8px;margin-top:4px"><input id="besidein" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.pastePlaceholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')besideReply()"><button class="b" type="button" onclick="besideReply()">${esc(C.connect)}</button></div>`;
+  const says = `<div id="besidesays" role="status" aria-live="polite" class="u-mt10"${short ? ' style="text-align:center"' : ''}><div class="note">${esc(C.waiting)}</div></div>`;
+  const fine = `<div class="note u-mt12">${esc(short ? C.shortFine : C.fine)}</div><div class="note u-mt6">${esc(C.vpn)}</div>`;
+  if (!short) return head + long + says + fine;
+  return head
+    + `<div style="display:flex;justify-content:center"><img id="besideshort" alt="${esc(C.title)}" style="width:min(280px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>`
+    + `<p style="text-align:center;margin:12px 0 10px">${esc(C.shortLine)}</p>`
+    + `<div style="display:flex;justify-content:center"><button class="b" type="button" onclick="besideCopy('short')">${esc(C.copy)}</button></div>`
+    + says
+    + `<details class="u-mt12"><summary class="note" style="cursor:pointer">${esc(C.offline)}</summary><div class="u-mt8">${long}</div></details>`
+    + fine;
+}
+/** the new device, when its answer goes back by itself: nothing to show and nothing to press */
+export function besideSendingHtml(h) {
+  const { esc } = H(h), C = COPY.beside;
+  return `<div class="bootwrap"><div class="bootcard"><span class="spin"></span><h2>${esc(C.sending)}</h2><p class="sub">${esc(C.sendingLine)}</p></div></div>`;
 }
 /** the new device's first screen: a box for the link or code, the camera if this browser can use it, and an ear if it can hear the short code. */
 export function joinHtml({ canScan = false, canListen = false } = {}, h) {

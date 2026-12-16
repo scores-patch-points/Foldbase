@@ -11,7 +11,7 @@ import { COPY, JARGON, besideHtml, joinHtml, besideShowHtml } from '../network-u
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const slice = (a, b) => { const i = page.indexOf(a), j = page.indexOf(b, i); assert.ok(i > 0 && j > i, `markers: ${a}`); return page.slice(i, j); };
 const glue = slice('/* adding a device beside this one (beside.mjs', 'async function netMakeLink()');
-const paste = slice('function besideGo(text)', 'function pasteLink()');
+const paste = slice('function besideGo(text', 'function pasteLink()');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const text = (h) => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();   // regex-ok: reading our own rendered markup
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -109,4 +109,62 @@ test('the words are plain, every button calls something the page defines, and th
   const defined = new Set([...glue.matchAll(/(?:async )?function (\w+)\(/g)].map((m) => m[1]));   // regex-ok: function names in our own page code
   assert.deepEqual([...called].filter((n) => !defined.has(n) && !['if'].includes(n)), [], 'every function a button calls is in the page');
   assert.ok(text(besideHtml()).includes(COPY.beside.vpn) && text(besideHtml()).includes('same Wi-Fi'), 'the sheet says it needs the same Wi-Fi and may not work on a VPN');
+});
+
+/* the short code: an address a phone's camera opens, with the invite and the answer waiting on a real relay between the two */
+test('the short code: what is on the screen is a short address, the answer comes back by itself, and each drop opens once', async () => {
+  const { startRelay } = await import('../relay.mjs');
+  const L = await import('../keys/ins-figure/link.mjs');
+  const relay = await startRelay({}), base = relay.url || `http://127.0.0.1:${(relay.server || relay).address().port}`;
+  try {
+    const a = app();
+    Object.assign(a.ctx, { URL, clearTimeout, linkBase: () => 'https://foldbase.org/', relayAt: () => base, EODB_LINK: L });
+    a.ctx.ENGINE.relayHeaders = async () => ({});
+    const invite = 'FBQ1.' + 'a'.repeat(1270); a.handle.code = invite;
+    await a.ctx.besideOpen();
+    const drawn = a.get('besideshort').src;
+    assert.ok(drawn.startsWith('qr:https://foldbase.org/#p='), drawn);
+    assert.ok(drawn.length < 'qr::M'.length + 60, 'short enough for a coarse code');
+    assert.ok(a.sheets.at(-1).includes('id="besideshort"') && a.sheets.at(-1).includes(COPY.beside.offline), 'the long way is still there, folded');
+    const code = drawn.slice('qr:https://foldbase.org/#p='.length, -2);
+    assert.equal(await L.takeCode(code, base), invite, 'the other device collects the invite');
+    await assert.rejects(L.takeCode(code, base), /already used/, 'and nobody can a second time');
+    assert.equal(await L.takeReply(code, base), null, 'no answer yet');
+    await L.offerReply(code, 'FBH1.the-answer', base);
+    for (let i = 0; i < 60 && !a.calls.some((c) => c[0] === 'reply'); i++) await sleep(100);
+    assert.deepEqual(a.calls.find((c) => c[0] === 'reply'), ['reply', 'FBH1.the-answer'], 'the first device took it with nobody scanning or pasting');
+    assert.equal(await L.takeReply(code, base), null, 'it is gone once taken');
+    a.ctx.besideClose();
+  } finally { await (relay.close ? relay.close() : relay.server.close()); }
+});
+
+test('an answer opens only with its own code', async () => {
+  const { startRelay } = await import('../relay.mjs');
+  const L = await import('../keys/ins-figure/link.mjs');
+  const relay = await startRelay({}), base = relay.url || `http://127.0.0.1:${(relay.server || relay).address().port}`;
+  try {
+    const mine = await L.offerCode('one', base), other = await L.offerCode('two', base);
+    await L.offerReply(mine, 'for mine', base);
+    assert.equal(await L.takeReply(other, base), null);
+    assert.equal(await L.takeReply(mine, base), 'for mine');
+  } finally { await (relay.close ? relay.close() : relay.server.close()); }
+});
+
+test('with no internet, or a relay that will not hold it, the long code is shown as before', async () => {
+  const a = app();
+  Object.assign(a.ctx, { URL, clearTimeout, linkBase: () => 'https://foldbase.org/', relayAt: (o) => o, EODB_LINK: { offerCode: async () => { throw new TypeError('Failed to fetch'); } } });
+  a.ctx.ENGINE.relayHeaders = async () => ({});
+  await a.ctx.besideOpen();
+  assert.equal(a.get('besideqr').src, 'qr:FBQ1.CODE:M');
+  assert.ok(!a.sheets.at(-1).includes('besideshort'));
+});
+
+test('a device that came by a short code sends its answer back, and shows it only if it could not', async () => {
+  for (const works of [true, false]) {
+    const a = app(), sent = [];
+    Object.assign(a.ctx, { location: { origin: 'https://foldbase.org' }, relayAt: (o) => o, EODB_LINK: { offerReply: async (...x) => { sent.push(x); if (!works) throw new Error('no'); } } });
+    await a.ctx.window.EODB_BESIDE_SHOWN('FBH1.mine', 'thecode');
+    assert.deepEqual(sent, [['thecode', 'FBH1.mine', 'https://foldbase.org']]);
+    assert.equal(a.shown.at(-1).includes('besideqr2'), !works);
+  }
 });
