@@ -1,8 +1,8 @@
 // reseal.mjs: the Resealer (REC·Figure). Lock ONE object so that only the readers named for it can open it, and lock it again, for fewer readers, without touching the network's key. Pure: bytes in, bytes out, no routes,
 // no engine. The design, and what the engine would have to change, is SCOPES.md in this folder.
 //
-// THE SHAPE. A lock has a key `L` of its own (32 random bytes, made here and never returned or written). The object is sealed in the ordinary envelope (envelope.mjs) whose epoch is the lock itself: its id is a hash of `L`,
-// so it is read by the same code, given `L` by that id (the `ring` that `open` already takes). `L` exists only as WRAPS, one for each reader, made by a function the caller gives for that reader: the engine's own `sealFor` to
+// THE SHAPE. A lock has a key `L` of its own (32 random bytes, made here and never returned or written). The object is sealed in the ordinary envelope (envelope.mjs) under `L`, marked with `L`'s own tag key like any other,
+// so it is read by the same code (`lockHandle` gives a lock's key as the envelope takes it). The lock's id, a hash of `L`, is in the card and no longer on the object. `L` exists only as WRAPS, one for each reader, made by a function the caller gives for that reader: the engine's own `sealFor` to
 // a device's box key (`deviceWrap`), or a person's own secret (recovery.mjs `wrapLink`, as keylogin.mjs does). A wrap is bytes this file does not look inside. The wraps travel in a CARD: the lock's id, which number it is
 // (`gen`), the lock it replaces (`prev`), the object's name, the address it is for, the time, the wraps (sorted, and with no name of a reader on them: a reader tries each), and a signature by whoever made it.
 //
@@ -14,7 +14,7 @@
 //  - It takes nothing back. A reader that opened a lock still has its key and the bytes; a copy of the old object opens for it. Only erasing the old object from the places that hold it (the Eraser) removes the bytes.
 //  - The FIRST lock of an object sealed under the network's key leaves that original where it is. Everyone who holds the network key still opens the original, until it is erased.
 //  - It cannot stop a reader from passing its key on, and it cannot tell who a wrap is for: that is the point of a card with no names, and it is why the owner's own device has to keep the list of who each lock was made for.
-//  - A card's time is its writer's own clock, as in access.mjs: it bounds mistakes and old keys, not a writer that lies. A revoked grant takes the card with it (the grant is gone, not only its later cards).
+//  - A card's time is its writer's own clock, as an entry's is. A card by a key whose right to lock has a start or an end therefore counts only when a log entry that holds it counts (access.mjs: a standing key signed for that entry). A revoked grant takes the card with it (the grant is gone, not only its later cards).
 //  - Not built, and said as typed tests: where a card is kept, the engine reading a locked object, the device signing a card, locking again after a removal, a sweep when a lease ends. Nothing in the engine calls this file.
 //  - This file is not exported by index.mjs: it needs envelope.mjs, which is Hyphae's by the plan and pure, but still sits in app/ (the seam test would refuse it). One path changes when envelope.mjs moves.
 import * as E from '../keys/ins-figure/envelope.mjs';
@@ -39,7 +39,10 @@ const isHex = (v, n) => typeof v === 'string' && v.length === n && Array.from(v)
 const clear = (v) => typeof v === 'string' && v !== '' && isLine(v) && !v.includes('\r');
 const isTime = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString() === v;   // one way to write a time, so that a later one sorts later as text, which is how access.mjs compares
 
-const keyOf = (L) => crypto.subtle.importKey('raw', L, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+const HANDLES = new WeakMap();
+const keyOf = async (L) => { const k = await crypto.subtle.importKey('raw', L, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']); HANDLES.set(k, { key: k, tag: E.tagKeyOf(hex(L)) }); return k; };
+/** a lock's key as the envelope takes it (with its tag key, where it was made here); `lock` is the lock's id, for an object from before ids came off the front */
+export const lockHandle = (key, lock = null) => ({ ...(HANDLES.get(key) || { key }), epoch: lock ? unhex(lock) : null });
 /** the id of a lock: a hash of its key under a name of its own, so it names the lock and gives nothing of the key (and is not mistaken for an epoch key's id) */
 const lockIdOf = async (L) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(`eodb-lockid/1|${hex(L)}`))).subarray(0, E.EPOCH_LEN));
 
@@ -91,7 +94,7 @@ export async function lockObject(plain, { space, addr, name, from = null, aad, r
   if (!Array.isArray(readers) || !readers.length) bad('NO_READERS', 'a lock needs at least one reader, or nobody could open it');
   const L = crypto.getRandomValues(new Uint8Array(32));
   try {
-    const lock = await lockIdOf(L), key = await keyOf(L), object = await E.seal(plain, { key, epoch: unhex(lock), aad, name }), wraps = [];
+    const lock = await lockIdOf(L), key = await keyOf(L), object = await E.seal(plain, { ...lockHandle(key), aad, name }), wraps = [];
     for (const wrap of readers) {
       let w; try { w = await wrap(new Uint8Array(L)); } catch (e) { bad('BAD_READER', `a reader could not be wrapped to: ${String(e && e.message || e)}`); }
       if (!(w instanceof Uint8Array) || !w.length) bad('BAD_READER', 'a reader gave no wrap');
@@ -102,7 +105,7 @@ export async function lockObject(plain, { space, addr, name, from = null, aad, r
   card.sig = typeof sign.statement === 'function'
     ? await sign.statement(lockText(card.lock, card.gen, card.by))
     : signBytes(sign.priv, te.encode(cardText(card)));
-    const back = await E.open(object, { ring: (e) => (e === lock ? key : null), aad, name });
+    const back = await E.open(object, { ring: [lockHandle(key)], aad, name });
     if (!back || !same(back, plain)) bad('NOT_OPENABLE', 'the lock made does not open: nothing is returned');
     return { object, card };
   } finally { L.fill(0); }
@@ -111,11 +114,11 @@ export async function lockObject(plain, { space, addr, name, from = null, aad, r
 /** open a locked object: `unwrap(wrapBytes)` is the reader's own, and gives back the 32 bytes or nothing; each wrap in the card is tried, and a key that is not this lock's (another object's wrap, a made-up answer) is not used. null if nothing opens. */
 export async function openLocked(object, card, { unwrap, aad, name } = {}) {
   try {
-    if (!(object instanceof Uint8Array) || !card || !Array.isArray(card.wraps) || typeof unwrap !== 'function' || !E.isEnvelope(object) || E.epochOf(object) !== card.lock) return null;
+    if (!(object instanceof Uint8Array) || !card || !Array.isArray(card.wraps) || typeof unwrap !== 'function' || object.length < E.OVERHEAD) return null;
     for (const w of card.wraps) {
       let L; try { L = await unwrap(unb64u(w)); } catch (e) { continue; }
       if (!(L instanceof Uint8Array) || L.length !== 32 || await lockIdOf(L) !== card.lock) continue;
-      const key = await keyOf(L), plain = await E.open(object, { ring: (e) => (e === card.lock ? key : null), aad, name: name === undefined ? card.name : name });
+      const key = await keyOf(L), plain = await E.open(object, { ring: [lockHandle(key, card.lock)], aad, name: name === undefined ? card.name : name });
       if (plain) return plain;
     }
     return null;
@@ -147,7 +150,7 @@ export async function relock(object, card, { unwrap, aad, name, next, readers, s
 }
 
 // ---- who counts ----------------------------------------------------------------------------------------------------------------------------------------------------------
-/** why a card does not count, or null if it does: `may(pub, addr, at)` says whether that key may lock that address at that time (`mayRelock` over a log) */
+/** why a card does not count, or null if it does: `may(pub, addr, at, card)` says whether that key may lock that address at that time, with that card (`mayFrom` over a log) */
 export function cardWhy(card, { space, may } = {}) {
   if (!card || typeof card !== 'object' || Array.isArray(card)) return 'not a card';
   const keys = Object.keys(card); if (keys.length !== FIELDS.length || !FIELDS.every((k) => keys.includes(k))) return 'not a card: its fields are not the card\'s';
@@ -156,7 +159,7 @@ export function cardWhy(card, { space, may } = {}) {
   const hand = verifyBytes(card.by, te.encode(cardText(card)), card.sig);
   const self = !hand && verifyBytes(card.by, te.encode(lockText(card.lock, card.gen, card.by)), card.sig);
   if (!hand && !self) return 'not signed by the key it names';
-  if (typeof may !== 'function' || may(card.by, card.addr, card.at) !== true) return 'its signer did not hold read and grant there and then';
+  if (typeof may !== 'function' || may(card.by, card.addr, card.at, card) !== true) return 'its signer did not hold read and grant there and then';
   return null;
 }
 export const cardOk = (card, o) => cardWhy(card, o) === null;
@@ -180,10 +183,13 @@ const inScope = (scope, addr) => scope.some((p) => p === '*' || (addr !== '*' &&
 const now = () => new Date().toISOString();
 /** of `candidates` (each { pub, ... }), those that hold a read capability covering `addr` at `at`: the question access.mjs `canRead` was written for. A lease that ended, was revoked, or covers another area leaves its holder out. */
 export const readersOf = (h, candidates, addr, { roots = {}, at = now() } = {}) => candidates.filter((c) => A.canRead(h, c.pub, addr, { roots, at }));
-/** the question "may this key lock this address at this time" over ONE reading of the log: `mayFrom(h, roots)` reads the standing capabilities once, the first time it is asked, and answers as many times as it is asked (a batch of cards, a sweep). It does not see a change made to the log afterwards. A root may; any other key must hold BOTH read and grant over the address then. A delegation that was wider than its grantor's, and everything delegated from a revoked grant, is already out of `verifyAccess`. */
-export function mayFrom(h, roots = {}) {
-  let caps = null;
-  return (pub, addr, at = now()) => !!roots[pub] || (caps ||= A.verifyAccess(h, { roots }).caps).some((c) => c.subject === pub && c.rights.includes('read') && c.rights.includes('grant') && inScope(c.scope, addr) && (!c.from || at >= c.from) && (!c.until || at <= c.until));
+/** the question "may this key lock this address at this time" over ONE reading of the log: `mayFrom(h, roots)` reads the standing capabilities once, the first time it is asked, and answers as many times as it is asked (a batch of cards, a sweep). It does not see a change made to the log afterwards. A root may; any other key must hold BOTH read and grant over the address then. A delegation that was wider than its grantor's, and everything delegated from a revoked grant, is already out of `verifyAccess`.
+ *  Asked about a CARD (the fourth argument, as `cardWhy` does), `at` is that card's own word, so a capability with dates is not enough by itself: the card must also be held by a lock entry that counts. `entriesOf(h)` is how the caller's core lists the log; without it no such card counts. */
+export function mayFrom(h, roots = {}, entriesOf = () => []) {
+  let read = null, held = null;
+  const said = (c) => `${cardText(c)}\n${c.sig}`;
+  const counted = (card) => (held ||= new Set(entriesOf(h).filter((e) => e.kind === LOCK_KIND.kind && read.counted.has(e.id) && e.body && !unclear(e.body)).map((e) => said(e.body)))).has(said(card));
+  return (pub, addr, at = now(), card = null) => !!roots[pub] || (read ||= A.verifyAccess(h, { roots })).caps.some((c) => c.subject === pub && c.rights.includes('read') && c.rights.includes('grant') && inScope(c.scope, addr) && (!c.from || at >= c.from) && (!c.until || at <= c.until) && (!card || !(c.from || c.until) || counted(card)));
 }
 /** may `pub` lock `addr` at `at`, by the log as it is now (one reading for one question: for many, use `mayFrom`) */
 export const mayRelock = (h, pub, addr, { roots = {}, at = now() } = {}) => mayFrom(h, roots)(pub, addr, at);

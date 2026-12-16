@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openSpace, sha } from '../engine.mjs';
+import { openSpace, parseJoin, sha } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as N from '../net.mjs';
@@ -64,9 +64,10 @@ test('3. a file the relay will not take does not stop the others, and says which
 test('4. one refused small file does not stop a larger one behind it; one failed download does not stop the others', async () => {
   const r = await relay(); let badName = '', badGet = '';
   const A = await open({ adapters: ruled({ put: (n) => { if (n === badName) throw refusal(500); } }) });
-  const J = await open({ join: await A.share({ routes: [`relay:${r.url}`] }), adapters: ruled({ get: (n) => { if (n === badGet) throw refusal(502); } }) });
+  const link = await A.share({ routes: [`relay:${r.url}`] }), at = N.placeNames(N.nameSealer(parseJoin(link).key).placeKey(N.routeSalt(r.url)));   // the relay's own names for files
+  const J = await open({ join: link, adapters: ruled({ get: (n) => { if (n === badGet) throw refusal(502); } }) });
   const refused = bytesOf(500, 6), unreadable = bytesOf(700, 7), fine = bytesOf(900, 8);
-  badName = await A.blobName(sha(refused)); badGet = await A.blobName(sha(unreadable));
+  badName = at.wire(await A.blobName(sha(refused))); badGet = at.wire(await A.blobName(sha(unreadable)));
   const h1 = add(A, 'refused.bin', refused), h2 = add(A, 'unreadable.bin', unreadable), h3 = add(A, 'fine.bin', fine);
   const [a, j] = await rounds(A, J);
   assert.ok(same(J, h3)); assert.ok(!J.blobs.has(h1) && !J.blobs.has(h2));

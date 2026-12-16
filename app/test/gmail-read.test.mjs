@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { SCOPE, endpoints, isClientId, readPath, redirectUri, signInWeb, revoke, webGet, gmailReader, isFeed, mailLink } from '../gmail-read.mjs';
 import { startStandin, consent } from './google-standin.mjs';
-import { APIS, newProjectId, shellCommand, clientFrom, steps } from '../setup/own-app.mjs';
+import { APIS, newProjectId, projectName, shellCommand, clientFrom, steps } from '../setup/own-app.mjs';
 
 const CLIENT = '1234-abc.apps.googleusercontent.com';
 const google = await startStandin({ pageSize: 2 }); after(() => google.close());
@@ -116,6 +116,7 @@ test('Mail draws what Gmail sends as text, whatever it holds', () => {
   for (const html of [inbox, message, vm.runInContext('gmailUnreadSection()', page)]) assert.ok(html.includes('&lt;img') && !html.includes('<img'), html.slice(0, 200));
 });
 
+// Drive's permission is not Mail's: it is named in gdrive.mjs and asked for as a grant of its own (gdrive-desktop.test.mjs holds the desktop app to that)
 test('what the screen promises: read-only, on this device (a change that widens it changes the promise too)', () => {
   const code = ['../gmail-read.mjs', '../gmail-ui.js', '../google-callback.html', '../../desktop/gmail-signin.cjs'].map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   assert.deepEqual([...new Set(code.match(/https:\/\/www\.googleapis\.com\/auth\/[a-z._]+/g))], [SCOPE], 'one permission, and it only reads');   // regex-ok: a URL
@@ -138,13 +139,20 @@ test('the client file Google hands out fills the fields, and only the right kind
 });
 
 test('the own-app procedure: a command that can only hold a project id, the pages in order, the person pressing', () => {
-  const id = newProjectId(); assert.match(id, /^foldbase-[0-9a-f]{8}$/); assert.notEqual(id, newProjectId());
-  assert.equal(shellCommand(id), `gcloud projects create ${id} --name="Foldbase Mail" && gcloud services enable ${APIS.join(' ')} --project=${id}`);
+  const id = newProjectId(); assert.match(id, /^[a-z]{6}-[a-z]{6}-[0-9]{4}$/); assert.notEqual(id, newProjectId());   // regex-ok: a project id
+  assert.equal(projectName('tovela-ranuki-4821'), 'Tovela Ranuki');
+  assert.equal(shellCommand(id), `gcloud projects create ${id} --name="${projectName(id)}" && gcloud services enable ${APIS.join(' ')} --project=${id}`);
   for (const no of ['x', 'a b', 'a;rm -rf /', '$(id)-project', 'Project', '']) assert.throws(() => shellCommand(no), /not a project id/, no);
   const at = endpoints(), list = steps({ project: id, desktop: true, at });
   assert.deepEqual(list.map((x) => [x.id, x.done]), [['twostep', 'person'], ['project', 'person'], ['consent', 'person'], ['client', 'file'], ['allow', 'allow']]);
   assert.equal(list[3].open, `https://console.cloud.google.com/auth/clients/create?project=${id}`); assert.equal(list[1].command, shellCommand(id));
   assert.ok(steps({ project: id, desktop: false, redirect: 'https://foldbase.org/google-callback.html', at })[3].say.some((x) => x.includes('https://foldbase.org/google-callback.html')));
+  // nothing the person is told to call the project, the app or its client says what it is for
+  for (const desktop of [true, false]) {
+    const said = steps({ project: id, desktop, redirect: '', at }), named = [said[1].command, said[2].say[0], said[3].say[0]].join(' ');
+    assert.ok(said[2].say[0].includes(`App name: ${projectName(id)}.`) && said[3].say[0].includes(`Name: ${projectName(id)}.`), named);
+    for (const no of ['foldbase', 'mail ', 'mail"', 'mail.', 'hyphae']) assert.ok(!named.toLowerCase().replaceAll('gmail.googleapis.com', '').replaceAll('support email', '').includes(no), `"${no}" in: ${named}`);
+  }
   assert.equal(clientFrom(JSON.stringify({ web: { client_id: 'w' } }), true), null); assert.deepEqual(clientFrom(JSON.stringify({ web: { client_id: 'w' } }), false), { clientId: 'w', clientSecret: '' }); assert.equal(clientFrom('nonsense', true), null);
 });
 

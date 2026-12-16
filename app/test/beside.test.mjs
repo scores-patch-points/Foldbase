@@ -177,3 +177,37 @@ test('8. a reply with the right secret but not signed by the device it names is 
   await inv.reply(await pack(a)); assert.equal(await inv.done, idOf(pubB));
   for (const h of [first, newer]) h.close();
 });
+
+/* THE STRAIGHT WAY IS BLOCKED: a VPN, two networks. The code is taken and the two agree, and then no connection ever opens. */
+test('9. when the two cannot connect straight, the new device comes in through the network’s relay, and the first device says it is in', async () => {
+  const { startRelay } = await import('../relay.mjs');
+  const { failOpen } = await import('./rtc-standin.mjs');
+  const relay = await startRelay({}), uri = `relay:${relay.url || `http://127.0.0.1:${(relay.server || relay).address().port}`}`;
+  failOpen(100000);
+  try {
+    const A = await open({}); add(A, 'before');
+    const shown = await A.besideStart({ routes: [uri] });
+    assert.ok(A.routeList().some((r) => r.uri === uri), 'a network that had nowhere else to meet is given one');
+    let said; const code = new Promise((r) => { said = r; });
+    const joining = open({ join: readInvite(shown.code).link, beside: { text: shown.code, shown: said, headStartMs: 300, waitMs: 25000, tries: 40 } });
+    joining.catch(() => {});
+    await shown.reply(await code);
+    const N = await while_(joining, [A]);
+    assert.ok(!linked(A, N) && !linked(N, A), 'control: they never connected straight');
+    assert.ok(names(N).includes('before'), 'what was already there reached the new device');
+    assert.equal(await Promise.race([shown.done, sleep(15000).then(() => 'still waiting')]), id(N));
+    shown.cancel();
+  } finally { failOpen(0); await (relay.close ? relay.close() : relay.server.close()); }
+});
+
+test('10. a network that already has a place of its own is not given another, and a code that is taken away stops waiting', async () => {
+  const { startRelay } = await import('../relay.mjs');
+  const one = await startRelay({}), at = (r) => `relay:${r.url || `http://127.0.0.1:${(r.server || r).address().port}`}`;
+  try {
+    const A = await open({}); await A.share({ routes: [at(one)] });
+    const shown = await A.besideStart({ routes: ['relay:https://elsewhere.invalid'] });
+    assert.ok(!A.routeList().some((r) => r.uri.includes('elsewhere.invalid')));
+    shown.cancel();
+    await assert.rejects(Promise.race([shown.done, sleep(8000).then(() => 'still waiting')]));
+  } finally { await (one.close ? one.close() : one.server.close()); }
+});

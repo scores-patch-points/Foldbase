@@ -7,6 +7,7 @@
 //   directServer(otherChannel, store);                      // the other side (store = Map of name -> Uint8Array)
 //   c.list() / c.get(name) / c.putNew(name, bytes)          // the usual carrier contract, over JSON-RPC messages
 import { described } from './media.mjs';
+import { passesAlong } from './turn.mjs';
 
 const b64e = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(b); return btoa(s); };
 const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -23,6 +24,8 @@ export function directCarrier(channel) {
   return {
     channel,
     async list() { const m = await rpc({ t: 'list' }); return m.v; },
+    /** who holds which entries, as the other end can prove it (peers-first.mjs): only ask an end that says it answers this */
+    async held(ids) { return (await rpc({ t: 'held', ids })).v; },
     async get(name) { const m = await rpc({ t: 'get', n: name }); return m.t === 'none' ? null : b64d(m.b); },
     async putNew(name, bytes) {
       const m = await rpc({ t: 'put', n: name, b: b64e(bytes) });
@@ -41,6 +44,7 @@ export function directServer(channel, store = new Map()) {
     const reply = (resp) => channel.send(JSON.stringify({ i: m.i, ...resp }));
     try {
       if (m.t === 'list') reply({ t: 'names', v: [...await store.keys()].sort() });
+      else if (m.t === 'held' && store.held) reply({ t: 'holders', v: await store.held(Array.isArray(m.ids) ? m.ids : []) });   // an answer's `t` is never a request's: bothWays tells the two apart by it
       else if (m.t === 'get') { const b = await store.get(m.n); reply(b === undefined ? { t: 'none' } : { t: 'bytes', b: b64e(b) }); }
       else if (m.t === 'put') {
         const bytes = b64d(m.b), had = await store.get(m.n);
@@ -61,7 +65,7 @@ export function memoryChannelPair() {
 }
 
 // ---- one channel, both directions --------------------------------------------------------------------------------------
-const REQUESTS = new Set(['list', 'get', 'put']);
+const REQUESTS = new Set(['list', 'get', 'put', 'held']);
 /** LIVE: a small note to the device at the other end that is heard if it is listening now and is never kept, answered or queued for later (who has this document open, say). It rides the channel
  *  beside the requests and is told from them by `t: 'live'`, so a device that does not know it ignores it. A note longer than this is refused when sent and dropped when received. */
 export const LIVE_MAX = 2048;   // typed gap: a hand-set size, small enough that a live note never waits behind more than a frame
@@ -90,6 +94,7 @@ const FRAME = 60 * 1024, WAITING_MAX = 1024 * 1024, MESSAGE_MAX = 32 * 1024 * 10
 export function webrtcChannel({ signaler, initiator = true, config = {}, openMs = 30000, signal }) {
   if (typeof globalThis.RTCPeerConnection !== 'function') throw new Error('webrtc: RTCPeerConnection is not available here (browser only)');
   if (signal && signal.aborted) return Promise.reject(new Error('webrtc: stopped'));
+  const gathered = { relay: passesAlong(config.iceServers) };   // with a TURN server, an introduction waits for that server's address
   return new Promise((resolve, reject) => {
     const pc = new RTCPeerConnection(config);
     let dc = null, opened = false, closed = false, listener = null, parts = [], size = 0, queue = Promise.resolve(), heard = 0;
@@ -137,14 +142,14 @@ export function webrtcChannel({ signaler, initiator = true, config = {}, openMs 
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') end(`connection ${pc.connectionState}`); };
     signaler.onMessage(async (m) => {
       try {
-        if (m.offer && !initiator) { await pc.setRemoteDescription(m.offer); await pc.setLocalDescription(await pc.createAnswer()); await signaler.send({ answer: { type: 'answer', sdp: await described(pc) } }); }
+        if (m.offer && !initiator) { await pc.setRemoteDescription(m.offer); await pc.setLocalDescription(await pc.createAnswer()); await signaler.send({ answer: { type: 'answer', sdp: await described(pc, gathered) } }); }
         else if (m.answer && initiator) await pc.setRemoteDescription(m.answer);
       } catch (e) { end(e); }
     });
     pc.ondatachannel = (e) => use(e.channel);
     if (initiator) {
       use(pc.createDataChannel('eodb'));
-      (async () => { await pc.setLocalDescription(await pc.createOffer()); await signaler.send({ offer: { type: 'offer', sdp: await described(pc) } }); })().catch(end);
+      (async () => { await pc.setLocalDescription(await pc.createOffer()); await signaler.send({ offer: { type: 'offer', sdp: await described(pc, gathered) } }); })().catch(end);
     }
   });
 }

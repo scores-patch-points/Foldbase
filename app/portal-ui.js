@@ -8,12 +8,15 @@
   const button = (label, onclick, cls = 'b') => '<button type="button" class="' + cls + '" onclick="' + onclick + '">' + label + '</button>';
   const spaced = (code) => code.slice(0, 3) + ' ' + code.slice(3);
   const here = () => /^(portals|seat)(:|$)/.test(U.sel);   // regex-ok: our own route
+  // only the owner's devices invite, send and say whose a row is (portal.mjs foldPortals checks who signed, whatever this screen shows). Ending access is anybody's.
+  const readOnly = () => ENGINE.mirror || !ENGINE.owner().here;
+  const notHere = () => { if (ENGINE.owner().here) return false; snack('This is done from the device that made this space, or one marked there as yours.'); return true; };
 
   // in memory only, never in the log or this device's storage
   const grants = new Map();   // seat id -> their grant, or null when there is none; no entry until looked for
   const theirs = new Map();   // seat id -> what they wrote, opened
 
-  const state = () => ({ ...P.foldPortals(LOG), db: R.materialize(LOG) });
+  const state = () => ({ ...P.foldPortals(LOG, ENGINE.owner()), db: R.materialize(LOG) });
   const peopleOf = (s, portal) => s.db.tables.find((t) => t.id === portal.people.table);
   const nameOf = (table, row) => String(row.v[table.columns[0]?.id] ?? '') || 'Unnamed';
   const viewOf = (s, seat) => { const portal = s.portals.get(seat.portal); return { from: portal.from || spaceLabel(), records: P.recordsFor(s.db, portal, seat.row, s.ties), messages: seat.replies || [] }; };
@@ -25,7 +28,7 @@
     grants.set(seat.id, grant);
     if (!grant) { theirs.delete(seat.id); if (before !== false && seat.node) render(); return null; }
     if (!seat.node) { await act('seat=', { ...seat, node: { sign: grant.sign, box: grant.box }, code: grant.code }); return grant; }
-    const object = await P.readTheirs(seat.invite, grant), stored = P.foldPortals(LOG).theirs.get(seat.id);
+    const object = await P.readTheirs(seat.invite, grant), stored = state().theirs.get(seat.id);
     if (object && (!stored || stored.sealed !== P.b64(object))) await act('pdata=', { id: seat.id, sealed: P.b64(object), at: Date.now() });
     const sealed = object || (stored && P.unb64(stored.sealed)), value = sealed ? await P.openTheirs(grant, sealed) : null;
     if (before !== true || JSON.stringify(value) !== JSON.stringify(theirs.get(seat.id) ?? null)) { theirs.set(seat.id, value); render(); }
@@ -52,6 +55,7 @@
   window.portalTick = () => {
     if (!ENGINE || ENGINE.mirror || looking || Date.now() - failed < 30000) return;
     if (!here() && (LOG.length === seenLog || !LOG.some((e) => e.op === 'seat='))) return;
+    if (!ENGINE.owner().here) return;
     if (here() && LOG.length === seenLog && Date.now() - last < 3000) return;
     looking = true; seenLog = LOG.length; last = Date.now();
     load().then(refresh).catch(() => {}).finally(() => { looking = false; });
@@ -61,6 +65,7 @@
   /* ---- actions ---- */
   window.openPortals = () => goSection('portals');
   window.portalExample = async (kind) => {
+    if (notHere()) return;
     await load();
     const entries = P.exampleEntries(kind);
     for (const [op, body] of entries) await appendQ(op, body);
@@ -82,6 +87,7 @@
     return P.inviteUrl(seat.invite, relay.startsWith('https:') ? relay + '/' : linkBase() || relay + '/');
   }
   window.portalInvite = async (portal, row) => {
+    if (notHere()) return;
     const made = invite(portal, row);
     let copied = false;
     try { const text = made.then((u) => new Blob([u], { type: 'text/plain' })); text.catch(() => {}); await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]); copied = true; } catch { /* tried again below */ }
@@ -92,13 +98,15 @@
     } catch (e) { snack(e.message); }
   };
   window.portalSend = async (id) => {
+    if (notHere()) return;
     const seat = state().seats.get(id); if (!seat || !seat.node) return;
     try { if (!(await look(seat))) return snack('They have taken their key back.'); await send(state().seats.get(id), viewOf(state(), seat)); snack('Sent'); }
     catch { snack('Not sent: the server did not answer.'); }
   };
-  window.portalShare = async (portal, row, tb, rid) => { await act('tie=', { portal, tb, rid, person: row, on: true }); };
-  window.portalFrom = async (id, value) => { const portal = state().portals.get(id), from = value.trim().slice(0, 80); if (portal && from && from !== portal.from) await act('portal=', { ...portal, from }); };
+  window.portalShare = async (portal, row, tb, rid) => { if (notHere()) return; await act('tie=', { portal, tb, rid, person: row, on: true }); };
+  window.portalFrom = async (id, value) => { if (notHere()) return; const portal = state().portals.get(id), from = value.trim().slice(0, 80); if (portal && from && from !== portal.from) await act('portal=', { ...portal, from }); };
   window.portalReply = async (id, form) => {
+    if (notHere()) return;
     const input = form.querySelector('input'), words = input.value.trim(), seat = state().seats.get(id); if (!seat?.sent || !words) return;
     input.value = '';
     try { await act('seat=', { ...seat, replies: [...(seat.replies || []), { text: words.slice(0, 4000), at: new Date().toISOString() }] }); const s = state(); await send(s.seats.get(id), viewOf(s, s.seats.get(id))); }
@@ -116,7 +124,7 @@
   /* ---- pages ---- */
   const head = (title, back) => '<div class="tbar">' + (back ? '<button type="button" class="tool tback" aria-label="Back" title="Back" onclick="' + back + '">' + ic('arrow-left') + '</button>' : '') + '<h1>' + esc(title) + '</h1></div>';
   const statusOf = (seat) => !seat ? '' : seat.ended ? 'Ended' : !seat.node ? 'Invited' : grants.get(seat.id) === null ? 'Stopped sharing' : !seat.sent ? 'Joined · ' + spaced(seat.code || '') : 'Shared';
-  const actionOf = (portal, row, seat) => ENGINE.mirror ? '' : !seat || seat.ended || !seat.node ? button(seat && !seat.ended ? 'Copy invite again' : 'Copy invite', call('portalInvite', portal, row))
+  const actionOf = (portal, row, seat) => readOnly() ? '' : !seat || seat.ended || !seat.node ? button(seat && !seat.ended ? 'Copy invite again' : 'Copy invite', call('portalInvite', portal, row))
     : !seat.sent && grants.get(seat.id) !== null ? button('Send records', call('portalSend', seat.id), 'b p') : '';
 
   function listPage(s) {
@@ -125,13 +133,13 @@
       const t = peopleOf(s, p);
       h += '<div class="pt-row">' + button(esc(p.name), call('goSection', 'portals:' + p.id), 'b g pt-name') + '<span class="note">' + (t ? t.rows.length : 0) + '</span></div>';
     }
-    if (!ENGINE.mirror) h += '<h2 class="pt-h">Examples</h2><div class="pt-acts">' + button('CRM', call('portalExample', 'crm')) + button('Patient portal', call('portalExample', 'patients')) + button('Customer service', call('portalExample', 'service')) + '</div>';
+    if (!readOnly()) h += '<h2 class="pt-h">Examples</h2><div class="pt-acts">' + button('CRM', call('portalExample', 'crm')) + button('Patient portal', call('portalExample', 'patients')) + button('Customer service', call('portalExample', 'service')) + '</div>';
     return h;
   }
   function portalPage(s, portal) {
     const t = peopleOf(s, portal);
     let h = head(portal.name, call('openPortals'));
-    h += '<label class="pt-row"><span>Shown to people as</span><input class="txt pt-from" value="' + esc(portal.from || spaceLabel()) + '"' + (ENGINE.mirror ? ' disabled' : '') + ' onchange="' + call('portalFrom', portal.id).replace(/\)$/, ',this.value)') + '"></label>';   // regex-ok: the call built above
+    h += '<label class="pt-row"><span>Shown to people as</span><input class="txt pt-from" value="' + esc(portal.from || spaceLabel()) + '"' + (readOnly() ? ' disabled' : '') + ' onchange="' + call('portalFrom', portal.id).replace(/\)$/, ',this.value)') + '"></label>';   // regex-ok: the call built above
     for (const row of t ? t.rows : []) {
       const seat = s.seats.get(P.seatId(portal.id, row.id)), said = seat && theirs.get(seat.id)?.messages?.at(-1);
       h += '<div class="pt-row">' + button(esc(nameOf(t, row)), call('goSection', 'seat:' + portal.id + ':' + row.id), 'b g pt-name') + '<span class="chip">' + esc(statusOf(seat)) + '</span>' + actionOf(portal.id, row.id, seat) +
@@ -156,7 +164,7 @@
       const locked = grants.get(seat.id) === null;
       const messages = [...(theirs.get(seat.id)?.messages || []).map((m) => ({ ...m, theirs: true })), ...(seat.replies || [])].sort((a, b) => String(a.at).localeCompare(String(b.at)));
       h += '<h2 class="pt-h">Messages</h2>' + (locked ? '<div class="pt-msg">Locked</div>' : '') + messages.map((m) => '<div class="pt-msg' + (m.theirs ? '' : ' mine') + '">' + esc(m.text) + '</div>').join('');
-      if (seat.sent && !locked && !ENGINE.mirror) h += '<form class="pt-send" onsubmit="event.preventDefault();' + call('portalReply', seat.id).replace(/\)$/, ',this)') + '"><input class="txt" aria-label="Message" placeholder="Message"><button class="b p">Send</button></form>';   // regex-ok: the call built above
+      if (seat.sent && !locked && !readOnly()) h += '<form class="pt-send" onsubmit="event.preventDefault();' + call('portalReply', seat.id).replace(/\)$/, ',this)') + '"><input class="txt" aria-label="Message" placeholder="Message"><button class="b p">Send</button></form>';   // regex-ok: the call built above
       if (!ENGINE.mirror) h += '<div class="pt-acts">' + button(armed === seat.id ? 'Press again to end access' : 'End access', call('portalEnd', seat.id), 'b g') + '</div>';
     }
     return h;

@@ -36,7 +36,7 @@ const held = (s, name) => s.view().some((e) => e.op === 'ws+' && e.body.name ===
 const say = (s, name) => s.append('ws+', { id: name.replaceAll(' ', '-'), name });
 const keyOf = async (s) => I.keyFromSeed(hex(await s._store.getSecret('device-seed')));
 const keyId = (k) => hex(core.sha256(new TextEncoder().encode(`eodb-keyid/1|${k}`))).slice(0, 32);   // engine.mjs keyId
-const carrierFor = async (r, key) => { const sealer = N.nameSealer(key); return N.segmentCarrier(N.sealedBlobNames(N.httpCarrier(r.url, { spaceKey: key }), sealer), await N.importKey(key), keyId(key), sealer); };
+const carrierFor = async (r, key) => { const sealer = N.nameSealer(key); return N.segmentCarrier(N.sealedBlobNames(Object.assign(N.httpCarrier(r.url, { spaceKey: key }), { routeUri: r.url }), sealer), await N.importKey(key), keyId(key), sealer); };
 const readNames = async (r, key) => { const c = await carrierFor(r, key), out = []; for (const n of await c.list()) { if (!Car.parseName(n)) continue; const b = await c.get(n).catch(() => null); if (b) for (const e of Car.segmentEntries(n, b).ents) if (e.body && typeof e.body.name === 'string') out.push(e.body.name); } return out; };
 const currentKey = async (F) => JSON.parse(new TextDecoder().decode(await F._store.getSecret('share'))).key;
 

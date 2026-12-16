@@ -9,7 +9,7 @@
 // the old keys are forgotten — old pieces become noise, with no relay asked to prove it forgot (it cannot).
 // Pruning keeps what demonstrates a difference (DMD): pinned or recently established files stay; cold ones are
 // evicted locally (never tombstoned by the repack: proposing deletion is not its job). Placement tiers by
-// temperature and counts copies by independent hosts, the way effectiveN counts witnesses.
+// temperature and counts copies by independent OPERATORS (operatorOf, below), the way effectiveN counts witnesses.
 //
 // SAFETY. New before old, verified before forgotten, rerunnable after a crash. The repack weaves keep= entries
 // (placement is management) and, when rotating, the one rekey entry the rotation needs. It never weaves a retract,
@@ -25,14 +25,44 @@ import { deadSet } from './history.mjs';
 
 export const REPACK_DEFAULTS = Object.freeze({ rotate: true, prune: 'auto', evict: false, place: null, horizonDays: 90, copies: 2, rounds: 3, abortAfter: null });
 
-const hostOf = (uri) => {
+export const hostOf = (uri) => {
   const u = String(uri || '');
   const rest = u.includes('://') ? u.slice(u.indexOf('://') + 3) : (u.startsWith('[') ? u : (u.includes(':') ? u.slice(u.indexOf(':') + 1) : u));
-  const noPath = rest.split('/')[0];
+  const noPath = rest.split('/')[0].split('?')[0].split('#')[0];   // an address with no path still ends before its query, and before its fragment: a mailbox's token is in the fragment
   const noUser = noPath.includes('@') ? noPath.slice(noPath.lastIndexOf('@') + 1) : noPath;
   const host = noUser.startsWith('[') ? noUser.slice(1, noUser.indexOf(']') < 0 ? undefined : noUser.indexOf(']')) : noUser.split(':')[0];
   return (host || '').toLowerCase();
 };
+// WHO A COPY FAILS WITH. Two places of one operator are two copies on paper and one in a failure: Gmail and Drive are one company, two machines under one domain are one operator.
+// `operatorOf(uri)` names the thing a place fails with, and the repack counts copies by it (planMoves, safety), not by host name.
+//   1. a route whose SCHEME names a service (gmail:, gdrive:, outlook:, onedrive:, filen:) is that service's operator, whatever the rest of the address says
+//   2. a host under a domain this table knows is that operator (drive.google.com, googleapis.com and gmail.com are google; graph.microsoft.com, outlook.office365.com and onedrive.live.com are microsoft; api.fastmail.com is fastmail)
+//   3. any other host counts by its registrable domain, so two machines under one domain are one operator; an address, or a host with no dot, counts as itself
+// TYPED GAPS (ours, not measured): the table holds only the operators this app talks to, and a row is added by hand. The registrable domain is the last two labels (three under the short
+// list of two-part public suffixes below); the full public-suffix list is not vendored, so a platform whose tenants share a parent domain (alice.workers.dev, bob.workers.dev) counts as one
+// operator: the safe direction, since it can only count fewer copies than there are. What it cannot know from a name: two unrelated domains on one cloud, or one company under two domains
+// the table lacks. Those count as two.
+const SCHEME_OPERATOR = Object.freeze({ gmail: 'google', gdrive: 'google', googledrive: 'google', outlook: 'microsoft', onedrive: 'microsoft', filen: 'filen' });
+const HOST_OPERATOR = Object.freeze({
+  'google.com': 'google', 'googleapis.com': 'google', 'googleusercontent.com': 'google', 'gstatic.com': 'google', 'gmail.com': 'google', 'googlemail.com': 'google',
+  'microsoft.com': 'microsoft', 'microsoftonline.com': 'microsoft', 'office.com': 'microsoft', 'office365.com': 'microsoft', 'outlook.com': 'microsoft', 'live.com': 'microsoft', 'hotmail.com': 'microsoft', 'sharepoint.com': 'microsoft', 'onedrive.com': 'microsoft', '1drv.ms': 'microsoft',
+  'fastmail.com': 'fastmail', 'fastmail.fm': 'fastmail', 'messagingengine.com': 'fastmail',
+});
+const TWO_PART_SUFFIX = new Set(['co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'me.uk', 'ltd.uk', 'co.jp', 'ne.jp', 'or.jp', 'com.au', 'net.au', 'org.au', 'edu.au', 'gov.au', 'co.nz', 'org.nz', 'co.za', 'com.br', 'com.cn', 'com.mx', 'co.in', 'co.kr', 'com.tr', 'com.sg', 'com.hk', 'com.tw', 'co.il']);
+const isIpv4 = (h) => { const p = h.split('.'); return p.length === 4 && p.every((x) => x !== '' && x.length <= 3 && [...x].every((c) => c >= '0' && c <= '9') && Number(x) <= 255); };
+export function operatorOf(uri) {
+  const u = String(uri || '').trim().toLowerCase();
+  if (!u) return '';
+  const colon = u.indexOf(':'), scheme = colon > 0 ? u.slice(0, colon) : u;   // a bare word ("gmail") is a scheme with nothing after it
+  if (Object.hasOwn(SCHEME_OPERATOR, scheme) && (colon > 0 || !u.includes('.'))) return SCHEME_OPERATOR[scheme];
+  const bare = hostOf(u), host = bare.endsWith('.') ? bare.slice(0, -1) : bare;
+  if (!host) return '';
+  if (host.includes(':') || isIpv4(host)) return host;   // an address names one machine: itself
+  const labels = host.split('.');
+  for (let i = 0; i < labels.length - 1; i++) { const op = HOST_OPERATOR[labels.slice(i).join('.')]; if (op) return op; }
+  if (labels.length <= 2) return host;
+  return labels.slice(-(TWO_PART_SUFFIX.has(labels.slice(-2).join('.')) ? 3 : 2)).join('.');
+}
 const ageDays = (at, now) => { const t = Date.parse(at || ''); return Number.isNaN(t) ? null : Math.max(0, Math.floor((now - t) / 86400000)); };
 
 /** what is held, where, under how many epochs. Read-only: the plan is derived from this, never the reverse. */
@@ -90,10 +120,10 @@ export function demand(files, { horizonDays = REPACK_DEFAULTS.horizonDays, now =
 }
 
 /** where bytes should live: cold files to the archive, hot files onto hot routes, every file onto enough
- *  INDEPENDENT hosts (one operator's two relays are one copy). Pure: the same census always plans the same moves. */
+ *  INDEPENDENT operators (one operator's two relays, or its mail and its drive, are one copy: operatorOf). Pure: the same census always plans the same moves. */
 export function planMoves(census, { archiveUris = [], hotUris = [], copies = REPACK_DEFAULTS.copies } = {}) {
   const inUris = (present, uris) => (present || []).filter((u) => uris.includes(u));
-  const hostsOf = (uris) => [...new Set((uris || []).map(hostOf).filter(Boolean))];
+  const hostsOf = (uris) => [...new Set((uris || []).map(operatorOf).filter(Boolean))];   // by operator: what its places fail with
   const moves = [], satisfied = [], uncovered = [];
   for (const f of census.files || []) {
     const present = (census.locations || {})[f.hash] || [];
@@ -108,10 +138,9 @@ export function planMoves(census, { archiveUris = [], hotUris = [], copies = REP
     }
     const have = hostsOf(present).length;
     if (have < copies) {
-      const hot = hostsOf(hotUris), arch = hostsOf(archiveUris);
       const pool = [...hotUris, ...archiveUris, ...((census.routes || []).filter((u) => !present.includes(u)))];
       const seen = new Set(hostsOf(present)), targets = [];
-      for (const u of pool) { const h = hostOf(u); if (!h || seen.has(h)) continue; seen.add(h); targets.push(u); if (seen.size >= copies) break; }
+      for (const u of pool) { const h = operatorOf(u); if (!h || seen.has(h)) continue; seen.add(h); targets.push(u); if (seen.size >= copies) break; }
       if (targets.length) { moves.push({ hash: f.hash, to: targets, why: 'copy-factor-' + have + '-of-' + copies }); continue; }
     }
     satisfied.push({ hash: f.hash, copies: have });
@@ -119,23 +148,25 @@ export function planMoves(census, { archiveUris = [], hotUris = [], copies = REP
   return { moves, satisfied, uncovered };
 }
 
-/** am I safe to go offline? Per file: how many independent hosts list it, whether this device holds it,
+/** am I safe to go offline? Per file: how many independent OPERATORS list it (a copy counts once per operator, however many of its places hold it: operatorOf), whether this device holds it,
  *  whether it is pinned or cold, and the reasons it is at risk. A file with no route listing and no local copy is
  *  unreachable now; a file held only here is readable now and losable with this device. Read-only: pure judgment
  *  over the census. */
-export async function safety(space, { copies = REPACK_DEFAULTS.copies, horizonDays = REPACK_DEFAULTS.horizonDays } = {}) {
-  const c = await census(space);
-  const pinned = new Map(c.pins.map((p) => [p.hash, p.nodes]));
+export async function safety(space, opts = {}) { return safetyFromCensus(await census(space), opts); }
+
+/** the same judgment over a census already taken (so a caller that has listed the places once does not list them again). Pure and synchronous. */
+export function safetyFromCensus(c, { copies = REPACK_DEFAULTS.copies, horizonDays = REPACK_DEFAULTS.horizonDays } = {}) {
+  const pinned = new Map((c.pins || []).map((p) => [p.hash, p.nodes]));
   const ledger = demand(c.files, { horizonDays, pinned, now: Date.now() });
   const coldBy = new Map(ledger.map((d) => [d.hash, d.cold]));
   const files = (c.files || []).map((f) => {
     const present = ((c.locations || {})[f.hash] || []);
-    const hosts = [...new Set(present.map(hostOf).filter(Boolean))];
+    const hosts = [...new Set(present.map(hostOf).filter(Boolean))], operators = [...new Set(present.map(operatorOf).filter(Boolean))];
     const local = (c.local || []).includes(f.hash);
     const reasons = [];
-    if (hosts.length < copies) reasons.push('only ' + hosts.length + ' of ' + copies + ' copies');
+    if (operators.length < copies) reasons.push('only ' + operators.length + ' of ' + copies + ' copies' + (hosts.length > operators.length ? ' (' + hosts.length + ' places, ' + operators.length + ' operator' + (operators.length === 1 ? '' : 's') + ': places of one operator fail together)' : ''));
     if (!local && !present.length) reasons.push('unreachable: no local copy and no route lists it');
-    return { hash: f.hash, names: f.names, size: f.size, copies: hosts.length, hosts, local, pinned: pinned.has(f.hash), cold: !!coldBy.get(f.hash), atRisk: reasons.length > 0, reasons };
+    return { hash: f.hash, names: f.names, size: f.size, copies: operators.length, hosts, operators, local, pinned: pinned.has(f.hash), cold: !!coldBy.get(f.hash), atRisk: reasons.length > 0, reasons };
   });
   return {
     at: new Date().toISOString(), ringDepth: c.ringDepth, copies,
@@ -147,7 +178,7 @@ export async function safety(space, { copies = REPACK_DEFAULTS.copies, horizonDa
       minCopies: files.length ? Math.min(...files.map((f) => f.copies)) : null,
     },
   };
-};
+}
 
 /** the whole pass. Returns a report; halts (never throws for a failed verification) before any forgetting. */
 export async function repack(space, policy = {}) {
@@ -236,7 +267,7 @@ export async function repack(space, policy = {}) {
       report.moves.push({ ...m, verified: there.length > 0, present: there });
     }
     const c4 = await census(space);
-    for (const f of c4.files) report.copies[f.hash] = new Set(((c4.locations || {})[f.hash] || []).map(hostOf).filter(Boolean)).size;
+    for (const f of c4.files) report.copies[f.hash] = new Set(((c4.locations || {})[f.hash] || []).map(operatorOf).filter(Boolean)).size;
   }
   report.phases.push('place');
   return finish();

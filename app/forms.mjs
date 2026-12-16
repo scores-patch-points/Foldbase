@@ -55,6 +55,47 @@ export function questions(def) {
   return out;
 }
 
+/* ---- whose form it is ---- */
+// Every member of a space can write every kind of entry, a form's definition included. So what is published, and what answers are opened and filed with, is the definition one of the owner's
+// devices wrote (`who` is the engine's owner(), as for a website: publish-site.mjs). What anybody else wrote is a suggestion.
+const parseConf = (json) => { try { const c = JSON.parse(json); return c && c.def && c.look ? c : null; } catch { return null; } };
+/**
+ * A space's forms from its entries: Map(form id -> { id, tb, owned, conf, json, theirs }), in the order they were made.
+ *   owned       one of the owner's devices wrote a definition of it, and `conf` and `json` are the newest of those. A form none of them ever wrote has the newest there is: enough to collect what it was sent.
+ *   theirs      { conf, json } that somebody else wrote after the owner's, or null
+ * Only the owner's undo takes back a definition of the owner's. A form anybody deleted is not listed.
+ */
+export function foldForms(entries, { owns } = {}) {
+  if (typeof owns !== 'function') throw new TypeError('whose forms these are is not known: pass what the space\'s owner() returns');
+  const undone = new Set(), dead = new Set(), takes = (e) => e.body && (e.op === 'tomb+' || (e.op === 'retract' && !undone.has(e.id)));
+  for (let i = entries.length - 1; i >= 0; i--) if (takes(entries[i]) && owns(entries[i])) undone.add(entries[i].body.of);
+  for (const e of entries) if (takes(e)) dead.add(e.body.of);
+  const seen = new Map();
+  for (const e of entries) {
+    const b = e.body;
+    if (!b || (e.op !== 'form+' && e.op !== 'form=') || typeof b.id !== 'string') continue;
+    if (e.op === 'form+' && !dead.has(e.id) && !seen.has(b.id)) seen.set(b.id, { id: b.id, tb: b.tb, mine: null, last: null, theirs: null });
+    const f = seen.get(b.id), conf = f && parseConf(b.json);
+    if (!conf) continue;
+    const mine = owns(e);
+    if ((mine ? undone : dead).has(e.id)) continue;
+    const v = { tb: b.tb, conf, json: b.json };
+    f.last = v;
+    if (mine) { f.mine = v; f.theirs = null; } else f.theirs = v;
+  }
+  const out = new Map();
+  for (const f of seen.values()) {
+    const v = f.mine || f.last; if (!v) continue;
+    out.set(f.id, { id: f.id, tb: f.mine ? f.mine.tb : f.tb, owned: !!f.mine, conf: v.conf, json: v.json, theirs: f.mine && f.theirs ? { conf: f.theirs.conf, json: f.theirs.json } : null });
+  }
+  return out;
+}
+/** the form of a table: the owner's newest, or, where the owner has none, the newest of anybody's. null if it has no form. */
+export function formFor(entries, tb, who) {
+  const all = [...foldForms(entries, who).values()].filter((f) => f.tb === tb);
+  return all.findLast((f) => f.owned) || all.at(-1) || null;
+}
+
 /* ---- sealing: only the holder of the form's private key can read a reply ---- */
 const CURVE = { name: 'ECDH', namedCurve: 'P-256' };
 export async function newInboxKey() {

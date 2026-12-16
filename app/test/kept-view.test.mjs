@@ -30,6 +30,9 @@ function everything(w, h) {
   return out;
 }
 
+/** the last `n` entries of another log and everything they came after: a part of it with nothing missing. A part with entries missing is ordered differently on purpose (tools/upstream/held-order), and held-order.test.mjs holds those. */
+const withPast = (ents, n) => { const want = new Set(ents.slice(-n).map((e) => e.id)); for (let i = ents.length - 1; i >= 0; i--) if (want.has(ents[i].id)) for (const id of [...ents[i].seen, ...ents[i].of]) want.add(id); return ents.filter((e) => want.has(e.id)); };
+
 const DEF = 'DEF·Figure';
 let wovenOk = 0, wovenTried = 0;   // how many writes took effect: an oracle whose writes all throw proves nothing
 
@@ -54,7 +57,7 @@ function run(seed, steps, core) {
         else if (r < 0.64) weave(peer, { cell: CELL, kind: 'k1', addr: `a${int(5)}`, body: { v: int(3) } });             // a write by another writer between two of mine
         else if (r < 0.72) weave(other, { cell: CELL, kind: 'k1', addr: `a${int(5)}`, body: { v: int(3) } });
         else if (r < 0.78) core.merge(mine, other);
-        else if (r < 0.84) core.appendTo(mine, 'them.phr', core.entries(other).slice(-3));
+        else if (r < 0.84) core.appendTo(mine, 'them.phr', withPast(core.entries(other), 3));
         else if (r < 0.92) { const body = { v: int(2) }; weave(mine, { cell: CELL, kind: 'k1', addr: 'a0', body }); weave(mine, { cell: CELL, kind: 'k1', addr: 'a0', body }); }   // a duplicate
         else { const again = core.open('oracle', { store: w.store, writer: 'me' }); log.push(['reopen', norm(everything(w, again))]); }
       } catch (e) { log.push(['threw', e.code || e.message]); }
@@ -82,9 +85,9 @@ function race(seed, core) {
     const inner = core.memoryStore(), peerStore = core.memoryStore();
     const peer = core.open('race', { store: peerStore, writer: 'you' });
     core.weave(peer, { cell: DEF, kind: 'kind', addr: 'kind:k1', body: { name: 'k1', cell: CELL } });
-    const pending = [];
+    const pending = [], sent = new Set();
     const store = { ...inner, id: inner.id, append(name, bytes) {
-      if (name === 'me.phr' && rnd() < 0.6) { const e = core.weave(peer, { cell: CELL, kind: 'k1', addr: `a${int(4)}`, body: { v: int(5) } }); core.appendTo({ store: inner }, 'you.phr', [core.entries(peer).find((x) => x.id === e.id)]); pending.push(e.id); }
+      if (name === 'me.phr' && rnd() < 0.6) { const e = core.weave(peer, { cell: CELL, kind: 'k1', addr: `a${int(4)}`, body: { v: int(5) } }); const news = core.entries(peer).filter((x) => !sent.has(x.id)); for (const x of news) sent.add(x.id); core.appendTo({ store: inner }, 'you.phr', news); pending.push(e.id); }
       return inner.append(name, bytes);
     }, stat: (n) => inner.stat(n), list: () => inner.list(), read: (n, a, b) => inner.read(n, a, b), dump: () => inner.dump() };
     const mine = core.open('race', { store, writer: 'me', frame: true });

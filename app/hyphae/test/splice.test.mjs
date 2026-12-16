@@ -302,9 +302,7 @@ test('17. a party bundles its devices\u2019 box keys, each signed by its own dev
 });
 
 // ---- typed gaps: what is not built, said as tests that fail today and say why ----
-test('typed gap: a device of one pocket reads what the other pocket\'s devices write after the splice', { todo: 'the key exchange is not built: each founder would hand every device of the other pocket a key (a sealed invitation to each, which exists for conversations), and every later removal would have to hand the new key on' }, () => {
-  assert.fail('no key reaches the other pocket\'s devices');
-});
+// A device of one pocket reading what the other pocket's devices write is built, over the engine: app/splice-keys.mjs, tested on real engines in app/test/splice-keys.test.mjs. This module stays pure and moves no key.
 test('typed gap: a new entry in the joined pocket says which log it is written in, and a page shows both as one list', { todo: 'which log a new entry goes to, and a page that reads two spaces as one list, are not decided or built' }, () => {
   assert.fail('no joined write path');
 });

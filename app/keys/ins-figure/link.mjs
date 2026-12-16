@@ -37,6 +37,26 @@ export async function takeCode(code, base) {
   if (!r.ok) throw new Error(`The relay did not answer (${r.status}). Try again.`);
   return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: IV }, key, await r.arrayBuffer()));
 }
+/* The way back for a code: whoever collected it may leave one answer for whoever made it, in a second drop both work out from the same 16 bytes. Every answer takes a fresh
+   IV, because a device that reloads answers again under the same key. */
+const replyParts = async (secret) => ({ id: [...(await derive('eodb-pair-reply-id/1', secret)).subarray(0, 16)].map((x) => x.toString(16).padStart(2, '0')).join(''),
+  key: await crypto.subtle.importKey('raw', await derive('eodb-pair-reply-key/1', secret), 'AES-GCM', false, ['encrypt', 'decrypt']) });
+export async function offerReply(code, text, base) {
+  const { id, key } = await replyParts(dec(code)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(text))), body = new Uint8Array(12 + ct.length);
+  body.set(iv); body.set(ct, 12);
+  const r = await fetch(`${base}/pair/${id}`, { method: 'PUT', body });
+  if (!r.ok) throw new Error(`The relay would not take the answer (${r.status})`);
+}
+/** the answer left for a code, or null while there is none that this code opens */
+export async function takeReply(code, base) {
+  const { id, key } = await replyParts(dec(code));
+  try {
+    const r = await fetch(`${base}/pair/${id}`, { cache: 'no-store' }); if (!r.ok) return null;
+    const by = new Uint8Array(await r.arrayBuffer());
+    return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: by.subarray(0, 12) }, key, by.subarray(12)));
+  } catch { return null; }
+}
 /** what a person pasted (a whole address, or just the link) -> { join }, { sealed } or { code }, else null */
 export function readPasted(text) {
   const t = String(text || '').replace(/\s+/g, '');            // regex-ok: mail clients wrap long links

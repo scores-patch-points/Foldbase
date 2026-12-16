@@ -13,7 +13,7 @@ import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { pimPass, loadConfig } from '../pim.mjs';
-import { approvals, helpersOf, ownedPubs } from '../pim-trust.mjs';
+import { approvals, helpersOf, trustOf } from '../pim-trust.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -62,15 +62,15 @@ test('3. an approval from a named device counts; one from a device that joined, 
   const { A, devices: [N, G, H], sync } = await space(3), dir = empty();
   await pimPass(H, dir, deps); await sync();
   approveBy(G, H); await sync();   // G joined and was never named
-  assert.equal(approvals(A.view(), ownedPubs(A.members())).size, 0, 'a device that merely joined cannot approve a helper');
+  assert.equal(approvals(A.view(), trustOf(A)).size, 0, 'a device that merely joined cannot approve a helper');
   await nameIt(A, N); await sync();
   approveBy(N, H); await sync();
-  assert.deepEqual([...approvals(A.view(), ownedPubs(A.members())).keys()], [H.devicePub], 'a device the maker named can');
-  assert.equal(helpersOf(A.view(), A.members())[0].approved, true);
-  assert.equal(helpersOf(H.view(), H.members())[0].approved, true, 'and the helper itself sees it');
+  assert.deepEqual([...approvals(A.view(), trustOf(A)).keys()], [H.devicePub], 'a device the maker named can');
+  assert.equal(helpersOf(A.view(), A.members(), trustOf(A))[0].approved, true);
+  assert.equal(helpersOf(H.view(), H.members(), trustOf(H))[0].approved, true, 'and the helper itself sees it');
   A.markMine(N.devicePub, false); await sync();
-  assert.equal(approvals(A.view(), ownedPubs(A.members())).size, 0, 'once it is not named, what it approved stops counting');
-  assert.equal(helpersOf(A.view(), A.members())[0].approved, false);
+  assert.equal(approvals(A.view(), trustOf(A)).size, 0, 'once it is not named, what it approved stops counting');
+  assert.equal(helpersOf(A.view(), A.members(), trustOf(A))[0].approved, false);
 });
 
 test('4. a helper takes an account from a named device, and not from one that only joined', async () => {

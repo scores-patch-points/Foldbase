@@ -8,7 +8,7 @@
 // What goes: the person's own row and the rows TIED to them by row id, and of those only the columns marked shared. Never by name.
 // Limit, for the whole design: whatever the provider read while it had the key, it may have copied. No key can take that back.
 import { passFor, PASS_HEADER } from './keys/def-ground/box.mjs';
-import { deadSet } from './history.mjs';
+import { told, standing } from './publish-site.mjs';
 import { newInboxKey, sealReply, openSealed } from './forms.mjs';
 import { relayOrigin } from './doc-link.mjs';
 
@@ -135,17 +135,29 @@ export async function publishView(invite, node, view, { fetcher = web } = {}) {
 export const endView = (invite, { fetcher = web } = {}) => eraseBox(invite.relay, invite.viewBox, fetcher);
 
 /* ---- what one person is given ---- */
-/** entries -> { portals, seats, theirs: Map(seat -> the newest sealed bytes kept for them), ties: Map("table:row" -> person row id) } */
-export function foldPortals(entries) {
-  const dead = deadSet(entries), portals = new Map(), seats = new Map(), theirs = new Map(), ties = new Map();
+/**
+ * entries -> { portals, seats, theirs: Map(seat -> the newest sealed bytes kept for them), ties: Map("table:row" -> person row id) }.
+ * This decides what the app sends to people outside the space, by itself, so who wrote each entry counts (publish-site.mjs): what a portal shows, where a seat sends and whose a row is are the
+ * owner's word alone. Anybody can end a person's access or untie a row. `owns`: from the space's owner().
+ */
+export function foldPortals(entries, { owns } = {}) {
+  const { dead, undone } = standing(entries, told(owns)), portals = new Map(), seats = new Map(), theirs = new Map(), ties = new Map(), ended = new Set();
+  const invited = (b) => `${b.id}|${b.invite && b.invite.id}`;
   for (const e of entries) {
     const b = e.body;
     if (!b) continue;
-    if (e.op === 'portal=') { if (!dead.has(e.id)) portals.set(b.id, b); }
-    else if (e.op === 'seat=') { if (!dead.has(e.id)) seats.set(b.id, b); }
+    if (e.op === 'portal=') { if (owns(e) && !undone.has(e.id)) portals.set(b.id, b); }
+    else if (e.op === 'seat=') {
+      if (b.ended === true && !undone.has(e.id)) ended.add(invited(b));
+      if (owns(e) && !undone.has(e.id)) seats.set(b.id, b);
+    }
     else if (e.op === 'pdata=') { if (!dead.has(e.id)) theirs.set(b.id, b); }
-    else if (e.op === 'tie=') { const key = `${b.tb}:${b.rid}`; if (!dead.has(e.id) && b.on === true) ties.set(key, b.person); else ties.delete(key); }   // the latest mark decides, and doubt is "not tied"
+    else if (e.op === 'tie=') {   // the latest mark decides, and doubt is "not tied"
+      const key = `${b.tb}:${b.rid}`;
+      if (b.on === true && owns(e) && !dead.has(e.id)) ties.set(key, b.person); else if (b.on !== true || owns(e)) ties.delete(key);
+    }
   }
+  for (const [id, seat] of seats) if (ended.has(invited(seat))) seats.set(id, { ...seat, ended: true });
   return { portals, seats, theirs, ties };
 }
 export const seatId = (portal, row) => `${portal}:${row}`;

@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SERVICES } from '../logins.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', 'people.js'), 'utf8');
@@ -15,9 +16,9 @@ function page({ role = 'guest', mine = false, audience = 'me', helpers = [], con
   const shown = [], written = [], said = {};
   const el = (id) => ({ id, value: '', set textContent(t) { said[id] = t; }, get textContent() { return said[id] || ''; }, style: {}, disabled: false });
   const fields = { aerr: el('aerr'), aaddr: { ...el('aaddr'), value: 'me@fastmail.com' }, apass: { ...el('apass'), value: 'abcdefghijklmnop' }, alabel: el('alabel'), aok: el('aok') };
-  const window = { addEventListener() {}, PIM_TRUST: { helpersOf: () => helpers } }; window.parent = window;
+  const window = { addEventListener() {}, PIM_TRUST: { helpersOf: () => helpers, trustOf: () => null } }; window.parent = window;
   const ctx = vm.createContext({
-    console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, PIM_TRUST: window.PIM_TRUST, addEventListener() {}, removeEventListener() {}, window, LOG: [], D: {}, U: {}, location: {}, navigator: {},
+    console, URL, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, PIM_TRUST: window.PIM_TRUST, addEventListener() {}, removeEventListener() {}, window, LOG: [], D: {}, U: {}, location: {}, navigator: {},
     document: { getElementById: (id) => fields[id] || null }, confirm: () => confirmed, alert() {},
     ENGINE: { role, mirror: false, view: () => [], members: () => [{ self: true, mine, pub: 'me' }], audience: () => audience, sealFor: async () => 'sealed', share: async () => 'link' },
     bottomSheet: (t, h) => shown.push([t, h]), esc: (x) => String(x), ic: () => '', PIM: () => ({ accts: new Map() }), appendQ: async (op, body) => { written.push([op, body]); },
@@ -66,4 +67,17 @@ test('4. in a space for other people too, no account is offered or taken, whoeve
     assert.match(p.said.aerr, /for other people too/);
     assert.deepEqual(p.written, []);
   }
+});
+
+test('5. the Logins page offers Google first, each service under its own mark, and a sign-in page from logins.mjs once', () => {
+  const p = page({ role: 'founder' });
+  const names = () => JSON.parse(p.run('JSON.stringify(loginSites().map((x) => x[0]))'));
+  assert.deepEqual(names(), ['Google', 'iCloud Mail', 'Fastmail', 'Outlook', 'Yahoo Mail'], 'before logins.mjs has arrived');
+  const drawn = p.run('vLogins()');
+  assert.equal(p.run('loginSites().every((x) => loginLogo(x[1]).startsWith("<svg"))'), true);
+  assert.ok(drawn.includes('#4285F4') && drawn.includes('#6001D2'), 'the marks are on the buttons');
+  p.ctx.__services = [...SERVICES, { name: 'Elsewhere', page: 'https://example.com/' }]; p.run('let CM = { SERVICES: __services };');
+  assert.equal(p.run('window.CM'), undefined, 'control: index.html holds CM in a `let`, which is not on window');
+  assert.deepEqual(names(), ['Google', 'iCloud Mail', 'Fastmail', 'Outlook', 'Yahoo Mail', 'Elsewhere'], 'Google is not listed twice, and a service only logins.mjs knows is added');
+  assert.equal(p.run("loginLogo('https://example.com/')"), '', 'any other site gets the globe (which this harness draws as nothing)');
 });
