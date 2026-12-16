@@ -29,9 +29,14 @@ function place({ del = true, most = Infinity } = {}) {
     async putNew(n, b) { up(); if (b.length > most) throw Object.assign(new Error('too large'), { status: 413 }); if (store.has(n)) throw Object.assign(new Error('exists'), { status: 409 }); store.set(n, b.slice()); },
   };
   if (del) carrier.del = async (n) => { up(); store.delete(n); };
-  return { store, state, carrier, files: () => [...store.keys()].filter((n) => n.startsWith('blob/')) };
+  return { store, state, carrier, files: () => [...store.keys()].filter((n) => n.startsWith('blob/')), records: () => [...store.keys()].filter((n) => n.startsWith('key/')) };
 }
 const U = (name) => `mailbox:https://${name}.example#t`;
+/** the name a place holds one of the space's files under: its own (net.mjs placeNames) */
+async function nameAt(sp, place, hash) {
+  const { parseJoin } = await import('../engine.mjs');
+  return N.placeNames(N.nameSealer(parseJoin(await sp.share()).key).placeKey(N.routeSalt(U(place)))).wire(await sp.blobName(hash));
+}
 function world(spec) {
   const places = new Map(Object.entries(spec).map(([n, o]) => [U(n), place(o)]));
   return { places, at: (n) => places.get(U(n)), adapters: { mailbox: (uri) => places.get(uri)?.carrier || null } };
@@ -56,11 +61,15 @@ test('1. it is removed where the place allows it, pieces and all; kept where it 
   const f = addFile(sp, 1, 'scan.pdf', 300_000);
   await sp.settle(); await sp.syncOnce();
   assert.ok(w.at('good').files().length >= 3, `at the place that takes only small objects it is a list and its pieces: ${w.at('good').files().length}`);
+  assert.equal(w.at('good').records().length, 1, 'and the record of its key');
   const keptBefore = w.at('fixed').files().length; assert.ok(keptBefore >= 1);
+  assert.deepEqual(w.at('fixed').records(), [], 'a place that could never remove a record is given none');
   await foreverly(sp, f);
+  assert.equal(w.at('good').records().length, 1, 'the record stays until the file is taken away: it is what finds the pieces');
   const r = await sp.deleteAtPlaces([f.id]);
   assert.equal(r.files, 1);
   assert.deepEqual(w.at('good').files(), [], 'nothing of it is left there: not the list and not one piece');
+  assert.deepEqual(w.at('good').records(), [], 'and not its key');
   assert.equal(w.at('fixed').files().length, keptBefore);
   assert.deepEqual(r.places.map((p) => [p.name, p.state]), [['good.example', 'removed'], ['fixed.example', 'not-allowed']]);
   assert.deepEqual(r.lines, ['Removed from good.example.', 'fixed.example does not let files be removed. Its copy stays, locked.', 'A copy someone already took stays sealed.']);
@@ -81,7 +90,8 @@ test('2. a place that cannot be reached is named, and is cleared by itself the n
   assert.equal(w.at('away').files().length, 2, 'it is still there');
   w.at('away').state.down = false;
   await sp.networkBack();
-  assert.deepEqual(w.at('away').files(), [await sp.blobName(other.hash)], 'the deleted one went, the other stayed');
+  assert.deepEqual(w.at('away').files(), [await nameAt(sp, 'away', other.hash)], 'the deleted one went, the other stayed');
+  assert.equal(w.at('away').records().length, 1, 'and so for their keys');
 });
 
 test('3. a relay removes only key objects, and that is what is said of it', async () => {
@@ -91,9 +101,12 @@ test('3. a relay removes only key objects, and that is what is said of it', asyn
   await sp.share({ routes: [`relay:${relay.url}`] });
   const f = addFile(sp, 4, 'photo.jpg');
   await sp.settle(); await sp.syncOnce();
+  const records = () => [...relay.store.keys()].filter((n) => n.startsWith('key/')).length;
+  assert.equal(records(), 1);
   await foreverly(sp, f);
   const r = await sp.deleteAtPlaces([f.id]);
   assert.deepEqual(r.places.map((p) => p.state), ['not-allowed']);
+  assert.equal(records(), 0, 'the file stays there and the record of its key does not');
   assert.ok(r.lines[0].endsWith('does not let files be removed. Its copy stays, locked.'));
 });
 
@@ -163,12 +176,13 @@ test('8. under an earlier key the same file has another name, and that one is re
   assert.deepEqual(deleteLines(r), ['Moved to the trash at your mail.', 'A copy someone already took stays sealed.']);
 });
 
-test('9. the name this module makes is the name the engine stores a file under', async () => {
+test('9. the name this module makes is the engine\'s name for a file, and a place holds it under its own name for that', async () => {
   const w = world({ good: {} }), sp = await open(w);
   sp.append('ws+', { id: 'w1', name: 'S' });
   await sp.share({ routes: [U('good')] });
   const f = addFile(sp, 9, 'x.txt'); await sp.settle(); await sp.syncOnce();
-  assert.deepEqual(w.at('good').files(), [await sp.blobName(f.hash)]);
+  assert.deepEqual(w.at('good').files(), [await nameAt(sp, 'good', f.hash)]);
+  assert.notEqual(w.at('good').files()[0], await sp.blobName(f.hash));
   const { parseJoin } = await import('../engine.mjs');
   assert.equal(await blobNameUnder(parseJoin(await sp.share()).key, f.hash), await sp.blobName(f.hash));
 });

@@ -333,7 +333,7 @@ export const ENGINE_VARIANTS = Object.freeze([
   { id: 'engine:no-account', label: 'engine as built, neither place has an account() (a Drive and a relay)', bAccount: undefined },
   { id: 'engine:b-account', label: 'engine as built, the second place has an account() (a mailbox)', bAccount: 'acct-b' },
 ]);
-/** label every logged object with the name its seal opens to, so that twins are known exactly. The engine seals a name with the space key and the route's account (nothing, for a place without one). */
+/** label every logged object with the name its seal opens to, so that twins are known exactly. The engine seals a name with the space key and the route's account (its address, for a place without one). */
 async function labelTwins(log, sealer, salt) {
   for (const o of log) {
     const sealed = o.name.startsWith('s1/') ? 'seg' : o.name.startsWith('b1/') ? 'blob' : null;
@@ -341,7 +341,7 @@ async function labelTwins(log, sealer, salt) {
   }
 }
 export async function runEngineOnce({ seed = 7, writes = 40, bAccount, clock } = {}) {
-  const [{ openSpace }, B, { nameSealer }] = await Promise.all([import(new URL('engine.mjs', APP).href), import(new URL('vendor/pharos/browser-store.mjs', APP).href), import(new URL('net.mjs', APP).href)]);
+  const [{ openSpace }, B, { nameSealer, routeSalt }] = await Promise.all([import(new URL('engine.mjs', APP).href), import(new URL('vendor/pharos/browser-store.mjs', APP).href), import(new URL('net.mjs', APP).href)]);
   const cells = JSON.parse(fs.readFileSync(new URL('vendor/pharos/cells.json', APP), 'utf8'));
   const world = makeWorld(clock ? { clock } : {}), A = makeShelf('A', world), Bs = makeShelf('B', world, { account: bAccount });
   let spaceKey = null;   // the engine hands each adapter the space key: the harness uses it only to know the truth, never to attack
@@ -356,7 +356,7 @@ export async function runEngineOnce({ seed = 7, writes = 40, bAccount, clock } =
     }
   } finally { F.close(); }
   if (!spaceKey) throw new Error('runEngineOnce: the engine did not hand the adapter a space key, so twins cannot be known exactly (a typed gap in the engine, not guessed here)');
-  const sealer = nameSealer(spaceKey); await labelTwins(A.log, sealer, ''); await labelTwins(Bs.log, sealer, bAccount === undefined ? '' : String(bAccount));
+  const sealer = nameSealer(spaceKey); await labelTwins(A.log, sealer, routeSalt(ROUTES[0])); await labelTwins(Bs.log, sealer, bAccount === undefined ? routeSalt(ROUTES[1]) : String(bAccount));   // a place with no account salts its names with its own address (net.mjs)
   return {
     seed, writes, logA: A.log, logB: Bs.log, attack: attackEvents(A.log, Bs.log, { seed: seed + 1, truth: 'id' }),
     earlier: attackEvents(A.log, Bs.log, { seed: seed + 1, truth: 'ordinal' }),   // the earlier run's definition of a twin, kept to reproduce its numbers

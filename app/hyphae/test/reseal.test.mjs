@@ -45,8 +45,8 @@ const owner = key();
 const EK = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 const epochSeal = (bytes, name) => E.seal(bytes, { key: EK, epoch: EPOCH, ...ctx, name });
 const epochOpen = (obj, name) => E.open(obj, { key: EK, ...ctx, name });
-/** open an object as the lock whose id is `lockId` with a key someone holds: the key is offered the way the engine's ring offers keys, by the id the object names */
-const openAs = async (obj, lockId, L, name) => { const k = await aes(L); return E.open(obj, { ring: (e) => (e === lockId ? k : null), ...ctx, name }); };
+/** open an object with a lock key someone holds: the key is offered the way the engine's ring offers keys, with its tag key */
+const openAs = async (obj, L, name) => E.open(obj, { ring: [{ key: await aes(L), tag: E.tagKeyOf(hex(L)) }], ...ctx, name });
 const lock = (plain, readers, over = {}) => S.lockObject(plain, { space: 'net', addr: 'docs/plan', name: 'blob/0002', from: 'blob/0001', ...ctx, readers: readers.map((r) => r.wrap), sign: owner, at: NOW, ...over });
 const open = (g, who, over = {}) => S.openLocked(g.object, g.card, { unwrap: who.unwrap, ...ctx, ...over });
 const lockAgain = (g, by, readers, over = {}) => S.relock(g.object, g.card, { unwrap: by.unwrap, ...ctx, next: { name: `blob/${String(Number(g.card.name.slice(5)) + 1).padStart(4, '0')}` }, readers: readers.map((r) => r.wrap), sign: owner, at: NOW, ...over });
@@ -61,19 +61,20 @@ test('1. THE FALSIFIER: one reader is withdrawn from one object. It still holds 
   assert.ok(same(await epochOpen(original, 'blob/0001'), plain), 'control: today the network key opens the object, for anyone who holds it');
   const g1 = await lock(plain, [a, b, c]);
   for (const r of [a, b, c]) assert.ok(same(await open(g1, r), plain), `control: ${r.name} opens the first lock`);
-  assert.equal(E.epochOf(g1.object), g1.card.lock, 'the object is an ordinary envelope whose epoch is its own');
+  assert.ok(E.fits(g1.object, E.tagKeyOf(hex((await keyOf(g1, a)).L))), 'the object is an ordinary envelope, marked for the lock\'s own key');
+  assert.ok(!hex(g1.object).includes(g1.card.lock), 'and the lock\'s id is not on it');
   assert.notEqual(g1.card.lock, hex(EPOCH));
   assert.equal(await epochOpen(g1.object, 'blob/0002'), null, 'the network key does not open a locked object (and the same call opens the one sealed today: above)');
 
   const { L: L1 } = await keyOf(g1, c);                                                                  // what c holds from the first lock
-  assert.ok(same(await openAs(g1.object, g1.card.lock, L1, 'blob/0002'), plain), 'control: that key opens the FIRST lock, which is what makes the lines below mean something');
+  assert.ok(same(await openAs(g1.object, L1, 'blob/0002'), plain), 'control: that key opens the FIRST lock, which is what makes the lines below mean something');
   const g2 = await lockAgain(g1, a, [a, b]);
   assert.ok(g2, 'a, a reader of the first lock, locks it again for a and b');
   for (const r of [a, b]) assert.ok(same(await open(g2, r), plain), `${r.name} opens the new lock`);
   assert.equal(await open(g2, c), null, 'c, whose access was withdrawn, does not open the new lock');
   assert.equal(await E.open(g2.object, { key: EK, ...ctx, name: 'blob/0003' }), null, 'nor with the network key, which it still holds');
   assert.equal(await E.open(g2.object, { key: await aes(L1), ...ctx, name: 'blob/0003' }), null, 'nor with the first lock\'s key as a bare key');
-  assert.equal(await openAs(g2.object, g2.card.lock, L1, 'blob/0003'), null, 'nor with the first lock\'s key offered as the new lock\'s');
+  assert.equal(await openAs(g2.object, L1, 'blob/0003'), null, 'nor with the first lock\'s key offered as the new lock\'s');
   assert.equal(g2.card.gen, 2); assert.equal(g2.card.prev, g1.card.lock); assert.equal(g2.card.from, 'blob/0002');
   assert.notEqual(g2.card.lock, g1.card.lock, 'a fresh key, not the same one');
   assert.ok(await epochOpen(other, 'blob/0009'), 'the network key is the same one and still opens every other object: nothing else was touched, and there was no key change');
@@ -340,11 +341,11 @@ test('12. the newest lock is read the way the kind says: by descent. A card nobo
 
 // ---- the cost ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-test('14. the cost of one re-lock is that one object once, plus a wrap for each reader: the object is its payload and the envelope\'s 108 bytes, the card grows by a constant for each reader, and nothing else is read or written', async () => {
+test('14. the cost of one re-lock is that one object once, plus a wrap for each reader: the object is its payload and the envelope\'s 96 bytes, the card grows by a constant for each reader, and nothing else is read or written', async () => {
   const rs = Array.from({ length: 8 }, (_, i) => person(`r${i}`)), plain = rnd(250_000), sizes = [];
   const g1 = await lock(plain, rs);
   let written = 0; const putNew = (bytes) => { written += bytes.length; };                                // everything a harness would write for one re-lock: the object and its card
-  for (const n of [1, 2, 4, 8]) { const g = await lockAgain(g1, rs[0], rs.slice(0, n)); assert.equal(g.object.length, plain.length + E.OVERHEAD, `${n} readers: the object is the payload and 108 bytes`); sizes.push([n, S.cardBytes(g.card).length]); }
+  for (const n of [1, 2, 4, 8]) { const g = await lockAgain(g1, rs[0], rs.slice(0, n)); assert.equal(g.object.length, plain.length + E.OVERHEAD, `${n} readers: the object is the payload and 96 bytes`); sizes.push([n, S.cardBytes(g.card).length]); }
   const per = (sizes[1][1] - sizes[0][1]), wrapJson = Math.ceil(116 / 3) * 4;
   for (let i = 1; i < sizes.length; i++) assert.equal(sizes[i][1] - sizes[i - 1][1], per * (sizes[i][0] - sizes[i - 1][0]), 'the card grows by the same for each reader added');
   assert.ok(Math.abs(per - (wrapJson + 3)) <= 2, `a reader costs about ${per} bytes of card (a ${116}-byte wrap as text, and a comma and two quotes)`);
