@@ -47,11 +47,15 @@ The project step above also switches on Drive, so the same app can keep locked c
 
 - One permission, `https://www.googleapis.com/auth/drive.appdata`: the hidden folder Google keeps for this app, never the rest of the Drive. If you set the app up by hand, add that scope at step 5 and turn on the Google Drive API at step 2.
 - In a browser the sign-in lasts about an hour and is kept in memory only. After that, or after a reload, the place says **Signed out** with **Sign in again**.
+- In the desktop app the sign-in is the one Mail uses (your own browser answers an address on this computer), asked for separately. Its long-lived token is sealed beside Mail's in `gmail.json`, so it syncs after a restart with no sign-in. The app makes Drive's four file calls itself and the page never holds a token. Removing the place forgets the token and revokes nothing at Google.
 - The place is the route `gdrive:<client ID>`, which your other devices learn from the space. A device with its own client of the same Google project signs in with that one.
 - Google sees the account, which of your apps, when you sync, and the name and size of each locked file.
 - Not checked against Google: any of it, including whether the console needs the scope listed before the sign-in will ask for it, and whether a Web client and a Desktop client of one project see the same folder.
 
-The code: `gdrive.mjs`, `gdrive-ui.js`. Try it against the stand-in with `node app/e2e/gdrive-signin.mjs`.
+The code: `gdrive.mjs`, `gdrive-ui.js`, `../desktop/gmail-signin.cjs`. Try it against the stand-in:
+
+    node app/e2e/gdrive-signin.mjs     # the whole web path in headless Chrome
+    node app/e2e/gdrive-desktop.mjs    # the real desktop app, quit and started again
 
 ## Why Foldbase does not click through Google's console for you
 

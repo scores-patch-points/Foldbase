@@ -116,6 +116,7 @@ test('Mail draws what Gmail sends as text, whatever it holds', () => {
   for (const html of [inbox, message, vm.runInContext('gmailUnreadSection()', page)]) assert.ok(html.includes('&lt;img') && !html.includes('<img'), html.slice(0, 200));
 });
 
+// Drive's permission is not Mail's: it is named in gdrive.mjs and asked for as a grant of its own (gdrive-desktop.test.mjs holds the desktop app to that)
 test('what the screen promises: read-only, on this device (a change that widens it changes the promise too)', () => {
   const code = ['../gmail-read.mjs', '../gmail-ui.js', '../google-callback.html', '../../desktop/gmail-signin.cjs'].map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   assert.deepEqual([...new Set(code.match(/https:\/\/www\.googleapis\.com\/auth\/[a-z._]+/g))], [SCOPE], 'one permission, and it only reads');   // regex-ok: a URL
