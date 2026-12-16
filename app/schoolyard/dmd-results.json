@@ -1,0 +1,148 @@
+{
+ "first": 13000,
+ "N": 30,
+ "folds": 6,
+ "skipped": 0,
+ "out": {
+  "home": {
+   "place": {
+    "n": 180,
+    "chance": 37.488095238095234,
+    "its kind": 180,
+    "whole dict": 178,
+    "stance": 180,
+    "wrong+stance": 180
+   },
+   "save": {
+    "n": 180,
+    "chance": 38.03333333333333,
+    "its kind": 180,
+    "whole dict": 180,
+    "stance": 180,
+    "wrong+stance": 180
+   }
+  },
+  "reskin": {
+   "place": {
+    "n": 360,
+    "chance": 74.5357142857144,
+    "its kind": 360,
+    "whole dict": 349,
+    "stance": 360,
+    "wrong+stance": 360
+   },
+   "save": {
+    "n": 360,
+    "chance": 76.71666666666682,
+    "its kind": 358,
+    "whole dict": 360,
+    "stance": 358,
+    "wrong+stance": 358
+   }
+  },
+  "new words": {
+   "place": {
+    "n": 360,
+    "chance": 75.45238095238108,
+    "its kind": 302,
+    "whole dict": 117,
+    "stance": 333,
+    "wrong+stance": 329
+   },
+   "save": {
+    "n": 360,
+    "chance": 77.0000000000002,
+    "its kind": 337,
+    "whole dict": 322,
+    "stance": 343,
+    "wrong+stance": 343
+   }
+  },
+  "words": {
+   "place": {
+    "Venue": {
+     "n": 48,
+     "its kind": 39,
+     "stance": 48
+    },
+    "Address": {
+     "n": 48,
+     "its kind": 43,
+     "stance": 43
+    },
+    "Place": {
+     "n": 48,
+     "its kind": 45,
+     "stance": 45
+    },
+    "Spot": {
+     "n": 48,
+     "its kind": 40,
+     "stance": 40
+    },
+    "Site": {
+     "n": 42,
+     "its kind": 36,
+     "stance": 36
+    },
+    "Locale": {
+     "n": 42,
+     "its kind": 31,
+     "stance": 42
+    },
+    "Destination": {
+     "n": 42,
+     "its kind": 31,
+     "stance": 42
+    },
+    "Whereabouts": {
+     "n": 42,
+     "its kind": 37,
+     "stance": 37
+    }
+   },
+   "save": {
+    "Schedule it": {
+     "n": 48,
+     "its kind": 45,
+     "stance": 46
+    },
+    "Submit": {
+     "n": 48,
+     "its kind": 46,
+     "stance": 46
+    },
+    "Finish": {
+     "n": 48,
+     "its kind": 43,
+     "stance": 43
+    },
+    "Book it": {
+     "n": 42,
+     "its kind": 39,
+     "stance": 41
+    },
+    "Publish": {
+     "n": 42,
+     "its kind": 40,
+     "stance": 40
+    },
+    "Keep": {
+     "n": 42,
+     "its kind": 39,
+     "stance": 42
+    },
+    "Record": {
+     "n": 42,
+     "its kind": 40,
+     "stance": 40
+    },
+    "OK": {
+     "n": 48,
+     "its kind": 45,
+     "stance": 45
+    }
+   }
+  }
+ }
+}
