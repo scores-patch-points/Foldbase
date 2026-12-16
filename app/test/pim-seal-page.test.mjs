@@ -14,7 +14,7 @@ function page({ seal = null, mirror = false } = {}) {
   const plain = [], sealed = [], alerts = [], rendered = { n: 0 };
   const S = seal && { isSealedOp: (op) => op === 'mail-out+' || op === 'cal+', put: async (e, op, body) => { if (seal.lacks) throw Object.assign(new Error('no key'), { code: 'NO_PIM_KEY' }); sealed.push([op, body]); return { id: 'e1' }; },
     openView: (e, L) => L, version: () => 0, generation: () => ({ kid: 'k', n: 1 }), holdsKey: () => !seal.lacks, prime: async () => false, maintain: async () => ({ made: 0, wrapped: 0 }), ...seal.extra };
-  const window = { addEventListener() {}, PIM_SEAL: S || undefined, PIM_TRUST: { helpersOf: () => [] } }; window.parent = window;
+  const window = { addEventListener() {}, PIM_SEAL: S || undefined, PIM_TRUST: { helpersOf: () => [], trustOf: () => null } }; window.parent = window;
   const ctx = vm.createContext({
     console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, PIM_TRUST: window.PIM_TRUST, addEventListener() {}, removeEventListener() {}, window, LOG: [], D: {}, U: {}, location: {}, navigator: {},
     document: { getElementById: () => null }, confirm: () => true, alert: (t) => alerts.push(t), UNSAVED: false, SEEDING: false, keepNow: async () => true,

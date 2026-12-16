@@ -13,7 +13,7 @@ import { fetchUrl as realFetchUrl } from './fetchurl.mjs';
 import { parseEvents } from './dav.mjs';
 import { imapFetch as realImap, smtpSend as realSmtp, imapCheck as realImapCheck, smtpCheck as realSmtpCheck } from './mail.mjs';
 import { dav as realDav } from './dav.mjs';
-import { approvals, mayDeliver, ownedPubs, specOf } from './pim-trust.mjs';
+import { approvals, founderLevel, mayDeliver, specOf, trustOf } from './pim-trust.mjs';
 import * as Seal from './keys/ins-figure/pim-seal.mjs';
 
 const te = new TextEncoder();
@@ -196,15 +196,14 @@ export async function syncSubs(space, state, deps, now = Date.now()) {
 const status = async (space, a, ok, err, extra = {}) => Seal.put(space, 'pim-acct=', { id: a.id, label: a.label || a.address || '', address: a.address || (a.mail && a.mail.user) || '', ok, err: err || '', at: Date.now(), mail: !!a.mail, dav: !!a.dav, ...extra });
 /** announce this device as somewhere an account can be sent to */
 export function announce(space) {
-  const mine = view(space).filter((e) => e.op === 'pim-helper=' && e.body.dev === space.devicePub).at(-1);
+  const mine = view(space).filter((e) => e.op === 'pim-helper=' && e.body.dev === space.devicePub && space.authors(e).includes(space.devicePub)).at(-1);
   if (!space.boxPublic || (mine && mine.body.box === space.boxPublic && mine.body.name === (space.deviceName || ''))) return;
   space.append('pim-helper=', { dev: space.devicePub, box: space.boxPublic, name: space.deviceName || '' });
 }
-/** Is this device approved to hold accounts, under the key it has now? An approval names a device and the key it was approved with (pim-trust.mjs). */
-const ownedOf = (space) => ownedPubs(typeof space.members === 'function' ? space.members() : []);
+/** Is this device approved to hold accounts, under the key it has now? An approval names a device and the key it was approved with, and counts on its signature (pim-trust.mjs). */
 /** a space opened to other people holds no one's mail: whoever joins reads all of it (engine setAudience refuses to open a space that already holds some). A helper that finds it so keeps out. */
 const forOthers = (space) => typeof space.audience === 'function' && space.audience() !== 'me';
-export function approvedHere(space) { if (forOthers(space)) return false; const a = approvals(view(space), ownedOf(space)).get(space.devicePub); return !!a && a.box === space.boxPublic; }
+export function approvedHere(space) { if (forOthers(space)) return false; const a = approvals(view(space), trustOf(space)).get(space.devicePub); return !!a && a.box === space.boxPublic; }
 
 /**
  * Take the accounts sent to this device. Only an approved helper takes any, and only from the founder's devices or another approved helper passing one on:
@@ -212,16 +211,18 @@ export function approvedHere(space) { if (forOthers(space)) return false; const 
  * was taken back forgets the accounts the space gave it, and keeps any that its own person set up here by hand.
  */
 export async function takeAccounts(space, dir, deps) {
-  const out = { added: 0, failed: 0, removed: 0, refused: 0 }, L = view(space), owned = ownedOf(space), appr = approvals(L, owned);
+  const out = { added: 0, failed: 0, removed: 0, refused: 0 }, L = view(space), trust = trustOf(space), appr = approvals(L, trust);
   if (!approvedHere(space)) {
-    const was = L.some((e) => e.op === 'pim-ok=' && e.body?.dev === space.devicePub && e.body.on === true);
+    const was = L.some((e) => e.op === 'pim-ok=' && e.body?.dev === space.devicePub && e.body.on === true && founderLevel(e, trust));
     if (was) for (const a of loadConfig(dir).accounts.filter((x) => x.via === 'space')) { dropAccount(dir, a.id); await Seal.put(space, 'pim-acct=', { id: a.id, label: '', address: '', ok: false, err: '', removed: true, at: Date.now(), cred: 'revoked' }); out.removed++; }
     return { ...out, approved: false };
   }
-  const seen = new Set(L.filter((e) => e.op === 'pim-acct=').map((e) => `${e.body.id}|${e.body.cred || ''}`)), taken = new Set();
+  // what this device has answered already is what THIS device said it answered; an account withdrawn before it was taken is not taken, and a removal stands whoever withdraws it
+  const seen = new Set(L.filter((e) => e.op === 'pim-acct=' && space.authors(e).includes(space.devicePub)).map((e) => `${e.body.id}|${e.body.cred || ''}`)), taken = new Set();
+  const gone = new Set(L.filter((e) => e.op === 'retract').map((e) => e.body.of));
   for (const e of L.filter((x) => x.op === 'pim-cred+' && x.body.to === space.devicePub)) {
     const b = e.body;
-    if (!mayDeliver(e, appr, owned)) { out.refused++; continue; }
+    if (!mayDeliver(e, appr, trust) || (!b.rm && gone.has(e.id))) { out.refused++; continue; }
     if (b.rm) taken.add(b.id); else if (taken.has(b.id)) continue; // a removal stands: an account passed on late does not bring it back
     if (seen.has(`${b.id}|${e.id}`)) continue;
     if (b.rm) { dropAccount(dir, b.id); await Seal.put(space, 'pim-acct=', { id: b.id, label: '', address: '', ok: false, err: '', removed: true, at: Date.now(), cred: e.id }); out.removed++; continue; }
@@ -244,10 +245,11 @@ export async function takeAccounts(space, dir, deps) {
  * through the space are passed on (one set up by hand on this device stays here), and an account that has been removed is not.
  */
 export async function shareAccounts(space, dir) {
-  const L = view(space), appr = approvals(L, ownedOf(space)), mine = appr.get(space.devicePub);
+  const L = view(space), trust = trustOf(space), appr = approvals(L, trust), mine = appr.get(space.devicePub);
   if (!mine || mine.box !== space.boxPublic) return 0;
-  const members = space.members(), sent = new Set(L.filter((e) => e.op === 'pim-cred+' && e.body && !e.body.rm).map((e) => `${e.body.id}|${e.body.to}`));
-  const removed = new Set(L.filter((e) => e.op === 'pim-cred+' && e.body && e.body.rm).map((e) => e.body.id));
+  const said = L.filter((e) => e.op === 'pim-cred+' && e.body && mayDeliver(e, appr, trust));
+  const members = space.members(), sent = new Set(said.filter((e) => !e.body.rm).map((e) => `${e.body.id}|${e.body.to}`));
+  const removed = new Set(said.filter((e) => e.body.rm).map((e) => e.body.id));
   let n = 0;
   for (const a of loadConfig(dir).accounts) {
     if (a.via !== 'space' || removed.has(a.id)) continue;
