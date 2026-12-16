@@ -8,8 +8,8 @@
 // A refusal is 507, never 413. The route client reads 413 as "that piece is too big, send smaller ones", and a full box would then be fed ever smaller pieces.
 //
 // TYPED GAP: the defaults are our guesses, not measured against real use. An operator sets them from their own disk and traffic (see fromVars for the names); 0 turns a limit off.
-// NOT COVERED: a relay that anyone may start boxes on can still be filled to these limits, and new spaces are then turned away until idle boxes go. What stops that completely is the owner key
-// (box.mjs: only its holder starts a box). A work puzzle for new boxes would make it cost something without one; that needs the client to solve it, and is not built.
+// On their own these do not stop a relay that anyone may start boxes on from being filled to them. Two things do more: a price in work for new boxes and large puts (relay-work.mjs), and the owner key
+// (box.mjs: only its holder starts a box), which stops it completely.
 export const MB = 1024 * 1024, DAY = 24 * 60 * 60 * 1000;
 export const DEFAULTS = { boxBytes: 512 * MB, boxObjects: 50_000, boxes: 1000, totalBytes: 0, pairs: 10_000, idleMs: 0 };
 export const FULL_BOX = 'this space has used all the room this relay gives one space';

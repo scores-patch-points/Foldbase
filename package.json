@@ -63,6 +63,7 @@
     "app/fs-backend.mjs",
     "app/keys/ins-figure/link.mjs",
     "app/net.mjs",
+    "app/relay-work.mjs",
     "app/keys/seg-figure/sealed.mjs",
     "app/repack.mjs",
     "app/shred.mjs",

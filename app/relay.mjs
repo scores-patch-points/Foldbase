@@ -4,12 +4,14 @@
 // may use it. Any server that offers the same calls can take its place; the share link carries the address, not this code.
 //   node app/relay.mjs [port] [host]            EODB_RELAY_KEY=<secret> to take new spaces only from whoever holds it
 //   limits (limits.mjs): EODB_BOX_MB, EODB_MAX_BOXES, EODB_RELAY_MB, EODB_BOX_OBJECTS, EODB_MAX_PAIRS, EODB_IDLE_DAYS; 0 turns one off
+// With no owner key, starting a box and filling one past its allowance cost the sender some work (relay-work.mjs), so that one flooder cannot fill the relay for everyone. EODB_WORK=0 turns that off.
 import http from 'node:http';
 import os from 'node:os';
 import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
 import { pull as pullFetch } from './pull.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
 import { DAY, DEFAULTS, limits as limitsOf, fromVars, mayPut, mayPair, expired } from './limits.mjs';
+import * as Work from './relay-work.mjs';
 
 const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
 
@@ -17,8 +19,9 @@ const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
  * the relay calls over memory, shared with serve.mjs. handle(req, res, url, send) is false when the address is not one of them.
  * `limits` are limits.mjs's: unset, a quarter of this machine's memory is the most it holds and a box nobody touches for 90 days goes (typed gap: our guesses). `now` is the clock, for tests.
  */
-export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOptions = {}, limits: given = {}, now = Date.now } = {}) {
+export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOptions = {}, limits: given = {}, now = Date.now, work = null } = {}) {
   const L = limitsOf(given, { ...DEFAULTS, totalBytes: Math.floor(os.totalmem() / 4), idleMs: 90 * DAY });
+  const W = work && !ownerKey ? Work.settings(work) : null;   // a relay whose owner says who may start a box asks nobody for work
   const boxes = new Map();   // box -> Map(name -> bytes)
   const use = new Map();     // box -> { bytes, last }: what it holds and when it was last touched
   const files = new Map();   // file object name -> the first bytes put under it, for a reader who has only a file link
@@ -75,7 +78,20 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
     if (req.method !== 'PUT') return refuse(405, 'method not allowed');
     if (!box) return refuse(401, NO_PASS);
     if (!mayStart()) return refuse(403, OWNER_ONLY);
+    let size = null;
+    if (W) {   // decided from what the sender says it will send, before any of it is read
+      size = Number(req.headers['content-length']);
+      if (!Number.isSafeInteger(size) || size < 0) return refuse(411, 'this relay needs to be told how large a put is');
+      if (size > maxBytes) return refuse(413, 'too large');
+      if (!boxes.get(box)?.has(name)) {
+        const isNew = !boxes.has(box); if (isNew) sweep(true);
+        const bits = Work.price(W, L, { size, isNew, used: use.get(box)?.bytes || 0, total, boxes: boxes.size });
+        if (bits && !Work.paysFor(req.headers[Work.WORK_HEADER], { box, name, size, bits, now: now() })) return refuse(428, Work.ask(bits, now()));
+        const full = Work.room(W, L, { size, total, paid: bits > 0 }); if (full) return refuse(full.status, full.why);
+      }
+    }
     read(req, maxBytes, send, (body) => {
+      if (size !== null && body.length !== size) return send(400, 'that is not the size it was said to be');
       const have = boxes.get(box)?.get(name);
       if (have) return Buffer.compare(have, body) === 0 ? send(200, 'same') : send(409, 'exists with different bytes');   // the same object again is no put: never refused for room
       const isNew = !boxes.has(box);
@@ -108,8 +124,8 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
   };
 }
 
-export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, allowFrom = '', trustProxy = false, pullOptions, limits, now } = {}) {
-  const calls = relayCalls({ maxBytes, ownerKey, pullOptions, limits, now }), gate = Array.isArray(allowFrom) ? allowFrom : parseAllow(allowFrom);
+export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, allowFrom = '', trustProxy = false, pullOptions, limits, now, work } = {}) {
+  const calls = relayCalls({ maxBytes, ownerKey, pullOptions, limits, now, work }), gate = Array.isArray(allowFrom) ? allowFrom : parseAllow(allowFrom);
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS', 'access-control-allow-headers': '*', 'access-control-max-age': '600' };
   const server = http.createServer((req, res) => {
     const send = (code, body, type = 'text/plain') => { res.writeHead(code, { ...cors, 'content-type': type }); res.end(body); };
@@ -124,7 +140,8 @@ export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, a
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const ownerKey = process.env.EODB_RELAY_KEY || '';
-  const r = await startRelay({ port: Number(process.argv[2] || 8853), host: process.argv[3] || '127.0.0.1', ownerKey, allowFrom: process.env.EODB_ALLOW_FROM || '', trustProxy: process.env.EODB_TRUST_PROXY === '1', limits: fromVars(process.env, 'EODB_') });
+  const work = ownerKey || process.env.EODB_WORK === '0' ? null : Work.fromVars(process.env, 'EODB_');
+  const r = await startRelay({ port: Number(process.argv[2] || 8853), host: process.argv[3] || '127.0.0.1', ownerKey, allowFrom: process.env.EODB_ALLOW_FROM || '', trustProxy: process.env.EODB_TRUST_PROXY === '1', limits: fromVars(process.env, 'EODB_'), work });
   const mb = (n) => (n ? `${Math.round(n / 1048576)} MB` : 'no limit'), L = r.limits;
-  console.log(`blind relay listening on ${r.url} (memory only; stores sealed bytes, never reads them${ownerKey ? '; new spaces only with the owner key' : ''}${process.env.EODB_ALLOW_FROM ? '; answers only ' + process.env.EODB_ALLOW_FROM : ''}; one space up to ${mb(L.boxBytes)}, ${L.boxes || 'any number of'} spaces, ${mb(L.totalBytes)} in all${L.idleMs ? `, a space nobody touches for ${Math.round(L.idleMs / 86400000)} days goes` : ''})`);
+  console.log(`blind relay listening on ${r.url} (memory only; stores sealed bytes, never reads them${ownerKey ? '; new spaces only with the owner key' : ''}${work ? '; new spaces and large puts cost the sender some work' : ''}${process.env.EODB_ALLOW_FROM ? '; answers only ' + process.env.EODB_ALLOW_FROM : ''}; one space up to ${mb(L.boxBytes)}, ${L.boxes || 'any number of'} spaces, ${mb(L.totalBytes)} in all${L.idleMs ? `, a space nobody touches for ${Math.round(L.idleMs / 86400000)} days goes` : ''})`);
 }

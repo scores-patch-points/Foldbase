@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// PROVENANCE: copied from eodb-clone/facade/mailbox.mjs (sha256 f37639813d65d57453a81e84569932022e679b7298496b78e316dba092d15598) with six changes, each marked CHANGE below:
+// PROVENANCE: copied from eodb-clone/facade/mailbox.mjs (sha256 f37639813d65d57453a81e84569932022e679b7298496b78e316dba092d15598) with seven changes, each marked CHANGE below:
 //   (1) the token may come from the MAILBOX_TOKEN environment variable, so it need not appear in the process list; (2) --cors answers browser preflights and
 //   adds CORS headers (the page is served from another origin); (3) an upload over the size cap is refused as soon as it passes the cap and the connection
-//   is dropped, instead of reading it all; (4) --max-object makes that cap settable (tests); (5) /health reports the real object count; (6) it starts when launched through a symlinked path.
+//   is dropped, instead of reading it all; (4) --max-object makes that cap settable (tests); (5) /health reports the real object count; (6) it starts when launched through a symlinked path; (7) --open takes a put with no token for a price in work (relay-work.mjs), short of the part of the quota kept for the token's holders.
 // mailbox.mjs: the dumb-pipe carrier — a mailbox server for sealed pharos segments (SYNC.md §4, SYNC-CLOUD.md).
 // Contract: list / get / putNew over immutable named objects. Never overwrite. Hold ciphertext only.
 // On top of the client's own sealing, objects are encrypted at rest under a carrier master key, and DELETE "shuffles
@@ -16,6 +16,7 @@
 //   * reads are open by default because the bytes are sealed ciphertext; --private gates GET/list behind the token too
 import http from 'node:http';
 import { parseAllow, allows, clientAddress } from '../gate.mjs';
+import * as Work from '../relay-work.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -90,8 +91,9 @@ export function serve(opts = {}) {
   const key = loadKey(opts, datadir);
   const token = opts.token || process.env.MAILBOX_TOKEN || null;                     // CHANGE (1)
   const cors = !!opts.cors, maxObject = opts.maxObject || MAX_OBJECT;                 // CHANGE (2), (4)
-  const CORS = cors ? { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600' } : {};
+  const CORS = cors ? { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': `Authorization, Content-Type, ${Work.WORK_HEADER}`, 'Access-Control-Max-Age': '600' } : {};
   const private_ = !!opts.private;
+  const W = opts.open ? Work.settings(opts.work || {}) : null;   // CHANGE (7): a mailbox nobody owns
   const quota = opts.quota || 1_000_000_000_000;                 // 1 TB
   let used = walk(objectsDir).reduce((n, o) => n + o.size, 0);
 
@@ -132,8 +134,19 @@ export function serve(opts = {}) {
         }
 
         if (req.method === 'PUT') {
-          if (!authed(req)) return fail(res, 401, 'token required');
+          const owner = authed(req);
+          if (!owner && !W) return fail(res, 401, 'token required');
           if (fs.existsSync(full)) return fail(res, 409, 'object already exists (immutable: never overwrite)');
+          let declared = null;
+          if (!owner) {   // CHANGE (7): no token: the put is paid for, by its size and by how full the mailbox is, and cannot take the reserve
+            declared = Number(req.headers['content-length']);
+            const no = (code, message) => { req.resume(); fail(res, code, message); };
+            if (!Number.isSafeInteger(declared) || declared < 0) return no(411, 'length required');
+            if (declared > maxObject) return no(413, `object over ${maxObject} bytes`);
+            const L = { totalBytes: quota, boxes: 0 }, bits = Math.max(1, Work.price(W, L, { size: declared, isNew: false, used: W.freeBytes, total: used }));
+            if (!Work.paysFor(req.headers[Work.WORK_HEADER], { box: 'mailbox', name, size: declared, bits, now: Date.now() })) { req.resume(); return send(res, 428, Buffer.from(Work.ask(bits, Date.now()))); }
+            if (Work.room(W, L, { size: declared, total: used, paid: true })) return no(413, 'quota exceeded');
+          }
           const chunks = []; let size = 0, over = false;
           req.on('data', (c) => {
             if (over) return; size += c.length;
@@ -144,6 +157,7 @@ export function serve(opts = {}) {
             try {
               if (over) return;
               const plain = Buffer.concat(chunks);
+              if (declared !== null && plain.length !== declared) return fail(res, 400, 'that is not the size it was said to be');
               const blob = seal(key, name, plain);
               if (used + blob.length > quota) return fail(res, 413, 'quota exceeded');
               fs.mkdirSync(path.dirname(full), { recursive: true });
@@ -180,8 +194,8 @@ async function main(argv) {
     const a = argv[i];
     if (a.startsWith('--')) { const k = a.slice(2); const nxt = argv[i + 1]; if (nxt === undefined || nxt.startsWith('--')) flags[k] = true; else { flags[k] = nxt; i++; } continue; }
   }
-  if (flags.help) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--quota BYTES] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private.'); return; }
-  const s = await serve({ datadir: flags.datadir, token: flags.token, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors, allowFrom: typeof flags['allow-from'] === 'string' ? flags['allow-from'] : undefined, trustProxy: !!flags['trust-proxy'], maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
+  if (flags.help) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--open] [--quota BYTES] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private; --open takes puts with no token for a price in work.'); return; }
+  const s = await serve({ datadir: flags.datadir, token: flags.token, open: !!flags.open, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors, allowFrom: typeof flags['allow-from'] === 'string' ? flags['allow-from'] : undefined, trustProxy: !!flags['trust-proxy'], maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
   process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, datadir: flags.datadir || './mailbox', note: 'expose through Cloudflare Tunnel / nginx; this server binds loopback' }) + '\n');
   const stop = async () => { await s.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
