@@ -39,13 +39,23 @@ async function fresh(r, e) {
 // A video that lives on another device: /media/<device>/<id>. The player asks for byte ranges; the page that is playing fetches them over its
 // connection to that device. Nothing here is ever cached.
 const MEDIA = /^\/media\/([0-9a-f]{8})\/([\w-]{1,64})$/, PIECE = 1024 * 1024;   // regex-ok: path
+// These bytes, and what they are said to be, come from another device, and this answer comes from the app's own address: one that a browser opened as a page (text/html, image/svg+xml,
+// anything +xml) would run that device's script as the app. So they go only to a player or to code that reads bytes, never to a page load or a script, under a type from this list
+// or none, and marked so that they could run nothing even if they were opened.
+const PLAYABLE = new Set(['video/mp4', 'video/webm', 'video/ogg', 'video/quicktime', 'video/x-matroska', 'video/x-m4v', 'video/x-msvideo', 'video/mpeg', 'video/mp2t', 'video/3gpp',
+  'audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/ogg', 'audio/opus', 'audio/webm', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/flac', 'audio/x-flac', 'audio/aiff', 'audio/x-aiff', 'audio/x-caf', 'audio/3gpp',
+  'application/ogg', 'application/mp4']);
+const typeFor = (mime) => { if (!mime) return 'video/mp4'; const t = String(mime).split(';')[0].trim().toLowerCase(); return PLAYABLE.has(t) ? t : 'application/octet-stream'; };
+const INERT = { 'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'" };
 async function media(e, server, id) {
-  const client = await self.clients.get(e.clientId); if (!client) return new Response('no player', { status: 502 });
+  if (e.request.mode === 'navigate' || !['', 'video', 'audio'].includes(e.request.destination || '')) return new Response('a video plays in the app, it does not open as a page', { status: 403, headers: INERT });
+  const client = await self.clients.get(e.clientId); if (!client) return new Response('no player', { status: 502, headers: INERT });
   const m = /bytes=(\d+)-(\d*)/.exec(e.request.headers.get('range') || ''), start = m ? +m[1] : 0, end = Math.min(m && m[2] ? +m[2] + 1 : start + PIECE, start + PIECE);   // regex-ok: HTTP range
   const answer = await new Promise((res) => { const ch = new MessageChannel(), t = setTimeout(() => res({ error: 'timed out' }), 40000); ch.port1.onmessage = (x) => { clearTimeout(t); res(x.data); }; client.postMessage({ type: 'media-range', server, id, start, end }, [ch.port2]); });
-  if (answer.error) return new Response(answer.error, { status: 502 });
-  if (start >= answer.size) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${answer.size}` } });
-  return new Response(answer.bytes, { status: 206, headers: { 'content-type': answer.mime || 'video/mp4', 'content-range': `bytes ${start}-${start + answer.bytes.byteLength - 1}/${answer.size}`, 'accept-ranges': 'bytes', 'content-length': String(answer.bytes.byteLength), 'cache-control': 'no-store' } });
+  if (answer.error) return new Response(answer.error, { status: 502, headers: INERT });
+  if (!Number.isSafeInteger(answer.size) || answer.size < 0) return new Response('that is not the size of anything', { status: 502, headers: INERT });
+  if (start >= answer.size) return new Response(null, { status: 416, headers: { ...INERT, 'content-range': `bytes */${answer.size}` } });
+  return new Response(answer.bytes, { status: 206, headers: { ...INERT, 'content-type': typeFor(answer.mime), 'content-range': `bytes ${start}-${start + answer.bytes.byteLength - 1}/${answer.size}`, 'accept-ranges': 'bytes', 'content-length': String(answer.bytes.byteLength), 'cache-control': 'no-store' } });
 }
 self.addEventListener('fetch', (e) => {
   const r = e.request, u = new URL(r.url);

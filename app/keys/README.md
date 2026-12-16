@@ -288,6 +288,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/infer-seal.mjs`: a sealed model request and its reply, made from keys/con-figure/pq-wrap.mjs and keys/seg-figure/sealed.mjs, no cipher of its own; no cell chosen
 - `app/live-publish.mjs`: the sending side of a sealed stream; the act is stream-seal and its shared code is keys/ins-figure/live-crypto.mjs
 - `app/live-viewer.js`: the viewing side of a sealed stream; same act (stream-seal)
+- `app/media.mjs`: the introduction between two devices for video playback: signed and checked with the device key through engine.mjs videoAuth, no cipher or key of its own; no cell chosen
 - `app/nearby.mjs`: placed: see STAYS
 - `app/net.mjs`: placed: see STAYS
 - `app/nostr.mjs`: placed: see STAYS

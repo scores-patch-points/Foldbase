@@ -103,7 +103,7 @@ async function drive(win) {
   await sees('step 2 of 5: Make the project');
   await inside('/shell');
   const command = await js('document.querySelector(\'textarea[aria-label="Command"]\').value');
-  ok('the one command makes the project and switches the services on', /^gcloud projects create foldbase-[0-9a-f]{8} /.test(command) && command.includes('gmail.googleapis.com') && command.includes('--project=foldbase-'), command);
+  ok('the one command makes the project and switches the services on', /^gcloud projects create ([a-z]{6}-[a-z]{6}-[0-9]{4}) --name="[A-Z][a-z]{5} [A-Z][a-z]{5}" && .* --project=\1$/.test(command) && command.includes('gmail.googleapis.com') && !command.toLowerCase().includes('foldbase'), command);   // regex-ok: a command line
   await shot('06-step-2');
   await js('document.querySelector(\'#sheet button[aria-label="Close"]\').click()');
   await gone('/shell');

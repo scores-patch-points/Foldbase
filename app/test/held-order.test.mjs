@@ -5,7 +5,7 @@
 //   - an entry that came after another in the whole log is placed after it in the part (the clock of these logs only goes forward; two entries that BOTH have a gap behind them are told apart by their own `at`);
 //   - the entries whose whole history is held are exactly where the whole log has them;
 //   - wherever the part shows something else than the whole log does, unsettled() names the place;
-//   - with nothing missing, everything the core says is what the core before the patch said (the fixture, run beside it), byte for byte;
+//   - with nothing missing, everything the core as this patch left it says is what the core before the patch said (the two fixtures, run beside each other), byte for byte;
 //   - a space with entries missing still opens, folds, takes writes, and is the whole log again once they arrive.
 // NOT held, and pinned as a test below: the newest entries withheld with nothing after them held. That is exactly what the log looked like a moment earlier, and no reader of it alone can tell.
 import { test } from 'node:test';
@@ -20,10 +20,11 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import * as N from '../net.mjs';
 import * as NEW from '../vendor/pharos/core.mjs';
 import * as OLD from '../../tools/upstream/held-order/fixtures/core-before-held-order.mjs';
+import * as AS_PATCHED from '../../tools/upstream/said-again/fixtures/core-before-said-again.mjs';   // the core as this patch left it, before the later one that changes when a write is a new entry
 
 const cells = JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8'));
 const CORE_SRC = fs.readFileSync(new URL('../vendor/pharos/core.mjs', import.meta.url), 'utf8');
-NEW.configure({ cells }); OLD.configure({ cells });
+NEW.configure({ cells }); OLD.configure({ cells }); AS_PATCHED.configure({ cells });
 
 const RealDate = Date; let tick = 0;
 const fakeClock = () => { globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [1_700_000_000_000 + (++tick) * 1000])); } static now() { return 1_700_000_000_000 + (++tick) * 1000; } }; };
@@ -353,7 +354,7 @@ function session(core, seed, seen) {
 test('10. a log with nothing missing is exactly what it was: every entry written, every fold, status, frame, ground, replay and stored byte, against the core before the patch (30 random logs of 80 steps)', () => {
   const seen = { wrote: 0, conflicts: 0, retracted: 0 }, ignore = { wrote: 0, conflicts: 0, retracted: 0 };
   for (let seed = 1; seed <= 30; seed++) {
-    const a = session(NEW, seed, seen), b = session(OLD, seed, ignore);
+    const a = session(AS_PATCHED, seed, seen), b = session(OLD, seed, ignore);
     assert.equal(a.length, b.length, `seed ${seed}: same number of observations`);
     for (let i = 0; i < a.length; i++) assert.deepEqual(a[i], b[i], `seed ${seed}, observation ${i}`);
   }

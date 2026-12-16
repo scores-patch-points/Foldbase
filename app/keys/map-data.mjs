@@ -234,6 +234,7 @@ export const UNPLACED = {
   'infer-seal.mjs': 'a sealed model request and its reply, made from keys/con-figure/pq-wrap.mjs and keys/seg-figure/sealed.mjs, no cipher of its own; no cell chosen',
   'live-publish.mjs': 'the sending side of a sealed stream; the act is stream-seal and its shared code is keys/ins-figure/live-crypto.mjs',
   'live-viewer.js': 'the viewing side of a sealed stream; same act (stream-seal)',
+  'media.mjs': 'the introduction between two devices for video playback: signed and checked with the device key through engine.mjs videoAuth, no cipher or key of its own; no cell chosen',
   'nearby.mjs': 'placed: see STAYS',
   'net.mjs': 'placed: see STAYS',
   'nostr.mjs': 'placed: see STAYS',
