@@ -13,7 +13,7 @@
 // Truly private data must be sealed (vault.mjs) or kept in a group scope the reader is not granted.
 import { libs, openRead } from './store.mjs';
 import { ask } from './db.mjs';
-import { disclose } from './grant.mjs';
+import { disclose, publicView } from './grant.mjs';
 
 let E = null;
 async function load() { if (!E) ({ E } = await libs()); }
@@ -90,11 +90,12 @@ export async function renderPage(dir, page, { reader = '*', authed = false, shar
   const gate = canReadPage(page, reader, { authed, groups: await groupsMap(dir).catch(() => new Map()) });
   if (gate !== true) return { gated: pageAccess(page), cards: [] };
   const rows = await pageRows(dir, page);
+  const publicly = reader === '*' ? await publicView(dir) : null;   // read once for the page, not once a row
   const cards = [];
   for (const r of rows) {
     const addr = r._addr;
     if (!addr) continue;
-    const d = await disclose(dir, reader, addr);
+    const d = await disclose(dir, reader, addr, { publicly });
     if (shared && !Object.keys(d.disclosed || {}).length) continue;
     cards.push({ addr, disclosed: d.disclosed, redacted: shared ? [] : d.redacted, hidden: d.hidden, unreadSealed: d.unreadSealed });
   }

@@ -3233,21 +3233,25 @@ function setProgress(id,t,d){const p=progress();if(!t||t<5||(d&&t>d-8))delete p[
 let SERVER=null,PLAYER=null;const LINKS=new Map(),VIEW={n:0};
 const serverName=sv=>{if(sv===myServer())return 'this device';const x=ENGINE.people().find(p=>p.id===sv);return x?personName(x):'another device';};
 function startServing(){if(SERVER||!window.RTCPeerConnection||!ENGINE.report().share||!videos().some(m=>m.server===myServer()))return;
- SERVER=EODB_MEDIA.serve({signal:l=>ENGINE.signal(l),serverId:myServer(),ice:ICE,open:async id=>videos().some(m=>m.id===id&&m.server===myServer())?EODB_MEDIA.fileFor(id):null,onViewers:n=>{VIEW.n=n;const e=document.getElementById('viewers');if(e)e.textContent=viewerWords();}});}
+ const au=ENGINE.videoAuth();SERVER=EODB_MEDIA.serve({signal:l=>ENGINE.signal(l),auth:au,ice:ICE,open:async id=>EODB_MEDIA.keptHere(au,videos(),id)?EODB_MEDIA.fileFor(id):null,onViewers:n=>{VIEW.n=n;const e=document.getElementById('viewers');if(e)e.textContent=viewerWords();}});}
 const viewerWords=()=>VIEW.n?VIEW.n+' watching now':'ready for your other devices';
 const netKind=()=>String((navigator.connection&&(navigator.connection.type||navigator.connection.effectiveType))||'unknown').slice(0,16);
 const myTraces=()=>{try{return JSON.parse(localStorage.getItem('foldbase-paths')||'[]');}catch{return [];}};
 /* how connections went stays on this device: nothing about your networks is written to the log or sent anywhere */
 function leaveTrace(t){try{localStorage.setItem('foldbase-paths',JSON.stringify([...myTraces(),t].slice(-200)));}catch(e){}}
-async function tryWays(sv){const net=netKind(),ways=EODB_PATHS.order(myTraces(),{peer:sv,net,hasRelay:!!relayServer()&&!guard('private')});let last=null;
+async function tryWays(sv,key){const net=netKind(),ways=EODB_PATHS.order(myTraces(),{peer:sv,net,hasRelay:!!relayServer()&&!guard('private')});let last=null;
  for(const w of ways){const t0=performance.now();
-  try{const c=await EODB_MEDIA.connect({signal:l=>ENGINE.signal(l),serverId:sv,ice:ICE(),policy:EODB_PATHS.WAYS[w.way].policy});const ms=Math.round(performance.now()-t0),path=await c.path();c.how={ms,path};leaveTrace({peer:sv,net,way:w.way,ok:true,ms,path});return c;}
+  try{const c=await EODB_MEDIA.connect({signal:l=>ENGINE.signal(l),server:key,auth:ENGINE.videoAuth(),ice:ICE(),policy:EODB_PATHS.WAYS[w.way].policy});const ms=Math.round(performance.now()-t0),path=await c.path();c.how={ms,path};leaveTrace({peer:sv,net,way:w.way,ok:true,ms,path});return c;}
   catch(e){last=e;const why=String(e&&e.message||e);leaveTrace({peer:sv,net,way:w.way,ok:false,ms:Math.round(performance.now()-t0),why:why.slice(0,80)});if(/did not answer/.test(why))break;}}   // regex-ok: our own message: a silent device is silent every way
  throw last;}
-function linkTo(sv){let p=LINKS.get(sv);if(p)return p;p=tryWays(sv);LINKS.set(sv,p);p.catch(()=>LINKS.delete(sv));return p;}
+/* the full key of the device that keeps a video: the 8 characters in its entry can be matched on purpose, so a connection is asked for, and kept, by the whole key (media.mjs, keeperOf) */
+function keeperKey(sv,id){const k=EODB_MEDIA.keeperOf(ENGINE.videoAuth(),ENGINE.viewAll(),id,sv);if(!k)throw new Error('This device cannot tell which device has this video. Open Foldbase on both, let them sync, then try again.');return k;}
+function linkTo(sv,id){const k=keeperKey(sv,id);let p=LINKS.get(k);if(p)return p;p=tryWays(sv,k);LINKS.set(k,p);p.catch(()=>LINKS.delete(k));return p;}
 /* connect while the person is still choosing, so pressing play does not wait for it */
 const WARMED=new Map();function warmLinks(){if(!ENGINE.report().share||!navigator.serviceWorker||!navigator.serviceWorker.controller)return;
- for(const sv of new Set(videos().map(m=>m.server)))if(sv!==myServer()&&!LINKS.has(sv)&&Date.now()-(WARMED.get(sv)||0)>60000){WARMED.set(sv,Date.now());linkTo(sv).then(()=>{if(U.sel==='videos')render();}).catch(()=>{});}}
+ const tried=new Set();for(const m of videos()){const sv=m.server;if(sv===myServer()||tried.has(sv)||Date.now()-(WARMED.get(sv)||0)<=60000)continue;
+  let k;try{k=keeperKey(sv,m.id);}catch(e){continue;}
+  tried.add(sv);if(LINKS.has(k))continue;WARMED.set(sv,Date.now());linkTo(sv,m.id).then(()=>{if(U.sel==='videos')render();}).catch(()=>{});}}
 const HOW={'direct local':'directly on your network','direct internet':'directly over the internet'};
 const howWords=h=>h?(HOW[h.path]||(h.path.startsWith('relay')?'through your video relay'+(h.path.slice(6)?' ('+h.path.slice(6)+')':''):'connected'))+' · '+(h.ms/1000).toFixed(1)+' s to connect':'';
 const LINKHOW=new Map();
@@ -3301,11 +3305,11 @@ async function mediaRange(sv,id,start,end){
  // the newest successful connection is described on the video's sheet
 
  if(sv===myServer()){const f=await EODB_MEDIA.fileFor(id);return {bytes:await f.slice(start,end).arrayBuffer(),size:f.size,mime:f.type};}
- let c=await linkTo(sv);if(!c.alive()){LINKS.delete(sv);c=await linkTo(sv);}
+ let c=await linkTo(sv,id);if(!c.alive()){LINKS.delete(keeperKey(sv,id));c=await linkTo(sv,id);}
  const r=await c.read(id,start,end);return {bytes:r.bytes.buffer,size:r.size,mime:r.mime};}
 if('serviceWorker' in navigator){navigator.serviceWorker.addEventListener('message',async e=>{const m=e.data;if(!m||m.type!=='media-range'||!e.ports[0])return;
  try{const r=m.server==='00000000'?await fileRange(m.id,m.start,m.end):await mediaRange(m.server,m.id,m.start,m.end);e.ports[0].postMessage(r,[r.bytes]);}catch(x){playerSays(String(x&&x.message||x));e.ports[0].postMessage({error:String(x&&x.message||x)});}});navigator.serviceWorker.startMessages();}
-function vVideos(){queueMicrotask(()=>{warmLinks();for(const [sv,p] of LINKS)p.then(c=>LINKHOW.set(sv,c.how)).catch(()=>{});});const L=videos().filter(m=>inHere('videos',m.id)),p=progress(),mine=L.filter(m=>m.server===myServer()),linked=!!ENGINE.report().share,folder=!!window.showDirectoryPicker;
+function vVideos(){queueMicrotask(()=>{warmLinks();for(const [k,p] of LINKS)p.then(c=>LINKHOW.set(k.slice(0,8),c.how)).catch(()=>{});});const L=videos().filter(m=>inHere('videos',m.id)),p=progress(),mine=L.filter(m=>m.server===myServer()),linked=!!ENGINE.report().share,folder=!!window.showDirectoryPicker;
  const card=m=>'<button class="vcardx" data-menu="video" data-key="'+m.id+'" onclick="videoSheet(\''+m.id+'\')"><span class="poster">'+(posterSrc(m.poster)?'<img src="'+posterSrc(m.poster)+'" alt="">':ic('film-slate'))+(m.secs?'<i>'+clock(m.secs)+'</i>':'')+(p[m.id]&&p[m.id].d?'<u style="width:'+Math.min(100,Math.round(p[m.id].t/p[m.id].d*100))+'%"></u>':'')+'</span><b>'+esc(m.title)+'</b><small>'+esc('on '+serverName(m.server))+'</small></button>';
  const going=L.filter(m=>p[m.id]).sort((a,b)=>p[b.id].at-p[a.id].at);
  let h=crumb(ic('film-slate')+' Videos')+'<h1>Videos</h1>'+driveBar('videos');
@@ -3346,7 +3350,7 @@ async function play(id,from){const m=videos().find(x=>x.id===id);if(!m)return;if
  try{
   if(m.server===myServer()){const f=await EODB_MEDIA.fileFor(id);if(!f)throw new Error('The file is no longer on this device.');url=URL.createObjectURL(f);PLAYER.url=url;v.src=url;}
   else{if(!ENGINE.report().share)throw new Error('This device is not linked.');{const fv=feat().video;if(!fv.ok)throw new Error(fv.why+' '+fv.instead);}if(!navigator.serviceWorker.controller)throw new Error('Reload the app once, then play again.');
-   playerSays('Connecting to '+serverName(m.server)+'…');await linkTo(m.server);playerSays('Loading…');v.src='/media/'+m.server+'/'+id;}
+   playerSays('Connecting to '+serverName(m.server)+'…');await linkTo(m.server,m.id);playerSays('Loading…');v.src='/media/'+m.server+'/'+id;}
   v.play().catch(()=>{});}
  catch(e){playerSays(e&&e.code==='NEEDS_PERMISSION'?e.message:String(e&&e.message||e));const t=document.getElementById('pmsg');if(t)t.dataset.why='1';}}
 function stopPlayer(){const v=document.getElementById('pvid');if(v){if(PLAYER&&v.currentTime)setProgress(PLAYER.id,v.currentTime,v.duration);v.pause();v.removeAttribute('src');v.load();}
