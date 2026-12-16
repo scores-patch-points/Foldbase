@@ -2665,6 +2665,19 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const locks = globalThis.navigator && globalThis.navigator.locks;
     if (locks) await locks.request(`foldbase-ended:${share.root}`, { ifAvailable: true }, (lock) => (lock ? work() : null)); else await work();
   }
+  /* WHAT THE ACCOUNT SIGNS FOR WHEN SOMEONE GOES. Their grants end, so from then on an entry of theirs counts only by the account's signature, and a device that joins later is given only what counts. That is everything they wrote
+     while they belonged: rows, what their app wrote beside them (the head of what it sent, what it said it is), and what had been deleted by then, because a deletion can be undone. Never the founder's kinds, grants or keys. And of
+     their own deletions, only those of such things: the account's signature under a deletion of a grant would be the account taking that grant back. */
+  const VOUCH_BATCH = 4000;   // under the most entries one signature may name (admission, `shaped`)
+  const NEVER_VOUCHED = new Set([...FOUNDER_ONLY, 'signature', 'capability', 'device-key', 'box-key']);
+  function vouchable(all, theirs) {
+    const byId = new Map(all.map((e) => [e.id, e])), caps = new Set(all.filter((e) => e.kind === 'capability').map((e) => e.id));
+    const whole = core.open(h.name, { writer: 'whole', store: core.memoryStore(), frame: false });   // the same log with nothing deleted: grants still end where they were ended
+    core.appendTo(whole, 'whole.phr', all.filter((e) => e.kind !== 'retract' || (e.of || []).some((id) => caps.has(id))));
+    const counted = A.verifyAccess(whole, { roots }).counted;
+    const ofWriting = (e) => !!e.of && e.of.length > 0 && e.of.every((id) => { const t = byId.get(id); return !!t && (t.kind === 'retract' ? ofWriting(t) : !INFRA.has(t.kind)); });
+    return all.filter((e) => theirs(e) && !NEVER_VOUCHED.has(e.kind) && (e.kind === 'retract' ? okSet.has(e.id) && ofWriting(e) : okSet.has(e.id) || counted.has(e.id))).map((e) => e.id);
+  }
   /** the removal itself, on what this device holds: who goes, what those who stay are left with, a new key for whoever may still read at `now`, and no grant left for anyone who went. Nothing here waits for a sync pass, so a pass can call it. */
   async function takeOut(pubs, now) {
     const had = new Set(core.entries(h).map((e) => e.id)), list = space.devices(), before = A.verifyAccess(h, { roots }).caps;
@@ -2677,8 +2690,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const lanes = [...dead].map((pub) => `guest.${String(pub).slice(0, 8)}.`), signedByThem = new Set();
     for (const e of core.entries(h)) if (e.kind === 'signature' && e.body && dead.has(e.body.key) && Array.isArray(e.body.ids) && I.verifyBytes(e.body.key, enc8.encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig)) for (const id of e.body.ids) signedByThem.add(id);
     const theirs = (e) => lanes.some((l) => String(e.by).startsWith(l)) || (signedByThem.has(e.id) && before.some((c) => dead.has(c.subject) && c.rights.includes('write') && I.covers(c.writer, e.by)));
-    const kept = core.entries(h).filter((e) => !INFRA.has(e.kind) && okSet.has(e.id) && theirs(e)).map((e) => e.id);
-    if (kept.length) I.signIds(h, root, kept);
+    const kept = vouchable(core.entries(h), theirs);
+    for (let i = 0; i < kept.length; i += VOUCH_BATCH) I.signIds(h, root, kept.slice(i, i + VOUCH_BATCH));
     // locks the removed devices could open are figured out here, BEFORE the revokes below (revoking first would already hide the removed readers from the very check that must find them); they are written AFTER the key moves, so the new objects land in the new box where the new readers look. A card never names an object nobody holds.
     let planned = { plans: [], skipped: [] };
     try { planned = await space.planRelock({ except: [...dead] }); } catch (e) { planned = { plans: [], skipped: [{ name: '*', why: String((e && e.message) || e).slice(0, 80) }] }; }
