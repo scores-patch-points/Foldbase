@@ -395,11 +395,12 @@ test('the fold refuses to decide anything when it is not told who the owner is',
 
 const RELAY = 'https://relay.example';
 const links = (s) => L.foldLinks(s.view(), as(s));
+const onMark = (s, link, relay = RELAY) => L.onMark(s.view(), docOf(s), link, relay, (t) => s.sealForOwners(t));
 
 test('a link a guest wrote into the log is never the one the owner\'s Copy link sends the document to', async () => {
   const { owner, sync, join } = await household(), guest = await join();
   const theirs = await L.newLink();
-  guest.append('link=', L.onMark(guest.view(), docOf(guest), theirs, 'https://evil.example'));
+  guest.append('link=', await onMark(guest, theirs, 'https://evil.example'));
   await sync();
   assert.equal(links(owner).live.get('d1'), undefined, 'the owner has no link to reuse, so Copy link makes a new one');
   assert.equal(links(owner).out.get('d1').reader, theirs.reader, 'but is told the document is out, and can turn it off');
@@ -407,9 +408,9 @@ test('a link a guest wrote into the log is never the one the owner\'s Copy link 
   assert.deepEqual(links(owner).off, [], 'and the owner\'s app does not take down somebody else\'s link by itself');
 
   const mine = await L.newLink();
-  owner.append('link=', L.onMark(owner.view(), docOf(owner), mine, RELAY));
+  owner.append('link=', await onMark(owner, mine));
   await sync();
-  guest.append('link=', { ...L.onMark(guest.view(), docOf(guest), mine, RELAY), relay: 'https://evil.example', page: { title: 'Garden notes', blocks: [{ t: 'p', html: EVIL }] } });
+  guest.append('link=', { ...(await onMark(guest, mine)), relay: 'https://evil.example', page: { title: 'Garden notes', blocks: [{ t: 'p', html: EVIL }] } });
   await sync();
   const now = links(owner).live.get('d1');
   assert.deepEqual([now.reader, now.relay, now.page.blocks[0].html], [mine.reader, RELAY, 'We grow basil.'], 'what the owner\'s app sends again is what the owner wrote');
@@ -418,14 +419,14 @@ test('a link a guest wrote into the log is never the one the owner\'s Copy link 
 test('anyone can turn a link off; a guest cannot turn the owner\'s back on', async () => {
   const { owner, sync, join } = await household();
   const mine = await L.newLink();
-  owner.append('link=', L.onMark(owner.view(), docOf(owner), mine, RELAY));
+  owner.append('link=', await onMark(owner, mine));
   const guest = await join();
   assert.ok(links(owner).live.has('d1'));
   const off = guest.append('link=', L.offMark(guest.view(), { id: 'd1' }));
   await sync();
   assert.ok(!links(owner).live.has('d1') && !links(owner).out.has('d1'));
   assert.deepEqual(links(owner).off.map((m) => m.reader), [mine.reader], 'the owner\'s app takes the copy off the server');
-  guest.append('link=', L.onMark(guest.view(), docOf(guest), mine, RELAY));
+  guest.append('link=', await onMark(guest, mine));
   guest.append('retract', { of: off.id, why: 'undo' });
   await sync();
   assert.ok(!links(owner).live.has('d1'), 'the owner\'s app does not send it again');

@@ -1967,6 +1967,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!PQ.isWrapKey(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text))), sealAad(boxHex)); },
     async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxPrivate && !boxSecret) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await openWrap(w, sealAad(boxPub)))); },
+    /** `text` sealed to this device and to each of the owner's devices that has published a box key, as { [device key]: wrap }: for what goes in the log and is not for every member to read (a document link's keys, doc-link.mjs) */
+    async sealForOwners(text) {
+      const { keys } = ownerState(), to = new Map(), out = {};
+      for (const e of core.entries(h)) if (e.kind === 'box-key' && e.body && keys.has(e.body.device) && boxKeyValid(h.name, e.body)) to.set(e.body.device, e.body.box);
+      if (boxPub) to.set(dev.pub, boxPub);
+      for (const [pub, box] of to) out[pub] = await space.sealFor(box, text);
+      return out;
+    },
+    /** what sealForOwners sealed to this device, or null: nothing was, or it does not open here */
+    async openForMe(wraps) { try { const w = wraps && wraps[dev.pub]; return w ? await space.openSealed(w) : null; } catch (e) { return null; } },
     /** the lock ids this device can open, from the `lock=` cards in the log: Map<lockId hex, CryptoKey>, for reading a locked object off a route. Rebuilt when asked (lock cards are rare). */
     async lockRing() {
       const cards = core.entries(h).filter((e) => e.kind === 'lock').map((e) => e.body);
