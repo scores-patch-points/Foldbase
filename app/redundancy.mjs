@@ -5,6 +5,7 @@
 //   - a place was ADDED                    (a place this device has not seen before)
 //   - a place FELL BEHIND                  (the Witness says it was behind and was topped up: `space.witness().healed`, the pass it first appears in)
 //   - a place STOPPED ANSWERING            (the `answers` standing of commons-standing.mjs says silent; needs `commons: true`, or no standing exists)
+//   - a place ANSWERS AGAIN                (its last use failed and now one has worked: what could not be copied to it is tried)
 //   - a FILE was added                     (a live file+ whose hash this device had not seen)
 //   - the device OPENED                    (the first pass: the count starts from what is there)
 // Each trigger fires on the EDGE, when the thing becomes true, not on every pass it stays true: a place that stays behind starts one check, not one per pass.
@@ -48,7 +49,7 @@ const say = (e) => String((e && e.message) || e).slice(0, 160);
 export function makeRedundancy(space, { copies, keep = null, reserve = makeReserve(), standing, now = Date.now } = {}) {
   const target = Number.isInteger(copies) && copies > 0 ? copies : REPACK_DEFAULTS.copies;
   const readStanding = typeof standing === 'function' ? standing : () => (typeof space.commons === 'function' ? space.commons() : null);
-  const seen = { routes: null, files: null, behind: new Set() };
+  const seen = { routes: null, files: null, behind: new Set(), down: new Set() };
   const silent = new Map(), leaving = new Set(), lastSeen = new Map(), pledged = new Set();
   const ledger = [], recent = [];
   const state = { last: null, lastEscape: null, error: null, checks: 0, signals: { standing: null } };
@@ -123,7 +124,7 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
     }
     for (const h of still.keys()) if (!causes.has(h)) causes.set(h, 'no-other-operator');   // (a file the plan found nothing for)
     const why = whyOf(causes, still, places, out);
-    const row = { at: new Date(now()).toISOString(), trigger: [...reasons], files: after.summary.total, atRiskBefore: before.summary.atRisk, atRisk: after.summary.atRisk, minCopies: after.summary.minCopies, why, moves: { planned: done.reduce((n, d) => n + d.to.length, 0), done: done.reduce((n, d) => n + d.to.filter((t) => t.ok).length, 0), failed: done.reduce((n, d) => n + d.to.filter((t) => !t.ok).length, 0) }, moved: done, atRiskFiles: after.files.filter((r) => r.atRisk).map((r) => ({ hash: r.hash, names: r.names, operators: r.operators, cause: causes.get(r.hash) || 'unreachable', reasons: r.reasons })) };
+    const row = { at: new Date(now()).toISOString(), trigger: [...reasons], files: after.summary.total, atRiskBefore: before.summary.atRisk, atRisk: after.summary.atRisk, minCopies: after.summary.minCopies, why, moves: { planned: done.reduce((n, d) => n + d.to.length, 0), done: done.reduce((n, d) => n + d.to.filter((t) => t.ok).length, 0), failed: done.reduce((n, d) => n + d.to.filter((t) => !t.ok).length, 0) }, moved: done, atRiskFiles: after.files.filter((r) => r.atRisk).map((r) => ({ hash: r.hash, names: r.names, operators: r.operators, cause: causes.get(r.hash) || 'unreachable', reasons: r.reasons })), single: after.files.filter((r) => r.operators.length < 2).map((r) => ({ hash: r.hash, name: r.names[0] || r.hash.slice(0, 8), operators: r.operators, local: r.local })) };
     state.last = row; state.checks++; recent.push({ at: row.at, trigger: row.trigger, atRiskBefore: row.atRiskBefore, atRisk: row.atRisk, moves: row.moves }); while (recent.length > TRAIL_CAP) recent.shift();
     return row;
   }
@@ -223,8 +224,10 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
       const behind = new Set(); try { for (const h of space.witness().healed || []) if (h && h.uri && (h.copied || h.refused)) behind.add(h.uri); } catch (e) { /* no report */ }
       for (const u of behind) if (!seen.behind.has(u)) { why.push('place-behind'); break; }
       seen.behind = behind;
-      let rows = null; try { rows = readStanding(); } catch (e) { rows = null; }
-      state.signals.standing = Array.isArray(rows);
+      for (const p of places) { if (p.ok === false) seen.down.add(p.uri); else if (p.ok === true && seen.down.delete(p.uri)) why.push('place-answers-again'); }
+      // the standings are costly to reach, and only a place that is not answering can be called silent: they are asked for while one is, or to learn once whether there is a trace at all
+      let rows = null;
+      if (state.signals.standing === null || silent.size || places.some((p) => p.ok !== true)) { try { rows = readStanding(); } catch (e) { rows = null; } state.signals.standing = Array.isArray(rows); }
       if (Array.isArray(rows)) {
         const byLabel = new Map(); for (const p of places) { const k = labelOf(p.uri); byLabel.set(k, [...(byLabel.get(k) || []), p.uri]); }
         const quiet = new Set();
@@ -258,7 +261,10 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
   const summary = () => {
     const l = state.last, places = placesNow(), ops = new Map(); for (const p of places) { const o = operatorOf(p.uri); (ops.get(o) || ops.set(o, []).get(o)).push(hostOf(p.uri) || p.uri); }
     const r = reserve.audit();
+    let single = (l && l.single) || [];
+    try { if (single.length) { const live = new Set(liveFileEntries(space.viewAll()).map((e) => e.body.hash)); single = single.filter((f) => live.has(f.hash)); } } catch (e) { /* as of the last check */ }
     return {
+      single: single.map((f) => ({ ...f, operators: [...f.operators] })),
       on: true, copies: target, copiesIs: copies === undefined ? 'a typed gap: the repack\'s target of 2, not measured' : 'set by the caller, not measured',
       checked: !!l && !l.skipped, at: l ? l.at : null, trigger: l ? l.trigger : [], skipped: l && l.skipped ? l.skipped : null,
       files: l ? l.files : null, atRisk: l ? l.atRisk : null, why: l ? l.why : [], moves: l ? l.moves : null,

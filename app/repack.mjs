@@ -28,7 +28,7 @@ export const REPACK_DEFAULTS = Object.freeze({ rotate: true, prune: 'auto', evic
 export const hostOf = (uri) => {
   const u = String(uri || '');
   const rest = u.includes('://') ? u.slice(u.indexOf('://') + 3) : (u.startsWith('[') ? u : (u.includes(':') ? u.slice(u.indexOf(':') + 1) : u));
-  const noPath = rest.split('/')[0];
+  const noPath = rest.split('/')[0].split('?')[0].split('#')[0];   // an address with no path still ends before its query, and before its fragment: a mailbox's token is in the fragment
   const noUser = noPath.includes('@') ? noPath.slice(noPath.lastIndexOf('@') + 1) : noPath;
   const host = noUser.startsWith('[') ? noUser.slice(1, noUser.indexOf(']') < 0 ? undefined : noUser.indexOf(']')) : noUser.split(':')[0];
   return (host || '').toLowerCase();

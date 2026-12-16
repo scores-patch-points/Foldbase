@@ -74,8 +74,10 @@ const nodeTitle = (n) => (n.kind === 'device' ? personName({ id: n.dev, name: n.
 const nodeSub = (n) => (n.kind === 'device' ? (n.mirror ? 'View-only mirror' : 'Linked device') : n.name);
 /** the ticks: this device (when it holds the file), the places, then the other devices, which are only reached through a place */
 function whereBoxes(nodes, off, here) {
-  const row = (n) => '<label class="whr"><input type="checkbox" data-kind="' + n.kind + '" value="' + esc(n.id) + '"' + (off.has(n.id) ? '' : ' checked') + '><span><b>' + esc(nodeTitle(n)) + '</b><small>' + esc(nodeSub(n)) + '</small></span></label>';
   const places = nodes.filter((n) => n.kind === 'place'), devices = nodes.filter((n) => n.kind === 'device');
+  // two places of one company (Outlook and OneDrive, Gmail and Drive) go down together: ticking both is one copy, and each says so
+  const twin = (n) => { const same = n.operator ? places.filter((x) => x.id !== n.id && x.operator === n.operator).map((x) => x.name) : []; return same.length ? '<small>Same owner as ' + esc(same.join(', ')) + '. They count as one copy.</small>' : ''; };
+  const row = (n) => '<label class="whr"><input type="checkbox" data-kind="' + n.kind + '" value="' + esc(n.id) + '"' + (off.has(n.id) ? '' : ' checked') + '><span><b>' + esc(nodeTitle(n)) + '</b><small>' + esc(nodeSub(n)) + '</small>' + (n.kind === 'place' ? twin(n) : '') + '</span></label>';
   return (here ? '<label class="whr"><input type="checkbox" checked disabled><span><b>This device</b><small>Always keeps what you add here</small></span></label>' : '') +
     '<div class="gt">PLACES</div>' + places.map(row).join('') + (devices.length ? '<div class="gt">OTHER DEVICES</div>' + devices.map(row).join('') : '') +
     '<p class="note whnone" hidden>With no place ticked it stays on this device only.</p><p class="note">Other devices get a file through the places you tick. Its name and a short description (such as column or sheet names) go to the whole space either way.</p>';
