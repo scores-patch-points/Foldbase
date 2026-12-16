@@ -1,12 +1,14 @@
-// A stand-in for the parts of Google that Gmail in Mail talks to, on this computer only: the consent page, the token and revoke calls, the three Gmail reads,
-// and, for the unread view, a web sign-in that leaves a cookie, the unread feed behind it and the page a feed entry links to. It refuses what Google's documentation says Google refuses (another scope, a bad verifier, a used code, a missing or dead token). It is not Google:
+// A stand-in for the parts of Google that Foldbase talks to, on this computer only: the consent page, the token and revoke calls, the three Gmail reads, Drive's four
+// file calls on one app folder, and, for the unread view, a web sign-in that leaves a cookie, the unread feed behind it and the page a feed entry links to. It refuses what Google's
+// documentation says Google refuses (another scope, a token for the other permission, a bad verifier, a used code, a missing or dead token). It is not Google:
 // what passes here has not been shown against Google.
 import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { decodeWords } from '../mime.mjs';
 import { unescapeHtml } from '../mailstore.mjs';
 
-const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly', DRIVE = 'https://www.googleapis.com/auth/drive.appdata';
+const ASKS = { [SCOPE]: 'view your email messages and settings', [DRIVE]: 'see, create and delete its own configuration data in your Google Drive' };
 const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url');
 const xml = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 /** the unread feed as Gmail's inbox feed documentation shows it (Atom 0.3), newest first, at most twenty */
@@ -31,30 +33,33 @@ export const SAMPLE = [
 ];
 
 export async function startStandin({ mail = SAMPLE, address = 'me@example.org', secret = '', expiresIn = 3600, pageSize = 25, port = 0 } = {}) {
-  const state = { codes: new Map(), access: new Set(), refresh: new Set(), seen: [], mail: [...mail], secret, expiresIn };
+  const state = { codes: new Map(), access: new Set(), refresh: new Set(), scopeOf: new Map(), files: [], made: 0, seen: [], mail: [...mail], secret, expiresIn };
+  const bearer = (req) => { const t = (req.headers.authorization || '').replace('Bearer ', ''); return state.access.has(t) ? state.scopeOf.get(t) : null; };
   const token = (kind) => `${kind}-${randomBytes(9).toString('hex')}`;
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1'), q = u.searchParams;
-    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
-    const send = (status, body, headers = {}) => { res.writeHead(status, { ...cors, 'content-type': typeof body === 'string' ? 'text/html; charset=utf-8' : 'application/json', ...headers }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
-    let text = ''; for await (const c of req) text += c;
-    const form = new URLSearchParams(text);
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS' };
+    const send = (status, body, headers = {}) => { res.writeHead(status, { ...cors, 'content-type': typeof body === 'string' ? 'text/html; charset=utf-8' : 'application/json', ...headers }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+    const chunks = []; for await (const c of req) chunks.push(c);
+    const raw = Buffer.concat(chunks), text = raw.toString('utf8');
+    const form = new URLSearchParams(u.pathname.startsWith('/upload/') ? '' : text);
     state.seen.push({ method: req.method, path: u.pathname, query: Object.fromEntries(q), form: Object.fromEntries(form), auth: req.headers.authorization || '', cookie: req.headers.cookie || '', ua: req.headers['user-agent'] || '' });
     if (req.method === 'OPTIONS') return send(204, '');
 
     if (u.pathname === '/o/oauth2/v2/auth' || u.pathname === '/consent') {
       const back = q.get('redirect_uri') || '', type = q.get('response_type');
       const loopback = back.startsWith('http://127.0.0.1:') || back.startsWith('http://localhost:');
-      if (q.get('scope') !== SCOPE || !q.get('state') || !loopback || !['token', 'code'].includes(type)) return send(400, '<p>Error 400: invalid_request</p>');
+      const scope = q.get('scope');
+      if (!Object.hasOwn(ASKS, scope || '') || !q.get('state') || !loopback || !['token', 'code'].includes(type)) return send(400, '<p>Error 400: invalid_request</p>');
       if (type === 'code' && (q.get('code_challenge_method') !== 'S256' || !q.get('code_challenge'))) return send(400, '<p>Error 400: PKCE is required here</p>');
       if (u.pathname === '/o/oauth2/v2/auth') {
         const link = (choice, label) => `<p><a id="${choice}" href="/consent?${new URLSearchParams({ ...Object.fromEntries(q), choice })}" style="font:600 18px system-ui">${label}</a></p>`;
-        return send(200, `<!doctype html><title>Stand-in consent</title><h1 style="font:600 20px system-ui">Stand-in for Google (this computer only)</h1><p style="font:16px system-ui">Foldbase asks to: view your email messages and settings.</p>${link('allow', 'Allow')}${link('deny', 'Deny')}`);
+        return send(200, `<!doctype html><title>Stand-in consent</title><h1 style="font:600 20px system-ui">Stand-in for Google (this computer only)</h1><p style="font:16px system-ui">Your app asks to: ${ASKS[scope]}.</p>${link('allow', 'Allow')}${link('deny', 'Deny')}`);
       }
       const out = new URLSearchParams({ state: q.get('state') });
       if (q.get('choice') !== 'allow') out.set('error', 'access_denied');
-      else if (type === 'token') { const t = token('access'); state.access.add(t); for (const [k, v] of [['access_token', t], ['token_type', 'Bearer'], ['expires_in', String(state.expiresIn)], ['scope', SCOPE]]) out.set(k, v); }
-      else { const code = token('code'); state.codes.set(code, { challenge: q.get('code_challenge'), redirect: back, client: q.get('client_id') }); out.set('code', code); out.set('scope', SCOPE); }
+      else if (type === 'token') { const t = token('access'); state.access.add(t); state.scopeOf.set(t, scope); for (const [k, v] of [['access_token', t], ['token_type', 'Bearer'], ['expires_in', String(state.expiresIn)], ['scope', scope]]) out.set(k, v); }
+      else { const code = token('code'); state.codes.set(code, { challenge: q.get('code_challenge'), redirect: back, client: q.get('client_id'), scope }); out.set('code', code); out.set('scope', scope); }
       return send(302, '', { location: `${back}${type === 'token' ? '#' : '?'}${out}` });
     }
     // the web sign-in: a cookie with the attributes a real one can carry, then the feed and the message pages it opens
@@ -71,19 +76,41 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
     if (u.pathname === '/token' && req.method === 'POST') {
       if (state.secret && form.get('client_secret') !== state.secret) return send(400, { error: 'invalid_request', error_description: 'client_secret is missing.' });
       const bad = () => send(400, { error: 'invalid_grant', error_description: 'Bad Request' });
-      const give = (extra) => { const t = token('access'); state.access.add(t); return send(200, { access_token: t, expires_in: state.expiresIn, token_type: 'Bearer', scope: SCOPE, ...extra }); };
+      const give = (scope, extra) => { const t = token('access'); state.access.add(t); state.scopeOf.set(t, scope); return send(200, { access_token: t, expires_in: state.expiresIn, token_type: 'Bearer', scope, ...extra }); };
       if (form.get('grant_type') === 'authorization_code') {
         const c = state.codes.get(form.get('code')); state.codes.delete(form.get('code'));
         if (!c || c.redirect !== form.get('redirect_uri') || c.client !== form.get('client_id') || createHash('sha256').update(form.get('code_verifier') || '').digest('base64url') !== c.challenge) return bad();
-        const r = token('refresh'); state.refresh.add(r); return give({ refresh_token: r });
+        const r = token('refresh'); state.refresh.add(r); state.scopeOf.set(r, c.scope); return give(c.scope, { refresh_token: r });
       }
-      return form.get('grant_type') === 'refresh_token' && state.refresh.has(form.get('refresh_token')) ? give({}) : bad();
+      return form.get('grant_type') === 'refresh_token' && state.refresh.has(form.get('refresh_token')) ? give(state.scopeOf.get(form.get('refresh_token')), {}) : bad();
     }
     if (u.pathname === '/revoke' && req.method === 'POST') { const t = form.get('token'); state.access.delete(t); state.refresh.delete(t); return send(200, {}); }
 
+    // Drive's files.list, files.get (alt=media), files.create (multipart) and files.delete, on the app folder
+    if (u.pathname.startsWith('/drive/v3/files') || u.pathname === '/upload/drive/v3/files') {
+      if (!bearer(req)) return send(401, { error: { code: 401, message: 'Invalid Credentials' } });
+      if (bearer(req) !== DRIVE) return send(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
+      if (req.method === 'GET' && u.pathname === '/drive/v3/files') {
+        if (q.get('spaces') !== 'appDataFolder') return send(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
+        return send(200, { files: state.files.map(({ id, name, createdTime }) => ({ id, name, createdTime })) });
+      }
+      if (req.method === 'POST' && u.pathname === '/upload/drive/v3/files') {
+        const edge = Buffer.from(`--${String(req.headers['content-type']).split('boundary=')[1]}`), a = raw.indexOf('\r\n\r\n') + 4, next = raw.indexOf(edge, a);
+        const meta = JSON.parse(raw.subarray(a, next - 2).toString()), b = raw.indexOf('\r\n\r\n', next) + 4;
+        if (JSON.stringify(meta.parents) !== '["appDataFolder"]') return send(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
+        const f = { id: `f${++state.made}`, name: meta.name, body: Buffer.from(raw.subarray(b, raw.lastIndexOf(edge) - 2)), createdTime: new Date(Date.UTC(2026, 11, 15) + state.made * 1000).toISOString() };
+        state.files.push(f); return send(200, { id: f.id });
+      }
+      const i = state.files.findIndex((f) => `/drive/v3/files/${f.id}` === u.pathname);
+      if (i < 0) return send(404, { error: { code: 404, message: 'File not found.' } });
+      if (req.method === 'GET' && q.get('alt') === 'media') return send(200, state.files[i].body, { 'content-type': 'application/octet-stream' });
+      if (req.method === 'DELETE') { state.files.splice(i, 1); return send(204, ''); }
+      return send(404, { error: { code: 404, message: 'File not found.' } });
+    }
+
     if (u.pathname.startsWith('/gmail/v1/users/me/')) {
-      if (!state.access.has((req.headers.authorization || '').replace('Bearer ', ''))) return send(401, { error: { code: 401, message: 'Invalid Credentials' } });
-      if (req.method !== 'GET') return send(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
+      if (!bearer(req)) return send(401, { error: { code: 401, message: 'Invalid Credentials' } });
+      if (req.method !== 'GET' || bearer(req) !== SCOPE) return send(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
       const [kind, id] = u.pathname.slice('/gmail/v1/users/me/'.length).split('/');
       if (kind === 'profile') return send(200, { emailAddress: address });
       if (kind === 'messages' && !id) {
