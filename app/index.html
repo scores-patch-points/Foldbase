@@ -48,7 +48,6 @@
 <script src="./pipe-address.js"></script>
 <script src="./cloud-ui.js"></script>
 <script src="./nearby-ui.js"></script>
-<script src="./vendor/falsify.js"></script>
 <script type="module">import * as Murch from './vendor/pacing.js';window.Murch=Murch;</script>
 <script src="./config.js" onerror="void 0"></script>
 <script type="module">
@@ -4678,6 +4677,10 @@ function md(s){if(!s)return'';const codes=[],held=[],hold=h=>'\u0001'+(held.push
 async function askModel(user,system,onChunk){const r=await fetch(EODB_MODEL.url+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:EODB_MODEL.model,stream:true,messages:[{role:'system',content:system||personaFor(user)},{role:'user',content:user}],options:{temperature:0.2}})});if(!r.ok)throw new Error('local model HTTP '+r.status);const reader=r.body.getReader(),dec=new TextDecoder();let buf='',full='';while(true){const {done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;let j;try{j=JSON.parse(line);}catch(e){continue;}const t=j.message&&j.message.content;if(t){full+=t;if(onChunk)onChunk(t);}if(j.done){const a=full.trim();if(!a)throw new Error('empty model response');return a;}}}const a=full.trim();if(!a)throw new Error('empty model response');return a;}
 // The judge is The Fold's own falsifier (fold-chat-falsify-answer.js), bundled WITH the real Zenodotus/treebank
 // language priors (multilingual detection). Verdicts -> standings, exactly as the profile does.
+// The judge is 11 MB with its language priors and only a researched answer is graded by it, so it is fetched the first time one is asked for, never at startup. Without it an answer is simply ungraded.
+let JUDGE=null;
+function loadJudge(){if(window.Falsify)return Promise.resolve();
+ return JUDGE||(JUDGE=new Promise(done=>{const s=document.createElement('script');s.src='./vendor/falsify.js';s.onload=done;s.onerror=()=>{JUDGE=null;s.remove();done();};document.head.appendChild(s);}));}
 function gradeAnswer(answer,facts){const F=window.Falsify;if(!F||!F.falsifyAnswer||!facts||!facts.length)return[];
  const sents=(answer||'').split(/(?<=[.!?])\s+/).map(x=>x.trim()).filter(Boolean);
  const sources=facts.map((f,i)=>({ref:'src'+i,title:'src'+i,url:'',text:f}));
@@ -4722,6 +4725,7 @@ function voice(raw){if(!raw)return '';let t=String(raw);
 async function webSearch(q){try{const r=await fetch('https://en.wikipedia.org/w/api.php?action=opensearch&search='+encodeURIComponent(q)+'&limit=5&namespace=0&format=json');const d=await r.json();return (d[1]||[]).map((t,i)=>({title:t,url:d[3][i]}));}catch(e){return[];}}
 async function fetchArticle(title){try{const r=await fetch('https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&titles='+encodeURIComponent(title)+'&format=json');const d=await r.json();const pages=d.query&&d.query.pages;const p=pages&&Object.values(pages)[0];return (p&&p.extract)||'';}catch(e){return'';}}
 async function research(q){
+ const judge=loadJudge();   // comes down while the search and the model work
  const ground=[];
  try {
    const w=await Web.webAsk(q,{proxy:HOLODECK_PROXY});
@@ -4735,6 +4739,7 @@ async function research(q){
  const facts=ground;const user='DATA:\n'+facts.join('\n\n')+'\n\nQuestion: '+q;
  let mouth=null;try{mouth=await askModel(user,personaFor(q));}catch(e){mouth=null;}
  const answer=mouth?voice(mouth):(fallbackAnswer(q,facts));
+ await judge;
  const checks=gradeAnswer(answer,facts);
  return {answer,facts,system:personaFor(q),user,checks,mouth};}
 /* ---- Ask: the chat is the vendored foldbase-chat modules (vendor/chat); this is the page's side of it ---- */
