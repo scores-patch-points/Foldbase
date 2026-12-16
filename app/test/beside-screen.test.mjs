@@ -22,6 +22,7 @@ function app({ direct = { ok: true }, scan = true, startFails = null, replyFails
   const get = (id) => (els[id] ||= el());
   const handle = { code: 'FBQ1.CODE', cancel: () => calls.push(['cancel']), reply: async (t) => { calls.push(['reply', t]); if (replyFails) throw new Error(replyFails); }, done: new Promise((ok, no) => { doneOk = ok; doneNo = no; }) };
   const ctx = vm.createContext({
+    DEFAULT_ROUTES: [],
     ENGINE: { besideStart: async () => { calls.push(['start']); if (startFails) throw new Error(startFails); return handle; } },
     EODB_NETUI: NetUI, EODB_SCAN: { canScan: () => scan, startScan: async (video, onText) => { calls.push(['camera']); if (cameraFails) throw Object.assign(new Error('no'), { name: cameraFails }); cameraOnText = onText; return { stop: () => { cameraStopped++; } }; } },
     esc, ic: () => '', feat: () => ({ direct }), qrUrl: async (t, o) => `qr:${t}:${o.errorCorrectionLevel}`, NETC: { x: 1 }, usePasted: (t) => { calls.push(['usePasted', t]); return usable(t); },
@@ -45,7 +46,7 @@ test('opening: the code is drawn as a picture, closing the sheet any way stops i
   await sleep(1900); assert.equal(a.networkOpened(), 1, 'back to the network window, where the new device is listed');
   const b = app(); await b.ctx.besideOpen(); b.ctx.besideClose(); assert.deepEqual(b.calls, [['start'], ['cancel']]); assert.equal(b.closed(), 1);
   const d = app(); await d.ctx.besideOpen(); d.done(false, new Error('webrtc: connection failed')); await sleep(30);
-  assert.equal(text(d.get('besidesays').innerHTML), `${COPY.beside.failed}: webrtc: connection failed. ${COPY.beside.vpnAfter}`, 'a failed connection says what happened and what to try'); assert.equal(d.networkOpened(), 0);
+  assert.equal(text(d.get('besidesays').innerHTML), `${COPY.beside.failed}: webrtc: connection failed. ${COPY.beside.stuck}`, 'a failed connection says what happened and what to try'); assert.equal(d.networkOpened(), 0);
   const c = app(); await c.ctx.besideOpen(); vm.runInContext('window.KEEP_CLOSE()', c.ctx); assert.deepEqual(c.calls, [['start'], ['cancel']], 'closing the sheet by the backdrop stops it too');
 });
 
@@ -108,7 +109,8 @@ test('the words are plain, every button calls something the page defines, and th
   const html = besideHtml({ canScan: true }) + joinHtml({ canScan: true }) + besideShowHtml(), called = new Set([...html.matchAll(/on(?:click|keydown)="([^"]+)"/g)].flatMap((m) => [...m[1].replace(/event\.key/g, '').matchAll(/([A-Za-z]+)\(/g)].map((x) => x[1])));   // regex-ok: function names in our own markup
   const defined = new Set([...glue.matchAll(/(?:async )?function (\w+)\(/g)].map((m) => m[1]));   // regex-ok: function names in our own page code
   assert.deepEqual([...called].filter((n) => !defined.has(n) && !['if'].includes(n)), [], 'every function a button calls is in the page');
-  assert.ok(text(besideHtml()).includes(COPY.beside.vpn) && text(besideHtml()).includes('same Wi-Fi'), 'the sheet says it needs the same Wi-Fi and may not work on a VPN');
+  assert.ok(text(besideHtml()).includes('same Wi-Fi'), 'with no short code there is no other way to meet, and the sheet says it needs the same Wi-Fi');
+  assert.ok(!text(besideHtml() + besideHtml({ short: true })).includes('VPN'), 'nobody is warned off before it has been tried');
 });
 
 /* the short code: an address a phone's camera opens, with the invite and the answer waiting on a real relay between the two */

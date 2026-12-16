@@ -3588,14 +3588,14 @@ async function besideOpen(){
   if(!fd.ok){alert(fd.why+' '+fd.instead);return;}
   try{
     besideStop();openSheet('<div class="note">'+esc(C.making)+'</div>');window.KEEP_CLOSE=besideStop;
-    const h=await ENGINE.besideStart();BESIDE=h;
+    const h=await ENGINE.besideStart({routes:DEFAULT_ROUTES});BESIDE=h;   // the relay is where the two meet if they cannot connect straight
     h.short=await besideShort(h.code);if(BESIDE!==h)return;
     openSheet(EODB_NETUI.besideHtml({short:!!h.short,canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
     try{const q=document.getElementById('besidesas');if(q&&window.EODB_BESIDE)q.textContent=await window.EODB_BESIDE.sasOf(h.code);}catch{}
     if(h.short){document.getElementById('besideshort').src=await qrFor(h.short.url);besideWait(h);}
     else try{besideChirp();}catch{}
     document.getElementById('besideqr').src=await qrFor(h.code);
-    h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.vpnAfter,true);});
+    h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.stuck,true);});
   }catch(e){besideStop();closeM();alert(C.failed+': '+(e&&e.message||e));}
 }
 /* every way to get this space onto another device, in one chooser: beside you (no internet), a sign-in link (needs an https relay this copy can be reached at), or a sealed file */

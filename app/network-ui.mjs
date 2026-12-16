@@ -73,15 +73,15 @@ export const COPY = {
     button: 'Add a device beside you', buttonLine: 'Show a code on this screen and point the other device\u2019s camera at it.', title: 'Add a device beside you',
     steps: ['On the other device, open Foldbase and choose \u201cI have a link from another device\u201d.', 'Scan the code below with it, or paste it there.', 'It will show a code of its own. Scan that one here.'],
     fine: 'The two devices connect straight to each other, so they need to be near each other, on the same Wi-Fi. Nothing goes through anyone else. While they are connected they can see each other\u2019s network address.',
-    vpn: 'If either device is using a VPN, this may not connect. Use \u201cAdd a device or person\u201d instead.', vpnAfter: 'If either device is using a VPN, turn it off for a minute and try again.',
+    stuck: 'Check that both devices are online, or on the same Wi-Fi, and try again.',
     theirs: 'Its code', scan: 'Scan its code', stopScan: 'Stop scanning', paste: 'Or paste its code here', pastePlaceholder: 'The code it shows', connect: 'Connect', cancel: 'Cancel',
     waiting: 'Waiting for the other device\u2026', connecting: 'Connecting\u2026', connected: 'Connected. The other device is now part of this network.', failed: 'It did not connect',
     notOurs: 'That is not a code made by this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste the code instead.',
     copy: 'Copy the code', copied: 'Copied.', close: 'Close', making: 'Making the code\u2026',
     shortLine: 'Point the other device’s camera at this.', offline: 'No internet?',
-    shortFine: 'Keep both devices on the same Wi-Fi. The code works once, for ten minutes, and waits online locked until it is read. After that the two devices talk straight to each other.',
+    shortFine: 'The code works once, for ten minutes. Your devices connect straight to each other when they can, and sync online, locked, when they can\u2019t.',
     expired: 'This code is more than ten minutes old. Close this and open it again for a new one.',
-    sending: 'Connecting to your other device…', sendingLine: 'Keep both on the same Wi-Fi.',
+    sending: 'Connecting to your other device…', sendingLine: 'This can take a few seconds.',
     sasLabel: 'If asked, read these sixteen letters aloud:',
     tap: 'Tap a tag instead', tapWrote: 'The tag holds the code. Hold a phone to it and it reads the code.',
     play: 'Play the short code', stopPlay: 'Stop playing', playNote: 'The other device hears sixteen letters and checks them itself. Nothing to read aloud.',
@@ -229,7 +229,7 @@ export function besideHtml({ short = false, canScan = false, canNfc = false, can
     + (canScan ? `<div id="besidecam" hidden><video id="besidevideo" playsinline muted style="width:100%;max-height:260px;border-radius:8px;background:#000"></video></div><button class="b p" id="besidescan" type="button" onclick="besideScan()">${esc(C.scan)}</button>` : '')
     + `<div class="note u-mt8">${esc(C.paste)}</div><div style="display:flex;gap:8px;margin-top:4px"><input id="besidein" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.pastePlaceholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')besideReply()"><button class="b" type="button" onclick="besideReply()">${esc(C.connect)}</button></div>`;
   const says = `<div id="besidesays" role="status" aria-live="polite" class="u-mt10"${short ? ' style="text-align:center"' : ''}><div class="note">${esc(C.waiting)}</div></div>`;
-  const fine = `<div class="note u-mt12">${esc(short ? C.shortFine : C.fine)}</div><div class="note u-mt6">${esc(C.vpn)}</div>`;
+  const fine = `<div class="note u-mt12">${esc(short ? C.shortFine : C.fine)}</div>`;
   if (!short) return head + long + says + fine;
   return head
     + `<div style="display:flex;justify-content:center"><img id="besideshort" alt="${esc(C.title)}" style="width:min(280px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>`
