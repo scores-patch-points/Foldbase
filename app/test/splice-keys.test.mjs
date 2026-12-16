@@ -21,7 +21,7 @@ const closeAll = async () => { for (const s of spaces.splice(0)) s.close(); for 
 test.after(closeAll);
 test.afterEach(closeAll);
 const mk = async (extra = {}) => { const s = await openSpace({ name: 'Foldbase', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, passphrase: 'pw', iterations: 1000, ...extra }); spaces.push(s); return s; };
-const write = (s, n) => s.append('ws+', { id: n.replace(/ /g, '-'), name: n });
+const write = (s, n) => s.append('ws+', { id: n.split(' ').join('-'), name: n });
 const names = (entries) => entries.filter((e) => e.op === 'ws+').map((e) => e.body.name).sort();
 
 /** a device and what it can read of the pockets its own is joined to: what a page would hold */
