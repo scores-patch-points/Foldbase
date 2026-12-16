@@ -415,7 +415,8 @@ function cdpDriver(debuggerApi) {
     /** the folded or tabbed parts of the open window not yet shown: marked by their state, not by their words */
     async openers() {
       return JSON.parse(await evaluate(`(() => { ${IN_PAGE} document.querySelectorAll('[data-fb-opener]').forEach((e) => e.removeAttribute('data-fb-opener')); const root = openWindow(); if (!root) return '[]'; const out = [];
-        for (const e of root.querySelectorAll('[aria-expanded=false],[role=tab][aria-selected=false]')) { const at = e.matches('button,a,summary,[role=button]') ? e : e.querySelector('button,a,summary') || e; if (!shown(at)) continue; const text = (at.textContent || '').trim(); if (!text) continue; at.setAttribute('data-fb-opener', String(out.length + 1)); out.push({ i: out.length + 1, text }); }
+        const folds = [...root.querySelectorAll('button,[role=button]')].filter((b) => !b.hasAttribute('aria-expanded') && ['▸', '▶', '►', '+'].includes((b.textContent || '').trim()[0]));   // a fold that says so only by its mark
+        for (const e of new Set([...root.querySelectorAll('[aria-expanded=false],[role=tab][aria-selected=false]'), ...folds])) { const at = e.matches('button,a,summary,[role=button]') ? e : e.querySelector('button,a,summary') || e; if (!shown(at)) continue; const text = (at.textContent || '').trim(); if (!text) continue; at.setAttribute('data-fb-opener', String(out.length + 1)); out.push({ i: out.length + 1, text }); }
         return JSON.stringify(out); })()`));
     },
     async openerBox(i) {

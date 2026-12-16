@@ -1,0 +1,240 @@
+{"test":"changed-world","arm":"kind","seed":2501,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Next","Close"]}
+{"test":"changed-world","arm":"kind-abs","seed":2501,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Add guest","Cancel"]}
+{"test":"changed-world","arm":"kind-word","seed":2501,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Add guest","Next","Cancel"]}
+{"test":"changed-world","arm":"kind","seed":2502,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind-word","seed":2502,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind-abs","seed":2502,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"label","seed":2501,"change":"none","flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Next","Go back","⟳ Modify","Save","Edit details","Add guest","⟳ Customize","Confirm"]}
+{"test":"changed-world","arm":"label","seed":2502,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind","seed":2503,"change":"none","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Create"]}
+{"test":"changed-world","arm":"kind-abs","seed":2503,"change":"none","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Create","Close"]}
+{"test":"changed-world","arm":"kind","seed":2504,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Edit details","Done"]}
+{"test":"changed-world","arm":"kind-word","seed":2504,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind-abs","seed":2504,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"label","seed":2504,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind-word","seed":2503,"change":"none","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Create","⟳ Modify","Next","⟳ Edit layout","Done","Never mind"]}
+{"test":"changed-world","arm":"kind","seed":2505,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind-word","seed":2505,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind-abs","seed":2505,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"label","seed":2503,"change":"none","flow":"dialog","saved":false,"exact":false,"lost":false,"pressed":["Create","⟳ Modify","Next","⟳ Edit layout","Done","⟳ Customize","Save","Add video conferencing"]}
+{"test":"changed-world","arm":"label","seed":2505,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind","seed":2506,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Next","Close"]}
+{"test":"changed-world","arm":"kind-abs","seed":2506,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Next","Go back","Close"]}
+{"test":"changed-world","arm":"kind-word","seed":2506,"change":"none","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["⟳ Modify","Include a video link","✓ Include a video link","Save"]}
+{"test":"changed-world","arm":"kind-word","seed":2507,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind-abs","seed":2507,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"label","seed":2506,"change":"none","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Next","Online meeting","✓ Online meeting","Go back","⟳ Modify","Save"]}
+{"test":"changed-world","arm":"label","seed":2507,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind","seed":2508,"change":"none","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"test":"changed-world","arm":"kind-word","seed":2508,"change":"none","flow":"dialog","saved":true,"exact":true,"lost":false,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind-abs","seed":2508,"change":"none","flow":"dialog","saved":true,"exact":true,"lost":false,"pressed":["Save"]}
+{"test":"changed-world","arm":"label","seed":2508,"change":"none","flow":"dialog","saved":true,"exact":true,"lost":false,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind","seed":2507,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["⟳ Customize","Schedule it","+ Attendees","Add guest","⟳ Modify","Continue","Go back","Close"]}
+{"test":"changed-world","arm":"label","seed":2509,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind-abs","seed":2509,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind","seed":2509,"change":"none","flow":"quickadd","saved":true,"exact":true,"lost":false,"pressed":["Edit details","Online meeting","✓ Online meeting","Add guest","Done"]}
+{"test":"changed-world","arm":"kind-word","seed":2509,"change":"none","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["⟳ Edit layout","Done","Close"]}
+{"test":"changed-world","arm":"kind","seed":2510,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind-word","seed":2510,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind-abs","seed":2510,"change":"none","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Cancel"]}
+{"test":"changed-world","arm":"label","seed":2510,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind","seed":2511,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind-abs","seed":2511,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind-word","seed":2511,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"label","seed":2511,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Done"]}
+{"test":"changed-world","arm":"kind","seed":2512,"change":"none","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Cancel"]}
+{"test":"changed-world","arm":"label","seed":2512,"change":"none","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Confirm","⟳ Modify","Save"]}
+{"test":"changed-world","arm":"kind-abs","seed":2512,"change":"none","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Confirm","▸ Schedule","⟳ Modify","Discard"]}
+{"test":"changed-world","arm":"kind","seed":2513,"change":"none","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Discard"]}
+{"test":"changed-world","arm":"kind-word","seed":2512,"change":"none","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Confirm","▸ Schedule","▸ Details","▸ People & place","▸ Basics","⟳ Modify","Save"]}
+{"test":"changed-world","arm":"kind-word","seed":2513,"change":"none","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Discard"]}
+{"test":"changed-world","arm":"kind-abs","seed":2513,"change":"none","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Discard"]}
+{"test":"changed-world","arm":"label","seed":2513,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind-word","seed":2514,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"test":"changed-world","arm":"kind","seed":2514,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"test":"changed-world","arm":"kind-abs","seed":2514,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"test":"changed-world","arm":"label","seed":2514,"change":"none","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Confirm"]}
+{"test":"changed-world","arm":"kind-word","seed":2515,"change":"none","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Proceed","Never mind"]}
+{"test":"changed-world","arm":"kind-abs","seed":2515,"change":"none","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Proceed","⟳ Customize","Save"]}
+{"test":"changed-world","arm":"kind","seed":2515,"change":"none","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["⟳ Customize","⟳ Modify","Edit details","Schedule it"]}
+{"test":"changed-world","arm":"label","seed":2515,"change":"none","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Proceed","Previous","⟳ Customize","Save"]}
+{"test":"changed-world","arm":"kind","seed":2516,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"kind-word","seed":2516,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"label","seed":2516,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"kind-abs","seed":2516,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Add guest","Close"]}
+{"test":"changed-world","arm":"kind","seed":2517,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Proceed","Never mind"]}
+{"test":"changed-world","arm":"kind-word","seed":2517,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Proceed","Never mind"]}
+{"test":"changed-world","arm":"kind-abs","seed":2517,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Proceed","⟳ Shuffle","Done"]}
+{"test":"changed-world","arm":"label","seed":2517,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Proceed","⟳ Shuffle","Done"]}
+{"test":"changed-world","arm":"kind-word","seed":2518,"change":"swap","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Discard"]}
+{"test":"changed-world","arm":"kind","seed":2518,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"label","seed":2518,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind","seed":2519,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Online meeting","✓ Online meeting","Discard"]}
+{"test":"changed-world","arm":"kind-abs","seed":2519,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Go back","Discard"]}
+{"test":"changed-world","arm":"kind","seed":2520,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind-abs","seed":2518,"change":"swap","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["⟳ Modify","Add video conferencing","✓ Add video conferencing","⟳ Customize","Save"]}
+{"test":"changed-world","arm":"kind-word","seed":2519,"change":"swap","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Online meeting","✓ Online meeting","Continue","Go back","⟳ Shuffle","Close"]}
+{"test":"changed-world","arm":"kind-word","seed":2520,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"label","seed":2520,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind-abs","seed":2520,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"label","seed":2519,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Continue","Go back","Online meeting","✓ Online meeting","Add guest","⟳ Shuffle","Confirm"]}
+{"test":"changed-world","arm":"kind","seed":2521,"change":"swap","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Never mind"]}
+{"test":"changed-world","arm":"kind-word","seed":2521,"change":"swap","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Never mind"]}
+{"test":"changed-world","arm":"kind-abs","seed":2521,"change":"swap","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Never mind"]}
+{"test":"changed-world","arm":"label","seed":2521,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind","seed":2522,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"kind-word","seed":2522,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"label","seed":2522,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"kind-abs","seed":2522,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"kind","seed":2523,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Close"]}
+{"test":"changed-world","arm":"kind-abs","seed":2523,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["⟳ Modify","Continue","Cancel"]}
+{"test":"changed-world","arm":"label","seed":2523,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":false,"pressed":["⟳ Modify","Continue","Go back"]}
+{"test":"changed-world","arm":"kind","seed":2524,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Proceed","Discard"]}
+{"test":"changed-world","arm":"kind-word","seed":2524,"change":"swap","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Proceed","⟳ Customize","Cancel"]}
+{"test":"changed-world","arm":"kind-word","seed":2523,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Next","⟳ Modify","Continue","Add guest","Go back","Cancel"]}
+{"test":"changed-world","arm":"kind-abs","seed":2524,"change":"swap","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Proceed","⟳ Customize","Cancel"]}
+{"test":"changed-world","arm":"label","seed":2524,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Proceed","⟳ Customize","Schedule it"]}
+{"test":"changed-world","arm":"kind-abs","seed":2525,"change":"swap","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Discard"]}
+{"test":"changed-world","arm":"kind-word","seed":2525,"change":"swap","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Discard"]}
+{"test":"changed-world","arm":"kind","seed":2525,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["⟳ Modify","Done"]}
+{"test":"changed-world","arm":"label","seed":2525,"change":"swap","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Confirm"]}
+{"test":"changed-world","arm":"kind","seed":2526,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"label","seed":2526,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind-abs","seed":2526,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind-word","seed":2527,"change":"swap","flow":"accordion","saved":true,"exact":true,"lost":false,"pressed":["Cancel"]}
+{"test":"changed-world","arm":"kind-word","seed":2526,"change":"swap","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["▸ Details","▸ Basics","▸ When","▸ Who/where","Cancel"]}
+{"test":"changed-world","arm":"kind-abs","seed":2527,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind","seed":2527,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["⟳ Modify","⟳ Edit layout","Done"]}
+{"test":"changed-world","arm":"label","seed":2527,"change":"swap","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Save"]}
+{"test":"changed-world","arm":"kind-word","seed":2528,"change":"swap","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Never mind"]}
+{"test":"changed-world","arm":"label","seed":2528,"change":"swap","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Schedule it"]}
+{"test":"changed-world","arm":"kind-abs","seed":2528,"change":"swap","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["⟳ Customize","Schedule it"]}
+{"test":"changed-world","arm":"kind","seed":2528,"change":"swap","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Edit details","⟳ Customize","Schedule it"]}
+{"test":"changed-world","arm":"kind","seed":2529,"change":"swap","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Cancel"]}
+{"test":"changed-world","arm":"kind","seed":2530,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"label","seed":2529,"change":"swap","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Continue","⟳ Modify","Done"]}
+{"test":"changed-world","arm":"kind-word","seed":2530,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"changed-world","arm":"kind-abs","seed":2529,"change":"swap","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Continue","Go back","⟳ Modify","Discard","Done"]}
+{"test":"changed-world","arm":"label","seed":2530,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Create"]}
+{"test":"new-wording","arm":"kind","seed":2601,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Not now"]}
+{"test":"changed-world","arm":"kind-word","seed":2529,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Continue","Go back","⟳ Modify","Discard","⟳ Shuffle","Proceed","⟳ Customize","Done"]}
+{"test":"changed-world","arm":"kind-abs","seed":2530,"change":"swap","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["+ Attendees","Add guest","⟳ Customize","✕"]}
+{"test":"new-wording","arm":"kind-word","seed":2601,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Not now"]}
+{"test":"new-wording","arm":"kind-abs","seed":2601,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Not now"]}
+{"test":"new-wording","arm":"label","seed":2601,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Not now"]}
+{"test":"new-wording","arm":"kind-word","seed":2602,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"label","seed":2602,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"kind","seed":2602,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["− More","Keep"]}
+{"test":"new-wording","arm":"kind-abs","seed":2602,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["⟳ Edit layout","Close"]}
+{"test":"new-wording","arm":"kind","seed":2603,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Forget it"]}
+{"test":"new-wording","arm":"kind-abs","seed":2603,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Finish up","⟳ Customize","Close"]}
+{"test":"new-wording","arm":"kind","seed":2604,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"kind-word","seed":2604,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"kind-word","seed":2603,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Finish up","Include a video link","✓ Include a video link","Add guest","⟳ Customize","Edit details","Dismiss"]}
+{"test":"new-wording","arm":"label","seed":2603,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Finish up","Add guest","Include a video link","✓ Include a video link","⟳ Customize","Edit details","Dismiss"]}
+{"test":"new-wording","arm":"kind","seed":2605,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Edit details","Make it"]}
+{"test":"new-wording","arm":"kind-abs","seed":2604,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"label","seed":2604,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"kind-abs","seed":2605,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"label","seed":2605,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind-word","seed":2605,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Edit details","⟳ Customize","Keep"]}
+{"test":"new-wording","arm":"kind","seed":2606,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind-word","seed":2606,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind-abs","seed":2606,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Not now"]}
+{"test":"new-wording","arm":"label","seed":2606,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind","seed":2607,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind-word","seed":2607,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind-abs","seed":2607,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"label","seed":2607,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind","seed":2608,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Forget it"]}
+{"test":"new-wording","arm":"kind-word","seed":2608,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Forget it"]}
+{"test":"new-wording","arm":"kind","seed":2609,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Forget it"]}
+{"test":"new-wording","arm":"kind-abs","seed":2608,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Keep","⟳ Customize","Make it","Add guest","⟳ Edit layout","Finish up","Dismiss"]}
+{"test":"new-wording","arm":"kind-word","seed":2609,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Continue","⟳ Shuffle","⟳ Edit layout","Forget it"]}
+{"test":"new-wording","arm":"label","seed":2609,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Forget it"]}
+{"test":"new-wording","arm":"kind","seed":2610,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Forget it"]}
+{"test":"new-wording","arm":"kind-word","seed":2610,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Forget it"]}
+{"test":"new-wording","arm":"kind-abs","seed":2610,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Forget it"]}
+{"test":"new-wording","arm":"kind-abs","seed":2609,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Continue","Back","Add guest","⟳ Shuffle","Close"]}
+{"test":"new-wording","arm":"kind","seed":2611,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"label","seed":2608,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Keep","⟳ Customize","Make it","Add guest","⟳ Edit layout","Finish up","− Start here","Edit details"]}
+{"test":"new-wording","arm":"kind-word","seed":2611,"change":"rename","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["✕"]}
+{"test":"new-wording","arm":"kind-abs","seed":2611,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"label","seed":2611,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"label","seed":2610,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Continue","⟳ Shuffle","Make it"]}
+{"test":"new-wording","arm":"kind-abs","seed":2612,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["⟳ Modify","Proceed","Dismiss"]}
+{"test":"new-wording","arm":"kind-word","seed":2612,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Make it","⟳ Modify","Dismiss"]}
+{"test":"new-wording","arm":"kind","seed":2612,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Make it","⟳ Modify","Dismiss"]}
+{"test":"new-wording","arm":"label","seed":2612,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Make it","⟳ Modify","Proceed","Dismiss"]}
+{"test":"new-wording","arm":"kind","seed":2613,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Forget it"]}
+{"test":"new-wording","arm":"kind-word","seed":2613,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"kind-abs","seed":2613,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"label","seed":2613,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"kind","seed":2614,"change":"rename","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Throw away"]}
+{"test":"new-wording","arm":"kind-word","seed":2614,"change":"rename","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Throw away"]}
+{"test":"new-wording","arm":"kind-abs","seed":2614,"change":"rename","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["+ Add guests","Throw away"]}
+{"test":"new-wording","arm":"label","seed":2614,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"kind","seed":2615,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Make it","Not now"]}
+{"test":"new-wording","arm":"kind-word","seed":2615,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Make it","Not now"]}
+{"test":"new-wording","arm":"label","seed":2615,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Make it","Not now"]}
+{"test":"new-wording","arm":"kind","seed":2616,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["⟳ Modify","Looks good","Throw away"]}
+{"test":"new-wording","arm":"kind-abs","seed":2616,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Next","⟳ Modify","Looks good","Throw away"]}
+{"test":"new-wording","arm":"kind-abs","seed":2615,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Make it","⟳ Edit layout","Continue","Previous","Add guest","Forget it"]}
+{"test":"new-wording","arm":"kind-word","seed":2616,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Next","Include a video link","✓ Include a video link","Previous","⟳ Modify","Looks good","Throw away"]}
+{"test":"new-wording","arm":"label","seed":2616,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Next","Add guest","⟳ Modify","Looks good","Throw away"]}
+{"test":"new-wording","arm":"kind","seed":2617,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Throw away"]}
+{"test":"new-wording","arm":"kind-abs","seed":2617,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Finish up"]}
+{"test":"new-wording","arm":"label","seed":2617,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Finish up"]}
+{"test":"new-wording","arm":"kind-word","seed":2617,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Edit details","Throw away"]}
+{"test":"new-wording","arm":"kind","seed":2618,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Proceed","⟳ Customize","Looks good"]}
+{"test":"new-wording","arm":"kind-abs","seed":2618,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Proceed","⟳ Customize","Looks good"]}
+{"test":"new-wording","arm":"kind-word","seed":2618,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Proceed","⟳ Customize","Looks good"]}
+{"test":"new-wording","arm":"label","seed":2618,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Proceed","⟳ Customize","Looks good"]}
+{"test":"new-wording","arm":"kind","seed":2619,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Throw away"]}
+{"test":"new-wording","arm":"label","seed":2619,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind-word","seed":2619,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind-abs","seed":2619,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind-abs","seed":2620,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["− Schedule","⟳ Customize","Next","Forget it"]}
+{"test":"new-wording","arm":"kind","seed":2621,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind-word","seed":2621,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"kind","seed":2620,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["− Schedule","Keep","⟳ Customize","Next","⟳ Modify","⟳ Edit layout","Make it","Not now"]}
+{"test":"new-wording","arm":"kind-word","seed":2620,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["⟳ Customize","Next","⟳ Modify","Keep","⟳ Edit layout","Make it","Edit details","Add guest"]}
+{"test":"new-wording","arm":"kind-abs","seed":2621,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"label","seed":2621,"change":"rename","flow":"quickadd","saved":true,"exact":false,"lost":false,"pressed":["Looks good"]}
+{"test":"new-wording","arm":"label","seed":2620,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["Keep","− Schedule","⟳ Customize","Next","⟳ Modify","⟳ Edit layout","Make it","Not now"]}
+{"test":"new-wording","arm":"kind","seed":2622,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind-word","seed":2622,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind-abs","seed":2622,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind","seed":2623,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Forget it"]}
+{"test":"new-wording","arm":"kind-word","seed":2623,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Forget it"]}
+{"test":"new-wording","arm":"label","seed":2622,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind-abs","seed":2623,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Continue","⟳ Customize","Put it in"]}
+{"test":"new-wording","arm":"kind","seed":2624,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"label","seed":2623,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Continue","Go back","⟳ Customize","Put it in"]}
+{"test":"new-wording","arm":"kind-word","seed":2624,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"kind-abs","seed":2624,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"label","seed":2624,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"label","seed":2625,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Not now"]}
+{"test":"new-wording","arm":"kind-abs","seed":2625,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Next","Go back","Not now"]}
+{"test":"new-wording","arm":"kind","seed":2625,"change":"rename","flow":"dialog","saved":false,"exact":false,"lost":false,"pressed":["Next","+ Attendees","⟳ Shuffle","⟳ Modify","Keep","Edit details","Add guest","⟳ Edit layout"]}
+{"test":"new-wording","arm":"kind","seed":2626,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind-word","seed":2625,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":false,"pressed":["Next","+ Attendees","⟳ Shuffle","Make it","⟳ Modify","Keep","Edit details","Add guest"]}
+{"test":"new-wording","arm":"kind-word","seed":2626,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind-abs","seed":2626,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"label","seed":2626,"change":"rename","flow":"tabs","saved":true,"exact":false,"lost":false,"pressed":["Make it"]}
+{"test":"new-wording","arm":"kind","seed":2627,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Throw away"]}
+{"test":"new-wording","arm":"kind-word","seed":2627,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Throw away"]}
+{"test":"new-wording","arm":"kind-abs","seed":2627,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Put it in","Close"]}
+{"test":"new-wording","arm":"kind","seed":2628,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"kind-word","seed":2628,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"kind-abs","seed":2628,"change":"rename","flow":"accordion","saved":false,"exact":false,"lost":true,"pressed":["Dismiss"]}
+{"test":"new-wording","arm":"kind","seed":2629,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["✕"]}
+{"test":"new-wording","arm":"label","seed":2627,"change":"rename","flow":"tabs","saved":false,"exact":false,"lost":true,"pressed":["Put it in","⟳ Modify","Keep","Not now"]}
+{"test":"new-wording","arm":"label","seed":2628,"change":"rename","flow":"accordion","saved":true,"exact":false,"lost":false,"pressed":["Put it in"]}
+{"test":"new-wording","arm":"kind-word","seed":2629,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Proceed","⟳ Customize","Next","Not now"]}
+{"test":"new-wording","arm":"kind","seed":2630,"change":"rename","flow":"dialog","saved":false,"exact":false,"lost":true,"pressed":["Not now"]}
+{"test":"new-wording","arm":"kind-abs","seed":2629,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Proceed","⟳ Customize","Next","Not now"]}
+{"test":"new-wording","arm":"kind-abs","seed":2630,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}
+{"test":"new-wording","arm":"label","seed":2629,"change":"rename","flow":"wizard","saved":false,"exact":false,"lost":true,"pressed":["Proceed","Previous","⟳ Customize","Next","Not now"]}
+{"test":"new-wording","arm":"kind-word","seed":2630,"change":"rename","flow":"quickadd","saved":false,"exact":false,"lost":true,"pressed":["⟳ Edit layout","Put it in","Throw away"]}
+{"test":"new-wording","arm":"label","seed":2630,"change":"rename","flow":"dialog","saved":true,"exact":false,"lost":false,"pressed":["Keep"]}

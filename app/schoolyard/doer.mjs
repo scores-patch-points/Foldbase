@@ -194,7 +194,7 @@ export async function whichField(ask, what, fields) {
 }
 
 /** fill the dialog that is open from a request and save it: { saved, tries, filled } */
-export async function fillDialog(request, { driver, ask, today, say = () => {}, read = null, pickBox = null, cube = null, belief = null, ground = null }) {
+export async function fillDialog(request, { driver, ask, today, say = () => {}, read = null, pickBox = null, cube = null, belief = null, ground = null, cells = null, attempts = 8 }) {
   if (ground) { pickBox = ground.pickBox; belief = ground.belief; }   // the plan (PLAN.md): stand on what she holds
   const days = Array.from({ length: 7 }, (_x, i) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + i); return `${d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })} ${d.toISOString().slice(0, 10)}`; });
   const wanted = await ask(`Today is ${days[0]}. The days ahead: ${days.join(', ')}.\nA person asks: ${request}\nGive the name of the event in their own words, its date as YYYY-MM-DD, and its start time as HH:MM on a 24-hour clock.`, object({ title: { type: 'string' }, date: { type: 'string' }, start: { type: 'string' } }));
@@ -213,9 +213,15 @@ export async function fillDialog(request, { driver, ask, today, say = () => {}, 
   const start = minutes(parts.start) ?? minutes(wanted.start), end = minutes(parts.end), date = String(wanted.date || '').split('-');
   say(`it reads: "${wanted.title}" on ${wanted.date} at ${wanted.start}`);
   const tried = new Set(), filled = {}, opened = new Set();
-  let synthesised = false;
+  let synthesised = false, lastChance = false;
+  const chain = {};  // for each part: the expectation and the act that put it in its box, so a later look can be tied to both
   const used = {};   // which box each part went into, so what is seen afterwards can be traced back to the choice
   const fieldFor = async (what, fields, part) => {
+    if (cells?.hold) {   // low is possibility: only a box that could hold the part is offered; high decides among those, and without one only at the last
+      const could = fields.filter((f) => cells.hold(part, f) === 'yes');
+      fields = could.length ? could : lastChance ? fields.filter((f) => cells.hold(part, f) !== 'no') : [];
+      if (!fields.length) return null;
+    }
     const box = pickBox ? await pickBox(part, fields) : await whichField(ask, what, fields);
     if (box) used[part] ??= `${box.label}|${box.placeholder || ''}`;   // the choice that put it there, not a later try
     return box;
@@ -224,11 +230,12 @@ export async function fillDialog(request, { driver, ask, today, say = () => {}, 
     const controls = await driver.controls(), by = (k) => controls.filter((c) => kindOf(c) === k);
     act('SIG', { boxes: controls.map((c) => c.label) });
     if (!synthesised) { act('SYN', { parts, boxes: controls.length }); synthesised = true; }
-    const put = async (c, v) => {
+    const put = async (c, v, part = null) => {
       if (!c) return;
-      const expected = cube?.record('DEF', { box: c.label, holds: String(v) });   // said before it is done
+      const expected = cube?.record('DEF', { box: c.label, placeholder: c.placeholder || '', holds: String(v), part });   // said before it is done
       const took = await driver.set(c.i, v);
-      act('CON', { box: c.label, value: String(v), took });
+      const done = act('CON', { box: c.label, value: String(v), took, part });
+      if (part && expected) chain[part] = { def: expected, con: done, box: c.label, placeholder: c.placeholder || '' };
       if (expected) { const seen = driver.value ? await driver.value(c.i) : null; cube.check(expected, { seen, right: seen === null ? null : String(seen) === String(v) }); }
       if (took) filled[c.label] = v;
     };
@@ -249,37 +256,64 @@ export async function fillDialog(request, { driver, ask, today, say = () => {}, 
     }
     let free = by('words').filter((c) => !c.value);
     if (parts.guest && !Object.values(filled).includes(parts.guest)) {   // once: a second typing overwrites another part
-      const shaped = free.find((c) => String(c.placeholder || '').includes('@'));
+      const shaped = free.find((c) => String(c.placeholder || '').includes('@') && (!cells?.hold || cells.hold('guest', c) !== 'no'));
       if (shaped) used.guest = `${shaped.label}|${shaped.placeholder}`;
       const box = shaped || (await fieldFor('the guest\'s e-mail address', free, 'guest'));
-      if (box) { await put(box, parts.guest); if (driver.enter) await driver.enter(box.i); free = free.filter((c) => c !== box); }
+      if (box) { await put(box, parts.guest, 'guest'); if (driver.enter) await driver.enter(box.i); free = free.filter((c) => c !== box); }
     }
-    if (parts.place && !Object.values(filled).includes(parts.place)) { const box = await fieldFor('the place', free, 'place'); if (box) { await put(box, parts.place); free = free.filter((c) => c !== box); } }
+    if (parts.place && !Object.values(filled).includes(parts.place)) { const box = await fieldFor('the place', free, 'place'); if (box) { await put(box, parts.place, 'place'); free = free.filter((c) => c !== box); } }
     if (wanted.title && !Object.values(filled).includes(String(wanted.title))) {
-      const box = free.length === 1 && !read ? free[0] : await fieldFor('the name of the event', free, 'name');
-      if (box) await put(box, String(wanted.title));
+      const box = free.length === 1 && !read && !cells?.hold ? free[0] : await fieldFor('the name of the event', free, 'name');
+      if (box) await put(box, String(wanted.title), 'name');
     }
   };
   const absent = () => { for (const [part, value] of Object.entries(parts)) if (value && !Object.values(filled).some((v) => String(v).toLocaleLowerCase() === String(value).toLocaleLowerCase())) act('NUL', { part, value, why: 'asked for and put nowhere' }); };
-  for (let attempt = 1; attempt <= 8; attempt++) {   // typed: a wizard has several steps, a loop has no end
+  // the cells she stands on, when they are wired in (whole-PREREG.md): NUL at Ground tells a new step from a press that did nothing;
+  // SIG at Ground asks where a part with no place might be, before asking what saves
+  const boxSet = async () => JSON.stringify((await driver.controls()).map((c) => `${c.type}|${c.label}`).sort());
+  const forms = new Set(), looked = new Set();
+  for (let attempt = 1; attempt <= attempts; attempt++) {   // typed: a wizard has several steps, a loop has no end
     await fill();
     // parts of the form that are folded away or behind a tab: open each once, and fill what appears
     if (driver.openers) for (let o = (await driver.openers()).find((x) => !opened.has(x.text)); o; o = (await driver.openers()).find((x) => !opened.has(x.text))) {
       opened.add(o.text);
       act('SEG', { opened: o.text });
-      await driver.click(await driver.openerBox(o.i));
+      const at = await driver.openerBox(o.i);
+      if (!at) continue;   // it was drawn again between being listed and being pressed
+      await driver.click(at);
       await fill();
     }
     // what she has seen a button do before: one that never saves is not offered, one that does is pressed first
-    const buttons = (await driver.dialogButtons()).filter((b) => !tried.has(b.text) && !opened.has(b.text) && belief?.(b.text) !== false);
+    const open = (await driver.dialogButtons()).filter((b) => !tried.has(b.text) && !opened.has(b.text));
+    let buttons = open.filter((b) => belief?.(b.text) !== false);
+    if (!buttons.length && ground?.retest) buttons = open;   // a belief that nothing else saves is tested again when nothing else is left: it must stay revisable
     if (!buttons.length) { absent(); return { saved: false, tries: attempt, filled, tried: [...tried] }; }
+    let settles = null;
+    if (cells?.settle) {
+      const here = await boxSet(), held = Object.values(filled).map((v) => String(v).toLocaleLowerCase());
+      const missing = [['the name of the event', wanted.title], ['the place', parts.place], ['the guest', parts.guest]].filter(([, v]) => v && !held.includes(String(v).toLocaleLowerCase())).map(([w]) => w);
+      if (missing.length && !looked.has(here)) {
+        looked.add(here);
+        const names = buttons.map((b) => b.text);
+        const { button: way } = await ask(`A calendar event form has no box yet for ${missing.join(' and ')}. It has these buttons: ${names.map((t) => `"${t}"`).join(', ')}.\nWhich button would show more of the form, where that could be filled in? Answer "none" if none of them would.`, object({ button: { type: 'string', enum: [...names, 'none'] } }));
+        if (names.includes(way)) { settles = way; act('SIG', { missing, way }); }
+      }
+    }
     const known = buttons.find((b) => belief?.(b.text) === true);
-    const which = known ? known.text : (await ask(`A calendar event form is filled in and has these buttons: ${buttons.map((b) => `"${b.text}"`).join(', ')}.\nWhich button saves the event?`, object({ button: { type: 'string', enum: buttons.map((b) => b.text) } }))).button;
+    const percepts = ground?.perceive ? await ground.perceive(buttons) : null;   // what she can see of each button, never its label
+    const drawn = ground?.choose?.(buttons.map((b) => b.text), percepts);   // a text: the one she presses; a list: the ones tied, for the model to choose among; none: as before
+    const pool = Array.isArray(drawn) ? buttons.filter((b) => drawn.includes(b.text)) : buttons;
+    const which = settles ?? (typeof drawn === 'string' ? drawn : known ? known.text : (await ask(`A calendar event form is filled in and has these buttons: ${pool.map((b) => `"${b.text}"`).join(', ')}.\nWhich button saves the event?`, object({ button: { type: 'string', enum: pool.map((b) => b.text) } }))).button);
     const button = buttons.find((b) => b.text === which) || buttons[0];
     say(`try ${attempt}: fills ${Object.entries(filled).map(([k, v]) => `${k}=${v}`).join(', ')}; presses "${button.text}"`);
+    if (cells?.hold && belief?.(button.text) === true) { lastChance = true; await fill(); lastChance = false; }   // the form has shown what it will
     tried.add(button.text);
+    let before = null;
+    if (cells?.nul) { forms.add(await boxSet()); before = await cells.nul.watch(); }
     const hoped = cube?.record('DEF', { press: button.text, then: 'the event is saved and seen' });
-    await driver.click(await driver.buttonBox(button.i));
+    const at = await driver.buttonBox(button.i);
+    if (!at) { tried.delete(button.text); continue; }   // drawn again between being listed and being pressed: look again
+    await driver.click(at);
     act('CON', { pressed: button.text });
     if (hoped) { const open = driver.windowOpen ? await driver.windowOpen() : null; cube.check(hoped, { windowOpen: open, shown: driver.shows && open === false ? await driver.shows(wanted.title) : null }); }
     const still = driver.windowOpen ? await driver.windowOpen() : (await driver.dialogButtons()).length > 0;
@@ -287,9 +321,13 @@ export async function fillDialog(request, { driver, ask, today, say = () => {}, 
     if (!still) ground?.met(button.text, driver.shows ? await driver.shows(wanted.title) : true);
     // a window that is gone proves nothing: it may have been cancelled. The thing made has to be seen
     if (!still) absent();
-    if (!still && driver.shows && !(await driver.shows(wanted.title))) return { saved: false, tries: attempt, filled, used, button: button.text, tried: [...tried], lost: true };
-    if (!still) return { saved: true, tries: attempt, filled, used, button: button.text, tried: [...tried] };
+    if (!still && driver.shows && !(await driver.shows(wanted.title))) return { saved: false, tries: attempt, filled, used, chain, button: button.text, tried: [...tried], lost: true };
+    if (!still) return { saved: true, tries: attempt, filled, used, chain, button: button.text, tried: [...tried] };
+    if (before && cells.nul.changed(before, await cells.nul.look())) {
+      const now = await boxSet();
+      if (!forms.has(now)) { forms.add(now); tried.clear(); act('NUL', { pressed: button.text, why: 'the form moved on' }); }
+    }
     say('  the form is still open');
   }
-  return { saved: false, tries: 8, filled, used, tried: [...tried] };
+  return { saved: false, tries: attempts, filled, used, chain, tried: [...tried] };
 }
