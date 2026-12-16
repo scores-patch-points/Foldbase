@@ -46,8 +46,13 @@ export const NOTE_SENT = [
   'Your Foldbase app files it away by itself. Deleting one can permanently break or lose part of the shared records on this device.',
   'You cannot read it: it is scrambled with a key only the network\'s members hold, so there is nothing here to review or act on.',
   'If it keeps arriving and you do not want it, ask the network\'s owner to remove this address.'].join('\n');
-/** the subject people see in a mailbox list: it says what to do (nothing) and where this piece sits. A SENT piece also carries a short random mark, so that a mailbox never folds two pieces into one conversation */
-export const subjectOf = ({ index, count, salt }) => `Foldbase locked data: DO NOT DELETE (piece ${index + 1} of ${count})${salt ? ` ${salt}` : ''}`;
+/** The subject and the sender of a message carry no product word and nothing the same in every message, so that a search of a mailbox for one cannot find the rest: each is a fresh random mark
+ *  (the sender at a domain no mail can come from, `.invalid`, where the provider's own call does not set it). Neither is READ: a listing reads the piece from the provider's preview text and
+ *  a read from the X-Foldbase line or the text part, so nothing depends on them. What is still in the message, and said so it is not assumed: the plain note to whoever opens the mailbox
+ *  (NOTE, which does name the product, on purpose, so that nobody deletes a piece), the X-Foldbase line, the `fb:` mark, the attachment's name, and the `.invalid` domain. Typed gap. */
+const mark = (bytes) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((x) => x.toString(16).padStart(2, '0')).join('');
+export const subjectOf = () => mark(6);
+export const senderOf = () => `${mark(8)}@mail.invalid`;
 
 import { activationIndex } from './cache.mjs';
 
@@ -88,11 +93,11 @@ export async function buildPack(objs) {
 /** an RFC 822 message for one shard: the text part (read from the preview) and the bytes as an attachment; headers say the same, for exact reading. The mailbox's insert and
  *  JMAP's import take this as it is. */
 export function shardMessage({ name, index, count, total, whole, part, bytes, to, note }) {
-  const edge = `fb${[...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, '0')).join('')}`, salt = to ? edge.slice(2, 8) : '';
+  const edge = `fb${mark(8)}`, me = senderOf();
   const lines = b64(bytes).match(/.{1,76}/g) || [];   // regex-ok: wrapping base64 at 76 characters
   return [
-    'From: Foldbase <foldbase@foldbase.invalid>', `To: ${to || 'Foldbase <foldbase@foldbase.invalid>'}`, `Subject: ${subjectOf({ index, count, salt })}`, `Date: ${new Date().toUTCString()}`,
-    `Message-ID: <${edge}@foldbase.invalid>`, `X-Foldbase: 1 ${name} ${index}/${count} ${total} ${whole} ${part}`, 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${edge}"`, '',
+    `From: ${me}`, `To: ${to || me}`, `Subject: ${subjectOf()}`, `Date: ${new Date().toUTCString()}`,
+    `Message-ID: <${edge}@mail.invalid>`, `X-Foldbase: 1 ${name} ${index}/${count} ${total} ${whole} ${part}`, 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${edge}"`, '',
     `--${edge}`, 'Content-Type: text/plain; charset=utf-8', '', `${MARK}${name} ${index}/${count}`, ...(note || NOTE).split('\n'), '',
     `--${edge}`, 'Content-Type: application/octet-stream; name="locked.bin"', 'Content-Transfer-Encoding: base64', 'Content-Disposition: attachment; filename="locked.bin"', '', ...lines, '', `--${edge}--`, '',
   ].join('\r\n');

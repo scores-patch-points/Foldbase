@@ -244,8 +244,13 @@ export function manyCarrier(sources, { memory = new Map(), clock = () => perform
 // the mailbox's account, for a route one person owns), so the same name comes out differently in every account. It is made the same way each time within one account
 // (the nonce is a keyed hash of the name), so a name already taken is still refused by the route itself (409), as it was.
 //   s1/<seal>   a log segment        b1/<seal>   a file's object (blob/<64 hex>), on a route that has an account to salt it with
-// A route that is shared (a relay, a mailbox server) has no account: the salt is empty, so every member makes the same name, which is what they need to find each other.
-// What is still readable to the route: that something was put, when, and how big (sizes are not hidden here). Old names, written before this, are still read, and listed as they are.
+// A route with no account (a relay, a mailbox server, a drive that cannot name its account) is salted with its OWN ADDRESS (`raw.routeUri`, given by whoever made the route: the address
+// the space's link names, without a token after #, without a closing slash). Every member names the same route the same way, so they still find each other there, and two places never
+// hold the same sealed name for one segment: a relay and a drive that held it for the same space were joined by it. A route that does not know its address (a bare carrier handed in by a
+// test or a caller) is salted with nothing, as it always was. Typed gap: two spellings of one address are two routes here, and the address is not checked to be the one reached.
+// Names sealed before this, under an empty salt on a route that has no account, are still opened, listed, read, refused when taken (409) and kept in the form they have: nothing is written
+// twice, and nothing written before is lost. What is still readable to the route: that something was put, when, and how big (sizes are hidden by veil.mjs, not here).
+// A device on the older code does not open the names the newer one writes on such a route: a space whose devices run both is read in full by the new, and only in part by the old.
 const SEAL_KINDS = { seg: 's1/', blob: 'b1/' };
 const NAME_TAG = 64;   // typed gap: the bits of check on a sealed name, chosen so that one still fits in a mailbox's short preview
 const nameKeyCache = new Map();
@@ -283,17 +288,24 @@ export function nameSealer(keyHex) {
 }
 // what a route knows about itself, kept on the route's own object for as long as it is held
 const SALTS = new WeakMap(), FORMS = new WeakMap(), OPENED = new WeakMap();
+/** a route's own address as a salt: what it is called in the link, without a token that rides after #, without a closing slash. '' when the route does not know its address. */
+export const routeSalt = (uri) => (typeof uri === 'string' && uri ? `route|${uri.split('#')[0].replace(/\/+$/, '')}` : '');   // regex-ok: a closing slash of an address
 const saltOf = (raw) => () => {
   let p = SALTS.get(raw);
-  if (!p) { p = Promise.resolve(raw.account ? raw.account() : '').then(String); p.catch(() => { if (SALTS.get(raw) === p) SALTS.delete(raw); }); SALTS.set(raw, p); }   // a failed look-up is made again next time, never kept
+  if (!p) { p = Promise.resolve(raw.account ? raw.account() : routeSalt(raw.routeUri)).then(String); p.catch(() => { if (SALTS.get(raw) === p) SALTS.delete(raw); }); SALTS.set(raw, p); }   // a failed look-up is made again next time, never kept
   return p;
 };
+/** the salt names were sealed under before a route with no account was salted with its address: empty. Only a route that has an address and no account has an earlier one; any other is salted as it was. */
+const earlierSalt = (raw) => (!raw.account && routeSalt(raw.routeUri) ? '' : null);
 const mapOf = (weak, raw) => weak.get(raw) || weak.set(raw, new Map()).get(raw);
-/** a sealed name opened, remembered: a long listing is not opened again at every pass */
-const opener = (raw, sealer, kind, salt) => async (wire) => {
+/** a sealed name opened, remembered: a long listing is not opened again at every pass. Gives { name, old } (`old`: it is under the earlier salt), or null if it is not this space's. */
+const opener = (raw, sealer, kind, salt, earlier = null) => async (wire) => {
   const cache = mapOf(OPENED, raw), k = `${sealer.id}|${wire}`;
   if (cache.has(k)) return cache.get(k);
-  const name = await sealer.open(kind, await salt(), wire); if (cache.size > 100_000) cache.clear(); cache.set(k, name); return name;
+  let hit = null, name = await sealer.open(kind, await salt(), wire);
+  if (name !== null) hit = { name, old: false };
+  else if (earlier !== null && (name = await sealer.open(kind, earlier, wire)) !== null) hit = { name, old: true };
+  if (cache.size > 100_000) cache.clear(); cache.set(k, hit); return hit;
 };
 
 /** On a route that has an account (a mailbox, a drive), a file's object names, `blob/<64 hex>`, are sealed too: they are the same in every copy of a space that holds the
@@ -305,7 +317,7 @@ export function sealedBlobNames(raw, sealer) {
   w.list = async () => {
     const out = new Set();
     for (const n of await raw.list()) {
-      if (n.startsWith(SEAL_KINDS.blob)) { const o = await open(n); if (o) { out.add(o); forms.set(`blob|${o}`, 'sealed'); } }   // not this space's: not listed
+      if (n.startsWith(SEAL_KINDS.blob)) { const o = await open(n); if (o) { out.add(o.name); forms.set(`blob|${o.name}`, 'sealed'); } }   // not this space's: not listed
       else { out.add(n); if (isFileObject(n)) forms.set(`blob|${n}`, 'plain'); }
     }
     return [...out];
@@ -344,24 +356,28 @@ export function segmentCarrier(raw, key, tag, sealer = null) {
       },
     };
   }
-  const salt = saltOf(raw), open = opener(raw, sealer, 'seg', salt), forms = mapOf(FORMS, raw), form = (n) => forms.get(`seg|${n}`);
-  // what the route is asked for: the sealed name, or the old plain one where that is what was listed
+  const salt = saltOf(raw), earlier = earlierSalt(raw), open = opener(raw, sealer, 'seg', salt, earlier), forms = mapOf(FORMS, raw), form = (n) => forms.get(`seg|${n}`);
+  // a name is found in one of three forms: sealed under this route's salt ('sealed'), sealed under the earlier, empty one ('old'; only where there is one), or as it was written before names were sealed ('plain').
+  // Which one is learned from the listing, and kept: what is held in a form is read, refused when taken, and removed in that form.
+  const wire = async (n, f) => sealer.seal('seg', f === 'old' ? earlier : await salt(), n);
+  // what the route is asked for: the sealed name, or the older form where that is what was listed
   const view = {
     list: () => raw.list(),
     async get(n) {
       if (isFileObject(n) || form(n) === 'plain') return raw.get(n);
-      const x = await raw.get(await sealer.seal('seg', await salt(), n)); if (x) { forms.set(`seg|${n}`, 'sealed'); return x; }
-      if (form(n) === 'sealed') return null;
+      const f = form(n) === 'old' ? 'old' : 'sealed', x = await raw.get(await wire(n, f)); if (x) { forms.set(`seg|${n}`, f); return x; }
+      if (form(n) === 'sealed' || form(n) === 'old') return null;
+      if (earlier !== null) { const o = await raw.get(await wire(n, 'old')); if (o) { forms.set(`seg|${n}`, 'old'); return o; } }   // written before a route with no account had an address to salt with
       const y = await raw.get(n); if (y) forms.set(`seg|${n}`, 'plain'); return y;
     },
-    async putNew(n, bytes) { if (isFileObject(n) || form(n) === 'plain') return raw.putNew(n, bytes); await raw.putNew(await sealer.seal('seg', await salt(), n), bytes); forms.set(`seg|${n}`, 'sealed'); },
+    async putNew(n, bytes) { if (isFileObject(n) || form(n) === 'plain') return raw.putNew(n, bytes); const f = form(n) === 'old' ? 'old' : 'sealed'; await raw.putNew(await wire(n, f), bytes); forms.set(`seg|${n}`, f); },
   };
   return {
     inner: raw,
     async list() {
       const out = new Set();
       for (const n of await raw.list()) {
-        if (n.startsWith(SEAL_KINDS.seg)) { const o = await open(n); if (o) { out.add(o); forms.set(`seg|${o}`, 'sealed'); } }   // not this space's, or from another account: not listed
+        if (n.startsWith(SEAL_KINDS.seg)) { const o = await open(n); if (o) { out.add(o.name); forms.set(`seg|${o.name}`, o.old ? 'old' : 'sealed'); } }   // not this space's, or from another account: not listed
         else if (!n.startsWith(SEAL_KINDS.blob)) { out.add(n); if (!isFileObject(n)) forms.set(`seg|${n}`, 'plain'); }
       }
       return [...out];
@@ -369,10 +385,14 @@ export function segmentCarrier(raw, key, tag, sealer = null) {
     async get(name) { try { return await getObject(view, key, name, SEGMENT); } catch (e) { if (e.broken) return null; throw e; } },
     ...(raw.verify === false ? { verify: false } : {}),
     /** a mark that changes when what the place holds under this name may have changed, or undefined where the place cannot say */
-    async version(name) { if (!raw.version) return undefined; if (isFileObject(name) || form(name) === 'plain') return raw.version(name); return (await raw.version(await sealer.seal('seg', await salt(), name))) ?? raw.version(name); },
+    async version(name) {
+      if (!raw.version) return undefined; if (isFileObject(name) || form(name) === 'plain') return raw.version(name);
+      if (form(name) === 'old') return raw.version(await wire(name, 'old'));
+      return (await raw.version(await wire(name, 'sealed'))) ?? (earlier !== null ? await raw.version(await wire(name, 'old')) : undefined) ?? raw.version(name);
+    },
     putNew(name, bytes) {
       let of = null;   // the content's hash, worked out only if it has to be cut up
-      // a piece's name is the same in every copy unless the route's account is in it
+      // a piece's name is the same in every copy unless the route's account (or its address) is in it
       const pieceName = async (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/1|${tag}|${(of ||= hex(sha256(bytes)))}|${size}|${i}|${await salt()}`)))}`;
       return putObject(view, key, name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
     },
