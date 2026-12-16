@@ -1964,13 +1964,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async readLocked(cardName, { aad = 'eodb-file/1' } = {}) {
       const ring = await space.lockRing();
       if (!ring.size) return null;
-      const ringFn = (e) => ring.get(e) || null;
+      const keys = [...ring].map(([lock, key]) => Reseal.lockHandle(key, lock));
       const rs = await routes();
       for (const r of rs) {
         if (!r.raw || typeof r.raw.get !== 'function') continue;
         let bytes; try { bytes = await r.raw.get(cardName); } catch (e) { continue; }
-        if (!bytes || !E.isEnvelope(bytes)) continue;
-        const plain = await E.open(bytes, { ring: ringFn, aad, name: cardName });
+        if (!bytes || bytes.length < E.OVERHEAD) continue;
+        const plain = await E.open(bytes, { ring: keys, aad, name: cardName });
         if (plain) return plain;
       }
       return null;
@@ -2173,7 +2173,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         if (out.length === full.length) continue;
         if (!out.length) { skipped.push({ name: head.name, why: 'no-readers' }); continue; }
         let object = null;
-        for (const r of live) { try { const b = await r.raw.get(head.name); if (b && E.isEnvelope(b)) { object = b; break; } } catch (e) { /* next route */ } }
+        for (const r of live) { try { const b = await r.raw.get(head.name); if (b && b.length >= E.OVERHEAD) { object = b; break; } } catch (e) { /* next route */ } }
         if (!object) { skipped.push({ name: head.name, why: 'gone-from-routes' }); continue; }
         let plain = null;
         try { plain = await Reseal.openLocked(object, head, { unwrap: uw, aad: 'eodb-file/1', name: head.name }); } catch (e) { /* unopenable here */ }

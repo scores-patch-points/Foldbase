@@ -5,7 +5,7 @@
 // Nothing here names or assumes a particular server: the relay address is data in the share link.
 import { PharosError, sha256 } from './vendor/pharos/core.mjs';
 import { PASS_HEADER, KEY_HEADER, OWNER_ONLY, passFor } from './keys/def-ground/box.mjs';
-import { seal as sealEnvelope, open as openEnvelope, isEnvelope, EPOCH_LEN, ZERO_EPOCH, OVERHEAD } from './keys/ins-figure/envelope.mjs';
+import { seal as sealEnvelope, open as openEnvelope, fits as tagFits, tagKeyOf, EPOCH_LEN, OVERHEAD } from './keys/ins-figure/envelope.mjs';
 import { BUCKETS, bucketFor, padTo } from './commons-cover.mjs';
 const te = new TextEncoder();
 const httpErr = (r, what) => Object.assign(new Error(`relay ${what} failed: ${r.status}`), { status: r.status });
@@ -66,14 +66,16 @@ export function mailboxCarrier(base, token, { waitMs } = {}) {
 }
 export const parseMailboxRoute = (uri) => { const body = uri.slice('mailbox:'.length), i = body.lastIndexOf('#'); return i < 0 ? { base: body, token: '' } : { base: body.slice(0, i), token: decodeURIComponent(body.slice(i + 1)) }; };
 
-// the epoch id of a key made here: what an object's wrap says it is under, so that a reader with several keys can pick the right one. Kept beside the key, not inside it (a CryptoKey cannot be read back).
-const EPOCHS = new WeakMap();
-export const epochIdOf = (hex) => sha256(te.encode(`eodb-keyid/1|${hex}`)).slice(0, EPOCH_LEN);   // the same id the engine's key-change entries name a key by (its `keyId`), so an object and a `rekey` entry speak of one epoch the same way
-export const importKey = async (hex) => { const k = await globalThis.crypto.subtle.importKey('raw', Uint8Array.from(hex.match(/../g), (x) => parseInt(x, 16)), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']); EPOCHS.set(k, epochIdOf(hex)); return k; };
+// what is known of a key made here, kept beside it (a CryptoKey cannot be read back): its tag key, which marks what is sealed under it (envelope.mjs), and its epoch id, which is in the clear on objects from before the tag.
+const EPOCHS = new WeakMap(), TAGS = new WeakMap();
+export const epochIdOf = (hex) => sha256(te.encode(`eodb-keyid/1|${hex}`)).slice(0, EPOCH_LEN);   // the same id the engine's key-change entries name a key by (its `keyId`)
+export const importKey = async (hex) => { const k = await globalThis.crypto.subtle.importKey('raw', Uint8Array.from(hex.match(/../g), (x) => parseInt(x, 16)), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']); EPOCHS.set(k, epochIdOf(hex)); TAGS.set(k, tagKeyOf(hex)); return k; };
+/** a key as the envelope takes it */
+export const handleOf = (key) => ({ key, tag: TAGS.get(key) || null, epoch: EPOCHS.get(key) || null });
 export const newSpaceKey = () => [...globalThis.crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** Every object is written in the envelope (envelope.mjs): a content key of its own, wrapped under this key. Both kinds are read: one written before envelopes (a bare IV and ciphertext under the network key)
- *  still opens, and nothing is written that way any more. `ring(epochHex)` may give the keys of earlier epochs. */
+ *  still opens, and nothing is written that way any more. `ring` may be a list of further keys (earlier epochs) to read with. */
 export function sealedCarrier(inner, key, { aad = 'eodb-seg/1', ring = null } = {}) {
   return {
     inner,
@@ -83,10 +85,11 @@ export function sealedCarrier(inner, key, { aad = 'eodb-seg/1', ring = null } = 
   };
 }
 /** seal bytes under the network key, in the envelope. For a carrier's objects and for anything else sealed under that key (an introduction, a code a person carries). `name` is what the bytes are bound to. */
-export const sealBytes = (key, aad, name, bytes) => sealEnvelope(bytes, { key, epoch: EPOCHS.get(key) || ZERO_EPOCH, aad, name });
+export const sealBytes = (key, aad, name, bytes) => sealEnvelope(bytes, { ...handleOf(key), aad, name });
 /** open either kind: an envelope, or what was sealed before envelopes (a bare IV and ciphertext under the network key). null if it will not open. */
 export async function openBytes(key, aad, name, sealed, ring = null) {
-  if (isEnvelope(sealed)) { const p = await openEnvelope(sealed, { key, ring, aad, name }); if (p) return p; }
+  const keys = [...(ring || []), key].filter(Boolean).map(handleOf), p = await openEnvelope(sealed, { ring: keys, aad, name }); if (p) return p;
+  if (!key || keys.some((h) => tagFits(sealed, h.tag))) return null;   // marked for a key held here and it did not open: it is not one of the old bare ones either
   try { return new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.slice(0, 12), additionalData: te.encode(`${aad}|${name}`) }, key, sealed.slice(12))); }
   catch (err) { return null; }
 }
@@ -403,6 +406,8 @@ export function sealedBlobNames(raw, sealer) {
  *  key, so that pieces sealed under one key are never taken for pieces sealed under another. With a `sealer` the names are sealed too (above);
  *  without one, as before: a carrier between two connected devices, or a file passed by hand, has no third party to hide a name from. */
 export function segmentCarrier(raw, key, tag, sealer = null) {
+  // what a piece's name is made with: a secret of the key's where it is known. `tag` alone is the epoch id, which older objects carry in the clear.
+  const secret = TAGS.has(key) ? hex(sha256(te.encode(`eodb-seg-piece-key/1|${hex(TAGS.get(key))}`))) : tag;
   if (!sealer) {
     return {
       inner: raw,
@@ -412,7 +417,7 @@ export function segmentCarrier(raw, key, tag, sealer = null) {
       ...(raw.verify === false ? { verify: false } : {}), version: (name) => (raw.version ? raw.version(name) : undefined),
       putNew(name, bytes) {
         let of = null;   // the content's hash, worked out only if it has to be cut up
-        const pieceName = (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/1|${tag}|${(of ||= hex(sha256(bytes)))}|${size}|${i}`)))}`;
+        const pieceName = (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/2|${secret}|${(of ||= hex(sha256(bytes)))}|${size}|${i}`)))}`;
         return putObject(raw, key, name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
       },
     };
@@ -454,7 +459,7 @@ export function segmentCarrier(raw, key, tag, sealer = null) {
     putNew(name, bytes) {
       let of = null;   // the content's hash, worked out only if it has to be cut up
       // a piece's name is the same in every copy unless the route's account (or its address) is in it
-      const pieceName = async (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/1|${tag}|${(of ||= hex(sha256(bytes)))}|${size}|${i}|${await salt()}`)))}`;
+      const pieceName = async (size, i) => `blob/${hex(sha256(te.encode(`eodb-seg-piece/2|${secret}|${(of ||= hex(sha256(bytes)))}|${size}|${i}|${await salt()}`)))}`;
       return putObject(view, key, name, bytes, SEGMENT, { wholeUpTo: Infinity, takenIsFine: false, pieceName, held: async () => new Set(await raw.list()) });
     },
   };

@@ -1,8 +1,8 @@
 // reseal.mjs: the Resealer (REC·Figure). Lock ONE object so that only the readers named for it can open it, and lock it again, for fewer readers, without touching the network's key. Pure: bytes in, bytes out, no routes,
 // no engine. The design, and what the engine would have to change, is SCOPES.md in this folder.
 //
-// THE SHAPE. A lock has a key `L` of its own (32 random bytes, made here and never returned or written). The object is sealed in the ordinary envelope (envelope.mjs) whose epoch is the lock itself: its id is a hash of `L`,
-// so it is read by the same code, given `L` by that id (the `ring` that `open` already takes). `L` exists only as WRAPS, one for each reader, made by a function the caller gives for that reader: the engine's own `sealFor` to
+// THE SHAPE. A lock has a key `L` of its own (32 random bytes, made here and never returned or written). The object is sealed in the ordinary envelope (envelope.mjs) under `L`, marked with `L`'s own tag key like any other,
+// so it is read by the same code (`lockHandle` gives a lock's key as the envelope takes it). The lock's id, a hash of `L`, is in the card and no longer on the object. `L` exists only as WRAPS, one for each reader, made by a function the caller gives for that reader: the engine's own `sealFor` to
 // a device's box key (`deviceWrap`), or a person's own secret (recovery.mjs `wrapLink`, as keylogin.mjs does). A wrap is bytes this file does not look inside. The wraps travel in a CARD: the lock's id, which number it is
 // (`gen`), the lock it replaces (`prev`), the object's name, the address it is for, the time, the wraps (sorted, and with no name of a reader on them: a reader tries each), and a signature by whoever made it.
 //
@@ -39,7 +39,10 @@ const isHex = (v, n) => typeof v === 'string' && v.length === n && Array.from(v)
 const clear = (v) => typeof v === 'string' && v !== '' && isLine(v) && !v.includes('\r');
 const isTime = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString() === v;   // one way to write a time, so that a later one sorts later as text, which is how access.mjs compares
 
-const keyOf = (L) => crypto.subtle.importKey('raw', L, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+const HANDLES = new WeakMap();
+const keyOf = async (L) => { const k = await crypto.subtle.importKey('raw', L, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']); HANDLES.set(k, { key: k, tag: E.tagKeyOf(hex(L)) }); return k; };
+/** a lock's key as the envelope takes it (with its tag key, where it was made here); `lock` is the lock's id, for an object from before ids came off the front */
+export const lockHandle = (key, lock = null) => ({ ...(HANDLES.get(key) || { key }), epoch: lock ? unhex(lock) : null });
 /** the id of a lock: a hash of its key under a name of its own, so it names the lock and gives nothing of the key (and is not mistaken for an epoch key's id) */
 const lockIdOf = async (L) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(`eodb-lockid/1|${hex(L)}`))).subarray(0, E.EPOCH_LEN));
 
@@ -91,7 +94,7 @@ export async function lockObject(plain, { space, addr, name, from = null, aad, r
   if (!Array.isArray(readers) || !readers.length) bad('NO_READERS', 'a lock needs at least one reader, or nobody could open it');
   const L = crypto.getRandomValues(new Uint8Array(32));
   try {
-    const lock = await lockIdOf(L), key = await keyOf(L), object = await E.seal(plain, { key, epoch: unhex(lock), aad, name }), wraps = [];
+    const lock = await lockIdOf(L), key = await keyOf(L), object = await E.seal(plain, { ...lockHandle(key), aad, name }), wraps = [];
     for (const wrap of readers) {
       let w; try { w = await wrap(new Uint8Array(L)); } catch (e) { bad('BAD_READER', `a reader could not be wrapped to: ${String(e && e.message || e)}`); }
       if (!(w instanceof Uint8Array) || !w.length) bad('BAD_READER', 'a reader gave no wrap');
@@ -102,7 +105,7 @@ export async function lockObject(plain, { space, addr, name, from = null, aad, r
   card.sig = typeof sign.statement === 'function'
     ? await sign.statement(lockText(card.lock, card.gen, card.by))
     : signBytes(sign.priv, te.encode(cardText(card)));
-    const back = await E.open(object, { ring: (e) => (e === lock ? key : null), aad, name });
+    const back = await E.open(object, { ring: [lockHandle(key)], aad, name });
     if (!back || !same(back, plain)) bad('NOT_OPENABLE', 'the lock made does not open: nothing is returned');
     return { object, card };
   } finally { L.fill(0); }
@@ -111,11 +114,11 @@ export async function lockObject(plain, { space, addr, name, from = null, aad, r
 /** open a locked object: `unwrap(wrapBytes)` is the reader's own, and gives back the 32 bytes or nothing; each wrap in the card is tried, and a key that is not this lock's (another object's wrap, a made-up answer) is not used. null if nothing opens. */
 export async function openLocked(object, card, { unwrap, aad, name } = {}) {
   try {
-    if (!(object instanceof Uint8Array) || !card || !Array.isArray(card.wraps) || typeof unwrap !== 'function' || !E.isEnvelope(object) || E.epochOf(object) !== card.lock) return null;
+    if (!(object instanceof Uint8Array) || !card || !Array.isArray(card.wraps) || typeof unwrap !== 'function' || object.length < E.OVERHEAD) return null;
     for (const w of card.wraps) {
       let L; try { L = await unwrap(unb64u(w)); } catch (e) { continue; }
       if (!(L instanceof Uint8Array) || L.length !== 32 || await lockIdOf(L) !== card.lock) continue;
-      const key = await keyOf(L), plain = await E.open(object, { ring: (e) => (e === card.lock ? key : null), aad, name: name === undefined ? card.name : name });
+      const key = await keyOf(L), plain = await E.open(object, { ring: [lockHandle(key, card.lock)], aad, name: name === undefined ? card.name : name });
       if (plain) return plain;
     }
     return null;
