@@ -269,11 +269,17 @@ test('a guest cannot bring back a mark the owner took away from a device', async
 
 /** deliver entries to a device as the network would: through its own admission check, and only what that lets in */
 function deliver(to, rootPub, ents) {
-  const h = to._handle, have = new Set(to.raw().map((e) => e.id)), cands = ents.filter((e) => !have.has(e.id));
-  const verdict = admission(gate(h, { roots: { [rootPub]: true } }), h).filter(h, cands);
+  const h = to._handle, roots = { [rootPub]: true }, have = new Set(to.raw().map((e) => e.id)), cands = ents.filter((e) => !have.has(e.id));
+  const verdict = admission(gate(h, { roots }), h, undefined, roots).filter(h, cands);
   core.appendTo(h, h.writer + '.phr', cands.filter((e) => verdict.ok.has(e.id)));
   to.verify();
   return verdict.ok;
+}
+/** and as if they were in the log already, let in by a build from before the admission check knew whose a name is */
+function plant(to, ents) {
+  const h = to._handle, have = new Set(to.raw().map((e) => e.id));
+  core.appendTo(h, h.writer + '.phr', ents.filter((e) => !have.has(e.id)));
+  to.verify();
 }
 /** somebody who holds nothing but the space's link and a copy of the log, writing under `writer` with a key the link's key vouches for */
 function forge(link, from, writer, body) {
@@ -288,26 +294,30 @@ function forge(link, from, writer, body) {
 }
 const forgedPage = { doc: 'd1', public: true, name: 'index', title: 'Garden notes', blocks: [{ t: 'p', html: EVIL }] };
 
-test('a link holder cannot publish by writing under the name of a device the owner marked as theirs', async () => {
+test('an approval under the name of a device the owner marked as theirs counts only if that device signed it', async () => {
   const { owner, link, sync, join } = await household(), phone = await join();
   assert.equal(await owner.verifyMember(phone.devicePub, await phone.myCode()), true);
   owner.markMine(phone.devicePub);
   publish(owner);
   await sync();
   const f = forge(link, owner, `guest.${phone.devicePub.slice(0, 8)}.beef`, forgedPage);
-  assert.ok(deliver(owner, owner.rootPub, f.all).has(f.entry.id), 'the engine takes the entry: a link\'s key may grant any guest name');
-  assert.ok(owner.view().some((e) => e.id === f.entry.id && e.ok), 'and counts it');
-  assert.ok(isUp(owner) && !everything(owner).includes(EVIL), 'it is not the phone\'s word all the same');
+  assert.ok(!deliver(owner, owner.rootPub, f.all).has(f.entry.id), 'it is not let in');
+  plant(owner, f.all);
+  assert.ok(owner.raw().some((e) => e.id === f.entry.id), 'control: it is in the log');
+  assert.ok(!owner.viewAll().some((e) => e.id === f.entry.id), 'nor shown or counted once it is in the log');
+  assert.ok(isUp(owner) && !everything(owner).includes(EVIL), 'and it is not the phone\'s word');
 });
 
-test('a device puts its signature only on what it wrote: a link holder cannot have a marked device sign for it', async () => {
+test('a device puts its signature only on what it wrote, whatever name an entry is under', async () => {
   const { owner, link, sync, join } = await household(), phone = await join();
   assert.equal(await owner.verifyMember(phone.devicePub, await phone.myCode()), true);
   owner.markMine(phone.devicePub);
   publish(owner);
   await sync();
   const f = forge(link, phone, phone.writer, forgedPage);   // the phone's own writer name, which anyone can read off what it has written
-  assert.ok(deliver(phone, owner.rootPub, f.all).has(f.entry.id), 'the phone takes the entry in');
+  assert.ok(!deliver(phone, owner.rootPub, f.all).has(f.entry.id), 'the phone does not take the entry in');
+  plant(phone, f.all);
+  assert.ok(phone.raw().some((e) => e.id === f.entry.id), 'control: it is in the phone\'s log');
   await phone.settle();
   const signers = phone.raw().filter((e) => e.kind === 'signature' && e.body.ids.includes(f.entry.id)).map((e) => e.body.key);
   assert.deepEqual(signers, [f.key.pub], 'and does not sign it');
