@@ -66,6 +66,9 @@ test('2. previewOf, on rows alone: the person, their other device, everyone let 
   assert.deepEqual(p.why, { X: 'chosen', Y: 'let-in', Y2: 'same-person', Z: 'let-in', N: 'not-ready' });
   assert.deepEqual(p.unattributed, ['N', 'Q'], 'what the engine calls unattributed: nothing places N and Q'); assert.deepEqual(p.stay, ['Q'], 'but N goes anyway, so only Q is said to stay');
   assert.ok(!p.go.includes('W'), 'the founder\'s own entrant is not reached');
+  // whoever came in only on a link made for a device that goes because it cannot take a key, goes too; one that also came in by the founder's link does not
+  const more = AP.previewOf({ devices: [...devices, dev('V'), dev('T')], lineage: [...lineage, lin('V', ['N']), lin('T', ['N', null])], kin, self: 'F' }, ['X']);
+  assert.deepEqual(more.also, ['N', 'V']); assert.equal(more.why.V, 'let-in');
   // the same rows without what says Y2 is Y\'s: Y2 and Z are not found (what the founder cannot see, it does not guess)
   const alone = AP.previewOf({ devices, lineage, kin: new Map(), self: 'F' }, ['X']); assert.deepEqual(alone.pruned, ['X', 'Y'], 'no pair, no other device');
   // the founder\'s own key is never a person to cut, and a person who is gone still counts as a sponsor

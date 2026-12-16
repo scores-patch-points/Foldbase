@@ -108,14 +108,17 @@ const sameList = (a, b) => { const x = sorted(a || []), y = sorted(b || []); ret
 /**
  * what cutting `seeds` out would do, worked out and NOT done. Pure: it reads the rows the engine gives (`devices()`, `lineage()`) and the kin map (`H.samePerson`) and nothing else, and it follows the engine's own
  * `prune` step for step (the same `pruneSet`, the same founder's key left out, the same `unattributed`), so that what a person is shown is what `prune` then does. Two things the engine does that `pruneSet` does not say:
- * `removeDevices` also takes every device that cannot yet be given a new key (`ready: false`), so those go too (`also`); and the engine's `unattributed` counts them even though they go, so `stay` leaves them out.
+ * `removeDevices` also takes every device that cannot yet be given a new key (`ready: false`), and whoever came in only on links made for those, so both go too (`also`); and the engine's `unattributed` counts them even though they go, so `stay` leaves them out.
  * @param devices  space.devices()    @param lineage  space.lineage()    @param kin  Map from H.samePerson    @param self  this (the founder's) device key
  * @returns { pruned, also, go, why: { [pub]: 'chosen' | 'same-person' | 'let-in' | 'not-ready' }, unattributed, stay }  every list sorted
  */
 export function previewOf({ devices = [], lineage = [], kin = new Map(), self = null } = {}, seeds = []) {
   const who = new Map(lineage.map((l) => [l.pub, l.sponsors])), chosen = (seeds || []).filter((p) => p && p !== self);
   const pruned = H.pruneSet(chosen, { nodes: devices.map((d) => d.pub), sponsorsOf: (p) => who.get(p) || [], kin });
-  const also = devices.filter((d) => !d.ready && !pruned.includes(d.pub)).map((d) => d.pub).sort();
+  const also = devices.filter((d) => !d.ready && !pruned.includes(d.pub)).map((d) => d.pub), notReady = new Set(also);
+  // and whoever came in only on links made for people who go (the engine's removal takes them: engine.mjs goingWith)
+  for (let grew = true; grew;) { grew = false; for (const l of lineage) if (!pruned.includes(l.pub) && !also.includes(l.pub) && l.sponsors.length && l.sponsors.every((s) => s !== null && (pruned.includes(s) || also.includes(s)))) { also.push(l.pub); grew = true; } }
+  also.sort();
   // why each goes: the order they are reached in, from the person chosen (a device is "the same person" when reached through a pair, "let in" when through a link made for one that goes)
   const why = {}, queue = [...chosen]; for (const p of chosen) if (pruned.includes(p)) why[p] = 'chosen';
   while (queue.length) {
@@ -123,7 +126,7 @@ export function previewOf({ devices = [], lineage = [], kin = new Map(), self = 
     for (const q of pruned) if (!why[q] && (kin.get(p) || new Set()).has(q)) { why[q] = 'same-person'; queue.push(q); }
     for (const q of pruned) if (!why[q] && (who.get(q) || []).includes(p)) { why[q] = 'let-in'; queue.push(q); }
   }
-  for (const p of also) why[p] = 'not-ready';
+  for (const p of also) why[p] = notReady.has(p) ? 'not-ready' : 'let-in';
   const unattributed = lineage.filter((l) => !l.known && !pruned.includes(l.pub)).map((l) => l.pub).sort();
   return { pruned, also, go: sorted([...pruned, ...also]), why, unattributed, stay: unattributed.filter((p) => !also.includes(p)) };
 }
