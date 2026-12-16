@@ -43,6 +43,7 @@
     "app/hyphae/pair.mjs",
     "app/hyphae/reseal.mjs",
     "app/place-care.mjs",
+    "app/place-delete.mjs",
     "app/commons-clock.mjs",
     "app/commons-cover.mjs",
     "app/commons-dmd.mjs",
