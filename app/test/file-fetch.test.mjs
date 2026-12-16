@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openSpace, sha } from '../engine.mjs';
+import { openSpace, parseJoin, sha } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as N from '../net.mjs';
@@ -58,8 +58,9 @@ test('2. a file nobody asked for is not taken just because it could be, and was 
 test('3. a place that fails says why, and once it works the file is had and the trail says so', async () => {
   let bad = '';
   const r = await relay(), A = await open();
-  const J = await open({ join: await A.share({ routes: [`relay:${r.url}`] }), holdEverything: false, adapters: ruled({ get: (n) => { if (n === bad) throw refusal(502); } }) });
-  const hash = add(A, 'a.png', bytesOf(2000, 9)); bad = await A.blobName(hash);
+  const link = await A.share({ routes: [`relay:${r.url}`] });
+  const J = await open({ join: link, holdEverything: false, adapters: ruled({ get: (n) => { if (n === bad) throw refusal(502); } }) });
+  const hash = add(A, 'a.png', bytesOf(2000, 9)); bad = N.placeNames(N.nameSealer(parseJoin(link).key).placeKey(N.routeSalt(r.url))).wire(await A.blobName(hash));   // the relay's own name for it
   for (let i = 0; i < 3; i++) { await A.syncOnce(); await J.syncOnce(); }
   assert.equal(await J.fetchFile(hash), false);
   assert.match(words(J.fileTrail(hash))[0], /it answered with error 502$/, 'the reason the place gave, not "no place has it"');
