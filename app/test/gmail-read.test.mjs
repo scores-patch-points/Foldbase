@@ -138,7 +138,7 @@ test('the client file Google hands out fills the fields, and only the right kind
 });
 
 test('the own-app procedure: a command that can only hold a project id, the pages in order, the person pressing', () => {
-  const id = newProjectId(); assert.match(id, /^[a-z]{6}-[a-z]{6}-[0-9]{4}$/); assert.notEqual(id, newProjectId());
+  const id = newProjectId(); assert.match(id, /^[a-z]{6}-[a-z]{6}-[0-9]{4}$/); assert.notEqual(id, newProjectId());   // regex-ok: a project id
   assert.equal(projectName('tovela-ranuki-4821'), 'Tovela Ranuki');
   assert.equal(shellCommand(id), `gcloud projects create ${id} --name="${projectName(id)}" && gcloud services enable ${APIS.join(' ')} --project=${id}`);
   for (const no of ['x', 'a b', 'a;rm -rf /', '$(id)-project', 'Project', '']) assert.throws(() => shellCommand(no), /not a project id/, no);

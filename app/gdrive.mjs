@@ -16,25 +16,28 @@
 // one project (a web client and a desktop client) see the same app folder is not checked. Drive allows two files of one name: a create cannot be made atomic, so two devices
 // that make the same object at once leave two files; list() keeps the earliest one (createdTime, then id) so every device reads the same one. Drive's own limits (rate, size,
 // the person's storage quota) are met as errors, not planned for.
-import { signInWeb, isClientId, revoke } from './gmail-read.mjs';
+import { signInWeb, isClientId, revoke, endpoints } from './gmail-read.mjs';
 import { withRetry } from './mailstore.mjs';
 
 export const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-export const API = 'https://www.googleapis.com';
 const WAIT_MS = 30000;
 const FOLDER = 'appDataFolder';
+const at = () => endpoints(globalThis.EODB_GOOGLE_STANDIN || '');   // Google's addresses, or those of a stand-in on this computer (tests)
 
 /** the part of a route after `gdrive:` -> the client id, or null when it is not a Google client id (nothing else can be dialled, so a route can point a sign-in nowhere but Google) */
 export const parseRoute = (rest) => (isClientId(rest) ? String(rest) : null);
+/** a client id begins with its project's number. Two clients of one project are one app to Google, so a device signs in to a place with its own client when that is of the place's project. */
+export const sameProject = (a, b) => isClientId(a) && isClientId(b) && String(a).split('-')[0] === String(b).split('-')[0];
 
 // ---- the sign-in: in this page's memory only ----
-const tokens = new Map();   // client id -> { token, until }
+const tokens = new Map();   // the place's client id -> { token, until }
 export const savedToken = (clientId) => { const t = tokens.get(clientId); return t && t.until > Date.now() ? t.token : null; };
 export const forgetToken = (clientId) => { tokens.delete(clientId); };
 const ASK = { denied: 'You did not allow Foldbase to keep its locked data in your Google Drive.', missing: 'Google signed you in without access to the app folder in your Drive. Try again and leave the Drive box ticked.' };
-/** call from the tap itself (a popup). -> { done: Promise<token>, cancel() }. `more` is signInWeb's own options (a stand-in's addresses, in tests). */
-export function signIn(clientId, more = {}) {
-  const { done, cancel } = signInWeb({ clientId, scope: SCOPE, ask: ASK, ...more });
+/** call from the tap itself (a popup). -> { done: Promise<token>, cancel() }. The token is kept for `clientId`, the place's; `as` is the client this device signs in with,
+ *  where that is another one (a place made by the desktop app names a client a web page cannot use). `more` is signInWeb's own options. */
+export function signIn(clientId, { as = clientId, ...more } = {}) {
+  const { done, cancel } = signInWeb({ clientId: as, scope: SCOPE, ask: ASK, at: at(), ...more });
   return { cancel, done: done.then((t) => { tokens.set(clientId, t); return t.token; }) };
 }
 /** forget the token and give the permission back to Google, best effort */
@@ -50,7 +53,7 @@ const earlier = (a, b) => (a.createdTime || '') < (b.createdTime || '') || ((a.c
  * the shelf. `token()` gives the current token or null (asked at every call: a sign-in often comes after the route is made). `api` and `fetcher` are for tests.
  * What an error means to the engine (app/engine.mjs): 409 a name taken with other bytes, 507 the person's Drive is full, 429 busy, anything with no status "no answer".
  */
-export function driveCarrier(clientId, { token = () => savedToken(clientId), api = API, fresh = 15000, retries = 3, wait = WAIT_MS, fetcher = (...a) => fetch(...a) } = {}) {
+export function driveCarrier(clientId, { token = () => savedToken(clientId), api = at().drive, fresh = 15000, retries = 3, wait = WAIT_MS, fetcher = (...a) => fetch(...a) } = {}) {
   const ids = new Map();   // object name -> Drive file id
   let listedAt = 0;   // typed gap: a sync comes every few seconds; Drive is asked less often than that
   async function call(path, init = {}) {
@@ -62,6 +65,7 @@ export function driveCarrier(clientId, { token = () => savedToken(clientId), api
   /** what Drive said, as an error the engine can act on */
   async function refused(r, verb) {
     let reason = ''; try { const j = await r.json(); reason = String((((j.error || {}).errors || [])[0] || {}).reason || (j.error || {}).status || ''); } catch { /* no reason given */ }
+    if (reason === 'accessNotConfigured') return new Error('The Google Drive API is off in your Google project. Turn it on there, then try again.');   // a project made by hand for Mail has only Gmail on
     const status = reason === 'storageQuotaExceeded' ? 507 : (reason === 'userRateLimitExceeded' || reason === 'rateLimitExceeded') ? 429 : r.status === 413 ? 413 : undefined;
     return Object.assign(new Error(`Google Drive would not ${verb} (${r.status}${reason ? ` ${reason}` : ''})`), status ? { status } : {});
   }
