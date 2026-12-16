@@ -364,6 +364,55 @@ for (const [when, hits] of [
   });
 }
 
+// a dropped connection throws, and what catches it can tidy up. A closed tab runs nothing at all: what was last kept is what they come back to.
+for (const [when, hits] of [
+  ['while the pages are going in', (m, p) => m === 'POST' && p.endsWith('/git/trees')],
+  ['while it is being switched on', (m, p) => m === 'POST' && p.endsWith('/pages')],
+]) {
+  test(`the page being closed ${when}: it does not come back looking connected, and finishes with the key it had`, async () => {
+    gh.person('ana');
+    const key = gh.key('ana'), dev = device();
+    let reached;
+    const there = new Promise((r) => { reached = r; });
+    run(key, dev, { fetcher: (url, init) => {
+      if (hits(init.method, new URL(url).pathname)) { reached(); return new Promise(() => {}); }
+      return gh.fetch(url, init);
+    } });
+    await there;
+    const found = dev.kept();
+    assert.deepEqual(found.hosts, {}, 'not connected: it is not on yet');
+    assert.equal(found.making.name, 'website');
+    assert.equal(found.making.token, key, 'the key to finish with is kept');
+    const back = device();
+    await back.save(found);
+    back.reopen();
+    const out = await run(back.state.making.token, back);
+    assert.deepEqual(gh.names('ana'), ['website']);
+    assert.deepEqual(await G.waitLive({ state: back.state, address: out.address, fetcher: gh.fetch, sleep: quick }), { live: true });
+    assert.equal(back.kept().hosts.github.auto, true);
+    assert.ok(!back.kept().making, 'and nothing of the half-done run is left');
+  });
+}
+
+test('a key kept for finishing with is dropped once GitHub no longer knows it, so it is not tried for ever', async () => {
+  gh.person('ana');
+  const key = gh.key('ana'), dev = device();
+  dev.state.making = { name: 'website', id: 1, token: key };
+  await dev.save(dev.state);
+  gh.revoke(key);
+  await assert.rejects(run(key, dev), refused('key'));
+  assert.equal(dev.kept().making.token, undefined);
+  assert.equal(dev.kept().making.name, 'website', 'where it was going is still remembered');
+});
+
+test('a key that was refused part way is not kept: only a run that was cut off leaves one behind', async () => {
+  gh.person('ana');
+  const dev = device();
+  await assert.rejects(run(gh.key('ana', { may: { administration: true, contents: true, pages: false } }), dev), refused('denied'));
+  assert.equal(dev.kept().making.name, 'website');
+  assert.ok(!JSON.stringify(dev.kept()).includes('github_pat_'));
+});
+
 /* ---- the person makes the place themselves ---- */
 
 test('when the key may not make places, one press of theirs on GitHub is enough', async () => {
