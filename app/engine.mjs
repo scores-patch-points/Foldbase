@@ -1682,7 +1682,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     setGate(fn) { syncGate = typeof fn === 'function' ? fn : null; },
     routeList() {
       if (!share) return [];
-      const list = [...new Set([...share.routes, ...learned(), ...localRoutes])].filter((u) => !isHand(u) && !isDirect(u) && !(share.dropped || []).includes(u)).map((uri) => { const x = routeHealth.get(uri), l = memory.state(uri); return { uri, ok: x ? !!x.ok : null, error: x && x.error || null, ...(localRoutes.includes(uri) ? { local: true } : {}), ...(needsKey.has(uri) ? { needsKey: true } : {}), ...(l && (l.misses || l.ms !== null) ? { learned: l } : {}), ...(suspects ? suspects.row(uri) : {}) }; });
+      const list = [...new Set([...share.routes, ...learned(), ...localRoutes])].filter((u) => !isHand(u) && !isDirect(u) && !(share.dropped || []).includes(u)).map((uri) => { const x = routeHealth.get(uri), l = memory.state(uri); return { uri, ok: x ? !!x.ok : null, error: x && x.error || null, ...(localRoutes.includes(uri) ? { local: true } : {}), ...(needsKey.has(uri) ? { needsKey: true } : {}), ...(l && (l.misses || l.ms !== null) ? { learned: l } : {}), ...(suspects ? suspects.row(uri) : {}), ...(care ? care.row(uri) : {}) }; });
       if (directOn() && (canIntroduce() || space.directPeers().length)) { const n = space.directPeers().length; list.push({ uri: DIRECT, ok: n ? true : null, error: null, peers: n }); }
       return list;
     },
@@ -1853,7 +1853,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** what the badge, the details window and the wizard show: the IDs, this device's role, the places and devices with what each is for, and the verdict on whether everyone can stay in sync */
     networkSummary() {
       const roles = space.placeRoles(), nodes = space.nodeRoles(), audience = space.audience();
-      const places = space.routeList().filter((r) => !isDirect(r.uri) && !isHand(r.uri) && !String(r.error || '').startsWith('refused:')).map((r) => ({ uri: r.uri, ok: r.ok, local: !!r.local, error: r.error || null, role: roles[r.uri], label: placeName(r.uri), ...(r.standing ? { standing: r.standing } : {}) }));
+      const places = space.routeList().filter((r) => !isDirect(r.uri) && !isHand(r.uri) && !String(r.error || '').startsWith('refused:')).map((r) => ({ uri: r.uri, ok: r.ok, local: !!r.local, error: r.error || null, role: roles[r.uri], label: placeName(r.uri), ...(r.standing ? { standing: r.standing } : {}), ...(r.check ? { check: r.check } : {}) }));
       const marked = space.devices().filter((d) => d.alwaysOn && !nodes.some((n) => n.id === d.id)).map((d) => ({ id: d.id, nodeId: nodeIdOf(space.rootPub, d.pub), self: false, role: 'server', name: d.device || d.name || '' }));
       const everyone = [...nodes, ...marked];
       return { ids: space.ids(), spaceName: name, deviceName, role: nodeRole, founder: !guest, mirror, audience, places, nodes: everyone, missing: core.status(h).dangling, members: space.members().map((m) => ({ pub: m.pub, id: m.id, name: m.name, self: m.self, admin: m.admin, verified: m.verified, changed: m.changed, mine: m.mine })), plan: networkPlan({ places, nodes: everyone, people: audience === 'others' ? 2 : 1, linked: !!share, byHand: handOnly() }), ...(organ ? { redundancy: organ.summary() } : {}) };
@@ -2724,7 +2724,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // when someone calls it, and with `placeCare` by itself (place-care.mjs says when: the app asks for that); places this engine is waiting out are left alone. It writes only to the places (one sealed object under
   // a key of its own, taken away where the place allows it): nothing goes in the log, nothing is sent, no fold changes, and its readings are a secret of this device's store.
   const sweepKeep = { load: async () => { const v = await store.getSecret('sweep'); return v ? JSON.parse(td.decode(v)) : null; }, save: (o) => store.putSecret('sweep', te.encode(JSON.stringify(o))) };
-  if (placeCare) care = makePlaceCare({ routes: () => (share ? routes() : []), passMs: syncMs, keep: sweepKeep, stopped: () => shut || !!withdrawn || !!dead, ...(placeCare === true ? {} : { sweepWith: placeCare }) });
+  if (placeCare) care = makePlaceCare({ routes: () => (share ? routes() : []), passMs: syncMs, keep: sweepKeep, label: placeName, stopped: () => shut || !!withdrawn || !!dead, ...(placeCare === true ? {} : { sweepWith: placeCare }) });
   let sweeping = null;
   space.sweep = (opts = {}) => sweeping ||= (async () => {
     try {
@@ -2734,6 +2734,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   })();
   /** the person signed in to a place of this space (its address), or to an account ({ places }): it is swept again. Does nothing unless the space was opened with `placeCare`. */
   space.placeSignedIn = (what) => { if (care) care.signedIn(what); };
+  /** hear what the round trip found at a place the person just added or signed in to: f({ uri, name, class, why, words }), `words` empty when it is fine */
+  space.onPlaceChecked = (f) => (care ? care.onChecked(f) : () => {});
   space.placeCare = care;
   for (const add of extend) add(space);   // what the app adds to a finished space: Foldbase's tables and automations (space-app.mjs) unless the caller gives its own
   if (file) { try { await space.importFile(file); } catch (e) { space.close(); throw e; } }   // the files in it, now that there is somewhere to keep them
