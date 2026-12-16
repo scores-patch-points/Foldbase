@@ -1,0 +1,42 @@
+commons-sim: 24 seeds x 8640 passes (6 h), 24 devices. Medians over seeds. EXPLORATORY: a model of the design, not a measurement of Foldbase.
+
+== scenario: quiet   (entries written per run, median: 3)
+policy  req/awake-h  transfers/entry  repeat-pushes/entry  household-latency s (med/p95)  global-latency min (med/p95)  never-delivered %  hub-share %
+A            41522               26                  0.0                       683/813                    11.4/13.5                0.0          24
+A1            6920               26                  0.0                       683/813                    11.4/13.5                0.0          24
+B8             987               26                  0.0                       683/813                    11.4/13.5                0.0          23
+B16            555               26                  0.0                       683/813                    11.4/13.5                0.0          22
+B64            252               26                  0.0                       683/813                    11.4/13.5                0.0          18
+B64c           252               26                  0.0                       683/813                    11.4/13.5                0.0          18
+P64            252               26                  0.0                       683/813                    11.4/13.5                0.0          18
+N64            263               26                  0.0                       683/813                    11.4/13.5                0.0          19
+        paired vs A1, seeds where the policy used FEWER requests: B8 24/24, B16 24/24, B64 24/24, B64c 24/24, N64 24/24
+
+== scenario: outage   (entries written per run, median: 110)
+policy  req/awake-h  transfers/entry  repeat-pushes/entry  household-latency s (med/p95)  global-latency min (med/p95)  never-delivered %  hub-share %
+A            32813               26                  0.0                      770/4060                    13.0/67.7                2.2          24
+A1            5502               26                  0.0                      770/4060                    13.0/67.7                2.2          24
+B8             862               26                  0.0                      770/4060                    13.0/67.7                2.2          24
+B16            535               26                  0.0                      780/4060                    13.0/67.7                2.2          25
+B64            319               26                  0.0                      780/4060                    13.0/67.7                2.4          26
+B64c           319               26                  0.0                      780/4060                    13.0/67.7                2.4          26
+P64            319               26                  0.0                      780/4060                    13.0/67.7                2.4          26
+N64            318               26                  0.0                      780/4060                    13.1/67.7                2.4          19
+        paired vs A1, seeds where the policy used FEWER requests: B8 24/24, B16 24/24, B64 24/24, B64c 24/24, N64 24/24
+        paired vs A1, seeds where the policy had LOWER median global latency: B8 0/24, B16 0/24, B64 0/24, B64c 0/24, N64 0/24
+
+== scenario: hole   (entries written per run, median: 110)
+policy  req/awake-h  transfers/entry  repeat-pushes/entry  household-latency s (med/p95)  global-latency min (med/p95)  never-delivered %  hub-share %
+A            32813             7982               7951.7                      770/4060                    13.0/67.7                2.2          24
+A1            5502             7982               7951.7                      770/4060                    13.0/67.7                2.2          24
+B8             863              230                197.6                      778/4060                    13.0/67.7                2.2          24
+B16            537              224                191.7                      780/4060                    13.0/67.7                2.2          25
+B64            322              203                171.5                      780/4060                    13.1/67.7                2.4          25
+B64c           321               46                 19.4                      783/4060                    13.2/67.7                2.4          26
+P64            322              353                321.7                      780/4060                    13.1/67.7                2.4          25
+N64            319              201                170.7                      780/4060                    13.1/67.7                2.4          19
+        devices outside household 1 that flagged relay 0 as suspect (median of 18): B64 18, P64 18; first flag after 17 min
+        paired vs A1, seeds where the policy used FEWER requests: B8 24/24, B16 24/24, B64 24/24, B64c 24/24, N64 24/24
+        paired vs A1, seeds where the policy had LOWER median global latency: B8 0/24, B16 0/24, B64 0/24, B64c 0/24, N64 0/24
+        paired vs A1, seeds with FEWER repeat pushes: B64 24/24, B64c 24/24, P64 24/24, N64 24/24
+
