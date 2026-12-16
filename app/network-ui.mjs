@@ -64,7 +64,7 @@ export const COPY = {
     title: 'This network', networkId: 'Network ID', thisDevice: 'This device', places: 'Where it is kept', devices: 'Devices',
     add: 'Add a device or person', addLine: 'Anyone with this link can join, so share it only with people you trust.', copy: 'Copy link', send: 'Send…',
     guest: 'Ask whoever made this network to add devices or people.', setup: 'Set up network', change: 'Change set-up', none: 'Nothing yet.',
-    working: 'Working', notWorking: 'Not answering', notTried: 'Not tried yet', here: 'This device', copyId: 'Copy',
+    working: 'Working', notWorking: 'Not answering', askedLess: 'Asked less often', notTried: 'Not tried yet', here: 'This device', copyId: 'Copy',
     missing: 'Some changes made on other devices are missing from the places you keep this network. Open Foldbase on those devices so they can put them back.',
   },
   // adding a device that is beside this one, with two codes and nothing in between. Plain words: "a code", "straight to each other"; never a link, a server or a key.
@@ -187,7 +187,7 @@ export function checkResultHtml(ok, h) {
 
 export function detailsHtml(summary, { link = '', invites = [], extra = null } = {}, h) {
   const { esc, ic } = H(h), D = COPY.details, p = summary.plan;
-  const places = p.places.length ? p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))} · ${esc(x.down ? D.notWorking : D.working)}</div>${x.check && x.check.words ? `<div class="note wwarn">${esc(x.check.words)}</div>` : ''}${x.standing && x.standing.words ? `<div class="note">${esc(x.standing.words)}</div>` : ''}</span></div>`).join('') : `<div class="note">${esc(D.none)}</div>`;
+  const places = p.places.length ? p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))} · ${esc(x.standing && x.standing.state === 'suspect' ? D.askedLess : x.down ? D.notWorking : D.working)}</div>${x.check && x.check.words ? `<div class="note wwarn">${esc(x.check.words)}</div>` : ''}${x.standing && x.standing.words ? `<div class="note">${esc(x.standing.words)}</div>` : ''}</span></div>`).join('') : `<div class="note">${esc(D.none)}</div>`;
   const devices = summary.nodes.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${named(n.name || n.nodeId, esc)}</b>${n.self ? ` <i class="chip c-ok u-upright">${esc(D.here)}</i>` : ''}<div class="note">${esc(n.nodeId)} · ${esc(roleName(n.role))}</div></span></div>`).join('');
   const add = summary.founder && !summary.mirror
     ? `<div class="gt">${esc(D.add)}</div><div class="note u-mb8">${esc(D.addLine)}</div>${link ? `<div style="display:flex;gap:8px"><input class="txt mono" readonly value="${esc(link)}" aria-label="${esc(D.add)}" onclick="this.select()"><button class="b" type="button" onclick="netCopyLink()">${esc(D.copy)}</button><button class="b p" type="button" onclick="netSendLink()">${esc(D.send)}</button></div>` : `<button class="b p" type="button" onclick="netMakeLink()">${esc(D.add)}</button>`}`
