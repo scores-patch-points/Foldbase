@@ -23,6 +23,8 @@ export function directCarrier(channel) {
   return {
     channel,
     async list() { const m = await rpc({ t: 'list' }); return m.v; },
+    /** who holds which entries, as the other end can prove it (peers-first.mjs): only ask an end that says it answers this */
+    async held(ids) { return (await rpc({ t: 'held', ids })).v; },
     async get(name) { const m = await rpc({ t: 'get', n: name }); return m.t === 'none' ? null : b64d(m.b); },
     async putNew(name, bytes) {
       const m = await rpc({ t: 'put', n: name, b: b64e(bytes) });
@@ -41,6 +43,7 @@ export function directServer(channel, store = new Map()) {
     const reply = (resp) => channel.send(JSON.stringify({ i: m.i, ...resp }));
     try {
       if (m.t === 'list') reply({ t: 'names', v: [...await store.keys()].sort() });
+      else if (m.t === 'held' && store.held) reply({ t: 'holders', v: await store.held(Array.isArray(m.ids) ? m.ids : []) });   // an answer's `t` is never a request's: bothWays tells the two apart by it
       else if (m.t === 'get') { const b = await store.get(m.n); reply(b === undefined ? { t: 'none' } : { t: 'bytes', b: b64e(b) }); }
       else if (m.t === 'put') {
         const bytes = b64d(m.b), had = await store.get(m.n);
@@ -61,7 +64,7 @@ export function memoryChannelPair() {
 }
 
 // ---- one channel, both directions --------------------------------------------------------------------------------------
-const REQUESTS = new Set(['list', 'get', 'put']);
+const REQUESTS = new Set(['list', 'get', 'put', 'held']);
 /** LIVE: a small note to the device at the other end that is heard if it is listening now and is never kept, answered or queued for later (who has this document open, say). It rides the channel
  *  beside the requests and is told from them by `t: 'live'`, so a device that does not know it ignores it. A note longer than this is refused when sent and dropped when received. */
 export const LIVE_MAX = 2048;   // typed gap: a hand-set size, small enough that a live note never waits behind more than a frame

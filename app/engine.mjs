@@ -34,6 +34,7 @@ import { deadSet } from './history.mjs';
 import * as BX from './keys/def-ground/box.mjs';
 import * as F from './space-file.mjs';
 import { peerLinks } from './peers.mjs';
+import { makePeersFirst } from './peers-first.mjs';
 import * as Beside from './keys/ins-figure/beside.mjs';
 import { makeShadow, guard as guardShadow } from './commons-shadow.mjs';
 import { makePacer } from './commons-pace.mjs';
@@ -74,6 +75,7 @@ import { DEPS, starterBundle } from './vaccine-makers.mjs';
 const DEFAULT_KINDS = kindTable(HYPHAE_KINDS, APP_KINDS);
 export const OPS = DEFAULT_KINDS.ops;
 const INFRA = new Set(['frame', 'kind', 'signature', 'capability', 'device-key', 'recovery', 'locator', 'safe-copy', 'ack', 'device-name', 'box-key', 'rekey']);
+const HYPHAE_OWN = new Set(HYPHAE_KINDS.map((k) => k.kind));   // retractions, erasures, the founder's word on devices and rules, the account's records: never kept from a place for a while (peers-first.mjs)
 
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
 const unhex = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));
@@ -251,7 +253,7 @@ export function admission(inner, h, keptFn) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, peersFirst = true } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
@@ -497,7 +499,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const direct = () => (directOn() ? hub || (hub = peerLinks({
     self: { pub: dev.pub, tab: tabId, sign: (text) => I.signBytes(dev.priv, te.encode(text)) },
     verify: (pub, text, sig) => HEX(128)(sig) && I.verifyBytes(pub, te.encode(text), sig),
-    members, intro, holds, ice: () => (rtc.ice ? rtc.ice() : []), arrived: () => wake(), live: liveIn, linked: () => wake(),   // a new connection is used at once: what the other device lacks is sent now, not at the next timed pass
+    members: rtc.meet ? () => members().filter(rtc.meet) : members, intro, holds, held: heldAnswer, ice: () => (rtc.ice ? rtc.ice() : []), arrived: () => wake(), live: liveIn, linked: () => wake(),   // a new connection is used at once: what the other device lacks is sent now, not at the next timed pass
     gone: (link) => { routeHealth.delete(link.uri); for (const [k, x] of stuck) if (x.uri === link.uri) stuck.delete(k); status(); },
     ...Object.fromEntries(['pollMs', 'listenMs', 'listenFirstMs', 'answerMs', 'callMs', 'waits', 'retryOpenMs', 'retryQuietMs', 'retryCapMs', 'limits'].filter((k) => rtc[k] !== undefined).map((k) => [k, rtc[k]])),
   })) : null);
@@ -624,6 +626,38 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // the objects already here, so that a connected device does not send them again
   const holds = async () => [...syncState.known, ...segmentIds.keys(), ...(blobApiRef ? await Promise.all([...blobApiRef.all().map(([hash]) => hash), ...erasedHashes].map(blobName)) : [])];
   await readChoice();
+  // PEERS FIRST (peers-first.mjs): a change waits for the pocket's own devices to sign that they have it, and goes to a place only if some device cannot be reached. Only the app's ordinary entries can wait.
+  const pf = peersFirst && canDirect ? await makePeersFirst({
+    log: () => logName, self: { pub: dev.pub, sign: (text) => I.signBytes(dev.priv, te.encode(text)) }, verify: (pub, text, sig) => HEX(128)(sig) && I.verifyBytes(pub, te.encode(text), sig),
+    members: () => members().map((m) => m.pub), has: (id) => graphOf().has(id), keep: { get: () => store.getSecret('peers-first'), put: (b) => store.putSecret('peers-first', b) }, ...(peersFirst === true ? {} : peersFirst),
+  }) : null;
+  const linkedPubs = () => { const pubOf = new Map(members().map((m) => [m.id, m.pub])); return new Set((hub ? hub.links() : []).map((l) => pubOf.get(l.peer)).filter(Boolean)); };
+  async function heldAnswer(ids) {
+    if (!pf) return { receipts: [], near: [] };
+    await store.flush();   // signed for only once it is saved
+    return { receipts: pf.answer(ids), near: [...linkedPubs()] };
+  }
+  const holdable = (e) => !!KIND_OP[e.kind] && !INFRA.has(e.kind) && !HYPHAE_OWN.has(e.kind);
+  const waitsIn = (hold, e) => hold.has(e.id) || (e.kind === 'signature' && !!e.body && Array.isArray(e.body.ids) && e.body.ids.length > 0 && e.body.ids.every((id) => hold.has(id)));
+  let askAgain = null;
+  /** what does not go to a place in this pass, or null when everything does */
+  async function peersFirstHold(rs) {
+    if (!pf) return null;
+    pf.key(keyId(share.key)); if (share.refill) return null;
+    const places = rs.filter((r) => !r.direct && !r.live); if (!places.length) return null;
+    const there = (e) => places.some((r) => heldBy.get(r.uri)?.has(e.id)), own = mine(false, false).filter(holdable);   // what one place has is carried to the others, so it waits for nobody
+    pf.settled(own.filter(there).map((e) => e.id));
+    const ids = own.filter((e) => !there(e)).map((e) => e.id); if (!ids.length) return null;
+    const near = new Set(), ask = pf.unknown(ids);
+    if (ask.length && hub) await Promise.all(hub.links().map(async (l) => {
+      try { const a = await l.held(ask); if (!a) return; pf.take(a.receipts); if (Array.isArray(a.near)) for (const p of a.near) if (typeof p === 'string') near.add(p); } catch (e) { /* that connection is on its way out */ }
+    }));
+    for (const p of linkedPubs()) near.add(p);   // after asking: a device that did not answer has been dropped by now
+    const { hold, again } = pf.plan(ids, near);
+    await pf.save();
+    if (again !== null && autosync && !shut && !askAgain) { askAgain = setTimeout(() => { askAgain = null; if (!shut) syncOnce().catch(() => {}); }, again); if (askAgain.unref) askAgain.unref(); }
+    return hold;
+  }
   let spaceKey = null; const getKey = async () => spaceKey || (spaceKey = await N.importKey(share.key));
   // the space key (raw hex): exists once the space is shared, or is minted on demand for a solo founder. File keys derive from it.
   let spaceKeyHex = null;
@@ -931,7 +965,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let checkedSaved = checked.size;
   const versionOf = async (carrier, n) => { try { const v = carrier.version ? await carrier.version(n) : undefined; return v === undefined || v === null ? '-' : String(v); } catch (e) { return '-'; } };
   const note = async (r, n) => { checked.set(`${r.uri} ${n}`, await versionOf(r.carrier, n)); checkedAt.set(`${r.uri} ${n}`, Date.now()); };
-  async function deliver(r) {
+  async function deliver(r, hold = null) {
     const held = new Set(); let top = used; const here = [];
     for (const n of await r.carrier.list()) {
       const p = C.parseName(n); if (!p) continue;
@@ -978,7 +1012,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     // reaches the relay, and is sent this device's own and what came by file or from a connected device (`carried`).
     // The repair ladder (commons-repair.mjs): an entry already sent to this route and not shown by it waits before it is sent again; the first send of an entry is never held back.
     const watched = ladder && !r.live && !r.direct; if (watched) ladder.shown(r.uri, held);
-    return send(r.carrier, mine(r.live && !r.direct, custodyFor(r)).filter((e) => !held.has(e.id) && !(watched && ladder.waitingEntry(r.uri, e.id))), top, held, r.direct, canCheck ? (n) => note(r, n) : null, watched ? r.uri : null);
+    const waits = hold && hold.size && !r.direct && !r.live ? (e) => waitsIn(hold, e) : () => false;
+    return send(r.carrier, mine(r.live && !r.direct, custodyFor(r)).filter((e) => !held.has(e.id) && !waits(e) && !(watched && ladder.waitingEntry(r.uri, e.id))), top, held, r.direct, canCheck ? (n) => note(r, n) : null, watched ? r.uri : null);
   }
   async function send(carrier, missing, top, held, inMemory, onPut = null, ladderUri = null) {
     let sent = 0;
@@ -1181,8 +1216,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       ensureBox(); signNow(); await store.flush();
       await handOver(rs);
       // a send that fails must not stop this device receiving: it is reported at the end
-      let published = 0, sendError = null, sentSomewhere = false; const reached = []; heard = false;
-      for (const r of rs) { try { published = Math.max(published, await deliver(r.direct || r.live ? r : witness.tap(r, keyId(share.key)))); sentSomewhere = true; if (boxedBase(r.uri) !== null) reached.push(r.uri); } catch (e) { heldBy.has(r.uri) || heldBy.set(r.uri, new Set()); sendError = e; } }
+      let published = 0, sendError = null, sentSomewhere = false, hold; const reached = []; heard = false;
+      for (const r of [...rs.filter((x) => x.direct || x.live), ...rs.filter((x) => !x.direct && !x.live)]) {   // the pocket's own devices first, then the places (peers-first.mjs)
+        if (hold === undefined && !r.direct && !r.live) hold = await peersFirstHold(rs);
+        try { published = Math.max(published, await deliver(r.direct || r.live ? r : witness.tap(r, keyId(share.key)), hold)); sentSomewhere = true; if (boxedBase(r.uri) !== null) reached.push(r.uri); } catch (e) { heldBy.has(r.uri) || heldBy.set(r.uri, new Set()); sendError = e; }
+      }
       await witness.head({ epoch: keyId(share.key) });   // a new data piece went to a place that keeps: its writer's newest head, in a lane beside it (witness.mjs; never throws)
       // `refill` is spent only on a relay that has boxes: one still on the old code takes it all, and its boxes would start empty once it is updated
       if (share.refill) for (const uri of reached) if (await hasBoxes(uri)) { share.refill = false; await saveShare(); break; }   // other relays get it from this one below
@@ -1198,10 +1236,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // then from connected browsers, by the same check. What only they had is passed on from here to the routes that keep things.
       if (wired.length) {
         const had = entryIds(), more = await C.fetch(h, T.union(wired.map((r) => r.carrier)), { policy: syncState.policy, known: syncState.known });
-        if (more.entries && !mirror) { for (const id of entryIds()) if (!had.has(id)) carried.add(id); await keepIds('carried', carried); }
+        if (more.entries && !mirror) { for (const id of entryIds()) if (!had.has(id)) carried.add(id); await keepIds('carried', carried); if (pf) wake(); }   // passed on, and signed for, without waiting for the clock
         got.entries += more.entries; if (more.segments) got.quarantined = more.quarantined;
       }
-      for (const r of rs) { try { witness.bridged(r.uri, await T.bridge(all, ladder && !r.direct && !r.live ? ladder.gate(r.uri, r.carrier) : r.carrier), !r.direct && !r.live); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything; a place that was behind is told of by witness.state()
+      const placesOnly = hold && hold.size ? T.union(rs.filter((x) => !x.direct && !x.live).map((x) => x.carrier), { minOk: 1 }) : all;   // while something waits, a phone beside this one is not a way for it into a place
+      for (const r of rs) { try { witness.bridged(r.uri, await T.bridge(r.direct || r.live ? all : placesOnly, ladder && !r.direct && !r.live ? ladder.gate(r.uri, r.carrier) : r.carrier), !r.direct && !r.live); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything that does not wait; a place that was behind is told of by witness.state()
       let blobsMoved = 0; for (const r of rs) { try { blobsMoved += await syncBlobs(r); } catch (e) { /* ditto */ } }                        // and so does every file kept there; one it will not take is noted (fileProblems)
       // what came from connected browsers is let go from memory once it is on disk; if it cannot be saved yet it is kept
       if (wired.length) { try { await store.flush(); if (blobApiRef) await blobApiRef.settled(); const here = new Set(await holds()); for (const r of wired) r.raw.letGo(here); } catch (e) { /* kept */ } }
@@ -2618,6 +2657,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const inv = A.createInvite(h, root, { scope: '*', rights: Rules.linkRights(rulesNow()), writer: 'guest.*' });   // what the founder's rules say a link gives
       share = { ...(share || {}), stopped: false, role: 'founder', routes: [...(share ? share.routes : []), ...rs.filter((r) => !share || !share.routes.includes(r))], key: await spaceKeyHexOf(), root: root.pub, invite: inv.link, inviteEntry: inv.entryId, space: logName, box: 1 };
     } else { for (const r of rs) if (!share.routes.includes(r)) share.routes.push(r); }
+    if (pf) pf.release();   // a link is being made or handed out: whoever opens it may arrive while every member is away, so what has waited goes to the places now
     for (const r of share.routes) if (!isHand(r) && !learned().includes(r)) Loc.announce(h, { scope: 'space', uri: r });   // the routes become data in the log: any device that has one learns the rest
     await store.putSecret('share', te.encode(JSON.stringify(share))); signNow();
   }

@@ -71,6 +71,7 @@
     "app/publish-site.mjs",
     "app/keys/ins-figure/beside.mjs",
     "app/peers.mjs",
+    "app/peers-first.mjs",
     "app/graph.mjs",
     "app/naming.mjs",
     "app/direct.mjs",
