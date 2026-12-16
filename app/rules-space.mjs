@@ -19,7 +19,7 @@ const OP = 'rule=';
 /** which entries of this log the log vouches for, or this device wrote itself and has not signed yet (a rule must read back at once on the device that wrote it) */
 function countedBy(space) {
   const ok = new Map(space.viewAll().filter((e) => e.op === OP || e.op === 'retract').map((e) => [e.id, e.ok === true])), mine = `${space.network().self}.`;
-  return (e) => ok.get(e.id) === true || String(e.by).startsWith(mine);
+  return (e) => ok.get(e.id) === true || (String(e.by).startsWith(mine) && space.authors(e).includes(space.devicePub));
 }
 
 /** the rules as set in this pocket, as this device reads them: { [rule]: { value, id, by, at, contested } } */
@@ -52,8 +52,8 @@ export async function letIn(space, pub) {
 }
 
 // ---- the person's defaults, in their account's own log ------------------------------------------------------------------------------------------------------------------------------------------------------
-/** whose word counts in the account's log: the device that made it, and a device the person has marked as theirs (engine members(): `mine`) */
-function mineBy(space) { const ids = new Set(space.members().filter((m) => m.mine).map((m) => m.id)); return (by) => R.byFounder(by) || ids.has(String(by).split('.')[1]); }
+/** whose word counts in the account's log: the device that made it, and a device the person has marked as theirs (engine members(): `mine`), known by its signature on the entry */
+function mineBy(space) { const keys = new Set(space.members().filter((m) => m.mine).map((m) => m.pub)); return (by, e) => R.byFounder(by) || space.authors(e).some((k) => keys.has(k)); }
 /** the defaults the person has set: { [rule]: { value, ... } } (a rule they have not set is absent, and a new pocket starts at its `start`; a person with no account has set none) */
 export const defaultsOf = (accountSpace) => !accountSpace ? {} : R.readRules(accountSpace.raw(), { counted: countedBy(accountSpace), trustedBy: mineBy(accountSpace), defaults: true });
 /** the person changes a default: what NEW pockets will start with. A pocket that already has its own rule is not changed. */

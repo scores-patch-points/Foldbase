@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { openSpace, parseJoin, admission, OPS } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
@@ -20,6 +21,7 @@ import * as PQ from '../keys/con-figure/pq-wrap.mjs';
 import * as T from '../pim-trust.mjs';
 import * as Seal from '../keys/ins-figure/pim-seal.mjs';
 import { pimPass, takeAccounts, loadConfig, putAccount, accountFrom } from '../pim.mjs';
+import * as RS from '../rules-space.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -55,9 +57,10 @@ async function theirs(owner, device) {
   await owner.settle();
 }
 
-/** entries under `writer` signed by a key that is not that device's, with a grant the space's own link allows. `ops` is [[op, body, of?], ...]. -> { ids, all }: the grant, the entries, the signature. */
+/** entries signed by a new key with a grant the space's own link allows: under `writer`, a name that is not that key's, or (null) under the key's own name. `ops` is [[op, body, of?], ...]. -> { ids, all }: the grant, the entries, the signature. */
 function forge(link, from, writer, ops) {
   const inv = AC.parseInvite(parseJoin(link).invite), key = I.generateKey();
+  writer = writer || `guest.${key.pub.slice(0, 8)}.beef`;
   const tmp = core.open(from.logName, { writer, store: core.memoryStore(), frame: false });
   core.appendTo(tmp, 'x.phr', from.raw());
   const had = new Set(core.entries(tmp).map((e) => e.id));
@@ -258,7 +261,7 @@ test('a helper the owner took back stays taken back until the owner approves it 
   const no = approve(owner, helper, false);
   await sync();
   assert.deepEqual(approved(owner), []);
-  for (const writer of ['guest.0badf00d.beef', nameOf(owner)]) {
+  for (const writer of [null, nameOf(owner)]) {
     const f = forge(link, owner, writer, [['retract', { of: no.id }]]);
     await bothWays(owner, owner.rootPub, f, async (how) => assert.deepEqual(approved(owner), [], `${writer}, ${how}`));
   }
@@ -275,7 +278,7 @@ test('a device the owner said is no longer theirs stays that way until the owner
   await sync();
   const mine = () => owner.members().find((m) => m.pub === phone.devicePub).mine;
   assert.equal(mine(), false);
-  const f = forge(link, owner, 'guest.0badf00d.beef', [['retract', { of: no.id }]]);
+  const f = forge(link, owner, null, [['retract', { of: no.id }]]);
   await bothWays(owner, owner.rootPub, f, async (how) => {
     assert.equal(mine(), false, how);
     assert.equal(owner.trustsDevice(phone.devicePub) && !owner.members().find((m) => m.pub === phone.devicePub).verified, false, how);
@@ -291,7 +294,7 @@ test('an administrator the owner took out stays out until the owner says otherwi
   const no = owner.markAdmin(them.devicePub, false);
   await sync();
   assert.equal(admin(), false);
-  const f = forge(link, owner, 'guest.0badf00d.beef', [['retract', { of: no.id }]]);
+  const f = forge(link, owner, null, [['retract', { of: no.id }]]);
   await bothWays(owner, owner.rootPub, f, async (how) => assert.equal(admin(), false, how));
 });
 
@@ -301,7 +304,7 @@ test('who a space is for is the owner\'s to say, and to take back', async () => 
   await sync();
   const said = owner.raw().findLast((e) => e.kind === 'locator' && e.body.scope === 'network');
   assert.equal(helper.audience(), 'others');
-  const f = forge(link, owner, 'guest.0badf00d.beef', [['retract', { of: said.id }]]);
+  const f = forge(link, owner, null, [['retract', { of: said.id }]]);
   await bothWays(helper, owner.rootPub, f, async (how) => assert.equal(helper.audience(), 'others', how));
   await owner.setAudience('me');
   await sync();
@@ -385,6 +388,36 @@ test('for a device taken out, the owner vouches only for what that device signed
   assert.ok(byRoot.has(real.id), 'what Ana wrote while she was in stays');
   assert.ok(!byRoot.has(f.ids[0]));
   assert.deepEqual(comments(owner), ['See you Friday.']);
+});
+
+/* ---- what else asks whose an entry is ---- */
+
+test('a default for new spaces counts only when one of the person\'s own devices signed it', async () => {
+  const { owner, link, sync, join } = await household(), phone = await join();
+  await theirs(owner, phone);
+  await sync();
+  const f = forge(link, owner, nameOf(phone), [['rule=', { rule: 'newDevice', value: 'write', default: true }]]);
+  for (const to of [owner, phone]) await bothWays(to, owner.rootPub, f, async (how) => assert.deepEqual(RS.defaultsOf(to), {}, how));
+  RS.setDefault(owner, 'newDevice', 'read');
+  await sync();
+  assert.equal(RS.defaultsOf(phone).newDevice?.value, 'read', 'the owner\'s own default still counts, on the phone too');
+});
+
+test('the page takes a request from another device, and an answer, as from the device that signed it', async () => {
+  const { owner, link, sync, join } = await household(), phone = await join();
+  await theirs(owner, phone);
+  await sync();
+  const page = fs.readFileSync(path.join(here, '..', 'index.html'), 'utf8'), at = page.indexOf('function rmSaid(');
+  assert.ok(at > 0, 'the page reads asks and answers in one place');
+  assert.equal(page.split("e.op==='remote-ask+'").length, 2, 'and nowhere else');
+  const said = () => JSON.parse(JSON.stringify(vm.runInNewContext(`${page.slice(at, page.indexOf('\n', at))};rmSaid()`, { LOG: owner.view(), ENGINE: owner })));
+  const ask = { id: 'a'.repeat(16), from: phone.devicePub, to: owner.devicePub, op: 'where', params: {} }, tell = { req: 'b'.repeat(16), from: phone.devicePub, to: owner.devicePub, result: { sel: 'x' } };
+  deliver(owner, owner.rootPub, forge(link, owner, null, [['remote-ask+', ask], ['remote-tell+', tell]]));
+  assert.ok(owner.view().some((e) => e.op === 'remote-ask+' && e.ok), 'control: under its own writer\'s name the entry is let in');
+  assert.deepEqual(said(), { asks: [], tells: [] });
+  phone.append('remote-ask+', ask); phone.append('remote-tell+', tell);
+  await sync();
+  assert.deepEqual(said(), { asks: [ask], tells: [tell] });
 });
 
 /* ---- and the owner's own devices, doing what they always did ---- */
