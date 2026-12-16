@@ -1,11 +1,15 @@
 // writers.mjs: whose an entry is. An entry's `by` is text, and a grant says which names a key may write under, not whose they are (a link's key may grant any guest name). So:
-//   - an entry under a name that carries a device's id counts only with a valid signature of a key that has that id (or of a root), and
+//   - an entry under a name that carries a device's id counts only with a valid signature of a key that has that id, of a key that device itself handed the name to, or of a root; and
 //   - whatever decides who is trusted asks WHICH KEY signed (engine `authors`), in full, and compares that key. The name is for showing.
 // Typed gap: a name carries 8 hex characters of its device's key, and a key with a chosen 8 characters can be searched for. The first rule is therefore what an entry is shown and counted by,
 // and is not enough for trust; the second is, because it compares whole keys.
+import * as core from './vendor/pharos/core.mjs';
+import * as A from './vendor/pharos/access.mjs';
 import * as I from './vendor/pharos/identity.mjs';
 
 const enc = new TextEncoder();
+/** the operations that say who is trusted: a device's marks, a helper's approval */
+export const DECISIONS = new Set(['dev=', 'pim-ok=']);
 /** entries that carry their own proof, inside their body */
 const OWN_PROOF = new Set(['signature', 'capability', 'device-key', 'box-key']);
 const isDeviceId = (s) => s.length === 8 && /^[0-9a-f]+$/.test(s);   // regex-ok: a device id is hex
@@ -39,18 +43,38 @@ export function signersOf(log, entries, only = null) {
 export const grants = (c, e) => c.rights.includes('write') && I.covers(c.writer, String(e.by)) && c.scope.some((p) => p === '*' || String(e.addr).startsWith(p));
 
 export const NOT_THEIRS = 'signed by a key that is not the device this writer names';
-/**
- * of `entries`, the ids that are signed, but by no key that can make them count under the name they are under. With `caps` (the grants in force) the key must also
- * hold a grant for the entry: otherwise one key's right to write and another's name could be put together. An entry nobody has signed is not judged here.
- */
-export function misnamed(entries, signed, roots, caps = null) {
+/** can a signature by `key` make `e` count under its name? The key holds a grant for it, and the name is the key's own or the device it names is among those the grant came down from. `whose` says which key is that device. */
+export function standsFor(key, e, caps, whose = (k) => nameOf(k, e.by)) {
+  const own = (k) => (String(e.by).startsWith('guest.') ? whose(k) : maySign(k, e.by) && whose(k));
+  return caps.some((c) => {
+    if (c.subject !== key || !grants(c, e)) return false;
+    if (own(key) || (!String(e.by).startsWith('guest.') && maySign(key, e.by))) return true;
+    const seen = new Set(), from = [c.grantedBy];
+    while (from.length) {
+      const g = from.pop(); if (seen.has(g)) continue; seen.add(g);
+      if (own(g)) return true;
+      for (const up of caps) if (up.subject === g && grants(up, e)) from.push(up.grantedBy);
+    }
+    return false;
+  });
+}
+/** of `entries`, the ids that are signed, but by no key that can make them count under the name they are under (`caps`: the grants in force). An entry nobody has signed is not judged here. */
+export function misnamed(entries, signed, roots, caps) {
   const out = new Set();
   for (const e of entries) {
     if (OWN_PROOF.has(e.kind)) continue;
     const keys = signed.get(e.id);
-    if (keys && !keys.some((k) => roots[k] || (maySign(k, e.by) && (!caps || caps.some((c) => c.subject === k && grants(c, e)))))) out.add(e.id);
+    if (keys && !keys.some((k) => roots[k] || standsFor(k, e, caps))) out.add(e.id);
   }
   return out;
+}
+/** the same question at the door, of what is arriving (`fine`) beside everything held (`all`). The grants are worked out only when something is under a name none of its signers has. */
+export function misnamedArriving(log, fine, all, roots) {
+  const signed = signersOf(log, all, new Set(fine.map((e) => e.id)));
+  const doubtful = fine.filter((e) => !OWN_PROOF.has(e.kind) && signed.has(e.id) && !signed.get(e.id).some((k) => roots[k] || maySign(k, e.by)));
+  if (!doubtful.length) return new Set();
+  const t = core.open(log, { writer: 'check', store: core.memoryStore(), frame: false }); core.appendTo(t, 'check.phr', [...all]);
+  return misnamed(doubtful, signed, roots, A.verifyAccess(t, { roots }).caps);
 }
 
 /** of the keys that signed `e`, those that wrote it: the name is the key's own, and the key holds a grant for it. A grant with dates counts only for an entry that counted (`counted`). */

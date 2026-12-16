@@ -233,7 +233,7 @@ function room(rights = ['read', 'write', 'grant']) {
     note: (m, text, key = m.key) => { const e = core.weave(m.h, { cell: 'INS·Figure', kind: 'note', addr: `note:${m.writer}:${text}`, body: { text } }); I.signIds(m.h, key, [e.id]); return e; },
     counted: (e) => Acc.verifyAccess(founder, { roots }).counted.has(e.id),
     /** the engine's own admission rule (engine.mjs admission over pharos gate), asked of one entry against the rest of the log */
-    admitted: (e) => { const replica = core.open('eodb', { writer: 'replica', store: core.memoryStore(), frame: false }); core.appendTo(replica, 'all.phr', core.entries(founder).filter((x) => x.id !== e.id)); return admission(gate(replica, { roots }), replica).filter(replica, [e]).ok.has(e.id); },
+    admitted: (e) => { const replica = core.open('eodb', { writer: 'replica', store: core.memoryStore(), frame: false }); core.appendTo(replica, 'all.phr', core.entries(founder).filter((x) => x.id !== e.id)); return admission(gate(replica, { roots }), replica, undefined, roots).filter(replica, [e]).ok.has(e.id); },
     grantable: (m, to, r = ['read', 'write']) => Acc.canGrant(founder, m.key.pub, { writer: to.writer, rights: r }, { roots }),
     capsOf: (m) => Acc.verifyAccess(founder, { roots }).caps.filter((c) => c.subject === m.key.pub),
     /** what removeDevices does to the grants, copied from engine.mjs as read at aff4ba7: each KEPT device is granted again at the root (read and write: `regrant`), the root vouches for what each

@@ -247,7 +247,7 @@ export function admission(inner, h, keptFn, roots = {}) {
     const boxes = fine.filter((e) => e.kind === 'box-key');
     const r = inner.filter(replica, fine.filter((e) => e.kind !== 'box-key')); for (const [id, w] of why) r.why.set(id, w);
     for (const e of fine) if (r.why.get(e.id) === A.NOT_SEEN) r.ok.add(e.id);   // written under a grant with dates: held, so that one of the maker's devices can sign for it in time (recompute), and neither counted nor shown until one has
-    for (const id of W.misnamed(fine, W.signersOf(h.name, byId.values(), new Set(fine.map((e) => e.id))), roots)) if (r.ok.delete(id)) r.why.set(id, W.NOT_THEIRS);   // whose a name is (writers.mjs)
+    for (const id of W.misnamedArriving(h.name, fine, [...byId.values()], roots)) if (r.ok.delete(id)) r.why.set(id, W.NOT_THEIRS);   // whose a name is (writers.mjs)
     for (const e of boxes) if (boxKeyValid(h.name, e.body)) r.ok.add(e.id); else r.why.set(e.id, 'not signed by the device it names');
     return r;
   };
@@ -1510,7 +1510,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // the line this entry belongs to: the one open on this device when it is the person's data, or the one the caller names (a merge's record belongs to what it merges into)
       const line = branch !== undefined ? branch : Br.isBranchable(op) && !(op === 'retract' && !branchableTarget(body.of)) ? openBranch : null;
       if (line && line !== Br.MAIN) spec.basis = { br: line };
-      if (op === 'dev=' || op === 'pim-ok=') spec.basis = { once: hex(globalThis.crypto.getRandomValues(new Uint8Array(8))) };   // a decision about who is trusted is a new entry each time it is made: said again, the same words must not fold into the earlier ones
+      if (W.DECISIONS.has(op)) spec.basis = { once: hex(globalThis.crypto.getRandomValues(new Uint8Array(8))) };   // a decision about who is trusted is a new entry each time it is made: said again, the same words must not fold into the earlier ones
       const e = core.weave(h, spec); mineIds.add(e.id); soon();
       // it was woven after everything held, so its place is the number of app entries held: counted, not folded again (heldCount, below)
       return shape(e, heldCount());
@@ -2230,7 +2230,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const entered = {}; for (const l of lineageOf(list)) if (l.known && keep.some((d) => d.pub === l.pub)) entered[l.pub] = l.sponsors;   // written down now: the grants below are the root's own and say no more
       for (const d of keep) { A.grantCap(h, root, { subject: d.pub, writer: `guest.${d.id}.*`, scope: '*', rights: d.mirror ? ['read'] : ['read', 'write'] }); wraps[d.pub] = await wrapKey(d.box, next, rekeyAad(h.name, keyId(oldKey))); }
       // what a removed device wrote while it belonged stays: the account vouches for it before the grant it was written under goes
-      const kept = core.entries(h).filter((e) => !INFRA.has(e.kind) && okSet.has(e.id) && gone.some((d) => space.authors(e).includes(d.pub))).map((e) => e.id);
+      const kept = core.entries(h).filter((e) => !INFRA.has(e.kind) && okSet.has(e.id) && gone.some((d) => W.nameOf(d.pub, e.by) && (signedBy().get(e.id) || []).some((k) => W.standsFor(k, e, capsNow, (x) => x === d.pub)))).map((e) => e.id);
       if (kept.length) I.signIds(h, root, kept);
       const body = { from: keyId(oldKey), wraps }; body.sig = I.signBytes(root.priv, rekeyMsg(h.name, body));
       core.weave(h, { cell: 'DEF·Figure', kind: 'rekey', addr: `rekey:${body.from}`, body });
