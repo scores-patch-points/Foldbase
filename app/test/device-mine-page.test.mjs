@@ -18,7 +18,7 @@ function page({ role = 'guest', mine = false, audience = 'me', helpers = [], con
   const fields = { aerr: el('aerr'), aaddr: { ...el('aaddr'), value: 'me@fastmail.com' }, apass: { ...el('apass'), value: 'abcdefghijklmnop' }, alabel: el('alabel'), aok: el('aok') };
   const window = { addEventListener() {}, PIM_TRUST: { helpersOf: () => helpers, trustOf: () => null } }; window.parent = window;
   const ctx = vm.createContext({
-    console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, PIM_TRUST: window.PIM_TRUST, addEventListener() {}, removeEventListener() {}, window, LOG: [], D: {}, U: {}, location: {}, navigator: {},
+    console, URL, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, PIM_TRUST: window.PIM_TRUST, addEventListener() {}, removeEventListener() {}, window, LOG: [], D: {}, U: {}, location: {}, navigator: {},
     document: { getElementById: (id) => fields[id] || null }, confirm: () => confirmed, alert() {},
     ENGINE: { role, mirror: false, view: () => [], members: () => [{ self: true, mine, pub: 'me' }], audience: () => audience, sealFor: async () => 'sealed', share: async () => 'link' },
     bottomSheet: (t, h) => shown.push([t, h]), esc: (x) => String(x), ic: () => '', PIM: () => ({ accts: new Map() }), appendQ: async (op, body) => { written.push([op, body]); },
@@ -69,11 +69,15 @@ test('4. in a space for other people too, no account is offered or taken, whoeve
   }
 });
 
-test('5. the Logins page offers the services that are only a sign-in page, Google among them, as index.html hands them over: a `let`, which is not on window', () => {
+test('5. the Logins page offers Google first, each service under its own mark, and a sign-in page from logins.mjs once', () => {
   const p = page({ role: 'founder' });
-  assert.doesNotMatch(p.run('vLogins()'), /Google/, 'before logins.mjs has arrived the page is drawn without them');   // regex-ok: a name in our own markup
-  p.ctx.__services = SERVICES; p.run('let CM = { SERVICES: __services };');
-  assert.equal(p.run('window.CM'), undefined, 'control: it is not on window');
-  assert.ok(p.run('vLogins()').includes('> Google</button>'));
-  assert.equal(p.run("loginSites().find((x) => x[0] === 'Google')[1]"), 'https://accounts.google.com/');
+  const names = () => JSON.parse(p.run('JSON.stringify(loginSites().map((x) => x[0]))'));
+  assert.deepEqual(names(), ['Google', 'iCloud Mail', 'Fastmail', 'Outlook', 'Yahoo Mail'], 'before logins.mjs has arrived');
+  const drawn = p.run('vLogins()');
+  assert.equal(p.run('loginSites().every((x) => loginLogo(x[1]).startsWith("<svg"))'), true);
+  assert.ok(drawn.includes('#4285F4') && drawn.includes('#6001D2'), 'the marks are on the buttons');
+  p.ctx.__services = [...SERVICES, { name: 'Elsewhere', page: 'https://example.com/' }]; p.run('let CM = { SERVICES: __services };');
+  assert.equal(p.run('window.CM'), undefined, 'control: index.html holds CM in a `let`, which is not on window');
+  assert.deepEqual(names(), ['Google', 'iCloud Mail', 'Fastmail', 'Outlook', 'Yahoo Mail', 'Elsewhere'], 'Google is not listed twice, and a service only logins.mjs knows is added');
+  assert.equal(p.run("loginLogo('https://example.com/')"), '', 'any other site gets the globe (which this harness draws as nothing)');
 });
