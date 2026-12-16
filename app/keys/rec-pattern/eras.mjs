@@ -73,23 +73,28 @@ export function keepEras({ log, me, share, keep, founder = null, verify, openWra
       }
     }
   }
-  async function find(routes) {
+  /** this device's record at one place, if `names` (what the place listed) holds a newer one than the eras held. True if keys were taken from it. */
+  async function take(r, names) {
     const key = share().key, s = spaceIdOf(key), have = current(), from = have ? have[1] : 0;
+    for (let n = from + AHEAD; n > from; n--) {
+      const name = recordName(key, me, n); if (!names.has(name)) continue;
+      try {
+        const bytes = await (await boxOf(r.raw)).get(name); if (!bytes) continue;
+        const rec = JSON.parse(td.decode(bytes));
+        if (!rec || rec.v !== 1 || !rec.wrap || !verify(statement(log, s, me, n, wrapFields(rec.wrap)), rec.sig)) continue;
+        const got = readEras(JSON.parse(td.decode(unhex(await openWrap(rec.wrap, `${AAD}|${log}|${s}|${n}`)))));
+        if (!got.some((e) => e[0] === s && e[1] === n)) continue;
+        await keep({ eras: join(share().eras, got) }); return true;
+      } catch (e) { /* not ours to open, or damaged: the next one */ }
+    }
+    return false;
+  }
+  async function find(routes) {
     let learned = false;
     for (const r of routes) {
       if (!r.raw) continue;
       let names; try { names = new Set(await r.raw.list()); } catch (e) { continue; }
-      for (let n = from + AHEAD; n > from; n--) {
-        const name = recordName(key, me, n); if (!names.has(name)) continue;
-        try {
-          const bytes = await (await boxOf(r.raw)).get(name); if (!bytes) continue;
-          const rec = JSON.parse(td.decode(bytes));
-          if (!rec || rec.v !== 1 || !rec.wrap || !verify(statement(log, s, me, n, wrapFields(rec.wrap)), rec.sig)) continue;
-          const got = readEras(JSON.parse(td.decode(unhex(await openWrap(rec.wrap, `${AAD}|${log}|${s}|${n}`)))));
-          if (!got.some((e) => e[0] === s && e[1] === n)) continue;
-          await keep({ eras: join(share().eras, got) }); learned = true; break;
-        } catch (e) { /* not ours to open, or damaged: the next one */ }
-      }
+      if (await take(r, names)) learned = true;
     }
     return learned;
   }
@@ -108,6 +113,8 @@ export function keepEras({ log, me, share, keep, founder = null, verify, openWra
       await turn();
       await leave(routes);
     },
+    /** a listing the pass made anyway, of one place: a device that joined sees its record there the pass it appears, at no request of its own. True if it learned a key. */
+    async listed(r, names) { return founder || !share() || share().removed ? false : take(r, new Set(names)); },
     /** after a pass has read the places (`got`: what carrier.fetch said). On a device that joined: look for its record when it opens, and when something would not open. True if it learned a key, so another pass is worth making. */
     async after(routes, got) {
       if (founder || !share() || share().removed) return false;

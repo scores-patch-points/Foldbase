@@ -32,9 +32,13 @@ An object is 68 bytes larger than before envelopes (96 over its payload, 28 befo
 
 ## The key new writing is wrapped under changes on a schedule (15 Dec 2026)
 
-Code: `keys/rec-pattern/eras.mjs`. There are two keys where there was one. The space key still names things, opens a relay's box and changes when a device is removed. New pieces of the log are wrapped under an **era key**, which the founder's device replaces every 30 days (hand-set) and leaves for each admitted device in one small record wrapped to that device. Nothing already stored is sealed again or sent again: in `test/eras.test.mjs` a change of era wrote 2,822 bytes where a change of the space key on the same space wrote 123,737 (12 rows, one 120,000-byte file, one other device).
+Code: `keys/rec-pattern/eras.mjs`. There are two keys where there was one. The space key still names things, opens a relay's box and changes when a device is removed. New pieces of the log are wrapped under an **era key**, which the founder's device replaces every 30 days (hand-set) and leaves for each admitted device in one small record wrapped to that device. Nothing already stored is sealed again or sent again; each file's key record (below) is made again under the new era. In `test/eras.test.mjs` a change of era wrote under 3 KB where a change of the space key on the same space wrote 123,737 (12 rows, one 120,000-byte file, one other device).
 
 So a link made before the last change gives what was written before it and no more, until the founder's device has seen whoever used it. It is not forward secrecy, and a device that is taken over holds every era key.
+
+## A file's key is in a record of its own (15 Dec 2026)
+
+Code: `keys/seg-figure/file-record.mjs`. A file (whole, or its pieces and the list of them) is sealed under 32 random bytes made for that file, and those sit at each place in one small `key/` record. Deleting the file for good removes the record; what is left there does not open with the space key, whether or not the place lets the file's own objects go (a relay removes a `key/` name and nothing else). It takes nothing back from whoever opened the file, was sent a link to it, or copied the record first. Files written before this have no record and open as they did.
 
 ## Taking a device out no longer sends the history again (built, for routes that are an account)
 

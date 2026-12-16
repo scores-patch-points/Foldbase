@@ -65,6 +65,7 @@
     "app/net.mjs",
     "app/veil.mjs",
     "app/keys/seg-figure/sealed.mjs",
+    "app/keys/seg-figure/file-record.mjs",
     "app/repack.mjs",
     "app/shred.mjs",
     "app/route-policy.mjs",

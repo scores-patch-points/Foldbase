@@ -184,16 +184,16 @@ async function getObject(raw, key, name, kinds, ring = null) {
  *  take it. A name already taken is another device having just put the same file. */
 export const putFile = (raw, key, name, payload, { pieceName, held = new Set(), pieceMax = Infinity, pad = false }) => putObject(raw, key, name, payload, FILE, { wholeUpTo: Math.min(WHOLE_MAX, pieceMax), takenIsFine: true, pieceName, held: async () => held, pieceMax, pad });
 /** a file's payload from a route, whole or put back together. null if it is not there or cannot be opened with this key. */
-export const getFile = (raw, key, name) => getObject(raw, key, name, FILE);
+export const getFile = (raw, key, name, ring = null) => getObject(raw, key, name, FILE, ring);
 
 /** a file's payload on a route, read a part at a time: only the pieces that cover what is asked are fetched, and only the last `held` are kept.
  *  Resolves to null if it is not there or cannot be opened with this key, else { size, pieces, read(from, to) }. A part cannot be checked against
  *  the whole file's hash. Each piece is checked by its seal, which is bound to its name: whoever runs the route cannot alter or swap one, but a
  *  holder of the key could. `onFetch(name, bytes)` is told of every object fetched. */
-export async function openFile(raw, key, name, { held = 16, onFetch = () => {} } = {}) {   // typed gap: a hand-set number of pieces kept
+export async function openFile(raw, key, name, { held = 16, onFetch = () => {}, ring = null } = {}) {   // typed gap: a hand-set number of pieces kept
   const fetched = async (n) => { const b = await raw.get(n); if (b) onFetch(n, b.length); return b; };
   const sealed = await fetched(name); if (!sealed) return null;
-  const is = await openObject(key, name, sealed, FILE); if (!is) return null;
+  const is = await openObject(key, name, sealed, FILE, ring); if (!is) return null;
   if (is.whole) { const whole = is.whole; return { size: whole.length, pieces: 1, read: async (from, to) => whole.slice(Math.max(0, from), Math.max(0, to)) }; }
   const m = is.m;
   // every piece but the last is one size: a padded list says which, and otherwise the size follows from how many there are
