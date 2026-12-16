@@ -862,7 +862,9 @@ function rmCardsHtml(){
   h+=others.length?'<div class="sgrid">'+others.map(d=>{
     const nm=esc(personName(d)||d.device||d.name||'Unnamed device');
     const sub=esc((d.mirror?'View only':'Can edit')+(helpers.has(String(d.pub||'').slice(0,8))?' · reads and sends mail':'')+(d.ready?'':' · open the updated app on it'));
-    return '<button class="sg" onclick="openRemote(\''+esc(d.pub)+'\')"><span class="sgic">'+ic(d.mirror?'eye':'broadcast')+'</span><span class="sgn">'+nm+'</span><span class="sgs">'+sub+'</span></button>';
+    const card='<button class="sg" onclick="openRemote(\''+esc(d.pub)+'\')"><span class="sgic">'+ic(d.mirror?'eye':'broadcast')+'</span><span class="sgn">'+nm+'</span><span class="sgs">'+sub+'</span></button>';
+    if(ENGINE.role!=='founder'||ENGINE.mirror)return card;
+    return '<div style="display:flex;flex-direction:column;gap:6px">'+card+'<button class="b g" style="justify-content:center"'+(U.removing?' disabled':'')+' onclick="removeAsk(\''+esc(d.pub)+'\')">Unlink</button></div>';
   }).join('')+'</div>':'<div class="note">No other devices are linked.</div>';
   return h;
 }
@@ -951,7 +953,6 @@ function vNetwork(){
   try{if(SM&&ENGINE.syncMap().devices.length>1)h+=SM.syncCard(ENGINE.syncMap(),{esc,ic,ago});}catch(e){console.warn('sync map:',e&&e.message||e);}
   h+=rmTopHtml();   // device cards (a tap opens that screen) or the live session; the rows below stay the network detail
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>';
-  if(ENGINE.role==='founder'&&!ENGINE.mirror&&ENGINE.devices().length)h+=vDevices();   // unlinking is here, where the devices are, not only in Settings
   h+='<button class="b nadd" onclick="openStorage()">'+ic('hard-drives')+' Storage and resources</button>';
   const top=h;h='';
   try{h+=accountCard();}catch(e){console.warn('my devices:',e&&e.message||e);}

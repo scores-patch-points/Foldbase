@@ -36,6 +36,15 @@ test('it asks first, naming the device; yes unlinks that one and no other, and n
   assert.deepEqual(b.removed, []);
 });
 
-test('the Devices page draws the list, for the device that made the network', () => {
-  assert.ok(cut('function vNetwork(){', 'function markMirror(').includes("if(ENGINE.role==='founder'&&!ENGINE.mirror&&ENGINE.devices().length)h+=vDevices();"));
+test('on the Devices page each device’s card has it, for the device that made the network and for no other', () => {
+  const cards = (role) => {
+    const ctx = vm.createContext({
+      U: {}, ENGINE: { role, mirror: false, devicePub: 'me', deviceName: 'This', devices: () => [{ pub: 'pub-phone', name: 'Phone', mirror: true, ready: true }] },
+      esc: (x) => String(x), ic: () => '', personName: (d) => d.name, nodeLabel: (x) => x, PIM: () => ({ helpers: [] }),
+    });
+    vm.runInContext(cut('function rmCardsHtml(){', 'function rmSessionHtml(){'), ctx);
+    return vm.runInContext('rmCardsHtml()', ctx);
+  };
+  assert.ok(cards('founder').includes(`removeAsk('pub-phone')">Unlink</button>`));
+  for (const role of ['guest', 'solo']) assert.ok(cards(role).includes('Phone') && !cards(role).includes('Unlink'), role);
 });
