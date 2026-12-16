@@ -951,6 +951,7 @@ function vNetwork(){
   try{if(SM&&ENGINE.syncMap().devices.length>1)h+=SM.syncCard(ENGINE.syncMap(),{esc,ic,ago});}catch(e){console.warn('sync map:',e&&e.message||e);}
   h+=rmTopHtml();   // device cards (a tap opens that screen) or the live session; the rows below stay the network detail
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>';
+  if(ENGINE.role==='founder'&&!ENGINE.mirror&&ENGINE.devices().length)h+=vDevices();   // unlinking is here, where the devices are, not only in Settings
   h+='<button class="b nadd" onclick="openStorage()">'+ic('hard-drives')+' Storage and resources</button>';
   const top=h;h='';
   try{h+=accountCard();}catch(e){console.warn('my devices:',e&&e.message||e);}
@@ -2813,17 +2814,17 @@ function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.err
 async function shareSpace(){if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=joinUrl(l);render();storebar();}
 async function stopSharing(){if(!confirm('Stop sharing? Every other device is cut off: nothing new reaches them and nothing they send is accepted. They keep what they already have.'+nearbyRemovalNote()))return;await removeNow(null);}
 async function removeNow(pub){if(U.removing)return;U.removing=true;U.livemsg='';render();
- try{await(pub?ENGINE.removeDevices([pub]):ENGINE.stopSharing());U.shareLink=null;U.codeLink=null;U.qr=false;}catch(e){alert('Could not remove: '+(e&&e.message||e));}
+ try{await(pub?ENGINE.removeDevices([pub]):ENGINE.stopSharing());U.shareLink=null;U.codeLink=null;U.qr=false;}catch(e){alert('Could not unlink: '+(e&&e.message||e));}
  U.removing=false;refreshLog();D=fold();render();}
 function removeAsk(pub){const L=ENGINE.devices(),x=L.find(d=>d.pub===pub);if(!x)return;let via=[];try{via=ENGINE.letInBy?ENGINE.letInBy(pub):[];}catch(e){}const also=L.filter(d=>!d.ready&&d.pub!==pub&&!via.some(v=>v.pub===d.pub));
- if(!confirm('Remove "'+personName(x)+'"? It gets nothing new and nothing it sends is accepted. It keeps what it already has. Old codes and links stop working.'+(via.length?'\n\nAlso cut off, because this person let them in: '+via.map(personName).join(', '):'')+(also.length?'\n\nAlso cut off, because they have not opened the updated app yet: '+also.map(personName).join(', '):'')+nearbyRemovalNote()))return;removeNow(pub);}
+ if(!confirm('Unlink "'+personName(x)+'"? It gets nothing new and nothing it sends is accepted. It keeps what it already has. Old codes and links stop working.'+(via.length?'\n\nAlso cut off, because this person let them in: '+via.map(personName).join(', '):'')+(also.length?'\n\nAlso cut off, because they have not opened the updated app yet: '+also.map(personName).join(', '):'')+nearbyRemovalNote()))return;removeNow(pub);}
 /* who was given access, and when: read from the account's own log. A capability is in the pocket; the name is here. */
 function vAccessJournal(){if(ENGINE.mirror||!window.EODB_ACCESS)return '';const E=acctEngine();if(!E)return '';
  let rows=[];try{rows=window.EODB_ACCESS.current(E.view());}catch(e){return '';}
  if(!rows.length)return '';
  return '<div class="gt">WHO WAS GIVEN ACCESS</div><div class="card">'+rows.slice().reverse().map(x=>'<div class="mrow">'+ic(x.until===null?'user':'eye-slash')+'<span><b>'+esc(x.name)+'</b><div class="note">'+esc(x.space)+' · '+(x.scope.length?esc((typeof scopeNames==='function'?scopeNames(x.scope):x.scope.join(', '))):'the whole space')+' · since '+esc(String(x.since==null?'an earlier version':x.since))+(x.until===null?'':' · ended '+esc(String(x.until)))+'</div></span></div>').join('')+'<div class="note u-mt8">Kept on your account, sealed: your other devices see this list. The name is never written into the space itself.</div></div>';}
 function vDevices(){if(ENGINE.role!=='founder')return '';const L=ENGINE.devices();
- return '<div class="gt">YOUR LINKED DEVICES</div><div class="card">'+(U.removing?'<div class="note">Changing the keys…</div>':'')+(L.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+esc(personName(d))+'</b><div class="note">'+(d.mirror?'View only':'Can edit')+deviceScopeSuffix(d)+(d.ready?'':' · open the updated app on it to keep it when another is removed')+'</div></span><button class="b" onclick="removeAsk(\''+d.pub+'\')">Remove</button></div>').join('')||'<div class="note">No other devices are linked.</div>')+
+ return '<div class="gt">YOUR LINKED DEVICES</div><div class="card">'+(U.removing?'<div class="note">Changing the keys…</div>':'')+(L.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+esc(personName(d))+'</b><div class="note">'+(d.mirror?'View only':'Can edit')+deviceScopeSuffix(d)+(d.ready?'':' · open the updated app on it to keep it when another is removed')+'</div></span><button class="b"'+(U.removing?' disabled':'')+' onclick="removeAsk(\''+d.pub+'\')">Unlink</button></div>').join('')||'<div class="note">No other devices are linked.</div>')+
  (L.length||ENGINE.sharing?'<div class="u-mt10"><button class="b g" onclick="stopSharing()">Stop sharing with every device</button></div>':'')+'</div>';}
 function copyLink(){try{navigator.clipboard.writeText(U.shareLink);}catch(e){}}
 /* ---- sending links to people: the OS share sheet (messages, mail, AirDrop, contacts) with a clipboard fallback ---- */
