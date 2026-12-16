@@ -8,12 +8,32 @@
 // one web address and their keys are in memory.
 (function () {
   const real = { local: window.localStorage, session: window.sessionStorage, idb: window.indexedDB };
-  const DEVICE = new Set(['eodb-space', 'eodb-spaces', 'eodb-drop', 'eodb-first', 'eodb-labels', 'eodb-theme', 'eodb-lock', 'eodb-ask', 'eodb-askpw', 'eodb-private', 'eodb-level', 'eodb-menu', 'eodb-section-order', 'eodb-section-shut', 'eodb-nlgd', 'foldbase-device-account', 'foldbase-account-approve']);   // eodb-nlgd: the "no lifeguard on duty" strip someone closed. What a browser lacks is about the device, and it is read before any account opens.
+  const DEVICE = new Set(['eodb-space', 'eodb-spaces', 'eodb-space-tags', 'eodb-joined', 'eodb-drop', 'eodb-first', 'eodb-labels', 'eodb-theme', 'eodb-lock', 'eodb-ask', 'eodb-askpw', 'eodb-private', 'eodb-level', 'eodb-menu', 'eodb-section-order', 'eodb-section-shut', 'eodb-nlgd', 'foldbase-device-account', 'foldbase-account-approve']);   // eodb-nlgd: the "no lifeguard on duty" strip someone closed. What a browser lacks is about the device, and it is read before any account opens.
   const framed = new URLSearchParams(location.search).get('framed');
   const list = () => { try { return JSON.parse(real.local.getItem('eodb-spaces') || '[]'); } catch (e) { return []; } };
   const account = () => window.__SPACE || framed || real.session.getItem('eodb-space') || real.local.getItem('eodb-space') || list()[0] || 'Work';
   if (real.local.getItem('eodb-first') === null) real.local.setItem('eodb-first', list()[0] || real.local.getItem('eodb-space') || 'Work');
   const first = () => real.local.getItem('eodb-first');
+
+  /* each space has an address of its own on this device: #s=<tag>. The tag is made up here and says nothing: no name, no key, nothing that means anything on another device, and a browser never sends the part after # to a server. */
+  const tags = () => { try { const t = JSON.parse(real.local.getItem('eodb-space-tags') || '{}'); return t && typeof t === 'object' ? t : {}; } catch (e) { return {}; } };
+  const LINK_PARTS = ['s', 'join', 'beside', 'via', 'p', 'pjoin'];
+  window.EODB_AT = {
+    tagOf(name) {
+      const t = tags(), had = Object.keys(t).find((k) => t[k] === name); if (had) return had;
+      let k; do { k = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b & 31]).join(''); } while (t[k]);
+      t[k] = name; real.local.setItem('eodb-space-tags', JSON.stringify(t)); return k;
+    },
+    nameOf(tag) { const t = tags(); return Object.prototype.hasOwnProperty.call(t, tag) && typeof t[tag] === 'string' ? t[tag] : null; },
+    /** the address bar says which space this is, and nothing of the link that led here. An address that says something else (a document, a note) is left alone */
+    show(name) {
+      if (framed || !name) return;
+      const parts = [...new URLSearchParams(String(location.hash || '').slice(1)).keys()]; if (!parts.every((p) => LINK_PARTS.includes(p))) return;
+      const want = '#s=' + this.tagOf(name);
+      if (location.hash !== want) history.replaceState(history.state, '', location.pathname + location.search + want);
+    },
+  };
+  if (!framed) { const at = new URLSearchParams(String(location.hash || '').slice(1)).get('s'), named = at && window.EODB_AT.nameOf(at); if (named) real.session.setItem('eodb-space', named); }   // an address that names a space opens that space
   const shared = (k) => DEVICE.has(k) || k.startsWith('eodb-conn:') || k.startsWith('eodb-passkey:') || k.startsWith('eodb-seal:') || k.startsWith('eodb-locked:');   // logins to other services (app/logins.mjs) are about the device: the OAuth finish page (no shim) reads the same keys
   const prefix = () => (account() === first() ? '' : `acct:${account()}:`);
   const name = (k) => (shared(String(k)) ? String(k) : prefix() + k);

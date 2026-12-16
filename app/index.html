@@ -89,6 +89,7 @@ const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[])
 const join=new URLSearchParams(location.hash.slice(1)).get('join')||undefined;
 const besideText=new URLSearchParams(location.hash.slice(1)).get('beside')||undefined;   // a device being added beside another: the first meeting happens inside the open (beside.mjs)
 const besideVia=new URLSearchParams(location.hash.slice(1)).get('via')||undefined;   // the short code it came by, if it did: its answer goes back the same way
+if(join||besideText)history.replaceState(history.state,'',location.pathname+location.search);   // a link that lets a device in is read once and leaves the address bar at once: a reload is not another join
 const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
 // "Remove this space" queues the space's stores; they go before anything is opened (nothing holds them yet).
 {let drop=[];try{drop=JSON.parse(localStorage.getItem('eodb-drop')||'[]');}catch{}
@@ -121,24 +122,24 @@ if(nearby){window.EODB_NEARBY=nearby;nearbyWatch(nearby);nearby.onPeer(()=>{if(w
 // `rtc`: devices of a shared space may also connect browser to browser, once turned on; which servers may help is the page's to say (EODB_ICE, below)
 const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,...rest}=opts;opts=rest;const kept=[await B.autoBackend('eodb-log-'+space),await B.autoBackend('eodb-blobs-'+space)];
  window.EODB_CANT_SAVE=kept.some(k=>k.kind==='memory');   // no IndexedDB (some private windows): "saving" would only fill this page's memory, so warnCantSave() says so
- const [log,blobs]=unsaved?[{backend:B.memoryBackend()},{backend:B.memoryBackend()}]:kept;window.__SPACE=space;if(!framed)sessionStorage.setItem('eodb-space',space);
+ const [log,blobs]=unsaved?[{backend:B.memoryBackend()},{backend:B.memoryBackend()}]:kept;window.__SPACE=space;if(!framed&&!(join&&!open.joined))sessionStorage.setItem('eodb-space',space);   // a join becomes this tab's space when it has worked, not before; and once the link has got this device in, no later open uses it
  // what is read from elsewhere is kept here, sealed, by how often and how lately it is read; the history stays on this device
  const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
- window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText?{beside:{text:besideText,shown:t=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(besideText&&join)history.replaceState(null,'',location.pathname+location.search+'#join='+join);window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});if(join)history.replaceState(null,'',location.pathname+location.search);return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
+ window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText&&!open.joined?{beside:{text:besideText,shown:t=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
 // the space a share link names (the founder's own name for it); null for a link made before links carried it, or a malformed one (the open reports that)
 const joinSpace=()=>{try{return join&&parseJoin(join).space||null;}catch{return null;}};
 // A link entered in a tab that already has the app open changes only the #part, which loads nothing by itself: start over so it is acted on.
-addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))location.reload();else if(h.has('doc')||h.has('note'))laterOpenAddress();});
+addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))location.reload();else if(h.has('doc')||h.has('note'))laterOpenAddress();else if(h.has('s')){const n=window.EODB_AT&&EODB_AT.nameOf(h.get('s'));if(n&&n!==window.__SPACE)location.reload();}});
 // a link made in the app has no relay to join by: the phone that made it has to be found first
 const beside=nearby&&join&&(()=>{try{return parseJoin(join).routes.includes('nearby:');}catch{return false;}})();
 // a space that arrives as a file: made on this device under the given name, filled from the file, then opened like any other
 const addFromFile=async(name,link,file)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a space from a file cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,file,autosync:false});await e.settle();e.close();};
 // a space found in an account: joined and brought down while this window still holds the sign-in, which a reload forgets (accounts.js keeps sign-ins in memory only)
 const addFromAccount=async(name,link)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a space cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,autosync:false});await e.settle();e.close();};
-window.__EODB_BOOT={findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,rootOf:link=>parseJoin(link).root,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code:new URLSearchParams(location.hash.slice(1)).get('p')||undefined,file,open,keymodeFor,joinSpace};
+window.__EODB_BOOT={findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code:new URLSearchParams(location.hash.slice(1)).get('p')||undefined,file,open,keymodeFor,joinSpace};
 </script>
 <script type="module">
 import * as Automation from './automation.mjs';
@@ -1046,7 +1047,7 @@ function showAccount(n){const own=n===window.__SPACE;
  if(!own&&!ACCOUNTS.has(n)){const f=document.createElement('iframe');f.className='account';f.title='Account: '+n;f.allow='microphone; camera; clipboard-read; clipboard-write; fullscreen';
   f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:200;background:var(--bg)';f.src=location.pathname+'?framed='+encodeURIComponent(n);document.body.appendChild(f);ACCOUNTS.set(n,f);}
  for(const [name,f] of ACCOUNTS)f.style.display=name===n?'block':'none';
- localStorage.setItem('eodb-space',n);closeM();}
+ localStorage.setItem('eodb-space',n);if(window.EODB_AT)EODB_AT.show(n);closeM();}
 /* a space opened in a frame of its own WITHOUT being shown unless asked: a conversation is made in the background, and joined from an invitation. `hash` (a join link) goes in the frame's address, where the app reads it at boot. */
 function openAccountFrame(n,hash,show){
  if(!ACCOUNTS.has(n)){const f=document.createElement('iframe');f.className='account';f.title='Account: '+n;f.allow='microphone; camera; clipboard-read; clipboard-write; fullscreen';
@@ -1054,7 +1055,7 @@ function openAccountFrame(n,hash,show){
  if(show)showAccount(n);return ACCOUNTS.get(n);}
 function closeAccountFrame(n){const f=ACCOUNTS.get(n);if(f){f.remove();ACCOUNTS.delete(n);}}
 function dropAccount(n){const f=ACCOUNTS.get(n);if(f){f.remove();ACCOUNTS.delete(n);}showAccount(window.__SPACE);}
-function openSpaceInTab(n){window.open(location.pathname+'?space='+encodeURIComponent(n),'_blank','noopener');}
+function openSpaceInTab(n){window.open(location.pathname+'#s='+window.EODB_AT.tagOf(n),'_blank','noopener');}   // by its address on this device: a name in the query would go to the server
 function createSpace(n){n=String(n||'').trim()||'New space';const s=listSpaces();if(!s.length&&currentSpace()!==n)s.push(currentSpace());if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}pickSpace(n);return n;}
 function switchSpace(n){const host=accountsHost();document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on'));closeM();host.showAccount(n);}
 function openNewSpace(){document.getElementById('sheet').innerHTML=
@@ -2351,7 +2352,20 @@ async function addSpaceFromFile(){const out=document.getElementById('fout'),say=
   await B.addFromFile(n,link,HANDED.open);rememberSpace(n,hadPrev?prev:null);
   if(FRAMED)switchSpace(n);else location.reload();}
  catch(e){say(e&&e.message||String(e));}}
-function failOpen(){const err=window.__ENGINE_ERROR;const msg=err&&err.message||'unknown problem';document.body.innerHTML='<div style="max-width:520px;margin:12vh auto;padding:0 18px;font:15px/1.5 system-ui"><h2>Couldn\'t open this space</h2><p>'+esc(msg)+'</p><p>Check the link and your connection, then reload this page.</p></div>';throw new Error('open failed: '+msg);}
+function failOpen(){const err=window.__ENGINE_ERROR;const msg=err&&err.message||'unknown problem';document.body.innerHTML='<div style="max-width:520px;margin:12vh auto;padding:0 18px;font:15px/1.5 system-ui"><h2>Couldn\'t open this space</h2><p>'+esc(msg)+'</p><p>Check your connection and try again.</p><div style="display:flex;gap:8px;margin-top:14px"><button class="b p" onclick="location.reload()">Try again</button><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>';throw new Error('open failed: '+msg);}
+/* out of a space that will not open, or a join that is taking too long: the tab goes back to the space that last did open */
+function leaveOpening(){sessionStorage.removeItem('eodb-space');history.replaceState(null,'',location.pathname+location.search);location.reload();}
+/* WHICH NETWORKS ARE ALREADY ON THIS DEVICE, so that a link for one opens it instead of joining it again (a second scan, an old tab, a link tapped twice). Kept as fingerprints: the network's public root -> the space it is here,
+   the fingerprint of the invitation it came by where that is known (a new invitation, after this device was unlinked, is a new join), and whether the join finished. */
+const printOf=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+function joinedHere(){try{const m=JSON.parse(localStorage.getItem('eodb-joined')||'{}');return m&&typeof m==='object'?m:{};}catch{return {};}}
+function joinedNote(k,v){try{const m=joinedHere();m[k]=v;localStorage.setItem('eodb-joined',JSON.stringify(m));}catch{}}
+async function joinKnown(B){if(FRAMED||!B.join)return null;
+ try{const k=await printOf('eodb-joined/1|'+B.rootOf(B.join)),invite=await printOf('eodb-joined-invite/1|'+B.inviteOf(B.join)),had=joinedHere()[k];
+  const same=had&&(!had.invite||had.invite===invite)&&(await B.keymodeFor(had.name))!=null;
+  return {k,invite,name:same?had.name:null,done:!!(same&&had.done)};}catch(e){return null;}}   // a link that cannot be read is the open's to refuse
+async function joinedNow(){if(FRAMED||UNSAVED||!ENGINE.rootPub)return;
+ try{const k=await printOf('eodb-joined/1|'+ENGINE.rootPub),had=joinedHere()[k],name=openingSpace();joinedNote(k,{name,invite:had&&had.name===name&&had.invite||null,done:true});}catch(e){/* only a convenience */}}
 /* A joined space is stored under the name its founder gave it, made unique on this device so it never lands in (and is never hidden by) a local space
    of the same name. A link with no name falls back to the current space, as before. */
 async function joinTarget(B){const base=B.joinSpace&&B.joinSpace();if(!base)return null;
@@ -2367,7 +2381,13 @@ async function boot(){
  if(B.file){return openSharedFile(B.file);}
  if(B.sealed){return openSealedLink(B.sealed);}
  if(B.code){return openCodeLink(B.code);}
- if(B.join){bootAnim('join');const prev=currentSpace(),hadPrev=(await B.keymodeFor(prev))!=null;const sp=await joinTarget(B);if(B.findPhone){if(!await findPhone(gaveUp=>B.findPhone(sp||prev,gaveUp)))return;bootAnim('join');}ENGINE=await B.open(sp?{space:sp}:{});if(!ENGINE)failOpen();if(sp)rememberSpace(sp,hadPrev?prev:null);}
+ if(B.join){const known=await joinKnown(B);
+  if(known&&known.done){rememberSpace(known.name,null);if(window.EODB_AT)EODB_AT.show(known.name);location.reload();return new Promise(()=>{});}   // already in: it opens from what is here, and nothing connects
+  bootAnim('join');const prev=currentSpace(),hadPrev=(await B.keymodeFor(prev))!=null;const sp=(known&&known.name)||await joinTarget(B);
+  if(sp){if(known)joinedNote(known.k,{name:sp,invite:known.invite,done:false});if(window.EODB_AT)EODB_AT.show(sp);}   // a reload from here on carries on with this join; it does not start another
+  if(B.findPhone){if(!await findPhone(gaveUp=>B.findPhone(sp||prev,gaveUp)))return;bootAnim('join');}
+  const slow=setTimeout(()=>{const c=document.querySelector('.bootcard');if(c&&!c.querySelector('#joinslow')){const b=document.createElement('button');b.className='b g';b.id='joinslow';b.style.marginTop='12px';b.textContent='Cancel';b.onclick=leaveOpening;c.appendChild(b);}},15000);   // typed gap: how long a join is waited for before a way out is offered
+  ENGINE=await B.open(sp?{space:sp}:{});clearTimeout(slow);if(!ENGINE)failOpen();if(sp)rememberSpace(sp,hadPrev?prev:null);}
  else{
   const keymode=await B.keymodeFor();
   if(keymode==='passphrase'){
@@ -2395,6 +2415,7 @@ async function afterOpen(){
  if(window.EODB_VAULT&&!UNSAVED)await EODB_VAULT.open(await ENGINE.vaultKey());   // this account's saved settings become readable only now
  const rep=ENGINE.report();bootDone('Unlocked \u00b7 encrypted on '+rep.backend+' \u00b7 '+rep.entries+' entries');
  refreshLog();
+ if(!UNSAVED){if(window.EODB_AT)EODB_AT.show(openingSpace());if(typeof joinedNow==='function')joinedNow();}
  const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=Math.max(100,CNT,...ids);   // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(typeof rulesStart==='function')await rulesStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}).then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{});   // talks to the relay: never holds up opening
