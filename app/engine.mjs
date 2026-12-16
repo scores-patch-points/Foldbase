@@ -1155,6 +1155,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     syncState.busy = true; let visited = [];
     try {
       await readChoice();   // direct connections may have been turned off, or on, in another window of this device
+      if (autosync) await endOver();   // a link whose time is over: the key changes before this pass sends anything
       const peers = direct(); if (peers) peers.tick(canIntroduce());   // meet devices not yet connected; they are used from the pass after
       if (ladder) ladder.begin(!!(opts && opts.paced));   // the ladder counts every timer-driven pass, including one pacing skips, so a wait is never longer than its passes; a pass someone asked for is let through whole
       const everyRs = memory.order(await routes(), (r) => r.direct || r.live); let rs = everyRs;   // `rs` is what this pass visits; `everyRs` is every route there is
@@ -2206,41 +2207,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** take devices away: everything written from now on is sealed under a new key that only the devices that stay receive, and every link and
      *  invitation made before stops working. Whoever stays keeps what they had: the same scope, rights and end date, and the people they let in. Whoever is here only through a device
      *  that goes, goes with it (goingWith). A device not yet able to receive a key is cut off too. What a removed device already holds, it keeps. */
-    async removeDevices(pubs) {
+    async removeDevices(pubs, { now = new Date().toISOString() } = {}) {
       if (guest || !share) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can remove devices');
       mustWrite();   // refused before anything is synced, wrapped or granted
       await syncOnce(); recompute();
-      const list = space.devices(), before = A.verifyAccess(h, { roots }).caps;
-      const dead = goingWith([...pubs, ...list.filter((d) => !d.ready).map((d) => d.pub)], before, list);
-      const gone = list.filter((d) => dead.has(d.pub)), keep = list.filter((d) => !dead.has(d.pub));
-      const oldKey = share.key, next = N.newSpaceKey(), wraps = {};
-      const entered = {}; for (const l of lineageOf(list)) if (l.known && keep.some((d) => d.pub === l.pub)) entered[l.pub] = l.sponsors;   // written down now: the grants below are the root's own and say no more
-      regrant(before, linkKeysOf(before, linksFrom(before)), new Set(keep.map((d) => d.pub)));
-      // what a removed device wrote while it belonged stays: the account vouches for it before the grant it was written under goes. That is what is in its own lane, and, for a device a member let in under the member's name, what it signed under its grant.
-      const lanes = [...dead].map((pub) => `guest.${String(pub).slice(0, 8)}.`), signedByThem = new Set();
-      for (const e of core.entries(h)) if (e.kind === 'signature' && e.body && dead.has(e.body.key) && Array.isArray(e.body.ids) && I.verifyBytes(e.body.key, enc8.encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig)) for (const id of e.body.ids) signedByThem.add(id);
-      const theirs = (e) => lanes.some((l) => String(e.by).startsWith(l)) || (signedByThem.has(e.id) && before.some((c) => dead.has(c.subject) && c.rights.includes('write') && I.covers(c.writer, e.by)));
-      const kept = core.entries(h).filter((e) => !INFRA.has(e.kind) && okSet.has(e.id) && theirs(e)).map((e) => e.id);
-      if (kept.length) I.signIds(h, root, kept);
-      // locks the removed devices could open are figured out here, BEFORE the revokes below (revoking first would already hide the removed readers from the very check that must find them); they are written AFTER the key moves, so the new objects land in the new box where the new readers look. A card never names an object nobody holds.
-      let planned = { plans: [], skipped: [] };
-      try { planned = await space.planRelock({ except: [...dead] }); } catch (e) { planned = { plans: [], skipped: [{ name: '*', why: String((e && e.message) || e).slice(0, 80) }] }; }
-      for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && ((x.body.grantedBy === root.pub && x.body.writer === 'guest.*') || dead.has(x.body.subject)))) retract(e.id, 'device removed');   // every grant to a removed device goes, whoever signed it: one from a device that stays would otherwise leave it in
-      signNow(); recompute();
-      // the new key is for whoever may still read once all of that is done
-      for (const [pub, box] of readersFor(A.verifyAccess(h, { roots }).caps)) wraps[pub] = await wrapKey(box, next, rekeyAad(h.name, keyId(oldKey)));
-      const body = { from: keyId(oldKey), wraps }; body.sig = I.signBytes(root.priv, rekeyMsg(h.name, body));
-      core.weave(h, { cell: 'DEF·Figure', kind: 'rekey', addr: `rekey:${body.from}`, body });
-      signNow();
-      const handed = core.entries(h).filter((e) => String(e.by).startsWith(MINE)).map((e) => e.id);
-      const old = new Set(share.skip || []);
-      for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
-      share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), assistants: keep.filter((d) => d.assistant).map((d) => d.pub), sponsors: { links: {}, entered } };
-      await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
-      let relock = { relocked: [], skipped: planned.skipped };
-      try { const a = await space.applyRelock(planned.plans); relock = { relocked: a.relocked, skipped: [...planned.skipped, ...a.skipped] }; } catch (e) { relock.skipped.push({ name: '*', why: String((e && e.message) || e).slice(0, 80) }); }
-      signNow(); recompute(); startSync(syncMs); await syncOnce(); changed();
-      return { removed: gone.length, kept: keep.length, relocked: relock.relocked, relockSkipped: relock.skipped.length };
+      const done = await takeOut(pubs, now);
+      startSync(syncMs); await syncOnce(); changed();
+      return done;
     },
     /** the devices that taking `pub` out would take out with it: the ones that are here only through it. For the sentence a person reads before they say yes. */
     letInBy(pub) {
@@ -2248,21 +2221,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const list = space.devices(), dead = goingWith([pub], A.verifyAccess(h, { roots }).caps, list);
       return list.filter((d) => d.pub !== pub && dead.has(d.pub));
     },
-    /** the sweep: a lease that ended is not a suggestion. Members whose every read grant has expired are taken out the way removals are (rekey, re-lock, revoke); members who stay but lost a scope keep what live grants still cover and lose the rest, head by head. Unlocked originals stay readable to members: the sweep closes what locks cover and says so, it does not pretend otherwise. Founder only; anyone else is answered with emptiness, never an error. */
+    /** the sweep: a lease that ended is not a suggestion. The maker's device also does the first half of this by itself at its next sync pass (endOver). Members whose every read grant has expired are taken out the way removals are (rekey, re-lock, revoke), a link whose end has passed is a new key even if nobody came in on it; members who stay but lost a scope keep what live grants still cover and lose the rest, head by head. Unlocked originals stay readable to members: the sweep closes what locks cover and says so, it does not pretend otherwise. Founder only; anyone else is answered with emptiness, never an error. */
     async sweepLeases(now = new Date().toISOString()) {
       if (guest || !share) return { swept: [], relocked: [], scopeRelocked: [] };
       await syncOnce(); recompute();
-      const members = space.devices();
-      const caps = A.verifyAccess(h, { roots }).caps.filter((c) => c.subject && Array.isArray(c.rights) && c.rights.includes('read'));
-      const live = (c) => !c.until || c.until > now;
-      const swept = [];
-      for (const d of members) {
-        if (d.pub === dev.pub) continue;
-        const mine = caps.filter((c) => c.subject === d.pub);
-        if (mine.length && !mine.some(live)) swept.push(d.pub);
-      }
+      const members = space.devices(), all = A.verifyAccess(h, { roots }).caps, ended = endedIn(all, now);
+      const caps = all.filter((c) => c.subject && Array.isArray(c.rights) && c.rights.includes('read'));
+      const live = (c) => !c.until || c.until >= now;
+      const swept = members.filter((d) => ended.people.includes(d.pub)).map((d) => d.pub);
       let removed = { removed: 0, kept: members.length, relocked: [], relockSkipped: 0 };
-      if (swept.length) removed = await space.removeDevices(swept);
+      if (ended.links || ended.people.length) removed = await space.removeDevices(ended.people, { now });
       const gone = new Set(swept), scopeRelocked = [];
       const coversLive = (pub, addr) => caps.some((c) => c.subject === pub && live(c) && c.scope.some((q) => q === '*' || addr === q || (typeof addr === 'string' && typeof q === 'string' && addr.startsWith(`${q}/`))));
       for (const d of members) {
@@ -2284,7 +2252,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await syncOnce(); recompute();
       const list = space.devices(), keep = list.filter((d) => d.ready), unwrapped = list.filter((d) => !d.ready).map((d) => d.pub);
       const oldKey = share.key, next = N.newSpaceKey(), wraps = {};
-      for (const [pub, box] of readersFor(A.verifyAccess(h, { roots }).caps)) wraps[pub] = await wrapKey(box, next, rekeyAad(h.name, keyId(oldKey)));
+      for (const [pub, box] of readersFor(A.verifyAccess(h, { roots }).caps, new Date().toISOString())) wraps[pub] = await wrapKey(box, next, rekeyAad(h.name, keyId(oldKey)));
       const body = { from: keyId(oldKey), wraps }; body.sig = I.signBytes(root.priv, rekeyMsg(h.name, body));
       core.weave(h, { cell: 'DEF·Figure', kind: 'rekey', addr: `rekey:${body.from}`, body });
       signNow();
@@ -2661,12 +2629,77 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const k of more) gone.add(k);
     }
   }
-  /** whom a new space key is for: every key with a grant to read here, other than the account's, this device's and a link's, that has published a key to be written to with. A person a member let in is one of them. */
-  function readersFor(caps) {
+  /** whom a new space key is for: every key with a grant to read here that has not ended, other than the account's, this device's and a link's, that has published a key to be written to with. A person a member let in is one of them. */
+  function readersFor(caps, now) {
     const boxes = new Map(); for (const e of core.entries(h)) if (e.kind === 'box-key' && boxKeyValid(h.name, e.body)) boxes.set(e.body.device, e.body.box);
     const out = new Map();
-    for (const c of caps) if (c.writer !== 'guest.*' && c.rights.includes('read') && boxes.has(c.subject) && c.subject !== dev.pub && !roots[c.subject]) out.set(c.subject, boxes.get(c.subject));
+    for (const c of caps) if (c.writer !== 'guest.*' && c.rights.includes('read') && !(c.until && c.until < now) && boxes.has(c.subject) && c.subject !== dev.pub && !roots[c.subject]) out.set(c.subject, boxes.get(c.subject));
     return out;
+  }
+  /* WHAT HAS ENDED. A link carries the space's key. A grant running out stops what is written under it from counting and does nothing about reading, so the end of a link has to be a new key. This says, from the grants and by
+     this device's clock, what has ended and not yet been acted on: links of the account's whose end has passed, and people every one of whose grants to read has ended. Acting on it is a removal, which takes those grants
+     away, so nothing is found twice. */
+  function endedIn(caps, now) {
+    const over = (c) => !!c.until && c.until < now, reads = new Map();
+    for (const c of caps) if (c.writer !== 'guest.*' && c.rights.includes('read') && c.subject !== dev.pub && !roots[c.subject]) reads.set(c.subject, reads.get(c.subject) || !over(c));
+    return { links: caps.filter((c) => c.grantedBy === root.pub && c.writer === 'guest.*' && over(c)).length, people: [...reads].filter(([, open]) => !open).map(([k]) => k) };
+  }
+  /** the maker's device acts on it by itself, at the start of a pass and so before anything more is sent under the key the link carries. It takes in what is at the places first: whoever came in on a link that is still good
+   *  has to be known to be given the new key. One window at a time, where the browser can say so. */
+  async function endOver() {
+    if (guest || dead || mirror || !share || share.removed) return;
+    const due = () => { const e = endedIn(capsNow, new Date().toISOString()); return e.links > 0 || e.people.length > 0; };
+    if (!due()) return;
+    const work = async () => {
+      const saved = await store.getSecret('share');
+      if (saved && JSON.parse(td.decode(saved)).key !== share.key) return;   // another window of this device has already changed it
+      try {
+        const rs = (await routes()).filter((r) => !r.direct);
+        if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h, function () { return kept; });
+        if (rs.length) await C.fetch(h, T.union(rs.map((r) => r.carrier), { minOk: 1 }), { policy: syncState.policy, known: syncState.known });
+      } catch (e) { /* no place answers: the key is changed on what is here, and told of when one does */ }
+      recompute();
+      if (!due()) return;
+      await takeOut([], new Date().toISOString()); changed();
+    };
+    const locks = globalThis.navigator && globalThis.navigator.locks;
+    if (locks) await locks.request(`foldbase-ended:${share.root}`, { ifAvailable: true }, (lock) => (lock ? work() : null)); else await work();
+  }
+  /** the removal itself, on what this device holds: who goes, what those who stay are left with, a new key for whoever may still read at `now`, and no grant left for anyone who went. Nothing here waits for a sync pass, so a pass can call it. */
+  async function takeOut(pubs, now) {
+    const had = new Set(core.entries(h).map((e) => e.id)), list = space.devices(), before = A.verifyAccess(h, { roots }).caps;
+    const dead = goingWith([...pubs, ...list.filter((d) => !d.ready).map((d) => d.pub), ...endedIn(before, now).people], before, list);
+    const gone = list.filter((d) => dead.has(d.pub)), keep = list.filter((d) => !dead.has(d.pub));
+    const oldKey = share.key, next = N.newSpaceKey(), wraps = {};
+    const entered = {}; for (const l of lineageOf(list)) if (l.known && keep.some((d) => d.pub === l.pub)) entered[l.pub] = l.sponsors;   // written down now: the grants below are the root's own and say no more
+    regrant(before, linkKeysOf(before, linksFrom(before)), new Set(keep.map((d) => d.pub)));
+    // what a removed device wrote while it belonged stays: the account vouches for it before the grant it was written under goes. That is what is in its own lane, and, for a device a member let in under the member's name, what it signed under its grant.
+    const lanes = [...dead].map((pub) => `guest.${String(pub).slice(0, 8)}.`), signedByThem = new Set();
+    for (const e of core.entries(h)) if (e.kind === 'signature' && e.body && dead.has(e.body.key) && Array.isArray(e.body.ids) && I.verifyBytes(e.body.key, enc8.encode(`pharos-sig/1\n${h.name}\n${[...e.body.ids].sort().join('\n')}`), e.body.sig)) for (const id of e.body.ids) signedByThem.add(id);
+    const theirs = (e) => lanes.some((l) => String(e.by).startsWith(l)) || (signedByThem.has(e.id) && before.some((c) => dead.has(c.subject) && c.rights.includes('write') && I.covers(c.writer, e.by)));
+    const kept = core.entries(h).filter((e) => !INFRA.has(e.kind) && okSet.has(e.id) && theirs(e)).map((e) => e.id);
+    if (kept.length) I.signIds(h, root, kept);
+    // locks the removed devices could open are figured out here, BEFORE the revokes below (revoking first would already hide the removed readers from the very check that must find them); they are written AFTER the key moves, so the new objects land in the new box where the new readers look. A card never names an object nobody holds.
+    let planned = { plans: [], skipped: [] };
+    try { planned = await space.planRelock({ except: [...dead] }); } catch (e) { planned = { plans: [], skipped: [{ name: '*', why: String((e && e.message) || e).slice(0, 80) }] }; }
+    for (const e of core.entries(h).filter((x) => x.kind === 'capability' && x.body && ((x.body.grantedBy === root.pub && x.body.writer === 'guest.*') || dead.has(x.body.subject)))) retract(e.id, 'device removed');   // every grant to a removed device goes, whoever signed it: one from a device that stays would otherwise leave it in
+    signNow(); recompute();
+    // the new key is for whoever may still read once all of that is done
+    for (const [pub, box] of readersFor(A.verifyAccess(h, { roots }).caps, now)) wraps[pub] = await wrapKey(box, next, rekeyAad(h.name, keyId(oldKey)));
+    const body = { from: keyId(oldKey), wraps }; body.sig = I.signBytes(root.priv, rekeyMsg(h.name, body));
+    core.weave(h, { cell: 'DEF·Figure', kind: 'rekey', addr: `rekey:${body.from}`, body });
+    signNow();
+    // what is told under the old key, which whoever went still holds: the change itself and the grants and signatures it needs. What a person wrote and this device had not sent yet is not part of that, and goes under the new key only.
+    const capIds = new Set(core.entries(h).filter((e) => e.kind === 'capability').map((e) => e.id));
+    const handed = core.entries(h).filter((e) => String(e.by).startsWith(MINE) && (!had.has(e.id) || INFRA.has(e.kind) || (e.of || []).some((id) => capIds.has(id)))).map((e) => e.id);
+    const old = new Set(share.skip || []);
+    for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
+    share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), assistants: keep.filter((d) => d.assistant).map((d) => d.pub), sponsors: { links: {}, entered } };
+    await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
+    let relock = { relocked: [], skipped: planned.skipped };
+    try { const a = await space.applyRelock(planned.plans); relock = { relocked: a.relocked, skipped: [...planned.skipped, ...a.skipped] }; } catch (e) { relock.skipped.push({ name: '*', why: String((e && e.message) || e).slice(0, 80) }); }
+    signNow(); recompute();
+    return { removed: gone.length, kept: keep.length, relocked: relock.relocked, relockSkipped: relock.skipped.length };
   }
   /** the founder's rules as this device holds them now (hyphae/rules.mjs): a rule counts only if the founder wrote it and the log vouches for it or this device wrote it itself */
   function rulesNow() { return Rules.effectiveRules(Rules.readRules(core.entries(h), { counted: (e) => okSet.has(e.id) || mineIds.has(e.id) })); }
