@@ -639,9 +639,20 @@ function helperNote() {
 }
 /* ---- Logins: a page, not a pop-up. Signing in is signing in on the service's own page, in the app's Browser where there is one, and the sign-in stays there.
    Keeping a copy of the mail inside the space is the older way (a helper and a service password), folded under Advanced. The list of sites is kept on this device, where the sign-ins are. ---- */
-const LOGIN_SITES = [['iCloud Mail', 'https://www.icloud.com/mail'], ['Fastmail', 'https://app.fastmail.com/'], ['Outlook', 'https://outlook.live.com/mail/'], ['Yahoo Mail', 'https://mail.yahoo.com/']];
-const loginSites = () => [...LOGIN_SITES, ...((typeof CM !== 'undefined' && CM && CM.SERVICES) || []).filter((x) => x.page).map((x) => [x.name, x.page])];   // the page-only services Connections knows. CM is index.html's `let`, which is not on window
+const LOGIN_SITES = [['Google', 'https://accounts.google.com/'], ['iCloud Mail', 'https://www.icloud.com/mail'], ['Fastmail', 'https://app.fastmail.com/'], ['Outlook', 'https://outlook.live.com/mail/'], ['Yahoo Mail', 'https://mail.yahoo.com/']];
+const loginSites = () => [...LOGIN_SITES, ...((typeof CM !== 'undefined' && CM && CM.SERVICES) || []).filter((x) => x.page && !LOGIN_SITES.some((s) => s[1] === x.page)).map((x) => [x.name, x.page])];   // the page-only services Connections knows. CM is index.html's `let`, which is not on window
 const LOGINS_KEY = 'foldbase-logins';
+// the services above, by their mark. Drawn here: nothing is fetched to show them. Any other site gets the globe.
+const lgMark = (box, inside) => '<svg class="i" viewBox="0 0 ' + box + ' ' + box + '" aria-hidden="true">' + inside + '</svg>';
+const lgTile = (colour, inside) => lgMark(24, '<rect width="24" height="24" rx="5" fill="' + colour + '"/>' + inside);
+const LOGIN_LOGOS = {
+  'accounts.google.com': lgMark(48, '<path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>'),
+  'www.icloud.com': lgMark(24, '<path fill="#3693F3" d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.99 5.99 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/>'),
+  'app.fastmail.com': lgTile('#0067B9', '<path fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" d="M5 7.5h14v9H5zM5 8l7 5.2L19 8"/>'),
+  'outlook.live.com': lgTile('#0078D4', '<ellipse cx="12" cy="12" rx="5" ry="5.8" fill="none" stroke="#fff" stroke-width="2.6"/>'),
+  'mail.yahoo.com': lgTile('#6001D2', '<path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M5.5 7l4 5.2 4-5.2M9.5 12.2v5.3M18 7v6.2"/><circle cx="18" cy="17.2" r="1.5" fill="#fff"/>'),
+};
+const loginLogo = (url) => LOGIN_LOGOS[siteHost(url)] || ic('globe');
 const loginsKept = () => { try { const a = JSON.parse(localStorage.getItem(LOGINS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
 const loginsKeep = (a) => { try { localStorage.setItem(LOGINS_KEY, JSON.stringify(a)); } catch (e) { /* this browser will not keep it */ } };
 const siteHost = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
@@ -661,12 +672,12 @@ function loginAnother() {
 function openLogins() { U.lform = null; goSection('logins'); }
 function vLogins() {
   const P = PIM(), kept = loginsKept();
-  const row = (name, under, go, side) => '<div class="lgrow"><button class="lgopen"' + (go ? ' onclick="' + go + '"' : ' disabled') + '>' + ic('globe') + '<span><b>' + esc(name) + '</b><small>' + under + '</small></span></button>' + side + '</div>';
+  const row = (name, under, go, side, mark) => '<div class="lgrow"><button class="lgopen"' + (go ? ' onclick="' + go + '"' : ' disabled') + '>' + (mark || ic('globe')) + '<span><b>' + esc(name) + '</b><small>' + under + '</small></span></button>' + side + '</div>';
   const mine = [...P.accts.values()].map((a) => row(a.label || a.address, esc(a.address) + ' · ' + (a.ok ? 'mail is copied into this space' : '<span style="color:var(--bad)">' + esc(a.err || 'not connected') + '</span>'), '', ENGINE.mirror ? '' : '<button class="b g" aria-label="Remove ' + esc(a.address) + '" onclick="removeAccount(\'' + a.id + '\')">' + ic('trash') + '</button>'))
-    .concat(kept.map((x, i) => row(x.name, esc(siteHost(x.url)), 'loginOpen(' + i + ')', '<button class="b g" aria-label="Remove ' + esc(x.name) + ' from this list" title="Remove from this list" onclick="loginForget(' + i + ')">' + ic('x') + '</button>')));
+    .concat(kept.map((x, i) => row(x.name, esc(siteHost(x.url)), 'loginOpen(' + i + ')', '<button class="b g" aria-label="Remove ' + esc(x.name) + ' from this list" title="Remove from this list" onclick="loginForget(' + i + ')">' + ic('x') + '</button>', loginLogo(x.url))));
   let h = '<h1>Logins</h1><p class="note">Sign in on the service\u2019s own page, as you would in any browser. There is nothing else to set up.</p>';
   if (mine.length) h += '<div class="gt">YOUR LOGINS</div><div class="card">' + mine.join('') + '</div>';
-  h += '<div class="gt">ADD A LOGIN</div><div class="lgsites">' + loginSites().map((x, i) => '<button class="b" onclick="loginSite(' + i + ')">' + ic('globe') + ' ' + esc(x[0]) + '</button>').join('') + '</div>';
+  h += '<div class="gt">ADD A LOGIN</div><div class="lgsites">' + loginSites().map((x, i) => '<button class="b" onclick="loginSite(' + i + ')">' + loginLogo(x[1]) + ' ' + esc(x[0]) + '</button>').join('') + '</div>';
   h += '<div class="lgany"><input id="lurl" class="txt" placeholder="Another site, e.g. example.com" aria-label="Address of another site" inputmode="url" autocapitalize="off" autocomplete="off" onkeydown="if(event.key===\'Enter\')loginAnother()"><button class="b" onclick="loginAnother()">Open</button></div><div id="lerr" class="note" style="color:var(--bad)" role="status"></div>';
   if (!(window.foldbaseHost && window.foldbaseHost.browser)) h += '<p class="note">Here a sign-in opens in a new tab and stays in your web browser. The desktop app keeps logins inside Foldbase.</p>';
   return h + mailCopyHtml();
