@@ -157,3 +157,20 @@ The 30% that goes to a wrong box is the two missing rows.
 | Form lost | 0 | 0 | |
 
 No falsifier is met, and the gain is where the count predicted (the guest). Limits as registered: one page family, box beliefs are memory of it (in both arms), one run, one small model. The place barely moves: that is the reading of the request, a different position.
+
+## SYN at Ground, at the utterance: which phrase is the place (place-PREREG.md, stamp 45f204f8; `placeOf` in read-request.mjs; 2026-12-16)
+
+Low: every phrase a preposition introduces could be the place, whole. High: the sentence decides. No list of place words.
+
+Test 1, 24 sentences written and sealed before the fix existed: right on **17 against 13**, a place invented on 1 of 8 placeless sentences against 2. The seven misses are kept untouched.
+Test 2, whole task, FRESH seeds 3101-3180, 80 pages each done both ways, 160 trials, none broke:
+
+| | without | with it | paired, exact sign test |
+|---|---|---|---|
+| Place right | 17 of 54 (31%) | **38 of 54 (70%)** | better on 21 pages, worse on 0 |
+| Name / guest | 77 of 80 / 32 of 39 | 77 of 80 / 32 of 39 | unchanged |
+| All asked parts right | 126 of 173 (73%) | **147 of 173 (85%)** | better on 21, worse on 0 |
+| Event saved | 77 of 80 | 77 of 80 | |
+| Whole event exactly right | 29 of 80 (36%) | **49 of 80 (61%)** | better on 20, worse on 0 |
+
+No falsifier is met. Limits as registered: the sentences are mine and English; one page family; one run.
