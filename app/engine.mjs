@@ -758,7 +758,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const contentKeys = new Map(), removable = new Map(), removed = new Set();
   const contentKey = async (h) => { if (!contentKeys.has(h)) { const k = await blobStore.getSecret(`content:${h}`); if (!SEAL.isLive(k)) return null; contentKeys.set(h, new Uint8Array(k)); } return contentKeys.get(h); };
   const keyObject = async (h) => `key/${(await keyedName(`content-key|${h}`)).slice('blob/'.length)}`;
-  const keyRoute = async (raw, keyHex, h) => N.sealedCarrier(raw, await fileKeyOf(keyHex, h), { aad: 'eodb-content-key/1' });
+  const keyRoute = async (raw, keyHex, h) => V.veil(N.sealedCarrier(raw, await fileKeyOf(keyHex, h), { aad: 'eodb-content-key/1' }), { overhead: V.SEALED_OVERHEAD, pad: !!veil });
   const canRemove = async (r) => {
     if (isHand(r.uri) || r.direct || r.live) return true;   // another device destroys its own copy when it sees the delete; a file handed over is the person's own
     if (!r.raw || !r.raw.del) return false;
@@ -799,7 +799,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (raw.maxFile && v.bytes.length > raw.maxFile) continue;   // too large to hold in another browser's memory: it goes by the other routes
       if (waitingStill(k)) continue;
       const t = te.encode(v.type || ''); const out = new Uint8Array(1 + t.length + v.bytes.length); out[0] = t.length; out.set(t, 1); out.set(v.bytes, 1 + t.length);
-      try { await N.putFile(raw, await fileKeyOf(keyHex, hash), n, out, { pieceName: (size, i) => keyedName(`piece|${hash}|${size}|${i}`), held: names, pieceMax: v.type === PAGED_TYPE ? PAGED_PIECE : undefined }); stuck.delete(k); moved++; }
+      try { await N.putFile(raw, await fileKeyOf(keyHex, hash), n, out, { pieceName: (size, i) => keyedName(`piece|${hash}|${size}|${i}`), held: names, pieceMax: v.type === PAGED_TYPE ? PAGED_PIECE : undefined, pad: !!veil }); stuck.delete(k); moved++; }
       catch (e) { noteStuck(uri, hash, 'send', e); }
     }
     return moved;
@@ -2427,7 +2427,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const problems = fileProblems().filter((p) => p.hash === hash), via = kept.filter((r) => !problems.some((p) => p.uri === r));
       if (!via.length) throw new core.PharosError('NOT_STORED', `the file could not be stored on ${problems[0].where}: ${problems[0].why}`);
       const nm = name || (space.viewAll().find((e) => e.op === 'file+' && e.body && e.body.hash === hash) || {}).body?.name || hash.slice(0, 8);
-      return N.fileShareLink({ routes: via.map((r) => r.replace(/^relay:/, '')), blob: (await blobName(hash)).slice(5), hash, key: await N.deriveFileKeyHex(await spaceKeyHexOf(), hash), type: b.type || '', name: nm });
+      const at = boxedBase(via[0]), keyHex = await spaceKeyHexOf();   // a place with an address has names of its own for files, so the link carries the key to them
+      return N.fileShareLink({ routes: via.map((r) => r.replace(/^relay:/, '')), blob: (await blobName(hash)).slice(5), hash, key: await N.deriveFileKeyHex(keyHex, hash), names: at === null ? '' : N.nameSealer(keyHex).placeKey(N.routeSalt(at)), type: b.type || '', name: nm });
     },
     /** the current causal frontier (heads) of the log — what any new entry will `see`, i.e. the lightcone of whoever acts now. */
     frontier() { return core.fold(h).frontier; },

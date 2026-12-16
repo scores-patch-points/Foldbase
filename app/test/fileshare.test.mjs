@@ -66,7 +66,7 @@ test('4. isolation: one link opens one file; it reveals neither the space key no
   // a recipient who knows only link1 cannot read file2: file2's object name is a per-space keyed hash it cannot compute,
   // and even given the name, file1's key cannot decrypt file2's blob.
   assert.notEqual(s1.blob, (await A.blobName(h2)).slice(5), 'file objects have distinct keyed names');
-  const forged = N.fileShareLink({ routes: s1.routes, blob: (await A.blobName(h2)).slice(5), hash: h2, key: s1.key, type: '', name: '' });
+  const forged = N.fileShareLink({ routes: s1.routes, blob: (await A.blobName(h2)).slice(5), hash: h2, key: s1.key, names: s1.names, type: '', name: '' });
   await assert.rejects(N.fetchSharedFile(forged), /not reachable|does not match/);
 
   // file2 is reachable only with its own link (its own name and key)
@@ -88,7 +88,7 @@ test('5. a wrong key cannot open the file, and wrong bytes under the real name a
   const s = N.parseFileShare(await A.shareFile(h));
 
   // a wrong key in the link cannot decrypt the blob
-  await assert.rejects(N.fetchSharedFile(N.fileShareLink({ routes: s.routes, blob: s.blob, hash: h, key: '00'.repeat(32), type: '', name: '' })), /not reachable|does not match/);
+  await assert.rejects(N.fetchSharedFile(N.fileShareLink({ routes: s.routes, blob: s.blob, hash: h, key: '00'.repeat(32), names: s.names, type: '', name: '' })), /not reachable|does not match/);
 
   // a key-holder (a malicious member, who can derive the file key) serves valid ciphertext of the WRONG bytes under the real object's name;
   // the content hash must refuse it. Simulated by overwriting the relay object directly, as a hostile relay would.
@@ -96,7 +96,7 @@ test('5. a wrong key cannot open the file, and wrong bytes under the real name a
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`eodb-file/1|blob/${s.blob}`) }, await N.importKey(await N.deriveFileKeyHex(spaceKey, h)), payload));
   const sealed = new Uint8Array(12 + ct.length); sealed.set(iv); sealed.set(ct, 12);
-  r.files.set(`blob/${s.blob}`, Buffer.from(sealed));   // what a reader with only the link is served
+  r.files.set(N.placeNames(s.names).wire(`blob/${s.blob}`), Buffer.from(sealed));   // what a reader with only the link is served, under the relay's own name for it
 
   await assert.rejects(N.fetchSharedFile(await A.shareFile(h)), /not match/);
 });
