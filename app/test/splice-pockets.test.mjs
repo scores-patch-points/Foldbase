@@ -14,6 +14,7 @@ import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as H from '../hyphae/index.mjs';
 import { partyOf, partyText, offer, answer, accept, agreementsIn, sideOfSpace, joinedView, giveWay } from '../splice-pockets.mjs';
+import { offerKey, takeKey, readsFor, sharedView } from '../splice-keys.mjs';
 
 const S = H.splice;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -161,10 +162,15 @@ test('6. a founder\u2019s details bundle its devices\u2019 box keys, each signed
 });
 
 // ---- typed gaps ----
-test('typed gap: a device of one pocket receives the other pocket\'s entries', { todo: 'no key is handed to the other pocket\'s devices (hyphae/SPLICE.md): after the agreement a device still reads only its own pocket' }, async () => {
-  const A = await pocket('Work', 1), Bp = await pocket('Home', 1);
-  write(Bp.members[0], 'b writes'); await Bp.sync(); agree(A.founder, Bp.founder); await A.sync();
-  assert.ok(names(A.members[0]).includes('b writes'), 'the entry reached A\'s device');
+test('7. a device of one pocket receives the other pocket\'s entries, once the founders have passed each other the first key (the rest is in splice-keys.test.mjs)', async () => {
+  const A = await pocket('Work', 0), Bp = await pocket('Home', 0);
+  await A.founder.setAudience('others'); await Bp.founder.setAudience('others');
+  write(Bp.founder, 'b writes'); await Bp.sync(); agree(A.founder, Bp.founder);
+  let reads = new Map();
+  const look = async () => { reads = await readsFor(A.founder, (o) => open({ name: o.name, join: o.link }), reads); return sharedView(A.founder, reads).filter((e) => e.op === 'ws+').map((e) => e.body.name); };
+  assert.ok(!(await look()).includes('b writes'), 'control: the agreement alone moves no key');
+  takeKey(A.founder, await offerKey(Bp.founder)); await A.sync();
+  assert.ok((await look()).includes('b writes'), 'the entry reached A\'s device');
 });
 test('typed gap: a founder can see that its pocket was joined while holding no copy of the other pocket', { todo: 'a device holding only its own pocket sees the agreement as unseen; showing who is in the other pocket needs that pocket\'s log, which needs the key exchange' }, async () => {
   const A = await pocket('Work', 0), Bp = await pocket('Home', 0); agree(A.founder, Bp.founder);
