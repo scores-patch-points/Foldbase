@@ -135,32 +135,68 @@ export function unhandledEvents(space) {
   return entries(space, 'auto-event+').filter((e) => e.body && !handled.has(e.id));
 }
 
-// by entry id first: a trigger that names one definition cannot be redirected by a later automation under some name
-const resolveGraph = (byName, byId, auto) => byId.get(auto) || byName.get(auto);
+// WHAT A YES IS TO. Switching an automation on is a yes to its steps and to when it runs, as they were then. What a trigger names (an entry, or a name) can come to mean other steps later, written by somebody else,
+// so what it names decides nothing: a runner acts by itself only on steps that match what its person switched on, or that the owner wrote, trigger and steps both.
+const inOrder = (v) => (Array.isArray(v) ? v.map(inOrder) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, inOrder(v[k])])) : v);
+/** a fingerprint of when `trigger` fires and what `graph` then does. Where a step sits on the canvas is no part of it. */
+export async function stepsOf(trigger, graph) {
+  const t = trigger || {}, g = graph || {};
+  const said = JSON.stringify(inOrder({
+    when: { type: t.type || null, tb: t.tb || null, at: t.at || null, every: t.intervalMs || null, cron: t.cron || null, path: t.path || null },
+    nodes: (g.nodes || []).map((n) => ({ id: n.id, type: n.type, fields: n.fields || {} })), edges: g.edges || [],
+  }));
+  return [...new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(said)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * may a runner act on trigger entry `t` with these steps? `approved`: { [trigger entry id]: fingerprint }, what the person switched on at this device. `owners`: also what the owner's devices wrote.
+ * A runner given neither (a server, a headless worker) acts on what the owner wrote and on nothing else.
+ */
+export async function mayAct(space, t, graph, { approved = null, owners = !approved } = {}) {
+  if (!graph) return false;
+  if (approved && approved[t.id] && approved[t.id] === await stepsOf(t.body, graph)) return true;
+  if (!owners || typeof space.owner !== 'function') return false;
+  const who = space.owner(), def = view(space).find((e) => e.id === graph.eid);
+  return !!def && who.wrote(t) && who.wrote(def);
+}
+
+// by entry id first; by name, the newest definition of that name that the owner wrote, so that somebody else's of the same name neither runs nor stands in the way
+const resolveGraph = (space, auto) => {
+  const { byName, byId } = automations(space);
+  if (byId.has(auto)) return byId.get(auto);
+  if (typeof space.owner === 'function') {
+    const who = space.owner();
+    let found = null;
+    for (const e of standing(space, 'auto+')) if (e.body && e.body.nodes && e.body.name === auto && who.wrote(e)) found = { ...e.body, eid: e.id };
+    if (found) return found;
+  }
+  return byName.get(auto);
+};
 
 /** claim each due poll/schedule trigger, run its automation, record. The claim `of`-references the trigger; the run `of`-references the claim. */
-export async function tick(space, ctx = {}, { now = NOW(), only = null } = {}) {
-  const due = dueTriggers(space, now, only);
-  const { byName, byId } = automations(space);
+export async function tick(space, ctx = {}, { now = NOW(), approved = null, owners = !approved } = {}) {
+  const due = dueTriggers(space, now);
   const ran = [], skipped = [], errors = [];
   for (const t of due) {
     const b = t.body || {};
-    const graph = resolveGraph(byName, byId, b.auto);
+    const graph = resolveGraph(space, b.auto);
     if (!graph) { skipped.push({ trigger: b.id, why: `no automation "${b.auto}"` }); continue; }
+    if (!await mayAct(space, t, graph, { approved, owners })) { skipped.push({ trigger: b.id, why: NOT_SAID_YES }); continue; }
     const claim = space.append('auto-claim+', { trigger: b.id, worker: space.writer, at: now }, [t.id]);
     try {
-      const r = await space.runAutomation({ ...graph, trigger: { type: b.type, cron: b.cron, intervalMs: b.intervalMs, path: b.path } }, { ...ctx, triggerId: b.id, claimId: claim.id });
+      const r = await space.runAutomation({ ...graph, trigger: { type: b.type, cron: b.cron, intervalMs: b.intervalMs, path: b.path } }, { ...ctx, unattended: true, triggerId: b.id, claimId: claim.id });
       ran.push({ trigger: b.id, claim: claim.id, runId: r.runId, ok: r.ok });
     } catch (e) { errors.push({ trigger: b.id, error: String(e && e.message || e) }); }
   }
   return { ran, skipped, errors };
 }
 
+const NOT_SAID_YES = 'nobody here switched on these steps';
+
 /** claim and run each unhandled webhook event that matches a trigger. */
-export async function processEvents(space, ctx = {}, { now = NOW(), only = null } = {}) {
+export async function processEvents(space, ctx = {}, { now = NOW(), approved = null, owners = !approved } = {}) {
   const active = activeClaims(space);
-  const { byName, byId } = automations(space);
-  const triggers = triggersFor(space, only);
+  const triggers = triggersFor(space, null);
   const ran = [], skipped = [], errors = [];
   for (const e of unhandledEvents(space)) {
     const b = e.body;
@@ -168,11 +204,12 @@ export async function processEvents(space, ctx = {}, { now = NOW(), only = null 
       const tb = t.body || {};
       if (tb.type !== 'webhook' || tb.path !== b.path) continue;
       if (active.has(`${tb.id}\u0000${e.id}`)) continue;
-      const graph = resolveGraph(byName, byId, tb.auto);
+      const graph = resolveGraph(space, tb.auto);
       if (!graph) { skipped.push({ event: e.id, why: `no automation "${tb.auto}"` }); continue; }
+      if (!await mayAct(space, t, graph, { approved, owners })) { skipped.push({ event: e.id, why: NOT_SAID_YES }); continue; }
       const claim = space.append('auto-claim+', { trigger: tb.id, event: e.id, worker: space.writer, at: now }, [t.id]);
       try {
-        const r = await space.runAutomation({ ...graph, trigger: { type: 'webhook', path: b.path } }, { ...ctx, triggerId: tb.id, eventId: e.id, claimId: claim.id, triggerData: { path: b.path, body: b.body, headers: b.headers } });
+        const r = await space.runAutomation({ ...graph, trigger: { type: 'webhook', path: b.path } }, { ...ctx, unattended: true, triggerId: tb.id, eventId: e.id, claimId: claim.id, triggerData: { path: b.path, body: b.body, headers: b.headers } });
         ran.push({ trigger: tb.id, event: e.id, claim: claim.id, runId: r.runId, ok: r.ok });
       } catch (err) { errors.push({ event: e.id, error: String(err && err.message || err) }); }
     }
@@ -204,16 +241,16 @@ export function newRows(space, only = null) {
   return out;
 }
 
-export async function processRows(space, ctx = {}, { now = NOW(), only = null } = {}) {
-  const waiting = newRows(space, only);
+export async function processRows(space, ctx = {}, { now = NOW(), approved = null, owners = !approved } = {}) {
+  const waiting = newRows(space);
   const ran = [], skipped = [], errors = [];
   if (!waiting.length) return { ran, skipped, errors };
   const active = activeClaims(space);
-  const { byName, byId } = automations(space);
   for (const { trigger: t, event, rowId } of waiting) {
     const tb = t.body;
     if (active.has(`${tb.id}\u0000${event}`)) continue;
-    const graph = resolveGraph(byName, byId, tb.auto);
+    const graph = resolveGraph(space, tb.auto);
+    if (graph && !await mayAct(space, t, graph, { approved, owners })) { skipped.push({ event, why: NOT_SAID_YES }); continue; }
     let data = null;
     if (tb.type === 'file') { const file = items(space, { what: 'uploaded files' }).find((i) => i.key === `file:${rowId}`); if (file) data = { file }; }
     else {
@@ -224,7 +261,7 @@ export async function processRows(space, ctx = {}, { now = NOW(), only = null } 
     if (!graph || !data) { skipped.push({ event, why: graph ? 'it is gone' : `no automation "${tb.auto}"` }); continue; }
     const claim = space.append('auto-claim+', { trigger: tb.id, event, worker: space.writer, at: now }, [t.id]);
     try {
-      const r = await space.runAutomation({ ...graph, trigger: { type: tb.type } }, { ...ctx, triggerId: tb.id, eventId: event, claimId: claim.id, triggerData: data });
+      const r = await space.runAutomation({ ...graph, trigger: { type: tb.type } }, { ...ctx, unattended: true, triggerId: tb.id, eventId: event, claimId: claim.id, triggerData: data });
       ran.push({ trigger: tb.id, event, claim: claim.id, runId: r.runId, ok: r.ok });
     } catch (err) { errors.push({ event, error: String(err && err.message || err) }); }
   }
