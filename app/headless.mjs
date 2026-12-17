@@ -180,7 +180,7 @@ if (flags['inbox-address']) {
   const ownerKey = held ? held.ownerKey : account.ownerKey;
   let address = Object.keys(account.addresses).find((a) => account.addresses[a].label === label);
   if (!address) { address = randomHex(16); account.addresses[address] = { label }; }
-  space.append(had ? 'inbox=' : 'inbox+', { id: account.id, json: JSON.stringify(account) });
+  await space.appendSealed(had ? 'inbox=' : 'inbox+', { id: account.id, json: JSON.stringify(account) });
   await space.settle();   // kept before the address starts receiving
   await inboxClient(account, undefined, { ownerKey }).on(address);
   await space.syncOnce().catch(() => {});

@@ -5,6 +5,11 @@
 // A descriptor is { op, kind, cell, addr(body, nonce) }. `addr` makes the entry's address from its body; `nonce()` is a time and a counter, for an entry that is always new.
 // Typed gap: the engine still READS some of these kinds by name (which entries hold file bytes, which are mail, which are tombstones, the tables and automations it builds): the seam
 // note (hyphae/SEAM.md) lists them. This table is the part that no longer lives in the engine.
+// Fields only the owner's devices may read (owner-fields.mjs says what `owners` means). `bind` is what a seal is tied to besides its field: what the value would be used against.
+const jsonOf = (b) => { try { return JSON.parse(b.json) || {}; } catch { return {}; } };
+const INBOX_OWNERS = { paths: [['json', 'secret'], ['json', 'priv']], bind: (b) => `inbox|${b.id}|${jsonOf(b).server || ''}` };   // what collects from the inbox, and what opens its post
+const FORM_OWNERS = { paths: [['json', 'key', 'priv']], bind: (b) => `form|${b.id}|${jsonOf(b).server || ''}` };   // what opens the answers people send
+const FILEN_OWNERS = { paths: [['json']], bind: () => 'filen', dropExposed: true };   // a sign-in that was once readable by everyone is not used again
 export const APP_KINDS = [
   { op: 'ws+', kind: 'ws', cell: 'INS·Figure', addr: (b) => `ws:${b.id}` },
   { op: 'tb+', kind: 'tb', cell: 'INS·Figure', addr: (b) => `tb:${b.id}` },
@@ -27,13 +32,13 @@ export const APP_KINDS = [
   { op: 'read', kind: 'read', cell: 'EVA·Figure', addr: (b, n) => `read:${b.hash}:${n()}`, bulk: { scan: true, placedWith: (b) => (b.textHash ? { hash: b.textHash, from: b.hash } : null) } },
   { op: 'map', kind: 'map', cell: 'CON·Figure', addr: (b) => `map:${b.src}:${b.col}` },
   // a table's public form: its definition, look and inbox key
-  { op: 'form+', kind: 'form', cell: 'INS·Figure', addr: (b) => `form:${b.tb}:${b.id}` },
-  { op: 'form=', kind: 'form-set', cell: 'DEF·Figure', addr: (b) => `form:${b.tb}:${b.id}` },
+  { op: 'form+', kind: 'form', cell: 'INS·Figure', addr: (b) => `form:${b.tb}:${b.id}`, owners: FORM_OWNERS },
+  { op: 'form=', kind: 'form-set', cell: 'DEF·Figure', addr: (b) => `form:${b.tb}:${b.id}`, owners: FORM_OWNERS },
   // the space's sign-in to the owner's Filen, for every device of the space
-  { op: 'filen=', kind: 'filen-set', cell: 'DEF·Figure', addr: (b) => 'filen:space' },
+  { op: 'filen=', kind: 'filen-set', cell: 'DEF·Figure', addr: (b) => 'filen:space', owners: FILEN_OWNERS },
   // a private inbox of this space: where it is, its keys and its addresses
-  { op: 'inbox+', kind: 'inbox', cell: 'INS·Figure', addr: (b) => `inbox:${b.id}` },
-  { op: 'inbox=', kind: 'inbox-set', cell: 'DEF·Figure', addr: (b) => `inbox:${b.id}` },
+  { op: 'inbox+', kind: 'inbox', cell: 'INS·Figure', addr: (b) => `inbox:${b.id}`, owners: INBOX_OWNERS },
+  { op: 'inbox=', kind: 'inbox-set', cell: 'DEF·Figure', addr: (b) => `inbox:${b.id}`, owners: INBOX_OWNERS },
   // somewhere copies are sent: name and address, never a secret
   { op: 'auto+', kind: 'auto', cell: 'INS·Figure', addr: (b, n) => `auto:${n()}` },
   { op: 'place+', kind: 'place', cell: 'INS·Figure', addr: (b) => `place:${b.id}` },

@@ -432,7 +432,7 @@ export async function publishForm(space, { table, database, title, fields }, inb
   if (!at && wanted) {
     if (!inbox.token) throw new Refused(`${wanted} needs its operator token to open an inbox: set FOLDBASE_INBOX_TOKEN`);
     const account = await newInbox({ server: wanted, operatorToken: inbox.token, seal: (text) => space.sealForOwners(text) }); registered = true;
-    space.append('inbox+', { id: account.id, json: JSON.stringify({ ...account, alwaysOn: true, registered: new Date().toISOString() }) });
+    await space.appendSealed('inbox+', { id: account.id, json: JSON.stringify({ ...account, alwaysOn: true, registered: new Date().toISOString() }) });
     at = { account, ownerKey: account.ownerKey };
   }
   if (!at) throw new Refused(accounts.length ? 'this device cannot publish through this space’s server. Connect the server again under "My cloud" in the app, or open Foldbase on the device that connected it and then try again here' : 'a public form needs a server that receives answers while your devices sleep, and this space has none. Connect one under "My cloud" in the app, or set FOLDBASE_INBOX_SERVER and FOLDBASE_INBOX_TOKEN (app/inbox/server.mjs is one you can run)', 409);
@@ -445,9 +445,9 @@ export async function publishForm(space, { table, database, title, fields }, inb
   const { add, map } = F.missingFields(shaped, conf, () => newId('f'));
   for (const f of add) space.append('fld+', { tb: t.id, ...f });
   conf.map = map; conf.key ||= await F.newInboxKey(); conf.via = 'inbox'; conf.server = account.server;
-  space.append(fresh ? 'form+' : 'form=', { id, tb: t.id, json: JSON.stringify(conf) });
+  await space.appendSealed(fresh ? 'form+' : 'form=', { id, tb: t.id, json: JSON.stringify(conf) });
   account.addresses[id] = { label: t.name };
-  space.append('inbox=', { id: account.id, json: JSON.stringify(account) });
+  await space.appendSealed('inbox=', { id: account.id, json: JSON.stringify(account) });
   await space.settle();   // kept before anything is served
   await client.page(id, F.buildPage({ id, conf, pub: conf.key.pub, submit: `/in/${id}`, lib: library() }));
   return { form: id, table: t.name, web_address: client.pageUrl(id), questions: F.questions(conf.def).map((q) => (typeof q.title === 'string' && q.title) || q.name), ...(registered ? { note: `A new inbox was opened on ${account.server} for this space.` } : {}) };
