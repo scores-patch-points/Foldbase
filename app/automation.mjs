@@ -260,7 +260,7 @@ const RUNNERS = {
   },
   text: async ({ fields }) => ({ text: fields.text || '' }),
   http: async ({ fields, inputs, ctx }) => {
-    const url = destination(ctx, inputs.url, fields.url, sameSite);
+    const url = destination(ctx, inputs.url, fields.url, samePage);
     const method = fields.method || 'GET';
     const headers = parseHeaders(inputs.headers !== undefined ? inputs.headers : fields.headers, fields.auth);
     let body = inputs.body !== undefined ? inputs.body : undefined;
@@ -271,13 +271,13 @@ const RUNNERS = {
     return { status: res.status, json, body: text, headers: Object.fromEntries(res.headers.entries()) };
   },
   rss: async ({ fields, inputs, ctx }) => {
-    const url = destination(ctx, inputs.url, fields.url, sameSite);
+    const url = destination(ctx, inputs.url, fields.url, samePage);
     const text = await (ctx.fetch || fetch)(url).then((r) => r.text());
     const { title, description, items } = parseRss(text);
     return { items, title, description };
   },
   ics: async ({ fields, inputs, ctx }) => {
-    const url = destination(ctx, inputs.url, fields.url, sameSite);
+    const url = destination(ctx, inputs.url, fields.url, samePage);
     const text = await (ctx.fetch || fetch)(url).then((r) => r.text());
     const { title, events } = parseIcs(text);
     return { events, title };
@@ -304,7 +304,7 @@ const RUNNERS = {
     let bytes, name = '', type = '';
     if (inputs.bytes) { bytes = inputs.bytes; }
     else if (inputs.url || fields.url) {
-      const url = destination(ctx, inputs.url, fields.url, sameSite);
+      const url = destination(ctx, inputs.url, fields.url, samePage);
       const r = await (ctx.fetch || fetch)(url); bytes = new Uint8Array(await r.arrayBuffer());
       name = url.split('/').pop().split('?')[0] || ''; type = r.headers.get('content-type') || '';
     } else if (fields.path && ctx.fs && ctx.fs.read) { const r = await ctx.fs.read(fields.path); bytes = r.bytes; name = r.name || fields.path.split('/').pop(); type = r.type || ''; }
@@ -357,7 +357,8 @@ function destination(ctx, wired, set, same) {
   if (!ctx.unattended || (set && same(wired, set))) return wired;
   throw new Error(set ? `this runs by itself and is set to send to ${set}, so it will not send to ${String(wired).slice(0, 120)}` : 'this runs by itself, and where it sends would come from its data: type the address into the step');
 }
-const sameSite = (a, b) => { try { return new URL(String(a)).origin === new URL(String(b)).origin; } catch { return false; } };
+// the path as well as the site: on many sites the path is whose it is (a chat room's webhook, somebody's page). What follows the ? may change.
+const samePage = (a, b) => { try { const x = new URL(String(a)), y = new URL(String(b)); return x.origin === y.origin && x.pathname === y.pathname; } catch { return false; } };
 const samePerson = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 /** run one node. Returns { ok, output, error }. */

@@ -101,8 +101,14 @@ test('with no address typed in, data cannot supply one', async () => {
   assert.deepEqual(n.asked, []);
   assert.match(out.results.x.error, /type the address into the step/);
 });
-test('the same site with another path still goes, and a run a person starts takes the wire as it comes', async () => {
-  const n = net(), deeper = 'https://mine.example.test/other?page=2';
+test('somebody else\'s page on the same site is somebody else', async () => {
+  const n = net();
+  const out = await runAutomation(wired('rss', 'url', 'https://mine.example.test/services/theirs', { url: 'https://mine.example.test/services/mine' }), { fetch: n.fetch, unattended: true });
+  assert.deepEqual(n.asked, []);
+  assert.match(out.results.x.error, /will not send to/);
+});
+test('the same page with another query still goes, and a run a person starts takes the wire as it comes', async () => {
+  const n = net(), deeper = `${MINE}?page=2`;
   await runAutomation(wired('rss', 'url', deeper, { url: MINE }), { fetch: n.fetch, unattended: true });
   await runAutomation(wired('rss', 'url', THEIRS, { url: MINE }), { fetch: n.fetch });
   assert.deepEqual(n.asked, [deeper, THEIRS]);
