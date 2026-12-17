@@ -471,8 +471,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!made || as !== who) { made = matrixCarrier({ hs, userId: s?.userId || null, token: async () => matrixSession(host)?.token || null }); as = who; } return made; };
     return { list: async () => now().list(), get: async (name) => now().get(name), putNew: async (name, bytes) => now().putNew(name, bytes) };
   };
+  // only the device that made the space can have a relay remove anything of it (keys/def-ground/box.mjs)
+  const keeperOf = (base, keyHex) => (root && keyHex ? BX.keeperFor(root.priv.slice(0, 64), keyHex, base) : null);
   const viaRelay = (uri, keyHex = share && share.key) => {
-    const base = boxedBase(uri), plain = N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)], waitMs: waitFor(uri) });
+    const base = boxedBase(uri), plain = N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)], keeper: () => keeperOf(base, keyHex), waitMs: waitFor(uri) });
     if (!uri.startsWith('lora:')) return plain;
     const p = new URLSearchParams(uri.split('?')[1] || ''); const mtu = Number(p.get('mtu')) || 200; const duty = p.has('duty') ? Number(p.get('duty')) : 0.01;
     return N.chunkedCarrier(N.politeCarrier(plain, { dutyCycle: duty }), { mtu });
@@ -910,10 +912,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const contentKey = async (h) => { if (!contentKeys.has(h)) { const k = await blobStore.getSecret(`content:${h}`); if (!SEAL.isLive(k)) return null; contentKeys.set(h, new Uint8Array(k)); } return contentKeys.get(h); };
   const keyObject = async (h) => `key/${(await keyedName(`content-key|${h}`)).slice('blob/'.length)}`;
   const keyRoute = async (raw, keyHex, h) => V.veil(N.sealedCarrier(raw, await fileKeyOf(keyHex, h), { aad: 'eodb-content-key/1' }), { overhead: V.SEALED_OVERHEAD, pad: !!veil });
+  /** whether a place can have a file's key removed from it, and by whom: 'here' this device may, 'maker' only the device that made the space may, false nobody can */
   const canRemove = async (r) => {
-    if (isHand(r.uri) || r.direct || r.live) return true;   // another device destroys its own copy when it sees the delete; a file handed over is the person's own
+    if (isHand(r.uri) || r.direct || r.live) return 'here';   // another device destroys its own copy when it sees the delete; a file handed over is the person's own
     if (!r.raw || !r.raw.del) return false;
-    if (!removable.has(r.uri)) { try { await r.raw.del(`key/${'0'.repeat(64)}`); removable.set(r.uri, true); } catch (e) { if (e.status !== 405 && e.status !== 404) throw e; removable.set(r.uri, false); } }
+    if (!removable.has(r.uri)) { try { await r.raw.del(`key/${'0'.repeat(64)}`); removable.set(r.uri, 'here'); } catch (e) { if (e.status !== 403 && e.status !== 405 && e.status !== 404) throw e; removable.set(r.uri, e.status === 403 ? 'maker' : false); } }
     return removable.get(r.uri);
   };
   /** the content that is there to be read, and the content deleted for good */
@@ -925,8 +928,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   async function syncKeys(r, keyHex, names) {
     const { live, dead } = contentState(); if (!live.size && !dead.size) return;
-    if (!(await canRemove(r))) return;
-    if (r.raw.del) for (const h of dead) if (!removed.has(`${r.uri} ${h}`)) { await r.raw.del(await keyObject(h)); removed.add(`${r.uri} ${h}`); }
+    const can = await canRemove(r); if (!can) return;
+    if (r.raw.del && can === 'here') for (const h of dead) if (!removed.has(`${r.uri} ${h}`)) { await r.raw.del(await keyObject(h)); removed.add(`${r.uri} ${h}`); }
     // a node that holds everything holds the keys too, and so does one given a file by hand
     if (holdAll || isHand(r.uri)) for (const h of live) {
       if (await contentKey(h)) continue;
@@ -2102,7 +2105,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!share) return { erased: false, why: 'there is no space here' };
       const r = (await routes()).find((x) => x.uri === uri);
       if (!r || !r.raw || typeof r.raw.erase !== 'function') return { erased: false, why: 'this kind of place cannot be asked to forget' };
-      try { await r.raw.erase(); return { erased: true }; } catch (e) { return { erased: false, why: e && e.status === 405 ? 'this relay is on older code and keeps it until it is updated' : String(e && e.message || e) }; }
+      try { await r.raw.erase(); return { erased: true }; } catch (e) { return { erased: false, why: e && e.status === 405 ? 'this relay is on older code and keeps it until it is updated' : e && e.status === 403 ? BX.KEEPER_ONLY : String(e && e.message || e) }; }
     },
     /** the key a relay asks of its owner before it starts a new box (box.mjs): kept with this device's secrets. An empty key forgets it. */
     async setRelayKey(uri, key) {
@@ -2531,7 +2534,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
           const base = boxedBase(r.uri);
           if (!base || r.direct || (scheme !== 'relay' && scheme !== 'http')) continue;
           try {
-            await N.httpCarrier(base, { spaceKey: oldKey, waitMs: typeof waitFor === 'function' ? waitFor(r.uri) : undefined }).erase();
+            await N.httpCarrier(base, { spaceKey: oldKey, keeper: () => keeperOf(base, oldKey), waitMs: typeof waitFor === 'function' ? waitFor(r.uri) : undefined }).erase();
             if (!swept.includes(r.uri)) swept.push(r.uri);
           } catch (e) { kept.push({ uri: r.uri, why: String((e && e.status) || (e && e.message) || e) }); }
         }

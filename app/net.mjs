@@ -4,7 +4,7 @@
 //                           checked. The relay (or whoever runs it) sees object names, sizes and timing, never contents.
 // Nothing here names or assumes a particular server: the relay address is data in the share link.
 import { PharosError, sha256 } from './vendor/pharos/core.mjs';
-import { PASS_HEADER, KEY_HEADER, OWNER_ONLY, passFor, boxOf } from './keys/def-ground/box.mjs';
+import { PASS_HEADER, KEEPER_HEADER, PIN_HEADER, pinOf, KEY_HEADER, OWNER_ONLY, passFor, boxOf } from './keys/def-ground/box.mjs';
 import { paying } from './relay-work.mjs';
 import { seal as sealEnvelope, open as openEnvelope, fits as tagFits, tagKeyOf, EPOCH_LEN, OVERHEAD } from './keys/ins-figure/envelope.mjs';
 import { BUCKETS, bucketFor, padTo } from './commons-cover.mjs';
@@ -16,15 +16,21 @@ const TIMEOUT_MS = 5000;
 const fetchT = async (u, opts = {}, waitMs = TIMEOUT_MS) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), waitMs + Math.ceil((opts.body?.byteLength || 0) / 32)); try { return await fetch(u, { ...opts, signal: c.signal }); } finally { clearTimeout(t); } };
 
 // `spaceKey` (hex) opens this space's own box on the relay (box.mjs); without it only a shared file can be read there. `ownerKey()` gives the key a relay
-// may ask for before it starts a new box.
-export function httpCarrier(base, { spaceKey, ownerKey, waitMs } = {}) {
+// may ask for before it starts a new box. `keeper()` gives what lets this device remove from the box, or null on a device that may not (box.mjs).
+export function httpCarrier(base, { spaceKey, ownerKey, keeper, waitMs } = {}) {
   const url = (p) => base.replace(/\/+$/, '') + p;
   let pass = null, plain = false;
   const call = async (p, opts = {}) => {
     const headers = { ...opts.headers, ...(spaceKey ? { [PASS_HEADER]: await (pass ||= passFor(spaceKey, base)) } : {}) }, key = opts.method === 'PUT' && ownerKey && ownerKey();
     if (key) headers[KEY_HEADER] = key;
     if (plain) { const r = await fetchT(url(p), opts, waitMs); if (r.status !== 401) return r; plain = false; }   // 401: it has boxes now
-    try { return await fetchT(url(p), { ...opts, headers }, waitMs); }
+    const k = keeper && (opts.method === 'PUT' || opts.method === 'DELETE') ? await keeper() : null;
+    const kept = k ? { [opts.method === 'PUT' ? PIN_HEADER : KEEPER_HEADER]: opts.method === 'PUT' ? await pinOf(k) : k } : null;
+    try {
+      if (!kept) return await fetchT(url(p), { ...opts, headers }, waitMs);
+      try { return await fetchT(url(p), { ...opts, headers: { ...headers, ...kept } }, waitMs); }
+      catch (e) { if (e.name !== 'TypeError') throw e; return await fetchT(url(p), { ...opts, headers }, waitMs); }   // a cloud of someone's own from before keepers allows only some headers
+    }
     catch (e) {
       // a cloud of someone's own from before boxes allows only some headers, so a browser stops a request carrying the pass before sending it: ask it the
       // old way. Nothing is given away by this: a relay with boxes allows the header, and refuses what comes without it.

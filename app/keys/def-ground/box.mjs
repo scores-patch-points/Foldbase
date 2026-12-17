@@ -35,5 +35,25 @@ export const isOwner = async (sent, ownerKey) => !!ownerKey && !!sent && (await 
 /** the owner key of a person's own cloud, made from the secret its setup gave them: nothing more to type, and that secret is not sent with every put */
 export const cloudOwnerKey = async (operatorToken) => sha256(`foldbase-cloud-owner/1|${operatorToken}`);
 
+// WHO MAY REMOVE. Everybody who can read a space holds its key, so everybody holds its pass, a view-only link included: a pass opens a box for reading and for adding, and never for removing.
+// Removing takes the KEEPER, which only the device that made the space can work out (it is made from that device's own key), for one relay and one space key. The put that starts a box carries the
+// keeper's fingerprint, which the relay pins the first time it is told one and never changes; a removal carries the keeper itself. A box that was never told one is as boxes were before: its pass removes
+// (a document's link and a portal keep a box of their own, whose pass is theirs alone).
+export const KEEPER_HEADER = 'x-relay-keeper', PIN_HEADER = 'x-relay-keeper-pin';
+export async function keeperFor(makerSeedHex, spaceKeyHex, url) {
+  const base = await globalThis.crypto.subtle.importKey('raw', unhex(makerSeedHex), 'HKDF', false, ['deriveBits']);
+  return hex(new Uint8Array(await globalThis.crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('eodb-relay-keeper/1'), info: te.encode(`${relayOrigin(url)}|${spaceKeyHex}`) }, base, 256)));
+}
+export const pinOf = async (keeper) => sha256(`eodb-keeper/1|${keeper}`);
+/** the fingerprint a put asks to have pinned, or null when it sent none */
+export const pinSent = (sent) => (/^[0-9a-f]{64}$/.test(sent || '') ? sent : null);   // regex-ok: fingerprint format
+/** may a removal go ahead at a box pinned to `pin` (null: to nobody), given the keeper it sent? null when it may, else what to answer */
+export async function noRemoving(pin, sent) {
+  if (!pin) return null;
+  if (!/^[0-9a-f]{64}$/.test(sent || '') || (await pinOf(sent)) !== pin) return { status: 403, why: KEEPER_ONLY };   // regex-ok: key format
+  return null;
+}
+export const KEEPER_ONLY = 'only the device that made this space can remove anything of it from here';
+
 export const NO_PASS = 'this relay needs the pass of a space';
 export const OWNER_ONLY = 'this relay takes new spaces only from its owner';

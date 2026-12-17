@@ -11,7 +11,7 @@
 // Each inbox has two keys, as on inbox/server.mjs. Its secret is kept in the owner's space, where every member reads it: it collects, closes and reads how things are going. Opening an address, its page,
 // an automation and where answers are kept take the owner's key, which only the owner's devices hold. An inbox registered without one takes none of those.
 import { sealReply, openSealed } from './forms.mjs';
-import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, cloudOwnerKey, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
+import { PASS_HEADER, KEY_HEADER, KEEPER_HEADER, PIN_HEADER, boxOf, isFileName, isOwner, cloudOwnerKey, pinSent, noRemoving, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
 import { runAutomation } from './automation.mjs';
 import { prepare, openStorage, checkStorage } from './inbox-storage.mjs';
 
@@ -42,7 +42,7 @@ const ABOUT = {
     'Deleted data may remain in the database’s history for a time.',
   ],
 };
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Relay-Pass, X-Relay-Key', 'Access-Control-Max-Age': '600' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Relay-Pass, X-Relay-Key, X-Relay-Keeper, X-Relay-Keeper-Pin', 'Access-Control-Max-Age': '600' };
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS inboxes (id TEXT PRIMARY KEY, secret TEXT NOT NULL, pub TEXT NOT NULL)',
@@ -55,6 +55,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS log (hour INTEGER PRIMARY KEY, entry TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS objects (name TEXT PRIMARY KEY, size INTEGER NOT NULL, outside TEXT NOT NULL DEFAULT \'\')',
   'CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, value BLOB NOT NULL, expires INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS keepers (box TEXT PRIMARY KEY, pin TEXT NOT NULL)',   // who may remove from a space's box (keys/def-ground/box.mjs)
   'CREATE TABLE IF NOT EXISTS machines (inbox TEXT PRIMARY KEY, until INTEGER NOT NULL)',   // the owner's own machine: taken to be on until then
   'CREATE TABLE IF NOT EXISTS yours (name TEXT PRIMARY KEY)',   // arrivals left for that machine to act on
   'CREATE TABLE IF NOT EXISTS automations (address TEXT PRIMARY KEY, inbox TEXT NOT NULL, sealed BLOB NOT NULL, every INTEGER NOT NULL, ok INTEGER NOT NULL, error TEXT NOT NULL, ran INTEGER NOT NULL, runs INTEGER NOT NULL)',
@@ -399,8 +400,12 @@ async function relay(env, request, u) {
     if (!had) return fail(404, 'no such object');
     try { return raw(await fetchIt()); } catch (e) { await mark(db, had.outside, e); return fail(502, 'your extra storage did not give it back'); }
   }
-  // the only thing that is ever removed is a content key (a key/ object), by whoever holds the space's pass
+  // the only thing that is ever removed is a content key (a key/ object), and only with the box's keeper (keys/def-ground/box.mjs)
   if (method === 'DELETE' && name.startsWith('key/')) {
+    if (await q(db, 'SELECT 1 AS y FROM objects WHERE name >= ? AND name < ? LIMIT 1', ...boxRange(box)).first()) {
+      const row = await q(db, 'SELECT pin FROM keepers WHERE box = ?', box).first(), no = await noRemoving(row && row.pin, request.headers.get(KEEPER_HEADER));
+      if (no) return fail(no.status, no.why);
+    }
     if (had) {
       if (had.outside) { try { await (await storeOf(env, had.outside)).store.del(`sync-${await sha(had.name)}`); } catch (e) { await mark(db, had.outside, e); return fail(502, 'your extra storage did not remove it'); } }
       await q(db, 'DELETE FROM pieces WHERE owner = ?', `o:${had.name}`).run();
@@ -415,6 +420,8 @@ async function relay(env, request, u) {
   if (had) { const old = await fetchIt(); return old.length === body.length && old.every((x, i) => x === body[i]) ? json(200, { same: true }) : fail(409, 'exists with different bytes'); }
   if (flooding(request, 'relay', LIMITS.relayPosts)) return fail(429, 'too many');
   const used = await q(db, "SELECT COALESCE(SUM(CASE WHEN outside = '' THEN size ELSE 0 END), 0) AS here, COALESCE(SUM(CASE WHEN outside != '' THEN size ELSE 0 END), 0) AS there FROM objects WHERE " + BOXED).first();
+  const pin = pinSent(request.headers.get(PIN_HEADER));
+  if (pin) await q(db, 'INSERT OR IGNORE INTO keepers (box, pin) VALUES (?, ?)', box, pin).run();
   let outside = '';
   const owner = await q(db, 'SELECT inbox, ok FROM storage ORDER BY ok DESC LIMIT 1').first();
   if (owner?.ok && used.there + body.length <= LIMITS.outsideBytes) {
