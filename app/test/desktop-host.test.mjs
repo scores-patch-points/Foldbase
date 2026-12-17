@@ -130,3 +130,58 @@ test('the Gmail surface is one channel that answers only the app\'s own window, 
   assert.ok(run.includes('window.webContents !== event.sender') && run.includes('own(event.senderFrame?.url'), 'only the app\'s own page is answered');
   assert.ok(main.includes('createGmail(') && main.includes('own: (url) => !!origin && url.startsWith(`${origin}/`)'), 'its own address');
 });
+
+// LANES: the moment a sign-in appears, the site it belongs to gets a profile of its own; a second, different sign-in is refused the one another already holds.
+test('lanes group by the same company app/repack.mjs already groups by, not by exact host: Google is one lane, two unrelated sites are two', async () => {
+  for (const host of ['accounts.google.com', 'www.google.com', 'mail.google.com', '.google.com', 'googleapis.com']) assert.equal(await rules.laneKeyFor(host), 'google', host);
+  assert.equal(await rules.laneKeyFor('outlook.office365.com'), 'microsoft');
+  assert.equal(await rules.laneKeyFor('example.com'), 'example.com');
+  assert.equal(await rules.laneKeyFor('a.example.com'), 'example.com');
+  assert.notEqual(await rules.laneKeyFor('example.com'), await rules.laneKeyFor('other.test'));
+  assert.equal(await rules.laneKeyFor(''), '');
+});
+
+test('a sign-in is a cookie the page itself could not have planted and forgotten by accident: httpOnly, or one that outlives the tab — not a plain, in-page, one-session value', () => {
+  assert.equal(rules.looksLikeSignIn({ httpOnly: true, session: true }), true, 'httpOnly: a server put it there, on purpose');
+  assert.equal(rules.looksLikeSignIn({ httpOnly: false, session: false }), true, 'remembered past the session, even if the page could read it');
+  assert.equal(rules.looksLikeSignIn({ httpOnly: true, session: false }), true);
+  assert.equal(rules.looksLikeSignIn({ httpOnly: false, session: true }), false, 'a plain preference, gone when the tab closes');
+  assert.equal(rules.looksLikeSignIn(null), false); assert.equal(rules.looksLikeSignIn(undefined), false);
+});
+
+test('a lane takes the first sign-in that claims it, keeps serving that one, and refuses a second, different one outright', () => {
+  assert.equal(rules.laneFit('', 'google'), 'first', 'nothing here yet: this sign-in may have the lane');
+  assert.equal(rules.laneFit('google', 'google'), 'same', 'already this one\'s own: nothing changes');
+  assert.equal(rules.laneFit('google', 'microsoft'), 'conflict', 'somebody else\'s already: refused, needs a lane of its own');
+  assert.equal(rules.laneFit('google', ''), 'same', 'nothing being claimed: not a conflict');
+  assert.equal(rules.laneFit('', ''), 'same');
+});
+
+test('the same sign-in always lands in the same, named lane, restart or not — nothing kept anywhere to remember it', () => {
+  assert.equal(rules.lanePartition('google'), 'persist:foldbase-lane-google');
+  assert.equal(rules.lanePartition('example.com'), rules.lanePartition('example.com'));
+  assert.notEqual(rules.lanePartition('google'), rules.lanePartition('microsoft'));
+  assert.ok(rules.lanePartition('a/b?c').startsWith('persist:foldbase-lane-'), 'a lane key with odd characters still makes a plain partition name');
+});
+
+// TOR BY DEFAULT: ordinary browsing goes through Tor unless a tab is in a sign-in's own lane (direct: a site that already knows who you are gains little, and Tor often just
+// breaks the sign-in), or the person has explicitly gone around it for one tab that could not reach Tor (continueWithoutTor). Fails closed either way: never a silent fallback.
+test('-130 — the proxy could not be reached — is the one failure a person can do something about; nothing else is', () => {
+  assert.equal(rules.torDown(-130), true); for (const code of [-2, -6, -105, -118, -324, 0]) assert.equal(rules.torDown(code), false, code);
+});
+
+test('Tor is the window default, and a sign-in lane is the one thing that is always direct regardless', () => {
+  const host = read('desktop/browser-host.cjs');
+  assert.ok(host.includes('tor: true'), 'a window starts with Tor on, not off');
+  assert.ok(/const tor = inLane \|\| direct \? false : frame\.tor;/.test(host), 'an established sign-in lane, or an explicit per-tab override, is direct no matter what the window default is');   // regex-ok: our own source
+  assert.ok(host.includes('if (key) { const already = session.fromPartition(lanePartition(key)); if ((await already.cookies.get({})).length) { partition = lanePartition(key); inLane = true; } }'), 'only a lane that already holds a sign-in counts: a brand new site is not assumed to be one');
+});
+
+test('continueWithoutTor: refuses a tab that was never on Tor, reaches the host through the same bridge every other tab action does, and the screen only offers it when the host said Tor is what failed', () => {
+  const host = read('desktop/browser-host.cjs'), pre = read('desktop/preload.cjs'), main = read('desktop/main.cjs'), ui = read('app/browser-ui.mjs');
+  assert.ok(host.includes('if (!frame || !tab || !tab.tor) return false;'), 'nothing to skip on a tab that was never routed through Tor');
+  assert.ok(host.includes("canSkipTor: tor && torDown(code)"), 'the screen is told only on a Tor tab, only for the one failure code that means Tor itself is the problem');
+  assert.ok(pre.includes("continueWithoutTor: (id) => call('continueWithoutTor', id)"), 'exposed through the same bridge as every other tab action');
+  assert.ok(main.includes("ipcMain.handle(H + 'continueWithoutTor'"), 'and answered by it');
+  assert.ok(ui.includes('t.canSkipTor') && ui.includes('host.continueWithoutTor(t.id)'), 'the button only shows, and only acts, through that same channel');
+});

@@ -166,7 +166,7 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
   async function unread(window) {
     if (!browserSession) throw new Error('This app has no Browser to read the sign-in from.');
     const { isFeed } = await shared(), where = await at();
-    const r = await browserSession(window).fetch(where.feed, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(WAIT_MS) });
+    const r = await (await browserSession(window)).fetch(where.feed, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(WAIT_MS) });
     const xml = r.ok ? await r.text() : '';
     const from = { web: where.web, feed: where.feed };   // the page is told where this process reads from: it has no settings of its own for that
     if (r.ok && isFeed(xml)) return { status: 200, xml, at: from };
@@ -196,7 +196,7 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
     if (!url || !ours.includes(url.origin)) throw new Error('not a page this dialog shows');
     if (shown && shown.window !== window) hide();
     if (!shown) {
-      const made = new View({ webPreferences: { session: browserSession(window), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, safeDialogs: true } }), contents = made.webContents;
+      const made = new View({ webPreferences: { session: await browserSession(window), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, safeDialogs: true } }), contents = made.webContents;
       if (userAgent) contents.setUserAgent(userAgent);
       contents.setWindowOpenHandler((w) => { if (isWebUrl(w.url)) openExternal(w.url); return { action: 'deny' }; });
       for (const move of ['will-navigate', 'will-redirect']) contents.on(move, (event, to) => { if (!isWebUrl(to)) event.preventDefault(); });

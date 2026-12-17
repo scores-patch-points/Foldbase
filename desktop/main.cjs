@@ -95,6 +95,7 @@ ipcMain.handle(H + 'navigate', (e, id, url) => browsers.navigate(from(e), String
 ipcMain.handle(H + 'action', (e, id, a) => browsers.action(from(e), String(id), String(a)));
 ipcMain.handle(H + 'find', (e, id, text, forward, next) => browsers.find(from(e), String(id), String(text), !!forward, !!next));
 ipcMain.handle(H + 'zoom', (e, id, f) => browsers.zoom(from(e), String(id), +f));
+ipcMain.handle(H + 'continueWithoutTor', (e, id) => browsers.continueWithoutTor(from(e), String(id)));
 ipcMain.handle(H + 'answer', (_e, request, allow) => browsers.answer(String(request), !!allow));
 ipcMain.handle(H + 'download', (_e, id, action) => browsers.download(String(id), String(action)));
 ipcMain.handle(H + 'clear', (_e, cookies, cache) => browsers.clear(!!cookies, !!cache));
@@ -162,7 +163,7 @@ app.whenReady().then(async () => {
   browsers = createBrowsers({ emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); }, passwords, netLog });
   wireFoldbaseTraffic(ses.defaultSession);
   require('./claim-run.cjs').createCloud({ app, session: ses, shell, WebContentsView: require('electron').WebContentsView }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // "My cloud": set up and claim the person's own server
-  require('./gmail-signin.cjs').createGmail({ safeStorage, fs: require('node:fs'), path, dir: userData, openExternal: (url) => shell.openExternal(url), browserSession: (window) => browsers.profile(window), browserDownload: (passes) => browsers.downloaded(passes), View: require('electron').WebContentsView, userAgent: app.userAgentFallback, standin: process.env.FOLDBASE_GOOGLE_STANDIN || '' }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Sign in with Gmail, for Mail
+  require('./gmail-signin.cjs').createGmail({ safeStorage, fs: require('node:fs'), path, dir: userData, openExternal: (url) => shell.openExternal(url), browserSession: (window) => browsers.profile(window, 'google'), browserDownload: (passes) => browsers.downloaded(passes), View: require('electron').WebContentsView, userAgent: app.userAgentFallback, standin: process.env.FOLDBASE_GOOGLE_STANDIN || '' }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Sign in with Gmail, for Mail
   const ext = await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
   console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);
   const port = await startServer(); origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
