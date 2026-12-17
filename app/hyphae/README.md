@@ -41,7 +41,7 @@ The app's own copy keeps saying "network" until a decision is made; these words 
 | Add a second device, revoke it, and every node rejects its later events | **Holds in the account** (`account.test.mjs` 2, 3, 4, 6, 16), **in a pocket the account's own device founded** (`account-pockets.test.mjs` 1) **and in a pocket someone else founded** (3), on real spaces over a relay, and **end to end from a saved, synced account log**: a device added by marking it, revoked, taken out of a pocket someone else founded (`account-store.test.mjs` 5). In the second case a node of the person's asks and the founder, who is not in the account, removes the node. Where no pair exists the person tells the founder by hand (`needsHand`, test 7) |
 | The commons lists exactly the accounts that share a pocket with this one | **Holds** over pockets given as lists of pocket node keys (`commons.test.mjs` 1) |
 | Hyphae loads with no Foldbase file in its imports | **Holds for what is in this folder** (`seam.test.mjs`). The engine itself is not split: see `SEAM.md` |
-| CI runs the app tests | **Not done.** CI runs this folder's tests and the parse check; the app suite is not in it |
+| CI runs the app tests | **Will not be done.** Nothing runs tests on GitHub; they run locally (`AGENTS.md`) |
 
 ## The recovery phrase: a way back when every device is lost (INS·Pattern)
 

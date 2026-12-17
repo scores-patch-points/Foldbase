@@ -1,4 +1,4 @@
-# the app's address is <name>.<account>.workers.dev; the old name is deployed too (see .github/workflows/deploy.yml). The database keeps its first name.
+# the app's address is <name>.<account>.workers.dev; the old name is deployed too (see DEPLOY.md). The database keeps its first name.
 name = "foldbase"
 main = "src/index.js"
 compatibility_date = "2025-01-01"

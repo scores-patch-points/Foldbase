@@ -29,7 +29,7 @@ an earlier version can still be served for rollback.
 Commit `package.json`, `package-lock.json` and `app/vendor/editors/` together. The app's tests do not open the editors in a browser: after an
 update, open one file of each kind, change it, save it and open it again.
 
-`.github/dependabot.yml` asks GitHub to propose updates weekly. Its pull requests change only the package files: run `npm run build` on the
+Nothing proposes updates automatically (no Dependabot: see `AGENTS.md`); run `npm outdated` here when you want to know. An update changes only the package files: run `npm run build` on the
 branch before merging.
 
 Not editable (no suitable library): old `.doc` and `.ppt`, `.xls`, Apple Pages, Numbers and Keynote.
