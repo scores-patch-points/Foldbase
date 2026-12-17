@@ -4,7 +4,7 @@
 //                           checked. The relay (or whoever runs it) sees object names, sizes and timing, never contents.
 // Nothing here names or assumes a particular server: the relay address is data in the share link.
 import { PharosError, sha256 } from './vendor/pharos/core.mjs';
-import { PASS_HEADER, KEEPER_HEADER, PIN_HEADER, pinOf, KEY_HEADER, OWNER_ONLY, passFor, boxOf } from './keys/def-ground/box.mjs';
+import { PASS_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, KEY_HEADER, OWNER_ONLY, passFor, boxOf } from './keys/def-ground/box.mjs';
 import { paying } from './relay-work.mjs';
 import { seal as sealEnvelope, open as openEnvelope, fits as tagFits, tagKeyOf, EPOCH_LEN, OVERHEAD } from './keys/ins-figure/envelope.mjs';
 import { BUCKETS, bucketFor, padTo } from './commons-cover.mjs';
@@ -24,8 +24,8 @@ export function httpCarrier(base, { spaceKey, ownerKey, keeper, waitMs } = {}) {
     const headers = { ...opts.headers, ...(spaceKey ? { [PASS_HEADER]: await (pass ||= passFor(spaceKey, base)) } : {}) }, key = opts.method === 'PUT' && ownerKey && ownerKey();
     if (key) headers[KEY_HEADER] = key;
     if (plain) { const r = await fetchT(url(p), opts, waitMs); if (r.status !== 401) return r; plain = false; }   // 401: it has boxes now
-    const k = keeper && (opts.method === 'PUT' || opts.method === 'DELETE') ? await keeper() : null;
-    const kept = k ? { [opts.method === 'PUT' ? PIN_HEADER : KEEPER_HEADER]: opts.method === 'PUT' ? await pinOf(k) : k } : null;
+    const k = keeper && (opts.method === 'PUT' || opts.method === 'DELETE') ? await keeper() : null;   // { pub, sig }: the same claim on a put (so a box is claimed from its first write on) and a delete
+    const kept = k ? { [KEEPER_PUB_HEADER]: k.pub, [KEEPER_SIG_HEADER]: k.sig } : null;
     try {
       if (!kept) return await fetchT(url(p), { ...opts, headers }, waitMs);
       try { return await fetchT(url(p), { ...opts, headers: { ...headers, ...kept } }, waitMs); }
