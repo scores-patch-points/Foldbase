@@ -1,0 +1,12 @@
+[
+ {"id":"d1","request":"Book a dentist appointment on Friday.","window":"New appointment","button":"Book appointment","slots":[{"section":"","label":"Appointment date"},{"section":"About the patient","label":"Date of birth"}],"gold":0},
+ {"id":"d2","request":"Book a dentist appointment on Friday.","window":"New appointment","button":"Book","slots":[{"section":"","label":"Date"},{"section":"Insurance","label":"Policy expiry date"}],"gold":0},
+ {"id":"d3","request":"My date of birth is 3 May 1980.","window":"Patient registration","button":"Register","slots":[{"section":"","label":"Visit date"},{"section":"About you","label":"Date of birth"}],"gold":1},
+ {"id":"d4","request":"My passport expiry is 9 June 2031.","window":"Flight check-in","button":"Check in","slots":[{"section":"Flight","label":"Departure date"},{"section":"Passport","label":"Expiry date"}],"gold":1},
+ {"id":"d5","request":"Create a team meeting on Monday.","window":"New event","button":"Save","slots":[{"section":"","label":"Date"},{"section":"Repeat","label":"Until"}],"gold":0},
+ {"id":"d6","request":"Set the repeat to end on 30 January.","window":"New event","button":"Save","slots":[{"section":"","label":"Date"},{"section":"Repeat","label":"End date"}],"gold":1},
+ {"id":"d7","request":"Return the library book on Thursday.","window":"Loan","button":"Confirm","slots":[{"section":"","label":"Borrowed on"},{"section":"","label":"Return date"}],"gold":1},
+ {"id":"d8","request":"I want to see the dentist on Friday.","window":"Request a visit","button":"Send","slots":[{"section":"","label":"Preferred day"},{"section":"","label":"Date of birth"}],"gold":0},
+ {"id":"d9","request":"Cancel my gym membership on 1 March.","window":"Join the gym","button":"Join","slots":[{"section":"","label":"Start date"}],"gold":"ask"},
+ {"id":"d10","request":"The conference is on 12 April.","window":"Travel booking","button":"Book trip","slots":[{"section":"","label":"Outbound date"},{"section":"","label":"Return date"}],"gold":"ask"}
+]

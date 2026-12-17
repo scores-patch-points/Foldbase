@@ -1,0 +1,14 @@
+✖ 13. a new key starts new heads: heads written under the old key claim nothing about the new box
+✖ 2. the engine names no more kinds than the last cut left it (and says so when it names fewer)
+✖ 4. the engine no longer imports the modules those methods need, nor names the kinds they write
+✖ 7. taking a device out (a new key) keeps the one that was let in writing and the one that was not still unable to, and the founder's record of whose link it was
+✖ a device that was offline during the change catches up, and stopping stays stopped
+✖ a removed device is out; the others and a later one carry on
+✖ a search of the web: where there is a real Chromium it opens in the Browser; everywhere else the app draws the results itself, because a search engine refuses a frame and the Browser would show a blank
+✖ an address opens in the app's own Browser, in a new tab there, wherever the app is running, never in a tab of the browser around it; the Browser's empty first tab is replaced, not left beside it
+✖ every part that lists things has the toggle and draws the table from the list it already has
+✖ failing tests:
+✖ foldbase-mcp and foldbase are commands, and everything they load is in the package
+✖ no Google string survives except the tombstone and local-browser names
+✖ no link, pairing code or file link is still built from this page's own address
+✖ the badge and the details window come from the engine's summary; a failing engine shows nothing instead of breaking the page

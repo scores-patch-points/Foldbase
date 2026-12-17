@@ -1,0 +1,160 @@
+{"arm":"now","seed":3002,"right":{"title":true,"location":true,"guest":null},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3002,"right":{"title":true,"location":true,"guest":null},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3001,"right":{"title":false,"location":false,"guest":null},"flow":"accordion","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":2,"pressed":["Done"]}
+{"arm":"now","seed":3001,"right":{"title":false,"location":false,"guest":null},"flow":"accordion","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":2,"pressed":["Done"]}
+{"arm":"now","seed":3003,"right":{"title":true,"location":null,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":2,"pressed":["Confirm"]}
+{"arm":"hold","seed":3003,"right":{"title":true,"location":null,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":3,"pressed":["Add guest","Confirm"]}
+{"arm":"hold","seed":3004,"right":{"title":true,"location":false,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":1,"pressed":["Schedule it"]}
+{"arm":"now","seed":3004,"right":{"title":true,"location":false,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":1,"pressed":["Schedule it"]}
+{"arm":"now","seed":3005,"right":{"title":true,"location":false,"guest":null},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3005,"right":{"title":true,"location":false,"guest":null},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"now","seed":3006,"right":{"title":true,"location":null,"guest":true},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":2,"pressed":["Add guest","Done"]}
+{"arm":"hold","seed":3006,"right":{"title":true,"location":null,"guest":true},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":2,"pressed":["Add guest","Done"]}
+{"arm":"hold","seed":3007,"right":{"title":true,"location":false,"guest":true},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":1,"pressed":["Create"]}
+{"arm":"hold","seed":3008,"right":{"title":true,"location":true,"guest":true},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":3,"tries":1,"pressed":["Save"]}
+{"arm":"now","seed":3007,"right":{"title":false,"location":false,"guest":false},"flow":"tabs","saved":false,"exact":false,"lost":false,"leftOut":3,"asked":3,"tries":2,"pressed":["Create"]}
+{"arm":"now","seed":3008,"right":{"title":false,"location":false,"guest":false},"flow":"dialog","saved":false,"exact":false,"lost":false,"leftOut":3,"asked":3,"tries":3,"pressed":["Save","Add guest"]}
+{"arm":"now","seed":3010,"right":{"title":true,"location":null,"guest":null},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Schedule it"]}
+{"arm":"now","seed":3009,"right":{"title":true,"location":null,"guest":true},"flow":"accordion","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3009,"right":{"title":true,"location":null,"guest":true},"flow":"accordion","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3010,"right":{"title":true,"location":null,"guest":null},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3011,"right":{"title":true,"location":false,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":2,"pressed":["Confirm"]}
+{"arm":"now","seed":3011,"right":{"title":false,"location":false,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":2,"pressed":["Confirm"]}
+{"arm":"hold","seed":3012,"right":{"title":true,"location":false,"guest":true},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":3,"pressed":["Add guest","Save"]}
+{"arm":"now","seed":3013,"right":{"title":false,"location":false,"guest":false},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":3,"asked":3,"tries":2,"pressed":["Create"]}
+{"arm":"now","seed":3012,"right":{"title":false,"location":false,"guest":false},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":3,"asked":3,"tries":3,"pressed":["Add guest","Save"]}
+{"arm":"hold","seed":3013,"right":{"title":true,"location":true,"guest":true},"flow":"quickadd","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":3,"tries":2,"pressed":["Create"]}
+{"arm":"now","seed":3015,"right":{"title":false,"location":null,"guest":null},"flow":"wizard","saved":false,"exact":false,"lost":false,"leftOut":1,"asked":1,"tries":6,"pressed":["Save","Go back"]}
+{"arm":"hold","seed":3015,"right":{"title":true,"location":null,"guest":null},"flow":"wizard","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":1,"tries":5,"pressed":["Save"]}
+{"arm":"now","seed":3014,"right":{"title":true,"location":null,"guest":true},"flow":"wizard","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":5,"pressed":["Confirm"]}
+{"arm":"hold","seed":3014,"right":{"title":true,"location":null,"guest":true},"flow":"wizard","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":5,"pressed":["Confirm"]}
+{"arm":"now","seed":3016,"right":{"title":true,"location":null,"guest":null},"flow":"accordion","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Done"]}
+{"arm":"hold","seed":3016,"right":{"title":true,"location":null,"guest":null},"flow":"accordion","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Done"]}
+{"arm":"now","seed":3017,"right":{"title":true,"location":false,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":1,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3017,"right":{"title":true,"location":false,"guest":true},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":2,"pressed":["Add guest","Schedule it"]}
+{"arm":"now","seed":3018,"right":{"title":true,"location":false,"guest":null},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3018,"right":{"title":true,"location":false,"guest":null},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Confirm"]}
+{"arm":"now","seed":3019,"right":{"title":true,"location":true,"guest":null},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3019,"right":{"title":true,"location":true,"guest":null},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":2,"pressed":["Add guest","Schedule it"]}
+{"arm":"now","seed":3020,"right":{"title":false,"location":false,"guest":null},"flow":"wizard","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":5,"pressed":["Proceed","Go back"]}
+{"arm":"now","seed":3021,"right":{"title":true,"location":false,"guest":false},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":4,"pressed":["Done"]}
+{"arm":"hold","seed":3020,"right":{"title":true,"location":true,"guest":null},"flow":"wizard","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":5,"pressed":["Confirm"]}
+{"arm":"hold","seed":3021,"right":{"title":true,"location":false,"guest":true},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":4,"pressed":["Done"]}
+{"arm":"now","seed":3023,"right":{"title":true,"location":null,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3023,"right":{"title":true,"location":null,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":2,"pressed":["Confirm"]}
+{"arm":"now","seed":3022,"right":{"title":true,"location":null,"guest":null},"flow":"accordion","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3022,"right":{"title":true,"location":null,"guest":null},"flow":"accordion","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3025,"right":{"title":true,"location":null,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"now","seed":3025,"right":{"title":true,"location":null,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3024,"right":{"title":true,"location":false,"guest":true},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":4,"pressed":["Done"]}
+{"arm":"now","seed":3024,"right":{"title":true,"location":false,"guest":true},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":4,"pressed":["Done"]}
+{"arm":"now","seed":3026,"right":{"title":true,"location":null,"guest":false},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"now","seed":3027,"right":{"title":false,"location":false,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":2,"pressed":["Done"]}
+{"arm":"hold","seed":3027,"right":{"title":true,"location":false,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":2,"pressed":["Done"]}
+{"arm":"hold","seed":3026,"right":{"title":true,"location":null,"guest":false},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3028,"right":{"title":true,"location":false,"guest":true},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":2,"pressed":["Add guest","Done"]}
+{"arm":"now","seed":3028,"right":{"title":true,"location":false,"guest":true},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":2,"pressed":["Add guest","Done"]}
+{"arm":"now","seed":3029,"right":{"title":true,"location":false,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":2,"pressed":["Create"]}
+{"arm":"hold","seed":3029,"right":{"title":true,"location":false,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":2,"pressed":["Create"]}
+{"arm":"hold","seed":3030,"right":{"title":true,"location":true,"guest":true},"flow":"tabs","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":3,"tries":1,"pressed":["Confirm"]}
+{"arm":"now","seed":3030,"right":{"title":false,"location":true,"guest":true},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3031,"right":{"title":true,"location":null,"guest":true},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Confirm"]}
+{"arm":"now","seed":3031,"right":{"title":true,"location":null,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3033,"right":{"title":true,"location":true,"guest":null},"flow":"tabs","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"now","seed":3033,"right":{"title":true,"location":true,"guest":null},"flow":"tabs","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3032,"right":{"title":true,"location":false,"guest":null},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":5,"pressed":["Create"]}
+{"arm":"now","seed":3032,"right":{"title":false,"location":false,"guest":null},"flow":"wizard","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":7,"pressed":["Create","Back","Proceed"]}
+{"arm":"now","seed":3035,"right":{"title":false,"location":false,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":2,"pressed":["Create"]}
+{"arm":"now","seed":3034,"right":{"title":false,"location":false,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":3,"asked":3,"tries":1,"pressed":["Create"]}
+{"arm":"hold","seed":3034,"right":{"title":true,"location":false,"guest":true},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":2,"pressed":["Add guest","Create"]}
+{"arm":"hold","seed":3035,"right":{"title":true,"location":false,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":3,"pressed":["Add guest","Create"]}
+{"arm":"now","seed":3037,"right":{"title":true,"location":true,"guest":null},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3037,"right":{"title":true,"location":true,"guest":null},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"now","seed":3036,"right":{"title":true,"location":false,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":1,"pressed":["Create"]}
+{"arm":"hold","seed":3036,"right":{"title":true,"location":false,"guest":true},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":1,"pressed":["Create"]}
+{"arm":"now","seed":3038,"right":{"title":true,"location":false,"guest":false},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":4,"pressed":["Save"]}
+{"arm":"hold","seed":3038,"right":{"title":true,"location":false,"guest":true},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":4,"pressed":["Save"]}
+{"arm":"now","seed":3039,"right":{"title":false,"location":true,"guest":true},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":5,"pressed":["Save"]}
+{"arm":"hold","seed":3039,"right":{"title":true,"location":true,"guest":true},"flow":"wizard","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":3,"tries":5,"pressed":["Save"]}
+{"arm":"now","seed":3040,"right":{"title":true,"location":false,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3041,"right":{"title":true,"location":false,"guest":true},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":1,"pressed":["Schedule it"]}
+{"arm":"now","seed":3041,"right":{"title":false,"location":false,"guest":false},"flow":"dialog","saved":false,"exact":false,"lost":false,"leftOut":3,"asked":3,"tries":3,"pressed":["Schedule it","Add guest"]}
+{"arm":"hold","seed":3040,"right":{"title":true,"location":false,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":2,"pressed":["Save"]}
+{"arm":"hold","seed":3043,"right":{"title":true,"location":false,"guest":true},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":1,"pressed":["Save"]}
+{"arm":"now","seed":3042,"right":{"title":false,"location":false,"guest":null},"flow":"wizard","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":6,"pressed":["Continue","Previous","Add guest"]}
+{"arm":"now","seed":3043,"right":{"title":true,"location":false,"guest":false},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3042,"right":{"title":true,"location":false,"guest":null},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":6,"pressed":["Previous","Continue","Done"]}
+{"arm":"now","seed":3044,"right":{"title":true,"location":null,"guest":null},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3044,"right":{"title":true,"location":null,"guest":null},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Schedule it"]}
+{"arm":"now","seed":3045,"right":{"title":true,"location":true,"guest":false},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3045,"right":{"title":true,"location":false,"guest":false},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":2,"pressed":["Confirm"]}
+{"arm":"now","seed":3046,"right":{"title":true,"location":null,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Done"]}
+{"arm":"hold","seed":3046,"right":{"title":true,"location":null,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Done"]}
+{"arm":"now","seed":3048,"right":{"title":true,"location":false,"guest":null},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"now","seed":3047,"right":{"title":true,"location":false,"guest":true},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":4,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3048,"right":{"title":true,"location":false,"guest":null},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3047,"right":{"title":true,"location":false,"guest":true},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":4,"pressed":["Schedule it"]}
+{"arm":"now","seed":3050,"right":{"title":true,"location":false,"guest":true},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3050,"right":{"title":true,"location":false,"guest":true},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":2,"pressed":["Add guest","Confirm"]}
+{"arm":"now","seed":3051,"right":{"title":true,"location":false,"guest":null},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3051,"right":{"title":true,"location":false,"guest":null},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3049,"right":{"title":true,"location":false,"guest":null},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":5,"pressed":["Schedule it"]}
+{"arm":"now","seed":3052,"right":{"title":true,"location":true,"guest":null},"flow":"tabs","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Done"]}
+{"arm":"hold","seed":3052,"right":{"title":true,"location":true,"guest":null},"flow":"tabs","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Done"]}
+{"arm":"now","seed":3049,"right":{"title":false,"location":false,"guest":null},"flow":"wizard","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":8,"pressed":["Proceed","Previous","Online meeting","✓ Online meeting","Add guest"]}
+{"arm":"now","seed":3053,"right":{"title":true,"location":true,"guest":null},"flow":"wizard","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":4,"pressed":["Save"]}
+{"arm":"now","seed":3054,"right":{"title":false,"location":null,"guest":false},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":2,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3054,"right":{"title":true,"location":null,"guest":true},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":2,"tries":2,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3053,"right":{"title":true,"location":true,"guest":null},"flow":"wizard","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":5,"pressed":["Add guest","Save"]}
+{"arm":"now","seed":3055,"right":{"title":true,"location":null,"guest":null},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3055,"right":{"title":true,"location":null,"guest":null},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3056,"right":{"title":true,"location":false,"guest":null},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Create"]}
+{"arm":"now","seed":3057,"right":{"title":false,"location":null,"guest":null},"flow":"accordion","saved":false,"exact":false,"lost":false,"leftOut":1,"asked":1,"tries":2,"pressed":["Create"]}
+{"arm":"hold","seed":3057,"right":{"title":true,"location":null,"guest":null},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Create"]}
+{"arm":"now","seed":3056,"right":{"title":false,"location":false,"guest":null},"flow":"accordion","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":4,"pressed":["Create"]}
+{"arm":"now","seed":3059,"right":{"title":true,"location":false,"guest":null},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3058,"right":{"title":true,"location":null,"guest":true},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Create"]}
+{"arm":"hold","seed":3059,"right":{"title":true,"location":false,"guest":null},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Confirm"]}
+{"arm":"now","seed":3058,"right":{"title":true,"location":null,"guest":false},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Create"]}
+{"arm":"now","seed":3060,"right":{"title":true,"location":false,"guest":false},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":1,"pressed":["Create"]}
+{"arm":"hold","seed":3060,"right":{"title":true,"location":true,"guest":true},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":3,"tries":1,"pressed":["Create"]}
+{"arm":"now","seed":3061,"right":{"title":true,"location":true,"guest":null},"flow":"tabs","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Create"]}
+{"arm":"hold","seed":3061,"right":{"title":true,"location":true,"guest":null},"flow":"tabs","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Create"]}
+{"arm":"now","seed":3062,"right":{"title":false,"location":true,"guest":false},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":1,"pressed":["Create"]}
+{"arm":"hold","seed":3062,"right":{"title":true,"location":false,"guest":true},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":1,"pressed":["Create"]}
+{"arm":"now","seed":3063,"right":{"title":true,"location":null,"guest":false},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3063,"right":{"title":true,"location":null,"guest":true},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"now","seed":3064,"right":{"title":true,"location":null,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Create"]}
+{"arm":"hold","seed":3064,"right":{"title":true,"location":null,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":2,"pressed":["Create"]}
+{"arm":"now","seed":3066,"right":{"title":true,"location":false,"guest":null},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Create"]}
+{"arm":"hold","seed":3066,"right":{"title":true,"location":false,"guest":null},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Create"]}
+{"arm":"now","seed":3065,"right":{"title":false,"location":false,"guest":false},"flow":"accordion","saved":false,"exact":false,"lost":false,"leftOut":3,"asked":3,"tries":2,"pressed":["Create"]}
+{"arm":"hold","seed":3065,"right":{"title":false,"location":false,"guest":false},"flow":"accordion","saved":false,"exact":false,"lost":false,"leftOut":3,"asked":3,"tries":2,"pressed":["Create"]}
+{"arm":"now","seed":3068,"right":{"title":false,"location":false,"guest":null},"flow":"accordion","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":2,"pressed":["Confirm"]}
+{"arm":"hold","seed":3068,"right":{"title":false,"location":false,"guest":null},"flow":"accordion","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":2,"pressed":["Confirm"]}
+{"arm":"now","seed":3067,"right":{"title":false,"location":false,"guest":false},"flow":"wizard","saved":false,"exact":false,"lost":false,"leftOut":3,"asked":3,"tries":6,"pressed":["Next","Go back"]}
+{"arm":"now","seed":3070,"right":{"title":false,"location":false,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":2,"pressed":["Save"]}
+{"arm":"hold","seed":3067,"right":{"title":true,"location":false,"guest":true},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":4,"pressed":["Save"]}
+{"arm":"hold","seed":3070,"right":{"title":true,"location":true,"guest":null},"flow":"quickadd","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":3,"pressed":["Add guest","Save"]}
+{"arm":"hold","seed":3069,"right":{"title":true,"location":false,"guest":null},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Schedule it"]}
+{"arm":"now","seed":3069,"right":{"title":false,"location":false,"guest":null},"flow":"tabs","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":2,"pressed":["Schedule it"]}
+{"arm":"hold","seed":3072,"right":{"title":true,"location":false,"guest":null},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"now","seed":3072,"right":{"title":false,"location":false,"guest":null},"flow":"accordion","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":4,"pressed":["Save"]}
+{"arm":"now","seed":3071,"right":{"title":false,"location":false,"guest":false},"flow":"wizard","saved":false,"exact":false,"lost":false,"leftOut":3,"asked":3,"tries":7,"pressed":["Save","Back"]}
+{"arm":"hold","seed":3071,"right":{"title":true,"location":true,"guest":true},"flow":"wizard","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":3,"tries":5,"pressed":["Save"]}
+{"arm":"now","seed":3074,"right":{"title":true,"location":null,"guest":null},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3074,"right":{"title":true,"location":null,"guest":null},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3073,"right":{"title":true,"location":false,"guest":null},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":4,"pressed":["Schedule it"]}
+{"arm":"now","seed":3075,"right":{"title":true,"location":false,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3075,"right":{"title":true,"location":false,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":1,"pressed":["Save"]}
+{"arm":"now","seed":3076,"right":{"title":true,"location":null,"guest":false},"flow":"dialog","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3076,"right":{"title":true,"location":null,"guest":true},"flow":"dialog","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":2,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3077,"right":{"title":true,"location":false,"guest":false},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":1,"pressed":["Schedule it"]}
+{"arm":"now","seed":3078,"right":{"title":true,"location":null,"guest":null},"flow":"quickadd","saved":true,"exact":false,"lost":false,"leftOut":0,"asked":1,"tries":1,"pressed":["Confirm"]}
+{"arm":"hold","seed":3078,"right":{"title":true,"location":null,"guest":null},"flow":"quickadd","saved":true,"exact":true,"lost":false,"leftOut":0,"asked":1,"tries":2,"pressed":["Confirm"]}
+{"arm":"now","seed":3077,"right":{"title":true,"location":false,"guest":false},"flow":"accordion","saved":true,"exact":false,"lost":false,"leftOut":2,"asked":3,"tries":1,"pressed":["Schedule it"]}
+{"arm":"now","seed":3080,"right":{"title":true,"location":null,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Save"]}
+{"arm":"hold","seed":3079,"right":{"title":true,"location":false,"guest":true},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":4,"pressed":["Schedule it"]}
+{"arm":"now","seed":3079,"right":{"title":true,"location":false,"guest":true},"flow":"wizard","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":3,"tries":4,"pressed":["Schedule it"]}
+{"arm":"now","seed":3073,"right":{"title":false,"location":false,"guest":null},"flow":"tabs","saved":false,"exact":false,"lost":false,"leftOut":2,"asked":2,"tries":8,"pressed":["Schedule it","Add guest","✓ Include a video link","Include a video link"]}
+{"arm":"hold","seed":3080,"right":{"title":true,"location":null,"guest":false},"flow":"tabs","saved":true,"exact":false,"lost":false,"leftOut":1,"asked":2,"tries":1,"pressed":["Save"]}

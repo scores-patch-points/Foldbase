@@ -1,0 +1,169 @@
+{
+ "label": "DEV",
+ "curves": {
+  "es-ES": {
+   "A learner only": [
+    {
+     "lessons": 100,
+     "found": 0.21991701244813278,
+     "taught": 43,
+     "within3": 0.43
+    },
+    {
+     "lessons": 300,
+     "found": 0.37811203319502074,
+     "taught": 161,
+     "within3": 0.5366666666666666
+    },
+    {
+     "lessons": 1000,
+     "found": 0.5342323651452282,
+     "taught": 665,
+     "within3": 0.665
+    }
+   ],
+   "B learner then model": [
+    {
+     "lessons": 100,
+     "found": 0.33454356846473027,
+     "taught": 92,
+     "within3": 0.92
+    },
+    {
+     "lessons": 300,
+     "found": 0.5036307053941909,
+     "taught": 282,
+     "within3": 0.94
+    },
+    {
+     "lessons": 1000,
+     "found": 0.6898340248962656,
+     "taught": 959,
+     "within3": 0.959
+    }
+   ],
+   "C model then learner": [
+    {
+     "lessons": 100,
+     "found": 0.33454356846473027,
+     "taught": 92,
+     "within3": 0.92
+    },
+    {
+     "lessons": 300,
+     "found": 0.5036307053941909,
+     "taught": 282,
+     "within3": 0.94
+    },
+    {
+     "lessons": 1000,
+     "found": 0.6898340248962656,
+     "taught": 959,
+     "within3": 0.959
+    }
+   ],
+   "T told the answer": [
+    {
+     "lessons": 100,
+     "found": 0.3355809128630705,
+     "taught": 100,
+     "within3": 1
+    },
+    {
+     "lessons": 300,
+     "found": 0.5046680497925311,
+     "taught": 300,
+     "within3": 1
+    },
+    {
+     "lessons": 1000,
+     "found": 0.6867219917012448,
+     "taught": 1000,
+     "within3": 1
+    }
+   ]
+  },
+  "sw-KE": {
+   "A learner only": [
+    {
+     "lessons": 100,
+     "found": 0.21006224066390042,
+     "taught": 42,
+     "within3": 0.42
+    },
+    {
+     "lessons": 300,
+     "found": 0.3770746887966805,
+     "taught": 160,
+     "within3": 0.5333333333333333
+    },
+    {
+     "lessons": 1000,
+     "found": 0.5363070539419087,
+     "taught": 663,
+     "within3": 0.663
+    }
+   ],
+   "B learner then model": [
+    {
+     "lessons": 100,
+     "found": 0.3215767634854772,
+     "taught": 76,
+     "within3": 0.76
+    },
+    {
+     "lessons": 300,
+     "found": 0.4870331950207469,
+     "taught": 254,
+     "within3": 0.8466666666666667
+    },
+    {
+     "lessons": 1000,
+     "found": 0.6447095435684648,
+     "taught": 874,
+     "within3": 0.874
+    }
+   ],
+   "C model then learner": [
+    {
+     "lessons": 100,
+     "found": 0.3215767634854772,
+     "taught": 76,
+     "within3": 0.76
+    },
+    {
+     "lessons": 300,
+     "found": 0.4870331950207469,
+     "taught": 254,
+     "within3": 0.8466666666666667
+    },
+    {
+     "lessons": 1000,
+     "found": 0.6447095435684648,
+     "taught": 874,
+     "within3": 0.874
+    }
+   ],
+   "T told the answer": [
+    {
+     "lessons": 100,
+     "found": 0.3475103734439834,
+     "taught": 100,
+     "within3": 1
+    },
+    {
+     "lessons": 300,
+     "found": 0.5093360995850622,
+     "taught": 300,
+     "within3": 1
+    },
+    {
+     "lessons": 1000,
+     "found": 0.6779045643153527,
+     "taught": 1000,
+     "within3": 1
+    }
+   ]
+  }
+ }
+}

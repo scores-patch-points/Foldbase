@@ -1,0 +1,300 @@
+{"label":"DEV exploratory","locale":"ja-JP","id":"14320","typo":false,"sent":"オバマの奥さんは誰ですか","want":"look up fact","got":"look up fact"}
+{"label":"DEV exploratory","locale":"jv-ID","id":"4338","typo":true,"sent":"nuuhake ngiriim cedhak kula","want":"order food","got":"order food"}
+{"label":"DEV exploratory","locale":"is-IS","id":"15388","typo":true,"sent":"segðu faceook hpnum að ég é kominn","want":"post to social","got":"find contact"}
+{"label":"DEV exploratory","locale":"tl-PH","id":"8253","typo":false,"sent":"magtakda ng paalala na kailangan kong gumising ng alas singko ng umaga tuwing umaga","want":"set alarm","got":"set alarm"}
+{"label":"DEV exploratory","locale":"kn-IN","id":"12181","typo":false,"sent":"ಈಗಲೇ ನನಗೆ ಉಬೆರ್ ಕಳುಹಿಸು","want":"book taxi","got":"delete calendar event"}
+{"label":"DEV exploratory","locale":"he-IL","id":"1094","typo":true,"sent":"תשלחי לי את החדשתו המעודכנות לש יום","want":"read news","got":"read news"}
+{"label":"DEV exploratory","locale":"ta-IN","id":"15090","typo":false,"sent":"எங்களுக்கும் மெக்சிகோவிற்கும் இடையிலான பரிமாற்றத்தைப் பாருங்கள்","want":"currency exchange rate","got":"currency exchange rate"}
+{"label":"DEV exploratory","locale":"de-DE","id":"7830","typo":true,"sent":"meine termie","want":"delete calendar event","got":"remove from list"}
+{"label":"DEV exploratory","locale":"ko-KR","id":"8425","typo":false,"sent":"오늘 오전 여섯 시 오십오 분 에 무슨 뉴스 있어","want":"check calendar","got":"find places"}
+{"label":"DEV exploratory","locale":"ml-IN","id":"14173","typo":true,"sent":"രൂപ മൂല്യം ബ്രസീല്‍ കൂടുതലാണോ കുറവാണോ","want":"currency exchange rate","got":"cooking question"}
+{"label":"DEV exploratory","locale":"mn-MN","id":"6760","typo":true,"sent":"өдөр бүр арван долоон агт тавььан уудлагыг минь цуцаларай","want":"delete calendar event","got":"delete calendar event"}
+{"label":"DEV exploratory","locale":"sl-SL","id":"8934","typo":false,"sent":"obvesti me o vseh dogodkih v naslednjem tednu","want":"add calendar event","got":"find events"}
+{"label":"DEV exploratory","locale":"he-IL","id":"12205","typo":false,"sent":"בבקשה תזמיני מונית לבית שלי בעוד חמש עשרה דקות","want":"book taxi","got":"book taxi"}
+{"label":"DEV exploratory","locale":"tr-TR","id":"8272","typo":true,"sent":"yaklaşan toplantımı tvakiime ekle","want":"add calendar event","got":"add calendar event"}
+{"label":"DEV exploratory","locale":"th-TH","id":"7458","typo":false,"sent":"จำไว้ว่า รับฉัน ตอน เที่ยงวัน จาก สนามบิน ฉันมี ประชุม ตอน บ่ายสาม","want":"add calendar event","got":"travel directions"}
+{"label":"DEV exploratory","locale":"cy-GB","id":"4723","typo":true,"sent":"rhestrwch fy larrwm gwahannol","want":"check alarms","got":"find events"}
+{"label":"DEV exploratory","locale":"sq-AL","id":"966","typo":false,"sent":"a pranon saporita porosi për me vete","want":"find takeaway","got":"find takeaway"}
+{"label":"DEV exploratory","locale":"id-ID","id":"12284","typo":true,"sent":"kappan keretta selanjutnya ujtuan jalan m. h. thamrin","want":"travel directions","got":"travel directions"}
+{"label":"DEV exploratory","locale":"en-US","id":"14737","typo":false,"sent":"ok google what's the easiest and quickest way to cook a turkey","want":"cooking question","got":"cooking question"}
+{"label":"DEV exploratory","locale":"es-ES","id":"3528","typo":true,"sent":"consígueme comida parra llear","want":"order food","got":"order food"}
+{"label":"DEV exploratory","locale":"lv-LV","id":"8479","typo":true,"sent":"uzliec atggādinājumu pr asnākksmi piecos vakarā","want":"add calendar event","got":null}
+{"label":"DEV exploratory","locale":"mn-MN","id":"13846","typo":true,"sent":"сувд академийн шагнааал авч баййсан уу","want":"look up fact","got":"word definition"}
+{"label":"DEV exploratory","locale":"th-TH","id":"58","typo":false,"sent":"ค้นหา ร้านอาหารไทย แบบซื้อกลับบ้าน ใกล้ใกล้ ฉัน ทองหล่อ","want":"find takeaway","got":"find takeaway"}
+{"label":"DEV exploratory","locale":"te-IN","id":"12039","typo":false,"sent":"నా ప్రాంతములో రెస్టారెంట్ అడుగు","want":"find places","got":"find places"}
+{"label":"DEV exploratory","locale":"id-ID","id":"12593","typo":false,"sent":"olly tolong belikan aku tiket kereta tujuan karawang","want":"book ticket","got":"book ticket"}
+{"label":"DEV exploratory","locale":"hy-AM","id":"12904","typo":false,"sent":"խնդրում եմ ամրագրիր հաջորդ տաքսին","want":"book taxi","got":"book taxi"}
+{"label":"DEV exploratory","locale":"ms-MY","id":"10457","typo":false,"sent":"tambahkan vodka dalam senarai beli belah parti saya","want":"show list","got":"show list"}
+{"label":"DEV exploratory","locale":"hy-AM","id":"4546","typo":false,"sent":"միացրու ախպերս ու ես","want":"play music","got":null}
+{"label":"DEV exploratory","locale":"mn-MN","id":"15015","typo":true,"sent":"улаанбааатарас япон лс хүртэл хэл хол вэ","want":"travel directions","got":"find places"}
+{"label":"DEV exploratory","locale":"km-KH","id":"5746","typo":true,"sent":"ដប់ពីរ","want":"time and date","got":"check social"}
+{"label":"DEV exploratory","locale":"de-DE","id":"15252","typo":true,"sent":"zeieg miir eine ilste vno den oorten wo meine verwandten waren asierend auf ihren oftos","want":"check social","got":"add to list"}
+{"label":"DEV exploratory","locale":"es-ES","id":"13198","typo":true,"sent":"reslover el cáluclo","want":"calculate","got":"calculate"}
+{"label":"DEV exploratory","locale":"kn-IN","id":"5792","typo":true,"sent":"ಎಚ್ಚರಿಕೆಯ ಡಿಯಾರ","want":"time and date","got":"look up fact"}
+{"label":"DEV exploratory","locale":"nl-NL","id":"16184","typo":true,"sent":"vertel me de cnotacct gegveens van mijn roer","want":"find contact","got":"find contact"}
+{"label":"DEV exploratory","locale":"hu-HU","id":"8127","typo":true,"sent":"találkozó frssítése a naptámrbna hgy megjelenjen a találkozó","want":"add calendar event","got":"add calendar event"}
+{"label":"DEV exploratory","locale":"hy-AM","id":"13978","typo":false,"sent":"ով է դոնալդ թրամփը","want":"look up fact","got":null}
+{"label":"DEV exploratory","locale":"ms-MY","id":"803","typo":true,"sent":"hey alexa tolong biskuan pemesar suaara","want":"mute sound","got":"find recipe"}
+{"label":"DEV exploratory","locale":"da-DK","id":"9447","typo":true,"sent":"sipl populær musik på dr ado","want":"play radio","got":"play radio"}
+{"label":"DEV exploratory","locale":"km-KH","id":"5746","typo":false,"sent":"ទីដប់ពីរ","want":"time and date","got":"check social"}
+{"label":"DEV exploratory","locale":"vi-VN","id":"11109","typo":true,"sent":"dnah sách ụ thể này có gì","want":"show list","got":"show list"}
+{"label":"DEV exploratory","locale":"hy-AM","id":"10551","typo":false,"sent":"ինչ կա իմ այսօրվա կատարելու ցանկում","want":"show list","got":"find events"}
+{"label":"DEV exploratory","locale":"af-ZA","id":"13085","typo":true,"sent":"kna jy die wood demonetiserinng sê","want":"word definition","got":"word definition"}
+{"label":"DEV exploratory","locale":"vi-VN","id":"17018","typo":true,"sent":"lưu vào anh bạ","want":"add contact","got":null}
+{"label":"DEV exploratory","locale":"es-ES","id":"5386","typo":true,"sent":"que canción ees esa","want":"identify song","got":"identify song"}
+{"label":"DEV exploratory","locale":"hy-AM","id":"1770","typo":false,"sent":"միացրու անդրե","want":"play music","got":"add to list"}
+{"label":"DEV exploratory","locale":"fi-FI","id":"1349","typo":true,"sent":"milainen sä tulee olemaan tälä viikolla","want":"weather forecast","got":null}
+{"label":"DEV exploratory","locale":"hu-HU","id":"2625","typo":false,"sent":"van bármilyen új hír az új szolgáltatótól","want":"read news","got":"read news"}
+{"label":"DEV exploratory","locale":"sl-SL","id":"1209","typo":true,"sent":"mi lahko predlgaaš zdraov hano za včeerjo","want":"find recipe","got":"find recipe"}
+{"label":"DEV exploratory","locale":"ml-IN","id":"1791","typo":false,"sent":"എൻ്റെ സംഗീതത്തിൻ്റെ ലൈക്കുകൾ നൽകാൻ നിങ്ങൾക്ക് സാധ്യമാണോ","want":"identify song","got":"identify song"}
+{"label":"DEV exploratory","locale":"de-DE","id":"12706","typo":false,"sent":"kaufe einen bahn fahrschein für diese zeit","want":"book ticket","got":"book ticket"}
+{"label":"DEV exploratory","locale":"fi-FI","id":"3004","typo":false,"sent":"minä vuonna kappale on tehty","want":"identify song","got":"identify song"}
+{"label":"DEV exploratory","locale":"id-ID","id":"1877","typo":false,"sent":"lagu itu luar biasa bisakah kamu mengulangnya","want":"like song","got":"like song"}
+{"label":"DEV exploratory","locale":"pt-PT","id":"14868","typo":true,"sent":"enocntre me ccelebridades que são caiprcórnios","want":"look up fact","got":"show list"}
+{"label":"DEV exploratory","locale":"sq-AL","id":"13353","typo":true,"sent":"përdor në fjlai","want":"word definition","got":"word definition"}
+{"label":"DEV exploratory","locale":"zh-TW","id":"511","typo":true,"sent":"proer 函數","want":"weather forecast","got":"dislike song"}
+{"label":"DEV exploratory","locale":"ko-KR","id":"9996","typo":true,"sent":"데이트 에서 리요하기에 가장 섹시시한 요리는 뭘까","want":"find recipe","got":null}
+{"label":"DEV exploratory","locale":"ur-PK","id":"14609","typo":false,"sent":"مجھے بتائیں کہ کشش ثقل کیسے کام کرتی ہے","want":"look up fact","got":"look up fact"}
+{"label":"DEV exploratory","locale":"th-TH","id":"7458","typo":true,"sent":"จำไว้ว่า รับฉัน ตอน เยงวัน จาก สนาามบิน ฉันมี ปะชุม ตอน บ่ยาสาม","want":"add calendar event","got":"find places"}
+{"label":"DEV exploratory","locale":"da-DK","id":"13510","typo":true,"sent":"hvad er fireogtyev ggange firegtyve","want":"calculate","got":null}
+{"label":"DEV exploratory","locale":"de-DE","id":"15252","typo":false,"sent":"zeige mir eine liste von den orten wo meine verwandten waren basierend auf ihren fotos","want":"check social","got":"check social"}
+{"label":"DEV exploratory","locale":"nb-NO","id":"7052","typo":true,"sent":"har jeg one sm skjer denne rødagen mellmo klokken to og klokkeen seksten","want":"check calendar","got":"time and date"}
+{"label":"DEV exploratory","locale":"en-US","id":"4422","typo":false,"sent":"stop the audio","want":"mute sound","got":"mute sound"}
+{"label":"DEV exploratory","locale":"cy-GB","id":"6115","typo":true,"sent":"archheba iptsa gyda aws ychwanegol","want":"order food","got":null}
+{"label":"DEV exploratory","locale":"hy-AM","id":"1277","typo":true,"sent":"եյ","want":"say hello","got":null}
+{"label":"DEV exploratory","locale":"ka-GE","id":"9136","typo":true,"sent":"პაარსკევს","want":"check calendar","got":null}
+{"label":"DEV exploratory","locale":"hy-AM","id":"14069","typo":true,"sent":"ինձ պետք է ամաոնի բանժետոմսրեի գինը","want":"stock price","got":null}
+{"label":"DEV exploratory","locale":"kn-IN","id":"1210","typo":true,"sent":"ಉತ್ತಮ ರೆಸ್ಟೋರೆಂನಿಂಟ್‌ದ ಊಟವನ್ನು ಆರ್ರ್ಡ ಮಾಡಿ","want":"order food","got":"order food"}
+{"label":"DEV exploratory","locale":"fa-IR","id":"16026","typo":false,"sent":"مهلت کامران را جستجو کن","want":"check email","got":"travel directions"}
+{"label":"DEV exploratory","locale":"ca-ES","id":"5520","typo":true,"sent":"quin dia éés el vint-ii-doos de maig","want":"time and date","got":"time and date"}
+{"label":"DEV exploratory","locale":"fi-FI","id":"11730","typo":true,"sent":"imtä minun kuuluu tehdä kun verailen kevoon luonnonpuistossa","want":"find events","got":null}
+{"label":"DEV exploratory","locale":"lv-LV","id":"4892","typo":true,"sent":"ieslēgt kāādu mūzkiu","want":"play music","got":"play music"}
+{"label":"DEV exploratory","locale":"it-IT","id":"13118","typo":true,"sent":"nessuno","want":"look up fact","got":null}
+{"label":"DEV exploratory","locale":"ur-PK","id":"1971","typo":true,"sent":"اس گانے پر امان کی رف سے راہم کردہ معومات کو مفوظ کرییں","want":"like song","got":"like song"}
+{"label":"DEV exploratory","locale":"jv-ID","id":"11762","typo":true,"sent":"suraaya","want":"find events","got":null}
+{"label":"DEV exploratory","locale":"ml-IN","id":"6648","typo":true,"sent":"ഇന്നത്തെ മാശ","want":"tell joke","got":null}
+{"label":"DEV exploratory","locale":"am-ET","id":"3941","typo":true,"sent":"እእሄን ዘዘፈን እንደምወደው እንስታውስ እፈልጋለሁ","want":"like song","got":null}
+{"label":"DEV exploratory","locale":"is-IS","id":"14230","typo":true,"sent":"lista fimmm bestu kvikmyndri emð anitu brems","want":"look up fact","got":"delete calendar event"}
+{"label":"DEV exploratory","locale":"az-AZ","id":"13914","typo":false,"sent":"rupi dollar valyuta kursunu mənə verə bilərsən","want":"look up fact","got":"look up fact"}
+{"label":"DEV exploratory","locale":"is-IS","id":"14230","typo":false,"sent":"lista fimm bestu kvikmyndir með anitu briems","want":"look up fact","got":"delete calendar event"}
+{"label":"DEV exploratory","locale":"pt-PT","id":"5516","typo":true,"sent":"põe sta música nso favoritos","want":"like song","got":"like song"}
+{"label":"DEV exploratory","locale":"fa-IR","id":"1216","typo":false,"sent":"اتاق نشیمن را آبی کن","want":"change light color","got":"change light color"}
+{"label":"DEV exploratory","locale":"mn-MN","id":"6760","typo":false,"sent":"өдөр бүр арван долоон цагт тавьсан дуудлагыг минь цуцлаарай","want":"delete calendar event","got":"delete calendar event"}
+{"label":"DEV exploratory","locale":"he-IL","id":"4033","typo":false,"sent":"מה היום הכי טוב שבוע הבא לצאת לאכול פיצה","want":"time and date","got":"find events"}
+{"label":"DEV exploratory","locale":"tl-PH","id":"1211","typo":true,"sent":"i-connvert ang oras gn makati sa bagnkok","want":"convert time zone","got":"convert time zone"}
+{"label":"DEV exploratory","locale":"hy-AM","id":"4546","typo":true,"sent":"մաիցրու ախպպերս ու ես","want":"play music","got":null}
+{"label":"DEV exploratory","locale":"sv-SE","id":"2665","typo":true,"sent":"vad gör gtöeborrgs kommun åt hemölsheten","want":"read news","got":"check social"}
+{"label":"DEV exploratory","locale":"sq-AL","id":"26","typo":true,"sent":"pstro apartaemntin","want":"start cleaning","got":"remove from list"}
+{"label":"DEV exploratory","locale":"th-TH","id":"14285","typo":true,"sent":"บอกเกี่ยวกับ เเชียงใหม่","want":"look up fact","got":"look up fact"}
+{"label":"DEV exploratory","locale":"el-GR","id":"7617","typo":false,"sent":"πότε ξεκινά ο ποδοσφαιρικός αγώνας την παρασκευή","want":"check calendar","got":"check calendar"}
+{"label":"DEV exploratory","locale":"zh-TW","id":"11693","typo":true,"sent":"今天有什麼新影","want":"find movies","got":"find movies"}
+{"label":"DEV exploratory","locale":"fa-IR","id":"2643","typo":true,"sent":"لیلا فروهر پپخش کن","want":"play music","got":"dislike song"}
+{"label":"DEV exploratory","locale":"ml-IN","id":"1599","typo":false,"sent":"നിനക്ക് റൂംബ തുടങ്ങാമോ","want":"start cleaning","got":"add to list"}
+{"label":"DEV exploratory","locale":"sw-KE","id":"11063","typo":false,"sent":"unaweza kunisomea orodha yangu","want":"show list","got":"show list"}
+{"label":"DEV exploratory","locale":"sl-SL","id":"12107","typo":true,"sent":"rda bi iime krraja ki im dostavi pico v moste","want":"find places","got":"play podcast"}
+{"label":"DEV exploratory","locale":"lv-LV","id":"14450","typo":true,"sent":"vai ipnk ieraksta auu albumu","want":"look up fact","got":"look up fact"}
+{"label":"DEV exploratory","locale":"am-ET","id":"925","typo":false,"sent":"እባክዎን መብራቶቹን ትንሽ ይቀንሱ","want":"dim lights","got":"add calendar event"}
+{"label":"DEV exploratory","locale":"nb-NO","id":"1910","typo":true,"sent":"tatus på resturant betsilling","want":"find takeaway","got":"find takeaway"}
+{"label":"DEV exploratory","locale":"nb-NO","id":"11181","typo":false,"sent":"min arbeidsturnus","want":"check calendar","got":"find places"}
+{"label":"DEV exploratory","locale":"es-ES","id":"10196","typo":false,"sent":"necesito algunas ideas para la cena que sean mexicanas","want":"find recipe","got":"find recipe"}
+{"label":"DEV exploratory","locale":"sl-SL","id":"30","typo":true,"sent":"čšičenje bo prav prišlo saj ej toliko prahu pkoaži ttvojo imčnost počisti mojo preprogo","want":"start cleaning","got":"start cleaning"}
+{"label":"DEV exploratory","locale":"tr-TR","id":"9023","typo":true,"sent":"bu perşemeb vize başvurusu çin br hhatrılatma oluştur","want":"add calendar event","got":"add calendar event"}
+{"label":"DEV exploratory","locale":"am-ET","id":"5408","typo":true,"sent":"እክባህ የ ሪዘቱ ዝርዝር ስጠኝ","want":"identify song","got":"music settings"}
+{"label":"DEV exploratory","locale":"ar-SA","id":"12977","typo":true,"sent":"gogole","want":"calculate","got":"plug on"}
+{"label":"DEV exploratory","locale":"de-DE","id":"12617","typo":false,"sent":"bitte senden sie mir informationen zum kauf eines zug tickets zu berlin","want":"travel directions","got":"travel directions"}
+{"label":"DEV exploratory","locale":"fa-IR","id":"16026","typo":true,"sent":"مهتل کامراان را جستجو کن","want":"check email","got":"travel directions"}
+{"label":"DEV exploratory","locale":"nl-NL","id":"12565","typo":true,"sent":"ik wil graag eeen overzihct van alle prijzne vna treein kartjes ovor deze plaats aljeblieft","want":"travel directions","got":"order food"}
+{"label":"DEV exploratory","locale":"en-US","id":"8707","typo":false,"sent":"show my upcoming events","want":"check calendar","got":"check calendar"}
+{"label":"DEV exploratory","locale":"my-MM","id":"11503","typo":false,"sent":"ပြန်ရစ်ပါ ခလုတ်","want":"play podcast","got":"tell joke"}
+{"label":"DEV exploratory","locale":"it-IT","id":"5232","typo":false,"sent":"quanti goal ha segnato cristiano ronaldo ieri","want":"read news","got":"calculate"}
+{"label":"DEV exploratory","locale":"cy-GB","id":"12318","typo":true,"sent":"dywedwwch wrthai beth yw'r sefyllfa trafffig o fan hhyn i gaartref","want":"traffic report","got":"traffic report"}
+{"label":"DEV exploratory","locale":"ms-MY","id":"1615","typo":true,"sent":"hantar saya amaran mmengenai mana mana tooik bau tentang poltik","want":"read news","got":null}
+{"label":"DEV exploratory","locale":"nb-NO","id":"7223","typo":true,"sent":"forrtell mge dtaoen for innvilse v min venn sams forretning","want":"check calendar","got":"add to list"}
+{"label":"DEV exploratory","locale":"zh-TW","id":"511","typo":false,"sent":"proper 函數","want":"weather forecast","got":"dislike song"}
+{"label":"DEV exploratory","locale":"hu-HU","id":"5667","typo":false,"sent":"érintse meg a start gombot majd válassza ki a beállításokat","want":"check alarms","got":"delete alarm"}
+{"label":"DEV exploratory","locale":"tr-TR","id":"13338","typo":true,"sent":"ikiyüzlülüük ne demktir","want":"word definition","got":"word definition"}
+{"label":"DEV exploratory","locale":"da-DK","id":"14156","typo":false,"sent":"prøv ad på wikipedia","want":"word definition","got":"find events"}
+{"label":"DEV exploratory","locale":"fi-FI","id":"3004","typo":true,"sent":"minnä vvuonna kappale on tehty","want":"identify song","got":"identify song"}
+{"label":"DEV exploratory","locale":"tr-TR","id":"4779","typo":true,"sent":"bu yıl yirmi yedi ziarn hangi gün","want":"time and date","got":"look up fact"}
+{"label":"DEV exploratory","locale":"fr-FR","id":"11962","typo":false,"sent":"olly quels bars sont autour de moi","want":"find places","got":"find places"}
+{"label":"DEV exploratory","locale":"am-ET","id":"925","typo":true,"sent":"እባክን መብራቶቹን ትንሽ ይቀሱ","want":"dim lights","got":"add calendar event"}
+{"label":"DEV exploratory","locale":"nl-NL","id":"12565","typo":false,"sent":"ik wil graag een overzicht van alle prijzen van trein kaartjes voor deze plaats alsjeblieft","want":"travel directions","got":"travel directions"}
+{"label":"DEV exploratory","locale":"hu-HU","id":"5667","typo":true,"sent":"érntse meg a sat gombot majd válassza ki a beállítáoskt","want":"check alarms","got":"delete alarm"}
+{"label":"DEV exploratory","locale":"sq-AL","id":"11699","typo":true,"sent":"më trego ndojë mencë afër evndndodhjjs sime","want":"find places","got":null}
+{"label":"DEV exploratory","locale":"ur-PK","id":"1971","typo":false,"sent":"اس گانے پر امان کی طرف سے فراہم کردہ معلومات کو محفوظ کریں","want":"like song","got":"like song"}
+{"label":"DEV exploratory","locale":"da-DK","id":"14156","typo":true,"sent":"prøv ad ppå wkipedia","want":"word definition","got":"word definition"}
+{"label":"DEV exploratory","locale":"ko-KR","id":"16244","typo":true,"sent":"우는 한국에 살고 있나","want":"find contact","got":"show list"}
+{"label":"DEV exploratory","locale":"am-ET","id":"15559","typo":false,"sent":"ቱምብለር እየተዝናናሁ ነው","want":"post to social","got":"tell joke"}
+{"label":"DEV exploratory","locale":"cy-GB","id":"5565","typo":true,"sent":"gwnaeh ebn a jjen dod yn ôl at eu gilydd","want":"read news","got":null}
+{"label":"DEV exploratory","locale":"ms-MY","id":"10457","typo":true,"sent":"ambahkan vdoka dalam senraai ebli belah parti saya","want":"show list","got":"change light color"}
+{"label":"DEV exploratory","locale":"sw-KE","id":"895","typo":true,"sent":"iza kkenngele ya jumatano saa kumi na mbili asubuhi","want":"delete alarm","got":"delete alarm"}
+{"label":"DEV exploratory","locale":"ro-RO","id":"14269","typo":true,"sent":"spune i un euro eset eggal cu câți lei","want":"currency exchange rate","got":"currency exchange rate"}
+{"label":"DEV exploratory","locale":"my-MM","id":"13084","typo":false,"sent":"သစ်ကုလားအုတ် ကို ဘယ်လိုစာလုံးပေါင်းရမလဲ","want":"word definition","got":null}
+{"label":"DEV exploratory","locale":"my-MM","id":"1823","typo":false,"sent":"ကျွန်တော့် အကြိုက်ဆုံး အဆိုတော်က နီနီခင်ဇော် ဖြစ်ပါတယ်","want":"like song","got":"like song"}
+{"label":"DEV exploratory","locale":"mn-MN","id":"15015","typo":false,"sent":"улаанбаатраас япон улс хүртэл хэл хол вэ","want":"travel directions","got":null}
+{"label":"DEV exploratory","locale":"el-GR","id":"14012","typo":true,"sent":"τί σηαμίνει tweet","want":"word definition","got":"word definition"}
+{"label":"DEV exploratory","locale":"ru-RU","id":"12394","typo":true,"sent":"купи мне илет на поезд сегодня в кострмроу","want":"book ticket","got":"book ticket"}
+{"label":"DEV exploratory","locale":"fr-FR","id":"13499","typo":true,"sent":"veeuillez rechrecher ce mot","want":"word definition","got":"check calendar"}
+{"label":"DEV exploratory","locale":"cy-GB","id":"12318","typo":false,"sent":"dywedwch wrtha'i beth yw'r sefyllfa traffig o fan hyn i gartref","want":"traffic report","got":"traffic report"}
+{"label":"DEV exploratory","locale":"da-DK","id":"5541","typo":true,"sent":"ld mig vide morgen alalrm tid for vherdage tak","want":"check alarms","got":"check alarms"}
+{"label":"DEV exploratory","locale":"en-US","id":"8707","typo":true,"sent":"show my upcming eventts","want":"check calendar","got":"check calendar"}
+{"label":"DEV exploratory","locale":"fi-FI","id":"12358","typo":true,"sent":"haluaisiin tietää liikkenne olosuhteet","want":"traffic report","got":"find events"}
+{"label":"DEV exploratory","locale":"vi-VN","id":"4619","typo":true,"sent":"hởi động ổ ắcm thôgn minh mới","want":"plug on","got":"check calendar"}
+{"label":"DEV exploratory","locale":"nl-NL","id":"8132","typo":false,"sent":"hoe laat gaan de treinen morgen","want":"check calendar","got":"calculate"}
+{"label":"DEV exploratory","locale":"es-ES","id":"13198","typo":false,"sent":"resolver el cálculo","want":"calculate","got":"calculate"}
+{"label":"DEV exploratory","locale":"th-TH","id":"6939","typo":true,"sent":"เตือนฉันเกี่ยกับ กาปรระชุม วันพรุ่งนี้ ตอน สิบโมเงช้า","want":"add calendar event","got":"add calendar event"}
+{"label":"DEV exploratory","locale":"pt-PT","id":"14868","typo":false,"sent":"encontre me celebridades que são capricórnios","want":"look up fact","got":"show list"}
+{"label":"DEV exploratory","locale":"pl-PL","id":"4645","typo":true,"sent":"kkiedy pzryjezdie jedzenie z subwaya","want":"find takeaway","got":"find takeaway"}
+{"label":"DEV exploratory","locale":"ko-KR","id":"8863","typo":true,"sent":"일요일의 모든 리마인더 지지워줘","want":"delete calendar event","got":null}
+{"label":"DEV exploratory","locale":"kn-IN","id":"7255","typo":true,"sent":"ನಾನು ನಾಳೆಗೆ ಏನು ನಿಗದಿದಿಡಿಸಿದ್ದೇನೆ ನಾನು ರದ್ದುಗೊಳಿಸಬೇಕಾಗಿದೆ","want":"delete calendar event","got":"check calendar"}
+{"label":"DEV exploratory","locale":"ml-IN","id":"14062","typo":true,"sent":"സ്റ്റോൺഞ്ച്ഹെ എവിടെയാണ്","want":"look up fact","got":"look up fact"}
+{"label":"DEV exploratory","locale":"ms-MY","id":"6132","typo":false,"sent":"olly mainkan apa apa sahaja dalam saya punya senarai main terkini","want":null,"got":"play game"}
+{"label":"DEV exploratory","locale":"az-AZ","id":"2200","typo":false,"sent":"milad bayramına neçə həftə qalıb","want":null,"got":null}
+{"label":"DEV exploratory","locale":"ml-IN","id":"15478","typo":false,"sent":"ആമസോൺ ഉപഭോക്തൃ സേവനവുമായി ട്വിറ്റർ വഴി ബന്ധപ്പെടുക","want":null,"got":"add contact"}
+{"label":"DEV exploratory","locale":"kn-IN","id":"10237","typo":true,"sent":"ಬಾದಾಮಿ ಗೆಹಾಲಿ ಸುಲಭವಾದ ಪಾಕವಿಧಾನವನ್ನು ಹುಡುಕಿ","want":null,"got":"word definition"}
+{"label":"DEV exploratory","locale":"hu-HU","id":"2272","typo":false,"sent":"játszd le a legjobbra értékelt pop dalokat","want":null,"got":"show list"}
+{"label":"DEV exploratory","locale":"mn-MN","id":"12045","typo":true,"sent":"улаанбааарт хааа юм уухаар явж олох вэ","want":null,"got":null}
+{"label":"DEV exploratory","locale":"ja-JP","id":"1569","typo":true,"sent":"エスプレッをソいただけますか","want":null,"got":"find events"}
+{"label":"DEV exploratory","locale":"ta-IN","id":"7310","typo":false,"sent":"இன்று என்னுடைய அட்டவணையில் என்ன இருக்கிறது","want":null,"got":"time and date"}
+{"label":"DEV exploratory","locale":"ur-PK","id":"9907","typo":true,"sent":"اس آڈیو بک ے یتیری اور اس مقام چلائیں","want":null,"got":"brighten lights"}
+{"label":"DEV exploratory","locale":"af-ZA","id":"12656","typo":false,"sent":"ek kort ŉ taxi teen agtuur môre oggend om my werk toe te vat","want":null,"got":"add calendar event"}
+{"label":"DEV exploratory","locale":"ca-ES","id":"15462","typo":false,"sent":"pots piular una queixa per al servei datenció al client de la botiga de mobles","want":null,"got":null}
+{"label":"DEV exploratory","locale":"hu-HU","id":"1827","typo":true,"sent":"mi történik ost ew yorkban","want":null,"got":null}
+{"label":"DEV exploratory","locale":"sw-KE","id":"5655","typo":false,"sent":"nijulishe tu tarehe ya sasa leo","want":null,"got":"identify song"}
+{"label":"DEV exploratory","locale":"ml-IN","id":"9589","typo":true,"sent":"ഓക്കേ googlle നിങ്ങൾക്ക് ആആർ. ജെ. നന്ദിനി തുടങ്ങാമോ","want":null,"got":null}
+{"label":"DEV exploratory","locale":"es-ES","id":"4632","typo":false,"sent":"por favor apague las luces del dormitorio","want":null,"got":"plug off"}
+{"label":"DEV exploratory","locale":"ms-MY","id":"5202","typo":false,"sent":"tolong matikan lampu di ruang lukisan","want":null,"got":"music settings"}
+{"label":"DEV exploratory","locale":"jv-ID","id":"2112","typo":true,"sent":"wenehi aku wektu ing kllaen","want":null,"got":"remove from list"}
+{"label":"DEV exploratory","locale":"th-TH","id":"15761","typo":true,"sent":"แจ้งใฉัห้นทราบ าากว่า ฉัน มี อีเมล ใหม่","want":null,"got":null}
+{"label":"DEV exploratory","locale":"id-ID","id":"4728","typo":false,"sent":"nyalakan notifikasi semua berita tentang pasar saham","want":null,"got":null}
+{"label":"DEV exploratory","locale":"es-ES","id":"4632","typo":true,"sent":"por fovr apague las luces del dormitroio","want":null,"got":"plug off"}
+{"label":"DEV exploratory","locale":"vi-VN","id":"2620","typo":true,"sent":"hãy kởhởi động máy hút bụi","want":null,"got":"play music"}
+{"label":"DEV exploratory","locale":"el-GR","id":"2693","typo":false,"sent":"κάνε μία κούπα καφέ για μένα","want":null,"got":"play audiobook"}
+{"label":"DEV exploratory","locale":"ka-GE","id":"12368","typo":false,"sent":"თბილისში","want":null,"got":"add calendar event"}
+{"label":"DEV exploratory","locale":"ja-JP","id":"7541","typo":false,"sent":"明日このアイテムでリマインドして","want":null,"got":"time and date"}
+{"label":"DEV exploratory","locale":"hy-AM","id":"15436","typo":true,"sent":"թվիթ անել բողոք հհին ռազմածովային նավաոմրի կայիքն","want":null,"got":null}
+{"label":"DEV exploratory","locale":"te-IN","id":"4317","typo":true,"sent":"రేపు పొద్దున పది గంటలకు అలారం పెట్టు","want":null,"got":"book ticket"}
+{"label":"DEV exploratory","locale":"fa-IR","id":"14144","typo":true,"sent":"ریال ه دلار مآریکا","want":null,"got":null}
+{"label":"DEV exploratory","locale":"ml-IN","id":"15478","typo":true,"sent":"ആമസോൺ ഉപഭോക്തൃ സേവനനവുമായി റ്റർ വഴി ബന്ധപ്പെടുക","want":null,"got":"add contact"}
+{"label":"DEV exploratory","locale":"cy-GB","id":"8323","typo":true,"sent":"wneathoch chi ychwangu cyfaarfod yofry i fy nghalendr","want":null,"got":"find takeaway"}
+{"label":"DEV exploratory","locale":"nb-NO","id":"2313","typo":false,"sent":"lys ned til syv","want":null,"got":"make coffee"}
+{"label":"DEV exploratory","locale":"km-KH","id":"2590","typo":false,"sent":"ពិភពលោក ថ្ងៃនេះ","want":null,"got":null}
+{"label":"DEV exploratory","locale":"pt-PT","id":"16586","typo":true,"sent":"respponder","want":null,"got":null}
+{"label":"DEV exploratory","locale":"ar-SA","id":"11440","typo":true,"sent":"next epsiode","want":null,"got":"add to list"}
+{"label":"DEV exploratory","locale":"pl-PL","id":"8160","typo":false,"sent":"potrzebuję przypomnienie o spotkaniu z okazji przejścia na emeryturę pawła we wtorek o trzeciej po południu","want":null,"got":"check calendar"}
+{"label":"DEV exploratory","locale":"sl-SL","id":"15786","typo":true,"sent":"je kaj elektrnosskih sporočil d marije","want":null,"got":"identify song"}
+{"label":"DEV exploratory","locale":"en-US","id":"11948","typo":true,"sent":"olly wht re some restaurants nera me","want":null,"got":"check social"}
+{"label":"DEV exploratory","locale":"af-ZA","id":"4277","typo":true,"sent":"kan y my lesssenaar lamp affskakel","want":null,"got":null}
+{"label":"DEV exploratory","locale":"sl-SL","id":"7840","typo":false,"sent":"ali moram danes med osmo zjutraj in peto popoldne kje biti","want":null,"got":"find recipe"}
+{"label":"DEV exploratory","locale":"fa-IR","id":"13022","typo":true,"sent":"بریتین اسپیرز چچه سنی دارد","want":null,"got":null}
+{"label":"DEV exploratory","locale":"mn-MN","id":"14361","typo":true,"sent":"цагаабааар хэдэн насандаа гэрлэсэн эб","want":null,"got":null}
+{"label":"DEV exploratory","locale":"cy-GB","id":"4814","typo":false,"sent":"faint o'r gloch yw hi mewn dinas arall","want":null,"got":null}
+{"label":"DEV exploratory","locale":"zh-TW","id":"763","typo":true,"sent":"週天氣如何","want":null,"got":"look up fact"}
+{"label":"DEV exploratory","locale":"ur-PK","id":"2360","typo":false,"sent":"آواز بڑھاؤ","want":null,"got":"dislike song"}
+{"label":"DEV exploratory","locale":"nl-NL","id":"4696","typo":true,"sent":"heo is het wer morgen","want":null,"got":"delete calendar event"}
+{"label":"DEV exploratory","locale":"kn-IN","id":"10367","typo":false,"sent":"ಕೋಕ್ ಆಟದಲ್ಲಿ ನೀವು ಶತ್ರುವಿನ ಪಾತ್ರವನ್ನು ತೆಗೆದುಕೊಳ್ಳಬಹುದು","want":null,"got":"cooking question"}
+{"label":"DEV exploratory","locale":"fi-FI","id":"1888","typo":true,"sent":"laaia evyt valaistus keittiöön","want":null,"got":"find recipe"}
+{"label":"DEV exploratory","locale":"lv-LV","id":"7229","typo":true,"sent":"lūdzu iezīmē mannā kalendrāā ottrajā aprīīl brīvdenas igaunijā","want":null,"got":"play music"}
+{"label":"DEV exploratory","locale":"nl-NL","id":"14645","typo":true,"sent":"naaam van het bedriijf","want":null,"got":null}
+{"label":"DEV exploratory","locale":"hy-AM","id":"984","typo":true,"sent":"սի էնէ էն-ի ընթացիկ լուրեր","want":null,"got":"find events"}
+{"label":"DEV exploratory","locale":"is-IS","id":"2943","typo":false,"sent":"hvaða dagsetning er í dag","want":null,"got":"word definition"}
+{"label":"DEV exploratory","locale":"sw-KE","id":"601","typo":false,"sent":"anzisha kengele","want":null,"got":"remove from list"}
+{"label":"DEV exploratory","locale":"tr-TR","id":"6990","typo":true,"sent":"yaklaşan etkinlliler","want":null,"got":"look up fact"}
+{"label":"DEV exploratory","locale":"hu-HU","id":"15921","typo":true,"sent":"allexa add aaz eroosser kukac hotmail pont com-to répáis eímliához új kntaktként","want":null,"got":null}
+{"label":"DEV exploratory","locale":"sw-KE","id":"601","typo":true,"sent":"anzisha keengele","want":null,"got":"remove from list"}
+{"label":"DEV exploratory","locale":"pl-PL","id":"4519","typo":true,"sent":"dziń dwudziestego drugego kwietniia","want":null,"got":null}
+{"label":"DEV exploratory","locale":"jv-ID","id":"9310","typo":true,"sent":"setel tunees","want":null,"got":"like song"}
+{"label":"DEV exploratory","locale":"te-IN","id":"3724","typo":false,"sent":"దయచేసి పరిక్రమ తర్వాత నాకు కాల్ చేయండి ప్లే చేయి","want":null,"got":"play radio"}
+{"label":"DEV exploratory","locale":"th-TH","id":"4233","typo":true,"sent":"เล่น เพลลง โปรด ของ ปีที่แล้ว องฉัน","want":null,"got":"order food"}
+{"label":"DEV exploratory","locale":"pt-PT","id":"16586","typo":false,"sent":"responder","want":null,"got":"find recipe"}
+{"label":"DEV exploratory","locale":"te-IN","id":"2834","typo":false,"sent":"దయచేసి ఒక గంట పాటు వాక్యూం గో చేయండి","want":null,"got":"cooking question"}
+{"label":"DEV exploratory","locale":"vi-VN","id":"2620","typo":false,"sent":"hãy khởi động máy hút bụi","want":null,"got":"lights on"}
+{"label":"DEV exploratory","locale":"af-ZA","id":"3970","typo":true,"sent":"wat is die weer oou","want":null,"got":null}
+{"label":"DEV exploratory","locale":"km-KH","id":"12885","typo":false,"sent":"ផ្លូវណាដែលមានចរាចរណ៍តិចសព្វ ថ្ងៃនេះ","want":null,"got":null}
+{"label":"DEV exploratory","locale":"en-US","id":"9144","typo":false,"sent":"remind me that i have an appointment twelve o'clock on saturday","want":null,"got":"find events"}
+{"label":"DEV exploratory","locale":"ms-MY","id":"14669","typo":false,"sent":"takrifkan x. y.","want":null,"got":"find events"}
+{"label":"DEV exploratory","locale":"is-IS","id":"2943","typo":true,"sent":"vaða dagsetnig er í dag","want":null,"got":"word definition"}
+{"label":"DEV exploratory","locale":"de-DE","id":"9049","typo":false,"sent":"stelle einen wecker für dienstag sechzehn uhr","want":null,"got":"check alarms"}
+{"label":"DEV exploratory","locale":"ka-GE","id":"14773","typo":true,"sent":"alexa მიხარი რაც იცი ნინო ჩხხეიძზეე","want":null,"got":null}
+{"label":"DEV exploratory","locale":"cy-GB","id":"16322","typo":true,"sent":"dywedwwhc wrth bob smith","want":null,"got":null}
+{"label":"DEV exploratory","locale":"he-IL","id":"16611","typo":false,"sent":"שלחי אימייל לבת שלי ותכתבי אני אוהב אותך","want":null,"got":"check calendar"}
+{"label":"DEV exploratory","locale":"ms-MY","id":"14669","typo":true,"sent":"tkarifkan x. y.","want":null,"got":"find contact"}
+{"label":"DEV exploratory","locale":"jv-ID","id":"9615","typo":true,"sent":"setel stasiun ddangdut","want":null,"got":"look up fact"}
+{"label":"DEV exploratory","locale":"id-ID","id":"691","typo":true,"sent":"saya ttidak biisa mendengarnya naikkan vluem","want":null,"got":null}
+{"label":"DEV exploratory","locale":"ar-SA","id":"1688","typo":true,"sent":"ما هي توققعات الطقس هههذا الاسبوع","want":null,"got":"traffic report"}
+{"label":"DEV exploratory","locale":"pt-PT","id":"16083","typo":false,"sent":"mostrar últimos emails do olly","want":null,"got":"show list"}
+{"label":"DEV exploratory","locale":"th-TH","id":"3046","typo":false,"sent":"ตอนนี้ฉันอยากกินอาหาร จีน มาก ช่วยสั่งอาหารกลับบ้านให้ฉันที","want":null,"got":"remove from list"}
+{"label":"DEV exploratory","locale":"sq-AL","id":"11980","typo":true,"sent":"më trego të gjihta eeventet që op zhlilohen në elbasan","want":null,"got":"remove from list"}
+{"label":"DEV exploratory","locale":"az-AZ","id":"15215","typo":false,"sent":"onu facebookda paylaş","want":null,"got":null}
+{"label":"DEV exploratory","locale":"th-TH","id":"1058","typo":false,"sent":"ตอน บ่ายโมง วันนี้ ให้เริ่มเดินเครื่อง หุ่นยนต์ดูดฝุ่น","want":null,"got":"cooking question"}
+{"label":"DEV exploratory","locale":"de-DE","id":"3094","typo":false,"sent":"ausmachen der beleuchtung","want":null,"got":"find places"}
+{"label":"DEV exploratory","locale":"el-GR","id":"16066","typo":true,"sent":"στείε έα γειά στον","want":null,"got":"plug off"}
+{"label":"DEV exploratory","locale":"my-MM","id":"3281","typo":true,"sent":"အိုလီ ကျေးဇူးပြု၍ မီးရောင်တွေ ကို ာ့လျှော့ပေးပါ","want":null,"got":null}
+{"label":"DEV exploratory","locale":"is-IS","id":"6613","typo":true,"sent":"lda","want":null,"got":"add contact"}
+{"label":"DEV exploratory","locale":"hi-IN","id":"16726","typo":false,"sent":"मैं उस विषय के साथ राम से ईमेल ढूंढना चाहता हूं जिसमें बैठक शब्द शामिल है","want":null,"got":"find contact"}
+{"label":"DEV exploratory","locale":"hi-IN","id":"12414","typo":true,"sent":"मुझे वर्तमान यातायायात की स्थिति का विर दें","want":null,"got":"play music"}
+{"label":"DEV exploratory","locale":"it-IT","id":"17035","typo":true,"sent":"qqual è la mia tatività email recenet","want":null,"got":"find events"}
+{"label":"DEV exploratory","locale":"te-IN","id":"16090","typo":false,"sent":"గత ఐదు నిమిషాల్లో ఏవైనా ఇన్‌కమింగ్ ఇమెయిల్‌లు","want":null,"got":"remove from list"}
+{"label":"DEV exploratory","locale":"zh-CN","id":"13384","typo":false,"sent":"谁是纽约州长","want":null,"got":null}
+{"label":"DEV exploratory","locale":"my-MM","id":"3863","typo":true,"sent":"ရေဒီယို မှလာာနေတဲ့ သီချင်းကို ဘယ်သူ ထုတ်လုပ်ခဲ့တတာလဲ","want":null,"got":null}
+{"label":"DEV exploratory","locale":"pl-PL","id":"15097","typo":true,"sent":"jaki jest usr wymianny samsunga","want":null,"got":"play music"}
+{"label":"DEV exploratory","locale":"fr-FR","id":"15861","typo":true,"sent":"envoie un email à maman avec poour ujet temps et opur corps il fait uel temps cetet semiane","want":null,"got":"check email"}
+{"label":"DEV exploratory","locale":"ca-ES","id":"12055","typo":true,"sent":"esdevenimens locals aviu","want":null,"got":"calculate"}
+{"label":"DEV exploratory","locale":"ar-SA","id":"5186","typo":true,"sent":"أولي هل هناك أي أخبار حااالة بشأن الانتخابات الررئاسية","want":null,"got":null}
+{"label":"DEV exploratory","locale":"el-GR","id":"16279","typo":true,"sent":"τσείλε email το μήνμα γεια έλα κάτω για δδείπνο απόεψ δερφέ","want":null,"got":null}
+{"label":"DEV exploratory","locale":"ur-PK","id":"6490","typo":false,"sent":"طنزیہ لطیفے","want":null,"got":"show list"}
+{"label":"DEV exploratory","locale":"ko-KR","id":"4967","typo":false,"sent":"지난 밤 당첨된 복권 추첨 번호가 뭐야","want":null,"got":"word definition"}
+{"label":"DEV exploratory","locale":"es-ES","id":"10110","typo":false,"sent":"cómo hago un pastel de carne","want":null,"got":"show list"}
+{"label":"DEV exploratory","locale":"lv-LV","id":"8377","typo":true,"sent":"atgādini man par kkalendāāru","want":null,"got":null}
+{"label":"DEV exploratory","locale":"my-MM","id":"12711","typo":false,"sent":"ဂရက်ဘ် ကိုစတင်ပါ","want":null,"got":"remove from list"}
+{"label":"DEV exploratory","locale":"vi-VN","id":"12363","typo":false,"sent":"đặt chuyến taxi có sẵn gần tôi nhất","want":null,"got":"find events"}
+{"label":"DEV exploratory","locale":"en-US","id":"14273","typo":false,"sent":"how big is england","want":null,"got":"find places"}
+{"label":"DEV exploratory","locale":"it-IT","id":"4697","typo":false,"sent":"farà bello domani","want":null,"got":null}
+{"label":"DEV exploratory","locale":"mn-MN","id":"8941","typo":true,"sent":"энэ сард хэзээ баяртй эв","want":null,"got":"find places"}
+{"label":"DEV exploratory","locale":"zh-CN","id":"15867","typo":false,"sent":"请给我我的联系人里阿兰的详细信息","want":null,"got":"add contact"}
+{"label":"DEV exploratory","locale":"ca-ES","id":"2963","typo":false,"sent":"si us plau posa la meva cançó preferida de sopa de cabra","want":null,"got":null}
+{"label":"DEV exploratory","locale":"he-IL","id":"3402","typo":false,"sent":"מה יהיה מזג האוויר שבוע הבא","want":null,"got":null}
+{"label":"DEV exploratory","locale":"th-TH","id":"3046","typo":true,"sent":"ตอนนี้นฉัอยากกินอาาหาร จีน มาก ช่วยสั่งอาหารกลับบบ้านนให้ฉันที","want":null,"got":"remove from list"}
+{"label":"DEV exploratory","locale":"my-MM","id":"8207","typo":true,"sent":"ါ ဒီ မနက် ယ်ဆနာရီနဲ့ ဆယ့်နှစ်နာရီကြား ာ ရှိလဲ","want":null,"got":"add contact"}
+{"label":"DEV exploratory","locale":"ru-RU","id":"1696","typo":false,"sent":"кто исполняет песню которая играет сейчас","want":null,"got":"sound settings"}
+{"label":"DEV exploratory","locale":"es-ES","id":"10806","typo":false,"sent":"podrías mostrar me mis listas","want":null,"got":"post to social"}
+{"label":"DEV exploratory","locale":"af-ZA","id":"5684","typo":false,"sent":"speel partytjie liedjies","want":null,"got":"play game"}
+{"label":"DEV exploratory","locale":"fr-FR","id":"6831","typo":false,"sent":"supprimer tous les événements des cinq prochains jours","want":null,"got":"remove from list"}
+{"label":"DEV exploratory","locale":"km-KH","id":"13051","typo":false,"sent":"ពេជ្រ ​សេរីរ័ត្ន","want":null,"got":null}
+{"label":"DEV exploratory","locale":"sv-SE","id":"16448","typo":true,"sent":"öppan mitt meejl konto och kolla efter nya ejl","want":null,"got":"read news"}
+{"label":"DEV exploratory","locale":"ca-ES","id":"7871","typo":false,"sent":"qui anirà a la reunió aquest divendres","want":null,"got":"find places"}
+{"label":"DEV exploratory","locale":"ms-MY","id":"4495","typo":true,"sent":"breikan saay harian metro trbaru","want":null,"got":"find takeaway"}
+{"label":"DEV exploratory","locale":"ro-RO","id":"13667","typo":true,"sent":"unnde este turda clluj","want":null,"got":null}
+{"label":"DEV exploratory","locale":"my-MM","id":"8487","typo":false,"sent":"ကျေးဇူးပြုပြီး ဗုဒ္ဓဟူး​နေ့ မနက်ကိုးနာရီ ​ဒေါက်တာစိမ်းမြရီ ရုံးခန်း မှာ ချိန်းဆိုမှု ကို ထည့်ပေးပါ","want":null,"got":"find contact"}
+{"label":"DEV exploratory","locale":"hu-HU","id":"11363","typo":false,"sent":"játszd újra a következő podcastet","want":null,"got":"sound settings"}
+{"label":"DEV exploratory","locale":"th-TH","id":"15761","typo":false,"sent":"แจ้งให้ฉันทราบ หากว่า ฉัน มี อีเมล ใหม่","want":null,"got":null}
+{"label":"DEV exploratory","locale":"km-KH","id":"10767","typo":false,"sent":"តើមាន ស៊ុត នៅក្នុង បញ្ជី ទិញអីវ៉ាន់ របស់ខ្ញុំ ដែរទេ","want":null,"got":"add to list"}
+{"label":"DEV exploratory","locale":"fi-FI","id":"5290","typo":true,"sent":"millaista on ulllkona","want":null,"got":null}
+{"label":"DEV exploratory","locale":"te-IN","id":"2834","typo":true,"sent":"దయచేసి ఒక గంగంట పాటు వాక్యూం గో యంచేడి","want":null,"got":null}
+{"label":"DEV exploratory","locale":"id-ID","id":"6104","typo":true,"sent":"hey apakah hai ini akah huujan di bandng jawa brat","want":null,"got":null}
+{"label":"DEV exploratory","locale":"el-GR","id":"16279","typo":false,"sent":"στείλε email το μήνυμα γεια έλα κάτω για δείπνο απόψε αδερφέ","want":null,"got":"say hello"}
+{"label":"DEV exploratory","locale":"te-IN","id":"4317","typo":false,"sent":"రేపు పొద్దున పది గంటలకు అలారం పెట్టు","want":null,"got":"book ticket"}
+{"label":"DEV exploratory","locale":"hu-HU","id":"1827","typo":false,"sent":"mi történik most new yorkban","want":null,"got":"find contact"}
+{"label":"DEV exploratory","locale":"ms-MY","id":"7184","typo":true,"sent":"saya nak pergi parti hari jadi asliah hair sabbtu upkuul sepuluh maalm","want":null,"got":null}
+{"label":"DEV exploratory","locale":"az-AZ","id":"1894","typo":true,"sent":"o manını və mənim rəyimi yadda saxla","want":null,"got":"find contact"}
+{"label":"DEV exploratory","locale":"jv-ID","id":"3202","typo":true,"sent":"aku seneng jjazz sammpeyan kuu ngerti","want":null,"got":"identify song"}
+{"label":"DEV exploratory","locale":"fi-FI","id":"1888","typo":false,"sent":"laita kevyt valaistus keittiöön","want":null,"got":"find recipe"}
+{"label":"DEV exploratory","locale":"sv-SE","id":"2844","typo":false,"sent":"hur går det med restaurangens utkörning","want":null,"got":"find recipe"}
+{"label":"DEV exploratory","locale":"ko-KR","id":"10929","typo":false,"sent":"내 목록 줘","want":null,"got":"find events"}
+{"label":"DEV exploratory","locale":"az-AZ","id":"1894","typo":false,"sent":"o mahnını və mənim rəyimi yadda saxla","want":null,"got":"find contact"}
+{"label":"DEV exploratory","locale":"ro-RO","id":"14341","typo":true,"sent":"prețul de îînchdere la zi pentru googgle","want":null,"got":"currency exchange rate"}
+{"label":"DEV exploratory","locale":"nb-NO","id":"444","typo":false,"sent":"skru av tilfeldig rekkefølge","want":null,"got":"time and date"}
+{"label":"DEV exploratory","locale":"pt-PT","id":"16083","typo":true,"sent":"mosrar útlimos emails do ollly","want":null,"got":null}
+{"label":"DEV exploratory","locale":"de-DE","id":"3094","typo":true,"sent":"asmachen der beleuchtug","want":null,"got":"find places"}
+{"label":"DEV exploratory","locale":"ja-JP","id":"10685","typo":true,"sent":"私が保持していリるスト何なのか教えて","want":null,"got":"tell joke"}
+{"label":"DEV exploratory","locale":"ms-MY","id":"4495","typo":false,"sent":"berikan saya harian metro terbaru","want":null,"got":"order food"}
+{"label":"DEV exploratory","locale":"tl-PH","id":"10039","typo":false,"sent":"ipakita sa akin ang resipe para sa cookies","want":null,"got":"remove from list"}
+{"label":"DEV exploratory","locale":"sq-AL","id":"9926","typo":true,"sent":"sa kohë duhet për të gatuaar akrona","want":null,"got":"check calendar"}
+{"label":"DEV exploratory","locale":"am-ET","id":"8543","typo":true,"sent":"እኔ ምን አይነት ዝግግጅቶች አአሉኝ","want":null,"got":"delete calendar event"}
+{"label":"DEV exploratory","locale":"tl-PH","id":"5025","typo":true,"sent":"ipakita ang upla","want":null,"got":"add calendar event"}
+{"label":"DEV exploratory","locale":"nl-NL","id":"4796","typo":true,"sent":"zet de lhten in de slaapkmaer uit","want":null,"got":"remove from list"}
+{"label":"DEV exploratory","locale":"ta-IN","id":"12625","typo":false,"sent":"திருவாரூர் தொடர்வண்டி நேரங்களை எனக்குத் தர முடியுமா","want":null,"got":"traffic report"}
+{"label":"DEV exploratory","locale":"mn-MN","id":"14361","typo":false,"sent":"цагаанбаатар хэдэн насандаа гэрлэсэн бэ","want":null,"got":null}
+{"label":"DEV exploratory","locale":"lv-LV","id":"8377","typo":false,"sent":"atgādini man par kalendāru","want":null,"got":null}
+{"label":"DEV exploratory","locale":"sl-SL","id":"3620","typo":true,"sent":"kakno je trenutno vreme v kopru","want":null,"got":"time and date"}
+{"label":"DEV exploratory","locale":"ca-ES","id":"2963","typo":true,"sent":"si us plu osa la meva caçnó preferida de psa de cabra","want":null,"got":null}

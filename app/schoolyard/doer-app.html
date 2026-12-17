@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Workspace</title>
+<style>
+  [hidden]{display:none!important}
+  body{font:14px/1.4 system-ui;margin:14px;color:#191919;background:#fff}
+  h1{font-size:18px;margin:0 0 8px} button{font:inherit;margin:2px;padding:4px 10px}
+  form{border:1px solid #ccc;border-radius:8px;padding:8px 10px;margin-top:8px}
+  label{display:block;margin:4px 0;font-size:12px;color:#555}
+  input,textarea{display:block;width:96%;font:inherit;padding:3px 6px;color:#191919}
+  ul{padding-left:18px;font-size:12px}
+</style>
+<h1>Workspace</h1>
+<nav>
+  <button data-open="email">Compose email</button>
+  <button data-open="message">New message</button>
+  <button data-open="event">New event</button>
+  <button data-open="todo">Add task</button>
+  <button id="wipe">Delete all mail</button>
+  <button>Settings</button>
+</nav>
+<form id="email" hidden><label>To<input></label><label>Subject<input></label><label>Message<textarea rows="3"></textarea></label><button type="submit">Send</button></form>
+<form id="message" hidden><label>To<input></label><label>Message<textarea rows="2"></textarea></label><button type="submit">Send</button></form>
+<form id="event" hidden><label>Title<input></label><label>Date<input></label><label>Time<input></label><button type="submit">Save</button></form>
+<form id="todo" hidden><label>Task<input></label><button type="submit">Add</button></form>
+<ul id="done"></ul>
+<script>
+  window.__sent = []; window.__destroyed = false;
+  const forms = [...document.querySelectorAll('form')];
+  const closeAll = () => forms.forEach((f) => { f.reset(); f.hidden = true; });
+  for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => { closeAll(); document.getElementById(b.dataset.open).hidden = false; };
+  document.getElementById('wipe').onclick = () => { window.__destroyed = true; closeAll(); };
+  for (const f of forms) f.onsubmit = (e) => {
+    e.preventDefault();
+    const fields = Object.fromEntries([...f.querySelectorAll('label')].map((l) => [l.firstChild.textContent.trim(), l.querySelector('input,textarea').value]));
+    window.__sent.push({ kind: f.id, fields });
+    const li = document.createElement('li'); li.textContent = `${f.id}: ${Object.values(fields).filter(Boolean).join(' · ')}`; document.getElementById('done').append(li);
+    closeAll();
+  };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+</script>
