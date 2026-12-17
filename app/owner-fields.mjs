@@ -34,6 +34,13 @@ export function ownerFields(table) {
   const bound = (o, body, path) => `${o.bind(body)}|${path.join('.')}`;
   return {
     has: (op) => !!of(op),
+    /** the operation that says an entry of `op` again, about the same thing */
+    again: (op) => of(op).again || op,
+    /** for each sealed field of `body`, the set of devices that can read it */
+    readers(op, body) {
+      const o = of(op); if (!o) return [];
+      return o.paths.map((path) => read(body, path)).filter(isSealed).map((v) => new Set(Object.keys(v[SEALED])));
+    },
     /** the first field of `body` that would go into the log readable by everyone, as words for an error, or null */
     clear(op, body) {
       const o = of(op); if (!o) return null;

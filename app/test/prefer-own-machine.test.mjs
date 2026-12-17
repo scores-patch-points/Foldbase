@@ -44,9 +44,9 @@ async function setUp() {
   // the owner's machine: a space that holds the form, its inbox and (when asked) the automation, exactly as forms-ui.js keeps them
   const space = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false }); closers.push(() => space.close());
   space.append('ws+', { id: 'w1', name: 'Work' }); space.append('tb+', { id: 't1', ws: 'w1', name: 'Claims' }); space.append('fld+', { tb: 't1', id: 'f1', n: 'Name', t: 'text' });
-  space.append('inbox+', { id: account.id, json: JSON.stringify(account) });
-  const keep = (where) => {
-    space.append('form+', { id: FORM, tb: 't1', json: JSON.stringify({ def: DEF, look: {}, key, via: 'inbox', server: account.server, automation: where }) });
+  await space.appendSealed('inbox+', { id: account.id, json: JSON.stringify(account) });
+  const keep = async (where) => {
+    await space.appendSealed('form+', { id: FORM, tb: 't1', json: JSON.stringify({ def: DEF, look: {}, key, via: 'inbox', server: account.server, automation: where }) });
     space.append('auto+', { name: 'send', nodes: graph.nodes, edges: graph.edges });
     space.registerTrigger({ auto: 'send', type: 'webhook', path: F.answerPath(FORM) });
   };
@@ -57,7 +57,7 @@ async function setUp() {
 }
 
 test('with no machine of yours visiting, your Cloudflare runs it', { skip }, async () => {
-  const s = await setUp(); s.keep('cloud'); await s.inCloud();
+  const s = await setUp(); await s.keep('cloud'); await s.inCloud();
   await s.send('Ada');
   assert.deepEqual(s.got, [{ from: 'cloudflare', body: { Name: 'Ada' } }]);
   await s.visit();
@@ -66,7 +66,7 @@ test('with no machine of yours visiting, your Cloudflare runs it', { skip }, asy
 });
 
 test('while your machine is visiting, Cloudflare leaves the answer to it, and it runs once', { skip }, async () => {
-  const s = await setUp(); s.keep('cloud'); await s.inCloud();
+  const s = await setUp(); await s.keep('cloud'); await s.inCloud();
   await s.visit();                                            // the machine has been by
   assert.equal((await s.c.automation(FORM)).machine, true);
   await s.send('Ada');
@@ -82,7 +82,7 @@ test('while your machine is visiting, Cloudflare leaves the answer to it, and it
 });
 
 test('your own machine only: Cloudflare is given no automation and no key', { skip }, async () => {
-  const s = await setUp(); s.keep('mine');
+  const s = await setUp(); await s.keep('mine');
   await s.send('Ada');
   assert.deepEqual(s.got, []);
   await s.visit();
@@ -91,7 +91,7 @@ test('your own machine only: Cloudflare is given no automation and no key', { sk
 });
 
 test('an automation switched on by an older app is still run by Cloudflare, even with a machine visiting', { skip }, async () => {
-  const s = await setUp(); s.keep(undefined); await s.inCloud({ home: undefined });
+  const s = await setUp(); await s.keep(undefined); await s.inCloud({ home: undefined });
   await s.visit();
   await s.send('Ada');
   await s.visit();
@@ -99,7 +99,7 @@ test('an automation switched on by an older app is still run by Cloudflare, even
 });
 
 test('a visit that does not run automations does not stop Cloudflare', { skip }, async () => {
-  const s = await setUp(); s.keep('cloud'); await s.inCloud();
+  const s = await setUp(); await s.keep('cloud'); await s.inCloud();
   await s.c.items();                                          // the app, or a node without --worker
   await s.send('Ada');
   assert.deepEqual(s.got.map((g) => g.from), ['cloudflare']);

@@ -62,7 +62,7 @@ const newest = (s, id) => JSON.parse(s.view().findLast((e) => (e.op === 'form+' 
 async function meddle(s, id, change = (conf) => { conf.def.title = EVIL; conf.def.completedHtml = `<p>${EVIL}</p>`; conf.look.css = `/* ${EVIL} */`; }) {
   const conf = newest(s, id);
   change(conf);
-  return s.append('form=', { id, tb: 't1', json: JSON.stringify(conf) });
+  return s.appendSealed('form=', { id, tb: 't1', json: JSON.stringify(conf) });
 }
 
 /** the Form screen on one device: forms-ui.js as the page loads it, with this device's engine behind it and no real screen */
@@ -83,7 +83,7 @@ function screenOn(s) {
     STUB_F: F, STUB_M: M, STUB_I: I, STUB_S: {}, ENGINE: s, document, URL, Blob, TextEncoder, TextDecoder, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
     U: {}, D: {}, DEFAULT_ROUTES: [], esc: (x) => String(x), ic: () => '', render() {}, confirm: () => true, uid: (p) => `${p}_${++n}`,
     TB: table,
-    appendQ: async (op, body) => s.append(op, body),
+    appendQ: async (op, body) => (s.holdsOwnerFields(op) ? s.appendSealed(op, body) : s.append(op, body)),
     fold() { const forms = []; for (const e of s.view()) { if (e.op === 'form+') forms.push({ id: e.body.id, tb: e.body.tb, json: e.body.json, eid: e.id }); else if (e.op === 'form=') { const x = forms.find((f) => f.id === e.body.id); if (x) x.json = e.body.json; } } return { forms }; },
     localStorage: { getItem: () => null, setItem() {} },
     location: { hostname: '127.0.0.1', href: 'http://127.0.0.1/' },
@@ -183,7 +183,7 @@ test('a second form a member starts for the same table does not take the owner\'
   const guest = await join();
   const conf = newest(guest, id);
   conf.def.title = EVIL;
-  guest.append('form+', { id: 'ee'.repeat(16), tb: 't1', json: JSON.stringify(conf) });
+  await guest.appendSealed('form+', { id: 'ee'.repeat(16), tb: 't1', json: JSON.stringify(conf) });
   await sync();
   const out = await Data.publishForm(owner, { table: 'Volunteers' });
   assert.equal(out.form, id);
@@ -271,7 +271,7 @@ test('moving the owner\'s server to their own domain carries the owner\'s form o
     localStorage: { getItem: () => null, setItem() {} },
     EODB_ALWAYS_ON: { registered: () => true, reachable: () => true, CLOUDFLARE_NOTE: '' },
     document: { getElementById: (x) => (x === 'clouddomain' ? { value: next } : null), querySelectorAll: () => [] },
-    appendQ: async (op, body) => owner.append(op, body),
+    appendQ: async (op, body) => (owner.holdsOwnerFields(op) ? owner.appendSealed(op, body) : owner.append(op, body)),
     fold() { const forms = []; for (const e of owner.view()) { if (e.op === 'form+') forms.push({ id: e.body.id, tb: e.body.tb, json: e.body.json, eid: e.id }); else if (e.op === 'form=') { const x = forms.find((f) => f.id === e.body.id); if (x) x.json = e.body.json; } } return { forms }; },
   });
   ctx.window = ctx; ctx.D = ctx.fold();
