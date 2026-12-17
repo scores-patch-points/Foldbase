@@ -2,16 +2,18 @@
 // serve-reader.mjs: serve a page that uses this chat together with the real reader, on this computer only.
 //   APP=<folder of the page> node serve-reader.mjs      then open http://127.0.0.1:4850
 // The chat is The Fold's own: it is started by the-fold/bin/fold.mjs, the program that starts it everywhere, and ./reader/ is passed through to it, so the page
-// and the chat share one origin. Nothing here answers beside it. It is set to local only. Its log goes in a folder made for this run and removed when the run
-// ends, unless ASK_RECORD=1, when it records where The Fold records (~/.pharos): that log only grows, so what is told to the chat stays there.
+// and the chat share one origin. Nothing here answers beside it. It is set to local only. Its log is this instance's one log, a pharos (instance-log.mjs): the chat
+// and the reader are both handed it. That log only grows, so what is told to the chat stays there. ASK_FORGET=1 puts it in this run's temporary folder instead,
+// which is removed when the run ends.
 // It is the same chat as The Fold's own screen: the same files, from the same GitHub copy, behaving as that copy's chat/settings.mjs says. Only what is
 // this page's own is set here: local only, the voice only when asked, and the log.
-//   THE_FOLD=<checkout of scores-patch-points/the-fold; left out: the one beside the app's repository>  PORT=4850  ASK_RECORD=1  ASK_MOUTH=<model>
+//   THE_FOLD=<checkout of scores-patch-points/the-fold; left out: the one beside the app's repository>  PORT=4850  FOLDBASE_HOME=<the instance's folder>  ASK_FORGET=1  ASK_MOUTH=<model>
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { logDir, makeLogDir } from './instance-log.mjs';
 
 const APP = path.resolve(process.env.APP || process.cwd());
 const PORT = Number(process.env.PORT || 4850), DOOR = Number(process.env.READER_PORT || PORT + 11);
@@ -24,8 +26,9 @@ if (!FOLD) {
 }
 
 const RUN = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-reader-'));
-const record = process.env.ASK_RECORD === '1';
-const env = { ...process.env, FOLD_PORT: String(DOOR), FOLD_MOUTH_ASKED: '1', ...(process.env.ASK_MOUTH ? { FOLD_MOUTH: process.env.ASK_MOUTH } : {}), ...(record ? {} : { CHAT_PHAROS_DIR: path.join(RUN, 'log'), PHAROS: path.join(RUN, 'gate') }) };
+const forget = process.env.ASK_FORGET === '1';
+const LOG = makeLogDir(forget ? path.join(RUN, 'log') : logDir());
+const env = { ...process.env, FOLD_PORT: String(DOOR), FOLD_MOUTH_ASKED: '1', ...(process.env.ASK_MOUTH ? { FOLD_MOUTH: process.env.ASK_MOUTH } : {}), CHAT_PHAROS_DIR: LOG, PHAROS: LOG, PHAROS_CHATTER: path.join(LOG, 'chatter') };
 const door = spawn(process.execPath, [path.join(FOLD, 'bin', 'fold.mjs')], { stdio: ['ignore', 'ignore', 'inherit'], env });
 const end = () => { door.kill(); fs.rmSync(RUN, { recursive: true, force: true }); process.exit(0); };
 process.on('SIGINT', end); process.on('SIGTERM', end); door.on('exit', end);
@@ -49,7 +52,7 @@ http.createServer(async (req, res) => {
     catch { res.writeHead(502); return res.end(); }
   }
   const file = path.join(APP, path.normalize(decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)));
-  if (!file.startsWith(APP + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
+  if (!file.startsWith(APP + path.sep) || file.startsWith(LOG + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
   fs.createReadStream(file).pipe(res);
-}).listen(PORT, '127.0.0.1', () => console.log('The page with the chat: http://127.0.0.1:' + PORT + (record ? ' (recording to the real log)' : ' (log kept for this run only)')));
+}).listen(PORT, '127.0.0.1', () => console.log('The page with the chat: http://127.0.0.1:' + PORT + (forget ? ' (log kept for this run only)' : ' (log: ' + LOG + ')')));

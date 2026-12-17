@@ -2,9 +2,9 @@
 //
 // It reads one JSON line at a time on stdin ({ id, text, language }) and answers one JSON line on stdout ({ id, ok, layers } or { id, ok: false, error }). It holds no state between lines: Panini's reading
 // (reading/layers.mjs#readLayers) composes the canonical reader's one read of the text, laid out by layer. That reader writes its read to the pharos log it is given (PHAROS) by its own rule, so nothing is read
-// "off the record": the bridge refuses to start this process unless the owner has named where that log is.
+// "off the record": the bridge refuses to start this process unless it is given that log's folder (serve.mjs gives it the instance's own).
 //
-// env (all named by the owner, none defaulted here): PANINI (Panini checkout), ZENODOTUS (Zenodotus checkout, beside it and named Zenodotus), KHORA_PRIORS_DIR, PHAROS_HOME (pharos checkout), PHAROS (the log's folder).
+// env (none defaulted here): PANINI (Panini checkout), ZENODOTUS (Zenodotus checkout, beside it and named Zenodotus), KHORA_PRIORS_DIR, PHAROS_HOME (pharos checkout), PHAROS (the log's folder).
 // FOLD_FEATCTX_DIR is Panini's own tables folder and is set by the bridge to PANINI/tables when it is not given.
 import readline from 'node:readline';
 import { join } from 'node:path';

@@ -1,8 +1,8 @@
 // panini-bridge.mjs: Foldbase's way to the best reader the suite has, Panini's canonical read (Zenodotus's readDocument, laid out by layer: words with their roles, clauses with who did what to whom and whether it was
 // denied, sentences, the pronouns). It is a LOCAL SERVICE and nothing else: the reader needs the owner's priors (about 500 MB) and checkouts of three repositories, so it cannot run in a page; the page asks this computer.
 //
-//   NO DEFAULT PATHS. The reader is refused by name until the owner has named where each of its parts is (the same rule Panini's own read.mjs holds). Nothing is guessed, and nothing is written anywhere the owner did not name:
-//   the reader writes its read to a pharos log, so PHAROS (that log's folder) is one of the names.
+//   NO DEFAULT PATHS. The reader is refused by name until the owner has named where each of its parts is (the same rule Panini's own read.mjs holds). Nothing is guessed. The reader writes its read
+//   to a pharos log, so PHAROS (that log's folder) is one of the names; serve.mjs gives it this instance's own log when the owner names no other.
 //   EVERY ANSWER IS KEPT. A text read once is read again from here (by the hash of the text and the language), so asking twice costs nothing and a restart loses nothing.
 //   ONE AT A TIME. The reader holds one read at a time; requests wait their turn. A read that takes too long ends the reader's process, and the next read starts a new one.
 //   WHAT COMES BACK IS SLIMMED. The word parts and the hypercube are left out (the page does not draw them, and they are most of the size); everything else, including every gap the reader names, is kept as it came.
