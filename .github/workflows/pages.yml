@@ -1,7 +1,8 @@
 name: Publish foldbase.org
 
 # foldbase.org is this repo's GitHub Pages: every push to main that touches the app or the pages beside it is published, so the site follows main.
-# It serves files only; the relay is the Cloudflare Worker (deploy.yml), which app/index.html points at when it is opened on foldbase.org.
+# This is the only workflow this repo may have: it builds and publishes, and runs no tests (AGENTS.md).
+# It serves files only; the relay is the Cloudflare Worker (deployed by hand, cloudflare/DEPLOY.md), which app/index.html points at when it is opened on foldbase.org.
 
 on:
   push:

@@ -5,7 +5,7 @@ The interface and meaning layer over a pharos. The prototype is in [`facade/`](f
 - the log is the database; everything derived (index, marks, shortcuts, keys) is a deletable cache
 - it reads and manages the virtual files [Proteus](https://github.com/clovenbradshaw-ctrl/proteus) makes, through pharos entries only: repos never call each other
 
-Tests: `PHAROS_SRC=<a clone of the pharos repo> DB_STORE=plain|lazy node --test facade/test*.mjs`.
+Tests run on your own computer: the commands are in [`AGENTS.md`](AGENTS.md#run). GitHub only publishes foldbase.org and runs nothing else; do not add workflows or bots ([why](AGENTS.md#github-serves-the-website-and-runs-nothing-else)).
 
 ## Use Foldbase from an AI assistant
 
