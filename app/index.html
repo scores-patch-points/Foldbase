@@ -4666,12 +4666,14 @@ const siteToggle=()=>'<button class="chipb talk'+(siteIcons()?' on':'')+'" aria-
 const shownName=n=>String(n||'').replace(/^(<\d+>\s*)+/,'');   // regex-ok: file name shape
 function srcLabel(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);let n='';try{if(k==='file'){const f=D.files.find(x=>x.hash===id);n=f&&f.name;}else if(k==='doc'){const d=D.docs.find(x=>x.id===id);n=d&&d.title;}else if(k==='tb'){const t=D.tb.find(x=>x.id===id);n=t&&t.name;}else if(k==='page'){const p=typeof PR_TEXT!=='undefined'&&PR_TEXT.get(id.split('.')[0]);n=p&&p.title;}}catch(e){}return esc(shownName(n||a).slice(0,60));}
 /* Each step below reads what the steps before it wrote. So anything written with an attribute is set aside and put back at the end: a citation's title holds a file's name, and a name written like a link would otherwise become one inside the title and close it. */
+/* a link's words are whatever its writer chose, a model included, so where it goes is said beside them */
+function linkGoesTo(to,words){if(to.slice(0,4).toLowerCase()!=='http'||words.trim()===to)return '';let host='';try{host=new URL(to.split('&amp;').join('&')).host;}catch(e){return '';}return ' <small class="lk-to">('+host+')</small>';}
 function md(s){if(!s)return'';const codes=[],held=[],hold=h=>'\u0001'+(held.push(h)-1)+'\u0001';let t=String(s).split('\u0001').join('').replace(/```([\s\S]*?)```/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000';});t=esc(t);
  t=t.replace(/\[((?:file|tb|doc|cell|mail|cal|ct|page):[A-Za-z0-9._-]+)\]/g,(m,a)=>hold('<a class="src" onclick="goSrc(\''+a+'\')" title="'+srcLabel(a)+'" aria-label="Open '+srcLabel(a)+'">↗ source</a>'));
  t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
  t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');t=t.replace(/__([^_]+)__/g,'<b>$1</b>');
  t=t.replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
- t=t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(m,words,to)=>/^(?:https?:|mailto:|#)[^\u0000\u0001]*$/i.test(to)?hold('<a href="'+to+'" target="_blank" rel="noopener">')+words+'</a>':m);   // regex-ok: a link's scheme
+ t=t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(m,words,to)=>/^(?:https?:|mailto:|#)[^\u0000\u0001]*$/i.test(to)?hold('<a href="'+to+'" target="_blank" rel="noopener">')+words+'</a>'+linkGoesTo(to,words):m);   // regex-ok: a link's scheme
  t=t.replace(/^###\s+(.+)$/gm,'<h4>$1</h4>').replace(/^##\s+(.+)$/gm,'<h3>$1</h3>').replace(/^#\s+(.+)$/gm,'<h2>$1</h2>');
  t=t.replace(/^&gt;\s?(.+)$/gm,'<blockquote>$1</blockquote>');
  t=t.replace(/((?:^[-*]\s+.+(?:\n|$))+)/gm,(m)=>{const it=m.trim().split('\n').map(x=>'<li>'+x.replace(/^[-*]\s+/,'')+'</li>').join('');return '<ul>'+it+'</ul>';});

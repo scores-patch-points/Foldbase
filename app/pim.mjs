@@ -160,7 +160,8 @@ export async function syncDav(space, acct, deps, wait = CLAIM_WAIT_MS) {
 /** links the space asks this device to bring in: fetched here (a browser cannot read most sites), stored as files, placed in the folder asked for */
 export async function takeUrls(space, deps, wait = CLAIM_WAIT_MS) {
   let got = 0, failed = 0;
-  for (const e of view(space).filter((x) => x.op === 'url-in+')) {
+  const who = space.owner();   // this fetches from the owner's own connection, so it is done for the owner's devices and for nobody who merely shares the space
+  for (const e of view(space).filter((x) => x.op === 'url-in+' && who.wrote(x))) {
     const b = e.body; if (!(await claim(space, b.id, wait))) continue;
     try {
       const r = await deps.fetchUrl(b.url, deps.fetchOpts || {}), hash = sha(r.bytes); if (b.name) r.name = String(b.name).replace(/[\\/\r\n]/g, '_').slice(0, 160);   // regex-ok: a file name
