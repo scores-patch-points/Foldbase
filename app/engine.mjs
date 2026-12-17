@@ -392,6 +392,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // fields only the owner's devices may read (owner-fields.mjs): what this device has opened, by entry, and the entries that hold nothing for it
   const OF = ownerFields(K), readable = new Map(), notForMe = new Set();
   const openOwnerFields = async () => {
+    if (!spaceMade) return 0;
     const ids = [];
     for (const e of core.entries(h)) {
       const op = KIND_OP[e.kind]; if (!op || !OF.has(op) || readable.has(e.id) || notForMe.has(e.id)) continue;
@@ -404,6 +405,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // a device marked as the owner's after a field was sealed is not among its readers: an owner's device that can read it writes it again, to everyone who is one now
   let resealedAt = -1;
   const resealOwnerFields = async () => {
+    if (!spaceMade) return 0;
     const held = core.entries(h).length; if (held === resealedAt) return 0;
     resealedAt = held;
     const who = space.owner(); if (!who.here || mirror) return 0;
@@ -422,7 +424,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   const NOT_ALLOWED = ['signer not authorized', 'key may not speak as this writer', 'key has no write right', "outside the key's scope", 'capability not yet valid', 'capability expired'];
   // the page's LOG, kept between calls and extended at the end (viewkept.mjs): `viewAll` and `view` were an object for every entry of the log each time they were asked. stale(): who is refused or has vouched changed; touched(ids): signing did.
-  const heeded = endings({ get: (id) => graphOf().get(id), authors: (e) => space.authors(e), owners: () => ownerState().keys });   // a deletion for good by somebody who may not make it is not in the view (hyphae/endings.mjs)
+  let spaceMade = false;   // a join syncs before `space` below exists: until it does, nobody's signature is read through it and nothing is opened
+  const heeded = endings({ get: (id) => graphOf().get(id), authors: (e) => (spaceMade ? space.authors(e) : []), owners: () => ownerState().keys });   // a deletion for good by somebody who may not make it is not in the view (hyphae/endings.mjs)
   const keptAll = keptList({ entries: () => core.entries(h), include: (e) => !INFRA.has(e.kind) && !!KIND_OP[e.kind] && !refused.has(e.id) && heeded(e), shape: (e, seq) => shape(e, seq), count: (x) => x.op === 'branch+' });
   const inMyName = (by) => String(by).startsWith(guest ? `guest.${devId}.` : `${devId}.`);
   /* A GRANT WITH A START OR AN END, such as a link that joins for a week. The date on an entry is its writer's to choose, so what is written under such a grant counts only once one of the maker's devices has signed for it too
@@ -3089,6 +3092,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const op = KIND_OP[e.kind];
     return { id: e.id, writer: e.by, seq, ts: Date.parse(e.at), op, body: op === 'retract' ? { of: e.of[0], ...e.body } : OF.has(op) ? readable.get(e.id) || OF.shown(op, e.body) : e.body, of: e.of || [], seen: e.seen || [], sig: sigOf.get(e.id) || '', ok: okSet.has(e.id), addr: e.addr, br: e.basis && typeof e.basis.br === 'string' ? e.basis.br : null };
   }
+  spaceMade = true; keptAll.stale();
   // a tombstone anywhere in the log (made here, or arriving by sync) means: destroy this copy. A file that several items hold is kept until every one of them is tombstoned.
   space.sweepTombstones = async () => {
     const v = space.viewAll(), gone = BK.tombTargets(v);
