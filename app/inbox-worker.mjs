@@ -111,7 +111,7 @@ async function runFor(env, address, arrived) {
     } else if (arrived) { try { body = JSON.parse(arrived.text); } catch { body = arrived.text; } }
     const inbox = await q(db, 'SELECT pub FROM inboxes WHERE id = ?', row.inbox).first();
     let requests = 0;
-    const ctx = {
+    const ctx = { unattended: true,   // nobody is watching this run: its steps send where they were set to (automation.mjs)
       automation: a.name,
       triggerData: { path: a.label, body },
       // marked, so an automation that posts to an inbox cannot set itself off again

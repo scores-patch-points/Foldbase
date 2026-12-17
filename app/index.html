@@ -589,8 +589,12 @@ function vWhere(){const head=crumb(ic('broadcast')+' What goes where')+'<h1>What
  }
  if(map.gone.length)h+='<div class="gt">DELETED HERE, COPY STILL OUT THERE</div><div class="card">'+map.gone.map(c=>'<div class="au-line au-pad"><span>'+esc(c.name)+'</span><span class="note">'+esc((map.places.find(p=>p.id===c.place)||{}).name||'a removed place')+'</span></div>').join('')+'</div>';
  return h+'</div>';}
-const autoArmed=()=>{try{return new Set(JSON.parse(localStorage.getItem('eodb-armed')||'[]'));}catch{return new Set();}};
-const autoArm=(id)=>localStorage.setItem('eodb-armed',JSON.stringify([...autoArmed(),id]));
+/* what was switched on at this device: the trigger, and a fingerprint of the steps as they were then (worker.mjs stepsOf). Steps that are no longer those do not run by themselves here. */
+const autoApproved=()=>{try{const o=JSON.parse(localStorage.getItem('eodb-armed-steps')||'{}');return o&&typeof o==='object'?o:{};}catch{return {};}};
+const autoArmed=()=>new Set(Object.keys(autoApproved()));
+const autoArm=async(t,g)=>{const steps=await AutoWorker.stepsOf(t,g);localStorage.setItem('eodb-armed-steps',JSON.stringify({...autoApproved(),[t.eid]:steps}));};
+/** the steps in words, for a person asked whether to run them: what each one is, and where it sends */
+function autoStepsInWords(g){return (g.nodes||[]).map((n,i)=>{const f=n.fields||{},d=autoDefs()[n.type]||{},to=[f.action==='send'?f.to:'',f.url,f.server].filter(x=>x&&String(x).trim()).join(' ');return (i+1)+'. '+(d.label||n.type)+(to?': '+String(to).slice(0,160):'');}).join('\n');}
 const autoLive=()=>window.AutoWorker&&ENGINE?AutoWorker.liveTriggers(ENGINE):[];
 function autoDef(id){return window.AutoWorker.automations(ENGINE).byId.get(id);}
 function autoWhenText(b){const tb=D&&D.tb.find(t=>t.id===b.tb);return b.type==='daily'?'every day at '+b.at:b.type==='poll'?'every hour':b.type==='file'?'when a file is added':b.type==='row'?'when a row is added to '+(tb?tb.name:'a table'):b.type==='button'?'a button on '+(tb?tb.name:'a table'):b.type;}
@@ -601,7 +605,7 @@ function autoSetWhen(k,v){if(k==='tb'&&v==='__new'){drawAuto();return openNewTab
  if(k==='kind'&&v==='file'&&!AUTO.nodes.some(n=>n.type==='newfile')){const first=AUTO.nodes.find(n=>(autoDefs()[n.type].in||[])[0]==='files'&&!AUTO.edges.some(e=>e.to===n.id&&e.toPort==='files'));
   const n={id:'a'+(AUTO.n++),type:'newfile',x:40,y:320,fields:{}};AUTO.nodes.unshift(n);if(first)AUTO.edges.push({from:n.id,fromPort:'files',to:first.id,toPort:'files'});}
  drawAuto();}
-function autoTurnOn(){const w=AUTO.when||{},say=(m)=>{AUTO.note=m;drawAuto();};
+async function autoTurnOn(){const w=AUTO.when||{},say=(m)=>{AUTO.note=m;drawAuto();};
  if(!AUTO.nodes.length)return say('Add a step first.');
  const row=AUTO.nodes.find(n=>n.type==='newrow'),tb=w.kind==='row'?row&&row.fields.table:w.kind==='button'?w.tb:'';
  if((w.kind==='row'||w.kind==='button')&&!tb)return say(w.kind==='row'?'Choose the table in "The new row".':'Choose the table for the button.');
@@ -609,7 +613,7 @@ function autoTurnOn(){const w=AUTO.when||{},say=(m)=>{AUTO.note=m;drawAuto();};
  for(const t of autoLive())if((autoDef(t.body.auto)||{}).name===name)ENGINE.append('retract',{of:t.id});   // the same name again replaces it
  const def=ENGINE.append('auto+',{name,nodes:AUTO.nodes,edges:AUTO.edges});
  const t=ENGINE.registerTrigger({auto:def.id,type:w.kind==='hour'?'poll':w.kind,intervalMs:w.kind==='hour'?3600000:null,at:w.kind==='daily'?(w.at||'08:00'):undefined,tb:tb||undefined,from:Date.now()});
- autoArm(t.eid);AUTO.note='On: '+autoWhenText(t)+'.';refreshLog();D=fold();render();}
+ await autoArm(t,{nodes:AUTO.nodes,edges:AUTO.edges});AUTO.note='On: '+autoWhenText(t)+'.';refreshLog();D=fold();render();}
 function autoTurnOff(id){ENGINE.append('retract',{of:id});AUTO.note='';refreshLog();D=fold();render();}
 function autoWhenCard(){const w={kind:'',at:'08:00',tb:'',...AUTO.when},opt=(v,l)=>'<option value="'+v+'"'+(w.kind===v?' selected':'')+'>'+l+'</option>';
  let h='<div class="gt">WHEN IT RUNS</div><div class="card au-form"><label class="au-in"><span>When</span><select aria-label="When it runs" onchange="autoSetWhen(\'kind\',this.value)">'+opt('','I press Run')+opt('daily','every day at\u2026')+opt('hour','every hour')+opt('row','a row is added')+opt('file','a file is added')+opt('button','I press a table button')+'</select></label>';
@@ -624,7 +628,7 @@ function autoWhenCard(){const w={kind:'',at:'08:00',tb:'',...AUTO.when},opt=(v,l
 /* the buttons a table carries */
 function autoButtons(tb){return autoLive().filter(t=>t.body.type==='button'&&t.body.tb===tb).map(t=>'<button class="tool" onclick="autoPress(\''+t.id+'\')">'+ic('arrow-right')+'<span>'+esc((autoDef(t.body.auto)||{}).name||'Run')+'</span></button>').join('');}
 async function autoPress(id){const t=autoLive().find(x=>x.id===id),g=t&&autoDef(t.body.auto);if(!g)return;
- if(!autoArmed().has(id)&&!confirm('"'+g.name+'" was made on another device. Run it here, using this device\'s network?'))return;
+ if(autoApproved()[id]!==await AutoWorker.stepsOf(t.body,g)&&!confirm('"'+g.name+'" will do this, from this device:\n\n'+autoStepsInWords(g)+'\n\nRun it once?'))return;
  const r=await ENGINE.runAutomation(g,{...autoCtx(),triggerId:t.body.id});refreshLog();D=fold();render();
  const bad=r.order.map(i=>r.results[i]).find(x=>!x.ok);snack(bad?g.name+' did not finish: '+bad.error:g.name+' ran');}
 function autoViewBar(){const v=autoView(),b=(id,label)=>'<button class="chipb'+(v===id?' on':'')+'" aria-pressed="'+(v===id)+'" onclick="setAutoView(\''+id+'\')">'+label+'</button>';
@@ -3206,7 +3210,7 @@ const automationsRunHere=()=>localStorage.getItem('eodb-worker')==='on';
 const canLock=()=>!!window.ENGINE&&ENGINE.report().keymode==='passphrase';
 function setSeal(on){localStorage.setItem('eodb-seal:'+openingSpace(),on?'on':'off');if(on)window.EODB_STAY?.forget(openingSpace());render();}
 function setGuard(k,on){localStorage.setItem('eodb-'+k,on?'on':'off');if(on&&(k==='lock'||k==='askpw'))for(const n of new Set([openingSpace(),...listSpaces()]))window.EODB_STAY?.forget(n);render();}
-function setAutomationsHere(on){if(on&&!confirm('Automations written on ANY linked device will run on this one, using this device\'s network. Turn this on only if you trust every linked device.'))return render();localStorage.setItem('eodb-worker',on?'on':'off');render();}
+function setAutomationsHere(on){if(on&&!confirm('Automations made on your other devices (the ones marked as yours) will also run on this one, using this device\'s network. Nobody else\'s will.'))return render();localStorage.setItem('eodb-worker',on?'on':'off');render();}
 /* the network came back: routes that did not answer during the outage are tried at once, not after their wait (route-memory.mjs) */
 window.addEventListener('online',()=>{if(window.ENGINE&&ENGINE.networkBack)ENGINE.networkBack().catch(()=>{});});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&window.ENGINE&&ENGINE.networkBack)ENGINE.networkBack().catch(()=>{});});   // coming back to the app (a phone unlocked, a tab opened again): do not wait out a back-off that began while it was away
@@ -4864,8 +4868,8 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
  // The headless node / server run the same loop always-on; the log's claims keep them from double-running.
  // everything, if the person said linked devices may run automations here; otherwise only what was switched on from this device
  let ticking=false;
- const workerTick=async()=>{if(ticking||!window.ENGINE||!window.AutoWorker)return;const only=automationsRunHere()?null:autoArmed();if(only&&!only.size)return;ticking=true;
-  try{const r=await window.AutoWorker.workerPass(window.ENGINE,autoCtx(),{only});if(r.poll.length||r.events.length){refreshLog();D=fold();side();}}catch(e){console.warn('automations:',e&&e.message||e);}finally{ticking=false;}};
+ const workerTick=async()=>{if(ticking||!window.ENGINE||!window.AutoWorker)return;const approved=autoApproved(),owners=automationsRunHere();if(!owners&&!Object.keys(approved).length)return;ticking=true;
+  try{const r=await window.AutoWorker.workerPass(window.ENGINE,autoCtx(),{approved,owners});if(r.poll.length||r.events.length){refreshLog();D=fold();side();}}catch(e){console.warn('automations:',e&&e.message||e);}finally{ticking=false;}};
  setInterval(workerTick,30000);
 })();
 

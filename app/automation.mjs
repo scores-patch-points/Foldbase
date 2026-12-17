@@ -260,7 +260,7 @@ const RUNNERS = {
   },
   text: async ({ fields }) => ({ text: fields.text || '' }),
   http: async ({ fields, inputs, ctx }) => {
-    const url = inputs.url || fields.url || '';
+    const url = destination(ctx, inputs.url, fields.url, sameSite);
     const method = fields.method || 'GET';
     const headers = parseHeaders(inputs.headers !== undefined ? inputs.headers : fields.headers, fields.auth);
     let body = inputs.body !== undefined ? inputs.body : undefined;
@@ -271,13 +271,13 @@ const RUNNERS = {
     return { status: res.status, json, body: text, headers: Object.fromEntries(res.headers.entries()) };
   },
   rss: async ({ fields, inputs, ctx }) => {
-    const url = inputs.url || fields.url || '';
+    const url = destination(ctx, inputs.url, fields.url, sameSite);
     const text = await (ctx.fetch || fetch)(url).then((r) => r.text());
     const { title, description, items } = parseRss(text);
     return { items, title, description };
   },
   ics: async ({ fields, inputs, ctx }) => {
-    const url = inputs.url || fields.url || '';
+    const url = destination(ctx, inputs.url, fields.url, sameSite);
     const text = await (ctx.fetch || fetch)(url).then((r) => r.text());
     const { title, events } = parseIcs(text);
     return { events, title };
@@ -288,7 +288,7 @@ const RUNNERS = {
     // serve.mjs asks for its key. A browser that was given it sends it by itself (a cookie); a program on that computer gets it from ctx.bridgeToken
     const key = ctx.bridgeToken ? ctx.bridgeToken(server) : '', auth = key ? { authorization: `Bearer ${key}` } : {};
     if (action === 'send') {
-      const payload = { to: inputs.to || fields.to, subject: inputs.subject || fields.subject, body: inputs.body || fields.body };
+      const payload = { to: destination(ctx, inputs.to, fields.to, samePerson), subject: inputs.subject || fields.subject, body: inputs.body || fields.body };
       const r = await (ctx.fetch || fetch)(server + '/mail/send', { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify(payload) });
       if (!r.ok) throw new Error('mail send ' + r.status + (await r.text().catch(() => '')));
       const j = await r.json().catch(() => ({}));
@@ -304,7 +304,7 @@ const RUNNERS = {
     let bytes, name = '', type = '';
     if (inputs.bytes) { bytes = inputs.bytes; }
     else if (inputs.url || fields.url) {
-      const url = inputs.url || fields.url;
+      const url = destination(ctx, inputs.url, fields.url, sameSite);
       const r = await (ctx.fetch || fetch)(url); bytes = new Uint8Array(await r.arrayBuffer());
       name = url.split('/').pop().split('?')[0] || ''; type = r.headers.get('content-type') || '';
     } else if (fields.path && ctx.fs && ctx.fs.read) { const r = await ctx.fs.read(fields.path); bytes = r.bytes; name = r.name || fields.path.split('/').pop(); type = r.type || ''; }
@@ -347,6 +347,18 @@ const RUNNERS = {
 };
 
 Object.assign(RUNNERS, DAFTHUNK_RUNNERS);
+
+/**
+ * Where a step sends. In a run nobody is watching (`ctx.unattended`), that is what was typed into the step when it was switched on: what arrives on a wire (a row, a form answer, a model's words) may fill in
+ * what is said, and never who it is said to. A run a person starts and watches takes the wire as it comes.
+ */
+function destination(ctx, wired, set, same) {
+  if (wired === undefined || wired === null || wired === '') return set || '';
+  if (!ctx.unattended || (set && same(wired, set))) return wired;
+  throw new Error(set ? `this runs by itself and is set to send to ${set}, so it will not send to ${String(wired).slice(0, 120)}` : 'this runs by itself, and where it sends would come from its data: type the address into the step');
+}
+const sameSite = (a, b) => { try { return new URL(String(a)).origin === new URL(String(b)).origin; } catch { return false; } };
+const samePerson = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 /** run one node. Returns { ok, output, error }. */
 export async function runNode(node, inputs, ctx) {

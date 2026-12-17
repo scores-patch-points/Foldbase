@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
-import { workerPass, dueTriggers } from '../worker.mjs';
+import { workerPass, stepsOf, automations, dueTriggers } from '../worker.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 
 console.log = () => {};
@@ -48,10 +48,10 @@ test('rows an automation wrote set nothing off, so writing to the watched table 
 
 test('turned off, or not switched on for this runner, nothing runs', async () => {
   const { s, from, add, save } = await setup();
-  const t = s.registerTrigger({ auto: save(), type: 'row', tb: from });
+  const def = save(), t = s.registerTrigger({ auto: def, type: 'row', tb: from });
   add(from, 'a@x.org');
-  assert.equal((await workerPass(s, {}, { only: new Set() })).events.length, 0);
-  assert.equal((await workerPass(s, {}, { only: new Set([t.eid]) })).events.length, 1);
+  assert.equal((await workerPass(s, {}, { approved: {}, owners: false })).events.length, 0);
+  assert.equal((await workerPass(s, {}, { approved: { [t.eid]: await stepsOf(t, automations(s).byId.get(def)) }, owners: false })).events.length, 1);
   s.append('retract', { of: t.eid });
   add(from, 'b@x.org');
   assert.equal((await workerPass(s, {})).events.length, 0);
