@@ -31,6 +31,7 @@ const browser = {
   find: (id, text, options) => call('find', id, text, !!(options && options.forward), !!(options && options.next)),
   findStop: (id) => call('action', id, 'findStop'),
   zoom: (id, _direction, factor) => call('zoom', id, factor),
+  continueWithoutTor: (id) => call('continueWithoutTor', id),
   print: (id) => call('action', id, 'print'),
   answer: (request, allow) => call('answer', request, !!allow),
   download: (id, action) => call('download', id, action),
