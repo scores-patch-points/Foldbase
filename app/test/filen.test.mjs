@@ -66,7 +66,7 @@ test('as the cloud’s extra storage: the same check as the others, and a signed
   await assert.rejects(prepare({ kind: 'filen' }), /Sign in to Filen again/);
 });
 
-test('connected on one device, a second device gets the sign-in with the space and syncs through Filen when the relay is gone', async (t) => {
+test('connected on one device, another of the owner\'s devices gets the sign-in with the space and syncs through Filen when the relay is gone', async (t) => {
   const s = filen(), real = globalThis.fetch, opened = [];
   globalThis.fetch = (url, init) => (new URL(url).hostname.endsWith('.filen.io') ? s.fetcher(url, init) : real(url, init));
   t.after(() => { globalThis.fetch = real; for (const x of opened) x.close(); server.closeAllConnections(); server.close(); });
@@ -75,8 +75,11 @@ test('connected on one device, a second device gets the sign-in with the space a
   const open = async (o = {}) => { const x = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, ...o }); opened.push(x); return x; };
   const F = await open(); F.append('ws+', { id: 'a', name: 'SECRET-NAME one' });
   const link = await F.share({ routes: [`relay:${relay}`] }), G = await open({ join: link });
+  for (let i = 0; i < 2; i++) { await G.syncOnce(); await F.syncOnce(); }
+  assert.equal(await F.verifyMember(G.devicePub, await G.myCode()), true); F.markMine(G.devicePub);
+  await F.settle(); await F.syncOnce(); await G.syncOnce();
   const session = await filenLogin({ email: 'me@x.org', password: 'correct horse' });
-  F.append('filen=', { json: JSON.stringify(session) }); await F.settle();
+  await F.appendSealed('filen=', { json: JSON.stringify(session) }); await F.settle();
   await F.addRoute('filen:foldbase'); await G.syncOnce();
   assert.ok(G.routeList().some((r) => r.uri === 'filen:foldbase'), 'the second device learns the route');
   assert.ok(!link.includes(session.apiKey), 'the share link carries no sign-in');

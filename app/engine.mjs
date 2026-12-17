@@ -401,6 +401,25 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (ids.length) keptAll.touched(ids);
     return ids.length;
   };
+  // a device marked as the owner's after a field was sealed is not among its readers: an owner's device that can read it writes it again, to everyone who is one now
+  let resealedAt = -1;
+  const resealOwnerFields = async () => {
+    const held = core.entries(h).length; if (held === resealedAt) return 0;
+    resealedAt = held;
+    const who = space.owner(); if (!who.here || mirror) return 0;
+    const { keys } = ownerState(), now = new Set([dev.pub]);
+    for (const e of core.entries(h)) if (e.kind === 'box-key' && e.body && keys.has(e.body.device) && boxKeyValid(h.name, e.body)) now.add(e.body.device);
+    const newest = new Map();
+    for (const e of space.viewAll()) if (OF.has(e.op)) newest.set(e.addr, e);
+    let n = 0;
+    for (const e of newest.values()) {
+      const raw = graphOf().get(e.id), body = readable.get(e.id);
+      if (!raw || !body || !who.wrote(e)) continue;
+      if (![...now].some((pub) => OF.readers(e.op, raw.body).some((set) => !set.has(pub)))) continue;
+      await space.appendSealed(OF.again(e.op), body); n++;
+    }
+    return n;
+  };
   const NOT_ALLOWED = ['signer not authorized', 'key may not speak as this writer', 'key has no write right', "outside the key's scope", 'capability not yet valid', 'capability expired'];
   // the page's LOG, kept between calls and extended at the end (viewkept.mjs): `viewAll` and `view` were an object for every entry of the log each time they were asked. stale(): who is refused or has vouched changed; touched(ids): signing did.
   const heeded = endings({ get: (id) => graphOf().get(id), authors: (e) => space.authors(e), owners: () => ownerState().keys });   // a deletion for good by somebody who may not make it is not in the view (hyphae/endings.mjs)
@@ -1399,6 +1418,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       syncState.last = Date.now(); syncState.error = null; syncState.quarantined = got.quarantined;
       if (syncState.idler) syncState.idler.pass({ found: got.entries > 0 });   // a pass that failed (above) says nothing about quiet and is not counted
       if (got.entries) { recompute(); await openOwnerFields(); changed(); }
+      if (await resealOwnerFields()) changed();
       if (suspects) suspects.close({ h, roots });   // what this pass's places served is settled against what the log says of it (suspect.mjs)
       if (dmState && !dmState.closed && !guest) await closeDm().catch(() => {});
       if (await era.after(rs, got)) queueMicrotask(() => { syncOnce(); });

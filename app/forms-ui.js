@@ -160,7 +160,8 @@
   }
 
   /* ---- automations on answers: a machine of the owner's own first; their Cloudflare only if they say so, and then only while no machine is on ---- */
-  const saved = () => { const byName = new Map(); for (const e of ENGINE.view()) if (e.op === 'auto+' && e.body && e.body.name) byName.set(e.body.name, e.body); return [...byName.values()]; };
+  // only automations the owner wrote are offered: choosing one here hands it every answer, and on Cloudflare the form's key too
+  const saved = () => { const byName = new Map(), who = ENGINE.owner(); for (const e of ENGINE.view()) if (e.op === 'auto+' && e.body && e.body.name && who.wrote(e)) byName.set(e.body.name, e.body); return [...byName.values()]; };
   const answerTriggers = () => window.AutoWorker.liveTriggers(ENGINE).filter((t) => t.body.path === F.answerPath(FU.id));
   let autoPick = '';
   function drawAutoPanel(s) {
@@ -446,7 +447,7 @@
     try {
       await load(); let added = 0;
       for (const tb of forms) {
-        const x = heldFor(tb); if (!x || !x.conf.key || !published(x.conf)) continue;
+        const x = heldFor(tb); if (!x || !x.conf.key || x.conf.key.priv?.$owners || !published(x.conf)) continue;
         const from = source(x.id, x.conf); if (!from) continue;
         try { added += (await collectInto(from, x.id, tb, x.conf)).added; } catch (e) { /* offline or refused: the Publish tab says why when asked */ }
       }

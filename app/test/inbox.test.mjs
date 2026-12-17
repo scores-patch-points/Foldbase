@@ -83,8 +83,8 @@ test('a screenless node empties the inbox into the space: rows, a file, an event
   const FORM = 'f0'.repeat(16), key = await F.newInboxKey(), table = { id: 't1', name: 'RSVP', f: [{ id: 'f1', n: 'Name', t: 'text' }], r: [] }, conf = { ...F.defaultForm(table), via: 'inbox', server: account.server, key };
   account.addresses[FORM] = { label: 'RSVP' }; await c.on(FORM);
   space.append('ws+', { id: 'w1', name: 'Home' }); space.append('tb+', { id: 't1', ws: 'w1', name: 'RSVP' }); space.append('fld+', { tb: 't1', id: 'f1', n: 'Name', t: 'text' });
-  space.append('form+', { id: FORM, tb: 't1', json: JSON.stringify(conf) });
-  space.append('inbox+', { id: account.id, json: JSON.stringify(account) });
+  await space.appendSealed('form+', { id: FORM, tb: 't1', json: JSON.stringify(conf) });
+  await space.appendSealed('inbox+', { id: account.id, json: JSON.stringify(account) });
 
   await post(url, await F.sealReply(key.pub, FORM, { sid: F.randomHex(12), answers: { f1: 'Ada' } }), { 'Content-Type': 'application/x-foldbase-sealed' }, FORM);
   await post(url, '{"paid":true}', { 'Content-Type': 'application/json' });
@@ -124,8 +124,8 @@ async function home() {
   const table = { id: 't1', name: 'RSVP', f: [{ id: 'f1', n: 'Name', t: 'text' }], r: [] }, conf = { ...F.defaultForm(table), via: 'inbox', server: mine.account.server, key };
   mine.account.addresses[FORM] = { label: 'RSVP' }; await mine.c.on(FORM);
   founder.append('ws+', { id: 'w1', name: 'Home' }); founder.append('tb+', { id: 't1', ws: 'w1', name: 'RSVP' }); founder.append('fld+', { tb: 't1', id: 'f1', n: 'Name', t: 'text' });
-  founder.append('form+', { id: FORM, tb: 't1', json: JSON.stringify(conf) });
-  founder.append('inbox+', inboxEntry(mine.account));
+  await founder.appendSealed('form+', { id: FORM, tb: 't1', json: JSON.stringify(conf) });
+  await founder.appendSealed('inbox+', inboxEntry(mine.account));
   await founder.settle();
   const link = await founder.share({ routes: [`relay:${await relay()}`] });
   const answer = async (name) => post(mine.url, await F.sealReply(key.pub, FORM, { sid: F.randomHex(12), answers: { f1: name } }), { 'Content-Type': 'application/x-foldbase-sealed' }, FORM);
@@ -138,10 +138,10 @@ test('a linked device cannot choose where the maker, or another linked device, s
   const guest = await node({ join: link }), third = await node({ join: link });
   const first = guest.view().find((e) => e.op === 'inbox+');
   const own = await newInbox({ server: account.server, operatorToken: OP });
-  guest.append('inbox=', inboxEntry(account, { server: theirs.url }));                 // the maker's inbox, said to be elsewhere
-  guest.append('inbox+', inboxEntry(own, { server: theirs.url }));                     // another inbox, at their server
+  await guest.appendSealed('inbox=', inboxEntry(account, { server: theirs.url }));                 // the maker's inbox, said to be elsewhere
+  await guest.appendSealed('inbox+', inboxEntry(own, { server: theirs.url }));                     // another inbox, at their server
   guest.append('retract', { of: first.id });                                           // and the maker's own word taken back
-  guest.append('form=', { id: FORM, tb: 't1', json: JSON.stringify({ ...conf, server: theirs.url }) });
+  await guest.appendSealed('form=', { id: FORM, tb: 't1', json: JSON.stringify({ ...conf, server: theirs.url }) });
   guest.append('ws+', { id: 'g', name: 'from the linked device' });
   await send(guest, founder, third);
   assert.ok(founder.view().some((e) => e.body?.name === 'from the linked device'), 'its ordinary work still arrives');
@@ -163,31 +163,32 @@ test('a linked device still publishes to the maker’s inbox, and a cloud it con
   const guest = await node({ join: link }), SECOND = 'e1'.repeat(16);
   // publishing a form from the linked device: the same inbox, one more address
   const had = guest.inboxAccounts().use[0];
-  guest.append('inbox=', inboxEntry(had, { addresses: { ...had.addresses, [SECOND]: { label: 'orders' } } }));
+  await guest.appendSealed('inbox=', inboxEntry(had, { addresses: { ...had.addresses, [SECOND]: { label: 'orders' } } }));
   await c.on(SECOND); await send(guest, founder);
   assert.equal(founder.inboxAccounts().use[0].addresses[SECOND].label, 'orders');
   assert.deepEqual(founder.inboxAccounts().offered, []);
   await answer('Bo');
-  assert.equal((await collectSpace(guest)).added, 1, 'a linked device collects from the maker’s inbox');
-  await send(guest, founder); assert.deepEqual(names(founder), ['Bo']);
+  assert.equal((await collectSpace(guest)).added, 0, 'a linked device cannot open the maker’s answers');
+  assert.equal((await collectSpace(founder)).added, 1, 'the maker collects them');
+  await send(founder, guest); assert.deepEqual(names(founder), ['Bo']);
 
   // a cloud connected on the linked device itself
   const other = await box(), second = await newInbox({ server: other.url, operatorToken: OP }), hook = 'c3'.repeat(16);
   second.addresses[hook] = { label: 'hooks' }; await inboxClient(second).on(hook);
-  guest.append('inbox+', inboxEntry(second));
+  await guest.appendSealed('inbox+', inboxEntry(second));
   assert.deepEqual(serversOf(guest), [url, other.url], 'at once, before it is even signed');
   await send(guest, founder);
   assert.deepEqual(serversOf(guest), [url, other.url]);
   assert.deepEqual(serversOf(founder), [url]);
   const [offer] = founder.inboxAccounts().offered;
   assert.equal(offer.server, other.url);
-  founder.append('inbox=', inboxEntry(offer)); await send(founder, guest);              // "use it on this device"
+  await founder.appendSealed('inbox=', inboxEntry(offer)); await send(founder, guest);              // "use it on this device"
   assert.deepEqual(serversOf(founder), [url, other.url]);
   assert.deepEqual(founder.inboxAccounts().offered, []);
 
   // a second inbox on a server already in use is no new place to send
   const extra = await newInbox({ server: url, operatorToken: OP });
-  guest.append('inbox+', inboxEntry(extra)); await send(guest, founder);
+  await guest.appendSealed('inbox+', inboxEntry(extra)); await send(guest, founder);
   assert.deepEqual(founder.inboxAccounts().use.map((a) => a.id), [account.id, second.id, extra.id], 'after the maker’s own');
   assert.deepEqual(founder.inboxAccounts().offered, []);
 });
@@ -196,7 +197,7 @@ test('the maker’s inbox is still known after the space is opened again, and on
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inb-space-')); dirs.push(dir);
   const at = () => node({ backend: fsBackend(path.join(dir, 'log')), blobBackend: fsBackend(path.join(dir, 'blobs')), passphrase: 'a long enough pass', iterations: 1000 });
   const { account } = await ready(), before = await at();
-  before.append('inbox+', inboxEntry(account)); await before.settle(); before.close();
+  await before.appendSealed('inbox+', inboxEntry(account)); await before.settle(); before.close();
   assert.deepEqual(serversOf(await at()), [account.server]);
 
   const entry = (a, more = {}) => ({ id: `x${Math.random()}`, op: 'inbox+', writer: 'maker.1', ok: true, body: inboxEntry(a), ...more });

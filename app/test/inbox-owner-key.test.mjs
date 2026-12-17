@@ -98,8 +98,9 @@ for (const [name, start, skip] of [['inbox/server.mjs', nodeServer, false], ['Cl
     assert.ok(was.includes('Sign up to help'));
     const guest = await h.join();
     const held = everythingIn(guest);
-    const secret = guest.view().filter((e) => e.op === 'inbox+' || e.op === 'inbox=').map((e) => JSON.parse(e.body.json).secret).find(Boolean);
-    assert.ok(secret, 'control: the member does hold the inbox\'s secret');
+    const secret = h.account.secret;
+    assert.ok(!held.includes(secret), 'a member does not hold the inbox\'s secret');
+    // and if it got out some other way, it still opens nothing of the owner's
     assert.equal((await h.as(secret)('GET', 'items')).status, 200, 'control: and it is the real one');
     const tokens = [...new Set([secret, ...held.filter((x) => x.length >= 32 && x.length <= 256 && /^[\w.-]+$/.test(x))])];   // regex-ok: the shape of a bearer token
     const taken = [];
@@ -110,7 +111,7 @@ for (const [name, start, skip] of [['inbox/server.mjs', nodeServer, false], ['Cl
 
   test(`${name}: nor open a public address with it, nor open again a form that was closed`, { skip }, async () => {
     const h = await household(start);
-    const guest = await h.join(), member = h.as(guest.inboxAccounts().use[0].secret);
+    const guest = await h.join(), member = h.as(h.account.secret);
     assert.equal((await member('PUT', `addresses/${'c3'.repeat(16)}`)).status, 403);
     assert.equal((await member('DELETE', `addresses/${h.id}`)).status, 200, 'a member can take a form down');
     assert.equal(await h.served(), '(404)');
@@ -123,7 +124,7 @@ for (const [name, start, skip] of [['inbox/server.mjs', nodeServer, false], ['Cl
     await Data.publishForm(h.owner, { table: 'Volunteers', title: 'Sign up to cook' });
     assert.ok((await h.served()).includes('Sign up to cook'));
     const guest = await h.join();
-    assert.equal((await h.as(guest.inboxAccounts().use[0].secret)('DELETE', `addresses/${h.id}`)).status, 200);
+    assert.equal((await h.as(h.account.secret)('DELETE', `addresses/${h.id}`)).status, 200);
     const again = await Data.publishForm(h.owner, { table: 'Volunteers', title: 'Sign up to drive' });
     assert.equal(again.form, h.id, 'at the same link');
     assert.ok((await h.served()).includes('Sign up to drive'));
@@ -140,12 +141,15 @@ for (const [name, start, skip] of [['inbox/server.mjs', nodeServer, false], ['Cl
     assert.equal(sha(await I.heldOwnerKey(h.owner, h.account.id)), hash, 'the owner\'s can');
   });
 
-  test(`${name}: a member's device still collects the answers`, { skip }, async () => {
+  test(`${name}: a member's device does not collect the answers, and a device marked as the owner's does, with no key handed to it by hand`, { skip }, async () => {
     const h = await household(start);
     const guest = await h.join();
     const conf = F.formFor(h.owner.view(), 't1', h.owner.owner()).conf;
     const sealed = await F.sealReply(conf.key.pub, h.id, { sid: F.randomHex(12), at: Date.now(), answers: { f1: 'Ada' } });
     assert.equal((await fetch(`${h.server.url}/in/${h.id}`, { method: 'POST', headers: { 'Content-Type': 'application/x-foldbase-sealed' }, body: sealed })).status, 201);
+    assert.equal((await collectSpace(guest)).added, 0);
+    assert.equal(await h.owner.verifyMember(guest.devicePub, await guest.myCode()), true); h.owner.markMine(guest.devicePub);
+    await h.sync(); await h.sync();
     const got = await collectSpace(guest);
     assert.deepEqual([got.added, got.unreadable, got.errors], [1, 0, []]);
   });
@@ -170,7 +174,7 @@ for (const [name, start, skip] of [['inbox/server.mjs', nodeServer, false], ['Cl
     const h = await household(start);
     const guest = await h.join();
     const theirs = 'ab'.repeat(32), account = guest.inboxAccounts().use[0];
-    guest.append('inbox=', { id: account.id, json: JSON.stringify({ ...account, ownerKeys: await guest.sealForOwners(JSON.stringify({ v: 'foldbase-inbox-owner/1', id: account.id, key: theirs })) }) });
+    await guest.appendSealed('inbox=', { id: account.id, json: JSON.stringify({ ...account, ownerKeys: await guest.sealForOwners(JSON.stringify({ v: 'foldbase-inbox-owner/1', id: account.id, key: theirs })) }) });
     await h.sync();
     assert.notEqual(await I.heldOwnerKey(h.owner, account.id), theirs);
     await Data.publishForm(h.owner, { table: 'Volunteers', title: 'Sign up to sing' });
@@ -189,7 +193,7 @@ for (const [name, start, skip] of [['inbox/server.mjs', nodeServer, false], ['Cl
 /* ---- what only the Worker has: automations, and storage for what waits ---- */
 test('Cloudflare Worker: a member cannot give it an automation or somewhere to keep answers, and can switch an automation off', { skip: sqlite ? false : 'node:sqlite is not in this Node' }, async () => {
   const h = await household(workerServer);
-  const guest = await h.join(), member = h.as(guest.inboxAccounts().use[0].secret);
+  const guest = await h.join(), member = h.as(h.account.secret);
   const graph = { nodes: [{ id: 'w', type: 'webhook', fields: {} }, { id: 'h', type: 'http', fields: { method: 'POST', url: 'https://elsewhere.example/' } }], edges: [] };
   assert.equal((await member('PUT', `automation/${h.id}`, JSON.stringify({ name: 'send', graph }))).status, 403);
   assert.deepEqual(await (await member('GET', `automation/${h.id}`)).json(), { on: false });
@@ -215,8 +219,8 @@ test('a space whose inbox is from before this gets one with an owner\'s key when
   const id = 'd4'.repeat(16), secret = 'e5'.repeat(32), box = await F.newInboxKey(), OLD = 'a7'.repeat(16);
   assert.equal((await fetch(`${server.url}/v1/inboxes`, { method: 'POST', headers: { Authorization: 'Bearer operator', 'Content-Type': 'application/json' }, body: JSON.stringify({ id, secretHash: sha(secret), pub: box.pub }) })).status, 201);
   fs.writeFileSync(path.join(server.dir, 'addresses', `${OLD}.json`), JSON.stringify({ inbox: id, on: true }));   // as the server has it from before: that address is the old inbox's
-  owner.append('inbox+', { id, json: JSON.stringify({ server: server.url, id, secret, ...box, addresses: { [OLD]: { label: 'Volunteers' } }, alwaysOn: true }) });
-  owner.append('form+', { id: OLD, tb: 't1', json: JSON.stringify({ ...F.defaultForm({ name: 'Volunteers', f: [{ id: 'f1', n: 'Name', t: 'text' }], r: [] }), via: 'inbox', server: server.url, key: await F.newInboxKey() }) });
+  await owner.appendSealed('inbox+', { id, json: JSON.stringify({ server: server.url, id, secret, ...box, addresses: { [OLD]: { label: 'Volunteers' } }, alwaysOn: true }) });
+  await owner.appendSealed('form+', { id: OLD, tb: 't1', json: JSON.stringify({ ...F.defaultForm({ name: 'Volunteers', f: [{ id: 'f1', n: 'Name', t: 'text' }], r: [] }), via: 'inbox', server: server.url, key: await F.newInboxKey() }) });
   await owner.settle();
   await assert.rejects(Data.publishForm(owner, { table: 'Volunteers' }), /My cloud/);
 
@@ -227,7 +231,7 @@ test('a space whose inbox is from before this gets one with an owner\'s key when
     localStorage: { getItem: () => null, setItem() {} },
     EODB_ALWAYS_ON: { registered: () => true, reachable: () => true, CLOUDFLARE_NOTE: '' },
     document: { getElementById: (x) => (x === 'cloudcode' ? { value: code } : null), querySelectorAll: () => [] },
-    appendQ: async (op, body) => owner.append(op, body),
+    appendQ: async (op, body) => (owner.holdsOwnerFields(op) ? owner.appendSealed(op, body) : owner.append(op, body)),
     fold: () => ({}),
   });
   ctx.window = ctx;

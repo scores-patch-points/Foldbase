@@ -3,6 +3,7 @@
 //   a form's answers            -> rows of the form's table
 //   anything sent to an address -> a row of that inbox's table, and an `auto-event` whose path is the address's label, so automations can act on it
 // A node that also runs automations says so on each visit (`runsEvery`, in seconds): a Cloudflare inbox then leaves its automations to this node.
+import { isSealed } from './owner-fields.mjs';
 import { collect as collectForm, openSealed, answerEvent, foldForms } from './forms.mjs';
 import { inboxClient, addressSource, shareOwnerKeys } from './inbox/client.mjs';
 import * as M from './forms-matrix.mjs';
@@ -72,11 +73,11 @@ export async function collectSpace(space, { fetcher, runsEvery } = {}) {
   const tally = (r) => { out.added += r.added; out.unreadable += r.unreadable; };
   for (const { id, tb, conf } of forms) {
     const table = tableNow(space, tb);
-    if (!table || !conf.key) continue;
+    if (!table || !conf.key || isSealed(conf.key.priv)) continue;   // the form's key is for the owner's devices (owner-fields.mjs): another device has nothing to open answers with
     // the inbox holding the form's address, at the address this device uses for it (the form may name one a linked device moved it to)
     const account = conf.via === 'inbox' && conf.server && (inboxes.find((a) => a.server === conf.server && a.addresses?.[id]) || inboxes.find((a) => a.addresses?.[id]));
     const server = account ? addressSource(account, id, fetcher, runsEvery) : conf.via === 'matrix' && conf.matrix?.room ? M.inboxOf({ inbox: conf.matrix.inbox, room: conf.matrix.room, formId: id }) : null;
-    if (!server) continue;
+    if (!server || (account && isSealed(account.secret))) continue;
     try {
       tally(await collectForm({ server, id, privateKey: conf.key.priv, table, conf, keep: async (row, item, reply) => {
         for (const f of row.files) await keepFile(space, table.ws, f.name, f.type, f.bytes);
@@ -88,6 +89,7 @@ export async function collectSpace(space, { fetcher, runsEvery } = {}) {
   }
   const bound = new Set(forms.map((f) => f.id));
   for (const account of inboxes) {
+    if (isSealed(account.secret)) continue;
     try { tally(await takeArrivals(space, account, bound, fetcher, runsEvery)); } catch (e) { out.errors.push(`inbox at ${account.server}: ${e.message || e}`); }
   }
   return out;
