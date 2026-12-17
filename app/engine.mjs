@@ -506,8 +506,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!made || as !== who) { made = matrixCarrier({ hs, userId: s?.userId || null, token: async () => matrixSession(host)?.token || null }); as = who; } return made; };
     return { list: async () => now().list(), get: async (name) => now().get(name), putNew: async (name, bytes) => now().putNew(name, bytes) };
   };
-  // only the device that made the space can have a relay remove anything of it (keys/def-ground/box.mjs)
-  const keeperOf = (base, keyHex) => (root && keyHex ? BX.keeperFor(root.priv.slice(0, 64), keyHex, base) : null);
+  // only the device that made the space can have a relay remove anything of it (keys/def-ground/box.mjs): its claim for a box, made from this device's own root key
+  const keeperOf = (base, keyHex) => (root && keyHex ? (async () => BX.claimFor(root.priv, root.pub, await BX.boxOf(await BX.passFor(keyHex, base))))() : null);
   const viaRelay = (uri, keyHex = share && share.key) => {
     const base = boxedBase(uri), plain = N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)], keeper: () => keeperOf(base, keyHex), waitMs: waitFor(uri) });
     if (!uri.startsWith('lora:')) return plain;

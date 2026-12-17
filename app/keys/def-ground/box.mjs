@@ -7,7 +7,8 @@
 //
 // A relay's owner may also set an OWNER KEY: then only a request carrying it can start a NEW box. Boxes that exist carry on without it.
 //
-// Used by the page (net.mjs), by relay.mjs and serve.mjs, and by the Cloudflare Worker: it needs only WebCrypto.
+// Used by the page (net.mjs), by relay.mjs and serve.mjs, and by the Cloudflare Worker: it needs only WebCrypto and the portable signer (identity-pure.mjs), which runs the same everywhere this does.
+import { provider as ED } from '../../vendor/pharos/identity-pure.mjs';
 export const PASS_HEADER = 'x-relay-pass', KEY_HEADER = 'x-relay-key';   // not "authorization": a relay that allows headers by "*" would not allow that one
 const te = new TextEncoder();
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -36,21 +37,27 @@ export const isOwner = async (sent, ownerKey) => !!ownerKey && !!sent && (await 
 export const cloudOwnerKey = async (operatorToken) => sha256(`foldbase-cloud-owner/1|${operatorToken}`);
 
 // WHO MAY REMOVE. Everybody who can read a space holds its key, so everybody holds its pass, a view-only link included: a pass opens a box for reading and for adding, and never for removing.
-// Removing takes the KEEPER, which only the device that made the space can work out (it is made from that device's own key), for one relay and one space key. The put that starts a box carries the
-// keeper's fingerprint, which the relay pins the first time it is told one and never changes; a removal carries the keeper itself. A box that was never told one is as boxes were before: its pass removes
-// (a document's link and a portal keep a box of their own, whose pass is theirs alone).
-export const KEEPER_HEADER = 'x-relay-keeper', PIN_HEADER = 'x-relay-keeper-pin';
-export async function keeperFor(makerSeedHex, spaceKeyHex, url) {
-  const base = await globalThis.crypto.subtle.importKey('raw', unhex(makerSeedHex), 'HKDF', false, ['deriveBits']);
-  return hex(new Uint8Array(await globalThis.crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('eodb-relay-keeper/1'), info: te.encode(`${relayOrigin(url)}|${spaceKeyHex}`) }, base, 256)));
+// Removing takes a CLAIM signed by the device that made the space. Its public half travels with every claim and is free to read (a view-only link's holder already has an equivalent public value in
+// the join link: founders are not hidden from guests, only impersonated by them, which is what this stops); nobody else can produce a matching signature, because that takes the founder's own private
+// key, which no link, pass or claim ever carries. Whichever valid claim FIRST names a box is the one every later request is checked against, so a forged claim with a made-up key only wins a race that
+// starts the moment somebody else already holds the link; it can never forge the FOUNDER's own key once the founder's real claim has been seen, and a founder whose claim is then refused sees plainly
+// that a DIFFERENT key already holds this box, not a silent failure indistinguishable from a dropped connection. A box that nobody ever claimed removes on the pass alone, as boxes did before claims
+// existed (a document's link and a portal keep a box of their own, whose pass is theirs alone).
+export const KEEPER_PUB_HEADER = 'x-relay-keeper-pub', KEEPER_SIG_HEADER = 'x-relay-keeper-sig';
+const claimText = (box) => te.encode(`eodb-relay-keeper/2|${box}`);
+/** the claim this device's root key makes for `box`: { pub, sig }, both hex. `rootPriv`/`rootPub` are the founder's own device key (engine.mjs's `root`): only the device holding `rootPriv` can make
+ *  this, and `rootPub` is already public (every join link carries it, as `root`). */
+export function claimFor(rootPriv, rootPub, box) { return { pub: rootPub, sig: ED.sign(rootPriv, claimText(box)) }; }
+/** a claim sent on a request, read from its two headers and checked against `box`: the claim's public key, once its signature is verified — or null when it sent none, sent nonsense, or the
+ *  signature does not check out. Never trust a pub without checking this: a pub alone proves nothing, the signature is what proves it was made by whoever holds that key's private half. */
+export function claimSent(pub, sig, box) {
+  if (!/^[0-9a-f]{64}$/.test(pub || '') || !/^[0-9a-f]{128}$/.test(sig || '')) return null;   // regex-ok: key/signature format
+  return ED.verify(pub, claimText(box), sig) ? pub : null;
 }
-export const pinOf = async (keeper) => sha256(`eodb-keeper/1|${keeper}`);
-/** the fingerprint a put asks to have pinned, or null when it sent none */
-export const pinSent = (sent) => (/^[0-9a-f]{64}$/.test(sent || '') ? sent : null);   // regex-ok: fingerprint format
-/** may a removal go ahead at a box pinned to `pin` (null: to nobody), given the keeper it sent? null when it may, else what to answer */
-export async function noRemoving(pin, sent) {
-  if (!pin) return null;
-  if (!/^[0-9a-f]{64}$/.test(sent || '') || (await pinOf(sent)) !== pin) return { status: 403, why: KEEPER_ONLY };   // regex-ok: key format
+/** may a removal go ahead at a box claimed by `claimedPub` (null: by nobody), given the already-verified pub a request sent (claimSent), or none? null when it may, else what to answer */
+export function noRemoving(claimedPub, sentPub) {
+  if (!claimedPub) return null;
+  if (!sentPub || sentPub !== claimedPub) return { status: 403, why: KEEPER_ONLY };
   return null;
 }
 export const KEEPER_ONLY = 'only the device that made this space can remove anything of it from here';

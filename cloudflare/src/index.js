@@ -4,7 +4,7 @@
 // Each space has its own box, opened by a pass (app/keys/def-ground/box.mjs): without one nothing can be listed, read or put, apart from a shared file by its exact
 // name and a one-time pairing drop. With the secret RELAY_KEY set, only a request carrying it can start a NEW box; without it anyone may start their own.
 // With the variable WORK set to 1 (and no RELAY_KEY), starting a box and filling one past its allowance cost the sender some work (app/relay-work.mjs). Off unless set.
-import { PASS_HEADER, KEY_HEADER, KEEPER_HEADER, PIN_HEADER, boxOf, isFileName, isOwner, pinSent, noRemoving, NO_PASS, OWNER_ONLY } from '../../app/keys/def-ground/box.mjs';
+import { PASS_HEADER, KEY_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, boxOf, isFileName, isOwner, claimSent, noRemoving, NO_PASS, OWNER_ONLY } from '../../app/keys/def-ground/box.mjs';
 import { parseAllow, allows, clientAddress } from '../../app/gate.mjs';
 import { pull } from '../../app/pull.mjs';
 import { limits as limitsOf, fromVars, mayPut, mayPair } from '../../app/limits.mjs';
@@ -25,14 +25,14 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS boxed_name ON boxed (name)',
   // what each box holds and when it was last put into, so a put need not add up the box (app/limits.mjs). A box from before this table is counted once, on its next put.
   'CREATE TABLE IF NOT EXISTS box_use (box TEXT PRIMARY KEY, bytes INTEGER NOT NULL, objects INTEGER NOT NULL, last INTEGER NOT NULL)',
-  // the keeper's fingerprint, from the first put that named one (app/keys/def-ground/box.mjs): from then on nothing of the box is removed without the keeper
-  'CREATE TABLE IF NOT EXISTS box_keeper (box TEXT PRIMARY KEY, pin TEXT NOT NULL)',
+  // the public half of the claim that first named a keeper for a box (app/keys/def-ground/box.mjs): from then on nothing of the box is removed without a matching signature
+  'CREATE TABLE IF NOT EXISTS box_keeper (box TEXT PRIMARY KEY, pub TEXT NOT NULL)',
 ];
 /** what to answer a removal from `box` that may not go ahead, or null. A box that holds nothing has nothing to refuse. */
 async function noRemovingFrom(env, request, box) {
   if (!await env.DB.prepare('SELECT 1 AS y FROM boxed WHERE box = ? LIMIT 1').bind(box).first()) return null;
-  const row = await env.DB.prepare('SELECT pin FROM box_keeper WHERE box = ?').bind(box).first();
-  return noRemoving(row && row.pin, request.headers.get(KEEPER_HEADER));
+  const row = await env.DB.prepare('SELECT pub FROM box_keeper WHERE box = ?').bind(box).first();
+  return noRemoving(row && row.pub, claimSent(request.headers.get(KEEPER_PUB_HEADER), request.headers.get(KEEPER_SIG_HEADER), box));
 }
 // the limits (app/limits.mjs) come from Worker variables: BOX_MB, MAX_BOXES, RELAY_MB, BOX_OBJECTS, MAX_PAIRS, IDLE_DAYS. Idle expiry is off unless set, so nothing is let go that the operator did not ask for.
 // Idle here means no put: a box that is only read is not counted as used. Counts are checked then written, so a burst of puts at once can pass a limit by a few objects.
@@ -169,9 +169,9 @@ export default {
         }
         const no = mayPut(L, { size: body.byteLength, use, isNew, boxes, total });
         if (no) return say(no.status, no.why);
-        const pin = pinSent(request.headers.get(PIN_HEADER));
+        const pub = claimSent(request.headers.get(KEEPER_PUB_HEADER), request.headers.get(KEEPER_SIG_HEADER), box);
         await env.DB.batch([
-          ...(pin ? [env.DB.prepare('INSERT OR IGNORE INTO box_keeper (box, pin) VALUES (?, ?)').bind(box, pin)] : []),
+          ...(pub ? [env.DB.prepare('INSERT OR IGNORE INTO box_keeper (box, pub) VALUES (?, ?)').bind(box, pub)] : []),
           env.DB.prepare('INSERT INTO boxed (box, name, value) VALUES (?, ?, ?)').bind(box, name, body),
           env.DB.prepare('INSERT INTO box_use (box, bytes, objects, last) VALUES (?, ?, ?, ?) ON CONFLICT (box) DO UPDATE SET bytes = bytes + ?, objects = objects + 1, last = ?')
             .bind(box, use.bytes + body.byteLength, use.objects + 1, now, body.byteLength, now),
