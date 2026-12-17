@@ -401,7 +401,8 @@ test('12. while Tor is down a node waits and sends nothing; when Tor is back it 
   let requests = 0; relay.server.on('request', () => requests++);
   const port = Number(new URL(relay.url).port), route = `relay:http://${RELAY_NAME}:${port}`;
   pretend.set(RELAY_NAME, true);
-  const maker = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false }); closers.push(() => maker.close());
+  const kept = { backend: B.memoryBackend(), blobBackend: B.memoryBackend() };
+  const maker = await openSpace({ name: 'eodb', ...kept, cells, autosync: false }); closers.push(() => maker.close());
   maker.append('ws+', { id: 'w1', name: 'made before' });
   const link = await maker.share({ routes: [route] }); await maker.settle(); await maker.syncOnce();
   maker.close();   // sharing keeps a space syncing: only the waiting node is to be heard from now
@@ -427,7 +428,7 @@ test('12. while Tor is down a node waits and sends nothing; when Tor is back it 
 
   // a link the space asks it to fetch waits too: tried while Tor is down it would be recorded as failed, and never tried again
   const web = await listen(http.createServer(site()));
-  const ask = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, join: link }); closers.push(() => ask.close());
+  const ask = await openSpace({ name: 'eodb', ...kept, cells, autosync: false }); closers.push(() => ask.close());   // the owner's own device: a helper fetches for nobody else
   const way = await standin({ [RELAY_NAME]: port, 'web.foldbase.test': web }, { port: socks });
   const catchUp = headless('waiting'); await catchUp.line('running', (l) => l.role); await catchUp.stop();
   ask.append('url-in+', { id: 'u1', url: 'http://web.foldbase.test/hello', ws: 'w1' }); await ask.settle(); await ask.syncOnce();

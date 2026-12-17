@@ -30,6 +30,8 @@
     "app/vendor/dafthunk/",
     "app/connect/",
     "app/engine.mjs",
+    "app/hyphae/endings.mjs",
+    "app/owner-fields.mjs",
     "app/tts.mjs",
     "app/tts-local.mjs",
     "app/viewkept.mjs",
