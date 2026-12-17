@@ -84,6 +84,8 @@ let EX_CANON_STATE = null;
 const exNorm = (s) => String(typeof window !== 'undefined' && window.KhoraText && window.KhoraText.diaNorm ? window.KhoraText.diaNorm(s) : s).toLowerCase();
 async function canonAsk(name, f = (u, i) => fetch(u, i)) {
   const k = exNorm(name); EX_CANON.set(k, { state: 'asking' });
+  // the name is out of somebody's note: it is asked of a helper on this computer, and of nothing that a published copy of the app is served by
+  if (typeof location !== 'undefined' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) { EX_CANON.set(k, { state: 'done', why: 'no server is behind this page, so the repositories cannot be read' }); if (typeof prRepaint === 'function') prRepaint(); return; }
   try {
     const r = await f('./canon/find?name=' + encodeURIComponent(name), { credentials: 'same-origin', cache: 'no-store' });
     if (r.ok) EX_CANON.set(k, { state: 'done', data: await r.json() });
