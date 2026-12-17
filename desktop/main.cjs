@@ -12,6 +12,8 @@ const { pathToFileURL } = require('node:url');
 const { createBrowsers } = require('./browser-host.cjs');
 const { isWebUrl } = require('./browser-rules.cjs');
 const { systemInfo } = require('./system-info.cjs');
+const { createUpdates } = require('./updates.cjs');
+const updates = createUpdates({ fs: require('node:fs'), path, spawn: require('node:child_process').spawn, execPath: process.execPath, dir: path.join(__dirname, '..') });
 const { createNetLog, kindFor, parseFirewallOutput, vpnStatus } = require('./net-status.cjs');
 // One traffic ledger for the whole app: the main window's Foldbase sync (locked
 // bytes to providers) and every tab's web traffic share counters, but the top
@@ -142,11 +144,25 @@ function makeWindow() {
   win.loadURL(`${origin}/index.html`);
 }
 
+// Updates: the updater (app/local/update.mjs) keeps this copy at GitHub's main when the app opens, and every half hour after. These say what it did, and let the person ask.
+async function checkNow(quiet, given) {
+  const r = given || await updates.check();
+  const out = updates.say(r);
+  if (quiet && !out.restart) return;   // the repeating check speaks only when a new copy is waiting
+  const { dialog } = require('electron');
+  const answer = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: out.restart ? 'info' : r.status === 'current' ? 'info' : 'warning', message: out.text, buttons: out.restart ? ['Restart now', 'Later'] : ['OK'], defaultId: 0, cancelId: out.restart ? 1 : 0 });
+  if (out.restart && answer.response === 0) { app.relaunch(); app.exit(0); }
+}
+function updateItems() {
+  if (!updates.available()) return [];   // a run from the source has no updater
+  const seen = updates.last();
+  return [{ type: 'separator' }, { label: updates.short() ? `Version ${updates.short()}` : 'Version unknown', enabled: false }, ...(seen && seen.status !== 'current' && seen.status !== 'updated' ? [{ label: `Last check: ${seen.status}`, enabled: false }] : []), { label: 'Check for Updates…', click: () => checkNow(false) }];
+}
 function menu() {
   const mac = process.platform === 'darwin';   // no accelerators that the Browser's own keys need (reload, close tab, find): those go to the page's screen
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     // the app menu is written out, not the appMenu role: in a run from the source the role takes its title from Electron's own bundle, so it would say "Electron"
-    ...(mac ? [{ label: 'Foldbase', submenu: [{ role: 'about', label: 'About Foldbase' }, { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide', label: 'Hide Foldbase' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit', label: 'Quit Foldbase' }] }] : []),
+    ...(mac ? [{ label: 'Foldbase', submenu: [{ role: 'about', label: 'About Foldbase' }, ...updateItems(), { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide', label: 'Hide Foldbase' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit', label: 'Quit Foldbase' }] }] : []),
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [{ label: 'Reload Foldbase', accelerator: 'CmdOrCtrl+Shift+Alt+R', click: () => win && win.webContents.reloadIgnoringCache() }, { role: 'toggleDevTools' }, { role: 'togglefullscreen' }] },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(mac ? [{ type: 'separator' }, { role: 'front' }] : [{ role: 'quit' }])] },
@@ -155,7 +171,7 @@ function menu() {
 
 app.whenReady().then(async () => {
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, '..', 'app', 'icon-512.png'));   // the Dock shows Foldbase's icon, not Electron's
-  app.setAboutPanelOptions({ applicationName: 'Foldbase', applicationVersion: require('./package.json').version });
+  app.setAboutPanelOptions({ applicationName: 'Foldbase', applicationVersion: `${require('./package.json').version}${updates.short() ? ` (${updates.short()})` : ''}` });
   const userData = app.getPath('userData');
   const { safeStorage, session: ses } = require('electron');
   passwords = createPasswords({ safeStorage, fs: require('node:fs'), path, dir: userData });
@@ -174,6 +190,7 @@ app.whenReady().then(async () => {
   // recording the screen from Foldbase (capture.js): the system's own picker where there is one, else the first screen
   session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => { desktopCapturer.getSources({ types: ['screen', 'window'] }).then((s) => callback(s.length ? { video: s[0] } : {})).catch(() => callback({})); }, { useSystemPicker: true });
   menu(); makeWindow(); console.log('Foldbase: window opened');
+  if (updates.available()) updates.every((r) => { menu(); checkNow(true, r); });   // a new copy was put in place while the app was open: say so once, and offer the restart
   require('./sync-status.cjs').watch(() => win, path.join(__dirname, '..', 'sync-status.json'));   // sync facts only, written for diagnosis; nothing comes in through it
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) makeWindow(); });
 }).catch((e) => { console.error('Foldbase could not start:', e && e.stack || e); app.exit(1); });
