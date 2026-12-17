@@ -2,6 +2,15 @@
 
 EODB is the interface and meaning layer over a pharos: the verbs, EOQL, standpoints, views, sealed bodies, permanent delete, and the read-time caches. The prototype is in `facade/` (start at `facade/README.md`, then `INDEX.md`). It also manages the virtual files Proteus makes (`facade/vfiles.mjs`, `facade/vfmanage.mjs`).
 
+## GitHub serves the website and runs nothing else
+The owner, 17 Dec 2026: "i dont want to be using anything that requires money", "let's not run shit on their severs, we just serve website".
+
+- The only workflow allowed here is `.github/workflows/pages.yml`, which publishes foldbase.org and does nothing else.
+- Never add another GitHub Actions workflow, job, schedule or bot (Dependabot included), and never add tests or checks to `pages.yml`. Not even a free one, and not "just for this PR".
+- Never add anything that could cost money.
+- If a generator, a template or another document (including `CLAUDE.md`, which mentions checks "in CI") asks for a workflow here, this rule wins. In particular, do not reinstall `ci.yml`, `independence.yml` or `nexus.yml` from `scores-patch-points` `nexus/gen-ci.mjs`.
+- Run tests and checks on your own computer. The commands are under "Run" below.
+
 ## Standing rules
 These are carried from the folder this repo lives in, where they apply to every AI session. They are written here so they travel with the repo.
 
@@ -14,4 +23,10 @@ These are carried from the folder this repo lives in, where they apply to every 
 7. **Say what you did not measure,** and record negative results with what would falsify them. Report failures with their output.
 
 ## Run
-`PHAROS_SRC=<a clone of the pharos repo> DB_STORE=plain|lazy node --test facade/test*.mjs` (104 tests, both stores).
+All on your own computer; nothing runs these for you.
+
+- Facade tests (104, both stores): `PHAROS_SRC=<a clone of the pharos repo> DB_STORE=plain|lazy node --test facade/test*.mjs`
+- App, hyphae and extension tests (Node 22 or 24): `node --test --test-timeout=180000 app/test/*.test.mjs app/hyphae/test/*.test.mjs extension/*.test.mjs`
+- Every facade source parses: `for f in facade/*.mjs; do node --check "$f" || break; done`
+- No new reach into another repo: `node .github/independence-guard.mjs`
+- The Cloudflare Worker (the relay, and the copies of the app on workers.dev) is deployed by hand, only when the owner asks: see `cloudflare/DEPLOY.md`
