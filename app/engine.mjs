@@ -36,6 +36,7 @@ import * as V from './veil.mjs';
 import { keepEras, readEras } from './keys/rec-pattern/eras.mjs';
 import { fileRecords } from './keys/seg-figure/file-record.mjs';
 import { deadSet } from './history.mjs';
+import { endings } from './hyphae/endings.mjs';
 import * as BX from './keys/def-ground/box.mjs';
 import * as W from './writers.mjs';
 import * as F from './space-file.mjs';
@@ -389,7 +390,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let refused = new Set();
   const NOT_ALLOWED = ['signer not authorized', 'key may not speak as this writer', 'key has no write right', "outside the key's scope", 'capability not yet valid', 'capability expired'];
   // the page's LOG, kept between calls and extended at the end (viewkept.mjs): `viewAll` and `view` were an object for every entry of the log each time they were asked. stale(): who is refused or has vouched changed; touched(ids): signing did.
-  const keptAll = keptList({ entries: () => core.entries(h), include: (e) => !INFRA.has(e.kind) && !!KIND_OP[e.kind] && !refused.has(e.id), shape: (e, seq) => shape(e, seq), count: (x) => x.op === 'branch+' });
+  const heeded = endings({ get: (id) => graphOf().get(id), authors: (e) => space.authors(e), owners: () => ownerState().keys });   // a deletion for good by somebody who may not make it is not in the view (hyphae/endings.mjs)
+  const keptAll = keptList({ entries: () => core.entries(h), include: (e) => !INFRA.has(e.kind) && !!KIND_OP[e.kind] && !refused.has(e.id) && heeded(e), shape: (e, seq) => shape(e, seq), count: (x) => x.op === 'branch+' });
   const inMyName = (by) => String(by).startsWith(guest ? `guest.${devId}.` : `${devId}.`);
   /* A GRANT WITH A START OR AN END, such as a link that joins for a week. The date on an entry is its writer's to choose, so what is written under such a grant counts only once one of the maker's devices has signed for it too
      (access.mjs NOT_SEEN). This is where the maker's device does that: for what has reached it while the grant is open, by its own clock. What reaches it afterwards is held and not shown, however it is dated.
