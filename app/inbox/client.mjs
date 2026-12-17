@@ -99,7 +99,7 @@ export async function shareOwnerKeys(space) {
     }
     const ownerKeys = await space.sealForOwners(ownerText(account.id, key));
     if (Object.keys(ownerKeys).every((device) => given.has(device))) continue;
-    space.append('inbox=', { id: account.id, json: JSON.stringify({ ...account, ownerKeys }) });
+    await space.appendSealed('inbox=', { id: account.id, json: JSON.stringify({ ...account, ownerKeys }) });
     wrote++;
   }
   return wrote;

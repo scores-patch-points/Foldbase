@@ -307,7 +307,7 @@ function refreshLog(){const V=ENGINE.view(),n0=LOGKEPT.ids.length;let keep=V.len
  for(let i=LOGKEPT.ids.length;i<V.length;i++){const v=V[i],x=safeEntry(v);LOGKEPT.ids.push(v.id);LOGKEPT.seqs.push(v.seq);LOGKEPT.out.push(x);if(x)LOG.push(x);}
  LOGKEPT.nLog=LOG.length;}
 const photoSrc=p=>/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(String(p||''))?p:'';   // regex-ok: data address format
-async function appendQ(op,body,of){if(ENGINE.mirror){mirrorNote();return {id:null,body};}if(UNSAVED&&!SEEDING&&!await keepNow())return {id:null,body};if(typeof projectStamp==='function')body=projectStamp(op,body);const e=ENGINE.append(op,body,of);if(typeof projectFile==='function')projectFile(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
+async function appendQ(op,body,of){if(ENGINE.mirror){mirrorNote();return {id:null,body};}if(UNSAVED&&!SEEDING&&!await keepNow())return {id:null,body};if(typeof projectStamp==='function')body=projectStamp(op,body);const e=ENGINE.holdsOwnerFields&&ENGINE.holdsOwnerFields(op)?await ENGINE.appendSealed(op,body,of):ENGINE.append(op,body,of);if(typeof projectFile==='function')projectFile(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
 async function act(op,body,of){const e=await appendQ(op,body,of);D=fold();render();return e;}
 const uid=p=>p+(++CNT);
 let mirrorTold=0;function mirrorNote(){if(Date.now()-mirrorTold<4000)return;mirrorTold=Date.now();alert('This device is a mirror: it shows the space but cannot change it.');}

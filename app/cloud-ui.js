@@ -103,7 +103,9 @@
     let s = null; try { s = JSON.parse(D.filen || 'null'); } catch (e) { s = null; }
     const route = (ENGINE.routeList() || []).find((x) => x.uri === 'filen:foldbase');
     const cloudHas = health && health.report && health.report.storage && health.report.storage.kind === 'filen';
-    const shared = '<div class="note u-mt8">The sign-in is kept inside this space so your devices can use it. It opens your whole Filen account, and so can anyone you add to this space as a member. A separate Filen account just for Foldbase is safest.</div>';
+    const exposed = (ENGINE.raw() || []).some((e) => e.kind === 'filen-set' && e.body && typeof e.body.json === 'string' && e.body.json);
+    const shared = (exposed ? '<div class="note u-mt8" role="alert"><b>A Filen sign-in was kept in this space in a form that anyone with a link to it could read.</b> It is not used any more. Change your Filen password, and move anything private to a new Filen account: the keys that open your files were readable too.</div>' : '') +
+      '<div class="note u-mt8">The sign-in is kept inside this space, locked to this device and the devices you have marked as yours. People you share the space with cannot read it.</div>';
     if (s) return card('FILEN', row('archive', 'Connected as ' + esc(s.email || 'your account'), route && route.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(route.error || '') + '</span>' : 'Every device of this space syncs a locked copy to a folder called foldbase.' + (cloudHas ? ' Your cloud stores there too.' : ''), '<button class="b g" onclick="cloudFilen(false)">Disconnect</button>') +
       (mine() && health && health.report && !cloudHas ? '<button class="b p" onclick="cloudFilenToCloud()">Let my cloud store there too</button>' : '') + shared);
     return card('FILEN · RECOMMENDED', '<div class="note u-mb8">Free extra room that locks your files before they leave. Connect it once and all your devices store there.</div>' +

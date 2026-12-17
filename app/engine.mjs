@@ -36,6 +36,7 @@ import * as V from './veil.mjs';
 import { keepEras, readEras } from './keys/rec-pattern/eras.mjs';
 import { fileRecords } from './keys/seg-figure/file-record.mjs';
 import { deadSet } from './history.mjs';
+import { ownerFields } from './owner-fields.mjs';
 import { endings } from './hyphae/endings.mjs';
 import * as BX from './keys/def-ground/box.mjs';
 import * as W from './writers.mjs';
@@ -388,6 +389,18 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   /* An entry whose signer is KNOWN not to be allowed (a grant that was taken away, a key that may not speak as that writer) is never shown, as against one not yet signed or vouched for, which is shown as before. Without this, reading an earlier
      epoch (the key ring) would let a removed device that wrote under its old key put rows in front of the devices that stayed. */
   let refused = new Set();
+  // fields only the owner's devices may read (owner-fields.mjs): what this device has opened, by entry, and the entries that hold nothing for it
+  const OF = ownerFields(K), readable = new Map(), notForMe = new Set();
+  const openOwnerFields = async () => {
+    const ids = [];
+    for (const e of core.entries(h)) {
+      const op = KIND_OP[e.kind]; if (!op || !OF.has(op) || readable.has(e.id) || notForMe.has(e.id)) continue;
+      const body = await OF.open(op, e.body, (wraps) => space.openForMe(wraps));
+      if (body) { readable.set(e.id, body); ids.push(e.id); } else notForMe.add(e.id);
+    }
+    if (ids.length) keptAll.touched(ids);
+    return ids.length;
+  };
   const NOT_ALLOWED = ['signer not authorized', 'key may not speak as this writer', 'key has no write right', "outside the key's scope", 'capability not yet valid', 'capability expired'];
   // the page's LOG, kept between calls and extended at the end (viewkept.mjs): `viewAll` and `view` were an object for every entry of the log each time they were asked. stale(): who is refused or has vouched changed; touched(ids): signing did.
   const heeded = endings({ get: (id) => graphOf().get(id), authors: (e) => space.authors(e), owners: () => ownerState().keys });   // a deletion for good by somebody who may not make it is not in the view (hyphae/endings.mjs)
@@ -436,7 +449,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let wakeTimer = null;
   const wake = () => { if (!autosync || shut || !share || wakeTimer) return; wakeTimer = setTimeout(() => { wakeTimer = null; if (!shut) syncOnce(pulse ? { devices: true, auto: true } : { auto: true }).catch(() => {}); }, 50); if (wakeTimer.unref) wakeTimer.unref(); };   // hiding: a write goes at once to devices and direct links, and to the places on their next tick
   const soon = () => { if (wakeIdle) wakeIdle(); if (timer) return; timer = setTimeout(() => { timer = null; signNow(); status(); wake(); }, 120); };
-  store.watch(() => { recompute(); changed(); });                  // another tab wrote: re-verify and tell the page
+  store.watch(() => { recompute(); changed(); openOwnerFields().then((n) => { if (n) changed(); }, () => {}); });                  // another tab wrote: re-verify and tell the page
   const stopListen = store.listen();
 
   // ---- connection: the user is never asked how. A space has ROUTES (blind relays and the rest below); the share link carries the first ones, the log carries
@@ -1385,7 +1398,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!everyRs.some((r) => routeHealth.get(r.uri) && routeHealth.get(r.uri).ok)) throw new Error('every route failed');   // judged on EVERY route's last answer: a paced pass that happened to visit only a dead one has not found that all are
       syncState.last = Date.now(); syncState.error = null; syncState.quarantined = got.quarantined;
       if (syncState.idler) syncState.idler.pass({ found: got.entries > 0 });   // a pass that failed (above) says nothing about quiet and is not counted
-      if (got.entries) { recompute(); changed(); }
+      if (got.entries) { recompute(); await openOwnerFields(); changed(); }
       if (suspects) suspects.close({ h, roots });   // what this pass's places served is settled against what the log says of it (suspect.mjs)
       if (dmState && !dmState.closed && !guest) await closeDm().catch(() => {});
       if (await era.after(rs, got)) queueMicrotask(() => { syncOnce(); });
@@ -1697,7 +1710,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     append(op, body, of, { branch } = {}) {
       mustWrite();
       if (!OPS[op]) throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
-      body = clean(body); const [kind, cell] = OPS[op]; const spec = { cell, kind, addr: K.addr(op, body), body };
+      body = clean(body);
+      const bare = OF.clear(op, body); if (bare) throw new core.PharosError('SECRET_IN_THE_CLEAR', `"${bare}" is for the owner's devices only, and everybody who can read this space could read it: write it with appendSealed`);
+      const [kind, cell] = OPS[op]; const spec = { cell, kind, addr: K.addr(op, body), body };
       if (kept && !kept.prefixes.some(function (p) { return spec.addr === p || spec.addr.indexOf(p) === 0; })) throw new Error('this link keeps ' + kept.dbs.join(', ') + ': ask for a whole-space link to change the rest');
       if (of && of.length) spec.of = of;
       if (op === 'retract') { spec.of = [body.of]; spec.body = { why: body.why || 'retract' }; }
@@ -1708,6 +1723,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const e = core.weave(h, spec); mineIds.add(e.id); soon();
       // it was woven after everything held, so its place is the number of app entries held: counted, not folded again (heldCount, below)
       return shape(e, heldCount());
+    },
+    /** whether entries of this operation have fields only the owner's devices may read, so that they are written with appendSealed */
+    holdsOwnerFields: (op) => OF.has(op),
+    /** `append`, with the fields only the owner's devices may read sealed to them first (owner-fields.mjs). What comes back reads as it was given. */
+    async appendSealed(op, body, of, opts) {
+      const sealed = await OF.seal(op, clean(body), (text) => space.sealForOwners(text));
+      const e = space.append(op, sealed, of, opts);
+      const open = await OF.open(op, sealed, (wraps) => space.openForMe(wraps));
+      if (!open) return e;
+      readable.set(e.id, open); notForMe.delete(e.id); keptAll.touched([e.id]);
+      return { ...e, body: open };
     },
     /** the inboxes this device may send to, and those only a linked device chose (inbox/client.mjs) */
     inboxAccounts() { return inboxAccounts(space.viewAll(), (e) => mineIds.has(e.id)); },
@@ -3041,7 +3067,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   function linkRoutes() { const real = share.routes.filter((r) => !isHand(r)); return real.length ? real : [BY_HAND]; }
   function shape(e, seq) {
     const op = KIND_OP[e.kind];
-    return { id: e.id, writer: e.by, seq, ts: Date.parse(e.at), op, body: op === 'retract' ? { of: e.of[0], ...e.body } : e.body, of: e.of || [], seen: e.seen || [], sig: sigOf.get(e.id) || '', ok: okSet.has(e.id), addr: e.addr, br: e.basis && typeof e.basis.br === 'string' ? e.basis.br : null };
+    return { id: e.id, writer: e.by, seq, ts: Date.parse(e.at), op, body: op === 'retract' ? { of: e.of[0], ...e.body } : OF.has(op) ? readable.get(e.id) || OF.shown(op, e.body) : e.body, of: e.of || [], seen: e.seen || [], sig: sigOf.get(e.id) || '', ok: okSet.has(e.id), addr: e.addr, br: e.basis && typeof e.basis.br === 'string' ? e.basis.br : null };
   }
   // a tombstone anywhere in the log (made here, or arriving by sync) means: destroy this copy. A file that several items hold is kept until every one of them is tombstoned.
   space.sweepTombstones = async () => {
@@ -3155,6 +3181,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   iceSet = () => space.iceServers();
   for (const add of extend) add(space);   // what the app adds to a finished space: Foldbase's tables and automations (space-app.mjs) unless the caller gives its own
   if (file) { try { await space.importFile(file); } catch (e) { space.close(); throw e; } }   // the files in it, now that there is somewhere to keep them
+  await openOwnerFields();
   if (share && autosync) startSync(syncMs);
   return space;
 }
