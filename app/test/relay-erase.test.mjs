@@ -1,4 +1,4 @@
-// The people whose data it is can have a relay forget it: whoever holds a space's pass erases that box, nobody else's, and nobody without a pass erases anything. Asked of relay.mjs and the real
+// Whoever made a space can have a relay forget it: with that box's keeper they erase that box and nobody else's. A pass is what everybody who can READ the space holds, so a pass alone erases nothing. Asked of relay.mjs and the real
 // Cloudflare Worker alike (its D1 database played by SQLite), and then through the engine: leaving a relay can ask it to forget the space, and the space carries on everywhere else.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,8 +22,10 @@ after(async () => { for (const s of opened) s.close(); for (const c of closers) 
 const listen = (server) => new Promise((res) => server.listen(0, '127.0.0.1', () => res(`http://127.0.0.1:${server.address().port}`)));
 const stop = (server) => () => new Promise((res) => { server.closeAllConnections(); server.close(res); });
 const PASS = (c) => c.repeat(64), seg = (i) => `w/${String(i).padStart(6, '0')}-1-aaaaaaaa.seg`;
-const put = (url, pass, name, n) => fetch(`${url}/o/${encodeURIComponent(name)}`, { method: 'PUT', body: new Uint8Array(n).fill(7), headers: { [BX.PASS_HEADER]: pass } });
-const erase = (url, pass) => fetch(`${url}/o`, { method: 'DELETE', headers: pass ? { [BX.PASS_HEADER]: pass } : {} });
+const KEEPER = (c) => c.repeat(64), keeping = async (pass) => ({ [BX.PIN_HEADER]: await BX.pinOf(KEEPER(pass[0])) });
+const put = async (url, pass, name, n, headers) => fetch(`${url}/o/${encodeURIComponent(name)}`, { method: 'PUT', body: new Uint8Array(n).fill(7), headers: { [BX.PASS_HEADER]: pass, ...(headers ?? await keeping(pass)) } });
+const erase = (url, pass, keeper = pass && KEEPER(pass[0])) => fetch(`${url}/o`, { method: 'DELETE', headers: pass ? { [BX.PASS_HEADER]: pass, ...(keeper ? { [BX.KEEPER_HEADER]: keeper } : {}) } : {} });
+const unkey = (url, pass, name, keeper) => fetch(`${url}/o/${encodeURIComponent(name)}`, { method: 'DELETE', headers: { [BX.PASS_HEADER]: pass, ...(keeper ? { [BX.KEEPER_HEADER]: keeper } : {}) } });
 const listed = async (url, pass) => (await fetch(`${url}/o`, { headers: { [BX.PASS_HEADER]: pass } })).json();
 
 function d1() {
@@ -49,7 +51,34 @@ async function cloudflare(vars = {}) {
 }
 
 for (const [kind, start] of Object.entries({ 'relay.mjs': memory, 'Cloudflare Worker': cloudflare })) {
-  test(`${kind}: the space's pass erases that box and nothing else; no pass, or someone else's, erases nothing of it`, async () => {
+  test(`${kind}: everybody who can read a space holds its pass, and a pass removes nothing`, async () => {
+    const { url, held } = await start(), A = PASS('a'), key = `key/${'d'.repeat(64)}`;
+    assert.equal((await put(url, A, seg(1), 20)).status, 201); assert.equal((await put(url, A, key, 20)).status, 201);
+    assert.equal((await erase(url, A, null)).status, 403, 'the pass alone does not erase the space');
+    assert.equal((await unkey(url, A, key, null)).status, 403, "nor a file's key");
+    assert.equal((await erase(url, A, KEEPER('9'))).status, 403, 'nor the pass with a keeper of its own');
+    assert.equal((await erase(url, A, await BX.pinOf(KEEPER('a')))).status, 403, 'nor the fingerprint the put carried');
+    assert.equal((await unkey(url, A, key, KEEPER('9'))).status, 403);
+    assert.equal(held(), 2);
+    assert.equal((await unkey(url, A, key, KEEPER('a'))).status, 200, 'the keeper removes a file\'s key'); assert.equal(held(), 1);
+  });
+  test(`${kind}: the keeper is the one the box was started with, and a later put cannot change it`, async () => {
+    const { url, held } = await start(), A = PASS('a');
+    assert.equal((await put(url, A, seg(1), 20)).status, 201);
+    assert.equal((await put(url, A, seg(2), 20, { [BX.PIN_HEADER]: await BX.pinOf(KEEPER('9')) })).status, 201, 'a guest can add, naming a keeper of its own');
+    assert.equal((await erase(url, A, KEEPER('9'))).status, 403, 'and it opens nothing');
+    assert.equal(held(), 2);
+    assert.equal((await erase(url, A, KEEPER('a'))).status, 200);
+  });
+  test(`${kind}: a box that was there before keepers is kept from the first put that names one`, async () => {
+    const { url, held } = await start(), A = PASS('a');
+    assert.equal((await put(url, A, seg(1), 20, {})).status, 201);
+    assert.equal((await put(url, A, seg(2), 20)).status, 201, 'the maker syncs once more, naming its keeper');
+    assert.equal((await erase(url, A, null)).status, 403, 'and the pass alone no longer erases it');
+    assert.equal(held(), 2);
+    assert.equal((await erase(url, A, KEEPER('a'))).status, 200);
+  });
+  test(`${kind}: the keeper erases that box and nothing else; no pass, or someone else's, erases nothing of it`, async () => {
     const { url, held } = await start(), A = PASS('a'), B = PASS('b'), file = `blob/${'e'.repeat(64)}`;
     assert.equal((await put(url, A, seg(1), 20)).status, 201); assert.equal((await put(url, A, file, 20)).status, 201); assert.equal((await put(url, B, seg(1), 20)).status, 201);
     assert.equal((await fetch(`${url}/o/${encodeURIComponent(file)}`)).status, 200, 'a file link opens with no pass');
@@ -73,6 +102,23 @@ for (const [kind, start] of Object.entries({ 'relay.mjs': memory, 'Cloudflare Wo
 }
 
 // ---- through the engine ----
+test('a view-only link and an edit link both leave the relay copy where it is; the device that made the space can remove it', async () => {
+  const r = await startRelay(); closers.push(() => r.close());
+  const O = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, syncMs: 3_600_000 }); opened.push(O);
+  O.append('ws+', { id: 'w1', name: 'everything' }); await O.settle();
+  const routes = [`relay:${r.url}`], view = await O.mirrorLink({ routes }); await O.syncOnce();
+  const held = r.store.size; assert.ok(held > 0);
+  const V = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, syncMs: 3_600_000, join: view }); opened.push(V);
+  const E = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, syncMs: 3_600_000, join: await O.share({ routes }) }); opened.push(E);
+  for (const [who, s] of [['view-only', V], ['edit', E]]) {
+    await s.syncOnce();
+    const before = r.store.size, out = await s.eraseFrom(routes[0]);
+    assert.equal(out.erased, false, who); assert.match(out.why, /only the device that made this space/, who);
+    assert.equal(r.store.size, before, who);
+  }
+  assert.deepEqual(await O.eraseFrom(routes[0]), { erased: true }); assert.equal(r.store.size, 0);
+});
+
 const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
 const open = async (o = {}) => { const s = await openSpace({ holdEverything: true, name: 'home', ...mk(), cells, autosync: false, syncMs: 3_600_000, ...o }); opened.push(s); return s; };
 const relay = async () => { const r = await startRelay(); closers.push(() => r.close()); return r; };

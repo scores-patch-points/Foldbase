@@ -4,7 +4,7 @@
 // Each space has its own box, opened by a pass (app/keys/def-ground/box.mjs): without one nothing can be listed, read or put, apart from a shared file by its exact
 // name and a one-time pairing drop. With the secret RELAY_KEY set, only a request carrying it can start a NEW box; without it anyone may start their own.
 // With the variable WORK set to 1 (and no RELAY_KEY), starting a box and filling one past its allowance cost the sender some work (app/relay-work.mjs). Off unless set.
-import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONLY } from '../../app/keys/def-ground/box.mjs';
+import { PASS_HEADER, KEY_HEADER, KEEPER_HEADER, PIN_HEADER, boxOf, isFileName, isOwner, pinSent, noRemoving, NO_PASS, OWNER_ONLY } from '../../app/keys/def-ground/box.mjs';
 import { parseAllow, allows, clientAddress } from '../../app/gate.mjs';
 import { pull } from '../../app/pull.mjs';
 import { limits as limitsOf, fromVars, mayPut, mayPair } from '../../app/limits.mjs';
@@ -25,7 +25,15 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS boxed_name ON boxed (name)',
   // what each box holds and when it was last put into, so a put need not add up the box (app/limits.mjs). A box from before this table is counted once, on its next put.
   'CREATE TABLE IF NOT EXISTS box_use (box TEXT PRIMARY KEY, bytes INTEGER NOT NULL, objects INTEGER NOT NULL, last INTEGER NOT NULL)',
+  // the keeper's fingerprint, from the first put that named one (app/keys/def-ground/box.mjs): from then on nothing of the box is removed without the keeper
+  'CREATE TABLE IF NOT EXISTS box_keeper (box TEXT PRIMARY KEY, pin TEXT NOT NULL)',
 ];
+/** what to answer a removal from `box` that may not go ahead, or null. A box that holds nothing has nothing to refuse. */
+async function noRemovingFrom(env, request, box) {
+  if (!await env.DB.prepare('SELECT 1 AS y FROM boxed WHERE box = ? LIMIT 1').bind(box).first()) return null;
+  const row = await env.DB.prepare('SELECT pin FROM box_keeper WHERE box = ?').bind(box).first();
+  return noRemoving(row && row.pin, request.headers.get(KEEPER_HEADER));
+}
 // the limits (app/limits.mjs) come from Worker variables: BOX_MB, MAX_BOXES, RELAY_MB, BOX_OBJECTS, MAX_PAIRS, IDLE_DAYS. Idle expiry is off unless set, so nothing is let go that the operator did not ask for.
 // Idle here means no put: a box that is only read is not counted as used. Counts are checked then written, so a burst of puts at once can pass a limit by a few objects.
 const limitsFor = (env) => limitsOf(fromVars(env));
@@ -33,7 +41,7 @@ const limitsFor = (env) => limitsOf(fromVars(env));
 async function sweepIdle(env, L, now) {
   if (!L.idleMs) return;
   const { results } = await env.DB.prepare('SELECT box FROM box_use WHERE last < ? ORDER BY last LIMIT 20').bind(now - L.idleMs).all();
-  for (const r of results) await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(r.box)]);
+  for (const r of results) await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM box_keeper WHERE box = ?').bind(r.box)]);
 }
 const made = new WeakMap();   // the tables are made on first use too, so a deploy that skipped the migration still works
 function ready(env) {
@@ -108,10 +116,11 @@ export default {
       await ready(env);
 
       if (object[1] === undefined) {
-        // the people whose data it is can have the relay forget it: whoever holds the space's pass erases that box and the file links made from it (see app/relay.mjs for why, and its limits)
+        // the device that made the space can have the relay forget it: with the box's keeper it erases that box and the file links made from it (see app/relay.mjs for why, and its limits)
         if (request.method === 'DELETE') {
           if (!box) return say(401, NO_PASS);
-          await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(box)]);
+          const no = await noRemovingFrom(env, request, box); if (no) return say(no.status, no.why);
+          await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM box_keeper WHERE box = ?').bind(box)]);
           return say(200, 'erased');
         }
         if (request.method !== 'GET') return say(405, 'method not allowed');
@@ -130,9 +139,10 @@ export default {
             || await env.DB.prepare('SELECT value FROM boxed WHERE name = ? ORDER BY rowid LIMIT 1').bind(name).first();
         return !row || row.value == null ? say(404, 'no such object') : bytes(row.value);
       }
-      // the only thing that is ever removed is a content key (a key/ object), by whoever holds the space's pass
+      // besides a whole box, the only thing that is ever removed is a content key (a key/ object), with the same keeper
       if (request.method === 'DELETE' && name.startsWith('key/')) {
         if (!box) return say(401, NO_PASS);
+        const no = await noRemovingFrom(env, request, box); if (no) return say(no.status, no.why);
         const gone = await env.DB.prepare('DELETE FROM boxed WHERE box = ? AND name = ? RETURNING LENGTH(value) AS n').bind(box, name).first();
         if (gone) await env.DB.prepare('UPDATE box_use SET bytes = MAX(bytes - ?, 0), objects = MAX(objects - 1, 0) WHERE box = ?').bind(gone.n || 0, box).run();
         return say(200, 'gone');
@@ -159,7 +169,9 @@ export default {
         }
         const no = mayPut(L, { size: body.byteLength, use, isNew, boxes, total });
         if (no) return say(no.status, no.why);
+        const pin = pinSent(request.headers.get(PIN_HEADER));
         await env.DB.batch([
+          ...(pin ? [env.DB.prepare('INSERT OR IGNORE INTO box_keeper (box, pin) VALUES (?, ?)').bind(box, pin)] : []),
           env.DB.prepare('INSERT INTO boxed (box, name, value) VALUES (?, ?, ?)').bind(box, name, body),
           env.DB.prepare('INSERT INTO box_use (box, bytes, objects, last) VALUES (?, ?, ?, ?) ON CONFLICT (box) DO UPDATE SET bytes = bytes + ?, objects = objects + 1, last = ?')
             .bind(box, use.bytes + body.byteLength, use.objects + 1, now, body.byteLength, now),

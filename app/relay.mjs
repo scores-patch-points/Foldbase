@@ -7,7 +7,7 @@
 // With no owner key, starting a box and filling one past its allowance cost the sender some work (relay-work.mjs), so that one flooder cannot fill the relay for everyone. EODB_WORK=0 turns that off.
 import http from 'node:http';
 import os from 'node:os';
-import { PASS_HEADER, KEY_HEADER, boxOf, isFileName, isOwner, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
+import { PASS_HEADER, KEY_HEADER, KEEPER_HEADER, PIN_HEADER, boxOf, isFileName, isOwner, pinSent, noRemoving, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
 import { pull as pullFetch } from './pull.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
 import { DAY, DEFAULTS, limits as limitsOf, fromVars, mayPut, mayPair, expired } from './limits.mjs';
@@ -26,13 +26,14 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
   const use = new Map();     // box -> { bytes, last }: what it holds and when it was last touched
   const files = new Map();   // file object name -> the first bytes put under it, for a reader who has only a file link
   const fileBox = new Map(); // file object name -> the box that put it, so a box that goes takes its file links with it
+  const pins = new Map();    // box -> the keeper's fingerprint, from the first put that named one (box.mjs): from then on nothing of the box is removed without the keeper
   const pairs = new Map();   // one-time pairing drops: collected once, within ten minutes, never listed
   let total = 0, swept = 0;  // bytes held by every box
   const touch = (box) => { const u = use.get(box); if (u) u.last = now(); };
   const forget = (box) => {
     const m = boxes.get(box); if (!m) return;
     for (const n of m.keys()) if (fileBox.get(n) === box) { files.delete(n); fileBox.delete(n); }
-    total -= use.get(box)?.bytes || 0; boxes.delete(box); use.delete(box);
+    total -= use.get(box)?.bytes || 0; boxes.delete(box); use.delete(box); pins.delete(box);
   };
   /** let go of boxes nobody has touched for longer than this relay keeps one (at most once a minute unless `force`) */
   const sweep = (force) => { const t = now(); if (!force && t - swept < 60_000) return; swept = t; for (const [box, u] of [...use]) if (expired(L, u.last, t)) forget(box); };
@@ -57,9 +58,13 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       return read(req, PAIR_MAX, send, (body) => { if (pairs.has(drop)) return send(409, 'taken'); pairs.set(drop, { body, expires: now() + PAIR_MS }); send(201, 'created'); });
     }
     if (name === null) {
-      // the people whose data it is can have the relay forget it: whoever holds the space's pass erases that box, and the file links made from it. A device that is still using this relay
+      // the device that made the space can have the relay forget it: with that box's keeper it erases the box and the file links made from it (box.mjs). A device that is still using this relay
       // puts its copy back on its next sync, so erasing is for leaving it (the engine's removeRoute does both). The relay can only be asked: it cannot prove it forgot, and what it held was sealed.
-      if (req.method === 'DELETE') { if (!box) return refuse(401, NO_PASS); forget(box); return send(200, 'erased'); }
+      if (req.method === 'DELETE') {
+        if (!box) return refuse(401, NO_PASS);
+        if (boxes.has(box)) { const no = await noRemoving(pins.get(box), req.headers[KEEPER_HEADER]); if (no) return refuse(no.status, no.why); }
+        forget(box); return send(200, 'erased');
+      }
       if (req.method !== 'GET') return refuse(405, 'method not allowed');
       return box ? send(200, JSON.stringify([...(boxes.get(box)?.keys() || [])]), 'application/json') : refuse(401, NO_PASS);
     }
@@ -68,9 +73,10 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       const b = box ? boxes.get(box)?.get(name) : files.get(name);
       return b ? send(200, b, 'application/octet-stream') : send(404, 'no such object');
     }
-    // the only thing that is ever removed is a content key (a key/ object), by whoever holds the space's pass: everything else stays as it was put
+    // besides a whole box, the only thing that is ever removed is a content key (a key/ object), with the same keeper: everything else stays as it was put
     if (req.method === 'DELETE' && name.startsWith('key/')) {
       if (!box) return refuse(401, NO_PASS);
+      if (boxes.has(box)) { const no = await noRemoving(pins.get(box), req.headers[KEEPER_HEADER]); if (no) return refuse(no.status, no.why); }
       const gone = boxes.get(box)?.get(name);
       if (gone) { boxes.get(box).delete(name); use.get(box).bytes -= gone.length; total -= gone.length; }
       return send(200, 'gone');
@@ -98,6 +104,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       if (isNew) sweep(true);   // make room before saying no
       const no = mayPut(L, { size: body.length, use: { bytes: use.get(box)?.bytes || 0, objects: boxes.get(box)?.size || 0 }, isNew, boxes: boxes.size, total });
       if (no) return send(no.status, no.why);
+      if (!pins.has(box) && pinSent(req.headers[PIN_HEADER])) pins.set(box, pinSent(req.headers[PIN_HEADER]));
       const mine = boxes.get(box) || new Map(); mine.set(name, body); boxes.set(box, mine);
       use.set(box, { bytes: (use.get(box)?.bytes || 0) + body.length, last: now() }); total += body.length;
       if (isFileName(name) && !files.has(name)) { files.set(name, body); fileBox.set(name, box); }
