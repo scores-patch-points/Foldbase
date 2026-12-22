@@ -124,6 +124,8 @@ export const ACTS = [
     'Makes a place reachable that a browser cannot reach alone.'),
   A('add-device', 'provision', 'CON·Figure', 'spec', 'built', 'none', ['engine.mjs', 'async share('],
     'Gives one new device its way into the space (the grant).'),
+  A('share-login', 'seal', 'CON·Figure', 'nominated', 'partly', 'hybrid', ['keys/con-figure/login-grant.mjs', 'export async function grantLogin'],
+    'The owner\'s device offers a saved login to another device of the space: by default the owner\'s device keeps the secret and makes the call for it (the other device sends a sealed request, gets a sealed answer, and can be stopped with one retract); or, only after a warning is acknowledged, the secret itself is sealed to it. A random capability sealed to the recipient\'s device key, not a writer name, says who may spend the offer.', 'Partly: the module and its tests (PQ-FOLD-2026-12-22.md). Only the device that made the space can offer, for now; no page uses it; two tabs of the owner may both answer one call; the owner\'s device must be open and online; a device given the secret keeps it whatever is revoked.'),
   A('wrap-to-device', 'seal', 'CON·Figure', 'nominated', 'built', 'hybrid', ['keys/con-figure/pq-wrap.mjs', 'export async function wrapKey'],
     'Seals the space key to one device\'s published key: the key half of a grant.'),
   A('bind-passkey', 'seal', 'CON·Figure', 'nominated', 'built', 'symmetric', ['keys/con-figure/passkey.mjs', 'async function lockingKey'],
@@ -189,7 +191,7 @@ export const GAPS = {
 export const MOVED = {
   'eva-pattern': { 'pin-head.mjs': 'it holds a history to the tip ids a device recorded' },
   'syn-pattern': { 'fold-ratchet.mjs': 'it composes several devices\' shared ratchet state from the log they hold' },
-  'con-figure': { 'pq-wrap.mjs': 'it binds one key to one device', 'account-pockets.mjs': 'it binds a device to a node in one pocket', 'passkey.mjs': 'it binds one passkey to one space on this device' },
+  'con-figure': { 'login-grant.mjs': 'it offers one saved login to one device', 'pq-wrap.mjs': 'it binds one key to one device', 'account-pockets.mjs': 'it binds a device to a node in one pocket', 'passkey.mjs': 'it binds one passkey to one space on this device' },
   'ins-figure': {
     'envelope.mjs': 'it makes one sealed object', 'link.mjs': 'it makes an offer under a password', 'welcome.mjs': 'it makes an offer sealed to a device', 'beside.mjs': 'it makes an offer shown on a screen',
     'beside-carry.mjs': 'it carries that offer', 'pim-seal.mjs': 'it makes the mail key', 'agent-seal.mjs': 'it makes the agent\'s sealed files', 'live-crypto.mjs': 'it makes a sealed stream chunk',

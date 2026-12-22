@@ -14,7 +14,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 - `declared`: the code says it itself (a kind's `cell`, a module header).
 - `nominated`: my reading, where neither covers the act. A proposal and nothing more.
 
-71 acts (49 encryption, 22 provisioning) fill 26 of 27 cells; 1 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 40 `nominated`; 27 are only partly built (marked ~).
+72 acts (50 encryption, 22 provisioning) fill 26 of 27 cells; 1 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 41 `nominated`; 28 are only partly built (marked ~).
 
 ## The cube
 
@@ -24,7 +24,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | **SIG** | `agent-want` ~ | `read-audit` ~<br>`stay-unlocked` | `key-age` ~<br>`learn-lease-narrowing` ~<br>`learn-rekey-rhythm` ~ |
 | **INS** | `make-space`<br>`space-key`<br>`workspace-key`<br>`provision-relay` ~ | `device-wrap-key`<br>`seal-object`<br>`sign-entry`<br>`offer-by-password`<br>`offer-to-device` ~<br>`offer-beside`<br>`carry-beside` ~<br>`offer-bearer-link`<br>`mail-key`<br>`workspace-seal`<br>`stream-seal`<br>`form-seal`<br>`recover-from-route`<br>`pq-cosign` ~<br>`held-receipt`<br>`introduce-direct` ~<br>`leave-introduction`<br>`pair-devices` | `found-account` ~<br>`sign-in-with-key`<br>`private-ratchet` ~<br>`recovery-phrase` |
 | **SEG** | `agent-gate` ~<br>`destroy-own-keys` | `delete-for-good`<br>`shred-at-a-place`<br>`split-root` ~<br>`split-key` ~<br>`remove-device` | `cut-person` ~ |
-| **CON** | `add-route` | `add-device`<br>`wrap-to-device`<br>`bind-passkey`<br>`pin-pq-key` ~<br>`bind-node` | `map-membership` ~ |
+| **CON** | `add-route` | `add-device`<br>`share-login` ~<br>`wrap-to-device`<br>`bind-passkey`<br>`pin-pq-key` ~<br>`bind-node` | `map-membership` ~ |
 | **SYN** | `join-spaces` ~<br>`joined-read` ~ | **gap** (none-found) | `fold-ratchet` ~ |
 | **DEF** | `relay-pass`<br>`set-rules` | `publish-wrap-key` | `agent-lease` ~ |
 | **EVA** | `settle-revoke-clash` ~ | `open-object`<br>`verify-entry`<br>`check-lease`<br>`prove-membership-nearby`<br>`compare-code` | `pin-history` ~<br>`agree-on-head` ~ |
@@ -47,7 +47,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `SEG·Figure` | Differentiate · Structure · Link · Dissecting | `delete-for-good` (spec)<br>`shred-at-a-place` (nominated)<br>`split-root` (nominated, partly)<br>`split-key` (nominated, partly)<br>`remove-device` (spec) | `keys/seg-figure/sealed.mjs`<br>`keys/seg-figure/file-record.mjs`<br>`keys/seg-figure/root-split.mjs`<br>`hyphae/vault.mjs`<br>`engine.mjs` |
 | `SEG·Pattern` | Differentiate · Structure · Network · Unraveling | `cut-person` (spec, partly) | `engine.mjs` |
 | `CON·Ground` | Relate · Structure · Field · Tending | `add-route` (spec) | `engine.mjs` |
-| `CON·Figure` | Relate · Structure · Link · Binding | `add-device` (spec)<br>`wrap-to-device` (nominated)<br>`bind-passkey` (nominated)<br>`pin-pq-key` (nominated, partly)<br>`bind-node` (nominated) | `engine.mjs`<br>`keys/con-figure/pq-wrap.mjs`<br>`keys/con-figure/passkey.mjs`<br>`keys/ins-figure/pq-sign.mjs`<br>`keys/con-figure/account-pockets.mjs` |
+| `CON·Figure` | Relate · Structure · Link · Binding | `add-device` (spec)<br>`share-login` (nominated, partly)<br>`wrap-to-device` (nominated)<br>`bind-passkey` (nominated)<br>`pin-pq-key` (nominated, partly)<br>`bind-node` (nominated) | `engine.mjs`<br>`keys/con-figure/login-grant.mjs`<br>`keys/con-figure/pq-wrap.mjs`<br>`keys/con-figure/passkey.mjs`<br>`keys/ins-figure/pq-sign.mjs`<br>`keys/con-figure/account-pockets.mjs` |
 | `CON·Pattern` | Relate · Structure · Network · Tracing | `map-membership` (declared, partly) | `hyphae/commons.mjs` |
 | `SYN·Ground` | Generate · Structure · Field · Cultivating | `join-spaces` (spec, partly)<br>`joined-read` (nominated, partly) | `hyphae/splice.mjs`<br>`splice-keys.mjs` |
 | `SYN·Figure` | Generate · Structure · Link · Making | **gap** (none-found) | |
@@ -112,6 +112,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `cut-person` | `SEG·Pattern` | provisioning | Removes a person and everything they brought in, at once (the Pruner). *Only the founder of a pocket can do it; a guest gets NOT_FOUNDER (a typed gap in the test).* | partly | none | `engine.mjs` |
 | `add-route` | `CON·Ground` | provisioning | Makes a place reachable that a browser cannot reach alone. | built | none | `engine.mjs` |
 | `add-device` | `CON·Figure` | provisioning | Gives one new device its way into the space (the grant). | built | none | `engine.mjs` |
+| `share-login` | `CON·Figure` | encryption | The owner's device offers a saved login to another device of the space: by default the owner's device keeps the secret and makes the call for it (the other device sends a sealed request, gets a sealed answer, and can be stopped with one retract); or, only after a warning is acknowledged, the secret itself is sealed to it. A random capability sealed to the recipient's device key, not a writer name, says who may spend the offer. *Partly: the module and its tests (PQ-FOLD-2026-12-22.md). Only the device that made the space can offer, for now; no page uses it; two tabs of the owner may both answer one call; the owner's device must be open and online; a device given the secret keeps it whatever is revoked.* | partly | hybrid | `keys/con-figure/login-grant.mjs` |
 | `wrap-to-device` | `CON·Figure` | encryption | Seals the space key to one device's published key: the key half of a grant. | built | hybrid | `keys/con-figure/pq-wrap.mjs` |
 | `bind-passkey` | `CON·Figure` | encryption | A passkey that gives back the same 32 bytes (WebAuthn prf) locks a space's password on this device, so the person opens it with a fingerprint, a face or a security key. *The password still works, and a passkey belongs to the web address it was made on (its header).* | built | symmetric | `keys/con-figure/passkey.mjs` |
 | `pin-pq-key` | `CON·Figure` | provisioning | The first post-quantum key a verifier sees for a device is pinned; a later one is taken only if the pinned key signed it, and two successors are a fork the owner settles. *Trust on first use: a forger who has the machine BEFORE the first sight can pin their own key. Not wired (see pq-cosign).* | partly | forgery | `keys/ins-figure/pq-sign.mjs` |
@@ -164,6 +165,7 @@ Acts that are only partly built (each is a gap inside a filled cell):
 - `split-root` in `SEG·Figure`: Partly: the math and the wrapper, tested (PQ-FOLD-2026-12-22.md, F4). No device keeps a share, no share is wrapped to another device's key, and no one has chosen k and n. Information-theoretic below k, so the one act here a quantum computer cannot help against.
 - `split-key` in `SEG·Figure`: Built and tested. Since 2026-12-22 keys/seg-figure/root-split.mjs imports it (the root split); no device or engine path calls that, so no vault space exists yet.
 - `cut-person` in `SEG·Pattern`: Only the founder of a pocket can do it; a guest gets NOT_FOUNDER (a typed gap in the test).
+- `share-login` in `CON·Figure`: Partly: the module and its tests (PQ-FOLD-2026-12-22.md). Only the device that made the space can offer, for now; no page uses it; two tabs of the owner may both answer one call; the owner's device must be open and online; a device given the secret keeps it whatever is revoked.
 - `pin-pq-key` in `CON·Figure`: Trust on first use: a forger who has the machine BEFORE the first sight can pin their own key. Not wired (see pq-cosign).
 - `map-membership` in `CON·Pattern`: Shows the devices and places this device knows of, not who can reach whom (node-roles-data.mjs).
 - `join-spaces` in `SYN·Ground`: Not built: a device of one pocket asking to join the other from inside it.
@@ -178,7 +180,7 @@ Acts that are only partly built (each is a gap inside a filled cell):
 
 Reasoning and rollout are in `QUANTUM.md` (the root of the repo). Here only where each class sits:
 
-- **hybrid** (closed): `device-wrap-key`, `offer-to-device`, `mail-key`, `wrap-to-device`, `joined-read`, `publish-wrap-key`, `lock-one`, `rotate-era`, `rekey-group`
+- **hybrid** (closed): `device-wrap-key`, `offer-to-device`, `mail-key`, `share-login`, `wrap-to-device`, `joined-read`, `publish-wrap-key`, `lock-one`, `rotate-era`, `rekey-group`
 - **symmetric** (no asymmetric agreement here): `stay-unlocked`, `space-key`, `workspace-key`, `seal-object`, `offer-by-password`, `workspace-seal`, `recover-from-route`, `sign-in-with-key`, `private-ratchet`, `recovery-phrase`, `delete-for-good`, `shred-at-a-place`, `split-root`, `split-key`, `bind-passkey`, `fold-ratchet`, `relay-pass`, `open-object`, `prove-membership-nearby`, `pin-history`, `add-password`
 - **broken** (open: P-256 key agreement. **Typed gap.**): `form-seal`
 - **forgery** (a signature: needs the computer at attack time. **Typed gap** (no ML-DSA vendored).): `sign-entry`, `stream-seal`, `pq-cosign`, `held-receipt`, `introduce-direct`, `leave-introduction`, `pair-devices`, `found-account`, `pin-pq-key`, `bind-node`, `join-spaces`, `verify-entry`, `agree-on-head`
@@ -232,6 +234,7 @@ Moved into `app/keys/<cell>/` (file names unchanged; every import, test, install
 
 - `app/keys/eva-pattern/pin-head.mjs` (EVA·Pattern): it holds a history to the tip ids a device recorded
 - `app/keys/syn-pattern/fold-ratchet.mjs` (SYN·Pattern): it composes several devices' shared ratchet state from the log they hold
+- `app/keys/con-figure/login-grant.mjs` (CON·Figure): it offers one saved login to one device
 - `app/keys/con-figure/pq-wrap.mjs` (CON·Figure): it binds one key to one device
 - `app/keys/con-figure/account-pockets.mjs` (CON·Figure): it binds a device to a node in one pocket
 - `app/keys/con-figure/passkey.mjs` (CON·Figure): it binds one passkey to one space on this device
