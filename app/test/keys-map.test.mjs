@@ -88,7 +88,7 @@ test('quantum: each act whose key agreement a recorded copy breaks is named in Q
   const doc = fs.readFileSync(path.join(root, 'QUANTUM.md'), 'utf8'), q = quantumClasses(cells);
   assert.ok(q.broken.length >= 1, 'control: there is a broken act (the form seal)');
   for (const a of q.broken) assert.ok(doc.includes(path.basename(a.where[0])), `${a.id} is broken and QUANTUM.md does not name ${path.basename(a.where[0])}`);
-  assert.ok(q.mixed.length >= 1 && q.hybrid.length === 0, 'no act is wholly hybrid yet: a device that published P-256 before stays on it (pq-wired.test.mjs holds that as a todo)');
+  assert.ok(q.hybrid.length >= 1 && q.mixed.length === 0, 'every key agreement act is hybrid: the P-256 path was deleted on 2026-12-22 (no-classical-kex.test.mjs holds it)');
   assert.equal(Object.values(q).reduce((s, l) => s + l.length, 0), ACTS.length, 'each act is in exactly one class');
 });
 

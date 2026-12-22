@@ -1,7 +1,7 @@
 // The device key agreement is post-quantum for a device made now: pq-wrap.mjs, wired into the engine. Before this, pq-wrap.mjs was built and tested and nothing called it, so every key change and every
 // sealed invitation was a P-256 key agreement that a recorded copy would hand to a quantum adversary (QUANTUM.md).
 // What is attacked: a new device that still publishes a P-256 key; a key change that still wraps to a hybrid device with P-256; a hybrid wrap that opens where it was not made for, or loses its suite and is read
-// as the old kind; a pocket with both kinds of device; and the framing `reseal.mjs` reads a wrap by (its constants are repeated there, so this fails if they drift). Exploratory sizes are printed, not asserted.
+// as the old kind; a store an older build left behind (its P-256 slots are ignored, never loaded); and the framing `reseal.mjs` reads a wrap by (its constants are repeated there, so this fails if they drift). Exploratory sizes are printed, not asserted.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,11 +24,11 @@ const add = (s, n) => s.append('ws+', { id: n.replace(/ /g, '-'), name: n });
 const unhex = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));   // regex-ok: hex
 after(() => { for (const s of opened) s.close(); server.closeAllConnections(); server.close(); });
 
-/** a device that was made before this change: its store already holds a P-256 box key, as every existing device's does */
-async function legacyDevice() {
-  const b = mk(), st = await B.openBrowserStore({ name: 'home', backend: b.backend }), k = await PQ.newLegacyBox();
-  await st.putSecret('box-private', k.pkcs8); await st.putSecret('box-public', unhex(k.pub));
-  return { b, pub: k.pub };
+/** a device whose store an OLDER BUILD left a P-256 box key in (its slots hold bytes of the old shapes). Nothing reads them now: the device makes a hybrid key (PQ-FOLD-2026-12-22.md, F3). */
+async function oldBuildDevice() {
+  const b = mk(), st = await B.openBrowserStore({ name: 'home', backend: b.backend });
+  await st.putSecret('box-private', Uint8Array.from({ length: 138 }, (_, i) => (i * 5 + 3) % 256)); await st.putSecret('box-public', Uint8Array.from({ length: 65 }, (_, i) => i + 4));
+  return { b };
 }
 async function network() {
   if (!base) { await new Promise((r) => server.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${server.address().port}`; }   // one relay for the file: a server listens once
@@ -40,7 +40,6 @@ const rekeyOf = (F) => core.entries(F._handle).find((e) => e.kind === 'rekey');
 test('a device made now publishes a hybrid (X-Wing) box key, and the others see it as one to write to', async () => {
   const { F, link } = await network(), K = await open({ join: link }); await sync(K, F, K, F);
   assert.ok(PQ.isHybridKey(F.boxPublic) && PQ.isHybridKey(K.boxPublic), 'a device made now has a hybrid key (the falsifier: a P-256 point here)');
-  assert.ok(!PQ.isLegacyKey(F.boxPublic) && !PQ.isLegacyKey(K.boxPublic));
   const m = F.members(); assert.equal(m.length, 2, 'the founder and the guest, each with a key to be written to');
   assert.ok(m.every((x) => PQ.isHybridKey(x.box)), 'every key a member sees is hybrid');
 });
@@ -76,38 +75,33 @@ test('a hybrid wrap that loses its suite is not read as the old kind: it fails c
   await assert.rejects(() => K.openSealed(relabelled), 'without its suite a hybrid wrap is a malformed old one: refused, never opened some other way');
 });
 
-test('a pocket of both kinds: the older device keeps its P-256 key and still receives the key change, the newer one gets the hybrid wrap', async () => {
-  const { F, link } = await network(), old = await legacyDevice();
+test('a device whose store an older build left a P-256 key in makes a hybrid key and is wrapped to like any other: the old slots are never loaded', async () => {
+  const { F, link } = await network(), old = await oldBuildDevice();
   const K = await open({ join: link }, old.b), M = await open({ join: link }), L = await open({ join: link }); await sync(K, M, L, F, K, M, L, F);
-  assert.equal(K.boxPublic, old.pub, 'the device that already had a key keeps the one it published (a changed key would void every code compared for it)');
-  assert.ok(PQ.isLegacyKey(K.boxPublic) && PQ.isHybridKey(M.boxPublic));
-  assert.ok(F.devices().every((d) => d.ready), 'both kinds are ready to receive a key');
+  assert.ok(PQ.isHybridKey(K.boxPublic) && PQ.isHybridKey(M.boxPublic), 'the device with the old slots published a hybrid key');
+  assert.ok(F.devices().every((d) => d.ready), 'every device is ready to receive a key');
   assert.equal((await F.removeDevices([L.devicePub])).removed, 1);
-  const wraps = rekeyOf(F).body.wraps, mine = (d) => wraps[d.devicePub];
-  assert.equal(mine(M).s, 'xw1'); assert.equal(mine(K).s, undefined, 'the older device is wrapped the older way: it cannot read the other kind');
-  assert.equal(mine(K).eph.length, 130);
+  const wraps = rekeyOf(F).body.wraps;
+  assert.equal(wraps[M.devicePub].s, 'xw1'); assert.equal(wraps[K.devicePub].s, 'xw1', 'every wrap is hybrid: there is no older way to write one');
   add(F, 'after removal'); await sync(F); await sync(K, M, K, M);
   assert.ok(names(K).includes('after removal') && names(M).includes('after removal'), 'both read what follows');
-  assert.equal(await K.openSealed(await F.sealFor(old.pub, 'to the older device')), 'to the older device', 'a sealed message to the older key still opens');
 });
 
-test('the framing reseal.mjs reads a device wrap by: a hybrid wrap is 1215 bytes and a P-256 one 157, and both round-trip', async () => {
-  const { F, link } = await network(), old = await legacyDevice(), K = await open({ join: link }, old.b), M = await open({ join: link }); await sync(K, M, F, K, M, F);
+test('the framing reseal.mjs reads a device wrap by: a hybrid wrap is 1215 bytes and round-trips, and a frame in any other shape (a 157-byte P-256 one) is refused', async () => {
+  const { F, link } = await network(), K = await open({ join: link }), M = await open({ join: link }); await sync(K, M, F, K, M, F);
   const secret = Uint8Array.from({ length: 32 }, (_, i) => i * 7 + 1);
-  const toHybrid = await deviceWrap(F).to(M.boxPublic)(secret), toOld = await deviceWrap(F).to(K.boxPublic)(secret);
+  const toHybrid = await deviceWrap(F).to(M.boxPublic)(secret);
   assert.equal(toHybrid.length, 3 + PQ.KEM.cipherText + 12 + 80, '"XW1", the KEM ciphertext, an IV, and 64 characters of key with a 16-byte tag');
-  assert.equal(toOld.length, 157);
-  assert.deepEqual(await deviceWrap(M).unwrap(toHybrid), secret); assert.deepEqual(await deviceWrap(K).unwrap(toOld), secret);
+  assert.deepEqual(await deviceWrap(M).unwrap(toHybrid), secret);
   assert.equal(await deviceWrap(K).unwrap(toHybrid), null, 'a device that cannot open it says so, and nothing else');
   assert.equal(await deviceWrap(M).unwrap(toHybrid.subarray(0, 600)), null, 'a cut wrap is refused');
+  assert.equal(await deviceWrap(M).unwrap(Uint8Array.from({ length: 157 }, (_, i) => (i === 0 ? 4 : i))), null, 'a frame of the old 157-byte shape is refused, not read');
 });
 
-test('cost, exploratory (one run, this machine): what a key change writes for a hybrid device against an older one', async (t) => {
-  const { F, link } = await network(), old = await legacyDevice(), K = await open({ join: link }, old.b), M = await open({ join: link }), L = await open({ join: link }); await sync(K, M, L, F, K, M, L, F);
+test('cost, exploratory (one run, this machine): what a key change writes for a hybrid device', async (t) => {
+  const { F, link } = await network(), K = await open({ join: link }), M = await open({ join: link }), L = await open({ join: link }); await sync(K, M, L, F, K, M, L, F);
   await F.removeDevices([L.devicePub]);
   const w = rekeyOf(F).body.wraps, size = (x) => JSON.stringify(x).length;
-  t.diagnostic(`rekey wrap as stored (JSON): hybrid ${size(w[M.devicePub])} bytes, older ${size(w[K.devicePub])} bytes; a hybrid box-key entry carries ${M.boxPublic.length} characters, an older one ${K.boxPublic.length}`);
-  assert.ok(size(w[M.devicePub]) > size(w[K.devicePub]), 'the hybrid wrap is the larger: that is the price, said, not hidden');
+  t.diagnostic(`rekey wrap as stored (JSON): ${size(w[M.devicePub])} bytes; a hybrid box-key entry carries ${M.boxPublic.length} characters`);
+  assert.ok(size(w[M.devicePub]) > 2000, 'the price of the one suite, said and not hidden');
 });
-
-test('typed gap: a device that already published a P-256 key stays on it until its person moves it', { todo: 'moving an existing device to the hybrid key changes the key that welcome.mjs deviceCode hashes and stillVerified compares, so every code a person compared for it stops matching: that step needs the owner\'s decision (re-compare, or a continuity record). Until then a wrap recorded to an older device is not quantum-safe.' }, () => { assert.fail('not built'); });

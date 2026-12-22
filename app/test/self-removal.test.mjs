@@ -93,13 +93,13 @@ test('3b. a kill destroys the hybrid box key too: what was sealed to the device 
   await assert.rejects(A2.openSealed(sealed), 'what was sealed to the killed device does not open');
 });
 
-test('3c. a device restarted after a kill has a box key of its own, a new device made now and an older P-256 device alike', async () => {
-  const fresh = mk(), legacy = mk();
-  const st = await B.openBrowserStore({ name: 'eodb', backend: legacy.backend }), k = await PQ.newLegacyBox();
-  await st.putSecret('box-private', k.pkcs8); await st.putSecret('box-public', new Uint8Array(Buffer.from(k.pub, 'hex')));
-  for (const [b, kind] of [[fresh, 'hybrid'], [legacy, 'P-256']]) {
+test('3c. a device restarted after a kill has a box key of its own, a new device made now and a store an older build left P-256 slots in alike', async () => {
+  const fresh = mk(), leftover = mk();
+  const st = await B.openBrowserStore({ name: 'eodb', backend: leftover.backend });   // slots an older build used for a P-256 key: nothing reads them now (PQ-FOLD-2026-12-22.md, F3), and a kill still empties them
+  await st.putSecret('box-private', Uint8Array.from({ length: 138 }, (_, i) => (i * 5 + 3) % 256)); await st.putSecret('box-public', Uint8Array.from({ length: 65 }, (_, i) => i + 4));
+  for (const [b, kind] of [[fresh, 'fresh'], [leftover, 'leftover-slots']]) {
     const A = await open({}, b), was = A.boxPublic;
-    assert.ok(kind === 'hybrid' ? PQ.isHybridKey(was) : PQ.isLegacyKey(was), `control: the ${kind} device has its ${kind} box key`);
+    assert.ok(PQ.isHybridKey(was), `control: the ${kind} device has a hybrid box key (the old slots were not loaded)`);
     const sealed = await A.sealFor(was, 'before the kill');
     await A.killSelf('key stolen'); A.close(); opened.splice(opened.indexOf(A), 1);
     const A2 = await open({}, b);
@@ -107,6 +107,7 @@ test('3c. a device restarted after a kill has a box key of its own, a new device
     assert.notEqual(A2.boxPublic, was);
     await assert.rejects(A2.openSealed(sealed), `and what was sealed to the dead ${kind} device does not open`);
   }
+  assert.equal((await st.getSecret('box-private'))?.length || 0, 0, 'the old slots are emptied by the kill, not left behind');
 });
 
 test('3d. a killed founder signs nothing: key rotation and removal refuse, and so does every other act signed with its keys; the log does not grow', async () => {

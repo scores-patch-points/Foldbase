@@ -57,3 +57,7 @@ A key change to a thousand hybrid devices writes about 2.4 MB of wraps, where `E
 - The split-key row above said no module outside `test/` imports `hyphae/vault.mjs`. Since 2026-12-22 `app/keys/seg-figure/root-split.mjs` does (a root split k of n with a check value, F4); no engine or page code calls it, so the row's practical point stands: no device keeps a share yet.
 - The `mixed` and `broken` rows describe a migration problem that exists only if devices or forms already published. The owner has said nothing has launched; F3 in that note is the deletion of those paths, not yet done (it edits `engine.mjs`, which carries uncommitted work).
 - The `forgery` rows are narrowed, not closed, by F2 (`pin-head.mjs`): a history pinned by tip ids cannot be rewritten by a signature forger, but entries written after a pin still need their own authentication.
+
+## Addendum, 2026-12-22 (F3: the classical box path is deleted)
+
+Because the Fold has not launched, the P-256 box key and the code that read and wrote a wrap to one are gone (`pq-wrap.mjs`, `engine.mjs`, `hyphae/reseal.mjs`, `hyphae/splice.mjs`). The nine rows this document called `mixed` are `hybrid`; the existing-P-256-devices decision no longer exists. One classical key agreement remains: `form-seal` (`forms.mjs`), named as the one exception in `app/test/no-classical-kex.test.mjs`, which fails if the list goes stale. The `broken` and `channel` rows are otherwise as written above, and the `forgery` rows are unchanged. Recorded in `PQ-FOLD-2026-12-22.md`.

@@ -1,9 +1,9 @@
 // The device key agreement (pq-wrap.mjs): the one place a long-term secret is established, so the one place a quantum adversary could reach the
 // whole archive from. What is attacked: every byte of a wrap, the wrong private key, a wrap moved to another purpose, a suite relabelled away,
-// a device still on the old shape. What it costs: the bytes the new shape adds, and the reads an old wrap still gets.
+// an old shape (P-256), which is now refused, not read. What it costs: the bytes the shape adds.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newBox, wrapKey, unwrapKey, newLegacyBox, legacyWrapKey, isWrapKey, isLegacyKey, isHybridKey, isHybridWrap, rekeyFields, KEM, HYBRID_PREFIX } from '../keys/con-figure/pq-wrap.mjs';
+import { newBox, wrapKey, unwrapKey, isWrapKey, isHybridKey, isHybridWrap, rekeyFields, KEM, HYBRID_PREFIX } from '../keys/con-figure/pq-wrap.mjs';
 
 const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 const spaceKey = () => hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -55,14 +55,14 @@ test('a suite cannot be relabelled away: a hybrid wrap with s removed is not rea
   assert.equal(await unwrapKey(b.secret, { ...w, s: 'xw0' }, { aad: AAD }), null);
 });
 
-test('a wrap recorded before this change still opens: the old shape is read, and a legacy box key is still a box key', async () => {
-  const old = await newLegacyBox(), key = spaceKey();
-  assert.ok(isLegacyKey(old.pub)); assert.ok(isWrapKey(old.pub)); assert.ok(!isHybridKey(old.pub));
-  const w = await legacyWrapKey(old.pub, key);
-  assert.ok(!isHybridWrap(w));
-  assert.equal(await unwrapKey(old.privateKey, w), key);
-  assert.equal(await unwrapKey(await (await import('../keys/con-figure/pq-wrap.mjs')).importBoxPrivate(old.pkcs8), w), key, 'imported from what a device stored');
-  assert.equal(await unwrapKey(newBox().secret, w), null, 'the new private key does not open the old wrap');
+test('the old shape is refused, not read: a P-256 point is no key, a wrap without a suite opens for nobody, and signing over one is an error (the Fold has not launched, so nothing old is kept)', async () => {
+  const p256 = '04' + 'ab'.repeat(64), b = newBox(), key = spaceKey(), w = await wrapKey(b.pub, key, { aad: AAD });
+  assert.ok(!isWrapKey(p256)); assert.ok(!isHybridKey(p256));
+  await assert.rejects(wrapKey(p256, key, { aad: AAD }), /hybrid box key/);
+  const { s: _suite, ...old } = w;   // a record of the old shape: { eph, iv, ct }, no suite
+  assert.equal(await unwrapKey(b.secret, old, { aad: AAD }), null);
+  assert.equal(await unwrapKey({}, old), null, 'and nothing but the 32-byte secret is a private key');
+  assert.throws(() => rekeyFields(old), /suite/);
 });
 
 test('every wrap is its own: fifty seals of one key share no ciphertext, iv or wrapped key', async () => {
@@ -71,11 +71,10 @@ test('every wrap is its own: fifty seals of one key share no ciphertext, iv or w
   for (const f of ['eph', 'iv', 'ct']) assert.equal(new Set(ws.map((w) => w[f])).size, ws.length, f);
 });
 
-test('what it costs: a box key is 2.4 KB of entry, a wrap is 1.2 KB, and the signed fields gain the suite only when it is there', async () => {
+test('what it costs: a box key is 2.4 KB of entry, a wrap is 1.2 KB, and the signed fields carry the suite', async () => {
   const b = newBox(), wrap = await wrapKey(b.pub, spaceKey(), { aad: AAD });
   assert.equal(b.pub.length, 4 + 2 * KEM.publicKey);   // "xw1." and 1216 bytes of hex
   assert.equal(wrap.eph.length + wrap.iv.length + wrap.ct.length, 2 * (KEM.cipherText + 12 + 48));
-  assert.deepEqual(rekeyFields({ eph: 'aa', iv: 'bb', ct: 'cc' }), ['aa', 'bb', 'cc'], 'an entry signed before this change keeps its exact bytes');
   assert.deepEqual(rekeyFields(wrap), [wrap.eph, wrap.iv, wrap.ct, 'xw1']);
 });
 
