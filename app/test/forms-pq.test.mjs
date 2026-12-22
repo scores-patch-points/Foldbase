@@ -50,3 +50,13 @@ test('FORM g: the standard sizes and the overhead the inbox bands are made from 
     assert.equal(sealed.length, n + SEALED_OVERHEAD, `a reply that pads to ${n} is ${n + SEALED_OVERHEAD} bytes once sealed`);
   }
 });
+test('FORM h: with no key-exchange code given or loaded, sealing fails closed, by name, and sends nothing', async () => {
+  const k = await newInboxKey(); delete globalThis.FoldbaseKem; delete globalThis.FoldbaseKemReady;
+  await assert.rejects(sealReply(k.pub, 'f', value), (e) => e.code === 'NO_KEM' && /nothing was sent/.test(e.message));
+});
+test('FORM i: a standalone page loads the key-exchange code from the address it was built with, and the module itself holds no remote import', async () => {
+  const k = await newInboxKey(), html = buildPage({ id: 'f1', conf: { def: { pages: [] } }, pub: k.pub, submit: 'https://x.example/in', lib: { css: '', core: '', ui: '' }, kemUrl: 'https://kem.example/hybrid.js' });
+  assert.ok(html.includes('"https://kem.example/hybrid.js"') && html.includes('FoldbaseKemReady'), 'the address is the builder\'s to give');
+  const src = (await import('node:fs')).readFileSync(new URL('../forms.mjs', import.meta.url), 'utf8');
+  assert.ok(!/import\(\s*['"]https?:/.test(src) && !/from\s+['"]https?:/.test(src), 'forms.mjs imports nothing from a remote address');   // regex-ok: source text
+});
