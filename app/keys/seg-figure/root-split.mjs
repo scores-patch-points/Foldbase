@@ -38,3 +38,9 @@ export async function openRoot(encoded, check) {
   if (typeof check !== 'string' || got.length !== check.length || [...got].reduce((d, c, i) => d | (c.charCodeAt(0) ^ check.charCodeAt(i)), 0) !== 0) { root.fill(0); throw bad('WRONG_CHECK', 'These shares do not open the root this check belongs to: one was changed, or they are from different splittings.'); }
   return root;
 }
+/** the default split for `n` devices that will hold a share (the owner delegated the choice, 2026-12-22; PQ-FOLD-2026-12-22.md): the largest k that still survives losing the rest, capped at three so that
+ *  losing a phone does not cost the root. 2 of 3, 3 of 4, 3 of 5, 3 of any more. Fewer than three is refused: with two devices either k of 2 loses the root when one is lost, or k of 1 is not a split. */
+export function recommendedSplit(n) {
+  if (!Number.isInteger(n) || n < 3 || n > 255) throw bad('NEEDS_THREE', 'A root is split across at least three devices (an offline copy counts as one): with fewer, losing one loses the root or the split protects nothing.');
+  return { n, k: Math.min(3, n - 1) };
+}
