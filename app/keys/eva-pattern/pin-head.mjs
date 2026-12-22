@@ -36,3 +36,28 @@ export async function checkPin(pin, entries, { idOf, complete = true }) {
   const unverified = [...new Set(entries.flatMap(refsOf).filter((r) => !held.has(r)))].sort();
   return { ok: missingTips.length === 0 && mismatched.length === 0 && (!complete || unverified.length === 0), missingTips, mismatched, unverified };
 }
+
+// ---- a pin of ONE id: what a join link carries (PQ-FOLD-2026-12-22.md, "the pin in the join link"). The id is that of the invite entry a member writes when it makes the link; a woven entry's `seen` is the whole
+// frontier at that moment (vendor/pharos/core.mjs weave), so this one id fixes everything beneath it, and 32 bytes is all a link has to carry.
+const ID = /^[0-9a-f]{64}$/;   // regex-ok: an entry id is a SHA-256 in hex, not language
+/** the pin of one tip id: { tips: [id], commit } */
+export async function pinFromTip(id) {
+  if (typeof id !== 'string' || !ID.test(id)) throw bad('BAD_PIN', 'A pin of one entry is that entry\'s 64-digit id.');
+  return { tips: [id], commit: await commitOf([id]) };
+}
+/** where a device stands against a pinned id, from the entries it holds: { state, held, missing, mismatched? }.
+ *  pending    the entry is not held (yet): nothing is claimed either way; a history that never contains it stays here, and is never called verified
+ *  incomplete the entry is held but something under it is not: `missing` names the ids
+ *  damaged    an entry under it is not what its id says: `mismatched` names them
+ *  verified   the entry is held and every entry under it is held and is what its id says
+ *  Only the entries UNDER the pinned one are looked at: newer entries, which the pin does not cover, are not its business. */
+export function pinStatus(id, entries, { idOf }) {
+  if (typeof id !== 'string' || !ID.test(id)) throw bad('BAD_PIN', 'A pin of one entry is that entry\'s 64-digit id.');   // synchronous on purpose: a page or a report() can ask it without waiting
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  if (!byId.has(id)) return { state: 'pending', held: false, missing: [] };
+  const under = new Set([id]), todo = [id], missing = new Set();
+  while (todo.length) { const e = byId.get(todo.pop()); for (const r of refsOf(e)) { if (under.has(r)) continue; if (!byId.has(r)) { missing.add(r); continue; } under.add(r); todo.push(r); } }
+  const mismatched = [...under].filter((x) => idOf(byId.get(x)) !== x);
+  if (mismatched.length) return { state: 'damaged', held: true, missing: [...missing].sort(), mismatched: mismatched.sort() };
+  return { state: missing.size ? 'incomplete' : 'verified', held: true, missing: [...missing].sort() };
+}
