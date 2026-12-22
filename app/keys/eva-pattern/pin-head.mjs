@@ -5,13 +5,13 @@
 // What this does not do (typed gaps): it covers a PREFIX. Entries added on top of a pinned history pass, so the future needs its own authentication (a post-quantum signature, `pq-sign.mjs`, F3). It protects only if the
 // pin was recorded BEFORE the adversary could forge: a pin taken from the adversary's history pins the adversary's history. Not wired: the real `head=` entry is `{ writer, seq, epoch }` (witness.mjs), a piece number that detects a
 // deleted piece but commits to no content; carrying a pin in it, and a device keeping what it pinned, are not built. Pure: the id function is passed in, so this file imports no core.
+import { refsOf } from '../entry-refs.mjs';
 const te = new TextEncoder();
 const NS = 'foldbase-pin-head/1';
 export class PinError extends Error { constructor(code, message) { super(message); this.code = code; } }
 const bad = (code, message) => new PinError(code, message);
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
 const commitOf = async (tips) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(`${NS}\n${tips.join('\n')}`))));
-const refsOf = (e) => [...(e.of || []), ...(e.seen || [])];
 
 /** pin a history this device holds COMPLETE: -> { tips: [ids nothing else cites, sorted], commit }. Refuses an entry whose id is not its content's, a duplicate, or a citation of an entry not held. */
 export async function pinOf(entries, { idOf }) {

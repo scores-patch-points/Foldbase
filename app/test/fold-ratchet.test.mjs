@@ -60,3 +60,36 @@ test('F1f: a cycle, a duplicate id and an unknown parent are refused by name', a
   await assert.rejects(foldState(s0, [{ id: '', parents: [] }]), (e) => e.code === 'BAD_ENTRY');
   await assert.rejects(foldState(new Uint8Array(8), []), (e) => e.code === 'BAD_STATE');
 });
+
+// ---- on the log's real entry shape (written first; red before `fromEntries` and `refsOf` exist). Entries are built with the real core's entryId, as in pin-head.test.mjs.
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import * as core from '../vendor/pharos/core.mjs';
+import { fromEntries } from '../keys/syn-pattern/fold-ratchet.mjs';
+import { refsOf } from '../keys/entry-refs.mjs';
+const cells = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../vendor/pharos/cells.json', import.meta.url)), 'utf8')); core.configure({ cells });
+const real = (n, of = [], seen = []) => { const e = { v: 1, cell: cells.cells[0].id, kind: 'note', addr: `a/${n}`, by: 'dev', at: `2026-12-22T00:00:${String(n % 60).padStart(2, '0')}Z`, of, seen, basis: {}, body: { n } }; return { ...e, id: core.entryId(e) }; };
+const realLog = (count, rnd) => { const out = []; for (let i = 0; i < count; i++) { const refs = i ? [...new Set([out[i - 1].id, ...(rnd() < 0.5 ? [out[Math.floor(rnd() * i)].id] : [])])] : []; out.push(real(i, refs.slice(0, 1), refs.slice(1))); } return out; };
+
+test('REAL: refsOf reads both `of` and `seen`, once each, and tolerates an entry with neither', () => {
+  assert.deepEqual(refsOf({ of: ['a'], seen: ['b', 'a'] }).sort(), ['a', 'b']);
+  assert.deepEqual(refsOf({}), []);
+  assert.deepEqual(refsOf({ of: ['a'] }), ['a']);
+});
+test('REAL: fromEntries maps real entries to { id, parents } and keeps nothing else', () => {
+  const a = real(1), b = real(2, [a.id], [a.id]);
+  assert.deepEqual(fromEntries([a, b]), [{ id: a.id, parents: [] }, { id: b.id, parents: [a.id] }]);
+});
+test('REAL: real entries in any arrival order give one state, and a different log gives another', async () => {
+  const rnd = rngOf(21), log = realLog(30, rnd), want = hex((await foldState(s0, fromEntries(log))).s);
+  for (let t = 0; t < 15; t++) assert.equal(hex((await foldState(s0, fromEntries(shuffle(log, rnd)))).s), want);
+  assert.notEqual(hex((await foldState(s0, fromEntries(log.slice(0, -1)))).s), want);
+});
+test('REAL: a checkpoint over real entries is the same as folding all of them', async () => {
+  const rnd = rngOf(22), seg = realLog(10, rnd), tip = seg.at(-1).id;
+  const rest = [real(100, [tip]), real(101, [tip]), real(102, [], [tip])];   // every later entry descends from the segment's single tip
+  rest.push(real(103, [rest[0].id], [rest[1].id]));
+  const all = [...seg, ...rest], whole = await foldState(s0, fromEntries(all)), cp = await checkpoint(s0, fromEntries(all), new Set(seg.map((e) => e.id)));
+  const later = await foldState(cp.s, fromEntries(rest), { applied: cp.applied });
+  assert.equal(hex(later.s), hex(whole.s));
+});
