@@ -14,7 +14,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 - `declared`: the code says it itself (a kind's `cell`, a module header).
 - `nominated`: my reading, where neither covers the act. A proposal and nothing more.
 
-68 acts (46 encryption, 22 provisioning) fill 25 of 27 cells; 2 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 37 `nominated`; 24 are only partly built (marked ~).
+69 acts (47 encryption, 22 provisioning) fill 26 of 27 cells; 1 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 38 `nominated`; 25 are only partly built (marked ~).
 
 ## The cube
 
@@ -25,7 +25,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | **INS** | `make-space`<br>`space-key`<br>`workspace-key`<br>`provision-relay` ~ | `device-wrap-key`<br>`seal-object`<br>`sign-entry`<br>`offer-by-password`<br>`offer-to-device` ~<br>`offer-beside`<br>`carry-beside` ~<br>`offer-bearer-link`<br>`mail-key`<br>`workspace-seal`<br>`stream-seal`<br>`form-seal`<br>`recover-from-route`<br>`pq-cosign` ~<br>`held-receipt`<br>`introduce-direct` ~<br>`leave-introduction`<br>`pair-devices` | `found-account` ~<br>`sign-in-with-key`<br>`private-ratchet` ~<br>`recovery-phrase` |
 | **SEG** | `agent-gate` ~<br>`destroy-own-keys` | `delete-for-good`<br>`shred-at-a-place`<br>`split-key` ~<br>`remove-device` | `cut-person` ~ |
 | **CON** | `add-route` | `add-device`<br>`wrap-to-device`<br>`bind-passkey`<br>`pin-pq-key` ~<br>`bind-node` | `map-membership` ~ |
-| **SYN** | `join-spaces` ~<br>`joined-read` ~ | **gap** (none-found) | **gap** (not-built) |
+| **SYN** | `join-spaces` ~<br>`joined-read` ~ | **gap** (none-found) | `fold-ratchet` ~ |
 | **DEF** | `relay-pass`<br>`set-rules` | `publish-wrap-key` | `agent-lease` ~ |
 | **EVA** | `settle-revoke-clash` ~ | `open-object`<br>`verify-entry`<br>`check-lease`<br>`prove-membership-nearby`<br>`compare-code` | `agree-on-head` ~ |
 | **REC** | `change-rules` | `lock-one`<br>`add-password` | `rotate-era`<br>`rekey-group` |
@@ -51,7 +51,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `CON·Pattern` | Relate · Structure · Network · Tracing | `map-membership` (declared, partly) | `hyphae/commons.mjs` |
 | `SYN·Ground` | Generate · Structure · Field · Cultivating | `join-spaces` (spec, partly)<br>`joined-read` (nominated, partly) | `hyphae/splice.mjs`<br>`splice-keys.mjs` |
 | `SYN·Figure` | Generate · Structure · Link · Making | **gap** (none-found) | |
-| `SYN·Pattern` | Generate · Structure · Network · Composing | **gap** (not-built) | |
+| `SYN·Pattern` | Generate · Structure · Network · Composing | `fold-ratchet` (nominated, partly) | `keys/syn-pattern/fold-ratchet.mjs` |
 | `DEF·Ground` | Differentiate · Interpretation · Atmosphere · Clearing | `relay-pass` (spec)<br>`set-rules` (spec) | `keys/def-ground/box.mjs`<br>`engine.mjs` |
 | `DEF·Figure` | Differentiate · Interpretation · Lens · Dissecting | `publish-wrap-key` (declared) | `engine.mjs` |
 | `DEF·Pattern` | Differentiate · Interpretation · Paradigm · Unraveling | `agent-lease` (spec, partly) | `keys/def-pattern/agent-lease.mjs` |
@@ -118,6 +118,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `map-membership` | `CON·Pattern` | provisioning | Keeps a picture of who is linked to whom across pockets (the Cartographer). *Shows the devices and places this device knows of, not who can reach whom (node-roles-data.mjs).* | partly | none | `hyphae/commons.mjs` |
 | `join-spaces` | `SYN·Ground` | provisioning | Two pockets become one by an agreement both founders sign, over two logs that stay two (the Splicer). *Not built: a device of one pocket asking to join the other from inside it.* | partly | forgery | `hyphae/splice.mjs` |
 | `joined-read` | `SYN·Ground` | provisioning | After two founders have agreed, each gives the other pocket's devices a view-only link to its own, sealed to one device and signed by the founder, and takes it back with a key change when that device is removed there. *No screen runs it. A removal reaches the other pocket when that pocket's founder device next runs its round.* | partly | mixed | `splice-keys.mjs` |
+| `fold-ratchet` | `SYN·Pattern` | encryption | Several devices' shared ratchet state is a fold of the log: each entry id moves it, in one canonical order (parents first, concurrent entries by id), so two devices holding the same entries hold the same key with no message between them. A checkpoint of a prefix that cannot be overtaken lets the earlier state be erased, and a device handed only a checkpoint holds nothing from before it. *Partly: a pure module over { id, parents }, tested on synthetic entries only (PQ-FOLD-2026-12-22.md, F1). Not wired to the real log's entries, to erasure on a device, or to sealing a message. That every future entry will descend from a checkpoint's tips is the caller's guarantee.* | partly | symmetric | `keys/syn-pattern/fold-ratchet.mjs` |
 | `agent-lease` | `DEF·Pattern` | provisioning | The owner lends an outside agent a purpose-bound, expiring, revocable lease: which tools it may call, which fields and files are opened to it, until when. A revoke is a new line, never an edit. *owner-authority.md designs leases. This one is a prototype kept as a file, not a signed entry in the log, so the owner's other devices do not see it. No expiry has a default: the owner chooses one or no lease is made. A lease can be narrowed (a new line that supersedes it) and never widened except by a new grant.* | partly | none | `keys/def-pattern/agent-lease.mjs` |
 | `relay-pass` | `DEF·Ground` | encryption | Who may touch what on a blind relay: each space has its own box, opened by a pass made from the space key for one relay address. | built | symmetric | `keys/def-ground/box.mjs` |
 | `set-rules` | `DEF·Ground` | provisioning | The founder sets who may add people and what each may do. *Declared DEF·Figure in hyphae/kinds.mjs (`rule=`): see the findings.* | built | none | `engine.mjs` |
@@ -140,7 +141,6 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 A cell with no act. `not-built`: a document says what it would be. `none-found`: looked on 2026-12-14 and found nothing, which is a statement about the search, not about the code.
 
 - `SYN·Figure` (none-found), Generate · Making: Merge two key changes made at the same time (the spec's "settlement when it merges the held heads"). `followRekey` in engine.mjs takes the first rekey entry in the log that names the key the device holds and carries the root's signature; no code that reconciles two was found. Examined 2026-12-14: the root seed is made by one device (`seedOf('root-seed')`) and nothing outside tests copies it, and `removeDevices` and `rotateKeys` refuse a guest, so two rekeys from one key would need the founder to race itself (two tabs). That was not reproduced, so no tie-break was added: a change to key-following that nothing shows to be needed cannot be shown to fix anything.
-- `SYN·Pattern` (not-built), Generate · Composing: Make one group key out of the keys of several groups. hyphae/SPLICE.md: "The splice moves no key"; letting each side's devices read the other's log needs a key handed to every device of the other pocket, and is listed there as not built.
 
 Acts that are only partly built (each is a gap inside a filled cell):
 
@@ -165,6 +165,7 @@ Acts that are only partly built (each is a gap inside a filled cell):
 - `map-membership` in `CON·Pattern`: Shows the devices and places this device knows of, not who can reach whom (node-roles-data.mjs).
 - `join-spaces` in `SYN·Ground`: Not built: a device of one pocket asking to join the other from inside it.
 - `joined-read` in `SYN·Ground`: No screen runs it. A removal reaches the other pocket when that pocket's founder device next runs its round.
+- `fold-ratchet` in `SYN·Pattern`: Partly: a pure module over { id, parents }, tested on synthetic entries only (PQ-FOLD-2026-12-22.md, F1). Not wired to the real log's entries, to erasure on a device, or to sealing a message. That every future entry will descend from a checkpoint's tips is the caller's guarantee.
 - `agent-lease` in `DEF·Pattern`: owner-authority.md designs leases. This one is a prototype kept as a file, not a signed entry in the log, so the owner's other devices do not see it. No expiry has a default: the owner chooses one or no lease is made. A lease can be narrowed (a new line that supersedes it) and never widened except by a new grant.
 - `settle-revoke-clash` in `EVA·Ground`: Typed gap in the file: the way back is a recovery node, which exists only if the person made one.
 - `agree-on-head` in `EVA·Pattern`: A signed head= entry would cover a whole prefix with one signature: the cheap place for a post-quantum signature (QUANTUM.md). pq-cosign is the primitive for it and is not wired.
@@ -174,7 +175,7 @@ Acts that are only partly built (each is a gap inside a filled cell):
 Reasoning and rollout are in `QUANTUM.md` (the root of the repo). Here only where each class sits:
 
 - **mixed** (closed for a device made after the hybrid change, open for a device that published a P-256 key before): `device-wrap-key`, `offer-to-device`, `mail-key`, `wrap-to-device`, `joined-read`, `publish-wrap-key`, `lock-one`, `rotate-era`, `rekey-group`
-- **symmetric** (no asymmetric agreement here): `stay-unlocked`, `space-key`, `workspace-key`, `seal-object`, `offer-by-password`, `workspace-seal`, `recover-from-route`, `sign-in-with-key`, `private-ratchet`, `recovery-phrase`, `delete-for-good`, `shred-at-a-place`, `split-key`, `bind-passkey`, `relay-pass`, `open-object`, `prove-membership-nearby`, `add-password`
+- **symmetric** (no asymmetric agreement here): `stay-unlocked`, `space-key`, `workspace-key`, `seal-object`, `offer-by-password`, `workspace-seal`, `recover-from-route`, `sign-in-with-key`, `private-ratchet`, `recovery-phrase`, `delete-for-good`, `shred-at-a-place`, `split-key`, `bind-passkey`, `fold-ratchet`, `relay-pass`, `open-object`, `prove-membership-nearby`, `add-password`
 - **broken** (open: P-256 key agreement. **Typed gap.**): `form-seal`
 - **forgery** (a signature: needs the computer at attack time. **Typed gap** (no ML-DSA vendored).): `sign-entry`, `stream-seal`, `pq-cosign`, `held-receipt`, `introduce-direct`, `leave-introduction`, `pair-devices`, `found-account`, `pin-pq-key`, `bind-node`, `join-spaces`, `verify-entry`, `agree-on-head`
 - **channel** (the act carries a key in the clear: as safe as its channel. **Typed gap** where the channel is recorded.): `offer-beside`, `carry-beside`, `offer-bearer-link`
@@ -226,6 +227,7 @@ What is not done, and why it was left. `owner`: a decision, not code. `build`: c
 
 Moved into `app/keys/<cell>/` (file names unchanged; every import, test, install list and `package.json` path was rewritten):
 
+- `app/keys/syn-pattern/fold-ratchet.mjs` (SYN·Pattern): it composes several devices' shared ratchet state from the log they hold
 - `app/keys/con-figure/pq-wrap.mjs` (CON·Figure): it binds one key to one device
 - `app/keys/con-figure/account-pockets.mjs` (CON·Figure): it binds a device to a node in one pocket
 - `app/keys/con-figure/passkey.mjs` (CON·Figure): it binds one passkey to one space on this device
