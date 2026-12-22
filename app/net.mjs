@@ -94,6 +94,14 @@ export function sealedCarrier(inner, key, { aad = 'eodb-seg/1', ring = null } = 
 }
 /** seal bytes under the network key, in the envelope. For a carrier's objects and for anything else sealed under that key (an introduction, a code a person carries). `name` is what the bytes are bound to. */
 export const sealBytes = (key, aad, name, bytes) => sealEnvelope(bytes, { ...handleOf(key), aad, name });
+/** the sealer a direct link puts live notes under (direct.mjs bothWays): the space key, bound to the fixed name 'live'. A note is not kept anywhere, so nothing here numbers it: a note replayed by someone ON the channel opens again (typed gap). */
+export const liveSealer = (key) => {
+  const keyOf = typeof key === 'function' ? key : async () => key;   // a function is asked at each note, so a key change is followed
+  return {
+    async seal(bytes) { return sealBytes(await keyOf(), 'eodb-live/1', 'live', bytes); },
+    async open(sealed) { if (!sealed || !sealed.length) return null; try { return await openBytes(await keyOf(), 'eodb-live/1', 'live', sealed); } catch { return null; } },
+  };
+};
 /** open either kind: an envelope, or what was sealed before envelopes (a bare IV and ciphertext under the network key). null if it will not open. */
 export async function openBytes(key, aad, name, sealed, ring = null) {
   const keys = [...(ring || []), key].filter(Boolean).map(handleOf), p = await openEnvelope(sealed, { ring: keys, aad, name }); if (p) return p;

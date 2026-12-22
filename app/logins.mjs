@@ -244,25 +244,25 @@ export async function exchangeCode(spec, { code, verifier = '', redirect = '', c
 
 // ---- the check: ask the service who the saved login is. ----
 
+/** the Authorization header a saved login sends, or null when it holds nothing to send with. One place, used by the check and by a device that makes a call for another (login-grant.mjs). */
+export function authHeaders(conn) {
+  const kind = (conn && conn.kind) || '';
+  if (kind === 'basic') return conn && conn.username != null ? { Authorization: 'Basic ' + btoa(`${conn.username}:${conn.password || ''}`) } : null;
+  if (conn && (conn.access_token || conn.token || conn.password)) return { Authorization: 'Bearer ' + (conn.access_token || conn.token || conn.password) };   // a pairing token kept as the password counts too
+  return null;
+}
+
 export async function testConnection(service, conn, { fetcher = (...a) => fetch(...a) } = {}) {
   const t = service && service.test;
   if (!t) return { ok: false, error: 'nothing checks this login' };
-  const kind = (conn && conn.kind) || '';
   let url = String(t.url || '');
   if (url.includes('{url}')) {
     const base = String((conn && conn.url) || '').replace(/\/+$/, '');
     if (!base) return { ok: false, error: 'give the address that answers first' };
     url = url.replace('{url}', base);
   }
-  const headers = {};
-  if (kind === 'basic') {
-    if (!conn || conn.username == null) return { ok: false, error: 'nothing saved to check with' };
-    headers.Authorization = 'Basic ' + btoa(`${conn.username}:${conn.password || ''}`);
-  } else if (conn && (conn.access_token || conn.token || conn.password)) {
-    headers.Authorization = 'Bearer ' + (conn.access_token || conn.token || conn.password);   // a pairing token kept as the password counts too
-  } else {
-    return { ok: false, error: 'nothing saved to check with' };
-  }
+  const headers = authHeaders(conn);
+  if (!headers) return { ok: false, error: 'nothing saved to check with' };
   const out = { method: t.method || 'GET', headers: { ...(t.headers || {}), ...headers } };
   if (t.body != null) { out.body = t.body; if (!out.headers['Content-Type']) out.headers['Content-Type'] = 'application/json'; }
   let r;

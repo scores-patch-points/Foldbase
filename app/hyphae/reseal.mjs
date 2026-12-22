@@ -195,21 +195,19 @@ export function mayFrom(h, roots = {}, entriesOf = () => []) {
 export const mayRelock = (h, pub, addr, { roots = {}, at = now() } = {}) => mayFrom(h, roots)(pub, addr, at);
 
 // ---- a device as a reader -------------------------------------------------------------------------------------------------------------------------------------------------
-const EPH = 65, IV = 12, TAG = 16;   // the older wrap: an uncompressed P-256 point, an IV, and AES-GCM
-// The hybrid wrap (app/keys/con-figure/pq-wrap.mjs, suite "xw1") is written "XW1" | KEM ciphertext (1120) | IV | AES-GCM, as that file describes it. A P-256 point starts with 0x04, so the two cannot be taken for each other.
+const IV = 12, TAG = 16;
+// The wrap (app/keys/con-figure/pq-wrap.mjs, suite "xw1", the only suite) is written "XW1" | KEM ciphertext (1120) | IV | AES-GCM, as that file describes it. Until 2026-12-22 a P-256 form (a 65-byte point first) was read here too;
+// the Fold had not launched, so it is gone and a frame that does not start "XW1" is refused (PQ-FOLD-2026-12-22.md, F3).
 // (The numbers are repeated here, not imported: this folder loads no Foldbase file but the envelope. app/test/pq-wired.test.mjs round-trips a hybrid device through deviceWrap, so it fails if they drift.)
 const XW1 = Uint8Array.of(0x58, 0x57, 0x31), KEM_CT = 1120;
 /** the engine's own sealing to a device, for `space`: `to(boxHex)` is the reader function for the device whose box key that is, `unwrap` is this device's. Nothing here keys anything; it only changes the shape of `sealFor` and `openSealed`. */
 export const deviceWrap = (space) => ({
-  to: (box) => async (secret) => { const w = await space.sealFor(box, hex(secret)); return w.s === 'xw1' ? concat(XW1, unhex(w.eph), unhex(w.iv), unhex(w.ct)) : concat(unhex(w.eph), unhex(w.iv), unhex(w.ct)); },
+  to: (box) => async (secret) => { const w = await space.sealFor(box, hex(secret)); if (w.s !== 'xw1') throw new Error('reseal: a device wrap is hybrid (xw1) or it is not made'); return concat(XW1, unhex(w.eph), unhex(w.iv), unhex(w.ct)); },
   unwrap: async (bytes) => {
     try {
-      if (!(bytes instanceof Uint8Array)) return null;
-      const hybrid = bytes.length >= XW1.length + KEM_CT + IV + TAG && XW1.every((b, i) => bytes[i] === b);
-      if (!hybrid && bytes.length < EPH + IV + TAG) return null;
-      const from = hybrid ? XW1.length : 0, eph = hybrid ? KEM_CT : EPH;
-      const w = { eph: hex(bytes.subarray(from, from + eph)), iv: hex(bytes.subarray(from + eph, from + eph + IV)), ct: hex(bytes.subarray(from + eph + IV)) };
-      const L = unhex(await space.openSealed(hybrid ? { s: 'xw1', ...w } : w));
+      if (!(bytes instanceof Uint8Array) || bytes.length < XW1.length + KEM_CT + IV + TAG || !XW1.every((b, i) => bytes[i] === b)) return null;
+      const from = XW1.length, w = { s: 'xw1', eph: hex(bytes.subarray(from, from + KEM_CT)), iv: hex(bytes.subarray(from + KEM_CT, from + KEM_CT + IV)), ct: hex(bytes.subarray(from + KEM_CT + IV)) };
+      const L = unhex(await space.openSealed(w));
       return L.length === 32 ? L : null;
     } catch (e) { return null; }
   },
