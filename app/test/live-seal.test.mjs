@@ -71,3 +71,13 @@ test('liveSealer given a function asks it at each note, so a key change is follo
   n = 10;
   assert.equal(await s.open(first), null, 'after the key moved, a note sealed under the old one does not open');
 });
+// Found by the falsification run (2026-12-21): the size limit counts UTF-16 characters, sealing works on UTF-8 bytes, so a note of 4-byte characters at the limit was accepted by the sender and silently dropped by the receiver.
+for (const [label, body] of [['ascii', 'y'.repeat(2000)], ['4-byte characters', '😀'.repeat(1000)], ['control characters', '\u0001'.repeat(300)]]) {
+  test(`a sealed note near the limit (${label}) is either refused when sent or delivered, never accepted and lost`, async () => {
+    const p = pair(), s = await sealerFor(11);
+    const A = bothWays(p.a, { sealer: s }), B = bothWays(p.b, { sealer: s }), got = listen(B.live);
+    let refused = false; try { A.live.send({ x: body }); } catch (e) { refused = /too long/.test(e.message); }
+    await settle();
+    assert.ok(refused || got.length === 1, `accepted by the sender but ${got.length} delivered`);
+  });
+}

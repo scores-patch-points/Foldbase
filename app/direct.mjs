@@ -91,7 +91,8 @@ export function bothWays(channel, { sealer = null } = {}) {
     send(obj) {
       const text = JSON.stringify({ ...obj, t: 'live' }); if (text.length > LIVE_MAX) throw new Error('a live note is too long to send');
       if (!sealer) { channel.send(text); return; }
-      sealer.seal(new TextEncoder().encode(text)).then((sealed) => channel.send(JSON.stringify({ t: 'live', s: b64e(sealed) }))).catch(() => { /* a note that cannot be sealed is not sent in the clear */ });
+      const bytes = new TextEncoder().encode(text); if (bytes.length > LIVE_MAX) throw new Error('a live note is too long to send');   // sealing works on bytes, so the limit is counted in bytes here: a note of 4-byte characters could pass the character count and be dropped by the receiver
+      sealer.seal(bytes).then((sealed) => channel.send(JSON.stringify({ t: 'live', s: b64e(sealed) }))).catch(() => { /* a note that cannot be sealed is not sent in the clear */ });
     },
     onMessage(cb) { heard = (m) => { const { t, ...body } = m; cb(body); }; },
   };
