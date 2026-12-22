@@ -39,12 +39,14 @@ test('asking twice gives two different links, each good for one device', async (
   assert.notEqual(a, b, 'unlike ownLink, asking again makes a fresh link');
 });
 
-test('the device that opens it is already called what the giver named it, and writes at once', async () => {
+test('the device that opens it is already called what the giver named it, and writes once the history the link was made from has arrived and been confirmed', async () => {
   const { F, routes } = await founder();
   const link = await F.deviceLink({ routes, name: 'Kit\u2019s laptop' }); await F.settle();
   const O = await open({ join: link });
   assert.equal(O.deviceName, 'Kit\u2019s laptop', 'named by whoever shared the link, not self-chosen');
   assert.equal(O.mirror, false, 'a device link is not a mirror');
+  assert.throws(() => say(O, 'too early'), (e) => e.code === 'PIN_UNVERIFIED', 'held until the pin verifies (join-pin.test.mjs)');
+  await sync([O, F, O, F]); assert.equal(O.report().share.pin.state, 'verified');
   say(O, 'from the new device'); await sync([O, F]);
   assert.ok(counts(F, 'from the new device'));
 });

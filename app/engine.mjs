@@ -553,6 +553,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // where this device stands against the pin its link carried (PQ-FOLD-2026-12-22.md): looked at again only when the log has changed, and kept once verified. The id is whatever the link's maker gave; a link from an attacker pins the attacker's history.
   let pinMemo = { n: -1, st: null };
   const pinNow = () => { if (!share || !share.pin) return null; if (pinMemo.st && pinMemo.st.state === 'verified') return pinMemo.st; const ents = core.entries(h); if (pinMemo.n !== ents.length) { pinMemo = { n: ents.length, st: { id: share.pin, ...pinStatus(share.pin, ents, { idOf: core.entryId }) } }; } return pinMemo.st; };
+  /** a device that joined with a pin does not change anything, and does not pass the space on, until the pin verifies: it may read and sync (it has to, to verify) but not write or make a link. Not applied to the device's own bookkeeping (its box key, its name), which a joining device must do to be let in at all. */
+  const pinHold = () => {
+    const p = pinNow(); if (!p || p.state === 'verified') return;
+    const why = { pending: 'The history this link was made from has not arrived here yet', incomplete: 'Part of the history this link was made from is missing here', damaged: 'Part of the history this link was made from is not what it says it is' }[p.state] || 'The history this link was made from has not been confirmed';
+    throw Object.assign(new core.PharosError('PIN_UNVERIFIED', `${why}, so this device will not change anything or share this space on until it has been confirmed. Let it finish syncing. If it stays like this, the link or a place it reads from may not be genuine.`), { state: p.state, pin: p.id });
+  };
   const direct = () => (directOn() ? hub || (hub = peerLinks({
     self: { pub: dev.pub, tab: tabId, sign: (text) => I.signBytes(dev.priv, te.encode(text)) },
     verify: (pub, text, sig) => HEX(128)(sig) && I.verifyBytes(pub, te.encode(text), sig),
@@ -1736,7 +1742,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** weave one page operation; returns it in the page's shape. Sync: the entry exists at once; signing and saving follow. `of` links it causally. */
     get mirror() { return mirror; },
     append(op, body, of, { branch } = {}) {
-      mustWrite();
+      mustWrite(); pinHold();
       if (!OPS[op]) throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
       body = clean(body);
       const bare = OF.clear(op, body); if (bare) throw new core.PharosError('SECRET_IN_THE_CLEAR', `"${bare}" is for the owner's devices only, and everybody who can read this space could read it: write it with appendSealed`);
@@ -1832,6 +1838,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      *  So a narrowed link is not made unless the caller says it knows that (`readsAll`); to show someone only some things, give them a space of their own. */
     refuseNarrow(sc, readsAll) { if (sc && readsAll !== true) throw new core.PharosError('SCOPE_READS_ALL', 'a link to some databases only cannot be made: it would carry the key to the whole space, so whoever holds it could read everything. Put what they need in a space of its own.'); },
     async share({ routes: rs = [], scope, until, readsAll } = {}) {   // until: undefined joins for a week (scoped links expire by default); null asks for no end; a date is that date
+      pinHold();
       var sc = this.normScope(scope);
       this.refuseNarrow(sc, readsAll);
       await makeShare(rs); await syncOnce(); startSync(syncMs);
@@ -1841,6 +1848,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** a link for the person's OWN other devices (the account's own log keeps it under their passphrase): it reads and writes whatever the rules give a link for other people, and lets nobody else in. Founder only, as share is. */
     async ownLink({ routes: rs = [] } = {}) {
+      pinHold();
       await space.share({ routes: rs });
       if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId }; await saveShare(); signNow(); await syncOnce(); }
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.own.invite, pin: share.own.entry, keys: share.oldKeys || [], eras: era.forLink() });
@@ -1849,6 +1857,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      *  device that scans it is already called that (not self-named). This is the "add a device" QR, kept separate from `ownLink`'s
      *  standing recovery link and from `share`/`mirrorLink`'s links for other people. */
     async deviceLink({ routes: rs = [], name, mirror = false } = {}) {
+      pinHold();
       const nm = String(name == null ? '' : name).trim().slice(0, 60);
       if (!nm) throw new core.PharosError('NEEDS_NAME', 'name this device before sharing its link');
       await space.share({ routes: rs });
@@ -1932,6 +1941,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     announceRoute(uri) { Loc.announce(h, { scope: 'space', uri: String(uri) }); signNow(); return true; },
     /** a link that makes the other device a MIRROR: it receives what it keeps, live, and nothing it writes is accepted by anyone */
     async mirrorLink({ routes: rs = [], scope, readsAll } = {}) {
+      pinHold();
       if (dmState) throw new core.PharosError('DM_NO_MIRROR', 'a conversation between people has no view-only link');
       var msc = this.normScope(scope);
       this.refuseNarrow(msc, readsAll);
