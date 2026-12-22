@@ -94,3 +94,34 @@ test('R7: the module offers one door, takes one device\'s root, and refuses a mi
   await assert.rejects(makeRatchet({ root: rand(8), entropy: rand(16), store: memoryStore() }), (e) => e.code === 'SHORT_ROOT');
   await assert.rejects(makeRatchet({ root: rand(32), entropy: rand(4), store: memoryStore() }), (e) => e.code === 'SHORT_ENTROPY');
 });
+
+// ---- rollback: restoring an old stored state reproduces the old keys (found by attack, 2026-12-21). A store cannot see this alone; with an `anchor` kept somewhere a copy of the store does not reach
+// (a hardware monotonic counter, a witness), the ratchet refuses a stored state older than the anchor. Written first.
+const anchorOf = (start = null) => { let v = start; return { read: async () => v, write: async (n) => { v = Math.max(v ?? 0, n); }, peek: () => v }; };
+test('ROLLBACK control: with no anchor an old stored state is taken (the limit, stated)', async () => {
+  const root = rand(32), store = memoryStore();
+  const r = await makeRatchet({ root, entropy: rand(16), store }); const old = new Uint8Array(store.get('state')); const k0 = await r.messageKey();
+  await r.step(obs(1)); store.set('state', old);
+  assert.ok(eq(k0, await (await makeRatchet({ root, store })).messageKey()));
+});
+test('ROLLBACK: with an anchor, a stored state older than the anchor is refused', async () => {
+  const root = rand(32), store = memoryStore(), anchor = anchorOf();
+  const r = await makeRatchet({ root, entropy: rand(16), store, anchor }); const old = new Uint8Array(store.get('state'));
+  await r.step(obs(1)); await r.step(obs(2));
+  store.set('state', old);
+  await assert.rejects(makeRatchet({ root, store, anchor }), (e) => e.code === 'ROLLED_BACK' && e.message.length > 40);
+});
+test('ROLLBACK: the anchor follows every step, and a normal resume still works', async () => {
+  const root = rand(32), store = memoryStore(), anchor = anchorOf();
+  const r = await makeRatchet({ root, entropy: rand(16), store, anchor }); await r.step(obs(1)); await r.step(obs(2));
+  assert.equal(anchor.peek(), 2);
+  assert.ok(eq(await r.messageKey(), await (await makeRatchet({ root, store, anchor })).messageKey()));
+});
+test('ROLLBACK: a crash between saving the state and moving the anchor leaves the anchor behind the store, which resumes, and the anchor catches up', async () => {
+  const root = rand(32), store = memoryStore(), anchor = anchorOf();
+  const r = await makeRatchet({ root, entropy: rand(16), store, anchor }); await r.step(obs(1));
+  const behind = anchorOf(0);   // the anchor never heard of the last step
+  const again = await makeRatchet({ root, store, anchor: behind });
+  assert.ok(eq(await r.messageKey(), await again.messageKey()));
+  assert.equal(behind.peek(), 1, 'the anchor caught up on resume');
+});
