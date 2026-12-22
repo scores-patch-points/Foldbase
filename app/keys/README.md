@@ -14,7 +14,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 - `declared`: the code says it itself (a kind's `cell`, a module header).
 - `nominated`: my reading, where neither covers the act. A proposal and nothing more.
 
-69 acts (47 encryption, 22 provisioning) fill 26 of 27 cells; 1 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 38 `nominated`; 25 are only partly built (marked ~).
+70 acts (48 encryption, 22 provisioning) fill 26 of 27 cells; 1 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 39 `nominated`; 26 are only partly built (marked ~).
 
 ## The cube
 
@@ -27,7 +27,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | **CON** | `add-route` | `add-device`<br>`wrap-to-device`<br>`bind-passkey`<br>`pin-pq-key` ~<br>`bind-node` | `map-membership` ~ |
 | **SYN** | `join-spaces` ~<br>`joined-read` ~ | **gap** (none-found) | `fold-ratchet` ~ |
 | **DEF** | `relay-pass`<br>`set-rules` | `publish-wrap-key` | `agent-lease` ~ |
-| **EVA** | `settle-revoke-clash` ~ | `open-object`<br>`verify-entry`<br>`check-lease`<br>`prove-membership-nearby`<br>`compare-code` | `agree-on-head` ~ |
+| **EVA** | `settle-revoke-clash` ~ | `open-object`<br>`verify-entry`<br>`check-lease`<br>`prove-membership-nearby`<br>`compare-code` | `pin-history` ~<br>`agree-on-head` ~ |
 | **REC** | `change-rules` | `lock-one`<br>`add-password` | `rotate-era`<br>`rekey-group` |
 
 ## The 27 cells
@@ -57,7 +57,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `DEF·Pattern` | Differentiate · Interpretation · Paradigm · Unraveling | `agent-lease` (spec, partly) | `keys/def-pattern/agent-lease.mjs` |
 | `EVA·Ground` | Relate · Interpretation · Atmosphere · Tending | `settle-revoke-clash` (spec, partly) | `hyphae/account.mjs` |
 | `EVA·Figure` | Relate · Interpretation · Lens · Binding | `open-object` (nominated)<br>`verify-entry` (spec)<br>`check-lease` (nominated)<br>`prove-membership-nearby` (nominated)<br>`compare-code` (nominated) | `keys/ins-figure/envelope.mjs`<br>`engine.mjs`<br>`connect/leased.mjs`<br>`nearby.mjs`<br>`keys/ins-figure/welcome.mjs` |
-| `EVA·Pattern` | Relate · Interpretation · Paradigm · Tracing | `agree-on-head` (spec, partly) | `witness.mjs` |
+| `EVA·Pattern` | Relate · Interpretation · Paradigm · Tracing | `pin-history` (nominated, partly)<br>`agree-on-head` (spec, partly) | `keys/eva-pattern/pin-head.mjs`<br>`witness.mjs` |
 | `REC·Ground` | Generate · Interpretation · Atmosphere · Cultivating | `change-rules` (spec) | `engine.mjs` |
 | `REC·Figure` | Generate · Interpretation · Lens · Making | `lock-one` (spec)<br>`add-password` (nominated) | `hyphae/reseal.mjs`<br>`vendor/pharos/browser-store.mjs` |
 | `REC·Pattern` | Generate · Interpretation · Paradigm · Composing | `rotate-era` (nominated)<br>`rekey-group` (spec) | `keys/rec-pattern/eras.mjs`<br>`engine.mjs` |
@@ -129,6 +129,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `check-lease` | `EVA·Figure` | provisioning | Every call an outside agent makes through the tool door (MCP, the HTTP API, the CLI) is checked against its lease first: live, not revoked, tool allowed. Then the answer goes through the gate. *The lease file is read again at each call, and a deleted or unreadable one refuses. A call with no lease file behaves as before: making a lease mandatory for a non-local provider is the owner's call.* | built | none | `connect/leased.mjs` |
 | `prove-membership-nearby` | `EVA·Figure` | encryption | Before two phones beside each other exchange anything, each shows it holds the space key (an HMAC over both sides' fresh random numbers). *It encrypts nothing: the link is plain text and every object is sealed by the engine before it leaves (its header). Read from the header; the body was not read.* | built | symmetric | `nearby.mjs` |
 | `compare-code` | `EVA·Figure` | encryption | Two people compare a short code for a device by eye or by voice. *The code hashes the device's public key and its box key, so a changed box key stops matching every code already compared.* | built | none | `keys/ins-figure/welcome.mjs` |
+| `pin-history` | `EVA·Pattern` | encryption | A device keeps the ids of the tips of a history it holds whole (entry ids are SHA-256 over the whole entry, parents included), and refuses any history that lacks them: rewriting the past then needs a hash second preimage, not a forged signature. *Partly: a pure module over synthetic entries (PQ-FOLD-2026-12-22.md, F2). It covers a prefix only, so entries added on top need their own authentication; the real `head=` entry is a piece number, not a hash, and a device does not yet keep what it pinned.* | partly | symmetric | `keys/eva-pattern/pin-head.mjs` |
 | `agree-on-head` | `EVA·Pattern` | encryption | A device records what it has already read of each writer, and says when a place no longer holds a piece it read (the Witness). *A signed head= entry would cover a whole prefix with one signature: the cheap place for a post-quantum signature (QUANTUM.md). pq-cosign is the primitive for it and is not wired.* | partly | forgery | `witness.mjs` |
 | `change-rules` | `REC·Ground` | provisioning | The founder changes who may do what, from now on. | built | none | `engine.mjs` |
 | `lock-one` | `REC·Figure` | encryption | One object is locked again for the readers named on a card, without changing the space key (the Resealer). *node-roles-data.mjs still says this cell is a gap: see the findings.* | built | mixed | `hyphae/reseal.mjs` |
@@ -168,6 +169,7 @@ Acts that are only partly built (each is a gap inside a filled cell):
 - `fold-ratchet` in `SYN·Pattern`: Partly: a pure module over { id, parents }, tested on synthetic entries only (PQ-FOLD-2026-12-22.md, F1). Not wired to the real log's entries, to erasure on a device, or to sealing a message. That every future entry will descend from a checkpoint's tips is the caller's guarantee.
 - `agent-lease` in `DEF·Pattern`: owner-authority.md designs leases. This one is a prototype kept as a file, not a signed entry in the log, so the owner's other devices do not see it. No expiry has a default: the owner chooses one or no lease is made. A lease can be narrowed (a new line that supersedes it) and never widened except by a new grant.
 - `settle-revoke-clash` in `EVA·Ground`: Typed gap in the file: the way back is a recovery node, which exists only if the person made one.
+- `pin-history` in `EVA·Pattern`: Partly: a pure module over synthetic entries (PQ-FOLD-2026-12-22.md, F2). It covers a prefix only, so entries added on top need their own authentication; the real `head=` entry is a piece number, not a hash, and a device does not yet keep what it pinned.
 - `agree-on-head` in `EVA·Pattern`: A signed head= entry would cover a whole prefix with one signature: the cheap place for a post-quantum signature (QUANTUM.md). pq-cosign is the primitive for it and is not wired.
 
 ## What a recorded copy gives a future quantum adversary
@@ -175,7 +177,7 @@ Acts that are only partly built (each is a gap inside a filled cell):
 Reasoning and rollout are in `QUANTUM.md` (the root of the repo). Here only where each class sits:
 
 - **mixed** (closed for a device made after the hybrid change, open for a device that published a P-256 key before): `device-wrap-key`, `offer-to-device`, `mail-key`, `wrap-to-device`, `joined-read`, `publish-wrap-key`, `lock-one`, `rotate-era`, `rekey-group`
-- **symmetric** (no asymmetric agreement here): `stay-unlocked`, `space-key`, `workspace-key`, `seal-object`, `offer-by-password`, `workspace-seal`, `recover-from-route`, `sign-in-with-key`, `private-ratchet`, `recovery-phrase`, `delete-for-good`, `shred-at-a-place`, `split-key`, `bind-passkey`, `fold-ratchet`, `relay-pass`, `open-object`, `prove-membership-nearby`, `add-password`
+- **symmetric** (no asymmetric agreement here): `stay-unlocked`, `space-key`, `workspace-key`, `seal-object`, `offer-by-password`, `workspace-seal`, `recover-from-route`, `sign-in-with-key`, `private-ratchet`, `recovery-phrase`, `delete-for-good`, `shred-at-a-place`, `split-key`, `bind-passkey`, `fold-ratchet`, `relay-pass`, `open-object`, `prove-membership-nearby`, `pin-history`, `add-password`
 - **broken** (open: P-256 key agreement. **Typed gap.**): `form-seal`
 - **forgery** (a signature: needs the computer at attack time. **Typed gap** (no ML-DSA vendored).): `sign-entry`, `stream-seal`, `pq-cosign`, `held-receipt`, `introduce-direct`, `leave-introduction`, `pair-devices`, `found-account`, `pin-pq-key`, `bind-node`, `join-spaces`, `verify-entry`, `agree-on-head`
 - **channel** (the act carries a key in the clear: as safe as its channel. **Typed gap** where the channel is recorded.): `offer-beside`, `carry-beside`, `offer-bearer-link`
@@ -227,6 +229,7 @@ What is not done, and why it was left. `owner`: a decision, not code. `build`: c
 
 Moved into `app/keys/<cell>/` (file names unchanged; every import, test, install list and `package.json` path was rewritten):
 
+- `app/keys/eva-pattern/pin-head.mjs` (EVA·Pattern): it holds a history to the tip ids a device recorded
 - `app/keys/syn-pattern/fold-ratchet.mjs` (SYN·Pattern): it composes several devices' shared ratchet state from the log they hold
 - `app/keys/con-figure/pq-wrap.mjs` (CON·Figure): it binds one key to one device
 - `app/keys/con-figure/account-pockets.mjs` (CON·Figure): it binds a device to a node in one pocket
