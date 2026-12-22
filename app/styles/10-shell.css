@@ -1503,6 +1503,7 @@ body.mirror .newbtn,body.mirror #tabbar .tnew,body.mirror .ktake,body.mirror .ka
 }
 
 /* ---- topbtn ---- */
+.topbtn { background: none; border: 0; color: var(--ink); cursor: pointer; }   /* this reset used to live only in the mobile block below, so a desktop-width .topbtn (themebtn, search, the widgets-layout button) fell back to the browser's native button chrome: a gray outset box */
 @media (max-width:800px) {
   .topbtn {
     display: flex;
@@ -1511,10 +1512,6 @@ body.mirror .newbtn,body.mirror #tabbar .tnew,body.mirror .ktake,body.mirror .ka
     height: 44px;
     align-items: center;
     justify-content: center;
-    background: none;
-    border: 0;
-    color: var(--ink);
-    cursor: pointer;
   }
 }
 

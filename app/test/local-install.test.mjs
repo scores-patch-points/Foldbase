@@ -106,6 +106,35 @@ test('5. uninstall does not stop a server that is not this install\'s, even on t
   try { const r = await uninstall({ home: h, port }); assert.deepEqual(r.stopped, []); assert.ok(other.listening, 'it was left running'); } finally { other.close(); }
 });
 
+test('7. the desktop app\'s Electron, once renamed to Foldbase.app, gets Foldbase\'s own icon too, not Electron\'s', { skip: !mac }, async () => {
+  const iconPng = fs.readFileSync(new URL('../icon-512.png', import.meta.url));   // sips refuses to make an icns from a too-small stand-in image, so this uses the app's real icon
+  const g = await github(), h = home(); g.publish('v1', tree('v1', { 'app/icon-512.png': iconPng }));
+  const { dir } = placesFor(h);
+  // stand in for what a ditto of a real Electron.app would already have in place: a renamed-away-from-nothing Electron.app bundle, Electron's own icon named in its plist.
+  const electronApp = path.join(dir, 'desktop', 'node_modules', 'electron', 'dist', 'Electron.app');
+  fs.mkdirSync(path.join(electronApp, 'Contents', 'Resources'), { recursive: true });
+  fs.writeFileSync(path.join(electronApp, 'Contents', 'Resources', 'electron.icns'), 'not a real icns, just needs to exist');
+  fs.writeFileSync(path.join(electronApp, 'Contents', 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Electron</string>
+  <key>CFBundleDisplayName</key><string>Electron</string>
+  <key>CFBundleIdentifier</key><string>com.github.Electron</string>
+  <key>CFBundleIconFile</key><string>electron.icns</string>
+</dict></plist>
+`);
+
+  await install({ home: h, source: g.source, node: process.execPath });
+
+  const renamed = path.join(dir, 'desktop', 'node_modules', 'electron', 'dist', 'Foldbase.app');
+  assert.ok(fs.existsSync(renamed), 'Electron.app is renamed to Foldbase.app');
+  const plist = fs.readFileSync(path.join(renamed, 'Contents', 'Info.plist'), 'utf8');
+  assert.match(plist, /<key>CFBundleName<\/key>\s*<string>Foldbase<\/string>/);
+  const icon = path.join(renamed, 'Contents', 'Resources', 'Foldbase.icns');
+  assert.ok(fs.existsSync(icon) && fs.statSync(icon).size > 0, 'a real Foldbase.icns is made from the app\'s own icon-512.png');
+  assert.match(plist, /<key>CFBundleIconFile<\/key>\s*<string>Foldbase\.icns<\/string>/, 'the bundle points at its own icon, not electron.icns');
+});
+
 test('6. the launcher text names the node it was installed with and falls back to the one on the path', () => {
   const s = launcherScript({ node: "/opt/it's/node" });
   assert.match(s, /NODE='\/opt\/it'\\''s\/node'/, 'a quote in the path cannot break the script');   // regex-ok: a script's text, not language
