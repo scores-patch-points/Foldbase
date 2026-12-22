@@ -54,7 +54,7 @@ test('GRANTS c: a login offer is a grant of the same shape, with the login as it
 test('GRANTS d: every row has one shape, and the list is the same however many times it is read', async () => {
   const { F, G } = await world(); await grantLogin(F, { conn: CONN, service: 'github', to: G.devicePub });
   const a = grantsOf(F), b = grantsOf(F); assert.deepEqual(a, b);
-  for (const r of a) assert.deepEqual(Object.keys(r).sort(), ['expired', 'from', 'grantee', 'grantor', 'id', 'rights', 'scope', 'until', 'via']);
+  for (const r of a) assert.deepEqual(Object.keys(r).sort(), ['expired', 'from', 'grantee', 'grantor', 'id', 'mine', 'rights', 'scope', 'until', 'via']);
   assert.equal(new Set(a.map((r) => r.id)).size, a.length, 'each grant has its own id');
 });
 test('GRANTS e: something shaped like a grant but not authorized is not listed', async () => {
@@ -85,4 +85,30 @@ test('GRANTS h: a login offer that has run out is not in force, so it is not lis
   await grantLogin(F, { conn: CONN, service: 'github', to: G.devicePub, until: new Date(Date.now() + 3600e3).toISOString() }); await sync([F, G, F, G]);
   const r = grantsOf(F).filter((x) => x.via === 'login'); assert.equal(r.length, 1, 'only the one that has not run out');
   assert.ok(r[0].until && Date.parse(r[0].until) > Date.now());
+});
+
+// ---- S2 as corrected (SHARING-MODEL-2026-12-22.md, erratum): "mine" is not a capability. It is the maker's own word, given after that device's code was compared (engine markMine, device-mine.test.mjs), and it is
+// voided when the key changes. So the view shows it beside the grant, as its own field, and does not derive it from rights.
+test('MINE a: the maker is mine, a device that joined is not, and a link never is', async () => {
+  const { F, G } = await world(); const rows = grantsOf(F);
+  assert.ok(by(rows, F.devicePub).every((r) => r.mine === true), 'the maker');
+  assert.ok(by(rows, G.devicePub).every((r) => r.mine === false), 'a device that only joined holds a capability and is not named');
+  assert.ok(rows.filter((r) => r.via === 'link').every((r) => r.mine === false));
+  assert.ok(by(grantsOf(G), F.devicePub).every((r) => r.mine === true), 'and a joined device reads the maker as mine');
+});
+test('MINE b: naming a device after its code was compared makes it mine in the view, on both devices, and un-naming takes it away; a device that has not been compared cannot be named', async () => {
+  const { F, G, O } = await world();
+  assert.throws(() => F.markMine(G.devicePub, true), (e) => e.code === 'UNVERIFIED');
+  assert.ok(by(grantsOf(F), G.devicePub).every((r) => r.mine === false), 'control: the refusal changed nothing');
+  assert.equal(await F.verifyMember(G.devicePub, await G.myCode()), true); F.markMine(G.devicePub, true); await sync([F, G, F, G]);
+  for (const d of [F, G]) assert.ok(by(grantsOf(d), G.devicePub).length >= 1 && by(grantsOf(d), G.devicePub).every((r) => r.mine === true), 'seen from either device');
+  assert.ok(by(grantsOf(F), O.devicePub).every((r) => r.mine === false), 'and only that device');
+  F.markMine(G.devicePub, false); await sync([F, G, F, G]);
+  assert.ok(by(grantsOf(F), G.devicePub).every((r) => r.mine === false), 'taken back');
+});
+test('MINE c: a login offer to a device that is mine says so, and one to a device that is not does not', async () => {
+  const { F, G, O } = await world(); assert.equal(await F.verifyMember(G.devicePub, await G.myCode()), true); F.markMine(G.devicePub, true); await sync([F, G, F, G]);
+  await grantLogin(F, { conn: CONN, service: 'github', to: G.devicePub }); await grantLogin(F, { conn: CONN, service: 'github', to: O.devicePub }); await sync([F, G, O, F, G, O]);
+  const logins = grantsOf(F).filter((r) => r.via === 'login'); assert.equal(logins.length, 2);
+  assert.equal(logins.find((r) => r.grantee === G.devicePub).mine, true); assert.equal(logins.find((r) => r.grantee === O.devicePub).mine, false);
 });
