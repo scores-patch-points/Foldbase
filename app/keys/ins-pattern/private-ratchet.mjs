@@ -13,12 +13,8 @@
 const te = new TextEncoder();
 const NS = 'foldbase-private-ratchet/1';
 const fail = (code, message) => Object.assign(new Error(message), { code });
-const cat = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
-const hkdf = async (ikm, salt, info, bits = 256) => {
-  const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info: te.encode(`${NS}/${info}`) }, k, bits));
-};
-const hmac = async (key, data) => new Uint8Array(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), data));
+import { concat as cat, hkdf as kdf, hmac } from '../kdf.mjs';
+const hkdf = (ikm, salt, info, bits) => kdf(ikm, salt, te.encode(`${NS}/${info}`), bits);   // this module's own namespace on the shared helper
 const NO_SALT = new Uint8Array(0);
 
 async function sealState(root, n, state) {
