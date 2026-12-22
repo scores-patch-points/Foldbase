@@ -52,11 +52,11 @@ const readGrants = (space) => {
   return out;
 };
 
-/** every grant the log holds from the owner: { id, login, service, origin, to, mode, rights, until, entry, live } */
+/** every login offer the log holds from the owner: { id, login, service, origin, to, owner, mode, rights, until, entry, live } */
 export function grants(space, { now = Date.now() } = {}) {
   const L = space.view(), dead = deadSet(L), out = [];
   for (const e of L) if (e.op === 'login-grant+' && e.ok && e.body && typeof e.body.id === 'string' && ownerOf(space, e)) {
-    const b = e.body; out.push({ id: b.id, login: b.login, service: b.service, origin: b.origin, to: b.to, mode: b.mode, rights: b.rights, until: b.until ?? null, entry: e.id, live: !dead.has(e.id) && !expired(b.until, now) });
+    const b = e.body; out.push({ id: b.id, login: b.login, service: b.service, origin: b.origin, to: b.to, owner: ownerOf(space, e).pub, mode: b.mode, rights: b.rights, until: b.until ?? null, entry: e.id, live: !dead.has(e.id) && !expired(b.until, now) });
   }
   return out;
 }
