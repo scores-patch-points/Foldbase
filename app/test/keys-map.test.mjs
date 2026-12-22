@@ -29,8 +29,8 @@ test('a cube with a cell missing, a stale gap and an unsaid empty cell are each 
   const was = GAPS['INS·Figure'];
   GAPS['INS·Figure'] = { kind: 'not-built', why: 'a stale gap written next to a cell that is filled' };
   try { assert.throws(() => occupancy(cells), /stale/); } finally { if (was) GAPS['INS·Figure'] = was; else delete GAPS['INS·Figure']; }
-  const g = GAPS['SYN·Pattern']; delete GAPS['SYN·Pattern'];
-  try { assert.throws(() => occupancy(cells), /not written as a gap/); } finally { GAPS['SYN·Pattern'] = g; }
+  const [empty] = Object.keys(GAPS), g = GAPS[empty]; delete GAPS[empty];   // any cell that is still a gap: the one the test used to name was filled on 2026-12-22
+  try { assert.throws(() => occupancy(cells), /not written as a gap/); } finally { GAPS[empty] = g; }
   assert.deepEqual(acts(cells).length, ACTS.length, 'and the real data is whole again after those two');
 });
 
@@ -88,7 +88,7 @@ test('quantum: each act whose key agreement a recorded copy breaks is named in Q
   const doc = fs.readFileSync(path.join(root, 'QUANTUM.md'), 'utf8'), q = quantumClasses(cells);
   assert.ok(q.broken.length >= 1, 'control: there is a broken act (the form seal)');
   for (const a of q.broken) assert.ok(doc.includes(path.basename(a.where[0])), `${a.id} is broken and QUANTUM.md does not name ${path.basename(a.where[0])}`);
-  assert.ok(q.mixed.length >= 1 && q.hybrid.length === 0, 'no act is wholly hybrid yet: a device that published P-256 before stays on it (pq-wired.test.mjs holds that as a todo)');
+  assert.ok(q.hybrid.length >= 1 && q.mixed.length === 0, 'every key agreement act is hybrid: the P-256 path was deleted on 2026-12-22 (no-classical-kex.test.mjs holds it)');
   assert.equal(Object.values(q).reduce((s, l) => s + l.length, 0), ACTS.length, 'each act is in exactly one class');
 });
 

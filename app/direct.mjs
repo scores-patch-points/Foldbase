@@ -70,16 +70,50 @@ const REQUESTS = new Set(['list', 'get', 'put', 'held']);
  *  beside the requests and is told from them by `t: 'live'`, so a device that does not know it ignores it. A note longer than this is refused when sent and dropped when received. */
 export const LIVE_MAX = 2048;   // typed gap: a hand-set size, small enough that a live note never waits behind more than a frame
 /** this end serves the other and calls it over the same channel: -> { serving (give to directServer), calling (give to directCarrier), live ({ send(obj), onMessage(cb(obj)) }) } */
-export function bothWays(channel) {
+export const LIVE_WIRE_MAX = Math.ceil(LIVE_MAX * 4 / 3) + 320;   // typed gap (rule 13): base64 of a LIVE_MAX note plus 320 for the envelope and the session fields. Measured once (2026-12-21, exploratory): the largest accepted ASCII note is 2919 on the wire, so about 130 spare after this change; the counter grows a digit at a time
+/** `sealer` ({ seal(bytes) -> Promise<bytes>, open(bytes) -> Promise<bytes|null> }, e.g. net.liveSealer(key)) puts every live note under the space key before it reaches the channel, so a recorded
+ *  session is ciphertext and not plain JSON under the transport's own encryption alone. With a sealer, a plain live note is refused (no downgrade). Without one, notes travel as before. */
+export function bothWays(channel, { sealer = null } = {}) {
   let server = null, caller = null, heard = null;
+  // SEALED ENDS ONLY. Each end picks a random nonce for this link and tells the other (a sealed `hello`); every note carries the nonce of the end it is FOR and a number that only goes up, so a recorded
+  // frame cannot be delivered again in this session (its number is used), nor in another session of the same two devices (the nonce it is for is not this one's), nor reflected back to its sender (it is for the other end).
+  // The first hello heard wins and is not changed after: a replayed old hello can at most make notes stop (they are sealed for a nonce nobody holds), never make an old note count.
+  const te = new TextEncoder();
+  const mine = sealer ? b64e(crypto.getRandomValues(new Uint8Array(16))).replace(/=+$/, '') : null;   // regex-ok: base64 padding, not language
+  let theirs = null, sent = 0, recvd = 0, met = () => {}; const knew = new Promise((r) => { met = r; });
+  let inQ = Promise.resolve(), outQ = Promise.resolve(), waiting = 0; const PENDING_MAX = 8;   // typed gap (rule 13): notes held while the other end has not yet said hello; a hand-set bound
+  const wire = async (body) => channel.send(JSON.stringify({ t: 'live', s: b64e(await sealer.seal(te.encode(JSON.stringify(body)))) }));
+  const hello = () => { wire({ h: mine }).catch(() => { /* the channel is not open yet or sealing failed: the other end's hello, or a stale note, asks again */ }); };
+  const takeSealed = async (m) => {
+    let body; try { const plain = await sealer.open(b64d(m.s)); if (!plain) return; body = JSON.parse(new TextDecoder().decode(plain)); } catch { return; }
+    if (!body || typeof body !== 'object') return;
+    if (typeof body.h === 'string') { if (theirs === null) { theirs = body.h; hello(); met(); } return; }   // the first hello is answered with ours (theirs may have been lost); a second is not
+    if (body.f !== mine) { hello(); return; }                                                          // for another session or another end: say who we are, deliver nothing
+    if (!Number.isInteger(body.c) || body.c <= recvd || !body.d || typeof body.d !== 'object') return;   // used already, or not a note
+    recvd = body.c; if (heard) heard({ ...body.d, t: 'live' });
+  };
   channel.onMessage((text) => {
     let m; try { m = JSON.parse(text); } catch { return; } if (!m) return;
-    if (m.t === 'live') { if (heard && typeof text === 'string' && text.length <= LIVE_MAX) heard(m); return; }
+    if (m.t === 'live') {
+      if (typeof text !== 'string') return;
+      if (!sealer) { if (heard && text.length <= LIVE_MAX) heard(m); return; }   // a sealed end reads on without a listener: hellos are for the link, not for the page
+      if (typeof m.s !== 'string' || text.length > LIVE_WIRE_MAX) return;   // sealed only: a plain note, or an oversize one, is dropped
+      inQ = inQ.then(() => takeSealed(m)).catch(() => {});                  // one at a time, in the order they came: opening is async and a note must not pass the one before it
+      return;
+    }
     const f = REQUESTS.has(m.t) ? server : caller; if (f) f(text);
   });
+  if (sealer) hello();
   const end = (listen) => ({ send: (t) => channel.send(t), onMessage: listen, onClose: channel.onClose && ((f) => channel.onClose(f)), close: () => channel.close() });
   const live = {
-    send(obj) { const text = JSON.stringify({ ...obj, t: 'live' }); if (text.length > LIVE_MAX) throw new Error('a live note is too long to send'); channel.send(text); },
+    send(obj) {
+      const text = JSON.stringify({ ...obj, t: 'live' }); if (text.length > LIVE_MAX) throw new Error('a live note is too long to send');
+      if (!sealer) { channel.send(text); return; }
+      if (new TextEncoder().encode(text).length > LIVE_MAX) throw new Error('a live note is too long to send');   // sealing works on bytes, so the limit is counted in bytes here: a note of 4-byte characters could pass the character count and be dropped by the receiver
+      if (theirs === null && waiting >= PENDING_MAX) return;                 // the other end has not said hello and eight are waiting: this one is lost, as a live note may be (once it has, nothing is held back by this)
+      const c = ++sent; waiting++;
+      outQ = outQ.then(async () => { await knew; await wire({ f: theirs, c, d: obj }); }).catch(() => { /* a note that cannot be sealed is not sent in the clear */ }).then(() => { waiting--; });
+    },
     onMessage(cb) { heard = (m) => { const { t, ...body } = m; cb(body); }; },
   };
   return { serving: end((f) => { server = f; }), calling: end((f) => { caller = f; }), live };

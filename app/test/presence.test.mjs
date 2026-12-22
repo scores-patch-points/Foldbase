@@ -117,6 +117,19 @@ test('between two devices connected directly a live note arrives from the device
   off(); A.live.send({ k: 'doc', doc: 'd1', s: 'out' }); await sleep(150); assert.equal(heard.length, 1, 'a stopped listener hears nothing more');
 });
 
+test('between two real engines the live note crosses SEALED: it still arrives, and no frame on the wire holds its words', async () => {
+  const { A, G } = await linkedPair(); await A.settle(); await G.settle();
+  const heard = []; const off = G.live.on((m) => heard.push(m)), from = wire.length;
+  A.live.send({ k: 'doc', doc: 'sealed-probe-doc', s: 'in', name: 'Probe Person', peer: id(G) });
+  for (let i = 0; i < 50 && !heard.length; i++) await sleep(20);
+  assert.equal(heard.length, 1, 'it still arrives'); assert.equal(heard[0].note.doc, 'sealed-probe-doc');
+  const frames = wire.slice(from).filter((t) => String(t).includes('"t":"live"'));
+  assert.ok(frames.length >= 1, 'a live frame crossed the wire (control: the check below looks at something)');
+  for (const f of wire.slice(from)) { assert.ok(!String(f).includes('sealed-probe-doc'), 'a frame holds the document id'); assert.ok(!String(f).includes('Probe Person'), 'a frame holds the name'); }
+  for (const f of frames) assert.ok(JSON.parse(String(f).slice(1)).s, 'a live frame (after the one-character chunk marker) carries a sealed body, not fields');
+  off();
+});
+
 test('a device with direct connections off sends to no one and hears no one: presence does not travel by any other way', async () => {
   const r = await startRelay(); relays.push(r); const A = await open(); A.append('ws+', { id: 'w1', name: 'start' }); const link = await A.share({ routes: [`relay:${r.url}`] }); await A.settle();
   const G = await open({ join: link }); const heard = []; G.live.on((m) => heard.push(m));

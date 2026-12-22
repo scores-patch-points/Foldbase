@@ -3,8 +3,7 @@
 // Only space_overview and query are released: search, documents and files hold free text, which stays home until the reader is wired to the gate (keys/seg-ground/agent-gate.mjs).
 import fs from 'node:fs';
 import { Refused, model } from './data.mjs';
-import { check, fromLines, LeaseError } from '../keys/def-pattern/agent-lease.mjs';
-import { makeGate } from '../keys/seg-ground/agent-gate.mjs';
+import { check, fromLines, LeaseError, makeGate } from '../hyphae/agent.mjs';
 
 /** An error whose words the gate wrote: they name no real thing. It is the only kind of error an outside agent is told. Anything else that goes wrong while serving one (a folder path, a file-system message, a library's text: connect/session.mjs
  *  says "the copy in /home/<person>/... is sealed") is the OWNER's to read, so it becomes one fixed sentence, keeps its status class, and travels in `cause` for the owner's own log (mcp.mjs writes it to stderr, which is not the agent's channel).

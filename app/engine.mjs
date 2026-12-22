@@ -57,6 +57,7 @@ import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { openWitness } from './witness.mjs';
 import * as E from './keys/ins-figure/envelope.mjs';
 import * as PQ from './keys/con-figure/pq-wrap.mjs';
+import { pinStatus } from './keys/eva-pattern/pin-head.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { makePulse } from './pulse.mjs';
 import { deviceCode, sameCode, stillVerified } from './keys/ins-figure/welcome.mjs';
@@ -119,20 +120,21 @@ const soonFromNow = () => new Date(Date.now() + DEVICE_INVITE_MINUTES * 60e3).to
 const MIRROR = { ...GUEST, rights: ['read'] };   // a mirror may read everything and write nothing
 const TOR_WAIT_MS = 60_000;   // typed gap: how long one request over Tor is given (opening a way to an onion service alone can take many seconds)
 const inviteOf = (log, seed, pub, grant = GUEST) => `pharos-invite:1:${b64u(JSON.stringify({ log, seed, pub, ...grant }))}`;
-export function joinLink({ space, routes, key, root, invite, keys = [], eras = [], name }) {
+export function joinLink({ space, routes, key, root, invite, keys = [], eras = [], name, pin }) {
   const i = A.parseInvite(invite), hex64 = (v) => /^[0-9a-f]{64}$/.test(v);   // regex-ok: key format
+  if (pin !== undefined && !hex64(pin)) throw new core.PharosError('BAD_PIN', 'the pin in a link is an entry id: 64 hex digits');   // the id of the invite entry its maker wrote: PQ-FOLD-2026-12-22.md
   const is = (g) => JSON.stringify([i.writer, i.scope, i.rights, i.until]) === JSON.stringify(Object.values(g));
   const usual = i.log === space && (is(GUEST) || is(MIRROR)) && [key, root, i.seed, i.pub].every(hex64);
-  if (!usual) return `eodb-join:1:${b64u(JSON.stringify({ v: 1, space, routes, key, root, invite, ...(keys.length ? { keys } : {}), ...(eras.length ? { eras } : {}), ...(name ? { name } : {}) }))}`;
-  const all4 = key + root + i.seed + i.pub, fixed = Uint8Array.from({ length: 128 }, (_, n) => parseInt(all4.slice(n * 2, n * 2 + 2), 16)), tail = name ? [space, routes, keys, eras, name] : eras.length ? [space, routes, keys, eras] : keys.length ? [space, routes, keys] : [space, routes], rest = new TextEncoder().encode(JSON.stringify(tail));   // an older build reads the first two and ignores what follows
+  if (!usual) return `eodb-join:1:${b64u(JSON.stringify({ v: 1, space, routes, key, root, invite, ...(keys.length ? { keys } : {}), ...(eras.length ? { eras } : {}), ...(name ? { name } : {}), ...(pin ? { pin } : {}) }))}`;
+  const all4 = key + root + i.seed + i.pub, fixed = Uint8Array.from({ length: 128 }, (_, n) => parseInt(all4.slice(n * 2, n * 2 + 2), 16)), tail = pin ? [space, routes, keys, eras, name || '', bytesB64u(Uint8Array.from({ length: 32 }, (_, n) => parseInt(pin.slice(n * 2, n * 2 + 2), 16)))] : name ? [space, routes, keys, eras, name] : eras.length ? [space, routes, keys, eras] : keys.length ? [space, routes, keys] : [space, routes], rest = new TextEncoder().encode(JSON.stringify(tail));   // an older build reads the first two and ignores what follows
   const all = new Uint8Array(fixed.length + rest.length); all.set(fixed); all.set(rest, fixed.length);
   return `eodb-join:${is(MIRROR) ? 3 : 2}:${bytesB64u(all)}`;
 }
 function unpackV2(t, grant) {
   const by = b64uBytes(t); if (by.length <= 128) throw new Error('short');
   const [key, root, seed, pub] = [0, 32, 64, 96].map((o) => hexOf(by.subarray(o, o + 32)));
-  const [space, routes, keys, eras, name] = JSON.parse(new TextDecoder().decode(by.subarray(128)));
-  return { v: 2, space, routes, key, root, invite: inviteOf(space, seed, pub, grant), ...(Array.isArray(keys) ? { keys } : {}), ...(Array.isArray(eras) ? { eras } : {}), ...(typeof name === 'string' && name ? { name } : {}) };
+  const [space, routes, keys, eras, name, pin] = JSON.parse(new TextDecoder().decode(by.subarray(128)));
+  return { v: 2, space, routes, key, root, invite: inviteOf(space, seed, pub, grant), ...(Array.isArray(keys) ? { keys } : {}), ...(Array.isArray(eras) ? { eras } : {}), ...(typeof name === 'string' && name ? { name } : {}), ...(typeof pin === 'string' && pin.length === 43 ? (() => { try { const by = b64uBytes(pin); return by.length === 32 ? { pin: hexOf(by) } : {}; } catch (e) { return {}; } })() : {}) };   // the pin travels as 43 base64url characters in this layout (32 bytes), and is hex everywhere else
 }
 /** a share link: where the relay is, the key that seals the space's segments, the account key to trust, and a pharos invite for a guest device */
 const KEY_RING = 32;   // typed gap: a hand-set most of earlier network keys a link or a device keeps; a longer history of rotations drops the oldest
@@ -144,6 +146,7 @@ export function parseJoin(link) {
   if (b.keys !== undefined && !(Array.isArray(b.keys) && b.keys.length <= KEY_RING && b.keys.every((k) => /^[0-9a-f]{64}$/.test(k)))) throw new core.PharosError('BAD_JOIN', 'not a share link (its earlier keys are malformed)');
   if (b.name !== undefined) b.name = typeof b.name === 'string' ? b.name.trim().slice(0, 60) : '';   // whoever gave the link named this device; empty is not a name
   if (!b.name) delete b.name;
+  if (b.pin !== undefined && !(typeof b.pin === 'string' && /^[0-9a-f]{64}$/.test(b.pin))) throw new core.PharosError('BAD_JOIN', 'not a share link (its pin is malformed)');   // regex-ok: an id
   return b;
 }
 
@@ -184,9 +187,8 @@ const isDirect = (uri) => uri.startsWith('webrtc:');
 /* A NEW KEY FOR THOSE WHO STAY. Taking a device away means everything written afterwards is sealed under a key it never receives. Each
    device publishes a box key (signed by its device key, so nobody can swap it); the founder seals the new space key to each one that
    stays, in a `rekey` entry signed by the account key.
-   THE KEY AGREEMENT IS pq-wrap.mjs's, and a box key says which suite a wrap to it uses: "xw1." and 1216 bytes (X-Wing: X25519 + ML-KEM-768, a device made
-   since the hybrid was wired in) or the 130-digit P-256 point an older device published. A wrap to an older device is still written, because that device
-   cannot read the other kind; it is the one place left that a recorded rekey is not safe against a quantum adversary (QUANTUM.md). */
+   THE KEY AGREEMENT IS pq-wrap.mjs's, and it has ONE suite: a box key is "xw1." and 1216 bytes (X-Wing: X25519 + ML-KEM-768). There is no older kind to write to: until 2026-12-22 a wrap to a device that
+   had published a P-256 point was still written, and that was the one place a recorded rekey was not safe against a quantum adversary; the Fold had not launched, so that path was deleted (PQ-FOLD-2026-12-22.md, F3). */
 const boxMsg = (log, b) => enc8.encode(`eodb-box/1|${log}|${b.device}|${b.box}`);
 // a serving node's key for sealed model requests (infer.mjs), signed by its device key in the same way. Its own purpose, so neither signature is read as the other.
 const inferMsg = (log, c) => enc8.encode(`eodb-infer-box/1|${log}|${c.pub}|${c.box}`);
@@ -194,7 +196,6 @@ const inferMsg = (log, c) => enc8.encode(`eodb-infer-box/1|${log}|${c.pub}|${c.b
 const rekeyMsg = (log, b) => enc8.encode(`eodb-rekey/1|${log}|${b.from}|${JSON.stringify(Object.keys(b.wraps).sort().map((k) => [k, ...PQ.rekeyFields(b.wraps[k])]))}`);
 export const boxKeyValid = (log, b) => !!b && HEX(64)(b.device) && typeof b.box === 'string' && PQ.isWrapKey(b.box) && HEX(128)(b.sig) && I.verifyBytes(b.device, boxMsg(log, b), b.sig);
 const keyId = (key) => hex(core.sha256(enc8.encode(`eodb-keyid/1|${key}`))).slice(0, 32);
-const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
 /** what a wrap is for, bound into a hybrid wrap so that one made for a key change does not open as a sealed message, nor the reverse (an older wrap carries no such binding) */
 const rekeyAad = (log, from) => `eodb-rekey/1|${log}|${from}`, sealAad = (box) => `eodb-seal/1|${box}`;
 // An invitation sealed to a device says, INSIDE the seal, who wrote it, its id, the device it is for and what it is for. The seal is bound only to the device's key (an older P-256
@@ -208,7 +209,7 @@ const inviteLink = (text, e) => {
   let f = null; try { f = JSON.parse(text); } catch (err) { return null; }
   return f && f.v === INVITE && f.by === e.by && f.id === e.body.id && f.to === e.body.to && f.purpose === e.body.purpose && typeof f.link === 'string' ? f.link : null;
 };
-const wrapKey = (box, payloadHex, aad) => (PQ.isHybridKey(box) ? PQ.wrapKey(box, payloadHex, { aad }) : PQ.legacyWrapKey(box, payloadHex));
+const wrapKey = (box, payloadHex, aad) => PQ.wrapKey(box, payloadHex, { aad });
 function scopeLookups(byId) {
   var tbWs = new Map(), docWs = new Map(), fileWs = new Map();
   byId.forEach(function (e) {
@@ -305,7 +306,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // link maker's guest and send them everything in it.
   if (!share && join && (store.list().length || await store.getSecret('root-seed'))) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link cannot be opened into a space that already holds your data'); }
   if (!share && join && !file && parseJoin(join).routes.every(isHand)) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link goes with a file: open the file instead'); }
-  if (!share && join) { const j = parseJoin(join); try { var keptScope = A.parseInvite(j.invite).scope || []; if (!(keptScope.length === 1 && keptScope[0] === '*') && keptScope.length) { var kp = keptScope.filter(function (s) { return typeof s === 'string'; }); var kw = kp.filter(function (s) { return s.indexOf('ws:') === 0 && s.indexOf(':', 3) < 0; }).map(function (s) { return s.slice(3); }); kept = { dbs: kw.slice(), prefixes: kp }; await store.putSecret('kept-scopes', te.encode(JSON.stringify(kept))); } } catch (e) { /* a bad invite fails the join itself */ } share = { role: 'guest', routes: j.routes, key: j.key, root: j.root, invite: j.invite, ...(j.space ? { space: j.space } : {}), ...(j.keys && j.keys.length ? { oldKeys: j.keys } : {}), ...(readEras(j.eras).length ? { eras: readEras(j.eras) } : {}), ...(j.name ? { joinName: j.name } : {}) }; await store.putSecret('share', te.encode(JSON.stringify(share))); }
+  if (!share && join) { const j = parseJoin(join); try { var keptScope = A.parseInvite(j.invite).scope || []; if (!(keptScope.length === 1 && keptScope[0] === '*') && keptScope.length) { var kp = keptScope.filter(function (s) { return typeof s === 'string'; }); var kw = kp.filter(function (s) { return s.indexOf('ws:') === 0 && s.indexOf(':', 3) < 0; }).map(function (s) { return s.slice(3); }); kept = { dbs: kw.slice(), prefixes: kp }; await store.putSecret('kept-scopes', te.encode(JSON.stringify(kept))); } } catch (e) { /* a bad invite fails the join itself */ } share = { role: 'guest', routes: j.routes, key: j.key, root: j.root, invite: j.invite, ...(j.space ? { space: j.space } : {}), ...(j.keys && j.keys.length ? { oldKeys: j.keys } : {}), ...(readEras(j.eras).length ? { eras: readEras(j.eras) } : {}), ...(j.name ? { joinName: j.name } : {}), ...(j.pin ? { pin: j.pin } : {}) }; await store.putSecret('share', te.encode(JSON.stringify(share))); }
   const guest = !!share && share.role === 'guest';
   // A space shared before boxes finds its box empty. Every device sends what it wrote; the one that made the space also sends everything else it holds,
   // once (`refill`), so that what a device now gone had written is there for whoever joins later.
@@ -335,18 +336,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const devId = dev.pub.slice(0, 8), tabId = tab || globalThis.crypto.getRandomValues(new Uint8Array(2)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
   const writer = guest ? `guest.${devId}.${tabId}` : `${devId}.${tabId}`, roots = guest ? { [share.root]: true } : { [root.pub]: true };
 
-  // this device's box key, for receiving a new space key. A device made now gets a HYBRID key (X-Wing, pq-wrap.mjs): one secret of 32 bytes, kept as 'box-xw1'. A device that already holds a P-256 key keeps it and keeps
-  // opening what was sealed to it: a device's published key is part of the code a person compared for it (welcome.mjs deviceCode, stillVerified), so publishing another one would make every such code stop
-  // matching. Moving an existing device to the hybrid key is therefore the person's step, not one taken here (QUANTUM.md).
-  let boxPrivate = null /* the P-256 key of an older device */, boxSecret = null /* the X-Wing secret of a newer one */, boxPub = null;
+  // this device's box key, for receiving a new space key: a HYBRID key (X-Wing, pq-wrap.mjs), one secret of 32 bytes kept as 'box-xw1'. An older build also kept a P-256 key in 'box-private' and 'box-public'; those slots are
+  // not read any more (a device that had one makes a hybrid key now), and a kill still empties them so nothing of an older build is left behind (PQ-FOLD-2026-12-22.md, F3).
+  let boxSecret = null /* the X-Wing secret */, boxPub = null;
   try {
-    const S = globalThis.crypto.subtle, pkcs = await store.getSecret('box-private'), pub = await store.getSecret('box-public');
     // an empty slot is a slot a kill emptied (killSelf): as if it had never been, so a device restarted after a kill makes a box key of its own
-    if (pkcs?.length && pub?.length) { boxPrivate = await S.importKey('pkcs8', pkcs, ECDH, false, ['deriveKey']); boxPub = hex(pub); }
-    else { let xw = await store.getSecret('box-xw1'); if (!xw?.length) { xw = PQ.newBox().secret; await store.putSecret('box-xw1', xw); } boxSecret = xw; boxPub = PQ.boxPublic(xw); }
+    let xw = await store.getSecret('box-xw1'); if (!xw?.length) { xw = PQ.newBox().secret; await store.putSecret('box-xw1', xw); } boxSecret = xw; boxPub = PQ.boxPublic(xw);
   } catch (e) { /* a runtime that cannot make or read a box key cannot receive a new key: it is treated as not updated */ }
-  /** open a wrap made to this device, by the suite the wrap says it is (a wrap that does not open throws, as the P-256 one always did) */
-  const openWrap = async (w, aad) => { const r = PQ.isHybridWrap(w) ? await PQ.unwrapKey(boxSecret, w, { aad }) : await PQ.unwrapKey(boxPrivate, w); if (r === null) throw new core.PharosError('NO_OPEN', 'that wrap does not open with this device\'s key'); return r; };
+  /** open a wrap made to this device (a wrap that does not open throws) */
+  const openWrap = async (w, aad) => { const r = await PQ.unwrapKey(boxSecret, w, { aad }); if (r === null) throw new core.PharosError('NO_OPEN', 'that wrap does not open with this device\'s key'); return r; };
 
   // the device's human-readable name (node-naming): spun up once at creation, kept beside the seed, and (for a founder) woven
   // into the log so peers see it. The Ed25519 key stays the UUID; this is the readable handle rendered in its deterministic colour.
@@ -552,10 +550,19 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (at !== chosenAt) return;   // chosen here meanwhile: that word stands
     chosen = on && !saidOff; if (!chosen) hangUp();
   }
+  // where this device stands against the pin its link carried (PQ-FOLD-2026-12-22.md): looked at again only when the log has changed, and kept once verified. The id is whatever the link's maker gave; a link from an attacker pins the attacker's history.
+  let pinMemo = { n: -1, st: null };
+  const pinNow = () => { if (!share || !share.pin) return null; if (pinMemo.st && pinMemo.st.state === 'verified') return pinMemo.st; const ents = core.entries(h); if (pinMemo.n !== ents.length) { pinMemo = { n: ents.length, st: { id: share.pin, ...pinStatus(share.pin, ents, { idOf: core.entryId }) } }; } return pinMemo.st; };
+  /** a device that joined with a pin does not change anything, and does not pass the space on, until the pin verifies: it may read and sync (it has to, to verify) but not write or make a link. Not applied to the device's own bookkeeping (its box key, its name), which a joining device must do to be let in at all. */
+  const pinHold = () => {
+    const p = pinNow(); if (!p || p.state === 'verified') return;
+    const why = { pending: 'The history this link was made from has not arrived here yet', incomplete: 'Part of the history this link was made from is missing here', damaged: 'Part of the history this link was made from is not what it says it is' }[p.state] || 'The history this link was made from has not been confirmed';
+    throw Object.assign(new core.PharosError('PIN_UNVERIFIED', `${why}, so this device will not change anything or share this space on until it has been confirmed. Let it finish syncing. If it stays like this, the link or a place it reads from may not be genuine.`), { state: p.state, pin: p.id });
+  };
   const direct = () => (directOn() ? hub || (hub = peerLinks({
     self: { pub: dev.pub, tab: tabId, sign: (text) => I.signBytes(dev.priv, te.encode(text)) },
     verify: (pub, text, sig) => HEX(128)(sig) && I.verifyBytes(pub, te.encode(text), sig),
-    members: rtc.meet ? () => members().filter(rtc.meet) : members, intro, holds, held: heldAnswer, ice: () => (rtc.ice ? rtc.ice(iceSet()) : iceSet()), arrived: () => wake(), live: liveIn, linked: () => wake(),   // a new connection is used at once: what the other device lacks is sent now, not at the next timed pass
+    members: rtc.meet ? () => members().filter(rtc.meet) : members, intro, holds, held: heldAnswer, ice: () => (rtc.ice ? rtc.ice(iceSet()) : iceSet()), arrived: () => wake(), live: liveIn, liveSealer: () => N.liveSealer(async () => N.importKey(await spaceKeyHexOf())), linked: () => wake(),   // a new connection is used at once: what the other device lacks is sent now, not at the next timed pass
     gone: (link) => { routeHealth.delete(link.uri); for (const [k, x] of stuck) if (x.uri === link.uri) stuck.delete(k); status(); },
     ...Object.fromEntries(['pollMs', 'listenMs', 'listenFirstMs', 'answerMs', 'callMs', 'waits', 'retryOpenMs', 'retryQuietMs', 'retryCapMs', 'limits'].filter((k) => rtc[k] !== undefined).map((k) => [k, rtc[k]])),
   })) : null);
@@ -1735,7 +1742,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** weave one page operation; returns it in the page's shape. Sync: the entry exists at once; signing and saving follow. `of` links it causally. */
     get mirror() { return mirror; },
     append(op, body, of, { branch } = {}) {
-      mustWrite();
+      mustWrite(); pinHold();
       if (!OPS[op]) throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
       body = clean(body);
       const bare = OF.clear(op, body); if (bare) throw new core.PharosError('SECRET_IN_THE_CLEAR', `"${bare}" is for the owner's devices only, and everybody who can read this space could read it: write it with appendSealed`);
@@ -1831,6 +1838,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      *  So a narrowed link is not made unless the caller says it knows that (`readsAll`); to show someone only some things, give them a space of their own. */
     refuseNarrow(sc, readsAll) { if (sc && readsAll !== true) throw new core.PharosError('SCOPE_READS_ALL', 'a link to some databases only cannot be made: it would carry the key to the whole space, so whoever holds it could read everything. Put what they need in a space of its own.'); },
     async share({ routes: rs = [], scope, until, readsAll } = {}) {   // until: undefined joins for a week (scoped links expire by default); null asks for no end; a date is that date
+      pinHold();
       var sc = this.normScope(scope);
       this.refuseNarrow(sc, readsAll);
       await makeShare(rs); await syncOnce(); startSync(syncMs);
@@ -1840,19 +1848,21 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** a link for the person's OWN other devices (the account's own log keeps it under their passphrase): it reads and writes whatever the rules give a link for other people, and lets nobody else in. Founder only, as share is. */
     async ownLink({ routes: rs = [] } = {}) {
+      pinHold();
       await space.share({ routes: rs });
       if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId }; await saveShare(); signNow(); await syncOnce(); }
-      return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.own.invite, keys: share.oldKeys || [], eras: era.forLink() });
+      return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.own.invite, pin: share.own.entry, keys: share.oldKeys || [], eras: era.forLink() });
     },
     /** a link for ONE device, named before it is shown: never cached, good for ten minutes, and its name travels with it so the
      *  device that scans it is already called that (not self-named). This is the "add a device" QR, kept separate from `ownLink`'s
      *  standing recovery link and from `share`/`mirrorLink`'s links for other people. */
     async deviceLink({ routes: rs = [], name, mirror = false } = {}) {
+      pinHold();
       const nm = String(name == null ? '' : name).trim().slice(0, 60);
       if (!nm) throw new core.PharosError('NEEDS_NAME', 'name this device before sharing its link');
       await space.share({ routes: rs });
       const inv = A.createInvite(h, root, { scope: '*', rights: mirror ? ['read'] : [...Rules.LET_IN], writer: 'guest.*', until: soonFromNow() });
-      return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: inv.link, name: nm, keys: share.oldKeys || [], eras: era.forLink() });
+      return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: inv.link, name: nm, pin: inv.entryId, keys: share.oldKeys || [], eras: era.forLink() });
     },
     /** is there no way to this space but a file passed by hand? Then a link alone opens nothing: it goes with a file. */
     get byHandOnly() { return handOnly(); },
@@ -1931,6 +1941,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     announceRoute(uri) { Loc.announce(h, { scope: 'space', uri: String(uri) }); signNow(); return true; },
     /** a link that makes the other device a MIRROR: it receives what it keeps, live, and nothing it writes is accepted by anyone */
     async mirrorLink({ routes: rs = [], scope, readsAll } = {}) {
+      pinHold();
       if (dmState) throw new core.PharosError('DM_NO_MIRROR', 'a conversation between people has no view-only link');
       var msc = this.normScope(scope);
       this.refuseNarrow(msc, readsAll);
@@ -2193,6 +2204,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const x of Object.values(share.scoped || {})) if (x && x.entryId) out.push({ capId: x.entryId, label: (x.dbs && x.dbs.length ? x.dbs.join(', ') : 'Chosen databases'), scope: (x.dbs || []).map((id) => 'ws:' + id), purpose: (x.dbs || []).join(', '), via: 'link' });
       return out;
     },
+    /** the grants in force in this space, as the last check of the log found them: each { subject, writer, scope, rights, from, until, grantedBy, sig }. A capability that nothing authorized, or that was taken back, is not here. Read only: no secret in it. (keys/con-figure/grants-of.mjs reads it.) */
+    capabilities() { return capsNow.map((c) => ({ subject: c.subject, writer: c.writer, scope: [...(c.scope || [])], rights: [...(c.rights || [])], from: c.from ?? null, until: c.until ?? null, grantedBy: c.grantedBy, sig: c.sig })); },
     /** this device's box key: what another device seals a short secret to (a service password, on its way to a helper), so it never sits in the log in the clear */
     /** 32 bytes kept inside this space's encrypted store, for sealing what the page keeps beside it (accounts.js): readable only once unlocked */
     async vaultKey() { let k = await store.getSecret('vault-key'); if (!k) { k = globalThis.crypto.getRandomValues(new Uint8Array(32)); await store.putSecret('vault-key', k); } return new Uint8Array(k); },
@@ -2254,7 +2267,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return W.authorsOf(raw, keys, capsNow, okSet.has(raw.id));
     },
     async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!PQ.isWrapKey(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text))), sealAad(boxHex)); },
-    async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxPrivate && !boxSecret) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await openWrap(w, sealAad(boxPub)))); },
+    async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxSecret) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await openWrap(w, sealAad(boxPub)))); },
     /** `text` sealed to this device and to each of the owner's devices that has published a box key, as { [device key]: wrap }: for what goes in the log and is not for every member to read (a document link's keys, doc-link.mjs) */
     async sealForOwners(text) {
       const { keys } = ownerState(), to = new Map(), out = {};
@@ -2311,7 +2324,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // key, report success and fork itself onto a key nobody followed). The public halves stay: the device is still named by them.
       const gone = () => { throw new core.PharosError('DEAD', 'this device destroyed its keys: it can look but not change anything, and never again as itself'); };
       for (const k of [dev, root]) if (k) Object.defineProperty(k, 'priv', { get: gone, configurable: false });
-      boxPrivate = null; boxSecret = null;
+      boxSecret = null;
       return { ok: true, ...dead };
     },
     /** say that a linked mirror is an always-on server, or stop saying it. It is the founder's word: a mirror can write nothing, this included. */
@@ -2818,7 +2831,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** wait until everything so far is signed and saved; rejects with the real error if saving failed */
     async settle() { clearTimeout(timer); timer = null; signNow(); try { await store.flush(); await blobApi.settled(); await blobStore.flush(); } finally { status(); } },
     verify() { recompute(); return { counted: okSet.size, uncounted: A.verifyAccess(h, { roots }).uncounted }; },
-    report() { const r = store.report(), b = blobStore.report(); const dmReport = dmState ? { expect: dmState.expect, closed: dmState.closed } : null; const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id) && !waitingNow.has(e.id)).length; return { dm: dmReport, repaired: repaired.size, backend: r.backend, encrypted: r.encrypted, keymode: r.keymode, blobKeymode: b.keymode, unpersisted: r.unpersisted + b.unpersisted + failedWrites.size, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError || ([...failedWrites.values()][0] || null), entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined, pending: share.removed ? 0 : undelivered(), unsynced: new Set(fileProblems().map((p) => p.hash)).size, removed: !!share.removed, ...(handOnly() ? { byHand: true } : {}), ...(syncState.alone && !share.removed ? { alone: true } : {}) } : null }; },
+    report() { const r = store.report(), b = blobStore.report(); const pin = pinNow(); const dmReport = dmState ? { expect: dmState.expect, closed: dmState.closed } : null; const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id) && !waitingNow.has(e.id)).length; return { dm: dmReport, repaired: repaired.size, backend: r.backend, encrypted: r.encrypted, keymode: r.keymode, blobKeymode: b.keymode, unpersisted: r.unpersisted + b.unpersisted + failedWrites.size, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError || ([...failedWrites.values()][0] || null), entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined, pending: share.removed ? 0 : undelivered(), unsynced: new Set(fileProblems().map((p) => p.hash)).size, removed: !!share.removed, ...(pin ? { pin } : {}), ...(handOnly() ? { byHand: true } : {}), ...(syncState.alone && !share.removed ? { alone: true } : {}) } : null }; },
     /**
      * branching histories (branches.mjs). Which line is open is this device's own choice, kept on this device; what it writes goes onto that line until it opens another.
      * Everything here reads the whole log, whichever line is open.
