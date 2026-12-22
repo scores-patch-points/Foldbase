@@ -64,3 +64,10 @@ test('liveSealer round trips bytes and refuses a different key and an empty inpu
   assert.equal(await s2.open(await s1.seal(bytes)), null);
   assert.equal(await s1.open(new Uint8Array(0)), null);
 });
+test('liveSealer given a function asks it at each note, so a key change is followed', async () => {
+  let n = 9; const s = liveSealer(async () => importKey(hexKey(n))), bytes = new TextEncoder().encode('x');
+  const first = await s.seal(bytes);
+  assert.deepEqual([...await s.open(first)], [...bytes]);
+  n = 10;
+  assert.equal(await s.open(first), null, 'after the key moved, a note sealed under the old one does not open');
+});
