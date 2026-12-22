@@ -43,7 +43,8 @@ export function originOf(serviceId, conn) {
   try { const u = new URL(url); if ((u.protocol === 'https:' || u.protocol === 'http:') && u.hostname) return u.origin; } catch (e) { /* none */ }
   throw bad('NO_ORIGIN', 'There is no address this login is for, so it cannot be shared: save the service\'s address with it first.');
 }
-const ownerOf = (space, e) => { if (!e || guestWriter(e.writer)) return null; const id = deviceOf(e.writer), c = space.members().filter((m) => m.mine && m.id === id); return c.length === 1 ? c[0] : null; };
+/** the device that wrote this entry, if it is one that may offer a login: the one that made the space (its writer name is no guest's). Read by login-use.mjs too. */
+export const ownerOf = (space, e) => { if (!e || guestWriter(e.writer)) return null; const id = deviceOf(e.writer), c = space.members().filter((m) => m.mine && m.id === id); return c.length === 1 ? c[0] : null; };
 const memberBy = (space, pub) => space.members().find((m) => m.pub === pub) || null;
 const expired = (until, now) => until != null && !(Date.parse(until) > now);
 const readGrants = (space) => {
@@ -159,7 +160,9 @@ export async function serveLoginsOnce(space, { conns, fetch: doFetch = globalThi
       const r = await doFetch(u.href, init), text = String(await r.text()), cut = text.length > T.bodyChars;
       reply = { status: r.status, headers: Object.fromEntries(KEEP_BACK.map((k) => [k, r.headers && typeof r.headers.get === 'function' ? r.headers.get(k) : null]).filter(([, v]) => v != null)), body: cut ? text.slice(0, T.bodyChars) : text, truncated: cut };
     } catch (e) { reply = { error: `the service did not answer (${e && e.name === 'TimeoutError' ? 'too slow' : 'failed'})` }; out.errors.push({ call: callId, error: String((e && e.message) || e).slice(0, 120) }); }
-    space.append('login-done+', { req: callId, grant: c.body.grant, seal: await space.sealFor(to.box, JSON.stringify(reply)) }, [c.id]); said.add(callId); out.served.push(callId); await settled(space);
+    // what was asked, kept for the owner alone: sealed to this device's own key, so the log holds no path and no method in the clear, and no other device can open it (login-use.mjs reads it)
+    const me = space.members().find((m) => m.self), note = me && me.box ? await space.sealFor(me.box, JSON.stringify({ method, path: req.path, status: reply.status ?? null })) : null;
+    space.append('login-done+', { req: callId, grant: c.body.grant, seal: await space.sealFor(to.box, JSON.stringify(reply)), ...(note ? { log: note } : {}) }, [c.id]); said.add(callId); out.served.push(callId); await settled(space);
   }
   return out;
 }

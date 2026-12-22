@@ -14,14 +14,14 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 - `declared`: the code says it itself (a kind's `cell`, a module header).
 - `nominated`: my reading, where neither covers the act. A proposal and nothing more.
 
-73 acts (50 encryption, 23 provisioning) fill 26 of 27 cells; 1 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 42 `nominated`; 29 are only partly built (marked ~).
+74 acts (50 encryption, 24 provisioning) fill 26 of 27 cells; 1 cells are typed gaps. Of the acts, 25 are `spec`, 6 `declared`, 43 `nominated`; 30 are only partly built (marked ~).
 
 ## The cube
 
 | | Ground | Figure | Pattern |
 |---|---|---|---|
 | **NUL** | `keep-nothing` ~ | `erase-one` ~ | `hold-locked`<br>`relay-store` |
-| **SIG** | `agent-want` ~ | `read-audit` ~<br>`stay-unlocked` | `key-age` ~<br>`learn-lease-narrowing` ~<br>`learn-rekey-rhythm` ~ |
+| **SIG** | `agent-want` ~ | `read-login-use` ~<br>`read-audit` ~<br>`stay-unlocked` | `key-age` ~<br>`learn-lease-narrowing` ~<br>`learn-rekey-rhythm` ~ |
 | **INS** | `make-space`<br>`space-key`<br>`workspace-key`<br>`provision-relay` ~ | `device-wrap-key`<br>`seal-object`<br>`sign-entry`<br>`offer-by-password`<br>`offer-to-device` ~<br>`offer-beside`<br>`carry-beside` ~<br>`offer-bearer-link`<br>`mail-key`<br>`workspace-seal`<br>`stream-seal`<br>`form-seal`<br>`recover-from-route`<br>`pq-cosign` ~<br>`held-receipt`<br>`introduce-direct` ~<br>`leave-introduction`<br>`pair-devices` | `found-account` ~<br>`sign-in-with-key`<br>`private-ratchet` ~<br>`recovery-phrase` |
 | **SEG** | `agent-gate` ~<br>`destroy-own-keys` | `delete-for-good`<br>`shred-at-a-place`<br>`split-root` ~<br>`split-key` ~<br>`remove-device` | `cut-person` ~ |
 | **CON** | `add-route` | `add-device`<br>`share-login` ~<br>`wrap-to-device`<br>`bind-passkey`<br>`pin-pq-key` ~<br>`bind-node` | `read-grants` ~<br>`map-membership` ~ |
@@ -38,7 +38,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `NUL·Figure` | Differentiate · Existence · Entity · Dissecting | `erase-one` (spec, partly) | `engine.mjs` |
 | `NUL·Pattern` | Differentiate · Existence · Kind · Unraveling | `hold-locked` (spec)<br>`relay-store` (spec) | `engine.mjs`<br>`relay.mjs` |
 | `SIG·Ground` | Relate · Existence · Void · Tending | `agent-want` (nominated, partly) | `keys/sig-ground/agent-want.mjs` |
-| `SIG·Figure` | Relate · Existence · Entity · Binding | `read-audit` (spec, partly)<br>`stay-unlocked` (nominated) | `hyphae/access-journal.mjs`<br>`keys/sig-figure/stay.mjs` |
+| `SIG·Figure` | Relate · Existence · Entity · Binding | `read-login-use` (nominated, partly)<br>`read-audit` (spec, partly)<br>`stay-unlocked` (nominated) | `keys/sig-figure/login-use.mjs`<br>`hyphae/access-journal.mjs`<br>`keys/sig-figure/stay.mjs` |
 | `SIG·Pattern` | Relate · Existence · Kind · Tracing | `key-age` (nominated, partly)<br>`learn-lease-narrowing` (nominated, partly)<br>`learn-rekey-rhythm` (nominated, partly) | `keys/sig-pattern/key-age.mjs`<br>`keys/sig-pattern/lease-ablate.mjs`<br>`keys/sig-pattern/rekey-rhythm.mjs` |
 | `INS·Ground` | Generate · Existence · Void · Cultivating | `make-space` (spec)<br>`space-key` (nominated)<br>`workspace-key` (nominated)<br>`provision-relay` (nominated, partly) | `engine.mjs`<br>`keys/ins-ground/agent-key.mjs`<br>`setup/wizard.mjs` |
 | `INS·Figure` | Generate · Existence · Entity · Making | `device-wrap-key` (nominated)<br>`seal-object` (nominated)<br>`sign-entry` (spec)<br>`offer-by-password` (spec)<br>`offer-to-device` (spec, partly)<br>`offer-beside` (spec)<br>`carry-beside` (nominated, partly)<br>`offer-bearer-link` (spec)<br>`mail-key` (declared)<br>`workspace-seal` (nominated)<br>`stream-seal` (nominated)<br>`form-seal` (nominated)<br>`recover-from-route` (nominated)<br>`pq-cosign` (nominated, partly)<br>`held-receipt` (nominated)<br>`introduce-direct` (nominated, partly)<br>`leave-introduction` (nominated)<br>`pair-devices` (declared) | `engine.mjs`<br>`keys/ins-figure/envelope.mjs`<br>`vendor/pharos/identity.mjs`<br>`keys/ins-figure/link.mjs`<br>`keys/ins-figure/welcome.mjs`<br>`keys/ins-figure/beside.mjs`<br>`keys/ins-figure/beside-carry.mjs`<br>`keys/ins-figure/pim-seal.mjs`<br>`keys/ins-figure/agent-seal.mjs`<br>`keys/ins-figure/live-crypto.mjs`<br>`forms.mjs`<br>`keys/ins-figure/recovery.mjs`<br>`keys/ins-figure/pq-sign.mjs`<br>`peers-first.mjs`<br>`peers.mjs`<br>`nostr.mjs`<br>`hyphae/kinds.mjs` |
@@ -70,6 +70,7 @@ Each act says **who put it in its cell**, and that is the thing to doubt first:
 | `erase-one` | `NUL·Figure` | encryption | Takes one thing out of the places it is kept (the tombstone holds the place). *A relay can be asked to forget; a mailbox or drive folder can only be asked to move it to the trash.* | partly | none | `engine.mjs` |
 | `hold-locked` | `NUL·Pattern` | encryption | A place holds sealed pieces it cannot open, for others to collect (the blind relay, a mailbox, a drive folder). | built | none | `engine.mjs` |
 | `relay-store` | `NUL·Pattern` | encryption | The relay itself: list, get and create-only put of ciphertext, and no idea what it holds. | built | none | `relay.mjs` |
+| `read-login-use` | `SIG·Figure` | provisioning | The trail of a shared login: which offer was used, by whom, when, and whether the owner's device served or refused it. What was asked (method, path, the service's answer code) is in a note the owner's device sealed to its own key, so only that device reads it. *Partly: a reading, not an alarm; no page shows it; the owner is the only device that offers a login for now, so it is the only one that can read the detail.* | partly | none | `keys/sig-figure/login-use.mjs` |
 | `read-audit` | `SIG·Figure` | provisioning | Who was given what and when, recorded on the account and never in the pocket. *Grants are journaled; reads, removals and key changes are not. An outside agent's calls leave one audit row each (agent-gate), kept in memory for the session and not in the journal.* | partly | none | `hyphae/access-journal.mjs` |
 | `agent-want` | `SIG·Ground` | provisioning | An outside agent (a model provider, an MCP client, the HTTP API) says what it wants: who it is, what for, which tools, and whether it gets sealed or gated content. *This is the outside agent's want only. The Beacon the spec means (a DEVICE says which slice of the space it wants, so that only that slice is wrapped to it) is still not built: hyphae/test/reseal.test.mjs holds it as a todo.* | partly | none | `keys/sig-ground/agent-want.mjs` |
 | `stay-unlocked` | `SIG·Figure` | encryption | A device that has unlocked a space keeps its password locked under a key the browser will not export, so the space opens again without asking. *Its header said this keeps the files safe from a reader. It does not: on 2026-12-14 (exploratory, one run) the raw bytes of a key the browser will not export were read from Chromium's IndexedDB files, so a copy of the profile gives the password. Only "Ask for my password every time" (or a lock switch) keeps nothing here.* | built | symmetric | `keys/sig-figure/stay.mjs` |
@@ -150,6 +151,7 @@ Acts that are only partly built (each is a gap inside a filled cell):
 
 - `keep-nothing` in `NUL·Ground`: Nothing promises the browser does not write elsewhere (node-roles-data.mjs says the same of NUL·Ground).
 - `erase-one` in `NUL·Figure`: A relay can be asked to forget; a mailbox or drive folder can only be asked to move it to the trash.
+- `read-login-use` in `SIG·Figure`: Partly: a reading, not an alarm; no page shows it; the owner is the only device that offers a login for now, so it is the only one that can read the detail.
 - `read-audit` in `SIG·Figure`: Grants are journaled; reads, removals and key changes are not. An outside agent's calls leave one audit row each (agent-gate), kept in memory for the session and not in the journal.
 - `agent-want` in `SIG·Ground`: This is the outside agent's want only. The Beacon the spec means (a DEVICE says which slice of the space it wants, so that only that slice is wrapped to it) is still not built: hyphae/test/reseal.test.mjs holds it as a todo.
 - `key-age` in `SIG·Pattern`: A measure and nothing more. There is no limit and no default (when a key is old enough to change is the owner's to choose), the clock is the writer's own, and neither the engine nor a screen asks for it yet.
@@ -187,7 +189,7 @@ Reasoning and rollout are in `QUANTUM.md` (the root of the repo). Here only wher
 - **broken** (open: P-256 key agreement. **Typed gap.**): `form-seal`
 - **forgery** (a signature: needs the computer at attack time. **Typed gap** (no ML-DSA vendored).): `sign-entry`, `stream-seal`, `pq-cosign`, `held-receipt`, `introduce-direct`, `leave-introduction`, `pair-devices`, `found-account`, `pin-pq-key`, `bind-node`, `join-spaces`, `verify-entry`, `agree-on-head`
 - **channel** (the act carries a key in the clear: as safe as its channel. **Typed gap** where the channel is recorded.): `offer-beside`, `carry-beside`, `offer-bearer-link`
-- **none** (no secret is established here): `keep-nothing`, `erase-one`, `hold-locked`, `relay-store`, `read-audit`, `agent-want`, `key-age`, `learn-lease-narrowing`, `learn-rekey-rhythm`, `make-space`, `provision-relay`, `agent-gate`, `destroy-own-keys`, `remove-device`, `cut-person`, `add-route`, `add-device`, `read-grants`, `map-membership`, `agent-lease`, `set-rules`, `settle-revoke-clash`, `check-lease`, `compare-code`, `change-rules`
+- **none** (no secret is established here): `keep-nothing`, `erase-one`, `hold-locked`, `relay-store`, `read-login-use`, `read-audit`, `agent-want`, `key-age`, `learn-lease-narrowing`, `learn-rekey-rhythm`, `make-space`, `provision-relay`, `agent-gate`, `destroy-own-keys`, `remove-device`, `cut-person`, `add-route`, `add-device`, `read-grants`, `map-membership`, `agent-lease`, `set-rules`, `settle-revoke-clash`, `check-lease`, `compare-code`, `change-rules`
 
 ## Findings
 
@@ -258,6 +260,7 @@ Moved into `app/keys/<cell>/` (file names unchanged; every import, test, install
 - `app/keys/ins-ground/agent-key.mjs` (INS·Ground): it makes the workspace key
 - `app/keys/sig-ground/agent-want.mjs` (SIG·Ground): it says what an outside agent wants of the whole space
 - `app/keys/sig-figure/stay.mjs` (SIG·Figure): it keeps one password so one device need not ask again
+- `app/keys/sig-figure/login-use.mjs` (SIG·Figure): it reads who used a shared login and when
 - `app/keys/sig-pattern/key-age.mjs` (SIG·Pattern): it keeps the record of how long the group's key has been held
 - `app/keys/sig-pattern/lease-ablate.mjs` (SIG·Pattern): it keeps the record of what a pattern of use turned on, so the rest can be closed
 - `app/keys/sig-pattern/rekey-rhythm.mjs` (SIG·Pattern): it keeps the record of when the founder changed the key, and whether that is a rhythm
