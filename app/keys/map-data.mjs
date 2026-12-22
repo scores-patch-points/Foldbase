@@ -126,6 +126,8 @@ export const ACTS = [
     'Gives one new device its way into the space (the grant).'),
   A('share-login', 'seal', 'CON·Figure', 'nominated', 'partly', 'hybrid', ['keys/con-figure/login-grant.mjs', 'export async function grantLogin'],
     'The owner\'s device offers a saved login to another device of the space: by default the owner\'s device keeps the secret and makes the call for it (the other device sends a sealed request, gets a sealed answer, and can be stopped with one retract); or, only after a warning is acknowledged, the secret itself is sealed to it. A random capability sealed to the recipient\'s device key, not a writer name, says who may spend the offer.', 'Partly: the module and its tests (PQ-FOLD-2026-12-22.md). Only the device that made the space can offer, for now; no page uses it; two tabs of the owner may both answer one call; the owner\'s device must be open and online; a device given the secret keeps it whatever is revoked.'),
+  A('read-grants', 'provision', 'CON·Pattern', 'nominated', 'partly', 'none', ['keys/con-pattern/grants-of.mjs', 'export function grantsOf'],
+    'One reading of every grant in force in a space, in one shape (who, which things, what rights, until when, from whom): the capabilities the engine has verified, and the login offers. Read only. It is the \'view over the grant links, not new data\' that cube-roles.md gives this cell.', 'Partly (SHARING-MODEL-2026-12-22.md, S1): it lists what is in force and nothing taken back; no screen uses it; it does not yet replace the account\'s own membership map (`map-membership`) or the `mine` flag, which are stages S2 to S4.'),
   A('wrap-to-device', 'seal', 'CON·Figure', 'nominated', 'built', 'hybrid', ['keys/con-figure/pq-wrap.mjs', 'export async function wrapKey'],
     'Seals the space key to one device\'s published key: the key half of a grant.'),
   A('bind-passkey', 'seal', 'CON·Figure', 'nominated', 'built', 'symmetric', ['keys/con-figure/passkey.mjs', 'async function lockingKey'],
@@ -191,6 +193,7 @@ export const GAPS = {
 export const MOVED = {
   'eva-pattern': { 'pin-head.mjs': 'it holds a history to the tip ids a device recorded' },
   'syn-pattern': { 'fold-ratchet.mjs': 'it composes several devices\' shared ratchet state from the log they hold' },
+  'con-pattern': { 'grants-of.mjs': 'it reads every grant in force as one list' },
   'con-figure': { 'login-grant.mjs': 'it offers one saved login to one device', 'pq-wrap.mjs': 'it binds one key to one device', 'account-pockets.mjs': 'it binds a device to a node in one pocket', 'passkey.mjs': 'it binds one passkey to one space on this device' },
   'ins-figure': {
     'envelope.mjs': 'it makes one sealed object', 'link.mjs': 'it makes an offer under a password', 'welcome.mjs': 'it makes an offer sealed to a device', 'beside.mjs': 'it makes an offer shown on a screen',

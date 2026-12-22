@@ -2204,6 +2204,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const x of Object.values(share.scoped || {})) if (x && x.entryId) out.push({ capId: x.entryId, label: (x.dbs && x.dbs.length ? x.dbs.join(', ') : 'Chosen databases'), scope: (x.dbs || []).map((id) => 'ws:' + id), purpose: (x.dbs || []).join(', '), via: 'link' });
       return out;
     },
+    /** the grants in force in this space, as the last check of the log found them: each { subject, writer, scope, rights, from, until, grantedBy, sig }. A capability that nothing authorized, or that was taken back, is not here. Read only: no secret in it. (keys/con-figure/grants-of.mjs reads it.) */
+    capabilities() { return capsNow.map((c) => ({ subject: c.subject, writer: c.writer, scope: [...(c.scope || [])], rights: [...(c.rights || [])], from: c.from ?? null, until: c.until ?? null, grantedBy: c.grantedBy, sig: c.sig })); },
     /** this device's box key: what another device seals a short secret to (a service password, on its way to a helper), so it never sits in the log in the clear */
     /** 32 bytes kept inside this space's encrypted store, for sealing what the page keeps beside it (accounts.js): readable only once unlocked */
     async vaultKey() { let k = await store.getSecret('vault-key'); if (!k) { k = globalThis.crypto.getRandomValues(new Uint8Array(32)); await store.putSecret('vault-key', k); } return new Uint8Array(k); },
