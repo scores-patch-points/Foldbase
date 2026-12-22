@@ -51,3 +51,9 @@ An older build rejects a hybrid box-key entry (`boxKeyValid` required 130 hex di
 | one `deviceWrap` of a 32-byte lock key | 157 bytes | 1,215 bytes |
 
 A key change to a thousand hybrid devices writes about 2.4 MB of wraps, where `ENVELOPE.md` counted about 100 KB. Nothing in the engine caps an entry's size that I found; a relay may (413).
+
+## Addendum, 2026-12-22 (the Fold has not launched; claims in `PQ-FOLD-2026-12-22.md`)
+
+- The split-key row above said no module outside `test/` imports `hyphae/vault.mjs`. Since 2026-12-22 `app/keys/seg-figure/root-split.mjs` does (a root split k of n with a check value, F4); no engine or page code calls it, so the row's practical point stands: no device keeps a share yet.
+- The `mixed` and `broken` rows describe a migration problem that exists only if devices or forms already published. The owner has said nothing has launched; F3 in that note is the deletion of those paths, not yet done (it edits `engine.mjs`, which carries uncommitted work).
+- The `forgery` rows are narrowed, not closed, by F2 (`pin-head.mjs`): a history pinned by tip ids cannot be rewritten by a signature forger, but entries written after a pin still need their own authentication.
