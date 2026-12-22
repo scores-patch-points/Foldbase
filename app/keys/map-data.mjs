@@ -98,6 +98,8 @@ export const ACTS = [
     'A person\'s devices become one account: the first device founds it in a space of its own that only their devices belong to, and the others are added by it (the Convener, hyphae/account.mjs).', 'Not built: a team of different people. If the first device is lost before a second is marked, only a recovery phrase brings the account back.'),
   A('sign-in-with-key', 'provision', 'INS·Pattern', 'nominated', 'built', 'symmetric', ['keys/ins-pattern/keylogin.mjs', 'foldbase-keylogin/box/1'],
     'A person\'s own 32-byte secret (what a passkey gives back, or a recovery key) makes, by two separate SHA-256 steps, where their list of spaces is kept on a relay and the lock on each entry, so no account exists anywhere.', 'It cannot be reset: lose every passkey and recovery key and nobody can open the list (its header).'),
+  A('private-ratchet', 'seal', 'INS·Pattern', 'nominated', 'partly', 'symmetric', ['keys/ins-pattern/private-ratchet.mjs', 'export async function makeRatchet'],
+    'One device keeps a private state that moves one way: each step hashes the next state from the last and what happened, and the old one is erased. A message key, a one-way scope key to hand over, and a separate perturbation key come from it; the state is stored sealed under a key made from the device\'s own root.', 'Partly: only the ratchet and the scope derivation exist (PRIVATE-RATCHET.md claims R1, R2, R7). Merge, shared ratchet, out-of-order windows, and any wiring into the engine are not built. Erasure in a store is only as real as the platform\'s storage.'),
   A('recovery-phrase', 'seal', 'INS·Pattern', 'declared', 'built', 'symmetric', ['keys/ins-pattern/account-recovery.mjs', 'makeRecovery'],
     'A written phrase of 160 bits that brings the account back after every device is lost (opt-in).'),
   // ---- SEG: cut ---------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -195,7 +197,7 @@ export const MOVED = {
   'seg-ground': { 'agent-gate.mjs': 'it draws the edge of what an outside agent sees of the whole space' },
   'def-pattern': { 'agent-lease.mjs': 'it delegates a bounded part of the owner\'s authority to an outside agent' },
   'rec-pattern': { 'eras.mjs': 'it changes the key the group wraps new writing under, on a schedule' },
-  'ins-pattern': { 'account-store.mjs': 'it founds the account (and also shares its space with the person\'s devices: a second cell, CON·Figure)', 'account-recovery.mjs': 'it makes the way back for a whole account', 'keylogin.mjs': 'it makes a person\'s way in from one secret, with no account' },
+  'ins-pattern': { 'account-store.mjs': 'it founds the account (and also shares its space with the person\'s devices: a second cell, CON·Figure)', 'account-recovery.mjs': 'it makes the way back for a whole account', 'keylogin.mjs': 'it makes a person\'s way in from one secret, with no account', 'private-ratchet.mjs': 'it keeps one device\'s private state, moved one way and erased behind it' },
 };
 
 /** a moved module also holds acts in another cell: the folder is its main cell and these are the others. A module that does two things is shown, not hidden. */

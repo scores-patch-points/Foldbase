@@ -1,0 +1,93 @@
+# Private ratchet and scoped merge: design note and pre-registration
+
+Stamp: 2026-12-21, Foldbase `4143ad8` (main), working tree already modified by other work; this file is the only change made here. Nothing is built, wired or run. Everything below is a design with pass marks written BEFORE any code, so the code can be judged against them. Not audited.
+
+Read from `origin/main` at `4143ad8` after `git fetch` on 2026-12-21 (local `main` equals it). The working tree has uncommitted changes from other work; none was read for this note.
+
+**Typed gaps in the numbers below (rule 13).** The skipped-key window of 64 (R5), the 4-sigma bound and 2^16 positions (R3), the 2^20 samples (R2) and the 1,000 messages (R4) are typed in, not measured against a null or derived from the material. Each is a placeholder for the first run to replace with a value measured against a null, and none may be quoted as a result. No number here has a split yet; any later one is exploratory until a held-out run exists.
+
+## The ask, in the owner's words
+
+Each device's perspective must not be reducible to another's. Data passes between devices over ordinary channels but is encrypted at once. Only the original experiencer can read what it experienced, even against a future quantum computer. Devices may merge and then share chosen parts, and those parts must encrypt the same on both.
+
+## What exists and stays (read from the code, not run)
+
+- Seal-at-source tokens, AES-256-GCM, circle id as authenticated data: `hyphae-extension/crypto.js`.
+- Hybrid X-Wing wrap for new devices; AES-256-GCM and HMAC-SHA-256 for content: `QUANTUM.md`.
+- Beside pairing, QR plus a spoken short code, no public record: `PAIRING.md`.
+- A passkey (WebAuthn PRF) that locks a stored password on the device: `app/keys/con-figure/passkey.mjs`.
+- The shared log keeps **no deleted keys** on purpose, so people can catch up (`app/ENVELOPE.md`). This note does not change that.
+
+## What is new: two layers
+
+**Shared layer (unchanged).** The log, the epoch key, per-object keys. Catch-up works. Not private to one experiencer by design.
+
+**Private layer (new).** A per-device hash ratchet that erases. It holds what only this device experienced.
+
+```
+S_0      = KDF(D, e_0)                     D: device root secret, e_0: local entropy
+S_{n+1}  = H("step" || S_n || obs_n)       then S_n is erased
+K_msg_n  = KDF(S_n, "msg")                 AEAD key for item n
+K_scope  = KDF(S_n, "scope:" || name)      one-way child, shareable
+P_n      = PRF(D_perturb, n || position)   perturbation key, never in any scope
+```
+
+`D` comes from the passkey PRF output (browser) or a hardware-held key (desktop, Android), never exported. `D_perturb = KDF(D, "perturb")` is separate from every scope key, so sharing a scope never lets another device reproduce this device's perturbation.
+
+## Merge
+
+1. Authenticate beside, as `PAIRING.md` does.
+2. Exchange over X-Wing (post-quantum KEM). No P-256 step. No `eodb-join:` bearer link.
+3. Both devices contribute entropy: `K_shared = KDF(kem_secret || c_A || c_B || scope)`. Neither device owns it.
+4. Run a shared ratchet from `K_shared`. It advances only on events both sides have signed into a hash-chained, parent-referencing log, so concurrent entries have one canonical order. Each state carries an epoch number; a device behind or forked is detected by mismatch and re-syncs, it does not guess.
+5. Where this sits on the cube is the owner's reading. `SYN·Figure` and `SYN·Pattern` are gaps in `app/keys/README.md`, but their stated gaps are about merging two key changes and making one group key from several groups; merging two devices' scopes is a neighbour of those, not the same act, so it is not claimed to fill them.
+
+## Claims, pass marks and falsifiers
+
+Each is stated so a test can fail. The tests are written first and must fail against the current tree.
+
+**R1. Forward erasure.** After `step`, the previous `S_n` is not recoverable from device storage, and `K_msg_n` can no longer be derived. Pass: a test that snapshots storage after the step and finds no byte string from which `K_msg_n` can be recomputed. Falsified if any retained state or log line reproduces it.
+
+**R2. One-way scope.** Given `K_scope`, no function of the shared material yields `S_n`, a sibling scope, or `P_n`. Pass: the scope derivation shares no input with the others beyond `S_n` inside the KDF; a test shows two scopes' keys are unrelated under a distinguisher test at 2^20 samples (exploratory, not a proof). Falsified if the scope key is a prefix, XOR or truncation of anything else.
+
+**R3. Perturbation independence.** Two devices that have merged a scope still produce perturbations that agree no more than chance outside the shared scope. Pass: bit-agreement of `P_n` between two devices stays within binomial noise at 2^16 positions (4 sigma). Falsified if it exceeds that, or if `D_perturb` is derivable from `K_shared`.
+
+**R4. Same encryption on both sides.** After merge, a message sealed under the shared ratchet by device A opens on B at the same epoch and message number, and not at a different epoch. Pass: round trip at 1,000 messages with random reordering, drops and one forced fork; all deliverable messages open, the fork is detected, no message opens at the wrong epoch.
+
+**R5. Out-of-order channels.** Messages delivered late, duplicated or skipped still open within a bounded window of skipped keys, and a duplicate is refused. Pass: window 64; a replayed message fails.
+
+**R6. Quantum.** No asymmetric key agreement of any suite below X-Wing is used anywhere in merge or in the ratchet. Pass: a static check over the new modules finds no P-256 or X25519-alone key agreement. This does not cover the one-time identity signature, which is `QUANTUM.md`'s typed gap until ML-DSA cosigning is wired.
+
+**R7. No master.** No code path derives every device's `S_0` or `D` from one value. Pass: a grep-level test that `D` is generated from the device's own entropy and no function takes two devices' roots.
+
+## What this does not do (typed gaps, stated now)
+
+- A copy of a device's current `S_n` reads everything not yet erased and everything after. Hardware binding raises the cost; it does not make it impossible.
+- In a browser there is no attestation that the passkey PRF is hardware-held. The ratchet's root is only as good as the platform.
+- Sharing a scope cannot be undone. Removing a device means a new epoch without it. It keeps what it already received.
+- A merge shows that a merge happened, and the shared scope is as secure as its weakest device.
+- Erasure means loss. If `S_n` is lost the private layer before it cannot be recovered. How the recovery phrase relates to `D` but not to erased steps is an owner decision (below).
+- Metadata (who, when, size) is not hidden by this; `join-attack.mjs` measures part of that.
+- Perturbation as watermark is attribution, not confidentiality. It rides on top of the ciphertext path, not instead of it.
+
+## Owner decisions, not mine
+
+1. Which data is private-layer (erasing) and which stays shared-layer (catch-up). The default proposed here is shared-layer for everything existing, private-layer only for new kinds that opt in.
+2. Whether loss of the private layer is acceptable, and what the recovery phrase may cover.
+3. Symmetric merge (both devices equal) or one absorbing the other. This note assumes symmetric.
+4. Whether old P-256 devices may merge at all, or must first take a hybrid key (which changes `deviceCode`; see `QUANTUM.md`).
+5. Whether the perturbation layer belongs in this repo, or stays where the earlier experiments live.
+
+## Status, 2026-12-21
+
+Built: the ratchet and scope derivation (`app/keys/ins-pattern/private-ratchet.mjs`), mapped as the act `private-ratchet` in `app/keys/map-data.mjs` (INS·Pattern, nominated, partly). R1, R2 and R7 pass (`app/test/private-ratchet.test.mjs`, 8 tests, exploratory, one machine) and `keys-map.test.mjs` passes. Not built: R3 to R6, merge, any wiring into the engine.
+
+## Order of work, each step test-first
+
+1. Tests for R1, R2, R7 against a stub module (`app/private-ratchet.mjs` (to move to `app/keys/ins-pattern/` when mapped), a new file); they must fail first.
+2. Implement the ratchet and scope derivation; make R1, R2, R7 pass.
+3. Tests, then code, for R3 (needs owner decision 5).
+4. Merge in `SYN·Figure`: tests R4, R5, R6, then code. Regenerate `app/keys/README.md` with `node app/keys/map.mjs --write`; `keys-map.test.mjs` will fail until the data names the new acts.
+5. Only then any wiring into the engine, which is the owner's call, with the engine's kind-line ratchet (`engine-ratchet.test.mjs`, baseline 20) respected: the new code lives outside `engine.mjs`.
+
+Nothing here is committed or pushed.
