@@ -37,6 +37,8 @@ export const ACTS = [
   A('relay-store', 'seal', 'NUL·Pattern', 'spec', 'built', 'none', ['relay.mjs', 'blind object store'],
     'The relay itself: list, get and create-only put of ciphertext, and no idea what it holds.'),
   // ---- SIG: attend ------------------------------------------------------------------------------------------------------------------------------------------------------
+  A('read-login-use', 'provision', 'SIG·Figure', 'nominated', 'partly', 'none', ['keys/sig-figure/login-use.mjs', 'export async function loginUse'],
+    'The trail of a shared login: which offer was used, by whom, when, and whether the owner\'s device served or refused it. What was asked (method, path, the service\'s answer code) is in a note the owner\'s device sealed to its own key, so only that device reads it.', 'Partly: a reading, not an alarm; no page shows it; the owner is the only device that offers a login for now, so it is the only one that can read the detail.'),
   A('read-audit', 'provision', 'SIG·Figure', 'spec', 'partly', 'none', ['hyphae/access-journal.mjs', 'JOURNAL'],
     'Who was given what and when, recorded on the account and never in the pocket.', 'Grants are journaled; reads, removals and key changes are not. An outside agent\'s calls leave one audit row each (agent-gate), kept in memory for the session and not in the journal.'),
   A('agent-want', 'provision', 'SIG·Ground', 'nominated', 'partly', 'none', ['keys/sig-ground/agent-want.mjs', 'export function want'],
@@ -204,7 +206,7 @@ export const MOVED = {
   'def-ground': { 'box.mjs': 'it says who may touch what on a relay' },
   'ins-ground': { 'agent-key.mjs': 'it makes the workspace key' },
   'sig-ground': { 'agent-want.mjs': 'it says what an outside agent wants of the whole space' },
-  'sig-figure': { 'stay.mjs': 'it keeps one password so one device need not ask again' },
+  'sig-figure': { 'stay.mjs': 'it keeps one password so one device need not ask again', 'login-use.mjs': 'it reads who used a shared login and when' },
   'sig-pattern': { 'key-age.mjs': 'it keeps the record of how long the group\'s key has been held', 'lease-ablate.mjs': 'it keeps the record of what a pattern of use turned on, so the rest can be closed', 'rekey-rhythm.mjs': 'it keeps the record of when the founder changed the key, and whether that is a rhythm' },
   'seg-ground': { 'agent-gate.mjs': 'it draws the edge of what an outside agent sees of the whole space' },
   'def-pattern': { 'agent-lease.mjs': 'it delegates a bounded part of the owner\'s authority to an outside agent' },
