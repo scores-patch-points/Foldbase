@@ -166,7 +166,14 @@ export async function install({ home = process.env.HOME || os.homedir(), relay =
   if (process.platform === 'darwin' && exists(path.join(dstDeps, 'electron', 'dist'))) {
     const dist = path.join(dstDeps, 'electron', 'dist'), from = path.join(dist, 'Electron.app'), to = path.join(dist, 'Foldbase.app');
     if (exists(from) && !exists(to)) await fsp.rename(from, to).catch(() => {});
-    if (exists(to)) await nameBundle(path.join(to, 'Contents', 'Info.plist'));
+    if (exists(to)) {
+      const plist = path.join(to, 'Contents', 'Info.plist');
+      await nameBundle(plist);
+      // nameBundle only renames; left alone, the bundle would still show Electron's own icon (CFBundleIconFile: electron.icns), not Foldbase's.
+      const icon = path.join(to, 'Contents', 'Resources', 'Foldbase.icns');
+      if (!exists(icon)) await makeIcon(path.join(dir, 'app', 'icon-512.png'), icon).catch(() => {});
+      if (exists(icon)) await exec('/usr/libexec/PlistBuddy', ['-c', 'Set :CFBundleIconFile Foldbase.icns', plist]).catch(() => {});
+    }
   }
   await writeBundle(app, { node, iconSource: path.join(dir, 'app', 'icon-512.png') });
   return { app, dir, update: got, version: fs.readFileSync(path.join(dir, 'VERSION'), 'utf8').trim() };
