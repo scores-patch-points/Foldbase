@@ -1,7 +1,7 @@
 // lease.mjs: the command that gives an outside agent a lease and ends it (keys/def-pattern/agent-lease.mjs). Node only.
 //   FOLDBASE_LEASE=lease.jsonl foldbase-mcp   then serves that agent under the lease (connect/leased.mjs).
 import fs from 'node:fs';
-import { grant, revoke, fromLines, LeaseError } from '../keys/def-pattern/agent-lease.mjs';
+import { grant, revoke, fromLines, LeaseError } from '../hyphae/agent.mjs';
 import { want as asWant } from '../keys/sig-ground/agent-want.mjs';
 // `node app/connect/lease.mjs grant --agent NAME --purpose WORDS --mode gated|sealed --for 2h [--open-field Table.Field ...] --out lease.jsonl`
 // `node app/connect/lease.mjs revoke --file lease.jsonl [--why WORDS]`

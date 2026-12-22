@@ -8,8 +8,7 @@
 // The provider is anything that speaks the OpenAI chat-completions shape with tools (OpenAI, Ollama, Groq, OpenRouter, vLLM…).
 
 import { place } from './oc-find.mjs';
-import { makeGate, gateFs } from './keys/seg-ground/agent-gate.mjs';
-import { live as leaseLive } from './keys/def-pattern/agent-lease.mjs';
+import { makeGate, gateFs, live as leaseLive } from './hyphae/agent.mjs';
 
 export const VERSION = '1';   // the loop's behaviour; shown in the panel, bumped when a round of work changes it
 
