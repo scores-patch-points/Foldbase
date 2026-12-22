@@ -9,7 +9,7 @@
 // Limit, for the whole design: whatever the provider read while it had the key, it may have copied. No key can take that back.
 import { passFor, PASS_HEADER } from './keys/def-ground/box.mjs';
 import { told, standing } from './publish-site.mjs';
-import { newInboxKey, sealReply, openSealed } from './forms.mjs';
+import { newInboxKey, sealWith, openSealed } from './forms.mjs';
 import { relayOrigin } from './doc-link.mjs';
 
 const te = new TextEncoder(), td = new TextDecoder();
@@ -59,7 +59,7 @@ export async function newSignKeys() {
   const pair = await subtle().generateKey(CURVE, true, ['sign', 'verify']), pub = await subtle().exportKey('jwk', pair.publicKey);
   return { pub: { x: pub.x, y: pub.y }, priv: await subtle().exportKey('jwk', pair.privateKey) };
 }
-export async function newBoxKeys() { const k = await newInboxKey(); return { pub: { x: k.pub.x, y: k.pub.y }, priv: k.priv }; }
+export async function newBoxKeys() { return newInboxKey(); }   // a hybrid key: { pub: 'xw1.…', priv: hex } (forms.mjs); the SIGNING keys below stay ECDSA, a signature and not a key agreement
 /** signature (64) | bytes, the signature covering the name too, so that nothing can be moved to another name */
 export async function signed(priv, name, bytes) {
   const key = await subtle().importKey('jwk', priv, CURVE, false, ['sign']);
@@ -83,7 +83,7 @@ export async function unlockWith(k, label, bytes) {
 }
 /** six digits both sides can read to each other: this invitation, this node */
 export const codeFor = async (secret, signPub) => String(parseInt((await sha(`code|${secret}|${signPub.x}`)).slice(0, 8), 16) % 1_000_000).padStart(6, '0');
-export const sealTo = (boxPub, label, value) => sealReply(jwkPub(boxPub), label, value);
+export const sealTo = (boxPub, label, value) => sealWith(boxPub, label, value);
 export const openWith = (boxPriv, label, bytes) => openSealed(boxPriv, label, bytes);
 
 /* ---- the invitation ---- */
@@ -91,12 +91,12 @@ export async function newInvite({ relay, business }) {
   return { id: random(8), secret: random(16), relay: relayOrigin(relay), business: String(business || '').slice(0, 80), box: await newBoxKeys(), sign: await newSignKeys(), viewBox: random(32) };
 }
 /** what goes in the link: public halves only */
-export const inviteUrl = (i, base) => `${new URL('portal.html', base).href}#j=${b64u(te.encode(JSON.stringify({ v: 2, i: i.id, s: i.secret, r: i.relay, b: i.business, x: i.box.pub.x, y: i.box.pub.y, sx: i.sign.pub.x, sy: i.sign.pub.y })))}`;
+export const inviteUrl = (i, base) => `${new URL('portal.html', base).href}#j=${b64u(te.encode(JSON.stringify({ v: 2, i: i.id, s: i.secret, r: i.relay, b: i.business, x: i.box.pub, sx: i.sign.pub.x, sy: i.sign.pub.y })))}`;   // the box key is a hybrid key string (forms.mjs); the signing key stays two coordinates
 export function readInvite(fragment) {
   const text = new URLSearchParams(String(fragment).replace(/^#/, '')).get('j');   // regex-ok: the leading # of an address
   let v; try { v = JSON.parse(td.decode(unb64u(text || ''))); } catch { v = null; }
-  if (!v || v.v !== 2 || ![v.i, v.s, v.x, v.y, v.sx, v.sy].every((x) => typeof x === 'string')) throw new PortalError('bad', 'This invitation is not complete.');
-  return { id: v.i, secret: v.s, relay: relayOrigin(v.r), business: String(v.b || ''), box: { pub: { x: v.x, y: v.y } }, sign: { pub: { x: v.sx, y: v.sy } } };
+  if (!v || v.v !== 2 || ![v.i, v.s, v.x, v.sx, v.sy].every((x) => typeof x === 'string') || !/^xw1\.[0-9a-f]{2432}$/.test(v.x)) throw new PortalError('bad', 'This invitation is not complete.');
+  return { id: v.i, secret: v.s, relay: relayOrigin(v.r), business: String(v.b || ''), box: { pub: v.x }, sign: { pub: { x: v.sx, y: v.sy } } };
 }
 // where a grant is. Before the provider knows the person, at a name the invitation gives; afterwards at one that also takes their public key, so that
 // someone who only holds the invitation cannot sit on it.

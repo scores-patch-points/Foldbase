@@ -145,7 +145,7 @@ for (const [name, start, skip] of [['inbox/server.mjs', nodeServer, false], ['Cl
     const h = await household(start);
     const guest = await h.join();
     const conf = F.formFor(h.owner.view(), 't1', h.owner.owner()).conf;
-    const sealed = await F.sealReply(conf.key.pub, h.id, { sid: F.randomHex(12), at: Date.now(), answers: { f1: 'Ada' } });
+    const sealed = await F.sealWith(conf.key.pub, h.id, { sid: F.randomHex(12), at: Date.now(), answers: { f1: 'Ada' } });
     assert.equal((await fetch(`${h.server.url}/in/${h.id}`, { method: 'POST', headers: { 'Content-Type': 'application/x-foldbase-sealed' }, body: sealed })).status, 201);
     assert.equal((await collectSpace(guest)).added, 0);
     assert.equal(await h.owner.verifyMember(guest.devicePub, await guest.myCode()), true); h.owner.markMine(guest.devicePub);

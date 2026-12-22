@@ -38,7 +38,7 @@ test('setup puts a working inbox in the new account, and the account key is not 
   await c.on(A); await c.page(A, 'P'.repeat(3_000_000));
   assert.equal((await (await fetch(c.pageUrl(A))).text()).length, 3_000_000, 'a page bigger than one database row comes back whole');
   assert.equal((await fetch(c.sendUrl(A), { method: 'POST', body: '{"n":"SECRET-VALUE"}', headers: { 'Content-Type': 'application/json' } })).status, 201);
-  const sealed = await F.sealReply(account.pub, A, { text: 'y'.repeat(2_000_000) });
+  const sealed = await F.sealWith(account.pub, A, { text: 'y'.repeat(2_000_000) });
   assert.equal((await fetch(c.sendUrl(A), { method: 'POST', body: sealed, headers: { 'Content-Type': 'application/x-foldbase-sealed' } })).status, 201);
   for (const row of cf.seen.db.raw.prepare('SELECT data FROM pieces').all()) { assert.ok(!Buffer.from(row.data).includes('SECRET-VALUE')); assert.ok(row.data.length <= 2_000_000); }
   const items = await c.items(); assert.equal(items.length, 2);

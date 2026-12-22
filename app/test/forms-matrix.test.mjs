@@ -31,7 +31,7 @@ test('publish, answer from two devices, collect: two rows, and the homeserver ne
   for (const name of ['SECRET-ONE', 'SECRET-TWO']) {
     const who = await M.register(hs.url), form = await M.readForm({ account: who, room, key });
     assert.equal(form.def.title, 'SECRET-TITLE');
-    const sealed = await F.sealReply(form.pub, form.id, { sid: F.randomHex(12), answers: { f1: name } }), progress = {};
+    const sealed = await F.sealWith(form.pub, form.id, { sid: F.randomHex(12), answers: { f1: name } }), progress = {};
     await M.sendReply({ account: who, form, sealed, progress });
     await M.sendReply({ account: who, form, sealed, progress });   // pressing Send again after a lost answer
   }
@@ -65,7 +65,7 @@ test('a visitor cannot change a form, and a wrong key opens nothing', async () =
 test('collecting works when the server answers an identical /sync from its cache (Synapse does, for two minutes): the second look is a new question', async () => {
   const hs = await start({ cacheSync: true }), inbox = await M.register(hs.url), keys = await F.newInboxKey(), table = TABLE(), conf = F.defaultForm(table);
   const { room, key } = await M.publish({ inbox, body: { id: ID, def: conf.def, look: conf.look, pub: keys.pub, owner: inbox.userId } });
-  const who = await M.register(hs.url), form = await M.readForm({ account: who, room, key }); await M.sendReply({ account: who, form, sealed: await F.sealReply(form.pub, form.id, { sid: F.randomHex(12), answers: { f1: 'FIRST' } }), progress: {} });
+  const who = await M.register(hs.url), form = await M.readForm({ account: who, room, key }); await M.sendReply({ account: who, form, sealed: await F.sealWith(form.pub, form.id, { sid: F.randomHex(12), answers: { f1: 'FIRST' } }), progress: {} });
   const server = M.inboxOf({ inbox, room, formId: ID }), kept = []; const result = await F.collect({ server, id: ID, privateKey: keys.priv, table, conf, keep: async (row) => { kept.push(row.v.f1); table.r.push(row); } });
   assert.deepEqual([result.added, kept], [1, ['FIRST']], 'a reply that arrives while the inbox is looking is found the same time, not two minutes later');
 });

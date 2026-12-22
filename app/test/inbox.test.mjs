@@ -28,14 +28,14 @@ async function ready(o) { const b = await box(o), account = await newInbox({ ser
 test('an ordinary webhook is sealed on arrival: nothing readable, no sender, is ever on disk', async () => {
   const { url, dir, account, c } = await ready();
   assert.equal((await post(url, '{"amount":"SECRET-42"}', { 'Content-Type': 'application/json', 'X-Real-IP': '203.0.113.77', 'User-Agent': 'SECRET-AGENT', 'Stripe-Signature': 'sig-1' })).status, 201);
-  for (const f of walk(dir)) { const t = fs.readFileSync(f, 'utf8'); for (const s of ['SECRET-42', '203.0.113.77', 'SECRET-AGENT', 'sig-1', account.secret, account.priv.d]) assert.ok(!t.includes(s), `${s} in ${f}`); }
+  for (const f of walk(dir)) { const t = fs.readFileSync(f, 'utf8'); for (const s of ['SECRET-42', '203.0.113.77', 'SECRET-AGENT', 'sig-1', account.secret, account.priv]) assert.ok(!t.includes(s), `${s} in ${f}`); }
   const [item] = await c.items(), got = await F.openSealed(account.priv, A, await c.get(item.name));
   assert.equal(got.text, '{"amount":"SECRET-42"}'); assert.deepEqual(got.headers, { 'stripe-signature': 'sig-1' });
   assert.equal(item.at % 3600_000, 0, 'only the hour is kept');
 });
 
 test('what is sealed is padded to a standard size', async () => {
-  const k = await F.newInboxKey(), a = await F.sealReply(k.pub, A, { t: 'x' }), b = await F.sealReply(k.pub, A, { t: 'x'.repeat(3000) });
+  const k = await F.newInboxKey(), a = await F.sealWith(k.pub, A, { t: 'x' }), b = await F.sealWith(k.pub, A, { t: 'x'.repeat(3000) });
   assert.equal(a.length, b.length);
   assert.deepEqual(await F.openSealed(k.priv, A, a), { t: 'x' });
 });
@@ -86,7 +86,7 @@ test('a screenless node empties the inbox into the space: rows, a file, an event
   await space.appendSealed('form+', { id: FORM, tb: 't1', json: JSON.stringify(conf) });
   await space.appendSealed('inbox+', { id: account.id, json: JSON.stringify(account) });
 
-  await post(url, await F.sealReply(key.pub, FORM, { sid: F.randomHex(12), answers: { f1: 'Ada' } }), { 'Content-Type': 'application/x-foldbase-sealed' }, FORM);
+  await post(url, await F.sealWith(key.pub, FORM, { sid: F.randomHex(12), answers: { f1: 'Ada' } }), { 'Content-Type': 'application/x-foldbase-sealed' }, FORM);
   await post(url, '{"paid":true}', { 'Content-Type': 'application/json' });
   await post(url, Buffer.from([0, 255, 1, 254]), { 'Content-Type': 'application/octet-stream' });
   assert.deepEqual(await collectSpace(space), { added: 3, unreadable: 0, errors: [] });
@@ -128,7 +128,7 @@ async function home() {
   await founder.appendSealed('inbox+', inboxEntry(mine.account));
   await founder.settle();
   const link = await founder.share({ routes: [`relay:${await relay()}`] });
-  const answer = async (name) => post(mine.url, await F.sealReply(key.pub, FORM, { sid: F.randomHex(12), answers: { f1: name } }), { 'Content-Type': 'application/x-foldbase-sealed' }, FORM);
+  const answer = async (name) => post(mine.url, await F.sealWith(key.pub, FORM, { sid: F.randomHex(12), answers: { f1: name } }), { 'Content-Type': 'application/x-foldbase-sealed' }, FORM);
   const names = (n) => materialize(n.view()).tables.find((x) => x.id === 't1').rows.map((r) => r.v.f1);
   return { ...mine, conf, founder, link, answer, names };
 }

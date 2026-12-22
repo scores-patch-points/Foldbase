@@ -63,3 +63,11 @@ test('F4i: a share encodes to bytes and back, and a wrong version or a wrong len
   const wrongVersion = Uint8Array.from(shares[0]); wrongVersion[0] = 9;
   assert.throws(() => decodeShare(wrongVersion), code('BAD_SHARE')); assert.throws(() => decodeShare(shares[0].slice(0, 3)), code('BAD_SHARE')); assert.throws(() => decodeShare('not bytes'), code('BAD_SHARE'));
 });
+
+// ---- the default k and n (owner delegated the choice, 2026-12-22): the largest k that still survives losing the rest, never fewer than two shares needed, never fewer than three shares made.
+import { recommendedSplit } from '../keys/seg-figure/root-split.mjs';
+test('F4j: the recommended split is 2 of 3, then 3 of 4, 3 of 5 and 3 of any more; fewer than three devices is refused by name', () => {
+  assert.deepEqual([3, 4, 5, 6, 9].map((n) => recommendedSplit(n)), [{ n: 3, k: 2 }, { n: 4, k: 3 }, { n: 5, k: 3 }, { n: 6, k: 3 }, { n: 9, k: 3 }]);
+  for (const bad of [0, 1, 2, 2.5, -3, 256, 'five', null]) assert.throws(() => recommendedSplit(bad), code('NEEDS_THREE'), String(bad));
+  for (let n = 3; n <= 12; n++) { const { k } = recommendedSplit(n); assert.ok(k >= 2 && k < n, `k=${k} of ${n}: needs at least two, and survives losing at least one`); }
+});
