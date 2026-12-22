@@ -11,14 +11,15 @@ const INBOX_OWNERS = { again: 'inbox=', paths: [['json', 'secret'], ['json', 'pr
 const FORM_OWNERS = { again: 'form=', paths: [['json', 'key', 'priv']], bind: (b) => `form|${b.id}|${jsonOf(b).server || ''}` };   // what opens the answers people send
 const FILEN_OWNERS = { paths: [['json']], bind: () => 'filen', dropExposed: true };   // a sign-in that was once readable by everyone is not used again
 export const APP_KINDS = [
-  { op: 'ws+', kind: 'ws', cell: 'INS·Figure', addr: (b) => `ws:${b.id}` },
-  { op: 'tb+', kind: 'tb', cell: 'INS·Figure', addr: (b) => `tb:${b.id}` },
+  // `scope` (read by the engine's scoped sharing, expandScope and normScope): which entries a link for chosen databases covers. `database` says an entry IS a database; `within(body, dbs)` lists the address prefixes this entry puts in the link when its database is among `dbs`.
+  { op: 'ws+', kind: 'ws', cell: 'INS·Figure', addr: (b) => `ws:${b.id}`, scope: { database: (b) => (b && b.id ? { id: b.id, name: b.name || b.id } : null), within: (b, dbs) => (b && b.id && dbs.includes(b.id) ? [`ws:${b.id}`] : []) } },
+  { op: 'tb+', kind: 'tb', cell: 'INS·Figure', addr: (b) => `tb:${b.id}`, scope: { within: (b, dbs) => (b && b.id && dbs.includes(b.ws) ? [`tb:${b.id}`, ...['fld', 'row', 'rows', 'cell', 'form', 'map'].map((k) => `${k}:${b.id}:`)] : []) } },
   { op: 'fld+', kind: 'fld', cell: 'INS·Figure', addr: (b) => `fld:${b.tb}:${b.id}` },
   { op: 'fld=', kind: 'fld-set', cell: 'DEF·Figure', addr: (b) => `fld:${b.tb}:${b.id}` },
   { op: 'row+', kind: 'row', cell: 'INS·Figure', addr: (b) => `row:${b.tb}:${b.id}` },
   { op: 'rows+', kind: 'rows', cell: 'INS·Figure', addr: (b, n) => `rows:${b.tb}:${n()}` },
   { op: 'cell=', kind: 'cell-set', cell: 'DEF·Figure', addr: (b) => `cell:${b.tb}:${b.rid}:${b.fid}` },
-  { op: 'file+', kind: 'file', cell: 'INS·Figure', addr: (b, n) => `file:${b.hash || b.name}:${n()}`, bulk: { named: (b) => b.hash, scan: true, own: (b) => b.hash } },
+  { op: 'file+', kind: 'file', cell: 'INS·Figure', addr: (b, n) => `file:${b.hash || b.name}:${n()}`, bulk: { named: (b) => b.hash, scan: true, own: (b) => b.hash }, scope: { within: (b, dbs) => (b && b.hash && dbs.includes(b.ws) ? [`file:${b.hash}:`] : []) } },
   { op: 'doc+', kind: 'doc', cell: 'INS·Figure', addr: (b) => `doc:${b.id}` },
   { op: 'doc=', kind: 'doc-set', cell: 'DEF·Figure', addr: (b) => `doc:${b.id}` },
   { op: 'cmt+', kind: 'cmt', cell: 'INS·Figure', addr: (b) => `cmt:${b.doc}:${b.id}` },
