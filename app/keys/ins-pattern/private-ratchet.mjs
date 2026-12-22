@@ -34,20 +34,26 @@ async function openState(root, blob) {
   return { n, state: plain.slice(4) };
 }
 
-/** one device's private ratchet. `root` and (for a first start) `entropy` are this device's own; `store` is { get, set, delete, entries } */
-export async function makeRatchet({ root, entropy, store } = {}) {
+/** one device's private ratchet. `root` and (for a first start) `entropy` are this device's own; `store` is { get, set, delete, entries }.
+ *  `anchor` ({ read() -> number|null, write(n) }, optional) is a step counter kept where a copy of the store does not reach (a hardware monotonic counter, a witness): a stored state older than it is
+ *  refused as ROLLED_BACK, which a store alone cannot see. The store is saved first and the anchor moved after, so a crash between the two leaves the anchor behind and the next start catches it up. */
+export async function makeRatchet({ root, entropy, store, anchor = null } = {}) {
   if (!(root instanceof Uint8Array)) throw fail('NO_ROOT', 'A private ratchet needs this device\'s own root secret (what its passkey gives back, or a hardware-held key). It is never taken from another device.');
   if (root.length < 32) throw fail('SHORT_ROOT', 'The root secret must be at least 32 bytes.');
   if (!store || typeof store.get !== 'function' || typeof store.set !== 'function') throw fail('NO_STORE', 'A private ratchet needs a store to keep its sealed state in: { get, set, delete, entries }.');
   const rootCopy = root.slice();
   const kept = store.get('state');
   let n, S;
-  if (kept) ({ n, state: S } = await openState(rootCopy, kept));
+  if (kept) {
+    ({ n, state: S } = await openState(rootCopy, kept));
+    if (anchor) { const a = await anchor.read(); if (a != null && n < a) throw fail('ROLLED_BACK', `The stored ratchet state is at step ${n} but this device has recorded step ${a} elsewhere: the store was put back from an older copy. Its newer steps cannot be recovered; start a new ratchet or restore the newer copy.`); if (a == null || a < n) await anchor.write(n); }
+  }
   else {
     if (!(entropy instanceof Uint8Array)) throw fail('NO_ENTROPY', 'A first start needs local entropy of 16 or more bytes (crypto.getRandomValues on this device). It is not defaulted, so two devices can never start from the same state by accident.');
     if (entropy.length < 16) throw fail('SHORT_ENTROPY', 'Local entropy must be at least 16 bytes.');
     n = 0; S = await hkdf(rootCopy, entropy, 'state0');
     store.set('state', await sealState(rootCopy, n, S));
+    if (anchor) await anchor.write(0);
   }
   return {
     messageKey: () => hkdf(S, NO_SALT, 'msg'),
@@ -58,6 +64,7 @@ export async function makeRatchet({ root, entropy, store } = {}) {
       const sealed = await sealState(rootCopy, n + 1, next);
       store.set('state', sealed);          // the stored copy is replaced before the old one is dropped from memory
       S.fill(0); S = next; n += 1;
+      if (anchor) await anchor.write(n);   // after the store and the memory: a failure here leaves the anchor behind, which the next start catches up
     },
   };
 }
