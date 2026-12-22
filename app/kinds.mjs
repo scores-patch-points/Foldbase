@@ -52,6 +52,10 @@ export const APP_KINDS = [
   { op: 'infer-node=', kind: 'infer-node', cell: 'DEF·Figure', addr: (b) => `infer-node:${b.device}` },
   { op: 'infer-claim+', kind: 'infer-claim', cell: 'INS·Figure', addr: (b) => `infer-claim:${b.req}` },
   { op: 'infer-done+', kind: 'infer-done', cell: 'INS·Figure', addr: (b) => `infer-done:${b.req}` },
+  // sharing a login with another device (app/keys/con-figure/login-grant.mjs): the owner's offer, a call sealed to the owner's device, the answer sealed to the asker
+  { op: 'login-grant+', kind: 'login-grant', cell: 'CON·Figure', addr: (b) => `login-grant:${b.id}` },
+  { op: 'login-call+', kind: 'login-call', cell: 'INS·Figure', addr: (b) => `login-call:${b.id}` },
+  { op: 'login-done+', kind: 'login-done', cell: 'INS·Figure', addr: (b) => `login-done:${b.req}` },
   // driving a paired device of the same person, in the background (app/remote-drive.mjs): a question to one node, its answer. Nothing is dialled: both travel the log the way inference does, and no op touches the host's screen
   { op: 'remote-ask+', kind: 'remote-ask', cell: 'INS·Figure', addr: (b) => `remote-ask:${b.id}` },
   { op: 'remote-tell+', kind: 'remote-tell', cell: 'INS·Figure', addr: (b) => `remote-tell:${b.req}` },
