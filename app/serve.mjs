@@ -91,10 +91,19 @@ function bridgeRefusal(req) {
 /** an answer from a bridge: never kept, and never readable by another page */
 const say = (res, code, body, more = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...more }); res.end(JSON.stringify(body)); };
 
+/** this instance's one log of what its helpers do, a pharos (instance-log.mjs); loaded when first needed, so a copy of this server installed without it still starts. A test run that named no folder for it writes nothing into the real one. */
+const logging = !process.env.NODE_TEST_CONTEXT || !!(process.env.FOLDBASE_HOME || process.env.PHAROS);
+let LOG = null;
+const instanceLog = () => (LOG ||= import('./instance-log.mjs'));
+function noteAct(req, res, u) {
+  if (!logging) return;
+  const t0 = Date.now();
+  res.once('finish', () => { instanceLog().then((m) => m.watchAct(req.method, u.pathname, res.statusCode, Date.now() - t0), () => {}); });
+}
 /** Panini's reader, made when it is first asked for (the page asks nothing of it unless it is set up): answers are kept in ~/.foldbase/panini-cache, or where FOLDBASE_PANINI_CACHE says */
 let PANINI = null;
 /** loaded when first asked for, so a copy of this server that was installed without it still starts: it answers /panini/* with "not here" */
-const panini = async () => (PANINI ||= import('./panini-bridge.mjs').then((m) => ({ ...m, one: m.makePanini({ cacheDir: process.env.FOLDBASE_PANINI_CACHE || path.join(os.homedir(), '.foldbase', 'panini-cache') }) })));
+const panini = async () => (PANINI ||= import('./panini-bridge.mjs').then((m) => ({ ...m, one: m.makePanini({ env: { ...process.env, PHAROS: process.env.PHAROS || path.join(process.env.FOLDBASE_HOME || path.join(os.homedir(), '.foldbase'), 'log') }, cacheDir: process.env.FOLDBASE_PANINI_CACHE || path.join(os.homedir(), '.foldbase', 'panini-cache') }) })));
 /** web search for the results page, over BRAVE_API_KEY or SEARXNG_URL when this server has one (the key stays here); made when first asked for, so a copy installed without it still starts */
 let SEARCH = null;
 const search = async () => (SEARCH ||= import('./search-bridge.mjs').then((m) => ({ ...m, one: m.makeSearch() })));
@@ -149,6 +158,7 @@ function bridges(req, res, u) {
     res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/search', '/canon', '/prepare', '/scan', '/vlc']) });
     return res.end();
   }
+  noteAct(req, res, u);
   if (u.pathname.startsWith('/oc/')) return opencode().then((oc) => proxyOc(req, res, oc, u)).catch((e) => say(res, 503, { error: 'no OpenCode server: ' + e.message }));
   if (u.pathname === '/mail/send' || u.pathname === '/mail/fetch') return mail(req, res, u);
   if (u.pathname.startsWith('/tts/')) return ttsRoute(req, res, u);
@@ -288,6 +298,7 @@ if (process.argv[1] && process.argv[1].endsWith('serve.mjs')) {
       if (process.stdout.isTTY && /^https:/i.test(pub)) console.log(`  a page on another host can reach this device with: #oc=${encodeURIComponent(pub + '/oc')}#${encodeURIComponent(key)}`);
       if (process.env.FOLDBASE_ALLOW_ORIGIN) console.log(`  pages on ${process.env.FOLDBASE_ALLOW_ORIGIN} may use /oc from another host`);
     } catch (e) { console.log(`mail and OpenCode are off: the key could not be made (${e.message})`); }
+    if (logging) instanceLog().then((m) => m.ready()).then((log) => console.log(`this instance's log: ${log.dir}`), (e) => console.log(`this instance has no log: ${e.message}`));
     // where OpenCode came from, said once at start; the bundled one is started now rather than at the first request
     opencode().then((oc) => console.log(`OpenCode: ${oc.source === 'found' ? 'the server already running on this computer' : oc.source === 'bundled' ? 'the copy bundled with this app' : 'EODB_OPENCODE_URL'}, at ${oc.url}`))
       .catch((e) => console.log(`OpenCode is off until one can be reached: ${e.message}`));
