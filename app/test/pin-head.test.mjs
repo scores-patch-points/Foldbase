@@ -78,3 +78,35 @@ test('F2h: an entry that names a parent nobody holds, or a duplicate id, is refu
   const a = mk(1, {}); await assert.rejects(pinOf([a, a], { idOf }), (e) => e.code === 'DUPLICATE');
   await assert.rejects(pinOf([{ ...mk(1, {}), body: { changed: 1 } }], { idOf }), (e) => e.code === 'MISMATCH');
 });
+
+// ---- a pin of ONE id, as a join link carries it (written first; red before `pinFromTip` and `pinStatus` exist). The entry is the invite entry a member writes when it makes the link: its `seen` is the whole
+// frontier at that moment, so its one id fixes everything beneath it.
+import { pinFromTip, pinStatus } from '../keys/eva-pattern/pin-head.mjs';
+
+test('ONE-ID a: an id that is not held is pending, and a held one with the whole ancestry under it is verified', async () => {
+  const entries = log(20, rngOf(31)), tip = entries.at(-1).id;
+  assert.deepEqual(await pinStatus(tip, [], { idOf }), { state: 'pending', held: false, missing: [] });
+  assert.deepEqual((await pinStatus(tip, entries, { idOf })).state, 'verified');
+  assert.equal((await pinStatus(tip, entries.slice(0, -1), { idOf })).state, 'pending', 'the tip itself not here yet');
+});
+test('ONE-ID b: the tip held but part of what is under it missing is incomplete, and names what is missing', async () => {
+  const entries = log(20, rngOf(32)), tip = entries.at(-1).id, partial = entries.filter((_, i) => i !== 5 && i !== 6);
+  const r = await pinStatus(tip, partial, { idOf });
+  assert.equal(r.state, 'incomplete'); assert.equal(r.held, true); assert.ok(r.missing.length >= 1);
+  assert.ok(r.missing.every((id) => !partial.some((e) => e.id === id)), 'it names ids that really are not held');
+});
+test('ONE-ID c: a held entry whose id is not what its content hashes to is damaged', async () => {
+  const entries = log(10, rngOf(33)), tip = entries.at(-1).id;
+  const bent = entries.map((e, i) => (i === 3 ? { ...e, body: { ...e.body, evil: 1 } } : e));
+  assert.equal((await pinStatus(tip, bent, { idOf })).state, 'damaged');
+});
+test('ONE-ID d: a rewritten history that a perfect forger made consistent does not contain the pinned id: pending forever, never verified', async () => {
+  const entries = log(20, rngOf(34)), tip = entries.at(-1).id, forged = forge(entries, 4);
+  assert.equal((await checkPin(await pinOf(forged, { idOf }), forged, { idOf })).ok, true, 'control: the forged history is consistent');
+  assert.equal((await pinStatus(tip, forged, { idOf })).state, 'pending');
+});
+test('ONE-ID e: a pin made from an id commits to exactly that id, and a malformed id is refused', async () => {
+  const entries = log(5, rngOf(35)), tip = entries.at(-1).id, pin = await pinFromTip(tip);
+  assert.deepEqual(pin.tips, [tip]); assert.match(pin.commit, /^[0-9a-f]{64}$/);
+  await assert.rejects(pinFromTip('xyz'), (e) => e.code === 'BAD_PIN'); await assert.rejects(pinFromTip(''), (e) => e.code === 'BAD_PIN');
+});
