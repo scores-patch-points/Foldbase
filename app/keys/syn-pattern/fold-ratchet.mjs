@@ -2,13 +2,14 @@
 // order over each entry's parents, concurrent entries taken by smallest id. Two devices holding the same entries therefore hold the same state, whatever order the entries arrived in, with no message between them.
 // A CHECKPOINT folds a prefix that can no longer be overtaken and lets the earlier state be erased by the caller; a device handed only a checkpoint derives every later key and holds nothing from before it.
 //
-// Pure: entries are { id, parents } and nothing here knows what an entry means. NOT wired to the real log's entry shape, to a device's own erasure of earlier checkpoints, or to sealing a message. Symmetric
+// Pure: entries are { id, parents } and nothing here knows what an entry means (`fromEntries` maps the log's real entries to that shape). NOT wired to the engine, to a device's own erasure of earlier checkpoints, or to sealing a message. Symmetric
 // only (HMAC and HKDF over SHA-256), so a recorded copy is not opened by a quantum computer. The caller zeroes a state it no longer wants; this module never keeps one.
 //
 // What a checkpoint needs, and why: an entry that arrives LATER and is concurrent with the prefix could sort before it by id and change the state it was folded into. So a prefix may be checkpointed only when
 // it is closed (every parent of a member is a member or already applied) and every other known entry descends from every tip of it; that every FUTURE entry will too is the caller's guarantee (every member has
 // acknowledged the prefix), and is not something a pure function can see.
 import { hmac, hkdf, concat } from '../kdf.mjs';
+import { refsOf } from '../entry-refs.mjs';
 const te = new TextEncoder();
 const NS = 'foldbase-fold-ratchet/1';
 export class FoldError extends Error { constructor(code, message) { super(message); this.code = code; } }
@@ -54,5 +55,7 @@ export async function checkpoint(s, entries, stable, { applied = new Set() } = {
   const { s: folded } = await foldState(s, entries.filter((e) => stable.has(e.id)), { applied });
   return { s: folded, applied: new Set([...applied, ...stable]) };
 }
+/** the log's real entries ({ id, of, seen, ... }) as the { id, parents } this module folds: nothing else of an entry is read */
+export const fromEntries = (entries) => entries.map((e) => ({ id: e.id, parents: refsOf(e) }));
 /** the message key a state gives; a different label is a different key */
 export const messageKey = (s, label = 'msg') => hkdf(s, new Uint8Array(0), te.encode(`${NS}/${label}`));
