@@ -39,12 +39,11 @@ function scopeNames(prefixes) {
 }
 
 /* make the link: the whole space, or a view-only device. Null when there is nothing to show (with the reason already said). */
-async function makeSignInLink(mirror) {
+async function makeSignInLink(mirror, name) {
   U.codeKind = mirror ? 'mirror' : 'full';
   if (!window.EODB_SHELL && !linkBase()) { alert(NO_LINK); return null; }
-  var opts = { routes: DEFAULT_ROUTES };
   try {
-    return mirror ? await ENGINE.mirrorLink(opts) : await ENGINE.share(opts);
+    return await ENGINE.deviceLink({ routes: DEFAULT_ROUTES, name: name, mirror: !!mirror });
   } catch (e) { alert(e && e.message || e); return null; }
 }
 
