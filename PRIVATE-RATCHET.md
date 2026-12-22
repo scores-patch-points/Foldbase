@@ -94,6 +94,16 @@ Rule 15 limit: the extension cannot import this repo's helper, and its code is n
 
 What "hyphae works this way" means, so nothing is promised that the design cannot do: a hyphae token (`hy1.`) is opened later, from mail or a document, by every member of a circle holding a static key. A forward-erasing ratchet cannot open an old token, so it does not replace `hy1`. It is a second, opt-in kind (private, one device) beside it. Which data takes it is owner decision 1 above.
 
+## Hyphae and outside agents, and scrim (2026-12-21)
+
+**Agent door (built).** `app/hyphae/agent.mjs` is the one door hyphae offers for content shown to an outside agent: the lease (what an agent may see), the gate (stand-ins for names, free text withheld) and the sealed workspace. It only re-exports the three modules, and `app/test/agent-door.test.mjs` fails if any name is not the module's own export, so there is one copy of each piece. The production importers (`app/agent.mjs`, `app/connect/lease.mjs`, `tools.mjs`, `leased.mjs`) now import from the door. The tests that exercise these modules pass (exploratory, one machine).
+
+**Why a door and not a move.** The owner chose "move it under hyphae". Physically moving the three files breaks the owner's rule, enforced by `keys-map.test.mjs`, that the folder of a key module is its cell on the cube (lease DEF·Pattern, gate SEG·Ground, seal INS·Figure), and about twenty files name those paths. The door gives hyphae the single entry point without breaking that rule. If the owner would rather give the rule up, the move is mechanical and I would do it in its own commit.
+
+**Scrim.** The term appears nowhere in this repo or the standalone extension (searched; the only hits were "discrimination" and vendored libraries). Another session reported that scrim is a local gateway between a coding agent and a model API that swaps personal values for stable aliases from a local vault and restores them on the way back, that it lives in `~/scrim` and a private repo, and that it is to be added to the standalone hyphae repo by that session. I confirmed `~/scrim` exists with a git history; I did not read it or check its claims, and I built no scrim here. Under rule 15 it is not copied into this repo.
+
+**Networking.** `app/hyphae/transport.mjs` only classifies routes (direct, relay, onion, mailbox, store) and decides whether this node dials them; it carries and seals nothing. Whether payloads over WebRTC or Matrix are sealed again at the application layer remains the typed gap `QUANTUM.md` already records. I did not examine it, so nothing here claims hyphae's network path is sealed end to end.
+
 ## Order of work, each step test-first
 
 1. Tests for R1, R2, R7 against a stub module (`app/private-ratchet.mjs` (to move to `app/keys/ins-pattern/` when mapped), a new file); they must fail first.
