@@ -21,11 +21,12 @@ function load(over = {}) {
 
 test('no link to some databases is offered or asked for: the link is the whole space', async () => {
   const asked = [];
-  const api = load({ window: { EODB_SHELL: {} }, ENGINE: { mirror: false, standing: () => [], share: async (o) => { asked.push(o); return 'link'; }, mirrorLink: async (o) => { asked.push(o); return 'view'; } } });
+  const api = load({ window: { EODB_SHELL: {} }, ENGINE: { mirror: false, standing: () => [], deviceLink: async (o) => { asked.push(o); return o.mirror ? 'view' : 'link'; } } });
   assert.equal(api.picker, 'undefined', 'there is no picker');
-  assert.equal(await api.makeSignInLink(false), 'link');
-  assert.equal(await api.makeSignInLink(true), 'view');
+  assert.equal(await api.makeSignInLink(false, 'Pat\u2019s iPad'), 'link');
+  assert.equal(await api.makeSignInLink(true, 'Pat\u2019s iPad'), 'view');
   assert.ok(asked.every((o) => !o.scope && !o.readsAll), 'the engine is never asked for a narrowed link');
+  assert.ok(asked.every((o) => o.name === 'Pat\u2019s iPad'), 'the name the giver chose travels with the invite');
 });
 
 test('a device linked to some databases earlier is said to be able to read everything', () => {

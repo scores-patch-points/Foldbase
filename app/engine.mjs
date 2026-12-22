@@ -114,23 +114,25 @@ const hexOf = (by) => [...by].map((x) => x.toString(16).padStart(2, '0')).join('
 const GUEST = { writer: 'guest.*', scope: ['*'], rights: ['read', 'write'], until: null };
 const LINK_DAYS = 7;   // a scoped link joins for a week unless asked otherwise: a bearer link that never ends is the thing someone forgets
 const weekFromNow = () => new Date(Date.now() + LINK_DAYS * 86400e3).toISOString();
+const DEVICE_INVITE_MINUTES = 10;   // a per-device invite is shown once and scanned once: it outlives the showing, not the day
+const soonFromNow = () => new Date(Date.now() + DEVICE_INVITE_MINUTES * 60e3).toISOString();
 const MIRROR = { ...GUEST, rights: ['read'] };   // a mirror may read everything and write nothing
 const TOR_WAIT_MS = 60_000;   // typed gap: how long one request over Tor is given (opening a way to an onion service alone can take many seconds)
 const inviteOf = (log, seed, pub, grant = GUEST) => `pharos-invite:1:${b64u(JSON.stringify({ log, seed, pub, ...grant }))}`;
-export function joinLink({ space, routes, key, root, invite, keys = [], eras = [] }) {
+export function joinLink({ space, routes, key, root, invite, keys = [], eras = [], name }) {
   const i = A.parseInvite(invite), hex64 = (v) => /^[0-9a-f]{64}$/.test(v);   // regex-ok: key format
   const is = (g) => JSON.stringify([i.writer, i.scope, i.rights, i.until]) === JSON.stringify(Object.values(g));
   const usual = i.log === space && (is(GUEST) || is(MIRROR)) && [key, root, i.seed, i.pub].every(hex64);
-  if (!usual) return `eodb-join:1:${b64u(JSON.stringify({ v: 1, space, routes, key, root, invite, ...(keys.length ? { keys } : {}), ...(eras.length ? { eras } : {}) }))}`;
-  const all4 = key + root + i.seed + i.pub, fixed = Uint8Array.from({ length: 128 }, (_, n) => parseInt(all4.slice(n * 2, n * 2 + 2), 16)), rest = new TextEncoder().encode(JSON.stringify(eras.length ? [space, routes, keys, eras] : keys.length ? [space, routes, keys] : [space, routes]));   // an older build reads the first two and ignores what follows
+  if (!usual) return `eodb-join:1:${b64u(JSON.stringify({ v: 1, space, routes, key, root, invite, ...(keys.length ? { keys } : {}), ...(eras.length ? { eras } : {}), ...(name ? { name } : {}) }))}`;
+  const all4 = key + root + i.seed + i.pub, fixed = Uint8Array.from({ length: 128 }, (_, n) => parseInt(all4.slice(n * 2, n * 2 + 2), 16)), tail = name ? [space, routes, keys, eras, name] : eras.length ? [space, routes, keys, eras] : keys.length ? [space, routes, keys] : [space, routes], rest = new TextEncoder().encode(JSON.stringify(tail));   // an older build reads the first two and ignores what follows
   const all = new Uint8Array(fixed.length + rest.length); all.set(fixed); all.set(rest, fixed.length);
   return `eodb-join:${is(MIRROR) ? 3 : 2}:${bytesB64u(all)}`;
 }
 function unpackV2(t, grant) {
   const by = b64uBytes(t); if (by.length <= 128) throw new Error('short');
   const [key, root, seed, pub] = [0, 32, 64, 96].map((o) => hexOf(by.subarray(o, o + 32)));
-  const [space, routes, keys, eras] = JSON.parse(new TextDecoder().decode(by.subarray(128)));
-  return { v: 2, space, routes, key, root, invite: inviteOf(space, seed, pub, grant), ...(Array.isArray(keys) ? { keys } : {}), ...(Array.isArray(eras) ? { eras } : {}) };
+  const [space, routes, keys, eras, name] = JSON.parse(new TextDecoder().decode(by.subarray(128)));
+  return { v: 2, space, routes, key, root, invite: inviteOf(space, seed, pub, grant), ...(Array.isArray(keys) ? { keys } : {}), ...(Array.isArray(eras) ? { eras } : {}), ...(typeof name === 'string' && name ? { name } : {}) };
 }
 /** a share link: where the relay is, the key that seals the space's segments, the account key to trust, and a pharos invite for a guest device */
 const KEY_RING = 32;   // typed gap: a hand-set most of earlier network keys a link or a device keeps; a longer history of rotations drops the oldest
@@ -140,6 +142,8 @@ export function parseJoin(link) {
   if (b && typeof b.relay === 'string' && !b.routes) b.routes = [`relay:${b.relay}`];
   if (!b || !Array.isArray(b.routes) || !b.routes.length || !b.routes.every((r) => typeof r === 'string' && /^[a-z]+:/.test(r)) || !/^[0-9a-f]{64}$/.test(b.key || '') || !/^[0-9a-f]{64}$/.test(b.root || '') || typeof b.invite !== 'string' || (b.space !== undefined && (typeof b.space !== 'string' || !b.space))) throw new core.PharosError('BAD_JOIN', 'not a share link (incomplete)');
   if (b.keys !== undefined && !(Array.isArray(b.keys) && b.keys.length <= KEY_RING && b.keys.every((k) => /^[0-9a-f]{64}$/.test(k)))) throw new core.PharosError('BAD_JOIN', 'not a share link (its earlier keys are malformed)');
+  if (b.name !== undefined) b.name = typeof b.name === 'string' ? b.name.trim().slice(0, 60) : '';   // whoever gave the link named this device; empty is not a name
+  if (!b.name) delete b.name;
   return b;
 }
 
@@ -301,7 +305,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // link maker's guest and send them everything in it.
   if (!share && join && (store.list().length || await store.getSecret('root-seed'))) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link cannot be opened into a space that already holds your data'); }
   if (!share && join && !file && parseJoin(join).routes.every(isHand)) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link goes with a file: open the file instead'); }
-  if (!share && join) { const j = parseJoin(join); try { var keptScope = A.parseInvite(j.invite).scope || []; if (!(keptScope.length === 1 && keptScope[0] === '*') && keptScope.length) { var kp = keptScope.filter(function (s) { return typeof s === 'string'; }); var kw = kp.filter(function (s) { return s.indexOf('ws:') === 0 && s.indexOf(':', 3) < 0; }).map(function (s) { return s.slice(3); }); kept = { dbs: kw.slice(), prefixes: kp }; await store.putSecret('kept-scopes', te.encode(JSON.stringify(kept))); } } catch (e) { /* a bad invite fails the join itself */ } share = { role: 'guest', routes: j.routes, key: j.key, root: j.root, invite: j.invite, ...(j.space ? { space: j.space } : {}), ...(j.keys && j.keys.length ? { oldKeys: j.keys } : {}), ...(readEras(j.eras).length ? { eras: readEras(j.eras) } : {}) }; await store.putSecret('share', te.encode(JSON.stringify(share))); }
+  if (!share && join) { const j = parseJoin(join); try { var keptScope = A.parseInvite(j.invite).scope || []; if (!(keptScope.length === 1 && keptScope[0] === '*') && keptScope.length) { var kp = keptScope.filter(function (s) { return typeof s === 'string'; }); var kw = kp.filter(function (s) { return s.indexOf('ws:') === 0 && s.indexOf(':', 3) < 0; }).map(function (s) { return s.slice(3); }); kept = { dbs: kw.slice(), prefixes: kp }; await store.putSecret('kept-scopes', te.encode(JSON.stringify(kept))); } } catch (e) { /* a bad invite fails the join itself */ } share = { role: 'guest', routes: j.routes, key: j.key, root: j.root, invite: j.invite, ...(j.space ? { space: j.space } : {}), ...(j.keys && j.keys.length ? { oldKeys: j.keys } : {}), ...(readEras(j.eras).length ? { eras: readEras(j.eras) } : {}), ...(j.name ? { joinName: j.name } : {}) }; await store.putSecret('share', te.encode(JSON.stringify(share))); }
   const guest = !!share && share.role === 'guest';
   // A space shared before boxes finds its box empty. Every device sends what it wrote; the one that made the space also sends everything else it holds,
   // once (`refill`), so that what a device now gone had written is there for whoever joins later.
@@ -347,7 +351,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // the device's human-readable name (node-naming): spun up once at creation, kept beside the seed, and (for a founder) woven
   // into the log so peers see it. The Ed25519 key stays the UUID; this is the readable handle rendered in its deterministic colour.
   let deviceName = await store.getSecret('device-name');
-  if (!deviceName) { deviceName = te.encode(makeName(names)); await store.putSecret('device-name', deviceName); }
+  if (!deviceName) { deviceName = te.encode((share && share.joinName) || makeName(names)); await store.putSecret('device-name', deviceName); }   // whoever shared the link may have already named this device; otherwise it picks its own
   deviceName = td.decode(deviceName);
   // which line of the history this device has open (a branch id, or main): this device's own choice, never in the log
   let openBranch = Br.MAIN;
@@ -1839,6 +1843,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await space.share({ routes: rs });
       if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId }; await saveShare(); signNow(); await syncOnce(); }
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.own.invite, keys: share.oldKeys || [], eras: era.forLink() });
+    },
+    /** a link for ONE device, named before it is shown: never cached, good for ten minutes, and its name travels with it so the
+     *  device that scans it is already called that (not self-named). This is the "add a device" QR, kept separate from `ownLink`'s
+     *  standing recovery link and from `share`/`mirrorLink`'s links for other people. */
+    async deviceLink({ routes: rs = [], name, mirror = false } = {}) {
+      const nm = String(name == null ? '' : name).trim().slice(0, 60);
+      if (!nm) throw new core.PharosError('NEEDS_NAME', 'name this device before sharing its link');
+      await space.share({ routes: rs });
+      const inv = A.createInvite(h, root, { scope: '*', rights: mirror ? ['read'] : [...Rules.LET_IN], writer: 'guest.*', until: soonFromNow() });
+      return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: inv.link, name: nm, keys: share.oldKeys || [], eras: era.forLink() });
     },
     /** is there no way to this space but a file passed by hand? Then a link alone opens nothing: it goes with a file. */
     get byHandOnly() { return handOnly(); },
