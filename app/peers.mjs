@@ -89,7 +89,7 @@ export const listenWait = (step, firstMs = 400, capMs = 5000) => Math.min(capMs,
 export const retryWait = ({ kind, fails, waits = null, openMs = 1000, quietMs = 5000, capMs = 300000 }) =>
   waits ? waits[Math.min(fails, waits.length - 1)] : Math.min(capMs, (kind === 'open' ? openMs : quietMs) * 2 ** Math.max(0, fails - 1));
 
-export function peerLinks({ self, members, verify, intro, holds, held: heldFor = null, ice = () => [], gone = () => {}, arrived = () => {}, live: onLive = () => {}, linked: opened = () => {}, pollMs = 700, listenMs = 5000, listenFirstMs = 400, answerMs = 20000, callMs = 10000, waits = null, retryOpenMs = 1000, retryQuietMs = 5000, retryCapMs = 300000, limits = {} }) {
+export function peerLinks({ self, members, verify, intro, holds, held: heldFor = null, ice = () => [], gone = () => {}, arrived = () => {}, live: onLive = () => {}, liveSealer = null, linked: opened = () => {}, pollMs = 700, listenMs = 5000, listenFirstMs = 400, answerMs = 20000, callMs = 10000, waits = null, retryOpenMs = 1000, retryQuietMs = 5000, retryCapMs = 300000, limits = {} }) {
   const most = { ...LIMITS, ...limits };
   const me = self.pub.slice(0, 8);
   // What each attempt did and why it failed, for the person to read ("Why isn't it connecting?"). The code below swallows errors on purpose (a device that does not answer is normal), so without this a failed
@@ -133,7 +133,7 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
       else if (links.size >= most.links) return channel.close();
     }
     const box = boxes.get(peer) || boxes.set(peer, makeBox()).get(peer);
-    const { serving, calling, live } = bothWays(channel);
+    const { serving, calling, live } = bothWays(channel, { sealer: typeof liveSealer === 'function' ? liveSealer() : liveSealer });   // a function, so a key change is followed: it is asked for at each link
     live.onMessage((note) => { try { onLive(peer, tab, note); } catch (e) { /* a listener must not break the link */ } });   // `peer` is the device the introduction was signed by, never something the note says
     directServer(serving, {
       keys: async () => new Set([...box.keys(), ...await holds(), ...(heldFor ? [ANSWERS_HELD] : [])]), get: (n) => box.get(n),

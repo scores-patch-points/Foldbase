@@ -70,16 +70,29 @@ const REQUESTS = new Set(['list', 'get', 'put', 'held']);
  *  beside the requests and is told from them by `t: 'live'`, so a device that does not know it ignores it. A note longer than this is refused when sent and dropped when received. */
 export const LIVE_MAX = 2048;   // typed gap: a hand-set size, small enough that a live note never waits behind more than a frame
 /** this end serves the other and calls it over the same channel: -> { serving (give to directServer), calling (give to directCarrier), live ({ send(obj), onMessage(cb(obj)) }) } */
-export function bothWays(channel) {
+export const LIVE_WIRE_MAX = Math.ceil(LIVE_MAX * 4 / 3) + 256;   // typed gap (rule 13): base64 of a LIVE_MAX note plus a guessed 256 for the envelope; not measured against the real envelope size
+/** `sealer` ({ seal(bytes) -> Promise<bytes>, open(bytes) -> Promise<bytes|null> }, e.g. net.liveSealer(key)) puts every live note under the space key before it reaches the channel, so a recorded
+ *  session is ciphertext and not plain JSON under the transport's own encryption alone. With a sealer, a plain live note is refused (no downgrade). Without one, notes travel as before. */
+export function bothWays(channel, { sealer = null } = {}) {
   let server = null, caller = null, heard = null;
   channel.onMessage((text) => {
     let m; try { m = JSON.parse(text); } catch { return; } if (!m) return;
-    if (m.t === 'live') { if (heard && typeof text === 'string' && text.length <= LIVE_MAX) heard(m); return; }
+    if (m.t === 'live') {
+      if (!heard || typeof text !== 'string') return;
+      if (!sealer) { if (text.length <= LIVE_MAX) heard(m); return; }
+      if (typeof m.s !== 'string' || text.length > LIVE_WIRE_MAX) return;   // sealed only: a plain note, or an oversize one, is dropped
+      (async () => { let note; try { const plain = await sealer.open(b64d(m.s)); if (!plain) return; note = JSON.parse(new TextDecoder().decode(plain)); } catch { return; } if (note && heard) heard({ ...note, t: 'live' }); })();
+      return;
+    }
     const f = REQUESTS.has(m.t) ? server : caller; if (f) f(text);
   });
   const end = (listen) => ({ send: (t) => channel.send(t), onMessage: listen, onClose: channel.onClose && ((f) => channel.onClose(f)), close: () => channel.close() });
   const live = {
-    send(obj) { const text = JSON.stringify({ ...obj, t: 'live' }); if (text.length > LIVE_MAX) throw new Error('a live note is too long to send'); channel.send(text); },
+    send(obj) {
+      const text = JSON.stringify({ ...obj, t: 'live' }); if (text.length > LIVE_MAX) throw new Error('a live note is too long to send');
+      if (!sealer) { channel.send(text); return; }
+      sealer.seal(new TextEncoder().encode(text)).then((sealed) => channel.send(JSON.stringify({ t: 'live', s: b64e(sealed) }))).catch(() => { /* a note that cannot be sealed is not sent in the clear */ });
+    },
     onMessage(cb) { heard = (m) => { const { t, ...body } = m; cb(body); }; },
   };
   return { serving: end((f) => { server = f; }), calling: end((f) => { caller = f; }), live };
