@@ -82,6 +82,18 @@ Each is stated so a test can fail. The tests are written first and must fail aga
 
 Built: the ratchet and scope derivation (`app/keys/ins-pattern/private-ratchet.mjs`), mapped as the act `private-ratchet` in `app/keys/map-data.mjs` (INS·Pattern, nominated, partly). R1, R2 and R7 pass (`app/test/private-ratchet.test.mjs`, 8 tests, exploratory, one machine) and `keys-map.test.mjs` passes. Not built: R3 to R6, merge, any wiring into the engine.
 
+## DRY: one copy of each primitive (2026-12-21)
+
+Found by grep, exploratory: HKDF is written out by hand in 9 files under `app/` outside `vendor/` and `test/` (`portal-node.mjs`, `doc-link.mjs`, `net.mjs`, `forms.mjs`, `nearby.mjs`, `keys/con-figure/pq-wrap.mjs`, `keys/def-ground/box.mjs`, `keys/con-figure/passkey.mjs`, and `private-ratchet.mjs`, which this work added) and in `vendor/editors/crypto.js`. The standalone `~/hyphae-extension` (not a git repo, not part of this repo) has its own in `invite/spake2.js` and `drive/seal.js`.
+
+Done: `app/keys/kdf.mjs` is the one copy of HKDF-SHA-256, HMAC-SHA-256 and `concat` for `app/keys/`, pinned by RFC 5869 A.1 and RFC 4231 case 1 (`app/test/kdf.test.mjs`). `private-ratchet.mjs` now imports it.
+
+Not done, one commit each, each with a known-answer test taken from the module's CURRENT output before the move (so the move is checked against what it did, not against itself): the other files above. They differ (some derive keys, some bits, some with a salt), so they are not a mechanical swap, and `engine.mjs` and others carry uncommitted work from elsewhere.
+
+Rule 15 limit: the extension cannot import this repo's helper, and its code is not copied in here. It gets its own single copy (`spake2.js` already exports `hkdf`; `drive/seal.js` can use it), and any ratchet there is a separate port the owner decides on. Typed gap.
+
+What "hyphae works this way" means, so nothing is promised that the design cannot do: a hyphae token (`hy1.`) is opened later, from mail or a document, by every member of a circle holding a static key. A forward-erasing ratchet cannot open an old token, so it does not replace `hy1`. It is a second, opt-in kind (private, one device) beside it. Which data takes it is owner decision 1 above.
+
 ## Order of work, each step test-first
 
 1. Tests for R1, R2, R7 against a stub module (`app/private-ratchet.mjs` (to move to `app/keys/ins-pattern/` when mapped), a new file); they must fail first.
