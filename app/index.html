@@ -2902,6 +2902,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  h+='<div class="gt">SPACE NAME</div><div class="card"><div style="display:flex;gap:8px"><input id="setname" type="text" style="flex:1;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:var(--s2);border:1px solid var(--line2);border-radius:8px;padding:8px 12px" value="'+esc(spaceLabel())+'" onkeydown="if(event.key===\'Enter\')saveSpaceName(this.value)"><button class="b p" onclick="saveSpaceName(document.getElementById(\'setname\').value)">Save</button></div></div>';
  P.name=h;h='';
  h+='<div class="gt">ADD A DEVICE</div><div class="card">';
+ if(r.share&&r.share.pin&&r.share.pin.state!=='verified')h+='<div class="note u-mb8" id="pinnote"><b>Waiting to confirm this space.</b> This device has not yet been shown the history its link was made from ('+esc(r.share.pin.state)+'), so it will not change anything or share the space on until it has. Leave it open to finish syncing. If it stays like this, the link or a place it reads from may not be genuine.</div>';
  if(r.share&&r.share.alone)h+='<div class="note u-mb8"><b>Nothing from the device that made this space has arrived here.</b> Open the app there. If it has removed a device since this one last synced, link this one again.</div>';
  if(ENGINE.mirror)h+='<div class="note">This device is a mirror of the space.</div>';
  else if(role==='guest')h+='<div class="note">You joined this space. Ask whoever shared it with you for their sign-in code, and open the link it points to.</div>';

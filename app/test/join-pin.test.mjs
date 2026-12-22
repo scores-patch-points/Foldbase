@@ -70,3 +70,41 @@ test('PIN-LINK f: a link with no pin reports none, and a device that made the sp
   const { F, routes } = await founder(); const link = await F.share({ routes }), G = await open({ join: link }); await sync([G, F, G, F]);
   assert.equal(G.report().share.pin, undefined); assert.equal(F.report().share.pin, undefined);
 });
+
+// ---- the pin has to VERIFY (owner, 2026-12-22): a device that joined with a pin may not write, and may not pass the space on, until the pin verifies. Syncing is not held, or it could never verify. Written first.
+const refused = (e) => e.code === 'PIN_UNVERIFIED' && e.message.length > 40;
+
+test('PIN-HOLD a: a joiner cannot write while its pin is pending, and can once the history has arrived and the pin verifies', async () => {
+  const { F, routes } = await founder(); const link = await F.deviceLink({ routes, name: 'Kit\u2019s laptop' });
+  const G = await open({ join: link });
+  assert.throws(() => G.append('ws+', { id: 'early', name: 'early' }), refused);
+  await sync([G, F, G, F]);
+  assert.equal(G.report().share.pin.state, 'verified');
+  assert.doesNotThrow(() => G.append('ws+', { id: 'after', name: 'after' }));
+});
+test('PIN-HOLD b: a joiner whose pin never verifies stays held after the whole history has arrived, and cannot make links for anyone else either', async () => {
+  const { F, routes } = await founder(); const link = await F.deviceLink({ routes, name: 'Kit\u2019s laptop' });
+  const real = parseJoin(link), fake = joinLink({ space: real.space, routes: real.routes, key: real.key, root: real.root, invite: real.invite, name: real.name, pin: hex64('f') });
+  const G = await open({ join: fake }); await sync([G, F, G, F]);
+  assert.ok(G.view().some((e) => e.op === 'ws+' && e.body.name === 'third'), 'control: the history arrived and can be read');
+  assert.throws(() => G.append('ws+', { id: 'x', name: 'x' }), refused);
+  await assert.rejects(() => G.share({ routes }), refused);
+  await assert.rejects(() => G.deviceLink({ routes, name: 'Another' }), refused);
+});
+test('PIN-HOLD c: a joiner with no pin in its link writes as before, and a device that made the space is never held', async () => {
+  const { F, routes } = await founder(); const withPin = parseJoin(await F.deviceLink({ routes, name: 'Kit\u2019s laptop' }));
+  const link = joinLink({ space: withPin.space, routes: withPin.routes, key: withPin.key, root: withPin.root, invite: withPin.invite, name: withPin.name }), G = await open({ join: link }); await sync([G, F, G, F]);   // the same link with its pin taken out: what an older build would have made
+  assert.equal(parseJoin(link).pin, undefined); assert.doesNotThrow(() => G.append('ws+', { id: 'free', name: 'free' })); assert.doesNotThrow(() => F.append('ws+', { id: 'mine', name: 'mine' }));
+});
+test('PIN-HOLD d: the hold says why in words a person can use, and names the state', async () => {
+  const { F, routes } = await founder(); const link = await F.deviceLink({ routes, name: 'Kit\u2019s laptop' }), G = await open({ join: link });
+  try { G.append('ws+', { id: 'e', name: 'e' }); assert.fail('should have been held'); } catch (e) { assert.ok(/pending|proof|confirm/i.test(e.message), e.message); assert.equal(e.state, 'pending'); }
+});
+
+test('PIN-HOLD e: the page tells a person why nothing can be changed, in the profile, and only while the pin is not verified', () => {
+  const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+  const at = page.indexOf('id="pinnote"'); assert.ok(at > 0, 'the note is in the page');
+  const around = page.slice(Math.max(0, at - 220), at + 420);
+  assert.ok(around.includes("r.share.pin&&r.share.pin.state!=='verified'"), 'shown only when a pin exists and has not verified');
+  assert.ok(/Waiting to confirm this space/.test(around) && /will not change anything/.test(around), 'and says what that means');
+});
