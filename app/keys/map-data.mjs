@@ -137,6 +137,8 @@ export const ACTS = [
     'Two pockets become one by an agreement both founders sign, over two logs that stay two (the Splicer).', 'Not built: a device of one pocket asking to join the other from inside it.'),
   A('joined-read', 'provision', 'SYN·Ground', 'nominated', 'partly', 'mixed', ['splice-keys.mjs', 'export async function reconcile'],
     'After two founders have agreed, each gives the other pocket\'s devices a view-only link to its own, sealed to one device and signed by the founder, and takes it back with a key change when that device is removed there.', 'No screen runs it. A removal reaches the other pocket when that pocket\'s founder device next runs its round.'),
+  A('fold-ratchet', 'seal', 'SYN·Pattern', 'nominated', 'partly', 'symmetric', ['keys/syn-pattern/fold-ratchet.mjs', 'export async function foldState'],
+    'Several devices\' shared ratchet state is a fold of the log: each entry id moves it, in one canonical order (parents first, concurrent entries by id), so two devices holding the same entries hold the same key with no message between them. A checkpoint of a prefix that cannot be overtaken lets the earlier state be erased, and a device handed only a checkpoint holds nothing from before it.', 'Partly: a pure module over { id, parents }, tested on synthetic entries only (PQ-FOLD-2026-12-22.md, F1). Not wired to the real log\'s entries, to erasure on a device, or to sealing a message. That every future entry will descend from a checkpoint\'s tips is the caller\'s guarantee.'),
   // ---- DEF: say what holds ----------------------------------------------------------------------------------------------------------------------------------------------
   A('agent-lease', 'provision', 'DEF·Pattern', 'spec', 'partly', 'none', ['keys/def-pattern/agent-lease.mjs', 'export function grant'],
     'The owner lends an outside agent a purpose-bound, expiring, revocable lease: which tools it may call, which fields and files are opened to it, until when. A revoke is a new line, never an edit.', 'owner-authority.md designs leases. This one is a prototype kept as a file, not a signed entry in the log, so the owner\'s other devices do not see it. No expiry has a default: the owner chooses one or no lease is made. A lease can be narrowed (a new line that supersedes it) and never widened except by a new grant.'),
@@ -177,11 +179,11 @@ export const ACTS = [
 /** an empty cell is a typed gap, with its reason. kind: 'not-built' (a document says what it would be), 'none-found' (looked, nothing; the stamp is 2026-12-14), 'by-design' */
 export const GAPS = {
   'SYN·Figure': { kind: 'none-found', why: 'Merge two key changes made at the same time (the spec\'s "settlement when it merges the held heads"). `followRekey` in engine.mjs takes the first rekey entry in the log that names the key the device holds and carries the root\'s signature; no code that reconciles two was found. Examined 2026-12-14: the root seed is made by one device (`seedOf(\'root-seed\')`) and nothing outside tests copies it, and `removeDevices` and `rotateKeys` refuse a guest, so two rekeys from one key would need the founder to race itself (two tabs). That was not reproduced, so no tie-break was added: a change to key-following that nothing shows to be needed cannot be shown to fix anything.' },
-  'SYN·Pattern': { kind: 'not-built', why: 'Make one group key out of the keys of several groups. hyphae/SPLICE.md: "The splice moves no key"; letting each side\'s devices read the other\'s log needs a key handed to every device of the other pocket, and is listed there as not built.' },
 };
 
 /** the modules moved into app/keys/<cell>/, and why each is in that cell (the folder is the cell: the test checks that every act that points into a folder is in that cell) */
 export const MOVED = {
+  'syn-pattern': { 'fold-ratchet.mjs': 'it composes several devices\' shared ratchet state from the log they hold' },
   'con-figure': { 'pq-wrap.mjs': 'it binds one key to one device', 'account-pockets.mjs': 'it binds a device to a node in one pocket', 'passkey.mjs': 'it binds one passkey to one space on this device' },
   'ins-figure': {
     'envelope.mjs': 'it makes one sealed object', 'link.mjs': 'it makes an offer under a password', 'welcome.mjs': 'it makes an offer sealed to a device', 'beside.mjs': 'it makes an offer shown on a screen',

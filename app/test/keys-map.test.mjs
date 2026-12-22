@@ -29,8 +29,8 @@ test('a cube with a cell missing, a stale gap and an unsaid empty cell are each 
   const was = GAPS['INS·Figure'];
   GAPS['INS·Figure'] = { kind: 'not-built', why: 'a stale gap written next to a cell that is filled' };
   try { assert.throws(() => occupancy(cells), /stale/); } finally { if (was) GAPS['INS·Figure'] = was; else delete GAPS['INS·Figure']; }
-  const g = GAPS['SYN·Pattern']; delete GAPS['SYN·Pattern'];
-  try { assert.throws(() => occupancy(cells), /not written as a gap/); } finally { GAPS['SYN·Pattern'] = g; }
+  const [empty] = Object.keys(GAPS), g = GAPS[empty]; delete GAPS[empty];   // any cell that is still a gap: the one the test used to name was filled on 2026-12-22
+  try { assert.throws(() => occupancy(cells), /not written as a gap/); } finally { GAPS[empty] = g; }
   assert.deepEqual(acts(cells).length, ACTS.length, 'and the real data is whole again after those two');
 });
 
