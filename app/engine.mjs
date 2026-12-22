@@ -551,7 +551,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const direct = () => (directOn() ? hub || (hub = peerLinks({
     self: { pub: dev.pub, tab: tabId, sign: (text) => I.signBytes(dev.priv, te.encode(text)) },
     verify: (pub, text, sig) => HEX(128)(sig) && I.verifyBytes(pub, te.encode(text), sig),
-    members: rtc.meet ? () => members().filter(rtc.meet) : members, intro, holds, held: heldAnswer, ice: () => (rtc.ice ? rtc.ice(iceSet()) : iceSet()), arrived: () => wake(), live: liveIn, linked: () => wake(),   // a new connection is used at once: what the other device lacks is sent now, not at the next timed pass
+    members: rtc.meet ? () => members().filter(rtc.meet) : members, intro, holds, held: heldAnswer, ice: () => (rtc.ice ? rtc.ice(iceSet()) : iceSet()), arrived: () => wake(), live: liveIn, liveSealer: () => N.liveSealer(async () => N.importKey(await spaceKeyHexOf())), linked: () => wake(),   // a new connection is used at once: what the other device lacks is sent now, not at the next timed pass
     gone: (link) => { routeHealth.delete(link.uri); for (const [k, x] of stuck) if (x.uri === link.uri) stuck.delete(k); status(); },
     ...Object.fromEntries(['pollMs', 'listenMs', 'listenFirstMs', 'answerMs', 'callMs', 'waits', 'retryOpenMs', 'retryQuietMs', 'retryCapMs', 'limits'].filter((k) => rtc[k] !== undefined).map((k) => [k, rtc[k]])),
   })) : null);
