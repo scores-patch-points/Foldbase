@@ -11,7 +11,7 @@
 // state: built = a person can do it today; partly = some of it (`note` says what is missing).
 // quantum: what a COPY RECORDED TODAY gives a future quantum adversary (QUANTUM.md has the reasoning and the rollout):
 //   hybrid     closed: X-Wing (X25519 + ML-KEM-768) agrees the key
-//   mixed      hybrid for a device made after 8a97b08, P-256 for a device that published a P-256 key before (it stays on it until its person moves it)
+//   mixed      (empty since 2026-12-22: hybrid for a device made after 8a97b08, P-256 for one that published a P-256 key before; the P-256 path is deleted, F3)
 //   symmetric  no asymmetric agreement at this act (AES-256, HMAC, a password-stretched key): a quantum computer only halves the exponent
 //   broken     a P-256 key agreement: a recorded copy opens later. A typed gap.
 //   forgery    a signature (Ed25519, ECDSA): needs the computer at attack time, not a recording. A typed gap: ML-DSA-65 is vendored and a cosignature is built and tested (keys/ins-figure/pq-sign.mjs) but the engine does not make or ask for it yet.
@@ -58,15 +58,15 @@ export const ACTS = [
     'The agent workspace has a key of its own, kept in this browser.'),
   A('provision-relay', 'provision', 'INS·Ground', 'nominated', 'partly', 'none', ['setup/wizard.mjs', 'sets up a person\'s own inbox'],
     'One command sets up the person\'s own blind inbox on their own Cloudflare account.', 'Needs the person\'s Cloudflare login; the cloud-setup page (cloud-setup.mjs) is a second door to the same job.'),
-  A('device-wrap-key', 'seal', 'INS·Figure', 'nominated', 'built', 'mixed', ['engine.mjs', 'ensureBox'],
-    'A device makes the key a founder wraps the space key to.', 'A device that already published a P-256 key keeps it: moving it changes the code a person compared (welcome.mjs deviceCode), so it is the owner\'s call. pq-wired.test.mjs holds it as a todo.'),
+  A('device-wrap-key', 'seal', 'INS·Figure', 'nominated', 'built', 'hybrid', ['engine.mjs', 'ensureBox'],
+    'A device makes the key a founder wraps the space key to.', 'Hybrid only since 2026-12-22 (PQ-FOLD-2026-12-22.md, F3): the P-256 box key and the code to read a wrap made to one are deleted, because the Fold had not launched. A store an older build left P-256 slots in is ignored. test/no-classical-kex.test.mjs holds it.'),
   A('seal-object', 'seal', 'INS·Figure', 'nominated', 'built', 'symmetric', ['keys/ins-figure/envelope.mjs', 'export async function seal'],
     'Every object gets a fresh content key, and that key is wrapped under the space\'s current epoch key.'),
   A('sign-entry', 'seal', 'INS·Figure', 'spec', 'built', 'forgery', ['vendor/pharos/identity.mjs', 'export function signNew'],
     'A device signs what it writes as itself (Ed25519).'),
   A('offer-by-password', 'seal', 'INS·Figure', 'spec', 'built', 'symmetric', ['keys/ins-figure/link.mjs', 'PBKDF2'],
     'A join link sealed under a password, to send by mail or chat; the password travels another way.'),
-  A('offer-to-device', 'seal', 'INS·Figure', 'spec', 'partly', 'mixed', ['keys/ins-figure/welcome.mjs', 'PROTOTYPE'],
+  A('offer-to-device', 'seal', 'INS·Figure', 'spec', 'partly', 'hybrid', ['keys/ins-figure/welcome.mjs', 'PROTOTYPE'],
     'A join link sealed to the new person\'s own device key, so a mailbox that carries it cannot read it.', 'A prototype, tested against a stand-in mailbox and never against a real provider.'),
   A('offer-beside', 'seal', 'INS·Figure', 'spec', 'built', 'channel', ['keys/ins-figure/beside.mjs', 'sameSas'],
     'A device shows a code (a QR) for another beside it; the key is in the code and a short code compared by eye authenticates it.', 'No network is touched. The code carries the key in the clear: as safe as the room.'),
@@ -74,7 +74,7 @@ export const ACTS = [
     'A tap or a chirp carries the same code between two devices that are next to each other.', 'The carrier delivers bytes and never trust; the short code still has to be compared.'),
   A('offer-bearer-link', 'seal', 'INS·Figure', 'spec', 'built', 'channel', ['engine.mjs', 'eodb-join:'],
     'A link that carries the space key, for whoever holds it.', 'Typed gap (QUANTUM.md): a link sent over a recorded channel hands the key to a future adversary. It is not single-use.'),
-  A('mail-key', 'seal', 'INS·Figure', 'declared', 'built', 'mixed', ['keys/ins-figure/pim-seal.mjs', 'pim-key+'],
+  A('mail-key', 'seal', 'INS·Figure', 'declared', 'built', 'hybrid', ['keys/ins-figure/pim-seal.mjs', 'pim-key+'],
     'A key for mail, calendar and contacts that only the person\'s own devices hold, even in a space whose link leaked.'),
   A('workspace-seal', 'seal', 'INS·Figure', 'nominated', 'built', 'symmetric', ['keys/ins-figure/agent-seal.mjs', 'AES-GCM'],
     'What the agent writes into its workspace is stored as ciphertext.'),
@@ -124,7 +124,7 @@ export const ACTS = [
     'Makes a place reachable that a browser cannot reach alone.'),
   A('add-device', 'provision', 'CON·Figure', 'spec', 'built', 'none', ['engine.mjs', 'async share('],
     'Gives one new device its way into the space (the grant).'),
-  A('wrap-to-device', 'seal', 'CON·Figure', 'nominated', 'built', 'mixed', ['keys/con-figure/pq-wrap.mjs', 'export async function wrapKey'],
+  A('wrap-to-device', 'seal', 'CON·Figure', 'nominated', 'built', 'hybrid', ['keys/con-figure/pq-wrap.mjs', 'export async function wrapKey'],
     'Seals the space key to one device\'s published key: the key half of a grant.'),
   A('bind-passkey', 'seal', 'CON·Figure', 'nominated', 'built', 'symmetric', ['keys/con-figure/passkey.mjs', 'async function lockingKey'],
     'A passkey that gives back the same 32 bytes (WebAuthn prf) locks a space\'s password on this device, so the person opens it with a fingerprint, a face or a security key.', 'The password still works, and a passkey belongs to the web address it was made on (its header).'),
@@ -137,7 +137,7 @@ export const ACTS = [
   // ---- SYN: join --------------------------------------------------------------------------------------------------------------------------------------------------------
   A('join-spaces', 'provision', 'SYN·Ground', 'spec', 'partly', 'forgery', ['hyphae/splice.mjs', 'export function joined'],
     'Two pockets become one by an agreement both founders sign, over two logs that stay two (the Splicer).', 'Not built: a device of one pocket asking to join the other from inside it.'),
-  A('joined-read', 'provision', 'SYN·Ground', 'nominated', 'partly', 'mixed', ['splice-keys.mjs', 'export async function reconcile'],
+  A('joined-read', 'provision', 'SYN·Ground', 'nominated', 'partly', 'hybrid', ['splice-keys.mjs', 'export async function reconcile'],
     'After two founders have agreed, each gives the other pocket\'s devices a view-only link to its own, sealed to one device and signed by the founder, and takes it back with a key change when that device is removed there.', 'No screen runs it. A removal reaches the other pocket when that pocket\'s founder device next runs its round.'),
   A('fold-ratchet', 'seal', 'SYN·Pattern', 'nominated', 'partly', 'symmetric', ['keys/syn-pattern/fold-ratchet.mjs', 'export async function foldState'],
     'Several devices\' shared ratchet state is a fold of the log: each entry id moves it, in one canonical order (parents first, concurrent entries by id), so two devices holding the same entries hold the same key with no message between them. A checkpoint of a prefix that cannot be overtaken lets the earlier state be erased, and a device handed only a checkpoint holds nothing from before it.', 'Partly: a pure module over { id, parents }, tested on synthetic entries only (PQ-FOLD-2026-12-22.md, F1). Not wired to the real log\'s entries, to erasure on a device, or to sealing a message. That every future entry will descend from a checkpoint\'s tips is the caller\'s guarantee.'),
@@ -148,7 +148,7 @@ export const ACTS = [
     'Who may touch what on a blind relay: each space has its own box, opened by a pass made from the space key for one relay address.'),
   A('set-rules', 'provision', 'DEF·Ground', 'spec', 'built', 'none', ['engine.mjs', 'FOUNDER_ONLY'],
     'The founder sets who may add people and what each may do.', 'Declared DEF·Figure in hyphae/kinds.mjs (`rule=`): see the findings.'),
-  A('publish-wrap-key', 'seal', 'DEF·Figure', 'declared', 'built', 'mixed', ['engine.mjs', "kind: 'box-key'"],
+  A('publish-wrap-key', 'seal', 'DEF·Figure', 'declared', 'built', 'hybrid', ['engine.mjs', "kind: 'box-key'"],
     'A device says in a signed entry which key to wrap to.'),
   // ---- EVA: test --------------------------------------------------------------------------------------------------------------------------------------------------------
   A('settle-revoke-clash', 'provision', 'EVA·Ground', 'spec', 'partly', 'none', ['hyphae/account.mjs', 'two nodes revoke each other'],
@@ -170,13 +170,13 @@ export const ACTS = [
   // ---- REC: change the frame --------------------------------------------------------------------------------------------------------------------------------------------
   A('change-rules', 'provision', 'REC·Ground', 'spec', 'built', 'none', ['engine.mjs', "'dev='"],
     'The founder changes who may do what, from now on.'),
-  A('lock-one', 'seal', 'REC·Figure', 'spec', 'built', 'mixed', ['hyphae/reseal.mjs', 'LOCK_KIND'],
+  A('lock-one', 'seal', 'REC·Figure', 'spec', 'built', 'hybrid', ['hyphae/reseal.mjs', 'LOCK_KIND'],
     'One object is locked again for the readers named on a card, without changing the space key (the Resealer).', 'node-roles-data.mjs still says this cell is a gap: see the findings.'),
   A('add-password', 'seal', 'REC·Figure', 'nominated', 'built', 'symmetric', ['vendor/pharos/browser-store.mjs', 'addPassphrase'],
     'A space saved without a password gets one where it is: everything it keeps on this device is sealed again under keys made from the password (PBKDF2), and the device key kept beside it is deleted with the copies it opened. One switch decides; a stop before it changes nothing, a stop after it is finished by the next open.', 'What the browser\'s own storage keeps of deleted records until it compacts is out of reach (an overwrite is not an erasure), and a password the device remembers is kept as the device key was (stay-unlocked). Why it is needed: on 2026-12-14 (exploratory, one run) the raw bytes of a key the browser will not export were read from Chromium\'s IndexedDB files.'),
-  A('rotate-era', 'seal', 'REC·Pattern', 'nominated', 'built', 'mixed', ['keys/rec-pattern/eras.mjs', 'export function keepEras'],
+  A('rotate-era', 'seal', 'REC·Pattern', 'nominated', 'built', 'hybrid', ['keys/rec-pattern/eras.mjs', 'export function keepEras'],
     'On a schedule, the founder\'s device makes a new key for new pieces of the log to be wrapped under, and leaves it for each admitted device, wrapped to that device\'s key. Nothing already stored is sealed again.', 'The interval is hand-set (a typed gap). It takes nothing back, it is not forward secrecy, and it happens only while the founder\'s device is opened.'),
-  A('rekey-group', 'seal', 'REC·Pattern', 'spec', 'built', 'mixed', ['engine.mjs', 'rotateKeys'],
+  A('rekey-group', 'seal', 'REC·Pattern', 'spec', 'built', 'hybrid', ['engine.mjs', 'rotateKeys'],
     'Gives every device that stays a new space key after someone leaves, or when the founder rotates it.', 'The `rekey` entry is woven at DEF·Figure, not REC·Pattern: see the findings.'),
 ];
 
@@ -269,7 +269,6 @@ export const UNPLACED = {
  * which is another repo's), 'by-design' (the owner's own documents say it is not wanted), 'unread' (not looked at), 'audit' (needs a person outside).
  */
 export const OPEN = [
-  { id: 'existing-p256-devices', kind: 'owner', what: 'A device that published a P-256 key before 8a97b08 stays on it.', why: 'Publishing another key changes what `welcome.mjs` deviceCode hashes, so every code a person compared for that device stops matching: they re-compare, or the owner designs a continuity record. pq-wired.test.mjs holds it as a todo.' },
   { id: 'pq-cosign-unwired', kind: 'build', what: 'The second (ML-DSA) signature is built and tested but the engine does not make or ask for it.', why: 'It needs the 32-byte seed kept with the device\'s secrets, a kind for the binding and one for the cosignature with the gate that lets them in, and the owner\'s choice of what a batch with no second signature means. Whether devices on the old build tolerate an entry kind they do not know was not examined.' },
   { id: 'form-seal-pq', kind: 'build', what: 'A form answer is sealed to a P-256 key, so a recording opens later.', why: 'The page carries `sealReply` as source; the hybrid KEM it would need is 620,618 bytes in 23 files and the repo has no bundler (finding form-seal-closure). A bundler is a build step; a hand-cut subset is a second KEM implementation. Either is the owner\'s call.' },
   { id: 'lease-not-a-log-entry', kind: 'build', what: 'A lease is a file, not a signed entry in the log.', why: 'So the owner\'s other devices do not see it and cannot revoke it. owner-authority.md designs a lease as a `consent` entry in the owner\'s space, with audit on by default; this one is a file. Making it an entry needs the kind to carry this lease\'s fields and the gate to let it in, and the owner\'s say on who may lend.' },

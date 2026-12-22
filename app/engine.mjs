@@ -184,9 +184,8 @@ const isDirect = (uri) => uri.startsWith('webrtc:');
 /* A NEW KEY FOR THOSE WHO STAY. Taking a device away means everything written afterwards is sealed under a key it never receives. Each
    device publishes a box key (signed by its device key, so nobody can swap it); the founder seals the new space key to each one that
    stays, in a `rekey` entry signed by the account key.
-   THE KEY AGREEMENT IS pq-wrap.mjs's, and a box key says which suite a wrap to it uses: "xw1." and 1216 bytes (X-Wing: X25519 + ML-KEM-768, a device made
-   since the hybrid was wired in) or the 130-digit P-256 point an older device published. A wrap to an older device is still written, because that device
-   cannot read the other kind; it is the one place left that a recorded rekey is not safe against a quantum adversary (QUANTUM.md). */
+   THE KEY AGREEMENT IS pq-wrap.mjs's, and it has ONE suite: a box key is "xw1." and 1216 bytes (X-Wing: X25519 + ML-KEM-768). There is no older kind to write to: until 2026-12-22 a wrap to a device that
+   had published a P-256 point was still written, and that was the one place a recorded rekey was not safe against a quantum adversary; the Fold had not launched, so that path was deleted (PQ-FOLD-2026-12-22.md, F3). */
 const boxMsg = (log, b) => enc8.encode(`eodb-box/1|${log}|${b.device}|${b.box}`);
 // a serving node's key for sealed model requests (infer.mjs), signed by its device key in the same way. Its own purpose, so neither signature is read as the other.
 const inferMsg = (log, c) => enc8.encode(`eodb-infer-box/1|${log}|${c.pub}|${c.box}`);
@@ -194,7 +193,6 @@ const inferMsg = (log, c) => enc8.encode(`eodb-infer-box/1|${log}|${c.pub}|${c.b
 const rekeyMsg = (log, b) => enc8.encode(`eodb-rekey/1|${log}|${b.from}|${JSON.stringify(Object.keys(b.wraps).sort().map((k) => [k, ...PQ.rekeyFields(b.wraps[k])]))}`);
 export const boxKeyValid = (log, b) => !!b && HEX(64)(b.device) && typeof b.box === 'string' && PQ.isWrapKey(b.box) && HEX(128)(b.sig) && I.verifyBytes(b.device, boxMsg(log, b), b.sig);
 const keyId = (key) => hex(core.sha256(enc8.encode(`eodb-keyid/1|${key}`))).slice(0, 32);
-const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
 /** what a wrap is for, bound into a hybrid wrap so that one made for a key change does not open as a sealed message, nor the reverse (an older wrap carries no such binding) */
 const rekeyAad = (log, from) => `eodb-rekey/1|${log}|${from}`, sealAad = (box) => `eodb-seal/1|${box}`;
 // An invitation sealed to a device says, INSIDE the seal, who wrote it, its id, the device it is for and what it is for. The seal is bound only to the device's key (an older P-256
@@ -208,7 +206,7 @@ const inviteLink = (text, e) => {
   let f = null; try { f = JSON.parse(text); } catch (err) { return null; }
   return f && f.v === INVITE && f.by === e.by && f.id === e.body.id && f.to === e.body.to && f.purpose === e.body.purpose && typeof f.link === 'string' ? f.link : null;
 };
-const wrapKey = (box, payloadHex, aad) => (PQ.isHybridKey(box) ? PQ.wrapKey(box, payloadHex, { aad }) : PQ.legacyWrapKey(box, payloadHex));
+const wrapKey = (box, payloadHex, aad) => PQ.wrapKey(box, payloadHex, { aad });
 function scopeLookups(byId) {
   var tbWs = new Map(), docWs = new Map(), fileWs = new Map();
   byId.forEach(function (e) {
@@ -335,18 +333,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const devId = dev.pub.slice(0, 8), tabId = tab || globalThis.crypto.getRandomValues(new Uint8Array(2)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
   const writer = guest ? `guest.${devId}.${tabId}` : `${devId}.${tabId}`, roots = guest ? { [share.root]: true } : { [root.pub]: true };
 
-  // this device's box key, for receiving a new space key. A device made now gets a HYBRID key (X-Wing, pq-wrap.mjs): one secret of 32 bytes, kept as 'box-xw1'. A device that already holds a P-256 key keeps it and keeps
-  // opening what was sealed to it: a device's published key is part of the code a person compared for it (welcome.mjs deviceCode, stillVerified), so publishing another one would make every such code stop
-  // matching. Moving an existing device to the hybrid key is therefore the person's step, not one taken here (QUANTUM.md).
-  let boxPrivate = null /* the P-256 key of an older device */, boxSecret = null /* the X-Wing secret of a newer one */, boxPub = null;
+  // this device's box key, for receiving a new space key: a HYBRID key (X-Wing, pq-wrap.mjs), one secret of 32 bytes kept as 'box-xw1'. An older build also kept a P-256 key in 'box-private' and 'box-public'; those slots are
+  // not read any more (a device that had one makes a hybrid key now), and a kill still empties them so nothing of an older build is left behind (PQ-FOLD-2026-12-22.md, F3).
+  let boxSecret = null /* the X-Wing secret */, boxPub = null;
   try {
-    const S = globalThis.crypto.subtle, pkcs = await store.getSecret('box-private'), pub = await store.getSecret('box-public');
     // an empty slot is a slot a kill emptied (killSelf): as if it had never been, so a device restarted after a kill makes a box key of its own
-    if (pkcs?.length && pub?.length) { boxPrivate = await S.importKey('pkcs8', pkcs, ECDH, false, ['deriveKey']); boxPub = hex(pub); }
-    else { let xw = await store.getSecret('box-xw1'); if (!xw?.length) { xw = PQ.newBox().secret; await store.putSecret('box-xw1', xw); } boxSecret = xw; boxPub = PQ.boxPublic(xw); }
+    let xw = await store.getSecret('box-xw1'); if (!xw?.length) { xw = PQ.newBox().secret; await store.putSecret('box-xw1', xw); } boxSecret = xw; boxPub = PQ.boxPublic(xw);
   } catch (e) { /* a runtime that cannot make or read a box key cannot receive a new key: it is treated as not updated */ }
-  /** open a wrap made to this device, by the suite the wrap says it is (a wrap that does not open throws, as the P-256 one always did) */
-  const openWrap = async (w, aad) => { const r = PQ.isHybridWrap(w) ? await PQ.unwrapKey(boxSecret, w, { aad }) : await PQ.unwrapKey(boxPrivate, w); if (r === null) throw new core.PharosError('NO_OPEN', 'that wrap does not open with this device\'s key'); return r; };
+  /** open a wrap made to this device (a wrap that does not open throws) */
+  const openWrap = async (w, aad) => { const r = await PQ.unwrapKey(boxSecret, w, { aad }); if (r === null) throw new core.PharosError('NO_OPEN', 'that wrap does not open with this device\'s key'); return r; };
 
   // the device's human-readable name (node-naming): spun up once at creation, kept beside the seed, and (for a founder) woven
   // into the log so peers see it. The Ed25519 key stays the UUID; this is the readable handle rendered in its deterministic colour.
@@ -2254,7 +2249,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return W.authorsOf(raw, keys, capsNow, okSet.has(raw.id));
     },
     async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!PQ.isWrapKey(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text))), sealAad(boxHex)); },
-    async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxPrivate && !boxSecret) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await openWrap(w, sealAad(boxPub)))); },
+    async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxSecret) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await openWrap(w, sealAad(boxPub)))); },
     /** `text` sealed to this device and to each of the owner's devices that has published a box key, as { [device key]: wrap }: for what goes in the log and is not for every member to read (a document link's keys, doc-link.mjs) */
     async sealForOwners(text) {
       const { keys } = ownerState(), to = new Map(), out = {};
@@ -2311,7 +2306,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // key, report success and fork itself onto a key nobody followed). The public halves stay: the device is still named by them.
       const gone = () => { throw new core.PharosError('DEAD', 'this device destroyed its keys: it can look but not change anything, and never again as itself'); };
       for (const k of [dev, root]) if (k) Object.defineProperty(k, 'priv', { get: gone, configurable: false });
-      boxPrivate = null; boxSecret = null;
+      boxSecret = null;
       return { ok: true, ...dead };
     },
     /** say that a linked mirror is an always-on server, or stop saying it. It is the founder's word: a mirror can write nothing, this included. */

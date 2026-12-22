@@ -288,16 +288,18 @@ test('16. keyPlan: two private pockets agree and still open to nobody — agreem
 });
 
 test('17. a party bundles its devices\u2019 box keys, each signed by its own device; a swapped or foreign box is named, never accepted', () => {
-  const key = I.generateKey(), box = 'b'.repeat(130);
+  const key = I.generateKey(), box = 'xw1.' + 'b'.repeat(2432);   // the one suite: a P-256 point is not a device key any more (PQ-FOLD-2026-12-22.md, F3)
   const body = { device: key.pub, box, sig: I.signBytes(key.priv, enc(`eodb-box/1|Work|${key.pub}|${box}`)) };
   const good = S.validPartyBoxes({ name: 'Work', boxes: [body] });
   assert.deepEqual(good, { valid: [{ device: key.pub, box }], invalid: [] });
-  const swapped = S.validPartyBoxes({ name: 'Work', boxes: [{ ...body, box: 'c'.repeat(130) }] });
+  const swapped = S.validPartyBoxes({ name: 'Work', boxes: [{ ...body, box: 'xw1.' + 'c'.repeat(2432) }] });
   assert.deepEqual(swapped.valid, [], 'a box swapped after signing verifies against nobody');
   assert.deepEqual(swapped.invalid, [key.pub]);
   const foreign = S.validPartyBoxes({ name: 'Elsewhere', boxes: [body] });
   assert.deepEqual(foreign.valid, [], 'a box signed for another log does not verify here');
   assert.deepEqual(S.validPartyBoxes({ name: 'Work', boxes: [{ device: 'nope', box, sig: '00' }] }).invalid, ['nope']);
+  const p256 = '04' + 'b'.repeat(128), old = S.validPartyBoxes({ name: 'Work', boxes: [{ device: key.pub, box: p256, sig: I.signBytes(key.priv, enc(`eodb-box/1|Work|${key.pub}|${p256}`)) }] });
+  assert.deepEqual(old.valid, [], 'a correctly signed P-256 box is refused: the signature is not the question, the suite is');
   assert.deepEqual(S.validPartyBoxes({ name: 'Work' }), { valid: [], invalid: [] }, 'no boxes bundled is not an error');
 });
 
