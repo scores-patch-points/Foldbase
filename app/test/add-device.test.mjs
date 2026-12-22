@@ -11,8 +11,12 @@ const ui = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)
 
 test('adding a device defaults to the whole space, read-write', () => {
   assert.ok(html.includes('Add a device'), 'the one way in is named');
-  assert.ok(html.includes('Sign-in code for your other device'), 'the code says whose device it is for');
+  assert.ok(html.includes('Sign-in code for '), 'the code says whose device it is for');
   assert.ok(!html.includes('Mirror code (view only)'), 'no mirror-first copy');
+});
+
+test('the giver names the device before its code is ever shown', () => {
+  assert.ok(html.includes('What should this device be called?'), 'naming happens before the code is generated');
 });
 
 test('a mirror is an explicit second choice, not the nudge', () => {
