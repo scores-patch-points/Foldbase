@@ -161,6 +161,8 @@ export const ACTS = [
     'Before two phones beside each other exchange anything, each shows it holds the space key (an HMAC over both sides\' fresh random numbers).', 'It encrypts nothing: the link is plain text and every object is sealed by the engine before it leaves (its header). Read from the header; the body was not read.'),
   A('compare-code', 'seal', 'EVA·Figure', 'nominated', 'built', 'none', ['keys/ins-figure/welcome.mjs', 'deviceCode'],
     'Two people compare a short code for a device by eye or by voice.', 'The code hashes the device\'s public key and its box key, so a changed box key stops matching every code already compared.'),
+  A('pin-history', 'seal', 'EVA·Pattern', 'nominated', 'partly', 'symmetric', ['keys/eva-pattern/pin-head.mjs', 'export async function pinOf'],
+    'A device keeps the ids of the tips of a history it holds whole (entry ids are SHA-256 over the whole entry, parents included), and refuses any history that lacks them: rewriting the past then needs a hash second preimage, not a forged signature.', 'Partly: a pure module over synthetic entries (PQ-FOLD-2026-12-22.md, F2). It covers a prefix only, so entries added on top need their own authentication; the real `head=` entry is a piece number, not a hash, and a device does not yet keep what it pinned.'),
   A('agree-on-head', 'seal', 'EVA·Pattern', 'spec', 'partly', 'forgery', ['witness.mjs', 'head='],
     'A device records what it has already read of each writer, and says when a place no longer holds a piece it read (the Witness).', 'A signed head= entry would cover a whole prefix with one signature: the cheap place for a post-quantum signature (QUANTUM.md). pq-cosign is the primitive for it and is not wired.'),
   // ---- REC: change the frame --------------------------------------------------------------------------------------------------------------------------------------------
@@ -183,6 +185,7 @@ export const GAPS = {
 
 /** the modules moved into app/keys/<cell>/, and why each is in that cell (the folder is the cell: the test checks that every act that points into a folder is in that cell) */
 export const MOVED = {
+  'eva-pattern': { 'pin-head.mjs': 'it holds a history to the tip ids a device recorded' },
   'syn-pattern': { 'fold-ratchet.mjs': 'it composes several devices\' shared ratchet state from the log they hold' },
   'con-figure': { 'pq-wrap.mjs': 'it binds one key to one device', 'account-pockets.mjs': 'it binds a device to a node in one pocket', 'passkey.mjs': 'it binds one passkey to one space on this device' },
   'ins-figure': {
