@@ -522,7 +522,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const rawAdapters = {
     relay: (uri) => viaRelay(uri),
     http: (uri) => viaRelay(uri),
-    mailbox: (uri) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri) }); },   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
+    mailbox: (uri) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), spaceKey: () => share && ((share.oldKeys || [])[0] || share.key) }); },   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
     lora: (uri) => viaRelay(uri),
     outlook: (uri) => outlookCarrier(uri.slice('outlook:'.length)),   // the person's own Microsoft 365 / Outlook mailbox, through Graph
     jmap: (uri) => jmapCarrier(uri.slice('jmap:'.length)),   // a JMAP mailbox (Fastmail)
