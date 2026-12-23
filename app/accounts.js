@@ -28,8 +28,9 @@
     /** the address bar says which space this is, and nothing of the link that led here. An address that says something else (a document, a note) is left alone */
     show(name) {
       if (framed || !name) return;
-      const parts = [...new URLSearchParams(String(location.hash || '').slice(1)).keys()]; if (!parts.every((p) => LINK_PARTS.includes(p))) return;
-      const want = '#s=' + this.tagOf(name);
+      const parts = [...new URLSearchParams(String(location.hash || '').slice(1)).keys()]; if (!parts.every((p) => p === 'at' || LINK_PARTS.includes(p))) return;
+      const at = new URLSearchParams(String(location.hash || '').slice(1)).get('at');   // which page of the space (index.html): it stays
+      const want = '#s=' + this.tagOf(name) + (/^[a-z]+(\/[a-z]+)?$/.test(at || '') ? '&at=' + at : '');   // regex-ok: a page's address
       if (location.hash !== want) history.replaceState(history.state, '', location.pathname + location.search + want);
     },
   };
