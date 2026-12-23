@@ -71,7 +71,7 @@ export function bigIndex(view, { dead: isDead = true } = {}) {
   return { get files() { read(); return files; }, get byPrint() { read(); return byPrint; }, get smallBytes() { read(); return small; } };
 }
 
-export const amount = (n) => { const u = ['bytes', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1000 && i < 4) { n /= 1000; i++; } return `${i && n < 10 ? n.toFixed(1) : Math.round(n)} ${u[i]}`; };
+export const amount = (n) => { const u = ['bytes', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return `${i && n < 10 ? n.toFixed(1) : Math.round(n)} ${u[i]}`; };
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 /**
@@ -105,15 +105,22 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
   const adapter = (id) => {
     const p = known().get(id); if (!p) return null;
     const sig = JSON.stringify(p.config || null), had = opened.get(id); if (had && had.sig === sig) return had.at;
-    const at = open(p.kind, p.config, { folder: device.folder }); opened.set(id, { sig, at }); return at;
+    const at = open(p.kind, p.config, p.kind === 'device' ? { folder: device.folder } : {});   // the private folder is this device's alone: no other place may be given it
+    opened.set(id, { sig, at }); return at;
   };
   const tagOf = async (placeId, hash) => hex(await digest(`foldbase-big-name/1|${placeId}|${hash}`)).slice(0, 32);   // another name at each place, so two of them cannot be matched by it
-  /** storage the person has just signed in to. Its sign-in stays on this device. Where a file already lives at a place of this kind, one piece is asked for: if this is that account, it is that place and not a new one. */
-  async function addPlace({ kind, label = KINDS[kind], config }) {
+  /** storage the person has just signed in to. Its sign-in stays on this device. Where a file already lives at a place of this kind, one piece is asked for: if this is that account, it is that place and not a new one.
+   *  `as`: the id of a place whose sign-in stopped working, to be given a new one. */
+  async function addPlace({ kind, label = KINDS[kind], config, as = null }) {
     await loaded; if (!isKind(kind) || kind === 'device') throw new Error('that is not a place for large files');
     const at = open(kind, config, {}), seen = new Set(known().keys()); let id = null;
     if (at.free) await at.free();   // a server that does not take large files says so now, not at the first piece
-    for (const f of index.files.values()) for (const p of f.places.values()) if (!id && p.kind === kind && !seen.has(p.id) && !(kind === 'folder' && p.on === device.id && known().has(p.id))) { seen.add(p.id); try { if (await at.get(await tagOf(p.id, f.hash), 0)) { id = p.id; label = p.label; } } catch (e) { /* not this one */ } }
+    for (const f of index.files.values()) for (const p of f.places.values()) if (!id && !as && p.kind === kind && !seen.has(p.id) && !(kind === 'folder' && p.on === device.id && known().has(p.id))) { seen.add(p.id); try { if (await at.get(await tagOf(p.id, f.hash), 0)) { id = p.id; label = p.label; } } catch (e) { /* not this one */ } }
+    if (as) {
+      const p = mine.find((x) => x.id === as && x.kind === kind); if (!p) throw new Error('that place is not on this device');
+      const f = [...index.files.values()].find((x) => x.places.has(as)); if (f && !await at.get(await tagOf(as, f.hash), 0)) throw new Error('That is another place: your files are not in it.');
+      p.config = config; opened.delete(as); await saveJson('big-places', mine); await lane.carryOn(); tell(); return as;
+    }
     const same = mine.find((p) => p.kind === kind && JSON.stringify(p.config) === JSON.stringify(config)); if (same) return same.id;
     id ||= `b:${random(8)}`; mine = [...mine, { id, kind, label, config, ...(kind === 'folder' && device.id ? { on: device.id } : {}) }]; await saveJson('big-places', mine); tell(); kick(); return id;
   }
@@ -168,6 +175,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
     const tag = await tagOf(job.to, f.hash);
     for (let i = job.done; i < f.pieces; i++) {
       await turn(); if (job.cancelled) return;
+      if (job.woven && !index.files.has(f.hash)) throw stop('It is in the Trash.', { wait: 60_000 });   // put back, it goes on; deleted for good, it is cancelled (erase)
       const sealed = await pieceFor(job, f, i); if (job.cancelled) return;
       await send(at, tag, i, sealed); job.done = i + 1; job.tries = 0; job.why = '';
       if (job.done % L.journalEvery === 0 && f.pieces > 1) await save();
@@ -197,7 +205,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
         try { await work(j); }
         catch (e) {
           if (shut) return;
-          j.tries = (j.tries || 0) + 1; j.why = e.say || plain(e, j.label); j.metered = !!e.metered;
+          j.tries = (j.tries || 0) + 1; j.why = e.say || plain(e, j.label); j.metered = !!e.metered; j.signIn = !!e.needsPlace || e.status === 401 || e.status === 403 || e.code === 'signed-out';
           if (e.needsFile || e.needsPlace || e.over || e.status === 401 || e.status === 403 || e.code === 'signed-out' || e.code === 'needs-permission') j.held = true;   // until the person does something
           else j.until = now() + (e.wait || (e.status === 507 ? L.retry.at(-1) : L.retry[Math.min(j.tries, L.retry.length) - 1]));
           if (e.over) j.over = true;
@@ -269,7 +277,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
       await append('keep=', { hash, nodes: [...f.places.keys()].filter((x) => x !== id), left: [id] }); await at.drop(await tagOf(id, hash), f.pieces); return true;
     },
     /** stop storing it. What was sent is taken away; the entry is for the caller to withdraw */
-    async cancel(hash) { for (const j of [...jobs.values()]) if (j.hash === hash) { j.cancelled = true; jobs.delete(j.id); if (flying) flying.ctl.abort(); try { await adapter(j.to)?.drop(await tagOf(j.to, hash), j.done + 1); } catch (e) { /* its key goes with the entry */ } } await save(); tell(); },
+    async cancel(hash) { for (const j of [...jobs.values()]) if (j.hash === hash) { j.cancelled = true; jobs.delete(j.id); j.finish({ hash, cancelled: true }); if (flying) flying.ctl.abort(); try { await adapter(j.to)?.drop(await tagOf(j.to, hash), j.done + 1); } catch (e) { /* its key goes with the entry */ } } await save(); tell(); },
     /** the files of these entries (ids) were deleted for good: their pieces are taken from every place this device can reach. -> [{ hash, name, state }] with state 'removed' | 'unreachable' | 'failed'.
      *  Typed gap: a place out of reach now is not asked again later; what it holds cannot be opened once the file's own key is destroyed (a file under LANES.ownKey shares its key, and is only as gone as its pieces are) */
     async erase(ids) {
@@ -279,8 +287,8 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
     },
     /** go on with a job the person has just made possible, or over any connection when they say so */
     async carryOn({ anyConnection } = {}) { if (anyConnection !== undefined) { anyNet = !!anyConnection; await saveJson('big-any-net', anyNet); } for (const j of jobs.values()) if (!j.over && (j.kind === 'copy' || j.file)) { j.held = false; j.until = 0; } kick(); },
-    /** what is under way: [{ hash, name, to, done (0 to 1), moving, why, needsFile }] */
-    jobs: () => [...jobs.values()].map((j) => ({ hash: j.hash, name: j.about.name, size: j.about.size, to: j.label, done: j.done / j.about.pieces, moving: !!j.moving, why: j.why, metered: !!j.metered, copy: j.kind === 'copy' })),
+    /** what is under way: [{ hash, name, to, done (0 to 1), moving, why, needsFile, held, signIn }] */
+    jobs: () => [...jobs.values()].map((j) => ({ hash: j.hash, name: j.about.name, size: j.about.size, to: j.label, done: j.done / j.about.pieces, moving: !!j.moving, why: j.why, metered: !!j.metered, copy: j.kind === 'copy', held: !!j.held, needsFile: j.kind === 'up' && !j.file, place: j.to, signIn: !!j.signIn })),
     /** where a file stands, in words a person reads: { state, copies, line, action } where state is 'storing' | 'elsewhere' | 'one' | 'more' and action is 'second-copy' where there is one */
     standing(hash) {
       const f = index.files.get(hash); if (!f) return null;

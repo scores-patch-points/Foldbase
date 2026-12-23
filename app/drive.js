@@ -170,7 +170,7 @@ async function folderFor(parts) {   // the folders for a path inside an uploaded
   } return parent;
 }
 async function addFiles(list, keepTree) {
-  if (!list.length) return;
+  list = await bigSort(list, keepTree); if (!list.length) return;   // what is too big for the shared network has a lane of its own (big-ui.js)
   const where = await askWhere(list.length === 1 ? list[0].name : list.length + ' files'); if (!where) return;
   for (const f of list) {
     const row = addRow(keepTree && f.webkitRelativePath ? f.webkitRelativePath : f.name, 'file');

@@ -149,3 +149,33 @@ test('an entry that could not be true is not believed, and names no address to g
   const at = [{ id: 'b:0123456789abcdef', kind: 'relay', label: 'x' }, { id: 'http://10.0.0.1/', kind: 'dropbox' }, { id: 'b:0123456789abcdef', kind: 'dropbox', label: 'D', url: 'http://10.0.0.1' }];
   const f = bigIndex(() => [{ id: 'e', op: 'file+', body: { ...ok, big: { ...ok.big, at } } }]).files.get(hash); assert.deepEqual([...f.places.values()], [{ id: 'b:0123456789abcdef', kind: 'dropbox', label: 'D' }]);
 });
+
+test('a folder on this computer needs no registration; it waits when the browser asks again, and two of them on one computer are one copy', async () => {
+  const one = account(), two = account(), A = await space({ one, two }, {}, small), f = madeFile('scan.tif', 3 * 64 * 1024);
+  const a = await A.big.addPlace({ kind: 'folder', label: 'the folder \u201cDropbox\u201d', config: { account: 'one' } }), b = await A.big.addPlace({ kind: 'folder', label: 'the folder \u201cSpare\u201d', config: { account: 'two' } });
+  let asks = true; one.rule.put = () => { if (asks) throw Object.assign(new Error('no'), { code: 'needs-permission' }); };
+  const { hash, finished } = await A.big.add(f, { ws: 'w', to: a });
+  while (!A.big.jobs()[0]?.held) await new Promise((r) => setTimeout(r, 5));
+  assert.match(A.big.standing(hash).line, /Press Continue to let Foldbase use the folder \u201cDropbox\u201d again/); assert.equal(two.puts, 0, 'it waits: nothing goes anywhere else');
+  asks = false; await A.big.carryOn(); await finished; await (await A.big.copy(hash, b)).finished;
+  assert.match(A.big.standing(hash).line, /^One copy, on one computer: /); assert.equal(A.big.standing(hash).copies, 1);
+});
+test('a sign-in that stopped working is renewed in place, and another account is not taken for it', async () => {
+  const accounts = { one: account(), other: account() }, A = await space(accounts, {}, small), id = await A.big.addPlace({ kind: 'dropbox', config: { account: 'one' } });
+  await (await A.big.add(madeFile('a.bin', 2 * 64 * 1024), { ws: 'w', to: id })).finished;
+  accounts.again = accounts.one; accounts.one.rule.put = () => { throw Object.assign(new Error('old'), { status: 401 }); };
+  const { finished } = await A.big.add(madeFile('b.bin', 2 * 64 * 1024, 2), { ws: 'w', to: id }); while (!A.big.jobs()[0]?.signIn) await new Promise((r) => setTimeout(r, 5));
+  await assert.rejects(A.big.addPlace({ kind: 'dropbox', config: { account: 'other' }, as: id }), /another place/);
+  accounts.one.rule = {}; assert.equal(await A.big.addPlace({ kind: 'dropbox', config: { account: 'again' }, as: id }), id); await finished; assert.equal(A.big.places().filter((p) => p.kind === 'dropbox').length, 1);
+});
+test('put in the Trash half way, it stops; stopping it for good settles it', async () => {
+  const one = account(), A = await space({ one }, {}, small), id = await A.big.addPlace({ kind: 'dropbox', config: { account: 'one' } }); let go; const gate = new Promise((ok) => { go = ok; }); one.rule.put = (t, i) => (i === 1 ? gate : null);
+  const { hash, finished } = await A.big.add(madeFile('c.bin', 6 * 64 * 1024), { ws: 'w', to: id }); while (one.puts < 2) await new Promise((r) => setTimeout(r, 5));
+  A.append('retract', { of: A.viewAll().find((e) => e.body.hash === hash).id }); go(); while (!A.big.jobs()[0]?.why) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(one.puts, 2); await A.big.cancel(hash); assert.equal((await finished).cancelled, true); assert.equal(one.held.size, 0);
+});
+test('the private folder of this device is given to no other place', async () => {
+  const given = [], real = account(), A = await space({}, { }, { ...small, device: { id: 'd:0011aabb', label: 'Laptop', folder: account() }, open: (kind, config, o = {}) => { given.push([kind, !!o.folder]); return { async put(t, i, b) { real.held.set(`${t}/${i}`, b); }, get: async (t, i) => real.held.get(`${t}/${i}`) || null, have: async () => null, async drop() {} }; } });
+  const id = await A.big.addPlace({ kind: 'folder', config: { ref: 'x' } }), { finished } = await A.big.add(madeFile('d.bin', 3 * 64 * 1024), { ws: 'w', to: id }); await finished;
+  assert.ok(given.length && given.every(([kind, has]) => kind === 'device' || !has), JSON.stringify(given));
+});
