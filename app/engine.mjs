@@ -598,6 +598,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   // What each route is doing now, for the Devices page's map (route-activity.mjs). Attempts are counted where they are made: `guard` and `track` for the routes that carry the space, `intro` for the notes that introduce devices.
   const activity = routeActivity();
+  // WHAT ARRIVED FROM WHOM, AND BY WHICH WAY: when a route hands over a piece written by another device that holds something not held here yet, that is noted for that device and that route. It is the one
+  // thing seen about what connects two devices (a route that merely answers says nothing about whether the other device uses it). Kept with this device's secrets, never in the log.
+  let arrivals = {}, arrivalsNew = false;
+  try { const v = await store.getSecret('arrivals'); if (v) arrivals = JSON.parse(td.decode(v)); } catch (e) { /* only a record: begun again */ }
+  const saw = (uri, name, bytes) => {
+    const p = C.parseName(name), m = p && /^(?:guest\.)?([0-9a-f]{8})\./.exec(p.writer); if (!m || m[1] === devId) return;   // regex-ok: writer format
+    try { const held = graphOf(); if (!C.segmentEntries(name, bytes).ents.some((e) => !held.has(e.id))) return; } catch (e) { return; }
+    (arrivals[m[1]] ||= {})[isDirect(uri) ? DIRECT : uri] = Date.now(); arrivalsNew = true;
+  };
   // PAIR BY HAND. The same signed introduction as the relay's drop, carried by the person as a text code, so two devices that hold each other's grants can connect with no relay at all. It is sealed
   // under the space key with the kind of message in what is authenticated (`eodb-hand/1|offer`), so a code seen by anyone else shows nothing (it holds the sender's network addresses) and an
   // offer cannot be passed off as an answer. Text, because a person carries it: a message, AirDrop, a note.
@@ -683,9 +692,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const atDrop = (url, label) => sealedDrop((n) => atAt(url).put(n), (d, since) => atAt(url).query(d, since), atTaken, label);
   const uriOf = (base) => [...(share ? share.routes : []), ...learnedVetted()].find((u) => (u.startsWith('relay:') && u.slice(6) === base) || (u.startsWith('http:') && u.slice(5) === base)) || `relay:${base}`;
   const intro = {
-    async put(label, bytes) {
+    // `back`: the relay an offer was taken from. The caller looks for the answer only there, and the two devices need not list their relays in the same order, so it is tried first.
+    async put(label, bytes, back) {
       let via = null, last = new Error('no relay to introduce through');
-      for (const base of introducers()) { try { await activity.run(uriOf(base), 'drop', () => drop(base, `direct|${label}`).put(bytes), { intro: true }); via = base; break; } catch (e) { last = e; } }
+      const bases = introducers(), order = bases.includes(back) ? [back, ...bases.filter((x) => x !== back)] : bases;
+      for (const base of order) { try { await activity.run(uriOf(base), 'drop', () => drop(base, `direct|${label}`).put(bytes), { intro: true }); via = base; break; } catch (e) { last = e; } }
       for (const [relays, make, name] of [[nostrRelays(), nostrDrop, 'nostr'], [apRelays(), apDrop, 'ap'], [atRelays(), atDrop, 'atproto']]) {
         const sent = await Promise.allSettled(relays.map((url) => activity.run(`${name}:${url}`, 'drop', () => make(url, `direct|${label}`).put(bytes), { intro: true })));
         if (sent.some((r) => r.status === 'fulfilled')) via = via || name; else if (sent.length) last = sent[0].reason;
@@ -806,7 +817,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // What the page is told of a route: whether it answered, and why not. It counts what goes through the sealed carrier, as it always has: one file that will not go is told of as that file
   // (`stuck`), not as a route that is down.
   const track = (uri, c) => { const mark = (ok, err) => { if (err && err.status === 403 && boxedBase(uri) !== null) needsKey.add(uri); routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), at: Date.now() }); };
-    return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0; try { const r = await c.list(); mark(true); if (listFailed.delete(uri)) clearWaits(uri); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); listFailed.add(uri); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
+    return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0; try { const r = await c.list(); mark(true); if (listFailed.delete(uri)) clearWaits(uri); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); listFailed.add(uri); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (r) saw(uri, n, r); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
   // the same carrier with its calls counted, for the connections that are not guarded (a device connected straight, a phone beside this one)
   const watched = (uri, c) => { const w = Object.create(c); for (const k of ['list', 'get', 'putNew']) if (typeof c[k] === 'function') w[k] = (...a) => activity.run(uri, k, () => c[k](...a)); return w; };
   const resetKeys = () => { spaceKey = null; spaceKeyHex = null; nameKey = null; blobNames.clear(); if (hub) hub.reset(); for (const uri of [...made.keys()]) if (keyed(uri)) made.delete(uri); };   // a new key opens a new box, and connected devices meet again under it
@@ -1448,6 +1459,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (wired.length) { try { await store.flush(); if (blobApiRef) await blobApiRef.settled(); const here = new Set(await holds()); for (const r of wired) r.raw.letGo(here); } catch (e) { /* kept */ } }
       if (!everyRs.some((r) => routeHealth.get(r.uri) && routeHealth.get(r.uri).ok)) throw new Error('every route failed');   // judged on EVERY route's last answer: a paced pass that happened to visit only a dead one has not found that all are
       syncState.last = Date.now(); syncState.error = null; syncState.quarantined = got.quarantined;
+      if (arrivalsNew) { arrivalsNew = false; await store.putSecret('arrivals', te.encode(JSON.stringify(arrivals))).catch(() => { arrivalsNew = true; }); }
       if (syncState.idler) syncState.idler.pass({ found: got.entries > 0 });   // a pass that failed (above) says nothing about quiet and is not counted
       if (got.entries) { recompute(); await openOwnerFields(); changed(); }
       if (await resealOwnerFields()) changed();
@@ -1891,6 +1903,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!nm) throw new core.PharosError('NEEDS_NAME', 'name this device before sharing its link');
       await space.share({ routes: rs });
       const inv = A.createInvite(h, root, { scope: '*', rights: mirror ? ['read'] : [...Rules.LET_IN], writer: 'guest.*', until: soonFromNow() });
+      // what this link was called when it was made, so that the device that comes in by it is called that here (kept with this device's secrets)
+      share.named = { ...share.named, [inv.pub]: nm }; await saveShare();
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: inv.link, name: nm, pin: inv.entryId, keys: share.oldKeys || [], eras: era.forLink() });
     },
     /** is there no way to this space but a file passed by hand? Then a link alone opens nothing: it goes with a file. */
@@ -2015,7 +2029,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const links = hub && directOn() ? hub.links() : [];
       // which server a straight connection would ask for this device's outside address: the host only, from the same list the connection is given
       let stun = null; try { const u = canDirect && rtc.ice ? rtc.ice(iceSet()).flatMap((s) => [].concat(s.urls)).find((x) => String(x).startsWith('stun:')) : null; if (u) stun = { host: String(u).slice(5).split(/[:?]/)[0] }; } catch (e) { /* not said */ }
-      return { ...(stun ? { stun } : {}), shared: !!share, removed: !!(share && share.removed), torOnly, canDirect, filesAtRisk: atRisk, directOn: directOn(), directAuto: directOn() && directAuto, nearbyHere: !!live, routes,
+      // the devices a line can be drawn to: those this device may name (the maker: every device linked; another device: the maker's and its own), each with what has arrived from it
+      const people = new Map(space.people().map((x) => [x.id, x])), maker = capsNow.map((c) => /^([0-9a-f]{8})\.\*$/.exec(c.writer)).filter(Boolean).map((m) => m[1]);   // regex-ok: writer format
+      const known = guest ? members().filter((m) => maker.includes(m.id) || space.members().some((x) => x.id === m.id && x.verified && !x.changed)) : space.devices();
+      const names = space.deviceNames(), linked = !share ? [] : [...new Map(known.map((d) => [d.id, { id: d.id, name: d.name || (people.get(d.id) || {}).name || String(d.device || (people.get(d.id) || {}).device || names[d.id] || '').replace(/_[0-9a-f]{6}$/i, ''), arrived: arrivals[d.id] || {} }])).values()];   // regex-ok: the colour part of a device's own name
+      return { linked, ...(stun ? { stun } : {}), shared: !!share, removed: !!(share && share.removed), torOnly, canDirect, filesAtRisk: atRisk, directOn: directOn(), directAuto: directOn() && directAuto, nearbyHere: !!live, routes,
         near: liveSeen.map((uri) => ({ uri, act: activity.of(uri) })), peers: links.map((l) => ({ id: l.peer, path: l.path(), act: activity.of(l.uri) })),
         dialing: hub && directOn() ? hub.state() : { trying: [], waiting: [] }, log: hub ? hub.log() : [] };
     },
@@ -2551,7 +2569,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const forAssistants = new Set(Object.values(share.assistant || {}).map((x) => x.pub));
       for (const c of A.verifyAccess(h, { roots }).caps) {
         const m = /^guest\.([0-9a-f]{8})\.\*$/.exec(c.writer); if (!m || !String(c.subject).startsWith(m[1])) continue;   // regex-ok: writer format
-        const x = out.get(c.subject) || { id: m[1], pub: c.subject, mirror: true, box: boxes.get(c.subject) || null, ready: boxes.has(c.subject), name: (known.get(m[1]) || {}).name || '', device: (known.get(m[1]) || {}).device || '' };
+        const x = out.get(c.subject) || { id: m[1], pub: c.subject, mirror: true, box: boxes.get(c.subject) || null, ready: boxes.has(c.subject), name: (known.get(m[1]) || {}).name || (share.named || {})[c.grantedBy] || '', device: (known.get(m[1]) || {}).device || '' };
         if (forAssistants.has(c.grantedBy) || (share.assistants || []).includes(c.subject)) { x.assistant = true; x.device ||= 'AI assistant'; }
         if (c.rights.includes('write')) x.mirror = false; out.set(c.subject, x);
       }

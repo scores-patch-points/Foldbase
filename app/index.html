@@ -850,16 +850,16 @@ function rmOpenHere(){
   if(/^[a-z]+$/.test(sel)&&sel!=='net'){U.sel=sel;U.view=null;render();return;}
 }
 function rmTopHtml(){return RM.viewing?rmSessionHtml():(rmKnocksHtml()+rmPoolHtml()+rmCardsHtml());}
+// what a device is called in these lines: never a piece of its key
+function rmName(pub){let d=null;try{d=(ENGINE.devices()||[]).find(x=>x&&x.pub===pub)||ENGINE.people().find(x=>x&&x.id===String(pub).slice(0,8));}catch(e){}return esc((d&&(nicks()[d.id]||d.name||String(d.device||'').replace(/_[0-9a-f]{6}$/i,'')))||'another of your devices');}
 // knocks: the asks other devices left for this one, newest first, with whether each was answered. This is the visible
 // side of pairing: a merged device's questions arrive here, in the open, and are answered in the background.
 function rmKnocksHtml(){
   const {asks,tells}=rmSaid();
   const mine=asks.filter(a=>a&&a.to===ENGINE.devicePub).slice(-3).reverse();
   if(!mine.length)return '';
-  let L=[];try{L=ENGINE.devices()||[];}catch(e){}
-  const nm=(pub)=>{const d=L.find(x=>x&&x.pub===pub);return esc(d?(personName(d)||d.device||d.name||String(pub).slice(0,8)):String(pub).slice(0,8));};
   const done=new Set(tells.filter(t=>t&&t.from===ENGINE.devicePub).map(t=>t.req));
-  return '<div class="gt">KNOCKS</div><div class="card">'+mine.map(a=>'<div class="note">'+nm(a.from)+' asked '+esc(String(a.op||''))+' · '+(done.has(a.id)?'answered':'waiting for the next pass')+'</div>').join('')+'</div>';
+  return '<div class="gt">ASKED OF THIS DEVICE</div><div class="card">'+mine.map(a=>'<div class="note">'+rmName(a.from)+' asked what this device has open: '+(done.has(a.id)?'answered':'not answered yet')+'</div>').join('')+'</div>';
 }
 // the pool journal: what this device asked of others, newest first, with whether each was answered and by whom.
 // Same log both devices fold, so both see the same journal: where the work went and where it came back from.
@@ -867,10 +867,8 @@ function rmPoolHtml(){
   const {asks,tells}=rmSaid();
   const mine=asks.filter(a=>a&&a.from===ENGINE.devicePub).slice(-5).reverse();
   if(!mine.length)return '';
-  let L=[];try{L=ENGINE.devices()||[]}catch(e){}
-  const nm=(pub)=>{const d=L.find(x=>x&&x.pub===pub);return esc(d?(personName(d)||d.device||d.name||String(pub).slice(0,8)):String(pub).slice(0,8));};
   const ans=(id)=>tells.find(t=>t&&t.req===id&&t.to===ENGINE.devicePub);
-  return '<div class="gt">POOL</div><div class="card">'+mine.map(a=>{const t=ans(a.id);return '<div class="note">'+esc(String(a.op||''))+' → '+nm(a.to)+' · '+(t?('answered by '+nm(t.from)):'waiting')+'</div>';}).join('')+'</div>';
+  return '<div class="gt">ASKED OF OTHER DEVICES</div><div class="card">'+mine.map(a=>{const t=ans(a.id);return '<div class="note">You asked '+rmName(a.to)+' what it has open: '+(t?'answered':'no answer yet. It answers the next time its app is open and syncs.')+'</div>';}).join('')+'</div>';
 }
 function rmCardsHtml(){
   let L=[];try{L=ENGINE.devices()||[];}catch(e){L=[];}
@@ -991,7 +989,8 @@ const DM_VIEW={q:'',f:'all'};let DM_TOP='',DM_BODY='';
 let DM_SYNC=null,DM_SYNC_AT='';
 function devMapSync(){const k=LOG.length+':'+Math.floor(Date.now()/5000);if(k!==DM_SYNC_AT){DM_SYNC_AT=k;DM_SYNC=ENGINE.syncMap();}return DM_SYNC;}
 function devMapModel(){if(!DM||!ENGINE.linkMap)return null;const n=window.EODB_TURNLIB&&window.EODB_TURNLIB.nodeTurn(window.EODB_TURN);
- const snap=ENGINE.linkMap();if(n)snap.turn={host:n.host,expires:n.expires,expired:n.expired,private:guard('private'),own:!!relayServer()};   // where and until when: never the name or password
+ const snap=ENGINE.linkMap();for(const l of snap.linked||[])l.name=nicks()[l.id]||l.name;   // the person's own name for it comes first
+ if(n)snap.turn={host:n.host,expires:n.expires,expired:n.expired,private:guard('private'),own:!!relayServer()};   // where and until when: never the name or password
  return DM.deviceMap(snap,devMapSync());}
 function devMapBox(){let m=null;DM_TOP=DM_BODY='';let tools='';try{m=devMapModel();if(m){DM_TOP=DM.topHtml(m,{esc,ic});tools=DM.toolsHtml(m,DM_VIEW,{esc,ic});DM_BODY=DM.bodyHtml(m,{esc,ic},DM_VIEW);}}catch(e){console.warn('map:',e&&e.message||e);}
  setTimeout(devMapTick,0);return '<div id="devmap"><div data-part="top">'+DM_TOP+'</div>'+tools+'<div data-part="body">'+DM_BODY+'</div></div>';}

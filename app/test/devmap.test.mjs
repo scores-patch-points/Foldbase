@@ -56,7 +56,7 @@ test('the answer counts separate providers that keep a copy and answered lately,
 test('the McCauley rule is said from what is true: where it goes next and whether that place has it, or that there is no next yet', () => {
   const e = (routes, extra) => deviceMap(snap(routes, extra), null, NOW).escape.lines;
   const a = { ...good('relay:https://matrix.foldbase.org'), ms: 20, holds: true }, b = { ...good('relay:https://hyphae.social/relay'), ms: 90, holds: true };
-  assert.deepEqual(e([b, a]), ['If matrix.foldbase.org goes quiet, next is hyphae.social, which already has your changes.']);
+  assert.deepEqual(e([b, a]), ['If matrix.foldbase.org goes quiet, next is hyphae.social, which was holding your changes when last looked.']);
   assert.match(e([a, { ...b, holds: false }])[0], /still being given/);   // regex-ok: our own words
   assert.match(e([a])[0], /no next place yet/);   // regex-ok: our own words
   assert.match(e([a, { ...good('relay:https://two.foldbase.org'), ms: 30 }])[0], /no next place yet/, 'the same provider is not a next');   // regex-ok: our own words
@@ -136,7 +136,7 @@ test('with two real relays: both answer, one is killed and shows failing, and co
   assert.ok(['ok', 'carrying'].includes(relayB().state), `${relayB().state} ${relayB().why}`);
   assert.equal(map().verdict.paths, 2);
   s.append('ws+', { id: 'x', name: 'x' }); await s.settle(); await s.syncOnce(); await s.syncOnce();
-  assert.match(map().escape.lines[0], /next is .* which already has your changes/);
+  assert.match(map().escape.lines[0], /next is .* which was holding your changes/);
 });
 
 test('every route and device line says its protocol, read from the address, not from what the host is called', () => {
