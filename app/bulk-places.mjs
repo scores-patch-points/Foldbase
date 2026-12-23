@@ -1,5 +1,8 @@
 // bulk-places.mjs: the storage a person owns, as somewhere a large file's pieces can live. One adapter for each kind, all with the same few calls, and all of them made from the carriers that were already here:
-// Dropbox and an S3 bucket (inbox-storage.mjs), a WebDAV folder such as a NAS (webdav-carrier.mjs), Google Drive (gdrive.mjs), Filen (filen.mjs), the person's own server (bulk-store.mjs), and this device.
+// a folder or a drive the person picks on their computer, this device's private folder, the person's own server (bulk-store.mjs), a WebDAV folder such as a NAS (webdav-carrier.mjs), an S3 bucket and Filen with keys of
+// their own (inbox-storage.mjs, filen.mjs), and Dropbox or Google Drive through an app the person made themselves.
+// THERE IS NO FOLDBASE APP AT DROPBOX, GOOGLE OR MICROSOFT, and no client id of ours here (the owner, 23 Dec 2026): what is offered first needs no registration anywhere. A folder that a cloud's own program already
+// keeps in step is a folder like any other, and is how most people use that cloud here; the pieces in it are sealed. Signing in through an app of one's own is for settings (big-ui.js `advanced`).
 //   put(tag, i, bytes, { signal })   one piece. Putting it again is fine: it holds the same bytes
 //   get(tag, i)                      the piece, or null
 //   have(tag)                        the pieces that are there, as runs [[from, to], ...], or null where asking costs more than it is worth
@@ -15,7 +18,7 @@ import { LANES } from './limits.mjs';
 
 const FOLDER = 'foldbase-big';
 /** kind -> what it is called on screen */
-export const KINDS = Object.freeze({ dropbox: 'Dropbox', gdrive: 'Google Drive', s3: 'Your bucket', webdav: 'Your network folder', filen: 'Filen', server: 'Your server', device: 'A device' });
+export const KINDS = Object.freeze({ folder: 'A folder', dropbox: 'Dropbox', gdrive: 'Google Drive', s3: 'Your bucket', webdav: 'Your network folder', filen: 'Filen', server: 'Your server', device: 'A device' });
 export const isKind = (k) => Object.hasOwn(KINDS, k);
 
 /** numbers, in any order, as runs */
@@ -67,6 +70,7 @@ const MAKE = {
       async free() { const r = await ask(''); if (r.status === 404) throw Object.assign(new Error('this server does not keep large files: start it with --big and a folder'), { status: 403 }); return (await r.json()).free; },
     };
   },
+  folder: (c, { folder }) => deviceFolder(folder || pickedFolder(c.ref), { room: false }),
   device: (c, { folder }) => deviceFolder(folder),
 };
 /** Dropbox and S3: the same calls, on names with the file's tag as a folder */
@@ -79,12 +83,12 @@ function folderOf(config, { fetcher, urls }, whole) {
     async drop(tag) { if (whole) return s.del(tag); for (const n of await s.list(`${tag}/`)) await s.del(n); },
   };
 }
-/** the browser's own private folder for this app (or a folder the person picked), as a place: `root()` gives a directory handle. Files here stay on disk and are never loaded with the space, as its small files are */
-export function deviceFolder(root) {
+/** the browser's own private folder for this app (or a folder the person picked), as a place: `root()` gives a directory handle. Files here stay on disk and are never loaded with the space, as its small files are. `room: false`: a drive the person picked, of which the browser's own allowance says nothing */
+export function deviceFolder(root, { room: counted = true } = {}) {
   const PER = 1000, dirs = new Map();   // the last few folders used, so a piece does not walk from the top
   const dir = async (tag, i, create) => { const k = `${tag}/${Math.floor(i / PER)}`; if (dirs.has(k)) return dirs.get(k); const d = await (await (await root()).getDirectoryHandle(tag, { create })).getDirectoryHandle(String(Math.floor(i / PER)), { create }); if (dirs.size > 8) dirs.clear(); dirs.set(k, d); return d; };
   const none = (e) => e && e.name === 'NotFoundError';
-  const room = async () => { try { const e = await globalThis.navigator.storage.estimate(); return Math.max(0, e.quota - e.usage - Math.min(LANES.keepFree, e.quota / 10)); } catch (e) { return null; } };
+  const room = async () => { if (!counted) return null; try { const e = await globalThis.navigator.storage.estimate(); return Math.max(0, e.quota - e.usage - Math.min(LANES.keepFree, e.quota / 10)); } catch (e) { return null; } };
   let left = null, since = 0;
   return {
     async put(tag, i, bytes) {
@@ -99,6 +103,20 @@ export function deviceFolder(root) {
     free: room,
   };
 }
+// A FOLDER THE PERSON PICKED: only this browser holds the way to it (a handle, which cannot be written down), beside the ones for "Send copies to a place" (index.html placeDb: the same store). The log says what the folder is
+// called and which device it is on. The browser asks again for leave to use it each time the app is opened, and only when the person presses something: until then a large file waits, and goes nowhere else.
+const handles = (mode, run) => new Promise((ok, no) => { const o = globalThis.indexedDB.open('eodb-places', 1); o.onupgradeneeded = () => o.result.createObjectStore('h'); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction('h', mode), r = run(t.objectStore('h')); t.oncomplete = () => { o.result.close(); ok(r.result); }; t.onerror = () => { o.result.close(); no(t.error); }; }; });
+export const canPickFolder = () => typeof globalThis.showDirectoryPicker === 'function';
+/** ask for a folder (call from the press itself) -> { kind, label, config }, for addPlace */
+export async function pickFolder() {
+  const h = await globalThis.showDirectoryPicker({ mode: 'readwrite', id: 'foldbase-large' }), ref = `big-${globalThis.crypto.randomUUID()}`;
+  await handles('readwrite', (s) => s.put(h, ref)); return { kind: 'folder', label: `the folder \u201c${h.name}\u201d`, config: { ref } };
+}
+const pickedFolder = (ref) => { let kept = null; return async () => {
+  const h = kept || await handles('readonly', (s) => s.get(ref)); if (!h) throw Object.assign(new Error('that folder has to be chosen again'), { code: 'needs-permission' });
+  if (await h.queryPermission({ mode: 'readwrite' }) !== 'granted' && !(globalThis.navigator.userActivation?.isActive && await h.requestPermission({ mode: 'readwrite' }) === 'granted')) throw Object.assign(new Error('the browser asks again before it lets this page use that folder'), { code: 'needs-permission' });
+  return (kept = await h.getDirectoryHandle(FOLDER, { create: true }));
+}; };
 /** the private folder of one space in this browser, or null where there is none (Node, an old browser, a private window that refuses it) */
 export const privateFolder = (space) => (globalThis.navigator?.storage?.getDirectory ? async () => (await (await globalThis.navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, { create: true })).getDirectoryHandle(encodeURIComponent(space), { create: true }) : null);
 

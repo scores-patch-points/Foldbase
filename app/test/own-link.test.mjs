@@ -46,10 +46,11 @@ for (const [control, end] of [['stopping sharing', (F) => F.stopSharing()], ['en
     const O = await open({ join: own });
     say(O, 'while allowed'); await sync([O, F]); assert.ok(counts(F, 'while allowed'), 'control');
     await end(F); await sync([F]);
-    say(O, 'after the end'); await sync([O, F]);
+    try { say(O, 'after the end'); } catch (err) { assert.equal(err.code, 'REMOVED', 'a device that has heard it was taken out refuses the write itself'); }
+    await sync([O, F]);
     assert.ok(!counts(F, 'after the end'), 'the device that had it writes nothing that counts');
     const late = await open({ join: own }).catch(() => null);   // refusing to open at all is as good
-    if (late && !late.mirror) { say(late, 'from the old copy'); await sync([late, F]); }
+    if (late && !late.mirror) { try { say(late, 'from the old copy'); } catch (err) { assert.equal(err.code, 'REMOVED', 'or it has heard already, and refuses'); } await sync([late, F]); }
     assert.ok(!counts(F, 'from the old copy'), 'the old copy lets nobody write');
     if (control === 'stopping sharing' && late) { say(F, 'written since'); await sync([F, late]); assert.ok(!holds(late, 'written since'), 'and nothing new reaches it'); }
   });
