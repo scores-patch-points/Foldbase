@@ -21,6 +21,7 @@ export function remove(space, id, storage = globalThis.localStorage) {
   const r = record(space, storage);
   if (!r) return;
   r.keys = id ? r.keys.filter((k) => k.id !== id) : [];
+  delete r.proven;   // which passkey proved it is not kept: the next one to open it proves it again
   if (r.keys.length) storage.setItem(at(space), JSON.stringify(r)); else storage.removeItem(at(space));
 }
 
@@ -56,7 +57,7 @@ export async function add({ space, password, label = 'Passkey', only = false, ..
   const prf = prfAtMake?.results?.first ? new Uint8Array(prfAtMake.results.first) : (await ask(credentials, rpId, [id], salt)).prf;
   const iv = random(12), ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bound(space, id) }, await lockingKey(prf, salt, 'encrypt'), te.encode(password));
   const now = record(space, storage);
-  storage.setItem(at(space), JSON.stringify({ v: 1, rpId, salt: b64(salt), ...(only || now?.only ? { only: true } : {}), keys: [...(now?.keys || []), { id, label: String(label).slice(0, 60), made: new Date().toISOString(), iv: b64(iv), ct: b64(ct) }] }));
+  storage.setItem(at(space), JSON.stringify({ v: 1, rpId, salt: b64(salt), ...(only || now?.only ? { only: true } : {}), ...(now?.proven ? { proven: true } : {}), keys: [...(now?.keys || []), { id, label: String(label).slice(0, 60), made: new Date().toISOString(), iv: b64(iv), ct: b64(ct) }] }));
   return id;
 }
 
@@ -68,8 +69,21 @@ export async function open({ space, ...options }) {
   const salt = unb64(r.salt), { id, prf } = await ask(credentials, r.rpId, r.keys.map((k) => k.id), salt);
   const k = r.keys.find((x) => x.id === id);
   if (!k) throw fail('NO_PASSKEY', 'That passkey does not belong to this space.');
-  try { return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(k.iv), additionalData: bound(space, id) }, await lockingKey(prf, salt, 'decrypt'), unb64(k.ct))); }
+  let password;
+  try { password = td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(k.iv), additionalData: bound(space, id) }, await lockingKey(prf, salt, 'decrypt'), unb64(k.ct))); }
   catch { throw fail('WRONG_PASSKEY', 'That passkey could not open this space. Use your password.'); }
+  const now = record(space, storage); if (now && !now.proven) storage.setItem(at(space), JSON.stringify({ ...now, proven: true }));
+  return password;
+}
+
+/** has a passkey opened this space here? From then on the device keeps no copy of the password (stay.mjs): a copy would open the space without the passkey. */
+export const locks = (space, storage = globalThis.localStorage) => !!record(space, storage)?.proven;
+
+/** ask for the passkey just made and check that it gives the password back, BEFORE anything is sealed under it or a kept copy is thrown away. A passkey that cannot is removed. */
+export async function prove({ space, password, id, ...options }) {
+  const { storage } = defaults(options);
+  try { if (await open({ space, ...options }) !== password) throw fail('WRONG_PASSKEY', 'That passkey did not give the key back.'); }
+  catch (e) { if (id) remove(space, id, storage); throw e; }
 }
 
 // ---- a passkey for an account's list of spaces -------------------------------------------------------------------------------------------------------------------------

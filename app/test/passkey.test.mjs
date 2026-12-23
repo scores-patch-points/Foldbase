@@ -88,3 +88,17 @@ test('an open space says whether it has a password', async () => {
     }
   }
 });
+
+// A passkey that has opened the space is what locks it: only then is the device's kept copy thrown away, so nobody is left with a passkey that was never tried.
+test('a passkey locks a space only once it has opened it; one that cannot give the key back is removed', async () => {
+  const a = authenticator(), s = storage();
+  const id = await P.add({ ...base(a, s), password: 'pw' });
+  assert.equal(P.locks('Work', s), false, 'made, not yet tried');
+  await P.prove({ ...base(a, s), password: 'pw', id });
+  assert.equal(P.locks('Work', s), true);
+  P.remove('Work', id, s); assert.equal(P.locks('Work', s), false);
+
+  const bad = storage(), made = await P.add({ ...base(a, bad), password: 'pw' });
+  await assert.rejects(P.prove({ ...base(authenticator({ refuse: true }), bad), password: 'pw', id: made }), (e) => e.name === 'NotAllowedError');
+  assert.equal(P.record('Work', bad), null);
+});

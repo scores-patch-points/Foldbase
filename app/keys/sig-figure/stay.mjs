@@ -1,7 +1,8 @@
 // stay.mjs: a device that has unlocked a space opens it again without asking.
 // The password is kept in the space's own key store (so removing the space removes it), locked under a key that cannot be exported. That does NOT
 // keep it from someone reading the files: on 2026-12-14 (exploratory, one run) the raw bytes of such a key were read from Chromium's IndexedDB
-// files, so a copy of the profile gives the password. Nor from someone who can use this browser. Any of the lock switches forgets it.
+// files, so a copy of the profile gives the password. Nor from someone who can use this browser. Any of the lock switches forgets it,
+// and so does a passkey once it has opened the space here (passkey.mjs `locks`): from then on no copy is kept.
 const te = new TextEncoder(), td = new TextDecoder();
 const bound = (space) => te.encode(`foldbase-stay/1:${space}`);
 
