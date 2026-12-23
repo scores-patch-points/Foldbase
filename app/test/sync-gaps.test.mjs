@@ -103,7 +103,7 @@ test('the page syncs when it is brought back to the foreground, and not when it 
   assert.ok(from > 0 && to > from, 'the listeners were found');
   const handlers = {}, calls = []; const document = { visibilityState: 'visible', addEventListener: (t, f) => { handlers[`document.${t}`] = f; } };
   const ENGINE = { networkBack: () => { calls.push(1); return Promise.resolve(); } };   // in the page, ENGINE is a global and window.ENGINE is the same object
-  const ctx = vm.createContext({ document, ENGINE, window: { ENGINE, addEventListener: (t, f) => { handlers[`window.${t}`] = f; } } });
+  const ctx = vm.createContext({ document, ENGINE, forageRoutes: () => {}, window: { ENGINE, addEventListener: (t, f) => { handlers[`window.${t}`] = f; } } });
   vm.runInContext(page.slice(from, to), ctx);
   handlers['window.online'](); assert.equal(calls.length, 1, 'online still does');
   document.visibilityState = 'hidden'; handlers['document.visibilitychange'](); assert.equal(calls.length, 1, 'going away does not');

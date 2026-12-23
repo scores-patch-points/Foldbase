@@ -1024,6 +1024,24 @@ const GOLDEN = {
    "thin": "node-res:v_device"
   }
  },
+ "view+": {
+  "kind": "view",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "view:v_tb:v_id",
+   "empty": "view:undefined:undefined",
+   "thin": "view:v_tb:v_id"
+  }
+ },
+ "view=": {
+  "kind": "view-set",
+  "cell": "DEF·Figure",
+  "addr": {
+   "full": "view:v_tb:v_id",
+   "empty": "view:undefined:undefined",
+   "thin": "view:v_tb:v_id"
+  }
+ },
  "same=": {
   "kind": "same_referent",
   "cell": "CON·Figure",
@@ -1041,7 +1059,7 @@ const VARIANTS = { full, empty: {}, thin: without('event', 'sigElder', 'nodes') 
 const table = kindTable(HYPHAE_KINDS, APP_KINDS);
 const norm = (a, again) => (a === again ? a : a.replace(/:[0-9a-z]+$/, ':<n>'));   // regex-ok: a nonce at the end of an address
 
-test('1. the table has the same 113 operations (the 86 it had, the three for sharing a login, the public website\'s two, the document link\'s one and the portals\' four, the Splicer\'s agreement and the key it then hands to each of the other pocket\'s devices, the founder\'s rule, the writer\'s head, what a person says is the same referent, the Resealer\'s lock card, the remote drive\'s ask and tell, and the account\'s access journal, what a device lends, a document\'s forks, minus the removed script link), each weaving the kind and cell it did before the cut', () => {
+test('1. the table has the same 115 operations (two since for saved table views) (the 86 it had, the three for sharing a login, the public website\'s two, the document link\'s one and the portals\' four, the Splicer\'s agreement and the key it then hands to each of the other pocket\'s devices, the founder\'s rule, the writer\'s head, what a person says is the same referent, the Resealer\'s lock card, the remote drive\'s ask and tell, and the account\'s access journal, what a device lends, a document\'s forks, minus the removed script link), each weaving the kind and cell it did before the cut', () => {
   assert.deepEqual(Object.keys(table.ops).sort(), Object.keys(GOLDEN).sort());
   for (const [op, g] of Object.entries(GOLDEN)) assert.deepEqual(table.ops[op], [g.kind, g.cell], op);
   assert.deepEqual(Object.keys(OPS).sort(), Object.keys(GOLDEN).sort(), 'and the default OPS the catalog reads is the same table');
@@ -1052,7 +1070,7 @@ test('2. every operation gives an entry the address it gave before the cut, for 
   for (const [op, g] of Object.entries(GOLDEN)) for (const [vn, body] of Object.entries(VARIANTS)) {
     assert.equal(norm(table.addr(op, body), table.addr(op, body)), g.addr[vn], `${op} (${vn})`); n++;
   }
-  assert.equal(n, 113 * 3);
+  assert.equal(n, 115 * 3);
 });
 
 test('3. the operations that are always new end in a nonce and the rest do not', () => {
@@ -1066,7 +1084,7 @@ test('4. Hyphae writes sixteen kinds of its own (erasing for good among them, si
   assert.deepEqual(HYPHAE_KINDS.map((k) => k.op).sort(), ['acct-ask+', 'acct-join+', 'acct-journal+', 'acct-pair+', 'acct-rec+', 'dev=', 'head=', 'keep=', 'lock=', 'retract', 'rule=', 'sinv+', 'space=', 'splice+', 'splice-key+', 'tomb+'].sort());
   const app = new Set(APP_KINDS.map((k) => k.op));
   for (const k of HYPHAE_KINDS) assert.equal(app.has(k.op), false, k.op);
-  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 113);
+  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 115);
 });
 
 test('5. a table refuses what would make two entries mean one thing', () => {

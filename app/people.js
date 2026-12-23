@@ -195,7 +195,7 @@ async function mailToNote(mid) {
   const id = await newDoc('note', m.subj || 'Mail', 'From ' + nameOf(m.from) + ' <' + bare(m.from) + '>, ' + whenText(m.date) + '\n\n' + text); D = fold(); U.sel = 'doc:' + id; render();
 }
 async function cryptoLib() { return editorLib('crypto'); }
-const askText = (q) => new Promise((res) => { const v = prompt(q); res(v == null ? null : v); });
+const askText = (q) => window.askFor(q);
 async function openSealed(id, usePassword) {
   const m = PIM().mail.find((x) => x.id === id), P = PIM(), say = (t) => { const e = document.getElementById('mmsg-' + id); if (e) e.textContent = t; };
   try {
