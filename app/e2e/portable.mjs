@@ -1,6 +1,6 @@
 // portable.mjs: the one-file app and a .phr, in a real Chrome. A space is made in the app served here, saved as a .phr, and opened in the single HTML
 // file from file:// with every other host refused: offline, wrong key, changed bytes, content written to run script, an edit, a save back, and then
-// sync with the first device over a relay on this computer.  node app/e2e/portable.mjs    (CHROME=<path>; where there is none it says so and exits 0)
+// sync with the first device over a relay on this computer.  node app/e2e/portable.mjs [phone]    (CHROME=<path>; where there is none it says so and exits 0)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import { startRelay } from '../relay.mjs';
 import { build } from '../portable/build.mjs';
 
 if (!CHROME) { console.log('no Chrome here: not run'); process.exit(0); }
+const PHONE = process.argv[2] === 'phone';
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phr-e2e-')), downloads = path.join(dir, 'down'); fs.mkdirSync(downloads);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,6 +61,7 @@ try {
 
   // the second device: only the two files, and no network but this computer
   const bo = await person('bo');
+  if (PHONE) { await bo.cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }, bo.s); await bo.cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true }, bo.s); }
   await bo.cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }, bo.s);
   await bo.go(appAt);
   ok('the file starts from file:// with the network off', await bo.until('!!document.getElementById("phr-open") && !!window.__EODB_BOOT'), bo.errors.join(' / '));
