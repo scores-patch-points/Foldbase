@@ -3,25 +3,26 @@
 // app/browser-core.mjs); this file is the host they ask for pages: one native Chromium view per tab, laid over the box the screen leaves for it. Everything a page does
 // that the screen should know is pushed as an event, never polled. (A port of the host in the foldbase-app project, which is an OpenCode app that only embeds Foldbase.)
 //
-// What a tab keeps: a normal tab shares the persistent profile (cookies, storage, cache), unless the person turned "keep history and sign-ins" off, in which case the
-// profile lives in memory; a private tab has a profile of its own, in memory, cleared when it closes. Nothing is granted to a page: every permission it asks for goes
-// to the screen, which answers from what the person chose for that site, or asks them.
+// WHAT A TAB KEEPS. Every tab has a JAR of its own (cookies, storage, cache), in memory; a page opened from a tab (a link in a new tab, a duplicate) shares that tab's jar, so a FAMILY of tabs
+// is one jar, emptied when the last of them closes. A site in one family is not shown, by anything kept here, what the same site saw in another. That is all it does: tabs still share this
+// computer's address and the look of this browser, so a site can tell them for one person by those. A sign-in outlives its jar only if the person keeps it (signins.cjs), and comes into
+// another only when they say so. A private tab's jar is never offered one, and nothing in it is ever kept. Nothing is granted to a page: every permission it asks for goes to the screen,
+// which answers from what the person chose for that site, or asks them.
 const { app, clipboard, Menu, session, shell, WebContentsView } = require('electron');
 const path = require('node:path');
-const { isProgram, isWebUrl, originOf, permissionName, shortcutOf, uniquePath, TOR_PROXY, torError, torDown, privateIcon, laneKeyFor, looksLikeSignIn, laneFit, lanePartition } = require('./browser-rules.cjs');
+const { isProgram, isWebUrl, originOf, permissionName, shortcutOf, uniquePath, TOR_PROXY, torError, torDown, privateIcon, looksLikeSignIn, isSignInPage } = require('./browser-rules.cjs');
+const { createSignins } = require('./signins.cjs');
 const { createNetLog, kindFor } = require('./net-status.cjs');
 const { plainUserAgent, VISIBLE_IN_PAGE } = require('./page-rules.cjs');
 
 const OUTCOME = { completed: 'done', cancelled: 'cancelled', interrupted: 'failed' };   // how a download ended, as the screen says it
-const PERSISTENT = 'persist:foldbase-browser', MEMORY = 'foldbase-browser';
-// How a profile connects belongs to the profile, not to a tab: Electron's proxy is set on the session. So a tab that goes without Tor has a profile of its own (`directOf`). Sharing one, either
-// the direct tab is stuck on Tor's proxy (nothing loads where Tor is not running) or a Tor tab beside it is quietly taken off Tor. It also keeps cookies picked up over Tor from being shown with this computer's address.
-const DIRECT = { mode: 'system' }, directOf = (partition) => (partition.startsWith('persist:foldbase-lane-') || partition.endsWith('-direct') ? partition : `${partition}-direct`);
-// LANES (desktop/browser-rules.cjs: laneKeyFor/looksLikeSignIn/laneFit/lanePartition). A sign-in is the one thing worth giving a profile of its own: the moment a site leaves one,
-// it gets a lane, named for it alone, so that site can never be shown — by a cookie, a cache, anything this process keeps — that you are the same person it saw anywhere else.
-// `laneOwner`: which lane key a session is already dedicated to (absent for the shared pool, MEMORY and private tabs: those hold no sign-in of their own, so a sign-in landing
-// there is always the FIRST claim on a lane, never a conflict). Kept here, not on disk: the partition's own name (persist:foldbase-lane-<key>) is what survives a restart.
-const laneOwner = new WeakMap();
+// How a jar connects is the jar's, for its whole life: Electron's proxy is set on the session, so a jar is either on Tor or not, never first one and then the other. A tab that goes on without
+// Tor gets a new, empty jar: what was picked up over Tor is never shown with this computer's own address.
+const DIRECT = { mode: 'system' };
+const WORLD = 1701;   // the isolated world the host looks at a page from: it sees the page's elements, and the page's own scripts neither see it nor can change what it finds
+const SIGNING_IN_MS = 15 * 60 * 1000;   // typed gap: how long after a sign-in page a new cookie may still be the sign-in
+/** is a password box showing? A yes or a no, never what is in it. */
+const ASKS_PASSWORD = `(() => { ${VISIBLE_IN_PAGE} return [...document.querySelectorAll('input[type="password"]')].some(vis); })()`;
 
 /** read a login form from the page: the first visible password field and its username. Runs in the page, on the person's explicit tap only. */
 const SCRAPE_LOGIN = `(() => {
@@ -47,23 +48,25 @@ const fillScript = (username, password) => `(function(u, p) {
   return true;
 })(${JSON.stringify(String(username))}, ${JSON.stringify(String(password))})`;
 
-function createBrowsers({ emit, downloads, passwords, netLog }) {
+function createBrowsers({ emit, downloads, passwords, netLog, signins = createSignins({ session, fs: require('node:fs'), path, dir: app.getPath('userData') }) }) {
   const frames = new Map(), owners = new Map(), prepared = new WeakSet(), pending = new Map(), files = new Map();
   const net = netLog || createNetLog();
-  let requests = 0, counted = 0;
+  let requests = 0, counted = 0, made = 0;
 
   const frameOf = (window) => {
     if (!window || window.isDestroyed()) return undefined;
     const have = frames.get(window.id); if (have) return have;
-    const frame = { window, tabs: new Map(), box: { x: 0, y: 0, width: 0, height: 0, visible: false }, shown: '', keep: true, tor: false };   // Tor is opt-in (the owner's choice, 2026-12-23): configure() is how a person turns it on, and the screen says it before it opens a tab
-    frames.set(window.id, frame); window.once('closed', () => frames.delete(window.id)); return frame;
+    const frame = { window, tabs: new Map(), homes: new Map(), box: { x: 0, y: 0, width: 0, height: 0, visible: false }, shown: '', keep: true, tor: false };   // Tor is opt-in (the owner's choice, 2026-12-23): configure() is how a person turns it on, and the screen says it before it opens a tab
+    frames.set(window.id, frame); window.once('closed', () => frames.delete(window.id));
+    window.webContents.on('did-navigate', () => { [...frame.tabs.keys()].forEach((id) => close(window, id)); });   // the screen was loaded again: it knows none of these tabs, and will name new ones the same
+    return frame;
   };
   const layout = (frame) => {
     const b = frame.box, room = b.visible && b.width > 0 && b.height > 0;
     frame.tabs.forEach((tab) => { tab.view.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(0, Math.round(b.width)), height: Math.max(0, Math.round(b.height)) }); tab.view.setVisible(room && tab.id === frame.shown); });
   };
 
-  const prepare = (part, watchSignIns = false) => {
+  const prepare = (part, jar = null) => {
     if (prepared.has(part)) return; prepared.add(part);
     // A page that says it is "Electron" or this app gets the pages built for something that is not a browser; it is Chromium, so it says so.
     const nativeUA = part.getUserAgent();
@@ -101,9 +104,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
       } catch { bytes = 0; }
       net.log({ tabId: details.webContentsId, origin: '(remote)', action: 'net:response', target: host, bytes, dir: 'in', kind: kindFor(host, false), encrypted: false, keyId: '-', verdict: 'allow' });
     });
-    // a sign-in arriving: checkLane (below) decides whether this part still holds only what it should. Never for a private tab's own part, or the one kept for "forget history and
-    // sign-ins": migrating either into a persisted lane would keep exactly what the person asked not to.
-    if (watchSignIns) part.cookies.on('changed', (_event, cookie, _cause, removed) => { if (!removed) checkLane(part, cookie).catch(() => {}); });
+    if (jar && !jar.isPrivate) part.cookies.on('changed', (_event, cookie, _cause, removed) => { cookieChanged(jar, cookie, removed).catch(() => {}); });
     part.on('will-download', (_event, item, contents) => {
       const owner = owners.get(contents.id), id = `d${++counted}`, file = uniquePath((downloads || (() => app.getPath('downloads')))(), item.getFilename());
       item.setSavePath(file); files.set(id, { item, file }); let last = 0;
@@ -116,28 +117,86 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
 
   const load = (tab, url) => tab.ready.then(() => tab.view.webContents.loadURL(url).catch(() => {}), () => emit(tab.window, { t: 'tab', id: tab.id, patch: { loading: false, error: 'Tor could not be set up for this tab, so nothing was loaded.' } }));
 
-  /** does this tab still belong in `part`, or has a sign-in just arrived there that is this lane's alone, or somebody else's? Same question, same answer, whether the sign-in
-   *  landed in the shared pool (always a first claim: nobody owns that) or — the safety net, not the common case — in a lane already dedicated to a different one. */
-  async function checkLane(part, cookie) {
-    if (!looksLikeSignIn(cookie)) return;
-    const key = await laneKeyFor(cookie.domain); if (!key) return;
-    const fit = laneFit(laneOwner.get(part) || '', key);
-    if (fit === 'same') return;   // nothing to claim, or already claimed correctly
-    const owner = [...owners.values()].find((o) => o.tab.view.webContents.session === part && !o.tab.isPrivate);
-    if (owner) await migrateToLane(owner.frame, owner.tab, key).catch(() => {});
+  // ---- jars -------------------------------------------------------------------------------------------------------------------------------------
+  function makeJar(frame, { isPrivate, tor }) {
+    const part = session.fromPartition(`foldbase-jar-${frame.window.id}-${++made}`);   // no `persist:`, and a name used once: in memory, and never a jar that was used before
+    // lent: the sites whose kept sign-in is in use here. fresh: a sign-in made here, 'ask' (keep it?) or 'temp' (it goes with the jar). left: sites the person stopped using one on, here.
+    const jar = { name: `j${made}`, frame, part, isPrivate, tor, tabs: new Set(), lent: new Set(), fresh: new Map(), left: new Set(), dirty: new Map(), timer: null };
+    prepare(part, jar);
+    jar.ready = part.setProxy(tor ? TOR_PROXY : DIRECT);   // nothing is loaded in a Tor jar until it is pointed at Tor; if that cannot be done, nothing is loaded at all
+    return jar;
+  }
+  /** a tab (or a tab about to be) is done with a jar; the last one out empties it */
+  async function leaveJar(jar, member, gone) {
+    jar.tabs.delete(member); if (jar.tabs.size) return;
+    jar.frame.homes.forEach((home, id) => { if (home === jar) jar.frame.homes.delete(id); });
+    await gone;   // a page that is still closing could write once more
+    await settleUp(jar).catch(() => {}); jar.lent.clear();   // what the site changed last in a kept sign-in is kept; emptying the jar is not a sign-out
+    await jar.part.clearStorageData().catch(() => {}); await jar.part.clearCache().catch(() => {}); await jar.part.clearAuthCache().catch(() => {});
+  }
+  const keyOfTab = (tab) => signins.keyOf(tab.view.webContents.getURL());
+  const lend = async (jar, key) => { const n = await signins.lend(key, jar.part, jar.frame.keep); if (n) { jar.lent.add(key); jar.fresh.delete(key); jar.left.delete(key); } return n; };
+
+  /** a cookie changed in a jar: it may be the sign-in being made now, or a kept one the site renewed or ended */
+  async function cookieChanged(jar, cookie, removed) {
+    const key = await signins.keyOf(cookie.domain); if (!key) return;
+    if (jar.lent.has(key)) {
+      jar.dirty.set([cookie.name, cookie.domain, cookie.path].join('\n'), { key, cookie });
+      jar.timer ||= setTimeout(() => { settleUp(jar).catch(() => {}); }, 300);
+    } else if (!removed && looksLikeSignIn(cookie)) for (const tab of jar.tabs) if (tab.login) { tab.login.sites.add(key); setTimeout(() => look(tab).catch(() => {}), 1000); }   // a sign-in with no new page after it
+  }
+  /** write what changed back to the kept sign-ins. Read from the jar now, not from the event, so the order events came in does not matter. */
+  async function settleUp(jar) {
+    clearTimeout(jar.timer); jar.timer = null;
+    const list = [...jar.dirty.values()]; jar.dirty.clear();
+    for (const { key, cookie } of list) if (jar.lent.has(key)) await signins.follow(key, jar.part, cookie, jar.frame.keep);
+    for (const key of new Set(list.map((x) => x.key))) if (jar.lent.has(key) && !(await signins.has(key, jar.frame.keep))) { jar.lent.delete(key); tellAll(jar); }   // signed out there: a new sign-in is asked about like any other
   }
 
-  /** everything a tab's own part needs once it exists: its session is already settled (partition chosen, Tor proxy set if asked for). Returns the tab, wired and attached,
-   *  with `loadUrl` already asked for if there was one. Used for a brand new tab and for one moved to a different lane alike: a tab's id, not its view, is what the screen knows. */
-  function makeTab(frame, id, { isPrivate, tor, partition, part, loadUrl }) {
-    // a site's lane is one profile whichever way it is reached: while a Tor tab is open on it, a new tab there goes over Tor too, never the other one off it
-    if (!tor && [...frames.values()].some((f) => [...f.tabs.values()].some((t) => t.id !== id && t.tor && t.partition === partition))) tor = true;
-    prepare(part, !isPrivate && frame.keep);   // watch for a sign-in landing here only where one could ever be kept (not private, not "forget history and sign-ins")
+  /** WAS THAT A SIGN-IN? A sign-in page was showing (a password box, or an address that says so), it has gone, and since then the site this tab is on has set a cookie of the kind that
+   *  keeps a person signed in. Only then is the person asked, once, whether to keep it; what this misses, the menu keeps by hand. Nothing typed is read. */
+  async function look(tab) {
+    const contents = tab.view.webContents, jar = tab.jar;
+    if (jar.isPrivate || !contents || contents.isDestroyed()) return;
+    const url = contents.getURL(), key = await signins.keyOf(url); if (!key || jar.lent.has(key)) return;
+    const asking = isSignInPage(url) || await contents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: ASKS_PASSWORD }]).catch(() => false);
+    if (asking) { tab.login ||= { sites: new Set() }; tab.login.at = Date.now(); return; }
+    if (!tab.login || !tab.login.sites.has(key)) return;
+    const late = Date.now() - tab.login.at > SIGNING_IN_MS; tab.login = null;
+    if (late || jar.fresh.has(key)) return;
+    jar.fresh.set(key, 'ask'); tellAll(jar);
+  }
+
+  /** what the screen says about signing in, for the site a tab is on */
+  async function tell(tab) {
+    const jar = tab.jar, contents = tab.view.webContents; if (!contents || contents.isDestroyed()) return;   // a view that was closed has none
+    const url = contents.getURL(), key = jar.isPrivate || !isWebUrl(url) ? '' : await signins.keyOf(url), keep = jar.frame.keep;
+    let signin = null;
+    if (key) {
+      const kept = await signins.has(key, keep);
+      const state = jar.lent.has(key) ? 'using' : jar.fresh.get(key) || (kept ? 'saved' : await signins.ended(key, keep) ? 'ended' : '');
+      signin = { site: key, state, kept, always: signins.always(key, keep), tor: jar.tor };
+    }
+    if (!contents.isDestroyed() && contents.getURL() === url && tab.jar === jar) emit(tab.window, { t: 'tab', id: tab.id, patch: { signin } });
+  }
+  const tellAll = (jar) => jar.tabs.forEach((tab) => { if (tab.view) tell(tab).catch(() => {}); });
+  const tellEveryone = () => owners.forEach(({ tab }) => tell(tab).catch(() => {}));
+
+  /** the tab came to a site the person always wants their sign-in on: it is put in the jar, and the page asked for again. Not in a Tor jar: a sign-in never takes a tab off Tor by itself. */
+  async function arrive(tab) {
+    const jar = tab.jar, url = tab.view.webContents.getURL(), key = await keyOfTab(tab), keep = jar.frame.keep;
+    if (key && !jar.isPrivate && !jar.tor && !jar.lent.has(key) && !jar.left.has(key) && !jar.fresh.has(key) && signins.always(key, keep) && await signins.has(key, keep) && await lend(jar, key) && isWebUrl(url) && tab.view.webContents) load(tab, url);
+    tellAll(jar);
+  }
+
+  /** a tab in its jar, wired and attached, with `loadUrl` already asked for if there was one; `first` is what has to be in the jar before anything loads. Used for a new tab and for one
+   *  moved to another jar alike: a tab's id, not its view, is what the screen knows. */
+  function makeTab(frame, id, { jar, loadUrl, first }) {
+    const { isPrivate, tor, part } = jar;
     const view = new WebContentsView({ webPreferences: { session: part, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, safeDialogs: true, enableWebSQL: false, autoplayPolicy: 'document-user-activation-required' , spellcheck: !tor } });
-    const tab = { id, view, window: frame.window, isPrivate, tor, partition }, contents = view.webContents;
-    // nothing is loaded in a Tor tab until its session is pointed at Tor; if that cannot be done, nothing is loaded at all
-    tab.ready = part.setProxy(tor ? TOR_PROXY : DIRECT);
-    frame.tabs.set(tab.id, tab); owners.set(contents.id, { frame, tab });
+    const tab = { id, view, window: frame.window, isPrivate, tor, jar, login: null }, contents = view.webContents;
+    tab.ready = jar.ready.then(() => first).then(() => {});
+    jar.tabs.add(tab); frame.homes.set(id, jar); frame.tabs.set(tab.id, tab); owners.set(contents.id, { frame, tab });
     // a page learns the address of nobody on this computer's network through a call: only the public one is offered. In a Tor tab not even that one:
     // nothing is sent but through the proxy
     contents.setWebRTCIPHandlingPolicy('default_public_interface_only');
@@ -145,12 +204,12 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
     const patch = (values) => emit(frame.window, { t: 'tab', id: tab.id, patch: values });
     const position = () => ({ url: contents.getURL(), title: contents.getTitle(), canBack: contents.navigationHistory.canGoBack(), canForward: contents.navigationHistory.canGoForward() });
     // A page that asks for a new window gets a new tab in the screen, and only a web address is ever followed.
-    contents.setWindowOpenHandler(({ url, disposition }) => { if (isWebUrl(url)) emit(frame.window, { t: 'open', url, background: disposition === 'background-tab', private: tab.isPrivate }); return { action: 'deny' }; });
+    contents.setWindowOpenHandler(({ url, disposition }) => { if (isWebUrl(url)) emit(frame.window, { t: 'open', url, background: disposition === 'background-tab', from: tab.id, private: tab.isPrivate }); return { action: 'deny' }; });
     contents.on('will-navigate', (e, url) => { if (!isWebUrl(url)) e.preventDefault(); });
     contents.on('will-redirect', (e, url) => { if (!isWebUrl(url)) e.preventDefault(); });
     contents.on('did-start-loading', () => patch({ loading: true, error: null }));
-    contents.on('did-stop-loading', () => patch({ loading: false, ...position() }));
-    contents.on('did-navigate', () => patch(position())); contents.on('did-navigate-in-page', () => patch(position()));
+    contents.on('did-stop-loading', () => { patch({ loading: false, ...position() }); look(tab).catch(() => {}); });
+    contents.on('did-navigate', () => { patch(position()); arrive(tab).catch(() => {}); }); contents.on('did-navigate-in-page', () => { patch(position()); setTimeout(() => look(tab).catch(() => {}), 700); });
     contents.on('page-title-updated', (_e, title) => patch({ title }));
     contents.on('page-favicon-updated', (_e, icons) => patch({ icon: tab.isPrivate ? privateIcon(icons) : icons.find((i) => i.startsWith('https:') || i.startsWith('data:image/')) ?? null }));
     contents.on('did-finish-load', () => {   // sign-ins that stay: fill what this computer kept for this origin, and nothing else, never a private tab
@@ -175,7 +234,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
     });
     contents.on('context-menu', (_e, p) => {
       const items = [];
-      if (isWebUrl(p.linkURL)) items.push({ label: 'Open link in new tab', click: () => emit(frame.window, { t: 'open', url: p.linkURL, background: false, private: tab.isPrivate }) }, { label: 'Copy link address', click: () => clipboard.writeText(p.linkURL) }, { type: 'separator' });
+      if (isWebUrl(p.linkURL)) items.push({ label: 'Open link in new tab', click: () => emit(frame.window, { t: 'open', url: p.linkURL, background: false, from: tab.id, private: tab.isPrivate }) }, { label: 'Copy link address', click: () => clipboard.writeText(p.linkURL) }, { type: 'separator' });
       if (p.mediaType === 'image' && isWebUrl(p.srcURL)) items.push({ label: 'Save image', click: () => contents.downloadURL(p.srcURL) }, { label: 'Copy image address', click: () => clipboard.writeText(p.srcURL) }, { type: 'separator' });
       if (p.isEditable) items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }); else if (p.selectionText) items.push({ role: 'copy' });
       if (items.length) items.push({ type: 'separator' });
@@ -183,66 +242,77 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
       Menu.buildFromTemplate(items).popup({ window: frame.window });
     });
     frame.window.contentView.addChildView(view); view.setVisible(false); layout(frame);
-    if (tor) patch({ tor: true });
+    patch({ jar: jar.name, ...(tor ? { tor: true } : {}) });
     if (isWebUrl(loadUrl)) load(tab, loadUrl);
     return tab;
   }
 
-  const open = async (window, input, direct) => {
+  const opening = new Map();   // a tab being made, until it is there: what is asked of it meanwhile waits
+  const open = (window, input) => { const id = `${window && window.id} ${input.id}`, p = openNow(window, input).finally(() => { if (opening.get(id) === p) opening.delete(id); }); opening.set(id, p); return p; };
+  const there = (window, id) => opening.get(`${window && window.id} ${id}`);
+  async function openNow(window, input) {
     const frame = frameOf(window); if (!frame || frame.tabs.has(input.id)) return;
-    const isPrivate = !!input.isPrivate;
-    let partition = isPrivate ? `foldbase-private-${frame.window.id}-${input.id}` : frame.keep ? PERSISTENT : MEMORY, key = '', inLane = false;
-    // an ordinary tab opening straight on a site that already has a lane of its own goes there from the first load, not after a reload: nothing to decide for a private or a
-    // blank tab, and nothing kept to ask besides the lane's own partition, which already remembers, past a restart, whether it holds anything
-    if (!isPrivate && frame.keep && isWebUrl(input.url)) {
-      key = await laneKeyFor(input.url);
-      if (key) { const already = session.fromPartition(lanePartition(key)); if ((await already.cookies.get({})).length) { partition = lanePartition(key); inLane = true; } }
-    }
-    // a sign-in lane is always direct: Tor would mostly just break the sites that put you in one (banks, Google's own sign-in checks), for little gained once a site already knows who
-    // you are. Everything else goes by Tor when the person has turned it on, unless they chose, for just this tab, `direct`
-    // (continueWithoutTor: the escape hatch for when Tor is not running, never a silent fallback).
-    const tor = inLane || direct ? false : frame.tor;
-    if (!tor) partition = directOf(partition);
-    const part = session.fromPartition(partition); if (key && partition === lanePartition(key)) laneOwner.set(part, key);
-    makeTab(frame, input.id, { isPrivate, tor, partition, part, loadUrl: input.url });
-  };
+    if (input.from && there(window, input.from)) await there(window, input.from);   // several tabs of one family asked for at once (a restart): the first has to be there for the others to join
+    const isPrivate = !!input.isPrivate, home = input.from ? frame.homes.get(input.from) : null, opener = home && frame.tabs.get(input.from);
+    if (home) home.tabs.add(input);   // the family is kept while this one is on its way, even if the tab that opened it closes now
+    try {
+      await signins.ready;
+      const key = isWebUrl(input.url) ? await signins.keyOf(input.url) : '';
+      // A page opened from a tab is in that tab's jar. One exception, only for a person who browses through Tor: a tab that is off it (for a sign-in, or by their own tap) does not take
+      // other sites off it too, so what it opens elsewhere is a new tab like any other.
+      const near = home && home.isPrivate === isPrivate && (home.tor || !frame.tor || !key || home.lent.has(key) || (opener && key === await keyOfTab(opener)));
+      const wants = !isPrivate && key && (input.using || signins.always(key, frame.keep)) && await signins.has(key, frame.keep);
+      // a sign-in goes direct: Tor would mostly just break the sites that put you in one (banks, Google's own checks), for little gained once a site already knows who you are
+      const jar = near ? home : makeJar(frame, { isPrivate, tor: frame.tor && !wants });
+      makeTab(frame, input.id, { jar, loadUrl: input.url, first: wants && !jar.tor && !jar.lent.has(key) && !jar.left.has(key) ? lend(jar, key) : null });
+    } finally { if (home) leaveJar(home, input).catch(() => {}); }
+  }
 
-  /** Tor failed to reach anything (canSkipTor on the tab's last error) and the person tapped through anyway: this ONE tab, for the rest of its life, goes direct — the window's
-   *  own Tor default is untouched, and nothing else is told. Reloads where it was; returns false if Tor was never this tab's problem to begin with (nothing to skip). */
+  /** the same tab, in another jar: its place and its name stay, everything the old jar held stays behind */
+  function moveTab(frame, tab, jar, loadUrl, first) {
+    const old = tab.view.webContents, shown = frame.shown === tab.id, gone = closed(old);
+    frame.window.contentView.removeChildView(tab.view); owners.delete(old.id); old.close(); frame.tabs.delete(tab.id);
+    const fresh = makeTab(frame, tab.id, { jar, loadUrl, first });
+    leaveJar(tab.jar, tab, gone).catch(() => {});
+    if (shown) { frame.shown = tab.id; layout(frame); }
+    return fresh;
+  }
+  const closed = (contents) => new Promise((resolve) => { contents.once('destroyed', resolve); setTimeout(resolve, 3000); });
+
+  /** Tor failed to reach anything (canSkipTor on the tab's last error) and the person tapped through anyway: this ONE tab, for the rest of its life, goes direct, in a jar of its own — the
+   *  window's own Tor default is untouched, and nothing else is told. Reloads where it was; returns false if Tor was never this tab's problem to begin with (nothing to skip). */
   async function continueWithoutTor(window, id) {
     const frame = frameOf(window), tab = frame && frame.tabs.get(id); if (!frame || !tab || !tab.tor) return false;
-    const loadUrl = tab.view.webContents.getURL(), isPrivate = tab.isPrivate, partition = directOf(tab.partition), shown = frame.shown === id;
-    frame.window.contentView.removeChildView(tab.view); owners.delete(tab.view.webContents.id); tab.view.webContents.close(); frame.tabs.delete(id);
-    makeTab(frame, id, { isPrivate, tor: false, partition, part: session.fromPartition(partition), loadUrl });
-    if (shown) { frame.shown = id; layout(frame); }
+    moveTab(frame, tab, makeJar(frame, { isPrivate: tab.isPrivate, tor: false }), tab.view.webContents.getURL());
     return true;
   }
 
-  /** a sign-in just appeared somewhere it does not belong (checkLane): the tab showing it moves to the lane that is its, mid-session, with nothing lost — its history and
-   *  its place in the window stay, only the profile under it changes. The cookie moves with it; the one left behind does not. */
-  async function migrateToLane(frame, tab, key) {
-    const was = tab.view.webContents.session, part = session.fromPartition(lanePartition(key)); laneOwner.set(part, key);
-    const here = await was.cookies.get({}), mine = [];
-    for (const c of here) { if ((await laneKeyFor(c.domain)) !== key) continue; mine.push(c); }
-    for (const c of mine) {
-      const url = `http${c.secure ? 's' : ''}://${String(c.domain || '').replace(/^\./, '')}${c.path || '/'}`;
-      await part.cookies.set({ url, name: c.name, value: c.value, domain: c.domain, path: c.path, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite, expirationDate: c.expirationDate }).catch(() => {});
-      await was.cookies.remove(url, c.name).catch(() => {});
-    }
-    const loadUrl = tab.view.webContents.getURL(), id = tab.id, isPrivate = tab.isPrivate, torOn = tab.tor, shown = frame.shown === id;
-    frame.window.contentView.removeChildView(tab.view); owners.delete(tab.view.webContents.id); tab.view.webContents.close();
-    const fresh = makeTab(frame, id, { isPrivate, tor: torOn, partition: lanePartition(key), part, loadUrl });
-    if (shown) { frame.shown = id; layout(frame); }
-    return fresh;
+  /** what the person says about their sign-in on the site a tab is on. Answers with the words for what could not be done, or nothing. */
+  async function signin(window, id, what) {
+    const frame = frameOf(window), tab = frame && frame.tabs.get(id); if (!tab || tab.isPrivate) return '';
+    const jar = tab.jar, url = tab.view.webContents.getURL(), key = isWebUrl(url) ? await signins.keyOf(url) : '', keep = frame.keep; if (!key) return '';
+    if (what === 'always') signins.setAlways(key, true, keep);
+    if (what === 'sometimes') signins.setAlways(key, false, keep);
+    if (what === 'use' || (what === 'always' && !jar.lent.has(key))) {
+      if (!(await signins.has(key, keep))) return 'There is no sign-in left to use for this site.';
+      if (jar.tor) { const direct = makeJar(frame, { isPrivate: false, tor: false }); emit(window, { t: 'tab', id, patch: { tor: false } }); moveTab(frame, tab, direct, url, lend(direct, key)); return ''; }
+      await lend(jar, key); load(tab, url);
+    } else if (what === 'keep') {
+      if (!(await signins.keep(key, jar.part, keep))) return 'This site has kept no sign-in here yet: sign in first.';
+      jar.fresh.delete(key); jar.left.delete(key); jar.lent.add(key);
+    } else if (what === 'no') jar.fresh.set(key, 'temp');
+    else if (what === 'leave') { await settleUp(jar); jar.lent.delete(key); jar.left.add(key); await signins.empty(key, jar.part); load(tab, url); }
+    tellEveryone();
+    return '';
   }
 
   const close = async (window, id) => {
+    await there(window, id);
     const frame = frameOf(window), tab = frame && frame.tabs.get(id); if (!frame || !tab) return;
     frame.tabs.delete(id); const contents = tab.view.webContents; owners.delete(contents.id);
     pending.forEach((entry, request) => { if (entry.tab !== tab) return; pending.delete(request); entry.answer(false); });   // a page waiting to be answered is told no, not left waiting for a tab that is gone
     if (!frame.window.isDestroyed()) frame.window.contentView.removeChildView(tab.view);
-    const part = contents.session; contents.close();
-    if (!tab.isPrivate) return; await part.clearStorageData().catch(() => {}); await part.clearCache().catch(() => {});
+    const gone = closed(contents); contents.close(); await leaveJar(tab.jar, tab, gone);
   };
   const contentsOf = (window, id) => { const f = frameOf(window), t = f && f.tabs.get(id); return t ? t.view.webContents : undefined; };
   const tabOf = (window, id) => { const f = frameOf(window), t = f && f.tabs.get(id); return t || undefined; };
@@ -251,7 +321,28 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
     open, close,
     show(window, id) { const f = frameOf(window); if (!f) return; f.shown = id; layout(f); },
     bounds(window, box) { const f = frameOf(window); if (!f) return; f.box = box; layout(f); },
-    navigate(window, id, url) { const t = tabOf(window, id); if (t && isWebUrl(url)) load(t, url); },
+    async navigate(window, id, url) {
+      await there(window, id);
+      const t = tabOf(window, id), f = frameOf(window); if (!t || !isWebUrl(url)) return;
+      const key = await signins.keyOf(url), wants = !t.isPrivate && signins.always(key, f.keep) && await signins.has(key, f.keep), tor = f.tor && !wants;
+      // a tab that has shown nothing yet has nothing in its jar: it takes the one that suits where it is going, as if it had been opened there
+      if (!t.view.webContents.getURL() && t.jar.tabs.size === 1 && t.jar.tor !== tor) { const jar = makeJar(f, { isPrivate: t.isPrivate, tor }); emit(window, { t: 'tab', id, patch: { tor } }); moveTab(f, t, jar, url, wants ? lend(jar, key) : null); return; }
+      if (wants && !t.jar.tor && !t.jar.lent.has(key) && !t.jar.left.has(key)) await lend(t.jar, key);
+      load(t, url);
+    },
+    signin,
+    /** the sites with a kept sign-in; use one always, or only when asked; forget one */
+    signins: async (window) => { const f = frameOf(window); await signins.ready; return f ? signins.list(f.keep) : []; },
+    async keptSignin(window, site, what) {
+      const f = frameOf(window), key = String(site); if (!f || !key) return;
+      if (what === 'forget') {   // signed out everywhere on this computer: the kept one, and every open tab that was using it. The site is not told: it ends the session itself when the person signs out there
+        const using = new Set([...owners.values()].map((o) => o.tab.jar).filter((jar) => jar.lent.has(key)));
+        for (const jar of using) { jar.lent.delete(key); jar.left.add(key); await signins.empty(key, jar.part); }
+        await signins.forget(key, f.keep);
+      }
+      else signins.setAlways(key, what === 'always', f.keep);
+      tellEveryone();
+    },
     action(window, id, action) {
       const f = frameOf(window), c = contentsOf(window, id); if (!f || !c) return;
       if (action === 'back' && c.navigationHistory.canGoBack()) c.navigationHistory.goBack();
@@ -289,19 +380,21 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
     answer(request, allow) { const e = pending.get(request); if (!e) return; pending.delete(request); e.answer(!!allow); },
     download(id, action) { const e = files.get(id); if (!e) return; if (action === 'cancel') e.item.cancel(); else if (action === 'show' || isProgram(e.file)) shell.showItemInFolder(e.file); else shell.openPath(e.file); },
     configure(window, keep, tor) { const f = frameOf(window); if (f) { f.keep = !!keep; f.tor = !!tor; } },
-    /** The profile normal tabs keep their sign-ins in, for what the app itself reads with them (Mail's unread view). It never leaves this process. `lane`: read the profile a
-     *  particular site's sign-in lives in instead — its own lane if it has one by now, the shared one otherwise (a sign-in from before lanes existed, or one this lane has not
-     *  taken in yet: checkLane moves it the next time that cookie changes, same as any tab's would; asking here does not move it, only reads where it already is). */
-    async profile(window, lane) {
-      const f = frameOf(window), base = f && !f.keep ? MEMORY : PERSISTENT, shared = session.fromPartition(f && !f.tor ? directOf(base) : base); prepare(shared, !!(f && f.keep));
-      if (!lane) return shared;
-      const part = session.fromPartition(lanePartition(lane));
-      return (await part.cookies.get({})).length ? part : shared;
+    /** The kept sign-in of one site, as a profile, for what the app itself reads with it (Mail's unread view, and the page Mail shows to sign in on, which is so kept from the start).
+     *  It never leaves this process, and it goes direct. */
+    async profile(window, site) {
+      const f = frameOf(window); await signins.ready;
+      const part = signins.jarOf(site, !f || f.keep); prepare(part); await part.setProxy(DIRECT); return part;
     },
     /** The newest finished download whose file name passes, for what the app itself takes in (a setup file), or null. */
     downloaded(passes) { let best = null; for (const { item, file } of files.values()) if (item.getState() === 'completed' && passes(path.basename(file))) best = file; return best; },
-    /** Forgets what the persistent profile kept, as far as the person chose: sign-ins and site storage, and/or the cache. */
-    async clear(cookies, cache) { for (const name of [PERSISTENT, directOf(PERSISTENT)]) { const part = session.fromPartition(name); if (cookies) await part.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] }).catch(() => {}); if (cache) await part.clearCache().catch(() => {}); } },
+    /** Forgets what was kept, as far as the person chose: sign-ins (kept ones too) and site storage, and/or the cache; in the open tabs and out of them. */
+    async clear(cookies, cache) {
+      const jars = new Set([...owners.values()].map((o) => o.tab.jar));
+      if (cookies) jars.forEach((jar) => { jar.lent.clear(); jar.fresh.clear(); jar.dirty.clear(); });
+      for (const { part } of jars) { if (cookies) await part.clearStorageData().catch(() => {}); if (cache) await part.clearCache().catch(() => {}); }
+      await signins.clear({ cookies, cache }); tellEveryone();
+    },
     /** Traffic counters + recent entries for the Who screen's top strip. Tabs are web-only; foldbase-sync comes from the main window's session. */
     traffic(n) { return { counters: { ...net.counters }, recent: net.tail(Math.min(200, Math.max(1, Number(n) || 50))) }; },
     /** The screen that owned these pages is gone: close them all. */

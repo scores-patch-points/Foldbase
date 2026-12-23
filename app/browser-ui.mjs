@@ -30,6 +30,7 @@ const CSS = `
 .bz-new{flex:none;width:30px;height:30px;margin:0 0 2px 4px;color:var(--mut);font-size:18px}
 .bz-bar{display:flex;align-items:center;gap:2px;padding:6px 8px;background:var(--s);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .bz-bar>button{flex:none;width:30px;height:30px;font-size:17px}
+.bz-bar>button.bz-who{width:auto;max-width:180px;padding:0 10px;font-size:12.5px;border:1px solid var(--line);border-radius:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bz-bar>button.bz-who.on{border-color:var(--acc)}
 .bz-addr{position:relative;flex:1;min-width:0;margin:0 4px}
 .bz-addr input{box-sizing:border-box;width:100%;height:32px;padding:0 12px;background:var(--bg);border:1px solid var(--line);border-radius:16px;outline:0}
 .bz-addr input:focus{border-color:var(--acc)}
@@ -124,6 +125,9 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const suggEl = el('div', { class: 'bz-sug', role: 'listbox', hidden: true });
   const star = btn('Bookmark this page', '☆', () => command('bookmark')), more = btn('Menu', '⋮', (e) => openMenu(e.currentTarget)), homeBtn = btn('Home page', '⌂', () => command('home'));
   const ext = btn('Open in a browser tab', '↗', () => tab() && host.external?.(tab().id)); // a frame that was refused is blank and cannot say so
+  // ---- signing in, where every tab keeps its cookies to itself (host feature 'signins'): the button says how this tab stands with the site, and its menu changes it ----
+  const who = btn('Your sign-in on this site', '', (e) => openMenu(e.currentTarget, signinMenu()), { class: 'bz-who', hidden: true });
+  const putOff = new Set();   // sites whose offer was closed: the button still has it
   // ---- data in and out: not on the bar (no running upload and download figures); the menu opens the list of recent flows ----
   const canSeeTraffic = typeof host.net === 'function';   // the desktop app keeps the ledger; a framed Browser has none
   let trafData = null, trafOpen = false, trafTimer = null;
@@ -154,7 +158,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     if (trafOpen) { trafTimer = setInterval(pollTraffic, 2000); pollTraffic(); }
     sync();
   };
-  const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '←', onExit) : null, back, fwd, reload, homeBtn, el('div', { class: 'bz-addr' }, input, suggEl), ext, star, more);
+  const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '←', onExit) : null, back, fwd, reload, homeBtn, el('div', { class: 'bz-addr' }, input, suggEl), who, ext, star, more);
   const noteEl = el('div'), findEl = el('div', { hidden: true }), bmEl = el('div', { hidden: true });
   const hole = el('div', { class: 'bz-hole' }), panelEl = el('div', { class: 'bz-panel' });
   const body = el('div', { class: 'bz-body' }, hole, panelEl);
@@ -167,7 +171,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     const prev = b;
     b = C.reduce(b, a);
     if (a.t !== 'sync') {
-      for (const t of b.tabs) if (!prev.tabs.some((p) => p.id === t.id)) { const h = t.url ? loadable(t.url) : { url: '' }; if (h.offer) offers.set(t.id, h.offer); host.open({ id: t.id, url: h.url, private: t.private }); }
+      for (const t of b.tabs) if (!prev.tabs.some((p) => p.id === t.id)) { const h = t.url ? loadable(t.url) : { url: '' }; if (h.offer) offers.set(t.id, h.offer); host.open({ id: t.id, url: h.url, private: t.private, from: t.from, using: t.using }); }
       for (const p of prev.tabs) if (!b.tabs.some((t) => t.id === p.id)) { host.close(p.id); offers.delete(p.id); }
     }
     if (!host.surface) { // a host that owns its tabs (the browser's own) is told what was done to them; it answers with what they now are
@@ -184,7 +188,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const visibleId = () => (shown() || menu || sugg.length ? null : b.active); // a native page view paints over the DOM, so it steps aside for anything drawn over it
   const sync = () => { if (host.surface) host.show(visibleId()); };
   const act = (what) => { const t = tab(); if (t) { if (what === 'reload') offers.delete(t.id); host.action(t.id, what); } };
-  const newTab = (opts = {}) => apply({ t: 'open', url: opts.url ?? '', private: !!opts.private, background: !!opts.background });
+  const newTab = (opts = {}) => apply({ t: 'open', url: opts.url ?? '', private: !!opts.private, background: !!opts.background, from: opts.from });
 
   function go(text, { fresh = false } = {}) {
     const c = C.classify(text, { search: settings().search });
@@ -208,7 +212,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       // a page that failed to load was not visited
       if (t && ev.patch.loading === false && !t.error && !t.private && settings().keep && t.url) { history = C.visit(history, t); later('history', 800, () => mine.set('bz-history', JSON.stringify(history))); }
     } else if (ev.t === 'tabs') apply({ t: 'sync', tabs: ev.tabs, active: ev.active });
-    else if (ev.t === 'open') { if (C.classify(ev.url).kind === 'web') apply({ t: 'open', url: ev.url, background: ev.background, private: !!ev.private }); }
+    else if (ev.t === 'open') { if (C.classify(ev.url).kind === 'web') apply({ t: 'open', url: ev.url, background: ev.background, private: !!ev.private, from: ev.from }); }
     else if (ev.t === 'closed') apply({ t: 'close', id: ev.id });
     else if (ev.t === 'permission') { // what this site was told before answers at once; only a first time asks
       const said = C.permissionFor(folded.sites, ev.origin, ev.permission);
@@ -226,6 +230,21 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   /** this tab goes on without Tor: only ever on a tap */
   const skipTor = (id) => { apply({ t: 'update', id, patch: { error: null, loading: true, canSkipTor: false, tor: false } }); return host.continueWithoutTor(id); };
   const offData = data.onChange(() => { folded = data.get(); configure(); paint(); });
+
+  // ---- your sign-in on a site -------------------------------------------------------------------------------------------------------------------
+  const siteName = (site) => (site.includes('.') || site.includes(':') ? site : site[0].toUpperCase() + site.slice(1));   // "google" is a company's places together; anything else is an address
+  const signin = async (what) => { const t = tab(); if (!t) return; const said = await host.signin(t.id, what); if (said) { notice = { text: said, warn: true }; paint(); } };
+  const SIGNIN_SAYS = { saved: 'Sign-in kept', using: 'My sign-in', ask: 'Keep sign-in?', temp: 'Sign-in not kept', ended: 'Sign-in ended' };
+  function signinMenu() {
+    const i = tab()?.signin; if (!i) return [];
+    const use = i.tor ? 'Use my sign-in here, without Tor' : 'Use my sign-in here';
+    return [
+      i.state === 'using' ? ['Stop using my sign-in in this tab', '', () => signin('leave')] : i.kept ? [use, '', () => signin('use')] : null,
+      i.kept || i.state === 'using' ? (i.always ? ['Ask before using my sign-in here', '', () => signin('sometimes')] : ['Always use my sign-in on this site', '', () => signin('always')]) : null,
+      i.state !== 'using' ? [i.kept ? 'Keep the sign-in in this tab instead' : 'Keep my sign-in for this site', '', () => signin('keep')] : null,
+      'hr', ['Kept sign-ins\u2026', '', () => command('panel', 'settings')],
+    ];
+  }
 
   // ---- commands: one list, reached from the keyboard, the menu and the host (a key pressed inside a page the host draws) ------------------------
   function command(name, arg) {
@@ -311,6 +330,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     const marked = t && folded.bookmarks.some((x) => x.url === t.url);
     star.textContent = marked ? '★' : '☆'; star.title = marked ? 'Remove bookmark' : 'Bookmark this page'; star.setAttribute('aria-label', star.title); star.disabled = !t?.url; star.hidden = !has('bookmarks');
     ext.hidden = !host.external || !t?.url;
+    who.hidden = !SIGNIN_SAYS[t?.signin?.state]; who.textContent = SIGNIN_SAYS[t?.signin?.state] || ''; who.classList.toggle('on', t?.signin?.state === 'using');
     suggEl.hidden = !sugg.length; input.setAttribute('aria-expanded', String(!!sugg.length));
     suggEl.replaceChildren(...sugg.map((s, i) => el('div', { role: 'option', 'aria-selected': i === pick, onmousedown: (e) => { e.preventDefault(); pickSuggestion(s); } }, el('span', { text: s.title || host_of(s.url) }), el('span', { class: 'u', text: host_of(s.url) }), el('span', { class: 'k', text: s.kind }))));
   }
@@ -337,6 +357,10 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     else if (t?.error) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: `Could not load the page: ${t.error}` }), btn('Try again', 'Try again', () => act('reload'))));
     for (const s of C.sentTo(folded, device, seen).slice(0, 1)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `Sent to this device: ${s.title || host_of(s.url)}` }),
       btn('Open', 'Open', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); go(s.url, { fresh: true }); }), btn('Dismiss', 'Dismiss', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); paint(); })));
+    const i = t?.signin, site = i && siteName(i.site);
+    if (i?.state === 'ask') bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `Keep this sign-in to ${site} on this computer? If not, it goes when this tab and the ones opened from it close.${i.kept ? ' It takes the place of the one you kept before.' : ''}` }), btn('Keep it', 'Keep it', () => signin('keep')), btn('Not this time', 'Not this time', () => signin('no'))));
+    else if (i?.state === 'saved' && !putOff.has(i.site)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `You kept a sign-in for ${site}. This tab is not using it.${i.tor ? ' Using it takes this tab off Tor.' : ''}` }), btn('Use my sign-in here', 'Use my sign-in here', () => signin('use')), btn('Always use my sign-in on this site', 'Always on this site', () => signin('always')), btn('Not now', '×', () => { putOff.add(i.site); paint(); })));
+    else if (i?.state === 'ended' && !putOff.has(i.site)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `The sign-in you kept for ${site} has ended. Sign in again to keep a new one.` }), btn('Close', '×', () => { putOff.add(i.site); paint(); })));
     if (notice) bars.push(el('div', { class: `bz-note${notice.warn ? ' warn' : ''}` }, el('span', { class: 'grow', text: notice.text }), btn('Close', '×', () => { notice = null; paint(); })));
     noteEl.replaceChildren(...bars);
   }
@@ -397,6 +421,18 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       el('p', { class: 'bz-mut', text: 'Unpacked extensions, loaded on every start. The store, billing and some Chrome-only calls are not here: an extension that needs them will say so instead of working halfway.' }),
       el('p', {}, btn('Add unpacked extension…', 'Add unpacked extension', async () => { try { const added = await EX().add(); if (added) { extDirty = true; paint(); } } catch (e) { say.textContent = e.message; } }, { class: 'btn' }), extDirty ? btn('Restart to apply', 'Restart to apply', () => EX().restart(), { class: 'btn' }) : null),
       say, list);
+  };
+
+  const clearWords = has('signins') ? 'Clear cookies, cache and kept sign-ins' : 'Clear cookies and cache';
+  /** the sites with a kept sign-in, for a host that keeps them apart from the tabs */
+  const signinBlock = () => {
+    const list = el('div');
+    const fill = async () => {
+      const kept = await host.signins().catch(() => []), told = (site, what) => async () => { await host.keptSignin(site, what); fill(); };
+      list.replaceChildren(...(kept.length ? kept.map((k) => row(siteName(k.key), k.always ? 'Used in every normal tab on this site' : 'Used in a tab when you say so', () => {}, k.always ? btn('Ask before using it', 'Ask first', told(k.key, 'sometimes')) : btn('Always use it on this site', 'Always use', told(k.key, 'always')), btn('Sign out and forget: this sign-in is removed from this computer and from open tabs', 'Sign out and forget', told(k.key, 'forget')))) : [el('div', { class: 'bz-mut', text: 'None. When you sign in to a site you are asked whether to keep it.' })]));
+    };
+    fill();
+    return el('div', {}, el('p', { class: 'bz-mut', text: 'Each tab keeps its cookies to itself; pages you open from it share them. When you use a kept sign-in, that site\u2019s cookies are copied into the tab and stay until it closes, even if you go to another site in it. A site may sign you out if two tabs use the same sign-in, and a few keep sign-ins outside cookies, so you sign in to those again. This does not hide you: sites can still know this computer by its address and by how this browser looks.' }), list);
   };
 
   function paintPanel() {
@@ -468,13 +504,14 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         toggle('httpsFirst', 'Try https first', 'A plain http address is tried over https; you are asked before it falls back. This machine and your own network are left alone.'),
         has('cookies') ? choose('thirdPartyCookies', 'Third-party cookies', [['block', 'Blocked'], ['allow', 'Allowed']], 'Applied to every page this browser shows.') : [],
         toggle('keep', 'Keep history and sign-ins', 'Off: nothing is kept after the browser closes, as the first Foldbase browser behaved. Private tabs always keep nothing.'),
-        has('tor') ? el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: 'Browse through Tor' }), el('div', { class: 'bz-mut', text: 'Off unless you turn it on. Off, sites see this computer’s own address, as in any browser. On, new tabs show sites a Tor address instead. A site you have signed in to is the one exception — it already knows who you are, and Tor often just breaks signing in — so that site goes directly, in a profile of its own, every time. Tor has to be running on this computer (or Tor Browser open); if it is not, a tab says so and offers to go on without it. Sites can still recognise this browser by its fingerprint: for that, use Tor Browser.' })),
+        has('tor') ? el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: 'Browse through Tor' }), el('div', { class: 'bz-mut', text: 'Off unless you turn it on. Off, sites see this computer’s own address, as in any browser. On, new tabs show sites a Tor address instead. A site you have signed in to is the one exception — it already knows who you are, and Tor often just breaks signing in — so a tab that opens with a kept sign-in goes directly; a tab already on Tor says so before it leaves it. Tor has to be running on this computer (or Tor Browser open); if it is not, a tab says so and offers to go on without it. Sites can still recognise this browser by its fingerprint: for that, use Tor Browser.' })),
           el('input', { type: 'checkbox', checked: read('bz-tor', false) === true, 'aria-label': 'Browse through Tor', onchange: (e) => { mine.set('bz-tor', JSON.stringify(e.target.checked)); configure(); paint(); } })) : [],
         choose('startup', 'On start', [['newtab', 'Open a new tab'], ['home', 'Open my home page'], ['restore', 'Reopen the tabs from last time']]),
         has('send') ? toggle('sendTabs', 'Let my other devices list my open tabs', 'Off by default: what is written to the space cannot be un-written, only hidden. Private tabs are never listed.') : [],
+        has('signins') ? [el('h3', { text: 'Kept sign-ins' }), signinBlock()] : [],
         el('h3', { text: 'What sites may do' }),
         ...(Object.keys(folded.sites).length ? Object.entries(folded.sites).flatMap(([o, perms]) => Object.entries(perms).map(([p, v]) => row(host_of(o), `${v === 'allow' ? 'Allowed' : 'Blocked'}: ${C.PERMISSION_WORDS[p] || p}`, () => {}, btn('Ask again', 'Ask again', () => save(C.write.site(o, p, null)))))) : [el('div', { class: 'bz-mut', text: 'Every site is asked before it uses your camera, microphone, location or notifications. Nothing is allowed ahead of time.' })]),
-        has('clear') ? [el('h3', { text: 'Browsing data' }), el('p', {}, btn('Clear cookies and cache', 'Clear cookies and cache', async () => { await host.clear({ cookies: true, cache: true }); notice = { text: 'Cookies and cache cleared.' }; paint(); }, { class: 'btn' }))] : [],
+        has('clear') ? [el('h3', { text: 'Browsing data' }), el('p', {}, btn(clearWords, clearWords, async () => { await host.clear({ cookies: true, cache: true }); notice = { text: has('signins') ? 'Cookies, cache and kept sign-ins cleared.' : 'Cookies and cache cleared.' }; paint(); }, { class: 'btn' }))] : [],
         EX() ? [el('h3', { text: 'Extensions' }), extBlock()] : [],
         host.about ? [el('h3', { text: 'About this browser' }), ...[].concat(host.about).map((l) => el('div', { class: 'bz-mut', text: l }))] : []],
     };
@@ -482,7 +519,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   }
 
   // ---- what carries over a restart, and what the space is told ---------------------------------------------------------------------------------
-  function saveSession() { if (settings().startup === 'restore' && settings().keep) mine.set('bz-session', JSON.stringify({ tabs: b.tabs.filter((t) => !t.private && t.url).map((t) => ({ url: t.url, pinned: t.pinned })), active: b.tabs.findIndex((t) => t.id === b.active) })); }
+  function saveSession() { if (settings().startup === 'restore' && settings().keep) mine.set('bz-session', JSON.stringify({ tabs: b.tabs.filter((t) => !t.private && t.url).map((t) => ({ url: t.url, pinned: t.pinned, ...(t.jar ? { jar: t.jar } : {}), ...(t.signin?.state === 'using' ? { using: true } : t.signin?.state === 'ask' || t.signin?.state === 'temp' ? { lost: t.signin.site } : {}) })), active: b.tabs.findIndex((t) => t.id === b.active) })); }
   let lastAnnounced = '';
   function announce() {
     if (!settings().sendTabs || !device || !space) return;
@@ -496,9 +533,15 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   if (host.surface) host.mount?.(hole);
   const session = settings().startup === 'restore' && settings().keep ? read('bz-session', null) : null;
   if (host.surface && has('tabs')) {
-    if (session?.tabs?.length) { for (const t of session.tabs) b = C.reduce(b, { t: 'open', url: t.url, pinned: t.pinned, background: true }); b = C.reduce(b, { t: 'select', id: b.tabs[Math.max(0, session.active)]?.id ?? b.tabs[0].id }); for (const t of b.tabs) host.open({ id: t.id, url: loadable(t.url).url, private: false }); }
+    if (session?.tabs?.length) { 
+      const homes = new Map(), lost = [...new Set(session.tabs.map((t) => t.lost).filter((x) => typeof x === 'string' && x))];   // tabs that shared a jar share one again; a sign-in that was kept and in use is used again
+      for (const t of session.tabs) { const id = `t${b.next}`; b = C.reduce(b, { t: 'open', url: t.url, pinned: t.pinned, background: true, at: b.tabs.length, from: homes.get(t.jar), using: t.using === true }); if (t.jar && !homes.has(t.jar)) homes.set(t.jar, id); }
+      if (lost.length) notice = { text: `Not kept, so you are signed out: ${lost.map(siteName).join(', ')}.` };
+      b = C.reduce(b, { t: 'select', id: b.tabs[Math.max(0, session.active)]?.id ?? b.tabs[0].id }); for (const t of b.tabs) host.open({ id: t.id, url: loadable(t.url).url, private: false, from: t.from, using: t.using }); }
     else apply({ t: 'open', url: settings().startup === 'home' ? settings().home : '' });
   }
+  // the first time in a version where a tab has its own cookies: say so, to a person who had sign-ins, before they find themselves signed out
+  if (has('signins') && !read('bz-jars-told', false)) host.signins().then((kept) => { mine.set('bz-jars-told', 'true'); if (kept.length && !notice) { notice = { text: 'New: each tab now keeps its cookies to itself. Your sign-ins are still here: a site you were signed in to offers to use yours. A few sites will ask you to sign in again.' }; paint(); } }).catch(() => {});
   host.list?.().then((r) => r && apply({ t: 'sync', tabs: r.tabs, active: r.active })).catch(() => {});
   paint(); sync();
 
@@ -507,7 +550,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     const list = items || [
       ['New tab', `${KEY()}T`, () => command('newtab')], has('private') ? ['New private tab', `${KEY()}⇧N`, () => command('newprivate')] : null, b.closed.length ? ['Reopen closed tab', `${KEY()}⇧T`, () => command('reopen')] : null, 'hr',
       has('find') ? ['Find in page', `${KEY()}F`, () => command('find')] : null, has('zoom') ? ['Zoom in', `${KEY()}+`, () => command('zoom-in')] : null, has('zoom') ? ['Zoom out', `${KEY()}−`, () => command('zoom-out')] : null, has('zoom') ? ['Actual size', `${KEY()}0`, () => command('zoom-reset')] : null, has('print') ? ['Print…', `${KEY()}P`, () => command('print')] : null,
-      tab()?.url ? ['Save to reading list', '', () => command('later')] : null, 'hr',
+      tab()?.url ? ['Save to reading list', '', () => command('later')] : null, tab()?.signin && !tab().signin.state ? ['Keep my sign-in for this site', '', () => signin('keep')] : null, 'hr',
       has('bookmarks') ? ['Bookmarks', '', () => command('panel', 'bookmarks')] : null, ['History', `${KEY()}Y`, () => command('panel', 'history')], has('downloads') ? ['Downloads', `${KEY()}J`, () => command('panel', 'downloads')] : null, PW() ? ['Logins & passwords', '', () => command('panel', 'passwords')] : null, canSeeTraffic ? ['Data in and out', '', () => showTraffic(!trafOpen)] : null, ['Settings', '', () => command('panel', 'settings')],
     ];
     const m = el('div', { class: 'bz-menu', role: 'menu' }, ...list.filter(Boolean).map((i) => (i === 'hr' ? el('hr') : el('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); i[2](); } }, el('span', { text: i[0] }), el('span', { class: 'k', text: i[1] })))));

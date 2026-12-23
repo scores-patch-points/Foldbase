@@ -50,29 +50,32 @@ const torDown = (code) => code === -130;
 /** an icon the screen may show for a private tab: only one that needs no request, since the screen's own window does not go through Tor */
 const privateIcon = (icons) => icons.find((i) => i.startsWith('data:image/')) ?? null;
 
-// LANES. A tab that is just reading the web shares one profile with the others, as it always has. The moment a site leaves something there that
-// means it knows who you are, that one thing — not the tab, the SITE — gets a profile of its own from then on, so that site can never be shown,
-// by a shared cookie or a shared cache, that you are the same person it saw elsewhere. A second, different sign-in asking to land in a lane
-// another sign-in already holds is the one case this refuses outright: it gets a lane of its own instead, never the one already taken.
+// KEPT SIGN-INS (signins.cjs). Every tab has a jar of its own; a sign-in the person keeps is held apart from all of them, one locked jar for each site, and only ever copied into a tab.
 //
-// Which lane a site belongs in is the same question app/repack.mjs already answers for a different reason (counting an operator's places as one,
+// Which jar a site belongs in is the same question app/repack.mjs already answers for a different reason (counting an operator's places as one,
 // not one per host it happens to use): `operatorOf` there already knows gmail.com, googleapis.com and accounts.google.com are one company, so a
-// Google sign-in in any of them lands in the one "google" lane, not three. Composed from there, not re-derived: a dynamic import, the one this file
+// Google sign-in in any of them is the one "google" sign-in, not three. Composed from there, not re-derived: a dynamic import, the one this file
 // already uses elsewhere (see desktop/claim-run.cjs), since this file stays plain CommonJS and that one is not.
 let operatorOf = null;
 async function laneKeyFor(urlOrHost) {
   operatorOf ||= (await import(pathToFileURL(path.join(__dirname, '..', 'app', 'repack.mjs')).href)).operatorOf;
-  const key = operatorOf(String(urlOrHost || '').replace(/^\./, ''));   // a cookie's own domain often has a leading dot ("this domain and under it"): operatorOf reads past it either way, but strip it for a clean lane name
+  const key = operatorOf(String(urlOrHost || '').replace(/^\./, ''));   // a cookie's own domain often has a leading dot ("this domain and under it"): operatorOf reads past it either way, but strip it for a clean name
   return key || '';
 }
-/** does this cookie mean the site now knows who you are, not just a passing preference? httpOnly (the page cannot even read it, so a server put it there on purpose) or one that
- *  outlives the browsing session (a plain "remembered" cookie) — either is worth a lane of its own. One the page set itself, gone when the tab closes, usually is not. */
-function looksLikeSignIn(cookie) { return !!(cookie && (cookie.httpOnly || cookie.session === false)); }
-/** may this sign-in use the lane it is asking for? `holds`: the sign-in the lane already belongs to, or '' for one that holds none yet. 'first' claims an empty lane; 'same' is
- *  already this lane's own and changes nothing; 'conflict' is a second, different sign-in asking for a lane that is already somebody else's — refused, and given one of its own instead. */
-function laneFit(holds, key) { return !key || holds === key ? 'same' : !holds ? 'first' : 'conflict'; }
-/** the partition a lane's own sign-in lives in, named from the lane key alone: the same site always lands in the same lane, restart or not, with
+// what a server sets on everybody who passes, signed in or not: robot checks and load balancers. regex-ok: cookie names, not language
+const EVERYBODY = /^(?:__cf|cf_|_cf|awsalb|awselb|bm_|ak_bmsc|_abck|datadome|incap_|visid_incap|nlbi_|_px)/i;
+const NAMED_FOR_IT = /(?:^|[-_.])(?:auth|session|sess|sid|token|login|logged|user|jwt)(?:[-_.]|$)/i;   // regex-ok: cookie names
+/** could this cookie be what keeps a person signed in? One the page itself cannot read (httpOnly: a server put it there on purpose), or one named for it; not one everybody gets.
+ *  A guess, and used as one: it decides when to offer or to ask, never what is copied. */
+function looksLikeSignIn(cookie) { return !!(cookie && !EVERYBODY.test(cookie.name || '') && (cookie.httpOnly || NAMED_FOR_IT.test(cookie.name || ''))); }
+/** is this the address of a sign-in page? For the ones with no password box on them (a code by mail, a passkey, "continue with ..."). regex-ok: address syntax */
+const isSignInPage = (url) => isWebUrl(url) && /(?:^|[/._-])(?:log[-_]?in|sign[-_]?in|signon|sso|oauth2?|authorize|auth)(?:[/._-]|$)/i.test(new URL(url).hostname + new URL(url).pathname);
+/** the address a cookie belongs to, as Electron wants it to set or remove one */
+const cookieAddress = (c) => `http${c.secure ? 's' : ''}://${String(c.domain || '').replace(/^\./, '')}${c.path || '/'}`;
+/** a cookie, as another jar is given it. One set for a single host stays so: naming its domain would widen it to every host under it, and a `__Host-` cookie would be refused outright. */
+const cookieCopy = (c) => ({ url: cookieAddress(c), name: c.name, value: c.value, ...(c.hostOnly ? {} : { domain: c.domain }), path: c.path, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite, ...(c.expirationDate ? { expirationDate: c.expirationDate } : {}) });
+/** the partition a site's kept sign-in lives in, named from the site alone: the same one, restart or not, with
  *  nothing else to remember. `persist:` (Electron's own prefix) because a sign-in is exactly the kind of thing worth keeping past a restart. */
 const lanePartition = (key) => `persist:foldbase-lane-${encodeURIComponent(key)}`;
 
-module.exports = { isWebUrl, originOf, permissionName, uniquePath, isProgram, shortcutOf, PERMISSIONS, TOR_PROXY, TOR_DOWN, torError, torDown, privateIcon, laneKeyFor, looksLikeSignIn, laneFit, lanePartition };
+module.exports = { isWebUrl, originOf, permissionName, uniquePath, isProgram, shortcutOf, PERMISSIONS, TOR_PROXY, TOR_DOWN, torError, torDown, privateIcon, laneKeyFor, looksLikeSignIn, isSignInPage, cookieAddress, cookieCopy, lanePartition };
