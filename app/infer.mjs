@@ -36,6 +36,7 @@
 // leaves its request unanswered; the asker, not a timer on the nodes, decides when it has waited enough: it withdraws that request and may ask again. A
 // request nobody claims is also sent to the next device the asker would choose (claimMs); the first to claim goes on and the rest are withdrawn.
 
+import { refuseOffDevice } from './ai-doors.mjs';
 import { deadSet } from './history.mjs';
 import { newBox, isHybridKey, sealRequest, openRequest, sealReply, openReply } from './infer-seal.mjs';
 
@@ -394,6 +395,7 @@ const chatOf = ({ system, prompt, messages }) => (messages ? [...(system ? [{ ro
 
 /** Ollama (https://ollama.com): /api/tags lists models, /api/show says what each can do, /api/chat runs one */
 export function ollama({ url = 'http://127.0.0.1:11434', model = '', fetch: f = globalThis.fetch } = {}) {
+  refuseOffDevice(url);
   const base = trim(url), can = new Map(), windows = {};   // can: model name + digest -> whether it can write text (asked once, not every pass), and its window
   const writes = async (m, signal) => {
     const name = m.name || m.model, key = `${name}\n${m.digest || ''}`;
@@ -438,6 +440,7 @@ export function ollama({ url = 'http://127.0.0.1:11434', model = '', fetch: f = 
 
 /** anything that speaks the OpenAI chat API on this computer or its network: llama.cpp's server, LM Studio, vLLM, Ollama's /v1. The key, if it needs one, comes from the node's own settings. */
 export function openaiCompatible({ url = 'http://127.0.0.1:8080/v1', model = '', key = '', fetch: f = globalThis.fetch } = {}) {
+  refuseOffDevice(url);
   const base = trim(url), head = { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) };
   return {
     kind: 'openai', url: base, def: model,

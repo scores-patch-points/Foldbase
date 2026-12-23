@@ -71,6 +71,7 @@ import * as Media from './media.mjs';window.EODB_MEDIA=Media;
 import * as Paths from './paths.mjs';window.EODB_PATHS=Paths;
 import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Screen from './screen.mjs';window.EODB_SCREEN=Screen;
+import * as Doors from './ai-doors.mjs';window.EODB_DOORS=Doors;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
 import * as Gdrive from './gdrive.mjs';window.EODB_GDRIVE=Gdrive;
@@ -2756,6 +2757,7 @@ async function askAgent(q,att,onChunk){
  let fs;try{fs=await agentSealedFs(cfg.root||'workspace');}
  catch(e){return no('The agent cannot open its workspace here: '+String(e&&e.message||e));}
  try{
+  if(!cfg.space)EODB_DOORS.refuseOffDevice(cfg.url,{base:location.href});
   // a model from the space is asked through the log (agent-door.mjs), folded; the address is a stand-in nothing is sent to
   const provider=cfg.space?{url:'https://space.invalid',model:cfg.model,stream:false}:{url:cfg.url,key:cfg.key,model:cfg.model,stream:true};
   const r=await window.Agent.run({provider,...(cfg.space?{fetchImpl:window.AgentDoor.spaceFetch(ENGINE)}:{}),fs,task:q,maxSteps:20,
@@ -4688,7 +4690,7 @@ function md(s){if(!s)return'';const codes=[],held=[],hold=h=>'\u0001'+(held.push
  t=t.replace(/((?:^\d+\.\s+.+(?:\n|$))+)/gm,(m)=>{const it=m.trim().split('\n').map(x=>'<li>'+x.replace(/^\d+\.\s+/,'')+'</li>').join('');return '<ol>'+it+'</ol>';});
  t=t.replace(/\u0000(\d+)\u0000/g,(m,i)=>'<pre class="code">'+esc(codes[+i])+'</pre>');
  return t.replace(/\n/g,'<br>').replace(/\u0001(\d+)\u0001/g,(m,i)=>held[+i]||'');}   // regex-ok: our own placeholder
-async function askModel(user,system,onChunk){const r=await fetch(EODB_MODEL.url+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:EODB_MODEL.model,stream:true,messages:[{role:'system',content:system||personaFor(user)},{role:'user',content:user}],options:{temperature:0.2}})});if(!r.ok)throw new Error('local model HTTP '+r.status);const reader=r.body.getReader(),dec=new TextDecoder();let buf='',full='';while(true){const {done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;let j;try{j=JSON.parse(line);}catch(e){continue;}const t=j.message&&j.message.content;if(t){full+=t;if(onChunk)onChunk(t);}if(j.done){const a=full.trim();if(!a)throw new Error('empty model response');return a;}}}const a=full.trim();if(!a)throw new Error('empty model response');return a;}
+async function askModel(user,system,onChunk){EODB_DOORS.refuseOffDevice(EODB_MODEL.url,{base:location.href});const r=await fetch(EODB_MODEL.url+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:EODB_MODEL.model,stream:true,messages:[{role:'system',content:system||personaFor(user)},{role:'user',content:user}],options:{temperature:0.2}})});if(!r.ok)throw new Error('local model HTTP '+r.status);const reader=r.body.getReader(),dec=new TextDecoder();let buf='',full='';while(true){const {done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;let j;try{j=JSON.parse(line);}catch(e){continue;}const t=j.message&&j.message.content;if(t){full+=t;if(onChunk)onChunk(t);}if(j.done){const a=full.trim();if(!a)throw new Error('empty model response');return a;}}}const a=full.trim();if(!a)throw new Error('empty model response');return a;}
 // The judge is The Fold's own falsifier (fold-chat-falsify-answer.js), bundled WITH the real Zenodotus/treebank
 // language priors (multilingual detection). Verdicts -> standings, exactly as the profile does.
 // The judge is 11 MB with its language priors and only a researched answer is graded by it, so it is fetched the first time one is asked for, never at startup. Without it an answer is simply ungraded.
