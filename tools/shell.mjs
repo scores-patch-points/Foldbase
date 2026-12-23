@@ -1,0 +1,45 @@
+// shell.mjs: the list of the app's own files, written into sw.js, so that opening it once is enough to open it with no network.
+//   node tools/shell.mjs          rewrite the list       node tools/shell.mjs --check    exit 1 if it is out of date
+// It follows every quoted relative path from the pages to a file that exists. CORE is taken when the worker is installed. LATER is large (the
+// document, sheet, PDF and picture editors) and is taken after the app has started, so that the first start does not wait for it.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'app');
+const ROOTS = ['index.html', 'versions.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const LATER = /^vendor\/(editors\/(docs|sheets|view|edit|edit-docx|edit-pdf|pdf-text|pdf\.worker|pdf-viewer|calendar|crypto)\.(js|css)|falsify\.js)$/;
+const NEVER = /^(test|e2e|setup\/wizard|vendor\/opencode\/bin|vendor\/tts\/(models|node_modules)|vendor\/editors\/(code|vs-)|config\.js$|sw\.js$)/;
+// named at run time, so no scan finds them
+const BY_NAME = fs.readdirSync(path.join(APP, 'vendor/editors')).map((n) => `vendor/editors/${n}`).filter((p) => LATER.test(p));
+
+export function shell() {
+  const seen = new Set(), queue = [...ROOTS, ...BY_NAME];
+  while (queue.length) {
+    const p = queue.pop(); if (seen.has(p) || NEVER.test(p)) continue;
+    let st; try { st = fs.statSync(path.join(APP, p)); } catch { continue; }
+    if (!st.isFile()) continue;
+    seen.add(p);
+    if (!/\.(html|m?js|css|webmanifest)$/.test(p) || (p.startsWith('vendor/') && st.size > 400_000)) continue;
+    const text = fs.readFileSync(path.join(APP, p), 'utf8');
+    for (const m of text.matchAll(/(?:["'`]|url\()((?:\.{1,2}\/)?(?!\/)[A-Za-z0-9_@.\/-]+\.(?:m?js|css|json|html|svg|png|woff2?|wasm|webmanifest))(?:["'`)?#])/g)) {
+      // as written beside the file that names it, and as a page at the app's root would read it
+      for (const at of [path.posix.join(path.posix.dirname(p), m[1]), path.posix.normalize(m[1].replace(/^\.\//, ''))]) if (!at.startsWith('..')) queue.push(at);
+    }
+  }
+  const all = [...seen].sort();
+  return { core: all.filter((p) => !LATER.test(p)), later: all.filter((p) => LATER.test(p)) };
+}
+
+export function written(src, lists = shell()) {
+  const list = (a) => `[${a.map((p) => `'./${p}'`).join(', ')}]`;
+  return src.replace(/(\/\/ shell:begin[^\n]*\n)[\s\S]*?(\/\/ shell:end)/, (_, a, b) => `${a}const SHELL = ['./', ${list(lists.core).slice(1)};\nconst LATER = ${list(lists.later)};\n${b}`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  const file = path.join(APP, 'sw.js'), was = fs.readFileSync(file, 'utf8'), now = written(was);
+  if (process.argv.includes('--check')) process.exit(was === now ? 0 : 1);
+  fs.writeFileSync(file, now);
+  const { core, later } = shell(), kb = (a) => Math.round(a.reduce((n, p) => n + fs.statSync(path.join(APP, p)).size, 0) / 1024);
+  console.log(`core ${core.length} files, ${kb(core)} KB; later ${later.length} files, ${kb(later)} KB`);
+}
