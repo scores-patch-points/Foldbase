@@ -37,7 +37,7 @@
 // request nobody claims is also sent to the next device the asker would choose (claimMs); the first to claim goes on and the rest are withdrawn.
 
 import { refuseOffDevice } from './ai-doors.mjs';
-import { ledger, inTurn } from './commons-ledger.mjs';
+import { ledger, inTurn, waitState } from './commons-ledger.mjs';
 import { enforced } from './release.mjs';
 import { deadSet } from './history.mjs';
 import { newBox, isHybridKey, sealRequest, openRequest, sealReply, openReply } from './infer-seal.mjs';
@@ -186,10 +186,23 @@ export function answerOf(space, id) {
   return a ? { entry: a.id, node: a.device, sealed: !!a.body.seal, error: a.body.error ? String(a.body.error) : '' } : null;
 }
 
+/** what was answered, oldest answer first, with how long each question waited */
+function answered(space) {
+  const { requests, done } = read(space), at = new Map(space.viewAll().map((e) => [e.id, e.ts])), out = [];
+  for (const r of requests) { const a = forIt(done, r)[0]; if (a && !a.body.error) out.push({ asker: deviceOf(r.by), server: a.device, at: at.get(a.id), wait: at.get(a.id) - at.get(r.entry) }); }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+/** how answering is going for the whole space now: 'ok' | 'strained' | 'unknown' (too little seen to say) */
+export function answerHealth(space, now = Date.now()) {
+  const at = new Map(space.viewAll().map((e) => [e.id, e.ts])), waiting = pending(space);
+  const oldest = waiting.reduce((m, r) => Math.max(m, now - at.get(r.entry) || 0), 0);
+  return { ...waitState(answered(space).map((a) => a.wait).filter((w) => w >= 0), oldest), waiting: waiting.length };
+}
+
 /** the space's shared books: storage and answers (commons-ledger.mjs) */
 export function books(space) {
-  const { requests, done } = read(space), answers = [];
-  for (const r of requests) { const a = forIt(done, r)[0]; if (a && !a.body.error) answers.push({ asker: deviceOf(r.by), server: a.device }); }
+  const answers = answered(space);
   const entries = space.viewAll().filter((e) => e.ok !== false).map((e) => ({ id: e.id, kind: e.op, by: e.writer, body: e.body, of: e.op === 'retract' ? [e.body.of] : e.of || [] }));
   return ledger(entries, answers);
 }
@@ -345,7 +358,7 @@ export async function serveOnce(space, { generate, signal = null } = {}) {
   if (!offer.models.length) return out;
   const me = deviceOf(space.writer), key = ownKey(space);
   const waiting = pending(space, (q) => (!q.seal || q.to === me) && (!q.model || offer.models.includes(q.model)));
-  for (const r of enforced() ? inTurn(waiting, books(space)) : waiting) {
+  for (const r of enforced() ? inTurn(waiting, books(space), answerHealth(space)) : waiting) {
     let opened = null, ctx = null;
     if (r.seal) {
       ctx = { log: space.logName, id: r.id, from: r.by, to: me, model: r.model };
