@@ -522,12 +522,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const p = new URLSearchParams(uri.split('?')[1] || ''); const mtu = Number(p.get('mtu')) || 200; const duty = p.has('duty') ? Number(p.get('duty')) : 0.01;
     return N.chunkedCarrier(N.politeCarrier(plain, { dutyCycle: duty }), { mtu });
   };
+  const mailboxUnder = (uri, keyHex) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => keyHex || (share && share.key) }); };
   /** the route as it was reached under an earlier key: the box that key opens */
-  const underKey = (uri, k) => Object.assign(openBox(uri) ? rawAdapters.mailbox(uri, k) : viaRelay(uri, k), { routeUri: boxedBase(uri) ?? uri });
+  const underKey = (uri, k) => Object.assign(openBox(uri) ? mailboxUnder(uri, k) : viaRelay(uri, k), { routeUri: boxedBase(uri) ?? uri });
   const rawAdapters = {
     relay: (uri) => viaRelay(uri),
     http: (uri) => viaRelay(uri),
-    mailbox: (uri, keyHex) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => keyHex || (share && share.key) }); },   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
+    mailbox: (uri) => mailboxUnder(uri),   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
     lora: (uri) => viaRelay(uri),
     outlook: (uri) => outlookCarrier(uri.slice('outlook:'.length)),   // the person's own Microsoft 365 / Outlook mailbox, through Graph
     jmap: (uri) => jmapCarrier(uri.slice('jmap:'.length)),   // a JMAP mailbox (Fastmail)
