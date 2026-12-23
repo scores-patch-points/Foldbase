@@ -12,6 +12,7 @@ const { app, clipboard, Menu, session, shell, WebContentsView } = require('elect
 const path = require('node:path');
 const { isProgram, isWebUrl, originOf, permissionName, shortcutOf, uniquePath, TOR_PROXY, torError, torDown, privateIcon, looksLikeSignIn, isSignInPage } = require('./browser-rules.cjs');
 const { createSignins } = require('./signins.cjs');
+const { createWatch } = require('./page-watch.cjs');
 const { createNetLog, kindFor } = require('./net-status.cjs');
 const { plainUserAgent, VISIBLE_IN_PAGE } = require('./page-rules.cjs');
 
@@ -66,6 +67,13 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     frame.tabs.forEach((tab) => { tab.view.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(0, Math.round(b.width)), height: Math.max(0, Math.round(b.height)) }); tab.view.setVisible(room && tab.id === frame.shown); });
   };
 
+  /** which hosts the page a tab is on has contacted, and how often: counts, in memory, until the tab goes to another page. For "What this page is doing". */
+  const talked = (details, host) => {
+    const owner = owners.get(details.webContentsId); if (!owner || !host) return;
+    const tab = owner.tab, page = details.resourceType === 'mainFrame'; if (page && (!tab.coming || tab.coming.id !== details.id)) tab.coming = { id: details.id, hosts: new Map() };   // counted for the page to come, which may never arrive
+    const hosts = page ? tab.coming.hosts : tab.talk, row = hosts.get(host) || { host, n: 0, sent: 0 }; if (!hosts.has(host) && hosts.size >= 1000) return;
+    row.n++; for (const part of details.uploadData || []) row.sent += part.bytes ? part.bytes.length : 0; hosts.set(host, row);
+  };
   const prepare = (part, jar = null) => {
     if (prepared.has(part)) return; prepared.add(part);
     // A page that says it is "Electron" or this app gets the pages built for something that is not a browser; it is Chromium, so it says so.
@@ -81,7 +89,9 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     part.setPermissionRequestHandler((contents, permission, callback, details) => {
       const owner = owners.get(contents.id); if (!owner || !permissionName(permission)) return callback(false);
       if (owner.tab.tor && permission === 'geolocation') return callback(false);   // where this computer is would undo what Tor is for
-      const request = `p${++requests}`; pending.set(request, { answer: callback, tab: owner.tab });
+      const request = `p${++requests}`; const ask = { permission, origin: originOf(details.requestingUrl || contents.getURL()), said: null };
+      if (owner.tab.asked.length < 100) owner.tab.asked.push(ask);
+      pending.set(request, { answer: (yes) => { ask.said = yes; callback(yes); }, tab: owner.tab });
       emit(owner.frame.window, { t: 'permission', id: owner.tab.id, origin: originOf(details.requestingUrl || contents.getURL()), permission, request });
     });
     // Quiet questions a page can ask without prompting (can I go full screen, may I write to the clipboard): the rest is "no" until asked properly.
@@ -92,6 +102,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     part.webRequest.onBeforeRequest((details, cb) => {
       let host = '';
       try { host = new URL(details.url).host; } catch { host = details.url; }
+      talked(details, host);
       net.log({ tabId: details.webContentsId, origin: details.initiator || '(nav)', action: 'net:' + details.resourceType, target: host, bytes: 0, dir: 'out', kind: kindFor(host, false), encrypted: false, keyId: '-', verdict: 'allow' });
       cb({});
     });
@@ -194,7 +205,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
   function makeTab(frame, id, { jar, loadUrl, first }) {
     const { isPrivate, tor, part } = jar;
     const view = new WebContentsView({ webPreferences: { session: part, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, safeDialogs: true, enableWebSQL: false, autoplayPolicy: 'document-user-activation-required' , spellcheck: !tor } });
-    const tab = { id, view, window: frame.window, isPrivate, tor, jar, login: null }, contents = view.webContents;
+    const tab = { id, view, window: frame.window, isPrivate, tor, jar, login: null, talk: new Map(), coming: null, asked: [], watch: createWatch(view.webContents) }, contents = view.webContents;
     tab.ready = jar.ready.then(() => first).then(() => {});
     jar.tabs.add(tab); frame.homes.set(id, jar); frame.tabs.set(tab.id, tab); owners.set(contents.id, { frame, tab });
     // a page learns the address of nobody on this computer's network through a call: only the public one is offered. In a Tor tab not even that one:
@@ -209,7 +220,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     contents.on('will-redirect', (e, url) => { if (!isWebUrl(url)) e.preventDefault(); });
     contents.on('did-start-loading', () => patch({ loading: true, error: null }));
     contents.on('did-stop-loading', () => { patch({ loading: false, ...position() }); look(tab).catch(() => {}); });
-    contents.on('did-navigate', () => { patch(position()); arrive(tab).catch(() => {}); }); contents.on('did-navigate-in-page', () => { patch(position()); setTimeout(() => look(tab).catch(() => {}), 700); });
+    contents.on('did-navigate', () => { tab.talk = tab.coming ? tab.coming.hosts : new Map(); tab.coming = null; tab.asked = []; patch(position()); arrive(tab).catch(() => {}); }); contents.on('did-navigate-in-page', () => { patch(position()); setTimeout(() => look(tab).catch(() => {}), 700); });
     contents.on('page-title-updated', (_e, title) => patch({ title }));
     contents.on('page-favicon-updated', (_e, icons) => patch({ icon: tab.isPrivate ? privateIcon(icons) : icons.find((i) => i.startsWith('https:') || i.startsWith('data:image/')) ?? null }));
     contents.on('did-finish-load', () => {   // sign-ins that stay: fill what this computer kept for this origin, and nothing else, never a private tab
@@ -270,7 +281,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
 
   /** the same tab, in another jar: its place and its name stay, everything the old jar held stays behind */
   function moveTab(frame, tab, jar, loadUrl, first) {
-    const old = tab.view.webContents, shown = frame.shown === tab.id, gone = closed(old);
+    const old = tab.view.webContents, shown = frame.shown === tab.id, gone = closed(old); tab.watch.stop();
     frame.window.contentView.removeChildView(tab.view); owners.delete(old.id); old.close(); frame.tabs.delete(tab.id);
     const fresh = makeTab(frame, tab.id, { jar, loadUrl, first });
     leaveJar(tab.jar, tab, gone).catch(() => {});
@@ -309,7 +320,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
   const close = async (window, id) => {
     await there(window, id);
     const frame = frameOf(window), tab = frame && frame.tabs.get(id); if (!frame || !tab) return;
-    frame.tabs.delete(id); const contents = tab.view.webContents; owners.delete(contents.id);
+    tab.watch.stop(); frame.tabs.delete(id); const contents = tab.view.webContents; owners.delete(contents.id);
     pending.forEach((entry, request) => { if (entry.tab !== tab) return; pending.delete(request); entry.answer(false); });   // a page waiting to be answered is told no, not left waiting for a tab that is gone
     if (!frame.window.isDestroyed()) frame.window.contentView.removeChildView(tab.view);
     const gone = closed(contents); contents.close(); await leaveJar(tab.jar, tab, gone);
@@ -331,6 +342,23 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
       load(t, url);
     },
     signin,
+    /** the "What this page is doing" panel opened on a tab, or closed: the page is watched only in between */
+    async watch(window, id, on) {
+      await there(window, id);
+      const f = frameOf(window); if (!f) return false; f.watching = on ? id : '';
+      f.tabs.forEach((t) => { if (t.id !== f.watching) t.watch.stop(); });
+      const t = on && f.tabs.get(id); return t ? t.watch.start() : false;
+    },
+    /** what the page in a tab is doing, as seen: names, addresses and counts (app/page-doing.mjs says what of it, in words) */
+    async doing(window, id) {
+      const f = frameOf(window), t = f && f.tabs.get(id); if (!t || f.watching !== id) return null;
+      const url = t.view.webContents.getURL(); if (!isWebUrl(url)) return null;
+      await t.watch.start(); const seen = await t.watch.look(); if (!t.view.webContents) return null;
+      if (f.watching !== id) t.watch.stop();   // closed meanwhile
+      return { url: originOf(url) + new URL(url).pathname, deep: !!seen, fromStart: !!(seen && seen.fromStart), listeners: seen ? seen.listeners : [], stored: seen ? seen.stored : [], prints: seen ? seen.prints : [],
+        cookies: (await t.jar.part.cookies.get({})).map((c) => ({ name: c.name, domain: c.domain, until: c.expirationDate || 0 })), talk: [...t.talk.values()].map((h) => ({ ...h, by: (seen && seen.by[h.host]) || [] })), asked: t.asked.map((a) => ({ ...a })),
+        gaps: seen ? [] : ['Its scripts could not be looked at: close the developer tools on this tab, then check again.'] };
+    },
     /** the sites with a kept sign-in; use one always, or only when asked; forget one */
     signins: async (window) => { const f = frameOf(window); await signins.ready; return f ? signins.list(f.keep) : []; },
     async keptSignin(window, site, what) {

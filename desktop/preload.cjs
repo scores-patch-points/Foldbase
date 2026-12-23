@@ -12,7 +12,7 @@ const xcall = (name, ...args) => ipcRenderer.invoke(XH + name, ...args);
 const chromium = (navigator.userAgent.split('Chrome/')[1] || '').split(' ')[0];
 
 const browser = {
-  features: ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'print', 'bookmarks', 'clear', 'send', 'signins'],
+  features: ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'print', 'bookmarks', 'clear', 'send', 'signins', 'watch'],
   surface: true,
   about: [
     'Pages are drawn by Chromium, the engine this app is built on: one sandboxed view for each tab.',
@@ -20,6 +20,7 @@ const browser = {
     'Every tab keeps its cookies and storage to itself, in memory, and they go when it closes. Pages opened from a tab share with it. A sign-in you keep is held apart, and used in a tab only when you say so.',
     'This does not make you a stranger from one tab to the next: every tab has this computer\u2019s address and this browser\u2019s look, and a site can know you by those.',
     'Private tabs keep nothing, and are never offered a sign-in you kept.',
+    'What this page is doing (in the menu) watches one tab, only while it is open. It takes names and counts, never what you type or what a page says, and keeps none of it.',
     'Logins you save live on this computer, sealed with its own key: the Logins panel fills them into the site they belong to.',
     'Extensions are unpacked folders you point at: they load on every start, into Foldbase\u2019s own window and not into the pages in tabs. A restart applies a change.',
     'Not done here: blocking third-party cookies.',
@@ -36,6 +37,9 @@ const browser = {
   /** your sign-in on the site a tab is on: 'use' the kept one here, 'always' or only 'sometimes', 'keep' the one just made or 'no', 'leave' it in this tab */
   signin: (id, what) => call('signin', id, what),
   signins: () => call('signins'),
+  /** "What this page is doing": watch a tab's page while the panel is open, and what was seen so far (names, addresses, counts) */
+  watch: (id, on) => call('watch', id, !!on),
+  doing: (id) => call('doing', id),
   keptSignin: (site, what) => call('keptSignin', site, what),
   continueWithoutTor: (id) => call('continueWithoutTor', id),
   print: (id) => call('action', id, 'print'),
