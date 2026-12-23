@@ -96,6 +96,11 @@ export async function serve(opts = {}) {
   const private_ = !!opts.private;
   const W = opts.open || opts.winter ? Work.settings(opts.work || {}) : null;   // CHANGE (7): a mailbox nobody owns
   let used = walk(objectsDir).reduce((n, o) => n + o.size, 0);
+  // what each box holds, so that a box above the usual pays more (commons-member.mjs). The line is worked out again at most once a minute.
+  const Member = W ? await import('../commons-member.mjs') : null, held = new Map();
+  if (W) for (const o of walk(path.join(objectsDir, 'box'))) { const b = o.name.split('/')[0]; held.set(b, (held.get(b) || 0) + o.size); }
+  let line = null, lineAt = 0;
+  const usual = () => { if (Date.now() - lineAt >= (opts.lineMs ?? 60_000)) { line = Member.lineOf([...held.values()]); lineAt = Date.now(); } return line; };
   // CHANGE (8): loaded only when asked for, so that a mailbox installed on its own still starts
   const store = opts.winter ? (await import('../commons-winter.mjs')).winter({ datadir, ceiling: opts.winter, held: () => used, ...(opts.everyMs ? { everyMs: opts.everyMs } : {}), ...(opts.statfs ? { statfs: opts.statfs } : {}) }) : null;
   const quotaNow = () => (store ? store.quota() : opts.quota || 1_000_000_000_000);   // 1 TB
@@ -154,7 +159,7 @@ export async function serve(opts = {}) {
             const no = (code, message) => { req.resume(); fail(res, code, message); };
             if (!Number.isSafeInteger(declared) || declared < 0) return no(411, 'length required');
             if (declared > maxObject) return no(413, `object over ${maxObject} bytes`);
-            const L = { totalBytes: quota, boxes: 0 }, bits = Math.max(1, Work.price(W, L, { size: declared, isNew: false, used: W.freeBytes, total: used }));
+            const L = { totalBytes: quota, boxes: 0 }, bits = Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + declared);
             if (!Work.paysFor(req.headers[Work.WORK_HEADER], { box: 'mailbox', name, size: declared, bits, now: Date.now() })) { req.resume(); return send(res, 428, Buffer.from(Work.ask(bits, Date.now()))); }
             if (Work.room(W, L, { size: declared, total: used, paid: true })) return no(413, 'quota exceeded');
           }
@@ -174,6 +179,7 @@ export async function serve(opts = {}) {
               fs.mkdirSync(path.dirname(full), { recursive: true });
               fs.writeFileSync(full, blob, { flag: 'wx' });
               used += blob.length;
+              if (box) held.set(box, (held.get(box) || 0) + blob.length);
               send(res, 201, { name, size: plain.length, stored: blob.length });
             } catch (e) { fail(res, 500, String(e.message || e)); }
           });
