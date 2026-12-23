@@ -12,6 +12,8 @@ import { pull as pullFetch } from './pull.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
 import { DAY, DEFAULTS, limits as limitsOf, fromVars, mayPut, mayPair, expired } from './limits.mjs';
 import * as Work from './relay-work.mjs';
+import { makeCarryStore, carryAnswer, RECORD, POST_MOST } from './carry-store.mjs';
+import { sha256 } from './vendor/pharos/core.mjs';
 
 const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
 
@@ -19,7 +21,8 @@ const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
  * the relay calls over memory, shared with serve.mjs. handle(req, res, url, send) is false when the address is not one of them.
  * `limits` are limits.mjs's: unset, a quarter of this machine's memory is the most it holds and a box nobody touches for 90 days goes (typed gap: our guesses). `now` is the clock, for tests.
  */
-export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOptions = {}, limits: given = {}, now = Date.now, work = null } = {}) {
+export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOptions = {}, limits: given = {}, now = Date.now, work = null, carry = !ownerKey, trustProxy = false } = {}) {
+  const carried = carry ? makeCarryStore({ now }) : null;   // the common carry (carry-store.mjs): for anyone, so a relay with an owner key takes it only when told to
   const L = limitsOf(given, { ...DEFAULTS, totalBytes: Math.floor(os.totalmem() / 4), idleMs: 90 * DAY });
   const W = work && !ownerKey ? Work.settings(work) : null;   // a relay whose owner says who may start a box asks nobody for work
   const boxes = new Map();   // box -> Map(name -> bytes)
@@ -116,6 +119,19 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
     /** everything held, by name, whichever box it is in: for tests that check what a relay can see */
     get store() { const all = new Map(); for (const b of boxes.values()) for (const [n, v] of b) if (!all.has(n)) all.set(n, v); return all; },
     handle(req, res, u, send) {
+      if (u.pathname === '/carry') {
+        if (!carried) { send(404, 'not found'); return true; }
+        const answerWith = (body) => { const r = carryAnswer(carried, req.method, u, body, clientAddress(req, { trustProxy })); send(r.status, Buffer.from(r.body), 'application/octet-stream'); };
+        if (req.method !== 'POST') { answerWith(null); return true; }
+        read(req, POST_MOST * RECORD, send, (body) => {
+          if (W) {   // every post costs a little work: what stands between one sender and everyone's room
+            const bits = W.unitBits, name = Buffer.from(sha256(body)).toString('hex');
+            if (bits && !Work.paysFor(u.searchParams.get('w'), { box: 'carry', name, size: body.length, bits, now: now() })) return send(428, Work.ask(bits, now()));
+          }
+          answerWith(body);
+        });
+        return true;
+      }
       // /pull?u=<link>: fetch a shared link FOR the caller, from a short list of named platforms only (pull.mjs), so the platform sees this relay and not the person
       if (u.pathname === '/pull') {
         if (req.method !== 'GET') { send(405, 'method not allowed'); return true; }
@@ -131,9 +147,9 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
   };
 }
 
-export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, allowFrom = '', trustProxy = false, pullOptions, limits, now, work } = {}) {
-  const calls = relayCalls({ maxBytes, ownerKey, pullOptions, limits, now, work }), gate = Array.isArray(allowFrom) ? allowFrom : parseAllow(allowFrom);
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS', 'access-control-allow-headers': '*', 'access-control-max-age': '600' };
+export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, allowFrom = '', trustProxy = false, pullOptions, limits, now, work, carry } = {}) {
+  const calls = relayCalls({ maxBytes, ownerKey, pullOptions, limits, now, work, carry, trustProxy }), gate = Array.isArray(allowFrom) ? allowFrom : parseAllow(allowFrom);
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, PUT, POST, DELETE, OPTIONS', 'access-control-allow-headers': '*', 'access-control-max-age': '600' };
   const server = http.createServer((req, res) => {
     const send = (code, body, type = 'text/plain') => { res.writeHead(code, { ...cors, 'content-type': type }); res.end(body); };
     if (!allows(gate, clientAddress(req, { trustProxy }))) return send(403, 'This relay answers only on its own network.');   // before anything is looked at: not even a preflight
@@ -148,7 +164,7 @@ export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, a
 if (import.meta.url === `file://${process.argv[1]}`) {
   const ownerKey = process.env.EODB_RELAY_KEY || '';
   const work = ownerKey || process.env.EODB_WORK === '0' ? null : Work.fromVars(process.env, 'EODB_');
-  const r = await startRelay({ port: Number(process.argv[2] || 8853), host: process.argv[3] || '127.0.0.1', ownerKey, allowFrom: process.env.EODB_ALLOW_FROM || '', trustProxy: process.env.EODB_TRUST_PROXY === '1', limits: fromVars(process.env, 'EODB_'), work });
+  const r = await startRelay({ port: Number(process.argv[2] || 8853), host: process.argv[3] || '127.0.0.1', ownerKey, allowFrom: process.env.EODB_ALLOW_FROM || '', trustProxy: process.env.EODB_TRUST_PROXY === '1', ...(process.env.EODB_CARRY ? { carry: process.env.EODB_CARRY !== '0' } : {}), limits: fromVars(process.env, 'EODB_'), work });
   const mb = (n) => (n ? `${Math.round(n / 1048576)} MB` : 'no limit'), L = r.limits;
   console.log(`blind relay listening on ${r.url} (memory only; stores sealed bytes, never reads them${ownerKey ? '; new spaces only with the owner key' : ''}${work ? '; new spaces and large puts cost the sender some work' : ''}${process.env.EODB_ALLOW_FROM ? '; answers only ' + process.env.EODB_ALLOW_FROM : ''}; one space up to ${mb(L.boxBytes)}, ${L.boxes || 'any number of'} spaces, ${mb(L.totalBytes)} in all${L.idleMs ? `, a space nobody touches for ${Math.round(L.idleMs / 86400000)} days goes` : ''})`);
 }

@@ -113,6 +113,7 @@ const framed=new URLSearchParams(location.search).get('framed');
 const spaceName=()=>framed||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||(JSON.parse(localStorage.getItem('eodb-spaces')||'[]')[0])||'Work';
 import * as Passkey from './keys/con-figure/passkey.mjs';window.EODB_PASSKEY=Passkey;
 import * as Stay from './keys/sig-figure/stay.mjs';
+import {coverNode,coverChoice,coverWords,coverMeter} from './cover.mjs';window.EODB_COVER={choice:coverChoice,words:coverWords,meter:coverMeter};
 import {nudge as safetyNudge} from './safety-nudge.mjs';window.EODB_NUDGE=safetyNudge;
 // is this the password of the open space? asked before a passkey is made to stand in for it
 window.EODB_CHECKPW=async(password)=>{const space=window.__SPACE||spaceName();try{const s=await B.openBrowserStore({name:space,backend:(await B.autoBackend('eodb-log-'+space)).backend,passphrase:password});s.close();return true;}catch(e){if(e&&e.code==='WRONG_PASSPHRASE')return false;throw e;}};
@@ -129,7 +130,8 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  const [log,blobs]=unsaved?[{backend:B.memoryBackend()},{backend:B.memoryBackend()}]:kept;window.__SPACE=space;if(!framed&&!(join&&!open.joined))sessionStorage.setItem('eodb-space',space);   // a join becomes this tab's space when it has worked, not before; and once the link has got this device in, no later open uses it
  // what is read from elsewhere is kept here, sealed, by how often and how lately it is read; the history stays on this device
  const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
- window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText&&!open.joined?{beside:{text:besideText,shown:(t,o)=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia,o)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
+ const cover=unsaved||framed?{}:coverNode(typeof DEFAULT_ROUTES==='undefined'?window.EODB_ROUTES||[]:DEFAULT_ROUTES);
+ window.__ENGINE_READY=openSpace({...cover,cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText&&!open.joined?{beside:{text:besideText,shown:(t,o)=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia,o)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
@@ -3006,7 +3008,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  P.routes=vRoutes();
  P.direct=vDirect();
  P.video=vVideoRelay();
- P.security=vSecurity();P.moreSecurity=vSecurity('more');
+ P.cover=vCover();P.security=vSecurity();P.moreSecurity=vSecurity('more');
  P.access=vAccess();P.passkey=vPasskey();
  P.version=vVersion();
  h+='<div class="gt">VOICE NOTES</div><div class="card"><label class="mrow">'+ic('microphone')+'<span>Transcribe on this device<div class="note">Downloads a speech model once (English), then works without sending audio anywhere.</div></span><input type="checkbox"'+(autoTranscribe()?' checked':'')+' onchange="setAutoTranscribe(this.checked)"></label></div>';
@@ -3030,7 +3032,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  const SHORT={profile:'Your name, and how you sign in',devices:'Which devices have this space',who:'Who can read or change it',conn:'Services you have logged into',backup:'Where copies are kept',security:'What protects this space',look:'Theme, colour and menus',more:'Assistants, voice notes, version'};
  const nav='<nav class="setlist" aria-label="Settings sections">'+SECS.map(([k,l,i])=>'<button class="'+(sec===k?'on':'')+'"'+(sec===k&&U.setsec?' aria-current="page"':'')+' onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'<small>'+SHORT[k]+'</small></span><i>'+ic('caret-right')+'</i></button>').join('')+'</nav>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
-const body={profile:P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),conn:vConnections(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
+const body={profile:P.name+P.you+P.access+P.passkey,devices:P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),who:vWhoSees(),conn:vConnections(),backup:P.routes+vBridge()+vSharing()+P.byfile,security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.cover+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():'')}[sec]||'';
   const LEAD={profile:'Who you are in this space, and how you sign in.',devices:'Which devices have this space, and how to add one.',who:'Who can read, change or keep this space, in plain words.',conn:'Which services you have logged into on this device, and what each login may do.',backup:'Where copies are kept, and how to share.',security:'What protects this space, and what this browser can do.',look:'How Foldbase looks, and which menus show.',more:'Assistants, voice notes, the app version and the extension.'}[sec];
   return '<h1>Settings</h1>'+'<div class="setwrap'+(U.setsec?' open':'')+'">'+nav+'<section class="setpane"><button class="setback" onclick="setBack()">'+ic('arrow-left')+' Settings</button><h2 class="settitle">'+SECS.find(x=>x[0]===sec)[1]+'</h2>'+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body+'</section></div>';}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
@@ -3056,6 +3058,9 @@ async function netStripTick(){
   }catch(e){/* the strip keeps its last numbers; the card below is still the truth */}
 }
 if(!window.EODB_NET_TIMER){window.EODB_NET_TIMER=setInterval(netStripTick,5000);}
+/* cover traffic (cover.mjs): on by default, its cost said, changed here. It takes effect when the page is loaded again. */
+function vCover(){const C=window.EODB_COVER;if(!C)return '';const now=C.choice();
+ return '<div class="gt">COVER TRAFFIC</div><div class="card">'+['normal','metered','off'].map(k=>'<label class="mrow"><input type="radio" name="cover" '+(now===k?'checked':'')+' onchange="localStorage.setItem(\'eodb-chatter\',\''+k+'\');location.reload()"><span><b>'+C.words(k).name+'</b><div class="note">'+esc(C.words(k).says)+'</div></span></label>').join('')+'<div class="note u-mb8">While this is on you also pass along sealed pieces for people you do not know, in memory only. You cannot open them or tell whose they are. '+esc(C.meter())+'</div><div class="note">It only runs while Foldbase is open. It does not hide that you use Foldbase, or your network address, from the relays. A relay that keeps your space can still tell which devices share it, and a relay sees which address first posted each sealed piece.</div></div>';}
 function vWhoSees(){
   if(!EXPO)return '<div class="note">Loading\u2026</div>';
   try{

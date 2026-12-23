@@ -24,11 +24,12 @@ It needs Caddy already answering for the host (`CARRIER_HOST`, default `matrix.f
 | bytes a day, in and out | 20000 MB | 429 |
 | memory, processor | 384 MB, 30% of one | systemd |
 | one request | 8 cells of 4 KiB | 413 |
+| one network address | 600 cells an hour | 429 |
 
 ## For strangers to reach it
 A public DNS name, TLS on 443 (a page served over https cannot call plain http), and the address in the app's list of default places, the same list for everyone. Until it is in that list nothing uses it. Anyone on the internet can then post and take.
 
 ## What that shows
-The server's address and the domain's owner are public. The machine and Caddy see each caller's network address while the request is open; neither writes it down as set up here, but the hosting company can watch the network. The bytes on disk are sealed cells, but they are bytes strangers sent, and nothing stops a stranger from sending readable ones: they sit for at most three hours, cannot be fetched by name, and go out mixed in order to whoever asks next.
+The server's address and the domain's owner are public. The machine and Caddy see each caller's network address while the request is open; neither writes it down as set up here (the carrier keeps, in memory for an hour, how many cells each address posted, under a salt that changes with the hour, to stop one sender filling it), but the hosting company can watch the network. The bytes on disk are sealed cells, but they are bytes strangers sent, and nothing stops a stranger from sending readable ones: they sit for at most three hours, cannot be fetched by name, and go out mixed in order to whoever asks next.
 
 A machine at home can be a carrier only with a public address or a forwarded port, a name and a certificate, and that shows your home's address to everyone: not recommended.

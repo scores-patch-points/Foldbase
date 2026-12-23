@@ -129,6 +129,15 @@ export function makePulse(o = {}) {
     return P;
   }
 
+  // `offbeat`: file objects and key records (`blob/`, `key/`) go straight to the place, so that files sync and eras can still be ended, and are SEEN to go. Everything else asked of the raw place stays dark.
+  const BESIDE = /^(blob|key)\//;   // regex-ok: object name format
+  const beside = (P, raw) => {
+    const only = (op) => (n, ...a) => (BESIDE.test(n) ? raw[op](n, ...a) : P.dark[op](n, ...a));
+    const out = { list: () => P.facade.list(), get: only('get'), putNew: only('putNew') };
+    if (typeof raw.del === 'function') out.del = only('del');
+    return out;
+  };
+
   // ---- the schedule: nothing in a tick's work is read before the next tick is set ----
   function arm(P, at) {
     P.nextAt = at;
@@ -224,6 +233,9 @@ export function makePulse(o = {}) {
         P.tried.set(n, (P.tried.get(n) || 0) + 1);
         jobs.push(begin(() => P.inner.get(n)).then((bytes) => { if (bytes) { P.keep(n, bytes); P.wants.delete(n); P.tried.delete(n); P.fetched++; } }, fail));
       }
+      // `padReads`: a tick fetches exactly `reads` objects, whether or not anybody wrote. Without it the count follows other devices' writes, and a watcher pairs the two by it. What is fetched to make up the number is
+      // a listed object again (or a name that is not there, when nothing is listed), and is thrown away.
+      if (o.padReads) { const all = [...P.snap]; while (jobs.length < reads) jobs.push(begin(() => P.raw.get(all.length ? all[Math.floor(P.rand() * all.length)] : P.cover ? P.cover.dummy : `${prefix}none`)).catch(() => {})); }
       await Promise.allSettled(jobs);
       if (P.tried.size > 4096) P.tried.clear();
     }
@@ -255,7 +267,7 @@ export function makePulse(o = {}) {
         if (P.writeOnly && !P.snap) P.snap = new Set();   // a drop that cannot be listed: nothing to wait for
         if (P.writeOnly) P.facade.verify = false; else delete P.facade.verify;
         if (t.devices || !P.snap) continue;
-        out.push({ ...r, carrier: P.facade, raw: P.dark, records: P.records });
+        out.push({ ...r, carrier: P.facade, raw: o.offbeat ? beside(P, r.raw) : P.dark, records: P.records });
       }
       return out;
     },
