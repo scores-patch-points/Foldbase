@@ -961,12 +961,9 @@ function vStorage(){
   +devs.filter(d=>d&&d.pub!==me).map(d=>row(d.mirror?'eye':'broadcast',esc(personName(d)||d.device||'Device'),specLine(saidBy(String(d.pub||'')).res)+can(does(String(d.pub||''),[...(keeps(String(d.pub||'').slice(0,8))?['Storage']:[]),...(d.alwaysOn?['Always on']:[])])),'')).join('')+'</div>';
  return h;}
 function vNetwork(){
-  const g=ENGINE.networkGraph(),routes=g.nodes.filter(n=>n.kind==='transport');
-  const kindName={nearby:'Nearby phone',webrtc:'Straight to a device',relay:'Online relay',http:'Online relay',mailbox:'Mailbox',filen:'Filen',outlook:'Microsoft 365',jmap:'Fastmail',gdrive:'Google Drive',matrix:'Your Matrix server',direct:'Direct link',reticulum:'Radio mesh',lxmf:'Radio mesh',lora:'Radio gateway'};
-  const route=n=>{const t=String(n.label||''),k=t.split(/[\s:·]/)[0],host=(t.match(/https?:\/\/([^\/\s#]+)/)||[])[1]||'';return {name:kindName[k]||'Connection',host,ok:n.ok!==false};};
-  const R=routes.map(route),up=R.filter(r=>r.ok).length,linked=!!ENGINE.report().share,byHand=!!(linked&&ENGINE.report().share.byHand);
+  const linked=!!ENGINE.report().share;
   let h='<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>')+'</span></div>';
-  h+='<div class="nstat '+(!linked||byHand?'solo':up?'ok':'bad')+'">'+ic(!linked?'lock-simple':byHand?'upload-simple':up?'check-circle':'warning')+'<div><b>'+(!linked?'Only on this device':byHand?'Moves by file':up?'Connected':'Not connected')+'</b></div></div>';
+  h+=devMapBox();
   h+=stuckList();
   h+=booksCard();
   try{if(SM&&ENGINE.syncMap().devices.length>1)h+=SM.syncCard(ENGINE.syncMap(),{esc,ic,ago});}catch(e){console.warn('sync map:',e&&e.message||e);}
@@ -982,10 +979,22 @@ function vNetwork(){
   const clouds=ENGINE.relays().filter(r=>r.cloudflare);
   ENGINE.identifyRelays().then(learnt=>{if(learnt&&U.sel==='net')render();});
   if(clouds.length)h+='<div class="gt">CLOUDFLARE INSTANCES</div>'+clouds.map(r=>'<div class="lrow"><div class="lmain nrt"><i class="dot '+(r.ok?'ok':r.ok===false?'down':'')+'"></i><span><b>'+esc(r.host)+'</b>'+(r.at?'<small>Checked '+esc(ago(r.at))+'</small>':'')+'</span><em>'+(r.ok?'Working':r.ok===false?'Not reachable':'Not tried yet')+'</em></div></div>').join('');
-  const rest=R.filter(r=>!(r.name==='Online relay'&&clouds.some(c=>c.host===r.host)));
-  if(rest.length)h+='<div class="gt">HOW THEY CONNECT</div>'+rest.map(r=>'<div class="lrow"><div class="lmain nrt"><i class="dot '+(r.ok?'ok':'down')+'"></i><span><b>'+esc(r.name)+'</b>'+(r.host?'<small>'+esc(r.host)+'</small>':'')+'</span><em>'+(r.ok?'Working':'Not reachable')+'</em></div></div>').join('');
   return top+(h?'<details class="lgadv"><summary class="note">Advanced</summary>'+h+'</details>':'');
 }
+/* the connection map (devmap.mjs): drawn from what the engine saw each route do. Redrawn only when something changes, so its animations run on; the times are filled in every second. */
+let DM=null,DM_LAST='';import('./devmap.mjs').then(m=>{DM=m;if(U.sel==='net')render();}).catch(e=>console.warn('map:',e&&e.message||e));
+function devMapHtml(){try{return DM&&ENGINE.linkMap?DM.mapHtml(DM.deviceMap(ENGINE.linkMap(),devMapSync()),{esc,ic}):'';}catch(e){console.warn('map:',e&&e.message||e);return '';}}
+/* the sync map reads the whole log, so it is asked again only when the log has grown or after a few seconds, not at every tick */
+let DM_SYNC=null,DM_SYNC_AT='';
+function devMapSync(){const k=LOG.length+':'+Math.floor(Date.now()/5000);if(k!==DM_SYNC_AT){DM_SYNC_AT=k;DM_SYNC=ENGINE.syncMap();}return DM_SYNC;}
+function devMapPick(k){for(const d of document.querySelectorAll('#devmap .dm-route'))if(d.dataset.k===k){d.open=true;d.scrollIntoView({block:'center'});d.querySelector('summary').focus({preventScroll:true});}}
+function devMapBox(){DM_LAST=devMapHtml();setTimeout(devMapTick,0);return '<div id="devmap">'+DM_LAST+'</div>';}
+function devMapTick(){const el=document.getElementById('devmap');if(!el||!DM)return;
+ const next=devMapHtml();
+ if(next!==DM_LAST){const open=new Set([...el.querySelectorAll('details[open]')].map(d=>d.dataset.k)),at=document.activeElement&&el.contains(document.activeElement)?document.activeElement.parentElement.dataset.k:null;DM_LAST=next;el.innerHTML=next;
+  for(const d of el.querySelectorAll('details')){if(open.has(d.dataset.k))d.open=true;if(at&&d.dataset.k===at)d.querySelector('summary').focus({preventScroll:true});}}
+ const now=Date.now();for(const s of el.querySelectorAll('[data-since],[data-until]')){const w=s.dataset.until?DM.timeWords(+s.dataset.until,now,true):DM.timeWords(+s.dataset.since,now);if(s.textContent!==w)s.textContent=w;}}
+if(!window.EODB_MAP_TIMER)window.EODB_MAP_TIMER=setInterval(()=>{if(U.sel==='net'&&!document.hidden)devMapTick();},500);
 function markMirror(pub,on){try{ENGINE.markAlwaysOn(pub,on);}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 /* ================= render ================= */
 /* ---- the back gesture goes to the page before, not out of the app ---- */

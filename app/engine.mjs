@@ -18,6 +18,7 @@ import { vetRoute, hostsOf, isLoopbackRoute, internalHost, unreachableHere, rout
 import { ids as networkIds, nodeId as nodeIdOf } from './network-id.mjs';
 import { plan as networkPlan } from './network-plan.mjs';
 import { routeMemory, unreachable } from './route-memory.mjs';
+import { routeActivity } from './route-activity.mjs';
 import * as Sw from './sweep.mjs';
 import { makePlaceCare } from './place-care.mjs';
 import { makeReaper, deleteLines } from './place-delete.mjs';
@@ -594,6 +595,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         const b = new Uint8Array(await r.arrayBuffer()); if (b.length > DROP_MAX) return null; try { return await N.openBytes(key, 'eodb-signal/1', label, b); } catch (e) { return null; } },
     };
   };
+  // What each route is doing now, for the Devices page's map (route-activity.mjs). Attempts are counted where they are made: `guard` and `track` for the routes that carry the space, `intro` for the notes that introduce devices.
+  const activity = routeActivity();
   // PAIR BY HAND. The same signed introduction as the relay's drop, carried by the person as a text code, so two devices that hold each other's grants can connect with no relay at all. It is sealed
   // under the space key with the kind of message in what is authenticated (`eodb-hand/1|offer`), so a code seen by anyone else shows nothing (it holds the sender's network addresses) and an
   // offer cannot be passed off as an answer. Text, because a person carries it: a message, AirDrop, a note.
@@ -677,20 +680,21 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   const apDrop = (url, label) => sealedDrop((n) => apAt(url).put(n), (d, since) => apAt(url).notes(d, since), apTaken, label);
   const atDrop = (url, label) => sealedDrop((n) => atAt(url).put(n), (d, since) => atAt(url).query(d, since), atTaken, label);
+  const uriOf = (base) => [...(share ? share.routes : []), ...learnedVetted()].find((u) => (u.startsWith('relay:') && u.slice(6) === base) || (u.startsWith('http:') && u.slice(5) === base)) || `relay:${base}`;
   const intro = {
     async put(label, bytes) {
       let via = null, last = new Error('no relay to introduce through');
-      for (const base of introducers()) { try { await drop(base, `direct|${label}`).put(bytes); via = base; break; } catch (e) { last = e; } }
+      for (const base of introducers()) { try { await activity.run(uriOf(base), 'drop', () => drop(base, `direct|${label}`).put(bytes), { intro: true }); via = base; break; } catch (e) { last = e; } }
       for (const [relays, make, name] of [[nostrRelays(), nostrDrop, 'nostr'], [apRelays(), apDrop, 'ap'], [atRelays(), atDrop, 'atproto']]) {
-        const sent = await Promise.allSettled(relays.map((url) => make(url, `direct|${label}`).put(bytes)));
+        const sent = await Promise.allSettled(relays.map((url) => activity.run(`${name}:${url}`, 'drop', () => make(url, `direct|${label}`).put(bytes), { intro: true })));
         if (sent.some((r) => r.status === 'fulfilled')) via = via || name; else if (sent.length) last = sent[0].reason;
       }
       if (via) return via; throw last;
     },
     async take(label, via) {
-      for (const base of via && via !== 'nostr' && via !== 'ap' && via !== 'atproto' ? [via] : introducers()) { try { const bytes = await drop(base, `direct|${label}`).take(); if (bytes) return { bytes, via: base }; } catch (e) { /* that relay is away */ } }
+      for (const base of via && via !== 'nostr' && via !== 'ap' && via !== 'atproto' ? [via] : introducers()) { try { const bytes = await activity.run(uriOf(base), 'take', () => drop(base, `direct|${label}`).take(), { intro: true }); if (bytes) return { bytes, via: base }; } catch (e) { /* that relay is away */ } }
       for (const [relays, make, name] of [[nostrRelays(), nostrDrop, 'nostr'], [apRelays(), apDrop, 'ap'], [atRelays(), atDrop, 'atproto']]) {
-        for (const url of relays) { try { const bytes = await make(url, `direct|${label}`).take(); if (bytes) return { bytes, via: name }; } catch (e) { /* that introducer is away */ } }
+        for (const url of relays) { try { const bytes = await activity.run(`${name}:${url}`, 'take', () => make(url, `direct|${label}`).take(), { intro: true }); if (bytes) return { bytes, via: name }; } catch (e) { /* that introducer is away */ } }
       }
       return null;
     },
@@ -790,8 +794,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const go = async (op, call) => {
       if (!memory.allow(uri)) throw Object.assign(new Error(memory.why(uri)), { backoff: true });   // fails at once, so the others are not held up behind it
       const t0 = Date.now();
-      try { const r = await call(); memory.answered(uri, op === 'list' ? Date.now() - t0 : undefined); return r; }
-      catch (e) { if (unreachable(e)) memory.missed(uri, e); else memory.answered(uri); throw e; }
+      const done = activity.begin(uri, op);
+      try { const r = await call(); memory.answered(uri, op === 'list' ? Date.now() - t0 : undefined); done(null, op !== 'get' || !!r); return r; }
+      catch (e) { if (unreachable(e)) memory.missed(uri, e); else memory.answered(uri); done(unreachable(e) || op === 'list' ? e : null); throw e; }
     };
     const g = Object.create(c); g.routeUri = boxedBase(uri) ?? uri;   // its own address: what salts the names sealed on a route with no account (net.mjs)
     for (const k of ['list', 'get', 'putNew', 'del', 'erase', 'fetchable', 'compact', 'compactIfDue']) if (typeof c[k] === 'function') g[k] = (...a) => go(k, () => c[k](...a));
@@ -801,6 +806,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // (`stuck`), not as a route that is down.
   const track = (uri, c) => { const mark = (ok, err) => { if (err && err.status === 403 && boxedBase(uri) !== null) needsKey.add(uri); routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), at: Date.now() }); };
     return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0; try { const r = await c.list(); mark(true); if (listFailed.delete(uri)) clearWaits(uri); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); listFailed.add(uri); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
+  // the same carrier with its calls counted, for the connections that are not guarded (a device connected straight, a phone beside this one)
+  const watched = (uri, c) => { const w = Object.create(c); for (const k of ['list', 'get', 'putNew']) if (typeof c[k] === 'function') w[k] = (...a) => activity.run(uri, k, () => c[k](...a)); return w; };
   const resetKeys = () => { spaceKey = null; spaceKeyHex = null; nameKey = null; blobNames.clear(); if (hub) hub.reset(); for (const uri of [...made.keys()]) if (keyed(uri)) made.delete(uri); };   // a new key opens a new box, and connected devices meet again under it
   let blobApiRef = null;
   const syncState = { timer: null, busy: false, last: null, error: null, quarantined: 0, known: new Set(), policy: null };
@@ -876,7 +883,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const uri of uris) { const scheme = uri.split(':')[0]; const make = rawAdapters[scheme]; if (!make || isHand(uri)) continue;
       const no = refusedHere(uri); if (no) { routeHealth.set(uri, { ok: false, error: `refused: ${no}`, at: Date.now() }); continue; }   // a link's route too
       // connected browsers: devices, so they are sent to and taken from, but nothing stays there (`direct`: what they hold is in their memory)
-      if (isDirect(uri)) { const peers = await make(uri); const links = orderDirectPeers(peers ? peers.links() : [], { myDevices, reluctanceOf: (id) => peerReluctance.level(id) }); for (const l of links) out.push({ uri: l.uri, raw: l.raw, node: l.node, live: true, direct: true, carrier: track(l.uri, N.segmentCarrier(l.raw, key, keyId(share.key), null, era.keys)) }); continue; }
+      if (isDirect(uri)) { const peers = await make(uri); const links = orderDirectPeers(peers ? peers.links() : [], { myDevices, reluctanceOf: (id) => peerReluctance.level(id) }); for (const l of links) out.push({ uri: l.uri, raw: watched(l.uri, l.raw), node: l.node, live: true, direct: true, carrier: track(l.uri, N.segmentCarrier(watched(l.uri, l.raw), key, keyId(share.key), null, era.keys)) }); continue; }
       try { const made1 = made.get(uri) || guard(uri, await make(uri, share && share.key)); made.set(uri, made1); const sealer = share ? N.nameSealer(share.key) : null, sealed = sealer ? N.sealedBlobNames(made1, sealer) : made1, raw = scheme === 'lora' ? listedOnce(sealed) : sealed; out.push({ uri, raw, carrier: track(uri, key ? veiled(N.segmentCarrier(raw, key, keyId(share.key), sealer, era.keys), uri) : raw) }); } catch (e) { routeHealth.set(uri, { ok: false, error: String(e.message || e), at: Date.now() }); } }
     // `live(key)` names the routes that exist only while someone is there (nearby.mjs: a phone beside this one). They are never saved, put in a link or
     // learned from the log, and one that has gone is forgotten, so that it does not go on counting as connected.
@@ -885,7 +892,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       behind = met.filter((p) => p.old);   // met on an earlier key: given the news of the change (handOver) and nothing else
       for (const uri of liveSeen) if (!here.some((p) => p.uri === uri)) routeHealth.delete(uri);
       liveSeen = here.map((p) => p.uri);
-      for (const p of here) out.push({ uri: p.uri, raw: p.carrier, live: true, carrier: track(p.uri, N.segmentCarrier(p.carrier, key, keyId(share.key), null, era.keys)) });
+      for (const p of here) out.push({ uri: p.uri, raw: watched(p.uri, p.carrier), live: true, carrier: track(p.uri, N.segmentCarrier(watched(p.uri, p.carrier), key, keyId(share.key), null, era.keys)) });
     }
     return guest && share && !share.removed ? keyFirst(out) : out;
   }
@@ -1985,6 +1992,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** live notes between devices connected directly: `send(note)` puts a small object on every link and returns how many (0 when direct connections are off or nobody is connected: nothing is kept for later);
      *  `on(cb)` hears `{ peer, tab, note }` from the others and returns how to stop */
     live: { send: (note) => (hub ? hub.live(note) : 0), on: (cb) => { liveListeners.add(cb); return () => liveListeners.delete(cb); } },
+    /** what every way of reaching the space is doing now, from the attempts made (route-activity.mjs): for the Devices page's map (devmap.mjs). Read only; nothing here dials. */
+    linkMap() {
+      const dropped = new Set((share && share.dropped) || []), listed = space.routeList().filter((r) => r.uri !== DIRECT && !r.uri.startsWith('nearby:'));
+      const routes = listed.map((r) => ({ uri: r.uri, local: !!r.local, ok: r.ok, error: r.error, retryIn: (r.learned && r.learned.retryIn) || 0, act: activity.of(r.uri) }));
+      for (const uri of dropped) routes.push({ uri, off: 'you stopped using it on this device' });
+      if (share && share.byHand && !routes.length) routes.push({ uri: 'file:', off: 'changes move only when you carry a file' });
+      const links = hub && directOn() ? hub.links() : [];
+      return { shared: !!share, removed: !!(share && share.removed), torOnly, canDirect, directOn: directOn(), nearbyHere: !!live, routes,
+        near: liveSeen.map((uri) => ({ uri, act: activity.of(uri) })), peers: links.map((l) => ({ id: l.peer, act: activity.of(l.uri) })),
+        dialing: hub && directOn() ? hub.state() : { trying: [], waiting: [] }, log: hub ? hub.log() : [] };
+    },
     /** what recent attempts to connect straight to another device did, and why they failed: [{ at, text }] (in memory only) */
     directLog() { return hub ? hub.log() : []; },
     /**
