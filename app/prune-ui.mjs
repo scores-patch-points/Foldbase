@@ -37,7 +37,7 @@ export const COPY = {
   link: {
     title: (who) => `A link for ${who}`,
     line: (who) => `Anyone who joins with this link counts as ${who}’s, so if you cut ${who} off, they go too.`,
-    care: 'Anyone who has this link can join. Send it only to people you mean to let in.',
+    care: 'Anyone who gets this link within a week can join and see everything, and keeps what they receive.',
     once: 'It is shown here once and is not kept on this screen. Making it again gives the same link.',
     done: 'Done',
   },

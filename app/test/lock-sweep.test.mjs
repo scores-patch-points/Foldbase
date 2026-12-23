@@ -55,6 +55,7 @@ test('1. ON REAL DEVICES: removing a device re-locks what it could open, without
   dana.append('lock=', g.card); await dana.settle();
   await until(() => carol.view().some((e) => e.op === 'lock='), [dana, carol, alice], 'the card travelled');
   assert.ok(await carol.readLocked(g.card.name), 'control: the member to remove opens the lock today');
+  const had = await getObj(relay, key, g.card.name);   // the bytes the device had while it was a member
   const r = await dana.removeDevices([carol.devicePub]);
   assert.deepEqual([r.removed, r.kept], [1, 2]);
   assert.equal(r.relocked.length, 1, 'one head, one new lock');
@@ -66,8 +67,7 @@ test('1. ON REAL DEVICES: removing a device re-locks what it could open, without
   assert.ok(await alice.readLocked(g2.name), 'a stayer opens the new lock off the route (which proves the object is where stayers look)');
   for (const w of S.wrapsOf(g2)) assert.equal(await unwrapOf(carol)(w), null, 'no wrap of the new lock opens for the removed device: even holding the card and the bytes, it has nothing to unwrap with');
   assert.equal(await carol.readLocked(g2.name), null, 'and nothing new reaches it');
-  const obj1 = await getObj(relay, key, g.card.name);
-  assert.ok(await S.openLocked(obj1, g.card, { unwrap: unwrapOf(carol), ...ctx, name: g.card.name }), 'what it opened before still opens: taking it away takes nothing back');
+  assert.ok(await S.openLocked(had, g.card, { unwrap: unwrapOf(carol), ...ctx, name: g.card.name }), 'what it opened before still opens: taking it away takes nothing back');
 });
 
 test('2. ON REAL DEVICES: an expired lease is swept — the member goes, the key changes, its locks are re-done', async () => {

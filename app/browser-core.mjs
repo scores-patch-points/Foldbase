@@ -115,8 +115,8 @@ export function settingsOf(raw = {}) {
 
 export const CLOSED_MAX = 25; // typed gap: how many closed tabs can be brought back; a quantity, not something measured
 
-const BLANK = { url: '', title: '', loading: false, canBack: false, canForward: false, pinned: false, private: false, tor: false, audible: false, muted: false, zoom: 1, error: null, icon: null, find: null };
-const PATCH = new Set(['url', 'title', 'loading', 'canBack', 'canForward', 'audible', 'muted', 'zoom', 'error', 'icon', 'find', 'tor', 'canSkipTor']);
+const BLANK = { url: '', title: '', loading: false, canBack: false, canForward: false, pinned: false, private: false, tor: false, audible: false, muted: false, zoom: 1, error: null, icon: null, find: null, from: null, using: false, jar: null, signin: null };
+const PATCH = new Set(['url', 'title', 'loading', 'canBack', 'canForward', 'audible', 'muted', 'zoom', 'error', 'icon', 'find', 'tor', 'canSkipTor', 'jar', 'signin']);
 
 export const newBrowser = () => ({ tabs: [], active: null, closed: [], next: 1 });
 
@@ -124,16 +124,17 @@ const place = (tabs, tab, at) => { const out = tabs.filter((t) => t.id !== tab.i
 const firstUnpinned = (tabs) => { const i = tabs.findIndex((t) => !t.pinned); return i < 0 ? tabs.length : i; };
 
 /**
- * The tab state after something happened. Actions: open {url, private, background, pinned, at}, close {id}, select {id}, move {id, to}, pin {id, on},
+ * The tab state after something happened. Actions: open {url, private, background, pinned, at, from, using}, close {id}, select {id}, move {id, to}, pin {id, on},
  * update {id, patch} (what the host says about a page), sync {tabs, active} (a host that owns its tabs), reopen, duplicate {id}, closeOthers {id}. Pinned tabs stay at the left. Pure: the same state and
- * action always give the same result, so a host and a UI that disagree can be replayed.
+ * action always give the same result, so a host and a UI that disagree can be replayed. `from` is the tab a page was opened from: a host that keeps a tab's cookies to itself (the desktop
+ * app) puts the two together. `using`: it was signed in with a kept sign-in when it was last open. `jar` and `signin` are such a host's own words about a tab.
  */
 export function reduce(s, a) {
   const find = (id) => s.tabs.find((t) => t.id === id);
   switch (a.t) {
     case 'open': {
       const id = a.id ?? `t${s.next}`;
-      const tab = { ...BLANK, id, url: a.url ?? '', private: !!a.private, pinned: !!a.pinned };
+      const tab = { ...BLANK, id, url: a.url ?? '', private: !!a.private, pinned: !!a.pinned, from: a.from ?? null, using: !!a.using };
       const from = s.tabs.findIndex((t) => t.id === s.active), fu = firstUnpinned(s.tabs);
       const want = a.at ?? (tab.pinned ? fu : from + 1);
       const at = tab.pinned ? Math.min(want, fu) : Math.max(want, fu); // pinned tabs stay at the left, others never go among them
@@ -143,7 +144,7 @@ export function reduce(s, a) {
       const i = s.tabs.findIndex((t) => t.id === a.id);
       if (i < 0) return s;
       const gone = s.tabs[i], tabs = s.tabs.filter((t) => t.id !== a.id);
-      const closed = gone.private || !gone.url ? s.closed : [{ url: gone.url, title: gone.title, pinned: gone.pinned, at: i }, ...s.closed].slice(0, CLOSED_MAX);
+      const closed = gone.private || !gone.url ? s.closed : [{ url: gone.url, title: gone.title, pinned: gone.pinned, at: i, from: gone.id, using: gone.signin?.state === 'using' }, ...s.closed].slice(0, CLOSED_MAX);
       const active = s.active !== a.id ? s.active : (tabs[i] || tabs[i - 1] || { id: null }).id;
       return { ...s, tabs, active, closed };
     }
@@ -166,10 +167,10 @@ export function reduce(s, a) {
     case 'reopen': {
       const [last, ...rest] = s.closed;
       if (!last) return s;
-      return { ...reduce(s, { t: 'open', url: last.url, pinned: last.pinned, at: last.at }), closed: rest };
+      return { ...reduce(s, { t: 'open', url: last.url, pinned: last.pinned, at: last.at, from: last.from, using: last.using }), closed: rest };
     }
-    case 'duplicate': { const t = find(a.id); return t ? reduce(s, { t: 'open', url: t.url, private: t.private }) : s; }
-    case 'closeOthers': return !find(a.id) ? s : { ...s, tabs: s.tabs.filter((t) => t.id === a.id || t.pinned), active: a.id, closed: [...s.tabs.filter((t) => t.id !== a.id && !t.pinned && !t.private && t.url).map((t) => ({ url: t.url, title: t.title, pinned: false, at: 0 })), ...s.closed].slice(0, CLOSED_MAX) };
+    case 'duplicate': { const t = find(a.id); return t ? reduce(s, { t: 'open', url: t.url, private: t.private, from: t.id }) : s; }
+    case 'closeOthers': return !find(a.id) ? s : { ...s, tabs: s.tabs.filter((t) => t.id === a.id || t.pinned), active: a.id, closed: [...s.tabs.filter((t) => t.id !== a.id && !t.pinned && !t.private && t.url).map((t) => ({ url: t.url, title: t.title, pinned: false, at: 0, from: t.id, using: t.signin?.state === 'using' })), ...s.closed].slice(0, CLOSED_MAX) };
     default: return s;
   }
 }
@@ -289,7 +290,7 @@ export function suggest(q, { bookmarks = [], tabs = [], history = [] } = {}, lim
  * What a surface provides so the UI can show real pages. Methods return promises. A host names what it can do in `features`, and the UI offers only
  * those: a missing feature is stated, never faked. `subscribe(fn)` is how a host tells the UI what happened to a page, as it happens (no polling):
  *   { t: 'tab', id, patch }                 a page's title, address, loading state, icon, zoom, sound or error changed
- *   { t: 'open', url, background, private } a page asked for a new tab (private when a private one asked)
+ *   { t: 'open', url, background, private, from } a page asked for a new tab (private when a private one asked); `from` is the tab it was in
  *   { t: 'closed', id }                     a page closed itself
  *   { t: 'permission', id, origin, permission, request }   a page asked for something: answer with host.answer(request, allow, remember)
  *   { t: 'download', item }                 a download started or moved on: { id, name, url, received, total, state: 'progress'|'done'|'failed'|'cancelled' }
@@ -297,9 +298,11 @@ export function suggest(q, { bookmarks = [], tabs = [], history = [] } = {}, lim
  *   { t: 'sync' }                           something outside the UI changed the host's own store (bookmarks, history), so read them again
  */
 export const HOST_METHODS = ['features', 'surface', 'open', 'close', 'show', 'navigate', 'action', 'subscribe'];
-export const FEATURES = ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'cookies', 'print', 'history', 'bookmarks', 'clear', 'send'];
+export const FEATURES = ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'cookies', 'print', 'history', 'bookmarks', 'clear', 'send', 'signins', 'watch'];
 // Optional host members the UI uses when the feature is named: mount(hole), bounds({x,y,width,height,visible}), list() -> { tabs, active }, find(id, text, {forward, next}),
-// findStop(id), select(id)/move(id, to)/pin(id, on) (a host that owns its tabs, surface false), history(q, limit) -> rows and clearHistory() (feature 'history': the host keeps the history itself), zoom(id, 'in'|'out'|'reset', factor) (the factor to land on, already stepped), configure({ keep }) (whether a normal tab keeps its profile), dispose() (the screen is gone: close every page), print(id), answer(request, allow), download(id, 'cancel'|'open'|'show'), clear({cookies, cache}), about (a line or lines), note (a line for the new tab page).
+// findStop(id), select(id)/move(id, to)/pin(id, on) (a host that owns its tabs, surface false), history(q, limit) -> rows and clearHistory() (feature 'history': the host keeps the history itself), zoom(id, 'in'|'out'|'reset', factor) (the factor to land on, already stepped), configure({ keep }) (whether a normal tab keeps its profile), dispose() (the screen is gone: close every page), print(id), answer(request, allow), download(id, 'cancel'|'open'|'show'), clear({cookies, cache}), signin(id, 'use'|'always'|'sometimes'|'keep'|'no'|'leave') -> words when it could not be done, signins() -> [{ key, always }] and
+// keptSignin(site, 'always'|'sometimes'|'forget') (feature 'signins': every tab keeps its cookies to itself, and a sign-in is kept apart; the host's patch `signin` is { site, state: 'saved'|'using'|'ask'|'temp'|'ended'|'', kept, always, tor }), watch(id, on) and doing(id) -> what
+// app/page-doing.mjs puts into words (feature 'watch': the page is watched only between watch(id, true) and watch(id, false)), about (a line or lines), note (a line for the new tab page).
 
 /** what a host still has to provide to be usable; empty when it is complete */
 export const missing = (host) => HOST_METHODS.filter((m) => host == null || host[m] === undefined);

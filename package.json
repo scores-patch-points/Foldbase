@@ -139,7 +139,12 @@
     "app/remote-drive.mjs",
     "app/remote-input.mjs",
     "app/remote-page.mjs",
-    "app/remote-transport.mjs"
+    "app/remote-transport.mjs",
+    "app/route-activity.mjs",
+    "app/keys/sig-pattern/auto-rotate.mjs",
+    "app/bulk-places.mjs",
+    "app/webdav-carrier.mjs",
+    "app/bulk-lane.mjs"
   ],
   "engines": {
     "node": ">=18"
