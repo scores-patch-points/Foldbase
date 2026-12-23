@@ -4,14 +4,17 @@
 // may use it. Any server that offers the same calls can take its place; the share link carries the address, not this code.
 //   node app/relay.mjs [port] [host]            EODB_RELAY_KEY=<secret> to take new spaces only from whoever holds it
 //   limits (limits.mjs): EODB_BOX_MB, EODB_MAX_BOXES, EODB_RELAY_MB, EODB_BOX_OBJECTS, EODB_MAX_PAIRS, EODB_IDLE_DAYS; 0 turns one off
+// Pairing drops (relay-pairs.mjs): EODB_PAIRS_PER_SOURCE. Who may remove from a box is remembered on disk (relay-claims.mjs): EODB_CLAIMS_FILE, 0 for none. The objects themselves are still memory only.
 // With no owner key, starting a box and filling one past its allowance cost the sender some work (relay-work.mjs), so that one flooder cannot fill the relay for everyone. EODB_WORK=0 turns that off.
 import http from 'node:http';
 import os from 'node:os';
 import { PASS_HEADER, KEY_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, boxOf, isFileName, isOwner, claimSent, noRemoving, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
 import { pull as pullFetch } from './pull.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
-import { DAY, DEFAULTS, limits as limitsOf, fromVars, mayPut, mayPair, expired, isFileObject } from './limits.mjs';
+import { DAY, DEFAULTS, limits as limitsOf, fromVars, mayPut, expired, isFileObject } from './limits.mjs';
 import * as Work from './relay-work.mjs';
+import { pairShelf, sourceOf } from './relay-pairs.mjs';
+import { claimBook, claimsFileFrom } from './relay-claims.mjs';
 
 const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
 
@@ -19,21 +22,22 @@ const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
  * the relay calls over memory, shared with serve.mjs. handle(req, res, url, send) is false when the address is not one of them.
  * `limits` are limits.mjs's: unset, a quarter of this machine's memory is the most it holds and a box nobody touches for 90 days goes (typed gap: our guesses). `now` is the clock, for tests.
  */
-export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOptions = {}, limits: given = {}, now = Date.now, work = null } = {}) {
+export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOptions = {}, limits: given = {}, now = Date.now, work = null, pairWork = true, pairsPerSource, trustProxy = false, claimsFile = '' } = {}) {
   const L = limitsOf(given, { ...DEFAULTS, totalBytes: Math.floor(os.totalmem() / 4), idleMs: 90 * DAY });
   const W = work && !ownerKey ? Work.settings(work) : null;   // a relay whose owner says who may start a box asks nobody for work
   const boxes = new Map();   // box -> Map(name -> bytes)
   const use = new Map();     // box -> { bytes, last }: what it holds and when it was last touched
   const files = new Map();   // file object name -> the first bytes put under it, for a reader who has only a file link
+  const hidden = new Map();  // box -> the file objects an erase left there for their links: not listed, not read with a pass
   const fileBox = new Map(); // file object name -> the box that put it, so a box that goes takes its file links with it
-  const pins = new Map();    // box -> the public half of the claim that first named a keeper for it (box.mjs): from then on nothing of the box is removed without a matching signature
-  const pairs = new Map();   // one-time pairing drops: collected once, within ten minutes, never listed
+  const pins = claimBook(claimsFile);   // box -> the public half of the claim that first named a keeper for it (box.mjs): from then on nothing of the box is removed without a matching signature. With a `claimsFile` it outlives a restart (relay-claims.mjs)
+  const pairs = pairShelf({ limit: L.pairs, perSource: pairsPerSource, work: pairWork && !ownerKey, now });   // one-time pairing drops: collected once, within ten minutes, never listed (relay-pairs.mjs)
   let total = 0, swept = 0;  // bytes held by every box
   const touch = (box) => { const u = use.get(box); if (u) u.last = now(); };
   const forget = (box) => {
     const m = boxes.get(box); if (!m) return;
     for (const n of m.keys()) if (fileBox.get(n) === box) { files.delete(n); fileBox.delete(n); }
-    total -= use.get(box)?.bytes || 0; boxes.delete(box); use.delete(box); pins.delete(box);
+    total -= use.get(box)?.bytes || 0; boxes.delete(box); use.delete(box); hidden.delete(box);
   };
   /** let go of boxes nobody has touched for longer than this relay keeps one (at most once a minute unless `force`) */
   const sweep = (force) => { const t = now(); if (!force && t - swept < 60_000) return; swept = t; for (const [box, u] of [...use]) if (expired(L, u.last, t)) forget(box); };
@@ -42,7 +46,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
     req.on('data', (c) => { n += c.length; if (n > max) { dead = true; send(413, 'too large'); req.destroy(); } else chunks.push(c); });
     req.on('end', () => { if (!dead) then(Buffer.concat(chunks)); });
   };
-  async function answer(req, res, drop, name, send) {
+  async function answer(req, res, drop, name, send, keepFiles = false) {
     const box = await boxOf(req.headers[PASS_HEADER]), owner = await isOwner(req.headers[KEY_HEADER], ownerKey);
     const refuse = (code, why) => { req.resume(); send(code, why); };
     sweep(false);
@@ -50,27 +54,40 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
     const mayStart = () => !ownerKey || owner || boxes.has(box);
     res.setHeader('cache-control', 'no-store');
     if (drop) {
-      for (const [k, v] of pairs) if (v.expires < now()) pairs.delete(k);
-      if (req.method === 'GET') { const v = pairs.get(drop); pairs.delete(drop); return v ? send(200, v.body, 'application/octet-stream') : send(404, 'gone'); }
+      pairs.sweep();
+      if (req.method === 'GET') { const v = pairs.take(drop); return v ? send(200, v.body, 'application/octet-stream') : send(404, 'gone'); }
       if (req.method !== 'PUT') return refuse(405, 'method not allowed');
       if (!mayStart()) return refuse(403, OWNER_ONLY);
-      const no = mayPair(L, pairs.size); if (no) return refuse(no.status, no.why);
-      return read(req, PAIR_MAX, send, (body) => { if (pairs.has(drop)) return send(409, 'taken'); pairs.set(drop, { body, expires: now() + PAIR_MS }); send(201, 'created'); });
+      // decided before any of it is read, from what the sender says it will send
+      const said = Number(req.headers['content-length']), bits = pairs.price();
+      if (bits && !Work.paysFor(req.headers[Work.WORK_HEADER], { box: 'pair', name: drop, size: said, bits, now: now() })) return refuse(428, Work.ask(bits, now()));
+      return read(req, PAIR_MAX, send, (body) => {
+        if (bits && body.length !== said) return send(400, 'that is not the size it was said to be');
+        if (pairs.has(drop)) return send(409, 'taken');
+        pairs.put(drop, body, { source: sourceOf(req, { trustProxy }), bits, until: now() + PAIR_MS }); send(201, 'created');
+      });
     }
     if (name === null) {
       // the device that made the space can have the relay forget it: with that box's keeper it erases the box and the file links made from it (box.mjs). A device that is still using this relay
       // puts its copy back on its next sync, so erasing is for leaving it (the engine's removeRoute does both). The relay can only be asked: it cannot prove it forgot, and what it held was sealed.
       if (req.method === 'DELETE') {
         if (!box) return refuse(401, NO_PASS);
-        if (boxes.has(box)) { const no = noRemoving(pins.get(box), claimSent(req.headers[KEEPER_PUB_HEADER], req.headers[KEEPER_SIG_HEADER], box)); if (no) return refuse(no.status, no.why); }
+        // the claim is asked even of an empty box (after a restart every box is one), and it outlives the erase: the box stays its maker's
+        const no = noRemoving(pins.get(box), claimSent(req.headers[KEEPER_PUB_HEADER], req.headers[KEEPER_SIG_HEADER], box)); if (no) return refuse(no.status, no.why);
+        if (keepFiles) {   // everything goes but the file objects, which stay readable by their exact names (a file link) and no other way; they still count against the box
+          const m = boxes.get(box), keep = new Set([...(m?.keys() || [])].filter(isFileName));
+          for (const [n, v] of m || []) if (!keep.has(n)) { m.delete(n); use.get(box).bytes -= v.length; total -= v.length; }
+          if (keep.size) hidden.set(box, keep); else forget(box);
+          return send(200, 'erased');
+        }
         forget(box); return send(200, 'erased');
       }
       if (req.method !== 'GET') return refuse(405, 'method not allowed');
-      return box ? send(200, JSON.stringify([...(boxes.get(box)?.keys() || [])]), 'application/json') : refuse(401, NO_PASS);
+      return box ? send(200, JSON.stringify([...(boxes.get(box)?.keys() || [])].filter((n) => !hidden.get(box)?.has(n))), 'application/json') : refuse(401, NO_PASS);
     }
     if (req.method === 'GET') {
       if (!box && !isFileName(name)) return refuse(401, NO_PASS);
-      const b = box ? boxes.get(box)?.get(name) : files.get(name);
+      const b = box ? (hidden.get(box)?.has(name) ? undefined : boxes.get(box)?.get(name)) : files.get(name);
       return b ? send(200, b, 'application/octet-stream') : send(404, 'no such object');
     }
     // besides a whole box, the only thing that is ever removed is a content key (a key/ object), with the same keeper: everything else stays as it was put
@@ -99,6 +116,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
     read(req, maxBytes, send, (body) => {
       if (size !== null && body.length !== size) return send(400, 'that is not the size it was said to be');
       const have = boxes.get(box)?.get(name);
+      if (have) hidden.get(box)?.delete(name);   // put again by a holder of the pass: listed again
       if (have) return Buffer.compare(have, body) === 0 ? send(200, 'same') : send(409, 'exists with different bytes');   // the same object again is no put: never refused for room
       const isNew = !boxes.has(box);
       if (isNew) sweep(true);   // make room before saying no
@@ -125,14 +143,14 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       const drop = /^\/pair\/([0-9a-f]{32})$/.exec(u.pathname), object = /^\/o(?:\/(.+))?$/.exec(u.pathname);   // regex-ok: path
       if (!drop && !object) return false;
       let name = null; try { if (object && object[1] !== undefined) name = decodeURIComponent(object[1]); } catch { send(400, 'bad name'); return true; }
-      answer(req, res, drop && drop[1], name, send).catch(() => { if (!res.headersSent) send(500, 'could not do that'); });
+      answer(req, res, drop && drop[1], name, send, u.searchParams.get('files') === 'keep').catch(() => { if (!res.headersSent) send(500, 'could not do that'); });
       return true;
     },
   };
 }
 
-export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, allowFrom = '', trustProxy = false, pullOptions, limits, now, work } = {}) {
-  const calls = relayCalls({ maxBytes, ownerKey, pullOptions, limits, now, work }), gate = Array.isArray(allowFrom) ? allowFrom : parseAllow(allowFrom);
+export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, allowFrom = '', trustProxy = false, pullOptions, limits, now, work, pairWork, pairsPerSource, claimsFile } = {}) {
+  const calls = relayCalls({ maxBytes, ownerKey, pullOptions, limits, now, work, pairWork, pairsPerSource, trustProxy, claimsFile }), gate = Array.isArray(allowFrom) ? allowFrom : parseAllow(allowFrom);
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS', 'access-control-allow-headers': '*', 'access-control-max-age': '600' };
   const server = http.createServer((req, res) => {
     const send = (code, body, type = 'text/plain') => { res.writeHead(code, { ...cors, 'content-type': type }); res.end(body); };
@@ -148,7 +166,7 @@ export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, a
 if (import.meta.url === `file://${process.argv[1]}`) {
   const ownerKey = process.env.EODB_RELAY_KEY || '';
   const work = ownerKey || process.env.EODB_WORK === '0' ? null : Work.fromVars(process.env, 'EODB_');
-  const r = await startRelay({ port: Number(process.argv[2] || 8853), host: process.argv[3] || '127.0.0.1', ownerKey, allowFrom: process.env.EODB_ALLOW_FROM || '', trustProxy: process.env.EODB_TRUST_PROXY === '1', limits: fromVars(process.env, 'EODB_'), work });
+  const r = await startRelay({ port: Number(process.argv[2] || 8853), host: process.argv[3] || '127.0.0.1', ownerKey, allowFrom: process.env.EODB_ALLOW_FROM || '', trustProxy: process.env.EODB_TRUST_PROXY === '1', limits: fromVars(process.env, 'EODB_'), work, pairWork: process.env.EODB_WORK !== '0', pairsPerSource: process.env.EODB_PAIRS_PER_SOURCE, claimsFile: claimsFileFrom(process.env, process.argv[2] || 8853) });
   const mb = (n) => (n ? `${Math.round(n / 1048576)} MB` : 'no limit'), L = r.limits;
-  console.log(`blind relay listening on ${r.url} (memory only; stores sealed bytes, never reads them${ownerKey ? '; new spaces only with the owner key' : ''}${work ? '; new spaces and large puts cost the sender some work' : ''}${process.env.EODB_ALLOW_FROM ? '; answers only ' + process.env.EODB_ALLOW_FROM : ''}; one space up to ${mb(L.boxBytes)}, ${L.boxes || 'any number of'} spaces, ${mb(L.totalBytes)} in all${L.idleMs ? `, a space nobody touches for ${Math.round(L.idleMs / 86400000)} days goes` : ''})`);
+  console.log(`blind relay listening on ${r.url} (objects in memory only; stores sealed bytes, never reads them${ownerKey ? '; new spaces only with the owner key' : ''}${work ? '; new spaces and large puts cost the sender some work' : ''}${process.env.EODB_ALLOW_FROM ? '; answers only ' + process.env.EODB_ALLOW_FROM : ''}; one space up to ${mb(L.boxBytes)}, ${L.boxes || 'any number of'} spaces, ${mb(L.totalBytes)} in all${L.idleMs ? `, a space nobody touches for ${Math.round(L.idleMs / 86400000)} days goes` : ''})`);
 }

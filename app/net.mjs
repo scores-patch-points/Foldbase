@@ -43,7 +43,7 @@ export function httpCarrier(base, { spaceKey, ownerKey, keeper, waitMs } = {}) {
     async get(name) { const r = await call('/o/' + encodeURIComponent(name)); if (r.status === 404) return null; if (!r.ok) throw httpErr(r, 'get'); return new Uint8Array(await r.arrayBuffer()); },
     async del(name) { const r = await call('/o/' + encodeURIComponent(name), { method: 'DELETE' }); if (!r.ok) throw httpErr(r, 'delete'); },   // only a key object may be removed
     /** ask the relay to forget this space: it erases the box this pass opens. A request, not a proof; a relay on older code answers 405 and keeps it. */
-    async erase() { const r = await call('/o', { method: 'DELETE' }); if (!r.ok) throw httpErr(r, 'erase'); },
+    async erase({ keepFiles = false } = {}) { const r = await call(keepFiles ? '/o?files=keep' : '/o', { method: 'DELETE' }); if (!r.ok) throw httpErr(r, 'erase'); },
     async putNew(name, bytes) {
       // a relay that anyone may put into can ask for work first (relay-work.mjs): it is done here, and the put sent again
       const r = await paying((headers) => call('/o/' + encodeURIComponent(name), { method: 'PUT', body: bytes, headers }), async () => ({ box: await boxOf(await (pass ||= passFor(spaceKey, base))), name, size: bytes.length }));

@@ -12,7 +12,7 @@ export const adminsOf = (org) => org.members().filter((m) => m.admin && !m.self)
 export async function grantOversight({ work, org, routes = [] }) {
   if (work.report().dm) throw Object.assign(new Error('a conversation between people is never opened to administrators'), { code: 'DM_NO_OVERSIGHT' });
   const admins = adminsOf(org); if (!admins.length) return { invited: [] };
-  const link = await work.share({ routes }), invited = [];
+  const link = await work.share({ routes, until: null }), invited = [];
   for (const a of admins) { await org.sealInvite(a.pub, link, 'oversight'); invited.push(a.pub); }
   return { invited };
 }
