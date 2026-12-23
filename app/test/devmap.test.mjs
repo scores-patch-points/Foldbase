@@ -1,4 +1,6 @@
 // The map on the Devices page: what each route's state is worked out from, the one-line answer, and that the engine's snapshot comes from real attempts (two real relays, one killed and brought back).
+import { protocolOf } from '../devmap.mjs';
+import { pathOf } from '../direct.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -30,18 +32,36 @@ test('a state is only what the attempts showed', () => {
   assert.match(plainWhy('list failed: 503'), /503/);   // regex-ok: our own words
 });
 
-test('the answer counts separate providers that keep a copy and answered lately, and nothing else', () => {
-  const v = (routes, extra) => deviceMap(snap(routes, extra), null, NOW).verdict;
-  assert.equal(v([good('relay:https://a.one.test'), good('relay:https://b.two.test')]).tone, 'ok');
-  assert.equal(v([good('relay:https://a.one.test'), good('relay:https://b.one.test')]).tone, 'warn', 'one provider is one thing that can fail');
-  assert.equal(v([good('gdrive:abc'), good('jmap:api.fastmail.com')]).tone, 'ok');
-  assert.equal(v([good('relay:https://one.test'), good('nostr:wss://two.test')]).tone, 'warn', 'an introducer keeps nothing');
-  assert.equal(v([good('relay:https://one.test'), { ...good('mailbox:http://127.0.0.1:9'), local: true }]).tone, 'warn', 'a bridge on this computer goes with it');
-  assert.equal(v([good('relay:https://one.test', NOW - FRESH_MS - 1)]).tone, 'bad', 'an old success does not count');
-  assert.equal(v([{ uri: 'relay:https://one.test', act: { okAt: NOW - 100, keptAt: null } }]).tone, 'bad', 'answering an introduction is not keeping anything');
-  assert.equal(v([good('relay:https://one.test'), { uri: 'relay:https://two.test', act: { keptAt: NOW - 5000, okAt: NOW - 5000, failAt: NOW - 100 } }]).tone, 'warn', 'one that has since failed does not count');
+test('the answer counts separate providers that keep a copy and answered lately, and alarms only when nothing gets through', () => {
+  const v = (routes, extra) => deviceMap(snap(routes, extra), null, NOW).verdict, n = (routes, extra) => v(routes, extra).paths;
+  assert.equal(n([good('relay:https://a.one.test'), good('relay:https://b.two.test')]), 2);
+  assert.equal(n([good('relay:https://a.one.test'), good('relay:https://b.one.test')]), 1, 'one provider is one thing that can fail');
+  assert.equal(n([good('gdrive:abc'), good('jmap:api.fastmail.com')]), 2);
+  assert.equal(n([good('relay:https://one.test'), good('nostr:wss://two.test')]), 1, 'an introducer keeps nothing');
+  assert.equal(n([good('relay:https://one.test'), { ...good('mailbox:http://127.0.0.1:9'), local: true }]), 1, 'a bridge on this computer goes with it');
+  assert.equal(n([good('relay:https://one.test', NOW - FRESH_MS - 1)]), 0, 'an old success does not count');
+  assert.equal(n([{ uri: 'relay:https://one.test', act: { okAt: NOW - 100, keptAt: null } }]), 0, 'answering an introduction is not keeping anything');
+  const dead = { uri: 'relay:https://hyphae.two.test', act: { keptAt: NOW - 5000, okAt: NOW - 5000, failAt: NOW - 100 } };
+  const one = v([good('relay:https://matrix.foldbase.org'), dead]);
+  assert.deepEqual([one.tone, one.paths, one.title], ['ok', 1, 'Connected through matrix.foldbase.org'], 'named by its full host, and calm');
+  assert.match(one.detail, /One path so far\. Looking for another: trying hyphae\.two\.test\./);   // regex-ok: our own words
+  assert.match(v([good('relay:https://one.test')]).detail, /no other place to try yet/);   // regex-ok: our own words
+  assert.equal(v([dead]).tone, 'bad', 'only when nothing gets through');
+  assert.equal(v([{ uri: 'relay:https://one.test' }]).title, 'Connecting\u2026');
+  assert.doesNotMatch(v([dead]).title, /^No:/);   // regex-ok: our own words
   assert.equal(verdict([], { shared: false }, NOW).tone, 'off');
-  assert.match(v([good('relay:https://one.test')], { directOn: true, peers: [{ id: 'abcd1234' }] }).detail, /straight to Device abcd/);   // regex-ok: our own words
+  assert.equal(v([dead], { directOn: true, peers: [{ id: 'abcd1234' }] }).title, 'Connected straight to Device abcd');
+});
+
+test('the McCauley rule is said from what is true: where it goes next and whether that place has it, or that there is no next yet', () => {
+  const e = (routes, extra) => deviceMap(snap(routes, extra), null, NOW).escape.lines;
+  const a = { ...good('relay:https://matrix.foldbase.org'), ms: 20, holds: true }, b = { ...good('relay:https://hyphae.social/relay'), ms: 90, holds: true };
+  assert.deepEqual(e([b, a]), ['If matrix.foldbase.org goes quiet, next is hyphae.social, which already has your changes.']);
+  assert.match(e([a, { ...b, holds: false }])[0], /still being given/);   // regex-ok: our own words
+  assert.match(e([a])[0], /no next place yet/);   // regex-ok: our own words
+  assert.match(e([a, { ...good('relay:https://two.foldbase.org'), ms: 30 }])[0], /no next place yet/, 'the same provider is not a next');   // regex-ok: our own words
+  assert.match(e([a, b], { filesAtRisk: 2 })[1], /2 files are still with only one provider/);   // regex-ok: our own words
+  assert.equal(deviceMap({ shared: false, routes: [] }, null, NOW).escape, null);
 });
 
 test('no line to another device unless a connection to it is open', () => {
@@ -104,13 +124,38 @@ test('with two real relays: both answer, one is killed and shows failing, and co
   const relayB = () => map().routes.find((r) => r.uri === bUri);
   await s.syncOnce();
   assert.ok(['ok', 'carrying'].includes(relayB().state), relayB().state);
-  assert.equal(map().verdict.tone, 'ok', 'two different host names are two providers');
+  assert.equal(map().verdict.paths, 2, 'two different host names are two providers');
   await b.close();
   for (let i = 0; i < 3; i++) { await s.syncOnce(); await new Promise((r) => setTimeout(r, 20)); }
   assert.ok(['failing', 'waiting'].includes(relayB().state), relayB().state);
   assert.ok(relayB().okAt, 'and still says when it last worked');
-  assert.equal(map().verdict.tone, 'warn');
+  assert.equal(map().verdict.paths, 1); assert.match(map().escape.lines[0], /no next place yet/);
   b = await startRelay({ port }); s.networkBack(); await s.syncOnce(); await s.syncOnce();
   assert.ok(['ok', 'carrying'].includes(relayB().state), `${relayB().state} ${relayB().why}`);
-  assert.equal(map().verdict.tone, 'ok');
+  assert.equal(map().verdict.paths, 2);
+  s.append('ws+', { id: 'x', name: 'x' }); await s.settle(); await s.syncOnce(); await s.syncOnce();
+  assert.match(map().escape.lines[0], /next is .* which already has your changes/);
+});
+
+test('every route and device line says its protocol, read from the address, not from what the host is called', () => {
+  assert.equal(protocolOf('relay:https://matrix.foldbase.org'), 'HTTPS relay');
+  assert.equal(protocolOf('relay:http://127.0.0.1:8787'), 'HTTP relay');
+  assert.equal(protocolOf('matrix:matrix.org'), 'Matrix (over HTTPS)');
+  assert.equal(protocolOf('nostr:wss://nos.lol'), 'Nostr over WebSocket');
+  assert.equal(protocolOf('nearby:'), 'Bluetooth');
+  const m = deviceMap({ shared: true, canDirect: true, directOn: true, stun: { host: 'stun.example.test' }, routes: [{ uri: 'relay:https://matrix.foldbase.org' }], peers: [{ id: 'aaaa', path: 'turn' }], dialing: { trying: [], waiting: [] } }, { devices: [] }, Date.now());
+  assert.deepEqual(m.nodes.filter((n) => !n.proto), [], 'none without one');
+  assert.equal(m.nodes.find((n) => n.k === 'relay:https://matrix.foldbase.org').proto, 'HTTPS relay');
+  assert.equal(m.nodes.find((n) => n.k === 'd:aaaa').proto, 'WebRTC via TURN');
+  assert.equal(m.nodes.find((n) => n.k === 'stun:stun.example.test').proto, 'STUN');
+  const h = { esc: (x) => String(x), ic: () => '' };
+  assert.equal((mapHtml(m, h).match(/class="dm-row /g) || []).length, (mapHtml(m, h).match(/<small><span class="dm-proto">/g) || []).length, 'on every row');
+});
+
+test('what a straight link goes over comes from the connection\u2019s own report', () => {
+  const stats = (a, b) => new Map([['t', { id: 't', type: 'transport', selectedCandidatePairId: 'p' }], ['p', { id: 'p', type: 'candidate-pair', localCandidateId: 'l', remoteCandidateId: 'r' }], ['l', { id: 'l', type: 'local-candidate', candidateType: a }], ['r', { id: 'r', type: 'remote-candidate', candidateType: b }]]);
+  assert.equal(pathOf(stats('host', 'host')), 'local');
+  assert.equal(pathOf(stats('srflx', 'host')), 'direct');
+  assert.equal(pathOf(stats('host', 'relay')), 'turn');
+  assert.equal(pathOf(new Map()), null);
 });

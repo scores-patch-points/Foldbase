@@ -2,6 +2,7 @@
 // configuration each peer connection was actually made with, and the introduction that actually left.
 // What would show it wrong: a connection made without the server the founder set, or with one a linked device named, or with one that was taken away; an introduction that leaves before the server has
 // given its address, which is the only address that works when the two networks cannot reach each other.
+import { iceFor } from '../turn.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -106,7 +107,8 @@ test('5. the page has the last word on its own device: it is handed the space\'s
   for (const servers of made) assert.deepEqual(servers, [], 'and what it answered is what was used');
   const page = fs.readFileSync(path.join(here, '..', 'index.html'), 'utf8');
   assert.ok(page.includes('rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]}'), 'the app passes the space\'s server on');
-  assert.ok(page.includes("window.EODB_ICE=(set)=>guard('private')?[]:(set||[]);"), 'and uses it unless this device is private');
+  assert.ok(page.includes("window.EODB_ICE=(set)=>window.EODB_TURNLIB.iceFor({outside:!guard('private'),set,node:window.EODB_TURN});"), 'and uses it unless this device is private');
+  assert.deepEqual([iceFor({ outside: false, set: [TURN] }), iceFor({ set: [TURN] })], [[], [TURN]]);
 });
 
 /** a peer connection that gathers on a schedule: [[ms, candidate]] */
