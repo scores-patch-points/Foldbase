@@ -37,6 +37,8 @@
 // request nobody claims is also sent to the next device the asker would choose (claimMs); the first to claim goes on and the rest are withdrawn.
 
 import { refuseOffDevice } from './ai-doors.mjs';
+import { ledger, inTurn } from './commons-ledger.mjs';
+import { enforced } from './release.mjs';
 import { deadSet } from './history.mjs';
 import { newBox, isHybridKey, sealRequest, openRequest, sealReply, openReply } from './infer-seal.mjs';
 
@@ -182,6 +184,14 @@ export function answerOf(space, id) {
   const { requests, done } = read(space), r = requests.find((x) => x.id === id) || { id, to: '' };
   const a = forIt(done, r)[0];
   return a ? { entry: a.id, node: a.device, sealed: !!a.body.seal, error: a.body.error ? String(a.body.error) : '' } : null;
+}
+
+/** the space's shared books: storage and answers (commons-ledger.mjs) */
+export function books(space) {
+  const { requests, done } = read(space), answers = [];
+  for (const r of requests) { const a = forIt(done, r)[0]; if (a && !a.body.error) answers.push({ asker: deviceOf(r.by), server: a.device }); }
+  const entries = space.viewAll().filter((e) => e.ok !== false).map((e) => ({ id: e.id, kind: e.op, by: e.writer, body: e.body, of: e.op === 'retract' ? [e.body.of] : e.of || [] }));
+  return ledger(entries, answers);
 }
 
 /** requests nobody has taken: no answer, no claim, not withdrawn. `serves(request)` narrows to what a node can do. */
@@ -334,7 +344,8 @@ export async function serveOnce(space, { generate, signal = null } = {}) {
   if (out.advertised) await syncQuietly(space);   // said out loud now: whoever asks next looks for it before it writes anything
   if (!offer.models.length) return out;
   const me = deviceOf(space.writer), key = ownKey(space);
-  for (const r of pending(space, (q) => (!q.seal || q.to === me) && (!q.model || offer.models.includes(q.model)))) {
+  const waiting = pending(space, (q) => (!q.seal || q.to === me) && (!q.model || offer.models.includes(q.model)));
+  for (const r of enforced() ? inTurn(waiting, books(space)) : waiting) {
     let opened = null, ctx = null;
     if (r.seal) {
       ctx = { log: space.logName, id: r.id, from: r.by, to: me, model: r.model };

@@ -42,6 +42,7 @@ import { census, planMoves, safetyFromCensus, operatorOf, hostOf, REPACK_DEFAULT
 import { escapePlan } from './commons-escape.mjs';
 import { makeReserve } from './commons-fdic.mjs';
 import { labelOf } from './commons-trace.mjs';
+import { enforced } from './release.mjs';
 import { copyTarget, describeTarget, stateOf, record as recordState, ROWS } from './copy-target.mjs';
 
 export { operatorOf };
@@ -51,7 +52,18 @@ const LEAVING = 'the-leaving-places';   // the one name escapePlan sees for ever
 const te = new TextEncoder(), td = new TextDecoder();
 const say = (e) => String((e && e.message) || e).slice(0, 160);
 
-export function makeRedundancy(space, { copies, keep = null, reserve = makeReserve(), standing, now = Date.now } = {}) {
+export function makeRedundancy(space, { copies, keep = null, reserve = makeReserve(), standing, now = Date.now, readBack = enforced() } = {}) {
+  // READ-BACK (staged): a place that lists a file is asked for it once per run; what it cannot give is not counted as a copy.
+  const proven = new Map();   // `uri hash` -> true | false
+  const counted = async (c) => {
+    if (!readBack || typeof space.checkFileAt !== 'function') return c;
+    const locations = {};
+    for (const [hash, uris] of Object.entries(c.locations || {})) {
+      locations[hash] = [];
+      for (const u of uris) { const k = `${u} ${hash}`; if (!proven.has(k)) proven.set(k, await space.checkFileAt(u, hash)); if (proven.get(k)) locations[hash].push(u); }
+    }
+    return { ...c, locations };
+  };
   const fixed = Number.isInteger(copies) && copies > 0 ? copies : null;
   const fails = []; let measured = null;   // which owners were not answering, at each change (copy-target.mjs); measured again only when a row is added
   const targetNow = () => (fixed ? { copies: fixed } : (measured ||= copyTarget(fails)));
@@ -94,7 +106,7 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
 
   // ---- the check: count by operator, plan, perform, list again ----
   async function topUp(reasons, unpinned = new Set()) {   // unpinned: files escape already moved past their pin; the pin is set aside for them until they reach the target
-    const c = await census(space), places = placesNow(), target = targetNow().copies; noteSeen(c, places);
+    const c = await counted(await census(space)), places = placesNow(), target = targetNow().copies; noteSeen(c, places);
     const out = goneNow(), ids = nodeIds();
     const loc = {}; for (const [h, us] of Object.entries(c.locations || {})) loc[h] = us.filter((u) => !out.has(u));
     const judged = (l) => safetyFromCensus({ ...c, locations: l }, { copies: target });
@@ -121,6 +133,7 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
       const did = { hash: m.hash, why: m.why, to: [] };
       for (const uri of m.to) {
         let r; try { r = m.local ? await space.copyFileTo(uri, m.hash) : { ok: false, code: BYTES, why: 'the bytes are not on this device' }; } catch (e) { r = { ok: false, why: say(e) }; }
+        if (r.ok && readBack && typeof space.checkFileAt === 'function') { const gives = await space.checkFileAt(uri, m.hash); proven.set(`${uri} ${m.hash}`, gives); if (!gives) r = { ok: false, why: 'the place lists it and cannot give it back' }; }
         did.to.push({ uri, ok: !!r.ok, ...(r.ok ? {} : { why: r.why || 'refused', ...(r.code ? { code: r.code } : {}) }), ...(r.already ? { already: true } : {}), ...(unpinned.has(m.hash) && !permits(m.hash, uri, ids) ? { overrodePin: true } : {}) });
         if (r.ok) (loc2[m.hash] ||= []).push(uri);
       }
@@ -154,7 +167,7 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
 
   // ---- escape: what only the leaving places hold is copied to another operator first ----
   async function escape(gone, trigger, reason) {
-    const c = await census(space), places = placesNow(); noteSeen(c, places);
+    const c = await counted(await census(space)), places = placesNow(); noteSeen(c, places);
     const out = goneNow(); for (const u of gone) out.add(u);
     const ids = nodeIds(), goneOps = new Set([...gone].map(operatorOf));
     const usable = (p) => p.ok !== false && !out.has(p.uri) && !goneOps.has(operatorOf(p.uri));   // another operator, and answering
@@ -177,6 +190,7 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
           if (!space.blobs.has(cur.file)) { try { await space.fetchFile(cur.file); } catch (e) { /* said below */ } }
           r = space.blobs.has(cur.file) ? await space.copyFileTo(cur.to, cur.file) : { ok: false, code: BYTES, why: 'the bytes are not on this device and the place did not give them' };
         } catch (e) { r = { ok: false, why: say(e) }; }
+        if (r.ok && readBack && typeof space.checkFileAt === 'function' && !(await space.checkFileAt(cur.to, cur.file))) r = { ok: false, why: 'the place lists it and cannot give it back' };   // the escape believes only what can be read back
         if (r.ok) {
           const pin = placementOf(cur.file), overrodePin = !!pin && !(ids.has(cur.to) && pin.includes(ids.get(cur.to)));
           const out1 = { hash: cur.file, to: cur.to, size: sizeOf.get(cur.file), ...(cur.via ? { via: cur.via } : {}), ...(overrodePin ? { overrodePin: true } : {}) };
@@ -200,7 +214,7 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
   // ---- the reserve's own turn: after the escape and the top-up, what a leaving place held and one owner or none would be left holding ----
   async function fromTheReserve(gone) {
     if (!reserve.size()) return;
-    const c = await census(space), places = placesNow(), out = goneNow(); for (const u of gone) out.add(u);
+    const c = await counted(await census(space)), places = placesNow(), out = goneNow(); for (const u of gone) out.add(u);
     const goneOps = new Set([...gone].map(operatorOf)), ids = nodeIds(), up = new Set(places.filter((p) => p.ok !== false && !out.has(p.uri)).map((p) => p.uri));
     const reserved = [];
     for (const f of c.files) {

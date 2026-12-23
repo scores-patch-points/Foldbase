@@ -24,6 +24,7 @@
     "app/vendor/filen/",
     "app/ai-doors.mjs",
     "app/release.mjs",
+    "app/commons-ledger.mjs",
     "app/automation.mjs",
     "app/forms.mjs",
     "app/dafthunk.mjs",
