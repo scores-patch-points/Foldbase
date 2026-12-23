@@ -7,9 +7,9 @@
 //   basic         a username and password, sent as HTTP Basic (an OpenCode server password)
 //   oauth2        sign in with the service, and the page exchanges the code for a token
 //
-// The OAuth client is personalised, never a default: a service's client id and secret come from the setup
-// (`EODB_GITHUB_CLIENT_ID` / `EODB_GITHUB_CLIENT_SECRET`, ours; or the person's own console for the custom
-// template — bring your own, n8n style). Nothing in this file bakes a client in.
+// Foldbase registers no app of its own with any service (owner, 2026-12-23): a shared app would let the service list who uses
+// Foldbase, and switch it off for everyone. Signing in with OAuth uses the person's OWN app, set up under Advanced (the custom
+// template). Nothing in this file holds a client id.
 //
 // Secrets are stored on this device, and a secret is only ever sent to the service it names. The person can
 // forget one at any time: nothing else holds it.
@@ -21,29 +21,11 @@ export const AUTHKINDS = {
   oauth2: { label: 'Sign in', hint: 'sign in with the service; this page exchanges the answer for a token' },
 };
 
-/**
- * our own apps, baked in because a client id is public, not a secret.
- * config.js (`EODB_GITHUB_CLIENT_ID` / `EODB_GITHUB_CLIENT_SECRET`) wins wherever it is set.
- * GitHub app: foldbase.org (https://github.com/apps/foldbase-org), owned by @clovenbradshaw-ctrl.
- */
-const OUR_CLIENTS = {
-  GITHUB: { id: 'Iv23livftc7ZekSCjCvL' },
-};
-
-/** the personalised client for a service: theirs or ours from config. Never a default that is nobody's. */
-export function clientFor(key) {
-  const g = typeof globalThis !== 'undefined' ? globalThis : {};
-  const up = String(key || '').toUpperCase();
-  const ours = OUR_CLIENTS[up] || {};
-  return { id: g[`EODB_${up}_CLIENT_ID`] || ours.id || '', secret: g[`EODB_${up}_CLIENT_SECRET`] || '' };
-}
-
 export const SERVICES = [
   {
     id: 'github', name: 'GitHub', icon: 'git-branch', cat: 'Dev',
-    note: 'Sign in with our GitHub app, or paste a fine-grained personal access token.',
-    auth: ['oauth2', 'token'],
-    oauth: { authorize: 'https://github.com/login/oauth/authorize', token: 'https://github.com/login/oauth/access_token', scope: 'read:user repo', client: 'GITHUB' },
+    note: 'Paste a fine-grained personal access token, made in your own GitHub settings.',
+    auth: ['token'],
     test: { url: 'https://api.github.com/user', header: 'Bearer', accountField: 'login' },
   },
   {
@@ -212,7 +194,7 @@ export const pkceCheck = pkce;
 
 /**
  * the address to send the person to. `spec` names the service's authorize/token addresses (custom ones come from the
- * saved login). `clientId`/`clientSecret` are ours or theirs — never a baked-in default. Throws while the address is missing.
+ * saved login). `clientId`/`clientSecret` are the person's own app's: Foldbase has none. Throws while the address is missing.
  */
 export function authorizeUrl(spec, { challenge = '', state = '', redirect = '', clientId = '', scope } = {}) {
   const base = (spec && spec.authorize) || '';
@@ -225,7 +207,7 @@ export function authorizeUrl(spec, { challenge = '', state = '', redirect = '', 
   return `${base}?${q}`;
 }
 
-/** trade the answered code for tokens. The secret goes only when it is ours (config) or theirs (their own app): never a default. */
+/** trade the answered code for tokens. The secret goes only when their own app has one. */
 export async function exchangeCode(spec, { code, verifier = '', redirect = '', clientId = '', clientSecret = '', scope } = {}, fetcher = (...a) => fetch(...a)) {
   const u = (spec && spec.token) || '';
   if (!u) throw new Error('this login has no token address yet');
@@ -337,13 +319,7 @@ function blocks(service, h, esc) {
       out.push(`<div class="u-mt10"><div class="note u-mb6"><b>Username &amp; password.</b> ${esc(AUTHKINDS.basic.hint)}</div>${urlRow}${row(input(`conn-${id}-username`, 'username', 'username') + input(`conn-${id}-password`, 'password', 'password', 'password'))}</div>${row(`<button class="b p" onclick="connSave('${id}','basic')">${h.ic('key')} Connect</button>`)}`);
     } else if (kind === 'oauth2') {
       const customCfg = service.template ? presetRow + labelRow + urlRow + row(input(`conn-${id}-authorize`, 'sign-in address', 'https://…/oauth/authorize') + input(`conn-${id}-tokenUrl`, 'token address', 'https://…/oauth/token')) + row(input(`conn-${id}-client_id`, 'client id', 'the client id from your own app console') + input(`conn-${id}-scope`, 'scope', 'scope (optional)')) : '';
-      const clientNow = service.template ? '' : clientFor(service.oauth && service.oauth.client).id;
-      const who = !service.template && service.oauth && service.oauth.client && service.oauth.client !== 'CUSTOM'
-        ? (clientNow ? `<div class="note u-mt4">Signs in with our ${esc(service.name)} app.</div>` : `<div class="note u-mt4">No app is set up yet: add ours in config.js (${esc(`EODB_${service.oauth.client}_CLIENT_ID`)})${service.id === 'github' ? ', or connect with a personal access token above' : ''}.</div>`)
-        : customCfg;
-      out.push(service.template
-        ? `<div class="u-mt10"><div class="note u-mb6"><b>Sign in with your own OAuth app (n8n style).</b> Pick a documented preset and only the secrets are yours; the secret itself is asked for after the sign-in, never kept in code.</div>${who}</div>${row(`<button class="b" onclick="connOAuth('${id}')">${h.ic('fingerprint')} Sign in</button>`)}`
-        : `<div class="u-mt10"><div class="note u-mb6"><b>Or sign in.</b> ${esc(AUTHKINDS.oauth2.hint)}</div>${who}</div>${clientNow ? row(`<button class="b" onclick="connOAuth('${id}')">${h.ic('fingerprint')} Sign in with ${esc(service.name)}</button>`) : ''}`);
+      out.push(`<div class="u-mt10"><div class="note u-mb6"><b>Sign in with your own OAuth app (n8n style).</b> Pick a documented preset and only the secrets are yours; the secret itself is asked for after the sign-in, never kept in code.</div>${customCfg}</div>${row(`<button class="b" onclick="connOAuth('${id}')">${h.ic('fingerprint')} Sign in</button>`)}`);
     }
   }
   return out.join('');

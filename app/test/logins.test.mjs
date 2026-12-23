@@ -1,9 +1,9 @@
 // logins.mjs: logins as data, checked honestly. What matters here is what could mislead:
-// the client is never a default (personalised or theirs, or the sign-in refuses to start), a secret is never
+// the OAuth client is always the person's own (or the sign-in refuses to start), a secret is never
 // drawn, and each login kind either checks itself honestly or says it cannot.
 import test from 'node:test';
 import assert from 'node:assert';
-import { SERVICES, PRESETS, presetById, serviceById, customService, opencodeService, specFor, customId, opencodeId, activeChat, setActiveChat, clientFor, readConnection, writeConnection, forgetConnection, listConnections, authorizeUrl, exchangeCode, testConnection, boardEntries, connectionsBoard, connectionCard, pkceCheck } from '../logins.mjs';
+import { SERVICES, PRESETS, presetById, serviceById, customService, opencodeService, specFor, customId, opencodeId, activeChat, setActiveChat, readConnection, writeConnection, forgetConnection, listConnections, authorizeUrl, exchangeCode, testConnection, boardEntries, connectionsBoard, connectionCard, pkceCheck } from '../logins.mjs';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -16,18 +16,21 @@ const fakeOk = (body = { login: 'octocat' }) => async (url, opts) => ({ ok: true
 const fakeFail = (status = 401) => async () => ({ ok: false, status, json: async () => ({ message: 'Bad credentials' }) });
 const fakeJson = (body) => async () => ({ ok: true, status: 200, json: async () => body });
 
-test('the client is ours, baked in, and overridable — never a placeholder', () => {
+test('Foldbase has no app of its own with any service: GitHub takes a token, and OAuth needs the person\'s own client id', async () => {
   assert.ok(SERVICES.length >= 3);
   const gh = serviceById('github');
-  assert.ok(gh.oauth.authorize.includes('github.com'));
-  assert.equal(clientFor('GITHUB').id, 'Iv23livftc7ZekSCjCvL');
-  globalThis.EODB_GITHUB_CLIENT_ID = 'Iv1.other';
-  assert.equal(clientFor('GITHUB').id, 'Iv1.other');
-  delete globalThis.EODB_GITHUB_CLIENT_ID;
-  assert.equal(clientFor('GITHUB').id, 'Iv23livftc7ZekSCjCvL');
-  assert.throws(() => authorizeUrl(gh.oauth, { state: 's', redirect: 'https://app.example/oauth-callback.html' }), /no app of its own/);
-  const url = authorizeUrl(gh.oauth, { clientId: clientFor('GITHUB').id, state: 's', redirect: 'https://app.example/oauth-callback.html' });
-  assert.ok(url.includes('client_id=Iv23livftc7ZekSCjCvL') && url.includes('github.com/login/oauth/authorize'));
+  assert.deepEqual(gh.auth, ['token']);
+  assert.ok(SERVICES.every((x) => x.template || (!x.oauth && !(x.auth || []).includes('oauth2'))), 'only the custom template signs in with OAuth');
+  const card = connectionCard(gh, null, { esc, ic: () => '' });
+  assert.ok(card.includes("connSave('github','token')") && !card.includes('connOAuth'));
+  const spec = presetById('github-app');
+  assert.throws(() => authorizeUrl(spec, { state: 's', redirect: 'https://app.example/oauth-callback.html' }), /no app of its own/);
+  assert.ok(authorizeUrl(spec, { clientId: 'theirs', state: 's' }).includes('client_id=theirs'));
+  const { readFile } = await import('node:fs/promises');
+  for (const f of ['logins.mjs', 'index.html', 'config.example.js']) {
+    const text = await readFile(new URL('../' + f, import.meta.url), 'utf8');
+    assert.ok(!text.includes('Iv23') && !text.includes('clientFor') && !text.includes('EODB_GITHUB_CLIENT'), f + ' holds no built-in GitHub app');
+  }
 });
 
 test('the services are exactly the ones that remain: the tombstone test holds the removal', () => {
@@ -170,15 +173,6 @@ test('documented presets prewrite the endpoints, and OpenCode arrives with its a
   const oc = connectionCard(serviceById('opencode'), null, { esc, ic: () => '' });
   assert.ok(oc.includes('value="http://127.0.0.1:4096"') && oc.includes('Find it'));
   assert.equal(serviceById('opencode').defaultUrl, 'http://127.0.0.1:4096');
-});
-
-test('config.js overrides the baked-in app id and secret', () => {
-  assert.equal(clientFor('GITHUB').secret, '');
-  globalThis.EODB_GITHUB_CLIENT_SECRET = 'shh';
-  assert.equal(clientFor('GITHUB').secret, 'shh');
-  delete globalThis.EODB_GITHUB_CLIENT_SECRET;
-  assert.equal(clientFor('GITHUB').secret, '');
-  assert.equal(clientFor('GITHUB').id, 'Iv23livftc7ZekSCjCvL');
 });
 
 test('the card says what is saved and what it may do, and never draws a secret', () => {
