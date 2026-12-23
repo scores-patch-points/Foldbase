@@ -41,5 +41,6 @@ async function draw() {
     row.append(info, b); $('list').append(row);
   }
 }
+if (enforced() && location.search === '?unapproved') say('The newest version has not been approved, so it was not started. Choose an approved one below. Your data is not touched.');
 draw();
 </script></body></html>

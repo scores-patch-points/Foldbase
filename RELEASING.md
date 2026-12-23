@@ -3,7 +3,7 @@
 Nothing here is on yet: `TRUST.signers` in `app/release.mjs` is empty, so the app updates as it always has.
 
 ## What turning it on does
-The app keeps the version it has. A newer one is offered only when enough named people have signed for its exact files, and it is applied only when the person chooses.
+The app keeps the version it has. A newer one is offered only when enough named people have signed for its exact files, and it is applied only when the person chooses. The held copy includes its own release check and versions page. If nothing approved is held yet and the newest version is not approved, the app is not started: the versions page offers the approved ones. An approved release older than the held one is not offered as new.
 
 ## At launch
 1. Choose three signers. Each runs `node tools/release.mjs keygen <file>` on their own machine, keeps the file off GitHub and cloud drives, and sends the public key.

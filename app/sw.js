@@ -1,7 +1,8 @@
 // sw.js: the app installs, opens without a network, updates itself, and can be held on an earlier version.
 // Normally: network first, so a deploy shows up on the next load; the cache is the fallback when the network fails or stalls.
 // Held on a version (see versions.html): the page is served from the copy of that commit fetched from GitHub. This worker is always the
-// current one, and versions.html is never held back, so there is always a way forward again.
+// current one, and on a step back versions.html is not held, so there is always a way forward again. An approved copy (signed releases) holds everything,
+// its versions page and release check included: the host's word alone must not change what checks the signatures.
 // The relay and local bridges (/o, /health, /about, /oc, /mail, /pair) are never cached.
 const CACHE = 'eodb-shell-2', PIN = 'eodb-pin';
 const SHELL = ['./', './versions.html', './versions.mjs', './release.mjs', './screen.mjs', './ai-doors.mjs', './remote-chat.mjs', './commons-ledger.mjs', './manifest.webmanifest', './icon-192.png',
@@ -13,10 +14,18 @@ const plain = async (res) => (res.redirected ? new Response(await res.blob(), { 
 const STALL_MS = 6000;   // typed gap: how long a silent server is waited for before the cached copy opens
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map(async (p) => { const r = await fetch(p, { cache: 'no-cache' }); if (r.ok) await c.put(p, await plain(r)); })))); });
 self.addEventListener('activate', (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('eodb-shell-') && k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
+const VERSIONS_PAGE = /^\/versions(\.html)?$/;   // regex-ok: path
+// is this request for the way back? On a step back: the versions page, and what that page itself loads. The same files asked for by the held app stay held.
+async function wayBack(e, path) {
+  if (!WAY_BACK.test(path)) return false;
+  if (VERSIONS_PAGE.test(path) || path === '/sw.js') return true;
+  const from = e.clientId && await self.clients.get(e.clientId);
+  return !!from && VERSIONS_PAGE.test(new URL(from.url).pathname);
+}
 async function pinned() { try { const r = await (await caches.open(PIN)).match('/__pin'); const p = r && await r.json(); return p && /^[0-9a-f]{40}$/.test(p.sha) ? p : null; } catch (e) { return null; } }   // regex-ok: commit id
 async function held(pin, path, navigate) {
   const c = await caches.open(`eodb-v-${pin.sha}`);
-  const hit = await c.match(navigate || path === '/' ? '/index.html' : path);
+  const hit = await c.match(VERSIONS_PAGE.test(path) ? '/versions.html' : navigate || path === '/' ? '/index.html' : path);
   if (!hit) return new Response('not part of this version', { status: 404 });
   if (!navigate || pin.kept) return hit;   // kept: the everyday held copy, not a step back, so no warning bar
   const when = String(pin.at || '').slice(0, 10).replace(/[^0-9-]/g, '');   // regex-ok: date
@@ -66,7 +75,7 @@ self.addEventListener('fetch', (e) => {
   if (own && /^\/(o|oc|mail|health|about|pair|reader)(\/|$)/.test(u.pathname)) return;   // regex-ok: path
   if (own && u.pathname === '/version.json') return;
   e.respondWith((async () => {
-    if (own && !WAY_BACK.test(u.pathname)) { const pin = await pinned(); if (pin) return held(pin, u.pathname, r.mode === 'navigate'); }
+    if (own) { const pin = await pinned(); if (pin && (pin.kept || !(await wayBack(e, u.pathname)))) return held(pin, u.pathname, r.mode === 'navigate'); }
     return fresh(r, e);
   })());
 });
