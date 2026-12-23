@@ -9,7 +9,7 @@
 //
 // Used by the page (net.mjs), by relay.mjs and serve.mjs, and by the Cloudflare Worker: it needs only WebCrypto and the portable signer (identity-pure.mjs), which runs the same everywhere this does.
 import { provider as ED } from '../../vendor/pharos/identity-pure.mjs';
-export const PASS_HEADER = 'x-relay-pass', KEY_HEADER = 'x-relay-key';   // not "authorization": a relay that allows headers by "*" would not allow that one
+export const PASS_HEADER = 'x-relay-pass', KEY_HEADER = 'x-relay-key', STORE_HEADER = 'x-hyphae-store';   // not "authorization": a relay that allows headers by "*" would not allow that one
 const te = new TextEncoder();
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
 const unhex = (h) => Uint8Array.from(String(h).match(/../g) || [], (x) => parseInt(x, 16));   // regex-ok: hex format
