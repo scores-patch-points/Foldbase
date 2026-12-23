@@ -1024,6 +1024,15 @@ const GOLDEN = {
    "thin": "node-res:v_device"
   }
  },
+ "app+": {
+  "kind": "app-version",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "app:<n>",
+   "empty": "app:<n>",
+   "thin": "app:<n>"
+  }
+ },
  "same=": {
   "kind": "same_referent",
   "cell": "CON·Figure",
