@@ -74,12 +74,14 @@ test('1. THE FALSIFIER: pruning X removes X, Y and its second device, Z, V and U
   assert.equal(r.removed, 6); assert.deepEqual(r.unattributed, []);
   assert.deepEqual(live(F), pubs(W), 'W came in by the founder\'s own link, so it stays; the founder is not a device to remove');
 
+  write(Z, 'Z after'); write(U, 'U after');   // removed, and not yet told: the last moment they can still write
   write(F, 'after prune'); write(W, 'W after'); await sync(all); await catchUp(all);
   assert.ok(names(W).includes('after prune') && names(F).includes('W after'), 'those who stay carry on');
   for (const [s, n] of [[X, 'X'], [Y, 'Y'], [Y2, 'Y2'], [Z, 'Z'], [V, 'V'], [U, 'U']]) { assert.ok(!names(s).includes('after prune'), `${n} receives nothing new`); assert.ok(gone(s), `${n} knows it was removed`); }
   assert.equal(gone(W), false);
   for (const n of ['from X', 'from Y', 'from Z', 'from V']) assert.ok(names(F).includes(n), `${n}: what a removed device wrote while it belonged stays`);
-  write(Z, 'Z after'); write(U, 'U after'); await sync(all); assert.ok(!names(F).includes('Z after') && !names(F).includes('U after') && !names(W).includes('Z after'), 'and what they write now counts for nobody');
+  for (const s of [F, W]) for (const n of ['Z after', 'U after']) assert.ok(!names(s).includes(n), `${n}: what they wrote once removed counts for nobody`);
+  for (const s of [Z, U]) assert.throws(() => write(s, 'later'), { code: 'REMOVED' }, 'and once told, they are refused at their own door');
 });
 
 test('2. the old links no longer work, a fresh share gives a new one, and a fresh sponsor link is a new key', async () => {

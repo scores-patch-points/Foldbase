@@ -31,7 +31,7 @@ async function room(makerOpts = {}) {
   const back = B.memoryBackend(), blobs = B.memoryBackend();
   const maker = await open({ backend: back, blobBackend: blobs, ...makerOpts });
   maker.append('ws+', { id: 'w1', name: 'First' }); maker.append('tb+', { id: 't1', ws: 'w1', name: 'T1' }); await maker.settle();
-  const link = await maker.share({ routes });
+  const link = await maker.share({ routes, until: null });   // no end date: a link that ends changes the key by itself (link-expiry.test.mjs), and these tests are about the change on a schedule
   const memberBack = B.memoryBackend(), memberBlobs = B.memoryBackend();
   const member = await open({ join: link, backend: memberBack, blobBackend: memberBlobs });
   await sync(maker, member, maker);
@@ -99,7 +99,7 @@ test('4. a saved way back in that cannot be renewed holds the change; one that c
 
 test('5. a link made lately holds the change, so that whoever was just invited is not turned away', async () => {
   const { maker, routes } = await room();
-  await maker.maybeRotate(); offset += 29 * DAY; await maker.share({ routes }); offset += 2 * DAY;
+  await maker.maybeRotate(); offset += 29 * DAY; await maker.share({ routes, until: null }); offset += 2 * DAY;
   const r = await maker.maybeRotate();
   assert.equal(r.held, 'recent-link');
   offset += 6 * DAY; assert.equal((await maker.maybeRotate()).rotated, true);

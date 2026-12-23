@@ -100,8 +100,8 @@ test('private tabs through Tor: no way round the proxy, no icon fetched by the s
   assert.equal(rules.torError(-130, 'ERR_PROXY_CONNECTION_FAILED'), rules.TOR_DOWN); assert.match(rules.torError(-120, 'ERR_SOCKS_CONNECTION_FAILED'), /ERR_SOCKS/);   // regex-ok: an error code
   assert.equal(rules.privateIcon(['https://tracker.example/i.png']), null); assert.equal(rules.privateIcon(['https://a.example/i.png', 'data:image/png;base64,AA==']), 'data:image/png;base64,AA==');
   const host = read('desktop/browser-host.cjs'), ui = read('app/browser-ui.mjs');
-  assert.ok(host.includes("tab.ready = part.setProxy(tor ? TOR_PROXY : DIRECT)") && host.includes('tab.ready.then(') && host.split('.loadURL(').length === 2, 'there is one way to load a page, and it waits for the proxy');
-  assert.equal(host.split("private: tab.isPrivate }").length, 3, 'a new window and "open in new tab" both say the opener was private');
+  assert.ok(host.includes("jar.ready = part.setProxy(tor ? TOR_PROXY : DIRECT)") && host.includes('tab.ready = jar.ready.then(() => first)') && host.includes('tab.ready.then(') && host.split('.loadURL(').length === 2, 'there is one way to load a page, and it waits for the proxy');
+  assert.equal(host.split("from: tab.id, private: tab.isPrivate }").length, 3, 'a new window and "open in new tab" both say which tab it was and that it was private');
   assert.ok(ui.includes('private: !!ev.private'), 'and the screen opens it so');
 });
 
@@ -131,8 +131,8 @@ test('the Gmail surface is one channel that answers only the app\'s own window, 
   assert.ok(main.includes('createGmail(') && main.includes('own: (url) => !!origin && url.startsWith(`${origin}/`)'), 'its own address');
 });
 
-// LANES: the moment a sign-in appears, the site it belongs to gets a profile of its own; a second, different sign-in is refused the one another already holds.
-test('lanes group by the same company app/repack.mjs already groups by, not by exact host: Google is one lane, two unrelated sites are two', async () => {
+// KEPT SIGN-INS: one jar for each site (desktop-signins.test.mjs has what is done with them)
+test('kept sign-ins group by the same company app/repack.mjs already groups by, not by exact host: Google is one, two unrelated sites are two', async () => {
   for (const host of ['accounts.google.com', 'www.google.com', 'mail.google.com', '.google.com', 'googleapis.com']) assert.equal(await rules.laneKeyFor(host), 'google', host);
   assert.equal(await rules.laneKeyFor('outlook.office365.com'), 'microsoft');
   assert.equal(await rules.laneKeyFor('example.com'), 'example.com');
@@ -141,40 +141,33 @@ test('lanes group by the same company app/repack.mjs already groups by, not by e
   assert.equal(await rules.laneKeyFor(''), '');
 });
 
-test('a sign-in is a cookie the page itself could not have planted and forgotten by accident: httpOnly, or one that outlives the tab — not a plain, in-page, one-session value', () => {
-  assert.equal(rules.looksLikeSignIn({ httpOnly: true, session: true }), true, 'httpOnly: a server put it there, on purpose');
-  assert.equal(rules.looksLikeSignIn({ httpOnly: false, session: false }), true, 'remembered past the session, even if the page could read it');
-  assert.equal(rules.looksLikeSignIn({ httpOnly: true, session: false }), true);
-  assert.equal(rules.looksLikeSignIn({ httpOnly: false, session: true }), false, 'a plain preference, gone when the tab closes');
-  assert.equal(rules.looksLikeSignIn(null), false); assert.equal(rules.looksLikeSignIn(undefined), false);
+test('what may be a sign-in: a cookie the page cannot read, or one named for it; not a preference, and not what a server sets on everybody', () => {
+  for (const c of [{ name: 'x', httpOnly: true }, { name: 'auth_token' }, { name: 'user_session' }, { name: 'sess-at-main' }]) assert.equal(rules.looksLikeSignIn(c), true, c.name);
+  for (const c of [{ name: 'theme', session: false }, { name: '__cf_bm', httpOnly: true }, { name: 'AWSALB', httpOnly: true }, { name: 'author' }, null, undefined]) assert.equal(rules.looksLikeSignIn(c), false, c && c.name);
+  for (const u of ['https://accounts.google.com/x', 'https://a.test/login', 'https://a.test/users/sign_in', 'https://login.a.test/', 'https://a.test/oauth/authorize?x']) if (!u.includes('google')) assert.equal(rules.isSignInPage(u), true, u);
+  for (const u of ['https://a.test/authors', 'https://a.test/blogins', 'file:///login']) assert.equal(rules.isSignInPage(u), false, u);
 });
 
-test('a lane takes the first sign-in that claims it, keeps serving that one, and refuses a second, different one outright', () => {
-  assert.equal(rules.laneFit('', 'google'), 'first', 'nothing here yet: this sign-in may have the lane');
-  assert.equal(rules.laneFit('google', 'google'), 'same', 'already this one\'s own: nothing changes');
-  assert.equal(rules.laneFit('google', 'microsoft'), 'conflict', 'somebody else\'s already: refused, needs a lane of its own');
-  assert.equal(rules.laneFit('google', ''), 'same', 'nothing being claimed: not a conflict');
-  assert.equal(rules.laneFit('', ''), 'same');
+test('a cookie is copied as it was: one for a single host is not given a domain', () => {
+  assert.deepEqual(rules.cookieCopy({ name: '__Host-s', value: '1', domain: 'a.test', hostOnly: true, path: '/', secure: true, httpOnly: true, sameSite: 'lax' }), { url: 'https://a.test/', name: '__Host-s', value: '1', path: '/', secure: true, httpOnly: true, sameSite: 'lax' });
+  assert.equal(rules.cookieCopy({ name: 's', value: '1', domain: '.a.test', path: '/x', expirationDate: 5 }).domain, '.a.test');
 });
 
-test('the same sign-in always lands in the same, named lane, restart or not — nothing kept anywhere to remember it', () => {
+test('a site\'s kept sign-in is always in the same place, with the name it had before tabs had jars of their own, so none is lost', () => {
   assert.equal(rules.lanePartition('google'), 'persist:foldbase-lane-google');
   assert.equal(rules.lanePartition('example.com'), rules.lanePartition('example.com'));
   assert.notEqual(rules.lanePartition('google'), rules.lanePartition('microsoft'));
   assert.ok(rules.lanePartition('a/b?c').startsWith('persist:foldbase-lane-'), 'a lane key with odd characters still makes a plain partition name');
 });
 
-// TOR BY DEFAULT: ordinary browsing goes through Tor unless a tab is in a sign-in's own lane (direct: a site that already knows who you are gains little, and Tor often just
-// breaks the sign-in), or the person has explicitly gone around it for one tab that could not reach Tor (continueWithoutTor). Fails closed either way: never a silent fallback.
 test('-130 — the proxy could not be reached — is the one failure a person can do something about; nothing else is', () => {
   assert.equal(rules.torDown(-130), true); for (const code of [-2, -6, -105, -118, -324, 0]) assert.equal(rules.torDown(code), false, code);
 });
 
-test('Tor is opt-in, and a sign-in lane is the one thing that is always direct regardless', () => {
+test('Tor is opt-in; with it on, a new jar is on Tor unless it is opened for a kept sign-in', () => {
   const host = read('desktop/browser-host.cjs');
   assert.ok(host.includes("keep: true, tor: false }") && read('app/browser-ui.mjs').includes("read('bz-tor', false) === true"), 'a window starts with Tor off, and so does the switch');
-  assert.ok(/const tor = inLane \|\| direct \? false : frame\.tor;/.test(host), 'an established sign-in lane, or an explicit per-tab override, is direct no matter what the window default is');   // regex-ok: our own source
-  assert.ok(host.includes('if (key) { const already = session.fromPartition(lanePartition(key)); if ((await already.cookies.get({})).length) { partition = lanePartition(key); inLane = true; } }'), 'only a lane that already holds a sign-in counts: a brand new site is not assumed to be one');
+  assert.ok(host.includes('makeJar(frame, { isPrivate, tor: frame.tor && !wants })'));
 });
 
 test('continueWithoutTor: refuses a tab that was never on Tor, reaches the host through the same bridge every other tab action does, and the screen only offers it when the host said Tor is what failed', () => {
@@ -193,8 +186,22 @@ test('the browser\u2019s record of a tab keeps "Tor is not running, you may go o
   assert.equal(b.tabs.find((t) => t.id === id).canSkipTor, true);
 });
 
-test('a tab without Tor never shares a profile with one on Tor: the proxy belongs to the profile', () => {
+test('every tab has a jar in memory, its own or its family\'s; how a jar connects is set once, when it is made', () => {
   const host = read('desktop/browser-host.cjs');
-  assert.ok(host.includes('if (!tor) partition = directOf(partition);') && host.includes('partition = directOf(tab.partition)'), 'a new tab, and one that goes on without Tor');
-  assert.ok(host.includes('part.setProxy(tor ? TOR_PROXY : DIRECT)'), 'and how it connects is always said, never left as the last tab left it');
+  assert.ok(host.includes('session.fromPartition(`foldbase-jar-${frame.window.id}-${++made}`)') && !host.includes("'persist:"), 'a name used once, and never a persistent one');
+  assert.equal(host.split('.setProxy(').length, 3, 'when a jar is made, and for the app\'s own reading of a kept sign-in, which is always direct'); assert.ok(host.includes('await part.setProxy(DIRECT)'));
+  assert.ok(host.includes('moveTab(frame, tab, makeJar(frame, { isPrivate: tab.isPrivate, tor: false })'), 'going on without Tor is a new, empty jar');
+  assert.ok(host.includes('if (jar.isPrivate || !contents || contents.isDestroyed()) return;') && host.includes('if (!tab || tab.isPrivate) return') && host.includes('const wants = !isPrivate && key'), 'a private tab is never asked, offered or given a sign-in');
+});
+
+test('the screen never says that tabs are strangers to each other', () => {
+  const said = read('desktop/preload.cjs') + read('app/browser-ui.mjs');
+  assert.ok(said.includes('a site can know you by those') && said.includes('This does not hide you'));
+});
+
+test('a tab opened from another says so, so the two can share: a link, a duplicate, a closed tab brought back', async () => {
+  const C = await import('../browser-core.mjs'); let b = C.reduce(C.newBrowser(), { t: 'open', url: 'https://a.test/' }); const id = b.tabs[0].id;
+  assert.equal(b.tabs[0].from, null); b = C.reduce(b, { t: 'duplicate', id }); assert.equal(b.tabs.at(-1).from, id);
+  b = C.reduce(b, { t: 'update', id, patch: { signin: { site: 'a.test', state: 'using' }, jar: 'j1' } }); b = C.reduce(b, { t: 'close', id }); b = C.reduce(b, { t: 'reopen' });
+  const back = b.tabs.find((t) => t.from === id && t.using); assert.ok(back && back.signin === null && back.jar === null, 'what the host said of the old one is not carried over as if it were so');
 });
