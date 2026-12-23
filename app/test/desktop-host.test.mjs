@@ -100,7 +100,7 @@ test('private tabs through Tor: no way round the proxy, no icon fetched by the s
   assert.equal(rules.torError(-130, 'ERR_PROXY_CONNECTION_FAILED'), rules.TOR_DOWN); assert.match(rules.torError(-120, 'ERR_SOCKS_CONNECTION_FAILED'), /ERR_SOCKS/);   // regex-ok: an error code
   assert.equal(rules.privateIcon(['https://tracker.example/i.png']), null); assert.equal(rules.privateIcon(['https://a.example/i.png', 'data:image/png;base64,AA==']), 'data:image/png;base64,AA==');
   const host = read('desktop/browser-host.cjs'), ui = read('app/browser-ui.mjs');
-  assert.ok(host.includes("tab.ready = tor ? part.setProxy(TOR_PROXY)") && host.includes('tab.ready.then(') && host.split('.loadURL(').length === 2, 'there is one way to load a page, and it waits for the proxy');
+  assert.ok(host.includes("tab.ready = part.setProxy(tor ? TOR_PROXY : DIRECT)") && host.includes('tab.ready.then(') && host.split('.loadURL(').length === 2, 'there is one way to load a page, and it waits for the proxy');
   assert.equal(host.split("private: tab.isPrivate }").length, 3, 'a new window and "open in new tab" both say the opener was private');
   assert.ok(ui.includes('private: !!ev.private'), 'and the screen opens it so');
 });
@@ -183,5 +183,18 @@ test('continueWithoutTor: refuses a tab that was never on Tor, reaches the host 
   assert.ok(host.includes("canSkipTor: tor && torDown(code)"), 'the screen is told only on a Tor tab, only for the one failure code that means Tor itself is the problem');
   assert.ok(pre.includes("continueWithoutTor: (id) => call('continueWithoutTor', id)"), 'exposed through the same bridge as every other tab action');
   assert.ok(main.includes("ipcMain.handle(H + 'continueWithoutTor'"), 'and answered by it');
-  assert.ok(ui.includes('t.canSkipTor') && ui.includes('host.continueWithoutTor(t.id)'), 'the button only shows, and only acts, through that same channel');
+  assert.ok(ui.includes('t.canSkipTor') && ui.includes('skipTor(t.id)') && ui.includes('host.continueWithoutTor(id)'), 'the button only shows, and only acts, through that same channel');
+});
+
+test('the browser\u2019s record of a tab keeps "Tor is not running, you may go on without it", or the button that says so never shows', async () => {
+  const C = await import('../browser-core.mjs');
+  let b = C.reduce(C.blank ? C.blank() : { tabs: [], active: null, closed: [], next: 1 }, { t: 'open', url: 'https://example.com' });
+  const id = b.tabs[0].id; b = C.reduce(b, { t: 'update', id, patch: { error: 'Tor is not running', canSkipTor: true } });
+  assert.equal(b.tabs.find((t) => t.id === id).canSkipTor, true);
+});
+
+test('a tab without Tor never shares a profile with one on Tor: the proxy belongs to the profile', () => {
+  const host = read('desktop/browser-host.cjs');
+  assert.ok(host.includes('if (!tor) partition = directOf(partition);') && host.includes('partition = directOf(tab.partition)'), 'a new tab, and one that goes on without Tor');
+  assert.ok(host.includes('part.setProxy(tor ? TOR_PROXY : DIRECT)'), 'and how it connects is always said, never left as the last tab left it');
 });
