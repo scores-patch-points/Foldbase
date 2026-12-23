@@ -68,7 +68,7 @@ export function mailboxCarrier(base, token, { waitMs, spaceKey, myStore } = {}) 
   let offered = null;
   const offering = async (headers) => {
     const k = typeof spaceKey === 'function' ? spaceKey() : spaceKey;
-    if (token || !myStore || !k) return {};
+    if (token || !myStore || !k || !/^(https:|http:\/\/(127\.0\.0\.1|localhost)[:/#])/.test(myStore)) return {};   // regex-ok: its token is not sent in clear
     const { base: own, token: secret } = parseMailboxRoute(`mailbox:${myStore}`), at = own.replace(/\/+$/, '');
     offered ||= fetchT(`${at}/v1/vouch/${await boxOf(headers[PASS_HEADER])}`, { method: 'PUT', headers: { authorization: `Bearer ${secret}` } }, waitMs).then((r) => r.ok).catch(() => false);
     if (await offered) return { [STORE_HEADER]: at };
@@ -81,7 +81,7 @@ export function mailboxCarrier(base, token, { waitMs, spaceKey, myStore } = {}) 
     async putNew(name, bytes) {
       const headers = await headed();
       Object.assign(headers, await offering(headers));
-      const r = await paying((more) => fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes }, waitMs), () => ({ box: 'mailbox', name, size: bytes.length }));   // a mailbox nobody owns asks for work from whoever has no token
+      const r = await paying((more) => fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes }, waitMs), async () => ({ box: (await boxOf(headers[PASS_HEADER])) || 'mailbox', name, size: bytes.length }));   // the work is for this box alone. A mailbox nobody owns asks for work from whoever has no token
       if (r.status === 409) throw Object.assign(new Error(`${name} exists; carriers never overwrite`), { status: 409 });
       if (!r.ok) throw bad(r, 'put');
     },

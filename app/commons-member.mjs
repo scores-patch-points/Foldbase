@@ -7,8 +7,15 @@
 // otherwise not recognised as one member.
 import { bootstrapSpread } from './commons-dmd.mjs';
 
+// typed gaps: no line falls below the free allowance of a relay (so that a crowd of tiny boxes cannot drag it under an honest member), and at most SAMPLE sizes are resampled.
+export const LEAST = 1024 * 1024, SAMPLE = 512;
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 /** what a box may hold before it pays more: null while there are too few boxes for "usual" to mean anything */
-export const lineOf = (sizes) => (sizes.length < 2 ? null : median(sizes) + bootstrapSpread(sizes, median));
+export function lineOf(sizes, floor = LEAST) {
+  if (sizes.length < 2) return null;
+  let some = sizes;
+  if (sizes.length > SAMPLE) { const s = [...sizes].sort((a, b) => a - b), k = Math.ceil(s.length / SAMPLE); some = s.filter((_, i) => i % k === 0); }   // every k-th of the sorted sizes: the same middle, and a bounded cost
+  return Math.max(floor, median(some) + bootstrapSpread(some, median));
+}
 /** the extra bits a box pays when it would hold `bytes` */
 export const extraBits = (line, bytes) => (line > 0 && bytes > line ? Math.ceil(Math.log2(bytes / line)) : 0);
