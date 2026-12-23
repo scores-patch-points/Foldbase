@@ -57,15 +57,19 @@ export function httpCarrier(base, { spaceKey, ownerKey, keeper, waitMs } = {}) {
 
 // mailboxCarrier(base, token): the same three calls against a mailbox server (app/mailbox/mailbox.mjs): objects at /v1/objects/<name>, a list at /v1/list.
 // The token, if any, goes in an Authorization header (never in a URL). A route is written  mailbox:<base url>#<token>  : the part after # is the token.
-export function mailboxCarrier(base, token, { waitMs } = {}) {
-  const root = base.replace(/\/+$/, ''), headers = token ? { authorization: `Bearer ${token}` } : {};
+export function mailboxCarrier(base, token, { waitMs, spaceKey } = {}) {
+  const root = base.replace(/\/+$/, '');
+  let pass = null;
+  // with no token, a mailbox nobody owns shows only the box this pass opens (keys/def-ground/box.mjs). `spaceKey`: hex, or a function giving it once there is one.
+  const headed = async () => { if (token) return { authorization: `Bearer ${token}` }; const k = typeof spaceKey === 'function' ? spaceKey() : spaceKey; return k ? { [PASS_HEADER]: await (pass ||= passFor(k, base)) } : {}; };
   const path = (name) => name.split('/').map(encodeURIComponent).join('/');      // slashes stay slashes: names are paths
   const bad = (r, what) => Object.assign(new Error(r.status === 401 ? `mailbox ${what}: the token was refused` : r.status === 413 ? `mailbox ${what}: full or too large` : r.status === 503 ? `mailbox ${what}: still connecting, try again soon` : `mailbox ${what} failed: ${r.status}`), { status: r.status });
   return {
-    async list() { const r = await fetchT(`${root}/v1/list`, { headers }, waitMs); if (!r.ok) throw bad(r, 'list'); return (await r.json()).objects.map((o) => o.name); },
-    async get(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { headers }, waitMs); if (r.status === 404) return null; if (!r.ok) throw bad(r, 'get'); return new Uint8Array(await r.arrayBuffer()); },
-    async del(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { method: 'DELETE', headers }, waitMs); if (!r.ok && r.status !== 404) throw bad(r, 'delete'); },
+    async list() { const r = await fetchT(`${root}/v1/list`, { headers: await headed() }, waitMs); if (!r.ok) throw bad(r, 'list'); return (await r.json()).objects.map((o) => o.name); },
+    async get(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { headers: await headed() }, waitMs); if (r.status === 404) return null; if (!r.ok) throw bad(r, 'get'); return new Uint8Array(await r.arrayBuffer()); },
+    async del(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { method: 'DELETE', headers: await headed() }, waitMs); if (!r.ok && r.status !== 404) throw bad(r, 'delete'); },
     async putNew(name, bytes) {
+      const headers = await headed();
       const r = await paying((more) => fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes }, waitMs), () => ({ box: 'mailbox', name, size: bytes.length }));   // a mailbox nobody owns asks for work from whoever has no token
       if (r.status === 409) throw Object.assign(new Error(`${name} exists; carriers never overwrite`), { status: 409 });
       if (!r.ok) throw bad(r, 'put');

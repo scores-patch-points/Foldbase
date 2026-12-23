@@ -94,7 +94,7 @@ test('9. names with slashes round trip, an existing object is never overwritten 
 
 test('10. /health reports the real object count and quota use', async () => {
   const m = await box(); const c = mailboxCarrier(m.url, TOKEN); await c.putNew('w/000001-1-aaaaaaaa.seg', new Uint8Array(10)); await c.putNew('w/000002-1-bbbbbbbb.seg', new Uint8Array(10));
-  const h = await (await fetch(`${m.url}/health`)).json(); assert.equal(h.objects, 2); assert.ok(h.used > 0 && h.free < h.quota);
+  assert.deepEqual(await (await fetch(`${m.url}/health`)).json(), { ok: true }, 'the public is told only that it is up'); const h = await (await fetch(`${m.url}/health`, { headers: { authorization: `Bearer ${TOKEN}` } })).json(); assert.equal(h.objects, 2); assert.ok(h.used > 0 && h.free < h.quota);
 });
 
 test('11. started through a SYMLINKED path the server still starts and answers (it used to exit silently)', async () => {
