@@ -170,9 +170,9 @@ test('-130 — the proxy could not be reached — is the one failure a person ca
   assert.equal(rules.torDown(-130), true); for (const code of [-2, -6, -105, -118, -324, 0]) assert.equal(rules.torDown(code), false, code);
 });
 
-test('Tor is the window default, and a sign-in lane is the one thing that is always direct regardless', () => {
+test('Tor is opt-in, and a sign-in lane is the one thing that is always direct regardless', () => {
   const host = read('desktop/browser-host.cjs');
-  assert.ok(host.includes('tor: true'), 'a window starts with Tor on, not off');
+  assert.ok(host.includes("keep: true, tor: false }") && read('app/browser-ui.mjs').includes("read('bz-tor', false) === true"), 'a window starts with Tor off, and so does the switch');
   assert.ok(/const tor = inLane \|\| direct \? false : frame\.tor;/.test(host), 'an established sign-in lane, or an explicit per-tab override, is direct no matter what the window default is');   // regex-ok: our own source
   assert.ok(host.includes('if (key) { const already = session.fromPartition(lanePartition(key)); if ((await already.cookies.get({})).length) { partition = lanePartition(key); inLane = true; } }'), 'only a lane that already holds a sign-in counts: a brand new site is not assumed to be one');
 });

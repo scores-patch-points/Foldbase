@@ -221,7 +221,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   });
   // Tor is a matter of this computer (is one running here?), so the choice is kept here and never written to the space
   let told = null; // what the host was last told about keeping the profile and about Tor
-  const configure = () => { const keep = settings().keep, tor = has('tor') && read('bz-tor', true) === true, now = `${keep} ${tor}`; if (now !== told) { told = now; host.configure?.({ keep, tor }); } };
+  const configure = () => { const keep = settings().keep, tor = has('tor') && read('bz-tor', false) === true, now = `${keep} ${tor}`; if (now !== told) { told = now; host.configure?.({ keep, tor }); } };
   configure();
   /** this tab goes on without Tor: only ever on a tap */
   const skipTor = (id) => { apply({ t: 'update', id, patch: { error: null, loading: true, canSkipTor: false, tor: false } }); return host.continueWithoutTor(id); };
@@ -333,7 +333,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       btn('Open without https', 'Continue', () => { const plain = offers.get(t.id); offers.delete(t.id); apply({ t: 'update', id: t.id, patch: { error: null, loading: true } }); host.navigate(t.id, plain); }, {}), btn('Stay', 'Stay', () => { offers.delete(t.id); paint(); })));
     else if (t?.error && t.canSkipTor) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: t.error }),
       btn('Continue without Tor', 'Continue without Tor', () => skipTor(t.id), {}),
-      btn('Always browse without Tor: sites see this computer\u2019s own address', 'Always browse without Tor', () => { mine.set('bz-tor', 'false'); configure(); return skipTor(t.id); }, {}), btn('Try again', 'Try again', () => act('reload'))));
+      btn('Turn Tor off: sites see this computer\u2019s own address', 'Turn Tor off', () => { mine.set('bz-tor', 'false'); configure(); return skipTor(t.id); }, {}), btn('Try again', 'Try again', () => act('reload'))));
     else if (t?.error) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: `Could not load the page: ${t.error}` }), btn('Try again', 'Try again', () => act('reload'))));
     for (const s of C.sentTo(folded, device, seen).slice(0, 1)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `Sent to this device: ${s.title || host_of(s.url)}` }),
       btn('Open', 'Open', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); go(s.url, { fresh: true }); }), btn('Dismiss', 'Dismiss', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); paint(); })));
@@ -468,8 +468,8 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         toggle('httpsFirst', 'Try https first', 'A plain http address is tried over https; you are asked before it falls back. This machine and your own network are left alone.'),
         has('cookies') ? choose('thirdPartyCookies', 'Third-party cookies', [['block', 'Blocked'], ['allow', 'Allowed']], 'Applied to every page this browser shows.') : [],
         toggle('keep', 'Keep history and sign-ins', 'Off: nothing is kept after the browser closes, as the first Foldbase browser behaved. Private tabs always keep nothing.'),
-        has('tor') ? el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: 'Browse through Tor' }), el('div', { class: 'bz-mut', text: 'On by default: sites see a Tor address instead of yours, and nothing passes through any server of Foldbase’s. A site you have signed in to is the one exception — it already knows who you are, and Tor often just breaks signing in — so that site goes directly, in a profile of its own, every time. Tor has to be running on this computer (or Tor Browser open); if it is not, a tab says so and offers to go on without Tor just for itself. Sites can still recognise this browser by its fingerprint: for that, use Tor Browser.' })),
-          el('input', { type: 'checkbox', checked: read('bz-tor', true) === true, 'aria-label': 'Browse through Tor', onchange: (e) => { mine.set('bz-tor', JSON.stringify(e.target.checked)); configure(); paint(); } })) : [],
+        has('tor') ? el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: 'Browse through Tor' }), el('div', { class: 'bz-mut', text: 'Off unless you turn it on. Off, sites see this computer’s own address, as in any browser. On, new tabs show sites a Tor address instead. A site you have signed in to is the one exception — it already knows who you are, and Tor often just breaks signing in — so that site goes directly, in a profile of its own, every time. Tor has to be running on this computer (or Tor Browser open); if it is not, a tab says so and offers to go on without it. Sites can still recognise this browser by its fingerprint: for that, use Tor Browser.' })),
+          el('input', { type: 'checkbox', checked: read('bz-tor', false) === true, 'aria-label': 'Browse through Tor', onchange: (e) => { mine.set('bz-tor', JSON.stringify(e.target.checked)); configure(); paint(); } })) : [],
         choose('startup', 'On start', [['newtab', 'Open a new tab'], ['home', 'Open my home page'], ['restore', 'Reopen the tabs from last time']]),
         has('send') ? toggle('sendTabs', 'Let my other devices list my open tabs', 'Off by default: what is written to the space cannot be un-written, only hidden. Private tabs are never listed.') : [],
         el('h3', { text: 'What sites may do' }),
