@@ -17,6 +17,9 @@ What it does, and does not do:
 - The page finds the Browser's host as `window.foldbaseHost.browser` (preload.cjs), which is where Foldbase looks for it; anywhere else Browse is the framed browser.
 - The window shows Foldbase and only Foldbase: a link meant for elsewhere opens in your own browser. Each tab is sandboxed; a page asks (through Foldbase's screen) before it may use the camera, microphone, location or notifications, and USB, serial and HID are never offered.
 - Its data is its own: a profile in this app's folder, not Brave's or Chrome's. To bring a space over, link the devices or move it by file.
+- **Every tab keeps its cookies to itself** (a jar, in memory; `browser-host.cjs`). A page opened from a tab shares that tab's jar, and the jar is emptied when the last of them closes. Sign in to a site and you are asked once whether to keep the sign-in; a kept one is held apart (`signins.cjs`: one persistent partition for each site, `persist:foldbase-lane-<site>`), and is copied into a tab only when you press "Use my sign-in here", or always for a site you chose that for. "Sign out and forget" is in the Browser's Settings. What this costs: a site may sign you out if two tabs use one sign-in; only cookies are copied, so a sign-in kept in local storage has to be made again; the cache is not shared between tabs. What it does not do: hide that two tabs are one person, since both have this computer's address and this browser's look.
+- A jar is on Tor or it is not, for its whole life. A tab that leaves Tor, to use a sign-in or because you said go on without it, starts a new, empty jar.
+- Extensions load into Foldbase's own window, not into the pages in tabs.
 - Not done yet: a signed and notarized installer, blocking third-party cookies.
 
 ## One file to give someone
