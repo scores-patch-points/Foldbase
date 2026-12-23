@@ -38,7 +38,7 @@ async function setUp() {
   account.addresses[FORM] = { label: 'Claims' };
   await c.on(FORM);
   const graph = { nodes: [{ id: 'w', type: 'webhook', fields: {} }, { id: 'h', type: 'http', fields: { method: 'POST', url: `http://127.0.0.1:${s.address().port}/hook` } }], edges: [{ from: 'w', fromPort: 'data', to: 'h', toPort: 'body' }] };
-  const send = async (name) => fetcher(c.sendUrl(FORM), { method: 'POST', headers: { 'Content-Type': 'application/x-foldbase-sealed' }, body: await F.sealReply(key.pub, FORM, { sid: F.randomHex(12), at: Date.now(), answers: { f1: name } }) });
+  const send = async (name) => fetcher(c.sendUrl(FORM), { method: 'POST', headers: { 'Content-Type': 'application/x-foldbase-sealed' }, body: await F.sealWith(key.pub, FORM, { sid: F.randomHex(12), at: Date.now(), answers: { f1: name } }) });
   const inCloud = (extra = {}) => c.setAutomation(FORM, { name: 'send', graph, key: key.priv, titles: F.titlesOf(DEF), home: true, ...extra });
 
   // the owner's machine: a space that holds the form, its inbox and (when asked) the automation, exactly as forms-ui.js keeps them

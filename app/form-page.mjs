@@ -1,6 +1,6 @@
 // form-page.mjs: what form.html does. The link's fragment (never sent to any server) names the homeserver, the form's room and the key that opens its
 // definition. This device gets a Matrix account of its own the first time, and keeps it.
-import { runForm, sealReply } from './forms.mjs';
+import { runForm, sealWith } from './forms.mjs';
 import * as M from './forms-matrix.mjs';
 
 const note = document.getElementById('note');
@@ -30,7 +30,7 @@ async function main() {
   document.title = (typeof form.def.title === 'string' && form.def.title) || 'Form';
   const style = document.createElement('style'); style.textContent = `html,body{background:${form.look.background};font-family:${form.look.font}}#note{background:${form.look.card};color:${form.look.text};border-top:2px solid ${form.look.accent}}\n${form.look.css || ''}`; document.head.appendChild(style);
   say('');
-  runForm({ id: form.id, def: form.def, theme: form.theme, pub: form.pub }, sealReply, async (reply) => {
+  runForm({ id: form.id, def: form.def, theme: form.theme, pub: form.pub }, sealWith, async (reply) => {
     const now = await M.readForm({ account: who.account, room, key });
     if (!now.open) throw new Error('This form is closed.');
     await M.sendReply({ account: who.account, form, sealed: reply.sealed, progress: (reply.progress ||= {}) });

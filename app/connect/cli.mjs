@@ -27,6 +27,10 @@ const HELP = `foldbase: a Foldbase space from the command line.
                                            folder GitHub Pages can serve
   foldbase devices                         the devices linked to a space made here
   foldbase cut-off DEVICE-ID --write       cut one off: it gets nothing new, and links made before stop working
+  foldbase places                          the ways this space travels (relays and so on) and whether each answered
+  foldbase add-place ROUTE --write         add another, such as relay:https://relay.example (maker only). Devices already
+                                           linked learn it from the log, unless it is a private or local address
+  foldbase drop-place ROUTE --write        stop using one (never the last)
   foldbase serve [--port 8852] [--host 127.0.0.1] [--write] [--relay URL] [--no-auth] [--allow-host NAME] [--allow-origin URL]
                                            [--webdav]
   foldbase safety [--copies N] [--horizon DAYS]
@@ -105,6 +109,19 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
       const text = given === '-' ? fs.readFileSync(0, 'utf8') : given || '{}';
       let args; try { args = JSON.parse(text); } catch { throw new Refused('the arguments are not JSON'); }
       return out(await callTool(session, name, args));
+    }
+    if (command === 'places' || command === 'add-place' || command === 'drop-place') {
+      if (!session.hasSpace()) throw new Refused('there is no space here');
+      const route = rest[0];
+      if (command !== 'places') {
+        if (!route) throw new Refused('which route? such as relay:https://relay.example');
+        allowed();
+        const space = await maker(); allowed();
+        if (command === 'add-place') await space.addRoute(route); else await space.removeRoute(route);
+      }
+      const space = await session.fresh();
+      await space.syncOnce();
+      return out({ places: space.routeList().map((r) => ({ route: r.uri, answered: r.ok, error: r.error || null })) });
     }
     if (command === 'add-file') {
       if (!rest[0]) throw new Refused('which file?');

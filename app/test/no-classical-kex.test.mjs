@@ -18,9 +18,10 @@ const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) 
 // The documents that DESCRIBE the classical path as a gap name it on purpose; they are data about the gap, not code that agrees a key.
 const DESCRIBES = new Set(['keys/map-data.mjs', 'keys/map.mjs']);
 // A key agreement below X-Wing that is still here, each with the reason and the owner's decision it waits on. It may only shrink: this test fails when an entry stops being true, so the list cannot go stale.
-const STILL_HERE = { 'forms.mjs': 'a visitor\'s answer is sealed in the page to the form\'s P-256 key; a post-quantum KEM in the page is about 280,000 characters (QUANTUM.md, 2026-12-14) and the owner has not chosen the cost' };
+// Empty since 2026-12-22 (later): form answers moved to X-Wing (forms.mjs, test/forms-pq.test.mjs), the last one.
+const STILL_HERE = {};
 
-test('F3a: no ECDH remains in app/ or extension/ outside the one named, owner-held exception', () => {
+test('F3a: no ECDH remains in app/ or extension/ anywhere (the list of exceptions is empty)', () => {
   const found = new Map();
   for (const dir of [app, path.join(root, 'extension')]) for (const f of files(dir)) {
     const rel = path.relative(app, f); if (DESCRIBES.has(rel)) continue;

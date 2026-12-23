@@ -96,34 +96,42 @@ export function formFor(entries, tb, who) {
   return all.findLast((f) => f.owned) || all.at(-1) || null;
 }
 
-/* ---- sealing: only the holder of the form's private key can read a reply ---- */
-const CURVE = { name: 'ECDH', namedCurve: 'P-256' };
-export async function newInboxKey() {
-  const k = await subtle().generateKey(CURVE, true, ['deriveBits']);
-  return { pub: await subtle().exportKey('jwk', k.publicKey), priv: await subtle().exportKey('jwk', k.privateKey) };
-}
-// sealReply runs in the visitor's browser too: its source is written into the page, so it uses nothing from this module.
+/* ---- sealing: only the holder of the form's private key can read a reply ----
+   X-Wing (X25519 + ML-KEM-768), the same hybrid the device keys use (keys/con-figure/pq-wrap.mjs), so a recorded reply is not opened by a quantum computer later. The key is a plain string, "xw1." and 1216 bytes of hex;
+   the private half is the 32-byte X-Wing secret in hex. Until 2026-12-22 this was a P-256 key agreement (PQ-FOLD-2026-12-22.md, F3): that is deleted, not kept for reading, because nothing had been published. */
+import * as KEMS from './vendor/pharos/vendor/noble-pq/hybrid.js';
+const XWING = KEMS.ml_kem768_x25519, kHex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join(''), kBytes = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));   // regex-ok: hex digits
+const KEY = /^xw1\.[0-9a-f]{2432}$/, SECRET = /^[0-9a-f]{64}$/;   // regex-ok: key formats
+export async function newInboxKey() { const k = XWING.keygen(); return { pub: 'xw1.' + kHex(k.publicKey), priv: kHex(k.secretKey) }; }
+// sealReply runs in the visitor's browser too: its source is written into the page, so it uses nothing from this module. The key-exchange code is therefore passed in (`kem`, as a module) or, in a standalone page, found
+// where the page put it (globalThis.FoldbaseKem, loaded from the address the page was built with: buildPage's `kemUrl`). With none, it refuses by name and sends nothing: it never falls back to anything weaker.
 // What is sealed is first padded up to a standard size, so the size seen outside says little about what is inside.
-export async function sealReply(pubJwk, formId, value) {
-  const S = globalThis.crypto.subtle, enc = new TextEncoder(), curve = { name: 'ECDH', namedCurve: 'P-256' };
-  const theirs = await S.importKey('jwk', pubJwk, curve, false, []), mine = await S.generateKey(curve, true, ['deriveBits']);
-  const shared = await S.deriveBits({ name: 'ECDH', public: theirs }, mine.privateKey, 256);
-  const material = await S.importKey('raw', shared, 'HKDF', false, ['deriveKey']), label = enc.encode('foldbase-form/1|' + formId);
-  const key = await S.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: label }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
-  const epk = new Uint8Array(await S.exportKey('raw', mine.publicKey)), iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+export async function sealReply(pub, formId, value, kem = null) {
+  if (typeof pub !== 'string' || !/^xw1\.[0-9a-f]{2432}$/.test(pub)) throw Object.assign(new Error('A form\u2019s key is a hybrid key: "xw1." and hex.'), { code: 'BAD_KEY' });   // regex-ok: key format
+  const mod = kem || globalThis.FoldbaseKem || (globalThis.FoldbaseKemReady ? (await globalThis.FoldbaseKemReady, globalThis.FoldbaseKem) : null);
+  if (!mod || !mod.ml_kem768_x25519) throw Object.assign(new Error('The key-exchange code could not be loaded, so nothing was sent.'), { code: 'NO_KEM' });
+  const S = globalThis.crypto.subtle, enc = new TextEncoder(), X = mod.ml_kem768_x25519;
+  const { cipherText, sharedSecret } = X.encapsulate(Uint8Array.from(pub.slice(4).match(/../g), (x) => parseInt(x, 16)));   // regex-ok: hex digits
+  const material = await S.importKey('raw', sharedSecret, 'HKDF', false, ['deriveKey']), label = enc.encode('foldbase-form/2|' + formId);
+  const key = await S.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: label }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']), iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
   const length = enc.encode(JSON.stringify({ ...value, _pad: '' })).length, size = [4096, 16384, 65536, 262144, 1048576, 4194304].find((n) => n >= length) || Math.ceil(length / 4194304) * 4194304;
   const ct = new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv, additionalData: label }, key, enc.encode(JSON.stringify({ ...value, _pad: 'x'.repeat(size - length) }))));
-  const out = new Uint8Array(1 + 65 + 12 + ct.length); out[0] = 1; out.set(epk, 1); out.set(iv, 66); out.set(ct, 78);
+  const out = new Uint8Array(1 + cipherText.length + 12 + ct.length); out[0] = 2; out.set(cipherText, 1); out.set(iv, 1 + cipherText.length); out.set(ct, 13 + cipherText.length);
   return out;
 }
+/** sealReply with the key-exchange code this module already holds: for everything that is not a standalone page (the app's own form page, the inbox worker, the portals) */
+export const sealWith = (pub, formId, value) => sealReply(pub, formId, value, KEMS);
+/** the standard sizes a reply is padded up to (the same list sealReply holds inside itself, since its source is written into a page), and what sealing adds to them: a version byte, the KEM ciphertext, the iv and the tag. The inbox's size bands are made from these; test/forms-pq.test.mjs fails if they drift from what sealReply writes. */
+export const PAD_SIZES = [4096, 16384, 65536, 262144, 1048576, 4194304];
+export const SEALED_OVERHEAD = 1 + 1120 + 12 + 16;
 /** what was sealed, or null if it was not sealed to this key for this id (junk anyone can post) */
-export async function openSealed(privJwk, formId, bytes) {
+export async function openSealed(privHex, formId, bytes) {
   try {
-    if (bytes[0] !== 1) return null;
-    const priv = await subtle().importKey('jwk', privJwk, CURVE, false, ['deriveBits']), epk = await subtle().importKey('raw', bytes.slice(1, 66), CURVE, false, []);
-    const material = await subtle().importKey('raw', await subtle().deriveBits({ name: 'ECDH', public: epk }, priv, 256), 'HKDF', false, ['deriveKey']), label = te.encode(`foldbase-form/1|${formId}`);
+    const CT = 1120;
+    if (typeof privHex !== 'string' || !SECRET.test(privHex) || !(bytes instanceof Uint8Array) || bytes[0] !== 2 || bytes.length < 1 + CT + 12 + 16) return null;
+    const shared = XWING.decapsulate(bytes.slice(1, 1 + CT), kBytes(privHex)), material = await subtle().importKey('raw', shared, 'HKDF', false, ['deriveKey']), label = te.encode(`foldbase-form/2|${formId}`);
     const key = await subtle().deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: label }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-    const value = JSON.parse(td.decode(await subtle().decrypt({ name: 'AES-GCM', iv: bytes.slice(66, 78), additionalData: label }, key, bytes.slice(78))));
+    const value = JSON.parse(td.decode(await subtle().decrypt({ name: 'AES-GCM', iv: bytes.slice(1 + CT, 13 + CT), additionalData: label }, key, bytes.slice(13 + CT))));
     if (!value || typeof value !== 'object') return null;
     delete value._pad;
     return value;
@@ -182,7 +190,9 @@ export function runForm(cfg, seal, deliver) {
 const escHtml = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const inScript = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 /** one self-contained HTML page. lib = { core, ui, css }: the vendored files' text. submit = null makes a preview that sends nothing. */
-export function buildPage({ id, conf, pub, submit, lib }) {
+/** where a standalone page loads the key-exchange code from unless the builder says otherwise: a plain address, not an import in this module. Whoever serves it decides what a visitor's answer is sealed with, so it should be somewhere the owner controls. */
+export const KEM_URL = 'https://foldbase.org/vendor/pharos/vendor/noble-pq/hybrid.js';
+export function buildPage({ id, conf, pub, submit, lib, kemUrl = KEM_URL }) {
   const look = conf.look || defaultForm({ name: '', f: [], r: [] }).look;
   const cfg = { id, def: conf.def, theme: themeOf(look), pub: pub || null, submit: submit || null };
   const safeCss = (s) => String(s || '').replace(/<\//g, '<\\/'), safeJs = (s) => s.replace(/<\/script/gi, '<\\/script');
@@ -196,6 +206,7 @@ export function buildPage({ id, conf, pub, submit, lib }) {
 <noscript>This form needs JavaScript: answers are encrypted in your browser before they are sent.</noscript>
 <script>${safeJs(lib.core)}</script>
 <script>${safeJs(lib.ui)}</script>
+<script type="module">globalThis.FoldbaseKemReady = import(${JSON.stringify(kemUrl)}).then((k) => { globalThis.FoldbaseKem = k; }, () => {});</script>
 <script>(${runForm.toString()})(${inScript(cfg)}, ${sealReply.toString()});</script>
 </body></html>`;
 }

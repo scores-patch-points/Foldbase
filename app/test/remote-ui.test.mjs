@@ -12,7 +12,7 @@ test('Devices sits with the places: pinned, in the phone bar, and named everywhe
   assert.ok(page.includes(`h+=nav(U.sel==='net',"U.sel='net';render()",'broadcast','Devices')`), 'pinned after Browse');
   assert.ok(page.includes("const main=['chat','net','browser']"), 'in the phone bar between Chat and Browse');
   assert.ok(page.includes("push('Devices')") && page.includes("add('broadcast','Devices'") && page.includes("Devices:'net'"), 'breadcrumb, jump menu and search alias agree');
-  assert.ok(page.includes("crumb(ic('broadcast')+' Devices')"), 'the section owns the name, not Network');
+  assert.ok(page.includes('<div class="phead"><h1>Devices</h1>') && !page.includes('<h1>Network</h1>'), 'the section owns the name, not Network (the page says its name once, in its heading: the breadcrumb was removed on purpose, commit 996606c)');
 });
 
 test('the section leads with cards: this device plain, linked devices opening on tap, no sharing anywhere', () => {

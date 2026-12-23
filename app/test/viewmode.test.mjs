@@ -16,7 +16,7 @@ function load({ stored = new Map(), broken = false, held = [], states = {}, when
     lastTouched: () => when, BLOBS: { has: (h) => held.includes(h) }, fileStateOf: (h) => states[h] || { state: 'listed' }, serverName: (s) => `server ${s}`,
     KINDS: [['note', 'Notes', 'notes', 'note-pencil'], ['file', 'Files', 'files', 'archive']], Date, Number, String, JSON, Map,
   });
-  vm.runInContext(read('viewmode.js') + '\n;globalThis.api = { viewMode, setViewMode, viewToggle, vSort, vmSorted, objTable, vmBody, VCOLS, VSORT, vmFilesRows, vmHomeRows, vmDocRows, vmAudioRows, vmVideoRows };', ctx);
+  vm.runInContext(read('viewmode.js') + '\n;globalThis.api = { viewMode, setViewMode, viewToggle, vSort, vmSorted, objTable, vmBody, VCOLS, VSORT, vmFilesRows, vmDocRows, vmAudioRows, vmVideoRows };', ctx);
   return { api: ctx.api, renders, stored };
 }
 const row = (name, v = {}, extra = {}) => ({ go: 'x()', icon: '', v: { name, ...v }, ...extra });
@@ -89,12 +89,9 @@ test('Files rows say whether each file is here, arriving, stuck or only listed, 
   assert.equal(r[0].go, "U.view='h1';render()"); assert.equal(r[4].go, "U.sel='doc:d1';render()", 'a row does what the object does');
 });
 
-test('Home, document, audio and video rows carry the facts their columns name, and Home lists its folders too', () => {
+test('document, audio and video rows carry the facts their columns name', () => {
   const when = new Map([['n1', 5], ['a1', 7], ['v1', 9]]);
   const { api } = load({ when });
-  const home = api.vmHomeRows([{ k: 'note', name: 'N', ts: 3, extra: '' }, { k: 'file', name: 'F', extra: 'not on this device' }], [{ id: 'g1', name: 'Taxes' }]);
-  assert.deepEqual(home.map((x) => [x.v.name, x.v.kind, x.go]), [['Taxes', 'Folder', "goFolder('home','g1')"], ['N', 'Note', 'openItem(0)'], ['F', 'File', 'openItem(1)']]);
-  assert.equal(home[2].away, true);
   const notes = api.vmDocRows([{ id: 'n1', title: '', text: 'first words of it', labels: ['a', 'b'], voice: [] }], 'notes');
   assert.deepEqual([notes[0].v.name, notes[0].v.labels, notes[0].v.changed, notes[0].go], ['first words of it', 'a, b', 5, "keepOpen('n1')"], 'an untitled note is named by what it says');
   assert.equal(api.vmAudioRows([{ hash: 'a1', title: 'Rec', secs: 12, doc: 'd9' }])[0].v.changed, 7);
@@ -110,7 +107,7 @@ test('every part that lists things has the toggle and draws the table from the l
   assert.ok(page.includes("objTable(isN?'notes':'docs',vmDocRows(L,isN?'notes':'docs'))") && page.includes("objTable('notes',vmDocRows(L,'notes'))"), 'Documents, and the notes board with its search and labels applied');
   assert.ok(edit.includes("objTable('sheets', vmDocRows(L, 'sheets'))"), 'Spreadsheets');
   assert.ok(page.includes("vmBody('videos',()=>vmVideoRows("), 'Videos'); assert.ok(page.includes("objTable('audio',vmAudioRows(L))"), 'Audio');
-  assert.ok(page.includes("viewToggle('home')") && page.includes("objTable('home',vmHomeRows(HS,fl))"), 'Home');
+  assert.ok(!page.includes("viewToggle('home')") && !page.includes('vmHomeRows') && page.includes('function homeLayoutBtn(') && page.includes('HOME_LAYOUTS'), 'Home has its own layouts (icons, list, widgets) in place of the table toggle, and the old Home table builder is gone');
   assert.ok(page.includes("viewToggle('data',phone()?'objects':'table')") && page.includes("viewMode('data',phone()?'objects':'table')==='table'?vData(t):vRecords(t)"), 'data tables: the grid is the table and record cards are the objects, and a phone still begins on cards');
   assert.ok(read('installs.mjs').includes("'app/viewmode.js'"), 'it is installed with the page');
 });

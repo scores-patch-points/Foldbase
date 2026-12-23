@@ -143,13 +143,13 @@ test('answers stay sealed to the owner\'s key, whatever key a member writes into
   await sync();
   await Data.publishForm(owner, { table: 'Volunteers' });
   const page = await served();
-  assert.ok(page.includes(mine.x) && !page.includes(theirs.pub.x));
+  assert.ok(page.includes(mine) && !page.includes(theirs.pub));
   const screen = screenOn(owner);
   await screen.open();
   await screen.tab('publish');
   await screen.press('publish');
   const after = await served();
-  assert.ok(after.includes(mine.x) && !after.includes(theirs.pub.x));
+  assert.ok(after.includes(mine) && !after.includes(theirs.pub));
 });
 
 test('a member\'s device does not publish: not from the Form screen, not through a program', async () => {
@@ -199,7 +199,7 @@ test('an answer is opened with the owner\'s key and filed by the owner\'s mappin
   const conf = newest(owner, id), guest = await join();
   await meddle(guest, id, (c) => { c.key = null; c.def.pages = [{ name: 'page1', elements: [{ type: 'text', name: 'q' }] }]; c.map = { q: 'f2' }; });
   await sync();
-  const sealed = await F.sealReply(conf.key.pub, id, { sid: F.randomHex(12), at: Date.now(), answers: { f1: 'Ada', q: 'into the notes' } });
+  const sealed = await F.sealWith(conf.key.pub, id, { sid: F.randomHex(12), at: Date.now(), answers: { f1: 'Ada', q: 'into the notes' } });
   assert.equal((await fetch(`${server}/in/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/x-foldbase-sealed' }, body: sealed })).status, 201);
   const got = await collectSpace(owner);
   assert.deepEqual([got.added, got.unreadable], [1, 0]);
@@ -253,7 +253,7 @@ test('a member\'s wording is offered to the owner, who can take it and publish i
   assert.equal(screen.status(), 'Published.');
   const page = await served();
   assert.ok(page.includes('Sign up to help in the garden'));
-  assert.ok(page.includes(mine.x) && !page.includes(theirs.pub.x));
+  assert.ok(page.includes(mine) && !page.includes(theirs.pub));
   await owner.settle();
   const kept = F.formFor(owner.view(), 't1', owner.owner()).conf;
   assert.deepEqual([kept.server, kept.automation], [server, undefined]);

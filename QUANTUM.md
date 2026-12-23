@@ -61,3 +61,7 @@ A key change to a thousand hybrid devices writes about 2.4 MB of wraps, where `E
 ## Addendum, 2026-12-22 (F3: the classical box path is deleted)
 
 Because the Fold has not launched, the P-256 box key and the code that read and wrote a wrap to one are gone (`pq-wrap.mjs`, `engine.mjs`, `hyphae/reseal.mjs`, `hyphae/splice.mjs`). The nine rows this document called `mixed` are `hybrid`; the existing-P-256-devices decision no longer exists. One classical key agreement remains: `form-seal` (`forms.mjs`), named as the one exception in `app/test/no-classical-kex.test.mjs`, which fails if the list goes stale. The `broken` and `channel` rows are otherwise as written above, and the `forgery` rows are unchanged. Recorded in `PQ-FOLD-2026-12-22.md`.
+
+## Addendum, 2026-12-22 (later): form answers moved to X-Wing
+
+The one `broken` row in this document (`form-seal`, a visitor's answer sealed with P-256) is closed: `forms.mjs` now seals with X-Wing, and `app/test/no-classical-kex.test.mjs` has no exception left, so no key agreement below X-Wing remains in `app/` or `extension/` outside the vendored libraries and the signature code. The `channel` rows (a key carried in the clear in a bearer link or a pairing code) are unchanged, and so are the `forgery` rows. The standalone form page loads the key-exchange code from a URL; that dependency, and that it was not tested against the real site, are recorded in `PQ-FOLD-2026-12-22.md`.

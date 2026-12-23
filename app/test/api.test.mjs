@@ -14,7 +14,7 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import { createServer } from '../server.mjs';
 import { startRelay } from '../relay.mjs';
 import { serve as startInbox } from '../inbox/server.mjs';
-import { sealReply, randomHex } from '../forms.mjs';
+import { sealWith, randomHex } from '../forms.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(here, '..', 'connect', 'cli.mjs');
@@ -223,7 +223,7 @@ test('from nothing through the API and the command: space, tables, rows, notes, 
   const form = await api('POST', '/api/forms', { table: 'Beds', fields: ['Bed', 'Crop'] });
   const page = await pageAt(form.web_address), at = page.lastIndexOf(')({"id":'), cfg = JSON.parse(page.slice(at + 2, page.indexOf(', async function sealReply', at)));
   const answers = Object.fromEntries(cfg.def.pages[0].elements.map((q) => [q.name, q.title === 'Bed' ? 'East' : 'chard']));
-  assert.equal((await fetch(`${inboxUrl}${cfg.submit}`, { method: 'POST', headers: { 'content-type': 'application/x-foldbase-sealed' }, body: await sealReply(cfg.pub, cfg.id, { sid: randomHex(12), at: Date.now(), answers }) })).status, 201);
+  assert.equal((await fetch(`${inboxUrl}${cfg.submit}`, { method: 'POST', headers: { 'content-type': 'application/x-foldbase-sealed' }, body: await sealWith(cfg.pub, cfg.id, { sid: randomHex(12), at: Date.now(), answers }) })).status, 201);
   assert.equal((await api('GET', '/api/forms')).forms[0].answers_waiting, 1);
   assert.equal((await api('POST', '/api/forms/collect', {})).added, 1);
   assert.deepEqual((await api('GET', '/api/query?sql=SELECT%20Crop%20FROM%20Beds%20WHERE%20Bed%20%3D%20%27East%27')).rows, [{ Crop: 'chard' }]);
