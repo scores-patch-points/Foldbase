@@ -1,5 +1,6 @@
 // cover.mjs: what the page does about cover traffic. ON unless the person turned it off: the common carry (carry.mjs) starts with the page, in one tab, and the places of a space are spoken to on the
 // common beat (pulse.mjs), with files and key records still going straight (`offbeat`) so that they keep syncing. What a day costs is said from the same numbers the node uses.
+import { makeDream } from './dream.mjs';
 import { makeCarry, PROFILES, perDay } from './carry.mjs';
 
 export const coverChoice = () => {
@@ -24,7 +25,7 @@ export function coverNode(routes = []) {
   // the default places, and any carriers the copy of the app names (window.EODB_CARRIERS: addresses that answer /carry, carrier/README.md)
   const relays = [...routes.filter((r) => String(r).startsWith('relay:')).map((r) => r.slice(6)), ...(globalThis.EODB_CARRIERS || [])];
   if (!node) {
-    node = makeCarry({ relays, profile: k });
+    node = makeCarry({ upkeep: makeDream({ places: relays }), relays, profile: k });
     const locks = globalThis.navigator?.locks;
     if (locks) locks.request('eodb-carry', () => { node.start(); return new Promise(() => {}); });   // one tab speaks for the device; another takes over when it closes
     else node.start();
