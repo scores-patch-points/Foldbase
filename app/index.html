@@ -129,7 +129,8 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  const [log,blobs]=unsaved?[{backend:B.memoryBackend()},{backend:B.memoryBackend()}]:kept;window.__SPACE=space;if(!framed&&!(join&&!open.joined))sessionStorage.setItem('eodb-space',space);   // a join becomes this tab's space when it has worked, not before; and once the link has got this device in, no later open uses it
  // what is read from elsewhere is kept here, sealed, by how often and how lately it is read; the history stays on this device
  const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
- window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText&&!open.joined?{beside:{text:besideText,shown:(t,o)=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia,o)}}:{}),...opts}).then(e=>{window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
+ window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText&&!open.joined?{beside:{text:besideText,shown:(t,o)=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia,o)}}:{}),...opts}).then(async e=>{if(opts.passphrase&&e.report().keymode==='passphrase'&&e.report().blobKeymode==='device')await e.addPassword(opts.passphrase).catch(err=>console.warn('finishing the password on files:',err&&err.message||err));   // cut off between the two stores: finished now that the password is here again
+  window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
@@ -2295,7 +2296,7 @@ function bootAnim(variant){const steps=BOOT_STEPS[variant]||[];
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+BOOT_TITLE[variant]+'</h2><div class="bsteps">'+steps.map((s,i)=>'<div class="bstep"><span class="bdot" id="bd'+i+'"></span>'+s+'</div>').join('')+'</div><div class="bstatus" id="bst">&#8230;</div></div></div>');}
 function bootDone(msg){document.querySelectorAll('.bstep .bdot').forEach(x=>x.classList.add('done'));const st=document.getElementById('bst');if(st)st.textContent=msg||'';}
 const openingSpace=()=>window.__SPACE||currentSpace();
-function askPassphrase(kind,premsg){return new Promise(resolve=>{
+function askPassphrase(kind,premsg,spare){return new Promise(resolve=>{
  const isSet=kind==='set';
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+(isSet?'Protect your space':'Unlock your space')+'</h2><p class="sub">'+(isSet?setScreenNote():'Enter your password to decrypt this space.')+'</p>'+(isSet?'<input id="bname" type="text" placeholder="Name your space (optional)"><input id="bpw" type="password" placeholder="Password" autocomplete="new-password"><input id="bpw2" type="password" placeholder="Confirm password" autocomplete="new-password">':'<input id="bpw" type="password" placeholder="Password" autocomplete="current-password">')+'<div class="berr" id="berr" style="display:none"></div><div class="acts"><button class="b p" id="bgo">'+(isSet?'Create my space':'Unlock')+'</button>'+(isSet?'<button class="b" id="bskip">Use this device only</button>':'')+'</div></div></div>');
  if(premsg){const e=document.getElementById('berr');e.style.display='block';e.textContent=premsg;}
@@ -2313,6 +2314,7 @@ function askPassphrase(kind,premsg){return new Promise(resolve=>{
   const b=document.createElement('button');b.className='b p';b.id='bkey';b.innerHTML=ic('key')+' Unlock with passkey';document.querySelector('.bootcard .acts').prepend(b);document.getElementById('bgo').className='b';
   b.onclick=async()=>{b.disabled=true;try{resolve({passphrase:await pk.open({space:openingSpace()})});}catch(e){err(e&&e.name==='NotAllowedError'?'The passkey was not used. Try again, or type your '+(keyOnly?'recovery key':'password')+'.':e&&e.message||'The passkey did not work. Type your '+(keyOnly?'recovery key':'password')+'.');b.disabled=false;}};
  }
+ if(spare){const s=document.createElement('button');s.className='b g';s.id='bspare';s.style.marginTop='10px';s.textContent='Open with the copy kept on this device';s.onclick=()=>resolve({passphrase:spare});document.querySelector('.bootcard').appendChild(s);}
  document.getElementById('bpw').addEventListener('keydown',e=>{if(e.key==='Enter')submit();});
  if(isSet){const p=document.createElement('button');p.className='b g';p.style.marginTop='10px';p.textContent='I have a link from another device';p.onclick=pasteLink;document.querySelector('.bootcard').appendChild(p);
   const q=document.createElement('label');q.className='b g';q.style.cssText='margin-top:4px;cursor:pointer';q.textContent='I have a file from another device';const fi=document.createElement('input');fi.type='file';fi.id='bootfile';fi.hidden=true;fi.onchange=()=>{const f=fi.files[0];fi.value='';if(f)bootFromFile(f);};q.appendChild(fi);document.querySelector('.bootcard').appendChild(q);
@@ -2455,7 +2457,7 @@ async function joinTarget(B){const base=B.joinSpace&&B.joinSpace();if(!base)retu
  let n=base,i=1;while(await taken(n))n=base+(i++===1?' (shared)':' (shared '+i+')');return n;}
 function rememberSpace(n,prev){try{const s=listSpaces();if(!s.length&&prev&&prev!==n)s.push(prev);if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}pickSpace(n);}catch{}}
 /* ---- which spaces open without asking: any lock switch says no, and so does having just been locked ---- */
-function staysSignedIn(space){return !guard('lock')&&!guard('askpw')&&!sealsAway(space)&&localStorage.getItem('eodb-locked:'+space)!=='1';}
+function staysSignedIn(space){return !window.EODB_PASSKEY?.locks(space)&&!guard('lock')&&!guard('askpw')&&!sealsAway(space)&&localStorage.getItem('eodb-locked:'+space)!=='1';}
 function unlocked(space,password){localStorage.removeItem('eodb-locked:'+space);if(staysSignedIn(space))window.EODB_STAY?.keep(space,password);}
 const wrongPassword=()=>/wrong passphrase/i.test((window.__ENGINE_ERROR&&window.__ENGINE_ERROR.message)||'');   // regex-ok: our own error text
 async function boot(){
@@ -2477,9 +2479,11 @@ async function boot(){
    const space=openingSpace();let wrong=false,open=false;
    if(!staysSignedIn(space))await window.EODB_STAY?.forget(space);
    const kept=staysSignedIn(space)?await window.EODB_STAY?.take(space):null;   // unlocked here before: straight in
-   if(kept){ENGINE=await B.open({passphrase:kept});open=!!ENGINE;if(!open&&!wrongPassword())failOpen();}
+   const pk=window.EODB_PASSKEY,untried=!!(kept&&pk&&pk.supported()&&pk.record(space));   // a passkey that has not yet opened this space here: asked for now, the kept copy stays until one has
+   if(kept&&!untried){ENGINE=await B.open({passphrase:kept});open=!!ENGINE;if(!open&&!wrongPassword())failOpen();}
+   let spare=untried?kept:null;
    while(!open){
-    const r=await askPassphrase('unlock',wrong?'Wrong password \u2014 try again':null);
+    const r=await askPassphrase('unlock',wrong?'Wrong password \u2014 try again':null,spare);spare=null;
     bootAnim('unlock');ENGINE=await B.open({passphrase:r.passphrase});
     if(ENGINE){unlocked(space,r.passphrase);break;}
     if(!wrongPassword())failOpen();
@@ -2494,7 +2498,7 @@ async function boot(){
  }
  await afterOpen();}
 async function afterOpen(){
- applyVpnGate();nlgdBar();
+ applyVpnGate();nlgdBar();setTimeout(()=>{turnCheck().then(offerLock);},1500);
  if(window.EODB_VAULT&&!UNSAVED)await EODB_VAULT.open(await ENGINE.vaultKey());   // this account's saved settings become readable only now
  const rep=ENGINE.report();bootDone('Unlocked \u00b7 encrypted on '+rep.backend+' \u00b7 '+rep.entries+' entries');
  refreshLog();
@@ -2502,7 +2506,7 @@ async function afterOpen(){
  const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=Math.max(100,CNT,...ids);   // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(typeof rulesStart==='function')await rulesStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
   atOpen();
- if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}).then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
+ if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true}).then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
  else forageRoutes();
  if(!window.EODB_FORAGE_TIMER)window.EODB_FORAGE_TIMER=setInterval(forageRoutes,60000);
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
@@ -2952,10 +2956,10 @@ function booksCard(){if(!window.EODB_INFER||!ENGINE)return'';let b;try{b=EODB_IN
 function vDevices(){if(ENGINE.role!=='founder')return '';const L=ENGINE.devices();
  return '<div class="gt">YOUR LINKED DEVICES</div><div class="card">'+(U.removing?'<div class="note">Changing the keys…</div>':'')+(L.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+esc(personName(d))+'</b><div class="note">'+(d.mirror?'View only':'Can edit')+deviceScopeSuffix(d)+(d.ready?'':' · open the updated app on it to keep it when another is removed')+'</div></span><button class="b"'+(U.removing?' disabled':'')+' onclick="removeAsk(\''+d.pub+'\')">Unlink</button></div>').join('')||'<div class="note">No other devices are linked.</div>')+
  (L.length||ENGINE.sharing?'<div class="u-mt10"><button class="b g" onclick="stopSharing()">Stop sharing with every device</button></div>':'')+'</div>';}
-function copyLink(){try{navigator.clipboard.writeText(U.shareLink);}catch(e){}}
+function copyLink(){ENGINE.linkHandedOut?.();try{navigator.clipboard.writeText(U.shareLink);}catch(e){}}
 /* ---- sending links to people: the OS share sheet (messages, mail, AirDrop, contacts) with a clipboard fallback ---- */
 async function sendShare(title,url){if(navigator.share){try{await navigator.share({title,url});return true;}catch(e){if(e&&e.name==='AbortError')return true;}}try{await navigator.clipboard.writeText(url);return true;}catch(e){return false;}}
-async function sendSpace(){await sendShare('My space',U.shareLink);}
+async function sendSpace(){ENGINE.linkHandedOut?.();await sendShare('My space',U.shareLink);}
 async function shareFileLink(hash){if(window.EODB_SHELL)throw new Error('A link to one file cannot be made in the Android app yet.');if(!linkBase())throw new Error(NO_LINK);const f=D.files.find(x=>x.hash===hash);const link=await ENGINE.shareFile(hash,{name:f&&f.name});return linkBase()+'#file='+encodeURIComponent(link);}
 async function shareFile(hash){try{const f=D.files.find(x=>x.hash===hash);const url=await shareFileLink(hash);const sent=await sendShare(f?f.name:'Shared file',url);U.msg=sent?'Share sheet opened — pick a person or app.':'Link copied to the clipboard.';render();}catch(e){U.msg=String(e&&e.message||e);render();}}
 /* ---- opening a shared file: no space, no account — fetch, decrypt, verify, download ---- */
@@ -3306,7 +3310,7 @@ function vSecurity(part){const sw=(icon,title,why,on,change,off)=>'<label class=
      sw('shield-check','Double-check before giving full access','If you might tap the wrong button: asks before showing a code that lets a device change or delete things, and removes emailed links.',guard('ask'),'setGuard(\'ask\',this.checked)')+
      sw('git-branch','Let linked devices run automations here','Off is safer. On: anything another linked device automates will also run on this one.',automationsRunHere(),'setAutomationsHere(this.checked)')+'</div>';
     return '<div class="gt">PRIVACY</div><div class="card"><div class="note u-mb6">Everything is always encrypted. These add extra care, and each is off until you turn it on.</div>'+
-    (canLock()?sw('key','Ask for my password every time','Off: this device remembers it and opens straight in, so anyone who can use this browser can open this space.',guard('askpw'),'setGuard(\'askpw\',this.checked)')+
+    (canLock()&&!window.EODB_PASSKEY?.locks?.(openingSpace())?sw('key','Ask for my password every time','Off: this device remembers it and opens straight in, so anyone who can use this browser can open this space.',guard('askpw'),'setGuard(\'askpw\',this.checked)')+
      sw('lock-simple','Lock when I step away','If someone picks up this device: after 5 minutes away it asks for your password again.'+erases,guard('lock'),'setGuard(\'lock\',this.checked)'):'')+
     sw('eye-slash','Use no outside services','If you want nothing fetched or looked up elsewhere: no speech model download, and videos play and devices connect directly only on the same Wi-Fi.',guard('private'),'setGuard(\'private\',this.checked)')+
     sw('globe','Only sync while my VPN is on','Pauses syncing unless the address below answers, so nothing goes to a public place when you are off your VPN. A browser cannot tell whether a VPN is on, only whether that address answers: use one that answers only inside your VPN.',guard('vpn'),'setVpn(this.checked)')+
@@ -3333,8 +3337,35 @@ function vAccess(){const KL=window.EODB_KEYLOGIN;if(!KL)return '';let h='<div cl
 async function downloadRecoveryKey(){try{await newRecoveryKeyFile((D&&D.name)||'');alert('Your recovery key was downloaded as \u201cFoldbase recovery key.txt\u201d. Put it somewhere private. It is not kept anywhere else, so if you lose it you cannot get it again (you can make a new one).');}catch(e){alert('The recovery key was not made: '+(e&&e.message||e));}}
 async function addAccountPasskey(){try{const secret=await EODB_KEYLOGIN.passkeyCreate();await keepUnder([secret]);alert('Passkey added. On a new device, choose Continue with a passkey.');}
  catch(e){alert(e&&e.name==='NotAllowedError'?'No passkey was made.':e&&e.code==='NO_PRF'?e.message:'The passkey was not set up: '+(e&&e.message||e));}}
+/* how this device's keys are kept at rest, said plainly. Only a passkey's secret is held by the device's secure hardware; a browser cannot put any other key there. */
+function keysAtRest(){const pk=window.EODB_PASSKEY,space=openingSpace();if(!pk||window.EODB_CANT_SAVE)return '';
+ if(pk.locks&&pk.locks(space)&&canLock())return 'Locked with your passkey. Foldbase keeps no copy of the key to this space on this device.';
+ const hw=pk.supported()&&localStorage.getItem('eodb-nopasskey')!=='1';
+ return (canLock()?'This device may keep a copy of your password, and someone who copies the browser\u2019s files can use it.':'This space\u2019s keys are locked only by a key kept in the browser\u2019s own files, so a copy of those files opens them.')+(hw?' Add a passkey to lock them with this device\u2019s secure hardware.':' This browser cannot lock them with secure hardware.'+(canLock()?' Turn on \u201cAsk for my password every time\u201d.':' Add a password.'));}
+/* on by default: a space that is saved here and not yet locked by a passkey is asked about when it opens. A browser makes a passkey only when a person presses, so it cannot be done silently; "Not now" holds until the app is opened again. */
+function offerLock(){const pk=window.EODB_PASSKEY,space=openingSpace();
+ if(!pk||!pk.supported()||!window.EODB_KEYLOGIN?.supported()||UNSAVED||window.EODB_CANT_SAVE||window.EODB_TEMPORARY||FRAMED||localStorage.getItem('eodb-nopasskey')==='1')return;
+ if((pk.locks(space)&&canLock())||document.getElementById('modal').classList.contains('on')||sessionStorage.getItem('eodb-lock-later:'+space)==='1')return;
+ sessionStorage.setItem('eodb-lock-later:'+space,'1');
+ if(!canLock())return addPasswordSheet();
+ openSheet(sheetHead('Lock this space with your passkey')+'<p class="note">'+esc(keysAtRest())+' Your password keeps working.</p><input id="pkpw" class="txt" type="password" autocomplete="current-password" placeholder="Your password or recovery key" aria-label="Your password or recovery key"><button class="b p wide u-mt10" onclick="addPasskey()">Add a passkey</button><div class="note" id="pkmsg" role="status"></div>');}
+/* ---- the key changes by itself (keys/sig-pattern/auto-rotate.mjs): what holds it, and writing saved ways back in again afterwards ---- */
+async function turnCheck(){if(!window.ENGINE||ENGINE.role!=='founder'||!ENGINE.rotationState)return;
+ try{let s=await ENGINE.rotationState();
+  if(s&&s.refresh.length){const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES,refreshable:true});
+   for(const k of s.refresh)await EODB_KEYLOGIN.saveSpace(EODB_HTTP(relayOfPage(),{spaceKey:k.seed}),{link,label:k.label,role:k.role},k.lock);
+   await ENGINE.keptRefreshed();s=await ENGINE.rotationState();}
+  if(U.keyAt&&s&&s.keyAt!==U.keyAt){U.shareLink=null;U.codeLink=null;}U.keyAt=s&&s.keyAt;   // a link on screen from before a change no longer lets anyone in
+  U.turn=s;}catch(e){console.warn('saved ways back in:',e&&e.message||e);}}
+setInterval(turnCheck,60000);
+function vTurn(){const s=U.turn;if(!s||!s.due||!s.held)return '';
+ const why=s.held==='not-ready'?esc(s.who.map(d=>d.name||d.pub.slice(0,8)).join(', '))+' cannot be given a new key yet. Open Foldbase there and let it sync, or remove it.':s.held==='no-place'?'These devices share no place that keeps things, so one that is away could not find this one after a change. Add a backup place.':s.held==='recent-link'?'A link was made in the last week, and it would stop working. The key changes after that.':'A recovery key or saved link from before would stop working. Change it now, then save a new one.';
+ return '<div class="gt">KEY CHANGE WAITING</div><div class="card"><div class="note u-mb6">'+why+'</div>'+(s.held==='not-ready'||s.held==='no-place'?'':'<button class="b" onclick="turnNow()">Change the key now</button>')+'</div>';}
+async function turnNow(){if(!confirm('Change this space\u2019s key now? Links and recovery keys made before stop letting anyone new in: save a new recovery key afterwards. It does not protect copies already taken.'))return;
+ try{await ENGINE.rotateKeys();await turnCheck();}catch(e){alert(e&&e.message||e);}render();}
 function vPasskey(){const pk=window.EODB_PASSKEY;if(!pk)return '';const r=pk.record(openingSpace());
- let h='<div class="gt">PASSKEY</div><div class="card">';
+ const rest=typeof keysAtRest==='function'?keysAtRest():'';
+ let h=(typeof vTurn==='function'?vTurn():'')+(rest?'<div class="gt">KEYS ON THIS DEVICE</div><div class="card"><div class="note">'+esc(rest)+'</div></div>':'')+'<div class="gt">PASSKEY</div><div class="card">';
  if(window.EODB_CANT_SAVE)return h+'<div class="note">This browser cannot save, so a passkey would have nothing here to open next time.</div></div>';
  if(!canLock())return '';   // no password on this device, so there is nothing for a passkey to open here (the account has its own, above)
  if(!pk.supported())return h+'<div class="note">'+esc(feat().passkey.why+' '+feat().passkey.instead)+'</div></div>';
@@ -3346,7 +3377,7 @@ async function addPasskey(){const input=document.getElementById('pkpw'),say=t=>{
  if(!password)return say('Type your '+what+' first.');
  try{if(!await EODB_CHECKPW(password))return say('That is not the '+what+'.');say('Follow your device\u2019s prompt\u2026');
   const n=((EODB_PASSKEY.record(openingSpace())||{}).keys||[]).length+1;
-  await EODB_PASSKEY.add({space:openingSpace(),password,label:'Passkey '+n});U.pkmsg='Passkey added. Next time, choose \u201cUnlock with passkey\u201d.';render();
+  const id=await EODB_PASSKEY.add({space:openingSpace(),password,label:'Passkey '+n});await EODB_PASSKEY.prove({space:openingSpace(),password,id});await window.EODB_STAY?.forget(openingSpace());U.pkmsg='Passkey added. Next time, choose \u201cUnlock with passkey\u201d.';render();
  }catch(e){say(e&&e.name==='NotAllowedError'?'No passkey was made.':e&&e.name==='InvalidStateError'?'That passkey is already added.':e&&e.message||'No passkey was made.');}}
 function removePasskey(i){const r=EODB_PASSKEY.record(openingSpace());if(!r||!r.keys[i]||!confirm('Stop this passkey from opening the space? Delete it in your device\u2019s password settings too.'+(r.only&&r.keys.length===1?' After this, only your recovery key opens the space: make sure you still have it.':'')))return;EODB_PASSKEY.remove(openingSpace(),r.keys[i].id);U.pkmsg='';render();}
 /* ---- Videos: a library one device keeps and serves; the others browse it and play on demand (see media.mjs) ---- */
@@ -3928,8 +3959,8 @@ async function klOpen(secret){const {car,lock}=await klBox(secret),all=(await EO
  const pick=entries.length===1?entries[0]:entries[+(await askPick('Which space do you want to open?',entries.map((e,i)=>[String(i),(e.label||'A space')+(e.role?' ('+e.role+')':'')]),'database')||-1)];
  if(!pick)return 'none';if(!usePasted(pick.link))alert('That space opened, but its link could not be used here.');return 'opened';}
 /* keep this space under each secret given (the entry is locked under each; the relay sees none of it) */
-async function keepUnder(secrets,label){const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES}),entry={link,label:(label||'').trim()||(D&&D.name)||'My space',role:ENGINE.role==='guest'?'Member':'Administrator'};
- for(const s of secrets){const {car,lock}=await klBox(s);await EODB_KEYLOGIN.saveSpace(car,entry,lock);}}
+async function keepUnder(secrets,label){const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES,refreshable:true}),entry={link,label:(label||'').trim()||(D&&D.name)||'My space',role:ENGINE.role==='guest'?'Member':'Administrator'};
+ for(const s of secrets){const {car,lock}=await klBox(s),a=await EODB_KEYLOGIN.accountOf(s);await ENGINE.rememberKept({seed:a.seedHex,lock,label:entry.label,role:entry.role});await EODB_KEYLOGIN.saveSpace(car,entry,lock);}}
 /* a recovery key: made, this space kept under it, and the file downloaded. The key is nowhere else. */
 async function newRecoveryKeyFile(label){const key=EODB_RECOVERY.newRecoveryKey();await keepUnder([await EODB_KEYLOGIN.secretFromKey(key)],label);downloadText('Foldbase recovery key.txt',EODB_RECOVERY.recoveryKeyFile(key,{label:label||(D&&D.name)||''}));return key;}
 /* a space just made by signing in: kept under the passkey (and, for a passkey, a recovery key too, so that losing the passkey is not the end) */
@@ -4238,20 +4269,28 @@ async function addPasswordGo(){const v=document.getElementById('apw').value,v2=d
  }catch(e){go.disabled=false;say('The password was not added: '+(e&&e.message||e));}}
 /* a passkey and no password to remember: the space is sealed under a long random key, that key is locked under the passkey, and is also handed to the person as a file, because a lost
    passkey cannot be replaced (the key in the file, typed where the space asks, opens it). The passkey is made first: if the person stops there, nothing has changed. */
+let SPACE_KEY=null;
 async function addPasskeyOnly(){
  const out=document.getElementById('apwout'),go=document.getElementById('apwpk'),ask=document.getElementById('apwask').checked,space=openingSpace(),say=t=>{out.textContent=t;};
  let made=null;go.disabled=true;
  try{let secret;
   if(ENGINE.report().keymode==='passphrase')secret=await EODB_PASSKEY.open({space});   // a change that stopped halfway is finished with the same key
-  else{secret=EODB_RECOVERY.newRecoveryKey();say('Follow your device\u2019s prompt\u2026');made=await EODB_PASSKEY.add({space,password:secret,label:'Passkey 1',only:true});
-   downloadText('Foldbase space recovery key.txt',EODB_RECOVERY.recoveryKeyFile(secret,{label:(D&&D.name)||'',device:true}));}
+  else{
+   if(!SPACE_KEY||SPACE_KEY.space!==space){SPACE_KEY={space,secret:EODB_RECOVERY.newRecoveryKey()};}
+   secret=SPACE_KEY.secret;
+   if(!SPACE_KEY.shown){SPACE_KEY.shown=true;downloadText('Foldbase space recovery key.txt',EODB_RECOVERY.recoveryKeyFile(secret,{label:(D&&D.name)||'',device:true}));
+    go.disabled=false;go.textContent='I have saved it: add the passkey';say('First, your recovery key. It was downloaded as \u201cFoldbase space recovery key.txt\u201d and is the only way in if you lose the passkey: '+secret+' Keep it somewhere private, then press the button again. Nothing has changed yet.');return;}
+   EODB_PASSKEY.remove(space);   // left by an attempt that stopped before anything was sealed: it would open nothing
+   say('Follow your device\u2019s prompt\u2026');made=await EODB_PASSKEY.add({space,password:secret,label:'Passkey 1',only:true});
+   say('Once more, to check the passkey opens it\u2026');await EODB_PASSKEY.prove({space,password:secret,id:made});}
   say('Encrypting\u2026');const r=await ENGINE.addPassword(secret);
   if(ask)setGuard('askpw',true);else unlocked(space,secret);
   try{await agentRekeyAll();}catch(e){console.warn('workspace re-key:',e&&e.message||e);}
-  go.textContent='Done';go.disabled=false;go.onclick=()=>{closeM();render();};const pw=document.getElementById('apwgo');if(pw)pw.hidden=true;
-  say('Your space now opens with your passkey. A recovery key was downloaded as \u201cFoldbase space recovery key.txt\u201d: keep it, it is the only way in if you lose the passkey.'+(r.finished?'':' Older copies on this device are cleared the next time this space opens.'));
+  await window.EODB_STAY?.forget(space);SPACE_KEY=null;go.textContent='Done';go.disabled=false;go.onclick=()=>{closeM();render();};const pw=document.getElementById('apwgo');if(pw)pw.hidden=true;
+  say('Your space now opens with your passkey. Keep the recovery key: it is the only way in if you lose the passkey.'+(r.finished?'':' Older copies on this device are cleared the next time this space opens.'));
  }catch(e){go.disabled=false;
   if(made&&ENGINE.report().keymode==='device')EODB_PASSKEY.remove(space,made);   // nothing was sealed under it, so the passkey opens nothing
+  if(e&&e.code==='NO_PRF')localStorage.setItem('eodb-nopasskey','1');
   say(e&&e.name==='NotAllowedError'?'No passkey was made, and nothing changed.':e&&e.code==='NO_PRF'?e.message:'The space was not encrypted: '+(e&&e.message||e));}}
 /* ---- projects: a space's things, gathered by what they are for. A project holds notes, documents, tables, files and chats, with folders inside it.
    Where a thing is, is one entry about it ("in=", as for folders). A thing in a folder is where the folder is. ---- */

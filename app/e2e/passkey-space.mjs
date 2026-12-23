@@ -55,14 +55,21 @@ try {
   await run(`document.querySelector('#bskip').click()`);
   await waitFor(() => run('!UNSAVED && ENGINE.report().keymode === "device"'), 'the space saved without a password');
   await run(`appendQ('folder+', { id: 'fo1', sec: 'notes', name: 'Otter count', parent: null }).then(() => ENGINE.settle()).then(() => { D = fold(); return 1; })`);
+  await waitFor(() => run(`!!document.querySelector('#apwpk') && document.querySelector('#modal').classList.contains('on')`), 'the offer to lock, unasked');
+  ok('a space just saved is offered a lock without being asked for', true);
+  await run('closeM(); 1');
+  ok('a space not shared has no key change to show', (await run('turnCheck().then(() => !U.turn)')));
   await run(`window.__file = ''; window.downloadText = (name, text) => { window.__file = text; }; 1`);
 
   /* ---- stopping at the passkey prompt changes nothing ---- */
   await run(`(() => { const c = navigator.credentials, real = c.create.bind(c); c.create = async () => { c.create = real; throw new DOMException('not now', 'NotAllowedError'); }; })(); addPasswordSheet(); 1`);
   await waitFor(() => run(`!!document.querySelector('#apwpk')`), 'the passkey button');
   await run(`document.querySelector('#apwpk').click()`);
+  await waitFor(() => run(`document.querySelector('#apwout').textContent.includes('Nothing has changed yet')`), 'the recovery key first');
+  ok('the recovery key is handed over before anything changes', (await run('!!window.__file && ENGINE.report().keymode === "device" && !EODB_PASSKEY.record(openingSpace())')));
+  await run(`document.querySelector('#apwpk').click()`);
   await waitFor(() => run(`document.querySelector('#apwout').textContent.includes('nothing changed')`), 'the refusal to be said');
-  ok('stopping at the passkey prompt changes nothing', (await state()) === JSON.stringify({ key: 'device', files: 'device', passkey: false, file: false }), await state());
+  ok('stopping at the passkey prompt changes nothing', (await state()) === JSON.stringify({ key: 'device', files: 'device', passkey: false, file: true }), await state());
 
   /* ---- a passkey, and no password ---- */
   await run(`document.querySelector('#apwpk').click()`);
@@ -77,6 +84,18 @@ try {
   await run(`document.querySelector('#bkey').click()`);
   await ready(); await waitFor(there, 'what was in it');
   ok('the passkey opens it', true);
+
+  ok('no copy of the key is kept on the device', (await run(`window.EODB_STAY.take(openingSpace())`)) === null);
+
+  /* ---- a passkey that has not yet opened the space here, with a copy still kept: the passkey is asked for, and the copy is the way round ---- */
+  await run(`(() => { const k = 'eodb-passkey:' + openingSpace(), r = JSON.parse(localStorage.getItem(k)); delete r.proven; localStorage.setItem(k, JSON.stringify(r)); localStorage.setItem('eodb-askpw', 'off'); return 1; })()`);
+  await run(`window.EODB_STAY.keep(openingSpace(), ${JSON.stringify(key)}).then(() => 1)`);
+  await reload();
+  ok('an untried passkey: the screen offers it, and the kept copy beside it', await run(`!!document.querySelector('#bkey') && !!document.querySelector('#bspare')`));
+  await run(`document.querySelector('#bkey').click()`);
+  await ready(); await waitFor(there, 'what was in it');
+  await reload();
+  ok('once the passkey has opened it, the copy is gone and is not offered', await run(`!document.querySelector('#bspare')`) && (await run(`window.EODB_STAY.take(openingSpace())`)) === null);
 
   /* ---- a wrong key does not; the recovery key, typed loosely, does ---- */
   await reload();
