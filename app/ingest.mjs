@@ -22,7 +22,7 @@ const TYPES = {
   text: 'text', longtext: 'longtext', json: 'longtext',
 };
 /** one value as words or a number: people and codes by what they say, anything else exactly as it came */
-function plain(v) {
+export function plain(v) {
   if (v === null || v === undefined) return null;
   if (typeof v !== 'object') return v;
   if (Array.isArray(v)) return v.map(plain).join(', ');
@@ -32,15 +32,25 @@ function plain(v) {
   return JSON.stringify(v);
 }
 
-export async function ingest(space, source, { log = () => {} } = {}) {
-  const sets = await source.datasets(), ws = `src-${source.kind}-${source.id}`;
-  const report = { source: source.name, datasets: [], files: 0, fileBytes: 0, appended: 0, missing: [] };
+/** how one field's answer from the source reads in a cell here (attachments apart, which need their files); undefined: no value */
+export function cellValue(f, raw, named) {
+  if (raw === undefined || raw === null) return undefined;
+  if (f.type === 'multipleRecordLinks') return raw.map((x) => named.get(typeof x === 'string' ? x : x.id) || (typeof x === 'string' ? x : x.id)).join(', ');
+  if (f.type === 'checkbox' || typeof raw === 'number') return raw;
+  return plain(raw);
+}
+/** linked records are shown by the other record's own name: id -> name */
+export const names = (sets) => { const m = new Map(); for (const d of sets) for (const r of d.records) m.set(r.id, String(plain(r.values[d.primary]) ?? r.id)); return m; };
+
+// `perRow`: one `row+` entry a record instead of batches, so that a row can be deleted and restored here like any other (what writing back needs).
+// `from` marks what came from the source, so that a later reader can tell it from a person's own change. `sets`: what the source said, if already asked.
+export async function ingest(space, source, { log = () => {}, perRow = false, sets = null } = {}) {
+  sets ||= await source.datasets(); const ws = `src-${source.kind}-${source.id}`;
+  const report = { source: source.name, datasets: [], files: 0, fileBytes: 0, appended: 0, missing: [], kept: [] };
   const put = (op, body) => { space.append(op, body); report.appended++; };
   const view = () => space.view();
   if (!view().some((e) => e.op === 'ws+' && e.body.id === ws)) put('ws+', { id: ws, name: source.name });
-  // linked records are shown by the other record's own name
-  const named = new Map();
-  for (const d of sets) for (const r of d.records) named.set(r.id, String(plain(r.values[d.primary]) ?? r.id));
+  const named = names(sets);
 
   const filed = new Map(view().filter((e) => e.op === 'file+' && e.body.src).map((e) => [e.body.src, e.body.hash]));
   const keepFile = (bytes, name, type, src) => {
@@ -82,9 +92,7 @@ export async function ingest(space, source, { log = () => {} } = {}) {
         const raw = r.values[f.id];
         if (raw === undefined || raw === null) continue;
         if (f.type === 'multipleAttachments') { v[f.id] = files.get(raw[0] && raw[0].id) || ''; v[`${f.id}-all`] = raw.map((a) => `${a.filename || a.id} ${files.get(a.id) || '(not fetched)'}`).join('\n'); }
-        else if (f.type === 'multipleRecordLinks') v[f.id] = raw.map((x) => named.get(typeof x === 'string' ? x : x.id) || (typeof x === 'string' ? x : x.id)).join(', ');
-        else if (f.type === 'checkbox' || typeof raw === 'number') v[f.id] = raw;
-        else v[f.id] = plain(raw);
+        else v[f.id] = cellValue(f, raw, named);
       }
       want.set(r.id, v);
     }
@@ -95,18 +103,25 @@ export async function ingest(space, source, { log = () => {} } = {}) {
     const have = new Set((table ? table.columns : []).map((c) => c.id));
     for (const c of columns) if (!have.has(c.id)) put('fld+', { tb, id: c.id, n: c.name, t: c.type });
     const held = new Map((table ? table.rows : []).map((r) => [r.id, r.v]));
+    // a cell a person changed here since it came in is theirs to send or drop: a second run does not write over it
+    const mine = new Set();
+    for (const e of view()) if (e.op === 'cell=' && e.body.tb === tb) { const k = `${e.body.rid}\n${e.body.fid}`; if (e.body.from) mine.delete(k); else mine.add(k); }
     const fresh = [];
     for (const [id, v] of want) {
       const old = held.get(id);
       if (!old) { fresh.push({ id, v }); continue; }
-      for (const c of columns) if (!same(old[c.id], v[c.id])) put('cell=', { tb, rid: id, fid: c.id, v: v[c.id] ?? null });
-      if (old[GONE]) put('cell=', { tb, rid: id, fid: GONE, v: null });
+      for (const c of columns) if (!same(old[c.id], v[c.id])) {
+        if (mine.has(`${id}\n${c.id}`)) { report.kept.push({ dataset: d.name, record: id, field: c.name }); delete v[c.id]; continue; }
+        put('cell=', { tb, rid: id, fid: c.id, v: v[c.id] ?? null, from: source.kind });
+      }
+      if (old[GONE]) put('cell=', { tb, rid: id, fid: GONE, v: null, from: source.kind });
     }
-    for (let i = 0; i < fresh.length; i += BATCH) put('rows+', { tb, rows: fresh.slice(i, i + BATCH), src: { name: source.name } });
+    if (perRow) for (const r of fresh) put('row+', { tb, id: r.id, v: r.v, from: source.kind });
+    else for (let i = 0; i < fresh.length; i += BATCH) put('rows+', { tb, rows: fresh.slice(i, i + BATCH), src: { name: source.name }, from: source.kind });
     const gone = [...held].filter(([id, v]) => !want.has(id) && !v[GONE]);
     if (gone.length) {
       if (!have.has(GONE)) put('fld+', { tb, id: GONE, n: 'Removed at source', t: 'date' });
-      for (const [id] of gone) put('cell=', { tb, rid: id, fid: GONE, v: new Date().toISOString().slice(0, 10) });
+      for (const [id] of gone) put('cell=', { tb, rid: id, fid: GONE, v: new Date().toISOString().slice(0, 10), from: source.kind });
     }
 
     // read it all back and compare

@@ -133,7 +133,7 @@ export function historyIndex() {
  * the heads among `setters` (entries of one place, in log order): those no other one comes after, by what each saw and cited, read through `ix`.
  * This is the one place to replace with the Pharos askHeads, once the vendored core has it.
  */
-function headsAmong(setters, ix) {
+export function headsAmong(setters, ix) {
   const at = setters.map((e) => { const q = ix.pos.get(e.id); if (q === undefined) throw Object.assign(new Error('an entry of the log is not in the history it was given'), { code: 'NO_HISTORY' }); return q; });
   const heads = [setters.length - 1];
   for (let i = setters.length - 2; i >= 0; i--) {
