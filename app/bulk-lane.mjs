@@ -13,7 +13,8 @@
 // YIELDING. One piece at a time. Before each: wait for the small lane to be idle; keep to a share of the time; stop on a connection the person pays for by use, until they say otherwise. A small change made here stops a
 // piece that still has long to go (once for each piece, so that a person who types all day does not stop a file for ever).
 //
-// COPIES. A file that is not wholly at any place is "not stored yet"; at one, "one copy"; the word backed up is never used of either. Two places of one company are one copy (repack.mjs operatorOf).
+// COPIES. A file that is not wholly at any place is "not stored yet"; at one, "one copy"; the word backed up is never used of either. Two places of one company are one copy (repack.mjs operatorOf), and so are two folders of one computer: an outside drive or a folder a cloud keeps in step
+// may well be a second one, but nothing here can tell, and it is better to count too few.
 //
 // NOT MEASURED against any real service: this has run against stand-ins only (test/bulk-lane.test.mjs, test/bulk-places.test.mjs).
 import { LANES } from './limits.mjs';
@@ -35,7 +36,7 @@ export function bigOf(body) {
   if (!whole(body.size) || body.size < 1 || !whole(b.step) || b.step < 65536 || b.step > 16 * 1024 * 1024) return null;
   const pieces = Math.ceil(body.size / b.step); return pieces > LANES.mostPieces ? null : { pieces, step: b.step, k: b.k };
 }
-const placeOf = (p) => (p && ID.test(p.id) && isKind(p.kind) ? { id: p.id, kind: p.kind, label: String(p.label || KINDS[p.kind]).slice(0, 80) } : null);
+const placeOf = (p) => (p && ID.test(p.id) && isKind(p.kind) ? { id: p.id, kind: p.kind, label: String(p.label || KINDS[p.kind]).slice(0, 80), ...(typeof p.on === 'string' && ID.test(p.on) ? { on: p.on } : {}) } : null);   // `on`: the device a folder was picked on
 
 /** which lane a file goes by: 'small' when the shared network may carry it, 'big' when it is over the size, or when the space has used the room files have there. `used`: bytes of files this space already has in the small lane */
 export const laneFor = (size, used = 0) => (size > LANES.sharedFile || (size > 0 && used + size > LANES.sharedSpace) ? 'big' : 'small');
@@ -98,7 +99,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
   /** every place a large file can go from here: { id, kind, label } */
   const known = () => {
     const out = new Map();
-    for (const p of [...own(), ...(mine || []), ...(device.folder && device.id ? [{ id: device.id, kind: 'device', label: device.label }] : [])]) if (!out.has(p.id)) out.set(p.id, p);
+    for (const p of [...own(), ...(mine || []), ...(device.folder && device.id ? [{ id: device.id, kind: 'device', label: device.label, on: device.id }] : [])]) if (!out.has(p.id)) out.set(p.id, p);
     return out;
   };
   const adapter = (id) => {
@@ -112,9 +113,9 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
     await loaded; if (!isKind(kind) || kind === 'device') throw new Error('that is not a place for large files');
     const at = open(kind, config, {}), seen = new Set(known().keys()); let id = null;
     if (at.free) await at.free();   // a server that does not take large files says so now, not at the first piece
-    for (const f of index.files.values()) for (const p of f.places.values()) if (!id && p.kind === kind && !seen.has(p.id)) { seen.add(p.id); try { if (await at.get(await tagOf(p.id, f.hash), 0)) { id = p.id; label = p.label; } } catch (e) { /* not this one */ } }
+    for (const f of index.files.values()) for (const p of f.places.values()) if (!id && p.kind === kind && !seen.has(p.id) && !(kind === 'folder' && p.on === device.id && known().has(p.id))) { seen.add(p.id); try { if (await at.get(await tagOf(p.id, f.hash), 0)) { id = p.id; label = p.label; } } catch (e) { /* not this one */ } }
     const same = mine.find((p) => p.kind === kind && JSON.stringify(p.config) === JSON.stringify(config)); if (same) return same.id;
-    id ||= `b:${random(8)}`; mine = [...mine, { id, kind, label, config }]; await saveJson('big-places', mine); tell(); kick(); return id;
+    id ||= `b:${random(8)}`; mine = [...mine, { id, kind, label, config, ...(kind === 'folder' && device.id ? { on: device.id } : {}) }]; await saveJson('big-places', mine); tell(); kick(); return id;
   }
   async function forgetPlace(id) { await loaded; mine = mine.filter((p) => p.id !== id); opened.delete(id); await saveJson('big-places', mine); tell(); }
 
@@ -130,7 +131,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
   // ---- the queue ----------------------------------------------------------------------------------------------------------------
   const save = () => { const keep = {}; for (const j of jobs.values()) if (j.kind === 'copy' || j.woven) keep[j.id] = { id: j.id, kind: j.kind, hash: j.hash, to: j.to, done: j.done, last: j.last || null }; journal = keep; return saveJson('big-jobs', keep); };
   const stop = (say, how = {}) => Object.assign(new Error(say), { say, ...how });
-  const plain = (e, label) => (e.status === 507 ? `${label} is full.` : e.status === 401 || e.status === 403 || e.code === 'signed-out' ? `Sign in to ${label} again to carry on.` : `${label} is not answering. It will carry on by itself.`);
+  const plain = (e, label) => (e.status === 507 ? `${label} is full.` : e.code === 'needs-permission' ? `Press Continue to let Foldbase use ${label} again.` : e.status === 401 || e.status === 403 || e.code === 'signed-out' ? `Sign in to ${label} again to carry on.` : `${label} is not answering. It will carry on by itself.`);
   /** wait for our turn: small things first, then our share of the time, and not at all on a connection the person pays for by use */
   async function turn() {
     const n = net() || {}; if (n.metered && !anyNet) throw stop('Waiting for Wi-Fi.', { wait: 60_000, metered: true });
@@ -180,7 +181,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
       if (!ok) { job.done = Math.min(job.done, i); throw stop(`${label} did not give back what was put there. Trying again.`, { wait: L.retry[1] }); }
     }
     if (job.cancelled) return;
-    const place = { id: job.to, kind: job.placeKind, label };
+    const place = placeOf(known().get(job.to) || { id: job.to, kind: job.placeKind, label });
     if (job.woven) await append('keep=', { hash: f.hash, nodes: [...new Set([...(index.files.get(f.hash)?.places.keys() || []), job.to])], at: [place] });
     else { await append('file+', job.entry([place])); job.woven = true; }
     jobs.delete(job.id); await save(); job.finish({ hash: f.hash }); tell();
@@ -197,7 +198,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
         catch (e) {
           if (shut) return;
           j.tries = (j.tries || 0) + 1; j.why = e.say || plain(e, j.label); j.metered = !!e.metered;
-          if (e.needsFile || e.needsPlace || e.over || e.status === 401 || e.status === 403 || e.code === 'signed-out') j.held = true;   // until the person does something
+          if (e.needsFile || e.needsPlace || e.over || e.status === 401 || e.status === 403 || e.code === 'signed-out' || e.code === 'needs-permission') j.held = true;   // until the person does something
           else j.until = now() + (e.wait || (e.status === 507 ? L.retry.at(-1) : L.retry[Math.min(j.tries, L.retry.length) - 1]));
           if (e.over) j.over = true;
         } finally { j.moving = false; tell(); }
@@ -284,10 +285,10 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
     standing(hash) {
       const f = index.files.get(hash); if (!f) return null;
       const at = [...f.places.values()], name = (p) => (p.id === device.id ? 'this device' : p.label), j = [...jobs.values()].find((x) => x.hash === hash);
-      const copies = new Set(at.map((p) => (p.kind === 'device' || p.kind === 'server' || p.kind === 'webdav' ? p.id : operatorOf(`${p.kind}:`) || p.kind))).size;
+      const copies = new Set(at.map((p) => (p.kind === 'device' || p.kind === 'folder' ? p.on || p.id : p.kind === 'server' || p.kind === 'webdav' || p.kind === 's3' ? p.id : operatorOf(`${p.kind}:`) || p.kind))).size;
       const going = j ? `${Math.floor(100 * j.done / f.pieces)}% copied to ${j.label}.${j.why ? ` ${j.why}` : ''}` : '';
       if (!copies) return j ? { state: 'storing', copies, line: `Not stored yet. ${going} Keep the original until this finishes.` } : { state: 'elsewhere', copies, line: 'Not stored yet. The device that added it has not finished copying it.' };
-      const said = `${copies === 1 ? `One copy, ${at.length > 1 ? 'at one company' : 'in one place'}: ` : `${copies} copies: `}${list(at.map(name))}.`;
+      const said = `${copies === 1 ? `One copy, ${at.length < 2 ? 'in one place' : at.every((p) => p.on) ? 'on one computer' : 'at one company'}: ` : `${copies} copies: `}${list(at.map(name))}.`;
       return copies === 1 ? { state: 'one', copies, line: `${said}${j ? ` ${going}` : ' If that is lost, so is the file.'}`, ...(j ? {} : { action: 'second-copy' }) } : { state: 'more', copies, line: `${said}${j ? ` ${going}` : ''}` };
     },
     /** read a file from where it lives: { name, type, size, read(from, to) }. Only the pieces that cover what is asked are fetched; the last few stay in memory. Throws with `gap` 'no-copy' or 'no-key', in words */
@@ -313,7 +314,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     async close() { shut = true; if (flying) flying.ctl.abort(); try { await running; } catch (e) { /* closing */ } },
   };
-  const whereItIs = (f) => { const away = [...f.places.values()].filter((p) => !known().has(p.id)), clouds = away.filter((p) => p.kind !== 'device'); return clouds.length ? `It lives in ${list(clouds.map((p) => p.label))}. Sign in there on this device to open it.` : away.length ? `It is kept only on ${list(away.map((p) => p.label))}. Add a copy somewhere else, from there, to open it here.` : `${list([...f.places.values()].map((p) => p.label))} is not answering.`; };
+  const whereItIs = (f) => { const away = [...f.places.values()].filter((p) => !known().has(p.id)), folders = away.filter((p) => p.kind === 'folder'), clouds = away.filter((p) => p.kind !== 'device' && p.kind !== 'folder'); return clouds.length ? `It lives in ${list(clouds.map((p) => p.label))}. Sign in there on this device to open it.` : folders.length ? `It lives in ${list(folders.map((p) => p.label))} on another computer. If a cloud keeps that folder in step, choose the same folder on this device; otherwise add a copy somewhere else, from there.` : away.length ? `It is kept only on ${list(away.map((p) => p.label))}. Add a copy somewhere else, from there, to open it here.` : `${list([...f.places.values()].map((p) => p.label))} is not answering.`; };
   const speed = new Map();   // place -> how long a piece takes from it, lately
   /** a piece as a place holds it (or opened, with `key`). This device first, then whichever has been quickest; one that fails, or gives what does not open, is passed over */
   async function fetchPiece(f, i, not = null, key = null) {
