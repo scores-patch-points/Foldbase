@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { routeState, verdict, deviceMap, mapHtml, plainWhy, timeWords, FRESH_MS } from '../devmap.mjs';
+import { routeState, verdict, deviceMap, mapHtml, topHtml, bodyHtml, countWords, plainWhy, timeWords, FRESH_MS } from '../devmap.mjs';
 import { routeActivity } from '../route-activity.mjs';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
@@ -53,22 +53,34 @@ test('no line to another device unless a connection to it is open', () => {
   const w = of({ directOn: true, dialing: { trying: [], waiting: [{ id: 'abcd1234', next: NOW + 5000, calls: true }] } })[0];
   assert.deepEqual([w.link, w.retryAt], ['waiting', NOW + 5000]);
   const html = mapHtml(deviceMap(snap([good('relay:https://a.test')]), sync, NOW), h);
-  assert.match(html, /l-none/);   // regex-ok: our own markup
-  assert.doesNotMatch(html, /l-open/);   // regex-ok: our own markup
-  const lines = (extra) => (mapHtml(deviceMap(snap([good('relay:https://a.test')], extra), sync, NOW), h).match(/class="dm-line [a-z-]+/g) || []).map((x) => x.split(' ').pop());   // regex-ok: our own markup
-  assert.deepEqual(lines({}), ['s-ok'], 'the picture draws the route and nothing to the other device');
-  assert.deepEqual(lines({ directOn: true, peers: [{ id: 'abcd1234' }] }), ['s-ok', 's-ok', 'l-open']);
+  assert.match(html, /dm-g l-none" data-k="g:devices"/);   // regex-ok: our own markup, no line to devices nothing was observed to
+  assert.match(mapHtml(deviceMap(snap([], { directOn: true, peers: [{ id: 'abcd1234' }] }), sync, NOW), h), /dm-g l-ok" data-k="g:devices"/);   // regex-ok: our own markup
 });
 
 test('the map says what each route can see, groups one provider, escapes names and keeps times out of its structure', () => {
   const routes = [good('relay:https://a.one.test'), good('relay:https://b.one.test'), { uri: 'nostr:wss://<x>.test' }];
-  const m = deviceMap(snap(routes), null, NOW), html = mapHtml(m, h);
-  assert.equal(m.groups.find((g) => g.key === 'one.test').routes.length, 2);
-  assert.match(html, /they can fail together/);   // regex-ok: our own words
+  const html = mapHtml(deviceMap(snap(routes), null, NOW), h);
+  assert.match(html, /2 routes, one provider: they can fail together/);   // regex-ok: our own words
   assert.match(html, /your network address, and when and how much/);   // regex-ok: our own words
   assert.ok(!html.includes('<x>'));
   assert.equal(mapHtml(deviceMap(snap(routes), null, NOW + 1000), h), html, 'a second later nothing is redrawn');
   assert.equal(timeWords(NOW - 5000, NOW), '5 s ago'); assert.equal(timeWords(NOW + 90_000, NOW, true), 'in 2 min');
+});
+
+test('sixty nodes: a few groups, problems first and capped, search and filter, and rows that do not move when states change', () => {
+  const dead = { flying: 0, moving: 0, okAt: NOW - 60_000, keptAt: NOW - 60_000, failAt: NOW - 10, error: 'fetch failed' };
+  const routes = (bad) => Array.from({ length: 30 }, (_, i) => { const uri = `relay:https://r${String(i).padStart(2, '0')}.host${i}.test`; return bad.includes(i) ? { uri, act: dead } : good(uri); });
+  const sync = { devices: Array.from({ length: 30 }, (_, i) => ({ device: `${String(i).padStart(8, '0')}`, name: `Node ${String(i).padStart(2, '0')}` })) };
+  const m = deviceMap(snap(routes([3, 7, 11, 19, 23])), sync, NOW);
+  assert.deepEqual(m.groups.map((g) => [g.key, g.nodes.length]), [['devices', 30], ['places', 30], ['ways', 2]]);
+  assert.equal(m.problems.length, 5);
+  assert.equal(topHtml(m, h).match(/class="dm-prob/g).length, 3, 'three are shown');   // regex-ok: our own markup
+  assert.match(topHtml(m, h), /Show all 5/);   // regex-ok: our own words
+  assert.match(countWords(m.groups[1]), /^5 failing .* 25 answering$/);   // regex-ok: our own words
+  assert.match(bodyHtml(m, h, { q: 'node 07' }), /1 match</);   // regex-ok: our own words
+  assert.equal(bodyHtml(m, h, { f: 'bad' }).match(/class="dm-row/g).length, 5);   // regex-ok: our own markup
+  assert.equal(bodyHtml(m, h, { f: 'live' }).match(/class="dm-row/g).length, 25);   // regex-ok: our own markup
+  assert.deepEqual(deviceMap(snap(routes([0, 29])), sync, NOW).groups[1].nodes.map((n) => n.k), m.groups[1].nodes.map((n) => n.k), 'the same order whatever fails');
 });
 
 test('activity: in flight, succeeded, failed, and bytes moved', async () => {
