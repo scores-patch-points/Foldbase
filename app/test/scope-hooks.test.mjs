@@ -14,7 +14,7 @@ test('a database says what it is called, and covers its own address when it is i
   assert.deepEqual(scope('ws+').within({ id: 'w2' }, ['w1']), []);
 });
 test('a table is covered when its database is chosen, with the addresses of everything kept under it', () => {
-  assert.deepEqual(scope('tb+').within({ id: 't1', ws: 'w1' }, ['w1']), ['tb:t1', 'fld:t1:', 'row:t1:', 'rows:t1:', 'cell:t1:', 'form:t1:', 'map:t1:']);
+  assert.deepEqual(scope('tb+').within({ id: 't1', ws: 'w1' }, ['w1']), ['tb:t1', 'fld:t1:', 'row:t1:', 'rows:t1:', 'cell:t1:', 'form:t1:', 'map:t1:', 'view:t1:']);
   assert.deepEqual(scope('tb+').within({ id: 't1', ws: 'w2' }, ['w1']), []);
   assert.deepEqual(scope('tb+').within({ ws: 'w1' }, ['w1']), [], 'a table with no id covers nothing');
 });

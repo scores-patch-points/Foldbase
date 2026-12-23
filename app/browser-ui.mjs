@@ -57,10 +57,6 @@ const CSS = `
 .bz-menu{position:absolute;z-index:9;min-width:230px;padding:5px;background:var(--s);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0006}
 .bz-menu button{display:flex;width:100%;gap:18px;padding:6px 10px;text-align:left;justify-content:space-between}.bz-menu .k{color:var(--mut)}.bz-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .bz-empty{padding:24px;color:var(--mut)}
-.bz-traf{flex:none;display:flex;align-items:center;gap:5px;height:30px;padding:0 8px;border-radius:6px;color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.bz-traf span{white-space:nowrap}
-.bz-traf i{width:7px;height:7px;border-radius:50%;background:var(--line);flex:none}
-.bz-traf.on i{background:var(--acc);box-shadow:0 0 6px var(--acc)}
 .bz-flows{max-height:260px;overflow:auto;background:var(--s);border-bottom:1px solid var(--line);padding:8px 12px;font-size:12.5px}
 .bz-flows .fh{display:flex;gap:10px;align-items:baseline;margin-bottom:6px}
 .bz-flow{display:flex;gap:10px;padding:3px 0;border-top:1px solid var(--line);align-items:baseline}
@@ -128,25 +124,18 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const suggEl = el('div', { class: 'bz-sug', role: 'listbox', hidden: true });
   const star = btn('Bookmark this page', '☆', () => command('bookmark')), more = btn('Menu', '⋮', (e) => openMenu(e.currentTarget)), homeBtn = btn('Home page', '⌂', () => command('home'));
   const ext = btn('Open in a browser tab', '↗', () => tab() && host.external?.(tab().id)); // a frame that was refused is blank and cannot say so
-  // ---- traffic: a dot and the counts at the top bar, lit while data goes in or out; press it to read every recent flow ----
+  // ---- data in and out: not on the bar (no running upload and download figures); the menu opens the list of recent flows ----
   const canSeeTraffic = typeof host.net === 'function';   // the desktop app keeps the ledger; a framed Browser has none
-  let trafData = null, trafOpen = false, trafPrev = null, trafTimer = null;
-  const trafDot = el('i'), trafNum = el('span'), trafList = el('div', { class: 'bz-flows', hidden: true });
-  const traf = btn('Data going in and out', '', () => { trafOpen = !trafOpen; drawTraffic(); }, { class: 'bz-traf' });
-  traf.setAttribute('aria-expanded', 'false'); traf.append(trafDot, trafNum); traf.hidden = !canSeeTraffic;
+  let trafData = null, trafOpen = false, trafTimer = null;
+  const trafList = el('div', { class: 'bz-flows', hidden: true });
   const drawTraffic = () => {
     const d = trafData; if (!d) return;
     const c = d.counters || {}, n = c.bytesIn || 0, o = c.bytesOut || 0;
-    // bytes only when the server declares a length (many stream and declare none): otherwise the number of flows, which is always known.
-    // Short, on one line: the bar is narrow, and the address bar gives up the room.
-    const brief = (x) => size(x).replace(' ', '');
-    trafNum.textContent = n || o ? `↑${brief(o)} ↓${brief(n)}` : `⇅${d.ledgerDepth || 0}`;
-    traf.setAttribute('aria-expanded', String(trafOpen));
     trafList.hidden = !trafOpen;
     if (!trafOpen) return;
     const rows = (d.recent || []).slice().reverse();
     trafList.replaceChildren(
-      el('div', { class: 'fh' }, el('b', { text: 'Data in and out' }), el('span', { class: 'bz-mut', text: `${(d.ledgerDepth || 0)} flows · ${size(n)} in · ${size(o)} out · kept on this device` })),
+      el('div', { class: 'fh' }, el('b', { text: 'Data in and out' }), btn('Close', '×', () => showTraffic(false)), el('span', { class: 'bz-mut', text: `${(d.ledgerDepth || 0)} flows · ${size(n)} in · ${size(o)} out · kept on this device` })),
       ...(rows.length ? rows.map((x) => el('div', { class: 'bz-flow', title: [x.origin, x.action, x.verdict].filter(Boolean).join(' · ') },
         el('span', { class: 'd', text: x.dir === 'in' ? '↓' : '↑' }),
         el('span', { class: 't', text: x.target || '' }),
@@ -154,16 +143,18 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         el('span', { class: 'n', text: size(x.bytes || 0) }))) : el('div', { class: 'bz-mut', text: 'Nothing has gone in or out yet.' })));
   };
   const pollTraffic = async () => {
-    if (!canSeeTraffic) return;
     let d = null; try { d = await host.net(); } catch { return; }
     if (!d) return;
-    const c = d.counters || {}, now = `${c.bytesIn || 0}/${c.bytesOut || 0}/${d.ledgerDepth || 0}`;
-    trafData = d;
-    if (trafPrev !== null && now !== trafPrev) { traf.classList.add('on'); later('traf', 1500, () => traf.classList.remove('on')); }
-    trafPrev = now; drawTraffic();
+    trafData = d; drawTraffic();
   };
-  if (canSeeTraffic) { trafTimer = setInterval(pollTraffic, 2000); pollTraffic(); }
-  const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '←', onExit) : null, back, fwd, reload, homeBtn, el('div', { class: 'bz-addr' }, input, suggEl), traf, ext, star, more);
+  /** the list is asked for only while it is open */
+  const showTraffic = (on) => {
+    trafOpen = on && canSeeTraffic; trafList.hidden = !trafOpen;
+    if (trafTimer) { clearInterval(trafTimer); trafTimer = null; }
+    if (trafOpen) { trafTimer = setInterval(pollTraffic, 2000); pollTraffic(); }
+    sync();
+  };
+  const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '←', onExit) : null, back, fwd, reload, homeBtn, el('div', { class: 'bz-addr' }, input, suggEl), ext, star, more);
   const noteEl = el('div'), findEl = el('div', { hidden: true }), bmEl = el('div', { hidden: true });
   const hole = el('div', { class: 'bz-hole' }), panelEl = el('div', { class: 'bz-panel' });
   const body = el('div', { class: 'bz-body' }, hole, panelEl);
@@ -230,8 +221,10 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   });
   // Tor is a matter of this computer (is one running here?), so the choice is kept here and never written to the space
   let told = null; // what the host was last told about keeping the profile and about Tor
-  const configure = () => { const keep = settings().keep, tor = has('tor') && read('bz-tor', true) === true, now = `${keep} ${tor}`; if (now !== told) { told = now; host.configure?.({ keep, tor }); } };
+  const configure = () => { const keep = settings().keep, tor = has('tor') && read('bz-tor', false) === true, now = `${keep} ${tor}`; if (now !== told) { told = now; host.configure?.({ keep, tor }); } };
   configure();
+  /** this tab goes on without Tor: only ever on a tap */
+  const skipTor = (id) => { apply({ t: 'update', id, patch: { error: null, loading: true, canSkipTor: false, tor: false } }); return host.continueWithoutTor(id); };
   const offData = data.onChange(() => { folded = data.get(); configure(); paint(); });
 
   // ---- commands: one list, reached from the keyboard, the menu and the host (a key pressed inside a page the host draws) ------------------------
@@ -339,7 +332,8 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     if (t && offers.has(t.id) && t.error) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: `${host_of(offers.get(t.id))} does not offer a secure connection. Open it without one?` }),
       btn('Open without https', 'Continue', () => { const plain = offers.get(t.id); offers.delete(t.id); apply({ t: 'update', id: t.id, patch: { error: null, loading: true } }); host.navigate(t.id, plain); }, {}), btn('Stay', 'Stay', () => { offers.delete(t.id); paint(); })));
     else if (t?.error && t.canSkipTor) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: t.error }),
-      btn('Continue without Tor', 'Continue without Tor', async () => { apply({ t: 'update', id: t.id, patch: { error: null, loading: true, canSkipTor: false } }); await host.continueWithoutTor(t.id); }, {}), btn('Try again', 'Try again', () => act('reload'))));
+      btn('Continue without Tor', 'Continue without Tor', () => skipTor(t.id), {}),
+      btn('Turn Tor off: sites see this computer\u2019s own address', 'Turn Tor off', () => { mine.set('bz-tor', 'false'); configure(); return skipTor(t.id); }, {}), btn('Try again', 'Try again', () => act('reload'))));
     else if (t?.error) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: `Could not load the page: ${t.error}` }), btn('Try again', 'Try again', () => act('reload'))));
     for (const s of C.sentTo(folded, device, seen).slice(0, 1)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `Sent to this device: ${s.title || host_of(s.url)}` }),
       btn('Open', 'Open', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); go(s.url, { fresh: true }); }), btn('Dismiss', 'Dismiss', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); paint(); })));
@@ -474,8 +468,8 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         toggle('httpsFirst', 'Try https first', 'A plain http address is tried over https; you are asked before it falls back. This machine and your own network are left alone.'),
         has('cookies') ? choose('thirdPartyCookies', 'Third-party cookies', [['block', 'Blocked'], ['allow', 'Allowed']], 'Applied to every page this browser shows.') : [],
         toggle('keep', 'Keep history and sign-ins', 'Off: nothing is kept after the browser closes, as the first Foldbase browser behaved. Private tabs always keep nothing.'),
-        has('tor') ? el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: 'Browse through Tor' }), el('div', { class: 'bz-mut', text: 'On by default: sites see a Tor address instead of yours, and nothing passes through any server of Foldbase’s. A site you have signed in to is the one exception — it already knows who you are, and Tor often just breaks signing in — so that site goes directly, in a profile of its own, every time. Tor has to be running on this computer (or Tor Browser open); if it is not, a tab says so and offers to go on without Tor just for itself. Sites can still recognise this browser by its fingerprint: for that, use Tor Browser.' })),
-          el('input', { type: 'checkbox', checked: read('bz-tor', true) === true, 'aria-label': 'Browse through Tor', onchange: (e) => { mine.set('bz-tor', JSON.stringify(e.target.checked)); configure(); paint(); } })) : [],
+        has('tor') ? el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: 'Browse through Tor' }), el('div', { class: 'bz-mut', text: 'Off unless you turn it on. Off, sites see this computer’s own address, as in any browser. On, new tabs show sites a Tor address instead. A site you have signed in to is the one exception — it already knows who you are, and Tor often just breaks signing in — so that site goes directly, in a profile of its own, every time. Tor has to be running on this computer (or Tor Browser open); if it is not, a tab says so and offers to go on without it. Sites can still recognise this browser by its fingerprint: for that, use Tor Browser.' })),
+          el('input', { type: 'checkbox', checked: read('bz-tor', false) === true, 'aria-label': 'Browse through Tor', onchange: (e) => { mine.set('bz-tor', JSON.stringify(e.target.checked)); configure(); paint(); } })) : [],
         choose('startup', 'On start', [['newtab', 'Open a new tab'], ['home', 'Open my home page'], ['restore', 'Reopen the tabs from last time']]),
         has('send') ? toggle('sendTabs', 'Let my other devices list my open tabs', 'Off by default: what is written to the space cannot be un-written, only hidden. Private tabs are never listed.') : [],
         el('h3', { text: 'What sites may do' }),
@@ -514,7 +508,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       ['New tab', `${KEY()}T`, () => command('newtab')], has('private') ? ['New private tab', `${KEY()}⇧N`, () => command('newprivate')] : null, b.closed.length ? ['Reopen closed tab', `${KEY()}⇧T`, () => command('reopen')] : null, 'hr',
       has('find') ? ['Find in page', `${KEY()}F`, () => command('find')] : null, has('zoom') ? ['Zoom in', `${KEY()}+`, () => command('zoom-in')] : null, has('zoom') ? ['Zoom out', `${KEY()}−`, () => command('zoom-out')] : null, has('zoom') ? ['Actual size', `${KEY()}0`, () => command('zoom-reset')] : null, has('print') ? ['Print…', `${KEY()}P`, () => command('print')] : null,
       tab()?.url ? ['Save to reading list', '', () => command('later')] : null, 'hr',
-      has('bookmarks') ? ['Bookmarks', '', () => command('panel', 'bookmarks')] : null, ['History', `${KEY()}Y`, () => command('panel', 'history')], has('downloads') ? ['Downloads', `${KEY()}J`, () => command('panel', 'downloads')] : null, PW() ? ['Logins & passwords', '', () => command('panel', 'passwords')] : null, ['Settings', '', () => command('panel', 'settings')],
+      has('bookmarks') ? ['Bookmarks', '', () => command('panel', 'bookmarks')] : null, ['History', `${KEY()}Y`, () => command('panel', 'history')], has('downloads') ? ['Downloads', `${KEY()}J`, () => command('panel', 'downloads')] : null, PW() ? ['Logins & passwords', '', () => command('panel', 'passwords')] : null, canSeeTraffic ? ['Data in and out', '', () => showTraffic(!trafOpen)] : null, ['Settings', '', () => command('panel', 'settings')],
     ];
     const m = el('div', { class: 'bz-menu', role: 'menu' }, ...list.filter(Boolean).map((i) => (i === 'hr' ? el('hr') : el('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); i[2](); } }, el('span', { text: i[0] }), el('span', { class: 'k', text: i[1] })))));
     const r = anchor.getBoundingClientRect(), hostRect = shell.getBoundingClientRect();

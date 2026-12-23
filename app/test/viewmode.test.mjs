@@ -108,6 +108,6 @@ test('every part that lists things has the toggle and draws the table from the l
   assert.ok(edit.includes("objTable('sheets', vmDocRows(L, 'sheets'))"), 'Spreadsheets');
   assert.ok(page.includes("vmBody('videos',()=>vmVideoRows("), 'Videos'); assert.ok(page.includes("objTable('audio',vmAudioRows(L))"), 'Audio');
   assert.ok(!page.includes("viewToggle('home')") && !page.includes('vmHomeRows') && page.includes('function homeLayoutBtn(') && page.includes('HOME_LAYOUTS'), 'Home has its own layouts (icons, list, widgets) in place of the table toggle, and the old Home table builder is gone');
-  assert.ok(page.includes("viewToggle('data',phone()?'objects':'table')") && page.includes("viewMode('data',phone()?'objects':'table')==='table'?vData(t):vRecords(t)"), 'data tables: the grid is the table and record cards are the objects, and a phone still begins on cards');
+  assert.ok(page.includes("vProv(t):tvTable(t)") && read('tableviews.js').includes("viewMode('data', phone() ? 'objects' : 'table')"), 'data tables have their own switcher (tableviews.js); the earlier choice of grid or cards still says where one begins');
   assert.ok(read('installs.mjs').includes("'app/viewmode.js'"), 'it is installed with the page');
 });

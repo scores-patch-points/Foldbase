@@ -46,3 +46,18 @@ test('sign in keeps the token sealed and never shows it; a refused one is not ke
     assert.match(page.AT.loginsCard(), /Sign in to Airtable/);
   } finally { await sp.close(); await at.close(); }
 });
+
+test('view access in Airtable: no page edit reaches the copy, whichever view it is typed in; edit access and other tables are not stopped', async () => {
+  const html = fs.readFileSync(path.join(here, '..', 'index.html'), 'utf8');
+  const line = (name) => html.split('\n').find((l) => l.startsWith(`async function ${name}(`));
+  const wrote = [], alerts = [];
+  const page = vm.createContext({ window: {}, localStorage: { getItem: () => null }, alert: (m) => alerts.push(m), UNSAVED: false, SEEDING: false, wasRemoved: () => false, mirrorNote: () => {}, refreshLog: () => {}, fold: () => ({}), render: () => {}, D: {},
+    ENGINE: { mirror: false, append: (op, body) => { wrote.push([op, body.tb]); return { id: 'e' + wrote.length }; } } });
+  vm.runInContext(fs.readFileSync(path.join(here, '..', 'airtable-ui.js'), 'utf8') + '\n;globalThis.AT = AT;\n' + line('appendQ') + '\n' + line('act'), page);
+  page.AT.accounts = { appRead: { level: 'read' }, appEdit: { level: 'edit' } };
+  for (const write of ['appendQ', 'act']) for (const op of ['cell=', 'row+']) assert.equal((await page[write](op, { tb: 'src-airtable-appRead-t1' })).id, null, `${write} ${op}`);
+  assert.deepEqual(wrote, []); assert.match(alerts[0], /view access/); assert.equal(alerts.length, 1, 'said once, not once a field');
+  await page.appendQ('cell=', { tb: 'src-airtable-appEdit-t1' }); await page.act('row+', { tb: 't9' });
+  assert.deepEqual(wrote.map((x) => x[1]), ['src-airtable-appEdit-t1', 't9']);
+  assert.ok(!/ENGINE\.append/.test(fs.readFileSync(path.join(here, '..', 'tableviews.js'), 'utf8')), 'the views write only through appendQ or act');
+});

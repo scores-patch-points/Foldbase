@@ -101,7 +101,7 @@ test('Settings is a list of sections, not a row that scrolls sideways; a narrow 
   assert.ok(page.includes('<nav class="setlist" aria-label="Settings sections">') && !page.includes('class="setnav"'), 'a list, and no strip of tabs');
   assert.ok(page.includes('.setlist{display:flex;flex-direction:column}'), 'top to bottom');
   assert.ok(page.includes('.setwrap.open .setlist,.setwrap:not(.open) .setpane{display:none}'), 'narrow: the list or the section, never both');
-  assert.ok(page.includes('onclick="setBack()"') && page.includes('history.pushState({setsec:1}'), 'the arrow and the back gesture both return to the list');
+  assert.ok(page.includes('onclick="setBack()"') && page.includes('function setBack(){const f=history.state&&history.state.from;'), 'the arrow and the back gesture both return to the list');
 });
 
 

@@ -712,3 +712,85 @@ table.grid td.editing input {
 @media (max-width:800px) {
   .tname { min-height: 44px; }
 }
+
+/* ---- table views (tableviews.js) ---- */
+.tvbar { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: 4px 0; }
+.tvtabs { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 2px; max-width: 640px; border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
+.tvtab { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 34px; border: 0; border-radius: 8px; background: none; color: var(--mut); font: inherit; font-size: 13px; cursor: pointer; }
+.tvtab.on { background: var(--accbg); color: var(--ink); font-weight: 600; }
+.tvtab svg { width: 16px; height: 16px; flex: none; }
+.tvctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.tvctl .tool.on { background: var(--accbg); color: var(--ink); }
+.tvsaved { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0; font-size: 13px; }
+.tvsaved .chipb.on { background: var(--accbg); font-weight: 600; }
+.tvline { color: var(--mut); font-size: 13px; margin: 4px 0 8px; }
+.tvcard { position: relative; }
+.tvfacts { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.tvf { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+.tvf small { color: var(--mut); }
+.tvf .num { display: inline; }
+.tvgh { font-size: 13px; margin: 12px 0 6px; }
+table.grid tr.tvgrow th { text-align: left; padding: 6px 8px; background: var(--s1); }
+.tvimg { display: block; width: 100%; height: 120px; object-fit: cover; border-radius: 8px; }
+.tvwait { display: grid; place-items: center; }
+.tvgal { display: grid; grid-template-columns: repeat(auto-fill,minmax(160px,1fr)); gap: 10px; align-items: start; }
+.tvgal .rcard { margin: 0; min-width: 0; }
+.tvcover { display: grid; place-items: center; height: 120px; border-radius: 8px; background: var(--accbg); overflow: hidden; }
+.tvcover .tvimg { border-radius: 0; }
+.tvboard { display: flex; gap: 10px; overflow-x: auto; align-items: flex-start; padding-bottom: 12px; }
+.tvcol { flex: 0 0 260px; min-height: 160px; border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+.tvcol>header,.tvdaypanel>header { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.tvcoladd { margin-left: auto; }
+.tvcol .tvimg { height: 90px; }
+.tvmove { font: inherit; font-size: 12px; background: var(--bg); color: var(--mut); border: 1px solid var(--line); border-radius: 6px; padding: 4px; min-height: 32px; }
+.tvgrip { position: absolute; top: 2px; right: 2px; z-index: 1; padding: 6px 10px; cursor: grab; color: var(--mut); background: var(--s1); border-radius: 6px; touch-action: none; user-select: none; }
+.tvcard:has(.tvgrip) { user-select: none; }
+.tvcard:has(.tvgrip)>b { padding-right: 32px; }
+.tvghost { position: fixed; z-index: 90; pointer-events: none; opacity: .9; margin: 0; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.tvover { outline: 2px solid var(--acc); outline-offset: -2px; }
+.tvcalh { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.tvmonth { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.tvwd,.tvblank,.tvday { background: var(--bg); }
+.tvwd { font-size: 12px; color: var(--mut); text-align: center; padding: 4px; }
+.tvday { min-height: 84px; padding: 2px; cursor: pointer; min-width: 0; }
+.tvday.on { background: var(--accbg); }
+.tvnum { border: 0; background: none; color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 6px; }
+.tvday.today .tvnum { font-weight: 700; text-decoration: underline; }
+.tvchip { font-size: 12px; border: 1px solid var(--line); border-radius: 5px; padding: 1px 4px; margin-top: 2px; background: var(--s1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvnewchip { border-color: var(--acc); }
+.tvdot { display: none; }
+.tvdaypanel { margin-bottom: 10px; }
+.tvdaypanel>header b { flex: 1; }
+.tvpin { border: 2px solid var(--acc); border-radius: 12px; padding: 10px; margin: 0 0 10px; background: var(--s1); max-width: 640px; }
+.tvpin .txt { width: 100%; box-sizing: border-box; min-width: 0; }
+.tvpinh { display: flex; align-items: center; gap: 8px; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+.tvwhy { font-weight: 600; }
+table.grid tr.tvpinrow td { background: var(--accbg); }
+table.grid tr.tvpinnote td { max-width: none; }
+table.grid tr.tvpinnote .tvpinh { justify-content: flex-start; margin: 0; position: sticky; left: 8px; max-width: min(640px,calc(100vw - 48px)); }
+table.grid tr.tvpinrow .txt { width: 100%; min-width: 120px; box-sizing: border-box; }
+table.grid tr.tvpinrow td.rn button { display: inline-flex; }
+.tvform { max-width: 640px; }
+.tvadded { font-size: 13px; }
+.tvcond,.tvsortrow { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+.tvcond span,.tvsortrow span { flex: 1; min-width: 90px; }
+@media (max-width:800px) {
+  .tvtabs { gap: 0; }
+  .tvtab { flex-direction: column; gap: 2px; font-size: 11px; min-height: 48px; }
+  .tvctl .tool,.tvctl .b { min-height: 44px; }
+  .tvcol { flex-basis: 78vw; }
+  .tvgal { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .tvday { min-height: 48px; text-align: center; }
+  .tvday .tvchip,.tvday>.note { display: none; }
+  .tvdot { display: inline-block; font-style: normal; font-size: 11px; min-width: 18px; border-radius: 9px; background: var(--acc); color: var(--bg); }
+}
+
+/* ---- a file of records, opened (tableviews.js) ---- */
+.tvfile { padding: 8px; overflow: auto; }
+#main .vfile>.tvfile { flex: 1; min-height: 160px; }
+table.grid th.tvhead { padding: 4px 8px; text-align: left; white-space: nowrap; }
+.tvfile table.grid td.rn { padding: 4px; }
+#main .vfile .vact { flex-wrap: wrap; overflow: visible; }
+.vwho { padding: 4px 14px; margin: 0; flex: none; }
+.vwho .link,.tvline .link { display: inline; width: auto; min-height: 0; padding: 0; margin-right: 10px; }
+.tvsaved .link { padding-left: 0; }

@@ -10,7 +10,7 @@ AT.baseOfTable = (tb) => { const m = /^src-airtable-([A-Za-z0-9]+)-/.exec(String
 AT.refresh = async () => { AT.accounts = await ENGINE.airtableAccounts(); };
 /* what this person may not do in Airtable they may not do in the copy */
 AT.blocked = (op, body) => { if (op !== 'cell=' && op !== 'row+') return false; const b = AT.baseOfTable(body && body.tb), a = b && AT.accounts[b]; return !!a && a.level !== 'edit' && a.level !== 'create'; };
-AT.refuse = () => { alert('Airtable gives you view access to this base, so it cannot be changed here.'); };
+AT.refuse = () => { if (Date.now() - (AT.told || 0) < 4000) return; AT.told = Date.now(); alert('Airtable gives you view access to this base, so it cannot be changed here.'); };
 /* people other than you in this space would see whatever your token reads */
 AT.others = () => { try { return ENGINE.members().filter((m) => !m.self && !m.mine); } catch (e) { return []; } };
 /* a space that holds someone's Airtable copy is not handed to other people */

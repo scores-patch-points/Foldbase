@@ -66,8 +66,9 @@ async function pageOn(space) {
   const cx = vm.createContext({
     ENGINE: engine, LOG: [], D: null, U: { sel: 'doc:d1', ws: 'w1' }, UNSAVED: false, SEEDING: false, window: {}, Chat: { foldEntry: () => {} },
     render: () => { calls.render++; }, snack: (text, label, run) => { calls.snacks.push({ text, label, run }); }, alert: (m) => { calls.alerts.push(String(m)); }, mirrorNote: () => { calls.mirror++; },
+    wasRemoved: () => !!(space.report().share || {}).removed,   // as index.html asks it
     ic: () => '', FONTS: { sans: ['Sans', 'sans-serif'] }, nicks: () => ({}), docStat: () => '', openBar: () => '', sharePop: () => '', crumb: () => '', phone: () => false, autoButtons: () => '', convertMenu: () => '',
-    vProv: () => '', vRecords: () => '', vData: () => '', vWs: () => '', vDocs: () => '', presenceHtml: () => '', viewToggle: () => '', viewMode: () => 'table', __CT: CT, __CTU: CTU,
+    vProv: () => '', tvTable: () => '', vWs: () => '', vDocs: () => '', presenceHtml: () => '', viewToggle: () => '', viewMode: () => 'table', __CT: CT, __CTU: CTU,
     // the open editor, as render0 asks about it, and the page's slot for the clash
     ED: null, edKey: () => 'k', side: () => {}, tabbar: () => {}, slot: null,
     document: { getElementById: (id) => (id === 'modal' ? { dataset: {} } : id === 'cslot' ? cx.slot : null) },

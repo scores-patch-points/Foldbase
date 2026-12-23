@@ -128,7 +128,7 @@ const MAKE = {
     const lib = await editorLib('edit'); if (VX !== me) return;
     const z = lib.zip(bytes); let list = null;
     const draw = () => { list.replaceChildren(); for (const x of z.list()) { const r = document.createElement('div'); r.innerHTML = '<span></span><small></small><button class="b g" aria-label="Rename">' + ic('note-pencil') + '</button><button class="b g" aria-label="Remove">' + ic('trash') + '</button>'; const [name, size, ren, del] = r.children; name.textContent = x.name; size.textContent = fmtSize(x.size);
-      ren.onclick = () => { const to = prompt('New name', x.name); if (to && z.rename(x.name, to.trim())) { me.changed(); draw(); } }; del.onclick = () => { z.remove(x.name); me.changed(); draw(); }; list.appendChild(r); } };
+      ren.onclick = async () => { const to = await askFor('New name', x.name); if (to && z.rename(x.name, to.trim())) { me.changed(); draw(); } }; del.onclick = () => { z.remove(x.name); me.changed(); draw(); }; list.appendChild(r); } };
     tools(me.el, [['Add a file', 'plus', async () => { const p = await pickFile(); if (p) { z.add(p.name, p.bytes); me.changed(); draw(); } }]]); list = body(me.el, 'ziplist'); draw();
     me.api = { async save() { return z.save(); }, destroy() {} };
   },
