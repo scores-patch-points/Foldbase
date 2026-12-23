@@ -62,18 +62,60 @@ export function routeState(r, now) {
 
 const listed = (names, n = 3) => (names.length <= n ? names.join(' and ') : `${names.slice(0, n).join(', ')} and ${names.length - n} more`);
 
-/** the one line: could you still reach your stuff if any one thing failed? { tone: ok | warn | bad | off, title, detail } */
-export function verdict(routes, snap, now, links = []) {
-  if (!snap.shared) return { tone: 'off', title: 'No: your stuff is only on this device', detail: 'Add a device or a place to keep it, so that losing this one does not lose it.' };
-  if (snap.removed) return { tone: 'bad', title: 'No: this device was removed from the space', detail: 'It gets nothing new.' };
-  const good = new Map();
-  for (const r of routes) if (r.keeps && !r.local && r.state !== 'off' && r.keptAt != null && now - r.keptAt < FRESH_MS && !r.broken) good.set(r.provider, r.providerName);
-  const names = [...good.values()];
-  if (names.length >= 2) return { tone: 'ok', title: `Yes: ${names.length} separate places answered lately`, detail: `${listed(names)}. If one failed, your devices could still pass changes on through another.` };
-  const straight = links.length ? ` This device is also connected straight to ${listed(links)}, which lasts only while both stay on.` : '';
-  if (names.length === 1) return { tone: 'warn', title: `No: only ${names[0]} answered lately`, detail: `If it failed, ${links.length ? 'only a straight connection would be left.' : 'your devices could not pass changes to each other. This device keeps its own copy.'}${straight}` };
-  return { tone: 'bad', title: 'No: no place that keeps your stuff has answered lately', detail: `This device keeps its own copy.${straight || ' Nothing new reaches your other devices until a route answers.'}` };
+/** a place by its full host, as a person would know it ("matrix.foldbase.org"); providers are still counted by operator */
+const placeName = (r) => r.host || r.providerName;
+/** the places that keep the space and have answered lately, the quickest first */
+const answering = (routes, now) => routes.filter((r) => r.keeps && !r.local && r.state !== 'off' && r.keptAt != null && now - r.keptAt < FRESH_MS && !r.broken).sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity));
+/** the places that keep a copy and are not answering now: what is being tried */
+const trying = (routes, good) => [...new Set(routes.filter((r) => r.keeps && !r.local && r.state !== 'off' && !good.includes(r)).map(placeName))];
+
+/**
+ * the answer at the top: what works, then what is being done about the rest. { tone: ok | bad | off, title, detail, paths }. `paths` counts separate providers that keep the space and answered lately.
+ * Alarm is kept for when nothing gets through at all.
+ */
+export function verdict(routes, snap, now, links = [], inStep = false) {
+  if (!snap.shared) return { tone: 'off', paths: 0, title: 'Only on this device so far', detail: 'Add a device or a place to keep it, so that losing this one does not lose it.' };
+  if (snap.removed) return { tone: 'bad', paths: 0, title: 'This device was removed from the space', detail: 'It gets nothing new.' };
+  const good = answering(routes, now), paths = new Set(good.map((r) => r.provider)).size, others = trying(routes, good);
+  const look = others.length ? `Looking for another: trying ${listed(others)}.` : 'There is no other place to try yet. You can add one under Settings, Devices.';
+  const straight = links.length ? ` Also connected straight to ${listed(links)}.` : '', step = inStep ? ' In step with your devices.' : '';
+  if (paths >= 2) return { tone: 'ok', paths, title: `Connected: ${paths} separate places answering`, detail: `${listed([...new Map(good.map((r) => [r.provider, placeName(r)])).values()])}. If one goes quiet, the others carry on.${straight}${step}` };
+  if (paths === 1) return { tone: 'ok', paths, title: `Connected through ${placeName(good[0])}`, detail: `One path so far. ${look}${straight}${step}` };
+  if (links.length) return { tone: 'ok', paths, title: `Connected straight to ${listed(links)}`, detail: `No place is answering just now. ${others.length ? `Still trying ${listed(others)}.` : look}` };
+  if (!routes.some((r) => r.broken || r.state === 'failing' || r.state === 'waiting') && others.length) return { tone: 'off', paths, title: 'Connecting\u2026', detail: `Trying ${listed(others)}.` };
+  return { tone: 'bad', paths, title: 'Nothing is getting through just now', detail: `This device keeps its own copy. ${others.length ? `Still trying ${listed(others)}.` : look}` };
 }
+
+/**
+ * the McCauley rule (commons-escape.mjs) as it stands for this space now: { rule, lines }. For changes it rests on what each place was seen to hold (engine linkMap `holds`): every change is sent to every place,
+ * so the next one is a place that already has them, or is still being filled. For files it rests on the redundancy organ's count (redundancy.mjs).
+ */
+export function escapeWords(routes, snap, now) {
+  if (!snap.shared || snap.removed) return null;
+  const good = answering(routes, now), first = good[0], next = first && good.find((r) => r.provider !== first.provider), others = trying(routes, good), lines = [];
+  if (next) lines.push(`If ${placeName(first)} goes quiet, next is ${placeName(next)}${next.holds === true ? ', which already has your changes' : next.holds === false ? ', which is still being given your newest changes' : ''}.`);
+  else if (first) lines.push(`If ${placeName(first)} goes quiet there is no next place yet${others.length ? `; ${listed(others)} ${others.length === 1 ? 'is' : 'are'} being tried` : ''}.`);
+  else lines.push('No place is answering, so there is no next one yet. This device holds its own copy.');
+  if (snap.filesAtRisk) lines.push(`${plural(snap.filesAtRisk, 'file is', 'files are')} still with only one provider.`);
+  return { rule: 'McCauley rule: nothing is left in one place without knowing where it goes next.', lines };
+}
+
+// the protocol a route speaks, read from its own address (which is what picks the code that talks to it: engine.mjs rawAdapters), never from what the host is called
+const web = (rest) => (/^https:/i.test(rest) ? 'HTTPS' : /^http:/i.test(rest) ? 'HTTP' : '');   // regex-ok: the address's own scheme
+const FIXED = { matrix: 'Matrix (over HTTPS)', outlook: 'Microsoft Graph (over HTTPS)', jmap: 'JMAP (over HTTPS)', gdrive: 'Google Drive API (over HTTPS)', filen: 'Filen API (over HTTPS)', reticulum: 'Reticulum', lxmf: 'LXMF', ap: 'ActivityPub (over HTTPS)', atproto: 'AT Protocol (over HTTPS)', nearby: 'Bluetooth', file: 'File, carried by hand' };
+export function protocolOf(uri) {
+  const s = schemeOf(uri), rest = String(uri).slice(s.length + 1);
+  if (s === 'relay') return `${web(rest) || 'HTTP'} relay`;
+  if (s === 'http') return 'HTTP relay';
+  if (s === 'mailbox') return `${web(rest) || 'HTTPS'} mailbox`;
+  if (s === 'lora') return `LoRa gateway (over ${web(rest) || 'HTTP'})`;
+  if (s === 'nostr') return /^ws:/i.test(rest) ? 'Nostr over WebSocket (not encrypted)' : 'Nostr over WebSocket';   // regex-ok: as above
+  if (s === 'webrtc') return 'WebRTC';
+  return FIXED[s] || s;
+}
+/** what an open straight link goes over, from the connection's own report (direct.mjs `pathOf`); plain "WebRTC" until it has said */
+const PATH = { turn: 'WebRTC via TURN', local: 'WebRTC (straight, same network)', direct: 'WebRTC (straight)' };
+const pathWord = (path) => PATH[path] || 'WebRTC';
 
 const SHORT = { webrtc: 'Straight link', nearby: 'Bluetooth', file: 'By file' };
 const LINK_WORD = { open: 'Connected straight', trying: 'Calling now', waiting: 'Not connected', none: 'No straight link' };
@@ -96,23 +138,37 @@ export function deviceMap(snap, sync, now = Date.now()) {
     if (r.uri === 'webrtc:peers' && !r.off && !peers.length && s.state !== 'trying') s = dialing.waiting.length ? { state: 'waiting', word: 'Waiting to retry', why: 'the last call to a device did not connect', okAt: null, ...(dialing.waiting.some((w) => w.calls) ? { retryAt: Math.min(...dialing.waiting.filter((w) => w.calls).map((w) => w.next)) } : {}) } : { state: 'idle', word: 'No device connected', why: '', okAt: null };
     const provider = device ? '' : operatorOf(r.uri);
     const a = r.act || {};
-    return { uri: r.uri, name: k.name, where, keeps: k.keeps, sees: k.sees, local: !!r.local, provider, providerName: PROVIDER[provider] || provider, keptAt: a.keptAt ?? null, broken: a.failAt != null && (a.keptAt == null || a.failAt >= a.keptAt), ...s };
+    return { uri: r.uri, proto: r.uri === 'webrtc:peers' && peers.length ? [...new Set(peers.map((x) => pathWord(x.path)))].join(', ') : protocolOf(r.uri), name: k.name, where, keeps: k.keeps, sees: k.sees, local: !!r.local, provider, providerName: PROVIDER[provider] || provider, keptAt: a.keptAt ?? null, host: where, holds: r.holds ?? null, ms: r.ms ?? null, broken: a.failAt != null && (a.keptAt == null || a.failAt >= a.keptAt), ...s };
   });
+  // the node's TURN server: a way for two devices that cannot reach each other. Its use is not observed, so it is never shown working: only set up, not used, or run out
+  const turn = snap.turn;
+  if (turn) {
+    const off = turn.private ? 'left out: "Use no outside services" is on' : turn.own ? 'this space has set its own video relay, which is used instead' : directOff;
+    const day = turn.expires ? new Date(turn.expires).toISOString().slice(0, 10) : '';
+    const s = turn.expired ? { state: 'failing', word: 'Expired', why: `its password ran out on ${day}; whoever runs this node has to renew it` } : off ? { state: 'off', word: 'Not used', why: off } : { state: 'idle', word: 'Set up', why: day ? `password good until ${day}; whether it is carrying anything is not seen` : 'whether it is carrying anything is not seen' };
+    routes.push({ uri: `turn:${turn.host}`, proto: 'TURN (for WebRTC)', name: 'Pass-through (TURN)', where: turn.host, keeps: false, local: false, provider: operatorOf(`turn:${turn.host}`), providerName: operatorOf(`turn:${turn.host}`), keptAt: null, okAt: null, ...s,
+      sees: 'Only connections straight between devices that cannot reach each other pass through it. It sees sealed data, each device\u2019s network address, and timing.' });
+  }
+  // the server that tells a device its own outside address, for a straight connection. Asked by the browser itself: whether it answered is not seen
+  if (snap.stun) routes.push({ uri: `stun:${snap.stun.host}`, proto: 'STUN', name: 'Address finder', where: snap.stun.host, keeps: false, local: false, provider: operatorOf(`stun:${snap.stun.host}`), providerName: operatorOf(`stun:${snap.stun.host}`), keptAt: null, okAt: null,
+    ...(directOff ? { state: 'off', word: 'Not used', why: directOff } : { state: 'idle', word: 'Set up', why: 'asked by the browser when it connects straight; whether it answered is not seen' }),
+    sees: 'It sees this device\u2019s network address and when it asked. None of your space goes to it.' });
   const byId = new Map();
   for (const d of (sync && sync.devices) || []) if (!d.self) byId.set(d.device.replace(/^guest\./, ''), { name: d.name || `Device ${d.device.replace(/^guest\./, '').slice(0, 4)}`, heardAt: d.heardAt || null });
   for (const id of [...peers.map((p) => p.id), ...dialing.trying]) if (!byId.has(id)) byId.set(id, { name: `Device ${id.slice(0, 4)}`, heardAt: null });
   const devices = [...byId].map(([id, d]) => {
     const open = peers.some((p) => p.id === id), trying = dialing.trying.includes(id), wait = dialing.waiting.find((w) => w.id === id);
     const link = open ? 'open' : trying ? 'trying' : wait ? 'waiting' : null;
-    return { id, name: d.name, heardAt: d.heardAt, link, ...(link === 'waiting' && wait.calls ? { retryAt: wait.next } : {}), ...(link === 'waiting' && !wait.calls ? { theirTurn: true } : {}) };
+    return { id, name: d.name, heardAt: d.heardAt, link, proto: pathWord(open ? peers.find((p) => p.id === id).path : null), ...(link === 'waiting' && wait.calls ? { retryAt: wait.next } : {}), ...(link === 'waiting' && !wait.calls ? { theirTurn: true } : {}) };
   });
   const nodes = [
-    ...devices.map((d) => ({ k: `d:${d.id}`, kind: 'devices', name: d.name, where: '', state: d.link === 'open' ? 'ok' : d.link || 'idle', word: LINK_WORD[d.link || 'none'], why: d.link === 'waiting' ? (d.theirTurn ? 'last call did not connect; waiting for it to call' : 'last call did not connect') : '', okAt: null, retryAt: d.retryAt, heardAt: d.heardAt, link: d.link,
+    ...devices.map((d) => ({ k: `d:${d.id}`, kind: 'devices', name: d.name, proto: d.proto, where: '', state: d.link === 'open' ? 'ok' : d.link || 'idle', word: LINK_WORD[d.link || 'none'], why: d.link === 'waiting' ? (d.theirTurn ? 'last call did not connect; waiting for it to call' : 'last call did not connect') : '', okAt: null, retryAt: d.retryAt, heardAt: d.heardAt, link: d.link,
       sees: 'Your own device: it can read your space. While connected straight, it also sees this device\u2019s network address.' })),
     ...routes.map((r) => {
-      const s = schemeOf(r.uri), way = !r.provider, kind = way ? 'ways' : r.keeps ? 'places' : 'intro';
-      const role = way ? '' : r.keeps ? (r.local ? 'On this computer. ' : 'Keeps a copy. ') : 'Introduces devices only. ';
-      return { k: r.uri, kind, name: r.where || SHORT[s] || r.name, where: r.where ? r.name : '', state: r.state, word: r.word, why: r.why, okAt: r.okAt, retryAt: r.retryAt, timed: !way, provider: r.provider, providerName: r.providerName, sees: role + r.sees };
+      const s = schemeOf(r.uri), turn = s === 'turn' || s === 'stun', way = turn || !r.provider, kind = way ? 'ways' : r.keeps ? 'places' : 'intro';
+      const why = r.uri === 'webrtc:peers' && snap.directAuto ? 'Turned on by the app, to have a way with no company in between. It can be turned off in Settings. ' : (snap.routes || []).some((x) => x.uri === r.uri && x.added) ? 'Added by the app: a default place, so that there is more than one. ' : '';
+      const role = why + (way ? '' : r.keeps ? (r.local ? 'On this computer. ' : 'Keeps a copy. ') : 'Introduces devices only. ');
+      return { k: r.uri, proto: r.proto, kind, name: r.where || SHORT[s] || r.name, where: r.where ? r.name : '', state: r.state, word: r.word, why: r.why, okAt: r.okAt, retryAt: r.retryAt, timed: !way && !turn, provider: r.provider, providerName: r.providerName, sees: role + r.sees, added: why ? 'added by the app' : '' };
     }),
   ];
   const groups = GROUPS.map(([key, title, icon]) => {
@@ -120,7 +176,7 @@ export function deviceMap(snap, sync, now = Date.now()) {
     const count = {}; for (const n of own) count[n.state] = (count[n.state] || 0) + 1;
     return { key, title, icon, nodes: own, count, line: ['carrying', 'ok', 'trying', 'failing', 'waiting', 'quiet'].find((x) => count[x]) || 'none' };
   }).filter((g) => g.nodes.length);
-  return { routes, devices, nodes, groups, problems: nodes.filter(isProblem).sort((a, b) => (a.state !== 'failing') - (b.state !== 'failing') || a.name.localeCompare(b.name)), verdict: verdict(routes, snap, now, devices.filter((d) => d.link === 'open').map((d) => d.name)), log: (snap.log || []).slice(-8) };
+  return { routes, devices, nodes, groups, problems: nodes.filter(isProblem).sort((a, b) => (a.state !== 'failing') - (b.state !== 'failing') || a.name.localeCompare(b.name)), verdict: verdict(routes, snap, now, devices.filter((d) => d.link === 'open').map((d) => d.name), !!sync && sync.level === 'in-sync'), escape: escapeWords(routes, snap, now), log: (snap.log || []).slice(-8) };
 }
 
 const since = (t, h) => `<span data-since="${h.esc(t)}"></span>`, until = (t, h) => `<span data-until="${h.esc(t)}"></span>`;
@@ -133,8 +189,8 @@ function when(n, h) {
   return bits.filter(Boolean).join(' \u00b7 ');
 }
 function rowHtml(n, h) {
-  const sub = [n.where ? h.esc(n.where) : '', when(n, h)].filter(Boolean).join(' \u00b7 ');
-  return `<details class="dm-row s-${n.state}" data-k="${h.esc(n.k)}"><summary>${shape(n.state, h)}<span class="dm-what"><b>${h.esc(n.name)}</b><small>${sub}</small></span><em>${h.esc(n.word)}</em></summary><div class="dm-sees">${h.esc(n.sees)}</div></details>`;
+  const sub = [n.where ? h.esc(n.where) : '', n.added || '', when(n, h)].filter(Boolean).join(' \u00b7 ');
+  return `<details class="dm-row s-${n.state}" data-k="${h.esc(n.k)}"><summary>${shape(n.state, h)}<span class="dm-what"><b>${h.esc(n.name)}</b><small><span class="dm-proto">${h.esc(n.proto)}</span> ${sub}</small></span><em>${h.esc(n.word)}</em></summary><div class="dm-sees">${h.esc(n.sees)}</div></details>`;
 }
 /** what a group holds, in words: "9 answering \u00b7 2 failing" */
 export function countWords(g) {
@@ -144,10 +200,10 @@ export function countWords(g) {
 }
 function groupHtml(g, h) {
   const bad = g.nodes.filter(isProblem).length, live = g.nodes.filter((n) => n.state === 'ok' || n.state === 'carrying').length;
-  const pill = bad ? `<em class="dm-pill ${g.count.failing ? 'bad' : 'wait'}">${plural(bad, 'problem')}</em>` : live ? '<em class="dm-pill ok">Working</em>' : '<em class="dm-pill">Not in use</em>';
+  const pill = bad ? `<em class="dm-pill wait">${bad} not answering</em>` : live ? '<em class="dm-pill ok">Working</em>' : '<em class="dm-pill">Not in use</em>';
   // a few are named on the card itself; many are a mark each, so sixty take the room of a few lines
-  const face = g.nodes.length <= 6 ? `<span class="dm-names">${g.nodes.map((n) => `<span class="dm-name">${shape(n.state, h)}<span>${h.esc(n.name)}</span></span>`).join('')}</span>`
-    : `<span class="dm-marks">${g.nodes.map((n) => `<span title="${h.esc(`${n.name}: ${n.word}`)}">${shape(n.state, h, n.k)}</span>`).join('')}</span>`;
+  const face = g.nodes.length <= 6 ? `<span class="dm-names">${g.nodes.map((n) => `<span class="dm-name">${shape(n.state, h)}<span>${h.esc(n.name)} <span class="dm-proto">${h.esc(n.proto)}</span></span></span>`).join('')}</span>`
+    : `<span class="dm-marks">${g.nodes.map((n) => `<span title="${h.esc(`${n.name} (${n.proto}): ${n.word}`)}">${shape(n.state, h, n.k)}</span>`).join('')}</span>`;
   const shared = (p) => g.nodes.filter((n) => n.provider === p).length;
   let last = null, rows = '';
   for (const n of g.nodes) {
@@ -161,8 +217,9 @@ function groupHtml(g, h) {
 export function topHtml(m, h) {
   const v = m.verdict, p = m.problems;
   let out = `<div class="nstat ${v.tone === 'off' ? 'solo' : v.tone}">${h.ic(v.tone === 'ok' ? 'check-circle' : v.tone === 'off' ? 'lock-simple' : 'warning')}<div><b>${h.esc(v.title)}</b><small>${h.esc(v.detail)}</small></div></div>`;
-  if (!p.length) return out + '<div class="dm-calm">Nothing is failing.</div>';
-  out += `<div class="dm-attn"><div class="dm-attnhead">Needs attention <span class="dm-n">${p.length}</span></div>${p.slice(0, 3).map((n) => `<button type="button" class="dm-prob s-${n.state}" data-k="${h.esc(n.k)}" onclick="devMapPick(this.dataset.k)">${shape(n.state, h)}<span class="dm-what"><b>${h.esc(n.name)}</b><small>${h.esc(n.word)}${n.why ? ` \u00b7 ${h.esc(n.why)}` : ''}</small></span></button>`).join('')}`;
+  if (m.escape) out += `<div class="dm-escape">${m.escape.lines.map((l) => `<p>${h.esc(l)}</p>`).join('')}<small>${h.esc(m.escape.rule)}</small></div>`;
+  if (!p.length) return out;
+  out += `<div class="dm-attn"><div class="dm-attnhead">Still trying <span class="dm-n">${p.length}</span></div>${p.slice(0, 3).map((n) => `<button type="button" class="dm-prob s-${n.state}" data-k="${h.esc(n.k)}" onclick="devMapPick(this.dataset.k)">${shape(n.state, h)}<span class="dm-what"><b>${h.esc(n.name)}</b><small>${h.esc(n.word)}${n.why ? ` \u00b7 ${h.esc(n.why)}` : ''}</small></span></button>`).join('')}`;
   if (p.length > 3) out += `<button type="button" class="dm-more" data-k="more" onclick="devMapFilter('bad')">${h.esc(`Show all ${p.length}`)}</button>`;
   return out + '</div>';
 }
@@ -170,14 +227,14 @@ export function topHtml(m, h) {
 export function toolsHtml(m, view = {}, h) {
   return m.nodes.length > 8 ? `<input type="search" class="txt dm-q" placeholder="${h.esc(`Search ${m.nodes.length} devices and routes`)}" aria-label="Search devices and routes" value="${h.esc(view.q || '')}" oninput="devMapSearch(this.value)">` : '';
 }
-const FILTERS = [['all', 'All'], ['bad', 'Problems'], ['live', 'Working']];
+const FILTERS = [['all', 'All'], ['bad', 'Not answering'], ['live', 'Working']];
 const SHOWN = 40;   // typed gap: hand-set. More matches than this are not listed: the search narrows them
 export function bodyHtml(m, h, view = {}) {
   const q = String(view.q || '').trim().toLowerCase(), f = view.f || 'all';
   let out = '';
   if (m.nodes.length > 8 || f !== 'all') out += `<div class="chips dm-chips">${FILTERS.map(([k, label]) => `<button type="button" class="chip" aria-pressed="${f === k}" data-k="f:${k}" onclick="devMapFilter('${k}')">${label}${k === 'bad' && m.problems.length ? ` ${m.problems.length}` : ''}</button>`).join('')}</div>`;
   if (q || f !== 'all') {
-    const hit = m.groups.flatMap((g) => g.nodes).filter((n) => (f !== 'bad' || isProblem(n)) && (f !== 'live' || n.state === 'ok' || n.state === 'carrying') && (!q || `${n.name} ${n.where} ${n.word} ${n.providerName || ''} ${n.k}`.toLowerCase().includes(q)));
+    const hit = m.groups.flatMap((g) => g.nodes).filter((n) => (f !== 'bad' || isProblem(n)) && (f !== 'live' || n.state === 'ok' || n.state === 'carrying') && (!q || `${n.name} ${n.proto} ${n.where} ${n.word} ${n.providerName || ''} ${n.k}`.toLowerCase().includes(q)));
     out += `<div class="card dm"><div class="dm-found">${h.esc(hit.length ? plural(hit.length, 'match', 'matches') : 'Nothing matches')}${hit.length > SHOWN ? h.esc(`, the first ${SHOWN} shown`) : ''}</div><div class="dm-list" data-s="found">${hit.slice(0, SHOWN).map((n) => rowHtml(n, h)).join('')}</div></div>`;
   } else {
     out += `<div class="dm dm-map"><div class="dm-hub">${h.ic('broadcast')}<b>This device</b></div><div class="dm-groups" style="--n:${m.groups.length}">${m.groups.map((g) => groupHtml(g, h)).join('')}</div></div>`;

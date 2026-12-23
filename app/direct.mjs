@@ -125,6 +125,16 @@ export function bothWays(channel, { sealer = null } = {}) {
 // One side passes initiator:true. A data channel refuses a large message (Chrome: 256 KB), so a message is cut into frames, '+' when more
 // follows and '.' on the last, and put back together on the other side.
 const FRAME = 60 * 1024, WAITING_MAX = 1024 * 1024, MESSAGE_MAX = 32 * 1024 * 1024;   // typed gap: hand-set sizes, kept under data-channel limits
+/** what an open connection goes over, from getStats(): 'turn' (through a pass-through server), 'local' (both ends on their own network addresses), 'direct' (straight, across networks), or null when it does not say */
+export function pathOf(stats) {
+  const all = new Map(); if (stats && stats.forEach) stats.forEach((v, k) => all.set(v.id || k, v));
+  let pair = null; for (const v of all.values()) if (v.type === 'transport' && v.selectedCandidatePairId) pair = all.get(v.selectedCandidatePairId);
+  if (!pair) for (const v of all.values()) if (v.type === 'candidate-pair' && v.state === 'succeeded' && (v.nominated || v.selected)) pair = v;
+  const a = pair && all.get(pair.localCandidateId), b = pair && all.get(pair.remoteCandidateId);
+  if (!a || !b) return null;
+  if (a.candidateType === 'relay' || b.candidateType === 'relay') return 'turn';
+  return a.candidateType === 'host' && b.candidateType === 'host' ? 'local' : 'direct';
+}
 export function webrtcChannel({ signaler, initiator = true, config = {}, openMs = 30000, signal }) {
   if (typeof globalThis.RTCPeerConnection !== 'function') throw new Error('webrtc: RTCPeerConnection is not available here (browser only)');
   if (signal && signal.aborted) return Promise.reject(new Error('webrtc: stopped'));
@@ -133,6 +143,8 @@ export function webrtcChannel({ signaler, initiator = true, config = {}, openMs 
     const pc = new RTCPeerConnection(config);
     let dc = null, opened = false, closed = false, listener = null, parts = [], size = 0, queue = Promise.resolve(), heard = 0;
     const early = [], closers = [];
+    let path = null, askedAt = 0;
+    const look = () => { if (closed || !pc.getStats || Date.now() - askedAt < 5000) return; askedAt = Date.now(); pc.getStats().then((s) => { path = pathOf(s) || path; }, () => {}); };
     const end = (why) => {
       if (closed) return; closed = true; clearTimeout(timer); if (signal) signal.removeEventListener('abort', stopped);
       try { pc.close(); } catch { /* already gone */ }
@@ -167,6 +179,7 @@ export function webrtcChannel({ signaler, initiator = true, config = {}, openMs 
       onClose(cb) { if (closed) cb(); else closers.push(cb); },
       heardAt: () => heard,   // when the other side was last heard from, so that a slow wire is not taken for a silent one
       close: () => end('closed'),
+      path: () => { look(); return path; },   // the path can change while a connection is open, so it is read again when asked, at most every 5 s
     };
     const use = (c) => {
       dc = c; dc.onmessage = (e) => take(e.data); dc.onclose = () => end('the other side closed');

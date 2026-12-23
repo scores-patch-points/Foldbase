@@ -160,7 +160,7 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
     };
     const read = new Set();   // taken from the box since it was last cleared
     let answersHeld = false;
-    const link = { peer, dialer, uri: `webrtc:${key}`, node: `d:${peer}`, close: () => channel.close(), live: (note) => live.send(note) };
+    const link = { peer, dialer, path: () => (channel.path ? channel.path() : null), uri: `webrtc:${key}`, node: `d:${peer}`, close: () => channel.close(), live: (note) => live.send(note) };
     /** what the other device says about who holds `ids` (peers-first.mjs), or null when it is a build that cannot say */
     link.held = async (ids) => (answersHeld ? call(remote.held(ids)) : null);
     link.raw = {

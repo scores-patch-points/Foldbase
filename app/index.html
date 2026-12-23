@@ -64,6 +64,7 @@ import * as KeyLogin from './keys/ins-pattern/keylogin.mjs';window.EODB_KEYLOGIN
 import * as Guide from './security-guide.mjs';window.EODB_GUIDE=Guide;
 import * as Features from './features.mjs';window.EODB_FEATURES=Features;
 import * as NetUI from './network-ui.mjs';window.EODB_NETUI=NetUI;
+import * as Turn from './turn.mjs';window.EODB_TURNLIB=Turn;
 import * as AccountStore from './keys/ins-pattern/account-store.mjs';window.EODB_ACCOUNT=AccountStore;import * as AccessJournal from './hyphae/access-journal.mjs';window.EODB_ACCESS=AccessJournal;import {honorAsks as honorAsksFn} from './keys/con-figure/account-pockets.mjs';window.EODB_HONOR=honorAsksFn;
 import * as BesideCode from './keys/ins-figure/beside.mjs';window.EODB_BESIDE=BesideCode;import * as BesideCarry from './keys/ins-figure/beside-carry.mjs';window.EODB_BESIDE_CARRY=BesideCarry;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
 import * as Pull from './pull.mjs';window.EODB_PULL=Pull;
@@ -988,7 +989,9 @@ const DM_VIEW={q:'',f:'all'};let DM_TOP='',DM_BODY='';
 /* the sync map reads the whole log, so it is asked again only when the log has grown or after a few seconds, not at every tick */
 let DM_SYNC=null,DM_SYNC_AT='';
 function devMapSync(){const k=LOG.length+':'+Math.floor(Date.now()/5000);if(k!==DM_SYNC_AT){DM_SYNC_AT=k;DM_SYNC=ENGINE.syncMap();}return DM_SYNC;}
-function devMapModel(){return DM&&ENGINE.linkMap?DM.deviceMap(ENGINE.linkMap(),devMapSync()):null;}
+function devMapModel(){if(!DM||!ENGINE.linkMap)return null;const n=window.EODB_TURNLIB&&window.EODB_TURNLIB.nodeTurn(window.EODB_TURN);
+ const snap=ENGINE.linkMap();if(n)snap.turn={host:n.host,expires:n.expires,expired:n.expired,private:guard('private'),own:!!relayServer()};   // where and until when: never the name or password
+ return DM.deviceMap(snap,devMapSync());}
 function devMapBox(){let m=null;DM_TOP=DM_BODY='';let tools='';try{m=devMapModel();if(m){DM_TOP=DM.topHtml(m,{esc,ic});tools=DM.toolsHtml(m,DM_VIEW,{esc,ic});DM_BODY=DM.bodyHtml(m,{esc,ic},DM_VIEW);}}catch(e){console.warn('map:',e&&e.message||e);}
  setTimeout(devMapTick,0);return '<div id="devmap"><div data-part="top">'+DM_TOP+'</div>'+tools+'<div data-part="body">'+DM_BODY+'</div></div>';}
 /* redraw one part, keeping what was open, how far each list was scrolled and what had the focus */
@@ -2469,7 +2472,9 @@ async function afterOpen(){
  if(!UNSAVED){if(window.EODB_AT)EODB_AT.show(openingSpace());if(typeof joinedNow==='function')joinedNow();}
  const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=Math.max(100,CNT,...ids);   // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(typeof rulesStart==='function')await rulesStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
- if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}).then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{});   // talks to the relay: never holds up opening
+ if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}).then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
+ else forageRoutes();
+ if(!window.EODB_FORAGE_TIMER)window.EODB_FORAGE_TIMER=setInterval(forageRoutes,60000);
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
    if(typeof presenceTick==='function')presenceTick();if(typeof rmDriveKick==='function')rmDriveKick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});if(ENGINE.onLocked)ENGINE.onLocked(()=>{LOCKING=true;location.reload();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});if(ENGINE.onPlaceChecked)ENGINE.onPlaceChecked(x=>{NETC={};render();if(x.words)alert(x.words);});storebar();warnCantSave();
@@ -2525,7 +2530,11 @@ const relayAt=origin=>FILES_ONLY[origin]||origin;
 const HOSTED=['https://foldbase.org','https://www.foldbase.org','https://foldbase.prometheoid.workers.dev','https://eodb.prometheoid.workers.dev'];
 const MORE_RELAYS=['relay:https://hyphae.social/relay','relay:https://eodb.prometheoid.workers.dev'];
 const INTRODUCERS=['wss://relay.damus.io','wss://nos.lol','wss://relay.primal.net','wss://nostr.mom','wss://relay.snort.social'].map(u=>'nostr:'+u);
-const DEFAULT_ROUTES=window.EODB_ROUTES||(onThisComputer()?[]:[...new Set(['relay:'+relayAt(location.origin)].concat(HOSTED.includes(location.origin)?MORE_RELAYS.concat(localStorage.getItem('eodb-private')==='on'?[]:INTRODUCERS):[]))]);
+const DEFAULT_ROUTES=window.EODB_ROUTES||(onThisComputer()?[]:[...new Set(['relay:'+relayAt(location.origin)].concat(HOSTED.includes(location.origin)||/^https:\/\/([a-z0-9-]+\.)*foldbase\.org$/.test(location.origin)?MORE_RELAYS.concat(localStorage.getItem('eodb-private')==='on'?[]:INTRODUCERS):[]))]);
+/* FORAGING (engine.forage): the space is kept in every trusted default place, not only the one it was made with, and straight connections are on where that is safe. Looked at on opening, when the network
+   comes back and every minute. "Use no outside services" leaves out the public introducers and does not turn anything on. */
+function trustedRoutes(){return localStorage.getItem('eodb-private')==='on'?DEFAULT_ROUTES.filter(r=>!String(r).startsWith('nostr:')):DEFAULT_ROUTES;}
+async function forageRoutes(){if(!window.ENGINE||UNSAVED||!ENGINE.forage)return;try{await ENGINE.forage({routes:trustedRoutes(),direct:localStorage.getItem('eodb-private')!=='on'});}catch(e){console.warn('routes:',e&&e.message||e);}}
 /** where another device opens the app from a link made here, or null when no address works for it */
 function linkBase(){if(!onThisComputer())return location.origin+location.pathname;const r=DEFAULT_ROUTES.find(x=>String(x).startsWith('relay:https://'));try{return r?new URL(String(r).slice(6)).origin+'/':null;}catch{return null;}}
 const NO_LINK='This copy runs on this computer only, so another device cannot open its links. Add an https relay to config.js, or use the hosted app to link a device.';
@@ -3252,10 +3261,10 @@ const guard=k=>localStorage.getItem('eodb-'+k)==='on';
 const automationsRunHere=()=>localStorage.getItem('eodb-worker')==='on';
 const canLock=()=>!!window.ENGINE&&ENGINE.report().keymode==='passphrase';
 function setSeal(on){localStorage.setItem('eodb-seal:'+openingSpace(),on?'on':'off');if(on)window.EODB_STAY?.forget(openingSpace());render();}
-function setGuard(k,on){localStorage.setItem('eodb-'+k,on?'on':'off');if(on&&(k==='lock'||k==='askpw'))for(const n of new Set([openingSpace(),...listSpaces()]))window.EODB_STAY?.forget(n);render();}
+function setGuard(k,on){localStorage.setItem('eodb-'+k,on?'on':'off');if(on&&(k==='lock'||k==='askpw'))for(const n of new Set([openingSpace(),...listSpaces()]))window.EODB_STAY?.forget(n);if(k==='private')forageRoutes();render();}
 function setAutomationsHere(on){if(on&&!confirm('Automations made on your other devices (the ones marked as yours) will also run on this one, using this device\'s network. Nobody else\'s will.'))return render();localStorage.setItem('eodb-worker',on?'on':'off');render();}
 /* the network came back: routes that did not answer during the outage are tried at once, not after their wait (route-memory.mjs) */
-window.addEventListener('online',()=>{if(window.ENGINE&&ENGINE.networkBack)ENGINE.networkBack().catch(()=>{});});
+window.addEventListener('online',()=>{if(window.ENGINE&&ENGINE.networkBack)ENGINE.networkBack().then(forageRoutes).catch(()=>{});});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&window.ENGINE&&ENGINE.networkBack)ENGINE.networkBack().catch(()=>{});});   // coming back to the app (a phone unlocked, a tab opened again): do not wait out a back-off that began while it was away
 let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){awayAt=Date.now();return;}
  if(guard('lock')&&awayAt&&Date.now()-awayAt>5*60*1000&&canLock())lockNow();});   // back after a while: ask for the password again
@@ -3312,7 +3321,7 @@ async function addPasskey(){const input=document.getElementById('pkpw'),say=t=>{
 function removePasskey(i){const r=EODB_PASSKEY.record(openingSpace());if(!r||!r.keys[i]||!confirm('Stop this passkey from opening the space? Delete it in your device\u2019s password settings too.'+(r.only&&r.keys.length===1?' After this, only your recovery key opens the space: make sure you still have it.':'')))return;EODB_PASSKEY.remove(openingSpace(),r.keys[i].id);U.pkmsg='';render();}
 /* ---- Videos: a library one device keeps and serves; the others browse it and play on demand (see media.mjs) ---- */
 const relayServer=()=>D&&D.relay&&EODB_PATHS.relayUrls(D.relay.urls.join(' '))?D.relay:null;
-const ICE=()=>guard('private')?[]:[{urls:'stun:stun.cloudflare.com:3478'},...(relayServer()?[relayServer()]:[])];   // with no outside services nothing is asked for a network address: same network only
+const ICE=()=>window.EODB_TURNLIB.iceFor({outside:!guard('private'),set:[],node:relayServer()?null:window.EODB_TURN}).concat(!guard('private')&&relayServer()?[relayServer()]:[]);   // with no outside services nothing is asked for a network address: same network only
 const myServer=()=>ENGINE.devicePub.slice(0,8);
 const videos=()=>(D.media||[]).filter(m=>/^[0-9a-f]{8}$/.test(m.server)&&/^[\w-]{1,64}$/.test(m.id));   // regex-ok: id format
 const posterSrc=p=>/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(String(p||''))?p:'';   // regex-ok: data address format
@@ -3346,7 +3355,7 @@ const howWords=h=>h?(HOW[h.path]||(h.path.startsWith('relay')?'through your vide
 const LINKHOW=new Map();
 /* ---- the video relay (TURN): a server that passes sealed video along when two devices cannot reach each other ---- */
 /* ---- straight between devices (peers.mjs): OFF until the person turns it on, on each device, since connected devices see each other's network address ---- */
-window.EODB_ICE=(set)=>guard('private')?[]:(set||[]);   // no outside address server: the same network, or through the video relay this space has set, which the engine reads as its owner signed it (turn.mjs)
+window.EODB_ICE=(set)=>window.EODB_TURNLIB.iceFor({outside:!guard('private'),set,node:window.EODB_TURN});   // the space's own video relay (the engine reads it as its owner signed it), else an address server and this node's TURN (config.js); nothing with no outside services (turn.mjs)
 function directWords(){const n=ENGINE.directPeers().length;return !ENGINE.directOn?'Off':n?'Connected to '+n+(n===1?' device':' devices'):ENGINE.routeList().some(r=>r.uri==='webrtc:peers')?'Waiting for another device that has this on':'Needs a relay to meet through, or a code';}
 function vDirect(){const s=ENGINE.report().share;if(!s||s.removed||s.byHand)return '';const fd=feat().direct;if(!fd.ok)return '<div class="gt">STRAIGHT BETWEEN DEVICES</div><div class="card"><div class="note">'+esc(fd.why+' '+fd.instead)+'</div></div>';const on=ENGINE.directOn;
  return '<div class="gt">STRAIGHT BETWEEN DEVICES</div><div class="card"><div class="mrow">'+ic('arrows-left-right')+'<span><b id="directsays">'+esc(directWords())+'</b><div class="note">Two devices that both have this on, and can reach each other, usually on the same network, also send changes straight across. They meet through your relay, which cannot read anything. This is set for this device only.</div><div class="note u-mt4" id="directreveals">Turning it on lets the other devices in this space, and its video relay if it has one, see this device\u2019s network address.</div></span><button class="b'+(on?' g':' p')+'" onclick="toggleDirect('+!on+')">'+(on?'Turn off':'Turn on')+'</button></div>'+(on?handBlock():'')+presenceSetting(on)+'</div>';}
@@ -4005,8 +4014,9 @@ async function addMatrix(){const f=(id)=>((document.getElementById(id)||{}).valu
 async function driveSignIn(i){const r=ENGINE.routeList()[i];if(!r)return;if(r.uri.startsWith('matrix:'))return matrixSignIn(i);try{if(r.uri.startsWith('outlook:'))await EODB_OUTLOOK.signIn(r.uri.slice(8));else if(r.uri.startsWith('jmap:')){const t=await askSecret('Paste the API token from your Fastmail settings. It is kept in this tab only and sent only to Fastmail.',false);if(!t)return;EODB_JMAP.signIn(r.uri.slice(5),t);}else throw new Error('that route is not signed in from here');ENGINE.placeSignedIn(r.uri);await ENGINE.syncOnce();}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 async function addRelay(){let v=document.getElementById('rurl').value.trim().replace(/\/+$/,'');   // regex-ok: url
  let u;try{u=new URL(v);}catch{return alert('That is not a web address.');}if(u.protocol!=='https:')return alert('Use an https address.');
- try{const r=await fetch(u.origin+'/health',{signal:AbortSignal.timeout(6000)});if(!r.ok)throw new Error(r.status);}catch(e){return alert('No relay answered there.');}
- await ENGINE.addRoute('relay:'+u.origin,DEFAULT_ROUTES);refreshLog();D=fold();render();}
+ const base=u.origin+u.pathname.replace(/\/+$/,'');   // a relay may live under a path (https://host/relay): kept, with no query or fragment   (regex-ok: url)
+ try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(6000)});if(!r.ok)throw new Error(r.status);}catch(e){return alert('No relay answered there.');}
+ await ENGINE.addRoute('relay:'+base,DEFAULT_ROUTES);refreshLog();D=fold();render();}
 async function relayKey(i){const r=ENGINE.routeList()[i];if(!r)return;const k=prompt('Paste the owner key of '+routeName(r.uri)+', or the connection code of your cloud. It stays on this device.');if(!k)return;
  try{await ENGINE.setRelayKey(r.uri,await cloudKeyFromCode(k.trim(),r.uri)||k.trim());}catch(e){alert(e&&e.message||e);}render();}
 async function dropRoute(i){const r=ENGINE.routeList()[i];if(!r||!confirm('Stop using '+routeName(r.uri)+' from this device?'))return;

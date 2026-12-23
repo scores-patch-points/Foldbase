@@ -541,22 +541,22 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     ...adapters,
   };
   // ---- browser to browser. Asked for by the app (`rtc`), and only where the browser has peer connections.
-  // OFF until the person turns it on, on this device, for this space: devices connected this way see each other's network address. The choice is a
-  // secret of this device's own store. Nothing in the log, a link, a file or from another device sets it, and until it is on nothing is dialled,
-  // nothing is left for another device on a relay, and nobody's introduction is looked for.
+  // OFF until it is turned on, on this device, for this space: devices connected this way see each other's network address. It is turned on by the person, or by `forage` below in a network
+  // that is the person's own devices and only while they have not said otherwise ('off' stands). The choice is a secret of this device's own store: nothing in the log, a link, a file or from
+  // another device sets it, and until it is on nothing is dialled, nothing is left for another device on a relay, and nobody's introduction is looked for.
   const canDirect = !!rtc && !torOnly && typeof globalThis.RTCPeerConnection === 'function';
   let hub = null, shut = false, iceSet = () => [];   // iceSet: the space's own TURN setting, read once there is a space to read it from (a device met beside this one is dialled before that)
   // LIVE NOTES. What devices connected directly tell each other while they are connected (who has a document open), heard now or never: not in the log, not in a file, not on a relay, not kept here.
   // `peer` is the device the connection was made with (its introduction is signed); what the note says about itself is the other device's word and is read as that.
   const liveListeners = new Set();
   const liveIn = (peer, tab, note) => { if (!note || typeof note !== 'object' || Array.isArray(note)) return; for (const f of [...liveListeners]) { try { f({ peer, tab, note }); } catch (e) { /* a listener must not stop the others */ } } };
-  let chosen = false, chosenAt = 0, saidOff = false, choiceSaved = Promise.resolve();
+  let chosen = false, chosenAt = 0, saidOff = false, directAuto = false, choiceSaved = Promise.resolve();   // directAuto: on because `forage` turned it on, not because the person did
   const directOn = () => !shut && canDirect && chosen && !!share && !share.removed;
   // asked again at every pass, so that turning it off in one window closes the others' connections too
   async function readChoice() {
     if (!canDirect) return;
     const at = chosenAt; let on = false;
-    try { await choiceSaved; const v = await store.getSecret('direct'); on = !!v && td.decode(v) === 'on'; } catch (e) { /* unreadable: off */ }
+    try { await choiceSaved; const v = await store.getSecret('direct'); on = !!v && (td.decode(v) === 'on' || td.decode(v) === 'auto'); directAuto = !!v && td.decode(v) === 'auto'; } catch (e) { /* unreadable: off */ }
     if (at !== chosenAt) return;   // chosen here meanwhile: that word stands
     chosen = on && !saidOff; if (!chosen) hangUp();
   }
@@ -1109,6 +1109,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      data. What a segment holds is read from the segment itself (its name proves nothing: anyone who reaches a relay can put a name there),
      once, and remembered. Typed gap: this belongs in pharos carrier.publish, which counts names under one writer. */
   const MINE = guest ? `guest.${devId}.` : `${devId}.`, SEGMENT_BYTES = 256 * 1024;   // typed gap: a hand-set size, kept well under a relay's object limit
+  let mapMemo = null;   // what linkMap last worked out from the whole log
   const segmentIds = new Map(), heldBy = new Map();   // segment name -> entry ids it holds;  route uri -> ids of ours it was last seen to hold
   const fleeting = new Set();   // segment names seen only on a connected device
   try { const v = await store.getSecret('segments'); if (v) for (const [n, ids] of JSON.parse(td.decode(v))) segmentIds.set(n, ids); } catch (e) { /* only a cache: read them again */ }
@@ -1995,12 +1996,21 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** what every way of reaching the space is doing now, from the attempts made (route-activity.mjs): for the Devices page's map (devmap.mjs). Read only; nothing here dials. */
     linkMap() {
       const dropped = new Set((share && share.dropped) || []), listed = space.routeList().filter((r) => r.uri !== DIRECT && !r.uri.startsWith('nearby:'));
-      const routes = listed.map((r) => ({ uri: r.uri, local: !!r.local, ok: r.ok, error: r.error, retryIn: (r.learned && r.learned.retryIn) || 0, act: activity.of(r.uri) }));
+      let said = []; try { said = Loc.locators(h, 'space').filter((l) => l.caps && l.caps.added === 'default').map((l) => l.uri); } catch (e) { /* none */ }
+      const byDefault = new Set([...said, ...Object.keys((share && share.added) || {})]);
+      // what of this device's own changes each place has been seen to hold: the ground for saying where the space goes next if a place goes quiet
+      // the map asks twice a second: the walk over the log, and the files' count, are done again only when the log has grown or 5 seconds have passed
+      const n = core.entries(h).length;
+      if (!mapMemo || mapMemo.n !== n || Date.now() - mapMemo.at > 5000) mapMemo = { n, at: Date.now(), ours: mine(false, false).filter((e) => !INFRA.has(e.kind)).map((e) => e.id), atRisk: (space.redundancy && space.redundancy.summary().atRisk) || 0 };
+      const { ours, atRisk } = mapMemo, holds = (uri) => (ours.length && heldBy.has(uri) ? ours.every((id) => heldBy.get(uri).has(id)) : null);
+      const routes = listed.map((r) => ({ ...(byDefault.has(r.uri) ? { added: true } : {}), holds: holds(r.uri), ms: (r.learned && r.learned.ms) ?? null, uri: r.uri, local: !!r.local, ok: r.ok, error: r.error, retryIn: (r.learned && r.learned.retryIn) || 0, act: activity.of(r.uri) }));
       for (const uri of dropped) routes.push({ uri, off: 'you stopped using it on this device' });
       if (share && share.byHand && !routes.length) routes.push({ uri: 'file:', off: 'changes move only when you carry a file' });
       const links = hub && directOn() ? hub.links() : [];
-      return { shared: !!share, removed: !!(share && share.removed), torOnly, canDirect, directOn: directOn(), nearbyHere: !!live, routes,
-        near: liveSeen.map((uri) => ({ uri, act: activity.of(uri) })), peers: links.map((l) => ({ id: l.peer, act: activity.of(l.uri) })),
+      // which server a straight connection would ask for this device's outside address: the host only, from the same list the connection is given
+      let stun = null; try { const u = canDirect && rtc.ice ? rtc.ice(iceSet()).flatMap((s) => [].concat(s.urls)).find((x) => String(x).startsWith('stun:')) : null; if (u) stun = { host: String(u).slice(5).split(/[:?]/)[0] }; } catch (e) { /* not said */ }
+      return { ...(stun ? { stun } : {}), shared: !!share, removed: !!(share && share.removed), torOnly, canDirect, filesAtRisk: atRisk, directOn: directOn(), directAuto: directOn() && directAuto, nearbyHere: !!live, routes,
+        near: liveSeen.map((uri) => ({ uri, act: activity.of(uri) })), peers: links.map((l) => ({ id: l.peer, path: l.path(), act: activity.of(l.uri) })),
         dialing: hub && directOn() ? hub.state() : { trying: [], waiting: [] }, log: hub ? hub.log() : [] };
     },
     /** what recent attempts to connect straight to another device did, and why they failed: [{ at, text }] (in memory only) */
@@ -2088,10 +2098,40 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async setDirect(on) {
       if (!share) return;
       if (on && torOnly) throw new core.PharosError('TOR_ONLY', 'Tor only: browser to browser connections are refused, because they show each side the other\'s network address');
-      chosenAt++; chosen = !!on; saidOff = false; if (!on) hangUp();   // off takes effect at once, before it is saved
+      chosenAt++; chosen = !!on; saidOff = false; directAuto = false; if (!on) hangUp();   // off takes effect at once, before it is saved
       const saved = choiceSaved.then(() => store.putSecret('direct', te.encode(on ? 'on' : 'off')));
       choiceSaved = saved.catch(() => { saidOff = !on; });   // an "off" that could not be saved still holds in this window
       await saved; if (on) await syncOnce();
+    },
+    /**
+     * FORAGE: keep more than one way to reach this space, without being asked. `routes` are the app's OWN trusted defaults (the page's list, or config.js): nothing read from the log, a link, a relay
+     * or another device is ever a candidate, so nobody else can add a route through this. The device that made the space adds those it lacks and announces them, and the others learn them from the log.
+     * A route the person took off (`dropped`) is never put back. `direct` says whether straight connections may be turned on here: only in a network of the person's own devices, and never over an
+     * explicit off. A route that does not answer stays in the list and is asked again, with route-memory's waits; when fewer than two providers answer, pacing is set aside for a pass.
+     */
+    async forage({ routes: candidates = [], direct: mayDirect = false } = {}) {
+      const added = [];
+      if (!share || share.removed || shut || dead || withdrawn || dmState) return { added };
+      let turned = false;
+      if (canDirect) {
+        await choiceSaved;
+        const v = await store.getSecret('direct'), said = v ? td.decode(v) : '', want = !!mayDirect && space.audience() === 'me';
+        if (!said && want) { chosenAt++; chosen = true; directAuto = true; await store.putSecret('direct', te.encode('auto')); turned = true; }
+        else if (said === 'auto' && !want) { chosenAt++; chosen = false; directAuto = false; hangUp(); await store.putSecret('direct', te.encode('')); }
+      }
+      if (!guest && !mirror && !share.stopped && !handOnly()) {
+        for (const uri of new Set(candidates)) {
+          if (typeof uri !== 'string' || !uri || isHand(uri) || isDirect(uri) || share.routes.includes(uri) || (share.dropped || []).includes(uri) || refusedHere(uri)) continue;
+          share.routes.push(uri); share.added = { ...share.added, [uri]: Date.now() };
+          if (!learned().includes(uri)) Loc.announce(h, { scope: 'space', uri, caps: { added: 'default' } });
+          added.push(uri);
+        }
+        if (added.length) { await saveShare(); signNow(); for (const uri of added) if (care) care.added(uri); }
+      }
+      const answering = new Set(share.routes.filter((u) => !isHand(u) && routeHealth.get(u) && routeHealth.get(u).ok).map(operatorOf));
+      if (pacer && answering.size < 2) pacer.force();
+      if (added.length || turned || answering.size < 2) { await syncOnce(); startSync(syncMs); }
+      return { added };
     },
     /** add a way of reaching this space; linked devices learn it from the log, so they have it before another way fails */
     async addRoute(uri, first = []) {
@@ -2775,7 +2815,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can share files');
       if (!share) throw new core.PharosError('NOT_SHARED', 'share the space first, then share files');
       const b = blobs.get(hash); if (!b) throw new core.PharosError('NO_FILE', 'no such file: add it to a workspace first');
-      for (const r of rs) if (!share.routes.includes(r)) { share.routes.push(r); Loc.announce(h, { scope: 'space', uri: r }); }
+      for (const r of rs) if (!share.routes.includes(r) && !(share.dropped || []).includes(r)) { share.routes.push(r); Loc.announce(h, { scope: 'space', uri: r }); }
       const kept = share.routes.filter((r) => !isHand(r) && sendsTo(placements()(hash), r));
       if (!kept.length) throw new core.PharosError('NOT_STORED', 'this file is not stored on any relay: change where it is stored, then share it');
       for (const x of stuck.values()) if (x.hash === hash) x.until = 0;   // the person is asking now: do not wait to try it again
@@ -3130,7 +3170,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const handed = core.entries(h).filter((e) => String(e.by).startsWith(MINE) && (!had.has(e.id) || INFRA.has(e.kind) || (e.of || []).some((id) => capIds.has(id)))).map((e) => e.id);
     const old = new Set(share.skip || []);
     for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
-    share = { role: 'founder', routes: share.routes, dropped: share.dropped, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), eras: share.eras || [], assistants: keep.filter((d) => d.assistant).map((d) => d.pub), sponsors: { links: {}, entered } };
+    share = { role: 'founder', routes: share.routes, dropped: share.dropped, added: share.added, root: share.root, space: share.space, key: next, box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), eras: share.eras || [], assistants: keep.filter((d) => d.assistant).map((d) => d.pub), sponsors: { links: {}, entered } };
     await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
     let relock = { relocked: [], skipped: planned.skipped };
     try { const a = await space.applyRelock(planned.plans); relock = { relocked: a.relocked, skipped: [...planned.skipped, ...a.skipped] }; } catch (e) { relock.skipped.push({ name: '*', why: String((e && e.message) || e).slice(0, 80) }); }
@@ -3145,8 +3185,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (dmState && dmState.closed) throw new core.PharosError('DM_CLOSED', 'this conversation is closed to anyone else: every device it was made for is in');
     if (!share || !share.inviteEntry) {      // first time, or after the old link was revoked: a fresh invite (same space key and routes)
       const inv = A.createInvite(h, root, { scope: '*', rights: Rules.linkRights(rulesNow()), writer: 'guest.*' });   // what the founder's rules say a link gives
-      share = { ...(share || {}), stopped: false, role: 'founder', routes: [...(share ? share.routes : []), ...rs.filter((r) => !share || !share.routes.includes(r))], key: await spaceKeyHexOf(), root: root.pub, invite: inv.link, inviteEntry: inv.entryId, space: logName, box: 1 };
-    } else { for (const r of rs) if (!share.routes.includes(r)) share.routes.push(r); }
+      share = { ...(share || {}), stopped: false, role: 'founder', routes: [...(share ? share.routes : []), ...rs.filter((r) => !share || (!share.routes.includes(r) && !(share.dropped || []).includes(r)))], key: await spaceKeyHexOf(), root: root.pub, invite: inv.link, inviteEntry: inv.entryId, space: logName, box: 1 };
+    } else { for (const r of rs) if (!share.routes.includes(r) && !(share.dropped || []).includes(r)) share.routes.push(r); }
     if (pf) pf.release();   // a link is being made or handed out: whoever opens it may arrive while every member is away, so what has waited goes to the places now
     for (const r of share.routes) if (!isHand(r) && !learned().includes(r)) Loc.announce(h, { scope: 'space', uri: r });   // the routes become data in the log: any device that has one learns the rest
     await store.putSecret('share', te.encode(JSON.stringify(share))); signNow();

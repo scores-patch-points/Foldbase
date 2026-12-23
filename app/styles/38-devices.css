@@ -496,9 +496,11 @@
 .stbig span { color: var(--mut); font-size: 13px; }
 
 /* ---- the connection map (devmap.mjs): the answer, what is wrong, then this device over a few groups. Each node is a mark; its shape and colour are its state, and the words beside say it too. ---- */
-.dm-calm { margin: 8px 2px; font-size: 13px; color: var(--mut); }
+.dm-escape { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); font-size: 14px; }
+.dm-escape p { margin: 0 0 4px; }
+.dm-escape small { display: block; color: var(--mut); font-size: 12px; }
 .dm-attn { margin: 8px 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); overflow: hidden; }
-.dm-attnhead { padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--mut); background: var(--badbg); }
+.dm-attnhead { padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--mut); background: var(--s2); }
 .dm-prob { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
 .dm-more { width: 100%; min-height: 40px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; }
 .dm-q { width: 100%; box-sizing: border-box; margin: 8px 0 0; }
@@ -514,7 +516,7 @@
 .dm-g::before { content: ""; position: absolute; left: -2px; top: 0; width: 20px; height: 26px; box-sizing: border-box; border-left: 2px solid var(--line2); border-bottom: 3px solid var(--dmc); border-bottom-left-radius: 10px; }
 .dm-g.l-ok, .dm-g.l-carrying { --dmc: var(--ok); }
 .dm-g.l-trying { --dmc: var(--blue); }
-.dm-g.l-failing { --dmc: var(--bad); }
+.dm-g.l-failing { --dmc: var(--amber); }
 .dm-g.l-waiting { --dmc: var(--amber); }
 .dm-g > summary { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-content: start; align-items: center; list-style: none; cursor: pointer; width: 100%; box-sizing: border-box; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .dm-g > summary::-webkit-details-marker, .dm-row > summary::-webkit-details-marker { display: none; }
@@ -524,7 +526,7 @@
 .dm-g > summary > small { color: var(--mut); font-size: 12px; }
 .dm-pill { font-style: normal; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: var(--s2); color: var(--mut); white-space: nowrap; }
 .dm-pill.ok { color: var(--ok); }
-.dm-pill.bad { background: var(--badbg); color: var(--bad); }
+.dm-pill.bad { background: var(--s2); color: var(--amber); }
 .dm-pill.wait { background: var(--warnbg); color: var(--warn); }
 .dm-marks { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 6px; }
 .dm-marks > span { display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; }
@@ -536,7 +538,7 @@
 .dm-s.s-ok, .dm-s.s-carrying { background: var(--ok); border-color: var(--ok); }
 .dm-s.s-quiet { background: var(--mut); border-color: var(--mut); }
 .dm-s.s-trying { border: 3px solid var(--blue); }
-.dm-s.s-failing { background: var(--bad); border-color: var(--bad); border-radius: 2px; }
+.dm-s.s-failing { background: var(--amber); border-color: var(--amber); border-radius: 2px; }
 .dm-s.s-waiting { background: var(--amber); border-color: var(--amber); border-radius: 2px; transform: rotate(45deg) scale(.9); }
 .dm-s.s-carrying { animation: dm-pulse 1s ease-in-out infinite; }
 .dm-s.s-trying { animation: dm-pulse 1.2s ease-in-out infinite; }
@@ -547,10 +549,12 @@
 .dm-row > summary { display: flex; width: 100%; gap: 10px; align-items: center; min-height: 44px; padding: 7px 0; list-style: none; cursor: pointer; }
 .dm-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dm-what > b { display: block; font-size: 14px; }
+.dm-proto { display: inline-block; padding: 0 6px; margin-right: 2px; border-radius: 6px; background: var(--s2); color: var(--mut); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.dm-name .dm-proto { margin-left: 4px; }
 .dm-what small { display: block; color: var(--mut); font-size: 12px; }
 .dm-row em { font-style: normal; font-size: 12px; text-align: right; flex: none; max-width: 34%; color: var(--mut); }
 .dm-row.s-ok em, .dm-row.s-carrying em { color: var(--ok); }
-.dm-row.s-failing em { color: var(--bad); }
+.dm-row.s-failing em { color: var(--amber); }
 .dm-row.s-waiting em { color: var(--warn); }
 .dm-sees { margin: 0 0 10px 21px; font-size: 13px; color: var(--ink2); }
 .card.dm { padding: 0; margin: 8px 0; }
