@@ -23,6 +23,7 @@ import { withRetry } from './mailstore.mjs';
 export const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const WAIT_MS = 30000;
 const FOLDER = 'appDataFolder';
+export const BIG = 'bk1-';   // the names of large files' pieces (bulk-places.mjs): in the same folder, and never in the list a sync asks for
 const at = () => endpoints(globalThis.EODB_GOOGLE_STANDIN || '');   // Google's addresses, or those of a stand-in on this computer (tests)
 
 /** the part of a route after `gdrive:` -> the client id, or null when it is not a Google client id (nothing else can be dialled, so a route can point a sign-in nowhere but Google) */
@@ -83,7 +84,7 @@ export function driveCarrier(clientId, { token, api = at().drive, fresh = 15000,
   let listedAt = 0;   // typed gap: a sync comes every few seconds; Drive is asked less often than that
   async function call(path, init = {}) {
     const t = await token(); if (!t) throw signedOut();
-    const r = await withRetry(() => fetcher(api + path, { ...init, headers: { ...(init.headers || {}), authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(wait) }), { retries });
+    const r = await withRetry(() => fetcher(api + path, { ...init, headers: { ...(init.headers || {}), authorization: `Bearer ${t}` }, signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(wait * 10)]) : AbortSignal.timeout(wait) }), { retries });
     if (r.status === 401) { forgetToken(clientId); throw signedOut(); }
     return r;
   }
@@ -94,16 +95,21 @@ export function driveCarrier(clientId, { token, api = at().drive, fresh = 15000,
     const status = reason === 'storageQuotaExceeded' ? 507 : (reason === 'userRateLimitExceeded' || reason === 'rateLimitExceeded') ? 429 : r.status === 413 ? 413 : undefined;
     return Object.assign(new Error(`Google Drive would not ${verb} (${r.status}${reason ? ` ${reason}` : ''})`), status ? { status } : {});
   }
-  async function list() {
-    if (listedAt && Date.now() - listedAt < fresh) return [...ids.keys()];
-    const found = new Map(); let page = '';
+  // Google documents `contains` on a name as a match of its beginning; what it lets through is left out here again
+  async function filesWhere(q) {
+    const files = []; let page = '';
     do {
-      const r = await call(`/drive/v3/files?spaces=${FOLDER}&pageSize=1000&fields=nextPageToken,files(id,name,createdTime)${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`);
+      const r = await call(`/drive/v3/files?spaces=${FOLDER}&pageSize=1000&fields=nextPageToken,files(id,name,createdTime)&q=${encodeURIComponent(q)}${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`);
       if (!r.ok) throw await refused(r, 'list');
       const j = await r.json();
-      for (const f of j.files || []) { const had = found.get(f.name); if (!had || earlier(f, had)) found.set(f.name, f); }
-      page = j.nextPageToken || '';
+      files.push(...(j.files || [])); page = j.nextPageToken || '';
     } while (page);
+    return files;
+  }
+  async function list() {
+    if (listedAt && Date.now() - listedAt < fresh) return [...ids.keys()];
+    const found = new Map();
+    for (const f of await filesWhere(`not name contains '${BIG}'`)) { if (f.name.startsWith(BIG)) continue; const had = found.get(f.name); if (!had || earlier(f, had)) found.set(f.name, f); }
     ids.clear(); for (const [n, f] of found) ids.set(n, f.id); listedAt = Date.now();
     return [...found.keys()];
   }
@@ -118,11 +124,14 @@ export function driveCarrier(clientId, { token, api = at().drive, fresh = 15000,
   async function putNew(name, bytes) {
     const had = await get(name);
     if (had) { if (had.length === bytes.length && had.every((x, i) => x === bytes[i])) return; throw Object.assign(new Error(`${name} exists with different bytes; carriers never overwrite`), { status: 409 }); }
+    ids.set(name, await create(name, bytes));
+  }
+  async function create(name, bytes, signal) {
     const edge = `b${[...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('')}`;   // random, so it says nothing about the app that made it
     const body = new Blob([`--${edge}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [FOLDER] })}\r\n--${edge}\r\ncontent-type: application/octet-stream\r\n\r\n`, bytes, `\r\n--${edge}--`]);
-    const r = await call('/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'content-type': `multipart/related; boundary=${edge}` }, body });
+    const r = await call('/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'content-type': `multipart/related; boundary=${edge}` }, body, ...(signal ? { signal } : {}) });
     if (!r.ok) throw await refused(r, 'save');
-    ids.set(name, (await r.json()).id);
+    return (await r.json()).id;
   }
   async function del(name) {
     if (!ids.has(name)) await list();
@@ -131,5 +140,17 @@ export function driveCarrier(clientId, { token, api = at().drive, fresh = 15000,
     if (!r.ok && r.status !== 404) throw await refused(r, 'delete');
     ids.delete(name);
   }
-  return { list, get, putNew, del };
+  // a large file's pieces: each found by its own name, because the list of them can be a million long. `name` is this app's own (letters, digits, dashes), so it needs no quoting in a query
+  const byId = (id, init) => call(`/drive/v3/files/${encodeURIComponent(id)}${init ? '' : '?alt=media'}`, init);
+  const big = {
+    async put(name, bytes, { signal } = {}) { await create(BIG + name, bytes, signal); },
+    async get(name) {
+      const f = (await filesWhere(`name = '${BIG}${name}'`)).filter((x) => x.name === BIG + name).sort((a, b) => (earlier(a, b) ? -1 : 1))[0]; if (!f) return null;
+      const r = await byId(f.id); if (r.status === 404) return null; if (!r.ok) throw await refused(r, 'read');
+      return new Uint8Array(await r.arrayBuffer());
+    },
+    list: async (under) => (await filesWhere(`name contains '${BIG}${under}'`)).map((f) => f.name).filter((n) => n.startsWith(BIG + under)).map((n) => n.slice(BIG.length)),
+    async drop(under) { for (const f of await filesWhere(`name contains '${BIG}${under}'`)) if (f.name.startsWith(BIG + under)) { const r = await byId(f.id, { method: 'DELETE' }); if (!r.ok && r.status !== 404) throw await refused(r, 'delete'); } },
+  };
+  return { list, get, putNew, del, big };
 }
