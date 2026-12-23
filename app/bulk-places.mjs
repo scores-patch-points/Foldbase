@@ -70,7 +70,7 @@ const MAKE = {
       async free() { const r = await ask(''); if (r.status === 404) throw Object.assign(new Error('this server does not keep large files: start it with --big and a folder'), { status: 403 }); return (await r.json()).free; },
     };
   },
-  folder: (c, { folder }) => deviceFolder(folder || pickedFolder(c.ref), { room: false }),
+  folder: (c, { picked }) => deviceFolder(picked || pickedFolder(c.ref), { room: false }),   // `picked`: for tests
   device: (c, { folder }) => deviceFolder(folder),
 };
 /** Dropbox and S3: the same calls, on names with the file's tag as a folder */

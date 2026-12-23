@@ -27,6 +27,9 @@ export const LANES = Object.freeze({
   ownKey: 64 * MB,           // hand-set: a file this large has a key of its own; smaller ones share one
   filesPerKey: 500,          // hand-set: so 400,000 photos need 800 key objects at the shared places and not 400,000
   journalEvery: 8,           // hand-set: pieces sent again at most, after a break
+  viewWhole: 64 * MB,        // hand-set: a picture up to this size is shown from where it lives when it is opened
+  saveInMemory: 512 * MB,    // hand-set: the largest file a browser that cannot write to a chosen file is asked to put together in memory
+  addAtOnce: 16,             // hand-set: files of one batch that are in the queue at a time (the rest wait on the person's disk)
   heldPieces: 4,             // hand-set: pieces of an open file kept in memory (16 MB)
   quietWait: 30_000,         // hand-set: the longest a piece waits for the small lane to finish, so that a place that hangs does not stop large files for good
   worthStopping: 2_000,      // hand-set: a piece with more than this left to go is stopped when a small change is made; a shorter one is let finish
