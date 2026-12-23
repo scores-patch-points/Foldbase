@@ -60,6 +60,7 @@ if (tor.mode) process.stdout.write(JSON.stringify({ tor: tor.mode, socks: tor.so
 const syncMs = Number(flags.syncMs || 5000);
 const open = () => openSpace({
   holdEverything: true,   // an always-on node is where copies are kept
+  commons: true, redundancy: true,   // the McCauley rule (commons-escape.mjs), as in the app: what only a leaving or silent place holds is copied elsewhere first
   name: flags.name || 'eodb',
   backend: fsBackend(path.join(dir, 'store')),
   blobBackend: fsBackend(path.join(dir, 'blobs')),
