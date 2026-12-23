@@ -211,3 +211,18 @@ test('10. a network that already has a place of its own is not given another, an
     await assert.rejects(Promise.race([shown.done, sleep(8000).then(() => 'still waiting')]));
   } finally { await (one.close ? one.close() : one.server.close()); }
 });
+
+/* A NEW SPACE'S OWN RULES say a link for other people reads only. A device added beside this one is not that: it was a mirror, "View only", and nothing written on it went anywhere. */
+test('a device added beside this one can write, even where a link for other people reads only', async () => {
+  const RS = await import('../rules-space.mjs');
+  const A = await open({}); add(A, 'before'); await RS.setRule(A, 'add', 'founder'); await RS.setRule(A, 'newDevice', 'write');
+  const shown = await A.besideStart();
+  let said; const code = new Promise((r) => { said = r; });
+  const joining = open({ join: readInvite(shown.code).link, beside: { text: shown.code, shown: said, tries: 40 } }); joining.catch(() => {});
+  await shown.reply(await code);
+  const N = await while_(joining, [A]);
+  await until(() => linked(A, N) && linked(N, A), [A, N], 'both ends see the link');
+  assert.equal(N.mirror, false, 'not a mirror');
+  await until(() => N.report().share.pin?.state !== 'waiting' && N.report().share.pin?.state !== 'unverified', [N, A], 'the invitation is confirmed');
+  add(N, 'from the new one'); await until(() => names(A).includes('from the new one'), [N, A], 'what it writes reaches the first');
+});

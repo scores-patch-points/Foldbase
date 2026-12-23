@@ -2492,7 +2492,7 @@ function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save,
 let UNSAVED=false,SAVING=null,WAITING=[];
 function guardUnsaved(){
  ENGINE.append=(op,body,of,opts)=>{WAITING.push([op,body,of,opts]);keepNow();return {id:null,body};};   // `opts` (which branch a write belongs to) is kept for the replay
- for(const k of ['share','ownLink','mirrorLink','assistantLink','addRoute','shareFile','exportFile','besideStart'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
+ for(const k of ['share','ownLink','deviceLink','mirrorLink','assistantLink','addRoute','shareFile','exportFile','besideStart'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
  // nothing floats over the page for this: the sidebar's foot says it (and a phone's Menu tab carries a dot), so no content is covered; saving is still asked for by whatever would need it (keepNow)
 }
 /** true once there is a real space to keep things in; false if the person chose not to */

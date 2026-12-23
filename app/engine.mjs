@@ -124,18 +124,18 @@ const inviteOf = (log, seed, pub, grant = GUEST) => `pharos-invite:1:${b64u(JSON
 export function joinLink({ space, routes, key, root, invite, keys = [], eras = [], name, pin }) {
   const i = A.parseInvite(invite), hex64 = (v) => /^[0-9a-f]{64}$/.test(v);   // regex-ok: key format
   if (pin !== undefined && !hex64(pin)) throw new core.PharosError('BAD_PIN', 'the pin in a link is an entry id: 64 hex digits');   // the id of the invite entry its maker wrote: PQ-FOLD-2026-12-22.md
-  const is = (g) => JSON.stringify([i.writer, i.scope, i.rights, i.until]) === JSON.stringify(Object.values(g));
-  const usual = i.log === space && (is(GUEST) || is(MIRROR)) && [key, root, i.seed, i.pub].every(hex64);
+  const is = (g) => JSON.stringify([i.writer, i.scope, i.rights]) === JSON.stringify(Object.values(g).slice(0, 3));   // an end date travels in the tail: a dated invite stays short enough for one QR code
+  const usual = i.log === space && (is(GUEST) || is(MIRROR)) && (!i.until || typeof i.until === 'string') && [key, root, i.seed, i.pub].every(hex64);
   if (!usual) return `eodb-join:1:${b64u(JSON.stringify({ v: 1, space, routes, key, root, invite, ...(keys.length ? { keys } : {}), ...(eras.length ? { eras } : {}), ...(name ? { name } : {}), ...(pin ? { pin } : {}) }))}`;
-  const all4 = key + root + i.seed + i.pub, fixed = Uint8Array.from({ length: 128 }, (_, n) => parseInt(all4.slice(n * 2, n * 2 + 2), 16)), tail = pin ? [space, routes, keys, eras, name || '', bytesB64u(Uint8Array.from({ length: 32 }, (_, n) => parseInt(pin.slice(n * 2, n * 2 + 2), 16)))] : name ? [space, routes, keys, eras, name] : eras.length ? [space, routes, keys, eras] : keys.length ? [space, routes, keys] : [space, routes], rest = new TextEncoder().encode(JSON.stringify(tail));   // an older build reads the first two and ignores what follows
+  const all4 = key + root + i.seed + i.pub, fixed = Uint8Array.from({ length: 128 }, (_, n) => parseInt(all4.slice(n * 2, n * 2 + 2), 16)), tail = i.until ? [space, routes, keys, eras, name || '', pin ? bytesB64u(Uint8Array.from({ length: 32 }, (_, n) => parseInt(pin.slice(n * 2, n * 2 + 2), 16))) : '', i.until] : pin ? [space, routes, keys, eras, name || '', bytesB64u(Uint8Array.from({ length: 32 }, (_, n) => parseInt(pin.slice(n * 2, n * 2 + 2), 16)))] : name ? [space, routes, keys, eras, name] : eras.length ? [space, routes, keys, eras] : keys.length ? [space, routes, keys] : [space, routes], rest = new TextEncoder().encode(JSON.stringify(tail));   // an older build reads the first two and ignores what follows
   const all = new Uint8Array(fixed.length + rest.length); all.set(fixed); all.set(rest, fixed.length);
   return `eodb-join:${is(MIRROR) ? 3 : 2}:${bytesB64u(all)}`;
 }
 function unpackV2(t, grant) {
   const by = b64uBytes(t); if (by.length <= 128) throw new Error('short');
   const [key, root, seed, pub] = [0, 32, 64, 96].map((o) => hexOf(by.subarray(o, o + 32)));
-  const [space, routes, keys, eras, name, pin] = JSON.parse(new TextDecoder().decode(by.subarray(128)));
-  return { v: 2, space, routes, key, root, invite: inviteOf(space, seed, pub, grant), ...(Array.isArray(keys) ? { keys } : {}), ...(Array.isArray(eras) ? { eras } : {}), ...(typeof name === 'string' && name ? { name } : {}), ...(typeof pin === 'string' && pin.length === 43 ? (() => { try { const by = b64uBytes(pin); return by.length === 32 ? { pin: hexOf(by) } : {}; } catch (e) { return {}; } })() : {}) };   // the pin travels as 43 base64url characters in this layout (32 bytes), and is hex everywhere else
+  const [space, routes, keys, eras, name, pin, until] = JSON.parse(new TextDecoder().decode(by.subarray(128)));
+  return { v: 2, space, routes, key, root, invite: inviteOf(space, seed, pub, typeof until === 'string' ? { ...grant, until } : grant), ...(Array.isArray(keys) ? { keys } : {}), ...(Array.isArray(eras) ? { eras } : {}), ...(typeof name === 'string' && name ? { name } : {}), ...(typeof pin === 'string' && pin.length === 43 ? (() => { try { const by = b64uBytes(pin); return by.length === 32 ? { pin: hexOf(by) } : {}; } catch (e) { return {}; } })() : {}) };   // the pin travels as 43 base64url characters in this layout (32 bytes), and is hex everywhere else
 }
 /** a share link: where the relay is, the key that seals the space's segments, the account key to trust, and a pharos invite for a guest device */
 const KEY_RING = 32;   // typed gap: a hand-set most of earlier network keys a link or a device keeps; a longer history of rotations drops the oldest
@@ -2042,7 +2042,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // `routes`: where the two can still meet when they cannot connect straight (a VPN, two networks). Taken only by a network that has no such place yet: one that has keeps the ones it chose.
       const placed = !!share && share.routes.some((r) => !isHand(r) && !isDirect(r));
       await makeShare([...(share && share.routes.some((r) => !isHand(r)) ? [] : [DIRECT]), ...(placed ? [] : routes.filter((r) => !isHand(r) && !isDirect(r)))]); startSync(syncMs);   // as share() does, without its first pass: a network with nothing but this device has nothing to reach
-      const link = joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, keys: share.oldKeys || [], eras: era.forLink() });
+      // A device held up beside this one is being added to work on, as by the sign-in link (deviceLink): its own ten-minute invitation that reads and writes. Not `share.invite`, which is the link for
+      // other people and carries only what the rules give them: a new space's rules say read only, so the added device arrived as a mirror.
+      const own = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*', until: soonFromNow() }); signNow();
+      // One QR code holds only so much: the first few ways in travel in it, and the new device learns the rest from the log (makeShare announces them).
+      const ways = linkRoutes(), few = ways.filter((u) => !u.startsWith('nostr:')).slice(0, 3);
+      const link = joinLink({ space: logName, routes: few.length ? few : ways, key: share.key, root: share.root, invite: own.link, pin: own.entryId, keys: share.oldKeys || [], eras: era.forLink() });
       if (!directOn()) await space.setDirect(true);
       const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
       const secret = hex(globalThis.crypto.getRandomValues(new Uint8Array(16))), inv = peers.inviteBeside(secret), offer = await inv.offer;
