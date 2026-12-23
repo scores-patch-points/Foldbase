@@ -11,6 +11,8 @@ import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { openSpace, parseJoin } from '../engine.mjs';
+import { run as runCli } from '../connect/cli.mjs';
+import { startRelay } from '../relay.mjs';
 import { mailboxCarrier } from '../net.mjs';
 import { parseAllow, allows } from '../gate.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
@@ -69,6 +71,18 @@ test('a helper loads no code that opens a space: FILES is exactly what helper.mj
   }
   assert.deepEqual(FILES().sort(), [...seen, 'helper/install.sh', 'helper/FILES'].sort());
   for (const no of ['engine.mjs', 'net.mjs', 'fs-backend.mjs', 'keys/seg-figure/sealed.mjs', 'keys/ins-figure/envelope.mjs']) assert.ok(!seen.has(no), `${no} is not loaded`);
+});
+
+test('a space made from a shell takes a helper with add-place, and a link made afterwards carries it', async () => {
+  const h = await start(), relay = await startRelay({ port: 0 }), folder = tmp();
+  const cli = async (...a) => { let got; await runCli([...a, '--dir', folder], { env: {}, out: (v) => { got = v; } }); return got; };
+  try {
+    await cli('create', '--name', 'p', '--relay', relay.url, '--write');
+    const route = `mailbox:${h.url}#${TOKEN}`, places = await cli('add-place', route, '--write');
+    assert.equal(places.places.find((p) => p.route === route).answered, true);
+    assert.ok((await mailboxCarrier(h.url, TOKEN).list()).length > 0, 'the helper holds pieces of it');
+    assert.ok(parseJoin((await cli('link', '--write')).link).routes.includes(route));
+  } finally { await relay.close(); }
 });
 
 // ---- who may, and from where ----------------------------------------------------------------------------------------------
@@ -145,7 +159,8 @@ test('it writes one line when it starts and nothing about anyone who calls', asy
 function standins() {
   const dir = tmp(), bin = path.join(dir, 'bin'), calls = path.join(dir, 'calls'); fs.mkdirSync(bin); fs.writeFileSync(calls, '');
   const put = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "${name} $*" >> '${calls}'\n${body}\n`, { mode: 0o755 });
-  for (const c of ['systemctl', 'useradd', 'userdel', 'chown', 'launchctl', 'sleep']) put(c, 'exit 0');
+  for (const c of ['useradd', 'userdel', 'chown', 'launchctl', 'sleep']) put(c, 'exit 0');
+  put('systemctl', 'if [ "$1" = is-active ] && [ -f "$HOME/down" ]; then exit 3; fi\n[ "$1" = restart ] && rm -f "$HOME/down"\nexit 0');
   put('id', 'if [ "$1" = -u ]; then echo 0; else exit 1; fi');
   put('uname', 'echo "${HELPER_OS:-Linux}"');
   fs.symlinkSync(process.execPath, path.join(bin, 'node'));
@@ -247,6 +262,11 @@ test('enrol: a dry run changes nothing; applying installs on listed devices only
   assert.match(second.stdout, /one .*: up-to-date/); assert.match(second.stdout, /two .*: installed/);
   assert.match(fs.readFileSync(path.join(f.root, 'dev-two.local/etc/systemd/system/foldbase-helper.service'), 'utf8'), /"--disk-mb" "10"/);
   assert.deepEqual([...new Set(f.hosts())].sort(), ['one.local', 'two.local'], 'nothing unlisted was contacted');
+
+  fs.writeFileSync(path.join(f.root, 'dev-one.local', 'down'), '');   // the service stopped
+  assert.match(cli('--only', 'one').stdout, /one .*: would-install/);
+  assert.match(cli('--only', 'one', '--apply').stdout, /one .*: installed/);
+  assert.match(cli('--only', 'one').stdout, /one .*: up-to-date/);
 
   const off = cli('--remove', '--only', 'one');
   assert.match(off.stdout, /would-remove/); assert.ok(fs.existsSync(device('one.local')));

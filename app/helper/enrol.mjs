@@ -66,6 +66,7 @@ if [ "$os" = Darwin ]; then c="$HOME/Library/Application Support/FoldbaseHelper/
 c="\${HELPER_PREFIX:-}$c"   # for tests, as in install.sh
 [ -f "$c/STAMP" ] && echo "stamp=$(cat "$c/STAMP")"
 [ -f "$c/helper/install.sh" ] && echo "installed=yes"
+if [ "$os" = Darwin ]; then launchctl print "gui/$(id -u)/app.foldbase.helper" 2>/dev/null | grep -q "state = running" && echo "active=yes"; else systemctl is-active --quiet foldbase-helper 2>/dev/null && echo "active=yes"; fi
 [ "$os" = Linux ] && [ "$(id -u)" != 0 ] && { sudo -n true 2>/dev/null && echo "sudo=yes" || echo "sudo=no"; }
 exit 0
 `;
@@ -99,7 +100,7 @@ export async function enrolOne(device, { apply = false, remove = false, bin } = 
   const stamp = stampOf(device.args);
   if (remove) { if (at.installed !== 'yes') return result('not-installed'); }
   else {
-    if (at.stamp === stamp) return result('up-to-date');
+    if (at.stamp === stamp && at.active === 'yes') return result('up-to-date');   // installed but not running is installed again
     const [major, minor] = String(at.node || '').replace('v', '').split('.').map(Number);
     if (!(major > 18 || (major === 18 && minor >= 17))) return result('cannot', at.node ? `node ${at.node} is older than 18.17` : 'no node found; install it on the device first');
   }

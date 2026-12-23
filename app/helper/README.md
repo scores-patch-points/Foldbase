@@ -28,7 +28,7 @@ node app/helper/enrol.mjs --list ~/helpers.txt --only nas --remove --apply
 
 Only listed devices are contacted. Nothing is scanned or discovered. ssh is run so that it never asks for or tries a password and refuses a host you have not already accepted, so set up each device's key first (`ssh user@device` once by hand). On Linux the ssh user is root or has password-free `sudo`.
 
-A device that was off is reported `offline` and picked up by the next run; one already up to date is left alone. To make that automatic while you are on your own network, add a timer yourself, for example in `crontab -e`:
+A device that was off is reported `offline` and picked up by the next run; one already up to date and running is left alone; one that stopped running is installed again (its token and pieces stay). To make that automatic while you are on your own network, add a timer yourself, for example in `crontab -e`:
 
 ```
 */30 * * * * /usr/local/bin/node /path/to/Foldbase/app/helper/enrol.mjs --list /path/to/helpers.txt --apply >> /path/to/enrol.log 2>&1
@@ -51,7 +51,9 @@ Only private and loopback addresses, unless that device says `public=yes` (`--pu
 This looks at the address a connection **arrives from**. A reverse proxy or tunnel on the same device makes everyone arrive from itself, so it opens the helper to whoever the proxy serves. `public=yes` only stops refusing: it opens no router port. The helper speaks plain HTTP, so the token can be read by others on the same network and must not cross the internet without HTTPS in front.
 
 ## Using it from the app
-Give the route to a node that takes routes: `node app/headless.mjs --routes "mailbox:http://nas.local:8792#<token>" ...`, or `window.EODB_ROUTES` in `app/config.js`. A page served over **https** (foldbase.org) cannot call a plain-http device on your network: browsers block it.
+For a space you made from a shell: `foldbase add-place "mailbox:http://nas.local:8792#<token>" --write`, then `foldbase link`. A node can also start with it (`node app/headless.mjs --routes "mailbox:..." ...`), or a copy of the page can name it (`window.EODB_ROUTES` in `app/config.js`). The app's screens have no box for typing a route like this.
+
+**Devices you linked before you added it do not pick it up**: the engine does not take a private or local address from the log. Give them a new link. A page served over **https** (foldbase.org) cannot call a plain-http device on your network: browsers block it.
 
 ## What can be a helper
 Something that runs Node under systemd or macOS: a Linux board, a NAS or router that allows it, a mini PC, an old laptop. Smart plugs, bulbs, cameras, speakers and TVs generally cannot, even ones you own.
