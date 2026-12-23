@@ -34,6 +34,7 @@ import { filenRoute } from './filen.mjs';
 import { inboxAccounts } from './inbox/client.mjs';
 import { gate } from './vendor/pharos/gate.mjs';
 import * as N from './net.mjs';
+import { paying } from './relay-work.mjs';
 import * as V from './veil.mjs';
 import { keepEras, readEras } from './keys/rec-pattern/eras.mjs';
 import { fileRecords } from './keys/seg-figure/file-record.mjs';
@@ -590,8 +591,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const parts = async () => { const k = await spaceKeyHexOf(); return { url: `${at}/pair/${hex(core.sha256(te.encode(`eodb-signal/1|${k}|${label}`))).slice(0, 32)}`, key: await N.importKey(k) }; };
     return {
       async put(bytes) { const { url, key } = await parts(), out = await N.sealBytes(key, 'eodb-signal/1', label, bytes);
-        const send = (headers) => fetch(url, { method: 'PUT', headers, body: out, signal: AbortSignal.timeout(5000) });
-        const r = await send(await space.relayHeaders(url)).catch((e) => { if (e.name !== 'TypeError') throw e; return send({}); }); if (!r.ok) throw new Error(`the relay would not take the introduction (${r.status})`); },
+        const send = (headers) => fetch(url, { method: 'PUT', headers, body: out, signal: AbortSignal.timeout(5000) }), mine = await space.relayHeaders(url);
+        // a crowded relay asks some work for a drop (relay-pairs.mjs)
+        const r = await paying((more) => send({ ...mine, ...more }).catch((e) => { if (e.name !== 'TypeError') throw e; return send(more); }), async () => ({ box: 'pair', name: url.slice(-32), size: out.length })); if (!r.ok) throw new Error(`the relay would not take the introduction (${r.status})`); },
       async take() { const { url, key } = await parts(); const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(5000) }); if (r.status === 404) return null; if (!r.ok) throw new Error(`the relay did not answer (${r.status})`);
         const b = new Uint8Array(await r.arrayBuffer()); if (b.length > DROP_MAX) return null; try { return await N.openBytes(key, 'eodb-signal/1', label, b); } catch (e) { return null; } },
     };
@@ -1159,7 +1161,23 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     }
     return out;
   }
-  const custodyFor = (r) => !guest && !!share && (!!share.refill || (!!share.rotated && !ringable(r)));
+  /* A RELAY THAT LOST WHAT IT HELD (restarted, or the box erased by whoever claimed it first). This device normally sends only what it wrote, and the others send theirs: but they may be away. So the device that
+     made the space remembers the names each relay listed, and when one of them is gone it puts back everything it holds there, whoever wrote it, until that has been sent. */
+  let listedAt = null, listedNew = false; const restoring = new Set();
+  async function lostSomething(r, names) {
+    if (guest || mirror || hiding || r.direct || r.live || boxedBase(r.uri) === null) return false;
+    if (!listedAt) { listedAt = new Map(); try { const v = await store.getSecret('listed'); if (v) for (const [k, x] of JSON.parse(td.decode(v))) listedAt.set(k, new Set(x)); } catch (e) { /* only a record: begun again */ } }
+    const k = `${keyId(share.key)} ${r.uri}`, now = new Set(names.filter((n) => C.parseName(n))), before = listedAt.get(k);
+    if (before && [...before].some((n) => !now.has(n))) restoring.add(r.uri);
+    if (!before || before.size !== now.size || [...now].some((n) => !before.has(n))) { listedAt.set(k, now); listedNew = true; }
+    return restoring.has(r.uri);
+  }
+  async function rememberListed() {
+    if (!listedNew) return;
+    const now = `${keyId(share.key)} `;
+    try { await store.putSecret('listed', te.encode(JSON.stringify([...listedAt].filter(([k]) => k.startsWith(now)).map(([k, v]) => [k, [...v]])))); listedNew = false; } catch (e) { /* only a record */ }
+  }
+  const custodyFor = (r) => !guest && !!share && (restoring.has(r.uri) || !!share.refill || (!!share.rotated && !ringable(r)));
   /* TRUST, BUT CHECK. A name this device wrote is believed to be held, but a listed name says nothing about the bytes under it: a piece CHANGED in the place keeps its name, and a deleted one does
      not. So each of this device's names is read again and compared with the checksum in its name (the read is the same one made for a name not yet known): at once when the place says that what it
      holds under the name may have changed (`carrier.version`: for a mailbox, the ids of its messages, which cannot be edited, only replaced), else one at a time, the least lately read first. A
@@ -1172,10 +1190,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const note = async (r, n) => { checked.set(`${r.uri} ${n}`, await versionOf(r.carrier, n)); checkedAt.set(`${r.uri} ${n}`, Date.now()); };
   async function deliver(r, hold = null) {
     const held = new Set(); let top = used; const here = [];
-    for (const n of await r.carrier.list()) {
+    const listed = await r.carrier.list(), lost = await lostSomething(r, listed);
+    for (const n of listed) {
       const p = C.parseName(n); if (!p) continue;
       if (!p.writer.startsWith('guest.')) heard = true;
-      if (!p.writer.startsWith(MINE)) continue;
+      if (!lost && !p.writer.startsWith(MINE)) continue;   // putting back: what the others have there already counts too
       if (share.skip && share.skip.includes(n)) continue;
       if (p.writer === h.writer) top = Math.max(top, p.seq);   // a name that is listed is taken, whether or not it can be read
       here.push([n, p]);
@@ -1218,7 +1237,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     // The repair ladder (commons-repair.mjs): an entry already sent to this route and not shown by it waits before it is sent again; the first send of an entry is never held back.
     const watched = ladder && !r.live && !r.direct; if (watched) ladder.shown(r.uri, held);
     const waits = hold && hold.size && !r.direct && !r.live ? (e) => waitsIn(hold, e) : () => false;
-    return send(r.carrier, mine(r.live && !r.direct, custodyFor(r)).filter((e) => !held.has(e.id) && !waits(e) && !(watched && ladder.waitingEntry(r.uri, e.id))), top, held, r.direct, canCheck ? (n) => note(r, n) : null, watched ? r.uri : null);
+    const sent = await send(r.carrier, mine(r.live && !r.direct, custodyFor(r)).filter((e) => !held.has(e.id) && !waits(e) && !(watched && ladder.waitingEntry(r.uri, e.id))), top, held, r.direct, canCheck ? (n) => note(r, n) : null, watched ? r.uri : null);
+    restoring.delete(r.uri);
+    return sent;
   }
   async function send(carrier, missing, top, held, inMemory, onPut = null, ladderUri = null) {
     let sent = 0;
@@ -1440,7 +1461,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // A guest whose relays hold nothing from the device that made the space: that device has not filled its box yet, or it changed the key before there
       // were boxes and this one cannot learn the new one. Said, not left looking in step.
       if (rs.length === everyRs.length) syncState.alone = guest && reached.length > 0 && !heard;   // only a pass that looked everywhere can say nobody is there
-      await rememberSegments();
+      await rememberSegments(); await rememberListed();
       const ringed = []; for (const r of rs.filter((x) => !x.direct)) ringed.push(...await ringFor(r));
       const reading = witness.watch(ringed.length ? T.union([...rs.filter((r) => !r.direct).map((r) => r.carrier), ...ringed], { minOk: 1 }) : all, syncState.known);
       const got = await C.fetch(h, reading.carrier, { policy: syncState.policy, known: reading.known });   // read under every epoch; only the current one is written to
