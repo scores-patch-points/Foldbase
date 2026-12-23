@@ -149,14 +149,25 @@ export function unsent(space, base) {
 }
 
 // ---- bringing a base in ---------------------------------------------------------------------------------------------------------
-const data = (sets) => sets.filter((d) => d.name !== LOG_TABLE);
+const data = (sets) => sets.filter((d) => d.name !== LOG_TABLE);   // even one a person made with that name
 
 /** who the token is and what it may do, or a refusal in plain words */
 export async function checkAccess(client) {
-  const access = await client.access();
+  let access;
+  try { access = await client.access(); } catch (e) { if (e.status !== 401) throw e; throw Object.assign(new Error('Airtable refused the token (removed, expired or changed)'), { code: 'NO_ACCESS', access: { level: 'none' } }); }
   if (!canSee(access.level)) throw Object.assign(new Error(access.level === 'none' ? 'Airtable does not give this token that base' : `this token’s access to the base (${access.level}) does not include its tables`), { code: 'NO_ACCESS', access });
   return access;
 }
+/**
+ * access lost: the copy's tables are taken off the screen (and put back if access returns). Unsent changes stay. What was read before is still in this
+ * device's log, and in whatever was copied from it: it cannot be taken back.
+ */
+export function lock(space, base, locked) {
+  const view = space.view(), dead = deadSet(view), ids = new Set(view.filter((e) => e.op === 'tb+' && String(e.body.id).startsWith(`${wsOf(base)}-`)).map((e) => e.id));
+  if (locked) { for (const id of ids) if (!dead.has(id)) space.append('retract', { of: id, why: 'airtable' }); }
+  else for (const e of view) if (e.op === 'retract' && !dead.has(e.id) && e.body.why === 'airtable' && ids.has(e.body.of)) space.append('retract', { of: e.id, why: 'airtable' });
+}
+
 export async function bringIn(space, client, { log } = {}) {
   const access = await checkAccess(client), sets = data(await client.datasets());
   keepSchema(space, client.id, sets);
@@ -175,7 +186,7 @@ const sig = (x) => JSON.stringify(x);
 export async function plan(space, client) {
   const base = client.id, access = await checkAccess(client), all = await client.datasets(), sets = data(all);
   const { tables } = read(space, base), ix = indexOf(space), named = names(sets), linked = linkIndex(sets);
-  const out = { access, send: [], conflicts: [], skipped: [], waiting: [], pull: [], sets, all };
+  const out = { access, send: [], conflicts: [], skipped: [], waiting: [], pull: [], arrived: [], sets, all };
   const writes = canEdit(access.level);
   const refuse = (at, why) => out.skipped.push({ ...at, why });
   for (const d of sets) {
@@ -205,6 +216,7 @@ export async function plan(space, client) {
       const at = { table: d.id, tableName: d.name, row: r.rid, name: String(values[d.primary] ?? r.rid) };
       if (found) {
         claimed.add(found.id); r.remoteId = found.id;
+        if (!theirs) out.arrived.push(r.made.id);
         out.pull.push(() => { put(r.rid, 'airtable-id', found.id); for (const f of d.fields) { const x = here(f, found); if (x !== undefined) put(r.rid, f.id, x); } });
         continue;
       }
@@ -227,7 +239,8 @@ export async function plan(space, client) {
       const pend = d.fields.map((f) => ({ f, ...pendingOf(f.type, r.cells.get(f.id) || [], ix) }));
       const changed = pend.filter((p) => p.mine.length);
       if (r.gone) {
-        if (r.gone.body.why === 'airtable' || !theirs) continue;
+        if (r.gone.body.why === 'airtable') continue;
+        if (!theirs) { out.arrived.push(r.gone.id); continue; }
         const moved = pend.filter((p) => WRITABLE.has(p.f.type) && norm(p.f.type, here(p.f, theirs)) !== norm(p.f.type, p.said));
         const what = { kind: 'delete', ...at, at: r.gone.ts, id: r.gone.id };
         if (!writes) refuse(at, `your access is “${access.level}”: the deletion is kept here and not sent`);
@@ -253,7 +266,7 @@ export async function plan(space, client) {
           if (norm(f.type, now) !== norm(f.type, said)) out.pull.push(() => { put(r.rid, f.id, now, heads); clearPeers(); });
           continue;
         }
-        if (distinct.length === 1 && norm(f.type, distinct[0].value) === norm(f.type, now)) { out.pull.push(() => { put(r.rid, f.id, now, heads); clearPeers(); }); out.pull.arrived = [...(out.pull.arrived || []), ...mine.map((m) => m.id)]; continue; }
+        if (distinct.length === 1 && norm(f.type, distinct[0].value) === norm(f.type, now)) { out.pull.push(() => { put(r.rid, f.id, now, heads); clearPeers(); }); out.arrived.push(...mine.map((m) => m.id)); continue; }
         const to = toRemote(f, distinct[0].value, linked);
         if (COMPUTED.has(f.type) || f.type === 'multipleAttachments' || (distinct.length === 1 && to.skip)) { refuse(there, `${to.skip}: your value stays here only`); continue; }
         if (!writes) { refuse(there, `your access is “${access.level}”: kept here and not sent`); continue; }
@@ -294,7 +307,7 @@ function settle(space, base, c, choice) {
  * Do what was previewed. Airtable is read again first; only what is still as it was shown is done, the rest comes back in `changed` to be looked at.
  * choices: { conflictKey: 'airtable' | 'mine' | 'mine:0' | 'theirs:usr…' }. `before(send)` is told of each write before it is made, `after(send, record)` once it has.
  */
-export async function apply(space, client, preview, { choices = {}, before = () => {}, after = () => {}, arrived = () => {} } = {}) {
+export async function apply(space, client, preview, { choices = {}, before = () => {}, after = () => {}, arrived = () => {}, refused = () => {}, decided = () => {} } = {}) {
   const base = client.id, report = { sent: [], refused: [], changed: [], settled: [], conflicts: [], skipped: [], waiting: [], interrupted: null };
   let now = await plan(space, client);
   const shown = new Map((preview.conflicts || []).map((c) => [c.key, c.sig]));
@@ -303,17 +316,18 @@ export async function apply(space, client, preview, { choices = {}, before = () 
     const choice = choices[c.key];
     if (!choice || shown.get(c.key) !== c.sig || !(c.choices.includes(choice))) continue;
     const del = settle(space, base, c, choice); report.settled.push({ key: c.key, choice });
+    if (c.type === 'field' && !choice.startsWith('mine')) decided(c, choice === 'airtable' ? 'kept Airtable’s value' : 'left to a colleague');
     if (del) forced.push({ ...del, sig: JSON.stringify(['delete', c.table, c.row]), settled: 'deleted although Airtable had changed it' });
   }
   if (report.settled.length) now = await plan(space, client);
   for (const f of now.pull) f();
   keepSchema(space, base, now.sets);
-  arrived(now.pull.arrived || []);
+  arrived(now.arrived);
 
   const agreed = new Set((preview.send || []).map((s) => s.sig));
   // a value the person has just chosen to keep was not in the preview as a send: the choice was the agreement
   const chosen = new Set(Object.entries(choices).filter(([, v]) => v.startsWith('mine')).map(([k]) => k));
-  const send = [...now.send.filter((s) => agreed.has(s.sig) || chosen.has(`${s.table}/${s.row}/${s.field}`)), ...forced.filter((x) => !now.send.some((s) => s.sig === x.sig))];
+  const send = [...now.send.filter((s) => agreed.has(s.sig) || chosen.has(`${s.table}/${s.row}/${s.field}`)).map((s) => (chosen.has(`${s.table}/${s.row}/${s.field}`) ? { ...s, settled: 'kept my value over the other' } : s)), ...forced.filter((x) => !now.send.some((s) => s.sig === x.sig))];
   report.changed = now.send.filter((s) => !send.includes(s));
   report.conflicts = now.conflicts.filter((c) => !forced.some((f) => f.row === c.row)); report.skipped = now.skipped; report.waiting = now.waiting;
 
@@ -330,7 +344,7 @@ export async function apply(space, client, preview, { choices = {}, before = () 
     try { take(items, await run(items)); }
     catch (e) {
       if (!e.status || e.status === 429 || e.status >= 500 || e.status === 401) throw e;
-      if (items.length === 1) { report.refused.push(...items[0].from.map((s) => ({ ...s, why: e.message }))); return; }
+      if (items.length === 1) { report.refused.push(...items[0].from.map((s) => ({ ...s, why: e.message }))); items[0].from.forEach(refused); return; }
       for (const one of items) await request([one], run, take);
     }
   }
