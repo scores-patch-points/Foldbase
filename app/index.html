@@ -2382,7 +2382,7 @@ async function openCodeLink(code,from){history.replaceState(null,'',location.pat
 function besideGo(text,via){const i=EODB_BESIDE.readInvite(text);if(!i)return false;history.replaceState(null,'',location.pathname+location.search+'#join='+i.link+'&beside='+String(text).replace(/\s+/g,'')+(via?'&via='+via:''));location.reload();return true;}   // regex-ok: whitespace in a pasted code
 function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
 function pasteLink(){joinOpen();}
-function emailSheet(){openSheet('<div class="fh u-mb10"><h2>Email a link to your phone</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div><div class="note u-mb10">The email carries the link locked with this password. You type the password on the phone. Anyone who has both can open your space.</div><div class="field"><input id="epw" type="password" placeholder="Link password (8 or more characters)" autocomplete="new-password"><input id="epw2" type="password" placeholder="Type it again" autocomplete="new-password" class="u-mt8"></div><div class="fh u-mt10"><button class="b p" onclick="makeEmailLink()">Make locked link</button></div><div id="eout"></div>');}
+function emailSheet(){openSheet('<div class="fh u-mb10"><h2>Email a link to your phone</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div><div class="note u-mb10">The email carries the link locked with this password. You type the password on the phone. Anyone who has both within a week can open your space, and keeps what they receive.</div><div class="field"><input id="epw" type="password" placeholder="Link password (8 or more characters)" autocomplete="new-password"><input id="epw2" type="password" placeholder="Type it again" autocomplete="new-password" class="u-mt8"></div><div class="fh u-mt10"><button class="b p" onclick="makeEmailLink()">Make locked link</button></div><div id="eout"></div>');}
 async function makeEmailLink(){const a=document.getElementById('epw').value,b=document.getElementById('epw2').value,out=document.getElementById('eout');
  if(!window.EODB_SHELL&&!linkBase()){out.innerHTML='<div class="note">'+esc(NO_LINK)+'</div>';return;}
  if(!mailShareOk())return;
@@ -2521,7 +2521,7 @@ async function afterOpen(){
  const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=Math.max(100,CNT,...ids);   // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(typeof rulesStart==='function')await rulesStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
   atOpen();
- if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true}).then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
+ if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true}).then(l=>{U.shareLink=l?joinUrl(l):null;}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
  else forageRoutes();
  if(!window.EODB_FORAGE_TIMER)window.EODB_FORAGE_TIMER=setInterval(forageRoutes,60000);
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
@@ -2944,9 +2944,10 @@ function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.err
  if(r&&r.byHand)h+='<div class="fh"><b>'+ic('upload-simple')+' This space moves by file</b></div><div class="note u-mt6">There is no connection to your other devices. Under Settings, save a sealed file to carry changes over. '+esc(fileState())+'</div>'+(ENGINE.role==='guest'?'':'<button class="b p u-mt8" onclick="shareSpace()">Also share it by a link</button>');
  else if(ENGINE.role==='guest')h+='<div class="fh"><b>'+ic('users-three')+' You joined a shared space</b>'+conn+'</div><div class="note u-mt6">What you change reaches everyone in the space, and what they change arrives here. '+ENGINE.peers().length+' device'+(ENGINE.peers().length===1?'':'s')+' so far.</div>';
  else if(ENGINE.role==='founder'){h+='<div class="fh"><b>'+ic('users-three')+' This space is shared</b>'+conn+'</div>';
-  if(U.shareLink)h+='<div class="note u-my6">Anyone with this link can open this space on their own device, see everything in it and add to it.</div><input readonly class="u-wide" value="'+esc(U.shareLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="copyLink()">Copy link</button><button class="b" onclick="sendSpace()">'+ic('envelope')+' Send</button><button class="b" onclick="stopSharing()">Stop sharing</button></div>';
-  else h+='<div class="note u-mt6">Sharing was stopped. <button class="b p" onclick="shareSpace()">Create a new link</button></div>';}
- else h+='<div class="fh"><b>'+ic('users-three')+' Share this space</b></div><div class="note u-my6">Make a link. Anyone you give it to can open this space on their own device, see everything and add to it. Everything is encrypted before it leaves this device.</div><button class="b p" onclick="shareSpace()">Create a share link</button>';
+  const ends=ENGINE.shareEnds,by=ends?' before '+new Date(ends).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}):'';
+  if(U.shareLink)h+='<div class="note u-my6">Anyone who gets this link'+by+' can join, see everything and change it. What they receive stays with them, even after the link ends or you stop sharing.</div><input readonly class="u-wide" value="'+esc(U.shareLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="copyLink()">Copy link</button><button class="b" onclick="sendSpace()">'+ic('envelope')+' Send</button><button class="b" onclick="stopSharing()">Stop sharing</button></div>';
+  else h+='<div class="note u-mt6">'+(ENGINE.sharing?'No link is open now. People already in stay in.':'Sharing was stopped.')+' <button class="b p" onclick="shareSpace()">Create a new link</button></div>';}
+ else h+='<div class="fh"><b>'+ic('users-three')+' Share this space</b></div><div class="note u-my6">Make a link. Anyone who gets it within a week can join, see everything and change it, and keeps what they receive. Everything is encrypted before it leaves this device.</div><button class="b p" onclick="shareSpace()">Create a share link</button>';
  return h+'</div>';}
 async function shareSpace(){if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=joinUrl(l);render();storebar();}
 async function stopSharing(){if(!confirm('Stop sharing? Every other device is cut off: nothing new reaches them and nothing they send is accepted. They keep what they already have.'+nearbyRemovalNote()))return;await removeNow(null);}
@@ -3565,7 +3566,7 @@ async function startConversation(pub){
     // a new space keeps nothing until something has to be kept, and the first thing that does (the link) swaps in the real engine: what was set on the placeholder would be lost with it. So it is made real first.
     if(f.contentWindow.keepNow){if(!await f.contentWindow.keepNow())throw new Error('the new space could not be kept');E=await frameEngine(f);}
     await E.beDm(1);const routes=ENGINE.shareRoutes();if(!routes.length)throw new Error('this network has no place to meet yet');
-    const link=await E.share({routes});await ENGINE.sealInvite(pub,link,'dm');
+    const link=await E.share({routes,until:null});await ENGINE.sealInvite(pub,link,'dm');
     try{await E.append('space=',{name:label});}catch(e){/* the name is only a label */}
     NETC={};openSheet(EODB_NETUI.conversationStartedHtml(m.name,name,{esc,ic}));
   }catch(e){convForget(name);try{host.closeAccountFrame(name);}catch(x){/* gone */}alert(V.failed+': '+(e&&e.message||e));}
@@ -3584,7 +3585,7 @@ async function accountOpenFrame(name,hash){privateFrame(window,name);const f=ope
   return E;}
 async function accountStart(){if(ACCT.busy)return;ACCT={busy:true,error:null};render();const name='My devices '+Math.random().toString(16).slice(2,6);
   try{const E=await accountOpenFrame(name);const routes=ENGINE.shareRoutes();if(!routes.length)throw new Error('this network has no place to meet yet');
-    await E.share({routes});EODB_ACCOUNT.createAccount(E);localStorage.setItem(ACCT_KEY,name);ACCT={busy:false,error:null};}
+    await E.share({routes,quiet:true});EODB_ACCOUNT.createAccount(E);localStorage.setItem(ACCT_KEY,name);ACCT={busy:false,error:null};}
   catch(e){try{closeAccountFrame(name);}catch(x){/* gone */}ACCT={busy:false,error:String(e&&e.message||e)};}
   render();}
 async function accountJoinAsk(){const l=await askFor(EODB_NETUI.COPY.account.joinHelp,'');if(l&&l.trim())accountJoin(l.trim());}
@@ -3885,7 +3886,7 @@ const wizSay=t=>{const b=document.getElementById('wizerr');if(b)b.textContent=t;
 function wizPlaceOf(kind){const s=netSummary(),p=s&&s.places.find(x=>x.uri.startsWith('relay:')||x.uri.startsWith('http:'));return p?p.uri:null;}
 async function wizApplyMeet(w){
  for(const k of w.meet){
-  if(k==='relay'&&!ENGINE.report().share)await ENGINE.share({routes:DEFAULT_ROUTES});
+  if(k==='relay'&&!ENGINE.report().share)await ENGINE.share({routes:DEFAULT_ROUTES,quiet:true});
   if(k==='relay'){NETC={};const u=wizPlaceOf(k);if(!u)throw new Error('The relay could not be added.');if(ENGINE.role==='founder')await ENGINE.setPlaceRole(u,'dead-drop');}
   if(k==='server'){if(!w.serverHow)throw new Error('Choose which kind of computer will stay on.');if(w.serverHow==='browser')await ENGINE.setNodeRole('server');}
  }}

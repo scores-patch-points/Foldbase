@@ -27,6 +27,7 @@ import { smtpSend, imapFetch } from './mail.mjs';
 import * as Tts from './tts.mjs';
 import { pageGuard, same, bearer, shownKeys, cookiesWithout, pairingCookies, pairingPage, bridgeToken, bridgeTokenFile, COOKIES } from './connect/guard.mjs';
 import { relayCalls } from './relay.mjs';
+import { claimsFileFrom } from './relay-claims.mjs';
 import { fromVars } from './limits.mjs';
 import { fromVars as workFromVars } from './relay-work.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
@@ -34,7 +35,7 @@ import { execFile } from 'node:child_process';
 import os from 'node:os';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '', limits: fromVars(process.env, 'EODB_'), work: process.env.EODB_WORK === '1' ? workFromVars(process.env, 'EODB_') : null });   // the same boxes, passes, pairing drops and limits (limits.mjs) as relay.mjs
+const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '', limits: fromVars(process.env, 'EODB_'), work: process.env.EODB_WORK === '1' ? workFromVars(process.env, 'EODB_') : null, pairWork: process.env.EODB_WORK !== '0', pairsPerSource: process.env.EODB_PAIRS_PER_SOURCE, trustProxy: process.env.EODB_TRUST_PROXY === '1', claimsFile: process.argv[1] && process.argv[1].endsWith('serve.mjs') ? claimsFileFrom(process.env, process.argv[2] || 8852) : '' });   // the same boxes, passes, pairing drops and limits (limits.mjs) as relay.mjs
 const extensionZips = new Map();   // origin -> its package, each built once: the package says where it came from, so an installed copy can ask whether a newer one exists
 // the OpenCode server: the one named by EODB_OPENCODE_URL, the one already running on this computer, else the copy bundled
 // beside the app (oc-local.mjs). Found once, when the first /oc request arrives, so a server nobody uses opens nothing.
