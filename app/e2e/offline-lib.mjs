@@ -1,5 +1,6 @@
 // offline-lib.mjs: what the offline tests share. The network here is really off, not emulated: the app and the relay are reached only through a gate on
-// this computer which can be closed (connections refused), made a hole (accepted, never answered) or slowed, and Chrome resolves no other name.
+// this computer which can be closed (connections refused), made a hole (accepted, never answered) or slowed, and Chrome resolves no other name but
+// .local ones, which are answered on the local network only: two browsers find each other by them when they connect straight.
 // Chrome's own "offline" switch is not relied on: it does not reach a service worker's fetches.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,7 +60,7 @@ export async function gate(target) {
 
 /** a person's browser with its own profile (kept: closing and opening it again is a cold start). No name but 127.0.0.1 resolves. */
 export async function browser(profile, { shape = 'desktop', routes = null, downloads = null, args = [] } = {}) {
-  const b = await launch(profile, { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--disable-background-networking', '--disable-component-update', ...args] });
+  const b = await launch(profile, { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE *.local', '--disable-background-networking', '--disable-component-update', ...args] });
   fs.rmSync(path.join(profile, 'DevToolsActivePort'), { force: true });
   const cdp = await connect(b.version.webSocketDebuggerUrl), s = await openTab(cdp), requests = [], errors = [], failures = new Map();
   cdp.on((m) => {

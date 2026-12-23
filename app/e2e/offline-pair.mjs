@@ -51,7 +51,7 @@ try {
   await c.run(`(()=>{const f=new File([Uint8Array.from(atob(${JSON.stringify(fs.readFileSync(path.join(downloads, name)).toString('base64'))}),(x)=>x.charCodeAt(0))],${JSON.stringify(name)});bootFromFile(f);})()`);
   ok('a device never linked reads the backup file, offline', await c.until(`!!document.getElementById('npw')`, LONG), await c.run(`document.body.innerText.slice(0,200)`));
   await c.run(`window.__old=1;document.getElementById('npw').value=${JSON.stringify(key.toLowerCase())};addSpaceFromFile()`);
-  ok('and with its key has the data', await c.until(`!window.__old && ${READY} && ${has('phone offline')}`, LONG), await c.run(`document.getElementById('fout')?.textContent||document.body.innerText.slice(0,200)`));
+  ok('and with its key has the data', await c.until(`!window.__old && ${READY} && ${has('desk offline')}`, LONG), await c.run(`document.getElementById('fout')?.textContent||document.body.innerText.slice(0,200)`));
   for (const x of [a, b, c]) await x.close();
 } catch (e) { ok(e.message, false); }
 finally { app.close(); rel.close(); web.close(); relay.server.closeAllConnections(); relay.server.close(); }
