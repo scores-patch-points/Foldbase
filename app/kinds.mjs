@@ -13,7 +13,7 @@ const FILEN_OWNERS = { paths: [['json']], bind: () => 'filen', dropExposed: true
 export const APP_KINDS = [
   // `scope` (read by the engine's scoped sharing, expandScope and normScope): which entries a link for chosen databases covers. `database` says an entry IS a database; `within(body, dbs)` lists the address prefixes this entry puts in the link when its database is among `dbs`.
   { op: 'ws+', kind: 'ws', cell: 'INS·Figure', addr: (b) => `ws:${b.id}`, scope: { database: (b) => (b && b.id ? { id: b.id, name: b.name || b.id } : null), within: (b, dbs) => (b && b.id && dbs.includes(b.id) ? [`ws:${b.id}`] : []) } },
-  { op: 'tb+', kind: 'tb', cell: 'INS·Figure', addr: (b) => `tb:${b.id}`, scope: { within: (b, dbs) => (b && b.id && dbs.includes(b.ws) ? [`tb:${b.id}`, ...['fld', 'row', 'rows', 'cell', 'form', 'map'].map((k) => `${k}:${b.id}:`)] : []) } },
+  { op: 'tb+', kind: 'tb', cell: 'INS·Figure', addr: (b) => `tb:${b.id}`, scope: { within: (b, dbs) => (b && b.id && dbs.includes(b.ws) ? [`tb:${b.id}`, ...['fld', 'row', 'rows', 'cell', 'form', 'map', 'view'].map((k) => `${k}:${b.id}:`)] : []) } },
   { op: 'fld+', kind: 'fld', cell: 'INS·Figure', addr: (b) => `fld:${b.tb}:${b.id}` },
   { op: 'fld=', kind: 'fld-set', cell: 'DEF·Figure', addr: (b) => `fld:${b.tb}:${b.id}` },
   { op: 'row+', kind: 'row', cell: 'INS·Figure', addr: (b) => `row:${b.tb}:${b.id}` },
@@ -35,6 +35,9 @@ export const APP_KINDS = [
   // a table's public form: its definition, look and inbox key
   { op: 'form+', kind: 'form', cell: 'INS·Figure', addr: (b) => `form:${b.tb}:${b.id}`, owners: FORM_OWNERS },
   { op: 'form=', kind: 'form-set', cell: 'DEF·Figure', addr: (b) => `form:${b.tb}:${b.id}`, owners: FORM_OWNERS },
+  // a saved view of a table: which view, what it filters, sorts and groups by (app/tableviews.js). Presentation only
+  { op: 'view+', kind: 'view', cell: 'INS·Figure', addr: (b) => `view:${b.tb}:${b.id}` },
+  { op: 'view=', kind: 'view-set', cell: 'DEF·Figure', addr: (b) => `view:${b.tb}:${b.id}` },
   // the space's sign-in to the owner's Filen, for every device of the space
   { op: 'filen=', kind: 'filen-set', cell: 'DEF·Figure', addr: (b) => 'filen:space', owners: FILEN_OWNERS },
   // a private inbox of this space: where it is, its keys and its addresses

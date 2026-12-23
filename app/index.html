@@ -17,6 +17,7 @@
 <script src="./gdrive-ui.js"></script>
 <script src="./drive.js"></script>
 <script src="./viewmode.js"></script>
+<script src="./tableviews.js"></script>
 <script src="./presence.js"></script>
 <script src="./contextmenu.js"></script>
 <script src="./spacetint.js"></script>
@@ -358,6 +359,8 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
    case 'fld=':{const t=tb();const f=t&&idx(FI,t).get(b.id);if(f)Object.assign(f,b.set);break;}
    // a form's answer collected by two devices at once is one row
    case 'row+':{const t=tb();if(t&&!(String(b.id).startsWith('rsub_')&&idx(RI,t).has(b.id))){const r={id:b.id,v:{...b.v},eid:e.id};t.r.push(r);first(idx(RI,t),b.id,r);}break;}
+   case 'view+':(S.views=S.views||[]).push({id:b.id,tb:b.tb,json:String(b.json||''),eid:e.id});break;
+   case 'view=':{const x=(S.views||[]).find(v=>v.id===b.id&&v.tb===b.tb);if(x)x.json=String(b.json||'');break;}
    case 'filen=':S.filen=String(b.json||'');break;
    case 'form+':S.forms.push({id:b.id,tb:b.tb,json:String(b.json||''),eid:e.id});break;
    case 'form=':{const x=S.forms.find(f=>f.id===b.id);if(x)x.json=String(b.json||'');break;}
@@ -385,6 +388,7 @@ function foldShow(K,whole){const R=K.S;
  const S={...R,forms:R.forms.slice(),ws:R.ws.slice(),files:R.files.slice(),docs:R.docs.slice(),media:R.media.slice(),projects:R.projects.slice(),mapLog:R.mapLog.slice()};
  S.tb=R.tb.filter(t=>S.ws.some(w=>w.id===t.ws));   // a database that is gone takes its tables out of view
  S.chats=R.chats;
+ if(R.views)S.views=R.views.slice();
  // goneAddrs reads the whole LOG (a pass over it, 2 ms at 32,000 entries) and is empty when there is no tomb+ in it: when this is the whole log and the fold saw none, asking is skipped; with no chats there is nothing to forget
  if(window.Chat&&Chat.forget&&R.chats.length)S.chats=Chat.forget(R.chats,whole&&!K.tomb?new Set():Chat.goneAddrs(LOG));   // a reply stops showing words of anything since deleted for good
  if(S.chats===R.chats)S.chats=R.chats.slice();
@@ -429,7 +433,7 @@ function cell(f,v){
  if(v===''||v==null)return '<span class="note">empty</span>';
  switch(f.t){case 'currency':return '<div class="num">$'+Number(v).toLocaleString()+'</div>';case 'number':case 'percent':return '<div class="num">'+esc(v)+'</div>';
   case 'checkbox':return v?ic('check-square'):'<span class="note">'+ic('square')+'</span>';case 'single':return '<span class="pill '+pillc(v)+'">'+esc(v)+'</span>';
-  case 'link':return '<span class="chip c-b">'+ic('link-simple')+' '+esc(v)+'</span>';case 'attach':{const fh=fileHashOf(v);return fh?'<button class="b" style="padding:3px 8px" title="Open file" onclick="openFile(\''+fh+'\')">'+ic('paperclip')+' '+esc(v)+'</button>':'<span class="chip c-n">'+ic('paperclip')+' '+esc(v)+'</span>';}
+  case 'link':return '<span class="chip c-b">'+ic('link-simple')+' '+esc(v)+'</span>';case 'attach':{const fh=fileHashOf(v);return fh?'<button class="b" style="padding:3px 8px" title="Open file" onclick="openFile(\''+fh+'\')">'+ic('paperclip')+' '+esc((D.files.find(x=>x.hash===fh)||{}).name||v)+'</button>':'<span class="chip c-n">'+ic('paperclip')+' '+esc(v)+'</span>';}
   case 'email':case 'url':return '<span style="color:var(--blue)">'+esc(v)+'</span>';default:return esc(v);}}
 /* ---- CSV (Papa Parse when loaded) ---- */
 function parseCsv(text){if(window.Papa){const r=Papa.parse(text,{header:true,skipEmptyLines:true});return {cols:r.meta.fields||[],rows:r.data.map(o=>(r.meta.fields||[]).map(c=>o[c]==null?'':String(o[c])))};}
@@ -1063,7 +1067,7 @@ function pageBack(){
  SPARE=false;const was=TRAIL.pop();if(was===undefined)return;
  Object.assign(U,JSON.parse(was),{full:null,vfull:null,dpanel:null,more:false});PLACE=was;render();}
 if(typeof addEventListener==='function')addEventListener('popstate',pageBack);
-function render(){queueMicrotask(()=>{if(typeof docLinksTick==='function')docLinksTick();if(typeof portalTick==='function')portalTick();fab();nameControls(document.body);branchBar();if(typeof applySpaceTint==='function')applySpaceTint();if(typeof applySide==='function')applySide();if(typeof browserSync==='function')browserSync();if(typeof exSync==='function')exSync();if(typeof presenceTick==='function'&&(PRES_BOUND!==ENGINE||presenceDoc()!==PRES.mine()))presenceTick();});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
+function render(){queueMicrotask(()=>{if(typeof tvTick==='function')tvTick();if(typeof docLinksTick==='function')docLinksTick();if(typeof portalTick==='function')portalTick();fab();nameControls(document.body);branchBar();if(typeof applySpaceTint==='function')applySpaceTint();if(typeof applySide==='function')applySide();if(typeof browserSync==='function')browserSync();if(typeof exSync==='function')exSync();if(typeof presenceTick==='function'&&(PRES_BOUND!==ENGINE||presenceDoc()!==PRES.mine()))presenceTick();});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
  render0();narrowNav();markStandalone();pwaBarSync();if(typeof pageTrail==='function')pageTrail();
  document.querySelectorAll('#main details').forEach((d,i)=>{if(open[i])d.open=true;});for(const id in held){const e=document.getElementById(id);if(e)e.value=held[id];}}
 let NAVOPEN=false;
@@ -1096,8 +1100,8 @@ function render0(){
   if(U.sel==='net')renderNetwork();
   docFocus();voiceButtons();
  const ed=document.getElementById('ed');if(ed){ed.focus();ed.select&&ed.select();}}
-function fab(){if(!D)return;let f=document.getElementById('fab');if(!f){f=document.createElement('button');f.id='fab';f.type='button';f.setAttribute('aria-label','New');f.innerHTML=ic('plus');document.body.appendChild(f);f.onclick=()=>{if(TB(U.sel))newRecord(U.sel);else if(U.sel==='videos')document.getElementById('vadd').click();else if(U.sel==='sheets')newSheetDoc();else if(U.sel==='mail')compose();else if(U.sel==='calendar')newEvent();else if(U.sel==='contacts')newContact();else newSheet();};}
- const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts'].includes(U.sel)||(!!TB(U.sel)&&TB(U.sel).f.length>0);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
+function fab(){if(!D)return;let f=document.getElementById('fab');if(!f){f=document.createElement('button');f.id='fab';f.type='button';f.setAttribute('aria-label','New');f.innerHTML=ic('plus');document.body.appendChild(f);f.onclick=()=>{if(U.sel==='videos')document.getElementById('vadd').click();else if(U.sel==='sheets')newSheetDoc();else if(U.sel==='mail')compose();else if(U.sel==='calendar')newEvent();else if(U.sel==='contacts')newContact();else newSheet();};}
+ const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts'].includes(U.sel);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
 function tabbar(){const t=document.getElementById('tabbar');if(!t)return;const onDoc=/^doc:/.test(U.sel),kind=onDoc?(DOC(U.sel.slice(4))||{}).kind:null;
  const here=k=>!NAVOPEN&&(k==='tables'?U.sel==='ws'||!!TB(U.sel):k==='docs'?U.sel==='docs'||kind==='doc':k==='notes'?U.sel==='notes'||kind==='note':U.sel===k);
   const main=['chat','net','browser'].filter(shows).map(k=>SECTIONS.find(x=>x[0]===k));   // Home, Chat, Devices, Browse and the Menu: the rest is in the Menu
@@ -1484,11 +1488,10 @@ function vTable(){const t=TB(U.sel);if(!t){U.sel='ws';return vWs();}
  if(U.tab!=='prov')U.tab='data';const sourced=t.r.some(r=>r.src),small=phone();
  const back='<button class="tool tback" aria-label="Back to databases" title="Back" onclick="U.sel=\'ws\';render()">'+ic('arrow-left')+'</button>';
  const tools=(sourced||U.tab==='prov'?'<button class="tool'+(U.tab==='prov'?' on':'')+'" onclick="U.tab=U.tab===\'prov\'?\'data\':\'prov\';render()">'+ic('git-branch')+'<span>Sources</span></button>':'')+
-  (ENGINE.mirror?'':'<button class="tool" onclick="openForm(\''+t.id+'\')">'+ic('list-checks')+'<span>Form</span></button>')+
   (ENGINE.mirror?'':'<button class="tool" onclick="fieldList(\''+t.id+'\')">'+ic('sliders-horizontal')+'<span>Fields</span></button>')+autoButtons(t.id)+convertMenu('cvtb',t.id);
- let h='<div class="tbar">'+back+'<h1><button class="tname" title="Rename" onclick="dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+(ENGINE.mirror?'':' '+ic('caret-down'))+'</button>'+(t.std?' <span class="chip c-n">follows '+esc(t.std)+'</span>':'')+'</h1><span class="grow1"></span>'+(U.tab==='prov'?'':viewToggle('data',phone()?'objects':'table'))+
+ let h='<div class="tbar">'+back+'<h1><button class="tname" title="Rename" onclick="dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+(ENGINE.mirror?'':' '+ic('caret-down'))+'</button>'+(t.std?' <span class="chip c-n">follows '+esc(t.std)+'</span>':'')+'</h1><span class="grow1"></span>'+
   (small?'<button class="tool'+(U.tmore?' on':'')+'" aria-label="More" aria-expanded="'+!!U.tmore+'" onclick="U.tmore=!U.tmore;render()">'+ic('dots')+'</button></div>'+(U.tmore?'<div class="tbar tmore">'+tools+'</div>':''):tools+'</div>');
- return h+contestedHtml(contestedHere().filter(p=>p.kind==='cell'&&p.where.tb===t.id))+(U.tab==='prov'?vProv(t):viewMode('data',phone()?'objects':'table')==='table'?vData(t):vRecords(t));}
+ return h+contestedHtml(contestedHere().filter(p=>p.kind==='cell'&&p.where.tb===t.id))+(U.tab==='prov'?vProv(t):tvTable(t));}
 /* ---- fields are managed from the column headers, the way a base app does it ---- */
 function fieldList(tb){const t=TB(tb);bottomSheet('Fields',t.f.map(f=>srow(ft(f.t).i,esc(f.n),'fieldMenu(\''+tb+'\',\''+f.id+'\')')).join('')+srow('plus','Add field','openTypes()'));if(!phone())document.getElementById('modal').classList.remove('bottom');}
 function fieldMenu(tb,fid){D=fold();const t=TB(tb),f=t&&t.f.find(x=>x.id===fid);if(!f||ENGINE.mirror)return;const on='\''+tb+'\',\''+fid+'\'';
@@ -1500,13 +1503,17 @@ function fieldMenu(tb,fid){D=fold();const t=TB(tb),f=t&&t.f.find(x=>x.id===fid);
 async function setFieldType(tb,fid,ty){await act('fld=',{tb,id:fid,set:{t:ty,...(ty==='formula'?{x:'1+1'}:{})}});fieldMenu(tb,fid);}
 function deleteField(tb,fid){const e=LOG.find(x=>x.op==='fld+'&&x.body&&x.body.id===fid),f=TB(tb).f.find(x=>x.id===fid);if(e)trash(e.id,'field '+f.n);}
 const EDITABLE=f=>!['formula','attach','created','modified','auto','lookup','rollup','link'].includes(f.t)||f.t==='link';
-function vData(t){const vals=computeTable(t),ro=ENGINE.mirror,add=ro?'':'<th class="addc"><button aria-label="Add field" title="Add field" onclick="openTypes()">'+ic('plus')+'</button></th>';
+function vData(t,rows,vals,spec){if(!vals){const all=computeTable(t);vals=new Map(t.r.map((r,i)=>[r.id,all[i]]));}rows=rows||t.r;const ro=ENGINE.mirror,add=ro?'':'<th class="addc"><button aria-label="Add field" title="Add field" onclick="openTypes()">'+ic('plus')+'</button></th>';
+ const pin=spec&&PIN&&t.r.find(r=>r.id===PIN.rid),span=t.f.length+(ro?1:2);
  let h='<div class="wrap grid-wrap"><table class="grid"><thead><tr><th class="rn">#</th>'+t.f.map(f=>'<th><button class="colh" onclick="fieldMenu(\''+t.id+'\',\''+f.id+'\')">'+ic(ft(f.t).i)+'<span>'+esc(f.n)+'</span>'+(ro?'':ic('caret-down'))+'</button></th>').join('')+add+'</tr></thead><tbody>';
- h+=t.r.map((r,ri)=>'<tr><td class="rn"><span>'+(ri+1)+'</span><button aria-label="Open record" title="Open record" onclick="recordSheet(\''+t.id+'\',\''+r.id+'\')">'+ic('arrows-out-simple')+'</button></td>'+t.f.map((f,ci)=>{const ed=U.edit&&U.edit.rid===r.id&&U.edit.fid===f.id;
+ let no=0;const open=r=>'<button aria-label="Open record" title="Open record" onclick="recordSheet(\''+t.id+'\',\''+r.id+'\')">'+ic('arrows-out-simple')+'</button>';
+ const line=r=>'<tr><td class="rn"><span>'+(++no)+'</span>'+open(r)+'</td>'+t.f.map((f,ci)=>{const ed=U.edit&&U.edit.rid===r.id&&U.edit.fid===f.id;
   if(ed)return '<td class="editing"><input id="ed" type="text" aria-label="'+esc(f.n)+'" value="'+esc(r.v[f.id]==null?'':r.v[f.id])+'" onkeydown="if(event.key===\'Enter\')commit(this.value,\''+r.id+'\',\''+f.id+'\',\''+f.t+'\',\''+t.id+'\');if(event.key===\'Escape\'){U.edit=null;render()}" onblur="commit(this.value,\''+r.id+'\',\''+f.id+'\',\''+f.t+'\',\''+t.id+'\')"></td>';
-  return '<td class="'+(EDITABLE(f)&&!ro?'cellp':'')+'" '+(EDITABLE(f)&&!ro?'onclick="startEdit(\''+r.id+'\',\''+f.id+'\',\''+f.t+'\',\''+t.id+'\')"':'')+'>'+cell(f,vals[ri][ci])+'</td>';}).join('')+(ro?'':'<td></td>')+'</tr>').join('');
- if(!ro)h+='<tr class="addr"><td class="rn"><button aria-label="Add record" onclick="act(\'row+\',{tb:\''+t.id+'\',id:uid(\'r\'),v:{}})">'+ic('plus')+'</button></td><td colspan="'+(t.f.length+1)+'" onclick="act(\'row+\',{tb:\''+t.id+'\',id:uid(\'r\'),v:{}})">Add record</td></tr>';
- return h+'</tbody></table></div><div class="gfoot">'+t.r.length+' record'+(t.r.length===1?'':'s')+'</div>';}
+  return '<td class="'+(EDITABLE(f)&&!ro?'cellp':'')+'" '+(EDITABLE(f)&&!ro?'onclick="startEdit(\''+r.id+'\',\''+f.id+'\',\''+f.t+'\',\''+t.id+'\')"':'')+'>'+cell(f,vals.get(r.id)[ci])+'</td>';}).join('')+(ro?'':'<td></td>')+'</tr>';
+ if(pin){no++;h+='<tr class="tvpinrow tvpinnote"><td colspan="'+span+'">'+tvPinHead(t,vals,spec)+'</td></tr><tr class="tvpinrow" data-pin="'+esc(pin.id)+'"><td class="rn">'+open(pin)+'</td>'+t.f.map((f,ci)=>'<td>'+(tvEd(f)?tvInput(f,tvShown(pin,f),' data-pf="'+esc(f.id)+'"',tvOptions(t,f)):cell(f,vals.get(pin.id)[ci]))+'</td>').join('')+(ro?'':'<td></td>')+'</tr>';}
+ const g=spec&&spec.group&&t.f.find(f=>f.id===spec.group);
+ h+=g?TV.groups(t,g,rows,vals).filter(x=>x.rows.length).map(x=>'<tr class="tvgrow"><th colspan="'+span+'">'+esc(x.label)+' <span class="note">'+x.rows.length+'</span></th></tr>'+x.rows.map(line).join('')).join(''):rows.map(line).join('');
+ const n=t.r.length,shown=rows.length+(pin?1:0);return h+'</tbody></table></div><div class="gfoot">'+(shown<n?shown+' of '+n:n)+' record'+(n===1?'':'s')+'</div>';}
 function startEdit(rid,fid,ty,tb){if(ty==='checkbox'){const r=TB(tb).r.find(x=>x.id===rid);act('cell=',{tb,rid,fid,v:!r.v[fid]});return;}U.edit={rid,fid};render();}
 function commit(val,rid,fid,ty,tb){if(!U.edit)return;U.edit=null;let v=val;if(['number','currency','percent','rating'].includes(ty)){const n=Number(String(val).replace(/,/g,''));v=val===''?'':isNaN(n)?val:n;}act('cell=',{tb,rid,fid,v});}
 function renameField(tb,id,v){v=String(v||'').trim();if(v)act('fld=',{tb,id,set:{n:v}});}
@@ -1527,7 +1534,7 @@ function drow(x){const ico=x.t==='file'?ic(iconFor(fileKind(x))):ic(x.t==='note'
  const st=here?null:fileStateOf(x.hash),stuck=st&&st.state==='stuck',why=stuck?(st.where?'not downloaded from '+st.where+': '+st.why:st.why):'';
  const pill=st?'<span class="pill'+(st.state==='arriving'?' arr':stuck?' stk':'')+'">'+(st.state==='arriving'?'Arriving':stuck?'Stuck':'Listed only')+'</span>':'';
  // a row that is not here keeps its details under the name, so a phone still has room for the name beside the state; a row that is here is drawn as before
- return '<div class="drow'+(here?'':' away')+'" onclick="'+open+'" data-menu="item" data-k="'+x.t+'" data-key="'+esc(x.t==='file'?x.hash:x.id)+'"'+(x.t==='file'?' data-sec="files"':' data-sec=""')+'><span class="dic">'+ico+'</span><div class="dnm">'+esc(x.name)+(here?'':'<small class="dsub">'+meta+'</small>'+(why?'<small class="dsub dwhy" title="'+esc(why)+'">'+esc(why)+'</small>':''))+'</div>'+(here?'<div class="dmeta">'+meta+'</div>':'')+pill+(x.t==='file'?moveBtn('files',x.hash):'')+'</div>';}
+ return '<div class="drow'+(here?'':' away')+'" onclick="'+open+'" data-menu="item" data-k="'+x.t+'" data-key="'+esc(x.t==='file'?x.hash:x.id)+'"'+(x.t==='file'?' data-sec="files"':' data-sec=""')+'><span class="dic">'+ico+'</span><div class="dnm">'+esc(x.t==='file'&&typeof shownName==='function'?shownName(x.name):x.name)+(here?'':'<small class="dsub">'+meta+'</small>'+(why?'<small class="dsub dwhy" title="'+esc(why)+'">'+esc(why)+'</small>':''))+'</div>'+(here?'<div class="dmeta">'+meta+'</div>':'')+pill+(x.t==='file'?moveBtn('files',x.hash):'')+'</div>';}
 let FSTATES={};   // where each file not on this device stands (ENGINE.fileStates), read once each time the list is drawn: it walks the log
 const fileStateOf=h=>FSTATES[h]||{state:'listed'};
 function vFiles(){
@@ -1631,7 +1638,7 @@ function vHistory(src){const k=U.tt==null?null:U.tt;const ml=D.mapLog.filter(e=>
 function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id);return i<0?'?':'#'+(i+1);};
  switch(e.op){case 'ws+':return 'Database "'+b.name+'"';case 'tb+':return 'Table "'+b.name+'"';case 'fld+':return 'Field "'+b.n+'" ('+ft(b.t).n+')';case 'fld=':return 'Field changed: '+Object.keys(b.set).join(', ');
   case 'keep=':return 'Where "'+((D.files.find(f=>f.hash===b.hash)||{}).name||String(b.hash).slice(0,8))+'" is stored: '+(b.nodes?'only where chosen':'everywhere');
-  case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
+  case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'view+':return 'View saved';case 'view=':return 'Saved view changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'dev=':return b.alwaysOn?'A mirror marked as an always-on server':'Always-on mark removed from a mirror';
   case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return (b.edited?'Transcript corrected ('+(b.words||[]).length+' words)':'Transcript of a voice note ('+(b.words||[]).length+' words)');case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Space named "'+b.name+'"';case 'rule=':return (RUI&&RUI.historyLine(b))||'Rule changed';case 'link=':return b.on?'Link made for a document':'Link turned off';case 'portal=':return 'Portal "'+b.name+'"';case 'seat=':return b.ended?'Portal access ended':b.sent?'Records sent to a person':b.node?'A person joined a portal':'Portal invitation made';case 'pdata=':return 'What a person wrote, kept sealed';case 'tie=':return b.on?'A record shared with a person':'A record no longer shared';case 'site=':return 'Website name or domain changed';case 'site-page=':return b.public?'Page "'+b.title+'" made public':'Page made private';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.kind==='doc'?'Note made into a document':b.views!=null?'Snap viewed ('+b.views+')':b.scribble!=null?(b.scribble?'Kept as a snap':'Snap kept as a note'):b.vanish!=null?(b.vanish?'Note disappears '+vanishWord(b.vanish):'Note kept'):b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);case 'fork+':return b.base?'Fork made':'Another document joined as a fork';case 'fork-part+':return 'Only a section was forked';case 'fork-name=':return 'Fork named "'+b.name+'"';case 'fork-flag=':return b.ready?'Fork marked ready':'Fork no longer marked ready';case 'fork-hold+':return (b.keys||[]).length+' left for later';case 'fork-judge+':return (b.kept||[]).length+' looked at and not taken';case 'fork-merge+':return (b.took||[]).length+' merged from a fork';case 'fork-rebase+':return 'Fork took '+(b.took||[]).length+' from its original';case 'node-res=':return b.off?'Stopped sharing a device':'Shared a device';default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
@@ -1857,7 +1864,7 @@ async function fileRange(hash,start,end){let f=STREAMS.get(hash);if(!f){f=ENGINE
  if(!r.live()){STREAMS.delete(hash);throw new Error('This file was deleted.');}const part=await r.read(start,end);return {bytes:part.buffer,size:r.size,mime:r.type};}
 function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
  const isTab=/csv|tab-separated/i.test(f.type||'')||/\.(csv|tsv)$/i.test(f.name);
- const head='<div class="vhead"><button class="b g back" onclick="fileBack()" title="Back" aria-label="Back">&#8249;</button><span class="nm">'+esc(f.name)+'</span>'+
+ const head='<div class="vhead"><button class="b g back" onclick="fileBack()" title="Back" aria-label="Back">&#8249;</button><span class="nm">'+esc(shownName(f.name))+'</span>'+
   '<button class="b'+(U.fpanel==='hist'?' p':'')+'" onclick="U.fpanel=U.fpanel===\'hist\'?null:\'hist\';U.fhist=null;render()">'+ic('clock-counter-clockwise')+' History</button>'+
   (isTab?'<button class="b'+(U.fpanel==='schema'?' p':'')+'" onclick="U.fpanel=U.fpanel===\'schema\'?null:\'schema\';render()">'+ic('list-bullets')+' Schema</button>':'')+
   '<button class="b g" onclick="viewFull('+(U.vfull?'false':'true')+')" title="Full screen" aria-label="Full screen">'+ic(U.vfull?'x':'arrows-out-simple')+'</button>'+
@@ -1868,8 +1875,10 @@ function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
  let banner='';if(U.fhist!=null)banner='<div class="alert" style="margin:0 0 10px">'+ic('clock-counter-clockwise')+' Viewing as of entry #'+U.fhist+'. <button class="b p" onclick="U.fhist=null;render()">Back to now</button></div>';
  if(U.vedit===hash)return vFileEdit(f);
  const type=b.type||'',kind=viewKind(f,b.bytes);let body='';
+ const rec=U.fhist==null&&U.fpanel!=='schema'?tvRecordFile(f,b):null,raw=rec&&U.rawfile===hash;
  if(U.fhist!=null)body=isTab?fileTableRo(hash):'<p class="note">No content preview in history for this file type.</p>';
  else if(kind==='csv'&&U.fpanel==='schema')body=csvEditGrid(hash);
+ else if(rec)body=raw?'<pre class="vsrc">'+esc(new TextDecoder().decode(b.bytes.subarray(0,600000)))+(b.bytes.length>600000?'\n\n… the rest is in the download':'')+'</pre>':tvFileGrid(rec);
  else if(kind==='html'){try{const html=new TextDecoder().decode(b.bytes),ok=U.remoteImg===hash,remote=html.includes('src="http')||html.includes("src='http"),asSrc=U.htmlmode==='source';
    const modes='<div class="vmodes">'+[['page','Page'],['source','HTML']].map(([m,l])=>'<button type="button" aria-pressed="'+((m==='source')===asSrc)+'" onclick="U.htmlmode=\''+m+'\';render()">'+l+'</button>').join('')+'</div>';
    body=modes+(asSrc?'<pre class="vsrc">'+esc(html.slice(0,600000))+'</pre>':(remote&&!ok?'<div class="alert" style="margin:0;border-radius:0">'+ic('eye')+' This page pulls in images from the web. They are not loaded, so opening it stays private. <button class="b" onclick="U.remoteImg=\''+hash+'\';render()">Load images</button></div>':'')+'<iframe class="htmlview" sandbox="allow-popups allow-popups-to-escape-sandbox" title="'+esc(f.name)+'" srcdoc="'+esc(htmlSrcdoc(html,ok))+'"></iframe>');}catch(e){body='<p class="note u-p16">Could not decode as text.</p>';}}
@@ -1877,8 +1886,11 @@ function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
  let panel='';if(isTab&&U.fpanel==='schema'){const t=csvTable(hash);if(t)panel='<div class="u-mt12">'+fileSchemaPanel(t)+'</div>';}
  let hpanel='';if(U.fpanel==='hist')hpanel=versionPanel(f)+fileHistPanel(hash);
  const isJson=/json/i.test(type)||/\.(json|jsonl)$/i.test(f.name);
- const act='<div class="vact"><button class="b p" onclick="downloadFile(\''+hash+'\')">'+ic('download-simple')+' Download</button>'+(isJson?'<button class="b p" onclick="importTable(\''+hash+'\')">'+ic('table')+' Create table</button>':'')+copyButton(f,b)+'<button class="b" onclick="shareFile(\''+hash+'\')">'+ic('link')+' Share</button><button class="b" onclick="act(\'retract\',{of:\''+f.eid+'\'});U.view=null;render()">'+ic('trash')+' Delete</button></div>'+(U.msg?'<div class="note u-mt8">'+esc(U.msg)+'</div>':'');
- return '<div class="vfile'+(U.vfull?' full':'')+(U.fpanel?' panel':'')+'">'+head+banner+body+viewerBar(f,b)+panel+hpanel+(U.vfull?'':act+whereLine(f))+'</div>';}
+ // one main thing to do; the rest quieter, and nothing floats over them (in full screen there is no row, so Edit floats over the content alone)
+ const edit=!ENGINE.mirror&&U.fhist==null&&!(rec&&rec.from)&&editHow(f,b.bytes),make=rec&&(rec.table||!ENGINE.mirror),btn=(cls,run,icon,label)=>'<button class="'+cls+'" onclick="'+run+'">'+ic(icon)+' '+label+'</button>';
+ const act='<div class="vact">'+(make?btn('b p',"tvOpenTable('"+hash+"')",'table',rec.table?'Open table':'Create table'):'')+(edit?btn(make?'b':'b p',"editFile('"+hash+"')",'note-pencil','Edit'):'')+btn(make||edit?'b':'b p',"downloadFile('"+hash+"')",'download-simple','Download')+(isJson&&!rec?btn('b',"importTable('"+hash+"')",'table','Create table'):'')+copyButton(f,b,!!rec&&kind!=='csv')+btn('b',"shareFile('"+hash+"')",'link','Share a link')+btn('b',"act('retract',{of:'"+f.eid+"'});U.view=null;render()",'trash','Delete')+'</div>'
+  +'<p class="note vwho">'+(rec?'<button class="link" onclick="U.rawfile='+(raw?"null":"'"+hash+"'")+';render()">'+(raw?'View as table':'View raw')+'</button> ':'')+'Anyone you give a link to can open this file.'+(!ENGINE.mirror&&shows('mail')?' Email goes only to the people you address.':'')+'</p>'+(U.msg?'<div class="note u-mt8">'+esc(U.msg)+'</div>':'');
+ return '<div class="vfile'+(U.vfull?' full':'')+(U.fpanel?' panel':'')+'">'+head+banner+body+(U.vfull&&!(rec&&rec.from)?viewerBar(f,b):'')+panel+hpanel+(U.vfull?'':act+whereLine(f))+'</div>';}
 const problemText=p=>(p.to==='send'?'not stored on ':'not downloaded from ')+p.where+': '+p.why;
 function stuckList(){const L=ENGINE.fileProblems();if(!L.length)return '';const n=new Set(L.map(p=>p.hash)).size;
  return '<div class="alert" role="status">'+ic('warning')+' <b>'+n+' file'+(n===1?'':'s')+' did not sync</b>'+L.slice(0,8).map(p=>'<div class="stk">'+esc(p.name)+': '+esc(problemText(p))+'</div>').join('')+(L.length>8?'<div class="stk">and '+(L.length-8)+' more</div>':'')+'</div>';}
@@ -1887,8 +1899,8 @@ const whereLine=f=>'<div class="whbox" data-hash="'+f.hash+'">'+whereHtml(f)+'</
 function paintWhere(){for(const el of document.querySelectorAll('.whbox')){const f=D.files.find(x=>x.hash===el.dataset.hash);if(f)el.innerHTML=whereHtml(f);}}
 function whereHtml(f){const nodes=ENGINE.nodes();if(!nodes.some(n=>n.kind==='place'))return '';
  const at=ENGINE.keptAt(f.hash),probs=ENGINE.fileProblems().filter(p=>p.hash===f.hash),known=at?nodes.filter(n=>at.includes(n.id)):[],gone=at?at.filter(id=>id!==ENGINE.nodeId&&!known.some(n=>n.id===id)).length:0;
- const said=!at?'every place and device':[at.includes(ENGINE.nodeId)?'this device':'',...known.map(n=>n.kind==='device'?nodeTitle(n):nodeTitle(n)+' ('+nodeSub(n)+')'),gone?gone+' no longer linked':''].filter(Boolean).join(', ')||'nowhere that is linked now';
- return '<div class="whline"><span class="note">Stored on '+esc(said)+'</span>'+(ENGINE.mirror?'':'<button class="b" onclick="changeWhere(\''+f.hash+'\')">Change</button>')+'</div>'+probs.map(p=>'<div class="alert">'+ic('warning')+' '+esc('N'+problemText(p).slice(1))+'</div>').join('');}
+ const said=!at?'all your devices and storage':[at.includes(ENGINE.nodeId)?'this device':'',...known.map(n=>n.kind==='device'?nodeTitle(n):nodeTitle(n)+' ('+nodeSub(n)+')'),gone?gone+' no longer linked':''].filter(Boolean).join(', ')||'nowhere that is linked now';
+ return '<div class="whline"><span class="note">A copy is kept on '+esc(said)+'</span>'+(ENGINE.mirror?'':'<button class="b" onclick="changeWhere(\''+f.hash+'\')">Change where</button>')+'</div>'+probs.map(p=>'<div class="alert">'+ic('warning')+' '+esc('N'+problemText(p).slice(1))+'</div>').join('');}
 function changeWhere(hash){const nodes=ENGINE.nodes(),at=ENGINE.keptAt(hash);
  bottomSheet('Where it is stored','<div class="where" id="chw">'+whereBoxes(nodes,new Set(at?nodes.filter(n=>!at.includes(n.id)).map(n=>n.id):[]),ENGINE.blobs.has(hash))+'<p class="note">Unticking a place does not delete the copy it already has.</p><button class="b p wide" onclick="saveWhere(\''+hash+'\')">Save</button></div>');whereWire(document.getElementById('chw'));}
 function saveWhere(hash){const chosen=whereChosen(document.getElementById('chw')),mine=ENGINE.blobs.has(hash)||(ENGINE.keptAt(hash)||[]).includes(ENGINE.nodeId);
@@ -4642,10 +4654,6 @@ function renameItem(){bottomSheet('Rename','<input id="rni" class="txt" aria-lab
 async function renameItemDone(){const v=document.getElementById('rni').value.trim();closeM();if(v)await act('doc=',{id:PICK.key,title:v});}
 /* ---- a table on a phone: records as cards, a record as a form (the way a base app does it) ---- */
 const INPUTS={number:'number',currency:'number',percent:'number',rating:'number',date:'date',email:'email',phone:'tel',url:'url'};
-function vRecords(t){const vals=computeTable(t);
- return (t.r.map((r,ri)=>{const f0=t.f[0];return '<button class="rcard" onclick="recordSheet(\''+t.id+'\',\''+r.id+'\')"><b>'+(f0?cell(f0,vals[ri][0])||'<span class="note">Untitled</span>':'Record')+'</b>'+t.f.slice(1,4).map((f,j)=>'<span class="rf"><small>'+esc(f.n)+'</small><span>'+(cell(f,vals[ri][j+1])||'—')+'</span></span>').join('')+'</button>';}).join('')||'<div class="empty"><p>'+(t.f.length?'No records yet.':'This table has no fields yet.')+'</p></div>')+
- (ENGINE.mirror?'':t.f.length?'<button class="b p wide" onclick="newRecord(\''+t.id+'\')">'+ic('plus')+' New record</button>':'<button class="b p wide" onclick="openTypes()">'+ic('plus')+' Add a field</button>');}
-async function newRecord(tb){const rid=uid('r');await act('row+',{tb,id:rid,v:{}});recordSheet(tb,rid);}
 function recordSheet(tb,rid){D=fold();const t=TB(tb),ri=t?t.r.findIndex(r=>r.id===rid):-1;if(ri<0)return;const r=t.r[ri],vals=computeTable(t)[ri];
  const field=(f,i)=>{const v=r.v[f.id]==null?'':r.v[f.id],id='rf-'+i,on='onchange="saveField(\''+tb+'\',\''+rid+'\',\''+f.id+'\',\''+f.t+'\',this)"';
   if(!EDITABLE(f)||f.t==='link'||ENGINE.mirror)return '<div class="ff"><span class="fl">'+esc(f.n)+'</span><div class="fro">'+(cell(f,vals[i])||'—')+'</div></div>';
@@ -4788,7 +4796,7 @@ function srcBadge(addr){const i=addr.indexOf(':'),k=addr.slice(0,i),id=addr.slic
 const siteToggle=()=>'<button class="chipb talk'+(siteIcons()?' on':'')+'" aria-pressed="'+siteIcons()+'" onclick="toggleSiteIcons()" title="'+(siteIcons()?'Icons are fetched from the sites your files came from':'Fetch each site\u2019s own icon. This tells the site you asked.')+'">Site icons</button>';
 /* a citation shows the name of what it cites (the address stays in the link) */
 /* some saved files carry a leading "<2>" in their name; it is shown without it (the file keeps its name) */
-const shownName=n=>String(n||'').replace(/^(<\d+>\s*)+/,'');   // regex-ok: file name shape
+const shownName=n=>String(n||'').replace(/^(<\d+>\s*)+/,'').replace(/\.source\.jsonl$/,' · original import');   // regex-ok: file name shape
 function srcLabel(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);let n='';try{if(k==='file'){const f=D.files.find(x=>x.hash===id);n=f&&f.name;}else if(k==='doc'){const d=D.docs.find(x=>x.id===id);n=d&&d.title;}else if(k==='tb'){const t=D.tb.find(x=>x.id===id);n=t&&t.name;}else if(k==='page'){const p=typeof PR_TEXT!=='undefined'&&PR_TEXT.get(id.split('.')[0]);n=p&&p.title;}}catch(e){}return esc(shownName(n||a).slice(0,60));}
 /* Each step below reads what the steps before it wrote. So anything written with an attribute is set aside and put back at the end: a citation's title holds a file's name, and a name written like a link would otherwise become one inside the title and close it. */
 /* a link's words are whatever its writer chose, a model included, so where it goes is said beside them */
