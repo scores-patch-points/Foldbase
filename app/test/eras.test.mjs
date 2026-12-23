@@ -99,7 +99,7 @@ test('a change of era seals nothing again: the log and the files at the place ar
 test('a link from before the change gives the space key and no more: who joins on it reads the past, and reads on only once the founder has seen them', async () => {
   const { t, open } = world();
   const A = await open(); add(A, 'the past');
-  const old = await A.share({ routes: ['gdrive:one'] });
+  const old = await A.share({ routes: ['gdrive:one'], until: null });   // as links were before they ended
   await rounds(2, A);
   assert.equal(parseJoin(old).eras, undefined);
   t.now += 1; await rounds(1, A);

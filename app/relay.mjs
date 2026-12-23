@@ -28,6 +28,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
   const boxes = new Map();   // box -> Map(name -> bytes)
   const use = new Map();     // box -> { bytes, last }: what it holds and when it was last touched
   const files = new Map();   // file object name -> the first bytes put under it, for a reader who has only a file link
+  const hidden = new Map();  // box -> the file objects an erase left there for their links: not listed, not read with a pass
   const fileBox = new Map(); // file object name -> the box that put it, so a box that goes takes its file links with it
   const pins = claimBook(claimsFile);   // box -> the public half of the claim that first named a keeper for it (box.mjs): from then on nothing of the box is removed without a matching signature. With a `claimsFile` it outlives a restart (relay-claims.mjs)
   const pairs = pairShelf({ limit: L.pairs, perSource: pairsPerSource, work: pairWork && !ownerKey, now });   // one-time pairing drops: collected once, within ten minutes, never listed (relay-pairs.mjs)
@@ -36,7 +37,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
   const forget = (box) => {
     const m = boxes.get(box); if (!m) return;
     for (const n of m.keys()) if (fileBox.get(n) === box) { files.delete(n); fileBox.delete(n); }
-    total -= use.get(box)?.bytes || 0; boxes.delete(box); use.delete(box);
+    total -= use.get(box)?.bytes || 0; boxes.delete(box); use.delete(box); hidden.delete(box);
   };
   /** let go of boxes nobody has touched for longer than this relay keeps one (at most once a minute unless `force`) */
   const sweep = (force) => { const t = now(); if (!force && t - swept < 60_000) return; swept = t; for (const [box, u] of [...use]) if (expired(L, u.last, t)) forget(box); };
@@ -45,7 +46,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
     req.on('data', (c) => { n += c.length; if (n > max) { dead = true; send(413, 'too large'); req.destroy(); } else chunks.push(c); });
     req.on('end', () => { if (!dead) then(Buffer.concat(chunks)); });
   };
-  async function answer(req, res, drop, name, send) {
+  async function answer(req, res, drop, name, send, keepFiles = false) {
     const box = await boxOf(req.headers[PASS_HEADER]), owner = await isOwner(req.headers[KEY_HEADER], ownerKey);
     const refuse = (code, why) => { req.resume(); send(code, why); };
     sweep(false);
@@ -73,14 +74,20 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
         if (!box) return refuse(401, NO_PASS);
         // the claim is asked even of an empty box (after a restart every box is one), and it outlives the erase: the box stays its maker's
         const no = noRemoving(pins.get(box), claimSent(req.headers[KEEPER_PUB_HEADER], req.headers[KEEPER_SIG_HEADER], box)); if (no) return refuse(no.status, no.why);
+        if (keepFiles) {   // everything goes but the file objects, which stay readable by their exact names (a file link) and no other way; they still count against the box
+          const m = boxes.get(box), keep = new Set([...(m?.keys() || [])].filter(isFileName));
+          for (const [n, v] of m || []) if (!keep.has(n)) { m.delete(n); use.get(box).bytes -= v.length; total -= v.length; }
+          if (keep.size) hidden.set(box, keep); else forget(box);
+          return send(200, 'erased');
+        }
         forget(box); return send(200, 'erased');
       }
       if (req.method !== 'GET') return refuse(405, 'method not allowed');
-      return box ? send(200, JSON.stringify([...(boxes.get(box)?.keys() || [])]), 'application/json') : refuse(401, NO_PASS);
+      return box ? send(200, JSON.stringify([...(boxes.get(box)?.keys() || [])].filter((n) => !hidden.get(box)?.has(n))), 'application/json') : refuse(401, NO_PASS);
     }
     if (req.method === 'GET') {
       if (!box && !isFileName(name)) return refuse(401, NO_PASS);
-      const b = box ? boxes.get(box)?.get(name) : files.get(name);
+      const b = box ? (hidden.get(box)?.has(name) ? undefined : boxes.get(box)?.get(name)) : files.get(name);
       return b ? send(200, b, 'application/octet-stream') : send(404, 'no such object');
     }
     // besides a whole box, the only thing that is ever removed is a content key (a key/ object), with the same keeper: everything else stays as it was put
@@ -109,6 +116,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
     read(req, maxBytes, send, (body) => {
       if (size !== null && body.length !== size) return send(400, 'that is not the size it was said to be');
       const have = boxes.get(box)?.get(name);
+      if (have) hidden.get(box)?.delete(name);   // put again by a holder of the pass: listed again
       if (have) return Buffer.compare(have, body) === 0 ? send(200, 'same') : send(409, 'exists with different bytes');   // the same object again is no put: never refused for room
       const isNew = !boxes.has(box);
       if (isNew) sweep(true);   // make room before saying no
@@ -135,7 +143,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       const drop = /^\/pair\/([0-9a-f]{32})$/.exec(u.pathname), object = /^\/o(?:\/(.+))?$/.exec(u.pathname);   // regex-ok: path
       if (!drop && !object) return false;
       let name = null; try { if (object && object[1] !== undefined) name = decodeURIComponent(object[1]); } catch { send(400, 'bad name'); return true; }
-      answer(req, res, drop && drop[1], name, send).catch(() => { if (!res.headersSent) send(500, 'could not do that'); });
+      answer(req, res, drop && drop[1], name, send, u.searchParams.get('files') === 'keep').catch(() => { if (!res.headersSent) send(500, 'could not do that'); });
       return true;
     },
   };

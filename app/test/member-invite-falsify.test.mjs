@@ -330,7 +330,7 @@ test('Q3 [engine+raw] after the removal and the key change the friend cannot rea
   assert.equal(after.keyChanged, true, 'control: the key did change');
   assert.deepEqual(after.wrapsFor, [By.devicePub], 'the new key is wrapped for the device that was kept and for nobody else');
   assert.equal(after.wrapsFor.includes(friend.key.pub) || after.wrapsFor.includes(mem.pub), false);
-  assert.ok(after.oldKeyReads.includes('founder before'), 'control: the old key opens the relay, and what the founder wrote before the change is in it');
+  assert.equal(after.oldKeyReads.includes('founder before'), false, 'the box the old key opens has been emptied, so not even what was written before the change is read from the relay (a device that already has it keeps it)');
   assert.ok(after.newKeyReads.includes('founder after'), 'control: the same read with the new key finds what the founder wrote after');
   assert.equal(after.oldKeyReads.includes('founder after'), false, 'the old key, which the friend holds, finds nothing of what the founder wrote after');
   assert.equal(after.founderReachesBystander, true, 'control: the device that was kept reads it');
