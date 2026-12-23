@@ -22,9 +22,10 @@ export async function approvals(release, trust = TRUST) {
   }
   return names;
 }
+const unapproved = (m) => Object.assign(new Error(m), { unapproved: true });
 export async function check(release, commit, trust = TRUST) {
-  if (!release || release.commit !== commit || !release.files) throw new Error('nobody has approved that version');
+  if (!release || release.commit !== commit || !release.files) throw unapproved('nobody has approved that version');
   const by = await approvals(release, trust);
-  if (by.length < Math.max(1, trust.threshold)) throw new Error(`that version has ${by.length} of the ${trust.threshold} approvals it needs`);
+  if (by.length < Math.max(1, trust.threshold)) throw unapproved(`that version has ${by.length} of the ${trust.threshold} approvals it needs`);
   return by;
 }
