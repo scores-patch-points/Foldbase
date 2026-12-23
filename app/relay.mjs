@@ -12,6 +12,7 @@ import { pull as pullFetch } from './pull.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
 import { DAY, DEFAULTS, limits as limitsOf, fromVars, mayPut, mayPair, expired } from './limits.mjs';
 import * as Work from './relay-work.mjs';
+import { pushHub } from './relay-push.mjs';
 
 const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
 
@@ -27,6 +28,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
   const files = new Map();   // file object name -> the first bytes put under it, for a reader who has only a file link
   const fileBox = new Map(); // file object name -> the box that put it, so a box that goes takes its file links with it
   const pins = new Map();    // box -> the public half of the claim that first named a keeper for it (box.mjs): from then on nothing of the box is removed without a matching signature
+  const push = pushHub();   // devices holding a socket open to be told "something new" (relay-push.mjs)
   const pairs = new Map();   // one-time pairing drops: collected once, within ten minutes, never listed
   let total = 0, swept = 0;  // bytes held by every box
   const touch = (box) => { const u = use.get(box); if (u) u.last = now(); };
@@ -78,7 +80,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       if (!box) return refuse(401, NO_PASS);
       if (boxes.has(box)) { const no = noRemoving(pins.get(box), claimSent(req.headers[KEEPER_PUB_HEADER], req.headers[KEEPER_SIG_HEADER], box)); if (no) return refuse(no.status, no.why); }
       const gone = boxes.get(box)?.get(name);
-      if (gone) { boxes.get(box).delete(name); use.get(box).bytes -= gone.length; total -= gone.length; }
+      if (gone) { boxes.get(box).delete(name); use.get(box).bytes -= gone.length; total -= gone.length; push.notify(box); }
       return send(200, 'gone');
     }
     if (req.method !== 'PUT') return refuse(405, 'method not allowed');
@@ -109,10 +111,11 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       use.set(box, { bytes: (use.get(box)?.bytes || 0) + body.length, last: now() }); total += body.length;
       if (isFileName(name) && !files.has(name)) { files.set(name, body); fileBox.set(name, box); }
       send(201, 'created');
+      push.notify(box);
     });
   }
   return {
-    boxes, files, limits: L, sweep: () => sweep(true), get total() { return total; },
+    boxes, files, limits: L, push, sweep: () => sweep(true), get total() { return total; },
     /** everything held, by name, whichever box it is in: for tests that check what a relay can see */
     get store() { const all = new Map(); for (const b of boxes.values()) for (const [n, v] of b) if (!all.has(n)) all.set(n, v); return all; },
     handle(req, res, u, send) {
@@ -142,7 +145,8 @@ export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, a
     if (req.method === 'GET' && u.pathname === '/health') return send(200, 'ok');
     if (!calls.handle(req, res, u, send)) send(404, 'not found');
   });
-  return new Promise((resolve) => server.listen(port, host, () => resolve({ server, files: calls.files, boxes: calls.boxes, limits: calls.limits, sweep: calls.sweep, get store() { return calls.store; }, url: `http://${host}:${server.address().port}`, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) })));
+  calls.push.attach(server, { gate, trustProxy });
+  return new Promise((resolve) => server.listen(port, host, () => resolve({ server, files: calls.files, boxes: calls.boxes, limits: calls.limits, sweep: calls.sweep, push: calls.push, get store() { return calls.store; }, url: `http://${host}:${server.address().port}`, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) })));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
