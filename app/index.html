@@ -49,6 +49,7 @@
 <script src="./pipe-address.js"></script>
 <script src="./cloud-ui.js"></script>
 <script src="./nearby-ui.js"></script>
+<script src="./airtable-ui.js"></script>
 <script type="module">import * as Murch from './vendor/pacing.js';window.Murch=Murch;</script>
 <script src="./config.js" onerror="void 0"></script>
 <script type="module">
@@ -133,6 +134,7 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText&&!open.joined?{beside:{text:besideText,shown:(t,o)=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia,o)}}:{}),...opts}).then(async e=>{if(opts.passphrase&&e.report().keymode==='passphrase'&&e.report().blobKeymode==='device')await e.addPassword(opts.passphrase).catch(err=>console.warn('finishing the password on files:',err&&err.message||err));   // cut off between the two stores: finished now that the password is here again
   window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
+import './airtable-sync.mjs';import './airtable-swap.mjs';import './source-airtable.mjs';   // loaded with the page, so that they are here with no internet
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
 // the space a share link names (the founder's own name for it); null for a link made before links carried it, or a malformed one (the open reports that)
@@ -155,7 +157,7 @@ if(code&&!join&&!file){history.replaceState(history.state,'',location.pathname+l
   join=link;if(i){besideText=t;besideVia=code;}
  }catch(e){codeSaid=String(e&&e.message||e);}
  code=undefined;}
-window.__EODB_BOOT={codeSaid,findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code,file,open,keymodeFor,joinSpace};
+window.__EODB_BOOT={codeSaid,findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,endsOf:link=>parseJoin(link).ends||null,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code,file,open,keymodeFor,joinSpace};
 </script>
 <script type="module">
 import * as Automation from './automation.mjs';
@@ -314,7 +316,7 @@ function refreshLog(){const V=ENGINE.view(),n0=LOGKEPT.ids.length;let keep=V.len
  for(let i=LOGKEPT.ids.length;i<V.length;i++){const v=V[i],x=safeEntry(v);LOGKEPT.ids.push(v.id);LOGKEPT.seqs.push(v.seq);LOGKEPT.out.push(x);if(x)LOG.push(x);}
  LOGKEPT.nLog=LOG.length;}
 const photoSrc=p=>/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(String(p||''))?p:'';   // regex-ok: data address format
-async function appendQ(op,body,of){if(ENGINE.mirror||wasRemoved()){mirrorNote();return {id:null,body};}if(UNSAVED&&!SEEDING&&!await keepNow())return {id:null,body};if(typeof projectStamp==='function')body=projectStamp(op,body);const e=ENGINE.holdsOwnerFields&&ENGINE.holdsOwnerFields(op)?await ENGINE.appendSealed(op,body,of):ENGINE.append(op,body,of);if(typeof projectFile==='function')projectFile(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
+async function appendQ(op,body,of){if(ENGINE.mirror||wasRemoved()){mirrorNote();return {id:null,body};}if(window.AT&&AT.blocked(op,body)){AT.refuse();return {id:null,body};}if(UNSAVED&&!SEEDING&&!await keepNow())return {id:null,body};if(typeof projectStamp==='function')body=projectStamp(op,body);const e=ENGINE.holdsOwnerFields&&ENGINE.holdsOwnerFields(op)?await ENGINE.appendSealed(op,body,of):ENGINE.append(op,body,of);if(typeof projectFile==='function')projectFile(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
 async function act(op,body,of){const e=await appendQ(op,body,of);D=fold();render();return e;}
 const uid=p=>p+(++CNT);
 let mirrorTold=0;function mirrorNote(){if(Date.now()-mirrorTold<4000)return;mirrorTold=Date.now();alert(wasRemoved()?'This device was removed from this Foldbase: nothing can be changed here.':'This device can only view: it shows everything here but cannot change it.');}
@@ -1345,7 +1347,7 @@ function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1
  else{let mine=new Set(),L=[];try{mine=new Set(ENGINE.members().filter(m=>m.mine).map(m=>m.pub));}catch(e){}try{L=ENGINE.devices();}catch(e){}
   const theirs=L.filter(d=>!mine.has(d.pub)),own=L.length-theirs.length;
   h+='<div class="card"><div class="fh"><b>Let someone in</b></div><p class="u-m0 sharewarn">Whoever opens your link <b>can see everything in this Foldbase</b>, not just one thing, and with the editing link they can change all of it. Sharing a single note, table or folder isn\u2019t possible yet.</p>'
-   +'<div class="acts"><button class="b p" onclick="shareInvite(false)">'+ic('note-pencil')+' Link that can edit</button><button class="b" onclick="shareInvite(true)">'+ic('eye')+' Link that can only view</button></div>'
+   +'<div class="acts"><button class="b p" onclick="shareInvite(false)">'+ic('note-pencil')+' Link that can edit</button><button class="b" onclick="shareInvite(true)">'+ic('eye')+' Link that can only view</button></div>'+(inviteNow()?inviteBox(inviteNow()):'<div class="note u-mt8">A link lasts a week.</div>')
    +'<div class="note u-mt10">To keep things apart, make another Foldbase and share that one.</div><button class="b g" onclick="openNewSpace()">'+ic('plus')+' New Foldbase</button></div>';
   h+='<div class="gt">WHO HAS ACCESS</div><div class="card rowcard">'+(theirs.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+esc(personName(d))+'</b><div class="note">'+(d.mirror?'Can view':'Can edit')+deviceScopeSuffix(d)+'</div></span><button class="b" onclick="removeAsk(\''+d.pub+'\')">Stop sharing</button></div>').join('')||'<div class="note">Nobody else has access.</div>')
    +(theirs.length?'<div class="note u-mt8">A device of your own is listed here until you mark it as yours.</div>':'')
@@ -1355,8 +1357,15 @@ function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1
   +(ENGINE.mirror?'':'<button class="srow" onclick="openPortals()">'+ic('user')+'<span>Portals<small>Give one person a page of their own records</small></span>'+ic('caret-right')+'</button>')
   +'<button class="srow" onclick="U.setsec=\'who\';goSection(\'profile\')">'+ic('eye')+'<span>Who can see what<small>Every person, device and service, in full</small></span>'+ic('caret-right')+'</button></div>';
  return h;}
-/** the link is made and shown where devices are added: the same link, and the same ten minutes */
-function shareInvite(view){U.setsec='devices';goSection('profile');showSignIn(!!view);}
+/** a link for other people, shown on this page. It ends after a week (engine.mjs, doorFor). ENGINE.share and mirrorLink, never deviceLink: those are what refuse to hand on an Airtable copy (airtable-ui.js) */
+async function shareInvite(view){if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;
+ if(guard('ask')&&!confirm('Make the link? Whoever opens it can '+(view?'see':'see and change')+' everything in this Foldbase.'))return;
+ try{const l=view?await ENGINE.mirrorLink({routes:DEFAULT_ROUTES}):await ENGINE.share({routes:DEFAULT_ROUTES,edit:true});U.invite={url:joinUrl(l),view:!!view,ends:window.__EODB_BOOT.endsOf(l),of:ENGINE.name};}catch(e){alert('The link was not made: '+(e&&e.message||e));return;}render();storebar();}
+/** the link just made, until it ends or another Foldbase is opened */
+function inviteNow(){const i=U.invite;return i&&i.of===ENGINE.name&&(!i.ends||i.ends>new Date().toISOString())?i:null;}
+function inviteBox(i){const by=i.ends?new Date(i.ends).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}):'';
+ return '<div class="u-mt10"><b>'+(i.view?'Link that can only view':'Link that can edit')+'</b><input readonly class="u-mt8 u-wide" aria-label="The link" value="'+esc(i.url)+'" onclick="this.select()"><div class="acts"><button class="b p" onclick="inviteSend(true)">Copy link</button><button class="b" onclick="inviteSend(false)">'+ic('envelope')+' Send</button></div><div class="note u-mt8">'+(by?'It stops letting people in on '+esc(by)+'. ':'')+'More than one person can use it. Anyone already in stays in until you stop sharing with them.</div></div>';}
+async function inviteSend(copy){const i=inviteNow();if(!i)return;ENGINE.linkHandedOut?.();if(copy){try{await navigator.clipboard.writeText(i.url);}catch(e){alert('The link was not copied. Select it and copy it yourself.');}return;}await sendShare(spaceLabel(),i.url);}
 /* ---- end of the simple shell ---- */
 function newMenu(){const mi=(k,i,l)=>'<div class="mi" onclick="newItem(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></div>';
  return '<div class="newwrap"><button class="newbtn" onclick="menuToggle(\'newmenu\',event)">'+ic('plus')+' New '+ic('caret-down')+'</button><div class="menu" id="newmenu" onclick="event.stopPropagation()">'
@@ -1463,8 +1472,9 @@ async function newWs(){const n=(document.getElementById('nw').value||'').trim()|
 function openAddress(){try{const h=new URLSearchParams(location.hash.slice(1)),doc=h.get('doc');if(doc&&DOC(doc)){if(window.EODB_SHELL){closeM();U.sel='doc:'+doc;render();}else if(!document.querySelector('.modal.on'))window.open('./#doc='+encodeURIComponent(doc),'_blank','noopener');return true;}const note=h.get('note');if(note&&DOC(note)){U.sel='notes';render();keepOpen(note);return true;}}catch(e){}return false;}
 function laterOpenAddress(){setTimeout(()=>{if(!openAddress())return;},150);}   /* ---- database home ---- */
 function vWs(){
+ if(window.AT&&!ENGINE.mirror)AT.guard();
  const tc=t=>'<div class="ty" onclick="goTbIn(\''+t.ws+'\',\''+t.id+'\')">'+ic('table')+'<div><b>'+esc(t.name)+'</b>'+(t.std?' <span class="chip c-n">'+t.std+'</span>':'')+'<small>'+t.f.length+' fields \u00b7 '+t.r.length+' rows</small></div></div>';
- let h='<h1>Tables</h1>',any=false;const ro=!!ENGINE.mirror;
+ let h='<h1>Tables</h1>'+(ENGINE.mirror?'':'<div class="acts u-m0"><button class="b" data-at="open" onclick="airtblOpen()">'+ic('download-simple')+' '+(window.AT&&AT.bases().length?'Airtable: preview and send':'Bring in an Airtable base')+'</button></div>'),any=false;const ro=!!ENGINE.mirror;
  for(const w of D.ws){const tbs=wsTables(w.id);if(!tbs.length&&ro)continue;any=true;
   h+='<div class="gt dbhead" data-menu="data" data-key="ws:'+w.id+'"><span>'+esc(w.name).toUpperCase()+'</span>'+(typeof moreBtn==='function'?moreBtn('ws',w.id,w.name):'')+'</div><div class="types">'+tbs.map(tc).join('')
    +(ro?'':'<button class="ty add" onclick="U.ws=\''+w.id+'\';openNewDialog(\'table\')">'+ic('plus')+'<div><b>New table</b></div></button>')+'</div>';}
@@ -1482,6 +1492,7 @@ function vTable(){const t=TB(U.sel);if(!t){U.sel='ws';return vWs();}
   (ENGINE.mirror?'':'<button class="tool" onclick="fieldList(\''+t.id+'\')">'+ic('sliders-horizontal')+'<span>Fields</span></button>')+autoButtons(t.id)+convertMenu('cvtb',t.id);
  let h='<div class="tbar">'+back+'<h1><button class="tname" title="Rename" onclick="dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+(ENGINE.mirror?'':' '+ic('caret-down'))+'</button>'+(t.std?' <span class="chip c-n">follows '+esc(t.std)+'</span>':'')+'</h1><span class="grow1"></span>'+
   (small?'<button class="tool'+(U.tmore?' on':'')+'" aria-label="More" aria-expanded="'+!!U.tmore+'" onclick="U.tmore=!U.tmore;render()">'+ic('dots')+'</button></div>'+(U.tmore?'<div class="tbar tmore">'+tools+'</div>':''):tools+'</div>');
+ if(window.AT){AT.guard();if(AT.baseOfTable(t.id))h+='<div class="acts u-m0"><button class="b" data-at="open" onclick="airtblOpen()">Airtable: preview, send, swap</button></div>';}
  return h+contestedHtml(contestedHere().filter(p=>p.kind==='cell'&&p.where.tb===t.id))+(U.tab==='prov'?vProv(t):tvTable(t));}
 /* ---- fields are managed from the column headers, the way a base app does it ---- */
 function fieldList(tb){const t=TB(tb);bottomSheet('Fields',t.f.map(f=>srow(ft(f.t).i,esc(f.n),'fieldMenu(\''+tb+'\',\''+f.id+'\')')).join('')+srow('plus','Add field','openTypes()'));if(!phone())document.getElementById('modal').classList.remove('bottom');}
@@ -2367,7 +2378,7 @@ async function openCodeLink(code,from){history.replaceState(null,'',location.pat
 function besideGo(text,via){const i=EODB_BESIDE.readInvite(text);if(!i)return false;history.replaceState(null,'',location.pathname+location.search+'#join='+i.link+'&beside='+String(text).replace(/\s+/g,'')+(via?'&via='+via:''));location.reload();return true;}   // regex-ok: whitespace in a pasted code
 function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
 function pasteLink(){joinOpen();}
-function emailSheet(){openSheet('<div class="fh u-mb10"><h2>Email a link to your phone</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div><div class="note u-mb10">The email carries the link locked with this password. You type the password on the phone. Anyone who has both can open your Foldbase.</div><div class="field"><input id="epw" type="password" placeholder="Link password (8 or more characters)" autocomplete="new-password"><input id="epw2" type="password" placeholder="Type it again" autocomplete="new-password" class="u-mt8"></div><div class="fh u-mt10"><button class="b p" onclick="makeEmailLink()">Make locked link</button></div><div id="eout"></div>');}
+function emailSheet(){openSheet('<div class="fh u-mb10"><h2>Email a link to your phone</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div><div class="note u-mb10">The email carries the link locked with this password. You type the password on the phone. Anyone who has both within a week can open your Foldbase, and keeps what they receive.</div><div class="field"><input id="epw" type="password" placeholder="Link password (8 or more characters)" autocomplete="new-password"><input id="epw2" type="password" placeholder="Type it again" autocomplete="new-password" class="u-mt8"></div><div class="fh u-mt10"><button class="b p" onclick="makeEmailLink()">Make locked link</button></div><div id="eout"></div>');}
 async function makeEmailLink(){const a=document.getElementById('epw').value,b=document.getElementById('epw2').value,out=document.getElementById('eout');
  if(!window.EODB_SHELL&&!linkBase()){out.innerHTML='<div class="note">'+esc(NO_LINK)+'</div>';return;}
  if(!mailShareOk())return;
@@ -2506,7 +2517,7 @@ async function afterOpen(){
  const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=Math.max(100,CNT,...ids);   // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(typeof rulesStart==='function')await rulesStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
   atOpen();
- if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true}).then(l=>{U.shareLink=joinUrl(l);}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
+ if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true}).then(l=>{U.shareLink=l?joinUrl(l):null;}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
  else forageRoutes();
  if(!window.EODB_FORAGE_TIMER)window.EODB_FORAGE_TIMER=setInterval(forageRoutes,60000);
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
@@ -2929,9 +2940,10 @@ function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.err
  if(r&&r.byHand)h+='<div class="fh"><b>'+ic('upload-simple')+' This Foldbase moves by file</b></div><div class="note u-mt6">There is no connection to your other devices. Under Settings, save a sealed file to carry changes over. '+esc(fileState())+'</div>'+(ENGINE.role==='guest'?'':'<button class="b p u-mt8" onclick="shareSpace()">Also share it by a link</button>');
  else if(ENGINE.role==='guest')h+='<div class="fh"><b>'+ic('users-three')+' You joined a shared Foldbase</b>'+conn+'</div><div class="note u-mt6">What you change reaches everyone in this Foldbase, and what they change arrives here. '+ENGINE.peers().length+' device'+(ENGINE.peers().length===1?'':'s')+' so far.</div>';
  else if(ENGINE.role==='founder'){h+='<div class="fh"><b>'+ic('users-three')+' This Foldbase is shared</b>'+conn+'</div>';
-  if(U.shareLink)h+='<div class="note u-my6">Anyone with this link can open this Foldbase on their own device, see everything in it and add to it.</div><input readonly class="u-wide" value="'+esc(U.shareLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="copyLink()">Copy link</button><button class="b" onclick="sendSpace()">'+ic('envelope')+' Send</button><button class="b" onclick="stopSharing()">Stop sharing</button></div>';
-  else h+='<div class="note u-mt6">Sharing was stopped. <button class="b p" onclick="shareSpace()">Create a new link</button></div>';}
- else h+='<div class="fh"><b>'+ic('users-three')+' Share this Foldbase</b></div><div class="note u-my6">Make a link. Anyone you give it to can open this Foldbase on their own device, see everything and add to it. Everything is encrypted before it leaves this device.</div><button class="b p" onclick="shareSpace()">Create a share link</button>';
+  const ends=ENGINE.shareEnds,by=ends?' before '+new Date(ends).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}):'';
+  if(U.shareLink)h+='<div class="note u-my6">Anyone who gets this link'+by+' can join, see everything and change it. What they receive stays with them, even after the link ends or you stop sharing.</div><input readonly class="u-wide" value="'+esc(U.shareLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="copyLink()">Copy link</button><button class="b" onclick="sendSpace()">'+ic('envelope')+' Send</button><button class="b" onclick="stopSharing()">Stop sharing</button></div>';
+  else h+='<div class="note u-mt6">'+(ENGINE.sharing?'No link is open now. People already in stay in.':'Sharing was stopped.')+' <button class="b p" onclick="shareSpace()">Create a new link</button></div>';}
+ else h+='<div class="fh"><b>'+ic('users-three')+' Share this Foldbase</b></div><div class="note u-my6">Make a link. Anyone who gets it within a week can join, see everything and change it, and keeps what they receive. Everything is encrypted before it leaves this device.</div><button class="b p" onclick="shareSpace()">Create a share link</button>';
  return h+'</div>';}
 async function shareSpace(){if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=joinUrl(l);render();storebar();}
 async function stopSharing(){if(!confirm('Stop sharing? Every other device is cut off: nothing new reaches them and nothing they send is accepted. They keep what they already have.'+nearbyRemovalNote()))return;await removeNow(null);}
@@ -2959,7 +2971,7 @@ function vDevices(){if(ENGINE.role!=='founder')return '';const L=ENGINE.devices(
 function copyLink(){ENGINE.linkHandedOut?.();try{navigator.clipboard.writeText(U.shareLink);}catch(e){}}
 /* ---- sending links to people: the OS share sheet (messages, mail, AirDrop, contacts) with a clipboard fallback ---- */
 async function sendShare(title,url){if(navigator.share){try{await navigator.share({title,url});return true;}catch(e){if(e&&e.name==='AbortError')return true;}}try{await navigator.clipboard.writeText(url);return true;}catch(e){return false;}}
-async function sendSpace(){ENGINE.linkHandedOut?.();await sendShare('My space',U.shareLink);}
+async function sendSpace(){ENGINE.linkHandedOut?.();await sendShare(spaceLabel(),U.shareLink);}
 async function shareFileLink(hash){if(window.EODB_SHELL)throw new Error('A link to one file cannot be made in the Android app yet.');if(!linkBase())throw new Error(NO_LINK);const f=D.files.find(x=>x.hash===hash);const link=await ENGINE.shareFile(hash,{name:f&&f.name});return linkBase()+'#file='+encodeURIComponent(link);}
 async function shareFile(hash){try{const f=D.files.find(x=>x.hash===hash);const url=await shareFileLink(hash);const sent=await sendShare(f?f.name:'Shared file',url);U.msg=sent?'Share sheet opened — pick a person or app.':'Link copied to the clipboard.';render();}catch(e){U.msg=String(e&&e.message||e);render();}}
 /* ---- opening a shared file: no space, no account — fetch, decrypt, verify, download ---- */
@@ -3555,7 +3567,7 @@ async function startConversation(pub){
     // a new space keeps nothing until something has to be kept, and the first thing that does (the link) swaps in the real engine: what was set on the placeholder would be lost with it. So it is made real first.
     if(f.contentWindow.keepNow){if(!await f.contentWindow.keepNow())throw new Error('the new Foldbase could not be kept');E=await frameEngine(f);}
     await E.beDm(1);const routes=ENGINE.shareRoutes();if(!routes.length)throw new Error('this network has no place to meet yet');
-    const link=await E.share({routes});await ENGINE.sealInvite(pub,link,'dm');
+    const link=await E.share({routes,until:null});await ENGINE.sealInvite(pub,link,'dm');
     try{await E.append('space=',{name:label});}catch(e){/* the name is only a label */}
     NETC={};openSheet(EODB_NETUI.conversationStartedHtml(m.name,name,{esc,ic}));
   }catch(e){convForget(name);try{host.closeAccountFrame(name);}catch(x){/* gone */}alert(V.failed+': '+(e&&e.message||e));}
@@ -3574,7 +3586,7 @@ async function accountOpenFrame(name,hash){privateFrame(window,name);const f=ope
   return E;}
 async function accountStart(){if(ACCT.busy)return;ACCT={busy:true,error:null};render();const name='My devices '+Math.random().toString(16).slice(2,6);
   try{const E=await accountOpenFrame(name);const routes=ENGINE.shareRoutes();if(!routes.length)throw new Error('this network has no place to meet yet');
-    await E.share({routes});EODB_ACCOUNT.createAccount(E);localStorage.setItem(ACCT_KEY,name);ACCT={busy:false,error:null};}
+    await E.share({routes,quiet:true});EODB_ACCOUNT.createAccount(E);localStorage.setItem(ACCT_KEY,name);ACCT={busy:false,error:null};}
   catch(e){try{closeAccountFrame(name);}catch(x){/* gone */}ACCT={busy:false,error:String(e&&e.message||e)};}
   render();}
 async function accountJoinAsk(){const l=await askFor(EODB_NETUI.COPY.account.joinHelp,'');if(l&&l.trim())accountJoin(l.trim());}
@@ -3875,7 +3887,7 @@ const wizSay=t=>{const b=document.getElementById('wizerr');if(b)b.textContent=t;
 function wizPlaceOf(kind){const s=netSummary(),p=s&&s.places.find(x=>x.uri.startsWith('relay:')||x.uri.startsWith('http:'));return p?p.uri:null;}
 async function wizApplyMeet(w){
  for(const k of w.meet){
-  if(k==='relay'&&!ENGINE.report().share)await ENGINE.share({routes:DEFAULT_ROUTES});
+  if(k==='relay'&&!ENGINE.report().share)await ENGINE.share({routes:DEFAULT_ROUTES,quiet:true});
   if(k==='relay'){NETC={};const u=wizPlaceOf(k);if(!u)throw new Error('The relay could not be added.');if(ENGINE.role==='founder')await ENGINE.setPlaceRole(u,'dead-drop');}
   if(k==='server'){if(!w.serverHow)throw new Error('Choose which kind of computer will stay on.');if(w.serverHow==='browser')await ENGINE.setNodeRole('server');}
  }}
@@ -4655,7 +4667,7 @@ function recordSheet(tb,rid){D=fold();const t=TB(tb),ri=t?t.r.findIndex(r=>r.id=
   return '<label class="ff" for="'+id+'"><span class="fl">'+esc(f.n)+'</span>'+(f.t==='longtext'?'<textarea id="'+id+'" class="txt" rows="4" '+on+'>'+esc(v)+'</textarea>':'<input id="'+id+'" class="txt" type="'+(INPUTS[f.t]||'text')+'"'+(INPUTS[f.t]==='number'?' inputmode="decimal" step="any"':'')+' value="'+esc(v)+'" '+on+'>')+'</label>';};
  const row=LOG.find(e=>e.id===r.eid);
  bottomSheet(t.name,t.f.map(field).join('')+'<button class="b p wide" onclick="closeM();render()">Done</button>'+(!ENGINE.mirror&&row&&row.op==='row+'?'<button class="srow danger" onclick="closeM();trash(\''+r.eid+'\',\'record\')">'+ic('trash')+'<span>Delete record</span></button>':''));}
-async function saveField(tb,rid,fid,ty,el){let v=ty==='checkbox'?el.checked:el.value;if(INPUTS[ty]==='number'&&v!=='')v=Number(v);await appendQ('cell=',{tb,rid,fid,v});D=fold();render();}
+async function saveField(tb,rid,fid,ty,el){if(window.AT&&AT.blocked('cell=',{tb}))return AT.refuse();let v=ty==='checkbox'?el.checked:el.value;if(INPUTS[ty]==='number'&&v!=='')v=Number(v);await appendQ('cell=',{tb,rid,fid,v});D=fold();render();}
 /* ---- every control has a name, including the ones that are only a picture ---- */
 const ICON_NAMES=[['x','Close'],['plus','Add'],['trash','Delete'],['dots','More'],['arrow-left','Back'],['caret-down','Expand'],['paperclip','Attach'],['arrow-right','Send'],['magnifying-glass','Search'],['user','Your settings']];
 function nameControls(root){for(const e of root.querySelectorAll('button,a[href],.car,summary')){if(e.getAttribute('aria-label')||e.textContent.trim())continue;let n=e.title;if(!n){const h=e.innerHTML;const hit=ICON_NAMES.find(x=>IC[x[0]]&&h.includes(IC[x[0]].slice(-60)));n=hit?hit[1]:'Button';}e.setAttribute('aria-label',n);}

@@ -62,7 +62,7 @@ export const COPY = {
   },
   details: {
     title: 'This network', networkId: 'Network ID', thisDevice: 'This device', places: 'Where it is kept', devices: 'Devices',
-    add: 'Add a device or person', addLine: 'Anyone with this link can join, so share it only with people you trust.', copy: 'Copy link', send: 'Send…',
+    add: 'Add a device or person', addLine: 'Anyone who gets this link within a week can join, change things and keep what they receive, so share it only with people you trust.', copy: 'Copy link', send: 'Send…',
     guest: 'Ask whoever made this network to add devices or people.', setup: 'Set up network', change: 'Change set-up', none: 'Nothing yet.',
     working: 'Working', notWorking: 'Not answering', askedLess: 'Asked less often', notTried: 'Not tried yet', here: 'This device', copyId: 'Copy',
     missing: 'Some changes made on other devices are missing from the places you keep this network. Open Foldbase on those devices so they can put them back.',

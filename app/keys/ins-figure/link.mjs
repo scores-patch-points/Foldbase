@@ -1,6 +1,9 @@
 // link.mjs: a join link sealed under a password, for sending over email or chat. The mail then carries only ciphertext: opening it needs the
 // password, which travels separately (in the person's head). The password is stretched with PBKDF2 and the link sealed with AES-GCM, so a
 // wrong password is detected and nothing about the space is readable without it.
+import { paying } from '../../relay-work.mjs';
+// a crowded relay asks some work for a pairing drop (relay-pairs.mjs): done here, and the drop sent again
+const dropAt = (url, id, body, headers = {}) => paying((more) => fetch(url, { method: 'PUT', headers: { ...headers, ...more }, body }), async () => ({ box: 'pair', name: id, size: body.byteLength }));
 const ITER = 600000, te = new TextEncoder(), td = new TextDecoder();
 const enc = (by) => { let bin = ''; for (const x of by) bin += String.fromCharCode(x); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };   // regex-ok: base64url
 const dec = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));   // regex-ok: base64url
@@ -25,7 +28,7 @@ const codeParts = async (secret) => ({ id: [...(await derive('eodb-pair-id/1', s
 const IV = new Uint8Array(12);   // each key seals exactly one message
 export async function offerCode(link, base, headers = {}) {   // headers: ENGINE.relayHeaders(base), looked at by a relay with an owner key
   const secret = crypto.getRandomValues(new Uint8Array(16)), { id, key } = await codeParts(secret);
-  const r = await fetch(`${base}/pair/${id}`, { method: 'PUT', headers, body: await crypto.subtle.encrypt({ name: 'AES-GCM', iv: IV }, key, te.encode(link)) });
+  const r = await dropAt(`${base}/pair/${id}`, id, await crypto.subtle.encrypt({ name: 'AES-GCM', iv: IV }, key, te.encode(link)), headers);
   if (r.status === 403) throw new Error('This relay takes new spaces only from its owner. Enter the owner key under Backup routes, then try again.');
   if (!r.ok) throw new Error(`The relay would not take the code (${r.status})`);
   return enc(secret);
@@ -45,7 +48,7 @@ export async function offerReply(code, text, base) {
   const { id, key } = await replyParts(dec(code)), iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(text))), body = new Uint8Array(12 + ct.length);
   body.set(iv); body.set(ct, 12);
-  const r = await fetch(`${base}/pair/${id}`, { method: 'PUT', body });
+  const r = await dropAt(`${base}/pair/${id}`, id, body);
   if (!r.ok) throw new Error(`The relay would not take the answer (${r.status})`);
 }
 /** the answer left for a code, or null while there is none that this code opens */

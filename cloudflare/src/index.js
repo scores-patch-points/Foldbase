@@ -3,11 +3,13 @@
 // Everything it stores is sealed bytes (AES-GCM) from the client; it never reads them.
 // Each space has its own box, opened by a pass (app/keys/def-ground/box.mjs): without one nothing can be listed, read or put, apart from a shared file by its exact
 // name and a one-time pairing drop. With the secret RELAY_KEY set, only a request carrying it can start a NEW box; without it anyone may start their own.
+// A crowded pairing table asks for work and keeps only a few drops for one address (app/relay-pairs.mjs); it is never answered "full".
 // With the variable WORK set to 1 (and no RELAY_KEY), starting a box and filling one past its allowance cost the sender some work (app/relay-work.mjs). Off unless set.
 import { PASS_HEADER, KEY_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, boxOf, isFileName, isOwner, claimSent, noRemoving, NO_PASS, OWNER_ONLY } from '../../app/keys/def-ground/box.mjs';
 import { parseAllow, allows, clientAddress } from '../../app/gate.mjs';
 import { pull } from '../../app/pull.mjs';
-import { limits as limitsOf, fromVars, mayPut, mayPair } from '../../app/limits.mjs';
+import { limits as limitsOf, fromVars, mayPut } from '../../app/limits.mjs';
+import { pairPrice, sourceOf, PER_SOURCE } from '../../app/relay-pairs.mjs';
 import * as Work from '../../app/relay-work.mjs';
 
 const CORS = {
@@ -27,10 +29,15 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS box_use (box TEXT PRIMARY KEY, bytes INTEGER NOT NULL, objects INTEGER NOT NULL, last INTEGER NOT NULL)',
   // the public half of the claim that first named a keeper for a box (app/keys/def-ground/box.mjs): from then on nothing of the box is removed without a matching signature
   'CREATE TABLE IF NOT EXISTS box_keeper (box TEXT PRIMARY KEY, pub TEXT NOT NULL)',
+  // what is known of a waiting pairing drop besides its bytes (the `pairs` table): a fingerprint of the address that left it, and what was paid. Gone when the drop is.
+  'CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, value BLOB, expires INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS pair_from (id TEXT PRIMARY KEY, source TEXT NOT NULL, bits INTEGER NOT NULL, expires INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS pair_from_source ON pair_from (source, expires)',
+  // file objects an erase left for their links: not listed and not read with a pass
+  'CREATE TABLE IF NOT EXISTS hidden (box TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (box, name))',
 ];
-/** what to answer a removal from `box` that may not go ahead, or null. A box that holds nothing has nothing to refuse. */
+/** what to answer a removal from `box` that may not go ahead, or null. Asked of an empty box too: its claim stands. */
 async function noRemovingFrom(env, request, box) {
-  if (!await env.DB.prepare('SELECT 1 AS y FROM boxed WHERE box = ? LIMIT 1').bind(box).first()) return null;
   const row = await env.DB.prepare('SELECT pub FROM box_keeper WHERE box = ?').bind(box).first();
   return noRemoving(row && row.pub, claimSent(request.headers.get(KEEPER_PUB_HEADER), request.headers.get(KEEPER_SIG_HEADER), box));
 }
@@ -41,7 +48,23 @@ const limitsFor = (env) => limitsOf(fromVars(env));
 async function sweepIdle(env, L, now) {
   if (!L.idleMs) return;
   const { results } = await env.DB.prepare('SELECT box FROM box_use WHERE last < ? ORDER BY last LIMIT 20').bind(now - L.idleMs).all();
-  for (const r of results) await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM box_keeper WHERE box = ?').bind(r.box)]);
+  for (const r of results) await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM hidden WHERE box = ?').bind(r.box)]);   // its keeper stays: the box is still its maker's
+}
+/** make places for one more drop from `source`: its own oldest go when it holds its share, and when all places are taken, the oldest of whoever holds most, else the oldest least paid for */
+async function roomForDrop(env, L, source, each) {
+  const gone = async (id) => { await env.DB.batch([env.DB.prepare('DELETE FROM pairs WHERE id = ?').bind(id), env.DB.prepare('DELETE FROM pair_from WHERE id = ?').bind(id)]); };
+  if (source && each) {
+    const { results } = await env.DB.prepare('SELECT id FROM pair_from WHERE source = ? ORDER BY expires, rowid').bind(source).all();
+    for (const r of results.slice(0, Math.max(0, results.length - each + 1))) await gone(r.id);
+  }
+  if (!L.pairs) return;
+  for (let over = (await env.DB.prepare('SELECT COUNT(*) AS n FROM pairs').first()).n - L.pairs + 1; over > 0; over--) {
+    const most = await env.DB.prepare("SELECT source, COUNT(*) AS n FROM pair_from WHERE source != '' GROUP BY source ORDER BY n DESC LIMIT 1").first();
+    const row = (most && most.n > 1 ? await env.DB.prepare('SELECT id FROM pair_from WHERE source = ? ORDER BY expires, rowid LIMIT 1').bind(most.source).first() : null)
+      || await env.DB.prepare('SELECT p.id AS id FROM pairs p LEFT JOIN pair_from f ON f.id = p.id ORDER BY COALESCE(f.bits, 0), p.expires, p.rowid LIMIT 1').first();
+    if (!row) return;
+    await gone(row.id);
+  }
 }
 const made = new WeakMap();   // the tables are made on first use too, so a deploy that skipped the migration still works
 function ready(env) {
@@ -91,18 +114,25 @@ export default {
     const p = /^\/pair\/([0-9a-f]{32})$/.exec(url.pathname);   // regex-ok: id format
     if (p) {
       const now = Date.now();
-      await env.DB.prepare('DELETE FROM pairs WHERE expires < ?').bind(now).run();
+      await ready(env);
+      await env.DB.batch([env.DB.prepare('DELETE FROM pairs WHERE expires < ?').bind(now), env.DB.prepare('DELETE FROM pair_from WHERE expires < ?').bind(now)]);
       if (request.method === 'PUT') {
         if (!await mayStart(env, request, await boxOf(request.headers.get(PASS_HEADER)))) return new Response(OWNER_ONLY, { status: 403, headers: CORS });
         const body = await request.arrayBuffer();
         if (body.byteLength > PAIR_MAX) return new Response('too large', { status: 413, headers: CORS });
-        const L = limitsFor(env);
-        if (L.pairs) { const waiting = (await env.DB.prepare('SELECT COUNT(*) AS n FROM pairs').first()).n, no = mayPair(L, waiting); if (no) return new Response(no.why, { status: no.status, headers: CORS }); }
+        const L = limitsFor(env), waiting = (await env.DB.prepare('SELECT COUNT(*) AS n FROM pairs').first()).n;
+        const bits = env.RELAY_KEY || env.PAIR_WORK === '0' ? 0 : pairPrice({ waiting, limit: L.pairs });
+        if (bits && !Work.paysFor(request.headers.get(Work.WORK_HEADER), { box: 'pair', name: p[1], size: body.byteLength, bits, now })) return new Response(Work.ask(bits, now), { status: 428, headers: CORS });
+        if (await env.DB.prepare('SELECT id FROM pairs WHERE id = ?').bind(p[1]).first()) return new Response('taken', { status: 409, headers: CORS });
+        const who = sourceOf(request, { header: 'cf-connecting-ip' }), source = who ? await boxOf([...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(who)))].map((b) => b.toString(16).padStart(2, '0')).join('')) : '';
+        await roomForDrop(env, L, source, env.PAIRS_PER_SOURCE === undefined ? PER_SOURCE : Number(env.PAIRS_PER_SOURCE));
         const r = await env.DB.prepare('INSERT OR IGNORE INTO pairs (id, value, expires) VALUES (?, ?, ?)').bind(p[1], body, now + PAIR_MS).run();
+        if (r.meta.changes) await env.DB.prepare('INSERT OR REPLACE INTO pair_from (id, source, bits, expires) VALUES (?, ?, ?, ?)').bind(p[1], source, bits, now + PAIR_MS).run();
         return r.meta.changes ? new Response('created', { status: 201, headers: CORS }) : new Response('taken', { status: 409, headers: CORS });
       }
       if (request.method === 'GET') {   // delete and return in one statement, so two collectors cannot both get it
         const row = await env.DB.prepare('DELETE FROM pairs WHERE id = ? RETURNING value').bind(p[1]).first();
+        await env.DB.prepare('DELETE FROM pair_from WHERE id = ?').bind(p[1]).run();
         return row ? new Response(asU8(row.value), { headers: { ...CORS, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } }) : new Response('gone', { status: 404, headers: CORS });
       }
       return new Response('method not allowed', { status: 405, headers: CORS });
@@ -120,12 +150,20 @@ export default {
         if (request.method === 'DELETE') {
           if (!box) return say(401, NO_PASS);
           const no = await noRemovingFrom(env, request, box); if (no) return say(no.status, no.why);
-          await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM box_keeper WHERE box = ?').bind(box)]);
+          if (url.searchParams.get('files') === 'keep') {   // everything goes but the file objects, readable by their exact names (a file link) and no other way; they still count against the box
+            await env.DB.batch([
+              env.DB.prepare("DELETE FROM boxed WHERE box = ? AND substr(name, 1, 5) != 'blob/'").bind(box),
+              env.DB.prepare('INSERT OR IGNORE INTO hidden (box, name) SELECT box, name FROM boxed WHERE box = ?').bind(box),
+              env.DB.prepare('UPDATE box_use SET bytes = (SELECT COALESCE(SUM(LENGTH(value)), 0) FROM boxed WHERE box = ?), objects = (SELECT COUNT(*) FROM boxed WHERE box = ?) WHERE box = ?').bind(box, box, box),
+            ]);
+            return say(200, 'erased');
+          }
+          await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM hidden WHERE box = ?').bind(box)]);   // the keeper stays: the box is still its maker's
           return say(200, 'erased');
         }
         if (request.method !== 'GET') return say(405, 'method not allowed');
         if (!box) return say(401, NO_PASS);
-        const { results } = await env.DB.prepare('SELECT name FROM boxed WHERE box = ? ORDER BY name').bind(box).all();
+        const { results } = await env.DB.prepare('SELECT name FROM boxed WHERE box = ? AND name NOT IN (SELECT name FROM hidden WHERE box = ?) ORDER BY name').bind(box, box).all();
         return new Response(JSON.stringify(results.map((r) => r.name)), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
       }
 
@@ -133,7 +171,7 @@ export default {
       if (request.method === 'GET') {
         if (!box && !isFileName(name)) return say(401, NO_PASS);
         const row = box
-          ? await env.DB.prepare('SELECT value FROM boxed WHERE box = ? AND name = ?').bind(box, name).first()
+          ? await env.DB.prepare('SELECT value FROM boxed WHERE box = ? AND name = ? AND name NOT IN (SELECT name FROM hidden WHERE box = ?)').bind(box, name, box).first()
           // a file link: the first thing ever put under that name, so a later put under it cannot take its place
           : await env.DB.prepare('SELECT value FROM objects WHERE name = ?').bind(name).first()
             || await env.DB.prepare('SELECT value FROM boxed WHERE name = ? ORDER BY rowid LIMIT 1').bind(name).first();
@@ -153,6 +191,7 @@ export default {
         const body = await request.arrayBuffer();
         if (body.byteLength > MAX) return say(413, 'too large');
         const row = await env.DB.prepare('SELECT value FROM boxed WHERE box = ? AND name = ?').bind(box, name).first();
+        if (row && row.value != null) await env.DB.prepare('DELETE FROM hidden WHERE box = ? AND name = ?').bind(box, name).run();   // put again by a holder of the pass: listed again
         if (row && row.value != null) return bytesEqual(row.value, body) ? say(200, 'same') : say(409, 'exists with different bytes');   // the same object again is no put: never refused for room
         // limits (app/limits.mjs): what the box holds now (a box from before box_use is added up once), and what the whole relay holds when a limit on that is set
         const L = limitsFor(env), now = Date.now();

@@ -19,7 +19,7 @@ export async function startDm({ org, open, to, routes = [], allowUnverified = fa
   for (const pub of to) if (!known.has(pub)) throw Object.assign(new Error('a device named for the conversation has not published a key to be invited with'), { code: 'NO_SUCH_MEMBER' });
   const loose = to.filter((pub) => !known.get(pub).verified);   // asked BEFORE anything is made: a conversation is not set up and then found to be for a device nobody checked
   if (loose.length && !allowUnverified) throw Object.assign(new Error('compare the code of every device the conversation is for with the person it belongs to, then try again'), { code: 'UNVERIFIED', pubs: loose });
-  const space = await open({ dm: { expect: to.length } }), link = await space.share({ routes }), invites = [];
+  const space = await open({ dm: { expect: to.length } }), link = await space.share({ routes, until: null }), invites = [];
   for (const pub of to) invites.push(await org.sealInvite(pub, link, 'dm', { allowUnverified }));
   return { space, invites };
 }

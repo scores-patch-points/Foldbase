@@ -677,6 +677,7 @@ function vLogins() {
     .concat(kept.map((x, i) => row(x.name, esc(siteHost(x.url)), 'loginOpen(' + i + ')', '<button class="b g" aria-label="Remove ' + esc(x.name) + ' from this list" title="Remove from this list" onclick="loginForget(' + i + ')">' + ic('x') + '</button>', loginLogo(x.url))));
   let h = '<p class="note">Sign in on the service\u2019s own page, as you would in any browser. There is nothing else to set up.</p>';
   if (mine.length) h += '<div class="gt">SIGNED IN TO</div><div class="card">' + mine.join('') + '</div>';
+  if (window.AT) h += AT.loginsCard();
   h += '<div class="gt">SIGN IN TO</div><div class="lgsites">' + loginSites().map((x, i) => '<button class="b" onclick="loginSite(' + i + ')">' + loginLogo(x[1]) + ' ' + esc(x[0]) + '</button>').join('') + '</div>';
   h += '<div class="lgany"><input id="lurl" class="txt" placeholder="Another site, e.g. example.com" aria-label="Address of another site" inputmode="url" autocapitalize="off" autocomplete="off" onkeydown="if(event.key===\'Enter\')loginAnother()"><button class="b" onclick="loginAnother()">Open</button></div><div id="lerr" class="note" style="color:var(--bad)" role="status"></div>';
   if (!(window.foldbaseHost && window.foldbaseHost.browser)) h += '<p class="note">Here a sign-in opens in a new tab and stays in your web browser. The desktop app keeps sign-ins inside Foldbase.</p>';

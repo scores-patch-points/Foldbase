@@ -12,6 +12,7 @@ import * as BX from '../keys/def-ground/box.mjs';
 import * as N from '../net.mjs';
 import { startRelay } from '../relay.mjs';
 import { openSpace } from '../engine.mjs';
+import { paying } from '../relay-work.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import worker from '../../cloudflare/src/index.js';
 
@@ -114,13 +115,14 @@ for (const [kind, start] of Object.entries(KINDS)) {
     const no = await put(url, B, seg(1), 300); assert.equal(no.status, 507); assert.equal(await no.text(), L.FULL_RELAY);
     assert.equal((await put(url, B, seg(1), 150)).status, 201, 'what fits still goes in');
   });
-  test(`${kind}: only so many pairing drops wait at once`, async () => {
+  test(`${kind}: only so many pairing drops wait at once; a full relay makes room instead of refusing`, async () => {
     const { url } = await start({ MAX_PAIRS: '2' });
-    const drop = (id) => fetch(`${url}/pair/${id.repeat(32)}`, { method: 'PUT', body: new Uint8Array(20) });
+    const drop = (id) => { const body = new Uint8Array(20), name = id.repeat(32); return paying((headers) => fetch(`${url}/pair/${name}`, { method: 'PUT', body, headers }), async () => ({ box: 'pair', name, size: body.length })); };
     assert.equal((await drop('1')).status, 201); assert.equal((await drop('2')).status, 201);
-    assert.equal((await drop('3')).status, 507);
-    assert.equal((await fetch(`${url}/pair/${'1'.repeat(32)}`)).status, 200, 'one collected');
-    assert.equal((await drop('3')).status, 201, 'and there is room again');
+    assert.equal((await drop('3')).status, 201, 'never "full" to a sender that pays what is asked');
+    assert.equal((await fetch(`${url}/pair/${'1'.repeat(32)}`)).status, 404, 'the oldest made room');
+    assert.equal((await fetch(`${url}/pair/${'2'.repeat(32)}`)).status, 200);
+    assert.equal((await fetch(`${url}/pair/${'3'.repeat(32)}`)).status, 200);
   });
   test(`${kind}: a box nothing is put into for the idle time goes, with its file links, and makes room; one that is still used stays`, async () => {
     const { url, age } = await start({ IDLE_DAYS: '1', MAX_BOXES: '3' }), A = PASS('a'), B = PASS('b'), C = PASS('c'), D = PASS('d'), file = `blob/${'e'.repeat(64)}`;
