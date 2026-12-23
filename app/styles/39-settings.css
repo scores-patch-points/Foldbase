@@ -403,3 +403,14 @@ button.hopen:hover { background: var(--sel); }
 @media (min-width:801px) {
   .lmore { width: 36px; }
 }
+
+/* ---- a card that is a list of places to go ---- */
+.stlinks { padding-top: 4px; padding-bottom: 4px; }
+.stlinks .srow { width: 100%; }
+.stlinks .srow span { flex: 1; min-width: 0; }
+.stlinks .srow small { display: block; color: var(--mut); font-size: 13px; font-weight: 400; }
+.stlinks .srow em { color: var(--mut); font-style: normal; font-size: 13px; }
+.stlinks .srow>svg:last-child { width: 15px; height: 15px; color: var(--mut); }
+.sharewarn { font-size: 15px; line-height: 1.5; }
+.sharewarn+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.setpane .card>.mrow:first-child,.rowcard>.mrow:first-child,.stlinks>.srow:first-child { border-top: 0; }

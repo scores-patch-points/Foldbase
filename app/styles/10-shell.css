@@ -150,46 +150,6 @@ body.immersive #nlgd { display: none; }
   color: var(--mut);
   padding: 14px 8px 4px;
 }
-#side .sidecrumbs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 8px 10px 2px;
-  font-size: 13px;
-  color: var(--mut);
-  flex-wrap: wrap;
-}
-#side .sidecrumbs button {
-  background: none;
-  border: 0;
-  padding: 5px 7px;
-  border-radius: 7px;
-  color: var(--mut);
-  font: inherit;
-  cursor: pointer;
-  max-width: 12em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#side .sidecrumbs button:hover { background: var(--sel); color: var(--ink); }
-#side .sidecrumbs svg {
-  width: 11px;
-  height: 11px;
-  flex: none;
-}
-#side .sidecrumbs .on {
-  color: var(--ink);
-  font-weight: 600;
-  padding: 5px 7px;
-}
-@media (max-width:800px) {
-  #side .sidecrumbs button,#side .sidecrumbs .on {
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-  }
-}
 @media(max-width:800px) {
   aside:where(#side) { width: auto; }
 }
@@ -243,55 +203,6 @@ html:not([data-tint="none"]) aside#side {
     flex: none;
   }
 }
-/* sidebar sections that can be reordered */
-#side .nblock.lifting {
-  background: var(--sel);
-  border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0,0,0,.35);
-  position: relative;
-  z-index: 3;
-}
-#side .navscroll.sorting { user-select: none; -webkit-user-select: none; }
-#side .nblock>.nsec { -webkit-touch-callout: none; }
-/* collapsible sidebar sections */
-#side .nblock { position: relative; }
-#side .ncarb {
-  position: absolute;
-  left: 6px;
-  top: 8px;
-  z-index: 2;
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  background: none;
-  color: var(--mut);
-  border-radius: 8px;
-  cursor: pointer;
-  padding: 0;
-}
-#side .ncarb svg {
-  width: 13px;
-  height: 13px;
-  transition: transform .15s;
-}
-#side .ncarb:hover { background: var(--sel); }
-#side .nblock.shut .ncarb svg { transform: rotate(-90deg); }
-#side .nblock.shut>*:not(.ncarb):not(:nth-child(2)) { display: none; }
-#side .nblock>.nsec { cursor: pointer; }
-#side .nblock>.nsec.nhead { cursor: default; }
-#side .nblock>.nsec { padding-left: 34px; }
-@media (max-width:800px) {
-  #side .ncarb {
-    width: 44px;
-    height: 44px;
-    left: 0;
-    top: 0;
-  }
-}
-/* a rendered page keeps its own light page, in either theme */
 :root:not([data-theme="light"]) #side .newbtn,:root:not([data-theme="light"]) #side .logo { color: #0b1220; }
 #side.nav {
   padding: 0;
@@ -505,10 +416,6 @@ html:not([data-tint="none"]) aside#side {
   min-height: 0;
   overflow-y: auto;
 }
-@media (min-width:801px) {
-  body:not(.showfoot) #side.nav .side-foot .it:not(.footmore):not(.keep):not(.on) { display: none!important; }
-}
-/* a computer keeps Settings, the open page and any row with a warning; the rest wait behind More, so the list above has the room */
 #side .stat {
   margin-left: auto;
   display: flex;
@@ -536,25 +443,10 @@ html:not([data-tint="none"]) aside#side {
   #side .sw .menu { left: 8px; right: 8px; }
   #side .searchbox { margin-top: 6px; }
 }
-html body #side .sw .themebtn {
-  display: inline-flex;
-  flex: none;
-  width: 30px;
-  height: 32px;
-  color: var(--mut);
-}
 @media (min-width:801px) {
   html body #side .brand.sw { gap: 4px; }
   html body #side .sw .swbtn { gap: 6px; }
   html body #side .sw .sidehidebtn { width: 26px; }
-}
-@media (max-width:800px) {
-  /* the space's name keeps its room */
-  html body #side .sw .themebtn {
-    width: 44px;
-    height: 44px;
-    color: var(--ink);
-  }
 }
 html body #side .sw .swbtn { flex: 0 1 auto; }
 #side .swmore {
@@ -618,7 +510,6 @@ html body #side .sw .swbtn { flex: 0 1 auto; }
   }
   #side .brand { min-height: 44px; }
   #side.nav .logo { width: 30px; height: 30px; }
-  body:not(.showfoot) #side .side-foot .it:not(.footmore) { display: none; }
 }
 #side .nhead {
   display: flex;
@@ -1572,5 +1463,90 @@ html body #side .sw .swname svg { flex: none; width: 16px; height: 16px; color: 
   html body #side .brand.sw { flex-wrap: nowrap; }
   html body #side .sw .swbtn { margin-right: 0; }
   html body #side .sw .swname { order: 0; flex: 1 1 auto; min-height: 40px; margin: 0; padding: 4px 9px; gap: 7px; font-size: 14.5px; }
-  html body #side.nav .sw .themebtn { display: none!important; }
+}
+
+/* ---- the simple shell: the word beside the mark when there is one Foldbase, and the person at the foot with one status line ---- */
+#side .swword { white-space: nowrap; }
+#side .nhead>span { flex: 1; }
+#side .avatar { position: relative; }
+#side .avatar .tdot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--s1);
+  background: var(--warn);
+}
+#side .me {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: calc(100% - 24px);
+  margin: 1px 12px;
+  padding: 7px 10px;
+  min-height: 50px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#side .me:hover { background: var(--sel); }
+#side .me.on { background: var(--accbg); }
+#side .me>svg { flex: none; width: 18px; height: 18px; color: var(--mut); }
+#side .mepic {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--accbg);
+  color: var(--acc);
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+#side .mepic img { width: 100%; height: 100%; object-fit: cover; }
+#side .mewho { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+#side .mewho b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#side .mewho .mestat { font-size: 12.5px; color: var(--mut); }
+.mestat.warn,#side .mewho .mestat.warn { color: var(--warn); }
+/* the kinds of thing, as filters over Home */
+.kindbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 14px;
+}
+.kindbar button {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 13px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.kindbar button:hover { background: var(--sel); }
+.kindbar button.on { background: var(--accbg); border-color: transparent; color: var(--acc); font-weight: 600; }
+.dbhead { display: flex; align-items: center; gap: 6px; }
+.dbhead .rowmore { opacity: 1; }
+@media (max-width:800px) {
+  .kindbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 2px -12px 10px; padding: 0 12px; }
+  .kindbar::-webkit-scrollbar { display: none; }
+  .kindbar button { min-height: 44px; }
+  aside#side.legacy #navtoggle { display: flex; }
+}
+@media (min-width:801px) {
+  #side.nav .sw .avatar { display: none; }   /* a computer has the person at the foot */
+}
+@media (max-width:800px) {
+  html body #side .sw .swbtn:has(.swword) { margin-right: auto; }
 }

@@ -162,7 +162,7 @@ test('a member\'s device does not publish: not from the Form screen, not through
   await screen.open();
   await screen.tab('publish');
   assert.ok(!screen.panel().includes('data-do="publish"'), 'there is no button for it');
-  assert.ok(screen.panel().includes('the device that made this space, or one marked there as yours'));
+  assert.ok(screen.panel().includes('the device that made this Foldbase, or one marked there as yours'));
   await screen.press('publish');
   assert.equal(await served(), was);
 });

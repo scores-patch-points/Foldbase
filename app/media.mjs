@@ -87,7 +87,7 @@ export async function pathOf(pc) {
 // ---- the serving side -------------------------------------------------------------------------------------------
 /** answer this space's devices for as long as it runs. `open(id)` -> a Blob of the whole file, or null if this device does not share that id. */
 export function serve({ signal, auth, ice = () => [], open, onViewers = () => {}, pollMs = POLL_MS }) {
-  if (!auth) throw new Error('videos are served only as a device of a space');
+  if (!auth) throw new Error('videos are served only as a device of a Foldbase');
   let on = true; const peers = new Set(); const offers = signal(offerAt(auth.pub));
   const tell = () => onViewers([...peers].filter((p) => p.connectionState === 'connected').length);
   const drop = (pc) => { peers.delete(pc); pc.close(); tell(); };
@@ -147,7 +147,7 @@ export function serve({ signal, auth, ice = () => [], open, onViewers = () => {}
 // ---- the viewing side -------------------------------------------------------------------------------------------
 /** connect to the serving device whose full key is `server` (keeperOf says which). -> { read(id, start, end) -> {bytes, size, mime}, path(), close(), alive() } */
 export async function connect({ signal, server, auth, ice = [], policy = 'all', answerMs = ANSWER_MS, pollMs = 700 }) {
-  if (!auth || !is(HEX64, server) || server === auth.pub || !auth.counts(server)) throw new Error('This device cannot tell that the device with this video is one of this space\u2019s. Open Foldbase on both and let them sync, then try again.');
+  if (!auth || !is(HEX64, server) || server === auth.pub || !auth.counts(server)) throw new Error('This device cannot tell that the device with this video is one of this Foldbase\u2019s. Open Foldbase on both and let them sync, then try again.');
   const pc = new RTCPeerConnection({ iceServers: ice, iceTransportPolicy: policy }), channel = pc.createDataChannel('media'); channel.binaryType = 'arraybuffer';
   const waiting = new Map(); let rid = 0;
   const failAll = (why) => { for (const w of waiting.values()) w.reject(new Error(why)); waiting.clear(); };
@@ -186,7 +186,7 @@ export async function connect({ signal, server, auth, ice = [], policy = 'all', 
     path: () => pathOf(pc),
     read: (id, start, end) => new Promise((resolve, reject) => {
       if (channel.readyState !== 'open') return reject(new Error('the connection closed'));
-      if (!auth.counts(server)) { pc.close(); return reject(new Error('the device with this video is not part of this space any more')); }
+      if (!auth.counts(server)) { pc.close(); return reject(new Error('the device with this video is not part of this Foldbase any more')); }
       const n = ++rid, t = setTimeout(() => { waiting.delete(n); reject(new Error('the other device stopped answering')); }, REQUEST_MS);
       waiting.set(n, { resolve: (v) => { clearTimeout(t); resolve(v); }, reject: (e) => { clearTimeout(t); reject(e); } });
       channel.send(JSON.stringify({ rid: n, id, start, end }));

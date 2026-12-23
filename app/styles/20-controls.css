@@ -11,7 +11,6 @@ svg.i {
   flex: none;
 }
 .pwa-home svg { width: 22px; height: 22px; }
-.themebtn svg { width: 19px; height: 19px; fill: none; }   /* the sun and moon are drawn as outlines (index.html SUN_SVG/MOON_SVG); the universal svg.i rule above fills every OTHER icon solid, which turned these two into a solid blob */
 
 /* ---- widedit ---- */
 .widedit .wid { outline: 1px dashed var(--line2); outline-offset: 3px; }

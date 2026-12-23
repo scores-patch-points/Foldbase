@@ -244,7 +244,7 @@ function gmailSection() {
   const error = GMAIL.error ? '<div class="alert">' + ic('warning') + ' ' + esc(GMAIL.error) + '</div>' : '';
   if (!gmailSigned()) {
     const own = gmailDesk() ? !!(GMAIL.desk && GMAIL.desk.configured) : !!localStorage.getItem('eodb-gmail-client');   // an id typed here can be typed again
-    const say = !gmailDesk() && GMAIL.token ? 'Your Gmail sign-in ran out: a web sign-in lasts about an hour.' : 'Read your inbox here. Read-only, shown on this device, never copied into your space.';
+    const say = !gmailDesk() && GMAIL.token ? 'Your Gmail sign-in ran out: a web sign-in lasts about an hour.' : 'Read your inbox here. Read-only, shown on this device, never copied into your Foldbase.';
     return error + '<div class="note" style="padding:8px 0"><button class="b" onclick="gmailSignIn()">' + ic('envelope') + ' Sign in with Gmail</button> ' + say + (own ? ' <button class="b g" onclick="gmailDialog(\'setup\')">Change setup</button>' : '') + '</div>' + gmailUnreadSection();
   }
   if (GMAIL.items === null && !GMAIL.busy) gmailLoad();

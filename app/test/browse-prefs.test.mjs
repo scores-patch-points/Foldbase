@@ -26,5 +26,5 @@ test('the app\'s own search box, its rows and its Enter use the engine that was 
   assert.ok(page.includes('function bzSetting(k){') && page.includes('const bzOpts=()=>{const s=bzSetting(\'search\');return s?{search:s}:{};};'));
   assert.equal((page.match(/BZC\.classify\([^)]*bzOpts\(\)\)/g) || []).length, 3, 'readRow, webRow and webGo');   // regex-ok: our own source
   assert.ok(!/BZC\.classify\((?:t|text)\)/.test(page), 'no call that ignores the choice');   // regex-ok: our own source
-  assert.ok(page.includes("add('globe','Browse settings: home page and search engine','Browse',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});"));
+  assert.ok(page.includes("add('globe','Browser settings: home page and search engine','Browser',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});"));
 });

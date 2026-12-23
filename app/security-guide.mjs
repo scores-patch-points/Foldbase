@@ -24,16 +24,16 @@ export const OPTIONS = [
   { id: 'device', kind: 'keep', name: 'Only on this device', cells: {
     read: y('Nothing leaves the device.'), who: y('Nobody else is involved.'), when: y('Nobody else is involved.'), where: y('Nothing connects anywhere.'),
     find: y('There is no address to find.'), force: y('There is no one to ask.'),
-    lose: n('If the device is lost or wiped, so is the space, unless it is kept somewhere else too.'), reach: y('Nothing listens for anyone.') } },
+    lose: n('If the device is lost or wiped, so is this Foldbase, unless it is kept somewhere else too.'), reach: y('Nothing listens for anyone.') } },
   { id: 'relay', kind: 'keep', name: 'The Foldbase relay', cells: {
     read: y('It holds locked bytes and no key.'), who: p('It knows no names or accounts, but it can see that several addresses use the same box.'),
     when: n('It sees every time you sync and how big each change is.'), where: n('It sees your network address, unless you come through a VPN.'),
-    find: y('The box can be found only from your space\'s key.'), force: p('It could hand over locked bytes and addresses, never content.'),
-    lose: p('A relay can be wiped or switched off: keep a second copy.'), reach: p('Anyone can reach a public relay, but finding a box needs your space\'s key. A relay that answers only on your VPN is stronger.') } },
+    find: y('The box can be found only from your Foldbase\'s key.'), force: p('It could hand over locked bytes and addresses, never content.'),
+    lose: p('A relay can be wiped or switched off: keep a second copy.'), reach: p('Anyone can reach a public relay, but finding a box needs your Foldbase\'s key. A relay that answers only on your VPN is stronger.') } },
   { id: 'relay-vpn', kind: 'keep', name: 'A relay that answers only on your VPN', cells: {
     read: y('It holds locked bytes and no key.'), who: p('It can see that several VPN addresses use the same box, but no names.'),
     when: n('It sees every time you sync and how big each change is.'), where: p('It sees only your VPN\'s address; whoever runs the VPN can still see yours.'),
-    find: y('The box can be found only from your space\'s key, and only from inside your VPN.'), force: p('It could hand over locked bytes and VPN addresses, never content.'),
+    find: y('The box can be found only from your Foldbase\'s key, and only from inside your VPN.'), force: p('It could hand over locked bytes and VPN addresses, never content.'),
     lose: p('A relay can be wiped or switched off: keep a second copy.'), reach: y('It does not answer anyone outside your VPN.') } },
   { id: 'direct', kind: 'keep', name: 'Straight between your devices', cells: {
     read: y('Locked before it is sent.'), who: p('The relay that introduces them sees which addresses connect.'),

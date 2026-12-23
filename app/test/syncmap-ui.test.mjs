@@ -69,7 +69,7 @@ test('the files card says what is here and where the rest is read from, and neve
   const hold = { policy: 'asked', files: 212, bytes: 480e9, unsized: 0, here: { files: 3, bytes: 1.2e9 }, media: 2, cache: { bytes: 100e6, budget: 256e6 },
     kinds: { video: { files: 150, bytes: 470e9, here: 1, hereBytes: 1e9 }, other: { files: 62, bytes: 10e9, here: 2, hereBytes: 0.2e9 }, audio: { files: 0, bytes: 0, here: 0, hereBytes: 0 } } };
   const html = holdingsCard(hold, h);
-  assert.ok(html.includes('212 files in this space (480 GB)') && html.includes('3 on this device (1.2 GB)'));
+  assert.ok(html.includes('212 files in this Foldbase (480 GB)') && html.includes('3 on this device (1.2 GB)'));
   assert.ok(html.includes('plays as it arrives and is not copied here'));
   assert.ok(html.includes('150 videos') && html.includes('Read on demand') === false && html.includes('Some here'), 'a kind with some held is "Some here"');
   assert.ok(html.includes('100 MB used of 256 MB'));
@@ -90,7 +90,7 @@ test('the sync card says once that every listed device can read everything in th
 test('a mirror is worded as view only, never as behind, and a space of only mirrors says nothing is wrong', () => {
   const m = map([dev('guest.bbbbbbbb', 'mirror', { name: 'Home server', share: 0, lag: 3 })], { level: 'mirrors', counts: { inSync: 0, behind: 0, ahead: 0, diverged: 0, unheard: 0, mirrors: 1 } });
   const html = syncCard(m, h);
-  assert.ok(html.includes('View only') && html.includes('Mirror') && html.includes('Nothing is wrong with it'));
+  assert.ok(html.includes('View only') && html.includes('Nothing is wrong with it'));
   assert.ok(!/Behind|Has not seen/.test(html), 'not called behind');   // regex-ok: asserting on our own labels
   assert.ok(!/NaN|undefined/.test(html));   // regex-ok: asserting on numbers that must not be there
   assert.equal(headline(m).tone, 'off');

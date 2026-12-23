@@ -93,9 +93,9 @@
     const dbs = (D.ws || []).map((w) => { const t = D.tb.filter((x) => x.ws === w.id); return row('database', esc(w.name), t.length + ' table' + (t.length === 1 ? '' : 's') + ' · ' + t.reduce((n, x) => n + x.r.length, 0) + ' rows'); }).join('');
     const r = health && health.report;
     const others = (ENGINE.routeList() || []).filter((x) => x.uri !== route && !x.uri.startsWith('webrtc:')).map((x) => row('broadcast', 'Also syncs through ' + esc(routeName(x.uri)), x.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(x.error || '') + '</span>' : x.ok ? 'Working' : 'Not tried yet')).join('');
-    if (!found) return card('SYNCED DATABASES', '<div class="note u-mb8">None yet. Syncing through your cloud lets your devices reach each other while one is off. It carries everything in this space, locked: the cloud cannot read it.</div>' +
-      (ENGINE.role === 'guest' ? '<div class="note">Only the device that made the space can add this.</div>' : '<button class="b p" onclick="cloudSync(true)">Sync this space through my cloud</button>') + others);
-    return card('SYNCED DATABASES', row('broadcast', 'This space syncs through your cloud', (found.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(found.error || '') + '</span>' : found.ok ? 'Working' : 'Not tried yet') + (r ? ' · ' + r.sync.n + ' locked pieces, ' + size(r.sync.bytes) + ' of ' + size(r.sync.limit) : ''), '<button class="b g" onclick="cloudSync(false)">Stop</button>') + dbs + others);
+    if (!found) return card('SYNCED DATABASES', '<div class="note u-mb8">None yet. Syncing through your cloud lets your devices reach each other while one is off. It carries everything in this Foldbase, locked: the cloud cannot read it.</div>' +
+      (ENGINE.role === 'guest' ? '<div class="note">Only the device that made this Foldbase can add this.</div>' : '<button class="b p" onclick="cloudSync(true)">Sync this Foldbase through my cloud</button>') + others);
+    return card('SYNCED DATABASES', row('broadcast', 'This Foldbase syncs through your cloud', (found.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(found.error || '') + '</span>' : found.ok ? 'Working' : 'Not tried yet') + (r ? ' · ' + r.sync.n + ' locked pieces, ' + size(r.sync.bytes) + ' of ' + size(r.sync.limit) : ''), '<button class="b g" onclick="cloudSync(false)">Stop</button>') + dbs + others);
   }
 
   // Filen, the recommended room: connected once, used by every device of the space and by the cloud. It needs no cloud.
@@ -104,12 +104,12 @@
     const route = (ENGINE.routeList() || []).find((x) => x.uri === 'filen:foldbase');
     const cloudHas = health && health.report && health.report.storage && health.report.storage.kind === 'filen';
     const exposed = (ENGINE.raw() || []).some((e) => e.kind === 'filen-set' && e.body && typeof e.body.json === 'string' && e.body.json);
-    const shared = (exposed ? '<div class="note u-mt8" role="alert"><b>A Filen sign-in was kept in this space in a form that anyone with a link to it could read.</b> It is not used any more. Change your Filen password, and move anything private to a new Filen account: the keys that open your files were readable too.</div>' : '') +
-      '<div class="note u-mt8">The sign-in is kept inside this space, locked to this device and the devices you have marked as yours. People you share the space with cannot read it.</div>';
-    if (s) return card('FILEN', row('archive', 'Connected as ' + esc(s.email || 'your account'), route && route.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(route.error || '') + '</span>' : 'Every device of this space syncs a locked copy to a folder called foldbase.' + (cloudHas ? ' Your cloud stores there too.' : ''), '<button class="b g" onclick="cloudFilen(false)">Disconnect</button>') +
+    const shared = (exposed ? '<div class="note u-mt8" role="alert"><b>A Filen sign-in was kept in this Foldbase in a form that anyone with a link to it could read.</b> It is not used any more. Change your Filen password, and move anything private to a new Filen account: the keys that open your files were readable too.</div>' : '') +
+      '<div class="note u-mt8">The sign-in is kept inside this Foldbase, locked to this device and the devices you have marked as yours. People you share this Foldbase with cannot read it.</div>';
+    if (s) return card('FILEN', row('archive', 'Connected as ' + esc(s.email || 'your account'), route && route.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(route.error || '') + '</span>' : 'Every device of this Foldbase syncs a locked copy to a folder called foldbase.' + (cloudHas ? ' Your cloud stores there too.' : ''), '<button class="b g" onclick="cloudFilen(false)">Disconnect</button>') +
       (mine() && health && health.report && !cloudHas ? '<button class="b p" onclick="cloudFilenToCloud()">Let my cloud store there too</button>' : '') + shared);
     return card('FILEN · RECOMMENDED', '<div class="note u-mb8">Free extra room that locks your files before they leave. Connect it once and all your devices store there.</div>' +
-      (ENGINE.role === 'guest' ? '<div class="note">Only the person who made this space can connect it.</div>' : '<div id="filenbox">' + EODB_STORAGE.fields('filen') + '<button class="b p" onclick="cloudFilen(true)">Connect Filen</button></div>' + shared));
+      (ENGINE.role === 'guest' ? '<div class="note">Only the person who made this Foldbase can connect it.</div>' : '<div id="filenbox">' + EODB_STORAGE.fields('filen') + '<button class="b p" onclick="cloudFilen(true)">Connect Filen</button></div>' + shared));
   }
   window.cloudFilen = async (yes) => {
     if (busy) return;
@@ -125,7 +125,7 @@
         await ENGINE.removeRoute('filen:foldbase'); await appendQ('filen=', { json: '' }); D = fold(); refreshLog(); say = 'Filen disconnected.';
       }
       health = null;
-    } catch (e) { say = e.code === 'LAST_ROUTE' ? 'This is the only way this space syncs, so it cannot be removed.' : e.message; }
+    } catch (e) { say = e.code === 'LAST_ROUTE' ? 'This is the only way this Foldbase syncs, so it cannot be removed.' : e.message; }
     busy = false; redraw();
   };
   window.cloudFilenToCloud = async () => {
@@ -195,7 +195,7 @@
     let h = '<h1>My cloud</h1>';
     if (say) h += '<div class="alert" role="status">' + esc(say) + '</div>';
     if (pending) {
-      h += card('CONNECT', '<div class="note u-mb10">Connect this space to <b>' + esc(host(pending.server)) + '</b>? Say yes only if you just set it up yourself.</div><button class="b p" onclick="cloudAccept()">Connect</button> <button class="b g" onclick="cloudCancel()">Not now</button>');
+      h += card('CONNECT', '<div class="note u-mb10">Connect this Foldbase to <b>' + esc(host(pending.server)) + '</b>? Say yes only if you just set it up yourself.</div><button class="b p" onclick="cloudAccept()">Connect</button> <button class="b g" onclick="cloudCancel()">Not now</button>');
     }
     h += claimCard() + offerCard();
     if (window.cloudDesk) { h += window.cloudDesk.card(); if (!mine()) return h + window.cloudDesk.begin() + filenCard(); }   // the desktop app does the setup itself
@@ -253,7 +253,7 @@
       await ENGINE.setRelayKey('relay:' + found.server, await ownerKeyOf(found));   // before syncing through it is turned on; when already connected, a newer code takes over
       pending = null; health = null; say = had ? 'Already connected.' : 'Connected and registered as an always-on server.';
       // wired in all the way: this space also syncs through it (locked), so other devices reach each other while one is off
-      if (!known && ENGINE.role !== 'guest') { try { await ENGINE.addRoute('relay:' + found.server, DEFAULT_ROUTES); refreshLog(); D = fold(); say += ' This space now syncs through it.'; } catch (e) { say += ' Syncing through it can be turned on below.'; } }
+      if (!known && ENGINE.role !== 'guest') { try { await ENGINE.addRoute('relay:' + found.server, DEFAULT_ROUTES); refreshLog(); D = fold(); say += ' This Foldbase now syncs through it.'; } catch (e) { say += ' Syncing through it can be turned on below.'; } }
     } catch (e) { say = 'Could not connect: ' + (e.message || e) + ' If you just set it up, give it a minute and try again.'; }
     busy = false; redraw();
   }
@@ -277,7 +277,7 @@
     try {
       if (yes) await ENGINE.addRoute('relay:' + a.server, DEFAULT_ROUTES); else await ENGINE.removeRoute('relay:' + a.server);
       refreshLog(); D = fold(); say = ''; health = null;
-    } catch (e) { say = e.code === 'LAST_ROUTE' ? 'This is the only way this space syncs, so it cannot be removed.' : 'Could not change syncing: ' + (e.message || e); }
+    } catch (e) { say = e.code === 'LAST_ROUTE' ? 'This is the only way this Foldbase syncs, so it cannot be removed.' : 'Could not change syncing: ' + (e.message || e); }
     busy = false; redraw();
   };
   window.cloudKind = (v) => { kind = kind === v ? '' : v; say = ''; redraw(); };

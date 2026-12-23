@@ -52,8 +52,8 @@ test('3. the phrase is drawn on the sheet and nowhere else: a card, a form or a 
 test('4. a new device is told how many earlier devices are locked out, and that the phrase still works until it is ended', () => {
   assert.match(COPY.recovery.back(0), /No other device/); assert.match(COPY.recovery.back(1), /1 earlier device is locked out/); assert.match(COPY.recovery.back(3), /3 earlier devices are locked out/);
   const done = recoveredHtml({ retired: ['a', 'b'], others: [{}] }, h);
-  assert.ok(done.includes('2 earlier devices are locked out') && done.includes('1 more space') && done.includes(h.esc(COPY.recovery.backNext)));
-  assert.ok(!recoveredHtml({ retired: [], others: [] }, h).includes('more space'), 'nothing is said about spaces when there are none');
+  assert.ok(done.includes('2 earlier devices are locked out') && done.includes('1 more Foldbase') && done.includes(h.esc(COPY.recovery.backNext)));
+  assert.ok(!recoveredHtml({ retired: [], others: [] }, h).includes('more Foldbase'), 'nothing is said about spaces when there are none');
   assert.ok(recoverFormHtml({}, h).includes('recoveryGo()') && recoverFormHtml({}, h).includes('id="recoverPhrase"'));
   assert.ok(!recoverFormHtml({ busy: true }, h).includes('recoveryGo()'), 'no second press while it works');
   assert.ok(recoverFormHtml({ error: COPY.recovery.errors.NOT_FOUND }, h).includes(h.esc(COPY.recovery.errors.NOT_FOUND)));

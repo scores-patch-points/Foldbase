@@ -16,7 +16,7 @@ test('adding a device defaults to the whole space, read-write', () => {
 });
 
 test('the giver names the device before its code is ever shown', () => {
-  assert.ok(html.includes('What should this device be called?'), 'naming happens before the code is generated');
+  assert.ok(html.includes('Who or what is it for?'), 'naming happens before the code is generated');
 });
 
 test('a mirror is an explicit second choice, not the nudge', () => {

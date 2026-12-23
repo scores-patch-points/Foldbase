@@ -8,7 +8,7 @@ const page = wholePage();
 const home = page.slice(page.indexOf('function vHome(){'), page.indexOf('const homeShown=()=>HS;'));
 
 test('Home has one layout button, always at the top, that moves through list, icons and widgets; there is no filter', () => {
-  assert.ok(!home.includes('class="chips"') && !home.includes('<select') && !page.includes('U.hf'), 'no filter: the sidebar has a place for each kind');
+  assert.ok(!home.includes('class="chips"') && !home.includes('<select') && !page.includes('U.hf'), 'no second filter in the page itself: the kinds are the bar above it (simple-shell.test.mjs)');
   assert.ok(home.includes('listOf(rows)') && home.includes('folderRow(g,') && home.includes('itemRow(x,i,'), 'rows for items and folders');
   assert.ok(page.includes('<div class="hlist">') && page.includes('data-menu="item"') && page.includes('data-menu="folder"'), 'with their menus');
   assert.ok(page.includes("const HOME_LAYOUTS=[['list','List'],['icons','Icons'],['widgets','Widgets']];") && page.includes('function homeNext()'), 'three layouts, one after the other');
@@ -53,7 +53,7 @@ test('one item dropped on another makes a folder, the way a phone home screen do
 });
 
 test('the widgets are a person\'s to arrange: moved, widened, hidden and put back, kept on this device', () => {
-  assert.ok(page.includes("const WTITLES={recent:'Recent',suggested:'Suggested',todo:'To do',calendar:'Calendar',weather:'Weather',space:'This space'}") && page.includes("WKEY='eodb-home-widgets'"), 'a named arrangement, kept per device');
+  assert.ok(page.includes("const WTITLES={recent:'Recent',suggested:'Suggested',todo:'To do',calendar:'Calendar',weather:'Weather',space:'This Foldbase'}") && page.includes("WKEY='eodb-home-widgets'"), 'a named arrangement, kept per device');
   for (const fn of ['widgetMove', 'widgetSpan', 'widgetHide', 'widgetShow', 'widgetEdit']) assert.ok(page.includes('function ' + fn + '('), fn + ' exists');
   assert.ok(page.includes("const hold=makeHold()") && page.includes("closest('.widgrid .wid')"), 'press and hold one to arrange, with the hold the menus use');
   assert.ok(page.includes('class="widdone"') && page.includes('<button class="sronly" onclick="widgetEdit()">Edit widgets</button>'), 'Done to finish, and a way in for a keyboard or screen reader');
@@ -69,13 +69,10 @@ test('a pop-up menu opens downward and right-aligned on a phone too: upward from
   assert.ok(rulesFor(/\.expmenu button/).includes('@media (max-width:800px){.expmenu button{min-height:44px}}'), 'fingers still get their target');   // regex-ok: selectors
 });
 
-test('the menu foot hides behind a More affordance: one row on a phone until asked for, and on a computer that row beside the ones that must stay in view', () => {
-  assert.ok(page.includes("h+='<div class=\"side-foot\">'+footMore()+"), 'the affordance leads the foot');
-  assert.ok(page.includes('function toggleFoot()') && page.includes("classList.toggle('showfoot'"), 'one tap shows them');
-  assert.ok(page.indexOf('\nfunction toggleFoot()') > 0 && page.indexOf('\nfunction toggleFoot()') < page.indexOf('\nfunction side(){'), 'declared outside side(), or the tap cannot reach it');
-  assert.ok(page.includes('body:not(.showfoot) #side.nav .side-foot .it:not(.footmore):not(.keep):not(.on){display:none!important}'), 'a computer keeps the marked rows and the open page');
-  for (const row of [`'<span class="stat warn">Save</span>','keep')`, `ENGINE.branch.open==='main'?'':'keep')`, `'Settings','',netDot(),'keep')`]) assert.ok(page.includes(row), row);
-  assert.ok(page.includes('body:not(.showfoot) #side .side-foot .it:not(.footmore){display:none}'), 'collapsed hides the rows on a phone');
+test('the menu foot is the person and what needs doing: nothing waits behind More', () => {
+  const foot = page.slice(page.indexOf('<div class="side-foot">\'+(ENGINE'), page.indexOf("'sidehide-row')+'</div>'"));
+  assert.ok(foot.includes("ENGINE.branch.open==='main'?''") && foot.includes('meRow()'), 'a branch that is open, and the person, who says when nothing is saved');
+  assert.ok(!page.includes('footMore') && !page.includes('showfoot'), 'the rows that were behind it are in Settings, Tools and history');
 });
 
 test('the empty state is as wide as the search box and the toolbar, not a box that stops short', () => {
@@ -83,10 +80,9 @@ test('the empty state is as wide as the search box and the toolbar, not a box th
   assert.match(rule[0], /max-width:none/); assert.match(rule[0], /width:100%/); assert.match(rule[0], /box-sizing:border-box/); assert.ok(!/max-width:560px/.test(rule[0])); assert.ok(page.includes('.empty .acts{display:flex;justify-content:center;gap:8px}'));   // regex-ok: our own CSS
 });
 
-test('Home, Chat, Devices and Browse are pinned above the part of the menu that scrolls, so they cannot be scrolled out of sight, and they are hidden and shown with it on a phone', () => {
+test('the places are pinned above the part of the menu that scrolls, so they cannot be scrolled out of sight', () => {
   const i = page.indexOf('<div class="navpin">'), j = page.indexOf('</div><div class="navscroll">'); assert.ok(i > 0 && j > i);
-  const pinned = page.slice(i, j); for (const label of ["'house','Home'", "'chat-circle-text','Chat'", "'broadcast','Devices'", "'globe','Browse'"]) assert.ok(pinned.includes(label), label);
-  assert.ok(!pinned.includes("'envelope','Mail'") && !pinned.includes("'note-pencil','Notes'"), 'only the four places');
+  assert.ok(page.slice(i, j).includes('placesNow()'), 'the one list of places (simple-shell.test.mjs says which)');
   for (const rule of ['#side .navpin{flex:none;', '#side .navscroll .it,#side .navpin .it{min-height:32px', 'html body:not(.navopen) #side.nav>.navpin']) assert.ok(page.includes(rule), rule);
 });
 
@@ -119,24 +115,24 @@ test('Connections keeps the forms for other services under Advanced, out of the 
   assert.ok(page.slice(i, j).includes("serviceById('custom')") && page.slice(i, j).includes('Another OpenCode server'), 'both forms are inside it');
 });
 
-test('an account on another service is called a login; "account" is left for Foldbase\'s own', () => {
+test('a site or service you sign in to is a connected app; "account" is left for Foldbase\'s own', () => {
   const people = fs.readFileSync(new URL('../people.js', import.meta.url), 'utf8');
-  assert.ok(page.includes("'users-three','Logins');"), 'the sidebar says Logins');
-  for (const said of ['ADD A LOGIN', 'YOUR LOGINS', 'Calendar login (CalDAV)']) assert.ok(people.includes(said), said);
+  assert.ok(page.includes("['conn','Connected apps','link']"), 'Settings says Connected apps');
+  for (const said of ['SIGN IN TO', 'SIGNED IN TO', 'Calendar login (CalDAV)']) assert.ok(people.includes(said), said);
   assert.ok(!people.includes('ADD AN ACCOUNT') && !people.includes('No account connected yet.'));
 });
 
 test('Logins is a page where you sign in on the service itself; the password-and-helper way is folded under Advanced', () => {
   const people = fs.readFileSync(new URL('../people.js', import.meta.url), 'utf8');
-  assert.ok(page.includes("U.sel==='logins'?vLogins():"), 'drawn in the page, not in a sheet');
+  assert.ok(page.includes("conn:vLogins()+"), 'drawn in Settings, Connected apps, not in a sheet');
   assert.ok(!people.includes("bottomSheet('Logins'") && !people.includes("bottomSheet('Connect '"), 'no pop-up for it');
   assert.ok(people.includes('render(); openPageInBrowser(url);'), 'a tap opens the service\'s own page');
-  assert.ok(people.includes('Advanced: keep a copy of your mail in this space'), 'the older way is still there');
+  assert.ok(people.includes('Advanced: keep a copy of your mail in Foldbase'), 'the older way is still there');
 });
 
 test('projects: a space\'s things gathered, with folders inside; anything can be moved, cloned or entangled between them', () => {
   assert.ok(page.includes('function vProject()') && page.includes("U.sel==='project'?vProject():"), 'a project has its own page');
-  assert.ok(page.includes("SEC_DEFAULT=['projects','drive'"), 'and they lead the sidebar');
+  assert.ok(page.indexOf('<span>Projects</span>') > page.indexOf('<div class="navpin">'), 'and they are in the sidebar, under the places');
   assert.ok(page.includes('body=projectStamp(op,body);') && page.includes('body.projectId===undefined'), 'what is made while in one belongs to it');
   assert.ok(page.includes("['move','Move',") && page.includes("['clone','Clone','A separate copy.") && page.includes("['entangle','Entangle','The same thing in both."), 'the three ways across, each said plainly');
   assert.ok(page.includes("const setEnt=(key,pid,on)=>act('in=',{ref:key,sec:'ent:'+pid,folder:on?pid:''});"), 'an entanglement is the same thing listed twice, not a copy');

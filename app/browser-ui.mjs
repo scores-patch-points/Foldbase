@@ -413,7 +413,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         host.surface && host.note ? el('p', { class: 'bz-mut', text: host.note }) : []],
       tabs: () => [el('h2', { text: 'Tabs' }), ...(b.tabs.length ? b.tabs.map((t) => row(t.title || host_of(t.url) || 'New tab', t.url, () => apply({ t: 'select', id: t.id }), btn('Close tab', '×', () => apply({ t: 'close', id: t.id })))) : [el('div', { class: 'bz-empty', text: 'No tabs open.' })]),
         folded.bookmarks.length ? [el('h3', { text: 'Bookmarks' }), ...folded.bookmarks.slice(0, 8).map((m) => row(m.title || host_of(m.url), host_of(m.url), () => open(m.url)))] : []],
-      bookmarks: () => [el('h2', { text: 'Bookmarks' }), ...(importBookmarks ? [el('div', { class: 'bz-act' }, btn('Bring in bookmarks from another browser', 'Bring in a bookmarks file\u2026', importBookmarks))] : []), ...(folded.bookmarks.length ? folded.bookmarks.map((m) => row(m.title || host_of(m.url), m.url, () => open(m.url), btn('Remove bookmark', 'Remove', () => save(C.write.remove(m.id, 'unbookmark'))))) : [el('div', { class: 'bz-empty', text: 'Nothing bookmarked yet. The ☆ in the address bar keeps a page here, on every device of this space.' })]),
+      bookmarks: () => [el('h2', { text: 'Bookmarks' }), ...(importBookmarks ? [el('div', { class: 'bz-act' }, btn('Bring in bookmarks from another browser', 'Bring in a bookmarks file\u2026', importBookmarks))] : []), ...(folded.bookmarks.length ? folded.bookmarks.map((m) => row(m.title || host_of(m.url), m.url, () => open(m.url), btn('Remove bookmark', 'Remove', () => save(C.write.remove(m.id, 'unbookmark'))))) : [el('div', { class: 'bz-empty', text: 'Nothing bookmarked yet. The ☆ in the address bar keeps a page here, on every device of this Foldbase.' })]),
         el('h3', { text: 'Reading list' }), ...(folded.later.length ? folded.later.map((m) => row(m.title || host_of(m.url), m.url, () => { open(m.url); save(C.write.remove(m.id, 'read')); }, btn('Remove from reading list', 'Remove', () => save(C.write.remove(m.id, 'read'))))) : [el('div', { class: 'bz-mut', text: 'Empty.' })])],
       history: () => {
         const own = has('history') && host.history, list = el('div');
@@ -424,7 +424,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
           list.replaceChildren(...(rows.length ? rows.map(row1) : [el('div', { class: 'bz-empty', text: 'Nothing here.' })]));
         };
         fill();
-        return [el('h2', { text: 'History' }), el('p', { class: 'bz-mut', text: own ? 'This is your browser\'s own history, as it keeps it.' : 'Kept on this device only, never written to your space. Private tabs leave nothing here.' }),
+        return [el('h2', { text: 'History' }), el('p', { class: 'bz-mut', text: own ? 'This is your browser\'s own history, as it keeps it.' : 'Kept on this device only, never written to your Foldbase. Private tabs leave nothing here.' }),
           el('input', { type: 'search', placeholder: 'Search history', value: filter, 'aria-label': 'Search history', oninput: (e) => { filter = e.target.value; fill(); } }),
           el('p', {}, btn('Clear history', 'Clear history', async () => { if (own) await host.clearHistory?.(); history = []; mine.set('bz-history', '[]'); paint(); }, { class: 'btn' })), list];
       },
@@ -458,7 +458,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
           pending = null; paint();
         };
         return [el('h2', { text: 'Logins & passwords' }),
-          el('p', { class: 'bz-mut', text: 'Kept on this computer, sealed with its own key. Filled into the site they belong to, and nowhere else. Never written to your space, never synced.' }),
+          el('p', { class: 'bz-mut', text: 'Kept on this computer, sealed with its own key. Filled into the site they belong to, and nowhere else. Never written to your Foldbase, never synced.' }),
           here ? btn('Save login for this site', `Save the login for ${here}`, ask, { class: 'btn' }) : el('p', { class: 'bz-mut', text: 'Open a site in a normal (not private) tab, sign in, then come back here to save it.' }),
           say, list];
       },
@@ -471,7 +471,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         has('tor') ? el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: 'Browse through Tor' }), el('div', { class: 'bz-mut', text: 'Off unless you turn it on. Off, sites see this computer’s own address, as in any browser. On, new tabs show sites a Tor address instead. A site you have signed in to is the one exception — it already knows who you are, and Tor often just breaks signing in — so that site goes directly, in a profile of its own, every time. Tor has to be running on this computer (or Tor Browser open); if it is not, a tab says so and offers to go on without it. Sites can still recognise this browser by its fingerprint: for that, use Tor Browser.' })),
           el('input', { type: 'checkbox', checked: read('bz-tor', false) === true, 'aria-label': 'Browse through Tor', onchange: (e) => { mine.set('bz-tor', JSON.stringify(e.target.checked)); configure(); paint(); } })) : [],
         choose('startup', 'On start', [['newtab', 'Open a new tab'], ['home', 'Open my home page'], ['restore', 'Reopen the tabs from last time']]),
-        has('send') ? toggle('sendTabs', 'Let my other devices list my open tabs', 'Off by default: what is written to the space cannot be un-written, only hidden. Private tabs are never listed.') : [],
+        has('send') ? toggle('sendTabs', 'Let my other devices list my open tabs', 'Off by default: what is written to this Foldbase cannot be un-written, only hidden. Private tabs are never listed.') : [],
         el('h3', { text: 'What sites may do' }),
         ...(Object.keys(folded.sites).length ? Object.entries(folded.sites).flatMap(([o, perms]) => Object.entries(perms).map(([p, v]) => row(host_of(o), `${v === 'allow' ? 'Allowed' : 'Blocked'}: ${C.PERMISSION_WORDS[p] || p}`, () => {}, btn('Ask again', 'Ask again', () => save(C.write.site(o, p, null)))))) : [el('div', { class: 'bz-mut', text: 'Every site is asked before it uses your camera, microphone, location or notifications. Nothing is allowed ahead of time.' })]),
         has('clear') ? [el('h3', { text: 'Browsing data' }), el('p', {}, btn('Clear cookies and cache', 'Clear cookies and cache', async () => { await host.clear({ cookies: true, cache: true }); notice = { text: 'Cookies and cache cleared.' }; paint(); }, { class: 'btn' }))] : [],

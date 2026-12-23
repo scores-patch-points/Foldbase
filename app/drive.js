@@ -72,7 +72,7 @@ window.dropIn = (op, body) => {
 /* ---- where a file is stored: asked when one is added, whenever there is somewhere besides this device (engine.mjs: nodes, keepAt) ---- */
 const PLACE_KIND = { relay: 'Relay', http: 'Relay', mailbox: 'Mailbox', direct: 'Direct link', reticulum: 'Radio mesh', lxmf: 'Radio mesh', lora: 'Radio gateway' };
 const nodeTitle = (n) => (n.kind === 'device' ? personName({ id: n.dev, name: n.name, device: n.device }) : n.name.endsWith('.workers.dev') ? 'Cloudflare relay' : PLACE_KIND[n.type] || 'Connection');
-const nodeSub = (n) => (n.kind === 'device' ? (n.mirror ? 'View-only mirror' : 'Linked device') : n.name);
+const nodeSub = (n) => (n.kind === 'device' ? (n.mirror ? 'View-only device' : 'Linked device') : n.name);
 /** the ticks: this device (when it holds the file), the places, then the other devices, which are only reached through a place */
 function whereBoxes(nodes, off, here) {
   const places = nodes.filter((n) => n.kind === 'place'), devices = nodes.filter((n) => n.kind === 'device');
@@ -81,7 +81,7 @@ function whereBoxes(nodes, off, here) {
   const row = (n) => '<label class="whr"><input type="checkbox" data-kind="' + n.kind + '" value="' + esc(n.id) + '"' + (off.has(n.id) ? '' : ' checked') + '><span><b>' + esc(nodeTitle(n)) + '</b><small>' + esc(nodeSub(n)) + '</small>' + (n.kind === 'place' ? twin(n) : '') + '</span></label>';
   return (here ? '<label class="whr"><input type="checkbox" checked disabled><span><b>This device</b><small>Always keeps what you add here</small></span></label>' : '') +
     '<div class="gt">PLACES</div>' + places.map(row).join('') + (devices.length ? '<div class="gt">OTHER DEVICES</div>' + devices.map(row).join('') : '') +
-    '<p class="note whnone" hidden>With no place ticked it stays on this device only.</p><p class="note">Other devices get a file through the places you tick. Its name and a short description (such as column or sheet names) go to the whole space either way.</p>';
+    '<p class="note whnone" hidden>With no place ticked it stays on this device only.</p><p class="note">Other devices get a file through the places you tick. Its name and a short description (such as column or sheet names) go to the whole Foldbase either way.</p>';
 }
 function whereWire(box) {
   const sync = () => { const any = !!box.querySelector('input[data-kind="place"]:checked'); for (const i of box.querySelectorAll('input[data-kind="device"]')) i.disabled = !any; box.querySelector('.whnone').hidden = any; };

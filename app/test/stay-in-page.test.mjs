@@ -27,5 +27,5 @@ test('a Foldbase link typed into the search field opens here, not as a web searc
 });
 
 test('the palette reaches Connections', () => {
-  assert.ok(page.includes("add('plug','Connections: log into other services','Settings',()=>{U.sel='profile';U.setsec='conn';render();});"), 'one entry, straight to its Settings section');
+  assert.ok(page.includes("add('plug','Connected apps: log into other services','Settings',()=>{U.sel='profile';U.setsec='conn';render();});"), 'one entry, straight to its Settings section');
 });

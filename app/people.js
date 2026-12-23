@@ -10,7 +10,7 @@ async function pimPut(op, body) {
   const S = window.PIM_SEAL; if (!S || !S.isSealedOp(op) || ENGINE.mirror) return appendQ(op, body);
   if (UNSAVED && !SEEDING && !await keepNow()) return { id: null, body };
   try { const e = await S.put(ENGINE, op, body); refreshLog(); return e; }
-  catch (e) { if (e && e.code === 'NO_PIM_KEY') { alert('This device does not have the key to your mail yet. On the device that made this space, open the network window, check this device\u2019s code, and choose \u201cThis is mine\u201d.'); return { id: null, body }; } throw e; }
+  catch (e) { if (e && e.code === 'NO_PIM_KEY') { alert('This device does not have the key to your mail yet. On the device that made this Foldbase, open the network window, check this device\u2019s code, and choose \u201cThis is mine\u201d.'); return { id: null, body }; } throw e; }
 }
 async function pimAct(op, body) { const e = await pimPut(op, body); D = fold(); render(); return e; }
 let sealBusy = false, sealAt = '';
@@ -63,7 +63,7 @@ const strs = (a) => (Array.isArray(a) ? a : []).map(String);
 const bare = (a) => { const m = /<([^<>\s]+@[^<>\s]+)>/.exec(a) || /([^\s<>"]+@[^\s<>"]+)/.exec(a); return m ? m[1].toLowerCase() : ''; };   // regex-ok: address framing
 const nameOf = (a) => { const s = String(a).replace(/<[^>]*>/g, '').replace(/"/g, '').trim(); return s || bare(a) || 'Unknown'; };   // regex-ok: address framing
 const whenText = (iso) => { const d = new Date(iso); if (!iso || Number.isNaN(d.getTime())) return ''; const n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) }); };
-const setupHint = () => '<div class="empty tight">' + (ENGINE.mirror ? '' : '<button class="b p" onclick="openLogins()">' + ic('plus') + ' Add a login</button>') + '</div>';
+const setupHint = () => '<div class="empty tight">' + (ENGINE.mirror ? '' : '<button class="b p" onclick="openLogins()">' + ic('plus') + ' Connect your email</button>') + '</div>';
 async function copyHelper() {
   if (!mailShareOk()) return; const m = document.getElementById('hmsg');
   // the command carries a fresh invite link: show it as text the person can copy by hand, because the clipboard is not always there (an unfocused document refuses it)
@@ -76,7 +76,7 @@ async function copyHelper() {
   // the pasted command must run as pasted: it carries its own passphrase (the helper's store is encrypted with it, so save the first line for restarts)
   const pw = btoa(String.fromCharCode(...globalThis.crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, '-').replace(/\//g, '_');
   try { const l = await ENGINE.share({ routes: DEFAULT_ROUTES }); const cmd = 'PW="' + pw + '"\nnode app/headless.mjs --dir ./node --passphrase "$PW" --join "' + l + '" --pim';
-    const note = 'Run both lines on the device that stays on, from the app folder — and save the first line, it unlocks the helper every restart. The link opens this whole space, so keep it to yourself.';
+    const note = 'Run both lines on the device that stays on, from the app folder — and save the first line, it unlocks the helper every restart. The link opens this whole Foldbase, so keep it to yourself.';
     try { await navigator.clipboard.writeText(cmd); show(cmd, 'Copied. ' + note); }
     catch (e) { show(cmd, 'The browser would not let the page touch the clipboard, so copy the two lines below by hand. ' + note); }
   }
@@ -105,9 +105,9 @@ function vMail() {
   h += '<div class="dtabs">' + TABS.map(([k, n]) => '<button class="dtab' + (box === k ? ' on' : '') + '" onclick="U.mbox=\'' + k + '\';render()">' + n + (k === 'in' && pools.in.some((t) => t.unread) ? ' <span class="dc">' + pools.in.filter((t) => t.unread).length + '</span>' : k === 'reply' && pools.reply.length ? ' <span class="dc">' + pools.reply.length + '</span>' : '') + '</button>').join('') + '</div>';
   if (P.accts.size > 1) h += '<div class="chips" style="padding:2px 0 6px"><button class="chipb' + (filt ? '' : ' on') + '" onclick="U.macct=\'\';render()">All</button>' + [...P.accts.values()].map((a) => '<button class="chipb' + (filt === a.id ? ' on' : '') + '" onclick="U.macct=\'' + a.id + '\';render()">' + esc(a.label || a.address) + '</button>').join('') + '</div>';
   const seen = ENGINE.people().map((p) => p.name || p.device || 'a device'), S = window.PIM_SEAL, g = S && S.generation(ENGINE);
-  if (g && !S.holdsKey(ENGINE)) h += '<div class="alert">' + ic('lock-simple') + ' This device does not have the key to your mail, so it cannot read or send it. On the device that made this space, open the network window, check this device\u2019s code, and choose \u201cThis is mine\u201d.</div>';
-  else if (g) h += '<div class="note vis">' + ic('lock-simple') + ' Your mail is sealed: only your own devices that were marked as yours, and the helpers you approved, can read it. Mail from before it was sealed stays readable to anyone this space is shared with.</div>';
-  if (!g && P.mail.length && seen.length) h += '<div class="note vis">' + ic('eye') + ' Everything in this space is readable by ' + esc(seen.slice(0, 3).join(', ')) + (seen.length > 3 ? ' and ' + (seen.length - 3) + ' more' : '') + '. <button class="b" onclick="if(confirm(\'Open a new, empty space for mail? Your mail here stays where it is; set up the helper for the new space.\'))switchSpace(createSpace(\'Mail\'))">Use a space of its own</button></div>';
+  if (g && !S.holdsKey(ENGINE)) h += '<div class="alert">' + ic('lock-simple') + ' This device does not have the key to your mail, so it cannot read or send it. On the device that made this Foldbase, open the network window, check this device\u2019s code, and choose \u201cThis is mine\u201d.</div>';
+  else if (g) h += '<div class="note vis">' + ic('lock-simple') + ' Your mail is sealed: only your own devices that were marked as yours, and the helpers you approved, can read it. Mail from before it was sealed stays readable to anyone this Foldbase is shared with.</div>';
+  if (!g && P.mail.length && seen.length) h += '<div class="note vis">' + ic('eye') + ' Everything in this Foldbase is readable by ' + esc(seen.slice(0, 3).join(', ')) + (seen.length > 3 ? ' and ' + (seen.length - 3) + ' more' : '') + '. <button class="b" onclick="if(confirm(\'Open a new, empty space for mail? Your mail here stays where it is; set up the helper for the new Foldbase.\'))switchSpace(createSpace(\'Mail\'))">Use a Foldbase of its own</button></div>';
   if (waiting.length) h += '<div class="note vis">' + ic('hourglass') + ' ' + waiting.length + ' waiting for your mail helper to send ' + (waiting.length === 1 ? 'it' : 'them') + '. It must be running.</div>';
   for (const o of failed) h += '<div class="alert">' + ic('warning') + ' “' + esc(o.subj || '(no subject)') + '” was not sent: ' + esc(P.done[o.id].err || 'unknown') + '</div>';
   if (box === 'out') h += waiting.map((o) => '<div class="lrow"><div class="lmain mrow">' + avatar(strs(o.to)[0] || '?', o.enc ? 'lock-simple' : '') + '<span class="mt"><span class="l1"><b>To ' + esc(strs(o.to).map(nameOf).join(', ')) + '</b><time>sending…</time></span><em>' + esc(o.subj || '(no subject)') + '</em><small>' + esc(o.enc ? 'Encrypted' : String(o.text || '').replace(/\s+/g, ' ').slice(0, 90)) + '</small></span></div></div>').join('');   // regex-ok: tidy whitespace for display
@@ -275,7 +275,7 @@ function compose(replyTo, toList, files) {
     '<input id="cto" class="txt" list="mto" aria-label="To (separate with commas)" placeholder="To" value="' + esc(DRAFT.to) + '" inputmode="email" autocomplete="off">' +
     '<input id="csub" class="txt u-mt8" aria-label="Subject" placeholder="Subject" value="' + esc(DRAFT.subj) + '">' +
     '<textarea id="ctxt" class="txt u-mt8 u-wide" aria-label="Message" rows="8">' + esc(DRAFT.text) + '</textarea>' +
-    '<div id="catts" class="chips u-mt8"></div><select id="cattpick" class="txt u-mt6" aria-label="Attach a file from your space" onchange="attachPick(this)"><option value="">' + (D.files.length ? 'Attach a file…' : 'No files in this space to attach') + '</option>' + D.files.slice().reverse().slice(0, 100).map((f) => '<option value="' + f.hash + '">' + esc(f.name) + ' · ' + fmtSize(f.size || 0) + '</option>').join('') + '</select>' +
+    '<div id="catts" class="chips u-mt8"></div><select id="cattpick" class="txt u-mt6" aria-label="Attach a file from your Foldbase" onchange="attachPick(this)"><option value="">' + (D.files.length ? 'Attach a file…' : 'No files in this Foldbase to attach') + '</option>' + D.files.slice().reverse().slice(0, 100).map((f) => '<option value="' + f.hash + '">' + esc(f.name) + ' · ' + fmtSize(f.size || 0) + '</option>').join('') + '</select>' +
     '<label class="note" style="display:block;margin-top:8px">Protection <select id="cenc" class="txt" style="width:auto" onchange="encHint()"><option value="">None: readable by the mail provider</option><option value="key">Encrypt to their key</option><option value="pw">Encrypt with a password you tell them separately</option></select></label>' +
     '<div id="chint" class="note"></div><div id="cerr" class="note" style="color:var(--bad)"></div>' +
     '<button class="b p wide u-mt8" id="csend" onclick="sendMailNow()">' + ic('arrow-right') + ' Send</button>');
@@ -431,7 +431,7 @@ function calendarsSheet() {
   bottomSheet('Calendars', (list.length ? list.map((x) => { const st = P.subStatus.get(x.id); return '<div class="ver"><label class="calrow"><input type="checkbox" ' + (hide.has(x.id) ? '' : 'checked') + ' onchange="toggleCal(this.dataset.id)" data-id="' + esc(x.id) + '"><i class="cdot" style="background:' + esc(x.color) + '"></i><span><b>' + esc(x.name) + '</b><small>' + (x.kind === 'local' ? 'Kept here' : x.kind === 'ics' ? (st ? (st.ok ? 'Followed · ' + (st.count ?? '') + ' events' : '<span style="color:var(--bad)">' + esc(st.err) + '</span>') : (hostFetch() ? 'Followed · waiting to be read' : 'Followed · waiting for your helper')) : 'From your login') + '</small></span></label>' + (x.kind === 'ics' && !ENGINE.mirror && hostFetch() ? '<button class="b g" aria-label="Refresh ' + esc(x.name) + '" onclick="refreshOne(this.dataset.id)" data-id="' + esc(x.id) + '">' + ic('arrow-clockwise') + '</button>' : '') + (ENGINE.mirror || x.kind === 'caldav' ? '' : '<button class="b g" aria-label="Remove ' + esc(x.name) + '" onclick="removeCalendar(this.dataset.id)" data-id="' + esc(x.id) + '">' + ic('trash') + '</button>') + '</div>'; }).join('') : '<p class="note">No calendars yet.</p>') + (ENGINE.mirror ? '' : '<button class="b p wide u-mt10" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>'));
 }
 function toggleCal(id) { const h = hiddenCals(); if (h.has(id)) h.delete(id); else h.add(id); localStorage.setItem('eodb-cal-hidden', JSON.stringify([...h])); render(); }
-async function removeCalendar(id) { const x = PIM().sources.get(id); if (!x || !confirm('Remove “' + x.name + '” and its events from this space?')) return; await act('retract', { of: x.eid }); for (const e of PIM().events.filter((v) => v.sid === id)) await appendQ('retract', { of: e.eid, why: 'cascade' }); D = fold(); closeM(); render(); }
+async function removeCalendar(id) { const x = PIM().sources.get(id); if (!x || !confirm('Remove “' + x.name + '” and its events from this Foldbase?')) return; await act('retract', { of: x.eid }); for (const e of PIM().events.filter((v) => v.sid === id)) await appendQ('retract', { of: e.eid, why: 'cascade' }); D = fold(); closeM(); render(); }
 function addCalendarSheet(why) {
   bottomSheet('Add a calendar', (why ? '<p class="note">' + esc(why) + '</p>' : '') +
     '<button class="srow" onclick="followSheet()">' + ic('link') + '<span>Follow a link<small>Outlook, holidays, sports: any calendar with an .ics or webcal address</small></span></button>' +
@@ -549,7 +549,7 @@ function mailFacts(hit, q) {
 let MAIL_WARNED = false;
 function mailShareOk() {
   if (MAIL_WARNED) return true; const P = PIM(); if (!P.mail.length && !P.mine) return true;
-  MAIL_WARNED = confirm('This space holds your mail' + (P.mine ? ' and your encrypted key' : '') + '. Anyone who opens a link to this space can read it all.\n\nOnly continue to link your own devices. To share with other people, make a separate space for them.');
+  MAIL_WARNED = confirm('This Foldbase holds your mail' + (P.mine ? ' and your encrypted key' : '') + '. Anyone who opens a link to this Foldbase can read it all.\n\nOnly continue to link your own devices. To share with other people, make a separate Foldbase for them.');
   return MAIL_WARNED;
 }
 
@@ -615,7 +615,7 @@ function approvedHelpers() { return helperStates().filter((h) => h.approved); }
 const isMine = () => ENGINE.role === 'founder' || (typeof ENGINE.members === 'function' && ENGINE.members().some((m) => m.self && m.mine));
 // a space for other people too holds no one's mail: whoever joins reads all of it (engine.setAudience, pim.mjs)
 const forOthers = () => typeof ENGINE.audience === 'function' && ENGINE.audience() !== 'me';
-const FOR_OTHERS = 'This space is for other people too, so your mail is not connected here: everyone who joins reads everything in it. Connect your mail in a space that only your own devices are in.';
+const FOR_OTHERS = 'This Foldbase is for other people too, so your mail is not connected here: everyone who joins reads everything in it. Connect your mail in a Foldbase that only your own devices are in.';
 async function approveHelper(dev) {
   const h = helperStates().find((x) => x.dev === dev); if (!h || !isMine()) return;
   if (!confirm('Let ' + (h.name || 'this device') + ' (' + h.dev.slice(0, 8) + ') hold your mail logins?\n\nIt will be able to read your mail and send as you. Approve only a device that is yours.')) return;
@@ -633,7 +633,7 @@ function helperNote() {
   const who = (h) => esc(h.name || 'a helper') + ' (' + esc(String(h.dev).slice(0, 8)) + ')';
   let html = '';
   if (ok.length) html += '<div class="note">' + ic('check-circle') + ' A login you add is sealed to ' + (ok.length > 1 ? 'each of these devices, and only they can open it' : 'this device, and only it can open it') + ': ' + ok.map((h) => '<b>' + who(h) + '</b>' + (founder ? ' <a onclick="revokeHelper(\'' + h.dev + '\')">stop sharing</a>' : '')).join(' · ') + '.</div>';
-  for (const h of wait) html += '<div class="alert">' + ic('warning') + ' <b>' + who(h) + '</b> is running and has asked to hold your logins' + (h.rekeyed ? ' (it has a new key since you approved it)' : '') + '. Approve it only if it is one of your own devices. ' + (founder ? '<button class="b" onclick="approveHelper(\'' + h.dev + '\')">' + ic('check') + ' Approve</button>' : 'Only the person who made this space can approve a device.') + '</div>';
+  for (const h of wait) html += '<div class="alert">' + ic('warning') + ' <b>' + who(h) + '</b> is running and has asked to hold your logins' + (h.rekeyed ? ' (it has a new key since you approved it)' : '') + '. Approve it only if it is one of your own devices. ' + (founder ? '<button class="b" onclick="approveHelper(\'' + h.dev + '\')">' + ic('check') + ' Approve</button>' : 'Only the person who made this Foldbase can approve a device.') + '</div>';
   if (!all.length) html += '<div class="alert">' + ic('warning') + ' No helper is running yet. On a device of yours that stays on (it can be this computer), run the command below, then come back.<div class="u-mt6"><button class="b" onclick="copyHelper()">' + ic('link') + ' Copy the helper command</button> <span id="hmsg" class="note"></span></div></div>';
   return html;
 }
@@ -673,20 +673,20 @@ function openLogins() { U.lform = null; goSection('logins'); }
 function vLogins() {
   const P = PIM(), kept = loginsKept();
   const row = (name, under, go, side, mark) => '<div class="lgrow"><button class="lgopen"' + (go ? ' onclick="' + go + '"' : ' disabled') + '>' + (mark || ic('globe')) + '<span><b>' + esc(name) + '</b><small>' + under + '</small></span></button>' + side + '</div>';
-  const mine = [...P.accts.values()].map((a) => row(a.label || a.address, esc(a.address) + ' · ' + (a.ok ? 'mail is copied into this space' : '<span style="color:var(--bad)">' + esc(a.err || 'not connected') + '</span>'), '', ENGINE.mirror ? '' : '<button class="b g" aria-label="Remove ' + esc(a.address) + '" onclick="removeAccount(\'' + a.id + '\')">' + ic('trash') + '</button>'))
+  const mine = [...P.accts.values()].map((a) => row(a.label || a.address, esc(a.address) + ' · ' + (a.ok ? 'mail is copied into Foldbase' : '<span style="color:var(--bad)">' + esc(a.err || 'not connected') + '</span>'), '', ENGINE.mirror ? '' : '<button class="b g" aria-label="Remove ' + esc(a.address) + '" onclick="removeAccount(\'' + a.id + '\')">' + ic('trash') + '</button>'))
     .concat(kept.map((x, i) => row(x.name, esc(siteHost(x.url)), 'loginOpen(' + i + ')', '<button class="b g" aria-label="Remove ' + esc(x.name) + ' from this list" title="Remove from this list" onclick="loginForget(' + i + ')">' + ic('x') + '</button>', loginLogo(x.url))));
-  let h = '<h1>Logins</h1><p class="note">Sign in on the service\u2019s own page, as you would in any browser. There is nothing else to set up.</p>';
-  if (mine.length) h += '<div class="gt">YOUR LOGINS</div><div class="card">' + mine.join('') + '</div>';
-  h += '<div class="gt">ADD A LOGIN</div><div class="lgsites">' + loginSites().map((x, i) => '<button class="b" onclick="loginSite(' + i + ')">' + loginLogo(x[1]) + ' ' + esc(x[0]) + '</button>').join('') + '</div>';
+  let h = '<p class="note">Sign in on the service\u2019s own page, as you would in any browser. There is nothing else to set up.</p>';
+  if (mine.length) h += '<div class="gt">SIGNED IN TO</div><div class="card">' + mine.join('') + '</div>';
+  h += '<div class="gt">SIGN IN TO</div><div class="lgsites">' + loginSites().map((x, i) => '<button class="b" onclick="loginSite(' + i + ')">' + loginLogo(x[1]) + ' ' + esc(x[0]) + '</button>').join('') + '</div>';
   h += '<div class="lgany"><input id="lurl" class="txt" placeholder="Another site, e.g. example.com" aria-label="Address of another site" inputmode="url" autocapitalize="off" autocomplete="off" onkeydown="if(event.key===\'Enter\')loginAnother()"><button class="b" onclick="loginAnother()">Open</button></div><div id="lerr" class="note" style="color:var(--bad)" role="status"></div>';
-  if (!(window.foldbaseHost && window.foldbaseHost.browser)) h += '<p class="note">Here a sign-in opens in a new tab and stays in your web browser. The desktop app keeps logins inside Foldbase.</p>';
+  if (!(window.foldbaseHost && window.foldbaseHost.browser)) h += '<p class="note">Here a sign-in opens in a new tab and stays in your web browser. The desktop app keeps sign-ins inside Foldbase.</p>';
   return h + mailCopyHtml();
 }
 function mailCopyHtml() {
   if (ENGINE.mirror) return '';
   const inside = forOthers() ? '<div class="alert">' + ic('warning') + ' ' + esc(FOR_OTHERS) + '</div>'
     : '<p class="note">For mail that Foldbase can search and answer from, a computer of yours that stays on fetches it, using a password your provider makes for this.</p><div class="provs">' + Object.entries(PROV).map(([k, p]) => '<button class="b' + (U.lform === k ? ' p' : '') + '" onclick="addAccount(\'' + k + '\')">' + ic('envelope') + ' ' + esc(p.name) + '</button>').join('') + '</div>' + (PROV[U.lform] ? mailFormHtml(U.lform) : helperNote());
-  return '<details class="lgadv"' + (U.lform ? ' open' : '') + '><summary class="note">Advanced: keep a copy of your mail in this space</summary>' + inside + '</details>';
+  return '<details class="lgadv"' + (U.lform ? ' open' : '') + '><summary class="note">Advanced: keep a copy of your mail in Foldbase</summary>' + inside + '</details>';
 }
 function mailFormHtml(kind) {
   const p = PROV[kind], other = kind === 'other';
@@ -701,13 +701,13 @@ function mailFormHtml(kind) {
 }
 function addAccount(kind) {
   if (!PROV[kind]) return;
-  U.lform = kind; if (U.sel !== 'logins') goSection('logins'); else render();
+  U.lform = kind; if (!(U.sel === 'profile' && U.setsec === 'conn')) goSection('logins'); else render();
   focusId('aaddr');
 }
 async function connectAccount(kind) {
   const say = (t, bad) => { const e = document.getElementById('aerr'); if (e) { e.textContent = t; e.style.color = bad ? 'var(--bad)' : 'var(--mut)'; } };
   if (forOthers()) return say(FOR_OTHERS, true);
-  if (!isMine()) return say('Only the device that made this space, or one it has marked as yours, can add a login, because only those can approve the device that keeps it.', true);
+  if (!isMine()) return say('Only the device that made this Foldbase, or one it has marked as yours, can add a login, because only those can approve the device that keeps it.', true);
   const hs = approvedHelpers(); if (!hs.length) return say(helperStates().length ? 'Approve a helper first: it is listed below.' : 'Start a helper first: copy the command below and run it on the device that stays on.', true);
   const address = bare(document.getElementById('aaddr').value), pass = document.getElementById('apass').value.split(' ').join('').trim(), label = document.getElementById('alabel').value.trim() || address;
   if (!address || pass.length < 8) return say('An email address, and the service password you just made.', true);
@@ -732,7 +732,7 @@ async function connectAccount(kind) {
   } catch (e) { b.disabled = false; say('Could not send it: ' + (e && e.message || e), true); }
 }
 async function removeAccount(id) {
-  const hs = approvedHelpers(); if (!hs.length || !confirm('Remove this login from your helpers? Mail already in your space stays.')) return;
+  const hs = approvedHelpers(); if (!hs.length || !confirm('Remove this login from your helpers? Mail already in your Foldbase stays.')) return;
   for (const h of hs) await pimPut('pim-cred+', { id, to: h.dev, rm: true });
   D = fold(); closeM(); snack('Asked your helpers to remove it');
 }

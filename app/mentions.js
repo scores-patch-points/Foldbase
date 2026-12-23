@@ -74,13 +74,13 @@ function mnFoldHtml(P, read) {
   const folded = P.names.filter((n) => n !== P.surface).map((n) => row(n, reason(n) + said(n) + btn('split', n, 'Not the same'))).join('');
   const apart = (P.apart || []).map((n) => row(n, ' <small>set apart by you</small>' + said(n) + btn('rejoin', n, 'Put back'))).join('');
   if (!folded && !apart) return '';
-  return '<h4>Names the reader folded into this one</h4>' + (folded || '<p class="note">None now.</p>') + (apart ? '<h4>Set apart</h4>' + apart : '') + '<p class="note">Saying "not the same" adds an entry to the space; it does not erase what the reader did, and putting it back adds another.</p>';
+  return '<h4>Names the reader folded into this one</h4>' + (folded || '<p class="note">None now.</p>') + (apart ? '<h4>Set apart</h4>' + apart : '') + '<p class="note">Saying "not the same" adds an entry to this Foldbase; it does not erase what the reader did, and putting it back adds another.</p>';
 }
 /** the buttons' action: write the saying for the page being read and draw the panel again; say so when nothing was written */
 async function mnAct(act, name) {
   if (typeof PR === 'undefined' || !PR) return;
   const id = PR.read.admitted.get(name) || (PR.picked && PR.picked.k === 'n' && PR.read.admitted.get(PR.picked.v)); if (!id) return;
   const r = await mnSay(act === 'split' ? 'deny' : 'affirm', { read: PR.read, surface: name, referent: id, source: PR.id, why: act === 'split' ? 'said not the same' : 'put back' });
-  if (!r.ok && typeof snack === 'function') snack('Nothing was written: the space is not saved.');
+  if (!r.ok && typeof snack === 'function') snack('Nothing was written: this Foldbase is not saved.');
   if (typeof prRepaint === 'function') prRepaint();
 }

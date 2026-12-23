@@ -9,7 +9,7 @@ import vm from 'node:vm';
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const page = read('index.html');
 const block = page.slice(page.indexOf('const TRAIL=[];'), page.indexOf('function render(){queueMicrotask('));
-const SECS = ['profile', 'devices', 'who', 'conn', 'backup', 'security', 'look', 'more'];
+const SECS = ['profile', 'conn', 'devices', 'recovery', 'security', 'look', 'backup', 'tools', 'more', 'who'];
 
 function app(hash = '#s=abcd2345', path = '/sub/path/') {
   const location = { pathname: path, search: '', hash };
