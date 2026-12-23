@@ -7,6 +7,13 @@ The interface and meaning layer over a pharos. The prototype is in [`facade/`](f
 
 Tests run on your own computer: the commands are in [`AGENTS.md`](AGENTS.md#run). GitHub only publishes foldbase.org and runs nothing else; do not add workflows or bots ([why](AGENTS.md#github-serves-the-website-and-runs-nothing-else)).
 
+## No wrong door
+Every repo of the Fold is a door into the whole: there is **no wrong door**. Whichever one you land in, these two answers are the same. The map: https://github.com/scores-patch-points/scores-patch-points.
+- **To read a text:** there is one reader, Pāṇini: `readDocument` in `reader/reading.js` of [Panini](https://github.com/scores-patch-points/Panini). It turns a text into EOT, with kāraka roles and referents. It refuses to read unless the hyperlexicon answers: get the hyperlexicon running, never switch it off. No other repo owns a reader, and any other way of reading you find is old.
+- **To install and start everything:** install Elinor, from [scores-patch-points/elinor](https://github.com/scores-patch-points/elinor) (private: ask for access), and follow its README. Do not put the parts together by hand. The parts stand alone, write to one shared log, Pharos, and do not call each other; an Elinor instance joins them.
+
+**Here** is Foldbase, an app over the log. It owns no reader; `app/panini-bridge.mjs` asks Panini.
+
 ## Use Foldbase from an AI assistant
 
 `foldbase-mcp` gives Claude, or any other [MCP](https://modelcontextprotocol.io) client, a Foldbase space: its databases, tables, notes, documents, files and forms. It needs Node 18 or later and git. There is nothing to install.
