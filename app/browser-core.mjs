@@ -298,10 +298,11 @@ export function suggest(q, { bookmarks = [], tabs = [], history = [] } = {}, lim
  *   { t: 'sync' }                           something outside the UI changed the host's own store (bookmarks, history), so read them again
  */
 export const HOST_METHODS = ['features', 'surface', 'open', 'close', 'show', 'navigate', 'action', 'subscribe'];
-export const FEATURES = ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'cookies', 'print', 'history', 'bookmarks', 'clear', 'send', 'signins'];
+export const FEATURES = ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'cookies', 'print', 'history', 'bookmarks', 'clear', 'send', 'signins', 'watch'];
 // Optional host members the UI uses when the feature is named: mount(hole), bounds({x,y,width,height,visible}), list() -> { tabs, active }, find(id, text, {forward, next}),
 // findStop(id), select(id)/move(id, to)/pin(id, on) (a host that owns its tabs, surface false), history(q, limit) -> rows and clearHistory() (feature 'history': the host keeps the history itself), zoom(id, 'in'|'out'|'reset', factor) (the factor to land on, already stepped), configure({ keep }) (whether a normal tab keeps its profile), dispose() (the screen is gone: close every page), print(id), answer(request, allow), download(id, 'cancel'|'open'|'show'), clear({cookies, cache}), signin(id, 'use'|'always'|'sometimes'|'keep'|'no'|'leave') -> words when it could not be done, signins() -> [{ key, always }] and
-// keptSignin(site, 'always'|'sometimes'|'forget') (feature 'signins': every tab keeps its cookies to itself, and a sign-in is kept apart; the host's patch `signin` is { site, state: 'saved'|'using'|'ask'|'temp'|'ended'|'', kept, always, tor }), about (a line or lines), note (a line for the new tab page).
+// keptSignin(site, 'always'|'sometimes'|'forget') (feature 'signins': every tab keeps its cookies to itself, and a sign-in is kept apart; the host's patch `signin` is { site, state: 'saved'|'using'|'ask'|'temp'|'ended'|'', kept, always, tor }), watch(id, on) and doing(id) -> what
+// app/page-doing.mjs puts into words (feature 'watch': the page is watched only between watch(id, true) and watch(id, false)), about (a line or lines), note (a line for the new tab page).
 
 /** what a host still has to provide to be usable; empty when it is complete */
 export const missing = (host) => HOST_METHODS.filter((m) => host == null || host[m] === undefined);

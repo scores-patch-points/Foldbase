@@ -7,6 +7,7 @@
 // `space` is the app's engine, when there is one: bookmarks, settings and site decisions then sync to every device of the space as they are made.
 // With none, the same entries are kept in `store` (localStorage fits). History stays on the device either way, and nothing at all is kept for a private tab.
 import * as C from './browser-core.mjs';
+import { tell as tellDoing } from './page-doing.mjs';
 
 const CSS = `
 .bz{--bg:#17171a;--s:#1c1c20;--s2:#26262c;--line:#2e2e33;--fg:#f4f4f6;--mut:#9d9da8;--acc:#8ab4ff;--priv:#b69cff;--bad:#ff8a80;position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:var(--bg);color:var(--fg);font:14px/1.4 Inter,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color-scheme:dark}
@@ -63,6 +64,13 @@ const CSS = `
 .bz-flow{display:flex;gap:10px;padding:3px 0;border-top:1px solid var(--line);align-items:baseline}
 .bz-flow .d{width:12px;flex:none;color:var(--acc)}.bz-flow .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bz-flow .n{flex:none;color:var(--mut)}
+.bz-side{position:absolute;top:0;right:0;bottom:0;width:min(380px,50%);box-sizing:border-box;overflow:auto;padding:14px 16px 28px;background:var(--bg);border-left:1px solid var(--line)}
+.bz-body.with-side .bz-hole{right:min(380px,50%)}
+.bz-side header{display:flex;align-items:center;gap:8px;margin-bottom:10px}.bz-side header b{flex:1;font-size:15px}.bz-side header button{width:28px;height:28px;font-size:16px}
+.bz-say{margin:0 0 10px;padding:8px 10px;border-left:3px solid var(--line);background:var(--s);border-radius:0 8px 8px 0}.bz-say.is-bad{border-color:var(--bad)}.bz-say .bz-mut{margin-top:3px}
+.bz-side .btn{padding:4px 10px;border:1px solid var(--line);margin:6px 6px 0 0}
+.bz-side details{border-top:1px solid var(--line);padding:7px 0}.bz-side summary{cursor:pointer;overflow-wrap:anywhere}.bz-side .flag{margin-left:6px;padding:1px 7px;border:1px solid var(--bad);border-radius:9px;color:var(--bad);font-size:11.5px;white-space:nowrap}
+.bz-side h4{margin:9px 0 3px;font-size:11.5px;color:var(--mut);font-weight:600}.bz-side .flag.own{border-color:var(--line);color:var(--mut)}.bz-seen{padding:3px 0;font-size:13px;overflow-wrap:anywhere}
 `;
 
 const ICON_OK = /^(?:data:image\/(?:png|jpeg|gif|webp|x-icon|svg\+xml);|https:\/\/)/; // regex-ok: where an icon may come from
@@ -160,8 +168,8 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   };
   const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '←', onExit) : null, back, fwd, reload, homeBtn, el('div', { class: 'bz-addr' }, input, suggEl), who, ext, star, more);
   const noteEl = el('div'), findEl = el('div', { hidden: true }), bmEl = el('div', { hidden: true });
-  const hole = el('div', { class: 'bz-hole' }), panelEl = el('div', { class: 'bz-panel' });
-  const body = el('div', { class: 'bz-body' }, hole, panelEl);
+  const hole = el('div', { class: 'bz-hole' }), panelEl = el('div', { class: 'bz-panel' }), sideEl = el('aside', { class: 'bz-side', 'aria-label': 'What this page is doing', hidden: true });
+  const body = el('div', { class: 'bz-body' }, hole, panelEl, sideEl);
   root.replaceChildren(el('div', { class: 'bz' }, tabsEl, barEl, trafList, noteEl, findEl, bmEl, body));
   const shell = root.firstChild;
 
@@ -172,7 +180,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     b = C.reduce(b, a);
     if (a.t !== 'sync') {
       for (const t of b.tabs) if (!prev.tabs.some((p) => p.id === t.id)) { const h = t.url ? loadable(t.url) : { url: '' }; if (h.offer) offers.set(t.id, h.offer); host.open({ id: t.id, url: h.url, private: t.private, from: t.from, using: t.using }); }
-      for (const p of prev.tabs) if (!b.tabs.some((t) => t.id === p.id)) { host.close(p.id); offers.delete(p.id); }
+      for (const p of prev.tabs) if (!b.tabs.some((t) => t.id === p.id)) { host.close(p.id); offers.delete(p.id); doingOn.delete(p.id); }
     }
     if (!host.surface) { // a host that owns its tabs (the browser's own) is told what was done to them; it answers with what they now are
       if (a.t === 'select') host.select?.(a.id);
@@ -186,7 +194,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     later('announce', 3000, announce);
   }
   const visibleId = () => (shown() || menu || sugg.length ? null : b.active); // a native page view paints over the DOM, so it steps aside for anything drawn over it
-  const sync = () => { if (host.surface) host.show(visibleId()); };
+  const sync = () => { if (host.surface) host.show(visibleId()); syncDoing(); };
   const act = (what) => { const t = tab(); if (t) { if (what === 'reload') offers.delete(t.id); host.action(t.id, what); } };
   const newTab = (opts = {}) => apply({ t: 'open', url: opts.url ?? '', private: !!opts.private, background: !!opts.background, from: opts.from });
 
@@ -209,6 +217,8 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     if (ev.t === 'tab') {
       apply({ t: 'update', id: ev.id, patch: ev.patch });
       const t = b.tabs.find((x) => x.id === ev.id);
+      if (ev.id === watched && ev.patch.loading === true) { doing = null; drawDoing(); }
+      if (ev.id === watched && ev.patch.loading === false) later('doing', 1200, lookDoing);   // most of what a page does, it starts just after it has loaded
       // a page that failed to load was not visited
       if (t && ev.patch.loading === false && !t.error && !t.private && settings().keep && t.url) { history = C.visit(history, t); later('history', 800, () => mine.set('bz-history', JSON.stringify(history))); }
     } else if (ev.t === 'tabs') apply({ t: 'sync', tabs: ev.tabs, active: ev.active });
@@ -246,6 +256,35 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     ];
   }
 
+  // ---- what this page is doing: one panel for each tab it was opened on; the host watches a page only while its panel is on the screen ----------------
+  const doingOn = new Set(); let watched = '', doing = null, looking = 0;   // doing: what was last seen, { id, url, said }
+  function syncDoing() {
+    if (!has('watch')) return;
+    const open = !shown() && !!b.active && doingOn.has(b.active);
+    sideEl.hidden = !open; body.classList.toggle('with-side', open);
+    const want = open && sideEl.offsetWidth > 0 ? b.active : '';   // not while another part of the app is in front
+    if (want === watched) return;
+    if (watched) host.watch(watched, false);
+    watched = want; if (doing && doing.id !== want) doing = null;
+    if (want) { drawDoing(); host.watch(want, true).then(() => lookDoing()); }
+  }
+  async function lookDoing() {
+    const id = watched, turn = ++looking; if (!id) return;
+    const raw = await host.doing(id).catch(() => null); if (turn !== looking || id !== watched) return;
+    doing = { id, said: raw ? tellDoing(raw) : null, fromStart: !!raw?.fromStart }; drawDoing();
+  }
+  function drawDoing() {
+    const said = doing?.said, was = new Set([...sideEl.querySelectorAll('details[open]')].map((d) => d.dataset.who));
+    const again = btn('Reload the page and watch it from the start', 'Reload and watch', () => { doing = null; drawDoing(); act('reload'); }, { class: 'btn' });
+    sideEl.replaceChildren(el('header', {}, el('b', { text: 'What this page is doing' }), btn('Look again', '\u21bb', lookDoing), btn('Close what this page is doing', '\u00d7', () => command('doing'))),
+      ...(!said ? [el('div', { class: 'bz-mut', role: 'status', text: doing ? 'There is no web page here to look at.' : 'Looking\u2026' })] : [
+        ...said.gaps.map((g) => el('div', { class: 'bz-say', text: g })),
+        ...said.lines.map((l) => el('div', { class: `bz-say is-${l.tone}` }, el('div', { text: l.text }), l.detail ? el('div', { class: 'bz-mut', text: l.detail }) : null, l.tone === 'ask' ? again : null)),
+        ...said.groups.map((g) => el('details', { 'data-who': g.name, open: was.has(g.name) }, el('summary', {}, el('span', { text: g.name }), el('span', { class: 'bz-mut', text: ` \u00b7 ${g.rows.length}` }), ...g.flags.map((f) => el('span', { class: `flag${g.first ? ' own' : ''}`, text: f }))),
+          ...['Fingerprinting', 'Listening', 'Asking for', 'Talking to', 'Remembering'].flatMap((what) => { const rows = g.rows.filter((r) => r.what === what), most = 60; return rows.length ? [el('h4', { text: what }), ...rows.slice(0, most).map((r) => el('div', { class: 'bz-seen' }, el('div', { text: r.title }), el('div', { class: 'bz-mut', text: r.sub }))), rows.length > most ? el('div', { class: 'bz-mut', text: `and ${rows.length - most} more` }) : null] : []; }))),
+        el('p', { class: 'bz-mut', text: 'Seen on this computer, just now, and kept nowhere. What you type is not looked at.' })]));
+  }
+
   // ---- commands: one list, reached from the keyboard, the menu and the host (a key pressed inside a page the host draws) ------------------------
   function command(name, arg) {
     const t = tab();
@@ -259,6 +298,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       case 'back': case 'forward': case 'reload': case 'stop': return act(name);
       case 'hardreload': return t && host.action(t.id, 'hardReload');
       case 'find': if (!has('find')) return; findOpen = true; paintFind(); return findEl.querySelector('input')?.select();
+      case 'doing': if (!t || !has('watch')) return; if (doingOn.has(t.id)) doingOn.delete(t.id); else doingOn.add(t.id); panel = null; sync(); return paint();
       case 'bookmark': return t?.url && toggleBookmark(t);
       case 'later': return t?.url && save(C.write.later(t));
       case 'zoom-in': case 'zoom-out': case 'zoom-reset': return t && has('zoom') && host.zoom(t.id, name.slice(5), C.zoomStep(t.zoom, name.slice(5)));
@@ -293,7 +333,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     if (host.surface) host.bounds?.({ ...rectOf(hole), visible: !shown() && !menu && !sugg.length });
   }
   const rectOf = (n) => { const r = n.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; };
-  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => host.surface && host.bounds?.({ ...rectOf(hole), visible: !shown() && !menu && !sugg.length })) : null;
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (!host.surface) return; host.bounds?.({ ...rectOf(hole), visible: !shown() && !menu && !sugg.length }); syncDoing(); }) : null;
   ro?.observe(hole);
   const onScroll = () => host.surface && host.bounds?.({ ...rectOf(hole), visible: !shown() && !menu && !sugg.length });
   globalThis.addEventListener?.('resize', onScroll);
@@ -550,7 +590,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     const list = items || [
       ['New tab', `${KEY()}T`, () => command('newtab')], has('private') ? ['New private tab', `${KEY()}⇧N`, () => command('newprivate')] : null, b.closed.length ? ['Reopen closed tab', `${KEY()}⇧T`, () => command('reopen')] : null, 'hr',
       has('find') ? ['Find in page', `${KEY()}F`, () => command('find')] : null, has('zoom') ? ['Zoom in', `${KEY()}+`, () => command('zoom-in')] : null, has('zoom') ? ['Zoom out', `${KEY()}−`, () => command('zoom-out')] : null, has('zoom') ? ['Actual size', `${KEY()}0`, () => command('zoom-reset')] : null, has('print') ? ['Print…', `${KEY()}P`, () => command('print')] : null,
-      tab()?.url ? ['Save to reading list', '', () => command('later')] : null, tab()?.signin && !tab().signin.state ? ['Keep my sign-in for this site', '', () => signin('keep')] : null, 'hr',
+      tab()?.url ? ['Save to reading list', '', () => command('later')] : null, tab()?.signin && !tab().signin.state ? ['Keep my sign-in for this site', '', () => signin('keep')] : null, has('watch') && tab()?.url ? [doingOn.has(b.active) ? 'Close what this page is doing' : 'What this page is doing', '', () => command('doing')] : null, 'hr',
       has('bookmarks') ? ['Bookmarks', '', () => command('panel', 'bookmarks')] : null, ['History', `${KEY()}Y`, () => command('panel', 'history')], has('downloads') ? ['Downloads', `${KEY()}J`, () => command('panel', 'downloads')] : null, PW() ? ['Logins & passwords', '', () => command('panel', 'passwords')] : null, canSeeTraffic ? ['Data in and out', '', () => showTraffic(!trafOpen)] : null, ['Settings', '', () => command('panel', 'settings')],
     ];
     const m = el('div', { class: 'bz-menu', role: 'menu' }, ...list.filter(Boolean).map((i) => (i === 'hr' ? el('hr') : el('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); i[2](); } }, el('span', { text: i[0] }), el('span', { class: 'k', text: i[1] })))));
