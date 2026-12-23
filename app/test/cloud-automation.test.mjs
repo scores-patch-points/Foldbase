@@ -32,7 +32,7 @@ const sealedHeaders = { 'Content-Type': 'application/x-foldbase-sealed' };
 
 test('without an automation the Worker is given no key and sends nothing', { skip }, async () => {
   const s = await setUp(), key = await F.newInboxKey();
-  await s.send(await F.sealReply(key.pub, s.A, { sid: F.randomHex(12), answers: { f1: 'Ada' } }), sealedHeaders);
+  await s.send(await F.sealWith(key.pub, s.A, { sid: F.randomHex(12), answers: { f1: 'Ada' } }), sealedHeaders);
   assert.equal(s.got.length, 0);
   assert.deepEqual(await s.c.automation(s.A), { on: false });
 });
@@ -40,8 +40,8 @@ test('without an automation the Worker is given no key and sends nothing', { ski
 test('switched on, a form answer is opened and sent on, with question titles; the key is not stored readable; switched off, it is gone', { skip }, async () => {
   const s = await setUp(), key = await F.newInboxKey();
   assert.equal((await s.c.setAutomation(s.A, { name: 'send', graph: s.post, key: key.priv, titles: { f1: 'Name' } })).on, true);
-  for (const row of s.env.DB.raw.prepare('SELECT sealed FROM automations').all()) assert.ok(!Buffer.from(row.sealed).includes(key.priv.d));
-  await s.send(await F.sealReply(key.pub, s.A, { sid: F.randomHex(12), answers: { f1: 'Ada' } }), sealedHeaders);
+  for (const row of s.env.DB.raw.prepare('SELECT sealed FROM automations').all()) assert.ok(!Buffer.from(row.sealed).includes(key.priv));
+  await s.send(await F.sealWith(key.pub, s.A, { sid: F.randomHex(12), answers: { f1: 'Ada' } }), sealedHeaders);
   assert.deepEqual(s.got.map((g) => [g.url, g.mark, JSON.parse(g.body)]), [['/hook', '1', { Name: 'Ada' }]]);
   assert.equal((await s.c.items()).length, 1, 'the answer still waits for the app, sealed');
   const st = await s.c.automation(s.A); assert.deepEqual([st.ok, st.runs], [true, 1]);

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { startRelay } from '../relay.mjs';
 import { serve as startInbox } from '../inbox/server.mjs';
-import { sealReply, randomHex } from '../forms.mjs';
+import { sealWith, randomHex } from '../forms.mjs';
 import { offerCode } from '../keys/ins-figure/link.mjs';
 import { mcpClient, children } from './mcp-client.mjs';
 
@@ -93,7 +93,7 @@ test('an assistant drives the app from nothing: space, tables, rows, notes, file
   assert.ok(page.includes('What did you plant?'));
   const at = page.lastIndexOf(')({"id":'), cfg = JSON.parse(page.slice(at + 2, page.indexOf(', async function sealReply', at)));
   const fieldId = (title) => cfg.def.pages[0].elements.find((q2) => q2.title === title).name;
-  const sealed = await sealReply(cfg.pub, cfg.id, { sid: randomHex(12), at: Date.now(), answers: { [fieldId('Name')]: 'Sorrel', [fieldId('Beds')]: 1 } });
+  const sealed = await sealWith(cfg.pub, cfg.id, { sid: randomHex(12), at: Date.now(), answers: { [fieldId('Name')]: 'Sorrel', [fieldId('Beds')]: 1 } });
   assert.equal((await fetch(`${inboxUrl}${cfg.submit}`, { method: 'POST', headers: { 'content-type': 'application/x-foldbase-sealed' }, body: sealed })).status, 201);
   assert.equal((await maker.call('list_forms')).forms[0].answers_waiting, 1);
   assert.equal((await maker.call('collect_form_answers')).added, 1);

@@ -19,7 +19,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { sealReply } from '../forms.mjs';
+import { sealWith, PAD_SIZES, SEALED_OVERHEAD } from '../forms.mjs';
 
 const HOUR = 3600_000;
 const OWNER_ONLY = 'only the owner’s devices can open an address or change its page';
@@ -29,7 +29,7 @@ const ID = /^[a-f0-9]{32}$/, ITEM = /^[a-f0-9]{32}\.[a-f0-9]{24}$/, HEX64 = /^[a
 export const LIMITS = { item: 5 * 1024 * 1024, page: 16 * 1024 * 1024, waiting: 5000, waitingBytes: 500 * 1024 * 1024, posts: 30, windowMs: 10 * 60_000 };
 // the only request headers kept (sealed with the body): what a receiver needs to check a webhook is real. Never an address or a browser name.
 const KEPT = ['x-hub-signature-256', 'stripe-signature', 'x-github-event', 'x-signature'];
-const SIZES = [[4608, 'up to 4 KB'], [16896, 'up to 16 KB'], [66048, 'up to 64 KB'], [262656, 'up to 256 KB'], [1049088, 'up to 1 MB'], [4194816, 'up to 4 MB'], [Infinity, 'over 4 MB']];
+const SIZES = [...PAD_SIZES.map((n, i) => [n + SEALED_OVERHEAD + 512, ['up to 4 KB', 'up to 16 KB', 'up to 64 KB', 'up to 256 KB', 'up to 1 MB', 'up to 4 MB'][i]]), [Infinity, 'over 4 MB']];   // a padded reply plus what sealing adds, and 512 bytes of room (forms.mjs)
 const PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data:; media-src data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'";
 
 export const ABOUT = {
@@ -124,7 +124,7 @@ export function serve(opts = {}) {
       if (!sealedAlready) {
         const text = bytes.toString('utf8'), isText = Buffer.from(text, 'utf8').equals(bytes);
         const headers = Object.fromEntries(KEPT.filter((h) => req.headers[h]).map((h) => [h, String(req.headers[h]).slice(0, 500)]));
-        sealed = Buffer.from(await sealReply(inbox.pub, address, { at: now(), type, headers, ...(isText ? { text } : { base64: bytes.toString('base64') }) }));
+        sealed = Buffer.from(await sealWith(inbox.pub, address, { at: now(), type, headers, ...(isText ? { text } : { base64: bytes.toString('base64') }) }));
       }
       const held = itemsOf(rec.inbox);
       if (held.length >= limits.waiting || held.reduce((n, f) => n + fs.statSync(at('items', rec.inbox, f)).size, 0) + sealed.length > limits.waitingBytes) { note('refused'); return fail(res, 429, 'this inbox is full'); }
@@ -185,7 +185,7 @@ export function serve(opts = {}) {
         if (!operator || !same(bearer(req), operator)) return fail(res, 401, 'the operator token is needed to open an inbox');
         return body(req, res, 4096, (b) => {
           const v = JSON.parse(b);
-          if (!ID.test(v.id) || !HEX64.test(v.secretHash) || (v.ownerHash !== undefined && (!HEX64.test(v.ownerHash) || v.ownerHash === v.secretHash)) || !v.pub || v.pub.kty !== 'EC' || v.pub.d) return fail(res, 400, 'not an inbox');
+          if (!ID.test(v.id) || !HEX64.test(v.secretHash) || (v.ownerHash !== undefined && (!HEX64.test(v.ownerHash) || v.ownerHash === v.secretHash)) || typeof v.pub !== 'string' || !/^xw1\.[0-9a-f]{2432}$/.test(v.pub)) return fail(res, 400, 'not an inbox');   // a hybrid public key, nothing more: a private half is 64 hex digits and does not match
           const file = at('inboxes', `${v.id}.json`);
           if (fs.existsSync(file)) return fail(res, 409, 'that inbox exists');
           fs.writeFileSync(file, JSON.stringify({ secretHash: v.secretHash, ...(v.ownerHash ? { ownerHash: v.ownerHash } : {}), pub: v.pub }), { mode: 0o600 });

@@ -98,11 +98,6 @@ function vmFilesRows(list) {
     };
   });
 }
-/** Home: the items homeItems made, in the order Home shows them */
-function vmHomeRows(items, folders = []) {
-  const dirs = folders.map((g) => ({ icon: ic('folder'), go: "goFolder('home','" + g.id + "')", m: { menu: 'folder', key: g.id }, v: { name: g.name, kind: 'Folder', where: '', changed: undefined } }));
-  return dirs.concat(items.map((x, i) => ({ icon: ic((KINDS.find((k) => k[0] === x.k) || [])[3] || 'file-text'), go: 'openItem(' + i + ')', away: x.extra === 'not on this device', m: { menu: 'item', k: x.k, key: x.key, sec: 'home' }, v: { name: x.name, kind: vmKind[x.k] || x.k, where: x.extra || '', changed: x.ts } })));
-}
 /** Notes, Documents, Spreadsheets: the documents a part lists; a note is named by its title, or by what it says first */
 function vmDocRows(list, sec) {
   const when = vmWhen();

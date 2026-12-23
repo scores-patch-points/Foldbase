@@ -16,7 +16,7 @@ test('a form made from a table asks what a stranger can answer, named by field i
 });
 
 test('a reply opens only with the form key, only for that form, and not if altered', async () => {
-  const a = await F.newInboxKey(), b = await F.newInboxKey(), sealed = await F.sealReply(a.pub, ID, { sid: sid(), answers: { f1: 'SECRET-NAME' } });
+  const a = await F.newInboxKey(), b = await F.newInboxKey(), sealed = await F.sealWith(a.pub, ID, { sid: sid(), answers: { f1: 'SECRET-NAME' } });
   assert.equal((await F.openReply(a.priv, ID, sealed)).answers.f1, 'SECRET-NAME');
   assert.equal(await F.openReply(b.priv, ID, sealed), null);
   assert.equal(await F.openReply(a.priv, 'cd'.repeat(16), sealed), null);

@@ -272,6 +272,9 @@ export function admission(inner, h, keptFn, roots = {}) {
 export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
+  // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
+  const scopeHook = (op, name) => { const d = K.descriptor(op); return d && d.scope && d.scope[name] ? d.scope[name] : null; };
+  const databaseOf = (e) => { const f = e && e.body ? scopeHook(e.op, 'database') : null; return f ? f(e.body) : null; };
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
   // changes it. It only ever narrows what is dialed (route-policy.mjs). It does not itself send anything through Tor: tor.mjs does that, for the process.
   const torOnly = !!(reach && reach.torOnly), refusedHere = (uri) => unreachableHere(uri, reach);
@@ -1794,7 +1797,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     keptWhere() {
       if (!kept) return 'the whole space';
       var names = {};
-      try { for (var e of space.viewAll()) if (e.op === 'ws+' && e.body && e.body.id) names[e.body.id] = e.body.name || e.body.id; } catch (err) {}
+      try { for (var e of space.viewAll()) { var db = databaseOf(e); if (db) names[db.id] = db.name; } } catch (err) {}
       return kept.dbs.map(function (id) { return names[id] || id; }).join(', ');
     },
     normScope(scope) {
@@ -1805,7 +1808,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!dbs.length) throw new core.PharosError('BAD_SCOPE', 'pick at least one database, or the whole space');
       for (var j = 0; j < dbs.length; j++) { var n = dbs[j]; if (!n || n.length > 200 || n.indexOf(',') >= 0) throw new core.PharosError('BAD_SCOPE', 'a database name cannot hold that'); }
       var known = {};
-      for (var e of space.viewAll()) if (e.op === 'ws+' && e.body && e.body.id) known[e.body.id] = true;
+      for (var e of space.viewAll()) { var db = databaseOf(e); if (db) known[db.id] = true; }
       var missing = dbs.filter(function (x) { return !known[x]; });
       if (missing.length) throw new core.PharosError('BAD_SCOPE', 'no such database here: ' + missing.join(', '));
       return { dbs: dbs, prefixes: this.expandScope(dbs) };
@@ -1816,13 +1819,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       var put = function (p) { if (!seen[p]) { seen[p] = true; out.push(p); } };
       for (var e of space.viewAll()) {
         if (!e.body) continue;
-        if (e.op === 'ws+' && dbs.indexOf(e.body.id) >= 0) put('ws:' + e.body.id);
-        else if (e.op === 'tb+' && dbs.indexOf(e.body.ws) >= 0 && e.body.id) {
-          put('tb:' + e.body.id);
-          var ks = ['fld', 'row', 'rows', 'cell', 'form', 'map'];
-          for (var k of ks) put(k + ':' + e.body.id + ':');
-        }
-        else if (e.op === 'file+' && dbs.indexOf(e.body.ws) >= 0 && e.body.hash) put('file:' + e.body.hash + ':');
+        var within = scopeHook(e.op, 'within');
+        if (within) for (var p of within(e.body, dbs)) put(p);   // what a kind covers is the kind's to say (kinds.mjs `scope`), not the engine's
       }
       return out.sort();
     },

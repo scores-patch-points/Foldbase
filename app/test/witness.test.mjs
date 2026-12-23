@@ -129,7 +129,7 @@ test('7. a new key starts a new record: pieces the old key sealed are in another
   const sync = async (...all) => { for (const s of all) { await s.settle(); await s.syncOnce(); } };
   await sync(F, K, L, F, K, L); L.append('ws+', { id: 'fromL', name: 'from L' }); await sync(L, K, F);
   const before = K.witness(); assert.ok(before.read[L.writer] > 0, 'K read the device that is about to be removed');
-  assert.deepEqual(await F.removeDevices([L.devicePub]), { removed: 1, kept: 1 });
+  assert.deepEqual(await F.removeDevices([L.devicePub]), { removed: 1, kept: 1, relocked: [], relockSkipped: 0 });
   await sync(F, K, K, F); await sync(K, F);
   for (const [who, s] of [['the one that stayed', K], ['the founder', F]]) { const w = s.witness(); assert.equal(w.judged, true, who); assert.deepEqual(w.lost, [], `${who}: the old box is not a place that lost its pieces`); }
   assert.equal(K.witness().read[L.writer], undefined, 'what was read under the old key is not carried into the new one');

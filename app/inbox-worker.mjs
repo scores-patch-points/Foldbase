@@ -10,7 +10,7 @@
 // The owner's own machine comes first: while one keeps visiting (it says how often), an arrival is left for it and this Worker does not run.
 // Each inbox has two keys, as on inbox/server.mjs. Its secret is kept in the owner's space, where every member reads it: it collects, closes and reads how things are going. Opening an address, its page,
 // an automation and where answers are kept take the owner's key, which only the owner's devices hold. An inbox registered without one takes none of those.
-import { sealReply, openSealed } from './forms.mjs';
+import { sealWith, openSealed, PAD_SIZES, SEALED_OVERHEAD } from './forms.mjs';
 import { PASS_HEADER, KEY_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, boxOf, isFileName, isOwner, cloudOwnerKey, claimSent, noRemoving, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
 import { runAutomation } from './automation.mjs';
 import { prepare, openStorage, checkStorage } from './inbox-storage.mjs';
@@ -26,7 +26,7 @@ const ID = /^[a-f0-9]{32}$/, ITEM = /^[a-f0-9]{32}\.[a-f0-9]{24}$/, HEX64 = /^[a
 export const LIMITS = { webhook: 1024 * 1024, sealed: 10 * 1024 * 1024, page: 8 * 1024 * 1024, relayObject: 5 * 1024 * 1024, relayBytes: 200 * 1024 * 1024, relayPosts: 2000, waiting: 2000, waitingBytes: 300 * 1024 * 1024, outsideBytes: 5 * 1024 * 1024 * 1024, posts: 30, windowMs: 10 * 60_000 };
 const RECHECK = 6 * HOUR;
 const KEPT = ['x-hub-signature-256', 'stripe-signature', 'x-github-event', 'x-signature'];
-const SIZES = [[4608, 'up to 4 KB'], [16896, 'up to 16 KB'], [66048, 'up to 64 KB'], [262656, 'up to 256 KB'], [1049088, 'up to 1 MB'], [4194816, 'up to 4 MB'], [Infinity, 'over 4 MB']];
+const SIZES = [...PAD_SIZES.map((n, i) => [n + SEALED_OVERHEAD + 512, ['up to 4 KB', 'up to 16 KB', 'up to 64 KB', 'up to 256 KB', 'up to 1 MB', 'up to 4 MB'][i]]), [Infinity, 'over 4 MB']];   // a padded reply plus what sealing adds, and 512 bytes of room (forms.mjs)
 const PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data:; media-src data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'";
 const ABOUT = {
   // what it is, as the plain relay Worker also says, so the app lists it among your Cloudflare instances whatever its address
@@ -95,7 +95,8 @@ function automationFrom(v) {
   if (!g || !Array.isArray(g.nodes) || !g.nodes.length || g.nodes.length > 20 || !Array.isArray(g.edges)) throw new Error('That is not an automation.');
   const bad = g.nodes.find((n) => !NODES.has(n?.type));
   if (bad) throw new Error(`The step "${String(bad?.type).slice(0, 20)}" cannot run in the cloud.`);
-  return { name: String(v.name || 'automation').slice(0, 80), label: String(v.label || '').slice(0, 80), graph: { nodes: g.nodes, edges: g.edges }, key: v.key && v.key.kty === 'EC' ? v.key : null, titles: v.titles && typeof v.titles === 'object' ? v.titles : null, home: v.home === true };
+  return { name: String(v.name || 'automation').slice(0, 80), label: String(v.label || '').slice(0, 80), graph: { nodes: g.nodes, edges: g.edges }, key: typeof v.key === 'string' && /^[0-9a-f]{64}$/.test(v.key) ? v.key : null,   // regex-ok: a key's format
+     titles: v.titles && typeof v.titles === 'object' ? v.titles : null, home: v.home === true };
 }
 async function runFor(env, address, arrived) {
   const db = env.DB, row = await q(db, 'SELECT inbox, sealed FROM automations WHERE address = ?', address).first();
@@ -123,7 +124,7 @@ async function runFor(env, address, arrived) {
       },
       // "store to table" leaves the rows in this inbox, sealed, for the owner's app to bring in
       space: { landTable: async ({ name, rows }) => {
-        const sealed = await sealReply(JSON.parse(inbox.pub), address, { at: Date.now(), type: 'application/json', headers: {}, text: JSON.stringify({ table: name, rows }) });
+        const sealed = await sealWith(JSON.parse(inbox.pub), address, { at: Date.now(), type: 'application/json', headers: {}, text: JSON.stringify({ table: name, rows }) });
         const item = `${address}.${hex(crypto.getRandomValues(new Uint8Array(12)))}`;
         await put(db, item, sealed);
         await q(db, 'INSERT INTO items (name, inbox, address, size, at, outside) VALUES (?, ?, ?, ?, ?, 0)', item, row.inbox, address, sealed.length, hourOf(Date.now())).run();
@@ -217,7 +218,7 @@ async function arrive(env, request, address, context) {
     let text = null; try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { /* not text */ }
     const headers = Object.fromEntries(KEPT.filter((h) => request.headers.get(h)).map((h) => [h, request.headers.get(h).slice(0, 500)]));
     let binary = ''; if (text === null) for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
-    sealed = await sealReply(JSON.parse(inbox.pub), address, { at: Date.now(), type, headers, ...(text === null ? { base64: btoa(binary) } : { text }) });
+    sealed = await sealWith(JSON.parse(inbox.pub), address, { at: Date.now(), type, headers, ...(text === null ? { base64: btoa(binary) } : { text }) });
   }
   const held = await q(db, 'SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN outside = 0 THEN size ELSE 0 END), 0) AS here, COALESCE(SUM(CASE WHEN outside = 1 THEN size ELSE 0 END), 0) AS there FROM items WHERE inbox = ?', rec.inbox).first();
   if (held.n >= LIMITS.waiting) { await count(db, 'refused'); return fail(429, 'this inbox is full'); }
@@ -344,7 +345,7 @@ async function openInbox(db, request, operator) {
   if (!operator || !same(bearer, operator)) return fail(401, 'the operator token is needed to open an inbox');
   const bytes = await read(request, 4096);
   let v; try { v = JSON.parse(new TextDecoder().decode(bytes)); } catch { return fail(400, 'not an inbox'); }
-  if (!ID.test(v.id) || !HEX64.test(v.secretHash) || (v.ownerHash !== undefined && (!HEX64.test(v.ownerHash) || v.ownerHash === v.secretHash)) || !v.pub || v.pub.kty !== 'EC' || v.pub.d) return fail(400, 'not an inbox');
+  if (!ID.test(v.id) || !HEX64.test(v.secretHash) || (v.ownerHash !== undefined && (!HEX64.test(v.ownerHash) || v.ownerHash === v.secretHash)) || typeof v.pub !== 'string' || !/^xw1\.[0-9a-f]{2432}$/.test(v.pub)) return fail(400, 'not an inbox');
   if (await q(db, 'SELECT id FROM inboxes WHERE id = ?', v.id).first()) return fail(409, 'that inbox exists');
   await db.batch([q(db, 'INSERT INTO inboxes (id, secret, pub) VALUES (?, ?, ?)', v.id, v.secretHash, JSON.stringify(v.pub)), ...(v.ownerHash ? [q(db, 'INSERT INTO inbox_owners (inbox, hash) VALUES (?, ?)', v.id, v.ownerHash)] : [])]);
   return json(201, { id: v.id });

@@ -83,3 +83,9 @@ Section 3 says "mine" becomes a grant of everything with the right to grant, and
 Two more facts that change the plan: `mine` does not depend on the account at all (the five `acct-` kinds and `account.mjs`), so dropping accounts does not touch it; and a verification-gated, scoped, time-bounded grant already exists as `leaseTo` in the engine. So the primitive in section 2 has a second, separate half that the note left out: **trust**, the maker's own word that a device is who it says, which gates what access may be given. Access (a capability) and trust (the mark) are two things read side by side.
 
 **S2 as replaced, and done:** `grantsOf` rows now carry `mine`, read from the maker's mark and not from the rights, so one view shows both. Tests written first (`app/test/grants-of.test.mjs`, three new): the maker is mine, a device that joined is not, and a link never is; a device cannot be named before its code was compared and the refusal changes nothing; naming it shows on both devices, and un-naming takes it away; a login offer says whether its grantee is mine. Three deliberate bugs (mine read from write rights; mine true for every device; login rows ignoring the mark) were each caught. S3 (recovery without an account) and S4 (deleting the account) are unchanged by this, except that S4 now needs no replacement for `mine`.
+
+---
+
+## Decision, 2026-12-22 later (owner delegated it): the names of the five acts
+
+*My device* (use this on my other device: everything, as me), *Look only* (a person or device sees named things and changes nothing), *Work together* (named things, read and write, can expire), *Share a login* (one saved login, used by the owner's device on the other's behalf by default, the secret itself only after a warning), *Back up* (a place that holds sealed bytes and can read nothing: not a grant). Names only. No screen uses them, and the stages S3 to S6 are unchanged.
