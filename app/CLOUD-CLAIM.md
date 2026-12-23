@@ -7,9 +7,8 @@ Findings read 2026-12-14 at `9162eb7`; the desktop wiring is on `4209b3f`. Nothi
 - **No Cloudflare account or token is asked for.** `app/setup/flow.mjs` makes one of Cloudflare's temporary accounts, installs
   `app/inbox-worker.mjs` in it with a new D1 database, and hands back a claim link. The person has 60 minutes to claim it by signing up or
   signing in. `app/cloud-ui.js` ("My cloud") keeps the link and connects Foldbase.
-- **The one-button web route is down.** `app/cloud-setup.mjs` reaches Cloudflare through a helper at `pipe.hyphae.social`
-  (`app/pipe-address.js`, `app/deploy/pipe/`). That name does not resolve. The live app therefore offers only the command
-  (`app/setup/wizard.mjs`).
+- **The one-button web route** goes through a helper (`app/pipe/server.mjs`) at `wss://hyphae.social/pipe/` (`app/pipe-address.js`), installed
+  23 Dec 2026. nginx and the service keep no log there, and it accepts `https://foldbase.org` only.
 - **It has only been run against a stand-in** as far as the repository shows (`app/test/setup.test.mjs`).
 - **Temporary account limits** ([docs](https://developers.cloudflare.com/workers/platform/claim-deployments/)): one D1 database of 100 MB
   until claimed. Cron triggers and Worker secrets are not on the supported list; the setup sends its operator token as a secret with the
