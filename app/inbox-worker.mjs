@@ -321,10 +321,11 @@ async function owner(env, request, inbox, rest) {
     return storageStatus(env, inbox);
   }
   if (rest === 'items' && method === 'GET') {
+    // every one, not a first page: what cannot be opened stays, and must not hide what came after it (LIMITS.waiting bounds the list)
     // said by the owner's own machine that runs automations: it is taken to be on until it has missed three visits (typed gap: three is not measured)
     const every = Math.min(Math.max(0, Math.floor(Number(request.headers.get('x-foldbase-runs-every')) || 0)), 3600);
     if (every) await q(db, 'INSERT INTO machines (inbox, until) VALUES (?, ?) ON CONFLICT (inbox) DO UPDATE SET until = excluded.until', inbox, Date.now() + 3 * every * 1000).run();
-    return json(200, { items: (await q(db, 'SELECT name, address, size, at, EXISTS (SELECT 1 FROM yours WHERE yours.name = items.name) AS yours FROM items WHERE inbox = ? ORDER BY at LIMIT 200', inbox).all()).results });
+    return json(200, { items: (await q(db, 'SELECT name, address, size, at, EXISTS (SELECT 1 FROM yours WHERE yours.name = items.name) AS yours FROM items WHERE inbox = ? ORDER BY at', inbox).all()).results });
   }
   if ((m = rest.match(/^items\/(.+)$/)) && ITEM.test(m[1])) {
     const item = await q(db, 'SELECT outside FROM items WHERE name = ? AND inbox = ?', m[1], inbox).first();
