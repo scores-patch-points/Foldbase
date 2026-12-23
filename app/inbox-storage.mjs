@@ -1,6 +1,6 @@
 // inbox-storage.mjs: extra room for an inbox in storage the person already has. Runs inside their Worker, so a browser's cross-site rules do not matter
 // and the same code can say whether a password or key still works. Only sealed bytes are written there: the storage service cannot read them.
-// Each kind is three calls (put, get, del) on names under one folder, "foldbase".
+// Each kind is three calls (put, get, del) on names under one folder, "foldbase". Large files go in a folder of their own (`folder`, bulk-places.mjs), so that listing the first never lists them.
 import { filenFolder } from './filen.mjs';
 const te = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -15,7 +15,7 @@ function origin(text) {
   return u.href.replace(/\/+$/, '');   // regex-ok: url
 }
 const need = (v, what) => { const s = String(v || '').trim(); if (!s) throw new Error(`Enter the ${what}.`); return s; };
-const refused = (what, status) => new Error(status === 401 || status === 403 ? `${what}: the password or key was refused.` : status === 507 ? `${what}: it is full.` : status === 404 ? `${what}: not found there.` : `${what} failed (${status}).`);
+const refused = (what, status) => Object.assign(new Error(status === 401 || status === 403 ? `${what}: the password or key was refused.` : status === 507 ? `${what}: it is full.` : status === 404 ? `${what}: not found there.` : `${what} failed (${status}).`), { status });
 
 /* ---- AWS signature v4, for S3-compatible storage ---- */
 export async function signV4({ method, url, headers = {}, body = '', accessKey, secretKey, region, service, date = new Date() }) {
@@ -67,9 +67,9 @@ const KINDS = {
   // Backblaze B2 and other S3-compatible storage: an endpoint, a bucket and a key pair
   s3: {
     clean: (c) => ({ endpoint: origin(c.endpoint), bucket: need(c.bucket, 'bucket name'), region: String(c.region || '').trim() || new URL(origin(c.endpoint)).hostname.split('.')[1] || 'auto', accessKey: need(c.accessKey, 'key ID'), secretKey: need(c.secretKey, 'secret key') }),
-    open(c, fetcher) {
+    open(c, fetcher, urls, folder = 'foldbase') {
       const call = async (method, name, body) => {
-        const url = `${c.endpoint}/${encodeURIComponent(c.bucket)}/foldbase/${name}`;
+        const url = `${c.endpoint}/${encodeURIComponent(c.bucket)}/${folder}/${name}`;
         const headers = await signV4({ method, url, headers: { 'x-amz-content-sha256': await sha256(body || '') }, accessKey: c.accessKey, secretKey: c.secretKey, region: c.region, service: 's3' });
         return fetcher(url, { method, headers, body });
       };
@@ -77,15 +77,15 @@ const KINDS = {
         async put(name, bytes) { const r = await call('PUT', name, bytes); if (!r.ok) throw refused('Saving', r.status); },
         async get(name) { const r = await call('GET', name); if (!r.ok) throw refused('Reading', r.status); return new Uint8Array(await r.arrayBuffer()); },
         async del(name) { const r = await call('DELETE', name); if (!r.ok && r.status !== 404) throw refused('Deleting', r.status); },
-        async list() {
-          const names = [];
+        async list(under = '') {
+          const names = [], at = `<Key>${folder}/`;
           for (let next = ''; ;) {
-            const q = [['list-type', '2'], ['prefix', 'foldbase/'], ...(next ? [['continuation-token', next]] : [])].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+            const q = [['list-type', '2'], ['prefix', `${folder}/${under}`], ...(next ? [['continuation-token', next]] : [])].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
             const url = `${c.endpoint}/${encodeURIComponent(c.bucket)}?${q}`;
             const headers = await signV4({ method: 'GET', url, headers: { 'x-amz-content-sha256': await sha256('') }, accessKey: c.accessKey, secretKey: c.secretKey, region: c.region, service: 's3' });
             const r = await fetcher(url, { method: 'GET', headers }); if (!r.ok) throw refused('Listing', r.status);
             const xml = await r.text();
-            names.push(...[...xml.matchAll(/<Key>foldbase\/([^<]*)<\/Key>/g)].map((m) => m[1]));   // regex-ok: an object name in S3's XML answer
+            names.push(...xml.split(at).slice(1).map((x) => x.slice(0, x.indexOf('</Key>'))));
             const more = /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml);   // regex-ok: S3's XML answer
             if (!more) return names;
             next = more[1];
@@ -97,7 +97,7 @@ const KINDS = {
   // Dropbox, through an app the person makes themselves (App folder access): a long-lived refresh token, no app secret
   dropbox: {
     clean: (c) => ({ appKey: need(c.appKey, 'app key'), refreshToken: need(c.refreshToken, 'Dropbox permission') }),
-    open(c, fetcher, { token: tokenUrl = 'https://api.dropboxapi.com/oauth2/token', api = 'https://api.dropboxapi.com/2', content = 'https://content.dropboxapi.com/2' } = {}) {
+    open(c, fetcher, { token: tokenUrl = 'https://api.dropboxapi.com/oauth2/token', api = 'https://api.dropboxapi.com/2', content = 'https://content.dropboxapi.com/2' } = {}, folder = 'foldbase') {
       let access = null;
       const bearer = async () => {
         if (!access) {
@@ -107,18 +107,20 @@ const KINDS = {
         }
         return `Bearer ${access}`;
       };
-      const path = (n) => `/foldbase/${n}`;
+      // Dropbox's permission lasts about four hours, and a large file takes days: when it is refused it is asked for again, once
+      const said = async (url, init) => { const go = async () => fetcher(url, { ...init, headers: { ...init.headers, Authorization: await bearer() } }); const r = await go(); if (r.status !== 401) return r; access = null; return go(); };
+      const path = (n) => `/${folder}/${n}`;
       return {
-        async put(name, bytes) { const r = await fetcher(`${content}/files/upload`, { method: 'POST', headers: { Authorization: await bearer(), 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': JSON.stringify({ path: path(name), mode: 'overwrite', mute: true }) }, body: bytes }); if (!r.ok) throw refused('Saving', r.status); },
-        async get(name) { const r = await fetcher(`${content}/files/download`, { method: 'POST', headers: { Authorization: await bearer(), 'Dropbox-API-Arg': JSON.stringify({ path: path(name) }) } }); if (!r.ok) throw refused('Reading', r.status === 409 ? 404 : r.status); return new Uint8Array(await r.arrayBuffer()); },
-        async del(name) { const r = await fetcher(`${api}/files/delete_v2`, { method: 'POST', headers: { Authorization: await bearer(), 'Content-Type': 'application/json' }, body: JSON.stringify({ path: path(name) }) }); if (!r.ok && r.status !== 409) throw refused('Deleting', r.status); },
-        async list() {
+        async put(name, bytes) { const r = await said(`${content}/files/upload`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': JSON.stringify({ path: path(name), mode: 'overwrite', mute: true }) }, body: bytes }); if (!r.ok) throw refused('Saving', r.status === 409 && (await r.text().catch(() => '')).includes('insufficient_space') ? 507 : r.status); },
+        async get(name) { const r = await said(`${content}/files/download`, { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path: path(name) }) } }); if (!r.ok) throw refused('Reading', r.status === 409 ? 404 : r.status); return new Uint8Array(await r.arrayBuffer()); },
+        async del(name) { const r = await said(`${api}/files/delete_v2`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: path(name) }) }); if (!r.ok && r.status !== 409) throw refused('Deleting', r.status); },
+        async list(under = '') {
           const names = [];
-          for (let at = `${api}/files/list_folder`, ask = { path: '/foldbase' }; ;) {
-            const r = await fetcher(at, { method: 'POST', headers: { Authorization: await bearer(), 'Content-Type': 'application/json' }, body: JSON.stringify(ask) });
+          for (let at = `${api}/files/list_folder`, ask = { path: `/${folder}${under ? `/${under.replace(/\/$/, '')}` : ''}` }; ;) {   // regex-ok: a closing slash
+            const r = await said(at, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ask) });
             if (r.status === 409) return names;   // no such folder yet: nothing is kept there
             if (!r.ok) throw refused('Listing', r.status);
-            const j = await r.json(); names.push(...(j.entries || []).filter((x) => x['.tag'] === 'file').map((x) => x.name));
+            const j = await r.json(); names.push(...(j.entries || []).filter((x) => x['.tag'] === 'file').map((x) => under + x.name));
             if (!j.has_more) return names;
             at = `${api}/files/list_folder/continue`; ask = { cursor: j.cursor };
           }
@@ -141,7 +143,7 @@ export async function prepare(config, fetcher = (...a) => fetch(...a), { token =
   }
   return { kind: config.kind, ...kind.clean(c) };
 }
-export const openStorage = (config, fetcher = (...a) => fetch(...a), urls) => KINDS[config.kind].open(config, fetcher, urls);
+export const openStorage = (config, fetcher = (...a) => fetch(...a), urls, folder) => KINDS[config.kind].open(config, fetcher, urls, folder);
 
 /** does it still work? write a small file, read it back, delete it */
 export async function checkStorage(store) {

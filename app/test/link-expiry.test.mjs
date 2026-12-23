@@ -131,7 +131,7 @@ test('the editing link a maker chooses to hand out: it lets people change things
   const plain = await open({ join: link }), ana = await open({ join: edit }); await sync(A, plain, ana);
   assert.equal(plain.mirror, true, 'control: the rules give a plain link reading only'); assert.ok(!ana.mirror);
   await say(ana, 'from Ana'); await sync(ana, A); assert.ok(sees(A, 'from Ana'));
-  offset = 8 * DAY; await sync(A);
+  offset = 8 * DAY; await A.sweepLeases(); await sync(A, ana, A);
   const late = await open({ join: undated(edit) }).catch(() => null);
   if (late) { try { await say(late, 'from a stranger'); } catch { /* refused here */ } await sync(late, A); assert.ok(!sees(late, 'old history'), 'the ended link reads nothing'); }
   assert.ok(!sees(A, 'from a stranger')); await sync(ana, A); await say(ana, 'still here'); await sync(ana, A); assert.ok(sees(A, 'still here'), 'who came in stays');

@@ -19,7 +19,7 @@ export const APP_KINDS = [
   { op: 'row+', kind: 'row', cell: 'INS·Figure', addr: (b) => `row:${b.tb}:${b.id}` },
   { op: 'rows+', kind: 'rows', cell: 'INS·Figure', addr: (b, n) => `rows:${b.tb}:${n()}` },
   { op: 'cell=', kind: 'cell-set', cell: 'DEF·Figure', addr: (b) => `cell:${b.tb}:${b.rid}:${b.fid}` },
-  { op: 'file+', kind: 'file', cell: 'INS·Figure', addr: (b, n) => `file:${b.hash || b.name}:${n()}`, bulk: { named: (b) => b.hash, scan: true, own: (b) => b.hash }, scope: { within: (b, dbs) => (b && b.hash && dbs.includes(b.ws) ? [`file:${b.hash}:`] : []) } },
+  { op: 'file+', kind: 'file', cell: 'INS·Figure', addr: (b, n) => `file:${b.hash || b.name}:${n()}`, bulk: { named: (b) => b.hash, keyed: (b) => (b.big && typeof b.big.k === 'string' ? b.big.k : null), scan: true, own: (b) => b.hash }, scope: { within: (b, dbs) => (b && b.hash && dbs.includes(b.ws) ? [`file:${b.hash}:`] : []) } },
   { op: 'doc+', kind: 'doc', cell: 'INS·Figure', addr: (b) => `doc:${b.id}` },
   { op: 'doc=', kind: 'doc-set', cell: 'DEF·Figure', addr: (b) => `doc:${b.id}` },
   { op: 'cmt+', kind: 'cmt', cell: 'INS·Figure', addr: (b) => `cmt:${b.doc}:${b.id}` },

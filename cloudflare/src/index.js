@@ -8,7 +8,7 @@
 import { PASS_HEADER, KEY_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, boxOf, isFileName, isOwner, claimSent, noRemoving, NO_PASS, OWNER_ONLY } from '../../app/keys/def-ground/box.mjs';
 import { parseAllow, allows, clientAddress } from '../../app/gate.mjs';
 import { pull } from '../../app/pull.mjs';
-import { limits as limitsOf, fromVars, mayPut } from '../../app/limits.mjs';
+import { limits as limitsOf, fromVars, mayPut, isFileObject } from '../../app/limits.mjs';
 import { pairPrice, sourceOf, PER_SOURCE } from '../../app/relay-pairs.mjs';
 import * as Work from '../../app/relay-work.mjs';
 
@@ -206,7 +206,7 @@ export default {
           if (bits && !Work.paysFor(request.headers.get(Work.WORK_HEADER), { box, name, size, bits, now })) return say(428, Work.ask(bits, now));
           const full = Work.room(W, L, { size, total, paid: bits > 0 }); if (full) return say(full.status, full.why);
         }
-        const no = mayPut(L, { size: body.byteLength, use, isNew, boxes, total });
+        const no = mayPut(L, { size: body.byteLength, use, isNew, boxes, total, file: isFileObject(name) });
         if (no) return say(no.status, no.why);
         const pub = claimSent(request.headers.get(KEEPER_PUB_HEADER), request.headers.get(KEEPER_SIG_HEADER), box);
         await env.DB.batch([

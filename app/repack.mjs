@@ -71,7 +71,7 @@ const ageDays = (at, now) => { const t = Date.parse(at || ''); return Number.isN
 export function liveFileEntries(view) {
   const dead = deadSet(view || []), out = [];
   for (const e of view || []) {
-    if (e.op !== 'file+' || !e.body || typeof e.body.hash !== 'string' || dead.has(e.id)) continue;
+    if (e.op !== 'file+' || !e.body || typeof e.body.hash !== 'string' || e.body.big || dead.has(e.id)) continue;   // a large file is not in this lane: its copies are counted, and made, by bulk-lane.mjs
     out.push(e);
   }
   return out;
