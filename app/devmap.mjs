@@ -60,6 +60,8 @@ export function routeState(r, now) {
   return out('idle', 'Not tried yet');
 }
 
+const listed = (names, n = 3) => (names.length <= n ? names.join(' and ') : `${names.slice(0, n).join(', ')} and ${names.length - n} more`);
+
 /** the one line: could you still reach your stuff if any one thing failed? { tone: ok | warn | bad | off, title, detail } */
 export function verdict(routes, snap, now, links = []) {
   if (!snap.shared) return { tone: 'off', title: 'No: your stuff is only on this device', detail: 'Add a device or a place to keep it, so that losing this one does not lose it.' };
@@ -67,11 +69,16 @@ export function verdict(routes, snap, now, links = []) {
   const good = new Map();
   for (const r of routes) if (r.keeps && !r.local && r.state !== 'off' && r.keptAt != null && now - r.keptAt < FRESH_MS && !r.broken) good.set(r.provider, r.providerName);
   const names = [...good.values()];
-  if (names.length >= 2) return { tone: 'ok', title: `Yes: ${names.length} separate places answered lately`, detail: `${names.join(' and ')}. If one failed, your devices could still pass changes on through another.` };
-  const straight = links.length ? ` This device is also connected straight to ${links.join(' and ')}, which lasts only while both stay on.` : '';
+  if (names.length >= 2) return { tone: 'ok', title: `Yes: ${names.length} separate places answered lately`, detail: `${listed(names)}. If one failed, your devices could still pass changes on through another.` };
+  const straight = links.length ? ` This device is also connected straight to ${listed(links)}, which lasts only while both stay on.` : '';
   if (names.length === 1) return { tone: 'warn', title: `No: only ${names[0]} answered lately`, detail: `If it failed, ${links.length ? 'only a straight connection would be left.' : 'your devices could not pass changes to each other. This device keeps its own copy.'}${straight}` };
   return { tone: 'bad', title: 'No: no place that keeps your stuff has answered lately', detail: `This device keeps its own copy.${straight || ' Nothing new reaches your other devices until a route answers.'}` };
 }
+
+const SHORT = { webrtc: 'Straight link', nearby: 'Bluetooth', file: 'By file' };
+const LINK_WORD = { open: 'Connected straight', trying: 'Calling now', waiting: 'Not connected', none: 'No straight link' };
+const GROUPS = [['devices', 'Your devices', 'broadcast'], ['places', 'Relays and mailboxes', 'hard-drives'], ['intro', 'Introducers', 'users-three'], ['ways', 'Direct and nearby', 'link-simple']];
+const isProblem = (n) => n.state === 'failing' || n.state === 'waiting';
 
 /** snapshot (engine linkMap) + the sync map's devices -> { routes, groups, devices, verdict } */
 export function deviceMap(snap, sync, now = Date.now()) {
@@ -99,78 +106,88 @@ export function deviceMap(snap, sync, now = Date.now()) {
     const link = open ? 'open' : trying ? 'trying' : wait ? 'waiting' : null;
     return { id, name: d.name, heardAt: d.heardAt, link, ...(link === 'waiting' && wait.calls ? { retryAt: wait.next } : {}), ...(link === 'waiting' && !wait.calls ? { theirTurn: true } : {}) };
   });
-  const groups = [];
-  for (const r of routes) {
-    const key = r.provider || 'devices';
-    let g = groups.find((x) => x.key === key);
-    if (!g) groups.push(g = { key, name: r.provider ? r.providerName : 'No company in between', routes: [] });
-    g.routes.push(r);
-  }
-  groups.sort((a, b) => (a.key === 'devices') - (b.key === 'devices'));
-  return { routes, groups, devices, verdict: verdict(routes, snap, now, devices.filter((d) => d.link === 'open').map((d) => d.name)), log: (snap.log || []).slice(-8) };
+  const nodes = [
+    ...devices.map((d) => ({ k: `d:${d.id}`, kind: 'devices', name: d.name, where: '', state: d.link === 'open' ? 'ok' : d.link || 'idle', word: LINK_WORD[d.link || 'none'], why: d.link === 'waiting' ? (d.theirTurn ? 'last call did not connect; waiting for it to call' : 'last call did not connect') : '', okAt: null, retryAt: d.retryAt, heardAt: d.heardAt, link: d.link,
+      sees: 'Your own device: it can read your space. While connected straight, it also sees this device\u2019s network address.' })),
+    ...routes.map((r) => {
+      const s = schemeOf(r.uri), way = !r.provider, kind = way ? 'ways' : r.keeps ? 'places' : 'intro';
+      const role = way ? '' : r.keeps ? (r.local ? 'On this computer. ' : 'Keeps a copy. ') : 'Introduces devices only. ';
+      return { k: r.uri, kind, name: r.where || SHORT[s] || r.name, where: r.where ? r.name : '', state: r.state, word: r.word, why: r.why, okAt: r.okAt, retryAt: r.retryAt, timed: !way, provider: r.provider, providerName: r.providerName, sees: role + r.sees };
+    }),
+  ];
+  const groups = GROUPS.map(([key, title, icon]) => {
+    const own = nodes.filter((n) => n.kind === key).sort((a, b) => a.providerName?.localeCompare(b.providerName || '') || a.name.localeCompare(b.name) || a.k.localeCompare(b.k));   // by name, never by state: a row stays where it is when its state changes
+    const count = {}; for (const n of own) count[n.state] = (count[n.state] || 0) + 1;
+    return { key, title, icon, nodes: own, count, line: ['carrying', 'ok', 'trying', 'failing', 'waiting', 'quiet'].find((x) => count[x]) || 'none' };
+  }).filter((g) => g.nodes.length);
+  return { routes, devices, nodes, groups, problems: nodes.filter(isProblem).sort((a, b) => (a.state !== 'failing') - (b.state !== 'failing') || a.name.localeCompare(b.name)), verdict: verdict(routes, snap, now, devices.filter((d) => d.link === 'open').map((d) => d.name)), log: (snap.log || []).slice(-8) };
 }
 
 const since = (t, h) => `<span data-since="${h.esc(t)}"></span>`, until = (t, h) => `<span data-until="${h.esc(t)}"></span>`;
-function routeHtml(r, h) {
-  const bits = [r.why ? h.esc(r.why) : ''];
-  if (r.retryAt) bits.push(`next try ${until(r.retryAt, h)}`);
-  if (r.state !== 'off' && r.uri !== 'webrtc:peers' && !r.uri.startsWith('nearby:')) bits.push(r.okAt == null ? 'has not succeeded since the app was opened' : r.state === 'carrying' || r.state === 'ok' ? `last succeeded ${since(r.okAt, h)}` : `<b>last succeeded ${since(r.okAt, h)}</b>`);
-  const role = r.uri.startsWith('webrtc:') || r.uri.startsWith('nearby:') || r.uri.startsWith('file:') ? '' : r.keeps ? (r.local ? 'On this computer. ' : 'Keeps a copy. ') : 'Introduces devices only. ';
-  return `<details class="dm-route s-${r.state}" data-k="${h.esc(r.uri)}"><summary><i class="dm-wire" aria-hidden="true"></i><span class="dm-what"><b>${h.esc(r.name)}</b>${r.where ? ` <span class="dm-where">${h.esc(r.where)}</span>` : ''}<small>${bits.filter(Boolean).join(' \u00b7 ')}</small></span><em>${h.esc(r.word)}</em></summary><div class="dm-sees">${h.esc(role + r.sees)}</div></details>`;
+const shape = (state, h, k = '') => `<i class="dm-s s-${state}" aria-hidden="true"${k ? ` data-k="${h.esc(k)}" onclick="event.preventDefault();devMapPick(this.dataset.k)"` : ''}></i>`;
+function when(n, h) {
+  const bits = [n.why ? h.esc(n.why) : ''];
+  if (n.retryAt) bits.push(`next try ${until(n.retryAt, h)}`);
+  if (n.kind === 'devices' && n.link !== 'open') bits.push(n.heardAt ? `newest change here ${since(n.heardAt, h)}` : 'nothing it wrote has arrived here');
+  if (n.timed && n.state !== 'off') bits.push(n.okAt == null ? 'no success since the app was opened' : n.state === 'carrying' || n.state === 'ok' ? `last succeeded ${since(n.okAt, h)}` : `<b>last succeeded ${since(n.okAt, h)}</b>`);
+  return bits.filter(Boolean).join(' \u00b7 ');
 }
-const LINK_WORD = { open: 'Connected straight now', trying: 'Calling it now', waiting: 'Not connected', none: 'No straight connection' };
-function deviceHtml(d, h) {
-  const bits = [];
-  if (d.retryAt) bits.push(`last call did not connect \u00b7 next try ${until(d.retryAt, h)}`);
-  if (d.theirTurn) bits.push('last call did not connect \u00b7 waiting for it to call');
-  if (d.link !== 'open') bits.push(d.heardAt ? `its newest change here is from ${since(d.heardAt, h)}` : 'nothing it wrote has arrived here');
-  return `<div class="dm-dev l-${d.link || 'none'}"><i class="dm-wire" aria-hidden="true"></i>${h.ic('broadcast')}<span class="dm-what"><b>${h.esc(d.name)}</b><small>${bits.join(' \u00b7 ')}</small></span><em>${h.esc(LINK_WORD[d.link || 'none'])}</em></div>`;
+function rowHtml(n, h) {
+  const sub = [n.where ? h.esc(n.where) : '', when(n, h)].filter(Boolean).join(' \u00b7 ');
+  return `<details class="dm-row s-${n.state}" data-k="${h.esc(n.k)}"><summary>${shape(n.state, h)}<span class="dm-what"><b>${h.esc(n.name)}</b><small>${sub}</small></span><em>${h.esc(n.word)}</em></summary><div class="dm-sees">${h.esc(n.sees)}</div></details>`;
 }
-
-const SHORT = { webrtc: 'Straight link', nearby: 'Bluetooth', file: 'By file' };
-const W = 340, BW = 150, BH = 46, ROW = 58, MID = W / 2;
-const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '\u2026' : s);
-/**
- * the picture: the other devices above, this device in the middle, every route below. A coloured line is a route in its state, or a connection to a device that is open or
- * being called; a route that is not used, and a device with no straight connection, stand with no line at all. The trunk is only the way to the lines.
- */
-export function pictureSvg(m, h) {
-  const devRows = Math.ceil(m.devices.length / 2), meY = devRows * ROW + 8, top = meY + BH + 14, routeRows = Math.ceil(m.routes.length / 2), H = top + routeRows * ROW;
-  const at = (i) => ({ x: i % 2 ? W - BW - 2 : 2, col: i % 2 });
-  const lineTo = (x, col, cy) => `M${MID} ${cy}H${col ? x : x + BW}`;
-  let trunk = '', lines = '', boxes = '';
-  const box = (x, y, cls, k, a, b) => `<g class="dm-node ${cls}"${k ? ` data-k="${h.esc(k)}" onclick="devMapPick(this.dataset.k)"` : ''}><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="9"/><text x="${x + 9}" y="${y + 19}">${h.esc(cut(a, 22))}</text><text class="dm-sub" x="${x + 9}" y="${y + 36}">${h.esc(cut(b, 27))}</text></g>`;
-  let lowest = null, highest = null;
-  m.routes.forEach((r, i) => {
-    const { x, col } = at(i), y = top + Math.floor(i / 2) * ROW, cy = y + BH / 2, s = schemeOf(r.uri);
-    if (r.state !== 'off' && r.state !== 'idle') { lines += `<path class="dm-line s-${r.state}" d="${lineTo(x, col, cy)}"/>`; lowest = cy; }
-    boxes += box(x, y, `s-${r.state}`, r.uri, r.where || SHORT[s] || r.name, r.word);
-  });
-  m.devices.forEach((d, i) => {
-    const { x, col } = at(i), y = (devRows - 1 - Math.floor(i / 2)) * ROW, cy = y + BH / 2;
-    if (d.link) { lines += `<path class="dm-line l-${d.link}" d="${lineTo(x, col, cy)}"/>`; highest = highest === null ? cy : Math.min(highest, cy); }
-    boxes += box(x, y, `dev l-${d.link || 'none'}`, '', d.name, LINK_WORD[d.link || 'none']);
-  });
-  if (lowest !== null) trunk += `M${MID} ${meY + BH}V${lowest}`;
-  if (highest !== null) trunk += `M${MID} ${meY}V${highest}`;
-  boxes += `<g class="dm-node me"><rect x="${MID - 70}" y="${meY}" width="140" height="${BH}" rx="23"/><text x="${MID}" y="${meY + 28}" text-anchor="middle">This device</text></g>`;
-  const said = [...m.routes.map((r) => `${r.where || r.name}: ${r.word}`), ...m.devices.map((d) => `${d.name}: ${LINK_WORD[d.link || 'none']}`)].join('. ');
-  return `<svg class="dm-pic" viewBox="0 -2 ${W} ${H + 4}" role="img" aria-label="${h.esc(`How this device is connected. ${said}`)}">${trunk ? `<path class="dm-trunk" d="${trunk}"/>` : ''}${lines}${boxes}</svg>`;
+/** what a group holds, in words: "9 answering \u00b7 2 failing" */
+export function countWords(g) {
+  const words = g.key === 'devices' ? { ok: 'connected', idle: 'not connected', trying: 'being called', waiting: 'waiting' } : { carrying: 'carrying', ok: 'answering', trying: 'trying', quiet: 'quiet', idle: 'not tried', off: 'not used', failing: 'failing', waiting: 'waiting' };
+  const n = { ...g.count }; if (n.carrying && n.ok !== undefined) { n.ok += n.carrying; delete n.carrying; }
+  return ['failing', 'waiting', 'trying', 'carrying', 'ok', 'quiet', 'idle', 'off'].filter((x) => n[x]).map((x) => `${n[x]} ${words[x] || x}`).join(' \u00b7 ');
+}
+function groupHtml(g, h) {
+  const bad = g.nodes.filter(isProblem).length, live = g.nodes.filter((n) => n.state === 'ok' || n.state === 'carrying').length;
+  const pill = bad ? `<em class="dm-pill ${g.count.failing ? 'bad' : 'wait'}">${plural(bad, 'problem')}</em>` : live ? '<em class="dm-pill ok">Working</em>' : '<em class="dm-pill">Not in use</em>';
+  // a few are named on the card itself; many are a mark each, so sixty take the room of a few lines
+  const face = g.nodes.length <= 6 ? `<span class="dm-names">${g.nodes.map((n) => `<span class="dm-name">${shape(n.state, h)}<span>${h.esc(n.name)}</span></span>`).join('')}</span>`
+    : `<span class="dm-marks">${g.nodes.map((n) => `<span title="${h.esc(`${n.name}: ${n.word}`)}">${shape(n.state, h, n.k)}</span>`).join('')}</span>`;
+  const shared = (p) => g.nodes.filter((n) => n.provider === p).length;
+  let last = null, rows = '';
+  for (const n of g.nodes) {
+    if (n.provider && n.provider !== last && shared(n.provider) > 1) rows += `<h4>${h.esc(n.providerName)} <small>${h.esc(`${shared(n.provider)} routes, one provider: they can fail together`)}</small></h4>`;
+    last = n.provider; rows += rowHtml(n, h);
+  }
+  return `<details class="dm-g l-${g.line}" data-k="g:${g.key}"><summary><span class="dm-head">${h.ic(g.icon)}<b>${h.esc(g.title)}</b><span class="dm-n">${g.nodes.length}</span></span>${pill}<small>${h.esc(countWords(g))}</small>${face}</summary><div class="dm-list" data-s="${g.key}">${rows}</div></details>`;
 }
 
-/** the whole map. `h` is the page's { esc, ic }. */
-export function mapHtml(m, h) {
-  const v = m.verdict;
+/** the answer, then whatever is wrong */
+export function topHtml(m, h) {
+  const v = m.verdict, p = m.problems;
   let out = `<div class="nstat ${v.tone === 'off' ? 'solo' : v.tone}">${h.ic(v.tone === 'ok' ? 'check-circle' : v.tone === 'off' ? 'lock-simple' : 'warning')}<div><b>${h.esc(v.title)}</b><small>${h.esc(v.detail)}</small></div></div>`;
-  out += `<div class="card dm">${pictureSvg(m, h)}<div class="dm-tree">`;
-  for (const g of m.groups) out += `<section class="dm-group">${g.key !== 'devices' && g.routes.length < 2 ? '' : `<h4>${h.esc(g.name)}${g.key !== 'devices' ? ` <small>${h.esc(`${plural(g.routes.length, 'route')}, one provider: they can fail together`)}</small>` : ''}</h4>`}${g.routes.map((r) => routeHtml(r, h)).join('')}</section>`;
-  out += '</div>';
-  if (m.devices.length) out += `<div class="dm-devs"><h4>Your other devices</h4>${m.devices.map((d) => deviceHtml(d, h)).join('')}</div>`;
-  out += '</div>';
-  out += `<details class="setmore" data-k="about"><summary>How this is judged</summary><div class="note u-my4">${h.esc('From calls this app made since it was opened. A place counts when it keeps a copy and answered in the last 2 minutes; places run by one provider count once, and providers are told apart by their names, so two names on one company\u2019s machines would count twice. Your own internet connection is not counted: if it fails, this device still has its copy. Tap a route to see what it can see.')}</div>`;
+  if (!p.length) return out + '<div class="dm-calm">Nothing is failing.</div>';
+  out += `<div class="dm-attn"><div class="dm-attnhead">Needs attention <span class="dm-n">${p.length}</span></div>${p.slice(0, 3).map((n) => `<button type="button" class="dm-prob s-${n.state}" data-k="${h.esc(n.k)}" onclick="devMapPick(this.dataset.k)">${shape(n.state, h)}<span class="dm-what"><b>${h.esc(n.name)}</b><small>${h.esc(n.word)}${n.why ? ` \u00b7 ${h.esc(n.why)}` : ''}</small></span></button>`).join('')}`;
+  if (p.length > 3) out += `<button type="button" class="dm-more" data-k="more" onclick="devMapFilter('bad')">${h.esc(`Show all ${p.length}`)}</button>`;
+  return out + '</div>';
+}
+/** the search box: drawn once and left alone, so typing is never interrupted */
+export function toolsHtml(m, view = {}, h) {
+  return m.nodes.length > 8 ? `<input type="search" class="txt dm-q" placeholder="${h.esc(`Search ${m.nodes.length} devices and routes`)}" aria-label="Search devices and routes" value="${h.esc(view.q || '')}" oninput="devMapSearch(this.value)">` : '';
+}
+const FILTERS = [['all', 'All'], ['bad', 'Problems'], ['live', 'Working']];
+const SHOWN = 40;   // typed gap: hand-set. More matches than this are not listed: the search narrows them
+export function bodyHtml(m, h, view = {}) {
+  const q = String(view.q || '').trim().toLowerCase(), f = view.f || 'all';
+  let out = '';
+  if (m.nodes.length > 8 || f !== 'all') out += `<div class="chips dm-chips">${FILTERS.map(([k, label]) => `<button type="button" class="chip" aria-pressed="${f === k}" data-k="f:${k}" onclick="devMapFilter('${k}')">${label}${k === 'bad' && m.problems.length ? ` ${m.problems.length}` : ''}</button>`).join('')}</div>`;
+  if (q || f !== 'all') {
+    const hit = m.groups.flatMap((g) => g.nodes).filter((n) => (f !== 'bad' || isProblem(n)) && (f !== 'live' || n.state === 'ok' || n.state === 'carrying') && (!q || `${n.name} ${n.where} ${n.word} ${n.providerName || ''} ${n.k}`.toLowerCase().includes(q)));
+    out += `<div class="card dm"><div class="dm-found">${h.esc(hit.length ? plural(hit.length, 'match', 'matches') : 'Nothing matches')}${hit.length > SHOWN ? h.esc(`, the first ${SHOWN} shown`) : ''}</div><div class="dm-list" data-s="found">${hit.slice(0, SHOWN).map((n) => rowHtml(n, h)).join('')}</div></div>`;
+  } else {
+    out += `<div class="dm dm-map"><div class="dm-hub">${h.ic('broadcast')}<b>This device</b></div><div class="dm-groups" style="--n:${m.groups.length}">${m.groups.map((g) => groupHtml(g, h)).join('')}</div></div>`;
+  }
+  out += `<details class="setmore" data-k="about"><summary>How this is judged</summary><div class="note u-my4">${h.esc('From calls this app made since it was opened. A place counts when it keeps a copy and answered in the last 2 minutes; places run by one provider count once, and providers are told apart by their names, so two names on one company\u2019s machines would count twice. Your own internet connection is not counted: if it fails, this device still has its copy. A line is coloured only for something observed. Open a row to see what that route can see.')}</div>`;
   if (m.log.length) out += `<div class="note u-my4">Recent straight-connection attempts:</div><div class="dm-log">${m.log.map((e) => `<div>${since(e.at, h)} \u00b7 ${h.esc(e.text)}</div>`).join('')}</div>`;
   return out + '</details>';
 }
+/** the whole map, as one string. `h` is the page's { esc, ic }. */
+export const mapHtml = (m, h, view = {}) => topHtml(m, h) + toolsHtml(m, view, h) + bodyHtml(m, h, view);
 
 /** what a `data-since` or `data-until` reads at `now` */
 export function timeWords(t, now, ahead = false) {

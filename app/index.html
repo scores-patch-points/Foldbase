@@ -966,8 +966,8 @@ function vNetwork(){
   h+=devMapBox();
   h+=stuckList();
   h+=booksCard();
-  try{if(SM&&ENGINE.syncMap().devices.length>1)h+=SM.syncCard(ENGINE.syncMap(),{esc,ic,ago});}catch(e){console.warn('sync map:',e&&e.message||e);}
-  h+=rmTopHtml();   // device cards (a tap opens that screen) or the live session; the rows below stay the network detail
+  try{if(SM&&ENGINE.syncMap().devices.length>1)h+=devMapFold(ENGINE.syncMap().devices.length,'Sync, device by device',SM.syncCard(ENGINE.syncMap(),{esc,ic,ago}));}catch(e){console.warn('sync map:',e&&e.message||e);}
+  h+=RM.viewing?rmTopHtml():rmKnocksHtml()+rmPoolHtml()+devMapFold(devCount(),'Open a device',rmCardsHtml());   // device cards (a tap opens that screen) or the live session
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>';
   h+='<button class="b nadd" onclick="openStorage()">'+ic('hard-drives')+' Storage and resources</button>';
   const top=h;h='';
@@ -982,19 +982,35 @@ function vNetwork(){
   return top+(h?'<details class="lgadv"><summary class="note">Advanced</summary>'+h+'</details>':'');
 }
 /* the connection map (devmap.mjs): drawn from what the engine saw each route do. Redrawn only when something changes, so its animations run on; the times are filled in every second. */
-let DM=null,DM_LAST='';import('./devmap.mjs').then(m=>{DM=m;if(U.sel==='net')render();}).catch(e=>console.warn('map:',e&&e.message||e));
-function devMapHtml(){try{return DM&&ENGINE.linkMap?DM.mapHtml(DM.deviceMap(ENGINE.linkMap(),devMapSync()),{esc,ic}):'';}catch(e){console.warn('map:',e&&e.message||e);return '';}}
+let DM=null;import('./devmap.mjs').then(m=>{DM=m;if(U.sel==='net')render();}).catch(e=>console.warn('map:',e&&e.message||e));
+/* the search and the filter are this page's own; the search box is drawn once and left alone, the answer and the groups are redrawn when they change */
+const DM_VIEW={q:'',f:'all'};let DM_TOP='',DM_BODY='';
 /* the sync map reads the whole log, so it is asked again only when the log has grown or after a few seconds, not at every tick */
 let DM_SYNC=null,DM_SYNC_AT='';
 function devMapSync(){const k=LOG.length+':'+Math.floor(Date.now()/5000);if(k!==DM_SYNC_AT){DM_SYNC_AT=k;DM_SYNC=ENGINE.syncMap();}return DM_SYNC;}
-function devMapPick(k){for(const d of document.querySelectorAll('#devmap .dm-route'))if(d.dataset.k===k){d.open=true;d.scrollIntoView({block:'center'});d.querySelector('summary').focus({preventScroll:true});}}
-function devMapBox(){DM_LAST=devMapHtml();setTimeout(devMapTick,0);return '<div id="devmap">'+DM_LAST+'</div>';}
+function devMapModel(){return DM&&ENGINE.linkMap?DM.deviceMap(ENGINE.linkMap(),devMapSync()):null;}
+function devMapBox(){let m=null;DM_TOP=DM_BODY='';let tools='';try{m=devMapModel();if(m){DM_TOP=DM.topHtml(m,{esc,ic});tools=DM.toolsHtml(m,DM_VIEW,{esc,ic});DM_BODY=DM.bodyHtml(m,{esc,ic},DM_VIEW);}}catch(e){console.warn('map:',e&&e.message||e);}
+ setTimeout(devMapTick,0);return '<div id="devmap"><div data-part="top">'+DM_TOP+'</div>'+tools+'<div data-part="body">'+DM_BODY+'</div></div>';}
+/* redraw one part, keeping what was open, how far each list was scrolled and what had the focus */
+function devMapPart(el,html){const open=new Set([...el.querySelectorAll('details[open]')].map(d=>d.dataset.k)),top=new Map([...el.querySelectorAll('[data-s]')].map(l=>[l.dataset.s,l.scrollTop])),f=el.contains(document.activeElement)?document.activeElement:null,at=f&&(f.dataset.k||(f.parentElement&&f.parentElement.dataset.k));
+ el.innerHTML=html;
+ for(const d of el.querySelectorAll('details'))if(open.has(d.dataset.k))d.open=true;
+ for(const l of el.querySelectorAll('[data-s]'))l.scrollTop=top.get(l.dataset.s)||0;
+ if(at)for(const x of el.querySelectorAll('[data-k]'))if(x.dataset.k===at){(x.tagName==='DETAILS'?x.querySelector('summary'):x).focus({preventScroll:true});break;}}
 function devMapTick(){const el=document.getElementById('devmap');if(!el||!DM)return;
- const next=devMapHtml();
- if(next!==DM_LAST){const open=new Set([...el.querySelectorAll('details[open]')].map(d=>d.dataset.k)),at=document.activeElement&&el.contains(document.activeElement)?document.activeElement.parentElement.dataset.k:null;DM_LAST=next;el.innerHTML=next;
-  for(const d of el.querySelectorAll('details')){if(open.has(d.dataset.k))d.open=true;if(at&&d.dataset.k===at)d.querySelector('summary').focus({preventScroll:true});}}
+ try{const m=devMapModel();if(!m)return;const top=DM.topHtml(m,{esc,ic}),body=DM.bodyHtml(m,{esc,ic},DM_VIEW);
+  if(top!==DM_TOP){DM_TOP=top;devMapPart(el.querySelector('[data-part="top"]'),top);}
+  if(body!==DM_BODY){DM_BODY=body;devMapPart(el.querySelector('[data-part="body"]'),body);}}catch(e){console.warn('map:',e&&e.message||e);}
  const now=Date.now();for(const s of el.querySelectorAll('[data-since],[data-until]')){const w=s.dataset.until?DM.timeWords(+s.dataset.until,now,true):DM.timeWords(+s.dataset.since,now);if(s.textContent!==w)s.textContent=w;}}
+function devMapSearch(v){DM_VIEW.q=v;devMapTick();}
+function devMapFilter(f){DM_VIEW.f=f;devMapTick();}
+/* a mark or a problem was tapped: open the group it is in, then its row */
+function devMapPick(k){const find=()=>[...document.querySelectorAll('#devmap .dm-row')].find(d=>d.dataset.k===k);let d=find();if(!d){DM_VIEW.q='';DM_VIEW.f='all';devMapTick();d=find();}if(!d)return;
+ const g=d.closest('.dm-g');if(g)g.open=true;d.open=true;devMapTick();d.scrollIntoView({block:'center'});d.querySelector('summary').focus({preventScroll:true});}
+/* many devices: a long list of them folds away, so the page does not have to be scrolled past it */
+function devMapFold(n,label,html){return n>6&&html?'<details class="setmore"><summary>'+esc(label)+' ('+n+')</summary>'+html+'</details>':html;}
 if(!window.EODB_MAP_TIMER)window.EODB_MAP_TIMER=setInterval(()=>{if(U.sel==='net'&&!document.hidden)devMapTick();},500);
+function devCount(){try{return (ENGINE.devices()||[]).length;}catch(e){return 0;}}
 function markMirror(pub,on){try{ENGINE.markAlwaysOn(pub,on);}catch(e){alert(e&&e.message||e);}refreshLog();D=fold();render();}
 /* ================= render ================= */
 /* ---- the back gesture goes to the page before, not out of the app ---- */
