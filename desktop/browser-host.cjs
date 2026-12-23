@@ -14,6 +14,9 @@ const { plainUserAgent, VISIBLE_IN_PAGE } = require('./page-rules.cjs');
 
 const OUTCOME = { completed: 'done', cancelled: 'cancelled', interrupted: 'failed' };   // how a download ended, as the screen says it
 const PERSISTENT = 'persist:foldbase-browser', MEMORY = 'foldbase-browser';
+// How a profile connects belongs to the profile, not to a tab: Electron's proxy is set on the session. So a tab that goes without Tor has a profile of its own (`directOf`). Sharing one, either
+// the direct tab is stuck on Tor's proxy (nothing loads where Tor is not running) or a Tor tab beside it is quietly taken off Tor. It also keeps cookies picked up over Tor from being shown with this computer's address.
+const DIRECT = { mode: 'system' }, directOf = (partition) => (partition.startsWith('persist:foldbase-lane-') || partition.endsWith('-direct') ? partition : `${partition}-direct`);
 // LANES (desktop/browser-rules.cjs: laneKeyFor/looksLikeSignIn/laneFit/lanePartition). A sign-in is the one thing worth giving a profile of its own: the moment a site leaves one,
 // it gets a lane, named for it alone, so that site can never be shown — by a cookie, a cache, anything this process keeps — that you are the same person it saw anywhere else.
 // `laneOwner`: which lane key a session is already dedicated to (absent for the shared pool, MEMORY and private tabs: those hold no sign-in of their own, so a sign-in landing
@@ -52,7 +55,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
   const frameOf = (window) => {
     if (!window || window.isDestroyed()) return undefined;
     const have = frames.get(window.id); if (have) return have;
-    const frame = { window, tabs: new Map(), box: { x: 0, y: 0, width: 0, height: 0, visible: false }, shown: '', keep: true, tor: true };   // Tor is the default; configure() is how a person turns it off
+    const frame = { window, tabs: new Map(), box: { x: 0, y: 0, width: 0, height: 0, visible: false }, shown: '', keep: true, tor: false };   // Tor is opt-in (the owner's choice, 2026-12-23): configure() is how a person turns it on, and the screen says it before it opens a tab
     frames.set(window.id, frame); window.once('closed', () => frames.delete(window.id)); return frame;
   };
   const layout = (frame) => {
@@ -127,11 +130,13 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
   /** everything a tab's own part needs once it exists: its session is already settled (partition chosen, Tor proxy set if asked for). Returns the tab, wired and attached,
    *  with `loadUrl` already asked for if there was one. Used for a brand new tab and for one moved to a different lane alike: a tab's id, not its view, is what the screen knows. */
   function makeTab(frame, id, { isPrivate, tor, partition, part, loadUrl }) {
+    // a site's lane is one profile whichever way it is reached: while a Tor tab is open on it, a new tab there goes over Tor too, never the other one off it
+    if (!tor && [...frames.values()].some((f) => [...f.tabs.values()].some((t) => t.id !== id && t.tor && t.partition === partition))) tor = true;
     prepare(part, !isPrivate && frame.keep);   // watch for a sign-in landing here only where one could ever be kept (not private, not "forget history and sign-ins")
     const view = new WebContentsView({ webPreferences: { session: part, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, webviewTag: false, safeDialogs: true, enableWebSQL: false, autoplayPolicy: 'document-user-activation-required' , spellcheck: !tor } });
     const tab = { id, view, window: frame.window, isPrivate, tor, partition }, contents = view.webContents;
     // nothing is loaded in a Tor tab until its session is pointed at Tor; if that cannot be done, nothing is loaded at all
-    tab.ready = tor ? part.setProxy(TOR_PROXY) : Promise.resolve();
+    tab.ready = part.setProxy(tor ? TOR_PROXY : DIRECT);
     frame.tabs.set(tab.id, tab); owners.set(contents.id, { frame, tab });
     // a page learns the address of nobody on this computer's network through a call: only the public one is offered. In a Tor tab not even that one:
     // nothing is sent but through the proxy
@@ -194,9 +199,10 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
       if (key) { const already = session.fromPartition(lanePartition(key)); if ((await already.cookies.get({})).length) { partition = lanePartition(key); inLane = true; } }
     }
     // a sign-in lane is always direct: Tor would mostly just break the sites that put you in one (banks, Google's own sign-in checks), for little gained once a site already knows who
-    // you are. Everything else is Tor by default — that is where it actually buys something — unless the window's own Tor is off, or the person chose, for just this tab, `direct`
+    // you are. Everything else goes by Tor when the person has turned it on, unless they chose, for just this tab, `direct`
     // (continueWithoutTor: the escape hatch for when Tor is not running, never a silent fallback).
     const tor = inLane || direct ? false : frame.tor;
+    if (!tor) partition = directOf(partition);
     const part = session.fromPartition(partition); if (key && partition === lanePartition(key)) laneOwner.set(part, key);
     makeTab(frame, input.id, { isPrivate, tor, partition, part, loadUrl: input.url });
   };
@@ -205,8 +211,8 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
    *  own Tor default is untouched, and nothing else is told. Reloads where it was; returns false if Tor was never this tab's problem to begin with (nothing to skip). */
   async function continueWithoutTor(window, id) {
     const frame = frameOf(window), tab = frame && frame.tabs.get(id); if (!frame || !tab || !tab.tor) return false;
-    const loadUrl = tab.view.webContents.getURL(), isPrivate = tab.isPrivate, partition = tab.partition, shown = frame.shown === id;
-    frame.window.contentView.removeChildView(tab.view); owners.delete(tab.view.webContents.id); tab.view.webContents.close();
+    const loadUrl = tab.view.webContents.getURL(), isPrivate = tab.isPrivate, partition = directOf(tab.partition), shown = frame.shown === id;
+    frame.window.contentView.removeChildView(tab.view); owners.delete(tab.view.webContents.id); tab.view.webContents.close(); frame.tabs.delete(id);
     makeTab(frame, id, { isPrivate, tor: false, partition, part: session.fromPartition(partition), loadUrl });
     if (shown) { frame.shown = id; layout(frame); }
     return true;
@@ -287,7 +293,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
      *  particular site's sign-in lives in instead — its own lane if it has one by now, the shared one otherwise (a sign-in from before lanes existed, or one this lane has not
      *  taken in yet: checkLane moves it the next time that cookie changes, same as any tab's would; asking here does not move it, only reads where it already is). */
     async profile(window, lane) {
-      const f = frameOf(window), shared = session.fromPartition(f && !f.keep ? MEMORY : PERSISTENT); prepare(shared, !!(f && f.keep));
+      const f = frameOf(window), base = f && !f.keep ? MEMORY : PERSISTENT, shared = session.fromPartition(f && !f.tor ? directOf(base) : base); prepare(shared, !!(f && f.keep));
       if (!lane) return shared;
       const part = session.fromPartition(lanePartition(lane));
       return (await part.cookies.get({})).length ? part : shared;
@@ -295,7 +301,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
     /** The newest finished download whose file name passes, for what the app itself takes in (a setup file), or null. */
     downloaded(passes) { let best = null; for (const { item, file } of files.values()) if (item.getState() === 'completed' && passes(path.basename(file))) best = file; return best; },
     /** Forgets what the persistent profile kept, as far as the person chose: sign-ins and site storage, and/or the cache. */
-    async clear(cookies, cache) { const part = session.fromPartition(PERSISTENT); if (cookies) await part.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] }).catch(() => {}); if (cache) await part.clearCache().catch(() => {}); },
+    async clear(cookies, cache) { for (const name of [PERSISTENT, directOf(PERSISTENT)]) { const part = session.fromPartition(name); if (cookies) await part.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'] }).catch(() => {}); if (cache) await part.clearCache().catch(() => {}); } },
     /** Traffic counters + recent entries for the Who screen's top strip. Tabs are web-only; foldbase-sync comes from the main window's session. */
     traffic(n) { return { counters: { ...net.counters }, recent: net.tail(Math.min(200, Math.max(1, Number(n) || 50))) }; },
     /** The screen that owned these pages is gone: close them all. */
