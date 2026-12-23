@@ -4,7 +4,10 @@
 <title>Foldbase</title>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./brand/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon-32.png"><link rel="apple-touch-icon" href="./brand/icon-180.png"><meta name="theme-color" content="#17171a"><meta name="apple-mobile-web-app-capable" content="yes">
 <script src="./accounts.js"></script>
-<script>if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});</script>
+<script>if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{});
+/* once the app is up, the large files are kept too, so documents and sheets open with no network. Not on a connection the person asked to be sparing with. */
+navigator.serviceWorker.ready.then(function(r){setTimeout(function(){var n=navigator.connection;if(!(n&&n.saveData)&&navigator.onLine!==false&&r.active)r.active.postMessage({type:'keep-later'});},4000);}).catch(function(){});
+navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.type==='kept')window.EODB_KEPT=e.data.missing;});}</script>
 <script src="./vendor/papaparse/papaparse.min.js"></script>
 <script src="./vendor/hyperformula/hyperformula.full.min.js"></script>
 <script src="./vendor/qrcode.js"></script>
