@@ -66,3 +66,18 @@ test('every relay dies: a file carried by hand brings the other device up to dat
   await G.importFile(blob);
   assert.ok(has(G, 'by-hand'));
 });
+
+// The page's own default: hosted copies get every path; a copy someone else hosts, or one on this computer, is not sent to ours.
+test('default routes: every path on the hosted copies, its own only elsewhere, none on this computer', () => {
+  const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+  const from = page.indexOf('const FILES_ONLY='), to = page.indexOf('\n', page.indexOf('const DEFAULT_ROUTES='));
+  const routes = (origin, { local = false, priv = false } = {}) => new Function('window', 'location', 'onThisComputer', 'localStorage', `${page.slice(from, to)}\nreturn DEFAULT_ROUTES;`)({}, { origin }, () => local, { getItem: (k) => (k === 'eodb-private' && priv ? 'on' : null) });
+  const relays = ['relay:https://foldbase.prometheoid.workers.dev', 'relay:https://hyphae.social/relay', 'relay:https://eodb.prometheoid.workers.dev'];
+  const all = routes('https://foldbase.org');
+  assert.deepEqual(all.slice(0, 3), relays);
+  assert.equal(all.filter((r) => r.startsWith('nostr:wss://')).length, 5);
+  assert.deepEqual(routes('https://foldbase.org', { priv: true }), relays);
+  assert.equal(new Set(routes('https://eodb.prometheoid.workers.dev')).size, routes('https://eodb.prometheoid.workers.dev').length);
+  assert.deepEqual(routes('https://someone.example'), ['relay:https://someone.example']);
+  assert.deepEqual(routes('http://localhost:8000', { local: true }), []);
+});
