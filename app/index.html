@@ -2982,9 +2982,9 @@ async function openSharedFile(link){
   document.body.innerHTML='<div style="max-width:560px;margin:10vh auto;font:15px/1.5 system-ui;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px"><div style="display:flex;align-items:center;gap:12px"><span style="font-size:36px">'+ic('file')+'</span><div><h2 class="u-m0">'+esc(f.name||'Shared file')+'</h2><div style="color:var(--mut)">'+fmtSize(f.bytes.length)+' · '+esc(f.type||'unknown type')+'</div></div></div><p style="color:var(--mut)">Fetched and decrypted on this device, then verified against its fingerprint. The person who shared it cannot see whether you opened it.</p><a class="b p" style="text-decoration:none;margin-top:8px" href="'+url+'" download="'+esc(f.name||'file')+'">'+ic('download-simple')+' Download</a></div>';
  }catch(e){fail(String(e&&e.message||e));}
 }
-async function showSignIn(mirror){if(guard('ask')&&!confirm('Show the sign-in code? Whoever scans it can read and change everything in this space.'))return;var nm=(prompt('What should this device be called?','')||'').trim();if(!nm)return;var l=await makeSignInLink(mirror,nm);if(!l)return;U.codeFor=nm;U.shareLink=joinUrl(l);
+async function showSignIn(mirror){if(guard('ask')&&!confirm('Show the sign-in code? Whoever scans it can read and change everything in this space.'))return;var nm=(await askFor('What should this device be called?','')||'').trim();if(!nm)return;var l=await makeSignInLink(mirror,nm);if(!l)return;U.codeFor=nm;U.shareLink=joinUrl(l);
  // the app has no server to leave a one-time code on: the code is the link itself, read from this screen by the other phone (the screen says so)
- if(window.EODB_SHELL)U.codeLink=U.shareLink;else try{U.codeLink=linkBase()+'#p='+await EODB_LINK.offerCode(l,relayAt(new URL(linkBase()).origin),await ENGINE.relayHeaders(relayAt(new URL(linkBase()).origin)));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
+ if(window.EODB_SHELL||U.shareLink.startsWith('https://foldbase.org/'))U.codeLink=U.shareLink;else try{U.codeLink=linkBase()+'#p='+await EODB_LINK.offerCode(l,relayAt(new URL(linkBase()).origin),await ENGINE.relayHeaders(relayAt(new URL(linkBase()).origin)));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
 // drawn as SVG, not on a canvas: Tor Browser will not let a canvas be read back, so a code drawn on one comes out as noise
 async function qrUrl(text,o){return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(await QRCodeLib.toString(text,{type:'svg',...o}));}
 let QR_CACHE=null,QR_FOR=null;async function drawQr(){if(!U.qr)return;const img=document.getElementById('qrimg');if(!img||!window.QRCodeLib)return;
@@ -3287,6 +3287,12 @@ async function openSharedLink(){const P=EODB_PULL,link=((document.getElementById
  const f=new File([await r.arrayBuffer()],'shared'+EODB_FILE.EXTENSION,{type:'application/octet-stream'});
  try{const x=await EODB_FILE.readSpaceFile(f);if(x.locked){shareSay('');return newSpaceFromFile(f);}}catch(e){return shareSay('That link did not hold a Foldbase sealed file. Check that it is the right link.');}
  shareSay('');return openSealedFile(f);}
+/* a question with a typed answer. The desktop app's window has no prompt() (Electron leaves it out), so every such question is asked here, the same everywhere. Answers null when cancelled. */
+window.askFor=function(question,value){return new Promise(res=>{const d=document.createElement('dialog'),f=document.createElement('form'),p=document.createElement('p'),i=document.createElement('input'),row=document.createElement('div'),no=document.createElement('button'),ok=document.createElement('button');
+ d.style.cssText='border:1px solid var(--line);border-radius:14px;padding:18px;width:min(420px,92vw);background:var(--card);color:var(--ink)';p.style.margin='0 0 10px';p.textContent=question;i.type='text';i.value=value||'';i.setAttribute('aria-label',question);
+ row.style.cssText='display:flex;gap:8px;justify-content:flex-end;margin-top:12px';no.type='button';no.className='b';no.textContent='Cancel';ok.type='submit';ok.className='b p';ok.textContent='OK';
+ let out=null;f.onsubmit=e=>{e.preventDefault();out=i.value;d.close();};no.onclick=()=>d.close();d.onclose=()=>{d.remove();res(out);};
+ row.append(no,ok);f.append(p,i,row);d.append(f);document.body.append(d);d.showModal();i.focus();i.select();});};
 function openSheet(html){document.getElementById('sheet').innerHTML=html;document.getElementById('modal').classList.add('on');}
 function openCenter(html){document.getElementById('sheet').innerHTML=html;const m=document.getElementById('modal');m.classList.remove('bottom','ful','ctx');m.classList.add('on','center');}
 /* ---- names, the way a messenger does it: your name is shared with the devices you are linked to; a nickname you give someone stays on this device ---- */
@@ -3583,7 +3589,7 @@ async function accountStart(){if(ACCT.busy)return;ACCT={busy:true,error:null};re
     await E.share({routes});EODB_ACCOUNT.createAccount(E);localStorage.setItem(ACCT_KEY,name);ACCT={busy:false,error:null};}
   catch(e){try{closeAccountFrame(name);}catch(x){/* gone */}ACCT={busy:false,error:String(e&&e.message||e)};}
   render();}
-function accountJoinAsk(){const l=prompt(EODB_NETUI.COPY.account.joinHelp,'');if(l&&l.trim())accountJoin(l.trim());}
+async function accountJoinAsk(){const l=await askFor(EODB_NETUI.COPY.account.joinHelp,'');if(l&&l.trim())accountJoin(l.trim());}
 async function accountJoin(link){if(ACCT.busy)return;ACCT={busy:true,error:null};render();
   try{const name=window.__EODB_BOOT.spaceOf(link);if(!name)throw new Error('that is not a link to your devices');await accountOpenFrame(name,'#join='+link);localStorage.setItem(ACCT_KEY,name);ACCT={busy:false,error:null};}
   catch(e){ACCT={busy:false,error:String(e&&e.message||e)};}
@@ -3997,7 +4003,7 @@ function askStorage(kind,title){return new Promise(resolve=>{const o=document.cr
  f.querySelector('input').focus();f.onsubmit=e=>{e.preventDefault();done({...typed(),verifier});};f.querySelector('[data-x]').onclick=()=>done(null);});}
 /* sign in, and say which places that reaches; null if the person stopped. Nothing signed in with here is saved */
 async function signInAccount(kind){
- if(kind==='outlook'){let id=window.EODB_MS_APP||prompt('Your Microsoft application ID (a code like 11111111-2222-3333-4444-555555555555), or tenant/application ID');if(!id)return null;id=id.trim();if(!EODB_OUTLOOK.parseRoute(id)){alert('That does not look like a Microsoft application ID.');return null;}
+ if(kind==='outlook'){let id=window.EODB_MS_APP||await askFor('Your Microsoft application ID (a code like 11111111-2222-3333-4444-555555555555), or tenant/application ID');if(!id)return null;id=id.trim();if(!EODB_OUTLOOK.parseRoute(id)){alert('That does not look like a Microsoft application ID.');return null;}
   try{await EODB_OUTLOOK.signIn(id,{scope:EODB_OUTLOOK.SCOPE_ALL});return EODB_PLACES.microsoftPlaces(id);}
   catch(e){if(String(e&&e.message).includes('window was closed'))throw e;
    if(!(await askPick('Microsoft would not open OneDrive: '+(e&&e.message||e),[['mail','Look in mail only']])))return null;await EODB_OUTLOOK.signIn(id);return EODB_PLACES.microsoftPlaces(id).slice(0,1);}}
@@ -4037,7 +4043,7 @@ async function openFromAccount(kind,andKeys){
 async function keepSpaceIn(places,where){
  if(ENGINE.role==='guest'){alert('Only the device that made this space can keep it with an account.');return false;}
  const pass=await askSecret('Choose a passphrase to open this space from '+where+' on another device. Whoever opens it can read and change the space. Use a long one: anyone who gets the locked copy can try passphrases offline.',true);if(!pass)return false;
- const label=prompt('What should this space be called on your list?',(D&&D.name)||'My space');if(label===null)return false;
+ const label=await askFor('What should this space be called on your list?',(D&&D.name)||'My space');if(label===null)return false;
  const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES});   // the person's own way back in: it may change things, and ending the links (or removing a device) ends it
  if(ENGINE.byHandOnly){alert('This space has nowhere another device can reach yet, so keeping it would not let you open it elsewhere. Add an online place first (Settings, Devices).');return false;}
  const out=await EODB_RECOVERY.saveEntryInEvery(places,{link,label:label.trim()||'My space',role:'Administrator'},pass);
@@ -4053,10 +4059,10 @@ async function keepWithAccount(){
    server, and restore the spaces kept there. The password goes to that server
    once, to sign in, and is never kept: only this tab's access token is stored. */
 async function matrixSignInAccount(known={}){
- let host=(known.host||prompt('Your Matrix server (for example matrix.example.org)','')||'').trim();if(!host)return null;
+ let host=(known.host||await askFor('Your Matrix server (for example matrix.example.org)','')||'').trim();if(!host)return null;
  let base;try{base=EODB_MATRIX.homeserverBase(host);}catch(e){alert(e&&e.message||e);return null;}
  const server=new URL(base).host;
- const user=(known.user||prompt('Your Matrix id on that server (for example @you:'+server+')','')||'').trim();if(!user)return null;
+ const user=(known.user||await askFor('Your Matrix id on that server (for example @you:'+server+')','')||'').trim();if(!user)return null;
  const pw=known.password||await askSecret('The password for '+user+'. It is sent to your server once, to sign in, and never kept: only this tab\u2019s access token is stored.',false);if(!pw)return null;
  try{const s=await EODB_MATRIX.login({hs:base,user,password:pw});EODB_MATRIX.saveMatrixSession(s.host,{token:s.token,userId:s.userId,deviceId:s.deviceId,hs:s.hs});return s;}
  catch(e){alert(e&&e.message||e);return null;}}
@@ -4090,7 +4096,7 @@ async function addRelay(){let v=document.getElementById('rurl').value.trim().rep
  const base=u.origin+u.pathname.replace(/\/+$/,'');   // a relay may live under a path (https://host/relay): kept, with no query or fragment   (regex-ok: url)
  try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(6000)});if(!r.ok)throw new Error(r.status);}catch(e){return alert('No relay answered there.');}
  await ENGINE.addRoute('relay:'+base,DEFAULT_ROUTES);refreshLog();D=fold();render();}
-async function relayKey(i){const r=ENGINE.routeList()[i];if(!r)return;const k=prompt('Paste the owner key of '+routeName(r.uri)+', or the connection code of your cloud. It stays on this device.');if(!k)return;
+async function relayKey(i){const r=ENGINE.routeList()[i];if(!r)return;const k=await askFor('Paste the owner key of '+routeName(r.uri)+', or the connection code of your cloud. It stays on this device.');if(!k)return;
  try{await ENGINE.setRelayKey(r.uri,await cloudKeyFromCode(k.trim(),r.uri)||k.trim());}catch(e){alert(e&&e.message||e);}render();}
 async function dropRoute(i){const r=ENGINE.routeList()[i];if(!r||!confirm('Stop using '+routeName(r.uri)+' from this device?'))return;
  /* a relay can be asked to forget the space too, so that you, not it, decide how long it keeps it: it is a request (it cannot prove it did), and what it held was locked anyway */

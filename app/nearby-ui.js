@@ -7,6 +7,8 @@ function joinUrl(link, key) {
   if (window.EODB_SHELL) return 'foldbase://link' + part;
   const base = linkBase();   // a page on this computer links through its hosted relay's address, never its own
   if (!base) throw new Error(NO_LINK);
+  // Our hosted relay also serves a copy of the app, which is updated by hand and can be far behind. A link to it opens foldbase.org instead (the routes travel inside the link).
+  if (base === 'https://eodb.prometheoid.workers.dev/') return 'https://foldbase.org/' + part;
   return base + part;
 }
 
