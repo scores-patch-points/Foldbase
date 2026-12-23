@@ -136,5 +136,7 @@ export const APP_KINDS = [
   { op: 'fork-judge+', kind: 'fork-judge', cell: 'EVA·Figure', addr: (b, n) => `fork:${b.doc}:judge:${n()}` },
   { op: 'fork-merge+', kind: 'fork-merge', cell: 'SYN·Figure', addr: (b, n) => `fork:${b.doc}:merge:${n()}` },
   { op: 'fork-rebase+', kind: 'fork-rebase', cell: 'REC·Figure', addr: (b, n) => `fork:${b.doc}:rebase:${n()}` },
+  // which version of the one-file app a device began writing with (portable/open.mjs): a claim by its writer, shown and never acted on
+  { op: 'app+', kind: 'app-version', cell: 'INS·Figure', addr: (b, n) => `app:${n()}` },
   { op: 'same=', kind: 'same_referent', cell: 'CON·Figure', addr: (b) => `same:${b.key}` },
 ];

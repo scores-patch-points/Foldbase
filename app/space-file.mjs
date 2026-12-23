@@ -87,6 +87,7 @@ export async function openList(carrier, key) {
   try { const l = JSON.parse(td.decode(bytes)); return Array.isArray(l.names) && Array.isArray(l.aside) ? l : null; } catch (e) { return null; }
 }
 
+export const linkOf = async (bytes, password) => openSealed(td.decode(bytes), password);
 export const lockLink = async (link, password) => te.encode(await sealLink(link, password));
 /** the share link a file carries for a device not linked yet; needs the password it was given */
 export async function openFileLink(source, password) {
