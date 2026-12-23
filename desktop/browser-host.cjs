@@ -55,7 +55,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
   const frameOf = (window) => {
     if (!window || window.isDestroyed()) return undefined;
     const have = frames.get(window.id); if (have) return have;
-    const frame = { window, tabs: new Map(), box: { x: 0, y: 0, width: 0, height: 0, visible: false }, shown: '', keep: true, tor: true };   // Tor is the default; configure() is how a person turns it off
+    const frame = { window, tabs: new Map(), box: { x: 0, y: 0, width: 0, height: 0, visible: false }, shown: '', keep: true, tor: false };   // Tor is opt-in (the owner's choice, 2026-12-23): configure() is how a person turns it on, and the screen says it before it opens a tab
     frames.set(window.id, frame); window.once('closed', () => frames.delete(window.id)); return frame;
   };
   const layout = (frame) => {
@@ -199,7 +199,7 @@ function createBrowsers({ emit, downloads, passwords, netLog }) {
       if (key) { const already = session.fromPartition(lanePartition(key)); if ((await already.cookies.get({})).length) { partition = lanePartition(key); inLane = true; } }
     }
     // a sign-in lane is always direct: Tor would mostly just break the sites that put you in one (banks, Google's own sign-in checks), for little gained once a site already knows who
-    // you are. Everything else is Tor by default — that is where it actually buys something — unless the window's own Tor is off, or the person chose, for just this tab, `direct`
+    // you are. Everything else goes by Tor when the person has turned it on, unless they chose, for just this tab, `direct`
     // (continueWithoutTor: the escape hatch for when Tor is not running, never a silent fallback).
     const tor = inLane || direct ? false : frame.tor;
     if (!tor) partition = directOf(partition);
