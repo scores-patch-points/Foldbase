@@ -30,7 +30,7 @@ import { outlookCarrier } from './outlook.mjs';
 import { jmapCarrier } from './jmap.mjs';
 import { driveCarrier } from './gdrive.mjs';
 import { matrixCarrier, matrixSession } from './matrix-shelf.mjs';
-import { filenRoute } from './filen.mjs';
+import { filenRoute, filenSession } from './filen.mjs';
 import { inboxAccounts } from './inbox/client.mjs';
 import { gate } from './vendor/pharos/gate.mjs';
 import * as N from './net.mjs';
@@ -65,6 +65,9 @@ import { makePulse } from './pulse.mjs';
 import { deviceCode, sameCode, stillVerified } from './keys/ins-figure/welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
 import { bulkOf } from './hyphae/bulk.mjs';
+import { makeBulkLane } from './bulk-lane.mjs';
+import { privateFolder, ownStorage, isShared } from './bulk-places.mjs';
+import { LANES } from './limits.mjs';
 import { pruneSet } from './hyphae/prune.mjs';
 import * as Rules from './hyphae/rules.mjs';
 import * as Reseal from './hyphae/reseal.mjs';
@@ -271,7 +274,7 @@ export function admission(inner, h, keptFn, roots = {}) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '' } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '' } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
@@ -480,7 +483,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // (`autosync`); passes do not overlap (syncOnce queues), so a burst of changes is one pass. Typed gap: the 50 ms that lets a burst gather is hand-set.
   let wakeTimer = null;
   const wake = () => { if (!autosync || shut || !share || wakeTimer) return; wakeTimer = setTimeout(() => { wakeTimer = null; if (!shut) syncOnce(pulse ? { devices: true, auto: true } : { auto: true }).catch(() => {}); }, 50); if (wakeTimer.unref) wakeTimer.unref(); };   // hiding: a write goes at once to devices and direct links, and to the places on their next tick
-  const soon = () => { if (wakeIdle) wakeIdle(); if (timer) return; timer = setTimeout(() => { timer = null; signNow(); status(); wake(); }, 120); };
+  let big = null;   // the lane large files go by (bulk-lane.mjs): a change made here goes before what is under way there
+  const soon = () => { if (big) big.small(); if (wakeIdle) wakeIdle(); if (timer) return; timer = setTimeout(() => { timer = null; signNow(); status(); wake(); }, 120); };
   store.watch(() => { recompute(); changed(); openOwnerFields().then((n) => { if (n) changed(); }, () => {}); });                  // another tab wrote: re-verify and tell the page
   const stopListen = store.listen();
 
@@ -934,7 +938,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // A failure that passes by itself (no connection, a timeout, a place that answers 503) is tried again soon and then every two minutes; one that will not (too large, a copy that cannot be opened) keeps the long wait above.
   // typed gap: both are hand-set. Measured 10 Dec 2026, one transient failure for 160 s: the file arrived 592 s after the place worked again (a file the person opened) and 593 s (one this device was sending) on the long wait alone.
   const RETRY_TRANSIENT_MS = [0, 5_000, 15_000, 30_000, 60_000, 120_000];
-  const whyNot = (e) => (e.status === 413 ? 'it says this is too large, or it is full' : e.status ? `it answered with error ${e.status}` : e.name === 'AbortError' ? 'it took too long to answer' : e instanceof TypeError ? 'the connection to it failed' : String(e.message || e));
+  const whyNot = (e) => (e.status === 413 ? 'it says this is too large, or it is full' : e.status === 507 ? 'it has no more room for files of this space' : e.status ? `it answered with error ${e.status}` : e.name === 'AbortError' ? 'it took too long to answer' : e instanceof TypeError ? 'the connection to it failed' : String(e.message || e));
   const noteStuck = (uri, hash, to, e) => { const k = `${uri} ${hash}`; absent.delete(k); const tries = stuck.has(k) ? stuck.get(k).tries : 0; stuck.set(k, { uri, hash, to, why: whyNot(e), tries: tries + 1, until: Date.now() + (unreachable(e) ? RETRY_TRANSIENT_MS : RETRY_MS)[Math.min(tries, (unreachable(e) ? RETRY_TRANSIENT_MS : RETRY_MS).length - 1)] }); };
   const waitingStill = (k) => stuck.has(k) && stuck.get(k).until > Date.now();
   /** a wait for a file was set by failures; when the cause has gone (the person is back online, or the place answered a listing again) it ends, and the file is tried on the next pass. `uri`: only that place's. */
@@ -993,6 +997,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (!removable.has(r.uri)) { try { await r.raw.del(`key/${'0'.repeat(64)}`); removable.set(r.uri, 'here'); } catch (e) { if (e.status !== 403 && e.status !== 405 && e.status !== 404) throw e; removable.set(r.uri, e.status === 403 ? 'maker' : false); } }
     return removable.get(r.uri);
   };
+  /** the key of content that can be deleted for good: this device's, else asked of the places */
+  async function contentKeyFrom(h) {
+    let raw = await contentKey(h);
+    const keyHex = raw ? null : await spaceKeyHexOf();
+    if (keyHex) for (const r of await routes()) {
+      if (!r.raw) continue;
+      try { raw = await (await keyRoute(r.raw, keyHex, h)).get(await keyObject(h)); } catch (e) { raw = null; }
+      if (raw) { await blobStore.putSecret(`content:${h}`, raw); contentKeys.set(h, raw); break; }
+    }
+    return raw;
+  }
   /** the content that is there to be read, and the content deleted for good */
   const contentState = () => {
     const view = space.viewAll(), tombed = new Set(view.filter((e) => e.op === 'tomb+' && e.body).map((e) => e.body.of)), live = new Set(), dead = new Set();
@@ -1024,8 +1039,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const { uri, raw, node } = r; let recorded = null;   // asked only once there is a file to send: finding out whether a place removes things is itself a request to it
     const b = blobApiRef; let moved = 0;
     // smallest first, so that a large file does not keep the small ones waiting
+    // a shared place is not sent a large file, nor files past what one space may keep there in all (limits.mjs LANES): it refuses them too. What it has of this space's files already counts
+    const shared = isShared(uri); let there = 0;
     for (const [hash, v] of b.all().sort((x, y) => x[1].bytes.length - y[1].bytes.length)) {
       const k = `${uri} ${hash}`;
+      if (shared && sendsTo(placed(hash), uri, node) && (there += v.bytes.length, v.bytes.length > LANES.sharedFile || there > LANES.sharedSpace) && !names.has(await blobName(hash))) {
+        if (!stuck.has(k)) stuck.set(k, { uri, hash, to: 'send', why: 'it is too big for the shared network: choose where it should live', tries: 0, until: Infinity });
+        continue;
+      }
       if (!sendsTo(placed(hash), uri, node)) { stuck.delete(k); continue; }
       const n = await blobName(hash); if (names.has(n)) { stuck.delete(k); continue; }
       if (raw.maxFile && v.bytes.length > raw.maxFile) continue;   // too large to hold in another browser's memory: it goes by the other routes
@@ -1102,9 +1123,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const fileStates = () => {
     const b = blobApiRef; if (!b) return {};
     const placed = placements(), problems = new Map(); for (const p of fileProblems()) if (p.to === 'get' && !problems.has(p.hash)) problems.set(p.hash, p);
-    const out = {};
+    const out = {}, large = big ? big.all() : new Map();   // where a large file stands is the lane's to say (big.standing)
     for (const hash of referencedHashes()) {
-      if (b.has(hash) || erasedHashes.has(hash)) continue;
+      if (b.has(hash) || erasedHashes.has(hash) || large.has(hash)) continue;
       const nodes = placed(hash);
       if (!(wanted.has(hash) || (nodes ? nodes.includes(selfNode) : holdAll))) { out[hash] = { state: 'listed' }; continue; }
       const p = problems.get(hash); if (p) { out[hash] = { state: 'stuck', where: p.where, why: p.why }; continue; }
@@ -1669,6 +1690,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const keyHex = await spaceKeyHexOf(), { name = '', size } = live.op === 'file+' ? live.body : {}, type = live.body.type || live.body.mime || '';
       // `live()` says whether, by what this device has folded since, the file is still there to be read
       const still = () => { const v = space.viewAll(), d = deadSet(v); return !erasedHashes.has(hash) && v.some((e) => bytesNamedBy(e) === hash && !d.has(e.id)); };
+      if (big && big.has(hash)) return { ...(await big.open(hash)), live: still };   // a large file is read from where it lives (bulk-lane.mjs)
       const here = blobs.get(hash);   // a copy kept here is read first
       if (here) return { name, type, size: here.bytes.length, live: still, read: async (from, to) => here.bytes.slice(Math.max(0, from), Math.max(0, to)) };
       // every place that may hold it is read as one: pieces come from whichever answers soonest. A backup (Filen, a mailbox)
@@ -1769,13 +1791,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const gap = (g, why) => Object.assign(new Error(why), { gap: g });
       if (contentState().dead.has(part.h)) throw gap('deleted', 'it was deleted');
       const file = await space.openRemoteFile(part.h);
-      let raw = await contentKey(part.h);
-      const keyHex = raw ? null : await spaceKeyHexOf();
-      if (keyHex) for (const r of await routes()) {
-        if (!r.raw) continue;
-        try { raw = await (await keyRoute(r.raw, keyHex, part.h)).get(await keyObject(part.h)); } catch (e) { raw = null; }
-        if (raw) { await blobStore.putSecret(`content:${part.h}`, raw); contentKeys.set(part.h, raw); break; }
-      }
+      const raw = await contentKeyFrom(part.h);
       if (!raw) throw gap('no-key', 'its key is not here and nothing that can be reached has it');
       const box = await file.read(0, file.size), subtle = globalThis.crypto.subtle;
       return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: box.subarray(0, 12) }, await subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']), box.subarray(12)));
@@ -3067,7 +3083,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     /** signing or saving progressed (flags and counts changed, the data did not) */
     onStatus(f) { statusListeners.add(f); return () => statusListeners.delete(f); },
-    close() { shut = true; if (pulse) pulse.stop(); clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); stopListen(); store.close(); blobStore.close(); },
+    close() { shut = true; big.close(); if (pulse) pulse.stop(); clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); stopListen(); store.close(); blobStore.close(); },
     _handle: h, _store: store, _kept: keptAll, _peerReluctance: peerReluctance,
   };
   /** who let each of `list` (space.devices()) in. A device's grant leads back, key by key, to a link the founder made (a link's holder may make links from it, so there can be several steps); that link
@@ -3292,13 +3308,27 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const hash of cut) await records.forget(hash);   // this device's memory of its key. The record at each place goes with the file's objects (place-delete.mjs), which decides which tombstones count for that
     return n;
   };
+  // LARGE FILES (bulk-lane.mjs): their pieces go only to storage the person owns, never by routes(). This hands the lane what it needs of the space; `bulk` replaces any of it (tests, a node with a folder of its own)
+  space.big = big = makeBulkLane({
+    view: () => space.viewAll(), append: (op, body) => space.append(op, body), changed,
+    keys: { make: async (k) => { const raw = SEAL.newKey(); await blobStore.putSecret(`content:${k}`, raw); contentKeys.set(k, raw); return raw; }, get: contentKeyFrom },
+    secrets: { get: (n) => store.getSecret(n), put: (n, b) => store.putSecret(n, b) },
+    own: () => (!share ? [] : [...new Set([...share.routes, ...localRoutes])].flatMap((uri) => { const p = ownStorage(uri, { filen: uri.startsWith('filen:') ? filenSession(space.view()) : null }); return p ? [{ id: routeNode(uri), label: placeName(uri), ...p }] : []; })),
+    device: { id: selfNode, label: deviceName || 'a device', folder: privateFolder(name) },
+    quiet: () => !syncState.busy && !wakeTimer && !timer,
+    ...bulk,
+  });
   sweeper = () => space.sweepTombstones();
   space.redundancy = organ = redundancy ? makeRedundancy(space, { keep: { get: () => store.getSecret('redundancy'), put: (b) => store.putSecret('redundancy', b) }, ...(redundancy === true ? {} : redundancy) }) : null;   // see redundancy.mjs
   listeners.add(() => { space.sweepTombstones().catch(() => {}); });   // another device's tombstone arrived
   reaper = makeReaper({ view: () => space.viewAll(), bulk: BK, kinds: K, own: (id) => mineIds.has(id), label: placeName, off: () => mirror || !!dead || !!withdrawn || shut,
     keys: async () => { const k = await spaceKeyHexOf(); return k ? [k, ...[...((share && share.oldKeys) || [])].reverse()] : []; }, baseOf: (uri) => (boxedBase(uri) === null ? made.get(uri) || null : null), records });
   /** after the entries `ids` were deleted for good: take their bytes away from every place that allows it, now. Resolves { files, places: [{ uri, name, state }], lines }, `lines` being what to tell the person (none when nothing was at any place) */
-  space.deleteAtPlaces = async (ids) => { signNow(); const result = share ? await reaper.report(await routes(), ids) : { files: 0, places: [] }; return { ...result, lines: deleteLines(result) }; };
+  space.deleteAtPlaces = async (ids) => {
+    signNow(); const result = share ? await reaper.report(await routes(), ids) : { files: 0, places: [] };
+    const gone = await big.erase(ids);   // a large file's pieces, at the storage it lives in
+    return { ...result, lines: [...deleteLines(result), ...new Set(gone.filter((x) => x.state !== 'removed').map((x) => `What is in ${x.name} could not be removed from here. It is locked, and it can be deleted there by hand.`))] };
+  };
   space.sweepTombstones().catch(() => {});
   /** true deletion, as far as this device can take it. Tombstone every live name (so nothing serves it again),
    *  destroy its local keys and forget its bytes (so nothing here opens it again), purge it from the blob cache,

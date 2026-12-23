@@ -80,7 +80,7 @@ export async function filenLogin({ email, password, code = '' }, { fetcher = (..
 }
 
 /** one folder of the account as a plain object store: put / get / del / list by name */
-export function filenFolder(session, { fetcher = (...a) => fetch(...a), urls = FILEN, fresh = 15000 } = {}) {
+export function filenFolder(session, { fetcher = (...a) => fetch(...a), urls = FILEN, fresh = 15000, folderName = FOLDER, remember = true } = {}) {   // `remember: false` for a folder of large files: a million names are not kept
   const call = api(fetcher, urls, session.apiKey), keys = [...session.masterKeys].reverse(), master = session.masterKeys.at(-1);
   let folder = null, files = new Map(), listedAt = 0, listed = new Set();
   const known = new Map();   // uuid -> name, so a listing opens each file's details once
@@ -89,9 +89,9 @@ export function filenFolder(session, { fetcher = (...a) => fetch(...a), urls = F
     if (folder) return folder;
     const base = (await call('/v3/user/baseFolder')).uuid;
     for (const f of (await call('/v3/dir/content', { uuid: base, foldersOnly: true })).folders) {
-      if (f.parent === base && (await openJson(f.name, keys))?.name === FOLDER) return (folder = f.uuid);
+      if (f.parent === base && (await openJson(f.name, keys))?.name === folderName) return (folder = f.uuid);
     }
-    const made = await call('/v3/dir/create', { uuid: crypto.randomUUID(), name: await sealText(JSON.stringify({ name: FOLDER }), master), nameHashed: await nameHash(FOLDER), parent: base });
+    const made = await call('/v3/dir/create', { uuid: crypto.randomUUID(), name: await sealText(JSON.stringify({ name: folderName }), master), nameHashed: await nameHash(folderName), parent: base });
     return (folder = made.uuid);
   }
   async function list() {
@@ -112,7 +112,7 @@ export function filenFolder(session, { fetcher = (...a) => fetch(...a), urls = F
     const info = await call('/v3/file', { uuid: had.uuid }), m = await openJson(info.metadata, keys);
     if (m?.name !== name || info.trash) return null;
     const f = { uuid: had.uuid, bucket: info.bucket, region: info.region, chunks: Math.ceil(Number(m.size) / CHUNK), key: m.key };
-    files.set(name, f);
+    if (remember) files.set(name, f);
     return f;
   }
 
@@ -142,14 +142,14 @@ export function filenFolder(session, { fetcher = (...a) => fetch(...a), urls = F
       metadata: await sealText(JSON.stringify({ name, size: bytes.length, mime: 'application/octet-stream', key, lastModified: Date.now() }), master), version: 2 };
     if (chunks) await call('/v3/upload/done', { ...about, chunks, rm: random(32), uploadKey });
     else await call('/v3/upload/empty', { ...about, parent });
-    files.set(name, { uuid, bucket: at.bucket, region: at.region, chunks, key }); known.set(uuid, name); listed.add(name);
+    if (remember) files.set(name, { uuid, bucket: at.bucket, region: at.region, chunks, key }); if (remember) { known.set(uuid, name); listed.add(name); }
   }
-  /** only ever a file this client put in its own folder */
+  /** only ever a file this client put in its own folder. True when there was one: the same name put twice may be there twice */
   async function del(name) {
     const f = await find(name);
     if (!f) return;
     await call('/v3/file/delete/permanent', { uuid: f.uuid });
-    files.delete(name); known.delete(f.uuid); listed.delete(name);
+    files.delete(name); known.delete(f.uuid); listed.delete(name); return true;
   }
   return { get, put, del, list };
 }
