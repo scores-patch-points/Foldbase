@@ -494,3 +494,62 @@
 }
 .stbig b { font-size: 30px; line-height: 1.1; }
 .stbig span { color: var(--mut); font-size: 13px; }
+
+/* ---- the connection map (devmap.mjs): this device, a trunk, each provider's routes hanging off it, then the other devices. Lines move only for an attempt or for bytes in flight. ---- */
+.dm { padding: 12px; }
+.dm h4 { margin: 10px 0 4px; font-size: 12px; color: var(--mut); font-weight: 600; }
+.dm h4 small { display: block; font-weight: 400; color: var(--mut); }
+.dm-what small { display: block; color: var(--mut); font-size: 12px; }
+.dm-tree { margin-left: 8px; border-left: 2px solid var(--line2); }
+.dm-group { padding-left: 0; }
+.dm-group h4 { padding-left: 34px; }
+.dm-route summary, .dm-dev { display: flex; align-items: center; gap: 8px; padding: 8px 0; min-height: 44px; }
+.dm-route summary { cursor: pointer; list-style: none; }
+.dm-route summary::-webkit-details-marker { display: none; }
+.dm-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dm-where { color: var(--ink2); font-size: 12px; }
+.dm-route em, .dm-dev em { font-style: normal; font-size: 12px; text-align: right; flex: none; max-width: 36%; }
+.dm-sees { margin: 0 0 8px 34px; font-size: 13px; color: var(--ink2); }
+.dm-wire { flex: none; width: 26px; height: 3px; border-radius: 2px; background: repeating-linear-gradient(90deg, var(--dmc, var(--line2)) 0 var(--dmd, 26px), transparent var(--dmd, 26px) var(--dmp, 26px)); }
+.dm .s-ok { --dmc: var(--ok); }
+.dm .s-quiet { --dmc: var(--mut); }
+.dm .s-carrying { --dmc: var(--ok); --dmd: 6px; --dmp: 10px; }
+.dm .s-trying { --dmc: var(--blue); --dmd: 4px; --dmp: 8px; }
+.dm .s-failing { --dmc: var(--bad); --dmd: 8px; --dmp: 12px; }
+.dm .s-waiting { --dmc: var(--amber); --dmd: 3px; --dmp: 9px; }
+.dm .s-off, .dm .s-idle { --dmd: 2px; --dmp: 7px; }
+.dm .s-off .dm-what b { color: var(--mut); font-weight: 500; }
+.dm .s-ok em, .dm .s-carrying em { color: var(--ok); }
+.dm .s-failing em { color: var(--bad); }
+.dm .s-carrying .dm-wire { animation: dm-flow .5s linear infinite; }
+.dm .s-trying .dm-wire { animation: dm-flow 1.2s linear infinite, dm-pulse 1.2s ease-in-out infinite; }
+.dm-devs { border-top: 1px solid var(--line); margin-top: 8px; }
+.dm-dev.l-none .dm-wire { visibility: hidden; }   /* no line to a device that no connection was observed to */
+.dm-dev.l-open { --dmc: var(--ok); }
+.dm-dev.l-trying { --dmc: var(--blue); --dmd: 4px; --dmp: 8px; }
+.dm-dev.l-trying .dm-wire { animation: dm-flow 1.2s linear infinite, dm-pulse 1.2s ease-in-out infinite; }
+.dm-dev.l-waiting { --dmc: var(--amber); --dmd: 3px; --dmp: 9px; }
+.dm-log { font-size: 12px; color: var(--mut); overflow-wrap: anywhere; }
+@keyframes dm-flow { from { background-position: 0 0; } to { background-position: var(--dmp) 0; } }
+@keyframes dm-pulse { 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .dm .dm-wire { animation: none !important; } }
+.dm-route summary { width: 100%; }
+.dm-pic { display: block; width: 100%; max-width: 520px; margin: 0 auto 8px; }
+.dm-pic text { fill: var(--ink); font-size: 13px; font-weight: 600; }
+.dm-pic .dm-sub { fill: var(--ink2); font-size: 11px; font-weight: 400; }
+.dm-node rect { fill: var(--s1); stroke: var(--dmc, var(--line2)); stroke-width: 1.5; }
+.dm-node[data-k] { cursor: pointer; }
+.dm-node.me rect { fill: var(--accbg); stroke: var(--ink); }
+.dm-node.s-off, .dm-node.s-idle, .dm-node.dev.l-none { opacity: .65; }
+.dm-node.dev.l-open { --dmc: var(--ok); }
+.dm-trunk { fill: none; stroke: var(--line2); stroke-width: 2; }
+.dm-line { fill: none; stroke: var(--dmc, var(--line2)); stroke-width: 3; }
+.dm .dm-line.l-open { --dmc: var(--ok); }
+.dm .dm-line.l-trying { --dmc: var(--blue); }
+.dm .dm-line.l-waiting { --dmc: var(--amber); }
+.dm-line.s-carrying { stroke-dasharray: 6 4; animation: dm-run .5s linear infinite; }
+.dm-line.s-trying, .dm-line.l-trying { stroke-dasharray: 4 4; animation: dm-run 1.2s linear infinite, dm-pulse 1.2s ease-in-out infinite; }
+.dm-line.s-failing { stroke-dasharray: 8 4; }
+.dm-line.s-waiting, .dm-line.l-waiting { stroke-dasharray: 3 6; }
+@keyframes dm-run { to { stroke-dashoffset: -20; } }
+@media (prefers-reduced-motion: reduce) { .dm .dm-line { animation: none !important; } }

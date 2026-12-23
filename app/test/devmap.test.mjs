@@ -1,0 +1,104 @@
+// The map on the Devices page: what each route's state is worked out from, the one-line answer, and that the engine's snapshot comes from real attempts (two real relays, one killed and brought back).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { routeState, verdict, deviceMap, mapHtml, plainWhy, timeWords, FRESH_MS } from '../devmap.mjs';
+import { routeActivity } from '../route-activity.mjs';
+import { openSpace } from '../engine.mjs';
+import { startRelay } from '../relay.mjs';
+import * as B from '../vendor/pharos/browser-store.mjs';
+
+const NOW = 10_000_000, h = { esc: (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`), ic: () => '' };   // regex-ok: escaping our own markup
+const good = (uri, at = NOW - 3000) => ({ uri, ok: true, act: { flying: 0, moving: 0, okAt: at, keptAt: at, failAt: null } });
+const snap = (routes, extra = {}) => ({ shared: true, canDirect: true, directOn: false, routes, ...extra });
+
+test('a state is only what the attempts showed', () => {
+  const s = (r) => routeState(r, NOW).state;
+  assert.equal(s({ uri: 'relay:https://a.test' }), 'idle');
+  assert.equal(s({ uri: 'x', act: { flying: 1 } }), 'trying');
+  assert.equal(s({ uri: 'x', act: { flying: 1, moving: 1 } }), 'carrying');
+  assert.equal(s(good('x', NOW - 60_000)), 'ok');
+  assert.equal(s(good('x', NOW - FRESH_MS - 1)), 'quiet');
+  assert.equal(s({ uri: 'x', act: { okAt: NOW - 9000, failAt: NOW - 100, error: 'fetch failed' } }), 'failing');
+  assert.equal(s({ uri: 'x', act: { flying: 1, okAt: NOW - 9000, failAt: NOW - 100 } }), 'failing', 'asking a dead one again does not make it look alive');
+  assert.equal(s({ uri: 'x', retryIn: 7, act: { failAt: NOW } }), 'waiting');
+  assert.equal(routeState({ uri: 'x', retryIn: 7 }, NOW).retryAt, NOW + 7000);
+  assert.deepEqual([s({ uri: 'x', error: 'refused: Tor only' }), s({ uri: 'x', off: 'turned off' })], ['off', 'off']);
+  assert.equal(plainWhy('TypeError: Failed to fetch'), 'no answer from it');
+  assert.match(plainWhy('list failed: 503'), /503/);   // regex-ok: our own words
+});
+
+test('the answer counts separate providers that keep a copy and answered lately, and nothing else', () => {
+  const v = (routes, extra) => deviceMap(snap(routes, extra), null, NOW).verdict;
+  assert.equal(v([good('relay:https://a.one.test'), good('relay:https://b.two.test')]).tone, 'ok');
+  assert.equal(v([good('relay:https://a.one.test'), good('relay:https://b.one.test')]).tone, 'warn', 'one provider is one thing that can fail');
+  assert.equal(v([good('gdrive:abc'), good('jmap:api.fastmail.com')]).tone, 'ok');
+  assert.equal(v([good('relay:https://one.test'), good('nostr:wss://two.test')]).tone, 'warn', 'an introducer keeps nothing');
+  assert.equal(v([good('relay:https://one.test'), { ...good('mailbox:http://127.0.0.1:9'), local: true }]).tone, 'warn', 'a bridge on this computer goes with it');
+  assert.equal(v([good('relay:https://one.test', NOW - FRESH_MS - 1)]).tone, 'bad', 'an old success does not count');
+  assert.equal(v([{ uri: 'relay:https://one.test', act: { okAt: NOW - 100, keptAt: null } }]).tone, 'bad', 'answering an introduction is not keeping anything');
+  assert.equal(v([good('relay:https://one.test'), { uri: 'relay:https://two.test', act: { keptAt: NOW - 5000, okAt: NOW - 5000, failAt: NOW - 100 } }]).tone, 'warn', 'one that has since failed does not count');
+  assert.equal(verdict([], { shared: false }, NOW).tone, 'off');
+  assert.match(v([good('relay:https://one.test')], { directOn: true, peers: [{ id: 'abcd1234' }] }).detail, /straight to Device abcd/);   // regex-ok: our own words
+});
+
+test('no line to another device unless a connection to it is open', () => {
+  const sync = { devices: [{ device: 'me', self: true }, { device: 'guest.abcd1234', name: 'Phone', heardAt: NOW - 1000 }] };
+  const of = (extra) => deviceMap(snap([good('relay:https://a.test')], extra), sync, NOW).devices;
+  assert.equal(of({})[0].link, null, 'a relay that works says nothing about a link to a device');
+  assert.equal(of({ directOn: true, peers: [{ id: 'abcd1234' }] })[0].link, 'open');
+  assert.equal(of({ directOn: true, dialing: { trying: ['abcd1234'], waiting: [] } })[0].link, 'trying');
+  const w = of({ directOn: true, dialing: { trying: [], waiting: [{ id: 'abcd1234', next: NOW + 5000, calls: true }] } })[0];
+  assert.deepEqual([w.link, w.retryAt], ['waiting', NOW + 5000]);
+  const html = mapHtml(deviceMap(snap([good('relay:https://a.test')]), sync, NOW), h);
+  assert.match(html, /l-none/);   // regex-ok: our own markup
+  assert.doesNotMatch(html, /l-open/);   // regex-ok: our own markup
+  const lines = (extra) => (mapHtml(deviceMap(snap([good('relay:https://a.test')], extra), sync, NOW), h).match(/class="dm-line [a-z-]+/g) || []).map((x) => x.split(' ').pop());   // regex-ok: our own markup
+  assert.deepEqual(lines({}), ['s-ok'], 'the picture draws the route and nothing to the other device');
+  assert.deepEqual(lines({ directOn: true, peers: [{ id: 'abcd1234' }] }), ['s-ok', 's-ok', 'l-open']);
+});
+
+test('the map says what each route can see, groups one provider, escapes names and keeps times out of its structure', () => {
+  const routes = [good('relay:https://a.one.test'), good('relay:https://b.one.test'), { uri: 'nostr:wss://<x>.test' }];
+  const m = deviceMap(snap(routes), null, NOW), html = mapHtml(m, h);
+  assert.equal(m.groups.find((g) => g.key === 'one.test').routes.length, 2);
+  assert.match(html, /they can fail together/);   // regex-ok: our own words
+  assert.match(html, /your network address, and when and how much/);   // regex-ok: our own words
+  assert.ok(!html.includes('<x>'));
+  assert.equal(mapHtml(deviceMap(snap(routes), null, NOW + 1000), h), html, 'a second later nothing is redrawn');
+  assert.equal(timeWords(NOW - 5000, NOW), '5 s ago'); assert.equal(timeWords(NOW + 90_000, NOW, true), 'in 2 min');
+});
+
+test('activity: in flight, succeeded, failed, and bytes moved', async () => {
+  let t = 100; const a = routeActivity({ now: () => t });
+  const done = a.begin('r', 'list'); assert.deepEqual([a.of('r').flying, a.of('r').moving], [1, 0]); done(null);
+  assert.deepEqual([a.of('r').flying, a.of('r').okAt, a.of('r').movedAt], [0, 100, null]);
+  a.begin('r', 'list')(null, true); assert.equal(a.of('r').movedAt, null, 'asking is not carrying');
+  t = 200; await a.run('r', 'putNew', async () => {}); assert.equal(a.of('r').movedAt, 200);
+  t = 300; await assert.rejects(a.run('r', 'list', async () => { throw new TypeError('fetch failed'); })); assert.deepEqual([a.of('r').failAt, a.of('r').okAt], [300, 200]);
+  t = 400; await a.run('r', 'drop', async () => null, { intro: true }); assert.deepEqual([a.of('r').okAt, a.of('r').keptAt], [400, 200]);
+});
+
+test('with two real relays: both answer, one is killed and shows failing, and comes back', async (t) => {
+  const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
+  const a = await startRelay({ port: 0 }); let b = await startRelay({ port: 0 });
+  const port = Number(new URL(b.url).port), bUri = `relay:${b.url.replace('127.0.0.1', 'localhost')}`;
+  const s = await openSpace({ name: 'Foldbase', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, passphrase: 'pw', iterations: 1000, syncMs: 50, retryMs: 50 });
+  t.after(async () => { s.close(); await a.close(); await b.close().catch(() => {}); });
+  await s.share({ routes: [`relay:${a.url}`, bUri] }); await s.settle();
+  const map = () => deviceMap(s.linkMap(), s.syncMap());
+  const relayB = () => map().routes.find((r) => r.uri === bUri);
+  await s.syncOnce();
+  assert.ok(['ok', 'carrying'].includes(relayB().state), relayB().state);
+  assert.equal(map().verdict.tone, 'ok', 'two different host names are two providers');
+  await b.close();
+  for (let i = 0; i < 3; i++) { await s.syncOnce(); await new Promise((r) => setTimeout(r, 20)); }
+  assert.ok(['failing', 'waiting'].includes(relayB().state), relayB().state);
+  assert.ok(relayB().okAt, 'and still says when it last worked');
+  assert.equal(map().verdict.tone, 'warn');
+  b = await startRelay({ port }); s.networkBack(); await s.syncOnce(); await s.syncOnce();
+  assert.ok(['ok', 'carrying'].includes(relayB().state), `${relayB().state} ${relayB().why}`);
+  assert.equal(map().verdict.tone, 'ok');
+});
