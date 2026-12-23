@@ -46,6 +46,7 @@ export function airtable({ token, base, name, api = 'https://api.airtable.com', 
       do { const page = JSON.parse(await call(`/v0/meta/bases${offset ? `?offset=${encodeURIComponent(offset)}` : ''}`)); found = page.bases.find((b) => b.id === base) || found; offset = found ? '' : page.offset || ''; } while (offset);
       return { user: who.id, email: who.email || '', level: found ? found.permissionLevel : 'none', baseName: found ? found.name : '' };
     },
+    async whoami() { const w = JSON.parse(await call('/v0/meta/whoami')); return { user: w.id, email: w.email || '' }; },
     /** every base this token is given, with its level: [{ id, name, permissionLevel }] */
     async bases() {
       const out = []; let offset = '';

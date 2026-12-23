@@ -56,10 +56,11 @@ async function person(name, token, origin) {
   await waitFor(() => run('!UNSAVED'), `${name}: saved`);
   await run('closeM(); U.sel="ws"; render(); 1');
   await shot('1-before');
-  await click('[data-at="open"]');
+  await click('[data-at="open"]'); await click('[data-at="tologins"]');
   await waitFor(() => run('!!document.getElementById("attoken")'), 'the token box', 20000).catch(async (e) => { await shot('stuck'); console.log(errors.join(' | ').slice(0, 600)); console.log(await run('airtblOpen().then(()=>"ok:"+document.getElementById("sheet").innerText.slice(0,300), (x)=>String(x.stack))')); throw e; });
   await run(`document.getElementById('attoken').value=${JSON.stringify(token)}; 1`);
-  await click('[data-at="list"]'); await has('your access: edit'); await shot('2-choose-base');
+  await shot('2-logins');
+  await click('[data-at="signin"]'); await has('your access: edit'); await shot('2-signed-in');
   await click('[data-at="bring"]'); await has('all read back'); await shot('3-brought-in');
   const table = 'src-airtable-appFake-tblJobs';
   const openTable = () => run(`closeM(); U.ws='src-airtable-appFake'; U.sel='${table}'; U.tab='data'; render(); 1`);
