@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { roomOf, fallsOf } from '../commons-winter.mjs';
 import { serve } from '../mailbox/mailbox.mjs';
+import { lineOf, extraBits } from '../commons-member.mjs';
+import { passFor } from '../keys/def-ground/box.mjs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as N from '../net.mjs';
@@ -76,4 +78,24 @@ test('two devices keep syncing through a winter store, also after the keys chang
     A.append('ws+', { id: 'w:after', name: 'after' }); await pass(A, G);
     assert.ok(G.view().some((e) => e.body && e.body.id === 'w:after'), 'the device that stayed reads what was written after');
   } finally { for (const x of opened) x.close(); await s.close(); }
+});
+
+test('a member that holds more than the usual pays more for each doubling; the others do not', () => {
+  const line = lineOf([10, 11, 12, 13, 14, 15, 16]);
+  assert.ok(line >= 13 && line < 20, String(line));
+  assert.equal(extraBits(line, 12), 0); assert.equal(extraBits(line, line * 8), 3);
+  assert.equal(lineOf([5000]), null); assert.equal(extraBits(null, 1e9), 0);
+});
+
+test('at the store: the price asked of a heavy box is higher than the price asked of a light one', async () => {
+  const d = tmp(); fs.writeFileSync(path.join(d, 'looks.json'), JSON.stringify(looks(20, 0)));
+  const s = await serve({ datadir: d, winter: 1e9, statfs: disk(1e9), lineMs: 0, work: { boxBits: 4, unitBits: 4 } }), base = `http://127.0.0.1:${s.port}`;
+  const key = (c) => c.repeat(64), of = (c) => N.mailboxCarrier(base, '', { spaceKey: key(c) });
+  try {
+    for (const c of 'abcde') await of(c).putNew('small', new Uint8Array(200));
+    const asked = async (pass) => (await (await fetch(`${base}/v1/objects/next`, { method: 'PUT', headers: { 'x-relay-pass': await passFor(pass, base) }, body: new Uint8Array(20000) })).json()).work.bits;
+    await of('f').putNew('big', new Uint8Array(100000));
+    const [heavy, light] = [await asked(key('f')), await asked(key('a'))];
+    assert.ok(heavy > light, `heavy ${heavy}, light ${light}`);
+  } finally { await s.close(); }
 });
