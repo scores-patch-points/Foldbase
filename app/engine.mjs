@@ -62,6 +62,7 @@ import { pinStatus } from './keys/eva-pattern/pin-head.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { makePulse } from './pulse.mjs';
 import { watchRelay } from './push-watch.mjs';
+import * as Delta from './delta.mjs';
 import { deviceCode, sameCode, stillVerified } from './keys/ins-figure/welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
 import { bulkOf } from './hyphae/bulk.mjs';
@@ -1954,6 +1955,48 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** take in a file saved by another device of this space (a Blob, a File or bytes). Everything in it passes the same checks as what comes
      *  from a relay. -> { changes, files, refused, damaged, removed } */
+    /* ONLY WHAT IS MISSING (delta.mjs), for carriers where every byte counts. `deltaSummary` says what this device holds; `deltaFor` answers one with sealed
+       bundles of what it lacks, the most important first; `takeDelta` takes a bundle in through importFile, so every entry is checked as ever. Log entries
+       only: no file contents. Everything is sealed under the space key; a summary sealed under an earlier key (a device that has not heard of the change)
+       is answered with the change itself and nothing else, which is what a saved file gives such a device. */
+    async deltaSummary({ detail = [] } = {}) {
+      if (!share || share.removed) throw new core.PharosError('REMOVED', 'there is nothing this device may say here');
+      await alone(async () => { signNow(); await store.flush(); });
+      return N.sealBytes(await getKey(), 'eodb-have/1', 'have', Delta.padded(await Delta.squeeze(Delta.json(Delta.haveOf(core.entries(h), { detail })))));
+    },
+    async deltaFor(summary, { most = 48 * 1024 } = {}) {
+      if (!share || share.removed) throw new core.PharosError('REMOVED', 'this device was removed from the space');
+      return alone(async () => {
+        ensureBox(); signNow(); await store.flush();
+        let key = await getKey(), old = null, plain = await N.openBytes(key, 'eodb-have/1', 'have', summary);
+        for (const k of plain ? [] : [...(share.oldKeys || [])].reverse()) { const was = await N.importKey(k); plain = await N.openBytes(was, 'eodb-have/1', 'have', summary); if (plain) { key = was; old = k; break; } }
+        const have = plain && Delta.unjson(await Delta.unsqueeze(Delta.unpadded(plain)));
+        if (!Array.isArray(have)) throw new core.PharosError('OTHER_SPACE', 'that is not from a device of this space');
+        const seen = new Set(), all = core.entries(h).filter((e) => !seen.has(e.id) && seen.add(e.id));
+        let { send: missing, unsure } = Delta.lacking(all, have);
+        if (old) { const change = new Set(all.filter((e) => e.kind === 'rekey' && e.body && e.body.from === keyId(old)).map((e) => e.id)); missing = all.filter((e) => change.has(e.id) || (e.kind === 'signature' && (e.body?.ids || []).some((id) => change.has(id)))); unsure = []; }
+        const bundles = [];
+        for (const group of Delta.byImportance(missing)) {
+          let batch = [], size = 0;
+          const close = async () => { if (batch.length) bundles.push(await N.sealBytes(key, 'eodb-delta/1', 'delta', Delta.padded(await Delta.squeeze(core.recordBytes(batch))))); batch = []; size = 0; };
+          for (const e of group) { const n = core.recordBytes([e]).length; if (size + n > most) await close(); batch.push(e); size += n; }
+          await close();
+        }
+        return { bundles, entries: missing.length, unsure };
+      });
+    },
+    async takeDelta(bundle) {
+      if (!share) throw new core.PharosError('OTHER_SPACE', 'this belongs to another space');
+      const key = await getKey(), plain = await N.openBytes(key, 'eodb-delta/1', 'delta', bundle), packed = Delta.unpadded(plain);
+      if (!packed) throw new core.PharosError('OTHER_SPACE', 'that did not open: it is not from this space, or it was altered or cut short');
+      const records = await Delta.unsqueeze(packed), name = `delta/000001-1-${C.hash8(records)}.seg`;   // not this device’s own lane, which a fetch passes over
+      const { ents, damaged } = C.segmentEntries(name, records);
+      if (damaged || !ents.length) throw new core.PharosError('OTHER_SPACE', 'the records in it are damaged');
+      const objects = new Map();
+      await N.segmentCarrier(F.memoryObjects(objects), key, keyId(share.key)).putNew(name, records);
+      await F.sealList(objects, key, []);
+      return this.importFile(F.writeSpaceFile(objects));
+    },
     async importFile(from) {
       if (!share) throw new core.PharosError('OTHER_SPACE', 'this file belongs to another space: this one has never been shared');
       const source = await F.readSpaceFile(from);   // a file that is cut off is refused before anything is taken from it
