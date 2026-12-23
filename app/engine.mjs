@@ -2312,6 +2312,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** 32 bytes kept inside this space's encrypted store, for sealing what the page keeps beside it (accounts.js): readable only once unlocked */
     async vaultKey() { let k = await store.getSecret('vault-key'); if (!k) { k = globalThis.crypto.getRandomValues(new Uint8Array(32)); await store.putSecret('vault-key', k); } return new Uint8Array(k); },
     /** what this device keeps to publish this space's website (site-publish.mjs): the site's signing key and the tokens for the person's own hosts. One of this device's secrets, as `relay-keys` is: never in the log, a link or a file. */
+    /** this device's own connections to Airtable, by base id: { token, user, email, level, checkedAt, ... }. Sealed with the store as this device's secrets are: never in the log, a link or a file, never sent to another device */
+    async airtableAccounts() { const v = await store.getSecret('airtable-accounts'); try { return v && v.length ? JSON.parse(td.decode(v)) : {}; } catch (e) { return {}; } },
+    async keepAirtableAccount(base, account) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); const all = await space.airtableAccounts(); if (account) all[base] = account; else delete all[base]; await store.putSecret('airtable-accounts', te.encode(JSON.stringify(all))); },
     async hostingSecret() { const v = await store.getSecret('site-hosting'); return v && v.length ? td.decode(v) : ''; },
     async keepHostingSecret(text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); await store.putSecret('site-hosting', te.encode(String(text))); },
     /**
