@@ -139,7 +139,9 @@
     "app/remote-drive.mjs",
     "app/remote-input.mjs",
     "app/remote-page.mjs",
-    "app/remote-transport.mjs"
+    "app/remote-transport.mjs",
+    "app/route-activity.mjs",
+    "app/keys/sig-pattern/auto-rotate.mjs"
   ],
   "engines": {
     "node": ">=18"
