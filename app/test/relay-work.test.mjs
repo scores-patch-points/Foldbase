@@ -192,8 +192,9 @@ test('a mailbox nobody owns: a put with no token is paid for, the holder of the 
   const m = await startMailbox({ datadir: dir, token: 'sesame', open: true, quota, work: { unitBits: 8, unitBytes: 16 * KB, pressureBits: 4, reserve: 0.5 } });
   closers.push(async () => { await m.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${m.port}`, body = new Uint8Array(8 * KB).fill(3);
-  assert.equal((await fetch(`${base}/v1/objects/unpaid`, { method: 'PUT', body })).status, 428, 'no token and no work');
-  const anyone = N.mailboxCarrier(base, '');
+  assert.equal((await fetch(`${base}/v1/objects/unpaid`, { method: 'PUT', body })).status, 401, 'no token and no pass');
+  assert.equal((await fetch(`${base}/v1/objects/unpaid`, { method: 'PUT', headers: { 'x-relay-pass': 'cd'.repeat(32) }, body })).status, 428, 'no token and no work');
+  const anyone = N.mailboxCarrier(base, '', { spaceKey: 'ab'.repeat(32) });
   await anyone.putNew('paid', body);
   assert.deepEqual(await anyone.get('paid'), body, 'no token, and the work done');
   let took = 1, last = null;
@@ -201,7 +202,7 @@ test('a mailbox nobody owns: a put with no token is paid for, the holder of the 
   assert.ok(last && last.status === 413, 'it stops');
   assert.ok(took * 2 * body.length < quota * 0.75, `at about half the quota, not at all of it (${took} puts)`);
   await N.mailboxCarrier(base, 'sesame').putNew('owners', body);
-  const health = await (await fetch(`${base}/health`)).json();
+  const health = await (await fetch(`${base}/health`, { headers: { authorization: 'Bearer sesame' } })).json();
   assert.ok(health.used > quota * 0.5, 'the holder of the token put into what was kept for them');
   const shut = await startMailbox({ datadir: path.join(dir, 'shut'), token: 'sesame' });
   closers.push(() => shut.close());

@@ -2,7 +2,7 @@
 // PROVENANCE: copied from eodb-clone/facade/mailbox.mjs (sha256 f37639813d65d57453a81e84569932022e679b7298496b78e316dba092d15598) with seven changes, each marked CHANGE below:
 //   (1) the token may come from the MAILBOX_TOKEN environment variable, so it need not appear in the process list; (2) --cors answers browser preflights and
 //   adds CORS headers (the page is served from another origin); (3) an upload over the size cap is refused as soon as it passes the cap and the connection
-//   is dropped, instead of reading it all; (4) --max-object makes that cap settable (tests); (5) /health reports the real object count; (6) it starts when launched through a symlinked path; (7) --open takes a put with no token for a price in work (relay-work.mjs), short of the part of the quota kept for the token's holders; (8) --winter BYTES is an open mailbox whose quota follows the computer's own room (commons-winter.mjs), BYTES at most.
+//   is dropped, instead of reading it all; (4) --max-object makes that cap settable (tests); (5) /health reports the real object count; (6) it starts when launched through a symlinked path; (7) --open takes a put with no token for a price in work (relay-work.mjs), short of the part of the quota kept for the token's holders; (8) --winter BYTES is an open mailbox whose quota follows the computer's own room (commons-winter.mjs), BYTES at most; (9) nothing is listed to the public: without the token a sender sees only the box that its pass opens (keys/def-ground/box.mjs), as on a relay, and /health says no more than that the server is up.
 // mailbox.mjs: the dumb-pipe carrier — a mailbox server for sealed pharos segments (SYNC.md §4, SYNC-CLOUD.md).
 // Contract: list / get / putNew over immutable named objects. Never overwrite. Hold ciphertext only.
 // On top of the client's own sealing, objects are encrypted at rest under a carrier master key, and DELETE "shuffles
@@ -12,11 +12,12 @@
 //   GET    /v1/objects/:name      get      (open*)  returns the plaintext of the stored object
 //   GET    /v1/list?prefix=p      list     (open*)  { objects: [{ name, size }] } under the prefix
 //   DELETE /v1/objects/:name      shred    (token)  overwrite-with-random, fsync, unlink
-//   GET    /health                status + quota
-//   * reads are open by default because the bytes are sealed ciphertext; --private gates GET/list behind the token too
+//   GET    /health                up or not; with the token, quota too
+//   * a list always needs the token or a box's pass; on a mailbox that is not --open a read by exact name is open (sealed ciphertext), and --private gates it too
 import http from 'node:http';
 import { parseAllow, allows, clientAddress } from '../gate.mjs';
 import * as Work from '../relay-work.mjs';
+import { PASS_HEADER, boxOf } from '../keys/def-ground/box.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -91,7 +92,7 @@ export async function serve(opts = {}) {
   const key = loadKey(opts, datadir);
   const token = opts.token || process.env.MAILBOX_TOKEN || null;                     // CHANGE (1)
   const cors = !!opts.cors, maxObject = opts.maxObject || MAX_OBJECT;                 // CHANGE (2), (4)
-  const CORS = cors ? { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': `Authorization, Content-Type, ${Work.WORK_HEADER}`, 'Access-Control-Max-Age': '600' } : {};
+  const CORS = cors ? { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': `Authorization, Content-Type, ${Work.WORK_HEADER}, ${PASS_HEADER}`, 'Access-Control-Max-Age': '600' } : {};
   const private_ = !!opts.private;
   const W = opts.open || opts.winter ? Work.settings(opts.work || {}) : null;   // CHANGE (7): a mailbox nobody owns
   let used = walk(objectsDir).reduce((n, o) => n + o.size, 0);
@@ -104,7 +105,7 @@ export async function serve(opts = {}) {
   const authed = (req) => !!token && constEq(req.headers.authorization, `Bearer ${token}`);
 
   const gate = parseAllow(opts.allowFrom || process.env.MAILBOX_ALLOW_FROM || '');   // only these addresses (your VPN's range): anything else is refused before it is looked at
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     try {
       if (!allows(gate, clientAddress(req, { trustProxy: !!opts.trustProxy }))) { res.writeHead(403, cors ? CORS : {}); return res.end('This mailbox answers only on its own network.'); }
       if (cors && req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }   // CHANGE (2): the browser's preflight
@@ -114,25 +115,31 @@ export async function serve(opts = {}) {
       const name = m ? m[1] : null;
 
       const quota = quotaNow();
+      const mine = authed(req);
+      if (u === '/health' && !mine) return send(res, 200, { ok: true });
       if (u === '/health') return send(res, 200, { ok: true, ...(store ? { winter: store.state().state } : {}), quota, used, free: Math.max(0, quota - used), objects: walk(objectsDir).length, keyFile: path.join(datadir, 'master.key') });
       if (u === '/') return send(res, 200, { routes: ['PUT /v1/objects/:name', 'GET /v1/objects/:name', 'GET /v1/list?prefix=', 'DELETE /v1/objects/:name', 'GET /health'] });
 
       if (u === '/v1/list') {
-        if (private_ && !authed(req)) return fail(res, 401, 'token required');
+        const box = mine || !W ? null : await boxOf(req.headers[PASS_HEADER]);   // CHANGE (9)
+        if (!mine && !box) return fail(res, 401, 'token or pass required');
         const prefix = q.get('prefix') || '';
-        const objs = walk(objectsDir).filter((o) => o.name.startsWith(prefix)).map((o) => ({ name: o.name, size: o.size }));
+        const objs = walk(box ? path.join(objectsDir, 'box', box) : objectsDir).filter((o) => o.name.startsWith(prefix) && (box || !o.name.startsWith('box/'))).map((o) => ({ name: o.name, size: o.size }));
         return send(res, 200, { objects: objs });
       }
 
       if (name !== null) {
         if (!validName(name)) return fail(res, 400, 'bad object name');
-        const full = path.join(objectsDir, name);
+        if (name === 'box' || name.startsWith('box/')) return fail(res, 400, 'bad object name');
+        const box = mine || !W ? null : await boxOf(req.headers[PASS_HEADER]);   // CHANGE (9): a sender with a pass is inside its own box and nowhere else
+        if (W && !mine && !box) { req.resume(); return fail(res, 401, 'token or pass required'); }
+        const kept = box ? `box/${box}/${name}` : name, full = path.join(objectsDir, kept);
 
         if (req.method === 'GET') {
           if (private_ && !authed(req)) return fail(res, 401, 'token required');
           if (!fs.existsSync(full)) return fail(res, 404, 'no such object');
           let plain;
-          try { plain = open(key, name, fs.readFileSync(full, 'utf8')); } catch { return fail(res, 500, 'object failed to decrypt (wrong key or tampered)'); }
+          try { plain = open(key, kept, fs.readFileSync(full, 'utf8')); } catch { return fail(res, 500, 'object failed to decrypt (wrong key or tampered)'); }
           return send(res, 200, plain, 'application/octet-stream');
         }
 
@@ -162,7 +169,7 @@ export async function serve(opts = {}) {
               if (over) return;
               const plain = Buffer.concat(chunks);
               if (declared !== null && plain.length !== declared) return fail(res, 400, 'that is not the size it was said to be');
-              const blob = seal(key, name, plain);
+              const blob = seal(key, kept, plain);
               if (used + blob.length > quota) return fail(res, 413, 'quota exceeded');
               fs.mkdirSync(path.dirname(full), { recursive: true });
               fs.writeFileSync(full, blob, { flag: 'wx' });

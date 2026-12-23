@@ -8,6 +8,7 @@ import { roomOf, fallsOf } from '../commons-winter.mjs';
 import { serve } from '../mailbox/mailbox.mjs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
+import * as N from '../net.mjs';
 import { addFile } from '../connect/data.mjs';
 
 const looks = (n, fall, free = 1e9) => Array.from({ length: n }, (_, i) => ({ free: free - i * fall, held: 0 }));
@@ -22,7 +23,7 @@ test('nothing is taken before the computer is known; then the free space beyond 
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'winter-'));
 const disk = (bytes) => () => ({ bsize: 1, bavail: bytes });
-const put = (port, name, headers = {}) => fetch(`http://127.0.0.1:${port}/v1/objects/${name}`, { method: 'PUT', headers, body: 'sealed' }).then((r) => r.status);
+const put = (port, name, headers = { 'x-relay-pass': 'cd'.repeat(32) }) => fetch(`http://127.0.0.1:${port}/v1/objects/${name}`, { method: 'PUT', headers, body: 'sealed' }).then((r) => r.status);
 
 test('a stranger is asked to pay, and is refused when there is no room', async () => {
   const roomy = tmp(), full = tmp();
@@ -44,4 +45,35 @@ test('a space of another account puts a file there and reads it back', async () 
     const hash = sp.viewAll().find((e) => e.op === 'file+').body.hash;
     assert.equal(await sp.checkFileAt(`mailbox:http://127.0.0.1:${s.port}`, hash), true);
   } finally { sp.close(); await s.close(); }
+});
+
+test('nothing is listed to the public, and one space cannot see what another put', async () => {
+  const d = tmp(); fs.writeFileSync(path.join(d, 'looks.json'), JSON.stringify(looks(20, 0)));
+  const s = await serve({ datadir: d, winter: 1e9, statfs: disk(1e9) }), base = `http://127.0.0.1:${s.port}`;
+  const mine = N.mailboxCarrier(base, '', { spaceKey: 'ab'.repeat(32) }), theirs = N.mailboxCarrier(base, '', { spaceKey: 'cd'.repeat(32) });
+  try {
+    await mine.putNew('w/000001.seg', new TextEncoder().encode('sealed'));
+    assert.deepEqual(await mine.list(), ['w/000001.seg']);
+    assert.deepEqual(await theirs.list(), []); assert.equal(await theirs.get('w/000001.seg'), null);
+    for (const p of ['/v1/list', '/v1/objects/w/000001.seg']) assert.equal((await fetch(base + p)).status, 401, p);
+    assert.deepEqual(await (await fetch(`${base}/health`)).json(), { ok: true });
+  } finally { await s.close(); }
+});
+
+test('two devices keep syncing through a winter store, also after the keys change', async () => {
+  const d = tmp(); fs.writeFileSync(path.join(d, 'looks.json'), JSON.stringify(looks(20, 0)));
+  const s = await serve({ datadir: d, winter: 1e9, statfs: disk(1e9) });
+  const mk = () => ({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false });
+  const A = await openSpace(mk()), opened = [A];
+  const pass = async (...sp) => { for (let i = 0; i < 3; i++) for (const x of sp) { await x.settle(); await x.syncOnce(); } };
+  try {
+    const route = `mailbox:http://127.0.0.1:${s.port}`;
+    const l1 = await A.share({ routes: [route] }); await pass(A);
+    const G = await openSpace({ ...mk(), join: l1 }); opened.push(G);
+    const H = await openSpace({ ...mk(), join: await A.share({ routes: [route] }) }); opened.push(H);
+    await pass(G, H, A);
+    await A.removeDevices([H.devicePub]); await pass(A, G);
+    A.append('ws+', { id: 'w:after', name: 'after' }); await pass(A, G);
+    assert.ok(G.view().some((e) => e.body && e.body.id === 'w:after'), 'the device that stayed reads what was written after');
+  } finally { for (const x of opened) x.close(); await s.close(); }
 });
