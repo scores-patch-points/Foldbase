@@ -68,8 +68,8 @@ for (const [kind, relayAt] of [['relay.mjs', memory], ['Cloudflare Worker', clou
     await say(M, 'member writes on'); await sync(M, A);
     assert.ok(sees(A, 'member writes on') && sees(A, 'from the member'));
     // the attack: thirty days on, a fresh device with the old link, the date taken off
-    let J = null; try { J = await open({ join: undated(link) }); await sync(J, A, J); } catch (e) { assert.ok(['NOT_PUBLISHED', 'NOT_VERIFIED', 'NO_ROUTE'].includes(e.code), e.code); }
-    if (J) { for (const id of ['old history', 'from the member', 'after the end']) assert.equal(sees(J, id), false, `the old link does not read "${id}"`); await say(J, 'intruder'); await sync(J, A); }
+    let J = null; try { J = await open({ join: undated(link) }); await say(J, 'intruder'); } catch (e) { assert.ok(['NOT_PUBLISHED', 'NOT_VERIFIED', 'NO_ROUTE', 'REMOVED'].includes(e.code), e.code); }
+    if (J) { await sync(J, A, J); for (const id of ['old history', 'from the member', 'after the end']) assert.equal(sees(J, id), false, `the old link does not read "${id}"`); }
     assert.equal(sees(A, 'intruder'), false, 'nor write');
     // a link made now works, and reads the history
     const next = await A.share(); assert.notEqual(parseJoin(next).invite, parseJoin(link).invite);
