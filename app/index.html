@@ -3802,7 +3802,7 @@ function bridgeWhy(e){const s=e&&e.status;
 async function bridgeConnect(){const el=document.getElementById('broute'),v=((el&&el.value)||'').trim(),say=m=>{const b=document.getElementById('bmsg');if(b)b.textContent=m;};
  if(!v.startsWith('mailbox:')||!window.EODB_LOOPBACK(v))return say('That is not a bridge on this computer. It is the line the program prints, and starts with mailbox:http://127.0.0.1.');
  say('Checking the bridge…');const {base,token}=EODB_MAILBOX.parseMailboxRoute(v);let connecting=false;
- try{await EODB_MAILBOX.mailboxCarrier(base,token).list();}catch(e){if(e&&e.status===503)connecting=true;else return say(bridgeWhy(e));}
+ try{await EODB_MAILBOX.mailboxCarrier(base,token,{spaceKey:Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')}).list();}catch(e){if(e&&e.status===503)connecting=true;else return say(bridgeWhy(e));}
  try{await ENGINE.addLocalRoute(v,DEFAULT_ROUTES);}catch(e){return say('The bridge answers, but it was not added: '+(e&&e.message||e));}
  if(el)el.value='';refreshLog();D=fold();render();if(connecting)say('Added. The bridge is still connecting over the mesh, which can take about half a minute. It shows as working when it is.');}
 async function bridgeRemove(i){const r=ENGINE.routeList()[i];if(!r||!r.local||!confirm('Stop using this bridge from this device? What it already holds stays there, locked.'))return;await ENGINE.removeLocalRoute(r.uri);refreshLog();D=fold();render();}
