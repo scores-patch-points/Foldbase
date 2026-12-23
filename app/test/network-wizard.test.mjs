@@ -24,6 +24,7 @@ function app({ places = [], role = 'founder', linked = false, audience = 'me' } 
     networkSummary: () => { const ps = state.places.map((p) => ({ ...p, label: p.label || p.uri })), p = plan({ places: ps, nodes: [{ id: 'a', self: true, role: 'node' }], people: state.audience === 'others' ? 2 : 1, linked: state.linked || ps.length > 0 });
       return { ids, spaceName: 'Work', deviceName: 'amber fox', role: 'node', founder: state.role === 'founder', mirror: false, audience: state.audience, places: ps, nodes: [{ id: 'a', nodeId: ids.node, self: true, role: 'node', name: 'amber fox' }], plan: p }; },
     share: async (o) => { calls.push(['share', o.routes]); state.linked = true; if (!state.places.some((x) => x.uri.startsWith('relay:'))) state.places.push({ uri: 'relay:https://default.example', ok: true, label: 'default.example' }); return 'eodb-join:1:LINK'; },
+    deviceLink: async (o) => { calls.push(['deviceLink', o.routes]); return 'eodb-join:1:LINK'; },   // as the engine: the link itself, a string
     setAudience: rec('setAudience'), setPlaceRole: rec('setPlaceRole'), setNodeRole: rec('setNodeRole'),
   };
   const ctx = vm.createContext({ ENGINE: engine, EODB_NETUI: NetUI, esc, ic: () => '', D: {}, U: {}, DEFAULT_ROUTES: ['relay:https://default.example'], document: { getElementById: (id) => els[id] || null }, openSheet: (h) => { sheet = h; }, render: () => { renders++; },
