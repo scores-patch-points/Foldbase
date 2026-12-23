@@ -2630,6 +2630,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const c of A.verifyAccess(h, { roots }).caps) {
         const m = /^guest\.([0-9a-f]{8})\.\*$/.exec(c.writer); if (!m || !String(c.subject).startsWith(m[1])) continue;   // regex-ok: writer format
         const x = out.get(c.subject) || { id: m[1], pub: c.subject, mirror: true, box: boxes.get(c.subject) || null, ready: boxes.has(c.subject), name: (known.get(m[1]) || {}).name || (share.named || {})[c.grantedBy] || '', device: (known.get(m[1]) || {}).device || '' };
+        if (!x.name) x.name = (share.named || {})[c.grantedBy] || '';   // a device that came in by a link holds two grants, the link's and the maker's lasting one, in either order: the name hangs on the link's
         if (forAssistants.has(c.grantedBy) || (share.assistants || []).includes(c.subject)) { x.assistant = true; x.device ||= 'AI assistant'; }
         if (c.rights.includes('write')) x.mirror = false; out.set(c.subject, x);
       }
