@@ -27,13 +27,13 @@ test('a reply opens only with the form key, only for that form, and not if alter
 test('the page is one file that carries its definition safely and no private key', async () => {
   const key = await F.newInboxKey(), conf = F.defaultForm(TABLE());
   conf.def.title = '</script><script>alert(1)</script>'; conf.look.css = '</style><script>alert(2)</script>';
-  const page = F.buildPage({ id: ID, conf, pub: key.pub, submit: `https://x.example/f/${ID}`, lib: { core: '/*core*/', ui: '/*ui*/', css: '/*css*/' } });
+  const page = F.buildPage({ id: ID, conf, pub: key.pub, submit: `https://x.example/f/${ID}`, lib: { core: '/*core*/', ui: '/*ui*/', css: '/*css*/', kem: '/*kem*/' } });
   const markup = page.replace(/<style>[\s\S]*?<\/style>/g, '');   // what the browser reads outside the style blocks
   assert.ok(!markup.includes('<script>alert'));
   assert.ok(!page.includes(key.priv.d));
   const scripts = [...markup.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-  assert.equal(scripts.length, 3);
-  new vm.Script(scripts[2]);   // the page's own script, written from function source, parses
+  assert.equal(scripts.length, 4);
+  new vm.Script(scripts[3]);   // the page's own script, written from function source, parses
 });
 
 test('only declared questions become a row, and an uploaded file keeps no path', () => {

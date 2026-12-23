@@ -13,7 +13,7 @@
     for (const x of (D.forms || [])) { const c = parse(x); if (c && c.matrix && c.matrix.inbox && c.matrix.inbox.hs === hs) return c.matrix.inbox; }
     return M.register(hs, { label: 'Foldbase form inbox' });
   };
-  const library = async () => lib || (lib = await Promise.all(['survey.core.min.js', 'survey-js-ui.min.js', 'survey-core.min.css'].map(async (n) => { const r = await fetch('./vendor/forms/' + n); if (!r.ok) throw new Error('the form library did not load'); return r.text(); })).then(([core, ui, css]) => ({ core, ui, css })));
+  const library = async () => lib || (lib = await Promise.all(['survey.core.min.js', 'survey-js-ui.min.js', 'survey-core.min.css', 'kem.min.js'].map(async (n) => { const r = await fetch('./vendor/forms/' + n); if (!r.ok) throw new Error('the form library did not load'); return r.text(); })).then(([core, ui, css, kem]) => ({ core, ui, css, kem })));
 
   const parse = (x) => { try { const c = JSON.parse(x.json); return c && c.def && c.look ? c : null; } catch { return null; } };
   // a table's form as the space's owner has it (forms.mjs foldForms): what is published, and what answers are opened and filed with

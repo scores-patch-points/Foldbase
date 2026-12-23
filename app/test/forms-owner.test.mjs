@@ -77,7 +77,7 @@ function screenOn(s) {
     querySelector: (sel) => (root && sel.startsWith('#formui ') ? part(sel.slice(8)) : null),
   };
   const table = () => ({ id: 't1', ws: 'w1', name: 'Volunteers', f: [{ id: 'f1', n: 'Name', t: 'text' }, { id: 'f2', n: 'Private notes', t: 'text' }, { id: 'f3', n: 'Submitted', t: 'datetime' }], r: [] });
-  const lib = { 'survey.core.min.js': '/*core*/', 'survey-js-ui.min.js': '/*ui*/', 'survey-core.min.css': '/*css*/' };
+  const lib = { 'survey.core.min.js': '/*core*/', 'survey-js-ui.min.js': '/*ui*/', 'survey-core.min.css': '/*css*/', 'kem.min.js': '/*kem*/' };
   let n = 0;
   const ctx = vm.createContext({
     STUB_F: F, STUB_M: M, STUB_I: I, STUB_S: {}, ENGINE: s, document, URL, Blob, TextEncoder, TextDecoder, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
