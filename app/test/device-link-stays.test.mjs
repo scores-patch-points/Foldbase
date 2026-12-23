@@ -122,3 +122,12 @@ test('two devices on one link within the ten minutes both stay', async () => {
   offset = 11 * MIN;
   await works(F, O, 'first'); await works(F, P, 'second');
 });
+
+test('a device keeps the name its link gave it, whichever of its two grants is read first', async () => {
+  const { F, routes } = await founder(), said = [];
+  for (let i = 0; i < 6; i++) {   // the order follows the entries' ids, so it differs from one device to the next
+    const name = `Device ${i}`; said.push(name);
+    const O = await open({ join: await F.deviceLink({ routes, name }) }); await sync(F, O);
+  }
+  await sync(F); assert.deepEqual(F.devices().map((d) => d.name).sort(), said);
+});
