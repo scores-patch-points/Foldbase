@@ -181,6 +181,8 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
 async function serve(session, flags, env, out) {
   // a webhook writes to the space, so here it needs --write like any other change. (server.mjs, which people already run, takes them without.)
   const api = { ...(await apiOptions(flags, session.dir, env)), webhooksNeedWrite: true, ctx: { bridgeToken: (url) => bridgeTokenFor(url, env) } };
+  // WebDAV hands out the files themselves, past the lease (leased.mjs)
+  if (flags.webdav !== undefined && session.o.leaseFile) throw new Refused('a lease releases space_overview and query only: --webdav would hand out the files', 403);
   const server = apiServer(session, api);
   const port = Number(flags.port || 8852), host = String(flags.host || '127.0.0.1');
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
