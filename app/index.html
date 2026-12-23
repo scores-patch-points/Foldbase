@@ -3365,9 +3365,10 @@ async function turnNow(){if(!confirm('Change this space\u2019s key now? Links an
  try{await ENGINE.rotateKeys();await turnCheck();}catch(e){alert(e&&e.message||e);}render();}
 function vPasskey(){const pk=window.EODB_PASSKEY;if(!pk)return '';const r=pk.record(openingSpace());
  const rest=typeof keysAtRest==='function'?keysAtRest():'';
- let h=(typeof vTurn==='function'?vTurn():'')+(rest?'<div class="gt">KEYS ON THIS DEVICE</div><div class="card"><div class="note">'+esc(rest)+'</div></div>':'')+'<div class="gt">PASSKEY</div><div class="card">';
+ const top=(typeof vTurn==='function'?vTurn():'')+(rest?'<div class="gt">KEYS ON THIS DEVICE</div><div class="card"><div class="note">'+esc(rest)+'</div></div>':'');   // said whether or not there is a password
+ let h=top+'<div class="gt">PASSKEY</div><div class="card">';
  if(window.EODB_CANT_SAVE)return h+'<div class="note">This browser cannot save, so a passkey would have nothing here to open next time.</div></div>';
- if(!canLock())return '';   // no password on this device, so there is nothing for a passkey to open here (the account has its own, above)
+ if(!canLock())return top;   // no password on this device, so there is nothing for a passkey to open here (the account has its own, above)
  if(!pk.supported())return h+'<div class="note">'+esc(feat().passkey.why+' '+feat().passkey.instead)+'</div></div>';
  const other=r&&r.only?'recovery key':'password';
  h+='<div class="note u-mb8">Unlock with your fingerprint, face, screen lock or security key. Your '+other+' keeps working: keep it safe, because a lost passkey cannot be replaced without it. Anyone who can use your passkey can open this space.</div>';
