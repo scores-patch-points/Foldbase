@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PROVENANCE: copied from eodb-clone/facade/mailbox.mjs (sha256 f37639813d65d57453a81e84569932022e679b7298496b78e316dba092d15598) with seven changes, each marked CHANGE below:
+// PROVENANCE: copied from eodb-clone/facade/mailbox.mjs (sha256 f37639813d65d57453a81e84569932022e679b7298496b78e316dba092d15598) with seven changes, each marked CHANGE below (and, since, the options a helper node sets: CHANGE (10)):
 //   (1) the token may come from the MAILBOX_TOKEN environment variable, so it need not appear in the process list; (2) --cors answers browser preflights and
 //   adds CORS headers (the page is served from another origin); (3) an upload over the size cap is refused as soon as it passes the cap and the connection
 //   is dropped, instead of reading it all; (4) --max-object makes that cap settable (tests); (5) /health reports the real object count; (6) it starts when launched through a symlinked path; (7) --open takes a put with no token for a price in work (relay-work.mjs), short of the part of the quota kept for the token's holders; (8) --winter BYTES is an open mailbox whose quota follows the computer's own room (commons-winter.mjs), BYTES at most; (9) nothing is listed to the public: without the token a sender sees only the box that its pass opens (keys/def-ground/box.mjs), as on a relay, and /health says no more than that the server is up.
@@ -99,7 +99,10 @@ export async function serve(opts = {}) {
   const W = opts.open || opts.winter ? Work.settings(opts.work || {}) : null;   // CHANGE (7): a mailbox nobody owns
   // what an earlier run was writing when it stopped is not an object: cleared away
   for (const f of fs.readdirSync(objectsDir, { recursive: true })) if (CLAIM_HALF.test(String(f))) fs.rmSync(path.join(objectsDir, String(f)), { force: true });
-  let used = walk(objectsDir).reduce((n, o) => n + o.size, 0), flying = 0;
+  // CHANGE (10): for a helper node (helper/helper.mjs), each off unless asked. `cost(size)`: what a stored object counts against the quota. `fullStatus`: what a full store answers.
+  // `inFlight`: the most held for uploads under way. `admit(req, res)`: false when it has answered itself. `onServer(server)`: the server, to set its own limits on.
+  const cost = opts.cost || ((n) => n), fullStatus = opts.fullStatus || 413, inFlight = opts.inFlight || IN_FLIGHT;
+  let used = walk(objectsDir).reduce((n, o) => n + cost(o.size), 0), flying = 0;
   const coming = new Map();   // box -> bytes being uploaded now, counted with what it holds
   // what each box holds, so that a box above the usual pays more (commons-member.mjs). The line is worked out again at most once a minute.
   const Member = W ? await import('../commons-member.mjs') : null, held = new Map();
@@ -120,6 +123,7 @@ export async function serve(opts = {}) {
   const server = http.createServer(async (req, res) => {
     try {
       if (!allows(gate, clientAddress(req, { trustProxy: !!opts.trustProxy }))) { res.writeHead(403, cors ? CORS : {}); return res.end('This mailbox answers only on its own network.'); }
+      if (opts.admit && !opts.admit(req, res)) return;   // CHANGE (10)
       if (cors && req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }   // CHANGE (2): the browser's preflight
       const u = (req.url || '').split('?')[0];
       const q = new URL(req.url || '/', 'http://x').searchParams;
@@ -179,7 +183,7 @@ export async function serve(opts = {}) {
             if (Work.room(W, L, { size: declared, total: used, paid: true })) return no(413, 'quota exceeded');
           }
           const taking = declared ?? Math.min(maxObject, Number(req.headers['content-length']) || maxObject);
-          if (flying + taking > IN_FLIGHT) { req.resume(); return fail(res, 503, 'busy: try again'); }
+          if (flying + taking > inFlight) { req.resume(); return fail(res, 503, 'busy: try again'); }
           flying += taking; if (box) coming.set(box, (coming.get(box) || 0) + taking);
           res.on('close', () => { flying -= taking; if (box) coming.set(box, coming.get(box) - taking); if (box && !coming.get(box)) coming.delete(box); });
           const chunks = []; let size = 0, over = false;
@@ -194,7 +198,7 @@ export async function serve(opts = {}) {
               const plain = Buffer.concat(chunks);
               if (declared !== null && plain.length !== declared) return fail(res, 400, 'that is not the size it was said to be');
               const blob = seal(key, kept, plain);
-              if (used + blob.length > quota) return fail(res, 413, 'quota exceeded');
+              if (used + cost(blob.length) > quota) return fail(res, fullStatus, 'quota exceeded');
               fs.mkdirSync(path.dirname(full), { recursive: true });
               // written whole under another name, then given its own: a crash or a full disk leaves no broken object behind
               const half = `${full}${HALF}${crypto.randomBytes(6).toString('hex')}`;
@@ -202,7 +206,7 @@ export async function serve(opts = {}) {
                 const fd = fs.openSync(half, 'wx'); try { fs.writeFileSync(fd, blob); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
                 try { fs.linkSync(half, full); } catch (e) { if (e.code === 'EEXIST') return fail(res, 409, 'object already exists (immutable: never overwrite)'); throw e; }
               } finally { fs.rmSync(half, { force: true }); }
-              used += blob.length;
+              used += cost(blob.length);
               if (box) held.set(box, (held.get(box) || 0) + blob.length);
               if (box && req.headers[STORE_HEADER]) Back.claim(box, req.headers[STORE_HEADER]);   // only once something paid for has been kept
               send(res, 201, { name, size: plain.length, stored: blob.length });
@@ -215,7 +219,7 @@ export async function serve(opts = {}) {
         if (req.method === 'DELETE') {
           if (!authed(req)) return fail(res, 401, 'token required');
           if (!fs.existsSync(full)) return fail(res, 404, 'no such object');
-          used -= fs.statSync(full).size;
+          used -= cost(fs.statSync(full).size);
           shred(full);
           return send(res, 200, { name, shredded: true });
         }
@@ -224,6 +228,7 @@ export async function serve(opts = {}) {
       return fail(res, 404, 'no route');
     } catch (e) { fail(res, 500, String(e.message || e)); }
   });
+  opts.onServer?.(server);   // CHANGE (10)
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(opts.port || 0, opts.host || '127.0.0.1', () => resolve({ port: server.address().port, close: () => new Promise((r) => { store?.stop(); Back?.stop(); server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); }) }));
