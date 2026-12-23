@@ -496,6 +496,16 @@
 .stbig span { color: var(--mut); font-size: 13px; }
 
 /* ---- the connection map (devmap.mjs): the answer, what is wrong, then this device over a few groups. Each node is a mark; its shape and colour are its state, and the words beside say it too. ---- */
+.dm-link { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); font-size: 13px; }
+.dm-link p { margin: 4px 0 0; color: var(--mut); }
+.dm-link > summary { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.dm-link > summary small { color: var(--mut); }
+.dm-path { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; }
+.dm-end { font-weight: 600; font-size: 14px; border: 1.5px solid var(--ink); border-radius: 999px; padding: 3px 12px; }
+.dm-mid { display: flex; flex: 1; min-width: 160px; flex-direction: column; gap: 3px; align-items: center; }
+.dm-via { width: 100%; text-align: center; border-bottom: 2px solid var(--ink); padding-bottom: 2px; overflow-wrap: anywhere; }
+.dm-via.none { border-bottom: 2px dashed var(--line); color: var(--mut); }
+@media (max-width: 560px) { .dm-path { flex-direction: column; align-items: stretch; text-align: center; } .dm-mid { min-width: 0; } .dm-end { align-self: center; } }
 .dm-status { margin: 4px 0 8px; font-size: 14px; color: var(--mut); }
 .dm-status > summary { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; list-style: none; }
 .dm-status > summary::-webkit-details-marker { display: none; }

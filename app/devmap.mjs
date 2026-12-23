@@ -26,6 +26,8 @@ const KINDS = {
   file: { name: 'By a file you carry', keeps: false, sees: 'Only whoever you hand the file to. It is sealed.' },
 };
 const schemeOf = (uri) => String(uri).split(':')[0];
+// a relay holds what passes through it so that the other device can fetch it; it is not where a space is kept
+const RELAY_HOLDS = 'Holds sealed pieces to pass on. Not permanent: a relay may empty when it restarts, and devices put their pieces back. ';
 const kindOf = (uri) => KINDS[schemeOf(uri)] || { name: schemeOf(uri), keeps: false, sees: PLACE_SEES };
 const whereOf = (uri) => { const s = schemeOf(uri); if (['filen', 'outlook', 'gdrive', 'webrtc', 'nearby', 'file', 'reticulum', 'lxmf'].includes(s)) return ''; const h = hostOf(String(uri).slice(s.length + 1)); return h || ''; };
 const PROVIDER = { google: 'Google', microsoft: 'Microsoft', fastmail: 'Fastmail', filen: 'Filen' };
@@ -98,7 +100,7 @@ function judged(routes, snap, now, links, inStep) {
 export function escapeWords(routes, snap, now) {
   if (!snap.shared || snap.removed) return null;
   const good = answering(routes, now), first = good[0], next = first && good.find((r) => r.provider !== first.provider), others = trying(routes, good), lines = [];
-  if (next) lines.push(`If ${placeName(first)} goes quiet, next is ${placeName(next)}${next.holds === true ? ', which already has your changes' : next.holds === false ? ', which is still being given your newest changes' : ''}.`);
+  if (next) lines.push(`If ${placeName(first)} goes quiet, next is ${placeName(next)}${next.holds === true ? ', which was holding your changes when last looked' : next.holds === false ? ', which is still being given your newest changes' : ''}.`);
   else if (first) lines.push(`If ${placeName(first)} goes quiet there is no next place yet${others.length ? `; ${listed(others)} ${others.length === 1 ? 'is' : 'are'} being tried` : ''}.`);
   else lines.push('No place is answering, so there is no next one yet. This device holds its own copy.');
   if (snap.filesAtRisk) lines.push(`${plural(snap.filesAtRisk, 'file is', 'files are')} still with only one provider.`);
@@ -160,6 +162,8 @@ export function deviceMap(snap, sync, now = Date.now()) {
     sees: 'It sees this device\u2019s network address and when it asked. None of your space goes to it.' });
   const byId = new Map();
   for (const d of (sync && sync.devices) || []) if (!d.self) byId.set(d.device.replace(/^guest\./, ''), { name: d.name || `Device ${d.device.replace(/^guest\./, '').slice(0, 4)}`, heardAt: d.heardAt || null });
+  const linked = snap.linked || [], called = (id, name) => name || `Linked device ${id.slice(0, 4)}`;
+  for (const l of linked) { const was = byId.get(l.id); byId.set(l.id, { name: l.name || (was && was.name) || called(l.id), heardAt: was ? was.heardAt : null }); }
   for (const id of [...peers.map((p) => p.id), ...dialing.trying]) if (!byId.has(id)) byId.set(id, { name: `Device ${id.slice(0, 4)}`, heardAt: null });
   const devices = [...byId].map(([id, d]) => {
     const open = peers.some((p) => p.id === id), trying = dialing.trying.includes(id), wait = dialing.waiting.find((w) => w.id === id);
@@ -172,7 +176,7 @@ export function deviceMap(snap, sync, now = Date.now()) {
     ...routes.map((r) => {
       const s = schemeOf(r.uri), turn = s === 'turn' || s === 'stun', way = turn || !r.provider, kind = way ? 'ways' : r.keeps ? 'places' : 'intro';
       const why = r.uri === 'webrtc:peers' && snap.directAuto ? 'Turned on by the app, to have a way with no company in between. It can be turned off in Settings. ' : (snap.routes || []).some((x) => x.uri === r.uri && x.added) ? 'Added by the app: a default place, so that there is more than one. ' : '';
-      const role = why + (way ? '' : r.keeps ? (r.local ? 'On this computer. ' : 'Keeps a copy. ') : 'Introduces devices only. ');
+      const role = why + (way ? '' : r.keeps ? (r.local ? 'On this computer. ' : /^(relay|http):/.test(r.uri) ? RELAY_HOLDS : 'Keeps a copy. ') : 'Introduces devices only. ');
       return { k: r.uri, proto: r.proto, kind, name: r.where || SHORT[s] || r.name, where: r.where ? r.name : '', state: r.state, word: r.word, why: r.why, okAt: r.okAt, retryAt: r.retryAt, timed: !way && !turn, provider: r.provider, providerName: r.providerName, sees: role + r.sees, added: why ? 'added by the app' : '' };
     }),
   ];
@@ -181,10 +185,30 @@ export function deviceMap(snap, sync, now = Date.now()) {
     const count = {}; for (const n of own) count[n.state] = (count[n.state] || 0) + 1;
     return { key, title, icon, nodes: own, count, line: ['carrying', 'ok', 'trying', 'failing', 'waiting', 'quiet'].find((x) => count[x]) || 'none' };
   }).filter((g) => g.nodes.length);
-  return { routes, devices, nodes, groups, problems: nodes.filter(isProblem).sort((a, b) => (a.state !== 'failing') - (b.state !== 'failing') || a.name.localeCompare(b.name)), verdict: verdict(routes, snap, now, devices.filter((d) => d.link === 'open').map((d) => d.name), !!sync && sync.level === 'in-sync'), escape: escapeWords(routes, snap, now), log: (snap.log || []).slice(-8) };
+  // what connects this device to each linked one, from what was seen: the ways its changes actually arrived, and the straight link with its real reason when there is none
+  const lagOf = new Map(((sync && sync.devices) || []).filter((d) => !d.self).map((d) => [d.device.replace(/^guest\./, ''), ['unheard', 'mirror'].includes(d.level) ? null : d.lag]));   // regex-ok: writer format
+  const links = linked.map((l) => {
+    const d = devices.find((x) => x.id === l.id), wait = dialing.waiting.find((w) => w.id === l.id);
+    const from = Object.entries(l.arrived || {}).filter(([uri]) => uri !== 'webrtc:peers').map(([uri, at]) => ({ uri, at, name: whereOf(uri) || SHORT[schemeOf(uri)] || protocolOf(uri), proto: protocolOf(uri) }));
+    if ((l.arrived || {})['webrtc:peers']) from.push({ uri: 'webrtc:peers', at: l.arrived['webrtc:peers'], name: 'straight from it', proto: 'WebRTC' });
+    from.sort((a, b) => b.at - a.at);
+    const why = directOff ? directOff : d.link === 'trying' ? 'calling it now' : wait ? (!wait.calls ? 'it is the one that calls, and the last try did not connect' : wait.kind === 'open' ? 'it answered, but the two networks did not connect' : 'it did not answer the last call (its app may be closed, or straight connections off there)') : 'no call has been made yet';
+    return { id: l.id, name: d.name, from, last: from.length ? from[0].at : null, heardAt: d.heardAt, lag: lagOf.has(l.id) ? lagOf.get(l.id) : null, marked: lagOf.has(l.id), direct: d.link === 'open' ? { open: true, words: `Connected straight: ${d.proto}.` } : { open: false, words: `No direct link: ${why}.` } };
+  });
+  return { links, routes, devices, nodes, groups, problems: nodes.filter(isProblem).sort((a, b) => (a.state !== 'failing') - (b.state !== 'failing') || a.name.localeCompare(b.name)), verdict: verdict(routes, snap, now, devices.filter((d) => d.link === 'open').map((d) => d.name), !!sync && sync.level === 'in-sync'), escape: escapeWords(routes, snap, now), log: (snap.log || []).slice(-8) };
 }
 
 const since = (t, h) => `<span data-since="${h.esc(t)}"></span>`, until = (t, h) => `<span data-until="${h.esc(t)}"></span>`;
+
+const FEW = 4;   // typed gap: hand-set. With more linked devices than this each folds to its name
+function linkHtml(l, h, fold) {
+  const names = [...new Set(l.from.map((f) => f.name))];
+  const through = l.from.length ? l.from.map((f) => `<span class="dm-via">${h.esc(f.name)} <span class="dm-proto">${h.esc(f.proto)}</span></span>`).join('') : '<span class="dm-via none">nothing seen yet</span>';
+  const heard = l.from.length ? `Last new from it ${since(l.last, h)}, through ${h.esc(listed(names))}.` : `Nothing new from it has been seen arriving by any route.${l.heardAt ? ` The newest change it wrote, held here, is from ${since(l.heardAt, h)}.` : ''}`;
+  const has = l.lag === 0 ? 'It has shown it has your changes.' : l.lag > 0 ? `It has not yet shown it has ${plural(l.lag, 'change')} held here.` : l.marked ? 'It has written nothing that shows what it has.' : 'Whether it has your changes is checked once you mark it as yours.';
+  const body = `<div class="dm-path"><span class="dm-end">${h.esc(l.name)}</span><span class="dm-mid" aria-label="its changes arrived through">${through}</span><span class="dm-end">This device</span></div><p>${heard}</p><p>${h.esc(has)} Which route it reads them by is not visible from here.</p><p class="dm-direct${l.direct.open ? ' on' : ''}">${h.esc(l.direct.words)}</p>`;
+  return fold ? `<details class="dm-link" data-k="l:${h.esc(l.id)}"><summary><b>${h.esc(l.name)}</b><small>${l.last ? `last new ${since(l.last, h)}` : 'nothing seen yet'}</small></summary>${body}</details>` : `<div class="dm-link">${body}</div>`;
+}
 const shape = (state, h, k = '') => `<i class="dm-s s-${state}" aria-hidden="true"${k ? ` data-k="${h.esc(k)}" onclick="event.preventDefault();devMapPick(this.dataset.k)"` : ''}></i>`;
 function when(n, h) {
   const bits = [n.why ? h.esc(n.why) : ''];
@@ -243,9 +267,10 @@ export function bodyHtml(m, h, view = {}) {
     const hit = m.groups.flatMap((g) => g.nodes).filter((n) => (f !== 'bad' || isProblem(n)) && (f !== 'live' || n.state === 'ok' || n.state === 'carrying') && (!q || `${n.name} ${n.proto} ${n.where} ${n.word} ${n.providerName || ''} ${n.k}`.toLowerCase().includes(q)));
     out += `<div class="card dm"><div class="dm-found">${h.esc(hit.length ? plural(hit.length, 'match', 'matches') : 'Nothing matches')}${hit.length > SHOWN ? h.esc(`, the first ${SHOWN} shown`) : ''}</div><div class="dm-list" data-s="found">${hit.slice(0, SHOWN).map((n) => rowHtml(n, h)).join('')}</div></div>`;
   } else {
+    out += (m.links || []).map((l) => linkHtml(l, h, m.links.length > FEW)).join('');
     out += `<div class="dm dm-map"><div class="dm-hub">${h.ic('broadcast')}<b>This device</b></div><div class="dm-groups" style="--n:${m.groups.length}">${m.groups.map((g) => groupHtml(g, h)).join('')}</div></div>`;
   }
-  out += `<details class="setmore" data-k="about"><summary>How this is judged</summary><div class="note u-my4">${h.esc('From calls this app made since it was opened. A place counts when it keeps a copy and answered in the last 2 minutes; places run by one provider count once, and providers are told apart by their names, so two names on one company\u2019s machines would count twice. Your own internet connection is not counted: if it fails, this device still has its copy. A line is coloured only for something observed. Open a row to see what that route can see.')}</div>`;
+  out += `<details class="setmore" data-k="about"><summary>How this is judged</summary><div class="note u-my4">${h.esc('From calls this app made since it was opened. A place counts when it holds what you send for the others to fetch and answered in the last 2 minutes (a relay holds it only until it restarts, and is then filled again); places run by one provider count once, and providers are told apart by their names, so two names on one company\u2019s machines would count twice. Your own internet connection is not counted: if it fails, this device still has its copy. A line is coloured only for something observed. Open a row to see what that route can see.')}</div>`;
   if (m.log.length) out += `<div class="note u-my4">Recent straight-connection attempts:</div><div class="dm-log">${m.log.map((e) => `<div>${since(e.at, h)} \u00b7 ${h.esc(e.text)}</div>`).join('')}</div>`;
   return out + '</details>';
 }

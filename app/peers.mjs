@@ -214,7 +214,7 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
       if (!timed) throw e;
       if (born === era) {
         const fails = (tried.get(who.id)?.fails || 0) + 1, kind = gotAnswer ? 'open' : 'quiet', delay = retryWait({ kind, fails, waits, openMs: retryOpenMs, quietMs: retryQuietMs, capMs: retryCapMs });
-        tried.set(who.id, { fails, next: Date.now() + delay });
+        tried.set(who.id, { fails, kind, next: Date.now() + delay });
         note(`will call ${who.id} again in ${delay < 1000 ? delay + ' ms' : Math.round(delay / 100) / 10 + ' s'} (${kind === 'open' ? 'it answered, so the network is the likely trouble' : 'it did not answer'})`);
       }
       return false;
@@ -259,7 +259,7 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
     /** one live note to every device connected now: heard if it is listening, kept nowhere. Returns how many links it was put on. */
     live(note) { let n = 0; for (const l of links.values()) { try { l.live(note); n++; } catch (e) { /* a link that cannot send is on its way out */ } } return n; },
     /** who is being called now, and who is waiting to be called again: `calls` says this device is the one that will (else the other calls) */
-    state: () => ({ trying: [...trying], waiting: [...tried].filter(([id, t]) => t.fails && !linked(id) && !trying.has(id)).map(([id, t]) => ({ id, fails: t.fails, next: t.next, calls: me < id })) }),
+    state: () => ({ trying: [...trying], waiting: [...tried].filter(([id, t]) => t.fails && !linked(id) && !trying.has(id)).map(([id, t]) => ({ id, fails: t.fails, kind: t.kind, next: t.next, calls: me < id })) }),
     /** what recent attempts did and why they failed: [{ at, text }], oldest first */
     log: () => events.map((e) => ({ ...e })),
     /** bytes from connected devices still held in memory */
