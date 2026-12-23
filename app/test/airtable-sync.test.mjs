@@ -9,7 +9,7 @@ import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { materialize } from '../relational.mjs';
 import { airtable } from '../source-airtable.mjs';
-import { bringIn, plan, apply, unsent, holding, packet, applyPacket, toRemote, ID_FIELD } from '../airtable-sync.mjs';
+import { bringIn, plan, apply, unsent, holding, packet, applyPacket, toRemote, lock, ID_FIELD } from '../airtable-sync.mjs';
 import { fakeAirtable, sample } from './airtable-fake.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -187,4 +187,14 @@ test('12. nothing is shown to a colleague who does not hold the record or field'
   const p = packet(a.sp, 'appFake', theirs, { user: 'usrAna' });
   assert.deepEqual(p.changes.map((c) => [c.record, c.field]), [[JOB2, 'fldHours']]); assert.equal(p.held, 2);
   assert.ok(!JSON.stringify(p).includes('private') && !JSON.stringify(p).includes(JOB1));
+});
+
+test('13. access lost: the tables are hidden and the unsent change kept; access back: they return', async () => {
+  const at = await fake(), a = await person(at, 'pat-ana'); edit(a.sp, JOB1, 'fldStatus', 'Done');
+  delete at.tokens['pat-ana'];
+  await assert.rejects(() => plan(a.sp, a.c), (e) => e.code === 'NO_ACCESS');
+  lock(a.sp, 'appFake', true);
+  assert.equal(materialize(a.sp.view()).tables.length, 0); assert.equal(unsent(a.sp, 'appFake').length, 1);
+  at.tokens['pat-ana'] = TOKENS()['pat-ana']; lock(a.sp, 'appFake', false);
+  assert.equal(value(a.sp, JOB1, 'fldStatus'), 'Done'); assert.equal((await send(a)).sent.length, 1);
 });
