@@ -33,6 +33,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, value BLOB, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS pair_from (id TEXT PRIMARY KEY, source TEXT NOT NULL, bits INTEGER NOT NULL, expires INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS pair_from_source ON pair_from (source, expires)',
+  // file objects an erase left for their links: not listed and not read with a pass
+  'CREATE TABLE IF NOT EXISTS hidden (box TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (box, name))',
 ];
 /** what to answer a removal from `box` that may not go ahead, or null. Asked of an empty box too: its claim stands. */
 async function noRemovingFrom(env, request, box) {
@@ -46,7 +48,7 @@ const limitsFor = (env) => limitsOf(fromVars(env));
 async function sweepIdle(env, L, now) {
   if (!L.idleMs) return;
   const { results } = await env.DB.prepare('SELECT box FROM box_use WHERE last < ? ORDER BY last LIMIT 20').bind(now - L.idleMs).all();
-  for (const r of results) await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(r.box)]);   // its keeper stays: the box is still its maker's
+  for (const r of results) await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM hidden WHERE box = ?').bind(r.box)]);   // its keeper stays: the box is still its maker's
 }
 /** make places for one more drop from `source`: its own oldest go when it holds its share, and when all places are taken, the oldest of whoever holds most, else the oldest least paid for */
 async function roomForDrop(env, L, source, each) {
@@ -148,12 +150,20 @@ export default {
         if (request.method === 'DELETE') {
           if (!box) return say(401, NO_PASS);
           const no = await noRemovingFrom(env, request, box); if (no) return say(no.status, no.why);
-          await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(box)]);   // the keeper stays: the box is still its maker's
+          if (url.searchParams.get('files') === 'keep') {   // everything goes but the file objects, readable by their exact names (a file link) and no other way; they still count against the box
+            await env.DB.batch([
+              env.DB.prepare("DELETE FROM boxed WHERE box = ? AND substr(name, 1, 5) != 'blob/'").bind(box),
+              env.DB.prepare('INSERT OR IGNORE INTO hidden (box, name) SELECT box, name FROM boxed WHERE box = ?').bind(box),
+              env.DB.prepare('UPDATE box_use SET bytes = (SELECT COALESCE(SUM(LENGTH(value)), 0) FROM boxed WHERE box = ?), objects = (SELECT COUNT(*) FROM boxed WHERE box = ?) WHERE box = ?').bind(box, box, box),
+            ]);
+            return say(200, 'erased');
+          }
+          await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM hidden WHERE box = ?').bind(box)]);   // the keeper stays: the box is still its maker's
           return say(200, 'erased');
         }
         if (request.method !== 'GET') return say(405, 'method not allowed');
         if (!box) return say(401, NO_PASS);
-        const { results } = await env.DB.prepare('SELECT name FROM boxed WHERE box = ? ORDER BY name').bind(box).all();
+        const { results } = await env.DB.prepare('SELECT name FROM boxed WHERE box = ? AND name NOT IN (SELECT name FROM hidden WHERE box = ?) ORDER BY name').bind(box, box).all();
         return new Response(JSON.stringify(results.map((r) => r.name)), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
       }
 
@@ -161,7 +171,7 @@ export default {
       if (request.method === 'GET') {
         if (!box && !isFileName(name)) return say(401, NO_PASS);
         const row = box
-          ? await env.DB.prepare('SELECT value FROM boxed WHERE box = ? AND name = ?').bind(box, name).first()
+          ? await env.DB.prepare('SELECT value FROM boxed WHERE box = ? AND name = ? AND name NOT IN (SELECT name FROM hidden WHERE box = ?)').bind(box, name, box).first()
           // a file link: the first thing ever put under that name, so a later put under it cannot take its place
           : await env.DB.prepare('SELECT value FROM objects WHERE name = ?').bind(name).first()
             || await env.DB.prepare('SELECT value FROM boxed WHERE name = ? ORDER BY rowid LIMIT 1').bind(name).first();
@@ -181,6 +191,7 @@ export default {
         const body = await request.arrayBuffer();
         if (body.byteLength > MAX) return say(413, 'too large');
         const row = await env.DB.prepare('SELECT value FROM boxed WHERE box = ? AND name = ?').bind(box, name).first();
+        if (row && row.value != null) await env.DB.prepare('DELETE FROM hidden WHERE box = ? AND name = ?').bind(box, name).run();   // put again by a holder of the pass: listed again
         if (row && row.value != null) return bytesEqual(row.value, body) ? say(200, 'same') : say(409, 'exists with different bytes');   // the same object again is no put: never refused for room
         // limits (app/limits.mjs): what the box holds now (a box from before box_use is added up once), and what the whole relay holds when a limit on that is set
         const L = limitsFor(env), now = Date.now();
