@@ -18,10 +18,11 @@ try {
   const a = await browser(path.join(dir, 'a'), { routes, downloads });
   await a.go(`${app.url}/`);
   ok('the first device (desktop) starts', await a.until(READY, LONG), a.errors.join(' / '));
-  const link = await a.run(`(async()=>{ if(!D.ws.length) await seedStart(); await act('doc+',{id:'n1',ws:'w1',title:'from the desk',kind:'note'}); const l=await ENGINE.share({routes:window.EODB_ROUTES}); await ENGINE.syncOnce(); return l; })()`, LONG);
+  const link = await a.run(`(async()=>{ if(!D.ws.length) await seedStart(); await act('doc+',{id:'n1',ws:'w1',title:'from the desk',kind:'note'}); await ENGINE.share({routes:window.EODB_ROUTES}); const l=await ENGINE.deviceLink({routes:window.EODB_ROUTES,name:'the other device'}); await ENGINE.syncOnce(); return l; })()`, LONG);
   const b = await browser(path.join(dir, 'b'), { shape: 'phone', routes });
   await b.go(`${app.url}/#join=${link}`);
   ok('the second (phone) joins while there is a network', await b.until(`${READY} && ${has('from the desk')}`, LONG), b.errors.join(' / '));
+  ok('as the person’s own device, which may write', await b.run('!ENGINE.mirror'));
   for (const x of [a, b]) await x.run('ENGINE.setDirect(true).then(()=>ENGINE.syncOnce())', LONG);
   ok('each knows the other', await a.until('ENGINE.syncOnce().then(()=>ENGINE.pairableDevices().length>0)', LONG) && await b.until('ENGINE.syncOnce().then(()=>ENGINE.pairableDevices().length>0)', LONG));
   await b.until('window.EODB_KEPT===0', LONG);
