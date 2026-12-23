@@ -46,6 +46,12 @@ export function airtable({ token, base, name, api = 'https://api.airtable.com', 
       do { const page = JSON.parse(await call(`/v0/meta/bases${offset ? `?offset=${encodeURIComponent(offset)}` : ''}`)); found = page.bases.find((b) => b.id === base) || found; offset = found ? '' : page.offset || ''; } while (offset);
       return { user: who.id, email: who.email || '', level: found ? found.permissionLevel : 'none', baseName: found ? found.name : '' };
     },
+    /** every base this token is given, with its level: [{ id, name, permissionLevel }] */
+    async bases() {
+      const out = []; let offset = '';
+      do { const page = JSON.parse(await call(`/v0/meta/bases${offset ? `?offset=${encodeURIComponent(offset)}` : ''}`)); out.push(...page.bases); offset = page.offset || ''; } while (offset);
+      return out;
+    },
     /** the base's tables; `skip(table)` leaves one unread */
     async datasets({ skip = () => false } = {}) {
       const schema = await call(`/v0/meta/bases/${base}/tables`);
