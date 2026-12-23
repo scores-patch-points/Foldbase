@@ -270,6 +270,8 @@ const server = http.createServer((req, res) => {
 // the bundled OpenCode server is this server's child, so it goes when this one does; a found one is not ours to stop
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { OC?.stop?.(); process.exit(0); });
 
+relay.push.attach(server, { gate: GATE, trustProxy: TRUST_PROXY });
+
 export { server };
 
 if (process.argv[1] && process.argv[1].endsWith('serve.mjs')) {
