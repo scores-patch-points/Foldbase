@@ -265,6 +265,7 @@ export const UNPLACED = {
   'portal-node.mjs': 'an outside person\'s node: derives its keys and names from their own secret (PORTALS.md); no cell chosen: reading needed',
   'pulse.mjs': 'the common pulse (off by default): makes its cover objects and their names from a keyed hash, so they cannot be told from sealed objects and their names. It seals nobody\'s data; no cell chosen',
   'portal.mjs': 'outside people\'s data sealed and signed under a key they can take back (PORTALS.md); no cell chosen: reading needed',
+  'release.mjs': 'verifies the signatures that approve a version of the app; it holds no key and seals nothing',
   'security-demo.mjs': 'a demonstration of the commons security suite',
   'place-delete.mjs': 'works out the keyed name a deleted file is kept under at a place, and opens its list of pieces, so the pieces can be taken away',
   'site-bundle.mjs': 'signs a published website with a key that belongs to that site, so a copy from any host can be checked: signing',

@@ -4,10 +4,10 @@
 // current one, and versions.html is never held back, so there is always a way forward again.
 // The relay and local bridges (/o, /health, /about, /oc, /mail, /pair) are never cached.
 const CACHE = 'eodb-shell-2', PIN = 'eodb-pin';
-const SHELL = ['./', './versions.html', './versions.mjs', './manifest.webmanifest', './icon-192.png',
+const SHELL = ['./', './versions.html', './versions.mjs', './release.mjs', './screen.mjs', './ai-doors.mjs', './remote-chat.mjs', './commons-ledger.mjs', './manifest.webmanifest', './icon-192.png',
   './styles/00-tokens.css', './styles/01-base.css', './styles/10-shell.css', './styles/11-overlays.css', './styles/20-controls.css', './styles/21-lists.css', './styles/30-home.css', './styles/31-documents.css', './styles/32-data.css', './styles/33-notes.css', './styles/34-media.css', './styles/35-chat.css', './styles/36-mail.css', './styles/37-browse.css', './styles/38-devices.css', './styles/39-settings.css', './styles/40-website.css', './styles/41-portals.css', './styles/90-utilities.css'];
 // the way back is never held on a version. A host may serve versions.html as /versions (Cloudflare redirects it), so both are named.
-const WAY_BACK = /^\/(versions(\.html|\.mjs)?|sw\.js)$/;   // regex-ok: path
+const WAY_BACK = /^\/(versions(\.html|\.mjs)?|release\.mjs|sw\.js)$/;   // regex-ok: path
 // a response that arrived through a redirect cannot answer a page load later: keep its content without that mark
 const plain = async (res) => (res.redirected ? new Response(await res.blob(), { status: res.status, headers: res.headers }) : res);
 const STALL_MS = 6000;   // typed gap: how long a silent server is waited for before the cached copy opens
@@ -18,7 +18,7 @@ async function held(pin, path, navigate) {
   const c = await caches.open(`eodb-v-${pin.sha}`);
   const hit = await c.match(navigate || path === '/' ? '/index.html' : path);
   if (!hit) return new Response('not part of this version', { status: 404 });
-  if (!navigate) return hit;
+  if (!navigate || pin.kept) return hit;   // kept: the everyday held copy, not a step back, so no warning bar
   const when = String(pin.at || '').slice(0, 10).replace(/[^0-9-]/g, '');   // regex-ok: date
   const bar = `<a href="/versions.html" style="position:fixed;left:8px;right:8px;top:env(safe-area-inset-top,0);z-index:2147483647;background:#f0b429;color:#141416;font:600 13px system-ui;text-align:center;padding:6px;border-radius:0 0 8px 8px;text-decoration:none">Earlier version (${when} ${pin.sha.slice(0, 7)}). Tap to change or return to the latest.</a>`;
   return new Response(`${await hit.text()}\n${bar}`, { headers: { 'content-type': 'text/html; charset=utf-8' } });

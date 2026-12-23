@@ -179,7 +179,7 @@ export async function callTool(session, name, args) {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) throw new Refused(`there is no tool "${name}"`, 404);
   // an outside agent on a lease (keys/def-pattern/agent-lease.mjs): the lease is asked BEFORE the arguments are read, so a tool it may not use says nothing about its shape
-  if (session.o.leaseFile) return (await import('./leased.mjs')).leasedCall(session, tool, (a) => check(a ?? {}, tool.inputSchema, name), args);
+  if (session.o.leaseFile || session.o.gated) return (await import('./leased.mjs')).leasedCall(session, tool, (a) => check(a ?? {}, tool.inputSchema, name), args);
   const checked = check(args ?? {}, tool.inputSchema, name);
   return session.one(() => tool.run(session, checked));
 }

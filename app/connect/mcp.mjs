@@ -7,6 +7,7 @@
 // but protocol messages; what a person might want to know goes to stderr.
 //
 // Both protocol eras are served: 2026-07-28 and later carry the version on every request (with server/discover); earlier ones open with `initialize`.
+import { enforced } from '../release.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,9 +37,11 @@ const error = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code,
 
 /** one message in, at most one answer out. `setup`: whether there was no space when the server started (the tool list does not change while it runs) */
 export function handler(session, { setup = !session.hasSpace(), log = () => {} } = {}) {
+  // an assistant's model is taken to be off this device unless the owner says it runs here (ai-doors.mjs)
+  if (enforced() && !session.o.leaseFile && process.env.FOLDBASE_AI_ON_DEVICE !== '1') session.o.gated = true;
   const cancelled = new Set(), write = session.o.write, mirror = !!session.o.link && viewOnly(session.o.link);
   // settled by the settings alone, so that the list is the same however far opening has got
-  const list = () => offered({ write: write && !mirror, setup, leased: !!session.o.leaseFile }).map(definition);
+  const list = () => offered({ write: write && !mirror, setup, leased: !!session.o.leaseFile || !!session.o.gated }).map(definition);
 
   async function call(params) {
     const { name, arguments: args } = params || {};

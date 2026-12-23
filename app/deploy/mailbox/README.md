@@ -27,6 +27,9 @@ window.EODB_ROUTES = ['mailbox:https://mail.example.org#<the token from /etc/mai
 ```
 A share link then carries the route and token to every device you invite, so use a token you are willing to share with them, and rotate it (edit `/etc/mailbox/env`, `systemctl restart mailbox`, share new links) if it leaks.
 
+## A winter store
+`node mailbox.mjs --datadir /srv/winter --winter 30000000000` holds sealed pieces for accounts that are not yours, 30 GB at most. It needs `commons-winter.mjs` and `commons-dmd.mjs` beside `gate.mjs`. It takes nothing for its first quarter hour or so, while it learns how much this computer uses its own disk, and then takes pieces while there is room beyond that. A sender pays in computing work, more as it fills. Anyone can list and read what it holds (sealed, but names and sizes show). Add it to a space as `mailbox:https://<your host>`. Holding a piece is not a promise to keep it for ever: the space counts it only while it can read it back.
+
 ## Limits to know
 - One shared token: anyone holding it can fill the quota for every space on the server. Per-space tokens are not built.
 - "Shuffle the bits on delete" overwrites the file and unlinks it. On cloud disks, snapshots and copy-on-write storage keep old blocks, so treat it as removal from the server, not as a guarantee against backups.

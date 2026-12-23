@@ -36,6 +36,9 @@
 // leaves its request unanswered; the asker, not a timer on the nodes, decides when it has waited enough: it withdraws that request and may ask again. A
 // request nobody claims is also sent to the next device the asker would choose (claimMs); the first to claim goes on and the rest are withdrawn.
 
+import { refuseOffDevice } from './ai-doors.mjs';
+import { ledger, inTurn, waitState } from './commons-ledger.mjs';
+import { enforced } from './release.mjs';
 import { deadSet } from './history.mjs';
 import { newBox, isHybridKey, sealRequest, openRequest, sealReply, openReply } from './infer-seal.mjs';
 
@@ -181,6 +184,27 @@ export function answerOf(space, id) {
   const { requests, done } = read(space), r = requests.find((x) => x.id === id) || { id, to: '' };
   const a = forIt(done, r)[0];
   return a ? { entry: a.id, node: a.device, sealed: !!a.body.seal, error: a.body.error ? String(a.body.error) : '' } : null;
+}
+
+/** what was answered, oldest answer first, with how long each question waited */
+function answered(space) {
+  const { requests, done } = read(space), at = new Map(space.viewAll().map((e) => [e.id, e.ts])), out = [];
+  for (const r of requests) { const a = forIt(done, r)[0]; if (a && !a.body.error) out.push({ asker: deviceOf(r.by), server: a.device, at: at.get(a.id), wait: at.get(a.id) - at.get(r.entry) }); }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+/** how answering is going for the whole space now: 'ok' | 'strained' | 'unknown' (too little seen to say) */
+export function answerHealth(space, now = Date.now()) {
+  const at = new Map(space.viewAll().map((e) => [e.id, e.ts])), waiting = pending(space);
+  const oldest = waiting.reduce((m, r) => Math.max(m, now - at.get(r.entry) || 0), 0);
+  return { ...waitState(answered(space).map((a) => a.wait).filter((w) => w >= 0), oldest), waiting: waiting.length };
+}
+
+/** the space's shared books: storage and answers (commons-ledger.mjs) */
+export function books(space) {
+  const answers = answered(space);
+  const entries = space.viewAll().filter((e) => e.ok !== false).map((e) => ({ id: e.id, kind: e.op, by: e.writer, body: e.body, of: e.op === 'retract' ? [e.body.of] : e.of || [] }));
+  return ledger(entries, answers);
 }
 
 /** requests nobody has taken: no answer, no claim, not withdrawn. `serves(request)` narrows to what a node can do. */
@@ -333,7 +357,8 @@ export async function serveOnce(space, { generate, signal = null } = {}) {
   if (out.advertised) await syncQuietly(space);   // said out loud now: whoever asks next looks for it before it writes anything
   if (!offer.models.length) return out;
   const me = deviceOf(space.writer), key = ownKey(space);
-  for (const r of pending(space, (q) => (!q.seal || q.to === me) && (!q.model || offer.models.includes(q.model)))) {
+  const waiting = pending(space, (q) => (!q.seal || q.to === me) && (!q.model || offer.models.includes(q.model)));
+  for (const r of enforced() ? inTurn(waiting, books(space), answerHealth(space)) : waiting) {
     let opened = null, ctx = null;
     if (r.seal) {
       ctx = { log: space.logName, id: r.id, from: r.by, to: me, model: r.model };
@@ -394,6 +419,7 @@ const chatOf = ({ system, prompt, messages }) => (messages ? [...(system ? [{ ro
 
 /** Ollama (https://ollama.com): /api/tags lists models, /api/show says what each can do, /api/chat runs one */
 export function ollama({ url = 'http://127.0.0.1:11434', model = '', fetch: f = globalThis.fetch } = {}) {
+  refuseOffDevice(url);
   const base = trim(url), can = new Map(), windows = {};   // can: model name + digest -> whether it can write text (asked once, not every pass), and its window
   const writes = async (m, signal) => {
     const name = m.name || m.model, key = `${name}\n${m.digest || ''}`;
@@ -438,6 +464,7 @@ export function ollama({ url = 'http://127.0.0.1:11434', model = '', fetch: f = 
 
 /** anything that speaks the OpenAI chat API on this computer or its network: llama.cpp's server, LM Studio, vLLM, Ollama's /v1. The key, if it needs one, comes from the node's own settings. */
 export function openaiCompatible({ url = 'http://127.0.0.1:8080/v1', model = '', key = '', fetch: f = globalThis.fetch } = {}) {
+  refuseOffDevice(url);
   const base = trim(url), head = { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) };
   return {
     kind: 'openai', url: base, def: model,
