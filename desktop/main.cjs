@@ -144,7 +144,7 @@ function makeWindow() {
   win.loadURL(`${origin}/index.html`);
 }
 
-// Updates: the updater (app/local/update.mjs) keeps this copy at GitHub's main when the app opens, and every half hour after. These say what it did, and let the person ask.
+// Updates: the updater (app/local/update.mjs) keeps this copy at GitHub's main when the app opens, and while it is open (keepCurrent). These say what it did, and let the person ask.
 async function checkNow(quiet, given) {
   const r = given || await updates.check();
   const out = updates.say(r);
@@ -152,6 +152,15 @@ async function checkNow(quiet, given) {
   const { dialog } = require('electron');
   const answer = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: out.restart ? 'info' : r.status === 'current' ? 'info' : 'warning', message: out.text, buttons: out.restart ? ['Restart now', 'Later'] : ['OK'], defaultId: 0, cancelId: out.restart ? 1 : 0 });
   if (out.restart && answer.response === 0) { app.relaunch(); app.exit(0); }
+}
+/** Always on the newest copy, with no button to press: look every ten minutes and when the person comes back to the app, and restart into a new copy as soon as they are not looking at it
+ *  (never under their hands: what is being typed is not interrupted). */
+function keepCurrent() {
+  let waiting = false, looked = Date.now();
+  const restartWhenAway = () => { menu(); waiting = true; if (!BrowserWindow.getFocusedWindow()) { app.relaunch(); app.quit(); } };
+  app.on('browser-window-blur', () => { if (waiting) setTimeout(() => { if (!BrowserWindow.getFocusedWindow()) { app.relaunch(); app.quit(); } }, 2000); });
+  app.on('browser-window-focus', async () => { if (waiting || Date.now() - looked < 5 * 60 * 1000) return; looked = Date.now(); const r = await updates.check(); if (r.status === 'updated') restartWhenAway(); });
+  updates.every(() => restartWhenAway(), 10 * 60 * 1000);
 }
 function updateItems() {
   if (!updates.available()) return [];   // a run from the source has no updater
@@ -190,7 +199,7 @@ app.whenReady().then(async () => {
   // recording the screen from Foldbase (capture.js): the system's own picker where there is one, else the first screen
   session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => { desktopCapturer.getSources({ types: ['screen', 'window'] }).then((s) => callback(s.length ? { video: s[0] } : {})).catch(() => callback({})); }, { useSystemPicker: true });
   menu(); makeWindow(); console.log('Foldbase: window opened');
-  if (updates.available()) updates.every((r) => { menu(); checkNow(true, r); });   // a new copy was put in place while the app was open: say so once, and offer the restart
+  if (updates.available()) keepCurrent();
   require('./sync-status.cjs').watch(() => win, path.join(__dirname, '..', 'sync-status.json'));   // sync facts only, written for diagnosis; nothing comes in through it
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) makeWindow(); });
 }).catch((e) => { console.error('Foldbase could not start:', e && e.stack || e); app.exit(1); });

@@ -5,7 +5,7 @@
 // its versions page and release check included: the host's word alone must not change what checks the signatures.
 // The relay and local bridges (/o, /health, /about, /oc, /mail, /pair) are never cached.
 const CACHE = 'eodb-shell-2', PIN = 'eodb-pin';
-const SHELL = ['./', './versions.html', './versions.mjs', './release.mjs', './screen.mjs', './ai-doors.mjs', './remote-chat.mjs', './commons-ledger.mjs', './manifest.webmanifest', './icon-192.png',
+const SHELL = ['./', './versions.html', './tableviews.js', './versions.mjs', './release.mjs', './screen.mjs', './ai-doors.mjs', './remote-chat.mjs', './commons-ledger.mjs', './manifest.webmanifest', './icon-192.png',
   './styles/00-tokens.css', './styles/01-base.css', './styles/10-shell.css', './styles/11-overlays.css', './styles/20-controls.css', './styles/21-lists.css', './styles/30-home.css', './styles/31-documents.css', './styles/32-data.css', './styles/33-notes.css', './styles/34-media.css', './styles/35-chat.css', './styles/36-mail.css', './styles/37-browse.css', './styles/38-devices.css', './styles/39-settings.css', './styles/40-website.css', './styles/41-portals.css', './styles/90-utilities.css'];
 // the way back is never held on a version. A host may serve versions.html as /versions (Cloudflare redirects it), so both are named.
 const WAY_BACK = /^\/(versions(\.html|\.mjs)?|release\.mjs|sw\.js)$/;   // regex-ok: path
