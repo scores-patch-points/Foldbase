@@ -54,7 +54,7 @@ async function main() {
   const write = !!flags.write || yes(process.env.FOLDBASE_WRITE), e = process.env;
   // where links, forms and files come from (connect/session.mjs)
   const ctx = { bridgeToken: bridgeTokenFor };   // so an email automation run here is let through serve.mjs's door
-  const server = createServer(space, ctx, { ...api, write, settings: { relay: e.FOLDBASE_RELAY, appUrl: e.FOLDBASE_APP_URL, inbox: { server: e.FOLDBASE_INBOX_SERVER, token: e.FOLDBASE_INBOX_TOKEN }, filesDir: e.FOLDBASE_FILES_DIR } });
+  const server = createServer(space, ctx, { ...api, write, settings: { relay: e.FOLDBASE_RELAY, appUrl: e.FOLDBASE_APP_URL, inbox: { server: e.FOLDBASE_INBOX_SERVER, token: e.FOLDBASE_INBOX_TOKEN }, filesDir: e.FOLDBASE_FILES_DIR, leaseFile: e.FOLDBASE_LEASE || undefined } });
   server.listen(port, host, () => console.log(`eodb projection server on http://${host}:${server.address().port} (${write ? 'reads and writes' : 'read-only, plus webhooks'}; ${api.auth ? `token in ${api.tokenFile || 'FOLDBASE_TOKEN'}` : 'NO TOKEN: anything that can reach it can use it'}; description at /openapi.json)`));
 
   // optional: this peer also acts as a worker — sync, claim due triggers / unhandled events, run, publish.
