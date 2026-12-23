@@ -2,7 +2,7 @@
 // PROVENANCE: copied from eodb-clone/facade/mailbox.mjs (sha256 f37639813d65d57453a81e84569932022e679b7298496b78e316dba092d15598) with seven changes, each marked CHANGE below:
 //   (1) the token may come from the MAILBOX_TOKEN environment variable, so it need not appear in the process list; (2) --cors answers browser preflights and
 //   adds CORS headers (the page is served from another origin); (3) an upload over the size cap is refused as soon as it passes the cap and the connection
-//   is dropped, instead of reading it all; (4) --max-object makes that cap settable (tests); (5) /health reports the real object count; (6) it starts when launched through a symlinked path; (7) --open takes a put with no token for a price in work (relay-work.mjs), short of the part of the quota kept for the token's holders; (8) --winter BYTES is an open mailbox whose quota follows the computer's own room (commons-winter.mjs), BYTES at most; (9) nothing is listed to the public: without the token a sender sees only the box that its pass opens (keys/def-ground/box.mjs), as on a relay, and /health says no more than that the server is up.
+//   is dropped, instead of reading it all; (4) --max-object makes that cap settable (tests); (5) /health reports the real object count; (6) it starts when launched through a symlinked path; (7) --open takes a put with no token for a price in work (relay-work.mjs), short of the part of the quota kept for the token's holders; (8) --winter BYTES is an open mailbox whose quota follows the computer's own room (commons-winter.mjs), BYTES at most; (9) nothing is listed to the public: without the token a sender sees only the box that its pass opens (keys/def-ground/box.mjs), as on a relay, and /health says no more than that the server is up; (10) a sender without the token is held to one space's room, files to half of it and to half of the whole (limits.mjs); (11) --big DIR keeps large files for the token's holders, in DIR, apart from everything else (bulk-store.mjs). Without it no large file is taken from anyone.
 // mailbox.mjs: the dumb-pipe carrier — a mailbox server for sealed pharos segments (SYNC.md §4, SYNC-CLOUD.md).
 // Contract: list / get / putNew over immutable named objects. Never overwrite. Hold ciphertext only.
 // On top of the client's own sealing, objects are encrypted at rest under a carrier master key, and DELETE "shuffles
@@ -17,6 +17,7 @@
 import http from 'node:http';
 import { parseAllow, allows, clientAddress } from '../gate.mjs';
 import * as Work from '../relay-work.mjs';
+import { DEFAULTS as ROOM, mayPut, isFileObject } from '../limits.mjs';
 import { PASS_HEADER, STORE_HEADER, boxOf } from '../keys/def-ground/box.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -102,14 +103,15 @@ export async function serve(opts = {}) {
   let used = walk(objectsDir).reduce((n, o) => n + o.size, 0), flying = 0;
   const coming = new Map();   // box -> bytes being uploaded now, counted with what it holds
   // what each box holds, so that a box above the usual pays more (commons-member.mjs). The line is worked out again at most once a minute.
-  const Member = W ? await import('../commons-member.mjs') : null, held = new Map();
-  if (W) for (const o of walk(path.join(objectsDir, 'box'))) { const b = o.name.split('/')[0]; held.set(b, (held.get(b) || 0) + o.size); }
+  const Member = W ? await import('../commons-member.mjs') : null, held = new Map(), heldObjects = new Map();   // CHANGE (10): how many objects each box holds, too
+  if (W) for (const o of walk(path.join(objectsDir, 'box'))) { const b = o.name.split('/')[0]; held.set(b, (held.get(b) || 0) + o.size); heldObjects.set(b, (heldObjects.get(b) || 0) + 1); }
   let line = null, lineAt = 0;
   const usual = () => { if (Date.now() - lineAt >= (opts.lineMs ?? 60_000)) { line = Member.lineOf([...held.values()]); lineAt = Date.now(); } return line; };
   const Back = W ? (await import('../commons-reciprocity.mjs')).reciprocity({ datadir, usual, ...(opts.send ? { send: opts.send } : {}), ...(opts.roundMs ? { everyMs: opts.roundMs } : {}) }) : null;
   const vouches = path.join(datadir, 'vouch');   // the boxes this store's owner says it is theirs for
   // CHANGE (8): loaded only when asked for, so that a mailbox installed on its own still starts
   const store = opts.winter ? (await import('../commons-winter.mjs')).winter({ datadir, ceiling: opts.winter, held: () => used, ...(opts.everyMs ? { everyMs: opts.everyMs } : {}), ...(opts.statfs ? { statfs: opts.statfs } : {}) }) : null;
+  const Big = opts.big ? (await import('../bulk-store.mjs')).bigCalls({ dir: opts.big, ...(opts.keepFree === undefined ? {} : { keepFree: opts.keepFree }), ...(opts.statfs ? { statfs: opts.statfs } : {}) }) : null;   // CHANGE (11)
   const quotaNow = () => (store ? store.quota() : opts.quota || 1_000_000_000_000);   // 1 TB
 
   const send = (res, code, obj, ct = 'application/json') => { const b = Buffer.isBuffer(obj) ? obj : Buffer.from(JSON.stringify(obj)); res.writeHead(code, { 'Content-Type': ct, 'Content-Length': b.length, 'Cache-Control': 'no-store', ...CORS }); res.end(b); };
@@ -138,6 +140,11 @@ export async function serve(opts = {}) {
         if (req.method === 'GET') return fs.existsSync(at) ? send(res, 200, { vouched: true }) : fail(res, 404, 'not vouched for');
         if (req.method === 'PUT') { req.resume(); if (!mine) return fail(res, 401, 'token required'); fs.mkdirSync(vouches, { recursive: true }); fs.writeFileSync(at, ''); return send(res, 201, { vouched: true }); }
         return fail(res, 405, 'method not allowed');
+      }
+
+      if (u === '/v1/big' || u.startsWith('/v1/big/')) {   // CHANGE (11)
+        if (!mine || !Big) { req.resume(); return mine ? fail(res, 404, 'this place does not keep large files') : fail(res, 401, 'token required'); }
+        return await Big(req, res, u, { send, fail });
       }
 
       if (u === '/v1/list') {
@@ -174,6 +181,9 @@ export async function serve(opts = {}) {
             const no = (code, message) => { req.resume(); fail(res, code, message); };
             if (!Number.isSafeInteger(declared) || declared < 0) return no(411, 'length required');
             if (declared > maxObject) return no(413, `object over ${maxObject} bytes`);
+            // CHANGE (10): what one space may hold here. A stored object is written in hex, so it takes twice its size, and is counted so
+            const full_ = mayPut({ ...ROOM, boxBytes: ROOM.boxBytes * 2, totalBytes: quota }, { size: declared * 2, use: { bytes: (held.get(box) || 0) + 2 * (coming.get(box) || 0), objects: heldObjects.get(box) || 0 }, isNew: false, boxes: 0, total: used, file: isFileObject(name) });
+            if (full_) return no(full_.status, full_.why);
             const L = { totalBytes: quota, boxes: 0 }, bits = Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + (coming.get(box) || 0) + declared - Back.given(box));
             if (!Work.paysFor(req.headers[Work.WORK_HEADER], { box, name, size: declared, bits, now: Date.now() })) { req.resume(); return send(res, 428, Buffer.from(Work.ask(bits, Date.now()))); }
             if (Work.room(W, L, { size: declared, total: used, paid: true })) return no(413, 'quota exceeded');
@@ -203,7 +213,7 @@ export async function serve(opts = {}) {
                 try { fs.linkSync(half, full); } catch (e) { if (e.code === 'EEXIST') return fail(res, 409, 'object already exists (immutable: never overwrite)'); throw e; }
               } finally { fs.rmSync(half, { force: true }); }
               used += blob.length;
-              if (box) held.set(box, (held.get(box) || 0) + blob.length);
+              if (box) { held.set(box, (held.get(box) || 0) + blob.length); heldObjects.set(box, (heldObjects.get(box) || 0) + 1); }
               if (box && req.headers[STORE_HEADER]) Back.claim(box, req.headers[STORE_HEADER]);   // only once something paid for has been kept
               send(res, 201, { name, size: plain.length, stored: blob.length });
             } catch (e) { fail(res, 500, String(e.message || e)); }
@@ -236,8 +246,8 @@ async function main(argv) {
     const a = argv[i];
     if (a.startsWith('--')) { const k = a.slice(2); const nxt = argv[i + 1]; if (nxt === undefined || nxt.startsWith('--')) flags[k] = true; else { flags[k] = nxt; i++; } continue; }
   }
-  if (flags.help) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--open] [--quota BYTES] [--winter BYTES] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private; --open takes puts with no token for a price in work; --winter is an open mailbox that takes pieces while this computer has room, BYTES at most.'); return; }
-  const s = await serve({ datadir: flags.datadir, token: flags.token, open: !!flags.open, winter: flags.winter ? Number(flags.winter) : undefined, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors || !!flags.winter, allowFrom: typeof flags['allow-from'] === 'string' ? flags['allow-from'] : undefined, trustProxy: !!flags['trust-proxy'], maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
+  if (flags.help) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--open] [--quota BYTES] [--winter BYTES] [--big DIR] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private; --open takes puts with no token for a price in work; --winter is an open mailbox that takes pieces while this computer has room, BYTES at most; --big keeps large files for whoever has the token, in DIR, as much as the disk holds.'); return; }
+  const s = await serve({ datadir: flags.datadir, token: flags.token, open: !!flags.open, winter: flags.winter ? Number(flags.winter) : undefined, big: typeof flags.big === 'string' ? path.resolve(flags.big) : undefined, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors || !!flags.winter, allowFrom: typeof flags['allow-from'] === 'string' ? flags['allow-from'] : undefined, trustProxy: !!flags['trust-proxy'], maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
   process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, datadir: flags.datadir || './mailbox', note: 'expose through Cloudflare Tunnel / nginx; this server binds loopback' }) + '\n');
   const stop = async () => { await s.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);

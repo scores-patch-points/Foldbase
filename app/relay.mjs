@@ -11,7 +11,7 @@ import os from 'node:os';
 import { PASS_HEADER, KEY_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, boxOf, isFileName, isOwner, claimSent, noRemoving, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
 import { pull as pullFetch } from './pull.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
-import { DAY, DEFAULTS, limits as limitsOf, fromVars, mayPut, expired } from './limits.mjs';
+import { DAY, DEFAULTS, limits as limitsOf, fromVars, mayPut, expired, isFileObject } from './limits.mjs';
 import * as Work from './relay-work.mjs';
 import { pairShelf, sourceOf } from './relay-pairs.mjs';
 import { claimBook, claimsFileFrom } from './relay-claims.mjs';
@@ -120,7 +120,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       if (have) return Buffer.compare(have, body) === 0 ? send(200, 'same') : send(409, 'exists with different bytes');   // the same object again is no put: never refused for room
       const isNew = !boxes.has(box);
       if (isNew) sweep(true);   // make room before saying no
-      const no = mayPut(L, { size: body.length, use: { bytes: use.get(box)?.bytes || 0, objects: boxes.get(box)?.size || 0 }, isNew, boxes: boxes.size, total });
+      const no = mayPut(L, { size: body.length, use: { bytes: use.get(box)?.bytes || 0, objects: boxes.get(box)?.size || 0 }, isNew, boxes: boxes.size, total, file: isFileObject(name) });
       if (no) return send(no.status, no.why);
       if (!pins.has(box)) { const pub = claimSent(req.headers[KEEPER_PUB_HEADER], req.headers[KEEPER_SIG_HEADER], box); if (pub) pins.set(box, pub); }
       const mine = boxes.get(box) || new Map(); mine.set(name, body); boxes.set(box, mine);

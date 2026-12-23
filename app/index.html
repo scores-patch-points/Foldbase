@@ -16,6 +16,7 @@
 <script src="./gmail-ui.js"></script>
 <script src="./gdrive-ui.js"></script>
 <script src="./drive.js"></script>
+<script src="./big-ui.js"></script>
 <script src="./viewmode.js"></script>
 <script src="./tableviews.js"></script>
 <script src="./presence.js"></script>
@@ -83,7 +84,7 @@ import * as Gdrive from './gdrive.mjs';window.EODB_GDRIVE=Gdrive;
 import * as Matrix from './matrix-shelf.mjs';window.EODB_MATRIX=Matrix;
 import * as Recovery from './keys/ins-figure/recovery.mjs';window.EODB_RECOVERY=Recovery;
 import * as AccountPlaces from './account-places.mjs';window.EODB_PLACES=AccountPlaces;
-import {prepare as prepareStorage,dropboxStart} from './inbox-storage.mjs';import {filenLogin} from './filen.mjs';window.EODB_SIGNIN={prepare:prepareStorage,dropboxStart,filenLogin};
+import {prepare as prepareStorage,dropboxStart} from './inbox-storage.mjs';import {filenLogin} from './filen.mjs';window.EODB_SIGNIN={prepare:prepareStorage,dropboxStart,filenLogin};import * as BigPlaces from './bulk-places.mjs';import {laneFor,amount} from './bulk-lane.mjs';window.EODB_BIG={...BigPlaces,laneFor,amount};
 import * as Link from './keys/ins-figure/link.mjs';window.EODB_LINK=Link;import * as PimTrust from './pim-trust.mjs';window.PIM_TRUST=PimTrust;import * as PimSeal from './keys/ins-figure/pim-seal.mjs';window.PIM_SEAL=PimSeal;
 import * as Chat from './chat.mjs';window.Chat=Chat;
 import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
@@ -103,6 +104,7 @@ const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
   for(const idb of [db,db+'-meta'])   // a space is its data store (IndexedDB, or an OPFS folder) plus its key database ("-meta")
    try{await new Promise(r=>{const q=indexedDB.deleteDatabase(idb);q.onsuccess=q.onerror=q.onblocked=()=>r();});}catch{}
   try{await (await navigator.storage.getDirectory()).removeEntry('pharos-'+db,{recursive:true});}catch{}}
+ for(const n of drop)try{await (await (await navigator.storage.getDirectory()).getDirectoryHandle('foldbase-big')).removeEntry(encodeURIComponent(n),{recursive:true});}catch{}   // large files this device kept for it (bulk-places.mjs privateFolder)
  for(const n of drop)try{await window.EODB_PURGE(n);}catch{}
  try{for(const n of drop)localStorage.removeItem('eodb-passkey:'+n);localStorage.removeItem('eodb-drop');}catch{}}
 // spaces are host-level: each is its own pharos with its own keys and its own IndexedDB store, encrypted separately.
@@ -225,7 +227,7 @@ const CANVAS_HIDDEN='This browser is hiding picture data, so a saved picture wou
 const ic=n=>IC[n]||'';
 const MARK='<img class="mk mk-l" src="./brand/mark-light.svg" alt=""><img class="mk mk-d" src="./brand/mark-dark.svg" alt="">';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const fmtSize=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(1)+' KB':(b/1048576).toFixed(1)+' MB';
+const fmtSize=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(1)+' KB':b<1073741824?(b/1048576).toFixed(1)+' MB':b<1099511627776?(b/1073741824).toFixed(1)+' GB':(b/1099511627776).toFixed(1)+' TB';
 const FT=[
  {g:'Basic',id:'text',n:'Single line text',i:'text-aa',d:'A short value such as a name'},{g:'Basic',id:'longtext',n:'Long text',i:'text-align-left',d:'Notes and descriptions'},
  {g:'Basic',id:'number',n:'Number',i:'hash',d:'Whole or decimal numbers'},{g:'Basic',id:'currency',n:'Currency',i:'currency-dollar',d:'An amount with a currency'},
@@ -1530,8 +1532,8 @@ function fileKind(f){return (READS(f.hash).slice(-1)[0]||{}).kind||((/csv/i.test
 function drow(x){const ico=x.t==='file'?ic(iconFor(fileKind(x))):ic(x.t==='note'?'note-pencil':x.t==='sheet'?'grid-nine':'file-text');
  const open=x.t==='file'?("U.view='"+x.hash+"';render()"):("U.sel='doc:"+x.id+"';render()");
  const ws=esc((D.ws.find(w=>w.id===x.ws)||{}).name||'');
- const here=x.t!=='file'||BLOBS.has(x.hash);   // a file listed here whose bytes are not here is drawn as that, the same question the open screen asks, so a row does not look openable when it is not yet
- const meta=x.t==='file'?fmtSize(x.size||0)+(here?'':' · not on this device'):x.t==='note'?'note':x.t==='sheet'?'spreadsheet':'document';
+ const big=x.t==='file'&&typeof bigRow==='function'?bigRow(x.hash):'',here=x.t!=='file'||BLOBS.has(x.hash)||!!big;   // a file listed here whose bytes are not here is drawn as that, the same question the open screen asks, so a row does not look openable when it is not yet
+ const meta=x.t==='file'?fmtSize(x.size||0)+(here?big:' · not on this device'):x.t==='note'?'note':x.t==='sheet'?'spreadsheet':'document';
  // a file that is here says nothing more (quiet when well); one that is not says where it stands, from what the engine knows: on its way, stuck and why, or only named so far
  const st=here?null:fileStateOf(x.hash),stuck=st&&st.state==='stuck',why=stuck?(st.where?'not downloaded from '+st.where+': '+st.why:st.why):'';
  const pill=st?'<span class="pill'+(st.state==='arriving'?' arr':stuck?' stk':'')+'">'+(st.state==='arriving'?'Arriving':stuck?'Stuck':'Listed only')+'</span>':'';
@@ -1563,7 +1565,7 @@ function vFiles(){
  return h;}
 function restoreFile(id){act('retract',{of:id});U.ftab='trash';render();}
 function wireDrop(){const fi=document.getElementById('fi');if(!fi)return;fi.onchange=()=>take(fi.files);const d=document.getElementById('drop');if(d){d.ondragover=e=>{e.preventDefault();d.classList.add('over')};d.ondragleave=()=>d.classList.remove('over');d.ondrop=e=>{e.preventDefault();d.classList.remove('over');take(e.dataTransfer.files)};}}
-async function take(list){let dup=0,added=0;for(const f of list){const bytes=new Uint8Array(await f.arrayBuffer());const h=await sha(bytes);
+async function take(list){let dup=0,added=0;list=await bigSort([...list]);for(const f of list){const bytes=new Uint8Array(await f.arrayBuffer());const h=await sha(bytes);
   if(D.files.some(x=>x.hash===h)){dup++;continue;}BLOBS.set(h,{bytes,type:f.type});const fe=await appendQ('file+',{ws:U.ws,hash:h,name:f.name,size:f.size,type:f.type||'',at:'Today'});await ingest({ws:U.ws,hash:h,name:f.name,type:f.type||'',eid:fe.id});added++;}
  D=fold();U.drop=added+' added and read'+(dup?', '+dup+' already in the bucket (same content), not stored twice':'')+'.';render();}
 function virtList(){const out=[];const ws=U.ws;
@@ -1794,7 +1796,7 @@ function iconFor(k){return /^(png|jpeg|gif|bmp|webp|tiff|ico|svg|psd)$/.test(k)?
 function readCard(f){const rs=READS(f.hash);if(!rs.length)return '<span class="chip c-w">'+ic('hourglass')+' Not read yet</span>';const r=rs[rs.length-1];
  return tierChip(r.tier)+' <span class="tag">'+esc(r.kind)+'</span>'+r.flags.map(x=>' <span class="chip c-w">'+ic('warning')+' '+esc(FLAGN[x]||x)+'</span>').join('');}
 async function readAgain(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return;const last=READS(hash).slice(-1)[0];await ingest(f,{raw:!last||last.frame.normalize});D=fold();U.open=hash;render();}
-function downloadFile(hash){const f=D.files.find(x=>x.hash===hash);const b=f&&BLOBS.get(hash);if(!b)return;const url=URL.createObjectURL(new Blob([b.bytes],{type:b.type||'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download=f.name||'file';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+function downloadFile(hash){const f=D.files.find(x=>x.hash===hash);if(f&&f.big&&!BLOBS.get(hash)){bigSave(hash);return;}const b=f&&BLOBS.get(hash);if(!b)return;const url=URL.createObjectURL(new Blob([b.bytes],{type:b.type||'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download=f.name||'file';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 function csvGrid(hash){const f=D.files.find(x=>x.hash===hash),b=f&&BLOBS.get(hash);if(!b)return '';
  try{const s=parseCsv(new TextDecoder().decode(b.bytes));
   let h='<div class="wrap" style="max-height:420px"><table><thead><tr>'+s.cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>';
@@ -1872,6 +1874,7 @@ function vFileView(hash){const f=D.files.find(x=>x.hash===hash);if(!f)return '';
   '<button class="b g" onclick="viewFull('+(U.vfull?'false':'true')+')" title="Full screen" aria-label="Full screen">'+ic(U.vfull?'x':'arrows-out-simple')+'</button>'+
   '<button class="b g" onclick="downloadFile(\''+hash+'\')" title="Download" aria-label="Download">'+ic('download-simple')+'</button></div>';
  const b=BLOBS.get(hash);const av=(f.type||'').startsWith('video/')?'video':(f.type||'').startsWith('audio/')?'audio':'';
+  if(!b&&f.big&&ENGINE.big&&ENGINE.big.has(hash))return bigView(hash,f,head,av);
   if(!b&&av&&ENGINE.report().share&&navigator.serviceWorker&&navigator.serviceWorker.controller)return streamView(hash,f,head,av);
   if(!b)return ENGINE.report().share?missingView(hash,f,head):'<div class="vfile">'+head+'<div class="u-p16"><p class="note">No bytes stored for this file.</p></div></div>';
  let banner='';if(U.fhist!=null)banner='<div class="alert" style="margin:0 0 10px">'+ic('clock-counter-clockwise')+' Viewing as of entry #'+U.fhist+'. <button class="b p" onclick="U.fhist=null;render()">Back to now</button></div>';
@@ -1902,7 +1905,7 @@ function paintWhere(){for(const el of document.querySelectorAll('.whbox')){const
 function whereHtml(f){const nodes=ENGINE.nodes();if(!nodes.some(n=>n.kind==='place'))return '';
  const at=ENGINE.keptAt(f.hash),probs=ENGINE.fileProblems().filter(p=>p.hash===f.hash),known=at?nodes.filter(n=>at.includes(n.id)):[],gone=at?at.filter(id=>id!==ENGINE.nodeId&&!known.some(n=>n.id===id)).length:0;
  const said=!at?'all your devices and storage':[at.includes(ENGINE.nodeId)?'this device':'',...known.map(n=>n.kind==='device'?nodeTitle(n):nodeTitle(n)+' ('+nodeSub(n)+')'),gone?gone+' no longer linked':''].filter(Boolean).join(', ')||'nowhere that is linked now';
- return '<div class="whline"><span class="note">A copy is kept on '+esc(said)+'</span>'+(ENGINE.mirror?'':'<button class="b" onclick="changeWhere(\''+f.hash+'\')">Change where</button>')+'</div>'+probs.map(p=>'<div class="alert">'+ic('warning')+' '+esc('N'+problemText(p).slice(1))+'</div>').join('');}
+ return '<div class="whline"><span class="note">A copy is kept on '+esc(said)+'</span>'+(ENGINE.mirror?'':'<button class="b" onclick="changeWhere(\''+f.hash+'\')">Change where</button>')+'</div>'+probs.map(p=>'<div class="alert">'+ic('warning')+' '+esc('N'+problemText(p).slice(1))+'</div>').join('')+bigRehomeBtn(f,probs);}
 function changeWhere(hash){const nodes=ENGINE.nodes(),at=ENGINE.keptAt(hash);
  bottomSheet('Where it is stored','<div class="where" id="chw">'+whereBoxes(nodes,new Set(at?nodes.filter(n=>!at.includes(n.id)).map(n=>n.id):[]),ENGINE.blobs.has(hash))+'<p class="note">Unticking a place does not delete the copy it already has.</p><button class="b p wide" onclick="saveWhere(\''+hash+'\')">Save</button></div>');whereWire(document.getElementById('chw'));}
 function saveWhere(hash){const chosen=whereChosen(document.getElementById('chw')),mine=ENGINE.blobs.has(hash)||(ENGINE.keptAt(hash)||[]).includes(ENGINE.nodeId);
@@ -3047,7 +3050,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  const nav='<nav class="setlist" aria-label="Settings sections">'+SECS.filter(([k])=>k!=='who').map(([k,l,i])=>'<button class="'+(sec===k?'on':'')+'"'+(sec===k&&U.setsec?' aria-current="page"':'')+' onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'<small'+(k==='devices'?' class="mestat '+st.tone+'"':'')+'>'+esc(SHORT[k])+'</small></span><i>'+ic('caret-right')+'</i></button>').join('')+'</nav>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
  P.state='<div class="card"><div class="mrow">'+ic('broadcast')+'<span><b class="mestat '+st.tone+'">'+esc(st.say)+'</b></span><button class="b" onclick="goSection(\'net\')">Connection details</button></div></div>';
-const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+'<div class="gt">SERVICES</div>'+vConnections(),devices:P.state+P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),recovery:vRecoveryKey()+recoveryCard(),security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,backup:P.routes+vBridge()+vSharing()+P.byfile,tools:toolsHtml(),more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():''),who:vWhoSees()}[sec]||'';
+const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+'<div class="gt">SERVICES</div>'+vConnections(),devices:P.state+P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),recovery:vRecoveryKey()+recoveryCard(),security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,backup:P.routes+bigCard()+vBridge()+vSharing()+P.byfile,tools:toolsHtml(),more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():''),who:vWhoSees()}[sec]||'';
   const LEAD={profile:'Who you are here, and how you sign in.',conn:'Where you are signed in on this device. A sign-in here stays on this device.',devices:'Your devices, how to add one, and how to remove one.',recovery:'It opens your Foldbase when nothing else can. Keep it somewhere private.',security:'What protects this Foldbase, and what this browser can do.',look:'How Foldbase looks, and what the menus show.',backup:'Where copies are kept, and how to save or open one as a file.',tools:'Everything that is not a place of its own.',more:'Assistants, voice notes, the app version and the extension.',who:'Who can read, change or keep what is here, in plain words.'}[sec];
   return '<h1>Settings</h1>'+'<div class="setwrap'+(U.setsec?' open':'')+'">'+nav+'<section class="setpane"><button class="setback" onclick="setBack()">'+ic('arrow-left')+' Settings</button><h2 class="settitle">'+SECS.find(x=>x[0]===sec)[1]+'</h2>'+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body+'</section></div>';}
 /* this Foldbase among the others on this device. With several, the switcher at the top of the sidebar does the same; with one, this is where another is made or opened. */

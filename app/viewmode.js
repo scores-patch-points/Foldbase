@@ -89,12 +89,12 @@ const vmFileKind = (x) => { const m = /\.([a-z0-9]{1,8})$/i.exec(shownName(x.nam
 function vmFilesRows(list) {
   const when = vmWhen();
   return list.map((x) => {
-    const isFile = x.t === 'file', here = !isFile || BLOBS.has(x.hash), st = here ? null : fileStateOf(x.hash);
+    const isFile = x.t === 'file', big = isFile && typeof bigRow === 'function' ? bigRow(x.hash) : '', here = !isFile || !!big || BLOBS.has(x.hash), st = here ? null : fileStateOf(x.hash);
     return {
       icon: isFile ? ic(iconFor(fileKind(x))) : ic(x.t === 'note' ? 'note-pencil' : x.t === 'sheet' ? 'grid-nine' : 'file-text'), away: !here,
       go: isFile ? "U.view='" + x.hash + "';render()" : "U.sel='doc:" + x.id + "';render()", m: isFile ? { menu: 'item', k: 'file', key: x.hash, sec: 'files' } : { menu: 'item', k: x.t, key: x.id, sec: '' },
       v: { name: isFile ? shownName(x.name) : x.name, kind: isFile ? vmFileKind(x) : vmKind[x.t], size: isFile ? (x.size || 0) : undefined,
-        where: !isFile ? '' : here ? 'Here' : st.state === 'arriving' ? 'Arriving' : st.state === 'stuck' ? 'Stuck' : 'Listed only', changed: when.get(isFile ? x.hash : x.id) },
+        where: !isFile ? '' : big ? big.slice(3) : here ? 'Here' : st.state === 'arriving' ? 'Arriving' : st.state === 'stuck' ? 'Stuck' : 'Listed only', changed: when.get(isFile ? x.hash : x.id) },
     };
   });
 }
