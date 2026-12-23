@@ -207,6 +207,9 @@ export function books(space) {
   return ledger(entries, answers);
 }
 
+/** each asker's first question before anyone's second, so that one who queues many does not hold up the rest */
+export const turns = (requests) => { const n = new Map(); return requests.map((r, i) => { const k = n.get(r.by) || 0; n.set(r.by, k + 1); return { r, k, i }; }).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.r); };
+
 /** requests nobody has taken: no answer, no claim, not withdrawn. `serves(request)` narrows to what a node can do. */
 export function pending(space, serves = () => true) {
   const { requests, claims, done } = read(space);
@@ -358,7 +361,8 @@ export async function serveOnce(space, { generate, signal = null } = {}) {
   if (!offer.models.length) return out;
   const me = deviceOf(space.writer), key = ownKey(space);
   const waiting = pending(space, (q) => (!q.seal || q.to === me) && (!q.model || offer.models.includes(q.model)));
-  for (const r of enforced() ? inTurn(waiting, books(space), answerHealth(space)) : waiting) {
+  const inOrder = turns(waiting);
+  for (const r of enforced() ? inTurn(inOrder, books(space), answerHealth(space)) : inOrder) {
     let opened = null, ctx = null;
     if (r.seal) {
       ctx = { log: space.logName, id: r.id, from: r.by, to: me, model: r.model };

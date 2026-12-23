@@ -6,7 +6,8 @@ import { chosen, messagesFor, share, sharing } from '../remote-chat.mjs';
 test('the far model is used when the person picked it, or when this device cannot answer', () => {
   assert.equal(chosen(['a', 'b'], 'b', true), 'b');
   assert.equal(chosen(['a'], '', true), null, 'a device that can answer keeps its questions');
-  assert.equal(chosen(['a'], '', false), 'a');
+  assert.equal(chosen(['a'], '', false, ['a']), 'a', 'one of the person\'s own');
+  assert.equal(chosen(['a'], '', false), null, 'someone else\'s is never picked for them');
   assert.equal(chosen(['a'], 'here', false), null);
   assert.equal(chosen(['a'], 'gone', true), null);
   assert.equal(chosen([], '', false), null);
