@@ -20,7 +20,7 @@ function exObject(k, key) {
     let text = it.name || '';
     if (it.k === 'note' || it.k === 'doc' || it.k === 'sheet') { const d = typeof DOC === 'function' ? DOC(it.key) : null; if (d && Array.isArray(d.blocks)) text = [it.name, ...d.blocks.map((b) => (b && b.x) || '')].filter(Boolean).join('\n'); }
     else if (it.k === 'table') { const t = D.tb.find((x) => x.id === it.key); if (t && Array.isArray(t.f)) text = [it.name, ...t.f.map((f) => (f && (f.name || f.n)) || '')].filter(Boolean).join('\n'); }
-    return { title: it.name || 'Untitled', text, source: (EX_KINDS[it.k] || 'Something') + ' in your space', id: it.k + ':' + it.key };
+    return { title: it.name || 'Untitled', text, source: (EX_KINDS[it.k] || 'Something') + ' in your Foldbase', id: it.k + ':' + it.key };
   } catch (e) { return null; }
 }
 /** what the click was on: a thing the page keeps, else the block of text it was in */

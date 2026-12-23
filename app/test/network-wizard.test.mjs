@@ -74,12 +74,9 @@ test('the badge and the details window come from the engine\'s summary; a failin
   assert.match(a.ctx.netBadge(), /netbadge nb-ok.*WXYZ/s, 'a relay is a dead drop: green'); const personal = app({ places: [{ uri: 'relay:https://r.example', ok: true, role: 'personal' }], linked: true }); assert.match(personal.ctx.netBadge(), /nb-warn/, 'the same relay as personal storage is not a meeting point: amber'); assert.match(app().ctx.netBadge(), /nb-solo/, 'nothing shared: grey'); a.ctx.openNetwork(); assert.match(a.text(), /This network/); assert.match(a.text(), /ABCD-1234/);
   a.ctx.U.shareLink = 'https://app.example/#join=abc'; a.ctx.openNetwork(); assert.ok(a.sheet().includes('value="https://app.example/#join=abc"'));
   const broken = app(); vm.runInContext('ENGINE.networkSummary=()=>{throw new Error("not ready")}', broken.ctx); assert.equal(broken.ctx.netBadge(), ''); broken.ctx.openNetwork(); assert.equal(broken.sheet(), '', 'and nothing opens');
-  const head = page.slice(page.indexOf('function spaceHead(){'), page.indexOf("spaceMenu()+'</div>';}", page.indexOf('function spaceHead(){')));
-  assert.ok(head.length > 100 && !head.includes('netBadge()'), 'the device badge is no longer in the page header beside the space name');
-  const foot = page.slice(page.indexOf(`h+='<div class="side-foot">'`)); const footEnd = foot.slice(0, foot.indexOf("'</div>';"));
-  assert.ok(footEnd.includes("'Recycle bin'") && footEnd.includes("'Settings'") && !footEnd.includes("'Devices'"), 'the sidebar\'s foot has no Devices row any more: Devices is a part of Settings');
-  assert.ok(page.includes("devices:P.device+P.link+") && page.includes("h+=thisDeviceCard(sign)||"), 'Settings > Devices opens on this device (one card: its badge, how it stands, how it signs, and the way into the network map)');
-  assert.ok(page.includes("'sliders-horizontal','Settings','',netDot()"), 'Settings carries a dot only when the network needs a look, so a waiting private conversation is still seen from the sidebar');
-  assert.ok(/\['net','broadcast','Devices'\]/.test(page) && page.includes('<div class="phead"><h1>Devices</h1>'), 'and Devices is a section of its own that shows the device cards (remote-ui.test.mjs), so the menu choices may offer it: an entry is withheld only when it would show nothing');   // regex-ok: a literal in the page's source
-  assert.ok(page.includes("NAVOPEN?'Close':'Menu',!NAVOPEN&&(NETINV.length>0?'a private conversation is waiting'"), 'on a phone the Menu tab says a private conversation is waiting, since the badge is now inside the menu (and, after it, that nothing is saved yet)');
+  const head = page.slice(page.indexOf('function spaceHead(){'), page.indexOf('/* ---- the simple shell', page.indexOf('function spaceHead(){')));
+  assert.ok(head.length > 100 && !head.includes('netBadge()'), 'the device badge is not in the page header');
+  assert.ok(page.includes("devices:P.state+P.device+P.link+") && page.includes("h+=thisDeviceCard(sign)||"), 'Settings > Devices opens on how things stand and this device (one card: its badge, how it stands, how it signs)');
+  assert.ok(page.includes('<div class="phead"><h1>Connection details</h1>') && page.includes("Connection details</button></div></div>';"), 'and the network map is one tap from there');
+  assert.ok(page.includes("k==='shared'&&NETINV.length") && page.includes("k==='shared'&&NETINV.length>0?'a private conversation is waiting'"), 'a waiting private conversation is seen on Shared, in the sidebar and in the phone bar');
 });

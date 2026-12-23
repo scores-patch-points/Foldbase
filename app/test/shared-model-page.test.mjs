@@ -61,7 +61,7 @@ test('a shared model is offered by name and device; choosing it puts the address
   const chosen = w.sheet.innerHTML;
   assert.ok(!chosen.includes('id="agurl"') && !chosen.includes('id="agkey"'), 'nothing to type for a shared model');
   assert.match(chosen, /id="agkeep">/, 'a tick, not yet ticked');
-  assert.match(chosen, /Files it reads are kept in the space, sealed to the device running the model/);
+  assert.match(chosen, /Files it reads are kept in this Foldbase, sealed to the device running the model/);
 });
 
 test('it is not used until the box is ticked', async () => {

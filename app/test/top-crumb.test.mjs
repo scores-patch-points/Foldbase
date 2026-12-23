@@ -25,11 +25,16 @@ function load({ sel = 'home', data = {}, project = null, src = null, mtab = null
 }
 
 test('a flat, top-level page is one segment: its own name, nothing ahead of it', () => {
-  for (const sel of ['home', 'ws', 'docs', 'notes', 'browser', 'logins', 'storage', 'auto', 'sql', 'videos', 'audio', 'sheets', 'mail', 'calendar', 'contacts', 'profile', 'log', 'cloud', 'bin', 'branches', 'actions']) {
+  for (const sel of ['home', 'shared', 'ws', 'docs', 'notes', 'browser', 'videos', 'audio', 'sheets', 'mail', 'calendar', 'contacts', 'profile']) {
     const segs = load({ sel });
     assert.equal(segs.length, 1, sel);
     assert.equal(segs[0].go, null, `${sel}: the one segment is not a link to itself`);
   }
+});
+
+test('a page opened from Settings says so, and the way back is a tap', () => {
+  for (const [sel, name] of [['storage', 'Storage and resources'], ['auto', 'Automations'], ['sql', 'SQL'], ['log', 'Activity log'], ['cloud', 'My cloud'], ['bin', 'Recycle bin'], ['branches', 'Branches'], ['actions', 'Actions']]) assert.deepEqual(load({ sel }).map((s) => s.label), ['Settings', 'Tools and history', name]);
+  assert.deepEqual(load({ sel: 'net' }).map((s) => s.label), ['Settings', 'Devices', 'Connection details']);
 });
 
 test('a table is two real levels: its database, then its own name — not the space in front of them', () => {

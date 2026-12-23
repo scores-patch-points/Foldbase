@@ -115,10 +115,10 @@ export const COPY = {
   },
   // a private conversation: a space of its own for two, started from a device whose code was checked, and accepted by the other person from an invitation in their network window
   conversation: {
-    label: 'Private conversation', start: 'Start a private conversation', startedTitle: 'Private conversation started', started: (name) => `It is a space of its own that only you and ${name || 'they'} can open. ${name || 'They'} will see an invitation in the network window the next time the app is open.`,
+    label: 'Private conversation', start: 'Start a private conversation', startedTitle: 'Private conversation started', started: (name) => `It is a Foldbase of its own that only you and ${name || 'they'} can open. ${name || 'They'} will see an invitation in the network window the next time the app is open.`,
     open: 'Open it', close: 'Close', failed: 'The conversation was not started', notChecked: 'Check this device\u2019s code first.',
     invitesTitle: 'Invitations', invitedYou: (who) => `${who || 'Someone'} invited you to a private conversation.`, someone: 'Someone', accept: 'Accept',
-    inviteHelp: 'It opens as a space of its own. Only the two of you can read it, not the people who run this network.', acceptFailed: 'The invitation could not be opened',
+    inviteHelp: 'It opens as a Foldbase of its own. Only the two of you can read it, not the people who run this network.', acceptFailed: 'The invitation could not be opened',
     badgeTip: 'A private conversation is waiting for you.',
   },
   buttons: { next: 'Next', back: 'Back', skip: 'Skip', choose: 'Choose', setUp: 'Set up', show: 'Show me how', cancel: 'Cancel' },

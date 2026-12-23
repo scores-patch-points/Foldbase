@@ -106,7 +106,7 @@ test('what the log holds that is not a saying (no key, a polarity that is neithe
 test('when the space is not saved nothing is written, and it says so; where there is no space at all the sayings hold for this page', async () => {
   const d = load({ live: true, declined: true }), { R, id } = folded(d.api);
   assert.equal((await d.api.mnSay('deny', { read: R, surface: 'RMS', referent: id, source: 's' })).ok, false); assert.equal(d.log.length, 0); assert.equal(d.api.mnApart().size, 0);
-  d.api.prBegin('The ship', SHIP, 'a note', { id: 'n1' }); d.api.PR.picked = { k: 'n', v: 'RMS Titanic' }; await d.ctx.mnAct('split', 'RMS'); assert.deepEqual(plain(d.snacks), ['Nothing was written: the space is not saved.']); assert.equal(d.api.repaints, 1);
+  d.api.prBegin('The ship', SHIP, 'a note', { id: 'n1' }); d.api.PR.picked = { k: 'n', v: 'RMS Titanic' }; await d.ctx.mnAct('split', 'RMS'); assert.deepEqual(plain(d.snacks), ['Nothing was written: this Foldbase is not saved.']); assert.equal(d.api.repaints, 1);
   const p = load({}), f = folded(p.api); assert.equal(p.api.mnSelf(), 'page'); await p.api.mnSay('deny', { read: f.R, surface: 'RMS', referent: f.id, source: 's' }); assert.equal(p.api.mnApart().size, 1);
 });
 
@@ -132,7 +132,7 @@ test('the panel shows what the reader folded and why, with the way to say "not t
   assert.ok(api.prBegin('The ship', SHIP, 'a note', { id: 'note:n1' })); assert.equal(api.PR.id, 'note:n1'); assert.ok(api.PR.mentions.length > 3);
   api.PR.picked = { k: 'n', v: 'RMS Titanic' };
   let html = api.prPanelHtml(api.PR.picked);
-  assert.match(html, /Names the reader folded into this one/); assert.match(html, /name-variant coreference/); assert.match(html, /data-n="RMS"/); assert.match(html, /Not the same/); assert.match(html, /adds an entry to the space/);
+  assert.match(html, /Names the reader folded into this one/); assert.match(html, /name-variant coreference/); assert.match(html, /data-n="RMS"/); assert.match(html, /Not the same/); assert.match(html, /adds an entry to this Foldbase/);
   assert.match(html, /<small class="pr-addr">note:n1:\d+-\d+<\/small>/, 'a sentence is given with the place it was read from');
   await ctx.mnAct('split', 'RMS');
   assert.equal(api.repaints, 1, 'the panel is drawn again'); assert.equal(log.length, 1);

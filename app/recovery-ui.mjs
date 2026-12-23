@@ -30,7 +30,7 @@ export const COPY = {
     },
     back: (n) => `Your account is back on this device. ${n === 0 ? 'No other device was in it.' : n === 1 ? '1 earlier device is locked out.' : `${n} earlier devices are locked out.`}`,
     backNext: 'The phrase you used still works until you end it. When you can, end it and make a new one.',
-    others: (n) => (n === 1 ? '1 more space was kept under this phrase. It is on your list of spaces.' : `${n} more spaces were kept under this phrase. They are on your list of spaces.`),
+    others: (n) => (n === 1 ? '1 more Foldbase was kept under this phrase. It is on your list.' : `${n} more Foldbases were kept under this phrase. They are on your list.`),
     errors: {
       BAD_PHRASE: 'That is not a recovery phrase. It starts with FBRK and has eight groups of four letters and numbers.',
       NOT_FOUND: 'Nothing was found for that phrase. Check it, and check that this device can reach the place you set it up.',

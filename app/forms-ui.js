@@ -1,7 +1,7 @@
 // forms-ui.js: the table's Form screen: questions, look, publish, and the raw definition, with a live preview. The logic is in forms.mjs.
 (function () {
   let F = null, M = null, I = null, S = null, storageForm = { kind: '', verifier: '' }, lib = null, mod = null, FU = null, previewTimer = null, saving = Promise.resolve(), collecting = false;
-  const NOT_HERE = 'A form is published from the device that made this space, or one marked there as yours.';
+  const NOT_HERE = 'A form is published from the device that made this Foldbase, or one marked there as yours.';
   const load = async () => { if (!F) { [F, M, I, S] = await (mod || (mod = Promise.all([import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs'), import('./inbox-storage.mjs')]))); } return F; };
   const HS = () => window.EODB_MATRIX || 'https://hyphae.social';
   // a person who has connected their own cloud means to use it
@@ -225,7 +225,7 @@
   // Filen is connected once for the whole space: this device signs in, the sign-in is kept in the space (every device of it gets it), the space syncs
   // through one folder there, and the person's cloud, when there is one, is given it too. The password stays on this device and is not kept.
   async function connectFilen(values, inbox) {
-    if (ENGINE.role === 'guest') throw new Error('Only the person who made this space can connect storage to it.');
+    if (ENGINE.role === 'guest') throw new Error('Only the person who made this Foldbase can connect storage to it.');
     const session = await (await import('./filen.mjs')).filenLogin({ email: values.email, password: values.password, code: values.code });
     await appendQ('filen=', { json: JSON.stringify({ ...session, email: String(values.email).trim() }) }); D = fold(); await ENGINE.settle();
     await ENGINE.addRoute('filen:foldbase', DEFAULT_ROUTES); refreshLog(); D = fold();

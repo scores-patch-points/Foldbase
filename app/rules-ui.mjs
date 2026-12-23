@@ -11,25 +11,25 @@ import { RULES, RULE_NAMES } from './hyphae/rules.mjs';
 export const PROMISES = ['safe', 'safer', 'safely', 'safety', 'secure', 'secures', 'secured', 'security', 'anonymous', 'anonymity', 'untraceable', 'guarantee', 'guarantees', 'guaranteed', 'protect', 'protects', 'protected', 'hidden', 'hide', 'hides', 'invisible', 'impossible', 'never'];
 
 export const COPY = {
-  title: 'Rules for this space',
-  introYou: 'You made this space, so you decide who can add people and what a new device can do. Only you can change these rules.',
-  introMember: 'The person who made this space decides who can add people and what a new device can do. These are their rules, and only they can change them.',
-  who: 'Who can change this', whoAnswer: 'Only the person who made this space',
+  title: 'Rules for this Foldbase',
+  introYou: 'You made this Foldbase, so you decide who can add people and what a new device can do. Only you can change these rules.',
+  introMember: 'The person who made this Foldbase decides who can add people and what a new device can do. These are their rules, and only they can change them.',
+  who: 'Who can change this', whoAnswer: 'Only the person who made this Foldbase',
   unset: 'Not chosen yet. Until it is, a link lets people change things straight away, as links always did.',
   contested: 'Two changes were made at the same moment. The newer one is used.',
   now: 'Now', choose: 'Choose',
   rules: {
-    add: { title: 'Who can add people', ask: 'Who can add people to this space?' },
+    add: { title: 'Who can add people', ask: 'Who can add people to this Foldbase?' },
     newDevice: { title: 'What a new device can do', ask: 'What can a new device do?' },
   },
   values: {
     add: {
-      founder: { label: 'Only the person who made this space', you: 'Only you', detail: 'Only you add people, and a member does not get a link of its own. Someone who gets a copy of a link can look at what is in this space, and cannot change anything until you let their device in.', detailMember: 'Only the person who made this space adds people, and a member does not get a link of its own. Someone who gets a copy of a link can look at what is in this space, and cannot change anything until that person lets their device in.' },
-      approve: { label: 'Members can pass a link on, and each new device needs a yes', you: 'Members can pass a link on, and I say yes to each new device', detail: 'A member can give a link to someone. That person can look at what is in this space, and cannot change anything until you let their device in.', detailMember: 'A member can give a link to someone. That person can look at what is in this space, and cannot change anything until the person who made it lets their device in.' },
+      founder: { label: 'Only the person who made this Foldbase', you: 'Only you', detail: 'Only you add people, and a member does not get a link of its own. Someone who gets a copy of a link can look at what is in this Foldbase, and cannot change anything until you let their device in.', detailMember: 'Only the person who made this Foldbase adds people, and a member does not get a link of its own. Someone who gets a copy of a link can look at what is in this Foldbase, and cannot change anything until that person lets their device in.' },
+      approve: { label: 'Members can pass a link on, and each new device needs a yes', you: 'Members can pass a link on, and I say yes to each new device', detail: 'A member can give a link to someone. That person can look at what is in this Foldbase, and cannot change anything until you let their device in.', detailMember: 'A member can give a link to someone. That person can look at what is in this Foldbase, and cannot change anything until the person who made it lets their device in.' },
       members: { label: 'Members can add people', you: 'Members can add people', detail: 'A member can pass a link on to someone, and you will see their device in the list of devices.', detailMember: 'A member can pass a link on to someone.' },
     },
     newDevice: {
-      read: { label: 'Look only', you: 'Look only', detail: 'A new device can look at what is in this space, and cannot change anything unless you let that device in.', detailMember: 'A new device can look at what is in this space, and cannot change anything unless the person who made it lets that device in.' },
+      read: { label: 'Look only', you: 'Look only', detail: 'A new device can look at what is in this Foldbase, and cannot change anything unless you let that device in.', detailMember: 'A new device can look at what is in this Foldbase, and cannot change anything unless the person who made it lets that device in.' },
       write: { label: 'Look and change things', you: 'Look and change things', detail: 'A new device can change things as well as look. Whether that is straight away or after a yes depends on who can add people.', detailMember: 'A new device can change things as well as look. Whether that is straight away or after a yes depends on who can add people.' },
     },
   },
@@ -38,17 +38,17 @@ export const COPY = {
     waits: 'A person who opens a link can look at once. They can change things only after their device has been let in.',
     reads: 'A person who opens a link can look and cannot change anything.',
   },
-  limit: 'Anyone who gets a link can look at what is in this space until they are taken out.',
+  limit: 'Anyone who gets a link can look at what is in this Foldbase until they are taken out.',
   waiting: {
     title: 'Waiting for a yes', none: 'Nobody is waiting.', unnamed: 'A new device',
     help: 'These devices can look and cannot change anything yet.', letIn: 'Let this device change things', remove: 'Take it out',
-    removeAsk: (name) => `Take ${name || 'this device'} out of this space? It stops getting anything new.`,
+    removeAsk: (name) => `Take ${name || 'this device'} out of this Foldbase? It stops getting anything new.`,
   },
-  history: { rule: 'Rule changed', defaultRule: 'Rule for new spaces changed', is: 'is now' },
+  history: { rule: 'Rule changed', defaultRule: 'Rule for new Foldbases changed', is: 'is now' },
   defaults: {
-    title: 'Rules for new spaces',
-    intro: 'A new space you make starts with these rules. Changing them here does not change spaces you already made.',
-    start: 'New spaces start with', note: 'Each space keeps its own rules once it is made.',
+    title: 'Rules for new Foldbases',
+    intro: 'A new Foldbase you make starts with these rules. Changing them here does not change Foldbases you already made.',
+    start: 'A new Foldbase starts with', note: 'Each Foldbase keeps its own rules once it is made.',
   },
 };
 

@@ -22,15 +22,15 @@ function app({ role = 'founder', yes = true } = {}) {
 }
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
-test('each linked device has an Unlink button, and a device that joined is shown none', () => {
+test('each linked device has a Remove button, and a device that joined is shown none', () => {
   const html = app().run('vDevices()');
-  for (const [name, pub] of [['Phone', 'pub-phone'], ['Laptop', 'pub-laptop']]) assert.ok(html.includes(name) && html.includes(`removeAsk('${pub}')">Unlink</button>`), name);
+  for (const [name, pub] of [['Phone', 'pub-phone'], ['Laptop', 'pub-laptop']]) assert.ok(html.includes(name) && html.includes(`removeAsk('${pub}')">Remove</button>`), name);
   assert.equal(app({ role: 'guest' }).run('vDevices()'), '');
 });
 
 test('it asks first, naming the device; yes unlinks that one and no other, and no unlinks nothing', async () => {
   const a = app(); a.run("removeAsk('pub-phone')"); await settle();
-  assert.ok(a.asked[0].startsWith('Unlink "Phone"?'));
+  assert.ok(a.asked[0].startsWith('Remove "Phone"?'));
   assert.deepEqual(a.removed, ['pub-phone']);
   const b = app({ yes: false }); b.run("removeAsk('pub-phone')"); await settle();
   assert.deepEqual(b.removed, []);
@@ -45,6 +45,6 @@ test('on the Devices page each device’s card has it, for the device that made 
     vm.runInContext(cut('function rmCardsHtml(){', 'function rmSessionHtml(){'), ctx);
     return vm.runInContext('rmCardsHtml()', ctx);
   };
-  assert.ok(cards('founder').includes(`removeAsk('pub-phone')">Unlink</button>`));
-  for (const role of ['guest', 'solo']) assert.ok(cards(role).includes('Phone') && !cards(role).includes('Unlink'), role);
+  assert.ok(cards('founder').includes(`removeAsk('pub-phone')">Remove</button>`));
+  for (const role of ['guest', 'solo']) assert.ok(cards(role).includes('Phone') && !cards(role).includes('removeAsk('), role);
 });

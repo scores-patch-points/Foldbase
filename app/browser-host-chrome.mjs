@@ -49,7 +49,7 @@ export function chromeHost(api = globalThis.chrome, { settleMs = 30 } = {}) {
   return {
     features,
     surface: false,
-    note: 'These are this browser\'s own tabs. Your bookmarks and settings are the ones in your space, so they match the desktop app and the web app as they change.',
+    note: 'These are this browser\'s own tabs. Your bookmarks and settings are the ones in your Foldbase, so they match the desktop app and the web app as they change.',
     about: ['This panel drives the browser\'s own tabs, history and downloads.', 'Find in page, private tabs, permission prompts and cookie settings belong to the browser: use its own menus for those.'],
     list,
     open({ url }) { return run(api.tabs.create(url ? { url } : {})); },

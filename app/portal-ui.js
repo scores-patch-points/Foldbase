@@ -10,7 +10,7 @@
   const here = () => /^(portals|seat)(:|$)/.test(U.sel);   // regex-ok: our own route
   // only the owner's devices invite, send and say whose a row is (portal.mjs foldPortals checks who signed, whatever this screen shows). Ending access is anybody's.
   const readOnly = () => ENGINE.mirror || !ENGINE.owner().here;
-  const notHere = () => { if (ENGINE.owner().here) return false; snack('This is done from the device that made this space, or one marked there as yours.'); return true; };
+  const notHere = () => { if (ENGINE.owner().here) return false; snack('This is done from the device that made this Foldbase, or one marked there as yours.'); return true; };
 
   // in memory only, never in the log or this device's storage
   const grants = new Map();   // seat id -> their grant, or null when there is none; no entry until looked for

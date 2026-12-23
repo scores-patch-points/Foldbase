@@ -44,8 +44,8 @@ test('a click on a thing the page keeps reads all of it: a note\'s blocks, a tab
   const t = load({ docs: DOCS, items: { ...NOTE, 'table:t1': { k: 'table', key: 't1', name: 'People' } } }); t.api.setExplore(true);
   const row = el(['[data-menu]'], { attrs: { 'data-menu': 'item', 'data-k': 'note', 'data-key': 'n1' } }), inner = el([], { parent: row });
   const e = t.click(inner); assert.deepEqual([e.defaultPrevented, e.stopped], [true, true], 'the click is the mode\'s, not the thing\'s');
-  assert.deepEqual(plain(t.reads[0]), { title: 'Ada notes', text: 'Ada notes\nCharles Babbage designed the Analytical Engine.\nAda Lovelace wrote about it.', source: 'A note in your space' });
-  assert.match(t.nodes['ex-panel'].innerHTML, /<b>Ada notes<\/b><small>A note in your space<\/small>/); assert.match(t.nodes['ex-panel'].innerHTML, /<aside id="pr-panel" aria-live="polite"><p>PANEL<\/p><\/aside>/, 'the id the panel\'s own picking and repainting use');
+  assert.deepEqual(plain(t.reads[0]), { title: 'Ada notes', text: 'Ada notes\nCharles Babbage designed the Analytical Engine.\nAda Lovelace wrote about it.', source: 'A note in your Foldbase' });
+  assert.match(t.nodes['ex-panel'].innerHTML, /<b>Ada notes<\/b><small>A note in your Foldbase<\/small>/); assert.match(t.nodes['ex-panel'].innerHTML, /<aside id="pr-panel" aria-live="polite"><p>PANEL<\/p><\/aside>/, 'the id the panel\'s own picking and repainting use');
   t.click(el(['[data-menu]'], { attrs: { 'data-menu': 'item', 'data-k': 'table', 'data-key': 't1' } })); assert.equal(t.reads.at(-1).text, 'People\nName\nCity');
   t.click(el(['.sp-r'], { text: '  A result   about\n tides  ' })); assert.deepEqual(plain(t.reads.at(-1)), { title: 'A result about tides', text: 'A result about tides', source: 'on this screen' });
   t.click(el(['p'], { text: 'x'.repeat(100) })); assert.equal(t.reads.at(-1).title, 'x'.repeat(57) + '…'); assert.equal(t.reads.at(-1).text.length, 100);

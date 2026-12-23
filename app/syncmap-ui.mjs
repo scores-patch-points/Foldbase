@@ -21,13 +21,13 @@ export function headline(map) {
   const c = map.counts, n = map.network;
   const waiting = n && n.pending ? ` ${plural(n.pending, 'change')} not sent yet.` : '';
   switch (map.level) {
-    case 'solo': return { tone: 'off', title: 'Only this device so far', detail: 'Nothing can be out of step yet. Add a device to use this space on another computer or phone.' };
-    case 'removed': return { tone: 'bad', title: 'This device was removed from the space', detail: 'It no longer receives anything.' };
+    case 'solo': return { tone: 'off', title: 'Only this device so far', detail: 'Nothing can be out of step yet. Add a device to use this Foldbase on another computer or phone.' };
+    case 'removed': return { tone: 'bad', title: 'This device was removed from this Foldbase', detail: 'It no longer receives anything.' };
     case 'offline': return { tone: 'bad', title: 'Not connected', detail: `None of the routes can be reached, so nothing reaches the other devices.${waiting}` };
     case 'diverged': return { tone: 'warn', title: `${plural(c.diverged, 'device')} may have changed things apart from this one`, detail: 'Each may hold changes the other has not received. Keep both connected for a moment and this settles.' + waiting };
     case 'ahead': return { tone: 'warn', title: `${plural(c.ahead, 'device')} know${c.ahead === 1 ? 's' : ''} changes this device has not received`, detail: 'They have seen things that have not arrived here yet.' + waiting };
     case 'behind': return { tone: 'warn', title: `${plural(c.behind, 'device')} ${c.behind === 1 ? 'has' : 'have'} not seen your latest changes`, detail: 'They catch up next time they connect and make a change.' + waiting };
-    case 'mirrors': return { tone: 'off', title: 'Only view-only devices so far', detail: 'A mirror writes nothing, so how far it has got cannot be read from here. Nothing is wrong with it.' };
+    case 'mirrors': return { tone: 'off', title: 'Only view-only devices so far', detail: 'A view-only device writes nothing, so how far it has got cannot be read from here. Nothing is wrong with it.' };
     case 'unheard': return { tone: 'off', title: 'Nothing heard from the other devices yet', detail: 'A device shows what it has seen only when it writes something. Until then there is nothing to compare.' };
     default: return { tone: 'ok', title: 'In step with every device heard from', detail: (c.unheard ? `${plural(c.unheard, 'device')} ${c.unheard === 1 ? 'has' : 'have'} not written anything yet. ` : '') + 'Each has seen everything here.' + waiting };
   }
@@ -46,7 +46,7 @@ export function deviceLine(d, h = {}) {
     default: return 'This device';
   }
 }
-const levelWord = { 'in-sync': 'In step', behind: 'Behind', ahead: 'Ahead', diverged: 'Apart', unheard: 'Silent', mirror: 'Mirror', self: 'This device' };
+const levelWord = { 'in-sync': 'In step', behind: 'Behind', ahead: 'Ahead', diverged: 'Apart', unheard: 'Silent', mirror: 'View only', self: 'This device' };
 
 /** the sync card: the sentence, a row for each device, and the routes */
 export function syncCard(map, h) {
@@ -64,7 +64,7 @@ export function syncCard(map, h) {
     out += `<div class="note u-my8">${h.esc(bits.join(' · '))}</div>`;
   }
   out += '<details class="setmore"><summary>About this list</summary>';
-  if (map.devices.length > 1) out += `<div class="note u-my4">${h.esc('Only your own devices are listed: this one, the mirrors you linked, and any device whose code you checked on this one. Every device in a space holds its key, so each can read everything in it. Keeping one client\u2019s data from someone means giving it its own space: reading only part of a space is not built yet.')}</div>`;
+  if (map.devices.length > 1) out += `<div class="note u-my4">${h.esc('Only your own devices are listed: this one, the view-only devices you linked, and any device whose code you checked on this one. Every device in a Foldbase holds its key, so each can read everything in it. Keeping one client\u2019s data from someone means giving it its own space: reading only part of a Foldbase is not built yet.')}</div>`;
   out += `<div class="note" style="margin:4px 0 10px">${h.esc('Read from what each device has written: a device shows what it had seen only when it makes a change, so this is as of its last one.')}</div>`;
   out += '</details>';
   return out;
@@ -80,8 +80,8 @@ export function holdingsCard(hold, h) {
   const everything = hold.policy === 'everything', rest = hold.files - hold.here.files;
   let out = `<div class="gt">${h.esc('FILES ON THIS DEVICE')}</div>`;
   out += `<div class="note" style="margin:4px 0 8px">${h.esc(everything
-    ? `This device keeps every file of the space: ${plural(hold.files, 'file')} (${bytesWords(hold.bytes)}).`
-    : `${plural(hold.files, 'file')} in this space (${bytesWords(hold.bytes)}${hold.unsized ? ', not every size is known' : ''}). ${hold.here.files} on this device (${bytesWords(hold.here.bytes)}). ${rest ? `The other ${rest} are read from the devices that keep them when you open one: a video or a recording plays as it arrives and is not copied here.` : ''}`)}</div>`;
+    ? `This device keeps every file of this Foldbase: ${plural(hold.files, 'file')} (${bytesWords(hold.bytes)}).`
+    : `${plural(hold.files, 'file')} in this Foldbase (${bytesWords(hold.bytes)}${hold.unsized ? ', not every size is known' : ''}). ${hold.here.files} on this device (${bytesWords(hold.here.bytes)}). ${rest ? `The other ${rest} are read from the devices that keep them when you open one: a video or a recording plays as it arrives and is not copied here.` : ''}`)}</div>`;
   for (const [kind, k] of Object.entries(hold.kinds).sort((a, b) => b[1].bytes - a[1].bytes)) {
     const w = KIND_WORD[kind] || KIND_WORD.other;
     out += `<div class="lrow"><div class="lmain nrt"><i class="dot ${k.here === k.files ? 'ok' : ''}"></i><span><b>${h.esc(plural(k.files, w[0], w[1]))}</b><small>${h.esc(`${bytesWords(k.bytes)} in all \u00b7 ${k.here} here (${bytesWords(k.hereBytes)})`)}</small></span><em>${h.esc(everything || k.here === k.files ? 'All here' : k.here ? 'Some here' : 'Read on demand')}</em></div></div>`;

@@ -101,7 +101,7 @@ test('8. the person\'s defaults: what a new space starts with, an unset one at w
 
 test('9. the change history says what changed in words, and says nothing for what is not a rule', () => {
   const a = historyLine({ rule: 'add', value: 'founder' }), b = historyLine({ rule: 'newDevice', value: 'read', default: true });
-  assert.equal(a, 'Rule changed: Who can add people is now "Only the person who made this space"'); assert.equal(b, 'Rule for new spaces changed: What a new device can do is now "Look only"');
+  assert.equal(a, 'Rule changed: Who can add people is now "Only the person who made this Foldbase"'); assert.equal(b, 'Rule for new Foldbases changed: What a new device can do is now "Look only"');
   for (const s of [a, b]) { assert.deepEqual(found(JARGON, s), [], s); assert.deepEqual(found(PROMISES, s), [], s); assert.ok(!/rule=|rule-set/.test(s), 'no operation name'); }   // regex-ok: our own copy
   for (const bad of [null, {}, { rule: 'add', value: 'everyone' }, { rule: 'nonsense', value: 'founder' }, { rule: '__proto__', value: 'x' }]) assert.equal(historyLine(bad), '', JSON.stringify(bad));
   for (const r of RULE_NAMES) for (const v of RULES[r].values) assert.ok(historyLine({ rule: r, value: v }).includes(COPY.values[r][v].label), 'every value has its words');

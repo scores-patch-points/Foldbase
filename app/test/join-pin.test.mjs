@@ -106,5 +106,5 @@ test('PIN-HOLD e: the page tells a person why nothing can be changed, in the pro
   const at = page.indexOf('id="pinnote"'); assert.ok(at > 0, 'the note is in the page');
   const around = page.slice(Math.max(0, at - 220), at + 420);
   assert.ok(around.includes("r.share.pin&&r.share.pin.state!=='verified'"), 'shown only when a pin exists and has not verified');
-  assert.ok(/Waiting to confirm this space/.test(around) && /will not change anything/.test(around), 'and says what that means');
+  assert.ok(/Waiting to confirm this Foldbase/.test(around) && /will not change anything/.test(around), 'and says what that means');
 });

@@ -16,7 +16,7 @@ function placeOf(uri) {
   if (u.startsWith('filen:')) return { id: 'filen', name: 'Your Filen', icon: 'hard-drives', sees: 'Filen sees when you sync and how much. It never has the key.' };
   if (u.startsWith('mailbox:')) return { id: 'mailbox', name: 'A mailbox server', icon: 'broadcast', sees: 'Sees when you sync and how big each change is. It holds only locked bytes and has no key.' };
   if (u.startsWith('matrix:')) { let h = ''; try { h = new URL('https://' + u.slice(7).split('#')[0]).host; } catch { h = ''; } return { id: 'matrix', name: h ? `Your Matrix server (${h})` : 'Your Matrix server', icon: 'broadcast', sees: 'Sees when you sync and how big each change is, and the network address it sees. It holds only locked bytes (sealed shards) and has no key. Deleting here is asking: anything that left never comes back.' }; }
-  if (u.startsWith('nostr:')) return { id: 'nostr', name: 'An introduction relay', icon: 'broadcast', sees: 'Helps two devices find each other. It sees the addresses of the devices that talk to it, and holds only short-lived locked notes that are gone in ten minutes, never anything of the space.' };
+  if (u.startsWith('nostr:')) return { id: 'nostr', name: 'An introduction relay', icon: 'broadcast', sees: 'Helps two devices find each other. It sees the addresses of the devices that talk to it, and holds only short-lived locked notes that are gone in ten minutes, never anything of this Foldbase.' };
   let host = '';
   try { host = new URL(u.replace(/^[a-z]+:/, '').split('#')[0]).host; } catch { host = u.split(':')[0]; }   // regex-ok: splitting a route, not language
   return { id: 'relay', name: host || 'A relay', icon: 'broadcast', sees: 'Sees when you sync and how big each change is, and your network address. It holds only locked bytes and has no key, and it knows no names.' };
@@ -35,18 +35,18 @@ export function exposure(facts = {}) {
   const full = [], readonly = [], providers = [];
 
   const selfAbout = role === 'guest'
-    ? 'Joined this space: it holds the space key, so it can read everything in it.'
+    ? 'Joined this Foldbase: it holds the key, so it can read everything in it.'
     : role === 'solo'
-      ? 'The only place the space lives. Nothing leaves this device.'
-      : 'Made this space and holds its key.';
-  const self = { name: 'This device', icon: 'key', read: 'Everything in the space', level: 'everything', change: mirror ? 'View only' : 'Can change', chip: mirror ? 'c-b' : 'c-w', about: selfAbout };
+      ? 'The only place this Foldbase lives. Nothing leaves this device.'
+      : 'Made this Foldbase and holds its key.';
+  const self = { name: 'This device', icon: 'key', read: 'Everything in this Foldbase', level: 'everything', change: mirror ? 'View only' : 'Can change', chip: mirror ? 'c-b' : 'c-w', about: selfAbout };
   (mirror ? readonly : full).push(self);
 
   for (const d of devices) {
     const a = {
       name: d.name || 'A device',
       icon: d.assistant ? 'note-pencil' : d.mirror ? 'eye' : 'user',
-      read: 'Everything in the space',
+      read: 'Everything in this Foldbase',
       level: 'everything',
       change: d.assistant ? (d.mirror ? 'View only' : 'Can add and change, not delete') : d.mirror ? 'View only' : 'Can change',
       chip: d.assistant && !d.mirror ? 'c-w' : d.mirror ? 'c-b' : 'c-w',
@@ -54,7 +54,7 @@ export function exposure(facts = {}) {
         ? 'An assistant you connected. What it reads also goes to its AI service as part of your conversation.'
         : d.mirror
           ? 'A view-only device. It reads everything, but nothing it writes is accepted.'
-          : 'Holds the space key, so it reads every table, note, file and message, and can change them.',
+          : 'Holds the key, so it reads every table, note, file and message, and can change them.',
     };
     (d.mirror ? readonly : full).push(a);
   }
@@ -66,8 +66,8 @@ export function exposure(facts = {}) {
   // this device and every other device all hold the key: all read everything
   const holders = 1 + devices.length;
   const headline = role === 'solo'
-    ? { tone: 'off', icon: 'lock-simple', title: 'Only this device can see the space', detail: 'Nothing is shared yet, so nothing leaves it. Add a device to use it on your phone or another computer.' }
-    : { tone: 'ok', icon: 'eye', title: `${holders} ${holders === 1 ? 'holder' : 'holders'} can read everything in it`, detail: 'Whoever holds the space key reads it all. The places below keep only locked copies, and can read nothing.' };
+    ? { tone: 'off', icon: 'lock-simple', title: 'Only this device can see this Foldbase', detail: 'Nothing is shared yet, so nothing leaves it. Add a device to use it on your phone or another computer.' }
+    : { tone: 'ok', icon: 'eye', title: `${holders} ${holders === 1 ? 'holder' : 'holders'} can read everything in it`, detail: 'Whoever holds the key reads it all. The places below keep only locked copies, and can read nothing.' };
 
   const groups = [
     { title: 'READS AND CHANGES EVERYTHING', actors: full },

@@ -14,10 +14,10 @@ function joinUrl(link, key) {
 
 /** how the radio stands, as [what to say, what the button says or null] */
 function nearbySays(s) {
-  if (!s.wanted) return ['Share this space and it syncs with a phone beside you.', null];
+  if (!s.wanted) return ['Share this Foldbase and it syncs with a phone beside you.', null];
   if (s.phones) return [(s.phones === 1 ? '1 phone' : s.phones + ' phones') + ' connected over Bluetooth.', null];
   const word = {
-    on: ['Looking for phones that have this space. Keep Foldbase open on both.', null],
+    on: ['Looking for phones that have this Foldbase. Keep Foldbase open on both.', null],
     off: ['Bluetooth is off, so phones nearby cannot be reached.', 'Turn on Bluetooth'],
     denied: ['Foldbase is not allowed to use Bluetooth, so phones nearby cannot be reached.', 'Allow'],
     location: ['On this version of Android, location has to be on for Bluetooth to find other phones.', 'Turn on location'],
@@ -32,7 +32,7 @@ function vNearby() {
   const [say, button] = nearbySays(window.EODB_NEARBY.status());
   return '<div id="nearbycard"><div class="gt">PHONES NEARBY</div><div class="card"><div class="fh"><b>' + ic('broadcast') + ' ' + say + '</b></div>'
     + (button ? '<div class="u-mt8"><button class="b p" onclick="EODB_NEARBY.ask()">' + button + '</button></div>' : '')
-    + '<div class="note u-mt6">Phones with this space sync over Bluetooth with no internet. What is sent is encrypted. Someone listening in with radio equipment could see how much is sent, and device ids, but not what it says.</div></div></div>';
+    + '<div class="note u-mt6">Phones with this Foldbase sync over Bluetooth with no internet. What is sent is encrypted. Someone listening in with radio equipment could see how much is sent, and device ids, but not what it says.</div></div></div>';
 }
 
 /** added to the question before a device is removed, in the app */

@@ -18,7 +18,7 @@ const KINDS = {
   mailbox: { name: 'Mailbox', keeps: true, sees: SIGN_IN }, outlook: { name: 'Microsoft 365 mail', keeps: true, sees: SIGN_IN }, jmap: { name: 'Fastmail', keeps: true, sees: SIGN_IN },
   gdrive: { name: 'Google Drive', keeps: true, sees: SIGN_IN }, filen: { name: 'Filen', keeps: true, sees: SIGN_IN }, matrix: { name: 'Matrix server', keeps: true, sees: SIGN_IN },
   reticulum: { name: 'Radio mesh', keeps: true, sees: 'The mesh carries sealed data. Who passes it on can see that something was sent, and how much.' },
-  nostr: { name: 'Introducer (Nostr)', keeps: false, sees: 'Only a short sealed note that helps two devices find each other. It sees your network address and when. It keeps nothing of your space.' },
+  nostr: { name: 'Introducer (Nostr)', keeps: false, sees: 'Only a short sealed note that helps two devices find each other. It sees your network address and when. It keeps nothing of your Foldbase.' },
   ap: { name: 'Introducer (ActivityPub)', keeps: false, sees: 'Only a short sealed note that helps two devices find each other. It sees the account that left it, your network address and when.' },
   atproto: { name: 'Introducer (ATProto)', keeps: false, sees: 'Only a short sealed note that helps two devices find each other. It sees the account that left it, your network address and when.' },
   webrtc: { name: 'Straight to a device', keeps: false, sees: 'No place holds anything. The two devices see each other\u2019s network address. A server that helps them find their addresses sees yours, and a pass-through server, if one is set, sees sealed data and timing.' },
@@ -82,7 +82,7 @@ export function verdict(routes, snap, now, links = [], inStep = false) {
 }
 function judged(routes, snap, now, links, inStep) {
   if (!snap.shared) return { tone: 'off', paths: 0, title: 'Only on this device so far', detail: 'Add a device or a place to keep it, so that losing this one does not lose it.' };
-  if (snap.removed) return { tone: 'bad', paths: 0, title: 'This device was removed from the space', detail: 'It gets nothing new.' };
+  if (snap.removed) return { tone: 'bad', paths: 0, title: 'This device was removed from this Foldbase', detail: 'It gets nothing new.' };
   const good = answering(routes, now), paths = new Set(good.map((r) => r.provider)).size, others = trying(routes, good);
   const look = others.length ? `Looking for another: trying ${listed(others)}.` : 'There is no other place to try yet. You can add one under Settings, Devices.';
   const straight = links.length ? ` Also connected straight to ${listed(links)}.` : '', step = inStep ? ' In step with your devices.' : '';
@@ -150,7 +150,7 @@ export function deviceMap(snap, sync, now = Date.now()) {
   // the node's TURN server: a way for two devices that cannot reach each other. Its use is not observed, so it is never shown working: only set up, not used, or run out
   const turn = snap.turn;
   if (turn) {
-    const off = turn.private ? 'left out: "Use no outside services" is on' : turn.own ? 'this space has set its own video relay, which is used instead' : directOff;
+    const off = turn.private ? 'left out: "Use no outside services" is on' : turn.own ? 'this Foldbase has set its own video relay, which is used instead' : directOff;
     const day = turn.expires ? new Date(turn.expires).toISOString().slice(0, 10) : '';
     const s = turn.expired ? { state: 'failing', word: 'Expired', why: `its password ran out on ${day}; whoever runs this node has to renew it` } : off ? { state: 'off', word: 'Not used', why: off } : { state: 'idle', word: 'Set up', why: day ? `password good until ${day}; whether it is carrying anything is not seen` : 'whether it is carrying anything is not seen' };
     routes.push({ uri: `turn:${turn.host}`, proto: 'TURN (for WebRTC)', name: 'Pass-through (TURN)', where: turn.host, keeps: false, local: false, provider: operatorOf(`turn:${turn.host}`), providerName: operatorOf(`turn:${turn.host}`), keptAt: null, okAt: null, ...s,
@@ -159,7 +159,7 @@ export function deviceMap(snap, sync, now = Date.now()) {
   // the server that tells a device its own outside address, for a straight connection. Asked by the browser itself: whether it answered is not seen
   if (snap.stun) routes.push({ uri: `stun:${snap.stun.host}`, proto: 'STUN', name: 'Address finder', where: snap.stun.host, keeps: false, local: false, provider: operatorOf(`stun:${snap.stun.host}`), providerName: operatorOf(`stun:${snap.stun.host}`), keptAt: null, okAt: null,
     ...(directOff ? { state: 'off', word: 'Not used', why: directOff } : { state: 'idle', word: 'Set up', why: 'asked by the browser when it connects straight; whether it answered is not seen' }),
-    sees: 'It sees this device\u2019s network address and when it asked. None of your space goes to it.' });
+    sees: 'It sees this device\u2019s network address and when it asked. None of your Foldbase goes to it.' });
   const byId = new Map();
   for (const d of (sync && sync.devices) || []) if (!d.self) byId.set(d.device.replace(/^guest\./, ''), { name: d.name || `Device ${d.device.replace(/^guest\./, '').slice(0, 4)}`, heardAt: d.heardAt || null });
   const linked = snap.linked || [], called = (id, name) => name || `Linked device ${id.slice(0, 4)}`;
@@ -172,7 +172,7 @@ export function deviceMap(snap, sync, now = Date.now()) {
   });
   const nodes = [
     ...devices.map((d) => ({ k: `d:${d.id}`, kind: 'devices', name: d.name, proto: d.proto, where: '', state: d.link === 'open' ? 'ok' : d.link || 'idle', word: LINK_WORD[d.link || 'none'], why: d.link === 'waiting' ? (d.theirTurn ? 'last call did not connect; waiting for it to call' : 'last call did not connect') : '', okAt: null, retryAt: d.retryAt, heardAt: d.heardAt, link: d.link,
-      sees: 'Your own device: it can read your space. While connected straight, it also sees this device\u2019s network address.' })),
+      sees: 'Your own device: it can read your Foldbase. While connected straight, it also sees this device\u2019s network address.' })),
     ...routes.map((r) => {
       const s = schemeOf(r.uri), turn = s === 'turn' || s === 'stun', way = turn || !r.provider, kind = way ? 'ways' : r.keeps ? 'places' : 'intro';
       const why = r.uri === 'webrtc:peers' && snap.directAuto ? 'Turned on by the app, to have a way with no company in between. It can be turned off in Settings. ' : (snap.routes || []).some((x) => x.uri === r.uri && x.added) ? 'Added by the app: a default place, so that there is more than one. ' : '';

@@ -21,13 +21,13 @@
     if (window.EODB_SHELL) return '';   // the Android app's links only reach a phone beside it
     if (A.space !== ENGINE.rootPub && !A.busy) Object.assign(A, { space: ENGINE.rootPub, text: null, problem: '', write: false });   // another space: nothing of the last one's
     let h = '<div class="gt">CONNECT AN ASSISTANT</div><div class="card" id="assistantcard">';
-    if (ENGINE.mirror || ENGINE.role === 'guest') return h + '<div class="note">Only the device that made this space can connect an assistant to it.</div></div>';
-    if (ENGINE.byHandOnly) return h + '<div class="note">This space only moves by file, so an assistant has no way to reach it. Share it by a link first.</div></div>';
-    h += '<div class="note">Let Claude, or another app that speaks MCP, answer from this space: its databases, notes, documents, files and forms.</div>' +
-      '<div class="note u-mt6"><b>It can see everything in this space</b>, including any mail, calendar or contacts kept here. What it reads goes to that assistant\'s AI service as part of your conversation.' +
-      (ENGINE.report().share ? '' : ' Making the text puts an encrypted copy of this space on ' + esc(relayHost()) + ', so that the assistant can reach it.') + '</div>';
+    if (ENGINE.mirror || ENGINE.role === 'guest') return h + '<div class="note">Only the device that made this Foldbase can connect an assistant to it.</div></div>';
+    if (ENGINE.byHandOnly) return h + '<div class="note">This Foldbase only moves by file, so an assistant has no way to reach it. Share it by a link first.</div></div>';
+    h += '<div class="note">Let Claude, or another app that speaks MCP, answer from this Foldbase: its databases, notes, documents, files and forms.</div>' +
+      '<div class="note u-mt6"><b>It can see everything in this Foldbase</b>, including any mail, calendar or contacts kept here. What it reads goes to that assistant\'s AI service as part of your conversation.' +
+      (ENGINE.report().share ? '' : ' Making the text puts an encrypted copy of this Foldbase on ' + esc(relayHost()) + ', so that the assistant can reach it.') + '</div>';
     if (!A.text) {
-      h += '<label class="mrow u-mt8">' + ic('note-pencil') + '<span>Let it add and change things<div class="note">It can change or empty values in your tables, but it cannot delete rows, notes or files. The text will then hold a link that can edit this space, and whoever gets hold of that link can change or delete anything.</div></span><input type="checkbox" id="astwrite"' + (A.write ? ' checked' : '') + ' onchange="assistantWrite(this.checked)"></label>' +
+      h += '<label class="mrow u-mt8">' + ic('note-pencil') + '<span>Let it add and change things<div class="note">It can change or empty values in your tables, but it cannot delete rows, notes or files. The text will then hold a link that can edit this Foldbase, and whoever gets hold of that link can change or delete anything.</div></span><input type="checkbox" id="astwrite"' + (A.write ? ' checked' : '') + ' onchange="assistantWrite(this.checked)"></label>' +
         '<div class="u-mt10"><button class="b p" id="astmake" onclick="assistantMake()"' + (A.busy ? ' disabled' : '') + '>' + ic('plus') + (A.busy ? ' Making it…' : ' Show the setup text') + '</button></div>';
     } else {
       const tab = TABS.find((t) => t[0] === A.tab);
@@ -35,7 +35,7 @@
         '<div class="note u-my8">' + tab[2] + ' It needs Node and git on that computer. The first start takes longer, while it downloads.</div>' +
         '<textarea id="asttext" readonly spellcheck="false" aria-label="Setup text" rows="' + (A.tab === 'apps' ? 10 : 5) + '" style="width:100%;box-sizing:border-box;font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--s2);border:1px solid var(--line2);border-radius:8px;padding:8px;' + (A.tab === 'apps' ? 'white-space:pre;overflow-wrap:normal' : 'word-break:break-all') + '" onclick="this.select()">' + esc(A.text[A.tab]) + '</textarea>' +
         '<div class="fh u-mt8"><button class="b p" onclick="assistantCopy()">' + (A.copied ? 'Copied' : 'Copy') + '</button><button class="b" onclick="assistantHide()">Hide</button></div>' +
-        '<div class="note u-mt6">This text holds a key to your space (' + (A.write ? '<b>it can change things</b>' : 'view only') + '). Keep it as you would a password: do not post it or send it to anyone.</div>';
+        '<div class="note u-mt6">This text holds a key to your Foldbase (' + (A.write ? '<b>it can change things</b>' : 'view only') + '). Keep it as you would a password: do not post it or send it to anyone.</div>';
     }
     if (A.problem) h += '<div class="alert">' + ic('warning') + ' ' + esc(A.problem) + '</div>';
     const here = ENGINE.devices().filter((d) => d.assistant);
@@ -57,7 +57,7 @@
       await ENGINE.settle();
       Object.assign(A, { text: setupText(link, write), space: ENGINE.rootPub });   // saving for the first time swaps the engine under us
       const r = ENGINE.report().share;
-      if (r && r.error) A.problem = 'The relay has not taken the space yet (' + r.error + '). The assistant cannot get in until it does.';
+      if (r && r.error) A.problem = 'The relay has not taken this Foldbase yet (' + r.error + '). The assistant cannot get in until it does.';
     } catch (e) { A.problem = 'Could not make it: ' + (e && e.message || e); }
     A.busy = false; refreshLog(); render(); storebar();
   };

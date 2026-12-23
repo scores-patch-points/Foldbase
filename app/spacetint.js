@@ -88,6 +88,6 @@ function spaceLookSheet(space) {
     '<div class="gt">COLOR</div><div class="swatches">' + sw + '</div>'
     + '<label class="hue"><span class="note">Any color</span><input type="range" min="0" max="359" step="1" value="' + (L.none ? 255 : L.hue) + '" aria-label="Hue" data-space="' + esc(space) + '" oninput="setSpaceLook(this.dataset.space,{h:+this.value})" style="--th:' + (L.none ? 255 : L.hue) + '"></label>'
     + (L.none ? '' : '<div class="gt">STRENGTH</div><div class="chips">' + st + '</div>')
-    + (L.auto ? (L.none ? '<p class="note">This is the original look. Choose a color to tell this space apart from the others.</p>' : '<p class="note">This color was chosen from the name of the space. Choose another to change it.</p>') : '<button type="button" class="b wide" data-space="' + esc(space) + '" onclick="setSpaceLook(this.dataset.space,{h:null});spaceLookSheet(this.dataset.space)">Use the automatic color</button>')
-    + '<p class="note">Kept on this device only. Others in the space, and your other devices, are not changed.</p>');
+    + (L.auto ? (L.none ? '<p class="note">This is the original look. Choose a color to tell this Foldbase apart from the others.</p>' : '<p class="note">This color was chosen from the name of this Foldbase. Choose another to change it.</p>') : '<button type="button" class="b wide" data-space="' + esc(space) + '" onclick="setSpaceLook(this.dataset.space,{h:null});spaceLookSheet(this.dataset.space)">Use the automatic color</button>')
+    + '<p class="note">Kept on this device only. Others in this Foldbase, and your other devices, are not changed.</p>');
 }
