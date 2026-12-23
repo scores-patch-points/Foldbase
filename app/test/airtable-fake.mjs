@@ -81,6 +81,7 @@ export async function fakeAirtable({ base = 'appFake', tokens = { 'pat-editor': 
     let text = '';
     req.on('data', (c) => { text += c; });
     req.on('end', () => {
+      if (state.down) return req.socket.destroy();   // the internet is out
       const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS', 'access-control-allow-headers': 'authorization,content-type' };
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
       const [code, out] = handle(req.method, req.url, req.headers.authorization, text ? JSON.parse(text) : null);

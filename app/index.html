@@ -48,6 +48,7 @@
 <script src="./pipe-address.js"></script>
 <script src="./cloud-ui.js"></script>
 <script src="./nearby-ui.js"></script>
+<script src="./airtable-ui.js"></script>
 <script type="module">import * as Murch from './vendor/pacing.js';window.Murch=Murch;</script>
 <script src="./config.js" onerror="void 0"></script>
 <script type="module">
@@ -131,6 +132,7 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
  window.__ENGINE_READY=openSpace({cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText&&!open.joined?{beside:{text:besideText,shown:(t,o)=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia,o)}}:{}),...opts}).then(async e=>{if(opts.passphrase&&e.report().keymode==='passphrase'&&e.report().blobKeymode==='device')await e.addPassword(opts.passphrase).catch(err=>console.warn('finishing the password on files:',err&&err.message||err));   // cut off between the two stores: finished now that the password is here again
   window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
+import './airtable-sync.mjs';import './airtable-swap.mjs';import './source-airtable.mjs';   // loaded with the page, so that they are here with no internet
 import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
@@ -314,7 +316,7 @@ function refreshLog(){const V=ENGINE.view(),n0=LOGKEPT.ids.length;let keep=V.len
  LOGKEPT.nLog=LOG.length;}
 const photoSrc=p=>/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(String(p||''))?p:'';   // regex-ok: data address format
 async function appendQ(op,body,of){if(ENGINE.mirror){mirrorNote();return {id:null,body};}if(UNSAVED&&!SEEDING&&!await keepNow())return {id:null,body};if(typeof projectStamp==='function')body=projectStamp(op,body);const e=ENGINE.holdsOwnerFields&&ENGINE.holdsOwnerFields(op)?await ENGINE.appendSealed(op,body,of):ENGINE.append(op,body,of);if(typeof projectFile==='function')projectFile(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
-async function act(op,body,of){const e=await appendQ(op,body,of);D=fold();render();return e;}
+async function act(op,body,of){if(window.AT&&AT.blocked(op,body))return AT.refuse();const e=await appendQ(op,body,of);D=fold();render();return e;}
 const uid=p=>p+(++CNT);
 let mirrorTold=0;function mirrorNote(){if(Date.now()-mirrorTold<4000)return;mirrorTold=Date.now();alert('This device is a mirror: it shows the space but cannot change it.');}
 /* ================= FOLD: state = fold(log) ================= */
@@ -1470,8 +1472,9 @@ async function newWs(){const n=(document.getElementById('nw').value||'').trim()|
 function openAddress(){try{const h=new URLSearchParams(location.hash.slice(1)),doc=h.get('doc');if(doc&&DOC(doc)){if(window.EODB_SHELL){closeM();U.sel='doc:'+doc;render();}else if(!document.querySelector('.modal.on'))window.open('./#doc='+encodeURIComponent(doc),'_blank','noopener');return true;}const note=h.get('note');if(note&&DOC(note)){U.sel='notes';render();keepOpen(note);return true;}}catch(e){}return false;}
 function laterOpenAddress(){setTimeout(()=>{if(!openAddress())return;},150);}   /* ---- database home ---- */
 function vWs(){
+ if(!ENGINE.mirror){AT.guard();}
  const tc=t=>'<div class="ty" onclick="goTbIn(\''+t.ws+'\',\''+t.id+'\')">'+ic('table')+'<div><b>'+esc(t.name)+'</b>'+(t.std?' <span class="chip c-n">'+t.std+'</span>':'')+'<small>'+t.f.length+' fields \u00b7 '+t.r.length+' rows</small></div></div>';
- let h='<h1>All tables</h1>',any=false;
+ let h='<h1>All tables</h1>'+(ENGINE.mirror?'':'<div class="acts u-m0"><button class="b" data-at="open" onclick="airtblOpen()">'+ic('download-simple')+' '+(AT.bases().length?'Airtable: preview and send':'Bring in an Airtable base')+'</button></div>'),any=false;
  for(const w of D.ws){const tbs=wsTables(w.id);if(!tbs.length)continue;any=true;
   h+=(D.ws.length>1?'<div class="gt">'+esc(w.name).toUpperCase()+'</div>':'')+'<div class="types">'+tbs.map(tc).join('')+'</div>';}
  if(!any)h+='<div class="empty"><p>No tables yet.</p><div class="acts u-m0"><button class="b p" onclick="openNewDialog(\'table\')">'+ic('plus')+' New table</button>'+'</div></div>';
@@ -1488,6 +1491,7 @@ function vTable(){const t=TB(U.sel);if(!t){U.sel='ws';return vWs();}
   (ENGINE.mirror?'':'<button class="tool" onclick="fieldList(\''+t.id+'\')">'+ic('sliders-horizontal')+'<span>Fields</span></button>')+autoButtons(t.id)+convertMenu('cvtb',t.id);
  let h='<div class="tbar">'+back+'<h1><button class="tname" title="Rename" onclick="dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+(ENGINE.mirror?'':' '+ic('caret-down'))+'</button>'+(t.std?' <span class="chip c-n">follows '+esc(t.std)+'</span>':'')+'</h1><span class="grow1"></span>'+(U.tab==='prov'?'':viewToggle('data',phone()?'objects':'table'))+
   (small?'<button class="tool'+(U.tmore?' on':'')+'" aria-label="More" aria-expanded="'+!!U.tmore+'" onclick="U.tmore=!U.tmore;render()">'+ic('dots')+'</button></div>'+(U.tmore?'<div class="tbar tmore">'+tools+'</div>':''):tools+'</div>');
+ AT.guard();if(AT.baseOfTable(t.id))h+='<div class="acts u-m0"><button class="b" data-at="open" onclick="airtblOpen()">Airtable: preview, send, swap</button></div>';
  return h+contestedHtml(contestedHere().filter(p=>p.kind==='cell'&&p.where.tb===t.id))+(U.tab==='prov'?vProv(t):viewMode('data',phone()?'objects':'table')==='table'?vData(t):vRecords(t));}
 /* ---- fields are managed from the column headers, the way a base app does it ---- */
 function fieldList(tb){const t=TB(tb);bottomSheet('Fields',t.f.map(f=>srow(ft(f.t).i,esc(f.n),'fieldMenu(\''+tb+'\',\''+f.id+'\')')).join('')+srow('plus','Add field','openTypes()'));if(!phone())document.getElementById('modal').classList.remove('bottom');}
@@ -4653,7 +4657,7 @@ function recordSheet(tb,rid){D=fold();const t=TB(tb),ri=t?t.r.findIndex(r=>r.id=
   return '<label class="ff" for="'+id+'"><span class="fl">'+esc(f.n)+'</span>'+(f.t==='longtext'?'<textarea id="'+id+'" class="txt" rows="4" '+on+'>'+esc(v)+'</textarea>':'<input id="'+id+'" class="txt" type="'+(INPUTS[f.t]||'text')+'"'+(INPUTS[f.t]==='number'?' inputmode="decimal" step="any"':'')+' value="'+esc(v)+'" '+on+'>')+'</label>';};
  const row=LOG.find(e=>e.id===r.eid);
  bottomSheet(t.name,t.f.map(field).join('')+'<button class="b p wide" onclick="closeM();render()">Done</button>'+(!ENGINE.mirror&&row&&row.op==='row+'?'<button class="srow danger" onclick="closeM();trash(\''+r.eid+'\',\'record\')">'+ic('trash')+'<span>Delete record</span></button>':''));}
-async function saveField(tb,rid,fid,ty,el){let v=ty==='checkbox'?el.checked:el.value;if(INPUTS[ty]==='number'&&v!=='')v=Number(v);await appendQ('cell=',{tb,rid,fid,v});D=fold();render();}
+async function saveField(tb,rid,fid,ty,el){if(AT.blocked('cell=',{tb}))return AT.refuse();let v=ty==='checkbox'?el.checked:el.value;if(INPUTS[ty]==='number'&&v!=='')v=Number(v);await appendQ('cell=',{tb,rid,fid,v});D=fold();render();}
 /* ---- every control has a name, including the ones that are only a picture ---- */
 const ICON_NAMES=[['x','Close'],['plus','Add'],['trash','Delete'],['dots','More'],['arrow-left','Back'],['caret-down','Expand'],['paperclip','Attach'],['arrow-right','Send'],['magnifying-glass','Search'],['user','Your settings']];
 function nameControls(root){for(const e of root.querySelectorAll('button,a[href],.car,summary')){if(e.getAttribute('aria-label')||e.textContent.trim())continue;let n=e.title;if(!n){const h=e.innerHTML;const hit=ICON_NAMES.find(x=>IC[x[0]]&&h.includes(IC[x[0]].slice(-60)));n=hit?hit[1]:'Button';}e.setAttribute('aria-label',n);}
