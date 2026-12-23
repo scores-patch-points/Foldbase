@@ -13,19 +13,24 @@ a{color:var(--acc)}button{font:inherit;font-weight:600;min-height:44px;padding:0
 <div id="now"></div><p id="say" role="status"></p><div id="list">Loading versions…</div>
 <script type="module">
 import * as V from './versions.mjs';
+import { enforced, check } from './release.mjs';
 const $ = (id) => document.getElementById(id), el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
 const say = (t) => { $('say').textContent = t; };
 const day = (at) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 async function controlled() { if (!('serviceWorker' in navigator)) throw new Error('This browser cannot hold a version.'); await navigator.serviceWorker.register('./sw.js'); await navigator.serviceWorker.ready; }
 async function draw() {
   const [pin, now] = await Promise.all([V.pin(), V.running()]); $('now').textContent = '';
-  if (pin) { const box = el('p'); box.append(el('b', `Held on ${day(pin.at)} (${pin.sha.slice(0, 7)}). `)); const b = el('button', 'Return to the latest', 'p'); b.onclick = async () => { await V.latest(); location.href = './'; }; box.append(el('br'), b); $('now').append(box); }
+  const signed = enforced();
+  if (pin && signed) $('now').append(el('p', `You are running the version from ${day(pin.at)}. It changes only when you choose.`));
+  else if (pin) { const box = el('p'); box.append(el('b', `Held on ${day(pin.at)} (${pin.sha.slice(0, 7)}). `)); const b = el('button', 'Return to the latest', 'p'); b.onclick = async () => { await V.latest(); location.href = './'; }; box.append(el('br'), b); $('now').append(box); }
   else $('now').append(el('p', now && now.sha ? `Running the latest: ${day(now.at)} (${now.sha.slice(0, 7)}).` : 'Running the latest.'));
   let all; try { all = await V.list(); } catch (e) { $('list').textContent = e.message; return; }
   $('list').textContent = '';
   for (const v of all) {
     const row = el('div', '', 'v'), info = el('div'); info.append(el('b', day(v.at)), el('div', v.title, 'm'));
     const warn = V.cautions(v.at); for (const c of warn) info.append(el('div', `⚠ ${c.text}`, 'w'));
+    let by = null;
+    if (signed) { try { const r = await V.releaseFor(v.sha); by = await check(r, v.sha); info.append(el('div', `Approved by ${by.join(' and ')}.`, 'm'), el('div', r.notes, 'm')); } catch (e) { continue; } }
     const current = pin ? pin.sha === v.sha : now && now.sha === v.sha;
     const b = el('button', current ? 'Running' : 'Use this'); b.disabled = !!current;
     b.onclick = async () => {

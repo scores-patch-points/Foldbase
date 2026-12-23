@@ -1,6 +1,7 @@
 // versions.mjs: earlier versions of this app, taken straight from its public repository, and holding this device on one of them.
 // A version is a commit on the main branch. Its files are fetched from GitHub and each is checked against the git hash the commit names for
 // it, so what runs is exactly that commit. The copy is kept in this browser; your data is not touched.
+import { TRUST, enforced, check, sha256hex } from './release.mjs';
 export const REPO = 'scores-patch-points/Foldbase';   // typed gap: the one repository this app is built from
 const API = `https://api.github.com/repos/${REPO}`, RAW = `https://raw.githubusercontent.com/${REPO}`;
 const PIN = 'eodb-pin', SHA = /^[0-9a-f]{40}$/;   // regex-ok: commit id
@@ -22,12 +23,18 @@ export async function pin() { try { const r = await (await caches.open(PIN)).mat
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 async function gitHash(bytes) { const head = new TextEncoder().encode(`blob ${bytes.length}\0`), all = new Uint8Array(head.length + bytes.length); all.set(head); all.set(bytes, head.length); return hex(await crypto.subtle.digest('SHA-1', all)); }
 
+/** the signed approval of a commit, or null. It lives beside app/, not in it, so publishing one does not change the version it approves. */
+export async function releaseFor(sha) { if (!SHA.test(sha)) return null; const r = await fetch(`${RAW}/main/releases/${sha}.json`, { cache: 'no-store' }); return r.ok ? r.json() : null; }
+
 /** fetch one version and hold this device on it. Nothing changes unless every file arrives and checks out. */
-export async function use(version, say = () => {}) {
+export async function use(version, say = () => {}, { trust = TRUST, kept = false } = {}) {
   if (!SHA.test(version.sha)) throw new Error('not a commit');
+  let release = null;
+  if (enforced(trust)) { release = await releaseFor(version.sha); await check(release, version.sha, trust); }
   const tree = await ask(`${API}/git/trees/${version.sha}?recursive=1`);
   const files = tree.tree.filter((f) => f.type === 'blob' && f.path.startsWith('app/') && !SKIP.some((s) => f.path.startsWith(s)));
   if (tree.truncated || !files.some((f) => f.path === 'app/index.html')) throw new Error('that version has no app to run');
+  if (release && (Object.keys(release.files).length !== files.length || files.some((f) => !Object.hasOwn(release.files, f.path)))) throw new Error('its files are not the ones that were approved');
   const name = `eodb-v-${version.sha}`; await caches.delete(name); const cache = await caches.open(name); let done = 0;
   try {
     const queue = [...files];
@@ -35,18 +42,20 @@ export async function use(version, say = () => {}) {
       for (let f = queue.shift(); f; f = queue.shift()) {
         const r = await fetch(`${RAW}/${version.sha}/${f.path.split('/').map(encodeURIComponent).join('/')}`); if (!r.ok) throw new Error(`could not fetch ${f.path} (${r.status})`);
         const bytes = new Uint8Array(await r.arrayBuffer()); if (await gitHash(bytes) !== f.sha) throw new Error(`${f.path} does not match that version`);
+        if (release && await sha256hex(bytes) !== release.files[f.path]) throw new Error(`${f.path} is not what was approved`);
         await cache.put(`/${f.path.slice(4)}`, new Response(bytes, { headers: { 'content-type': MIME[f.path.split('.').pop()] || 'application/octet-stream' } }));
         say(`Fetching ${++done} of ${files.length} files…`);
       }
     }));
   } catch (e) { await caches.delete(name); throw e; }
-  await (await caches.open(PIN)).put('/__pin', new Response(JSON.stringify({ sha: version.sha, at: version.at, title: version.title })));
+  await (await caches.open(PIN)).put('/__pin', new Response(JSON.stringify({ sha: version.sha, at: version.at, title: version.title, ...(kept ? { kept: true } : {}) })));
   for (const k of await caches.keys()) if (k.startsWith('eodb-v-') && k !== name) await caches.delete(k);
 }
 export async function latest() { await caches.delete(PIN); for (const k of await caches.keys()) if (k.startsWith('eodb-v-')) await caches.delete(k); }
 
 /** keep an open app current: when a new version is deployed, reload at a quiet moment, or offer it where reloading would interrupt. */
-export function autoUpdate({ quiet, locked, offer, every = 5 * 60 * 1000 }) {
+export function autoUpdate({ quiet, locked, offer, every = 5 * 60 * 1000, trust = TRUST }) {
+  if (enforced(trust)) return keepUntilAsked({ offer, every, trust });
   let mine = null, ready = false, lastTouch = Date.now();
   for (const k of ['keydown', 'pointerdown', 'input']) addEventListener(k, () => { lastTouch = Date.now(); }, true);
   const apply = () => { if (!ready || !quiet()) return; if (locked() ? false : document.hidden || Date.now() - lastTouch > 60000) location.reload(); else offer(); };
@@ -60,4 +69,21 @@ export function autoUpdate({ quiet, locked, offer, every = 5 * 60 * 1000 }) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) apply(); else check(); });
   addEventListener('online', check);
   return check;
+}
+
+/** once releases are signed: nothing moves by itself. An approved version running here is held; a newer approved one is offered, never applied. */
+function keepUntilAsked({ offer, every, trust }) {
+  let busy = false;
+  const check_ = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const [held, now] = await Promise.all([pin(), running()]);
+      if (!now || !now.sha) return;
+      if (!held) await use({ sha: now.sha, at: now.at }, () => {}, { trust, kept: true });
+      else if (now.sha !== held.sha) { const r = await releaseFor(now.sha); await check(r, now.sha, trust); offer(r); }
+    } catch (e) { /* not approved, or not reachable: what is held stays */ } finally { busy = false; }
+  };
+  check_(); setInterval(check_, every); addEventListener('online', check_);
+  return check_;
 }

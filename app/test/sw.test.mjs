@@ -7,7 +7,7 @@ import vm from 'node:vm';
 test('a device held on a version still reaches the versions page, including as /versions', () => {
   const src = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   const WAY_BACK = vm.runInNewContext(`${src.split('\n').find((l) => l.startsWith('const WAY_BACK')).split('   //')[0]}\nWAY_BACK`);
-  for (const p of ['/versions', '/versions.html', '/versions.mjs', '/sw.js']) assert.ok(WAY_BACK.test(p), p);
+  for (const p of ['/versions', '/versions.html', '/versions.mjs', '/release.mjs', '/sw.js']) assert.ok(WAY_BACK.test(p), p);
   for (const p of ['/', '/index.html', '/engine.mjs']) assert.ok(!WAY_BACK.test(p), p);
 });
 
