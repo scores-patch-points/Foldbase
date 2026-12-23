@@ -1689,6 +1689,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const x = stuck.get(`${uri} ${hash}`); if (x) return { ok: false, why: x.why };
       return objectNames(await r.raw.list()).has(name) ? { ok: true } : { ok: false, why: 'the place does not list it after the send' };
     },
+    /** read one file back from ONE place, every piece: true only if that place can really give it (a name in a list is not a copy) */
+    async checkFileAt(uri, hash, { step = 1024 * 1024 } = {}) {
+      const r = (await routes()).find((x) => x.uri === uri && x.raw && !x.direct && !x.live), keyHex = await spaceKeyHexOf();
+      if (!r || !keyHex) return false;
+      try {
+        const one = N.manyCarrier([{ raw: r.raw, key: r.uri }]), fk = await records.forReading(one, keyHex, hash), f = await N.openFile(one, fk.key, await blobName(hash), { ring: fk.ring });
+        if (!f) return false;
+        for (let at = 0; at < f.size; at += step) await f.read(at, Math.min(f.size, at + step));
+        return true;
+      } catch (e) { return false; }
+    },
     /** prove every live file opens under the CURRENT epoch alone: full reads, no old-key fallbacks (files have none:
      *  their names and keys derive from the current key). Run after a rotation and its re-upload, before pruneEpochs. */
     async verifyEpoch({ step = 1024 * 1024 } = {}) {

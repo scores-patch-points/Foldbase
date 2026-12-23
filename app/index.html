@@ -73,6 +73,7 @@ import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Screen from './screen.mjs';window.EODB_SCREEN=Screen;
 import * as Doors from './ai-doors.mjs';window.EODB_DOORS=Doors;
 import * as Far from './remote-chat.mjs';window.EODB_FAR=Far;
+import * as Infer from './infer.mjs';window.EODB_INFER=Infer;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
 import * as Gdrive from './gdrive.mjs';window.EODB_GDRIVE=Gdrive;
@@ -967,6 +968,7 @@ function vNetwork(){
   let h='<div class="phead"><h1>Devices</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>')+'</span></div>';
   h+='<div class="nstat '+(!linked||byHand?'solo':up?'ok':'bad')+'">'+ic(!linked?'lock-simple':byHand?'upload-simple':up?'check-circle':'warning')+'<div><b>'+(!linked?'Only on this device':byHand?'Moves by file':up?'Connected':'Not connected')+'</b></div></div>';
   h+=stuckList();
+  h+=booksCard();
   try{if(SM&&ENGINE.syncMap().devices.length>1)h+=SM.syncCard(ENGINE.syncMap(),{esc,ic,ago});}catch(e){console.warn('sync map:',e&&e.message||e);}
   h+=rmTopHtml();   // device cards (a tap opens that screen) or the live session; the rows below stay the network detail
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>';
@@ -2875,6 +2877,11 @@ function vAccessJournal(){if(ENGINE.mirror||!window.EODB_ACCESS)return '';const 
  let rows=[];try{rows=window.EODB_ACCESS.current(E.view());}catch(e){return '';}
  if(!rows.length)return '';
  return '<div class="gt">WHO WAS GIVEN ACCESS</div><div class="card">'+rows.slice().reverse().map(x=>'<div class="mrow">'+ic(x.until===null?'user':'eye-slash')+'<span><b>'+esc(x.name)+'</b><div class="note">'+esc(x.space)+' · '+(x.scope.length?esc((typeof scopeNames==='function'?scopeNames(x.scope):x.scope.join(', '))):'the whole space')+' · since '+esc(String(x.since==null?'an earlier version':x.since))+(x.until===null?'':' · ended '+esc(String(x.until)))+'</div></span></div>').join('')+'<div class="note u-mt8">Kept on your account, sealed: your other devices see this list. The name is never written into the space itself.</div></div>';}
+function booksCard(){if(!window.EODB_INFER||!ENGINE)return'';let b;try{b=EODB_INFER.books(ENGINE);}catch(e){return'';}
+ const rows=b.perDevice.filter(d=>d.storageGiven||d.storageUsed||d.computeGiven||d.computeUsed);if(!rows.length)return'';
+ const names=ENGINE.deviceNames?ENGINE.deviceNames():{},who=d=>{const id=d.replace('guest.','');return id===String(ENGINE.writer||'').replace('guest.','').split('.')[0]?'This device':names[id]||'Device '+id.slice(0,4);},mb=n=>(n/1e6).toFixed(n<1e7?1:0)+' MB';
+ return '<div class="ptitle">Shared between devices</div>'+rows.map(d=>'<div class="lrow"><div class="lmain"><b>'+esc(who(d.device))+'</b><span class="note">'+[d.storageGiven?'keeps '+mb(d.storageGiven)+' for others':'',d.storageUsed?'others keep '+mb(d.storageUsed)+' for it':'',d.computeGiven?'answered '+d.computeGiven:'',d.computeUsed?'asked '+d.computeUsed:''].filter(Boolean).join(' · ')+'</span></div></div>').join('')
+  +'<p class="note">Worked out from the log, so every device can check it. Nobody is turned away.</p>';}
 function vDevices(){if(ENGINE.role!=='founder')return '';const L=ENGINE.devices();
  return '<div class="gt">YOUR LINKED DEVICES</div><div class="card">'+(U.removing?'<div class="note">Changing the keys…</div>':'')+(L.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+esc(personName(d))+'</b><div class="note">'+(d.mirror?'View only':'Can edit')+deviceScopeSuffix(d)+(d.ready?'':' · open the updated app on it to keep it when another is removed')+'</div></span><button class="b"'+(U.removing?' disabled':'')+' onclick="removeAsk(\''+d.pub+'\')">Unlink</button></div>').join('')||'<div class="note">No other devices are linked.</div>')+
  (L.length||ENGINE.sharing?'<div class="u-mt10"><button class="b g" onclick="stopSharing()">Stop sharing with every device</button></div>':'')+'</div>';}
