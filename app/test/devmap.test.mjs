@@ -87,15 +87,17 @@ test('the map says what each route can see, groups one provider, escapes names a
   assert.equal(timeWords(NOW - 5000, NOW), '5 s ago'); assert.equal(timeWords(NOW + 90_000, NOW, true), 'in 2 min');
 });
 
-test('sixty nodes: a few groups, problems first and capped, search and filter, and rows that do not move when states change', () => {
+test('sixty nodes: a few groups, one quiet line on top, search and filter, and rows that do not move when states change', () => {
   const dead = { flying: 0, moving: 0, okAt: NOW - 60_000, keptAt: NOW - 60_000, failAt: NOW - 10, error: 'fetch failed' };
   const routes = (bad) => Array.from({ length: 30 }, (_, i) => { const uri = `relay:https://r${String(i).padStart(2, '0')}.host${i}.test`; return bad.includes(i) ? { uri, act: dead } : good(uri); });
   const sync = { devices: Array.from({ length: 30 }, (_, i) => ({ device: `${String(i).padStart(8, '0')}`, name: `Node ${String(i).padStart(2, '0')}` })) };
   const m = deviceMap(snap(routes([3, 7, 11, 19, 23])), sync, NOW);
   assert.deepEqual(m.groups.map((g) => [g.key, g.nodes.length]), [['devices', 30], ['places', 30], ['ways', 2]]);
   assert.equal(m.problems.length, 5);
-  assert.equal(topHtml(m, h).match(/class="dm-prob/g).length, 3, 'three are shown');   // regex-ok: our own markup
-  assert.match(topHtml(m, h), /Show all 5/);   // regex-ok: our own words
+  const top = topHtml(m, h);
+  assert.match(top, /^<details class="dm-status ok" data-k="st"><summary>[^<]*<b>Connected \u00b7 25 routes<\/b><\/summary>/, 'one quiet line, closed');   // regex-ok: our own markup
+  assert.doesNotMatch(top, /nstat|dm-attn|dm-escape|Still trying/);   // regex-ok: our own markup, no banner and no cards while routes carry
+  assert.match(top, /2 more are not answering/);   // regex-ok: our own words, the reasons are behind the tap
   assert.match(countWords(m.groups[1]), /^5 failing .* 25 answering$/);   // regex-ok: our own words
   assert.match(bodyHtml(m, h, { q: 'node 07' }), /1 match</);   // regex-ok: our own words
   assert.equal(bodyHtml(m, h, { f: 'bad' }).match(/class="dm-row/g).length, 5);   // regex-ok: our own markup
@@ -158,4 +160,9 @@ test('what a straight link goes over comes from the connection\u2019s own report
   assert.equal(pathOf(stats('srflx', 'host')), 'direct');
   assert.equal(pathOf(stats('host', 'relay')), 'turn');
   assert.equal(pathOf(new Map()), null);
+});
+
+test('only a real loss of sync is said aloud at the top', () => {
+  const dead = { uri: 'relay:https://a.test', act: { flying: 0, moving: 0, okAt: null, keptAt: null, failAt: NOW - 10, error: 'fetch failed' } };
+  assert.match(topHtml(deviceMap(snap([dead]), null, NOW), h), /^<div class="nstat bad">.*Nothing is getting through/);   // regex-ok: our own markup
 });

@@ -496,9 +496,14 @@
 .stbig span { color: var(--mut); font-size: 13px; }
 
 /* ---- the connection map (devmap.mjs): the answer, what is wrong, then this device over a few groups. Each node is a mark; its shape and colour are its state, and the words beside say it too. ---- */
-.dm-escape { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); font-size: 14px; }
-.dm-escape p { margin: 0 0 4px; }
-.dm-escape small { display: block; color: var(--mut); font-size: 12px; }
+.dm-status { margin: 4px 0 8px; font-size: 14px; color: var(--mut); }
+.dm-status > summary { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; list-style: none; }
+.dm-status > summary::-webkit-details-marker { display: none; }
+.dm-status > summary b { font-weight: 600; color: var(--ink); }
+.dm-status.ok > summary > svg { color: var(--ok); }
+.dm-why { padding: 4px 0 6px; }
+.dm-why p { margin: 0 0 6px; }
+.dm-why small { display: block; font-size: 12px; }
 .dm-attn { margin: 8px 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); overflow: hidden; }
 .dm-attnhead { padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--mut); background: var(--s2); }
 .dm-prob { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }

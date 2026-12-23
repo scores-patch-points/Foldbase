@@ -74,12 +74,17 @@ const trying = (routes, good) => [...new Set(routes.filter((r) => r.keeps && !r.
  * Alarm is kept for when nothing gets through at all.
  */
 export function verdict(routes, snap, now, links = [], inStep = false) {
+  const v = judged(routes, snap, now, links, inStep), n = snap.shared && !snap.removed ? answering(routes, now).length : 0;
+  // the one line: routes are counted, each place that keeps the space and answered lately (two run by one provider are two routes and one provider: `paths`)
+  return { ...v, line: n ? `Connected \u00b7 ${plural(n, 'route')}` : v.tone === 'ok' ? 'Connected straight' : v.title };
+}
+function judged(routes, snap, now, links, inStep) {
   if (!snap.shared) return { tone: 'off', paths: 0, title: 'Only on this device so far', detail: 'Add a device or a place to keep it, so that losing this one does not lose it.' };
   if (snap.removed) return { tone: 'bad', paths: 0, title: 'This device was removed from the space', detail: 'It gets nothing new.' };
   const good = answering(routes, now), paths = new Set(good.map((r) => r.provider)).size, others = trying(routes, good);
   const look = others.length ? `Looking for another: trying ${listed(others)}.` : 'There is no other place to try yet. You can add one under Settings, Devices.';
   const straight = links.length ? ` Also connected straight to ${listed(links)}.` : '', step = inStep ? ' In step with your devices.' : '';
-  if (paths >= 2) return { tone: 'ok', paths, title: `Connected: ${paths} separate places answering`, detail: `${listed([...new Map(good.map((r) => [r.provider, placeName(r)])).values()])}. If one goes quiet, the others carry on.${straight}${step}` };
+  if (paths >= 2) return { tone: 'ok', paths, title: `Connected: ${paths} separate providers answering`, detail: `${plural(good.length, 'route')}, run by ${plural(paths, 'separate provider')}: ${good.map(placeName).join(', ')}. If one provider goes quiet, the others carry on.${straight}${step}` };
   if (paths === 1) return { tone: 'ok', paths, title: `Connected through ${placeName(good[0])}`, detail: `One path so far. ${look}${straight}${step}` };
   if (links.length) return { tone: 'ok', paths, title: `Connected straight to ${listed(links)}`, detail: `No place is answering just now. ${others.length ? `Still trying ${listed(others)}.` : look}` };
   if (!routes.some((r) => r.broken || r.state === 'failing' || r.state === 'waiting') && others.length) return { tone: 'off', paths, title: 'Connecting\u2026', detail: `Trying ${listed(others)}.` };
@@ -213,15 +218,16 @@ function groupHtml(g, h) {
   return `<details class="dm-g l-${g.line}" data-k="g:${g.key}"><summary><span class="dm-head">${h.ic(g.icon)}<b>${h.esc(g.title)}</b><span class="dm-n">${g.nodes.length}</span></span>${pill}<small>${h.esc(countWords(g))}</small>${face}</summary><div class="dm-list" data-s="${g.key}">${rows}</div></details>`;
 }
 
-/** the answer, then whatever is wrong */
+/**
+ * the top of the page: one quiet line, with everything behind a tap on it. Only a real loss of sync (tone 'bad') is said aloud. A way that fails while others carry is not a problem of its own:
+ * it shows as a state on the map, and its reason is in the line's details.
+ */
 export function topHtml(m, h) {
-  const v = m.verdict, p = m.problems;
-  let out = `<div class="nstat ${v.tone === 'off' ? 'solo' : v.tone}">${h.ic(v.tone === 'ok' ? 'check-circle' : v.tone === 'off' ? 'lock-simple' : 'warning')}<div><b>${h.esc(v.title)}</b><small>${h.esc(v.detail)}</small></div></div>`;
-  if (m.escape) out += `<div class="dm-escape">${m.escape.lines.map((l) => `<p>${h.esc(l)}</p>`).join('')}<small>${h.esc(m.escape.rule)}</small></div>`;
-  if (!p.length) return out;
-  out += `<div class="dm-attn"><div class="dm-attnhead">Still trying <span class="dm-n">${p.length}</span></div>${p.slice(0, 3).map((n) => `<button type="button" class="dm-prob s-${n.state}" data-k="${h.esc(n.k)}" onclick="devMapPick(this.dataset.k)">${shape(n.state, h)}<span class="dm-what"><b>${h.esc(n.name)}</b><small>${h.esc(n.word)}${n.why ? ` \u00b7 ${h.esc(n.why)}` : ''}</small></span></button>`).join('')}`;
-  if (p.length > 3) out += `<button type="button" class="dm-more" data-k="more" onclick="devMapFilter('bad')">${h.esc(`Show all ${p.length}`)}</button>`;
-  return out + '</div>';
+  const v = m.verdict;
+  const why = [...(m.escape ? m.escape.lines : []), ...m.problems.slice(0, 3).map((n) => `${n.name}: ${n.word}${n.why ? `, ${n.why}` : ''}.`), ...(m.problems.length > 3 ? [`${m.problems.length - 3} more are not answering.`] : [])];
+  const more = `${why.map((l) => `<p>${h.esc(l)}</p>`).join('')}${m.escape ? `<small>${h.esc(m.escape.rule)}</small>` : ''}`;
+  if (v.tone === 'bad') return `<div class="nstat bad">${h.ic('warning')}<div><b>${h.esc(v.title)}</b><small>${h.esc(v.detail)}</small></div></div>${more ? `<details class="dm-status" data-k="st"><summary><b>Details</b></summary><div class="dm-why">${more}</div></details>` : ''}`;
+  return `<details class="dm-status ${v.tone}" data-k="st"><summary>${h.ic(v.tone === 'ok' ? 'check-circle' : 'lock-simple')}<b>${h.esc(v.line)}</b></summary><div class="dm-why"><p>${h.esc(v.detail)}</p>${more}</div></details>`;
 }
 /** the search box: drawn once and left alone, so typing is never interrupted */
 export function toolsHtml(m, view = {}, h) {
