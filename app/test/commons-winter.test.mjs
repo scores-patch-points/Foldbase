@@ -6,8 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { roomOf, fallsOf } from '../commons-winter.mjs';
 import { serve } from '../mailbox/mailbox.mjs';
-import { lineOf, extraBits } from '../commons-member.mjs';
-import { passFor } from '../keys/def-ground/box.mjs';
+import { lineOf, extraBits, LEAST } from '../commons-member.mjs';
+import { passFor, boxOf } from '../keys/def-ground/box.mjs';
+import { solve } from '../relay-work.mjs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as N from '../net.mjs';
@@ -81,7 +82,7 @@ test('two devices keep syncing through a winter store, also after the keys chang
 });
 
 test('a member that holds more than the usual pays more for each doubling; the others do not', () => {
-  const line = lineOf([10, 11, 12, 13, 14, 15, 16]);
+  const line = lineOf([10, 11, 12, 13, 14, 15, 16], 0);
   assert.ok(line >= 13 && line < 20, String(line));
   assert.equal(extraBits(line, 12), 0); assert.equal(extraBits(line, line * 8), 3);
   assert.equal(lineOf([5000]), null); assert.equal(extraBits(null, 1e9), 0);
@@ -94,8 +95,49 @@ test('at the store: the price asked of a heavy box is higher than the price aske
   try {
     for (const c of 'abcde') await of(c).putNew('small', new Uint8Array(200));
     const asked = async (pass) => (await (await fetch(`${base}/v1/objects/next`, { method: 'PUT', headers: { 'x-relay-pass': await passFor(pass, base) }, body: new Uint8Array(20000) })).json()).work.bits;
-    await of('f').putNew('big', new Uint8Array(100000));
+    await of('f').putNew('big', new Uint8Array(3_000_000));
     const [heavy, light] = [await asked(key('f')), await asked(key('a'))];
     assert.ok(heavy > light, `heavy ${heavy}, light ${light}`);
   } finally { await s.close(); }
+});
+
+test('work done for one box does not serve another, and a cut-off write leaves nothing behind', async () => {
+  const d = tmp(); fs.mkdirSync(path.join(d, 'objects'), { recursive: true }); fs.writeFileSync(path.join(d, 'objects', 'x~0a1b'), 'half');
+  const s = await serve({ datadir: d, open: true, work: { boxBits: 8, unitBits: 8 } }), url = `http://127.0.0.1:${s.port}/v1/objects/x`, body = new Uint8Array(100);
+  try {
+    assert.equal(fs.existsSync(path.join(d, 'objects', 'x~0a1b')), false);
+    const put = (pass, work) => fetch(url, { method: 'PUT', headers: { 'x-relay-pass': pass, ...(work ? { 'x-relay-work': work } : {}) }, body });
+    const one = 'ab'.repeat(32), two = 'cd'.repeat(32), a = (await (await put(one)).json()).work;
+    const paid = await solve({ box: await boxOf(one), name: 'x', size: 100, ...a });
+    assert.equal((await put(two, paid)).status, 428, 'another box must do its own');
+    assert.equal((await put(one, paid)).status, 201);
+  } finally { await s.close(); }
+});
+
+test('a crowd of tiny boxes does not drag the usual under an honest member', () => {
+  const line = lineOf([...Array(2000).fill(120), 3e6]);
+  assert.ok(line >= LEAST); assert.equal(extraBits(line, 100_000), 0);
+});
+
+test('a mailbox with no token follows the key: a removed device is left in the old box', async () => {
+  const d = tmp(); const s = await serve({ datadir: d, open: true, work: { boxBits: 4, unitBits: 4 } });
+  const mk = () => ({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false });
+  const route = `mailbox:http://127.0.0.1:${s.port}`, A = await openSpace(mk()), opened = [A];
+  const pass = async (...sp) => { for (let i = 0; i < 3; i++) for (const x of sp) { await x.settle(); await x.syncOnce(); } };
+  const boxes = () => fs.readdirSync(path.join(d, 'objects', 'box'));
+  try {
+    const l1 = await A.share({ routes: [route] }); await pass(A);
+    const G = await openSpace({ ...mk(), join: l1 }); opened.push(G);
+    const H = await openSpace({ ...mk(), join: await A.share({ routes: [route] }) }); opened.push(H);
+    await pass(G, H, A);
+    const before = boxes();
+    await A.removeDevices([H.devicePub]); await pass(A, G, A);
+    A.append('ws+', { id: 'w:secret', name: 'after' }); await pass(A, G, H);
+    assert.equal(boxes().filter((b) => !before.includes(b)).length, 1, 'a new box for the new key');
+    assert.ok(G.view().some((e) => e.body && e.body.id === 'w:secret'), 'the device that stayed follows');
+    assert.ok(!H.view().some((e) => e.body && e.body.id === 'w:secret'));
+    await A.pruneEpochs?.(); await pass(A, G);
+    const late = await openSpace({ ...mk(), join: await A.share({ routes: [route] }) }); opened.push(late); await pass(late);
+    assert.ok(late.view().some((e) => e.body && e.body.id === 'w:secret'), 'a device added after pruning finds the space');
+  } finally { for (const x of opened) x.close(); await s.close(); }
 });

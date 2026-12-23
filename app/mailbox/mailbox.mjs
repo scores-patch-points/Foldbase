@@ -25,6 +25,8 @@ import { fileURLToPath } from 'node:url';
 
 const MAX_OBJECT = 64 * 1024 * 1024;      // largest single object (hard cap, per request; --max-object overrides)
 const NAME_RE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
+const HALF = '~';   // marks a write that is not finished: no name a client may use holds it
+const IN_FLIGHT = 256 * 1024 * 1024, CLAIM_HALF = /~[0-9a-f]+$/;   // typed gap: the most held in memory for uploads under way
 
 function validName(name) {
   if (!name || name.length > 512 || name.startsWith('.') || name.includes('..') || name.includes('//')) return false;
@@ -69,7 +71,7 @@ function walk(dir, rel = '', out = []) {
     const p = rel ? `${rel}/${e.name}` : e.name;
     const full = path.join(dir, e.name);
     if (e.isDirectory()) walk(full, p, out);
-    else out.push({ name: p, size: fs.statSync(full).size, full });
+    else if (!e.name.includes(HALF)) out.push({ name: p, size: fs.statSync(full).size, full });
   }
   return out;
 }
@@ -95,7 +97,10 @@ export async function serve(opts = {}) {
   const CORS = cors ? { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': `Authorization, Content-Type, ${Work.WORK_HEADER}, ${PASS_HEADER}, ${STORE_HEADER}`, 'Access-Control-Max-Age': '600' } : {};
   const private_ = !!opts.private;
   const W = opts.open || opts.winter ? Work.settings(opts.work || {}) : null;   // CHANGE (7): a mailbox nobody owns
-  let used = walk(objectsDir).reduce((n, o) => n + o.size, 0);
+  // what an earlier run was writing when it stopped is not an object: cleared away
+  for (const f of fs.readdirSync(objectsDir, { recursive: true })) if (CLAIM_HALF.test(String(f))) fs.rmSync(path.join(objectsDir, String(f)), { force: true });
+  let used = walk(objectsDir).reduce((n, o) => n + o.size, 0), flying = 0;
+  const coming = new Map();   // box -> bytes being uploaded now, counted with what it holds
   // what each box holds, so that a box above the usual pays more (commons-member.mjs). The line is worked out again at most once a minute.
   const Member = W ? await import('../commons-member.mjs') : null, held = new Map();
   if (W) for (const o of walk(path.join(objectsDir, 'box'))) { const b = o.name.split('/')[0]; held.set(b, (held.get(b) || 0) + o.size); }
@@ -169,11 +174,14 @@ export async function serve(opts = {}) {
             const no = (code, message) => { req.resume(); fail(res, code, message); };
             if (!Number.isSafeInteger(declared) || declared < 0) return no(411, 'length required');
             if (declared > maxObject) return no(413, `object over ${maxObject} bytes`);
-            const L = { totalBytes: quota, boxes: 0 }, bits = Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + declared - Back.given(box));
-            if (!Work.paysFor(req.headers[Work.WORK_HEADER], { box: 'mailbox', name, size: declared, bits, now: Date.now() })) { req.resume(); return send(res, 428, Buffer.from(Work.ask(bits, Date.now()))); }
-            if (req.headers[STORE_HEADER]) Back.claim(box, req.headers[STORE_HEADER]);   // only from a put that paid its work
+            const L = { totalBytes: quota, boxes: 0 }, bits = Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + (coming.get(box) || 0) + declared - Back.given(box));
+            if (!Work.paysFor(req.headers[Work.WORK_HEADER], { box, name, size: declared, bits, now: Date.now() })) { req.resume(); return send(res, 428, Buffer.from(Work.ask(bits, Date.now()))); }
             if (Work.room(W, L, { size: declared, total: used, paid: true })) return no(413, 'quota exceeded');
           }
+          const taking = declared ?? Math.min(maxObject, Number(req.headers['content-length']) || maxObject);
+          if (flying + taking > IN_FLIGHT) { req.resume(); return fail(res, 503, 'busy: try again'); }
+          flying += taking; if (box) coming.set(box, (coming.get(box) || 0) + taking);
+          res.on('close', () => { flying -= taking; if (box) coming.set(box, coming.get(box) - taking); if (box && !coming.get(box)) coming.delete(box); });
           const chunks = []; let size = 0, over = false;
           req.on('data', (c) => {
             if (over) return; size += c.length;
@@ -188,9 +196,15 @@ export async function serve(opts = {}) {
               const blob = seal(key, kept, plain);
               if (used + blob.length > quota) return fail(res, 413, 'quota exceeded');
               fs.mkdirSync(path.dirname(full), { recursive: true });
-              fs.writeFileSync(full, blob, { flag: 'wx' });
+              // written whole under another name, then given its own: a crash or a full disk leaves no broken object behind
+              const half = `${full}${HALF}${crypto.randomBytes(6).toString('hex')}`;
+              try {
+                const fd = fs.openSync(half, 'wx'); try { fs.writeFileSync(fd, blob); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+                try { fs.linkSync(half, full); } catch (e) { if (e.code === 'EEXIST') return fail(res, 409, 'object already exists (immutable: never overwrite)'); throw e; }
+              } finally { fs.rmSync(half, { force: true }); }
               used += blob.length;
               if (box) held.set(box, (held.get(box) || 0) + blob.length);
+              if (box && req.headers[STORE_HEADER]) Back.claim(box, req.headers[STORE_HEADER]);   // only once something paid for has been kept
               send(res, 201, { name, size: plain.length, stored: blob.length });
             } catch (e) { fail(res, 500, String(e.message || e)); }
           });

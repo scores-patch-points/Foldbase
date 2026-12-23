@@ -4831,8 +4831,8 @@ async function farShare(on){SHARE_SAID=on?'Looking for a model on this computer�
 function farBar(){if(!window.EODB_FAR||!ENGINE)return'';
  if(ENGINE.mirror)return '<div class="note" style="padding:4px 12px">This device can only look, so it cannot send a question. The owner of this space can add it under Devices.</div>';
  READER.available().then(v=>{if(!!v!==HERE){HERE=!!v;if(U.sel==='chat')render();}});
- const models=EODB_FAR.offers(ENGINE),far=EODB_FAR.chosen(models,farSaved(),HERE!==false);
- const opts=(HERE!==false?'<option value="here"'+(far?'':' selected')+'>This device</option>':'')+models.map(m=>'<option value="'+esc(m)+'"'+(m===far?' selected':'')+'>'+esc(m)+' on a connected device</option>').join('');
+ const models=EODB_FAR.offers(ENGINE),far=EODB_FAR.chosen(models,farSaved(),HERE!==false,EODB_FAR.ownOffers(ENGINE));
+ const opts=(HERE===false&&!far&&models.length?'<option value="" selected disabled>Choose a model…</option>':'')+(HERE!==false?'<option value="here"'+(far?'':' selected')+'>This device</option>':'')+models.map(m=>'<option value="'+esc(m)+'"'+(m===far?' selected':'')+'>'+esc(m)+' on a connected device</option>').join('');
  return '<div class="note" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:4px 12px">'
   +(opts?'<label>Answers from <select class="txt" style="width:auto" onchange="farPick(this.value)">'+opts+'</select></label>':'<span>No model can be reached. On a computer that has one, open this space and switch on sharing.</span>')
   +'<label><input type="checkbox" '+(EODB_FAR.sharing()?'checked':'')+' onchange="farShare(this.checked)"> Share this computer\'s model (anyone in this space can ask it, while this page is open)</label>'
@@ -4841,12 +4841,12 @@ async function ask(q,att,c,onChunk){
  if(U.chatBackend==='code')return await askCode(q,att,c,onChunk);
  if(U.chatBackend==='agent')return await askAgent(q,att,onChunk);
  const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
- const local=await READER.available(),far=window.EODB_FAR&&EODB_FAR.chosen(EODB_FAR.offers(ENGINE),farSaved(),local);
+ const local=await READER.available(),far=window.EODB_FAR&&EODB_FAR.chosen(EODB_FAR.offers(ENGINE),farSaved(),local,EODB_FAR.ownOffers(ENGINE));
  if(far){if(onChunk)onChunk('Asking '+far+' on a connected device…');
   try{const answer=await EODB_FAR.chatFar(ENGINE,{model:far,history:c&&c.msgs,q,files:att&&att.length?attachFacts(att):[]});
    return {answer,cites:[],checks:[],account:Chat.follows(answer,[],'answered by '+far+' on a connected device')};}
   catch(e){return gap('The other device did not answer: '+String(e&&e.message||e));}}
- if(!local)return gap('The chat is not running on this device, and no connected device is offering a model.');
+ if(!local)return gap(window.EODB_FAR&&EODB_FAR.offers(ENGINE).length?'Choose which connected device\'s model should answer, above the chat.':'The chat is not running on this device, and no connected device is offering a model.');
  if(att&&att.some(a=>a.kind==='table'))return gap('The chat cannot read tables yet.');
  const view=await chatGiven(q,att);
  let r;try{r=await READER.ask(q,view,chatKey()+':'+(att||[]).map(a=>a.id).join(','),{voice:talking()});}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}

@@ -13,19 +13,21 @@ import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { paying } from './relay-work.mjs';
-import { PASS_HEADER, passFor } from './keys/def-ground/box.mjs';
+import { readAsk, solve, WORK_HEADER } from './relay-work.mjs';
+import { PASS_HEADER, passFor, boxOf } from './keys/def-ground/box.mjs';
 
 export const PIECE_MOST = 1024 * 1024, PIECE_LEAST = 1024, ROUND_MS = 10 * 60_000, WAIT_MS = 15_000;
+// typed gaps: the most work done for a stranger's price, and the most claims kept and checked in a round: a stranger names all of these
+export const WORK_MOST = 18, CLAIMS_MOST = 1000, PER_ROUND = 32;
 const inside4 = new net.BlockList(), inside6 = new net.BlockList();   // two lists: one list reads an IPv4 address as the IPv6 one that stands for it
 for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) inside4.addSubnet(a, n, 'ipv4');
-for (const [a, n] of [['::', 96], ['::ffff:0:0', 96], ['64:ff9b::', 96], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) inside6.addSubnet(a, n, 'ipv6');
+for (const [a, n] of [['fec0::', 10], ['2001::', 23], ['64:ff9b:1::', 48], ['::', 96], ['::ffff:0:0', 96], ['64:ff9b::', 96], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) inside6.addSubnet(a, n, 'ipv6');
 export const isOutside = (ip) => { const v = net.isIP(ip); return !!v && !(v === 4 ? inside4.check(ip, 'ipv4') : inside6.check(ip, 'ipv6')); };
 
 /** the address as it may be called, or null */
 export function storeUrl(text) {
   let u; try { u = new URL(String(text)); } catch { return null; }
-  if (u.protocol !== 'https:' || u.port || u.username || u.password || u.search || u.hash || u.href.length > 200) return null;
+  if (u.protocol !== 'https:' || u.port || u.username || u.password || u.search || u.hash || u.pathname !== '/' || u.href.length > 200) return null;
   const host = u.hostname.replace(/^\[|\]$/g, '');   // regex-ok: the brackets of an IPv6 address
   if (net.isIP(host) && !isOutside(host)) return null;   // a number needs no lookup, so it is checked here
   return u.href.replace(/\/+$/, '');   // regex-ok: trailing slashes
@@ -45,7 +47,9 @@ export const call = (url, { method = 'GET', headers = {}, body, most = PIECE_MOS
     res.on('end', () => { const b = Buffer.concat(chunks); resolve({ status: res.statusCode, body: b, text: async () => b.toString('utf8') }); });
     res.on('error', reject);
   });
-  req.on('timeout', () => req.destroy(new Error('no answer'))); req.on('error', reject); req.end(body);
+  // `timeout` is only silence; a slow drip is ended by this
+  const over = setTimeout(() => req.destroy(new Error('took too long')), 2 * WAIT_MS);
+  req.on('timeout', () => req.destroy(new Error('no answer'))); req.on('error', reject); req.on('close', () => clearTimeout(over)); req.end(body);
 });
 
 /** the claims a store has heard, and the rounds that check them */
@@ -66,7 +70,12 @@ export function reciprocity({ datadir, usual, send = call, everyMs = ROUND_MS })
       const size = Math.max(PIECE_LEAST, Math.min(PIECE_MOST, Math.ceil(usual() || 0)));
       if (!c.name || c.size < size) {   // the first piece, or the usual has grown past it
         const bytes = crypto.randomBytes(size), name = `back/${crypto.randomBytes(16).toString('hex')}`;
-        const r = await paying((more) => send(`${c.url}/v1/objects/${name}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes }), () => ({ box: 'mailbox', name, size }));
+        const put = (more) => send(`${c.url}/v1/objects/${name}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes });
+        let r = await put({});
+        if (r.status === 428) {   // once, and only up to WORK_MOST: the price is a stranger's
+          const a = readAsk(await r.text()), paid = a && await solve({ box: await boxOf(headers[PASS_HEADER]), name, size, ...a, most: WORK_MOST });
+          if (paid) r = await put({ [WORK_HEADER]: paid });
+        }
         if (r.status !== 201) throw new Error(`it would not take a piece (${r.status})`);
         Object.assign(c, { name, size, hash: sha(bytes), ok: false });   // counts from the next round, when it has been kept for a while
       } else {
@@ -75,19 +84,27 @@ export function reciprocity({ datadir, usual, send = call, everyMs = ROUND_MS })
         if (!c.ok) delete c.name;
       }
     } catch { c.ok = false; }
+    // a claim that keeps failing is tried ever less often
+    c.fails = c.ok || c.name ? 0 : Math.min(10, (c.fails || 0) + 1); c.skip = c.fails ? 2 ** (c.fails - 1) - 1 : 0;
     save();
   }
   const round = async () => {
     const hosts = new Set();
-    for (const [box] of Object.entries(claims).sort((a, b) => (a[1].tried || 0) - (b[1].tried || 0))) {
-      const host = new URL(claims[box].url).hostname; if (hosts.has(host)) continue; hosts.add(host);
+    for (const [box, c] of Object.entries(claims).sort((a, b) => (a[1].tried || 0) - (b[1].tried || 0))) {
+      if (hosts.size >= PER_ROUND) break;
+      if (c.skip > 0) { c.skip--; continue; }
+      const host = new URL(c.url).hostname; if (hosts.has(host)) continue; hosts.add(host);
       await check(box);
     }
   };
   let busy = false;
   const timer = setInterval(() => { if (busy) return; busy = true; round().finally(() => { busy = false; }); }, everyMs); timer.unref?.();
   return {
-    claim(box, text) { const url = storeUrl(text); if (url && claims[box]?.url !== url) { claims[box] = { url }; save(); } },
+    claim(box, text) {
+      const url = storeUrl(text); if (!url || claims[box]?.url === url) return;
+      if (!claims[box] && Object.keys(claims).length >= CLAIMS_MOST) { const drop = Object.keys(claims).find((b) => !claims[b].ok); if (!drop) return; delete claims[drop]; }
+      claims[box] = { url }; save();
+    },
     /** bytes this box has been seen to hold for others */
     given: (box) => (claims[box]?.ok ? claims[box].size : 0),
     round, stop: () => clearInterval(timer),

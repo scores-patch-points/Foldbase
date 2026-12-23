@@ -294,6 +294,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let share = null; const savedShare = await store.getSecret('share'); if (savedShare) share = JSON.parse(td.decode(savedShare));
   // the address behind a route that is a relay with boxes (box.mjs), else null
   const boxedBase = (uri) => { const i = uri.indexOf(':'), scheme = uri.slice(0, i), rest = uri.slice(i + 1); return scheme === 'relay' || scheme === 'http' ? rest : scheme === 'lora' ? rest.split('?')[0] : null; };
+  // a mailbox reached with no token shows each key its own box (mailbox.mjs): it follows the key as a relay's box does
+  const openBox = (uri) => !adapters.mailbox && uri.startsWith('mailbox:') && !N.parseMailboxRoute(uri).token;
+  const keyed = (uri) => boxedBase(uri) !== null || openBox(uri);
   // keys for relays that let only their owner start a box: kept with this device's secrets, never in the log or a link
   let relayKeys = {}; try { const v = await store.getSecret('relay-keys'); if (v) relayKeys = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   // routes that exist only on THIS device (a bridge on 127.0.0.1 with its own token): kept with this device's secrets, never in the log, a link or a file. Another member could not use one, and the token is nobody else's.
@@ -519,10 +522,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const p = new URLSearchParams(uri.split('?')[1] || ''); const mtu = Number(p.get('mtu')) || 200; const duty = p.has('duty') ? Number(p.get('duty')) : 0.01;
     return N.chunkedCarrier(N.politeCarrier(plain, { dutyCycle: duty }), { mtu });
   };
+  /** the route as it was reached under an earlier key: the box that key opens */
+  const underKey = (uri, k) => Object.assign(openBox(uri) ? rawAdapters.mailbox(uri, k) : viaRelay(uri, k), { routeUri: boxedBase(uri) ?? uri });
   const rawAdapters = {
     relay: (uri) => viaRelay(uri),
     http: (uri) => viaRelay(uri),
-    mailbox: (uri) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => share && ((share.oldKeys || [])[0] || share.key) }); },   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
+    mailbox: (uri, keyHex) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => keyHex || (share && share.key) }); },   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
     lora: (uri) => viaRelay(uri),
     outlook: (uri) => outlookCarrier(uri.slice('outlook:'.length)),   // the person's own Microsoft 365 / Outlook mailbox, through Graph
     jmap: (uri) => jmapCarrier(uri.slice('jmap:'.length)),   // a JMAP mailbox (Fastmail)
@@ -795,7 +800,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // (`stuck`), not as a route that is down.
   const track = (uri, c) => { const mark = (ok, err) => { if (err && err.status === 403 && boxedBase(uri) !== null) needsKey.add(uri); routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), at: Date.now() }); };
     return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0; try { const r = await c.list(); mark(true); if (listFailed.delete(uri)) clearWaits(uri); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); listFailed.add(uri); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
-  const resetKeys = () => { spaceKey = null; spaceKeyHex = null; nameKey = null; blobNames.clear(); if (hub) hub.reset(); for (const uri of [...made.keys()]) if (boxedBase(uri) !== null) made.delete(uri); };   // a new key opens a new box, and connected devices meet again under it
+  const resetKeys = () => { spaceKey = null; spaceKeyHex = null; nameKey = null; blobNames.clear(); if (hub) hub.reset(); for (const uri of [...made.keys()]) if (keyed(uri)) made.delete(uri); };   // a new key opens a new box, and connected devices meet again under it
   let blobApiRef = null;
   const syncState = { timer: null, busy: false, last: null, error: null, quarantined: 0, known: new Set(), policy: null };
   const made = new Map();
@@ -931,7 +936,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!r.raw.del) { out.kept.push({ uri: r.uri, why: 'this kind of place cannot be asked to remove anything' }); continue; }
       try {   // under the space key in use, and under each earlier one: a place may still hold the file as it was before a key change
         for (const k of [keyHex, ...(share.oldKeys || [])]) {
-          const raw = k === keyHex ? r.raw : N.sealedBlobNames(boxedBase(r.uri) !== null && !adapters[r.uri.slice(0, r.uri.indexOf(':'))] ? Object.assign(viaRelay(r.uri, k), { routeUri: boxedBase(r.uri) }) : made.get(r.uri), N.nameSealer(k));
+          const raw = k === keyHex ? r.raw : N.sealedBlobNames(keyed(r.uri) && !adapters[r.uri.slice(0, r.uri.indexOf(':'))] ? underKey(r.uri, k) : made.get(r.uri), N.nameSealer(k));
           for (const h of hashes) await records.remove(raw, k, h);
         }
         out.removed++;
@@ -1122,7 +1127,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      an old object is read under its own epoch and is NOT sent again: removing someone no longer means sealing and sending the whole history once more. This is for a route with no box of its own (a mailbox, a
      drive: whoever reaches the account reaches the route). A relay with boxes opens a new box for a new key, which is how a removed device is kept out of it, so history still goes there (`custody`). */
   const ringMade = new Map();
-  const ringable = (r) => !!share && !r.direct && !r.live && (share.oldKeys || []).length > 0 && boxedBase(r.uri) === null && made.has(r.uri);
+  const ringable = (r) => !!share && !r.direct && !r.live && (share.oldKeys || []).length > 0 && !keyed(r.uri) && made.has(r.uri);
   async function ringFor(r) {
     if (!ringable(r)) return [];
     const base = made.get(r.uri), out = [];
@@ -1230,7 +1235,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const p of behind) { const k = `${p.uri} ${step.key}`; if (p.old !== step.key || told.has(k)) continue; try { await send(N.segmentCarrier(p.carrier, key, keyId(step.key)), entries, used); told.add(k); } catch (e) { /* next pass */ } }
       for (const r of rs.filter((x) => !x.live)) {
         try {
-          const old = boxedBase(r.uri) !== null && !adapters[r.uri.slice(0, r.uri.indexOf(':'))] ? Object.assign(viaRelay(r.uri, step.key), { routeUri: boxedBase(r.uri) }) : r.raw, carrier = veiled(N.segmentCarrier(old, key, keyId(step.key), N.nameSealer(step.key), era.past), r.uri);
+          const old = keyed(r.uri) && !adapters[r.uri.slice(0, r.uri.indexOf(':'))] ? underKey(r.uri, step.key) : r.raw, carrier = veiled(N.segmentCarrier(old, key, keyId(step.key), N.nameSealer(step.key), era.past), r.uri);
           // on a route that keeps its old epoch (the key ring) what this device already put there under that key is not put there again: only what is new since (the key change itself, the grants, the revocations)
           const have = ringable(r) ? await heldUnder(carrier) : new Set();
           await send(carrier, entries.filter((e) => !have.has(e.id)), used); done = true;

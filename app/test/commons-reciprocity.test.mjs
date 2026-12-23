@@ -46,3 +46,7 @@ test('the member\'s client vouches on its own store with its token, and the toke
     assert.ok(seen.some(([u, h]) => u.startsWith(hostUrl) && h['x-hyphae-store'] === ownUrl));
   } finally { globalThis.fetch = real; await host.close(); await theirs.close(); }
 });
+
+test('more addresses that are not to be called, and no paths', () => {
+  for (const no of ['https://[fec0::1]', 'https://[2001::1]', 'https://[64:ff9b:1::1]', 'https://a.example/admin']) assert.equal(storeUrl(no), null, no);
+});
