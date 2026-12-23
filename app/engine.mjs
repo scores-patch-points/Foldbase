@@ -119,6 +119,9 @@ const LINK_DAYS = 7;   // a scoped link joins for a week unless asked otherwise:
 const weekFromNow = () => new Date(Date.now() + LINK_DAYS * 86400e3).toISOString();
 const DEVICE_INVITE_MINUTES = 10;   // a per-device invite is shown once and scanned once: it outlives the showing, not the day
 const soonFromNow = () => new Date(Date.now() + DEVICE_INVITE_MINUTES * 60e3).toISOString();
+/* A DEVICE LINK'S END IS THE END OF THE LINK, not of the device that came in by it. The other dated links (a person let in for an hour) end what they let in. A device link is told apart by what is signed:
+   the maker's own invitation, to everything, dated at most DEVICE_INVITE_MINUTES after it was made. `cap` is from verifyAccess, `madeAt` the time on its entry. */
+const isDeviceDoor = (cap, maker, madeAt) => !!cap.until && cap.grantedBy === maker && cap.writer === 'guest.*' && cap.scope.every((s) => s === '*') && Date.parse(cap.until) - Date.parse(madeAt) <= DEVICE_INVITE_MINUTES * 60e3 + 1000;
 const MIRROR = { ...GUEST, rights: ['read'] };   // a mirror may read everything and write nothing
 const TOR_WAIT_MS = 60_000;   // typed gap: how long one request over Tor is given (opening a way to an onion service alone can take many seconds)
 const inviteOf = (log, seed, pub, grant = GUEST) => `pharos-invite:1:${b64u(JSON.stringify({ log, seed, pub, ...grant }))}`;
@@ -328,7 +331,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // this device's judgement, and another device's word that a key is right would be no better than the log's.
   let verifiedMembers = {}; try { const v = await store.getSecret('verified-members'); if (v) verifiedMembers = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   const inferSigs = new Map();   // a serving node's card -> whether its signature is its key's: checked once (infer.mjs reads the cards at every look)
-  const mustWrite = () => { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys: it can look but not change anything, and never again as itself'); if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
+  const mustWrite = () => { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys: it can look but not change anything, and never again as itself'); if (share && share.removed) throw new core.PharosError('REMOVED', 'this device was removed from the space'); if (mirror) throw new core.PharosError('READ_ONLY', 'this device is a mirror: it can look but not change anything'); };
   // every revocation goes through here: pharos's revoke weaves the retraction BEFORE it signs it, so a key that refuses to sign (a dead device's) would
   // still leave an unsigned retraction in the log. The refusal comes first. (Typed gap, pharos access.mjs: sign before weaving, and this guard is not needed.)
   const retract = (id, why) => { mustWrite(); return A.revoke(h, root, id, why); };
@@ -448,14 +451,31 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const ids = open.filter((e) => wrote(e) || (!!e && e.kind === 'retract' && e.of.length > 0 && e.of.every((t) => wrote(byId.get(t))))).map((e) => e.id);
     return ids.length ? I.signIds(h, dev, ids).signed : 0;
   };
+  /* The maker's device gives whoever came in by a device link while it was open a grant of its own, with no end. A removed device, or a link taken back, has no grant left in `v.caps`, so nothing is given. */
+  const doorGrants = (caps, maker) => { const at = new Map(core.entries(h).map((e) => [e.id, e.at])), doors = new Map(caps.filter((c) => isDeviceDoor(c, maker, at.get(c.id))).map((c) => [c.subject, c])); return caps.filter((c) => doors.has(c.grantedBy) && c.writer === `guest.${String(c.subject).slice(0, 8)}.*` && at.get(c.id) <= doors.get(c.grantedBy).until); };
+  const awaitingMaker = (caps) => guest && doorGrants(caps, share.root).some((c) => c.subject === dev.pub);
+  const admitByDoor = (v) => {
+    if (guest || dead || !share || !root) return false;
+    let woven = false;
+    for (const c of doorGrants(v.caps, root.pub)) {
+      const lasting = (x) => x.subject === c.subject && x.grantedBy === root.pub && !x.from && !x.until;
+      if (v.caps.some(lasting)) continue;
+      // one taken back before cannot be given again word for word (a revocation is of the grant, not the entry): each new one says '*' once more
+      const before = core.entries(h).filter((e) => e.kind === 'capability' && e.body && lasting(e.body)).length;
+      A.grantCap(h, root, { subject: c.subject, writer: c.writer, scope: Array(before + 1).fill('*'), rights: c.rights.filter((r) => r !== 'grant' || rulesNow().add === 'members') });
+      v.caps.push({ subject: c.subject, grantedBy: root.pub, from: null, until: null }); woven = true;
+    }
+    if (woven) queueMicrotask(() => soon());   // not at once: the first recompute of an opening space comes before `soon` is made
+    return woven;
+  };
   const recompute = () => {
     keptAll.stale();
-    let v = A.verifyAccess(h, { roots }); if (signInTime(v)) v = A.verifyAccess(h, { roots });
+    let v = A.verifyAccess(h, { roots }); if (admitByDoor(v)) v = A.verifyAccess(h, { roots }); if (signInTime(v)) v = A.verifyAccess(h, { roots });
     const all = core.entries(h), byId = new Map(all.map((e) => [e.id, e])), wrong = W.misnamed(all, signedBy(), roots, v.caps);
     if (wrong.size) { const t = core.open(h.name, { writer: 'check', store: core.memoryStore(), frame: false }); core.appendTo(t, 'check.phr', all.filter((e) => !wrong.has(e.id))); v = A.verifyAccess(t, { roots }); }   // judged again without them: a retraction among them takes nothing back
     capsNow = v.caps; okSet = new Set(v.counted); waitingNow = new Set(v.waiting.map((w) => w.id)); sigOf = new Map();
     for (const e of all) if (e.kind === 'signature' && e.body) for (const id of Array.isArray(e.body.ids) ? e.body.ids : []) { if (!sigOf.has(id)) sigOf.set(id, e.body.sig); if (e.body.key === dev.pub && (!byId.has(id) || inMyName(byId.get(id).by))) mineIds.add(id); }   // signing for somebody's entry does not make it this device's
-    refused = new Set([...wrong, ...v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why) || (u.why === A.NOT_SEEN && !mineIds.has(u.id))).map((u) => u.id)]);
+    refused = new Set([...wrong, ...v.uncounted.filter((u) => NOT_ALLOWED.includes(u.why) || (u.why === A.NOT_SEEN && !mineIds.has(u.id))).filter((u) => !(u.why === 'capability expired' && mineIds.has(u.id) && awaitingMaker(v.caps))).map((u) => u.id)]);
     mirror = linkReads && !capsNow.some((c) => c.subject === dev.pub && c.rights.includes('write'));
     observeVerified(peerReluctance, { entries: all, counted: v.counted, uncounted: v.uncounted }); saveVerified();
   };
@@ -1566,6 +1586,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     }
     if (!core.fold(h).entries.some((e) => e.kind === 'capability' && e.body && e.body.subject === dev.pub)) {
       const inv = A.parseInvite(share.invite), K = I.keyFromSeed(inv.seed);
+      if (inv.until && inv.until < new Date().toISOString()) throw new core.PharosError('LINK_EXPIRED', 'this link has ended: ask for a new one');
       A.grantCap(h, K, { subject: dev.pub, writer: `guest.${devId}.*`, scope: inv.scope, rights: inv.rights, until: inv.until });
     }
     signNow(); recompute();
@@ -3104,6 +3125,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const said = new Set(), mayInvite = rulesNow().add === 'members';
     for (const c of caps) {
       if (!stay.has(c.subject) || !links.has(c.grantedBy)) continue;
+      if (c.until && caps.some((d) => d.subject === c.subject && d.grantedBy === root.pub && !d.from && !d.until)) continue;   // it holds one with no end
       const lane = `guest.${String(c.subject).slice(0, 8)}.*`, writer = I.covers(lane, c.writer) ? c.writer : I.covers(c.writer, lane) ? lane : null;
       if (writer === null) continue;   // a grant to speak in somebody else's name is not the device's to keep
       const g = { subject: c.subject, writer, scope: [...c.scope], rights: c.rights.filter((r) => mayInvite || r !== 'grant'), from: c.from || null, until: c.until || null }, k = JSON.stringify(g);
