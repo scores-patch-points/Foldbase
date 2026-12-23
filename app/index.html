@@ -3103,6 +3103,7 @@ function vConnections(){
     ];
     // other services, your own OAuth app and the like are for people who know what those are: they sit folded under Advanced
     const more='<details class="u-mt14"><summary class="note" style="cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px">Advanced</summary>'
+      +(byId.get('github')?'':CM.connectionCard(CM.serviceById('github'),null,h))
       +CM.connectionCard(CM.serviceById('custom'),null,h)
       +CM.connectionCard({...CM.serviceById('opencode'),template:true,id:'opencode+',name:'Another OpenCode server'},null,h)
       +'<div class="note u-mt10">To read Gmail, open Mail and sign in there.</div></details>';
@@ -3203,7 +3204,7 @@ function connUseChat(id){
   }catch(e){U.connmsg='Not chosen: '+(e&&e.message||e);}
   render();
 }
-/* start an OAuth sign-in: the code is checked (PKCE) and the client is ours or theirs, never a default */
+/* start an OAuth sign-in: the code is checked (PKCE) and the app is the person's own; Foldbase has none */
 async function connOAuth(id){
   try{
     const f=connFields(id),saved=CM.readConnection(localStorage,id);
@@ -3218,14 +3219,7 @@ async function connOAuth(id){
         clientId:(isTpl?f.client_id:(saved&&saved.client_id))||'',clientSecret:(isTpl?f.client_secret:(saved&&saved.clientSecret))||''};
       if(!pend.clientId)throw new Error('give the client id from your own app console');
       spec={authorize,token:tokenUrl,scope:pend.scope};
-    }else{
-      const svc=CM.serviceById(id);
-      const c=CM.clientFor(svc.oauth.client);
-      if(!c.id)throw new Error('add our client in config.js (EODB_GITHUB_CLIENT_ID), or connect with a personal access token above');
-      if(!c.secret)throw new Error('the client secret is missing too (config.js): without it the exchange cannot finish, so use a key or password instead');
-      pend={id,kind:'oauth2',serviceId:id,clientId:c.id,clientSecret:c.secret};
-      spec=svc.oauth;
-    }
+    }else throw new Error('Foldbase has no app of its own with that service: connect with a key, or set up your own app under Advanced');
     const redirect=new URL('oauth-callback.html',location.href).href;
     const state=CM.newState();
     const {verifier,challenge}=await CM.pkceCheck();
