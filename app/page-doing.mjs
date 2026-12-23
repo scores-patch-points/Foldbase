@@ -18,6 +18,9 @@ const WHO = {
   Yahoo: 'yahoo.com yimg.com', Yandex: 'yandex.ru yandex.com yandex.net yastatic.net', Criteo: 'criteo.com criteo.net', Taboola: 'taboola.com', Outbrain: 'outbrain.com', 'The Trade Desk': 'adsrvr.org', Xandr: 'adnxs.com', Magnite: 'rubiconproject.com', PubMatic: 'pubmatic.com', Quantcast: 'quantserve.com quantcast.com', Comscore: 'scorecardresearch.com', Chartbeat: 'chartbeat.com chartbeat.net', Nielsen: 'imrworldwide.com',
   Hotjar: 'hotjar.com hotjar.io', FullStory: 'fullstory.com', Mouseflow: 'mouseflow.com', 'Lucky Orange': 'luckyorange.com luckyorange.net', LogRocket: 'logrocket.com logrocket.io lr-ingest.com lr-ingest.io lr-in.com', Smartlook: 'smartlook.com smartlook.cloud', Inspectlet: 'inspectlet.com', Contentsquare: 'contentsquare.net contentsquare.com', 'Quantum Metric': 'quantummetric.com', 'Crazy Egg': 'crazyegg.com',
   Segment: 'segment.com segment.io', Mixpanel: 'mixpanel.com mxpnl.com', Amplitude: 'amplitude.com', Heap: 'heap.io heapanalytics.com', Optimizely: 'optimizely.com', 'New Relic': 'newrelic.com nr-data.net', Sentry: 'sentry.io sentry-cdn.com', Datadog: 'datadoghq.com datadoghq-browser-agent.com', Intercom: 'intercom.io intercom.com intercomcdn.com', Zendesk: 'zendesk.com zdassets.com', Klaviyo: 'klaviyo.com', OneTrust: 'onetrust.com cookielaw.org', TrustArc: 'trustarc.com', Stripe: 'stripe.com stripe.network', PayPal: 'paypal.com paypalobjects.com', Shopify: 'shopify.com shopifycdn.com', Cloudflare: 'cloudflare.com cloudflareinsights.com', Akamai: 'akamaihd.net go-mpulse.net', Fastly: 'fastly.net', jsDelivr: 'jsdelivr.net', Vimeo: 'vimeo.com vimeocdn.com', Spotify: 'spotify.com scdn.co', Dropbox: 'dropbox.com dropboxstatic.com',
+  // sites that serve their own pages from a second address, so that it is not called somebody else's
+  BBC: 'bbc.com bbc.co.uk bbci.co.uk', 'The New York Times': 'nytimes.com nyt.com', Wikimedia: 'wikipedia.org wikimedia.org wiktionary.org', eBay: 'ebay.com ebaystatic.com ebayimg.com', Netflix: 'netflix.com nflxext.com nflximg.net nflxvideo.net',
+  Piano: 'piano.io tinypass.com cxense.com', Permutive: 'permutive.com permutive.app',
 };
 const BY_DOMAIN = new Map(Object.entries(WHO).flatMap(([name, list]) => list.split(' ').map((d) => [d, name])));
 /** what these are sold for is recording a visit so that it can be played back */
@@ -41,11 +44,14 @@ const PRINTS = { canvas: 'drew text on a canvas and read the picture back', audi
 const ASKS = { media: 'your camera or microphone', geolocation: 'your location', notifications: 'to show notifications', 'clipboard-read': 'to read what you copied', 'display-capture': 'to see your screen', midi: 'your MIDI devices', pointerLock: 'to capture the pointer', fullscreen: 'to go full screen' };
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** those with a name first: they say more than an address does */
+const namedFirst = (owners) => [...owners].sort((a, b) => b.known - a.known);
+const UNNAMED = ' An unknown owner may be the site itself, using a second address.';
 const listed = (names) => (names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
 /** "3 companies", or "3 others" when one of them is somebody nobody here can name */
 const party = (owners) => count(owners.length, owners.every((o) => o.known) ? 'company' : 'other', owners.every((o) => o.known) ? 'companies' : 'others');
 /** one owner by name, or how many and which */
-const some = (owners, does) => (owners.length === 1 ? `${inWords(owners[0])[0].toUpperCase()}${inWords(owners[0]).slice(1)} ${does}.` : `${party(owners)} ${does}: ${listed(owners.map(inWords))}.`);
+const some = (owners, does) => (owners.length === 1 ? `${inWords(owners[0])[0].toUpperCase()}${inWords(owners[0]).slice(1)} ${does}.` : `${party(owners)} ${does}: ${listed(namedFirst(owners).map(inWords))}.`);
 const inWords = (o) => (o.known ? o.name : `an ${o.name[0].toLowerCase()}${o.name.slice(1)}`);
 
 /**
@@ -76,7 +82,7 @@ export function tell(raw) {
 
   // ---- the sentences: who sees what you type, and who records the visit, before anything else
   const typing = flagged('keys');
-  if (typing.length) lines.push({ id: 'keys', tone: 'bad', text: some(typing, 'can see what you type here'), detail: 'A script of theirs listens for keys on this page, so it is told what you press. That is what was seen: not whether they keep it or send it anywhere.' });
+  if (typing.length) lines.push({ id: 'keys', tone: 'bad', text: some(typing, 'can see what you type here'), detail: 'A script of theirs listens for keys on this page, so it is told what you press. That is what was seen: not whether they keep it or send it anywhere.' + (typing.every((g) => g.known) ? '' : UNNAMED) });
   if (recorders.size) lines.push({ id: 'recorder', tone: 'bad', text: `${recorders.size === 1 ? 'A session recorder is' : `${recorders.size} session recorders are`} on this page: ${listed([...recorders])}.`, detail: 'These are made to record a visit (moves, clicks, scrolling, sometimes typing) so it can be played back. This page contacted them. What they recorded was not seen.' });
   if (!typing.length && raw.deep) lines.push({ id: 'keys', tone: 'good', text: 'No other company\u2019s script was listening for what you type when this was checked.', detail: 'A script this site serves from its own address counts as the site\u2019s, whoever wrote it.' });
   const prints = [...groups.values()].filter((g) => g.flags.has('print')), others = prints.filter((g) => !g.first);
@@ -84,7 +90,7 @@ export function tell(raw) {
   else if (raw.deep) lines.push(raw.fromStart ? { id: 'print', tone: 'good', text: 'None of the fingerprinting checked for was seen.', detail: 'Checked: canvas pictures, sound, fonts measured on a canvas, the graphics chip, and several facts about the computer read together. There are other ways.' } : { id: 'print', tone: 'ask', text: 'Not checked for fingerprinting yet: that has to be watched from the moment the page loads.', detail: '' });
   for (const a of new Set((raw.asked || []).map((x) => x.permission))) if (ASKS[a]) lines.push({ id: `ask-${a}`, tone: 'note', text: `This page asked ${ASKS[a].startsWith('to ') ? ASKS[a] : `for ${ASKS[a]}`}.`, detail: '' });
   const reached = [...groups.values()].filter((g) => !g.first && g.rows.some((r) => r.what === 'Talking to'));
-  if (reached.length) lines.push({ id: 'talk', tone: 'note', text: `This page contacted ${reached.length === 1 ? inWords(reached[0]) : `${party(reached)}: ${listed(reached.map(inWords))}`}.`, detail: 'Whoever answers sees the network address this tab comes from. What was sent was counted, not read.' });
+  if (reached.length) lines.push({ id: 'talk', tone: 'note', text: `This page contacted ${reached.length === 1 ? inWords(reached[0]) : `${party(reached)}: ${listed(namedFirst(reached).map(inWords))}`}.`, detail: 'Whoever answers sees the network address this tab comes from. What was sent was counted, not read.' + (reached.every((g) => g.known) ? '' : UNNAMED) });
   else if ((raw.talk || []).length) lines.push({ id: 'talk', tone: 'good', text: 'This page contacted nobody but the site itself.', detail: '' });
   const cookies = (raw.cookies || []).length, holders = [...groups.values()].filter((g) => g.rows.some((r) => r.what === 'Remembering')), kept = [...groups.values()].flatMap((g) => g.rows).filter((r) => r.stored).length;
   if (cookies || kept) lines.push({ id: 'keep', tone: 'note', text: `This tab holds ${[cookies ? count(cookies, 'cookie') : '', kept ? 'other stored data' : ''].filter(Boolean).join(' and ')}, from ${holders.every((g) => g.first) ? 'this site' : count(holders.length, 'owner')}.`, detail: 'Shared with the pages opened from this tab, and gone when the last of them closes, except a sign-in you keep.' });

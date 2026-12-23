@@ -22,6 +22,13 @@ test('typing: counted by company, named, first in the list; the detail says it w
   assert.match(said({ listeners: [key('https://a.nobody.test/x'), key('https://static.hotjar.com/a.js')] }).lines[0].text, /^2 others can see/, 'someone unknown is not called a company');
 });
 
+test('a site\'s own second address is not called somebody else\'s; where it is not known, that is said; names come before addresses', () => {
+  assert.equal(ownerOf('https://static.files.bbci.co.uk/a.js', 'https://www.bbc.com/news').first, true);
+  const r = said({ listeners: [key('https://a.nobody.test/x'), key('https://static.hotjar.com/a.js')] });
+  assert.equal(r.lines[0].text, '2 others can see what you type here: Hotjar and an unknown owner (nobody.test).'); assert.match(r.lines[0].detail, /may be the site itself/);
+  assert.doesNotMatch(said({ listeners: [key('https://static.hotjar.com/a.js')] }).lines[0].detail, /may be the site itself/);
+});
+
 test('what is not said: a frame\'s own listening, the site\'s own, a mouse listener, or anything that could not be looked at', () => {
   const quiet = said({ listeners: [key('https://ad.doubleclick.net/f', { top: false, frame: 'https://ad.doubleclick.net/f' }), key('https://shop.test/own.js'), key('https://static.hotjar.com/a.js', { type: 'mousemove' })] });
   assert.match(line(quiet, 'keys'), /^No other company/);
