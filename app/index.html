@@ -72,6 +72,7 @@ import * as Paths from './paths.mjs';window.EODB_PATHS=Paths;
 import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Screen from './screen.mjs';window.EODB_SCREEN=Screen;
 import * as Doors from './ai-doors.mjs';window.EODB_DOORS=Doors;
+import * as Far from './remote-chat.mjs';window.EODB_FAR=Far;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
 import * as Gdrive from './gdrive.mjs';window.EODB_GDRIVE=Gdrive;
@@ -3773,7 +3774,7 @@ async function wizNext(){const w=U.wiz;if(!w||!EODB_NETUI.canContinue(w))return;
  NETC={};U.wiz=EODB_NETUI.nextStep(w);if(U.wiz.step==='done'){refreshLog();D=fold();render();NETC={};}wizRender();}
 async function wizServer(k){if(!U.wiz)return;U.wiz.serverHow=k;wizRender();const box=document.getElementById('wizserver'),C=EODB_NETUI.COPY.places.server;if(!box)return;
  if(k==='browser'){box.innerHTML='<div class="note">'+esc(C.browserHow)+'</div>';return;}
- try{const l=ENGINE.role==='founder'?await ENGINE.share({routes:DEFAULT_ROUTES}):'';box.innerHTML='<div class="note">'+esc(C.programHow)+'</div>'+copyRow('node app/headless.mjs --dir ~/foldbase --passphrase "choose-one" --join "'+l+'"');}
+ try{const l=ENGINE.role==='founder'?(await ENGINE.deviceLink({routes:DEFAULT_ROUTES,name:'Program'})).link:'';box.innerHTML='<div class="note">'+esc(C.programHow)+' Run it within ten minutes: the link adds one device of yours.</div>'+copyRow('node app/headless.mjs --dir ~/foldbase --passphrase "choose-one" --join "'+l+'"');}
  catch(e){box.innerHTML='<div class="note">'+esc(String(e&&e.message||e))+'</div>';}}
 /* a bridge on this computer: a small program that reaches what a browser cannot (a radio mesh, a cloud with its own sign-in) and speaks to this page as a mailbox. Its route belongs to this device only (engine addLocalRoute): never in the log, a link, or another member's list. */
 function copyRow(v){return '<div style="display:flex;gap:8px;margin-top:6px"><input class="txt mono" readonly value="'+esc(v)+'" aria-label="Command to copy" onclick="this.select()"><button type="button" class="b" data-v="'+esc(v)+'" onclick="navigator.clipboard.writeText(this.dataset.v)">Copy</button></div>';}
@@ -4812,11 +4813,30 @@ async function fileCards(q,view,said,onChunk){
  if(!places.length)return null;
  if(onChunk)onChunk(said);
  return {answer:said,cites:[],checks:[],sources:found.sources,account:{mode:'tell',asked:'person',parts:[{standing:'gap',said:true,text:said},...places],refused:[]}};}
+/* ---- a model on another device (remote-chat.mjs): one line says where answers come from, one switch shares this computer's model ---- */
+let HERE=null,SHARE_SAID='';   // HERE: can this device answer by itself (null: not yet asked)
+const farSaved=()=>{try{return localStorage.getItem('eodb-chat-model')||'';}catch{return'';}};
+function farPick(v){try{localStorage.setItem('eodb-chat-model',v);}catch{}render();}
+async function farShare(on){SHARE_SAID=on?'Looking for a model on this computer…':'';render();SHARE_SAID=await EODB_FAR.share(ENGINE,on);render();}
+function farBar(){if(!window.EODB_FAR||!ENGINE)return'';
+ if(ENGINE.mirror)return '<div class="note" style="padding:4px 12px">This device can only look, so it cannot send a question. The owner of this space can add it under Devices.</div>';
+ READER.available().then(v=>{if(!!v!==HERE){HERE=!!v;if(U.sel==='chat')render();}});
+ const models=EODB_FAR.offers(ENGINE),far=EODB_FAR.chosen(models,farSaved(),HERE!==false);
+ const opts=(HERE!==false?'<option value="here"'+(far?'':' selected')+'>This device</option>':'')+models.map(m=>'<option value="'+esc(m)+'"'+(m===far?' selected':'')+'>'+esc(m)+' on a connected device</option>').join('');
+ return '<div class="note" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:4px 12px">'
+  +(opts?'<label>Answers from <select class="txt" style="width:auto" onchange="farPick(this.value)">'+opts+'</select></label>':'<span>No model can be reached. On a computer that has one, open this space and switch on sharing.</span>')
+  +'<label><input type="checkbox" '+(EODB_FAR.sharing()?'checked':'')+' onchange="farShare(this.checked)"> Share this computer\'s model (anyone in this space can ask it, while this page is open)</label>'
+  +(SHARE_SAID?'<span>'+esc(SHARE_SAID)+'</span>':'')+'</div>';}
 async function ask(q,att,c,onChunk){
  if(U.chatBackend==='code')return await askCode(q,att,c,onChunk);
  if(U.chatBackend==='agent')return await askAgent(q,att,onChunk);
  const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
- if(!await READER.available())return gap('The chat is not running on this device.');
+ const local=await READER.available(),far=window.EODB_FAR&&EODB_FAR.chosen(EODB_FAR.offers(ENGINE),farSaved(),local);
+ if(far){if(onChunk)onChunk('Asking '+far+' on a connected device…');
+  try{const answer=await EODB_FAR.chatFar(ENGINE,{model:far,history:c&&c.msgs,q,files:att&&att.length?attachFacts(att):[]});
+   return {answer,cites:[],checks:[],account:Chat.follows(answer,[],'answered by '+far+' on a connected device')};}
+  catch(e){return gap('The other device did not answer: '+String(e&&e.message||e));}}
+ if(!local)return gap('The chat is not running on this device, and no connected device is offering a model.');
  if(att&&att.some(a=>a.kind==='table'))return gap('The chat cannot read tables yet.');
  const view=await chatGiven(q,att);
  let r;try{r=await READER.ask(q,view,chatKey()+':'+(att||[]).map(a=>a.id).join(','),{voice:talking()});}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}
@@ -4832,7 +4852,7 @@ function chatListLeft(){U.clist=false;if(history.state&&history.state.clist)hist
 addEventListener('popstate',()=>{if(U.sel==='chat'&&U.clist&&!(history.state&&history.state.clist)){U.clist=false;render();}});
 function vChat(){const c=curChat();
  const hd='<div class="chead"><button class="cicon sm cback" title="Conversations" aria-label="Conversations" onclick="chatList(true)">'+ic('arrow-left')+'</button><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+'<span class="copts">'+(c&&D.projects.length&&!ENGINE.mirror?'<button class="chipb" onclick="projectSheet(\''+c.id+'\')">'+ic('folder-open')+' Project</button>':'')+talkToggle()+codeChip()+voiceChip()+siteToggle()+'</span><button class="cicon sm cmore" title="Chat options" aria-label="Chat options" onclick="this.closest(\'.chead\').classList.toggle(\'opts\')">'+ic('dots')+'</button></span></div>';
- return '<div class="cwrap'+(U.clist?' listing':'')+'"><nav class="clist" aria-label="Conversations"><div class="clhead"><button class="b p" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+chatListHtml()+'</div></nav><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
+ return '<div class="cwrap'+(U.clist?' listing':'')+'"><nav class="clist" aria-label="Conversations"><div class="clhead"><button class="b p" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+chatListHtml()+'</div></nav><div class="cmain">'+farBar()+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
 function cqKey(e){if(e.key==='Enter'&&!e.shiftKey){if(e.isComposing||e.keyCode===229)return;e.preventDefault();askSend();}}
