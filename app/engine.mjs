@@ -63,6 +63,7 @@ import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { makePulse } from './pulse.mjs';
 import { watchRelay } from './push-watch.mjs';
 import * as Delta from './delta.mjs';
+import { webdavCarrier } from './webdav-carrier.mjs';
 import { deviceCode, sameCode, stillVerified } from './keys/ins-figure/welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
 import { bulkOf } from './hyphae/bulk.mjs';
@@ -529,7 +530,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const mailboxUnder = (uri, keyHex) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => keyHex || (share && share.key) }); };
   /** the route as it was reached under an earlier key: the box that key opens */
   const underKey = (uri, k) => Object.assign(openBox(uri) ? mailboxUnder(uri, k) : viaRelay(uri, k), { routeUri: boxedBase(uri) ?? uri });
+  // sign-ins for WebDAV folders: kept with this device's secrets, never in the log, a link or a file (each device gives its own)
+  let davSignIns = {}; try { const v = await store.getSecret('webdav-signins'); if (v) davSignIns = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   const rawAdapters = {
+    webdav: (uri) => webdavCarrier(uri.slice('webdav:'.length), { auth: () => davSignIns[uri.slice('webdav:'.length)] }),
     relay: (uri) => viaRelay(uri),
     http: (uri) => viaRelay(uri),
     mailbox: (uri) => mailboxUnder(uri),   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
@@ -2160,6 +2164,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await saved; if (on) await syncOnce();
     },
     /** add a way of reaching this space; linked devices learn it from the log, so they have it before another way fails */
+    /** this device's sign-in for the folder of a `webdav:` route (null forgets it). Set it before adding the route. */
+    async setDavSignIn(uri, signIn) {
+      const at = String(uri).slice('webdav:'.length);
+      if (signIn) davSignIns[at] = { user: String(signIn.user), password: String(signIn.password) }; else delete davSignIns[at];
+      await store.putSecret('webdav-signins', te.encode(JSON.stringify(davSignIns)));
+    },
     async addRoute(uri, first = []) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can add a route');
       if (!share) await space.share({ routes: first });
