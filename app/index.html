@@ -70,6 +70,7 @@ import * as Pull from './pull.mjs';window.EODB_PULL=Pull;
 import * as Media from './media.mjs';window.EODB_MEDIA=Media;
 import * as Paths from './paths.mjs';window.EODB_PATHS=Paths;
 import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
+import * as Screen from './screen.mjs';window.EODB_SCREEN=Screen;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
 import * as Gdrive from './gdrive.mjs';window.EODB_GDRIVE=Gdrive;
@@ -1621,9 +1622,7 @@ function asText(b){if(!b.length)return '';const n=Math.min(b.length,65536);let c
 const u16=(b,o,le=true)=>le?b[o]|b[o+1]<<8:b[o]<<8|b[o+1],u32=(b,o,le=true)=>(le?(b[o]|b[o+1]<<8|b[o+2]<<16|b[o+3]<<24):(b[o]<<24|b[o+1]<<16|b[o+2]<<8|b[o+3]))>>>0;
 function entropy(b){const n=Math.min(b.length,1<<20);if(!n)return 0;const c=new Array(256).fill(0);for(let i=0;i<n;i++)c[b[i]]++;let e=0;for(const x of c)if(x){const p=x/n;e-=p*Math.log2(p);}return Math.round(e*100)/100;}
 function strings(b,min=6,max=12){const out=[];let cur='';const n=Math.min(b.length,1<<20);for(let i=0;i<n;i++){const c=b[i];if(c>=32&&c<127)cur+=String.fromCharCode(c);else{if(cur.length>=min)out.push(cur.slice(0,80));cur='';if(out.length>=max)break;}}if(cur.length>=min&&out.length<max)out.push(cur.slice(0,80));return out;}
-/* personal-information scan (counts only, the values never go in the log) */
-function piiScan(t){const c={};const add=(k,re)=>{const m=t.match(re);if(m&&m.length)c[k]=m.length;};
- add('email',/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g);add('phone',/(?<!\d)(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?!\d)/g);add('ssn_shape',/(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)/g);add('card_shape',/(?<!\d)(?:\d[ -]?){15}\d(?!\d)/g);return c;}
+/* personal-information scan: screen.mjs, so that another device can run it again */
 /* text setting (what Tschichold reads: how the bytes were set), kept light */
 function setting(t,norm){const crlf=(t.match(/\r\n/g)||[]).length,lf=(t.match(/\n/g)||[]).length-crlf,lines=t.split(/\r?\n/);const lens=lines.map(l=>l.length).filter(Boolean).sort((a,b)=>a-b);
  const p90=lens.length?lens[Math.floor(lens.length*0.9)]:0,wrapped=lens.length>10&&p90>=50&&p90<=100&&lens.filter(x=>x>=p90-3).length/lens.length>0.25;
@@ -1706,7 +1705,7 @@ async function readFile(bytes,name,type,opts){const norm=!(opts&&opts.raw);const
   if((k==='mp4'||k==='mov'||k==='m4a')&&r.facts&&r.facts.seconds==null){const p=await mediaProbe(bytes,sn.mime);if(p)Object.assign(r.facts,p);}
  }catch(e){r={tier:'kept',facts:{readError:String(e.message||e).slice(0,100)}};}
  r.facts.entropy=entropy(bytes);if(r.tier==='kept'){r.facts.printableStrings=strings(bytes);}
- const flags=[];if(text){const p=piiScan(text);if(Object.keys(p).length){r.facts.possiblePersonalInfo=p;flags.push('pii');}}
+ const flags=[];if(text){const p=EODB_SCREEN.piiScan(text);if(Object.keys(p).length){r.facts.possiblePersonalInfo=p;flags.push('pii');}}
  if(r.facts.gps)flags.push('gps');if(r.facts.encrypted)flags.push('encrypted');if(r.facts.comments)flags.push('comments');
  if(r.facts.entropy>7.6&&r.tier==='kept')flags.push('compressed-or-encrypted');
  return {kind:(k==='zip'&&r.facts.container)||k,mime:sn.mime,tier:r.tier,facts:r.facts,flags,frame,frameId,text};}
@@ -1714,7 +1713,7 @@ async function readFile(bytes,name,type,opts){const norm=!(opts&&opts.raw);const
 async function ingest(fileEntry,opts){const b=BLOBS.get(fileEntry.hash);if(!b)return null;const rd=await readFile(b.bytes,fileEntry.name,fileEntry.type,opts);let textHash=null,text=null;
  if(rd.text&&rd.text.length){text=enc.encode(rd.text);textHash=await sha(text);}
  // the entry goes in before the text's bytes, so that a sync already knows they are stored where the file is
- const e=appendQ('read',{ws:fileEntry.ws,hash:fileEntry.hash,of:fileEntry.eid,kind:rd.kind,mime:rd.mime,tier:rd.tier,frame:rd.frame,frameId:rd.frameId,facts:rd.facts,flags:rd.flags,textHash});
+ const e=appendQ('read',{ws:fileEntry.ws,hash:fileEntry.hash,of:fileEntry.eid,kind:rd.kind,mime:rd.mime,tier:rd.tier,frame:rd.frame,frameId:rd.frameId,facts:rd.facts,flags:rd.flags,textHash,...EODB_SCREEN.stamp()});
  if(text)BLOBS.set(textHash,{bytes:text,type:'text/plain'});
  return e;}
 const READS=h=>D.reads[h]||[];
