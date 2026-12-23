@@ -3985,7 +3985,8 @@ function vVersion(){if(RUNNING===null){RUNNING=false;EODB_VERSIONS.running().the
 addEventListener('beforeinstallprompt',(e)=>{e.preventDefault();window.__PWA_INSTALL=e;if(U.sel==='profile')render();});
 async function installApp(){const e=window.__PWA_INSTALL;window.__PWA_INSTALL=null;try{if(e){e.prompt();await e.userChoice;}}catch(err){}render();}
 window.installApp=installApp;
-function offerUpdate(){if(document.getElementById('upbar'))return;const b=document.createElement('button');b.id='upbar';b.textContent=window.EODB_CANT_SAVE?'A new version is ready. Updating erases what is on this page.':'A new version is ready. Tap to update.';b.onclick=()=>location.reload();document.body.appendChild(b);}
+function offerUpdate(release){if(document.getElementById('upbar'))return;const b=document.createElement('button');b.id='upbar';b.textContent=window.EODB_CANT_SAVE?'A new version is ready. Updating erases what is on this page.':'A new version is ready. Tap to update.';b.onclick=()=>location.reload();
+ if(release){b.textContent='A new version has been approved. Tap to see what changes.';b.onclick=()=>{location.href='./versions.html';};}document.body.appendChild(b);}
 function startUpdates(){window.EODB_CHECK=EODB_VERSIONS.autoUpdate({
  // never in the middle of something: typing, an open sheet, live video, a recording, or changes not yet saved here
  quiet:()=>{const a=document.activeElement;return !PLAYER&&!VIEW.n&&!REC&&!document.getElementById('modal').classList.contains('on')&&!(a&&(a.isContentEditable||/^(INPUT|TEXTAREA)$/.test(a.tagName)))&&!ENGINE.report().unpersisted;},   // regex-ok: element names
