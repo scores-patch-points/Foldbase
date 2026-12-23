@@ -43,6 +43,9 @@ const jsonBody = async (req) => {
 };
 
 /* ---- the routes. One list: it is also what /openapi.json is written from. ---- */
+// On a lease (session.mjs: FOLDBASE_LEASE) a route answers only if it goes through callTool, which applies the lease: `open` routes, `tool` routes with
+// no `run` of their own, and a `leased` handler. Anything else is refused, so a route added later is closed until it says how the lease holds there.
+const onLease = (session) => !!(session.o.leaseFile || session.o.gated);
 const current = async (session) => { const space = await session.get(); if (space.report().share?.removed) throw new Refused('the owner of this space has cut this server off', 403); return space; };
 const tables = async (session) => D.model(await current(session)).tables;
 const rowsByName = (t, rows) => rows.map((r) => Object.fromEntries(t.columns.map((c) => [c.name, r.v[c.id]])));
@@ -64,6 +67,7 @@ export const ROUTES = [
   { method: 'GET', path: '/api/tables', summary: 'Tables with their columns and row counts',
     run: async ({ session, res }) => { const m = D.model(await current(session)); send(res, 200, { tables: m.tables.map((t) => ({ name: t.name, id: t.id, ws: t.ws, database: m.databaseName(t.ws), columns: t.columns.map((c) => ({ name: c.name, type: c.type })), rows: t.rows.length })) }); } },
   { method: 'GET', path: '/api/tables/{table}', summary: 'The rows of one table, keyed by field name, with their ids (all of them unless `limit` is given)', query: ['limit', 'offset'],
+    leased: async ({ session, res, params, query }) => send(res, 200, await callTool(session, 'query', { ...Object.fromEntries(query), table: params.table })),
     run: async ({ session, res, params, query }) => {
       const all = await tables(session), t = all.find((x) => x.name === params.table) || all.find((x) => x.id === params.table);
       if (!t) throw new Refused(`no table "${params.table}"`, 404);
@@ -185,6 +189,7 @@ export function apiServer(session, { ctx = {}, auth = true, token, allowOrigins 
   async function webhook(req, res, hook) {
     if (webhooksNeedWrite && session.writeRefusal()) throw new Refused('a webhook writes to the space: this server takes them only when started with --write', 403);
     if (!webhooks) throw new Refused('not found', 404);
+    if (onLease(session)) throw new Refused('not on a lease: a webhook writes to the space and runs automations', 403);
     if (req.method !== 'POST') throw new Refused('send a webhook with POST', 405);
     if (fromAnotherPage(req)) throw new Refused('webhooks are not taken from web pages', 403);
     const space = await current(session);
@@ -213,7 +218,9 @@ export function apiServer(session, { ctx = {}, auth = true, token, allowOrigins 
       if (!found.route?.open && auth && !same(bearer(req) ?? '', key)) return send(res, 401, { error: 'a token is needed: Authorization: Bearer <the token in the api-token file>' }, undefined, { 'www-authenticate': 'Bearer' });
       if (!found.route) throw new Refused(found.otherMethod ? 'that address does not take this method' : 'not found', found.otherMethod ? 405 : 404);
       const { route, params } = found;
-      if (route.run) return await route.run({ session, req, res, params, query: url.searchParams, auth });
+      const run = onLease(session) && !route.open ? route.leased : route.run;
+      if (!run && route.run) throw new Refused('not on a lease: a lease releases space_overview and query only (GET /api/overview, GET /api/tables/{handle})', 403);
+      if (run) return await run({ session, req, res, params, query: url.searchParams, auth });
       const args = route.method === 'GET' ? Object.fromEntries(url.searchParams) : await jsonBody(req);
       if (route.tool === 'search' && args.q !== undefined) { args.text ??= args.q; delete args.q; }
       return send(res, 200, await callTool(session, route.tool, { ...args, ...params }));
