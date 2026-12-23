@@ -269,7 +269,7 @@ export function admission(inner, h, keptFn, roots = {}) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '' } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
@@ -522,7 +522,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const rawAdapters = {
     relay: (uri) => viaRelay(uri),
     http: (uri) => viaRelay(uri),
-    mailbox: (uri) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), spaceKey: () => share && ((share.oldKeys || [])[0] || share.key) }); },   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
+    mailbox: (uri) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => share && ((share.oldKeys || [])[0] || share.key) }); },   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
     lora: (uri) => viaRelay(uri),
     outlook: (uri) => outlookCarrier(uri.slice('outlook:'.length)),   // the person's own Microsoft 365 / Outlook mailbox, through Graph
     jmap: (uri) => jmapCarrier(uri.slice('jmap:'.length)),   // a JMAP mailbox (Fastmail)

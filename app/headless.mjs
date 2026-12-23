@@ -67,6 +67,7 @@ const open = () => openSpace({
   cells, names, passphrase,
   join: flags.join || undefined,
   autosync: true, syncMs, reach,
+  myStore: String(flags['my-store'] || process.env.EODB_MY_STORE || ''),   // --my-store https://host#token: a store of this node's own, offered to the stores it uses (commons-reciprocity.mjs)
   idlePace: flags['idle-pace'] ? true : false,   // --idle-pace: a device that finds nothing looks up to 4 times less often (app/pacing.mjs); off unless asked
   // Node-only routes: direct:tcp://host:port, reticulum:<destination hash>, lxmf:<address>?tag=<hex> (through THIS node's own LXMF daemon)
   adapters: { direct: directAdapter, reticulum: reticulumAdapter, lxmf: lxmfAdapterVia(String(flags['lxmf-bridge'] || process.env.EODB_LXMF_BRIDGE || '127.0.0.1:7772')) },

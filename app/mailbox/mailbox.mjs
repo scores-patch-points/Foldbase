@@ -17,7 +17,7 @@
 import http from 'node:http';
 import { parseAllow, allows, clientAddress } from '../gate.mjs';
 import * as Work from '../relay-work.mjs';
-import { PASS_HEADER, boxOf } from '../keys/def-ground/box.mjs';
+import { PASS_HEADER, STORE_HEADER, boxOf } from '../keys/def-ground/box.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -92,7 +92,7 @@ export async function serve(opts = {}) {
   const key = loadKey(opts, datadir);
   const token = opts.token || process.env.MAILBOX_TOKEN || null;                     // CHANGE (1)
   const cors = !!opts.cors, maxObject = opts.maxObject || MAX_OBJECT;                 // CHANGE (2), (4)
-  const CORS = cors ? { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': `Authorization, Content-Type, ${Work.WORK_HEADER}, ${PASS_HEADER}`, 'Access-Control-Max-Age': '600' } : {};
+  const CORS = cors ? { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': `Authorization, Content-Type, ${Work.WORK_HEADER}, ${PASS_HEADER}, ${STORE_HEADER}`, 'Access-Control-Max-Age': '600' } : {};
   const private_ = !!opts.private;
   const W = opts.open || opts.winter ? Work.settings(opts.work || {}) : null;   // CHANGE (7): a mailbox nobody owns
   let used = walk(objectsDir).reduce((n, o) => n + o.size, 0);
@@ -101,6 +101,8 @@ export async function serve(opts = {}) {
   if (W) for (const o of walk(path.join(objectsDir, 'box'))) { const b = o.name.split('/')[0]; held.set(b, (held.get(b) || 0) + o.size); }
   let line = null, lineAt = 0;
   const usual = () => { if (Date.now() - lineAt >= (opts.lineMs ?? 60_000)) { line = Member.lineOf([...held.values()]); lineAt = Date.now(); } return line; };
+  const Back = W ? (await import('../commons-reciprocity.mjs')).reciprocity({ datadir, usual, ...(opts.send ? { send: opts.send } : {}), ...(opts.roundMs ? { everyMs: opts.roundMs } : {}) }) : null;
+  const vouches = path.join(datadir, 'vouch');   // the boxes this store's owner says it is theirs for
   // CHANGE (8): loaded only when asked for, so that a mailbox installed on its own still starts
   const store = opts.winter ? (await import('../commons-winter.mjs')).winter({ datadir, ceiling: opts.winter, held: () => used, ...(opts.everyMs ? { everyMs: opts.everyMs } : {}), ...(opts.statfs ? { statfs: opts.statfs } : {}) }) : null;
   const quotaNow = () => (store ? store.quota() : opts.quota || 1_000_000_000_000);   // 1 TB
@@ -124,6 +126,14 @@ export async function serve(opts = {}) {
       if (u === '/health' && !mine) return send(res, 200, { ok: true });
       if (u === '/health') return send(res, 200, { ok: true, ...(store ? { winter: store.state().state } : {}), quota, used, free: Math.max(0, quota - used), objects: walk(objectsDir).length, keyFile: path.join(datadir, 'master.key') });
       if (u === '/') return send(res, 200, { routes: ['PUT /v1/objects/:name', 'GET /v1/objects/:name', 'GET /v1/list?prefix=', 'DELETE /v1/objects/:name', 'GET /health'] });
+
+      const v = u.match(/^\/v1\/vouch\/([0-9a-f]{64})$/);   // regex-ok: a box id
+      if (v) {
+        const at = path.join(vouches, v[1]);
+        if (req.method === 'GET') return fs.existsSync(at) ? send(res, 200, { vouched: true }) : fail(res, 404, 'not vouched for');
+        if (req.method === 'PUT') { req.resume(); if (!mine) return fail(res, 401, 'token required'); fs.mkdirSync(vouches, { recursive: true }); fs.writeFileSync(at, ''); return send(res, 201, { vouched: true }); }
+        return fail(res, 405, 'method not allowed');
+      }
 
       if (u === '/v1/list') {
         const box = mine || !W ? null : await boxOf(req.headers[PASS_HEADER]);   // CHANGE (9)
@@ -159,8 +169,9 @@ export async function serve(opts = {}) {
             const no = (code, message) => { req.resume(); fail(res, code, message); };
             if (!Number.isSafeInteger(declared) || declared < 0) return no(411, 'length required');
             if (declared > maxObject) return no(413, `object over ${maxObject} bytes`);
-            const L = { totalBytes: quota, boxes: 0 }, bits = Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + declared);
+            const L = { totalBytes: quota, boxes: 0 }, bits = Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + declared - Back.given(box));
             if (!Work.paysFor(req.headers[Work.WORK_HEADER], { box: 'mailbox', name, size: declared, bits, now: Date.now() })) { req.resume(); return send(res, 428, Buffer.from(Work.ask(bits, Date.now()))); }
+            if (req.headers[STORE_HEADER]) Back.claim(box, req.headers[STORE_HEADER]);   // only from a put that paid its work
             if (Work.room(W, L, { size: declared, total: used, paid: true })) return no(413, 'quota exceeded');
           }
           const chunks = []; let size = 0, over = false;
@@ -201,7 +212,7 @@ export async function serve(opts = {}) {
   });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(opts.port || 0, opts.host || '127.0.0.1', () => resolve({ port: server.address().port, close: () => new Promise((r) => { store?.stop(); server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); }) }));
+    server.listen(opts.port || 0, opts.host || '127.0.0.1', () => resolve({ port: server.address().port, close: () => new Promise((r) => { store?.stop(); Back?.stop(); server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); }) }));
   });
 }
 
