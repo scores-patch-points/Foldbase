@@ -1,9 +1,10 @@
 // A form's reply is sealed to the form's key with X-Wing (X25519 + ML-KEM-768), the same hybrid the device keys use, not with P-256 (PQ-FOLD-2026-12-22.md, F3; the last classical key agreement, named as the one
 // exception in no-classical-kex.test.mjs). Written BEFORE the change (red first). EXPLORATORY: one machine. The key is a plain string "xw1." and hex; the private half is 32 bytes of hex; a reply is
-// version 2 | KEM ciphertext | iv | AES-GCM, padded up to a standard size first. The page that runs in a visitor's browser loads the key-exchange code from a URL when it is needed (the standalone page cannot hold it).
+// version 2 | KEM ciphertext | iv | AES-GCM, padded up to a standard size first. The page that runs in a visitor's browser holds the key-exchange code itself (vendor/forms/kem.min.js): the inbox servers let a page run only what is written in it.
 // What this does NOT show: that X-Wing is secure (it is a published construction, vendored), the cost in a real browser, or anything about the inbox server or the visitor's network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as KEM from '../vendor/pharos/vendor/noble-pq/hybrid.js';
 import { newInboxKey, sealReply, openSealed, openReply, buildPage } from '../forms.mjs';
 
@@ -38,10 +39,13 @@ test('FORM e: every reply of the same size looks the same size, and two seals of
   const k = await newInboxKey(), a = await sealReply(k.pub, 'f', { answers: { q: 'x' } }, KEM), b = await sealReply(k.pub, 'f', { answers: { q: 'a different, longer one' } }, KEM), c = await sealReply(k.pub, 'f', { answers: { q: 'x' } }, KEM);
   assert.equal(a.length, b.length, 'padded up to a standard size'); assert.ok(!eq(a, c), 'fresh randomness each time');
 });
-test('FORM f: the standalone page carries no ECDH and says where its key-exchange code comes from', async () => {
-  const k = await newInboxKey(), html = buildPage({ id: 'f1', conf: { def: { pages: [] } }, pub: k.pub, submit: 'https://x.example/in', lib: { css: '', core: '', ui: '' } });
+const KEMJS = fs.readFileSync(new URL('../vendor/forms/kem.min.js', import.meta.url), 'utf8');
+const bare = (lib) => ({ id: 'f1', conf: { def: { pages: [] } }, submit: 'https://x.example/in', lib: { css: '', core: '', ui: '', ...lib } });
+test('FORM f: the standalone page carries no ECDH and holds its key-exchange code itself, loading nothing', async () => {
+  const k = await newInboxKey(), html = buildPage({ ...bare({ kem: KEMJS }), pub: k.pub });
   assert.ok(!/ECDH|namedCurve/.test(html), 'no classical key agreement in the page');   // regex-ok: names in source text
-  assert.ok(html.includes('noble-pq/hybrid.js'), 'the page loads the hybrid code from a URL'); assert.ok(html.includes(k.pub));
+  assert.ok(html.includes(k.pub)); assert.ok(!/import\(|<script[^>]+src=|type="module"/.test(html), 'nothing is fetched: the servers allow only what is written in the page');   // regex-ok: page markup
+  assert.throws(() => buildPage({ ...bare({}), pub: k.pub }), /encryption code is missing/);
 });
 test('FORM g: the standard sizes and the overhead the inbox bands are made from are what sealReply really writes', async () => {
   const { PAD_SIZES, SEALED_OVERHEAD } = await import('../forms.mjs'), k = await newInboxKey();
@@ -54,9 +58,8 @@ test('FORM h: with no key-exchange code given or loaded, sealing fails closed, b
   const k = await newInboxKey(); delete globalThis.FoldbaseKem; delete globalThis.FoldbaseKemReady;
   await assert.rejects(sealReply(k.pub, 'f', value), (e) => e.code === 'NO_KEM' && /nothing was sent/.test(e.message));
 });
-test('FORM i: a standalone page loads the key-exchange code from the address it was built with, and the module itself holds no remote import', async () => {
-  const k = await newInboxKey(), html = buildPage({ id: 'f1', conf: { def: { pages: [] } }, pub: k.pub, submit: 'https://x.example/in', lib: { css: '', core: '', ui: '' }, kemUrl: 'https://kem.example/hybrid.js' });
-  assert.ok(html.includes('"https://kem.example/hybrid.js"') && html.includes('FoldbaseKemReady'), 'the address is the builder\'s to give');
-  const src = (await import('node:fs')).readFileSync(new URL('../forms.mjs', import.meta.url), 'utf8');
-  assert.ok(!/import\(\s*['"]https?:/.test(src) && !/from\s+['"]https?:/.test(src), 'forms.mjs imports nothing from a remote address');   // regex-ok: source text
+test('FORM i: the code written into the page is the same key exchange as the module: what it seals, the owner opens', async () => {
+  const inPage = new Function(`${KEMJS};return FoldbaseKem`)(), k = await newInboxKey();
+  const sealed = await sealReply(k.pub, 'f', value, inPage);
+  assert.deepEqual((await openSealed(k.priv, 'f', sealed, KEM)).answers, value.answers);
 });

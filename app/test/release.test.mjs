@@ -44,8 +44,22 @@ test('once on, the app holds what it runs and only offers what comes next', asyn
   await new Promise((r) => setTimeout(r, 100));
   assert.equal((await w.pinned()).kept, true);
   const was = globalThis.fetch;
-  globalThis.fetch = async (u) => (String(u) === './version.json' ? new Response(JSON.stringify({ sha: next })) : String(u).includes('/releases/') ? new Response(JSON.stringify(release([ada, ben], { commit: next }))) : was(u));
+  let at = '2026-06-01T00:00:00Z';
+  globalThis.fetch = async (u) => (String(u) === './version.json' ? new Response(JSON.stringify({ sha: next })) : String(u).includes('/releases/') ? new Response(JSON.stringify(release([ada, ben], { commit: next, at }))) : was(u));
+  await tick();
+  assert.deepEqual(offered, [], 'an approved release older than the held one is not offered');
+  at = '2027-02-01T00:00:00Z';
   await tick();
   assert.deepEqual(offered, [next]);
   assert.equal((await w.pinned()).sha, sha, 'offered, not applied');
+});
+
+test('with nothing approved held, an unapproved version is left; a GitHub that does not answer is not a verdict', async (t) => {
+  globalThis.addEventListener = () => {};
+  const every = globalThis.setInterval; globalThis.setInterval = () => 0; t.after(() => { globalThis.setInterval = every; });
+  const run = async () => { const blocked = []; autoUpdate({ trust, offer: () => {}, block: (e) => blocked.push(e.message) }); await new Promise((r) => setTimeout(r, 100)); return blocked; };
+  for (const bad of [{ rel: null }, { rel: release([ada]) }, { served: '<p>swapped</p>' }]) { const w = world(bad); assert.equal((await run()).length, 1, JSON.stringify(Object.keys(bad))); assert.equal(await w.pinned(), undefined); }
+  world(); const was = globalThis.fetch;
+  globalThis.fetch = async (u) => (String(u).includes('/releases/') ? new Response('', { status: 429 }) : was(u));
+  assert.deepEqual(await run(), []);
 });

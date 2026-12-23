@@ -11,6 +11,24 @@ test('a device held on a version still reaches the versions page, including as /
   for (const p of ['/', '/index.html', '/engine.mjs']) assert.ok(!WAY_BACK.test(p), p);
 });
 
+const heldApp = (pin) => {
+  const handlers = {}, kept = { '/index.html': 'held app', '/versions.html': 'held versions page', '/versions.mjs': 'held code', '/release.mjs': 'held code' };
+  const self = { location: { origin: 'https://app.test' }, clients: { get: async (id) => ({ url: `https://app.test${id}` }) }, addEventListener: (type, f) => { handlers[type] = f; } };
+  const caches = { open: async (n) => ({ match: async (k) => (n === 'eodb-pin' ? new Response(JSON.stringify(pin)) : k in kept ? new Response(kept[k]) : undefined), put: async () => {} }), match: async () => undefined };
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), { self, caches, URL, Response, Headers, AbortController, setTimeout, clearTimeout, fetch: async () => new Response('from the host') });
+  return async (path, clientId = '', mode = 'no-cors') => { let answer; handlers.fetch({ clientId, waitUntil: () => {}, request: { method: 'GET', url: `https://app.test${path}`, mode }, respondWith: (p) => { answer = p; } }); return (await (await answer).text()).split('\n')[0]; };
+};
+
+test('an approved copy holds its release check and versions page; a step back lets only the versions page have the host\'s', async () => {
+  const sha = 'a'.repeat(40), approved = heldApp({ sha, at: '2027-01-01', kept: true });
+  for (const from of ['/', '/versions.html']) for (const p of ['/versions.mjs', '/release.mjs']) assert.equal(await approved(p, from), 'held code', `${p} for ${from}`);
+  assert.equal(await approved('/versions', '', 'navigate'), 'held versions page');
+  const back = heldApp({ sha, at: '2027-01-01' });
+  assert.equal(await back('/versions.mjs', '/'), 'held code', 'the held app does not get the host\'s checker');
+  assert.equal(await back('/versions.mjs', '/versions.html'), 'from the host');
+  assert.equal(await back('/versions.html', '', 'navigate'), 'from the host', 'there is always a way forward');
+});
+
 // A video from another device, or a file of the space, is handed to the player by the worker, at the app's own address. What its bytes ARE is the other device's word, so that word must
 // never be able to make the answer a page: a page at this address is the app.
 const worker = (mime) => {

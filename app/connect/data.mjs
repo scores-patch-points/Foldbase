@@ -394,7 +394,7 @@ export async function addFile(space, { name, bytes, type, database }) {
 
 /* ================= forms: published on an inbox server that takes answers while every device sleeps ================= */
 const here = path.dirname(fileURLToPath(import.meta.url));
-const library = () => { const [core, ui, css] = ['survey.core.min.js', 'survey-js-ui.min.js', 'survey-core.min.css'].map((n) => fs.readFileSync(path.join(here, '..', 'vendor', 'forms', n), 'utf8')); return { core, ui, css }; };
+const library = () => { const [core, ui, css, kem] = ['survey.core.min.js', 'survey-js-ui.min.js', 'survey-core.min.css', 'kem.min.js'].map((n) => fs.readFileSync(path.join(here, '..', 'vendor', 'forms', n), 'utf8')); return { core, ui, css, kem }; };
 const tableForForm = (t) => ({ id: t.id, ws: t.ws, name: t.name, f: t.columns.map((c) => ({ id: c.id, n: c.name, t: c.type })), r: t.rows });
 const accountFor = (space, formId, conf) => { const all = space.inboxAccounts().use; return all.find((a) => a.server === conf.server && a.addresses?.[formId]) || all.find((a) => a.addresses?.[formId]) || null; };
 export async function listForms(space) {
