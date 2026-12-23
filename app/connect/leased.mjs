@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import { Refused, model } from './data.mjs';
 import { check, fromLines, LeaseError, makeGate } from '../hyphae/agent.mjs';
+import { grant } from '../keys/def-pattern/agent-lease.mjs';
 
 /** An error whose words the gate wrote: they name no real thing. It is the only kind of error an outside agent is told. Anything else that goes wrong while serving one (a folder path, a file-system message, a library's text: connect/session.mjs
  *  says "the copy in /home/<person>/... is sealed") is the OWNER's to read, so it becomes one fixed sentence, keeps its status class, and travels in `cause` for the owner's own log (mcp.mjs writes it to stderr, which is not the agent's channel).
@@ -43,11 +44,14 @@ function query(m, gate, lease, a) {
     rows: page.map((r) => [r.id, ...t.columns.map((c) => gate.cell({ type: c.type, value: r.v[c.id] ?? null, open: gate.isOpen(`${t.name}.${c.name}`) }))]), total: t.rows.length, ...(offset + limit < t.rows.length ? { next_offset: offset + limit } : {}) };
 }
 
+/** no lease file, and the assistant's model is off this device (ai-doors.mjs): gated, the two tools the gate knows how to release, for as long as this process runs */
+const gatedByDefault = (session) => ({ revoked: [], lease: (session.defaultLease ||= grant({ agent: 'assistant', purpose: 'no lease was written', mode: 'gated', tools: [] }, { expires: Date.now() + 366 * 86_400_000 })) });
+
 export async function leasedCall(session, tool, validate, raw) {
   try { return await serve(session, tool, validate, raw); } catch (e) { throw said(e); }   // the one place an outside agent's error is decided
 }
 async function serve(session, tool, validate, raw) {
-  let rec; try { rec = current(session.o.leaseFile); check(rec.lease, tool.name, { revoked: rec.revoked }); }
+  let rec; try { rec = session.o.leaseFile ? current(session.o.leaseFile) : gatedByDefault(session); check(rec.lease, tool.name, { revoked: rec.revoked }); }
   catch (e) { if (e instanceof LeaseError) throw new Said(e.code === 'TOOL' ? `${e.message}. ${WHY_NOT}` : e.message, 403); throw e; }
   let args; try { args = validate(raw); } catch (e) { throw e instanceof Refused ? new Said(e.message, e.status) : e; }   // schema words and the agent's own keys: nothing from the space
   const gate = gateOf(session, rec.lease);

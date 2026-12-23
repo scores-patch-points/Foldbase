@@ -9,7 +9,7 @@ import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import { actions } from '../history.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import { ask, serve, serveOnce, pending, serving, nodesFor, answerOf, remoteAskModel, ollama, openaiCompatible, deviceOf, read, T, askable } from '../infer.mjs';
+import { ask, serve, serveOnce, pending, serving, nodesFor, answerOf, remoteAskModel, ollama, openaiCompatible, deviceOf, read, T, askable, answerHealth } from '../infer.mjs';
 import { sealRequest } from '../infer-seal.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -280,4 +280,16 @@ test('the runtimes: Ollama and an OpenAI-style server are called as they expect,
 
   const down = ollama({ fetch: async () => ({ ok: false, status: 503, json: async () => ({}) }) });
   await assert.rejects(down.models(), /503/);
+});
+
+test('how answering is going is read from the log: a real wait is a number, and too few answers say "unknown"', async () => {
+  const [A, G] = await world(2), rt = runtime(['tiny:1b']);
+  await serveOnce(A, { generate: rt });
+  const asking = ask(G, { prompt: 'hi', ...quick });
+  await reaches(A);
+  const waiting = answerHealth(A, Date.now() + 5000);
+  assert.equal(waiting.waiting, 1); assert.ok(waiting.oldest >= 5000, String(waiting.oldest));
+  await serveOnce(A, { generate: rt }); await asking; await A.syncOnce();
+  const after = answerHealth(A);
+  assert.deepEqual([after.state, after.why, after.waiting, after.oldest], ['unknown', 'insufficient_history', 0, 0]);
 });
