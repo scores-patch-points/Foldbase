@@ -1,0 +1,33 @@
+[Unit]
+Description=Foldbase carrier: sealed cells for anyone, held a few hours
+After=network.target
+
+[Service]
+User=foldbase-carrier
+Group=foldbase-carrier
+ExecStart=@NODE@ /opt/foldbase-carrier/carrier/carrier.mjs --dir /var/lib/foldbase-carrier --port @PORT@ --disk-mb @DISK@ --daily-mb @DAILY@ --keep-free-mb @FREE@
+Restart=on-failure
+RestartSec=10
+# it may use little and reach nothing: loopback only, its own folder only
+MemoryMax=384M
+CPUQuota=30%
+TasksMax=64
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+IPAddressDeny=any
+IPAddressAllow=localhost
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/foldbase-carrier
+UMask=0077
+LogRateLimitIntervalSec=60
+LogRateLimitBurst=10
+
+[Install]
+WantedBy=multi-user.target
