@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // carrier.mjs: a machine that stays on and carries sealed cells for people it does not know. Only the common carry (../carry-store.mjs): POST /carry, GET /carry?after=&n=. It holds no key, has no names,
-// boxes, accounts or delete call, writes no line about any request, and looks at no address.
+// boxes, accounts or delete call, writes no line about any request, and keeps no address (only, in memory for an hour, a count per salted address).
 //
 // HARD LIMITS (every number a typed gap, hand-set, not measured on real use):
 //   disk       one file of fixed size (`--disk-mb`), written full at start: it never grows, and a full disk is met then, not later. The oldest cell is overwritten first.
@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { RECORD, CELL, hourAt, readPost, reply, askedAfter, askedCount, POST_MOST } from '../carry-store.mjs';
+import { RECORD, CELL, hourAt, readPost, reply, askedAfter, askedCount, POST_MOST, makeShare, SOURCE_HOUR } from '../carry-store.mjs';
 import * as Work from '../relay-work.mjs';
 import { sha256 } from '../vendor/pharos/core.mjs';
 
@@ -22,7 +22,7 @@ const num = (v, d, lo, hi) => { const n = Number(v); return v === undefined || v
 export function settings(g = {}) {
   const diskMb = num(g.diskMb, 2048, 1, MOST_DISK_MB), slots = Math.floor(diskMb * MB / RECORD), most = slots / 7200;
   return { diskMb, slots, dailyMb: num(g.dailyMb, 20_000, 1, 1e7), keepFreeMb: num(g.keepFreeMb, 5000, 1, 1e7), unitBits: num(g.unitBits, 10, 0, 20),
-    cellsPerSecond: num(g.cellsPerSecond, most, 0.01, g.burst ? 1e6 : most), burst: num(g.burst, Math.max(64, Math.floor(slots / 100)), 8, slots) };
+    sourceHour: num(g.sourceHour, SOURCE_HOUR, 1, 1e7), cellsPerSecond: num(g.cellsPerSecond, most, 0.01, g.burst ? 1e6 : most), burst: num(g.burst, Math.max(64, Math.floor(slots / 100)), 8, slots) };
 }
 
 export function ringStore({ dir, slots, now = Date.now, write = fs.writeSync }) {
@@ -64,6 +64,7 @@ export async function startCarrier(given = {}, hooks = {}) {
   const have = fs.existsSync(path.join(dir, 'ring')) ? fs.statSync(path.join(dir, 'ring')).size : 0;
   if (freeBytes() + have - S.slots * RECORD < S.keepFreeMb * MB) throw new Error(`not enough free disk: ${S.diskMb} MB for cells would leave less than ${S.keepFreeMb} MB free`);
   const store = ringStore({ dir, slots: S.slots, now, ...(hooks.write ? { write: hooks.write } : {}) });
+  const share = makeShare({ most: S.sourceHour, now });
   let day = -1, today, tokens = S.burst, filled = now();
   const meter = () => { const d = Math.floor(now() / 86_400_000); if (d !== day) { day = d; today = { in: 0, out: 0, posts: 0, takes: 0, refused: 0, errors: 0 }; } return today; };
   const sweeper = setInterval(() => store.sweep(), 5 * 60_000); sweeper.unref?.();
@@ -94,6 +95,8 @@ export async function startCarrier(given = {}, hooks = {}) {
       tokens = Math.min(S.burst, tokens + Math.max(0, t - filled) / 1000 * S.cellsPerSecond); filled = t;
       if (tokens < recs.length) return refuse(429, 'too many at once');
       if (freeBytes() < S.keepFreeMb * MB) return refuse(507, 'no room to take more just now');
+      // the address Caddy saw, for the count alone (carry-store.mjs makeShare): listening is on loopback, so only the proxy sets it
+      if (!share(String(req.headers['x-forwarded-for'] || '').split(',').pop().trim(), recs.length)) return refuse(429, 'this address has posted its share for now');
       tokens -= recs.length;
       try { store.post(recs); } catch (e) { m.errors++; return refuse(507, 'no room to take more just now'); }
       m.in += body.length; m.posts++; say(200, 'ok');

@@ -58,7 +58,12 @@ if (tor.was === 'only' && tor.mode !== 'only') console.error('This node was Tor 
 if (tor.mode) process.stdout.write(JSON.stringify({ tor: tor.mode, socks: tor.socks }) + '\n');
 
 const syncMs = Number(flags.syncMs || 5000);
+// THE COMMON CARRY (carry.mjs), on unless --no-cover: this node posts and takes its share of sealed cells on the common beat, through the relays it is given. Not on a Tor node: not tried there.
+const coverAt = flags['no-cover'] || tor.mode ? [] : routes.filter((r) => /^relay:https?:/.test(r)).map((r) => r.slice('relay:'.length).split('#')[0]);
+const carry = coverAt.length ? (await import('./carry.mjs')).makeCarry({ relays: coverAt }) : null;
+carry?.start();
 const open = () => openSpace({
+  carry,
   holdEverything: true,   // an always-on node is where copies are kept
   commons: true, redundancy: true,   // the McCauley rule (commons-escape.mjs), as in the app: what only a leaving or silent place holds is copied elsewhere first
   name: flags.name || 'eodb',

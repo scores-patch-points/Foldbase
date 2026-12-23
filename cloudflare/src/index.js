@@ -9,10 +9,11 @@ import { parseAllow, allows, clientAddress } from '../../app/gate.mjs';
 import { pull } from '../../app/pull.mjs';
 import { limits as limitsOf, fromVars, mayPut, mayPair } from '../../app/limits.mjs';
 import * as Work from '../../app/relay-work.mjs';
+import { carry } from './carry.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': '*',
   'Access-Control-Max-Age': '600',
 };
@@ -83,6 +84,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     // /pull?u=<link>: a shared link fetched FOR the caller, from a short list of named platforms only (app/pull.mjs): the platform sees this Worker, not the person
     if (url.pathname === '/pull' && request.method === 'GET') { const r = await pull(url.searchParams.get('u') || ''); return r.ok ? new Response(r.bytes, { headers: { ...CORS, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } }) : new Response(r.why, { status: r.status, headers: CORS }); }
+    if (url.pathname === '/carry') return carry(request, env, url, CORS);   // the common carry (carry.js)
     if (url.pathname === '/health') return new Response('ok', { headers: CORS });
     // says what it is, so the app can list its Cloudflare instances by name even on a custom domain; nothing about any space
     if (url.pathname === '/about') return new Response(JSON.stringify({ relay: 'foldbase', runs: 'cloudflare-worker' }), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });

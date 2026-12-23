@@ -28,7 +28,7 @@ while IFS= read -r f; do [ -n "$f" ] || continue; mkdir -p "$APP/$(dirname "$f")
 sed -e "s#@NODE@#$NODE#" -e "s#@PORT@#$PORT#" -e "s#@DISK@#$DISK#" -e "s#@DAILY@#$DAILY#" -e "s#@FREE@#$FREE#" "$HERE/foldbase-carrier.service" > "$UNIT"
 sed "s#@PORT@#$PORT#" "$HERE/foldbase-carrier" > "$BIN"; chmod 755 "$BIN"
 if ! grep -q '^# BEGIN foldbase-carrier' "$CADDY"; then
-  awk -v host="$HOST" -v port="$PORT" '{ print } $0 ~ "^" host "[[:space:]]*[{][[:space:]]*$" { print "# BEGIN foldbase-carrier"; print "\thandle /carry {"; print "\t\treverse_proxy 127.0.0.1:" port " {"; print "\t\t\theader_up X-Forwarded-For \"proxied\""; print "\t\t}"; print "\t}"; print "# END foldbase-carrier" }' "$CADDY" > "$CADDY.carrier-new"
+  awk -v host="$HOST" -v port="$PORT" '{ print } $0 ~ "^" host "[[:space:]]*[{][[:space:]]*$" { print "# BEGIN foldbase-carrier"; print "\thandle /carry {"; print "\t\treverse_proxy 127.0.0.1:" port; print "\t}"; print "# END foldbase-carrier" }' "$CADDY" > "$CADDY.carrier-new"
   if [ -z "$P" ]; then caddy validate --config "$CADDY.carrier-new" --adapter caddyfile >/dev/null 2>&1 || { rm -f "$CADDY.carrier-new"; die "the new Caddyfile did not validate: it was left as it was (run uninstall.sh)"; }; fi
   cat "$CADDY.carrier-new" > "$CADDY"; rm -f "$CADDY.carrier-new"
 fi
