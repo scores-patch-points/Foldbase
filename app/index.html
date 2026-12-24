@@ -978,7 +978,7 @@ function vStorage(){
  return h;}
 function vNetwork(){
   const linked=!!ENGINE.report().share;
-  let h='<div class="phead"><h1>Connection details</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>')+'</span></div>';
+  let h='<div class="phead"><h1>Connection details</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>')+' <a class="tool" href="./offline.html" title="Pass a note or a file by flashing codes or by sound, with no network">Send without a network</a></span></div>';
   h+=devMapBox();
   h+=stuckList();
   h+=booksCard();
