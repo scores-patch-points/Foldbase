@@ -6,6 +6,7 @@
 //   GET    /v1/big/<tag>/<i>       the piece
 //   GET    /v1/big/<tag>           { have: [[from, to], ...] }   the pieces that are there, as runs: a finished file of 250,000 is one run
 //   DELETE /v1/big/<tag>           all of one file's pieces
+//   DELETE /v1/big/<tag>/<i>       one piece
 // NO LIMIT on how much, but the disk: LANES.keepFree is left free, so that a full disk never stops the rest of the machine. Typed gap: it is hand-set.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,6 +40,7 @@ export function diskStore(dir, { keepFree = LANES.keepFree, statfs = fs.statfsSy
       for (const d of folders.map(Number).sort((a, b) => a - b)) for (const n of (await fs.promises.readdir(path.join(home(tag), String(d)))).filter((x) => !x.includes('~')).map(Number).sort((a, b) => a - b)) { const last = all.at(-1); if (last && last[1] === n - 1) last[1] = n; else all.push([n, n]); }
       return all;
     },
+    async cut(tag, i) { await fs.promises.rm(at(tag, i), { force: true }); },
     async drop(tag) { await fs.promises.rm(home(tag), { recursive: true, force: true }); },
   };
 }
@@ -58,6 +60,7 @@ export function bigCalls(opts) {
       return no(405, 'method not allowed');
     }
     if (req.method === 'GET') { const b = await store.get(tag, i); return b ? send(res, 200, b, 'application/octet-stream') : fail(res, 404, 'no such piece'); }
+    if (req.method === 'DELETE') { await store.cut(tag, i); return send(res, 200, { gone: true }); }
     if (req.method !== 'PUT') return no(405, 'method not allowed');
     const size = Number(req.headers['content-length']);
     if (!Number.isSafeInteger(size) || size <= 0) return no(411, 'length required');

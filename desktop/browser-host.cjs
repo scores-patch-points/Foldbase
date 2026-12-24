@@ -20,6 +20,7 @@ const OUTCOME = { completed: 'done', cancelled: 'cancelled', interrupted: 'faile
 // How a jar connects is the jar's, for its whole life: Electron's proxy is set on the session, so a jar is either on Tor or not, never first one and then the other. A tab that goes on without
 // Tor gets a new, empty jar: what was picked up over Tor is never shown with this computer's own address.
 const DIRECT = { mode: 'system' };
+const { PAGE_TEXT, cleanPage } = require('./page-text.cjs');
 const WORLD = 1701;   // the isolated world the host looks at a page from: it sees the page's elements, and the page's own scripts neither see it nor can change what it finds
 const SIGNING_IN_MS = 15 * 60 * 1000;   // typed gap: how long after a sign-in page a new cookie may still be the sign-in
 /** is a password box showing? A yes or a no, never what is in it. */
@@ -171,7 +172,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     if (jar.isPrivate || !contents || contents.isDestroyed()) return;
     const url = contents.getURL(), key = await signins.keyOf(url); if (!key || jar.lent.has(key)) return;
     const asking = isSignInPage(url) || await contents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: ASKS_PASSWORD }]).catch(() => false);
-    if (asking) { tab.login ||= { sites: new Set() }; tab.login.at = Date.now(); return; }
+    if (asking) { jar.asked = true; tab.login ||= { sites: new Set() }; tab.login.at = Date.now(); return; }
     if (!tab.login || !tab.login.sites.has(key)) return;
     const late = Date.now() - tab.login.at > SIGNING_IN_MS; tab.login = null;
     if (late || jar.fresh.has(key)) return;
@@ -358,6 +359,20 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
       return { url: originOf(url) + new URL(url).pathname, deep: !!seen, fromStart: !!(seen && seen.fromStart), listeners: seen ? seen.listeners : [], stored: seen ? seen.stored : [], prints: seen ? seen.prints : [],
         cookies: (await t.jar.part.cookies.get({})).map((c) => ({ name: c.name, domain: c.domain, until: c.expirationDate || 0 })), talk: [...t.talk.values()].map((h) => ({ ...h, by: (seen && seen.by[h.host]) || [] })), asked: t.asked.map((a) => ({ ...a })),
         gaps: seen ? [] : ['Its scripts could not be looked at: close the developer tools on this tab, then check again.'] };
+    },
+    /** the words of the page in a tab, in blocks, for a reader on this computer (page-text.cjs says what is taken and what is left). Refused here, whatever the screen asks: a private tab always; a tab where any
+     *  sign-in is in use until the person has said yes to this page. */
+    async pageText(window, id, asked) {
+      await there(window, id);
+      const t = tabOf(window, id), contents = t && t.view.webContents; if (!t || !contents || contents.isDestroyed()) return { no: 'gone' };
+      if (t.isPrivate) return { no: 'private' };
+      const url = contents.getURL(); if (!isWebUrl(url)) return { no: 'nopage' };
+      await look(t).catch(() => {});
+      const signedIn = t.jar.lent.size > 0 || t.jar.fresh.size > 0 || !!t.jar.asked;   // asked: a sign-in page was seen in this tab, whether or not a sign-in was noticed after it
+      if (signedIn && !asked) return { no: 'ask' };
+      const got = await contents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: PAGE_TEXT }]).catch(() => null);
+      if (contents.isDestroyed() || contents.getURL() !== url) return { no: 'gone' };   // it went elsewhere meanwhile: what was taken is nobody's
+      return got ? { ...cleanPage(got), url, signedIn } : { no: 'nopage' };
     },
     /** the sites with a kept sign-in; use one always, or only when asked; forget one */
     signins: async (window) => { const f = frameOf(window); await signins.ready; return f ? signins.list(f.keep) : []; },

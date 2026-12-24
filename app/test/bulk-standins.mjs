@@ -25,6 +25,7 @@ export const cloud = (accounts) => (kind, config, { folder } = {}) => {
     },
     async get(tag, i) { a.gets++; a.rule.get?.(tag, i); return a.held.get(`${tag}/${i}`) || null; },
     async have(tag) { return runs([...a.held.keys()].filter((k) => k.startsWith(`${tag}/`)).map((k) => Number(k.split('/')[1]))); },
+    async cut(tag, i) { a.held.delete(`${tag}/${i}`); },
     async drop(tag) { for (const k of [...a.held.keys()]) if (k.startsWith(`${tag}/`)) a.held.delete(k); },
   };
 };

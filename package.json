@@ -144,7 +144,8 @@
     "app/keys/sig-pattern/auto-rotate.mjs",
     "app/bulk-places.mjs",
     "app/webdav-carrier.mjs",
-    "app/bulk-lane.mjs"
+    "app/bulk-lane.mjs",
+    "app/big-folder.mjs"
   ],
   "engines": {
     "node": ">=18"

@@ -71,7 +71,7 @@ function mnFoldHtml(P, read) {
   const reason = (name) => { const w = read.why && read.why.get(name); return w && w.basis ? ' <small>' + mnEsc(w.basis) + (w.tier ? ' · ' + mnEsc(w.tier) + ' tier' : '') + '</small>' : ''; };
   const btn = (act, name, label) => ' <button class="b g" onclick="mnAct(\'' + act + '\',this.dataset.n)" data-n="' + mnEsc(name) + '">' + label + '</button>';
   const others = typeof mnElse === 'function' ? mnElse() : new Map(), said = (n) => (others.get(P.referent + '|' + read.key(n)) ? ' <small>another device said not the same</small>' : '');
-  const folded = P.names.filter((n) => n !== P.surface).map((n) => row(n, reason(n) + said(n) + btn('split', n, 'Not the same'))).join('');
+  const folded = P.names.filter((n) => read.key(n) !== read.key(P.surface)).map((n) => row(n, reason(n) + said(n) + btn('split', n, 'Not the same'))).join('');
   const apart = (P.apart || []).map((n) => row(n, ' <small>set apart by you</small>' + said(n) + btn('rejoin', n, 'Put back'))).join('');
   if (!folded && !apart) return '';
   return '<h4>Names the reader folded into this one</h4>' + (folded || '<p class="note">None now.</p>') + (apart ? '<h4>Set apart</h4>' + apart : '') + '<p class="note">Saying "not the same" adds an entry to this Foldbase; it does not erase what the reader did, and putting it back adds another.</p>';

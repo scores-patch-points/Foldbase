@@ -31,7 +31,7 @@ const tombTargets = (v) => new Set(v.filter((e) => e.op === 'tomb+' && e.body).m
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 const table = kindTable(HYPHAE_KINDS, APP_KINDS), BK = bulkOf(table);
-const OPS = Object.keys(table.ops);
+const OPS = Object.keys(table.ops).filter((op) => op !== 'bigfolder+');   // younger than the code this is compared with, and apart on purpose: see the test of that
 const H = (n) => n.toString(16).padStart(64, '0');
 const HASHES = Array.from({ length: 8 }, (_, i) => H(i + 1));
 const seeded = (seed) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -114,4 +114,9 @@ test('4. an app of its own says what it holds in its own descriptors, and the en
   assert.deepEqual([...mine.referenced([{ id: 'p', op: 'photo+', body: { sha: s } }, { id: 'n', op: 'note+', body: { sha: H(6) } }])], [s], 'only what its kind says to scan');
   assert.equal(mine.named({ op: 'file+', body: { hash: s } }), null, 'Foldbase\'s kinds are not known to it');
   assert.deepEqual(mine.sealed({ op: 'note+', body: { blobs: [s] } }), [s], 'sealed blobs are any entry\'s: no kind is named');
+});
+
+test('what is kept apart (a large file, a big folder) names nothing to fetch, hold or repair; its key is still one that travels and can be erased', () => {
+  const E = (op, body) => ({ id: op, op, body }), folder = E('bigfolder+', { id: 'f', k: H(1), blobs: [H(2)] }), big = E('file+', { hash: H(3), big: { v: 1, k: H(4) } }), plain = E('file+', { hash: H(5) });
+  assert.deepEqual(sorted(BK.referenced([folder, big, plain])), [H(5)]); assert.equal(BK.keyed(folder), H(1)); assert.equal(BK.keyed(big), H(4));
 });

@@ -6,6 +6,7 @@
 //     keyed(body)       the hash of content sealed under a key of its OWN, which is the part that can be erased for good, or null
 //     scan              true: every 64-hex string anywhere in the body is a hash this entry references
 //     own(body)         the hash of something that is placed by its own entry (and not with another's): the placement of the bytes of a file
+//     apart(body)       true: the bytes this entry speaks of are not among the space's files (the app keeps them some other way), so no hash in it is one to fetch, hold or repair
 //     placedWith(body)  { hash, from }: these bytes are stored where `from` is stored (a text read out of a file)
 //   }
 // What is Hyphae's, and so named here: `retract` (nothing is edited: an entry is withdrawn by a later one), `keep=` (which places a hash is stored on; no entry, or a withdrawn one, means all), and `tomb+`
@@ -28,7 +29,7 @@ export function bulkOf(table) {
     const out = new Set();
     const walk = (v) => { if (typeof v === 'string') { if (HASH.test(v)) out.add(v); } else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object' && !(v instanceof Uint8Array)) Object.values(v).forEach(walk); };
     for (const e of view) {
-      const h = hook(e.op);
+      const h = hook(e.op); if (h && h.apart && e.body && h.apart(e.body)) continue;
       if (h && h.scan) walk(e.body);
       else { const k = keyed(e); if (k) out.add(k); for (const x of sealed(e)) out.add(x); }
     }

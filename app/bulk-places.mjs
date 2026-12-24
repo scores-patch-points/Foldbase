@@ -7,6 +7,7 @@
 //   get(tag, i)                      the piece, or null
 //   have(tag)                        the pieces that are there, as runs [[from, to], ...], or null where asking costs more than it is worth
 //   drop(tag)                        take all of one file's pieces away
+//   cut(tag, i)                      take one piece away (a file out of a big folder, big-folder.mjs); one that is not there is no error
 //   free()                           what it can still take, or null when it cannot say
 // `tag` is the file's name at that place (bulk-lane.mjs): 32 hex. In every place large files have a folder or a prefix of their own, so that the list the small lane asks for at each pass never grows with them.
 // A RELAY, A MAILBOX WITHOUT A LARGE-FILE FOLDER, A MAIL FOLDER, A PUBLIC NETWORK AND ANOTHER PERSON'S DEVICE HAVE NO ADAPTER HERE, and so there is no way to name one as a place for a large file.
@@ -44,19 +45,20 @@ const MAKE = {
       get: (tag, i) => at(tag).get(String(i)),
       have: async (tag) => runs((await at(tag).list()).map(number).filter((n) => n !== null)),
       async drop(tag) { const r = await fetcher(`${root}${FOLDER}/${tag}/`, { method: 'DELETE', headers, redirect: 'error' }); if (!r.ok && r.status !== 404) throw Object.assign(new Error('it could not be removed there'), { status: r.status }); made.delete(`${FOLDER}/${tag}/`); },
+      cut: (tag, i) => at(tag).del(String(i)),
     };
   },
   gdrive(c, { fetcher, drive }) {
     const { big } = drive || driveCarrier(c.client, { fetcher });
     return {
-      put: (tag, i, bytes, o) => big.put(`${tag}-${i}`, bytes, o), get: (tag, i) => big.get(`${tag}-${i}`), drop: (tag) => big.drop(`${tag}-`),
+      put: (tag, i, bytes, o) => big.put(`${tag}-${i}`, bytes, o), get: (tag, i) => big.get(`${tag}-${i}`), drop: (tag) => big.drop(`${tag}-`), cut: (tag, i) => big.cut(`${tag}-${i}`),
       have: async (tag) => runs((await big.list(`${tag}-`)).map((n) => number(n.slice(tag.length + 1))).filter((n) => n !== null)),
     };
   },
   filen(c, { fetcher, urls }) {
     const f = filenFolder(c, { fetcher, folderName: FOLDER, remember: false, ...(urls ? { urls } : {}) });
     // there a list is of every file in the folder, each opened with a key: not asked for (have() says null). Removing one file goes piece by piece, as far as there are any
-    return { put: (tag, i, bytes) => f.put(`${tag}-${i}`, bytes), get: (tag, i) => f.get(`${tag}-${i}`), have: async () => null, async drop(tag, count) { for (let i = 0; i < count; i++) for (let again = 0; again < 8 && await f.del(`${tag}-${i}`); again++); } };
+    return { put: (tag, i, bytes) => f.put(`${tag}-${i}`, bytes), get: (tag, i) => f.get(`${tag}-${i}`), have: async () => null, async cut(tag, i) { for (let again = 0; again < 8 && await f.del(`${tag}-${i}`); again++); }, async drop(tag, count) { for (let i = 0; i < count; i++) for (let again = 0; again < 8 && await f.del(`${tag}-${i}`); again++); } };
   },
   // the person's own always-on computer: mailbox.mjs --big, spoken to with its token
   server(c, { fetcher }) {
@@ -67,6 +69,7 @@ const MAKE = {
       async get(tag, i) { const r = await ask(`/${tag}/${i}`); return r.status === 404 ? null : new Uint8Array(await r.arrayBuffer()); },
       async have(tag) { const r = await ask(`/${tag}`); return r.status === 404 ? [] : (await r.json()).have; },
       async drop(tag) { await ask(`/${tag}`, { method: 'DELETE' }); },
+      async cut(tag, i) { await ask(`/${tag}/${i}`, { method: 'DELETE' }); },
       async free() { const r = await ask(''); if (r.status === 404) throw Object.assign(new Error('this server does not keep large files: start it with --big and a folder'), { status: 403 }); return (await r.json()).free; },
     };
   },
@@ -81,6 +84,7 @@ function folderOf(config, { fetcher, urls }, whole) {
     async get(tag, i) { try { return await s.get(`${tag}/${i}`); } catch (e) { if (missing(e)) return null; throw e; } },
     have: async (tag) => runs((await s.list(`${tag}/`)).map((n) => number(n.slice(tag.length + 1))).filter((n) => n !== null)),
     async drop(tag) { if (whole) return s.del(tag); for (const n of await s.list(`${tag}/`)) await s.del(n); },
+    cut: (tag, i) => s.del(`${tag}/${i}`),
   };
 }
 /** the browser's own private folder for this app (or a folder the person picked), as a place: `root()` gives a directory handle. Files here stay on disk and are never loaded with the space, as its small files are. `room: false`: a drive the person picked, of which the browser's own allowance says nothing */
@@ -89,6 +93,11 @@ export function deviceFolder(root, { room: counted = true } = {}) {
   const dir = async (tag, i, create) => { const k = `${tag}/${Math.floor(i / PER)}`; if (dirs.has(k)) return dirs.get(k); const d = await (await (await root()).getDirectoryHandle(tag, { create })).getDirectoryHandle(String(Math.floor(i / PER)), { create }); if (dirs.size > 8) dirs.clear(); dirs.set(k, d); return d; };
   const none = (e) => e && e.name === 'NotFoundError';
   const room = async () => { if (!counted) return null; try { const e = await globalThis.navigator.storage.estimate(); return Math.max(0, e.quota - e.usage - Math.min(LANES.keepFree, e.quota / 10)); } catch (e) { return null; } };
+  // PIECES THAT LIE TOO DEEP. One release (0d75b91) put each look-up's pieces in a foldbase-big inside the last one. Where that is so they are found where they lie: read, listed and deleted there, and never moved. Where it is not, this costs one look for a folder that is not there.
+  let deep = null;
+  const deeper = async () => (deep ||= (async () => { const out = []; if (!root.nested) return out; for (let d = await root(); out.length < 1000;) { try { d = await d.getDirectoryHandle(FOLDER); } catch (e) { if (none(e)) break; throw e; } out.push(d); } return out; })().catch((e) => { deep = null; throw e; }));   // typed gap: 1000 levels; a computer's own limit on the length of a path comes long before
+  const listed = async (top, tag, found) => { try { for await (const [, d] of (await top.getDirectoryHandle(tag)).entries()) for await (const [n] of d.entries()) { const x = number(n); if (x !== null) found.add(x); } } catch (e) { if (!none(e)) throw e; } };
+  const piece = async (d, i) => new Uint8Array(await (await (await d.getFileHandle(String(i))).getFile()).arrayBuffer());
   let left = null, since = 0;
   return {
     async put(tag, i, bytes) {
@@ -97,9 +106,17 @@ export function deviceFolder(root, { room: counted = true } = {}) {
       const w = await (await (await dir(tag, i, true)).getFileHandle(String(i), { create: true })).createWritable();
       try { await w.write(bytes); await w.close(); } catch (e) { try { await w.abort(); } catch (x) { /* already */ } throw e && e.name === 'QuotaExceededError' ? Object.assign(new Error('this device is full'), { status: 507 }) : e; }
     },
-    async get(tag, i) { try { return new Uint8Array(await (await (await (await dir(tag, i, false)).getFileHandle(String(i))).getFile()).arrayBuffer()); } catch (e) { if (none(e)) return null; throw e; } },
-    async have(tag) { const found = []; try { for await (const [, d] of (await (await root()).getDirectoryHandle(tag)).entries()) for await (const [n] of d.entries()) { const x = number(n); if (x !== null) found.push(x); } } catch (e) { if (!none(e)) throw e; } return runs(found); },
-    async drop(tag) { for (const k of [...dirs.keys()]) if (k.startsWith(`${tag}/`)) dirs.delete(k); try { await (await root()).removeEntry(tag, { recursive: true }); } catch (e) { if (!none(e)) throw e; } },
+    async get(tag, i) {
+      try { return await piece(await dir(tag, i, false), i); } catch (e) { if (!none(e)) throw e; }
+      for (const top of await deeper()) try { return await piece(await (await top.getDirectoryHandle(tag)).getDirectoryHandle(String(Math.floor(i / PER))), i); } catch (e) { if (!none(e)) throw e; }
+      return null;
+    },
+    async have(tag) { const found = new Set(); for (const top of [await root(), ...await deeper()]) await listed(top, tag, found); return runs([...found]); },
+    async drop(tag) { for (const k of [...dirs.keys()]) if (k.startsWith(`${tag}/`)) dirs.delete(k); for (const top of [await root(), ...await deeper()]) try { await top.removeEntry(tag, { recursive: true }); } catch (e) { if (!none(e)) throw e; } },
+    async cut(tag, i) {
+      try { await (await dir(tag, i, false)).removeEntry(String(i)); } catch (e) { if (!none(e)) throw e; }
+      for (const top of await deeper()) try { await (await (await top.getDirectoryHandle(tag)).getDirectoryHandle(String(Math.floor(i / PER)))).removeEntry(String(i)); } catch (e) { if (!none(e)) throw e; }
+    },
     free: room,
   };
 }
@@ -112,11 +129,11 @@ export async function pickFolder() {
   const h = await globalThis.showDirectoryPicker({ mode: 'readwrite', id: 'foldbase-large' }), ref = `big-${globalThis.crypto.randomUUID()}`;
   await handles('readwrite', (s) => s.put(h, ref)); return { kind: 'folder', label: `the folder \u201c${h.name}\u201d`, config: { ref } };
 }
-export const pickedFolder = (ref, read = () => handles('readonly', (s) => s.get(ref))) => { let kept = null, at = null; return async () => {
+export const pickedFolder = (ref, read = () => handles('readonly', (s) => s.get(ref))) => { let kept = null, at = null; return Object.assign(async () => {
   const h = (kept ||= await read()); if (!h) throw Object.assign(new Error('that folder has to be chosen again'), { code: 'needs-permission' });
   if (await h.queryPermission({ mode: 'readwrite' }) !== 'granted' && !(globalThis.navigator.userActivation?.isActive && await h.requestPermission({ mode: 'readwrite' }) === 'granted')) throw Object.assign(new Error('the browser asks again before it lets this page use that folder'), { code: 'needs-permission' });
   return (at ||= await h.getDirectoryHandle(FOLDER, { create: true }));   // the one folder in it, however often it is asked for: never a folder inside that one
-}; };
+}, { nested: true }); };   // nested: it may hold what that release put too deep
 /** the private folder of one space in this browser, or null where there is none (Node, an old browser, a private window that refuses it) */
 export const privateFolder = (space) => (globalThis.navigator?.storage?.getDirectory ? async () => (await (await globalThis.navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, { create: true })).getDirectoryHandle(encodeURIComponent(space), { create: true }) : null);
 

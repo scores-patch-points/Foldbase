@@ -150,6 +150,7 @@ export function driveCarrier(clientId, { token, api = at().drive, fresh = 15000,
       return new Uint8Array(await r.arrayBuffer());
     },
     list: async (under) => (await filesWhere(`name contains '${BIG}${under}'`)).map((f) => f.name).filter((n) => n.startsWith(BIG + under)).map((n) => n.slice(BIG.length)),
+    async cut(name) { for (const f of await filesWhere(`name = '${BIG}${name}'`)) if (f.name === BIG + name) { const r = await byId(f.id, { method: 'DELETE' }); if (!r.ok && r.status !== 404) throw await refused(r, 'delete'); } },
     async drop(under) { for (const f of await filesWhere(`name contains '${BIG}${under}'`)) if (f.name.startsWith(BIG + under)) { const r = await byId(f.id, { method: 'DELETE' }); if (!r.ok && r.status !== 404) throw await refused(r, 'delete'); } },
   };
   return { list, get, putNew, del, big };

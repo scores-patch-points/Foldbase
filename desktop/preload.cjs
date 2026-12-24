@@ -12,7 +12,7 @@ const xcall = (name, ...args) => ipcRenderer.invoke(XH + name, ...args);
 const chromium = (navigator.userAgent.split('Chrome/')[1] || '').split(' ')[0];
 
 const browser = {
-  features: ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'print', 'bookmarks', 'clear', 'send', 'signins', 'watch'],
+  features: ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'print', 'bookmarks', 'clear', 'send', 'signins', 'watch', 'pageText'],
   surface: true,
   about: [
     'Pages are drawn by Chromium, the engine this app is built on: one sandboxed view for each tab.',
@@ -40,6 +40,8 @@ const browser = {
   /** "What this page is doing": watch a tab's page while the panel is open, and what was seen so far (names, addresses, counts) */
   watch: (id, on) => call('watch', id, !!on),
   doing: (id) => call('doing', id),
+  /** the words of the page in a tab, for a reader on this computer: never a private tab's, and where a sign-in is in use only after the person said yes (`asked`) */
+  pageText: (id, asked) => call('pageText', id, asked === true),
   keptSignin: (site, what) => call('keptSignin', site, what),
   continueWithoutTor: (id) => call('continueWithoutTor', id),
   print: (id) => call('action', id, 'print'),

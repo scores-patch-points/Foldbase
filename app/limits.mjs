@@ -35,6 +35,19 @@ export const LANES = Object.freeze({
   worthStopping: 2_000,      // hand-set: a piece with more than this left to go is stopped when a small change is made; a shorter one is let finish
   slowPiece: 8_000,          // hand-set: a piece slower than this (about 4 Mbit/s) means a slow connection
   share: 0.8, slowShare: 0.5,   // hand-set: the part of the time large files use the connection, and on a slow one
+  // BIG FOLDERS (big-folder.mjs): a file on its own is an entry of the shared log, about 3.5 KB of memory on EVERY device of the space (measured, tools/big-data/scale.mjs); a big folder is one entry whatever is in it
+  looseFiles: 5_000,         // guess: past this many files on their own (about 18 MB on each device), more are offered a big folder. What a small phone can spare is not measured
+  folderBatch: 1_000,        // guess: this many added at once are offered a big folder
+  pageFiles: 1_000,          // guess: files in one part of a folder's list. A part is what is fetched to show a screen of it (about 100 KB)
+  heldPages: 8,              // guess: parts of a list kept in memory
+  commitFiles: 500, commitMs: 60_000,   // guess: a list is written after this many new files, or this long; what a break can cost
+  shownFiles: 200,           // guess: rows drawn at once
+  volume: 4_096,             // guess: pieces under one name at a place (16 GB), so that asking what is there is never one endless list
+  reserve: 64,               // guess: numbers set aside before they are used, so that a break never uses one twice
+  padIndex: 32 * 1024,       // guess: parts of a list are filled up to a multiple of this, so their size says little
+  mostFolderFiles: 5_000_000,   // guess: files in one big folder from one device; past it, start another. The table of parts is then about 600 KB
+  folderSay: 60 * 60 * 1000,    // guess: the shared entry says how much is in the folder at most this often
+  mostShelves: 64,           // guess: devices that write in one big folder. More in the log are not believed
   retry: [2_000, 10_000, 60_000, 600_000],   // hand-set: waits after a place did not answer
   keepFree: 5 * 1024 * MB,   // hand-set: what a home server or a kept-on-this-device copy leaves free on the disk
 });
