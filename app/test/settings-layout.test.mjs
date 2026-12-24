@@ -33,9 +33,9 @@ test('there is ONE card for this device: the network card carries how it signs, 
 });
 
 test('every piece is in exactly one tab, the assistant is in Advanced, and the colour of the space is in Appearance beside the theme', () => {
-  const pieces = ['P.name', 'P.you', 'P.access', 'P.passkey', 'P.device', 'P.link', 'P.devices', 'P.people', 'P.routes', 'P.byfile', 'P.security', 'P.moreSecurity', 'P.menu', 'P.assistant', 'P.voice', 'P.version', 'P.ext'];
+  const pieces = ['P.name', 'P.you', 'P.access', 'P.passkey', 'P.device', 'P.link', 'P.devices', 'P.people', 'P.routes', 'P.byfile', 'P.security', 'P.moreSecurity', 'P.menu', 'P.assistant', 'P.voice', 'P.cover', 'P.version', 'P.ext'];
   for (const p of pieces) { const where = ['profile', 'devices', 'security', 'look', 'backup', 'more'].filter((k) => tab(k).includes(p + '+') || tab(k).endsWith(p) || new RegExp(`${p.replace('.', '\\.')}(?![\\w])`).test(tab(k))); assert.equal(where.length, 1, `${p} is in ${where.join(' and ') || 'no tab'}`); }   // regex-ok: our own source
-  assert.ok(tab('more').startsWith('P.assistant+P.voice+P.version'));
+  assert.ok(tab('more').startsWith('P.assistant+P.voice+P.cover+P.version'));
   assert.ok(tab('look').startsWith("vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu"), 'theme, this space\'s colour, then the menus');
 });
 

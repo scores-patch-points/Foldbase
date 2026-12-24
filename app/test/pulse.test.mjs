@@ -13,6 +13,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
@@ -329,4 +330,26 @@ test('9. the founder\'s era changes: a device on the pulse reads its record on i
   const lists = sh.log.slice(from).filter((r) => r.who === 'G' && r.op === 'list').map((r) => r.t), beats = G.pulse().state()[0].ticks;
   assert.ok(lists.length <= beats, `it listed the place no more often than it beat (${lists.length} listings, ${beats} ticks)`);
   assert.deepEqual(G.pulse().state().map((x) => x.errors), [0]);
+});
+
+test('10. as the app turns it on (cover.mjs): founder and guest, busy or idle, ask a place the same things in the same sizes each tick; both agree; a file still goes, off the beat', SLOW, async () => {
+  const run = async (busy) => {
+    const clock = fakeClock(), sh = shelves(clock, [{ del: false }]);
+    const on = (who) => ({ clock, rand: (uri) => rngOf(11 + hashOf(who + uri)), offbeat: true, padReads: true, reads: 2, bucket: 16384 });
+    const open = async (who, extra) => { const sp = await openSpace({ holdEverything: true, name: 'eodb', ...mk(), cells, adapters: sh.adapters(who), hiding: on(who), veil: { buckets: [16384, 262144, 1048576] }, ...extra }); opened.push(sp); clock.pulses.push(sp.pulse()); return sp; };
+    const A = await open('A'); for (const [op, body] of BASE) A.append(op, body);
+    const link = await A.share({ routes: sh.uris }); await A.settle();
+    const G = await open('G', { join: link }); await clock.advance(5 * MIN); sh.log.length = 0;
+    for (let m = 0; m < 30; m++) { if (busy && m % 5 === 0) { write(A, `a${m}`); write(G, `g${m}`); } await clock.advance(MIN); }
+    await clock.advance(5 * MIN);
+    const shape = (who) => { const c = {}; for (const r of sh.log.filter((x) => x.who === who && !String(x.name || '').startsWith('blob/') && !String(x.name || '').startsWith('key/'))) if (r.op !== 'del') { const k = r.op === 'put' ? `put ${r.size}` : r.op; c[k] = (c[k] || 0) + 1; } return c; };
+    return { A, G, shape, clock, sh };
+  };
+  const busy = await run(true), idle = await run(false);
+  for (const c of [busy.shape('G'), idle.shape('A'), idle.shape('G')]) assert.deepEqual(c, busy.shape('A'));
+  assert.deepEqual(values(busy.G), values(busy.A));
+  assert.ok(values(busy.G).length > 0);
+  const bytes = new TextEncoder().encode('a file'), hash = createHash('sha256').update(bytes).digest('hex');
+  busy.A.blobs.put(hash, bytes, 'text/plain'); busy.A.append('file+', { ws: 'w1', hash, name: 'note.txt', size: bytes.length, type: 'text/plain', at: 'now' }); await busy.clock.advance(5 * MIN);
+  assert.ok(busy.sh.log.some((r) => r.op === 'put' && String(r.name).startsWith('blob/')), 'the file object reaches the place');
 });
