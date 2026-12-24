@@ -29,7 +29,7 @@ function browser() {
   const window = { EODB_PASSKEY: { record: () => null, supported: () => true } }, nothing = () => {};
   const heard = {}; let reloads = 0, updates = null;
   const ctx = vm.createContext({ addEventListener: (name, f) => { heard[name] = f; }, EODB_VERSIONS: { autoUpdate: (options) => { updates = options; } }, PLAYER: null, VIEW: {}, REC: null,
-    guard: () => false, canLock: () => true, forageRoutes: () => {}, setInterval: () => 0, atOpen: () => {} /* the place an address names: settings-urls tests */, openingSpace: () => 'Work', sealsAway: () => false, automationsRunHere: () => false, esc: (x) => x,
+    keepingCheck: () => {} /* asking the browser to keep it: keeping.test.mjs */, guard: () => false, canLock: () => true, forageRoutes: () => {}, setInterval: () => 0, atOpen: () => {} /* the place an address names: settings-urls tests */, openingSpace: () => 'Work', sealsAway: () => false, automationsRunHere: () => false, esc: (x) => x,
     window, document, unlocked: nothing, B, openSpace: async () => engine(), sessionStorage: { setItem: nothing }, history: {}, location: { reload: () => { reloads++; } }, framed: null, join: undefined, besideText: undefined, nearby: null, cells: {}, names: [], spaceName: () => 'Work',
     waitBoot: async () => ({ open: (o) => vm.runInContext('open', ctx)(o) }), askPassphrase: async () => ({ passphrase: 'a long enough pass' }), failOpen: () => { throw new Error('open failed'); },
     bootDone: nothing, bootAnim: nothing, closeM: nothing, refreshLog: nothing, render: nothing, nlgdBar: nothing /* the "no lifeguard" strip has nothing to do with saving; features.test.mjs covers the real one */, stuckChanged: nothing, warmSpeech: nothing, setTimeout: nothing, seedStart: async () => {}, fold: () => ({}), ic: () => '', wcount: () => 2, waiting: (n) => `${n} waiting` });
@@ -158,3 +158,11 @@ test('a window that forgets on close says so once there is a space, and asks bef
   b.run('ENGINE.report=()=>({share:{pending:0}})');
   assert.equal(b.leaving(), false, 'another device has all of it');
 }));
+
+test('a first write that lands while the starter page is being made is kept too, and the starter page alone saves nothing', async () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), line = html.split('\n').find((l) => l.startsWith('async function appendQ('));
+  const asked = [], ctx = vm.createContext({ asked, ENGINE: {}, window: {}, wasRemoved: () => false, UNSAVED: true, SEEDING: true, keepNow: async () => { asked.push(1); return false; } });
+  const wrote = (op) => vm.runInContext(`(async()=>{try{return await appendQ('${op}',{id:'x'});}catch(e){return 'went on';}})()`, vm.runInContext(`${line};this`, ctx) && ctx);
+  await wrote('ws+'); assert.equal(asked.length, 0, 'the starter page is not a reason to save');
+  await wrote('doc+'); assert.equal(asked.length, 1, 'what a person writes is');
+});

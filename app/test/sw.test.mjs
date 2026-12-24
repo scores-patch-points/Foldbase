@@ -81,3 +81,19 @@ test('what plays still plays: the usual kinds keep their type, for a video, a re
     }
   }
 });
+
+// The browser takes the old copy of a file out before the new one is in. An app closed at that moment lost the file, and the next start with no network never finished.
+test('an app closed while its files are refreshed still has every file offline: unchanged ones are not written, a changed one has a second copy first', async () => {
+  const at = 'https://app.test/engine.mjs', store = new Map([[at, 'old']]), wrote = []; let host = 'old', dieOn = null, offline = false;
+  const key = (r) => new URL(typeof r === 'string' ? r : r.url, 'https://app.test/').href, match = async (r) => (store.has(key(r)) ? new Response(store.get(key(r))) : undefined);
+  const cache = { match, async put(r, res) { const k = key(r), body = await res.text(); wrote.push(k); if (store.has(k)) store.delete(k); if (k === dieOn) throw new Error('the app was closed here'); store.set(k, body); }, async delete(r) { return store.delete(key(r)); } };
+  const handlers = {}, self = { location: { origin: 'https://app.test', href: 'https://app.test/sw.js' }, addEventListener: (type, f) => { handlers[type] = f; } };
+  const caches = { open: async (n) => (n === 'eodb-pin' ? { match: async () => undefined } : cache), match };
+  vm.runInNewContext(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), { self, caches, URL, Response, Headers, Uint8Array, AbortController, setTimeout, clearTimeout, fetch: async () => { if (offline) throw new Error('no network'); return new Response(host); } });
+  const load = async () => { let answer, after = []; handlers.fetch({ waitUntil: (p) => after.push(p.catch(() => {})), request: { method: 'GET', url: at, mode: 'no-cors' }, respondWith: (p) => { answer = p; } }); const text = await (await answer).text(); await Promise.all(after); return text; };
+  assert.equal(await load(), 'old'); assert.deepEqual(wrote, [], 'the same file is not written again');
+  host = 'new'; dieOn = at; assert.equal(await load(), 'new'); assert.equal(store.has(at), false, 'closed with the file taken out');
+  offline = true; assert.equal(await load(), 'new', 'the second copy answers');
+  offline = false; dieOn = null; assert.equal(await load(), 'new'); assert.equal(store.get(at), 'new', 'and the next start with a network puts it back');
+  host = 'newer'; await load(); assert.deepEqual([...store], [[at, 'newer']], 'no second copy is left behind when nothing goes wrong');
+});
