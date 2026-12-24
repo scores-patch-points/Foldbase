@@ -31,7 +31,7 @@ const sidePeekSoon = () => { clearTimeout(SIDE_TIMER); SIDE_TIMER = setTimeout((
 
 /** put the page as the choice says: the class on the body, and the two small things that are there only while the panel is hidden */
 function applySide() {
-  if (typeof document === 'undefined' || !document.body) return;
+  if (typeof document === 'undefined' || !document.body || typeof ic !== 'function') return;   // a resize can come before the page's own script has run; render calls it once it has
   const hide = sideHides(sideStored(), sideWide()); document.body.classList.toggle('sidehide', hide);
   if (!hide) sidePeek(false);
   let bar = document.getElementById('sidebtns');
