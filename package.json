@@ -145,7 +145,10 @@
     "app/bulk-places.mjs",
     "app/webdav-carrier.mjs",
     "app/bulk-lane.mjs",
-    "app/big-folder.mjs"
+    "app/big-folder.mjs",
+    "app/carry.mjs",
+    "app/carry-store.mjs",
+    "app/dream.mjs"
   ],
   "engines": {
     "node": ">=18"
