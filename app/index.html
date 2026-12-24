@@ -17,6 +17,7 @@
 <script src="./gdrive-ui.js"></script>
 <script src="./drive.js"></script>
 <script src="./big-ui.js"></script>
+<script src="./big-folder-ui.js"></script>
 <script src="./viewmode.js"></script>
 <script src="./tableviews.js"></script>
 <script src="./presence.js"></script>
@@ -26,6 +27,7 @@
 <script src="./enginepin.js"></script>
 <script src="./webcache.js"></script>
 <script src="./pageread.js"></script>
+<script src="./livepage.js"></script>
 <script src="./mentions.js"></script>
 <script src="./marks.js"></script>
 <script src="./connections.js"></script>
@@ -84,7 +86,7 @@ import * as Gdrive from './gdrive.mjs';window.EODB_GDRIVE=Gdrive;
 import * as Matrix from './matrix-shelf.mjs';window.EODB_MATRIX=Matrix;
 import * as Recovery from './keys/ins-figure/recovery.mjs';window.EODB_RECOVERY=Recovery;
 import * as AccountPlaces from './account-places.mjs';window.EODB_PLACES=AccountPlaces;
-import {prepare as prepareStorage,dropboxStart} from './inbox-storage.mjs';import {filenLogin} from './filen.mjs';window.EODB_SIGNIN={prepare:prepareStorage,dropboxStart,filenLogin};import * as BigPlaces from './bulk-places.mjs';import {laneFor,amount} from './bulk-lane.mjs';window.EODB_BIG={...BigPlaces,laneFor,amount};
+import {prepare as prepareStorage,dropboxStart} from './inbox-storage.mjs';import {filenLogin} from './filen.mjs';window.EODB_SIGNIN={prepare:prepareStorage,dropboxStart,filenLogin};import * as BigPlaces from './bulk-places.mjs';import {laneFor,amount} from './bulk-lane.mjs';import {walkFolder} from './big-folder.mjs';window.EODB_BIG={...BigPlaces,laneFor,amount,walkFolder};
 import * as Link from './keys/ins-figure/link.mjs';window.EODB_LINK=Link;import * as PimTrust from './pim-trust.mjs';window.PIM_TRUST=PimTrust;import * as PimSeal from './keys/ins-figure/pim-seal.mjs';window.PIM_SEAL=PimSeal;
 import * as Chat from './chat.mjs';window.Chat=Chat;
 import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
@@ -1542,6 +1544,7 @@ function drow(x){const ico=x.t==='file'?ic(iconFor(fileKind(x))):ic(x.t==='note'
 let FSTATES={};   // where each file not on this device stands (ENGINE.fileStates), read once each time the list is drawn: it walks the log
 const fileStateOf=h=>FSTATES[h]||{state:'listed'};
 function vFiles(){
+ if(String(U.view||'').startsWith('bf:'))return bfView();
  if(U.view)return vFileView(U.view);
  const tab=U.ftab||'all';
  const files=D.files.filter(f=>inHere('files',f.hash)).map(f=>({t:'file',name:f.name,hash:f.hash,ws:f.ws,size:f.size,type:f.type,eid:f.eid,seq:f.seq||0}));
@@ -1560,6 +1563,7 @@ function vFiles(){
  if(tab==='trash'){
   h+=trash.length?'<div class="dlist">'+trash.map(x=>'<div class="drow"><span class="dic">'+(x.t==='file'?ic(iconFor(fileKind(x))):ic(x.t==='note'?'note-pencil':'file-text'))+'</span><div class="dnm">'+esc(x.name)+'</div><div class="dmeta">'+esc((D.ws.find(w=>w.id===x.ws)||{}).name||'')+' · '+fmtSize(x.size||0)+'</div><div class="dact"><button class="b" onclick="restoreFile(\''+x.retractId+'\')">'+ic('arrow-counter-clockwise')+' Restore</button></div></div>').join('')+'</div>':'<p class="note">Trash is empty. Deleting a file or document retracts it here, where it can be restored.</p>';
  }else{
+  if(tab==='all')h+=bfRows();
   h+=list.length?vmBody('files',()=>vmFilesRows(list),()=>'<div class="dlist">'+list.map(drow).join('')+'</div>'):'<p class="note">No files or documents yet. Drop files here or upload.</p>';
  }
  return h;}

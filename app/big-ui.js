@@ -70,11 +70,13 @@ async function bigHome(what) { await ENGINE.big.ready; const had = bigChosen(); 
 /** take the large ones out of what is being added and see to them; gives back the rest, for the way everything else goes. Together counts too: a folder of small pictures that would fill the shared network is large */
 async function bigSort(list, keepTree) {
   if (!ENGINE.big || ENGINE.mirror) return list;
+  list = await bfOffer(list, keepTree); if (!list.length) return list;   // very many files: a big folder (big-folder-ui.js)
   const small = [], big = []; let used = ENGINE.big.smallBytes();
   for (const f of list) if (f.size && EODB_BIG.laneFor(f.size, used) === 'big') big.push(f); else { small.push(f); used += f.size; }
   if (!big.length) return list;
   if (UNSAVED && !await keepNow()) return small;
   const size = EODB_BIG.amount(big.reduce((n, f) => n + f.size, 0)), to = await bigHome(big.length === 1 ? big[0].name + ', ' + size : big.length + ' files, ' + size + ' together');
+  localStorage.setItem('eodb-big-met:' + ENGINE.name, '1');
   if (!to) { for (const f of big.slice(0, 20)) addRow(f.name).set('Not added: it needs somewhere to live', true); return small; }
   bigAdd(big, to, keepTree);   // not waited for: it can take days, and the rest goes meanwhile
   return small;
@@ -153,15 +155,16 @@ async function bigAgain(hash, file) {
   const j = ENGINE.big.jobs().find((x) => x.hash === hash); BIG_LEFT.add(file); try { const r = await ENGINE.big.add(file, { ws: info.ws, to: j.place, entry: { at: 'Today' } }); await r.finished; if (r.hash !== hash) bigSay('That was not the same file, so it was added as another one.'); } catch (e) { bigSay(e.message); } finally { BIG_LEFT.delete(file); }
 }
 /** out of its pieces and into a file the person chooses, piece by piece; where the browser cannot do that, in memory as far as that is sensible */
-async function bigSave(hash) {
-  const info = ENGINE.big.info(hash), step = info.step; let out = null, parts = null;
+const bigSave = (hash) => { const info = ENGINE.big.info(hash); return bigSaveAs(info.name, info.size, info.step, () => ENGINE.big.open(hash)); };
+async function bigSaveAs(name, size, step, open) {
+  let out = null, parts = null;
   try {
-    if (typeof showSaveFilePicker === 'function') out = await (await showSaveFilePicker({ suggestedName: info.name })).createWritable();
-    else if (info.size <= ENGINE.big.limits.saveInMemory) parts = [];
+    if (typeof showSaveFilePicker === 'function') out = await (await showSaveFilePicker({ suggestedName: name })).createWritable();
+    else if (size <= ENGINE.big.limits.saveInMemory) parts = [];
     else return bigSay('This browser cannot save a file this large. Chrome or Edge on a computer can.');
-    const f = await ENGINE.big.open(hash);
+    const f = await open();
     for (let a = 0; a < f.size; a += step) { const b = await f.read(a, Math.min(f.size, a + step)); if (out) await out.write(b); else parts.push(b); bigSay('Saving: ' + Math.floor(100 * Math.min(1, (a + step) / f.size)) + '%'); }
-    if (out) await out.close(); else { const url = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' })), a = document.createElement('a'); a.href = url; a.download = info.name || 'file'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+    if (out) await out.close(); else { const url = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' })), a = document.createElement('a'); a.href = url; a.download = name || 'file'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
     bigSay('Saved.');
   } catch (e) { if (out) try { await out.abort(); } catch (x) { /* already */ } if (!e || e.name !== 'AbortError') bigSay('It could not be saved: ' + (e && e.message || e)); }
 }
@@ -180,9 +183,10 @@ async function bigRehome(hash) {
 // ---- Settings ----------------------------------------------------------------------------------------------------------------
 function bigCard() {
   if (!ENGINE.big || ENGINE.mirror) return '';
+  if (!bigChosen() && !ENGINE.big.jobs().length && !bfHas() && !localStorage.getItem('eodb-big-met:' + ENGINE.name) && !ENGINE.big.places().some((p) => p.id.startsWith('b:'))) return '';   // who has no large files reads nothing about them
   const now = bigChosen(), places = ENGINE.big.places().filter((p) => p.kind !== 'device'), jobs = ENGINE.big.jobs();
   return '<div class="gt">LARGE FILES</div><div class="card"><div class="note">' + (now ? 'Large files go to <b>' + esc(now.kind === 'device' ? 'this device' : now.label) + '</b>. Files already stored stay where they are.' : 'You will be asked where large files should live the first time you add one.') + '</div>' +
-    (jobs.length ? '<div class="note u-mt6">' + jobs.length + ' on the way.</div>' : '') + '<div class="u-mt10">' + bigBtn('bigChange()', 'folder', now ? 'Change' : 'Choose now') + '</div>' +
+    (jobs.length ? '<div class="note u-mt6">' + jobs.length + ' on the way.</div>' : '') + '<div class="u-mt10">' + bigBtn('bigChange()', 'folder', now ? 'Change' : 'Choose now') + '</div>' + bfSetting() +
     places.map((p) => '<div class="whline"><span class="note">' + esc(p.label) + '</span>' + (p.id.startsWith('b:') ? '<button class="b" onclick="bigForget(\'' + esc(p.id) + '\')">Disconnect</button>' : '') + '</div>').join('') +
     '<details class="setmore"><summary>Use an app of your own</summary><p class="note">Foldbase has no app at Dropbox or Google. If you made one yourself at Dropbox, large files can go there directly. Most people do not need this: choose the folder Dropbox keeps on your computer instead.</p>' + bigBtn('bigOwnApp()', 'link', 'Dropbox, with my own app') + '</details></div>';
 }

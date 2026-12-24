@@ -8,7 +8,7 @@
 //
 // WHAT IT READS FROM. A document or note of yours, or the text of a Wikipedia article (asked for by title, so that title is sent to wikipedia.org when you press Enter on it, once: the answer is kept on this device
 // by webcache.js, so reading it again asks nothing, and an article read stays available to Ask, which can then answer from it and cite it). The text of any other web page can
-// only come from a host that can read a page (the desktop app, the extension); that comes later and uses the same reading.
+// only come from a host that can read a page: in the desktop app's Browse it does (livepage.js), and that page is read by Elinor and shown with this same card.
 //
 // The reading, the marking and the remembering are plain functions of what they are given and are tested without a page; the glue reads the page's own names when called.
 'use strict';
@@ -95,7 +95,7 @@ function prProfile(read, surface, others = [], apart = new Set()) {
   const seen = (read.surfaces.find((s) => s.surface === surface) || {}).mentions || at.length;
   return {
     surface, referent: id, names, apart: bound.filter(isApart), mentions: seen, sentences: at, with: [...withCount].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, n]) => ({ name, n })),
-    elsewhere: others.filter((p) => p.keys.includes(k) || (boundId && (p.bound || []).includes(boundId))).map((p) => ({ title: p.title, source: p.source, via: p.keys.includes(k) ? 'name' : 'confirmed' })), gaps: id ? read.gaps.filter((g) => g.referent === id) : [],
+    elsewhere: others.filter((p) => p.keys.includes(k) || (boundId && (p.bound || []).includes(boundId))).map((p) => ({ title: p.title, source: p.source, ...(p.url ? { url: p.url } : {}), via: p.keys.includes(k) ? 'name' : 'confirmed' })), gaps: id ? read.gaps.filter((g) => g.referent === id) : [],
   };
 }
 
@@ -114,11 +114,14 @@ async function prWarm() { for (const p of prStoreRead().filter((x) => x.out && x
 let PR_MEM = [];
 function prStoreRead() { try { const v = JSON.parse(localStorage.getItem(PR_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return PR_MEM; } }
 /** remember a page's names (their normal forms) so another page can say it has them too; the same page again replaces itself, and the oldest go past the cap */
-function prRemember(title, source, read, out = false) {
-  const keys = [...new Set(read.surfaces.map((s) => read.key(s.surface)))], all = prStoreRead().filter((p) => !(p.title === title && p.source === source));
-  all.push({ title: String(title).slice(0, 120), source: String(source).slice(0, 120), keys, at: Date.now(), id: prId(title), out: !!out, bound: typeof wpBoundIds === 'function' ? wpBoundIds(keys) : [] }); while (all.length > PR_KEEP) all.shift();
+function prRemember(title, source, read, out = false, url = '') {
+  const keys = [...new Set(read.surfaces.map((s) => read.key(s.surface)))], all = prStoreRead().filter((p) => (url ? p.url !== url : !(p.title === title && p.source === source)));
+  all.push({ title: String(title).slice(0, 120), source: String(source).slice(0, 120), keys, at: Date.now(), id: prId(title), out: !!out, bound: typeof wpBoundIds === 'function' ? wpBoundIds(keys) : [], ...(url ? { url: String(url) } : {}) }); while (all.length > PR_KEEP) all.shift();
   PR_MEM = all; try { localStorage.setItem(PR_KEY, JSON.stringify(all)); } catch (e) { /* kept for this page only */ }
 }
+
+/** forget the remembered pages that `which` says yes to */
+function prForget(which) { const all = prStoreRead().filter((p) => !which(p)); PR_MEM = all; try { localStorage.setItem(PR_KEY, JSON.stringify(all)); } catch (e) { /* kept for this page only */ } }
 
 /* ---- the page ---- */
 let PR = null;   // { title, source, read, picked }
@@ -128,26 +131,27 @@ function prHtml(read) {
     + prMarks(s.text, read.where[i], read.admitted).map((p) => (p.surface ? '<mark class="pr-m' + (read.admitted.has(p.surface) ? ' ref' : '') + '" onclick="event.stopPropagation();prPick(\'n\',this.dataset.n)" data-n="' + prEsc(p.surface) + '">' + prEsc(p.text) + '</mark>' : prEsc(p.text))).join('') + '</span> ').join('');
 }
 function prPanelHtml(pick) {
-  const R = PR.read, others = prStoreRead().filter((p) => !(p.title === PR.title && p.source === PR.source));
-  if (!pick) return '<h3>' + prEsc(PR.title) + '</h3>' + (PR.page ? '<p class="note">Click any sentence, or a marked name, to see what is known about it.</p>' : prFirstView(R)) + '<p class="note">'+ R.sentences.length + ' sentences, ' + R.surfaces.length + ' names seen.</p>' + (typeof cnButtonHtml === 'function' ? cnButtonHtml(R) : '') + (typeof pnStatusHtml === 'function' ? pnStatusHtml(PR) : '') + prGaps(R.gaps);
+  const R = PR.read, others = prStoreRead().filter((p) => (PR.url ? p.url !== PR.url : !(p.title === PR.title && p.source === PR.source)));
+  if (!pick) return '<h3>' + prEsc(PR.title) + '</h3>' + (PR.page ? '<p class="note">Click any sentence, or a marked name, to see what is known about it.</p>' : prFirstView(R)) + '<p class="note">'+ R.sentences.length + ' sentences, ' + R.surfaces.length + ' names seen.</p>' + (typeof cnButtonHtml === 'function' ? cnButtonHtml(R) : '') + (PR.live ? lpFootHtml(PR) : '') + (typeof pnStatusHtml === 'function' ? pnStatusHtml(PR) : '') + prGaps(R.gaps);
   if (pick.k === 's') {
     const i = pick.v, names = R.where[i], s = R.sentences[i];
     return '<h3>Sentence ' + (i + 1) + '</h3><p>' + prEsc(s.text) + '</p>' + (names.length ? '<h4>Names in it</h4>' + names.map((n) => '<button class="b" onclick="prPick(\'n\',this.dataset.n)" data-n="' + prEsc(n) + '">' + prEsc(n) + '</button>').join(' ') : '<p class="note">The reader found no name in this sentence.</p>') + (typeof pnSentenceHtml === 'function' ? pnSentenceHtml(PR, i) : '');
   }
   const P = prProfile(R, pick.v, others, typeof mnApart === 'function' ? mnApart() : new Set());
-  return '<h3>' + prEsc(P.surface) + '</h3><p class="note">' + (P.referent ? 'A referent the reader admitted: ' + prEsc(P.names.join(', ')) : 'A name seen ' + P.mentions + (P.mentions === 1 ? ' time' : ' times') + '. The reader has not admitted it as a referent yet.') + '</p>'
+  return '<h3>' + prEsc(P.surface) + '</h3><p class="note">' + (P.referent ? (PR.live ? (P.names.some((n) => R.key(n) !== R.key(P.surface)) ? 'Also here as ' + prEsc(P.names.filter((n) => R.key(n) !== R.key(P.surface)).join(', ')) : 'Named on this page') : 'A referent the reader admitted: ' + prEsc(P.names.join(', '))) : 'A name seen ' + P.mentions + (P.mentions === 1 ? ' time' : ' times') + '. The reader has not admitted it as a referent yet.') + '</p>'
     + (typeof mnFoldHtml === 'function' ? mnFoldHtml(P, R) : '')
-    + '<h4>On this page (' + P.sentences.length + ')</h4>' + P.sentences.slice(0, 8).map((i) => '<div class="pr-q" role="button" tabindex="0" onclick="prJump(' + i + ')">' + prEsc(R.sentences[i].text.slice(0, 160)) + prAddr(i, P.names) + '</div>').join('') + (P.sentences.length > 8 ? '<p class="note">and ' + (P.sentences.length - 8) + ' more</p>' : '')
+    + '<h4>On this page (' + P.sentences.length + ')</h4>' + P.sentences.slice(0, PR.all ? undefined : 8).map((i) => '<div class="pr-q" role="button" tabindex="0" onclick="prJump(' + i + ')">' + prEsc(PR.live ? R.sentences[i].text : R.sentences[i].text.slice(0, 160)) + prAddr(i, P.names) + '</div>').join('') + (P.sentences.length > 8 && !PR.all ? '<button class="b" onclick="PR.all=true;prRepaint()">Show all ' + P.sentences.length + '</button>' : '')
+    + (PR.live ? lpNameHtml(P, R) + lpNotesHtml(P) : '')
     + (P.with.length ? '<h4>Seen with</h4>' + P.with.slice(0, 10).map((w) => '<button class="b" onclick="prPick(\'n\',this.dataset.n)" data-n="' + prEsc(w.name) + '">' + prEsc(w.name) + ' <small>' + w.n + '</small></button>').join(' ') : '')
     + (typeof cnButtonHtml === 'function' ? cnButtonHtml(R) : '')
     + (typeof wpSectionHtml === 'function' ? wpSectionHtml(P, R) : '')
     + (typeof canonHtml === 'function' ? canonHtml(P) : '')
-    + (P.elsewhere.length ? '<h4>Also in pages you read before</h4>' + P.elsewhere.map((p) => '<div class="pr-q">' + prEsc(p.title) + ' <small>' + prEsc(p.source) + (p.via === 'confirmed' ? ' \u00b7 same item, as you confirmed' : '') + '</small></div>').join('') : '')
+    + (P.elsewhere.length ? '<h4>Also in pages you read before</h4>' + P.elsewhere.map((p) => '<div class="pr-q"' + (p.url ? ' role="button" tabindex="0" data-u="' + prEsc(p.url) + '" onclick="webGo(this.dataset.u)"' : '') + '>' + prEsc(p.title) + ' <small>' + prEsc(p.source) + (p.via === 'confirmed' ? ' \u00b7 same item, as you confirmed' : '') + '</small></div>').join('') : '')
     + prGaps(P.gaps);
 }
 /** the address of the first mention of any of these names in sentence i, as a small tag (nothing where the sentence has no span): source:start-end in the text it was read from */
 const prAddr = (i, names) => { const m = ((PR && PR.mentions) || []).find((x) => x.sentence === i && (names.includes(x.surface) || (x.inside || []).some((n) => names.includes(n)))); return m && typeof mnAddr === 'function' ? ' <small class="pr-addr">' + prEsc(mnAddr(m)) + '</small>' : ''; };
-const prGaps = (gaps) => (gaps.length ? '<h4>What the reader cannot do yet</h4>' + gaps.map((g) => '<p class="note">' + prEsc(String(g.reason || '').split('_').join(' ')) + '</p>').join('') : '');
+const prGaps = (gaps) => (gaps.length ? '<h4>What the reader cannot do yet</h4>' + [...new Set(gaps.map((g) => String(g.reason || '').split('_').join(' ')))].map((g) => '<p class="note">' + prEsc(g) + '</p>').join('') : '');
 /** open the reading of a text as a page. `source` says where the text came from, shown beside the title. */
 /** read a text and make it what the panel is about (PR): the reader, the remembered page, Panini's reading where this computer has it. False when it cannot be read. Both the page view (openRead) and the explore panel (exploreRead) start here. */
 function prBegin(title, text, source, { out = false, page = false, id = '', breaks = null } = {}) {
@@ -171,7 +175,7 @@ function exploreRead(title, text, source, id = '', breaks = null) { return prBeg
 /** draw the panel again for what is picked: after something asynchronous finishes */
 function prRepaint() { const e = document.getElementById('pr-panel'); if (e && PR) e.innerHTML = prPanelHtml(PR.picked); if (typeof cnSync === 'function') cnSync(); }
 function closeRead() { const l = document.getElementById('pr-layer'); if (l) l.hidden = true; }
-function prPick(kind, v) { if (!PR) return; PR.picked = { k: kind, v: kind === 's' ? Number(v) : v }; document.getElementById('pr-panel').innerHTML = prPanelHtml(PR.picked); document.querySelectorAll('#pr-text .pr-s.on').forEach((e) => e.classList.remove('on')); if (kind === 's') { const e = document.querySelector('#pr-text .pr-s[data-i="' + v + '"]'); if (e) e.classList.add('on'); } if (typeof mkSync === 'function') mkSync(); if (typeof cnSync === 'function') cnSync(); }
+function prPick(kind, v) { if (!PR) return; PR.all = false; PR.picked = { k: kind, v: kind === 's' ? Number(v) : v }; if (PR.job) PR.job.picked = PR.picked; document.getElementById('pr-panel').innerHTML = prPanelHtml(PR.picked); document.querySelectorAll('#pr-text .pr-s.on').forEach((e) => e.classList.remove('on')); if (kind === 's') { const e = document.querySelector('#pr-text .pr-s[data-i="' + v + '"]'); if (e) e.classList.add('on'); } if (typeof mkSync === 'function') mkSync(); if (typeof cnSync === 'function') cnSync(); }
 function prJump(i) { const e = document.querySelector('#pr-text .pr-s[data-i="' + i + '"]'); if (e) { e.scrollIntoView({ block: 'center' }); prPick('s', i); } else prPick('s', i); }   // with no page beside the panel (explore), the sentence is shown in the panel
 /** the plain text of a Wikipedia article, asked for by title through the cache (the API allows a page to ask: no proxy, nothing else sent) */
 async function prWikipedia(title) {

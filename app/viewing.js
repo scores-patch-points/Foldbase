@@ -68,7 +68,7 @@ function infoCard(el, f, words) {
 
 /* the one open viewer: like the editor, its element is kept outside redraws, so a sync does not reload what is being read or played */
 let VW = null;
-const viewerKey = () => (U.view ? [U.view, U.vedit, U.fpanel, U.fhist, U.msg, U.vfull, isDark()].join('|') : null);
+const viewerKey = () => (U.view ? [U.view, U.vedit, U.fpanel, U.fhist, U.msg, U.vfull, isDark(), typeof bfStamp === 'function' ? bfStamp() : ''].join('|') : null);
 function closeViewer() { const v = VW; VW = null; if (!v) return; try { v.destroy && v.destroy(); } catch (e) { /* gone */ } if (v.url) URL.revokeObjectURL(v.url); v.el.remove(); }
 async function mountViewer() {
   const slot = document.getElementById('vwhost');

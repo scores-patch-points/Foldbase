@@ -70,6 +70,11 @@ const CSS = `
 .bz-say{margin:0 0 10px;padding:8px 10px;border-left:3px solid var(--line);background:var(--s);border-radius:0 8px 8px 0}.bz-say.is-bad{border-color:var(--bad)}.bz-say .bz-mut{margin-top:3px}
 .bz-side .btn{padding:4px 10px;border:1px solid var(--line);margin:6px 6px 0 0}
 .bz-side details{border-top:1px solid var(--line);padding:7px 0}.bz-side summary{cursor:pointer;overflow-wrap:anywhere}.bz-side .flag{margin-left:6px;padding:1px 7px;border:1px solid var(--bad);border-radius:9px;color:var(--bad);font-size:11.5px;white-space:nowrap}
+.bz-bar>button.bz-livebtn{width:auto;display:inline-flex;align-items:center;gap:6px;padding:0 11px;margin-right:4px;font-size:12.5px;border:1px solid var(--line);border-radius:15px;white-space:nowrap}.bz-bar>button.bz-livebtn.on{border-color:var(--acc)}
+.bz-live{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg)}.bz-live header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:7px 12px;border-bottom:1px solid var(--line);background:var(--s);font-size:13px}.bz-live .grow{flex:1;min-width:160px}
+.bz-live .btn{padding:4px 10px;border:1px solid var(--line);margin-right:6px}.bz-every{display:flex;align-items:center;gap:6px;cursor:pointer}.bz-livenote{padding:14px 20px;border-bottom:1px solid var(--line);max-height:60%;overflow:auto}.bz-livenote h2{margin:0 0 6px;font-size:16px}.bz-livenote p{margin:0 0 10px;max-width:70ch}.bz-livenote pre{margin:0 0 10px;padding:8px 10px;background:var(--s2);border-radius:8px;white-space:pre-wrap;user-select:text}
+.bz-livebody{flex:1;min-height:0;display:flex;flex-direction:column}
+@media (max-width:760px){.bz-livebtn .w{display:none}}
 .bz-side h4{margin:9px 0 3px;font-size:11.5px;color:var(--mut);font-weight:600}.bz-side .flag.own{border-color:var(--line);color:var(--mut)}.bz-seen{padding:3px 0;font-size:13px;overflow-wrap:anywhere}
 `;
 
@@ -124,7 +129,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const later = (k, ms, f) => { clearTimeout(timers[k]); timers[k] = setTimeout(f, ms); };
   const settings = () => folded.settings;
   const tab = () => C.activeTab(b);
-  const shown = () => panel || (tab() && !tab().url && host.surface ? 'newtab' : null) || (!host.surface && !panel ? 'tabs' : null);
+  const shown = () => panel || (live() ? 'live' : null) || (tab() && !tab().url && host.surface ? 'newtab' : null) || (!host.surface && !panel ? 'tabs' : null);
 
   // ---- the skeleton: built once; painting fills the parts that change ---------------------------------------------------------------------------
   const tabsEl = el('div', { class: 'bz-tabs', role: 'tablist' });
@@ -166,10 +171,12 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     if (trafOpen) { trafTimer = setInterval(pollTraffic, 2000); pollTraffic(); }
     sync();
   };
-  const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '←', onExit) : null, back, fwd, reload, homeBtn, el('div', { class: 'bz-addr' }, input, suggEl), who, ext, star, more);
+  const liveBtn = btn('Make this page interactive', '', () => command('live'), { class: 'bz-livebtn', hidden: true });
+  const barEl = el('div', { class: 'bz-bar' }, onExit ? btn('Back to Foldbase', '←', onExit) : null, back, fwd, reload, homeBtn, el('div', { class: 'bz-addr' }, input, suggEl), who, liveBtn, ext, star, more);
   const noteEl = el('div'), findEl = el('div', { hidden: true }), bmEl = el('div', { hidden: true });
   const hole = el('div', { class: 'bz-hole' }), panelEl = el('div', { class: 'bz-panel' }), sideEl = el('aside', { class: 'bz-side', 'aria-label': 'What this page is doing', hidden: true });
-  const body = el('div', { class: 'bz-body' }, hole, panelEl, sideEl);
+  const liveHead = el('header'), liveNote = el('div', { class: 'bz-livenote', hidden: true }), liveBody = el('div', { class: 'bz-livebody' }), liveEl = el('section', { class: 'bz-live', 'aria-label': 'This page, interactive', hidden: true }, liveHead, liveNote, liveBody);
+  const body = el('div', { class: 'bz-body' }, hole, panelEl, sideEl, liveEl);
   root.replaceChildren(el('div', { class: 'bz' }, tabsEl, barEl, trafList, noteEl, findEl, bmEl, body));
   const shell = root.firstChild;
 
@@ -180,7 +187,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     b = C.reduce(b, a);
     if (a.t !== 'sync') {
       for (const t of b.tabs) if (!prev.tabs.some((p) => p.id === t.id)) { const h = t.url ? loadable(t.url) : { url: '' }; if (h.offer) offers.set(t.id, h.offer); host.open({ id: t.id, url: h.url, private: t.private, from: t.from, using: t.using }); }
-      for (const p of prev.tabs) if (!b.tabs.some((t) => t.id === p.id)) { host.close(p.id); offers.delete(p.id); doingOn.delete(p.id); }
+      for (const p of prev.tabs) if (!b.tabs.some((t) => t.id === p.id)) { host.close(p.id); offers.delete(p.id); doingOn.delete(p.id); dropLive(p.id); }
     }
     if (!host.surface) { // a host that owns its tabs (the browser's own) is told what was done to them; it answers with what they now are
       if (a.t === 'select') host.select?.(a.id);
@@ -195,7 +202,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   }
   const visibleId = () => (shown() || menu || sugg.length ? null : b.active); // a native page view paints over the DOM, so it steps aside for anything drawn over it
   const sync = () => { if (host.surface) host.show(visibleId()); syncDoing(); };
-  const act = (what) => { const t = tab(); if (t) { if (what === 'reload') offers.delete(t.id); host.action(t.id, what); } };
+  const act = (what) => { const t = tab(); if (t) { if (what === 'reload') { offers.delete(t.id); dropLive(t.id); } host.action(t.id, what); } };
   const newTab = (opts = {}) => apply({ t: 'open', url: opts.url ?? '', private: !!opts.private, background: !!opts.background, from: opts.from });
 
   function go(text, { fresh = false } = {}) {
@@ -217,6 +224,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     if (ev.t === 'tab') {
       apply({ t: 'update', id: ev.id, patch: ev.patch });
       const t = b.tabs.find((x) => x.id === ev.id);
+      followLive(ev);
       if (ev.id === watched && ev.patch.loading === true) { doing = null; drawDoing(); }
       if (ev.id === watched && ev.patch.loading === false) later('doing', 1200, lookDoing);   // most of what a page does, it starts just after it has loaded
       // a page that failed to load was not visited
@@ -254,6 +262,74 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       i.state !== 'using' ? [i.kept ? 'Keep the sign-in in this tab instead' : 'Keep my sign-in for this site', '', () => signin('keep')] : null,
       'hr', ['Kept sign-ins\u2026', '', () => command('panel', 'settings')],
     ];
+  }
+
+  // ---- the page made interactive (livepage.js): its words, read by Elinor on this computer and drawn over the page's place with a card beside them; the page itself stays as it is underneath ----
+  const LP = () => globalThis.LivePage;   // the app's own page only: the extension's panel has none
+  const canLive = () => has('pageText') && !!LP();
+  const jobs = new Map();   // tab id -> { url, open, auto, state: 'ask' | 'reading' | 'ready' | 'no', page, read, by, why, remember, began, about, stop }
+  const same = (a, b) => String(a || '').split('#')[0] === String(b || '').split('#')[0];
+  const live = () => { const t = tab(), j = t && jobs.get(t.id); return j && j.open ? j : null; };
+  const every = () => canLive() && read('bz-live-every', false) === true;
+  const dropLive = (id) => { const j = jobs.get(id); if (!j) return; jobs.delete(id); j.stop.abort(); if (liveEl.dataset.id === id) emptyLive(); };
+  const emptyLive = () => { LP()?.hide(liveBody); delete liveEl.dataset.id; liveDrawn = null; };
+  let liveDrawn = null;
+  const NO = { private: 'This is a private tab. Private tabs are never read.', gone: 'The page went away before it could be read. Try again.', nopage: 'There is no web page here to read.' };
+  /** read the page in a tab. `open`: show it now; else (every page) it is read quietly and the button says when it is ready. `asked`: the person said yes to reading a page they are signed in on. */
+  async function startLive(id, { open = true, auto = false, asked = false } = {}) {
+    const t = b.tabs.find((x) => x.id === id); if (!t?.url || !canLive()) return;
+    if (auto) for (const [other, j] of [...jobs]) if (j.auto && j.state === 'reading' && !j.open) dropLive(other);   // moved on from a page nobody asked for: its read ends
+    dropLive(id);
+    const j = { url: t.url, open, auto, state: 'reading', page: null, read: null, by: '', why: null, remember: false, began: Date.now(), about: 0, stop: new AbortController() };
+    jobs.set(id, j); const mineStill = () => jobs.get(id) === j, end = (state, why) => { j.state = state; j.why = why || null; showLive(); };
+    showLive();
+    const got = t.private ? { no: 'private' } : await host.pageText(id, asked).catch(() => ({ no: 'gone' })); if (!mineStill()) return;
+    if (got.no === 'ask') { if (auto) return dropLive(id), showLive(); return end('ask'); }
+    if (got.no) return end('no', { title: NO[got.no] || NO.gone, text: '', how: '' });
+    j.page = { title: got.title, url: got.url, blocks: got.blocks }; j.remember = settings().keep && !got.signedIn; j.signedIn = !!got.signedIn;
+    const few = got.cut ? { ok: false, why: { title: 'This page is too long', text: 'It is longer than one reading takes, and a part of a page is not read as if it were the whole.', how: '' } } : !got.blocks.length ? { ok: false, why: { title: 'There is no text here to read', text: 'The page has no text in it that can be taken: it may be pictures, or drawn by an app.', how: '' } } : null;
+    showLive();
+    const r = few || await LP().elinor(got.blocks, { remember: j.remember, signal: j.stop.signal, onState: (s) => { j.about = s.perK ? s.perK * LP().text(got.blocks).text.length / 1000 : 0; showLive(); } }).catch((e) => ({ ok: false, why: { title: 'Elinor did not read this page', text: String(e?.message || e), how: '' } }));
+    if (!mineStill()) return;
+    if (!r.ok) return end('no', r.why);
+    j.took = r.from === 'kept' ? 0 : r.got.ms; j.read = LP().read(got.blocks, r.got); j.by = 'elinor'; j.picked = null; LP().remember(j); end('ready');
+  }
+  const useSimple = (j) => { const x = LP().simple(j.page.blocks); if (!x) return; j.read = x; j.by = 'simple'; j.picked = null; showLive(); };
+  /** draw what the active tab's reading has come to; the text is drawn again only when it changed, so where you were in it is kept */
+  function showLive() {
+    const j = live(), t = tab(); clearInterval(timers.liveClock);
+    liveEl.hidden = !j || !!panel;
+    paintLiveButton();
+    if (j && !panel) {
+      const wait = j.state === 'reading', secs = () => LP().time(Date.now() - j.began);
+      const said = () => (wait ? `Elinor is reading this page on this computer. ${secs()}${j.about ? ` of about ${LP().time(j.about)}` : ''}.` : j.state === 'ready' ? `Read by Elinor${j.took ? ` in ${LP().time(j.took)}` : ''}. ${j.remember ? '' : 'Nothing of it is kept.'}` : j.read ? 'Read by the simple reader, not by Elinor.' : '');
+      const status = el('span', { class: 'bz-mut grow', role: 'status', text: said() });
+      if (wait) timers.liveClock = setInterval(() => { status.textContent = said(); }, 1000);
+      const box = el('input', { type: 'checkbox', checked: every(), onchange: (e) => { mine.set('bz-live-every', JSON.stringify(e.target.checked)); notice = e.target.checked ? { text: 'Every page you stop on is now read in the background, and the button says when it is ready. Reading works this computer hard, can use 2 to 3 GB of memory while it reads, and drains a battery. Private tabs, and pages where you are signed in, are left out.' } : null; paint(); } });
+      const simple = () => btn('Use the simple reader', 'Use the simple reader', () => useSimple(j), { class: 'btn' });
+      liveHead.replaceChildren(btn('Show the page as it was', '\u2039 Show the page', () => command('live'), { class: 'btn' }), status,
+        ...(wait && j.page ? [j.by === 'simple' ? null : simple(), btn('Stop reading', 'Stop', () => { dropLive(t.id); paint(); sync(); }, { class: 'btn' })] : []).filter(Boolean),
+        el('label', { class: 'bz-every', title: 'Off unless you turn it on: reading takes time, memory and battery' }, box, 'Do this on every page'));
+      const again = () => startLive(t.id, { asked: j.signedIn || j.state === 'ask' });
+      liveNote.replaceChildren(...(j.state === 'ask' ? [el('h2', { text: 'Read a page you may be signed in on?' }), el('p', { text: `There is a sign-in in this tab, or there was a sign-in page, so ${host_of(j.url)} may be showing you something private. Elinor reads it on this computer, nothing is sent anywhere, and nothing of it is kept after you close it.` }), el('p', {}, btn('Read this page', 'Read this page', again, { class: 'btn' }), btn('Not this one', 'Not this one', () => { dropLive(t.id); paint(); sync(); }, { class: 'btn' }))]
+        : j.state === 'no' && j.why ? [el('h2', { text: j.why.title }), j.why.text ? el('p', { text: j.why.text }) : null, j.why.how ? el('pre', { text: j.why.how }) : null, el('p', {}, t?.private ? null : btn('Try again', 'Try again', again, { class: 'btn' }), j.page?.blocks.length && j.by !== 'simple' ? simple() : null)].filter(Boolean) : []));
+      liveNote.hidden = !liveNote.childNodes.length;
+      const now = j.page && j.page.blocks.length ? `${t.id} ${j.began} ${j.by}` : '';
+      if (now !== liveDrawn) { if (now) { LP().show(liveBody, j); liveEl.dataset.id = t.id; liveDrawn = now; } else emptyLive(); }
+    } else if (liveDrawn !== null && !j) emptyLive();
+  }
+  function paintLiveButton() {
+    const t = tab(), j = t && jobs.get(t.id); liveBtn.hidden = !canLive() || !t?.url;
+    const s = j?.open ? 'Interactive' : j?.state === 'reading' ? 'Reading\u2026' : j?.state === 'ready' ? 'Interactive \u2713' : 'Interactive';
+    liveBtn.replaceChildren(el('span', { 'aria-hidden': 'true', text: '\u2726' }), el('span', { class: 'w', text: s }));
+    liveBtn.title = t?.private ? 'Private tabs are never read' : j?.open ? 'Show the page as it was' : j?.state === 'ready' ? 'Elinor has read this page: open it' : 'Make this page interactive: Elinor reads it on this computer, and every name can be clicked';
+    liveBtn.setAttribute('aria-label', liveBtn.title); liveBtn.disabled = !!t?.private; liveBtn.setAttribute('aria-pressed', String(!!j?.open)); liveBtn.classList.toggle('on', !!j?.open || j?.state === 'ready');
+  }
+  /** a tab's page changed, or finished loading: the reading of the page before is over, and with "every page" on, the new one is read */
+  function followLive(ev) {
+    const t = b.tabs.find((x) => x.id === ev.id), j = jobs.get(ev.id); if (!t || !canLive()) return;
+    if (j && ev.patch.url !== undefined && !same(ev.patch.url, j.url)) { dropLive(ev.id); sync(); paint(); }
+    if (ev.patch.loading === false && every() && ev.id === b.active && !t.private && !t.error && t.url && !jobs.has(ev.id)) later('live', 2000, () => { if (b.active === ev.id && !jobs.has(ev.id) && every()) startLive(ev.id, { open: false, auto: true }); });
   }
 
   // ---- what this page is doing: one panel for each tab it was opened on; the host watches a page only while its panel is on the screen ----------------
@@ -299,6 +375,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       case 'hardreload': return t && host.action(t.id, 'hardReload');
       case 'find': if (!has('find')) return; findOpen = true; paintFind(); return findEl.querySelector('input')?.select();
       case 'doing': if (!t || !has('watch')) return; if (doingOn.has(t.id)) doingOn.delete(t.id); else doingOn.add(t.id); panel = null; sync(); return paint();
+      case 'live': { if (!t?.url || !canLive() || t.private) return; const j = jobs.get(t.id); panel = null; if (!j) startLive(t.id); else { j.open = !j.open; j.auto = false; } if (j && !j.open && j.state === 'no') jobs.delete(t.id); sync(); return paint(); }
       case 'bookmark': return t?.url && toggleBookmark(t);
       case 'later': return t?.url && save(C.write.later(t));
       case 'zoom-in': case 'zoom-out': case 'zoom-reset': return t && has('zoom') && host.zoom(t.id, name.slice(5), C.zoomStep(t.zoom, name.slice(5)));
@@ -316,7 +393,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   function onKey(e) {
     if (!root.contains(doc.activeElement) && doc.activeElement !== doc.body) return;
     const k = e.key.toLowerCase();
-    if (e.key === 'Escape') { if (sugg.length || menu) { sugg = []; closeMenu(); paint(); } else if (findOpen) { findOpen = false; found = null; tab() && host.findStop?.(tab().id); paintFind(); } return; }
+    if (e.key === 'Escape') { if (sugg.length || menu) { sugg = []; closeMenu(); paint(); } else if (findOpen) { findOpen = false; found = null; tab() && host.findStop?.(tab().id); paintFind(); } else if (live() && liveEl.contains(doc.activeElement)) command('live'); return; }
     if (!mod(e)) return;
     const table = { t: e.shiftKey ? 'reopen' : 'newtab', n: e.shiftKey ? 'newprivate' : null, w: 'closetab', l: 'address', f: 'find', r: e.shiftKey ? 'hardreload' : 'reload', d: 'bookmark', p: 'print', '[': 'back', ']': 'forward', '=': 'zoom-in', '+': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset', y: 'panel:history', j: 'panel:downloads' };
     let c = table[k];
@@ -328,7 +405,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
 
   // ---- painting -----------------------------------------------------------------------------------------------------------------------------
   function paint() {
-    paintTabs(); paintBar(); paintNote(); paintFind(); paintBookmarks(); paintPanel();
+    paintTabs(); paintBar(); paintNote(); paintFind(); paintBookmarks(); paintPanel(); showLive();
     hole.hidden = !host.surface; hole.style.display = host.surface && !shown() ? '' : 'none';
     if (host.surface) host.bounds?.({ ...rectOf(hole), visible: !shown() && !menu && !sugg.length });
   }
@@ -477,8 +554,8 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
 
   function paintPanel() {
     const which = shown();
-    panelEl.hidden = !which;
-    if (!which) return panelEl.replaceChildren();
+    panelEl.hidden = !which || which === 'live';
+    if (!which || which === 'live') return panelEl.replaceChildren();
     const open = (url) => go(url, {});
     const parts = {
       newtab: () => [el('h2', { text: 'New tab' }),
@@ -502,7 +579,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         fill();
         return [el('h2', { text: 'History' }), el('p', { class: 'bz-mut', text: own ? 'This is your browser\'s own history, as it keeps it.' : 'Kept on this device only, never written to your Foldbase. Private tabs leave nothing here.' }),
           el('input', { type: 'search', placeholder: 'Search history', value: filter, 'aria-label': 'Search history', oninput: (e) => { filter = e.target.value; fill(); } }),
-          el('p', {}, btn('Clear history', 'Clear history', async () => { if (own) await host.clearHistory?.(); history = []; mine.set('bz-history', '[]'); paint(); }, { class: 'btn' })), list];
+          el('p', {}, btn('Clear history', 'Clear history', async () => { if (own) await host.clearHistory?.(); history = []; mine.set('bz-history', '[]'); if (canLive()) { [...jobs.keys()].forEach(dropLive); await LP().forget(); } sync(); paint(); }, { class: 'btn' })), list];
       },
       downloads: () => [el('h2', { text: 'Downloads' }), ...(downloads.length ? downloads.map((d) => el('div', { class: 'bz-row' }, el('div', { class: 'main' }, el('div', { class: 't', text: d.name }), el('div', { class: 'u', text: `${host_of(d.url || '')} · ${d.state === 'progress' ? `${size(d.received)}${d.total ? ` of ${size(d.total)}` : ''}` : d.state}` }),
           d.state === 'progress' && d.total ? el('div', { class: 'bz-bar2' }, el('i', { style: `width:${Math.min(100, Math.round((d.received / d.total) * 100))}%` })) : null),
@@ -590,7 +667,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     const list = items || [
       ['New tab', `${KEY()}T`, () => command('newtab')], has('private') ? ['New private tab', `${KEY()}⇧N`, () => command('newprivate')] : null, b.closed.length ? ['Reopen closed tab', `${KEY()}⇧T`, () => command('reopen')] : null, 'hr',
       has('find') ? ['Find in page', `${KEY()}F`, () => command('find')] : null, has('zoom') ? ['Zoom in', `${KEY()}+`, () => command('zoom-in')] : null, has('zoom') ? ['Zoom out', `${KEY()}−`, () => command('zoom-out')] : null, has('zoom') ? ['Actual size', `${KEY()}0`, () => command('zoom-reset')] : null, has('print') ? ['Print…', `${KEY()}P`, () => command('print')] : null,
-      tab()?.url ? ['Save to reading list', '', () => command('later')] : null, tab()?.signin && !tab().signin.state ? ['Keep my sign-in for this site', '', () => signin('keep')] : null, has('watch') && tab()?.url ? [doingOn.has(b.active) ? 'Close what this page is doing' : 'What this page is doing', '', () => command('doing')] : null, 'hr',
+      tab()?.url ? ['Save to reading list', '', () => command('later')] : null, tab()?.signin && !tab().signin.state ? ['Keep my sign-in for this site', '', () => signin('keep')] : null, canLive() && tab()?.url && !tab().private ? [live() ? 'Show the page as it was' : 'Make this page interactive', '', () => command('live')] : null, has('watch') && tab()?.url ? [doingOn.has(b.active) ? 'Close what this page is doing' : 'What this page is doing', '', () => command('doing')] : null, 'hr',
       has('bookmarks') ? ['Bookmarks', '', () => command('panel', 'bookmarks')] : null, ['History', `${KEY()}Y`, () => command('panel', 'history')], has('downloads') ? ['Downloads', `${KEY()}J`, () => command('panel', 'downloads')] : null, PW() ? ['Logins & passwords', '', () => command('panel', 'passwords')] : null, canSeeTraffic ? ['Data in and out', '', () => showTraffic(!trafOpen)] : null, ['Settings', '', () => command('panel', 'settings')],
     ];
     const m = el('div', { class: 'bz-menu', role: 'menu' }, ...list.filter(Boolean).map((i) => (i === 'hr' ? el('hr') : el('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); i[2](); } }, el('span', { text: i[0] }), el('span', { class: 'k', text: i[1] })))));
@@ -605,6 +682,6 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
 
   return {
     command, state: () => ({ tabs: b.tabs, active: b.active, panel: shown(), settings: settings(), bookmarks: folded.bookmarks }),
-    destroy() { for (const t of Object.values(timers)) clearTimeout(t); if (trafTimer) clearInterval(trafTimer); doc.removeEventListener('keydown', onKey, true); globalThis.removeEventListener?.('resize', onScroll); ro?.disconnect(); off?.(); offData(); data.close(); closeMenu(); host.dispose?.(); root.replaceChildren(); },
+    destroy() { for (const t of Object.values(timers)) clearTimeout(t); if (trafTimer) clearInterval(trafTimer); clearInterval(timers.liveClock); [...jobs.keys()].forEach(dropLive); doc.removeEventListener('keydown', onKey, true); globalThis.removeEventListener?.('resize', onScroll); ro?.disconnect(); off?.(); offData(); data.close(); closeMenu(); host.dispose?.(); root.replaceChildren(); },
   };
 }

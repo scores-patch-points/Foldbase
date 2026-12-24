@@ -67,6 +67,7 @@ import { deviceCode, sameCode, stillVerified } from './keys/ins-figure/welcome.m
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
 import { bulkOf } from './hyphae/bulk.mjs';
 import { makeBulkLane } from './bulk-lane.mjs';
+import { makeBigFolders } from './big-folder.mjs';
 import { privateFolder, ownStorage, isShared } from './bulk-places.mjs';
 import { LANES } from './limits.mjs';
 import { pruneSet } from './hyphae/prune.mjs';
@@ -3183,7 +3184,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     /** signing or saving progressed (flags and counts changed, the data did not) */
     onStatus(f) { statusListeners.add(f); return () => statusListeners.delete(f); },
-    close() { shut = true; big.close(); if (pulse) pulse.stop(); clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); stopListen(); store.close(); blobStore.close(); },
+    close() { shut = true; big.close(); space.bigFolders.close(); if (pulse) pulse.stop(); clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); stopListen(); store.close(); blobStore.close(); },
     _handle: h, _store: store, _kept: keptAll, _peerReluctance: peerReluctance,
   };
   /** who let each of `list` (space.devices()) in. A device's grant leads back, key by key, to a link the founder made (a link's holder may make links from it, so there can be several steps); that link
@@ -3506,6 +3507,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     device: { id: selfNode, label: deviceName || 'a device', folder: privateFolder(name) },
     quiet: () => !syncState.busy && !wakeTimer && !timer,
     ...bulk,
+  });
+  // BIG FOLDERS (big-folder.mjs): one entry here, the list of what is in it beside the data. It goes by the lane above, to the same places
+  space.bigFolders = makeBigFolders({
+    view: () => space.viewAll(), append: (op, body) => space.append(op, body), changed, gear: big.gear, limits: bulk.limits, ...(bulk.sleep ? { sleep: bulk.sleep } : {}), ...(bulk.now ? { now: bulk.now } : {}),
+    keys: { make: async (k) => { const raw = SEAL.newKey(); await blobStore.putSecret(`content:${k}`, raw); contentKeys.set(k, raw); return raw; }, get: contentKeyFrom },
+    destroy: async (k) => { await blobStore.putSecret(`content:${k}`, SEAL.destroyedKey); contentKeys.delete(k); },
+    secrets: { get: (n) => store.getSecret(n), put: (n, b) => store.putSecret(n, b) },
   });
   sweeper = () => space.sweepTombstones();
   space.redundancy = organ = redundancy ? makeRedundancy(space, { keep: { get: () => store.getSecret('redundancy'), put: (b) => store.putSecret('redundancy', b) }, ...(redundancy === true ? {} : redundancy) }) : null;   // see redundancy.mjs

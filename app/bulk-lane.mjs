@@ -36,7 +36,7 @@ export function bigOf(body) {
   if (!whole(body.size) || body.size < 1 || !whole(b.step) || b.step < 65536 || b.step > 16 * 1024 * 1024) return null;
   const pieces = Math.ceil(body.size / b.step); return pieces > LANES.mostPieces ? null : { pieces, step: b.step, k: b.k };
 }
-const placeOf = (p) => (p && ID.test(p.id) && isKind(p.kind) ? { id: p.id, kind: p.kind, label: String(p.label || KINDS[p.kind]).slice(0, 80), ...(typeof p.on === 'string' && ID.test(p.on) ? { on: p.on } : {}) } : null);   // `on`: the device a folder was picked on
+export const placeOf = (p) => (p && ID.test(p.id) && isKind(p.kind) ? { id: p.id, kind: p.kind, label: String(p.label || KINDS[p.kind]).slice(0, 80), ...(typeof p.on === 'string' && ID.test(p.on) ? { on: p.on } : {}) } : null);   // `on`: the device a folder was picked on
 
 /** which lane a file goes by: 'small' when the shared network may carry it, 'big' when it is over the size, or when the space has used the room files have there. `used`: bytes of files this space already has in the small lane */
 export const laneFor = (size, used = 0) => (size > LANES.sharedFile || (size > 0 && used + size > LANES.sharedSpace) ? 'big' : 'small');
@@ -72,7 +72,10 @@ export function bigIndex(view, { dead: isDead = true } = {}) {
 }
 
 export const amount = (n) => { const u = ['bytes', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return `${i && n < 10 ? n.toFixed(1) : Math.round(n)} ${u[i]}`; };
-const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+export const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+
+/** how many copies these places are: folders on one computer are one, and so are two accounts at one company */
+export const copiesOf = (at) => new Set(at.map((p) => (p.kind === 'device' || p.kind === 'folder' ? p.on || p.id : p.kind === 'server' || p.kind === 'webdav' || p.kind === 's3' ? p.id : operatorOf(`${p.kind}:`) || p.kind))).size;
 
 /**
  * the lane of one space. Everything it needs is handed in, so that it can be run without one:
@@ -121,6 +124,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
       const f = [...index.files.values()].find((x) => x.places.has(as)); if (f && !await at.get(await tagOf(as, f.hash), 0)) throw new Error('That is another place: your files are not in it.');
       p.config = config; opened.delete(as); await saveJson('big-places', mine); await lane.carryOn(); tell(); return as;
     }
+    for (const probes of also) for (const { place: p, name, i } of probes()) if (!id && p.kind === kind && !seen.has(p.id)) { seen.add(p.id); try { if (await at.get(await tagOf(p.id, name), i)) { id = p.id; label = p.label; } } catch (e) { /* not this one */ } }
     const same = mine.find((p) => p.kind === kind && JSON.stringify(p.config) === JSON.stringify(config)); if (same) return same.id;
     id ||= `b:${random(8)}`; mine = [...mine, { id, kind, label, config, ...(kind === 'folder' && device.id ? { on: device.id } : {}) }]; await saveJson('big-places', mine); tell(); kick(); return id;
   }
@@ -148,7 +152,9 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
   }
   const rest = (took) => { const n = net() || {}, s = n.slow || took > L.slowPiece ? L.slowShare : L.share; pause = Math.round(took * (1 - s) / s); };
   let typical = 0;
-  async function send(at, tag, i, bytes) {
+  // one piece at a time in all: large files and big folders (big-folder.mjs) take turns
+  let line = Promise.resolve(); const send = (...a) => { const mine = line.then(() => sendNow(...a)); line = mine.catch(() => {}); return mine; };
+  async function sendNow(at, tag, i, bytes) {
     for (let again = false; ; again = true) {
       const ctl = new AbortController(), t0 = now(); flying = again ? null : { ctl, t0 };
       try { await at.put(tag, i, bytes, { signal: ctl.signal }); const took = now() - t0; typical = typical ? typical * 0.7 + took * 0.3 : took; rest(took); return; }
@@ -156,6 +162,13 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
       finally { flying = null; }
     }
   }
+  /** what a big folder needs of this lane (big-folder.mjs): the same places, the same turns, the same names that no two places share. `name` stands where a file's hash does. */
+  const also = [];
+  const gear = {
+    loaded, stop, plain, places: known, probes: also, busy: () => shut,
+    async put(placeId, name, i, bytes) { await turn(); const at = adapter(placeId); if (!at) throw stop('Connect it again to carry on.', { needsPlace: true }); await send(at, await tagOf(placeId, name), i, bytes); },
+    async ask(placeId, call, name, ...a) { const at = adapter(placeId); if (!at) throw stop('It is not connected on this device.', { needsPlace: true }); return call === 'free' ? (at.free ? at.free() : null) : at[call](await tagOf(placeId, name), ...a); },
+  };
   /** a small change was made here (engine.mjs): what is under way makes way for it, if it still has long to go */
   function small() { if (flying && typical - (now() - flying.t0) > L.worthStopping) flying.ctl.abort(); }
 
@@ -229,7 +242,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
     return hex(await digest(`${file.name}|${file.size}|${await part(0, n)}|${await part(Math.max(0, file.size - n), file.size)}`)).slice(0, 32);
   }
   const lane = {
-    limits: L, laneFor: (size) => laneFor(size, index.smallBytes), smallBytes: () => index.smallBytes,
+    gear, limits: L, laneFor: (size) => laneFor(size, index.smallBytes), smallBytes: () => index.smallBytes,
     /** a large file, or null: { hash, name, type, size, pieces, places } */
     info: (hash) => index.files.get(hash) || null,
     has: (hash) => index.files.has(hash),
@@ -293,7 +306,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
     standing(hash) {
       const f = index.files.get(hash); if (!f) return null;
       const at = [...f.places.values()], name = (p) => (p.id === device.id ? 'this device' : p.label), j = [...jobs.values()].find((x) => x.hash === hash);
-      const copies = new Set(at.map((p) => (p.kind === 'device' || p.kind === 'folder' ? p.on || p.id : p.kind === 'server' || p.kind === 'webdav' || p.kind === 's3' ? p.id : operatorOf(`${p.kind}:`) || p.kind))).size;
+      const copies = copiesOf(at);
       const going = j ? `${Math.floor(100 * j.done / f.pieces)}% copied to ${j.label}.${j.why ? ` ${j.why}` : ''}` : '';
       if (!copies) return j ? { state: 'storing', copies, line: `Not stored yet. ${going} Keep the original until this finishes.` } : { state: 'elsewhere', copies, line: 'Not stored yet. The device that added it has not finished copying it.' };
       const said = `${copies === 1 ? `One copy, ${at.length < 2 ? 'in one place' : at.every((p) => p.on) ? 'on one computer' : 'at one company'}: ` : `${copies} copies: `}${list(at.map(name))}.`;

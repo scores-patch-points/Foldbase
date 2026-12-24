@@ -59,7 +59,7 @@ function wireFoldbaseTraffic(ses) {
 }
 
 const PORT = Number(process.env.FOLDBASE_PORT || 8893);   // typed gap: the port of this app's own server. The page's data is kept per address, so it is the same one every launch.
-const PATHS = ['/oc', '/mail', '/panini', '/search', '/canon', '/prepare', '/vlc'];   // the bridges' own addresses: the key is sent only with these
+const PATHS = ['/oc', '/mail', '/panini', '/elinor', '/search', '/canon', '/prepare', '/vlc'];   // the bridges' own addresses: the key is sent only with these
 if (process.env.FOLDBASE_DEBUG_PORT) app.commandLine.appendSwitch('remote-debugging-port', String(Number(process.env.FOLDBASE_DEBUG_PORT)));   // a developer's aid; loopback only
 
 let origin = '', win = null;
@@ -100,6 +100,7 @@ ipcMain.handle(H + 'zoom', (e, id, f) => browsers.zoom(from(e), String(id), +f))
 ipcMain.handle(H + 'signin', (e, id, what) => browsers.signin(from(e), String(id), String(what)));
 ipcMain.handle(H + 'watch', (e, id, on) => browsers.watch(from(e), String(id), !!on));
 ipcMain.handle(H + 'doing', (e, id) => browsers.doing(from(e), String(id)));
+ipcMain.handle(H + 'pageText', (e, id, asked) => browsers.pageText(from(e), String(id), asked === true));
 ipcMain.handle(H + 'signins', (e) => browsers.signins(from(e)));
 ipcMain.handle(H + 'keptSignin', (e, site, what) => browsers.keptSignin(from(e), String(site), String(what)));
 ipcMain.handle(H + 'continueWithoutTor', (e, id) => browsers.continueWithoutTor(from(e), String(id)));

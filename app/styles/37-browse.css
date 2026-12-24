@@ -332,7 +332,26 @@ body.ex-open #bz-layer { right: min(420px,100vw)!important; }
 .pr-q:hover { background: var(--sel); }
 @media (max-width:800px) {
   #pr-layer .pr-body { grid-template-columns: 1fr; grid-template-rows: minmax(0,1fr) 42vh; }
-  #pr-panel { border-left: 0; border-top: 1px solid var(--line); }
+  #pr-panel { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); }   /* a bare aside is the menu on a phone (01-base.css) */
+}
+
+/* ---- a page of the web, made interactive (livepage.js), inside Browse ---- */
+.bz-livebody .pr-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0,1fr) 340px; }
+.bz-livebody #pr-text { max-width: none; padding: 22px max(28px, calc((100% - 720px) / 2)) 60px; }
+.bz-livebody #pr-panel .b { padding: 4px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 13px; }
+.lp-text h1,.lp-text h2,.lp-text h3,.lp-text h4,.lp-text h5,.lp-text h6 { line-height: 1.3; margin: 1.3em 0 .4em; }
+.lp-text h1 { font-size: 26px; margin-top: 0; }
+.lp-text h2 { font-size: 21px; }
+.lp-text h3,.lp-text h4,.lp-text h5,.lp-text h6 { font-size: 17px; }
+.lp-text p,.lp-text ul,.lp-text blockquote,.lp-text pre { margin: 0 0 .9em; overflow-wrap: anywhere; }
+.lp-text pre { white-space: pre-wrap; font: inherit; }
+.lp-text blockquote { padding-left: 14px; border-left: 3px solid var(--line); }
+.lp-text .lp-small { margin: 0 0 .3em; font-size: 14px; color: var(--ink2); }
+.lp-tie { margin: 0 0 6px; }
+.pr-m:focus-visible { outline: 2px solid var(--acc); }
+@media (max-width:800px) {
+  .bz-livebody .pr-body { grid-template-columns: 1fr; grid-template-rows: minmax(0,1fr) 40vh; }
+  .bz-livebody #pr-text { padding: 16px 16px 40px; }
 }
 
 /* ---- cn ---- */

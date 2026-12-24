@@ -22,7 +22,11 @@ test('a file is covered when its database is chosen and it has a hash', () => {
   assert.deepEqual(scope('file+').within({ hash: 'abc', ws: 'w1' }, ['w1']), ['file:abc:']);
   assert.deepEqual(scope('file+').within({ ws: 'w1' }, ['w1']), []); assert.deepEqual(scope('file+').within({ hash: 'abc', ws: 'w2' }, ['w1']), []);
 });
+test('a big folder is covered when its database is chosen and it has an id', () => {
+  assert.deepEqual(scope('bigfolder+').within({ id: 'b1', ws: 'w1' }, ['w1']), ['bigfolder:b1']);
+  assert.deepEqual(scope('bigfolder+').within({ ws: 'w1' }, ['w1']), []); assert.deepEqual(scope('bigfolder+').within({ id: 'b1', ws: 'w2' }, ['w1']), []);
+});
 test('only a database names databases, and no other kind has a scope hook the engine would read by accident', () => {
   assert.deepEqual(APP_KINDS.filter((k) => k.scope && k.scope.database).map((k) => k.op), ['ws+']);
-  assert.deepEqual(APP_KINDS.filter((k) => k.scope).map((k) => k.op).sort(), ['file+', 'tb+', 'ws+']);
+  assert.deepEqual(APP_KINDS.filter((k) => k.scope).map((k) => k.op).sort(), ['bigfolder+', 'file+', 'tb+', 'ws+']);
 });

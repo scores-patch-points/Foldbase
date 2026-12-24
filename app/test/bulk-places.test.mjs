@@ -101,12 +101,30 @@ test('this device: files on its own disk, in folders of a thousand', async () =>
   const dir = () => { const d = new Map(); return { d, async getDirectoryHandle(n, { create } = {}) { return d.get(n) || (create ? (d.set(n, dir()), d.get(n)) : none()); }, async getFileHandle(n, { create } = {}) { if (!d.has(n)) { if (!create) none(); d.set(n, { bytes: new Uint8Array(0), async getFile() { return new Blob([this.bytes]); }, async createWritable() { const f = this; return { async write(b) { f.next = Uint8Array.from(b); }, async close() { f.bytes = f.next; } }; } }); } return d.get(n); }, async removeEntry(n) { if (!d.delete(n)) none(); }, async* entries() { yield* d.entries(); } }; };
   const root = dir(), at = openPlace('device', {}, { folder: async () => root }); await holds(at); await at.put(TAG, 1000, bytes(3)); assert.deepEqual([...root.d.get(TAG).d.keys()], ['1']);
 });
+/** folders as a browser gives them, in memory */
+const none = () => { throw Object.assign(new Error('none'), { name: 'NotFoundError' }); };
+const dir = () => { const d = new Map(); return { d, queryPermission: async () => 'granted', async getDirectoryHandle(n, { create } = {}) { return d.get(n) || (create ? (d.set(n, dir()), d.get(n)) : none()); }, async getFileHandle(n, { create } = {}) { if (!d.has(n)) { if (!create) none(); d.set(n, { bytes: new Uint8Array(0), async getFile() { return { arrayBuffer: async () => this.bytes.slice().buffer }; }, async createWritable() { const f = this; let b; return { write: async (x) => { b = Uint8Array.from(x); }, close: async () => { f.bytes = b; }, abort: async () => {} }; } }); } return d.get(n); }, async removeEntry(n) { if (!d.delete(n)) none(); }, entries: () => d.entries() }; };
 test('a folder the person picked: one folder of ours in it, however often it is asked for, and found again when the app is opened again', async () => {
-  const none = () => { throw Object.assign(new Error('none'), { name: 'NotFoundError' }); };
-  const dir = () => { const d = new Map(); return { d, queryPermission: async () => 'granted', async getDirectoryHandle(n, { create } = {}) { return d.get(n) || (create ? (d.set(n, dir()), d.get(n)) : none()); }, async getFileHandle(n, { create } = {}) { if (!d.has(n)) { if (!create) none(); d.set(n, { bytes: new Uint8Array(0), async getFile() { return { arrayBuffer: async () => this.bytes.slice().buffer }; }, async createWritable() { const f = this; let b; return { write: async (x) => { b = Uint8Array.from(x); }, close: async () => { f.bytes = b; }, abort: async () => {} }; } }); } return d.get(n); }, async removeEntry(n) { if (!d.delete(n)) none(); }, entries: () => d.entries() }; };
   const picked = dir(), opened = () => openPlace('folder', { ref: 'x' }, { picked: pickedFolder('x', async () => picked) }), a = opened(), tags = ['a', 'b', 'c'].map((x) => x.repeat(32));
   for (const t of tags) { await a.put(t, 0, bytes(4)); await a.put(t, 1, bytes(5)); assert.deepEqual(await a.have(t), [[0, 1]]); }
   assert.deepEqual([...picked.d.keys()], ['foldbase-big']); assert.deepEqual([...picked.d.get('foldbase-big').d.keys()], tags); const b = opened(); for (const t of tags) assert.deepEqual(await b.have(t), [[0, 1]]);
+});
+test('pieces a release put too deep are found, listed and deleted where they lie, and what is written now goes to the one folder', async () => {
+  const picked = dir(), tags = ['a', 'b', 'c'].map((x) => x.repeat(32)); let kept = null;
+  const bad = async () => (kept = await (kept || picked).getDirectoryHandle('foldbase-big', { create: true }));   // what 0d75b91 did: every look-up one level further down
+  const old = openPlace('folder', { ref: 'x' }, { picked: bad }); for (const t of tags) for (const i of [0, 1, 1000, 2000]) await old.put(t, i, bytes(20, i + 1));
+  let levels = 0; for (let d = picked; (d = d.d.get('foldbase-big'));) levels++; assert.ok(levels > 5, `${levels} levels`);
+  const now = openPlace('folder', { ref: 'x' }, { picked: pickedFolder('x', async () => picked) });
+  for (const t of tags) { assert.deepEqual(await now.have(t), [[0, 1], [1000, 1000], [2000, 2000]]); for (const i of [0, 1, 1000, 2000]) assert.deepEqual([...await now.get(t, i)], [...bytes(20, i + 1)]); }
+  await now.cut(tags[0], 1000); assert.equal(await now.get(tags[0], 1000), null); await now.drop(tags[1]); assert.deepEqual(await now.have(tags[1]), []);
+  await now.put(tags[1], 7, bytes(3)); assert.ok(picked.d.get('foldbase-big').d.has(tags[1])); assert.deepEqual(await now.have(tags[2]), [[0, 1], [1000, 1000], [2000, 2000]]);
+});
+test('one piece can be taken away and the rest stays, at a server and a folder', async () => {
+  const on = await serve({ datadir: path.join(tmp, 'm9'), token: 'secret-token', big: path.join(tmp, 'nas9'), keepFree: 0, open: true }); closers.push(on.close); const picked = dir();
+  for (const at of [openPlace('server', { url: `http://127.0.0.1:${on.port}`, token: 'secret-token' }), openPlace('folder', {}, { picked: pickedFolder('y', async () => picked) })]) {
+    for (const i of [0, 1, 2]) await at.put(TAG, i, bytes(9, i + 1)); await at.cut(TAG, 1); await at.cut(TAG, 77); assert.deepEqual(await at.have(TAG), [[0, 0], [2, 2]]); assert.equal(await at.get(TAG, 1), null);
+  }
+  assert.equal((await fetch(`http://127.0.0.1:${on.port}/v1/big/${TAG}/0`, { method: 'DELETE' })).status, 401);
 });
 test('runs', () => { assert.deepEqual(runs([]), []); assert.deepEqual(runs([3, 1, 2, 2, 9]), [[1, 3], [9, 9]]); });
 

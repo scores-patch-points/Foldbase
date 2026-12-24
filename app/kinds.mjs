@@ -19,7 +19,7 @@ export const APP_KINDS = [
   { op: 'row+', kind: 'row', cell: 'INS·Figure', addr: (b) => `row:${b.tb}:${b.id}` },
   { op: 'rows+', kind: 'rows', cell: 'INS·Figure', addr: (b, n) => `rows:${b.tb}:${n()}` },
   { op: 'cell=', kind: 'cell-set', cell: 'DEF·Figure', addr: (b) => `cell:${b.tb}:${b.rid}:${b.fid}` },
-  { op: 'file+', kind: 'file', cell: 'INS·Figure', addr: (b, n) => `file:${b.hash || b.name}:${n()}`, bulk: { named: (b) => b.hash, keyed: (b) => (b.big && typeof b.big.k === 'string' ? b.big.k : null), scan: true, own: (b) => b.hash }, scope: { within: (b, dbs) => (b && b.hash && dbs.includes(b.ws) ? [`file:${b.hash}:`] : []) } },
+  { op: 'file+', kind: 'file', cell: 'INS·Figure', addr: (b, n) => `file:${b.hash || b.name}:${n()}`, bulk: { named: (b) => b.hash, keyed: (b) => (b.big && typeof b.big.k === 'string' ? b.big.k : null), apart: (b) => !!b.big, scan: true, own: (b) => b.hash }, scope: { within: (b, dbs) => (b && b.hash && dbs.includes(b.ws) ? [`file:${b.hash}:`] : []) } },
   { op: 'doc+', kind: 'doc', cell: 'INS·Figure', addr: (b) => `doc:${b.id}` },
   { op: 'doc=', kind: 'doc-set', cell: 'DEF·Figure', addr: (b) => `doc:${b.id}` },
   { op: 'cmt+', kind: 'cmt', cell: 'INS·Figure', addr: (b) => `cmt:${b.doc}:${b.id}` },
@@ -112,6 +112,9 @@ export const APP_KINDS = [
   // a calendar: one kept here, or one followed by its web address
   { op: 'calsrc+', kind: 'calendar-source', cell: 'INS·Figure', addr: (b) => `calsrc:${b.id}` },
   // a folder in a Drive section; its new name; where an item sits; a link a helper is asked to fetch
+  // a big folder (big-folder.mjs): one entry however many files it holds; the list of them is with the data. `bigfolder=`: its name, how much is in it (said now and then), its places, the devices that write in it
+  { op: 'bigfolder+', kind: 'bigfolder', cell: 'INS·Figure', addr: (b) => `bigfolder:${b.id}`, bulk: { keyed: (b) => (typeof b.k === 'string' ? b.k : null), apart: () => true }, scope: { within: (b, dbs) => (b && b.id && dbs.includes(b.ws) ? [`bigfolder:${b.id}`] : []) } },
+  { op: 'bigfolder=', kind: 'bigfolder-set', cell: 'DEF·Figure', addr: (b) => `bigfolder:${b.id}` },
   { op: 'folder+', kind: 'folder', cell: 'INS·Figure', addr: (b) => `folder:${b.id}` },
   { op: 'folder=', kind: 'folder-set', cell: 'DEF·Figure', addr: (b) => `folder:${b.id}:name` },
   { op: 'in=', kind: 'placed-in', cell: 'DEF·Figure', addr: (b) => `in:${b.ref}` },

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { LANES } from '../limits.mjs';
 import { laneFor, amount } from '../bulk-lane.mjs';
 
-const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), code = read('big-ui.js');
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), code = read('big-ui.js') + '\n' + read('big-folder-ui.js');
 /** `press`: what the person presses in each question that is shown, in turn (a data-place or data-kind value, or null for "Not now") */
 function world({ press = [], places = [{ id: 'dev', kind: 'device', label: 'this device' }], pick = true, form = null } = {}) {
   const kept = new Map(), shown = [], added = [], rows = [], timers = [];
@@ -18,7 +18,7 @@ function world({ press = [], places = [{ id: 'dev', kind: 'device', label: 'this
   };
   const cx = {
     console, setTimeout: (f) => timers.push(f), addEventListener() {}, removeEventListener() {}, URL, alert(t) { rows.push(t); }, localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) },
-    document: { createElement: el, querySelectorAll: () => [], body: { appendChild(o) { shown.push(o.html); const p = press.shift(); queueMicrotask(() => o.onclick({ target: { closest: (s) => (p === null || p === undefined ? (s === '[data-no]' ? {} : null) : s.includes('data-place') ? { dataset: places.some((x) => x.id === p) ? { place: p } : { kind: p } } : null) } })); } } },
+    document: { createElement: el, querySelectorAll: () => [], body: { appendChild(o) { shown.push(o.html); const p = press.shift(); queueMicrotask(() => o.onclick({ target: { closest: (s) => (p === null || p === undefined ? (s === '[data-no]' ? {} : null) : s.includes('data-a') ? { dataset: { a: p } } : s.includes('data-place') ? { dataset: places.some((x) => x.id === p) ? { place: p } : { kind: p } } : null) } })); } } },
     EODB_BIG: { canPickFolder: () => pick, pickFolder: async () => { if (!form) return { kind: 'folder', label: 'the folder \u201cPhotos\u201d', config: {} }; throw form; }, laneFor, amount },
     ENGINE: { name: 'home', mirror: false, big }, UNSAVED: false, U: { ws: 'w' }, D: {}, esc: (t) => String(t), ic: () => '', addRow: (n) => ({ set: (t) => rows.push(n + ': ' + t) }), folderOf: () => '', refreshLog() {}, fold: () => ({}), refreshFilesBehind() {}, render() {},
   };
@@ -52,6 +52,18 @@ test('what is offered needs no registration, and the words are plain', async () 
   assert.ok(!/data-kind="(dropbox|gdrive|onedrive)"/.test(q), 'a cloud through an app is in Settings only'); assert.ok(!/relay|mailbox|chunk|blob|index|OAuth|WebDAV|S3|sealed|backed up/i.test(q.replace(/<[^>]*>/g, ' ')), q); // regex-ok: words a person should not meet
   const n = world({ press: [null], pick: false }); await n.cx.bigSort([file('film.mov', 9e9)]); assert.ok(!n.shown[0].includes('data-kind="folder"'), 'not offered where the browser cannot');
   assert.match(w.cx.bigCard(), /Foldbase has no app at Dropbox or Google/);
+});
+test('nobody with a few files reads a word about large ones', async () => {
+  const w = world(); assert.equal(w.cx.bigCard(), ''); await w.cx.bigSort([file('a', 10), file('b', 20)]); assert.equal(w.cx.bigCard(), ''); assert.equal(w.shown.length, 0); assert.equal(w.cx.bfRows(), '');
+});
+test('very many files: kept together is offered, once; one by one is respected; not now adds nothing', async () => {
+  const many = Array.from({ length: 1500 }, (_, i) => ({ name: 'f' + i, size: 10, webkitRelativePath: 'Photos/2024/f' + i })), bf = (made) => ({ limits: LANES, all: () => [], info: () => null, jobs: () => [], onChange() {}, offer: (n, loose) => n >= LANES.folderBatch || (n > 1 && loose + n > LANES.looseFiles), async create(o) { made.push(o); return 'f1'; }, async add(id, l) { made.push(l.map((x) => x.path)); return { files: l.length, skipped: [], skippedCount: 0 }; } });
+  const go = async (press) => { const made = [], w = world({ press: [...press] }); w.cx.ENGINE.bigFolders = bf(made); w.cx.D.files = []; Object.assign(w.cx, { closeM() {}, fold: () => ({ files: [] }), queueMicrotask }); const rest = await w.cx.bigSort(many, true); await settle(); return { made, rest, w }; };
+  const yes = await go(['together', 'dev']); assert.equal(yes.rest.length, 0); assert.match(yes.w.shown[0], /That is 1,500 files\. Keep them together\?/); assert.match(yes.w.shown[1], /Where should it live/); assert.equal(yes.made[0].name, 'Photos'); assert.equal(yes.made[0].at, 'dev'); assert.equal(yes.made[1].length, 1500); assert.equal(yes.made[1][0], '2024/f0'); assert.equal(yes.w.cx.U.view, 'bf:f1:');
+  await yes.w.cx.bigSort(many, true); assert.equal(yes.w.shown.length, 2, 'not asked again');
+  const no = await go(['loose']); assert.equal(no.rest.length, 1500); assert.equal(no.made.length, 0); const later = await go([null]); assert.equal(later.rest.length, 0); assert.equal(later.made.length, 0);
+  const homeless = await go(['together', null]); assert.equal(homeless.made.length, 0); assert.match(homeless.w.cx.U.drop, /Not added/);
+  assert.ok(!/relay|mailbox|chunk|blob|index|sealed|backed up/i.test(yes.w.shown[0].replace(/<[^>]*>/g, ' ')));   // regex-ok: words a person should not meet
 });
 test('the page asks it wherever files come in, and opens a large file without fetching it', () => {
   const page = read('index.html'), drive = read('drive.js');
