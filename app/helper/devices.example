@@ -1,0 +1,4 @@
+# Devices you own and already reach with ssh. Nothing that is not on this list is ever touched.
+# name   address          ssh-user   options: port=8792 disk=5000 memory=256 daily=2000 (MB)  listen=ADDR  allow=RANGES  public=yes
+# nas      nas.local        admin      disk=20000
+# attic    192.168.1.40     pi         daily=500
