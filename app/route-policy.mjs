@@ -10,7 +10,7 @@
 // says it, from its own command line and files; nothing in the log, a link or another device does. It narrows both origins (unreachableHere). The page
 // says nothing, and what it dials is as above: a browser resolves names itself (Tor Browser reaches .onion without being told).
 
-const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum', 'nostr', 'ap', 'atproto', 'outlook', 'jmap', 'gdrive', 'filen']);   // schemes a log entry may add
+const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum', 'nostr', 'nostrbox', 'ap', 'atproto', 'outlook', 'jmap', 'gdrive', 'filen']);   // schemes a log entry may add
 import { parseRoute as outlookRoute } from './outlook.mjs';
 import { parseRoute as driveRoute } from './gdrive.mjs';
 import { HOSTS as JMAP_HOSTS } from './jmap.mjs';
@@ -81,8 +81,8 @@ export function vetRoute(uri, { origin = 'log', trusted = [], onion } = {}) {
   if (scheme === 'outlook') return outlookRoute(uri.slice('outlook:'.length)) ? { ok: true } : { ok: false, why: 'outlook route is not a Microsoft tenant and application id' };   // only ever talks to Microsoft
   if (scheme === 'gdrive') return driveRoute(uri.slice('gdrive:'.length)) ? { ok: true } : { ok: false, why: 'gdrive route is not a Google client id' };   // only ever talks to Google; like outlook, the id names the app a sign-in is asked of
   if (scheme === 'jmap') return JMAP_HOSTS.has(uri.slice('jmap:'.length)) ? { ok: true } : { ok: false, why: 'jmap route names a host Foldbase does not talk to' };   // only a listed mail host
-  if (scheme === 'nostr') {   // an introduction relay: it holds nothing of the space, but a log entry must not point this device at an address on its own network
-    let u; try { u = new URL(uri.slice('nostr:'.length)); } catch { return { ok: false, why: 'nostr route is not a parseable URL' }; }
+  if (scheme === 'nostr' || scheme === 'nostrbox') {   // an introduction relay, which holds nothing of the space, or one that keeps its sealed changes (nostr-shelf.mjs): a log entry must not point this device at an address on its own network
+    let u; try { u = new URL(uri.slice(scheme.length + 1)); } catch { return { ok: false, why: 'nostr route is not a parseable URL' }; }
     if (u.protocol !== 'wss:') return { ok: false, why: 'a nostr relay named in the log must be wss://' };
     if (u.username || u.password) return { ok: false, why: 'credentials in a route URL are not allowed from the log' };
     if (internalHost(u.hostname) && !trusted.includes(u.host)) return { ok: false, why: `internal address ${u.hostname} cannot be added from the log` };

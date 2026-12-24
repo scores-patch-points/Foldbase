@@ -44,6 +44,7 @@ export const hostOf = (uri) => {
 // the table lacks. Those count as two.
 const SCHEME_OPERATOR = Object.freeze({ gmail: 'google', gdrive: 'google', googledrive: 'google', outlook: 'microsoft', onedrive: 'microsoft', filen: 'filen' });
 const HOST_OPERATOR = Object.freeze({
+  'workers.dev': 'cloudflare', 'pages.dev': 'cloudflare', 'trycloudflare.com': 'cloudflare', 'cloudflare.com': 'cloudflare', 'lhr.life': 'localhost.run', 'lhr.rocks': 'localhost.run', 'lhr.pro': 'localhost.run', 'hyphae.social': 'google',
   'google.com': 'google', 'googleapis.com': 'google', 'googleusercontent.com': 'google', 'gstatic.com': 'google', 'gmail.com': 'google', 'googlemail.com': 'google',
   'microsoft.com': 'microsoft', 'microsoftonline.com': 'microsoft', 'office.com': 'microsoft', 'office365.com': 'microsoft', 'outlook.com': 'microsoft', 'live.com': 'microsoft', 'hotmail.com': 'microsoft', 'sharepoint.com': 'microsoft', 'onedrive.com': 'microsoft', '1drv.ms': 'microsoft',
   'fastmail.com': 'fastmail', 'fastmail.fm': 'fastmail', 'messagingengine.com': 'fastmail',

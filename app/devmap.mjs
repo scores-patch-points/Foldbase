@@ -18,6 +18,7 @@ const KINDS = {
   mailbox: { name: 'Mailbox', keeps: true, sees: SIGN_IN }, outlook: { name: 'Microsoft 365 mail', keeps: true, sees: SIGN_IN }, jmap: { name: 'Fastmail', keeps: true, sees: SIGN_IN },
   gdrive: { name: 'Google Drive', keeps: true, sees: SIGN_IN }, filen: { name: 'Filen', keeps: true, sees: SIGN_IN }, matrix: { name: 'Matrix server', keeps: true, sees: SIGN_IN },
   reticulum: { name: 'Radio mesh', keeps: true, sees: 'The mesh carries sealed data. Who passes it on can see that something was sent, and how much.' },
+  nostrbox: { name: 'Public relay (Nostr)', keeps: true, sees: 'Small locked changes, how many there are and when they came, and your network address. It may drop them, and it cannot be made to delete them.' },
   nostr: { name: 'Introducer (Nostr)', keeps: false, sees: 'Only a short sealed note that helps two devices find each other. It sees your network address and when. It keeps nothing of your Foldbase.' },
   ap: { name: 'Introducer (ActivityPub)', keeps: false, sees: 'Only a short sealed note that helps two devices find each other. It sees the account that left it, your network address and when.' },
   atproto: { name: 'Introducer (ATProto)', keeps: false, sees: 'Only a short sealed note that helps two devices find each other. It sees the account that left it, your network address and when.' },
@@ -116,7 +117,7 @@ export function protocolOf(uri) {
   if (s === 'http') return 'HTTP relay';
   if (s === 'mailbox') return `${web(rest) || 'HTTPS'} mailbox`;
   if (s === 'lora') return `LoRa gateway (over ${web(rest) || 'HTTP'})`;
-  if (s === 'nostr') return /^ws:/i.test(rest) ? 'Nostr over WebSocket (not encrypted)' : 'Nostr over WebSocket';   // regex-ok: as above
+  if (s === 'nostr' || s === 'nostrbox') return /^ws:/i.test(rest) ? 'Nostr over WebSocket (not encrypted)' : 'Nostr over WebSocket';   // regex-ok: as above
   if (s === 'webrtc') return 'WebRTC';
   return FIXED[s] || s;
 }

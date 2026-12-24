@@ -91,4 +91,8 @@ const cloud = {
 const gask = (what, arg) => ipcRenderer.invoke('foldbase:gmail', what, arg);
 const drive = { status: () => gask('drivestatus'), signIn: () => gask('drivesignin'), forget: () => gask('driveforget'), call: (ask) => gask('drive', ask) };
 const gmail = { status: () => gask('status'), setup: (client) => gask('setup', client), signIn: () => gask('signin'), cancel: () => gask('cancel'), signOut: () => gask('signout'), get: (path) => gask('get', path), unread: () => gask('unread'), pickup: () => gask('pickup'), discard: () => gask('discard'), view: (url) => gask('view', url), place: (box) => gask('place', box), hide: () => gask('hide'), drive };
-contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail });
+/** this computer as a public place, and places only a program can reach (reach.cjs) */
+const rask = (what, ...a) => ipcRenderer.invoke(`foldbase:reach:${what}`, ...a);
+const reach = { status: () => rask('status'), start: () => rask('start'), stop: () => rask('stop'), allow: (boxes, space) => rask('allow', boxes, space), subscribe(listener) { const f = (_event, now) => listener(now); ipcRenderer.on('foldbase:reach:event', f); return () => ipcRenderer.removeListener('foldbase:reach:event', f); } };
+const places = { add: (kind, secret) => rask('add', kind, secret) };
+contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places });

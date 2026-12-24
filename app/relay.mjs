@@ -25,7 +25,7 @@ const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
  * the relay calls over memory, shared with serve.mjs. handle(req, res, url, send) is false when the address is not one of them.
  * `limits` are limits.mjs's: unset, a quarter of this machine's memory is the most it holds and a box nobody touches for 90 days goes (typed gap: our guesses). `now` is the clock, for tests.
  */
-export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOptions = {}, limits: given = {}, now = Date.now, work = null, carry = false, pairWork = true, pairsPerSource, trustProxy = false, claimsFile = '' } = {}) {
+export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOptions = {}, limits: given = {}, now = Date.now, work = null, carry = false, pairWork = true, pairsPerSource, trustProxy = false, claimsFile = '', pull = true, onlyBoxes = null } = {}) {
   const carried = carry ? makeCarryStore({ now }) : null;   // the common carry (carry-store.mjs): for anyone, so only when the relay is told to (EODB_CARRY=1)
   const L = limitsOf(given, { ...DEFAULTS, totalBytes: Math.floor(os.totalmem() / 4), idleMs: 90 * DAY });
   const W = work && !ownerKey ? Work.settings(work) : null;   // a relay whose owner says who may start a box asks nobody for work
@@ -56,7 +56,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
     const refuse = (code, why) => { req.resume(); send(code, why); };
     sweep(false);
     if (box) touch(box);
-    const mayStart = () => !ownerKey || owner || boxes.has(box);
+    const mayStart = () => (onlyBoxes ? onlyBoxes.has(box) : !ownerKey || owner || boxes.has(box));   // `onlyBoxes`: a set of the only boxes taken here (reach.mjs), so that no key that starts one ever travels
     res.setHeader('cache-control', 'no-store');
     if (drop) {
       pairs.sweep();
@@ -155,6 +155,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       }
       // /pull?u=<link>: fetch a shared link FOR the caller, from a short list of named platforms only (pull.mjs), so the platform sees this relay and not the person
       if (u.pathname === '/pull') {
+        if (!pull) { send(404, 'not found'); return true; }
         if (req.method !== 'GET') { send(405, 'method not allowed'); return true; }
         pullFetch(u.searchParams.get('u') || '', pullOptions).then((r) => (r.ok ? send(200, Buffer.from(r.bytes), 'application/octet-stream') : send(r.status, r.why))).catch(() => { if (!res.headersSent) send(500, 'could not do that'); });
         return true;
@@ -168,8 +169,8 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
   };
 }
 
-export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, allowFrom = '', trustProxy = false, pullOptions, limits, now, work, carry, pairWork, pairsPerSource, claimsFile } = {}) {
-  const calls = relayCalls({ maxBytes, ownerKey, pullOptions, limits, now, work, carry, pairWork, pairsPerSource, trustProxy, claimsFile }), gate = Array.isArray(allowFrom) ? allowFrom : parseAllow(allowFrom);
+export function startRelay({ port = 0, host = '127.0.0.1', socket = '', maxBytes, ownerKey, allowFrom = '', trustProxy = false, pullOptions, limits, now, work, carry, pairWork, pairsPerSource, claimsFile, pull, onlyBoxes } = {}) {
+  const calls = relayCalls({ maxBytes, ownerKey, pullOptions, limits, now, work, carry, pairWork, pairsPerSource, trustProxy, claimsFile, pull, onlyBoxes }), gate = Array.isArray(allowFrom) ? allowFrom : parseAllow(allowFrom);
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, PUT, POST, DELETE, OPTIONS', 'access-control-allow-headers': '*', 'access-control-max-age': '600' };
   const server = http.createServer((req, res) => {
     const send = (code, body, type = 'text/plain') => { res.writeHead(code, { ...cors, 'content-type': type }); res.end(body); };
@@ -180,7 +181,7 @@ export function startRelay({ port = 0, host = '127.0.0.1', maxBytes, ownerKey, a
     if (!calls.handle(req, res, u, send)) send(404, 'not found');
   });
   calls.push.attach(server, { gate, trustProxy });
-  return new Promise((resolve) => server.listen(port, host, () => resolve({ server, files: calls.files, boxes: calls.boxes, limits: calls.limits, sweep: calls.sweep, push: calls.push, get store() { return calls.store; }, url: `http://${host}:${server.address().port}`, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) })));
+  return new Promise((resolve) => server.listen(...(socket ? [socket] : [port, host]), () => resolve({ server, files: calls.files, boxes: calls.boxes, limits: calls.limits, sweep: calls.sweep, push: calls.push, get store() { return calls.store; }, url: socket ? '' : `http://${host}:${server.address().port}`, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) })));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

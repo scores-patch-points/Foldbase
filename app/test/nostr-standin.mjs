@@ -73,6 +73,8 @@ export async function startNostrRelay({ port = 0, now = () => Math.floor(Date.no
     url: `ws://127.0.0.1:${server.address().port}`,
     /** everything held, as a real relay could show it to anyone who asked */
     stored: () => [...events.values()],
+    /** it forgets everything, as a public relay may */
+    clear: () => events.clear(),
     accepted: () => accepted,
     connections: () => sockets.size,
     /** refuse new connections and drop the ones open: the relay is away */

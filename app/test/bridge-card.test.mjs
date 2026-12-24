@@ -72,7 +72,7 @@ test('removing asks first, and removes only a route that is this device\'s own',
 
 test('the page keeps a device-only route out of its shared list, and the card is on the Backup page for guests too', () => {
   const list = page.slice(page.indexOf('function vRoutes('), page.indexOf('/* a masked box for one secret', page.indexOf('function vRoutes(')));
-  assert.ok(list.includes("r.uri.startsWith('webrtc:')||r.local"), 'vRoutes skips it'); assert.ok(page.includes('backup:keepingCard()+P.routes+bigCard()+vBridge()+vSharing()+P.byfile'), 'and the card sits in Copies and files, not inside the founder-only list');
+  assert.ok(list.includes("r.uri.startsWith('webrtc:')||r.local"), 'vRoutes skips it'); assert.ok(page.includes('backup:keepingCard()+(typeof outliveCard===\'function\'?outliveCard():\'\')+P.routes+bigCard()+vBridge()+vSharing()+P.byfile'), 'and the card sits in Copies and files, not inside the founder-only list');
 });
 
 test('a bridge that is still connecting over the mesh is added, not rejected: it is there and the token is right, and the card says it can take half a minute', async () => {
