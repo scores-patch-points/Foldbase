@@ -2,6 +2,12 @@
 
 EODB is the interface and meaning layer over a pharos: the verbs, EOQL, standpoints, views, sealed bodies, permanent delete, and the read-time caches. The prototype is in `facade/` (start at `facade/README.md`, then `INDEX.md`). It also manages the virtual files Proteus makes (`facade/vfiles.mjs`, `facade/vfmanage.mjs`).
 
+## As few words as possible
+The owner, 24 Dec 2026: "Too much text. Keep dead simple."
+
+- On screen: `mobile-ux.md`, rule 9. If a screen needs a paragraph to be understood, change the screen.
+- Everywhere else (docs, comments, commit messages): say it once, briefly.
+
 ## GitHub serves the website and runs nothing else
 The owner, 17 Dec 2026: "i dont want to be using anything that requires money", "let's not run shit on their severs, we just serve website".
 
