@@ -2,7 +2,7 @@
 // PROVENANCE: copied from eodb-clone/facade/mailbox.mjs (sha256 f37639813d65d57453a81e84569932022e679b7298496b78e316dba092d15598) with seven changes, each marked CHANGE below:
 //   (1) the token may come from the MAILBOX_TOKEN environment variable, so it need not appear in the process list; (2) --cors answers browser preflights and
 //   adds CORS headers (the page is served from another origin); (3) an upload over the size cap is refused as soon as it passes the cap and the connection
-//   is dropped, instead of reading it all; (4) --max-object makes that cap settable (tests); (5) /health reports the real object count; (6) it starts when launched through a symlinked path; (7) --open takes a put with no token for a price in work (relay-work.mjs), short of the part of the quota kept for the token's holders; (8) --winter BYTES is an open mailbox whose quota follows the computer's own room (commons-winter.mjs), BYTES at most; (9) nothing is listed to the public: without the token a sender sees only the box that its pass opens (keys/def-ground/box.mjs), as on a relay, and /health says no more than that the server is up; (10) a sender without the token is held to one space's room, files to half of it and to half of the whole (limits.mjs); (11) --big DIR keeps large files for the token's holders, in DIR, apart from everything else (bulk-store.mjs). Without it no large file is taken from anyone.
+//   is dropped, instead of reading it all; (4) --max-object makes that cap settable (tests); (5) /health reports the real object count; (6) it starts when launched through a symlinked path; (7) --open takes a put with no token for a price in work (relay-work.mjs), short of the part of the quota kept for the token's holders; (8) --winter BYTES is an open mailbox whose quota follows the computer's own room (commons-winter.mjs), BYTES at most; (9) nothing is listed to the public: without the token a sender sees only the box that its pass opens (keys/def-ground/box.mjs), as on a relay, and /health says no more than that the server is up; (10) a sender without the token is held to one space's room, files to half of it and to half of the whole (limits.mjs); (11) --big DIR keeps large files for the token's holders, in DIR, apart from everything else (bulk-store.mjs). Without it no large file is taken from anyone. (12) --guest-days N: what a stranger leaves is a small cache, shredded after N days; off unless given.
 // mailbox.mjs: the dumb-pipe carrier — a mailbox server for sealed pharos segments (SYNC.md §4, SYNC-CLOUD.md).
 // Contract: list / get / putNew over immutable named objects. Never overwrite. Hold ciphertext only.
 // On top of the client's own sealing, objects are encrypted at rest under a carrier master key, and DELETE "shuffles
@@ -106,6 +106,26 @@ export async function serve(opts = {}) {
   const Member = W ? await import('../commons-member.mjs') : null, held = new Map(), heldObjects = new Map();   // CHANGE (10): how many objects each box holds, too
   if (W) for (const o of walk(path.join(objectsDir, 'box'))) { const b = o.name.split('/')[0]; held.set(b, (held.get(b) || 0) + o.size); heldObjects.set(b, (heldObjects.get(b) || 0) + 1); }
   let line = null, lineAt = 0;
+  // CHANGE (12): strangers get a small cache for a short time, not a store. A box the owner has not vouched for is a guest's: it holds at most
+  // `guestBox` bytes, all guests together at most `guestTotal`, and what is older than `guestDays` is shredded. All off unless given.
+  const G = W && opts.guestDays ? { ms: opts.guestDays * 86_400_000, box: opts.guestBox || 50_000_000, total: opts.guestTotal || 2_000_000_000 } : null;
+  const isGuest = (box) => !fs.existsSync(path.join(datadir, 'vouch', box));
+  const guestBytes = () => [...held].reduce((n, [b, v]) => n + (isGuest(b) ? v : 0), 0) + [...coming].reduce((n, [b, v]) => n + (b && isGuest(b) ? v : 0), 0);
+  const expire = () => {
+    const root = path.join(objectsDir, 'box'); if (!fs.existsSync(root)) return;
+    const before = (opts.now ? opts.now() : Date.now()) - G.ms;
+    for (const box of fs.readdirSync(root)) {
+      if (!isGuest(box)) continue;
+      for (const o of walk(path.join(root, box))) {
+        const full = path.join(root, box, o.name); let st; try { st = fs.statSync(full); } catch { continue; }
+        if (st.mtimeMs > before) continue;
+        used -= st.size; held.set(box, Math.max(0, (held.get(box) || 0) - st.size)); heldObjects.set(box, Math.max(0, (heldObjects.get(box) || 0) - 1)); shred(full);
+      }
+      if (!held.get(box)) { held.delete(box); heldObjects.delete(box); }
+    }
+  };
+  let sweeping = null;
+  if (G) { expire(); sweeping = setInterval(expire, opts.guestEveryMs || 3_600_000); sweeping.unref?.(); }
   const usual = () => { if (Date.now() - lineAt >= (opts.lineMs ?? 60_000)) { line = Member.lineOf([...held.values()]); lineAt = Date.now(); } return line; };
   const Back = W ? (await import('../commons-reciprocity.mjs')).reciprocity({ datadir, usual, ...(opts.send ? { send: opts.send } : {}), ...(opts.roundMs ? { everyMs: opts.roundMs } : {}) }) : null;
   const vouches = path.join(datadir, 'vouch');   // the boxes this store's owner says it is theirs for
@@ -182,11 +202,15 @@ export async function serve(opts = {}) {
             if (!Number.isSafeInteger(declared) || declared < 0) return no(411, 'length required');
             if (declared > maxObject) return no(413, `object over ${maxObject} bytes`);
             // CHANGE (10): what one space may hold here. A stored object is written in hex, so it takes twice its size, and is counted so
-            const full_ = mayPut({ ...ROOM, boxBytes: ROOM.boxBytes * 2, totalBytes: quota }, { size: declared * 2, use: { bytes: (held.get(box) || 0) + 2 * (coming.get(box) || 0), objects: heldObjects.get(box) || 0 }, isNew: false, boxes: 0, total: used, file: isFileObject(name) });
+            const full_ = mayPut({ ...ROOM, ...(opts.limits || {}), boxBytes: ROOM.boxBytes * 2, totalBytes: quota }, { size: declared * 2, use: { bytes: (held.get(box) || 0) + 2 * (coming.get(box) || 0), objects: heldObjects.get(box) || 0 }, isNew: false, boxes: 0, total: used, file: isFileObject(name) });
             if (full_) return no(full_.status, full_.why);
             const L = { totalBytes: quota, boxes: 0 }, bits = Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + (coming.get(box) || 0) + declared - Back.given(box));
             if (!Work.paysFor(req.headers[Work.WORK_HEADER], { box, name, size: declared, bits, now: Date.now() })) { req.resume(); return send(res, 428, Buffer.from(Work.ask(bits, Date.now()))); }
             if (Work.room(W, L, { size: declared, total: used, paid: true })) return no(413, 'quota exceeded');
+          }
+          if (G && !owner && box && isGuest(box)) {
+            const mine_ = (held.get(box) || 0) + (coming.get(box) || 0);
+            if (mine_ + declared > G.box || guestBytes() + declared > G.total) { req.resume(); return fail(res, 507, 'no room to take more just now'); }
           }
           const taking = declared ?? Math.min(maxObject, Number(req.headers['content-length']) || maxObject);
           if (flying + taking > IN_FLIGHT) { req.resume(); return fail(res, 503, 'busy: try again'); }
@@ -236,7 +260,7 @@ export async function serve(opts = {}) {
   });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(opts.port || 0, opts.host || '127.0.0.1', () => resolve({ port: server.address().port, close: () => new Promise((r) => { store?.stop(); Back?.stop(); server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); }) }));
+    server.listen(opts.port || 0, opts.host || '127.0.0.1', () => resolve({ port: server.address().port, close: () => new Promise((r) => { clearInterval(sweeping); store?.stop(); Back?.stop(); server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); }) }));
   });
 }
 
@@ -246,8 +270,8 @@ async function main(argv) {
     const a = argv[i];
     if (a.startsWith('--')) { const k = a.slice(2); const nxt = argv[i + 1]; if (nxt === undefined || nxt.startsWith('--')) flags[k] = true; else { flags[k] = nxt; i++; } continue; }
   }
-  if (flags.help) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--open] [--quota BYTES] [--winter BYTES] [--big DIR] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private; --open takes puts with no token for a price in work; --winter is an open mailbox that takes pieces while this computer has room, BYTES at most; --big keeps large files for whoever has the token, in DIR, as much as the disk holds.'); return; }
-  const s = await serve({ datadir: flags.datadir, token: flags.token, open: !!flags.open, winter: flags.winter ? Number(flags.winter) : undefined, big: typeof flags.big === 'string' ? path.resolve(flags.big) : undefined, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors || !!flags.winter, allowFrom: typeof flags['allow-from'] === 'string' ? flags['allow-from'] : undefined, trustProxy: !!flags['trust-proxy'], maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
+  if (flags.help) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--open] [--quota BYTES] [--winter BYTES] [--big DIR] [--guest-days N [--guest-box BYTES] [--guest-total BYTES]] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private; --open takes puts with no token for a price in work; --winter is an open mailbox that takes pieces while this computer has room, BYTES at most; --big keeps large files for whoever has the token, in DIR, as much as the disk holds; --guest-days shreds what strangers left after N days, and --guest-box and --guest-total cap one and all of them.'); return; }
+  const s = await serve({ datadir: flags.datadir, token: flags.token, guestDays: Number(flags['guest-days']) || 0, guestBox: Number(flags['guest-box']) || 0, guestTotal: Number(flags['guest-total']) || 0, open: !!flags.open, winter: flags.winter ? Number(flags.winter) : undefined, big: typeof flags.big === 'string' ? path.resolve(flags.big) : undefined, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors || !!flags.winter, allowFrom: typeof flags['allow-from'] === 'string' ? flags['allow-from'] : undefined, trustProxy: !!flags['trust-proxy'], maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
   process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, datadir: flags.datadir || './mailbox', note: 'expose through Cloudflare Tunnel / nginx; this server binds loopback' }) + '\n');
   const stop = async () => { await s.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
