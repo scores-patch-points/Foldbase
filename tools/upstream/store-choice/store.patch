@@ -1,0 +1,54 @@
+--- a/lib/browser-store.mjs
++++ b/lib/browser-store.mjs
+@@ -76,9 +76,11 @@
+   try {
+     if (typeof navigator === 'undefined' || !navigator.storage || !navigator.storage.getDirectory) return false;
+     const root = await navigator.storage.getDirectory(); const d = await root.getDirectoryHandle('pharos-probe', { create: true });
+-    const f = await d.getFileHandle('probe', { create: true }); if (!f.createWritable) return false;
++    // a file of its own for each probe: with one name for all, two tabs (or two calls) at once took the file from under each other, and the loser said "not here"
++    const name = `probe-${hex(globalThis.crypto.getRandomValues(new Uint8Array(8)))}`;
++    const f = await d.getFileHandle(name, { create: true }); if (!f.createWritable) return false;
+     const w = await f.createWritable(); await w.write(new Uint8Array([1, 2, 3])); await w.close();
+-    const back = new Uint8Array(await (await f.getFile()).arrayBuffer()); await d.removeEntry('probe');
++    const back = new Uint8Array(await (await f.getFile()).arrayBuffer()); await d.removeEntry(name).catch(() => {});
+     return back.length === 3 && back[2] === 3;
+   } catch (e) { return false; }
+ }
+@@ -98,14 +100,14 @@
+     kind: 'opfs',
+     async streams() { const out = []; for await (const [name, h] of (await root()).entries()) if (h.kind === 'directory') out.push(name); return out; },
+     async chunks(stream, fromSeq = 1) {
+-      let dir; try { dir = await streamDir(stream, false); } catch (e) { return []; }
++      let dir; try { dir = await streamDir(stream, false); } catch (e) { if (gone(e)) return []; throw e; }   // a failed read is said, never shown as an empty store
+       const out = []; for await (const [name, h] of dir.entries()) { const seq = Number(name); if (h.kind === 'file' && Number.isInteger(seq) && seq >= fromSeq) out.push({ seq, record: await readFile(h) }); }
+       return out.sort((a, b) => a.seq - b.seq);
+     },
+     async putChunk(stream, seq, record, { replace = false } = {}) {
+       return locked(stream, async () => {
+         const dir = await streamDir(stream, true);
+-        let exists = true; try { await dir.getFileHandle(String(seq)); } catch (e) { exists = false; }
++        let exists = true; try { await dir.getFileHandle(String(seq)); } catch (e) { if (!gone(e)) throw e; exists = false; }
+         if (exists && !replace) throw fail('EXISTS', `chunk ${seq} of this stream already exists`);
+         const f = await dir.getFileHandle(String(seq), { create: true }); const w = await f.createWritable();
+         await w.write(concat([record.iv, record.ct])); await w.close();
+@@ -117,10 +119,18 @@
+   };
+ }
+ 
+-/** the best backend this device offers: OPFS when it works, otherwise IndexedDB. Returns { backend, kind }. */
++const gone = (e) => !!e && e.name === 'NotFoundError';   // not there, as against could not be read
++/** does this device already hold `dbName` in OPFS? In IndexedDB? (false where that cannot be asked) */
++async function opfsHolds(dbName) { try { await (await navigator.storage.getDirectory()).getDirectoryHandle(`pharos-${dbName}`); return true; } catch (e) { return idbHolds(`${dbName}-meta`); } }   // or its keys are here, which only an OPFS store keeps apart
++async function idbHolds(dbName) { try { return (await indexedDB.databases()).some((d) => d.name === dbName); } catch (e) { return false; } }
++
++/**
++ * where `dbName` is kept: where it already is, and for a new one the best this device offers (OPFS when it works, otherwise IndexedDB).
++ * One failed probe never opens the other, empty place instead of the one that holds the data. Returns { backend, kind }.
++ */
+ export async function autoBackend(dbName = 'pharos') {
+   // OPFS keeps its key material in a small IndexedDB database, so it needs IndexedDB too.
+-  if (idbAvailable() && await opfsAvailable()) return { backend: opfsBackend(dbName), kind: 'opfs' };
++  if (idbAvailable() && (await opfsHolds(dbName) || (!await idbHolds(dbName) && await opfsAvailable()))) return { backend: opfsBackend(dbName), kind: 'opfs' };
+   if (idbAvailable()) return { backend: idbBackend(dbName), kind: 'idb' };
+   return { backend: memoryBackend(), kind: 'memory' };
+ }
