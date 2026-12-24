@@ -8,7 +8,7 @@ const CAL_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4
    Where no key was ever made (an older space, a space no helper has announced itself in) these are plain writes, as before. */
 async function pimPut(op, body) {
   const S = window.PIM_SEAL; if (!S || !S.isSealedOp(op) || ENGINE.mirror) return appendQ(op, body);
-  if (UNSAVED && !SEEDING && !await keepNow()) return { id: null, body };
+  if (UNSAVED && !(SEEDING && op === 'ws+') && !await keepNow()) return { id: null, body };
   try { const e = await S.put(ENGINE, op, body); refreshLog(); return e; }
   catch (e) { if (e && e.code === 'NO_PIM_KEY') { alert('This device does not have the key to your mail yet. On the device that made this Foldbase, open the network window, check this device\u2019s code, and choose \u201cThis is mine\u201d.'); return { id: null, body }; } throw e; }
 }

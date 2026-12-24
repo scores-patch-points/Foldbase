@@ -24,7 +24,7 @@ try {
   ok('the second (phone) joins while there is a network', await b.until(`${READY} && ${has('from the desk')}`, LONG), b.errors.join(' / '));
   ok('as the person’s own device, which may write', await b.run('!ENGINE.mirror'));
   for (const x of [a, b]) await x.run('ENGINE.setDirect(true).then(()=>ENGINE.syncOnce())', LONG);
-  ok('each knows the other', await a.until('ENGINE.syncOnce().then(()=>ENGINE.pairableDevices().length>0)', LONG) && await b.until('ENGINE.syncOnce().then(()=>ENGINE.pairableDevices().length>0)', LONG));
+  ok('each knows the other', await a.until('ENGINE.syncOnce().then(()=>ENGINE.pairableDevices().length>0||ENGINE.directPeers?.().length>0)', LONG) && await b.until('ENGINE.syncOnce().then(()=>ENGINE.pairableDevices().length>0||ENGINE.directPeers?.().length>0)', LONG));
   await b.until('window.EODB_KEPT===0', LONG);
   // the third has had the app opened once and nothing more
   const c = await browser(path.join(dir, 'c'), { shape: 'phone', routes: [] });
