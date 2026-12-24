@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { openPlace, runs } from '../bulk-places.mjs';
+import { openPlace, runs, pickedFolder } from '../bulk-places.mjs';
 import { driveCarrier, BIG } from '../gdrive.mjs';
 import { filenLogin, filenFolder } from '../filen.mjs';
 import { filen } from './filen-standin.mjs';
@@ -100,6 +100,13 @@ test('this device: files on its own disk, in folders of a thousand', async () =>
   const none = () => { throw Object.assign(new Error('none'), { name: 'NotFoundError' }); };
   const dir = () => { const d = new Map(); return { d, async getDirectoryHandle(n, { create } = {}) { return d.get(n) || (create ? (d.set(n, dir()), d.get(n)) : none()); }, async getFileHandle(n, { create } = {}) { if (!d.has(n)) { if (!create) none(); d.set(n, { bytes: new Uint8Array(0), async getFile() { return new Blob([this.bytes]); }, async createWritable() { const f = this; return { async write(b) { f.next = Uint8Array.from(b); }, async close() { f.bytes = f.next; } }; } }); } return d.get(n); }, async removeEntry(n) { if (!d.delete(n)) none(); }, async* entries() { yield* d.entries(); } }; };
   const root = dir(), at = openPlace('device', {}, { folder: async () => root }); await holds(at); await at.put(TAG, 1000, bytes(3)); assert.deepEqual([...root.d.get(TAG).d.keys()], ['1']);
+});
+test('a folder the person picked: one folder of ours in it, however often it is asked for, and found again when the app is opened again', async () => {
+  const none = () => { throw Object.assign(new Error('none'), { name: 'NotFoundError' }); };
+  const dir = () => { const d = new Map(); return { d, queryPermission: async () => 'granted', async getDirectoryHandle(n, { create } = {}) { return d.get(n) || (create ? (d.set(n, dir()), d.get(n)) : none()); }, async getFileHandle(n, { create } = {}) { if (!d.has(n)) { if (!create) none(); d.set(n, { bytes: new Uint8Array(0), async getFile() { return { arrayBuffer: async () => this.bytes.slice().buffer }; }, async createWritable() { const f = this; let b; return { write: async (x) => { b = Uint8Array.from(x); }, close: async () => { f.bytes = b; }, abort: async () => {} }; } }); } return d.get(n); }, async removeEntry(n) { if (!d.delete(n)) none(); }, entries: () => d.entries() }; };
+  const picked = dir(), opened = () => openPlace('folder', { ref: 'x' }, { picked: pickedFolder('x', async () => picked) }), a = opened(), tags = ['a', 'b', 'c'].map((x) => x.repeat(32));
+  for (const t of tags) { await a.put(t, 0, bytes(4)); await a.put(t, 1, bytes(5)); assert.deepEqual(await a.have(t), [[0, 1]]); }
+  assert.deepEqual([...picked.d.keys()], ['foldbase-big']); assert.deepEqual([...picked.d.get('foldbase-big').d.keys()], tags); const b = opened(); for (const t of tags) assert.deepEqual(await b.have(t), [[0, 1]]);
 });
 test('runs', () => { assert.deepEqual(runs([]), []); assert.deepEqual(runs([3, 1, 2, 2, 9]), [[1, 3], [9, 9]]); });
 

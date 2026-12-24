@@ -112,10 +112,10 @@ export async function pickFolder() {
   const h = await globalThis.showDirectoryPicker({ mode: 'readwrite', id: 'foldbase-large' }), ref = `big-${globalThis.crypto.randomUUID()}`;
   await handles('readwrite', (s) => s.put(h, ref)); return { kind: 'folder', label: `the folder \u201c${h.name}\u201d`, config: { ref } };
 }
-const pickedFolder = (ref) => { let kept = null; return async () => {
-  const h = kept || await handles('readonly', (s) => s.get(ref)); if (!h) throw Object.assign(new Error('that folder has to be chosen again'), { code: 'needs-permission' });
+export const pickedFolder = (ref, read = () => handles('readonly', (s) => s.get(ref))) => { let kept = null, at = null; return async () => {
+  const h = (kept ||= await read()); if (!h) throw Object.assign(new Error('that folder has to be chosen again'), { code: 'needs-permission' });
   if (await h.queryPermission({ mode: 'readwrite' }) !== 'granted' && !(globalThis.navigator.userActivation?.isActive && await h.requestPermission({ mode: 'readwrite' }) === 'granted')) throw Object.assign(new Error('the browser asks again before it lets this page use that folder'), { code: 'needs-permission' });
-  return (kept = await h.getDirectoryHandle(FOLDER, { create: true }));
+  return (at ||= await h.getDirectoryHandle(FOLDER, { create: true }));   // the one folder in it, however often it is asked for: never a folder inside that one
 }; };
 /** the private folder of one space in this browser, or null where there is none (Node, an old browser, a private window that refuses it) */
 export const privateFolder = (space) => (globalThis.navigator?.storage?.getDirectory ? async () => (await (await globalThis.navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, { create: true })).getDirectoryHandle(encodeURIComponent(space), { create: true }) : null);
