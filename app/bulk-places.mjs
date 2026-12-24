@@ -151,4 +151,4 @@ export function ownStorage(uri, { filen = null, dav = null } = {}) {
 }
 /** is this route one of the shared network's (a relay, a mailbox, a public network), whose room is for small things? Storage of one's own, a mail folder of one's own, a file handed over, a device connected here,
  *  and a mailbox on this very computer (a bridge to the person's own cloud, rclone-bridge.mjs) are not. */
-export const isShared = (uri) => !/^mailbox:https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/#]/.test(uri) && /^(relay|http|mailbox|lora|reticulum|nostr|ap|atproto|matrix):/.test(uri);   // regex-ok: a route's scheme
+export const isShared = (uri) => !/^mailbox:https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/#]/.test(uri) && /^(relay|http|mailbox|lora|reticulum|nostr|nostrbox|ap|atproto|matrix):/.test(uri);   // regex-ok: a route's scheme

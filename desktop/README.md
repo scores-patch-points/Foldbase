@@ -36,3 +36,11 @@ It is signed only ad hoc, so macOS blocks it once: System Settings, Privacy & Se
 `FOLDBASE_DEBUG_PORT=<n>` opens Chromium's debugging port on this computer, for checking what a window shows. Leave it unset otherwise.
 
 The host (`browser-host.cjs`, `browser-rules.cjs`) is a port of the one in the foldbase-app project, which is an OpenCode app that only embeds Foldbase.
+
+## This computer as a server
+
+Once a space is shared, the app gives this computer a public address by itself, so the space's other devices can reach it with no server of ours. It is in Settings, Copies and files, with an off switch. macOS only for now.
+
+What is public is a relay of its own (`app/reach-door.mjs`), run in a sandbox the system keeps (`app/reach-box.mjs`). It holds locked data in memory and has no key. It can open no file of yours, start no program and reach no network, and it shows that each time before any address is opened; if it cannot, no address is opened. The tunnel program is in a sandbox too: it can write only in its own folder and reach only the relay and, outside, the ports it needs. On those ports it could still reach other machines on your own network. Both end when the app does.
+
+The tunnel is Cloudflare's (fetched once, exactly the version named in `app/reach.mjs`) or, when that does not answer, localhost.run over ssh, which is slow. Their operators see locked data, its size and times, and your network address.

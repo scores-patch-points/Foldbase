@@ -24,6 +24,7 @@ import * as Sw from './sweep.mjs';
 import { makePlaceCare } from './place-care.mjs';
 import { makeReaper, deleteLines } from './place-delete.mjs';
 import * as Nostr from './nostr.mjs';
+import { nostrShelf } from './nostr-shelf.mjs';
 import * as Ap from './ap.mjs';
 import * as At from './atproto.mjs';
 import { outlookCarrier } from './outlook.mjs';
@@ -283,7 +284,7 @@ export function admission(inner, h, keptFn, roots = {}) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {} } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
@@ -310,7 +311,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const boxedBase = (uri) => { const i = uri.indexOf(':'), scheme = uri.slice(0, i), rest = uri.slice(i + 1); return scheme === 'relay' || scheme === 'http' ? rest : scheme === 'lora' ? rest.split('?')[0] : null; };
   // a mailbox reached with no token shows each key its own box (mailbox.mjs): it follows the key as a relay's box does
   const openBox = (uri) => !adapters.mailbox && uri.startsWith('mailbox:') && !N.parseMailboxRoute(uri).token;
-  const keyed = (uri) => boxedBase(uri) !== null || openBox(uri);
+  const keyed = (uri) => boxedBase(uri) !== null || openBox(uri) || uri.startsWith('nostrbox:');   // a public Nostr relay as a place: its name there is made from the key
   // keys for relays that let only their owner start a box: kept with this device's secrets, never in the log or a link
   let relayKeys = {}; try { const v = await store.getSecret('relay-keys'); if (v) relayKeys = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   // routes that exist only on THIS device (a bridge on 127.0.0.1 with its own token): kept with this device's secrets, never in the log, a link or a file. Another member could not use one, and the token is nobody else's.
@@ -550,15 +551,19 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   // only the device that made the space can have a relay remove anything of it (keys/def-ground/box.mjs): its claim for a box, made from this device's own root key
   const keeperOf = (base, keyHex) => (root && keyHex ? (async () => BX.claimFor(root.priv, root.pub, await BX.boxOf(await BX.passFor(keyHex, base))))() : null);
+  const nearHere = { uri: '', at: null };   // this computer's own public address, and the way to it that does not leave this computer (setReach)
   const viaRelay = (uri, keyHex = share && share.key) => {
-    const base = boxedBase(uri), plain = N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)], keeper: () => keeperOf(base, keyHex), waitMs: waitFor(uri) });
+    const base = boxedBase(uri), plain = N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)], keeper: () => keeperOf(base, keyHex), waitMs: waitFor(uri), near: () => (nearHere.uri === uri ? nearHere.at : null) });
     if (!uri.startsWith('lora:')) return plain;
     const p = new URLSearchParams(uri.split('?')[1] || ''); const mtu = Number(p.get('mtu')) || 200; const duty = p.has('duty') ? Number(p.get('duty')) : 0.01;
     return N.chunkedCarrier(N.politeCarrier(plain, { dutyCycle: duty }), { mtu });
   };
   const mailboxUnder = (uri, keyHex) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => keyHex || (share && share.key) }); };
+  /** a public Nostr relay as a place for sealed changes (nostr-shelf.mjs), one for each key: it remembers what it has read, so that asking again is little */
+  const nostrShelves = new Map();
+  const shelfUnder = (uri, keyHex) => { const at = `${uri} ${keyHex}`; let s = nostrShelves.get(at); if (!s) { s = nostrShelf(uri.slice('nostrbox:'.length), { spaceKey: keyHex, ...shelf }); nostrShelves.set(at, s); } return s; };
   /** the route as it was reached under an earlier key: the box that key opens */
-  const underKey = (uri, k) => Object.assign(openBox(uri) ? mailboxUnder(uri, k) : viaRelay(uri, k), { routeUri: boxedBase(uri) ?? uri });
+  const underKey = (uri, k) => Object.assign(uri.startsWith('nostrbox:') ? Object.create(shelfUnder(uri, k)) : openBox(uri) ? mailboxUnder(uri, k) : viaRelay(uri, k), { routeUri: boxedBase(uri) ?? uri });
   // sign-ins for WebDAV folders: kept with this device's secrets, never in the log, a link or a file (each device gives its own)
   let davSignIns = {}; try { const v = await store.getSecret('webdav-signins'); if (v) davSignIns = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   const rawAdapters = {
@@ -567,6 +572,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     http: (uri) => viaRelay(uri),
     mailbox: (uri) => mailboxUnder(uri),   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
     lora: (uri) => viaRelay(uri),
+    nostrbox: (uri) => (share && share.key ? shelfUnder(uri, share.key) : null),   // a public Nostr relay that keeps the sealed changes (nostr-shelf.mjs)
     outlook: (uri) => outlookCarrier(uri.slice('outlook:'.length)),   // the person's own Microsoft 365 / Outlook mailbox, through Graph
     jmap: (uri) => jmapCarrier(uri.slice('jmap:'.length)),   // a JMAP mailbox (Fastmail)
     gdrive: (uri) => driveCarrier(uri.slice('gdrive:'.length)),   // the person's own Google Drive, in the app's hidden folder, through their own Google app (gdrive.mjs)
@@ -669,7 +675,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // wait is never used. nostr.mjs.
   const nostrPool = new Map(), nostrTaken = new Set();
   const nostrAt = (url) => nostrPool.get(url) || nostrPool.set(url, Nostr.relay(url)).get(url);
-  const nostrRelays = () => (share ? [...new Set([...share.routes, ...learnedVetted()])].filter((u) => u.startsWith('nostr:') && !(share.dropped || []).includes(u) && !refusedHere(u)).map((u) => u.slice('nostr:'.length)) : []);
+  const nostrRelays = () => (share ? [...new Set([...new Set([...share.routes, ...learnedVetted()])].filter((u) => /^nostr(box)?:/.test(u) && !(share.dropped || []).includes(u) && !refusedHere(u)).map((u) => u.slice(u.indexOf(':') + 1).split('#')[0]))] : []);   // regex-ok: a route's scheme. One that keeps changes introduces devices too
   // AN ACTIVITYPUB DROP AND AN ATPROTO DROP AS INTRODUCERS (`ap:https://…`, `atproto:https://…`). The same sealed
   // introduction as a Nostr note, left under a hash name only the space's devices compute, with an expiry. Like Nostr
   // they hold nothing of the space — but unlike Nostr's throwaway keys, the production servers authenticate the poster
@@ -1030,7 +1036,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const canRemove = async (r) => {
     if (isHand(r.uri) || r.direct || r.live) return 'here';   // another device destroys its own copy when it sees the delete; a file handed over is the person's own
     if (!r.raw || !r.raw.del) return false;
-    if (!removable.has(r.uri)) { try { await r.raw.del(`key/${'0'.repeat(64)}`); removable.set(r.uri, 'here'); } catch (e) { if (e.status !== 403 && e.status !== 405 && e.status !== 404) throw e; removable.set(r.uri, e.status === 403 ? 'maker' : false); } }
+    if (!removable.has(r.uri)) { try { await r.raw.del(`key/${'0'.repeat(64)}`); removable.set(r.uri, 'here'); } catch (e) { if (![403, 404, 405, 501].includes(e.status)) throw e; removable.set(r.uri, e.status === 403 ? 'maker' : false); } }
     return removable.get(r.uri);
   };
   /** the key of content that can be deleted for good: this device's, else asked of the places */
@@ -1506,6 +1512,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const hasBoxes = async (uri) => { try { await N.httpCarrier(boxedBase(uri), { waitMs: waitFor(uri) }).list(); return false; } catch (e) { return e.status === 401; } };
   // the places there are, as the network window counts them (routeList), without the object it is a method of: a pass can run while the space is still being opened. `ok` is null for a place not yet asked.
   const placesNow = () => (!share ? [] : [...new Set([...share.routes, ...learned(), ...localRoutes])].filter((u) => !isHand(u) && !isDirect(u) && !(share.dropped || []).includes(u)).map((uri) => ({ uri, ok: routeHealth.has(uri) ? !!routeHealth.get(uri).ok : null, refused: String(routeHealth.get(uri)?.error || '').startsWith('refused:') })).filter((r) => !r.refused));
+  /** a computer's own address on a slow tunnel (setReach) is used only when no other place that keeps things answered last time: a slow place in every pass would hold up all the others */
+  const lastResort = (rs) => {
+    const slow = new Set(Loc.locators(h, 'space').filter((l) => l.caps && l.caps.added === 'reach' && l.caps.slow).map((l) => l.uri)); if (!slow.size) return rs;
+    return rs.some((r) => !r.direct && !r.live && !slow.has(r.uri) && routeHealth.get(r.uri)?.ok) ? rs.filter((r) => !slow.has(r.uri) || r.uri === nearHere.uri) : rs;
+  };
   async function pass(opts) {
     if (share.removed) { hangUp(); return { error: (syncState.error = 'this device was removed from the space') }; }
     syncState.busy = true; let visited = [];
@@ -1514,7 +1525,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (autosync) await endOver();   // a link whose time is over: the key changes before this pass sends anything
       const peers = direct(); if (peers) peers.tick(canIntroduce());   // meet devices not yet connected; they are used from the pass after
       if (ladder) ladder.begin(!!(opts && opts.paced));   // the ladder counts every timer-driven pass, including one pacing skips, so a wait is never longer than its passes; a pass someone asked for is let through whole
-      const everyRs = memory.order(await routes({ buffered: !!pulse }), (r) => r.direct || r.live); let rs = everyRs;   // `rs` is what this pass visits; `everyRs` is every route there is
+      const everyRs = lastResort(memory.order(await routes({ buffered: !!pulse }), (r) => r.direct || r.live)); let rs = everyRs;   // `rs` is what this pass visits; `everyRs` is every route there is
       // PACING (commons-pace.mjs). Only a timer-driven pass (`syncOnce({ paced: true })`) may skip a route that is not due, and never while this device has entries nobody holds yet
       // (a write is never paced) or a live link is up. A pass asked for with no options is always full. A quiet route is still visited at least every `ceiling` passes.
       if (pacer && opts && opts.paced) {
@@ -1560,6 +1571,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // were boxes and this one cannot learn the new one. Said, not left looking in step.
       if (rs.length === everyRs.length) syncState.alone = guest && reached.length > 0 && !heard;   // only a pass that looked everywhere can say nobody is there
       await rememberSegments(); await rememberListed();
+      emptyShelves().catch(() => {});   // beside the pass: nothing waits for it
       if (!sendError) await scrubOld();   // only once what is here has gone to the places under the new key
       const ringed = []; for (const r of rs.filter((x) => !x.direct)) ringed.push(...await ringFor(r));
       const reading = witness.watch(ringed.length ? T.union([...rs.filter((r) => !r.direct).map((r) => r.carrier), ...ringed], { minOk: 1 }) : all, syncState.known);
@@ -1609,7 +1621,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      the socket is live, nothing is waiting to be sent and nothing went wrong, for at most PUSH_SAFETY_MS (in case a notice never came). A notice runs a full pass; a
      socket that drops is polled again at the next tick. Never where the socket would not go the way the requests go (Tor, a VPN gate, a caller's own adapter) or
      would show what the common pulse hides. */
-  const watchable = (uri) => push && !hiding && !torOnly && !syncGate && !pacer && !idlePace && (uri.startsWith('relay:') || uri.startsWith('http:')) && !adapters[uri.slice(0, uri.indexOf(':'))] && !waitFor(uri) && !refusedHere(uri);
+  const watchable = (uri) => push && !hiding && !torOnly && !syncGate && !pacer && !idlePace && (uri.startsWith('relay:') || uri.startsWith('http:')) && !adapters[uri.slice(0, uri.indexOf(':'))] && !waitFor(uri) && !refusedHere(uri) && !isOnionHost(routeHost(uri) || '');   // a socket to a .onion name is not made over Tor here, so none is tried
   const watchKey = (uri) => `${uri} ${share.key}`;
   function watchPlaces() {
     const uris = share && !share.removed && !shut && syncState.loop ? [...new Set([...share.routes, ...learnedVetted(), ...localRoutes])].filter((u) => !(share.dropped || []).includes(u) && watchable(u)) : [];
@@ -2356,6 +2368,49 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await saveShare(); if (care && fresh) care.added(uri);
       if (organ && fresh) organ.restore(uri).catch(() => {});   // a place taken off and added back is no longer counted as gone
       signNow(); await syncOnce(); startSync(syncMs);
+    },
+    /** the boxes (box.mjs) this space has, or had under its last keys, at a relay of this address: what a relay that takes no stranger's box is told (reach.mjs). Hashes: they open nothing. */
+    async boxesAt(uri) {
+      const base = share && boxedBase(uri); if (!base) return [];
+      return Promise.all([share.key, ...(share.oldKeys || []).slice(-3)].filter(Boolean).map(async (k) => BX.boxOf(await BX.passFor(k, base))));
+    },
+    /** a secret every device of this space can work out and nobody else, for meeting at `what` (the IPFS bridge's name). Half of it is told in the sealed log and is never in a link, so an old link does not lead there.
+     *  It opens nothing, and a change of key makes a new one. null until the space's maker has made it. */
+    async meetingSecret(what) {
+      if (!share || !share.key) return null; const first = () => Loc.locators(h, 'meet').sort((a, b) => (a.id < b.id ? -1 : 1))[0];
+      if (!first()) { if (guest) return null; Loc.announce(h, { scope: 'meet', uri: `meet:${hex(globalThis.crypto.getRandomValues(new Uint8Array(32)))}` }); signNow(); await syncOnce(); }
+      return sha(te.encode(`eodb-meet/2|${what}|${share.key}|${first().uri}`));
+    },
+    /** public relays that keep the space's sealed small changes (nostr-shelf.mjs), each with a secret of its own told in the log only. `ever`: they were set, or taken off, at some time, by any device: a default is given once. */
+    shelves() {
+      const on = Loc.locators(h, 'space').filter((l) => l.caps && l.caps.added === 'shelf').map((l) => l.uri);
+      return { on, ever: on.length > 0 || core.entries(h).some((e) => e.kind === 'locator' && e.body && e.body.caps && e.body.caps.added === 'shelf') };
+    },
+    /** `list`: the relays' addresses, or [] for none. What is taken off is asked to be emptied first. -> the ones that could not be asked, which may go on holding locked pieces until those end (90 days). */
+    async setShelves(list) {
+      if (guest || !share || share.removed) return [];
+      const at = (u) => u.slice('nostrbox:'.length).split('#')[0], old = Loc.locators(h, 'space').filter((l) => l.caps && l.caps.added === 'shelf').sort((a, b) => (a.id < b.id ? -1 : 1)), kept = new Set(), gone = [], failed = [];
+      for (const l of old) if (list.includes(at(l.uri)) && !kept.has(at(l.uri))) kept.add(at(l.uri)); else gone.push(l);   // two devices may each have set one: the first stays
+      for (const u of list) if (!kept.has(u)) { const uri = `nostrbox:${u}#${hex(globalThis.crypto.getRandomValues(new Uint8Array(32)))}`; if (!vetRoute(uri).ok) throw new core.PharosError('BAD_ROUTE', 'that is not a public relay'); Loc.announce(h, { scope: 'space', uri, caps: { added: 'shelf' } }); kept.add(u); }
+      for (const l of gone) retract(l.id, 'no longer kept here'); signNow();
+      if (gone.length) await syncOnce().catch(() => {});   // the others are told before it is emptied, so that they do not fill it again
+      for (const l of gone) {
+        const keys = []; for (const k of [share.key, ...(share.oldKeys || [])]) { try { await shelfUnder(l.uri, k).wipe(); } catch (e) { keys.push(k); } }
+        if (keys.length) { failed.push(at(l.uri)); share.emptying = [...(share.emptying || []), ...keys.map((key) => ({ uri: l.uri, key }))]; }   // asked again until it is done (emptyShelves)
+        made.delete(l.uri); routeHealth.delete(l.uri); memory.drop(l.uri);
+      }
+      await saveShare(); await syncOnce(); startSync(syncMs); return failed;
+    },
+    /** this computer's own public address (reach.mjs), which is a new one each time: `uri` is announced and every earlier one is taken back, or all of them when `uri` is ''. In the log only, never in a link.
+     *  `near`: the way to it on this computer. `slow`: it goes over a slow tunnel, and is a last resort for the others. */
+    async setReach(uri, { near = null, slow = false } = {}) {
+      if (guest || !share) return false; nearHere.uri = uri; nearHere.at = near;
+      const old = Loc.locators(h, 'space').filter((l) => l.caps && l.caps.added === 'reach' && l.uri !== uri);
+      const fresh = !!uri && !learned().includes(uri);
+      if (fresh) { Loc.announce(h, { scope: 'space', uri, caps: { added: 'reach', ...(slow ? { slow: true } : {}) } }); share.dropped = (share.dropped || []).filter((u) => u !== uri); signNow(); if (old.length) await syncOnce(); }   // told at the old address too, while it still answers
+      for (const l of old) { retract(l.id, 'this address has ended'); made.delete(l.uri); routeHealth.delete(l.uri); memory.drop(l.uri); share.routes = share.routes.filter((u) => u !== l.uri); }
+      if (!old.length && !fresh) return false;
+      await saveShare(); signNow(); await syncOnce(); startSync(syncMs); return true;
     },
     /** a route for THIS device only: an address only this computer can reach (a bridge on 127.0.0.1, with its own token). It is kept with this device's secrets and is never announced in the log, put in a link or a file. A guest may have one too: it announces nothing. */
     async addLocalRoute(uri, first = []) {
@@ -3266,7 +3321,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     /** signing or saving progressed (flags and counts changed, the data did not) */
     onStatus(f) { statusListeners.add(f); return () => statusListeners.delete(f); },
-    close() { shut = true; big.close(); space.bigFolders.close(); if (pulse) pulse.stop(); clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); stopListen(); store.close(); blobStore.close(); },
+    close() { shut = true; big.close(); space.bigFolders.close(); if (pulse) pulse.stop(); clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); for (const s of nostrShelves.values()) s.close(); nostrShelves.clear(); stopListen(); store.close(); blobStore.close(); },
     _handle: h, _store: store, _kept: keptAll, _peerReluctance: peerReluctance,
   };
   /** who let each of `list` (space.devices()) in. A device's grant leads back, key by key, to a link the founder made (a link's holder may make links from it, so there can be several steps); that link
@@ -3522,12 +3577,22 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   /** after a link ended or a device was removed: ask each relay to empty the boxes the old keys open, keeping only shared files by their names, and leave the notice of the change there. A request: a relay on
    *  older code, or one that keeps copies, still holds what it held, and nothing already received can be taken back. */
+  /** public relays that were turned off and would not empty everything at once (they limit how fast): one of them is asked again, at most every EMPTY_MS, until it is done */
+  const EMPTY_MS = 60_000; let emptiedAt = 0;   // typed gap: hand-set
+  async function emptyShelves() {
+    if (guest || !share || !(share.emptying || []).length || Date.now() - emptiedAt < (shelf.emptyMs ?? EMPTY_MS)) return; emptiedAt = Date.now();
+    const x = share.emptying[0]; share.emptying = share.emptying.slice(1); try { await shelfUnder(x.uri, x.key).wipe(); } catch (e) { share.emptying.push(x); } await saveShare();
+  }
   async function scrubOld() {
     if (guest || dead || mirror || hiding || !share || !(share.scrub || []).length) return;
     for (const step of [...share.scrub]) {
       let left = 0;
       for (const r of await routes()) {
         const scheme = r.uri.split(':')[0], base = boxedBase(r.uri);
+        if (scheme === 'nostrbox' && !step.done.includes(r.uri)) {   // what a public relay holds under the old key is emptied, and the notice of the change left in its place
+          try { const old = shelfUnder(r.uri, step.key); await old.wipe(); await send(veiled(N.segmentCarrier(underKey(r.uri, step.key), await N.importKey(step.key), keyId(step.key), N.nameSealer(step.key), era.past), r.uri), noticeOf(step.key), used); step.done.push(r.uri); } catch (e) { left++; }
+          continue;
+        }
         if (!base || r.direct || r.live || (scheme !== 'relay' && scheme !== 'http') || step.done.includes(r.uri)) continue;
         try {
           // a relay on older code lists without a pass: one open store, with nothing of a key's own to empty. One that does not answer throws, and is asked again.

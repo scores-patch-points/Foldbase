@@ -21,8 +21,8 @@ const NAME_RE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;   // regex-ok: object n
 export const validName = (name) => !!name && name.length <= 512 && !name.startsWith('.') && !name.includes('..') && !name.includes('//') && NAME_RE.test(name);
 const constEq = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
-/** start the server. `name` is what /health says it is. `cors` lists the page addresses that may use it. `onClose` runs when it stops. Resolves { server, token, port, url, route, close }. */
-export function serveCarrier({ carrier, name = 'bridge', token = '', port = 0, host = '127.0.0.1', cors = [], maxObject = MAX_OBJECT, log = () => {}, onClose = () => {} } = {}) {
+/** start the server. `name` is what /health says it is. `place` (letters) is put in the route as /at/<place>, where other computers reach the same store through bridges of their own (net.mjs routeSalt says why). `cors` lists the page addresses that may use it. `onClose` runs when it stops. Resolves { server, token, port, url, route, close }. */
+export function serveCarrier({ carrier, name = 'bridge', place = '', token = '', port = 0, host = '127.0.0.1', cors = [], maxObject = MAX_OBJECT, log = () => {}, onClose = () => {} } = {}) {
   token = token || crypto.randomBytes(24).toString('hex');
   const allowed = new Set(cors.filter(Boolean));
   const locks = new Map();
@@ -45,7 +45,7 @@ export function serveCarrier({ carrier, name = 'bridge', token = '', port = 0, h
     const origin = req.headers.origin, ok = origin && allowed.has(origin);
     const cors1 = ok ? { 'access-control-allow-origin': origin, vary: 'Origin' } : {};
     try {
-      const url = new URL(req.url, 'http://x');
+      const url = new URL(req.url, 'http://x'); if (place && url.pathname.startsWith(`/at/${place}/`)) url.pathname = url.pathname.slice(place.length + 4);
       if (req.method === 'OPTIONS') {   // the page's permission check, including the one Chrome makes before a public page may reach this computer
         return send(res, 204, '', ok ? { ...cors1, 'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS', 'access-control-allow-headers': 'authorization, content-type', 'access-control-max-age': '600', ...(req.headers['access-control-request-private-network'] === 'true' ? { 'access-control-allow-private-network': 'true' } : {}) } : {});
       }
@@ -91,6 +91,6 @@ export function serveCarrier({ carrier, name = 'bridge', token = '', port = 0, h
   });
   return new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => {
     const p = server.address().port;
-    resolve({ server, token, port: p, url: `http://${host}:${p}`, route: `mailbox:http://${host}:${p}#${token}`, close: () => new Promise((r) => { server.close(async () => { try { await onClose(); } finally { r(); } }); server.closeAllConnections?.(); }) });
+    resolve({ server, token, port: p, url: `http://${host}:${p}`, route: `mailbox:http://${host}:${p}${place ? `/at/${place}` : ''}#${token}`, close: () => new Promise((r) => { server.close(async () => { try { await onClose(); } finally { r(); } }); server.closeAllConnections?.(); }) });
   }); });
 }
