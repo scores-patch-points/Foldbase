@@ -2551,7 +2551,7 @@ async function boot(){
  await afterOpen();
  if(PHRM){if(PHR.merge)await ENGINE.importFile(PHR.merge);if(!UNSAVED)PHRM.noteVersion(ENGINE,await PHRM.version());refreshLog();D=fold();render();PHRM.bar(()=>ENGINE);}}
 async function afterOpen(){
- applyVpnGate();nlgdBar();setTimeout(()=>{turnCheck().then(offerLock);},1500);
+ applyVpnGate();nlgdBar();setTimeout(()=>{turnCheck();},1500);
  if(window.EODB_VAULT&&!UNSAVED)await EODB_VAULT.open(await ENGINE.vaultKey());   // this account's saved settings become readable only now
  const rep=ENGINE.report();bootDone('Unlocked \u00b7 encrypted on '+rep.backend+' \u00b7 '+rep.entries+' entries');
  refreshLog();
@@ -3407,13 +3407,7 @@ function keysAtRest(){const pk=window.EODB_PASSKEY,space=openingSpace();if(!pk||
  if(pk.locks&&pk.locks(space)&&canLock())return 'Locked with your passkey. Foldbase keeps no copy of the key to this Foldbase on this device.';
  const hw=pk.supported()&&localStorage.getItem('eodb-nopasskey')!=='1';
  return (canLock()?'This device may keep a copy of your password, and someone who copies the browser\u2019s files can use it.':'This Foldbase\u2019s keys are locked only by a key kept in the browser\u2019s own files, so a copy of those files opens them.')+(hw?' Add a passkey to lock them with this device\u2019s secure hardware.':' This browser cannot lock them with secure hardware.'+(canLock()?' Turn on \u201cAsk for my password every time\u201d.':' Add a password.'));}
-/* on by default: a space that is saved here and not yet locked by a passkey is asked about when it opens. A browser makes a passkey only when a person presses, so it cannot be done silently; "Not now" holds until the app is opened again. */
-function offerLock(){const pk=window.EODB_PASSKEY,space=openingSpace();
- if(!pk||!pk.supported()||!window.EODB_KEYLOGIN?.supported()||UNSAVED||window.EODB_CANT_SAVE||window.EODB_TEMPORARY||FRAMED||localStorage.getItem('eodb-nopasskey')==='1')return;
- if((pk.locks(space)&&canLock())||document.getElementById('modal').classList.contains('on')||sessionStorage.getItem('eodb-lock-later:'+space)==='1')return;
- sessionStorage.setItem('eodb-lock-later:'+space,'1');
- if(!canLock())return addPasswordSheet();
- openSheet(sheetHead('Lock this Foldbase with your passkey')+'<p class="note">'+esc(keysAtRest())+' Your password keeps working.</p><input id="pkpw" class="txt" type="password" autocomplete="current-password" placeholder="Your password or recovery key" aria-label="Your password or recovery key"><button class="b p wide u-mt10" onclick="addPasskey()">Add a passkey</button><div class="note" id="pkmsg" role="status"></div>');}
+/* no lock sheet opens by itself: the Home card and Settings offer a password or a passkey. Signing in with a passkey must not lead straight into making a second one. */
 /* ---- the key changes by itself (keys/sig-pattern/auto-rotate.mjs): what holds it, and writing saved ways back in again afterwards ---- */
 async function turnCheck(){if(!window.ENGINE||ENGINE.role!=='founder'||!ENGINE.rotationState)return;
  try{let s=await ENGINE.rotationState();
