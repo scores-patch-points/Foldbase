@@ -4,7 +4,10 @@
 <title>Foldbase</title>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./brand/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon-32.png"><link rel="apple-touch-icon" href="./brand/icon-180.png"><meta name="theme-color" content="#17171a"><meta name="apple-mobile-web-app-capable" content="yes">
 <script src="./accounts.js"></script>
-<script>if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});</script>
+<script>if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{});
+/* once the app is up, the large files are kept too, so documents and sheets open with no network. Not on a connection the person asked to be sparing with. */
+navigator.serviceWorker.ready.then(function(r){setTimeout(function(){var n=navigator.connection;if(!(n&&n.saveData)&&navigator.onLine!==false&&r.active)r.active.postMessage({type:'keep-later'});},4000);}).catch(function(){});
+navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.type==='kept')window.EODB_KEPT=e.data.missing;});}</script>
 <script src="./vendor/papaparse/papaparse.min.js"></script>
 <script src="./vendor/hyperformula/hyperformula.full.min.js"></script>
 <script src="./vendor/qrcode.js"></script>
@@ -76,6 +79,7 @@ import * as Pull from './pull.mjs';window.EODB_PULL=Pull;
 import * as Media from './media.mjs';window.EODB_MEDIA=Media;
 import * as Paths from './paths.mjs';window.EODB_PATHS=Paths;
 import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
+import * as Keeping from './keeping.mjs';window.EODB_KEEPING=Keeping;
 import * as Screen from './screen.mjs';window.EODB_SCREEN=Screen;
 import * as Doors from './ai-doors.mjs';window.EODB_DOORS=Doors;
 import * as Far from './remote-chat.mjs';window.EODB_FAR=Far;
@@ -148,7 +152,7 @@ addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.sli
 // a link made in the app has no relay to join by: the phone that made it has to be found first
 const beside=nearby&&join&&(()=>{try{return parseJoin(join).routes.includes('nearby:');}catch{return false;}})();
 // a space that arrives as a file: made on this device under the given name, filled from the file, then opened like any other
-const addFromFile=async(name,link,file)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a Foldbase from a file cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,file,autosync:false});await e.settle();e.close();};
+const addFromFile=async(name,link,file,passphrase)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a Foldbase from a file cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,file,autosync:false,...(passphrase?{passphrase}:{})});await e.settle();e.close();};
 // a space found in an account: joined and brought down while this window still holds the sign-in, which a reload forgets (accounts.js keeps sign-ins in memory only)
 const addFromAccount=async(name,link)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a Foldbase cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,autosync:false});await e.settle();e.close();};
 // A short code (a scanned QR) is collected here, before the app starts, so the page goes straight on into joining instead of loading twice. One that was scanned here before opens what it led to.
@@ -951,7 +955,7 @@ function vStorage(){
  const roles=new Map();try{for(const r of ENGINE.nodeRoles())roles.set(r.id,r.role);}catch(e){}
  const keeps=id=>roles.get(id)==='server';
  const does=(pub,extra)=>[...extra,...(helpers.some(h=>pub.startsWith(h.slice(0,8)))?['Fetches mail']:[]),...(saidBy(pub).models||[]).map(n=>'AI: '+n)];
- let h='<div class="tbar"><button class="tool tback" aria-label="Back to Devices" title="Back" onclick="goSection(\'net\')">'+ic('arrow-left')+'</button><h1>Storage</h1></div><div class="card stbig"><b id="stused">'+sizeWords(hold.here.bytes)+'</b><span id="stof"></span></div>';
+ let h='<div class="tbar"><button class="tool tback" aria-label="Back to Devices" title="Back" onclick="goSection(\'net\')">'+ic('arrow-left')+'</button><h1>Storage</h1></div><div class="card stbig"><b id="stused">'+sizeWords(hold.here.bytes)+'</b><span id="stof"></span></div>'+keepingCard();
  queueMicrotask(async()=>{try{const e=await navigator.storage.estimate(),u=document.getElementById('stused'),o=document.getElementById('stof');if(u&&e&&e.usage!=null){u.textContent=sizeWords(e.usage);o.textContent=e.quota?'of '+sizeWords(e.quota):'';}}catch(x){}});
  const info=CMP.info,found=CMP.models||[];
  if(info){const sw=(kind,on,label)=>ENGINE.mirror?'':'<button class="swt" role="switch" aria-checked="'+on+'" aria-label="Share '+label+'" onclick="setShare(\''+kind+'\','+!on+')"><i></i></button>',on=sharesNow();
@@ -2400,7 +2404,30 @@ const canLetNew=()=>ENGINE.role!=='guest'&&!guard('ask');   // the same rule as 
 const plural=(n,w,many)=>n+' '+(n===1?w:many||w+'s');
 function fileSays(t){U.filemsg=t;const e=document.getElementById('filemsg');if(e)e.textContent=t;}
 function fileState(){const r=ENGINE.report().share;return r&&r.byHand&&r.pending?plural(r.pending,'change')+' not in a saved file yet.':'';}
-function vByFile(){return '<div class="gt">MOVE BY FILE</div><div class="card"><div class="note u-mb10">Everything in this Foldbase as one sealed file, to carry by USB stick, AirDrop or email. Nothing in it can be read without this Foldbase\u2019s key, or the password you give it.'+sbadge('file')+'</div><div class="fh">'+(window.EODB_SHELL?'':'<button class="b p" onclick="saveFileSheet()">'+ic('download-simple')+' Save a sealed file</button>')+'<label class="b" style="cursor:pointer">'+ic('upload-simple')+' Open a sealed file<input id="openfile" type="file" hidden onchange="openSealedFile(this.files[0]);this.value=\'\'"></label></div>'+(window.EODB_SHELL?'<div class="note u-mt8">Saving a file out of the Android app does not work yet.</div>':'')+'<div class="note u-mt8" id="filestate">'+esc(fileState())+'</div><div class="note" id="filemsg" role="status">'+esc(U.filemsg||'')+'</div></div>';}
+function vByFile(){return '<div class="gt">MOVE BY FILE</div><div class="card"><div class="note u-mb10">Everything in this Foldbase as one sealed file, to carry by USB stick, AirDrop or email. Nothing in it can be read without this Foldbase\u2019s key, or the password you give it.'+sbadge('file')+'</div><div class="fh">'+(window.EODB_SHELL?'':'<button class="b p" onclick="saveFileSheet()">'+ic('download-simple')+' Save a sealed file</button>')+'<label class="b" style="cursor:pointer">'+ic('upload-simple')+' Open a sealed file<input id="openfile" type="file" hidden onchange="openSealedFile(this.files[0]);this.value=\'\'"></label></div>'+'<div class="fh u-mt8"><button class="b" id="savephr" onclick="savePhr()">'+ic('download-simple')+' Save my data (.phr)</button><button class="b" id="saveapp" onclick="saveApp()">'+ic('download-simple')+' Get the app as one file</button></div><div class="note u-mt6">The one file opens with no server and no network. It holds no data: open your .phr in it.</div>'+(window.EODB_SHELL?'<div class="note u-mt8">Saving a file out of the Android app does not work yet.</div>':'')+'<div class="note u-mt8" id="filestate">'+esc(fileState())+'</div><div class="note" id="filemsg" role="status">'+esc(U.filemsg||'')+'</div></div>';}
+/* WILL THIS STAY (keeping.mjs): the browser is asked, what it can still do is said, and a backup is one tap away */
+let KEPT_BY_BROWSER=null;
+async function keepingCheck(pressed){if(UNSAVED||window.EODB_CANT_SAVE)return;KEPT_BY_BROWSER=await EODB_KEEPING.askToKeep({pressed});keepingBar();if(pressed)render();}
+function keepingSaid(){return EODB_KEEPING.says({persisted:KEPT_BY_BROWSER,temporary:!!window.EODB_TEMPORARY,cantSave:!!window.EODB_CANT_SAVE,file:location.protocol==='file:'});}
+function keepingCard(){const k=keepingSaid();return '<div class="gt">WILL THIS STAY?</div><div class="card" id="keeping" data-level="'+k.level+'"><div class="note u-mb8">'+esc(k.text)+'</div><div class="fh"><button class="b p" id="backupnow" onclick="backupNow()">'+ic('download-simple')+' Back up now</button>'+(KEPT_BY_BROWSER===false?'<button class="b" onclick="keepingCheck(true)">Ask the browser to keep it</button>':'')+'</div></div>';}
+/* said without being looked for only where the browser deletes on its own clock (Safari, not installed), and put away for a week when closed */
+function keepingBar(){const had=document.getElementById('keepbar');const w=EODB_KEEPING.kind(),off=Number(localStorage.getItem('eodb-keepbar')||0);
+ if(!(w.safari&&!w.installed&&location.protocol!=='file:'&&!UNSAVED&&!window.EODB_TEMPORARY&&!window.EODB_CANT_SAVE&&Date.now()-off>6048e5&&D&&D.docs.length+D.files.length)){had&&had.remove();return;}
+ if(had)return;const b=document.createElement('div');b.id='keepbar';b.setAttribute('role','status');b.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:50;display:flex;gap:8px;align-items:center;background:var(--s2);color:var(--ink);border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:0 2px 12px #0004';
+ b.innerHTML='<span style="flex:1">Safari may delete what is kept here after 7 days unused.</span><button class="b p" onclick="backupNow()">Back up</button><button class="b g" aria-label="Close" onclick="localStorage.setItem(\'eodb-keepbar\',Date.now());this.parentNode.remove()">'+ic('x')+'</button>';document.body.appendChild(b);}
+/** one press: the file is made and given to the person, with its key where one opens it */
+async function backupNow(){if(UNSAVED&&!await keepNow())return;const sheet=(t)=>handSheet('BACKUP',t+'<div class="u-mt10"><button class="b" onclick="closeM()">Done</button></div>');
+ sheet('<div class="note">Sealing\u2026</div>');
+ try{const M=await import('./portable/open.mjs');let r;
+  try{r=await M.save(ENGINE);}
+  catch(e){if(!e||e.code!=='NOT_FOUNDER')throw e;   // a device that was linked cannot let a new one in: its file opens on linked devices only, and it says so
+   const f=await ENGINE.exportFile({}),name='foldbase-'+new Date().toISOString().slice(0,10)+'.foldbase',url=URL.createObjectURL(f.blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   sheet('<div class="note" id="backupsaid">Saved '+esc(name)+'. It opens only on a device already linked to this Foldbase: this device was linked from another, so it cannot make a file that lets a new one in. For that, back up on the device that made this Foldbase.</div>');return;}
+  const out=[...r.leftOut,...r.missing];
+  sheet('<div class="note" id="backupsaid">Saved '+esc(r.name)+'.'+(out.length?' Not in it: '+esc(out.map(x=>x.name).join(', '))+'.':'')+' Its recovery key, keep it apart from the file. Without it the file cannot be opened, and it is not kept here once this page closes.</div>'+handBox('backupkey',r.key,true)+'<div class="u-mt6">'+handCopy('backupkey')+'</div>');
+ }catch(e){sheet('<div class="note" id="backupsaid">No backup was made: '+esc(e&&e.message||String(e))+'</div>');}}
+async function savePhr(){if(UNSAVED&&!await keepNow())return;fileSays('Sealing\u2026');try{const r=await (await import('./portable/open.mjs')).save(ENGINE);refreshLog();D=fold();fileSays('Saved '+r.name+'.'+(r.fresh?' Its recovery key, shown once, keep it apart from the file: '+r.key:''));}catch(e){fileSays(e&&e.message||String(e));}}
+async function saveApp(){fileSays('Putting the app together\u2026');try{const r=await (await import('./portable/open.mjs')).downloadApp();fileSays('Saved foldbase.html, version '+r.version.slice(0,12)+'.');}catch(e){fileSays(e&&e.message||String(e));}}
 function saveFileSheet(){
  if(UNSAVED){keepNow().then(ok=>{if(ok)saveFileSheet();});return;}
  const only=!ENGINE.report().share,may=canLetNew();
@@ -2429,7 +2456,8 @@ async function shareMade(asText){
 function downloadMade(){const url=URL.createObjectURL(HANDED.blob),a=document.createElement('a');a.href=url;a.download=HANDED.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 async function openSealedFile(f){
  if(!f)return;fileSays('Opening\u2026');
- try{const r=await ENGINE.importFile(f);refreshLog();D=fold();
+ try{if(/\.phr$/i.test(f.name||''))f=(await (await import('./portable/phr.mjs')).fromPhr(new Uint8Array(await f.arrayBuffer()))).sealed;   // regex-ok: a file name
+  const r=await ENGINE.importFile(f);refreshLog();D=fold();
   fileSays(r.removed&&!r.changes?'This device was removed from this Foldbase: nothing new was taken from the file.':
    (r.changes||r.files?'Opened: '+[r.changes?plural(r.changes,'new change'):'',r.files?plural(r.files,'new file'):''].filter(Boolean).join(' and ')+'.':'Opened: nothing in it was new.')+(r.removed?' This device was removed from this Foldbase.':'')+
    (r.refused?' '+plural(r.refused,'entry','entries')+' could not be verified and '+(r.refused===1?'was':'were')+' left out.':'')+(r.damaged?' Part of the file is damaged: copy it again to get the rest.':''));
@@ -2438,11 +2466,13 @@ async function openSealedFile(f){
   if(e&&e.code==='OTHER_SPACE'){try{if((await EODB_FILE.readSpaceFile(f)).locked){fileSays('');return newSpaceFromFile(f);}}catch(x){}
    return fileSays('That file is not for this Foldbase. If it is for another of your Foldbases, switch to that one first. If this device was never linked to it, save the file again with a password.');}
   fileSays(e&&e.message||String(e));}}
-function bootFromFile(f){EODB_FILE.readSpaceFile(f).then(x=>x.locked?newSpaceFromFile(f):alert('This file only opens on a device already linked to its Foldbase. Save it again with a password.')).catch(e=>alert(e&&e.message||e));}
+/* a .phr (a backup, portable/phr.mjs) holds the same sealed objects: it is unwrapped and then read as any sealed file, its recovery key as the password */
+const unwrapped=async f=>/\.phr$/i.test(f.name||'')?(await (await import('./portable/phr.mjs')).fromPhr(new Uint8Array(await f.arrayBuffer()))).sealed:f;   // regex-ok: a file name
+function bootFromFile(f){unwrapped(f).then(async g=>{const x=await EODB_FILE.readSpaceFile(g);f=g;return x;}).then(x=>x.locked?newSpaceFromFile(f):alert('This file only opens on a device already linked to its Foldbase. Save it again with a password.')).catch(e=>alert(e&&e.message||e));}
 function newSpaceFromFile(f){HANDED={open:f};
- openSheet(sheetHead('Add this Foldbase in this file')+'<p class="note">Enter the password the file was saved with. It is added beside what is already on this device.</p><input id="npw" type="password" class="txt" aria-label="Password of the file" autocomplete="off" onkeydown="if(event.key===\'Enter\')addSpaceFromFile()"><button class="b p wide u-mt10" onclick="addSpaceFromFile()">Add it to this device</button><div class="note" id="fout" role="status"></div>');focusId('npw');}
+ openSheet(sheetHead('Add the Foldbase in this file')+'<p class="note">Enter the password the file was saved with, or the recovery key of a backup. It is added beside what is already on this device.</p><input id="npw" type="password" class="txt" aria-label="Password of the file" autocomplete="off" onkeydown="if(event.key===\'Enter\')addSpaceFromFile()"><button class="b p wide u-mt10" onclick="addSpaceFromFile()">Add it to this device</button><div class="note" id="fout" role="status"></div>');focusId('npw');}
 async function addSpaceFromFile(){const out=document.getElementById('fout'),say=t=>{out.textContent=t;};
- try{say('Opening\u2026');const link=await EODB_FILE.openFileLink(HANDED.open,document.getElementById('npw').value),B=await waitBoot();
+ try{say('Opening\u2026');const typed=document.getElementById('npw').value,link=await EODB_FILE.openFileLink(HANDED.open,EODB_RECOVERY.normalizeRecoveryKey(typed)||typed),B=await waitBoot();
   const base=B.spaceOf(link)||'Shared';let n=base,i=1;while(listSpaces().includes(n)||(await B.keymodeFor(n))!=null)n=base+(i++===1?' (shared)':' (shared '+i+')');
   const prev=currentSpace(),hadPrev=(await B.keymodeFor(prev))!=null;
   await B.addFromFile(n,link,HANDED.open);rememberSpace(n,hadPrev?prev:null);
@@ -2479,6 +2509,8 @@ function staysSignedIn(space){return !window.EODB_PASSKEY?.locks(space)&&!guard(
 function unlocked(space,password){localStorage.removeItem('eodb-locked:'+space);if(staysSignedIn(space))window.EODB_STAY?.keep(space,password);}
 const wrongPassword=()=>/wrong passphrase/i.test((window.__ENGINE_ERROR&&window.__ENGINE_ERROR.message)||'');   // regex-ok: our own error text
 async function boot(){
+ // the one-file app (portable/bundle.mjs): which .phr, and its key, are asked first
+ let PHR=null,PHRM=null;if(window.EODB_PORTABLE){PHRM=await import('./portable/open.mjs');PHR=await PHRM.start(waitBoot(),{listSpaces,rememberSpace});}
  const B=await waitBoot();
  if(B.file){return openSharedFile(B.file);}
  if(B.sealed){return openSealedLink(B.sealed);}
@@ -2496,7 +2528,7 @@ async function boot(){
   if(keymode==='passphrase'){
    const space=openingSpace();let wrong=false,open=false;
    if(!staysSignedIn(space))await window.EODB_STAY?.forget(space);
-   const kept=staysSignedIn(space)?await window.EODB_STAY?.take(space):null;   // unlocked here before: straight in
+   const kept=PHR&&PHR.key||(staysSignedIn(space)?await window.EODB_STAY?.take(space):null);   // unlocked here before: straight in
    const pk=window.EODB_PASSKEY,untried=!!(kept&&pk&&pk.supported()&&pk.record(space));   // a passkey that has not yet opened this space here: asked for now, the kept copy stays until one has
    if(kept&&!untried){ENGINE=await B.open({passphrase:kept});open=!!ENGINE;if(!open&&!wrongPassword())failOpen();}
    let spare=untried?kept:null;
@@ -2514,7 +2546,8 @@ async function boot(){
   }
   else{ENGINE=await B.open({});if(!ENGINE)failOpen();}
  }
- await afterOpen();}
+ await afterOpen();
+ if(PHRM){if(PHR.merge)await ENGINE.importFile(PHR.merge);if(!UNSAVED)PHRM.noteVersion(ENGINE,await PHRM.version());refreshLog();D=fold();render();PHRM.bar(()=>ENGINE);}}
 async function afterOpen(){
  applyVpnGate();nlgdBar();setTimeout(()=>{turnCheck().then(offerLock);},1500);
  if(window.EODB_VAULT&&!UNSAVED)await EODB_VAULT.open(await ENGINE.vaultKey());   // this account's saved settings become readable only now
@@ -2530,11 +2563,12 @@ async function afterOpen(){
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
    if(typeof presenceTick==='function')presenceTick();if(typeof rmDriveKick==='function')rmDriveKick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});if(ENGINE.onLocked)ENGINE.onLocked(()=>{LOCKING=true;location.reload();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});if(ENGINE.onPlaceChecked)ENGINE.onPlaceChecked(x=>{NETC={};render();if(x.words)alert(x.words);});storebar();warnCantSave();
- storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}});
+ storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}keepingCheck();});
  if(UNSAVED){guardUnsaved();render();}}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
 /* A private window in Firefox, which is what every Tor Browser window is, saves until the browser closes and then erases it all. It also refuses private files, which gives it away. */
-async function storageIsTemporary(){try{await navigator.storage.getDirectory();return false;}catch(e){return !!e&&e.name==='SecurityError';}}
+async function storageIsTemporary(){if(location.protocol==='file:')return false;   // a file has no private folders either, and that is not a private window: the one-file app says its own words (portable/open.mjs)
+ try{await navigator.storage.getDirectory();return false;}catch(e){return !!e&&e.name==='SecurityError';}}
 function warnCantSave(){if(!window.EODB_CANT_SAVE&&!(window.EODB_TEMPORARY&&!UNSAVED))return;let b=document.getElementById('cantsave');if(!b){b=document.createElement('div');b.id='cantsave';b.setAttribute('role','alert');document.body.appendChild(b);}
  if(window.EODB_TEMPORARY){b.innerHTML='<span><b>This window forgets.</b> What is here is erased when the browser closes. '+(ENGINE.role==='guest'?'Keep your link, and let your changes finish sending first.':'To keep it, link another device, or save it as a file in Settings.')+'</span>';return;}
  const keep=ENGINE.role==='guest'?'To keep using it, open your link in a window that is not private.':'To keep it, link another device now, or use a window that is not private.';   // only the device that made a space can link others
@@ -2582,13 +2616,13 @@ const relayAt=origin=>FILES_ONLY[origin]||origin;
 const HOSTED=['https://foldbase.org','https://www.foldbase.org','https://foldbase.prometheoid.workers.dev','https://eodb.prometheoid.workers.dev'];
 const MORE_RELAYS=['relay:https://hyphae.social/relay','relay:https://eodb.prometheoid.workers.dev'];
 const INTRODUCERS=['wss://relay.damus.io','wss://nos.lol','wss://relay.primal.net','wss://nostr.mom','wss://relay.snort.social'].map(u=>'nostr:'+u);
-const DEFAULT_ROUTES=window.EODB_ROUTES||(onThisComputer()?[]:[...new Set(['relay:'+relayAt(location.origin)].concat(HOSTED.includes(location.origin)||/^https:\/\/([a-z0-9-]+\.)*foldbase\.org$/.test(location.origin)?MORE_RELAYS.concat(localStorage.getItem('eodb-private')==='on'?[]:INTRODUCERS):[]))]);
+const DEFAULT_ROUTES=window.EODB_ROUTES||(onThisComputer()||location.protocol==='file:'?[]:[...new Set(['relay:'+relayAt(location.origin)].concat(HOSTED.includes(location.origin)||/^https:\/\/([a-z0-9-]+\.)*foldbase\.org$/.test(location.origin)?MORE_RELAYS.concat(localStorage.getItem('eodb-private')==='on'?[]:INTRODUCERS):[]))]);
 /* FORAGING (engine.forage): the space is kept in every trusted default place, not only the one it was made with, and straight connections are on where that is safe. Looked at on opening, when the network
    comes back and every minute. "Use no outside services" leaves out the public introducers and does not turn anything on. */
 function trustedRoutes(){return localStorage.getItem('eodb-private')==='on'?DEFAULT_ROUTES.filter(r=>!String(r).startsWith('nostr:')):DEFAULT_ROUTES;}
 async function forageRoutes(){if(!window.ENGINE||UNSAVED||!ENGINE.forage)return;try{await ENGINE.forage({routes:trustedRoutes(),direct:localStorage.getItem('eodb-private')!=='on'});}catch(e){console.warn('routes:',e&&e.message||e);}}
 /** where another device opens the app from a link made here, or null when no address works for it */
-function linkBase(){if(!onThisComputer())return location.origin+location.pathname;const r=DEFAULT_ROUTES.find(x=>String(x).startsWith('relay:https://'));try{return r?new URL(String(r).slice(6)).origin+'/':null;}catch{return null;}}
+function linkBase(){if(!onThisComputer()&&location.protocol!=='file:')return location.origin+location.pathname;const r=DEFAULT_ROUTES.find(x=>String(x).startsWith('relay:https://'));try{return r?new URL(String(r).slice(6)).origin+'/':null;}catch{return null;}}
 const NO_LINK='This copy runs on this computer only, so another device cannot open its links. Add an https relay to config.js, or use the hosted app to link a device.';
 const EODB_MODEL=window.EODB_MODEL||{url:'http://127.0.0.1:11434',model:'gemma2:2b'};
 /* ---- OpenCode remote: drive this machine's opencode over its HTTP API (Basic auth). Hidden behind ?dev in the URL. ---- */
@@ -3054,7 +3088,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  const nav='<nav class="setlist" aria-label="Settings sections">'+SECS.filter(([k])=>k!=='who').map(([k,l,i])=>'<button class="'+(sec===k?'on':'')+'"'+(sec===k&&U.setsec?' aria-current="page"':'')+' onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'<small'+(k==='devices'?' class="mestat '+st.tone+'"':'')+'>'+esc(SHORT[k])+'</small></span><i>'+ic('caret-right')+'</i></button>').join('')+'</nav>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
  P.state='<div class="card"><div class="mrow">'+ic('broadcast')+'<span><b class="mestat '+st.tone+'">'+esc(st.say)+'</b></span><button class="b" onclick="goSection(\'net\')">Connection details</button></div></div>';
-const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+'<div class="gt">SERVICES</div>'+vConnections(),devices:P.state+P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),recovery:vRecoveryKey()+recoveryCard(),security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,backup:P.routes+bigCard()+vBridge()+vSharing()+P.byfile,tools:toolsHtml(),more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():''),who:vWhoSees()}[sec]||'';
+const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+'<div class="gt">SERVICES</div>'+vConnections(),devices:P.state+P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),recovery:vRecoveryKey()+recoveryCard(),security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,backup:keepingCard()+P.routes+bigCard()+vBridge()+vSharing()+P.byfile,tools:toolsHtml(),more:P.assistant+P.voice+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():''),who:vWhoSees()}[sec]||'';
   const LEAD={profile:'Who you are here, and how you sign in.',conn:'Where you are signed in on this device. A sign-in here stays on this device.',devices:'Your devices, how to add one, and how to remove one.',recovery:'It opens your Foldbase when nothing else can. Keep it somewhere private.',security:'What protects this Foldbase, and what this browser can do.',look:'How Foldbase looks, and what the menus show.',backup:'Where copies are kept, and how to save or open one as a file.',tools:'Everything that is not a place of its own.',more:'Assistants, voice notes, the app version and the extension.',who:'Who can read, change or keep what is here, in plain words.'}[sec];
   return '<h1>Settings</h1>'+'<div class="setwrap'+(U.setsec?' open':'')+'">'+nav+'<section class="setpane"><button class="setback" onclick="setBack()">'+ic('arrow-left')+' Settings</button><h2 class="settitle">'+SECS.find(x=>x[0]===sec)[1]+'</h2>'+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body+'</section></div>';}
 /* this Foldbase among the others on this device. With several, the switcher at the top of the sidebar does the same; with one, this is where another is made or opened. */

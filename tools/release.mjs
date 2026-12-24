@@ -31,4 +31,15 @@ if (cmd === 'keygen' && arg) {
   fs.mkdirSync('releases', { recursive: true });
   fs.writeFileSync(out, `${JSON.stringify(release, null, 1)}\n`);
   console.log(`${out}: ${release.signatures.length} signature(s)`);
-} else { console.log('usage: node tools/release.mjs keygen <file> | sign <commit> --key <file> --notes "..."'); process.exit(2); }
+} else if (cmd === 'sign-app' && arg && rest.includes('--key')) {
+  // the one-file app (app/portable/build.mjs): signed by its own hash, so a person holding two files can tell which was approved
+  const hash = await sha256hex(fs.readFileSync(arg)), out = path.join('releases', `app-${hash}.json`);
+  const had = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
+  if (!rest.includes('--notes') && !had) throw new Error('say what changes with --notes');
+  const release = had || { v: 1, commit: hash, at: new Date().toISOString(), notes: flag('--notes'), files: { 'foldbase.html': hash }, signatures: [] };
+  const g = sign(null, message(release), createPrivateKey(fs.readFileSync(flag('--key')))).toString('base64');
+  if (!release.signatures.includes(g)) release.signatures.push(g);
+  fs.mkdirSync('releases', { recursive: true });
+  fs.writeFileSync(out, `${JSON.stringify(release, null, 1)}\n`);
+  console.log(`${out}: ${release.signatures.length} signature(s)`);
+} else { console.log('usage: node tools/release.mjs keygen <file> | sign-app <html> --key <file> --notes "..." | sign <commit> --key <file> --notes "..."'); process.exit(2); }
