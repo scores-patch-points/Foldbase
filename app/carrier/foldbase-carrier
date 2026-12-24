@@ -1,0 +1,8 @@
+#!/bin/sh
+# The switch and the meter:  foldbase-carrier on | off | status
+case "${1:-status}" in
+  on) systemctl enable --now foldbase-carrier && echo "carrying" ;;
+  off) systemctl disable --now foldbase-carrier && echo "not carrying (what it held is wiped at the next start)" ;;
+  status) systemctl is-active foldbase-carrier; curl -fsS "http://127.0.0.1:@PORT@/carry/status" 2>/dev/null; echo; du -h /var/lib/foldbase-carrier/ring 2>/dev/null ;;
+  *) echo "usage: foldbase-carrier on|off|status" >&2; exit 2 ;;
+esac

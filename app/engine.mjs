@@ -279,7 +279,7 @@ export function admission(inner, h, keptFn, roots = {}) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '' } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
@@ -795,7 +795,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const era = keepEras({
     log: logName, me: dev.pub, share: () => share, keep: async (fields) => { share = { ...share, ...fields }; await saveShare(); },
     founder: guest ? null : { secret: () => root.priv, sign: (bytes) => I.signBytes(root.priv, bytes), devices: () => eraReaders() },
-    verify: (bytes, sig) => HEX(128)(sig) && I.verifyBytes(guest ? share.root : root.pub, bytes, sig), openWrap, wrapTo: wrapKey, wrapFields: PQ.rekeyFields, importKey: N.importKey, sealed: N.sealedCarrier, ...eras, ...(hiding ? { everyMs: Infinity } : {}),   // on the common pulse a record could not be left for the others, so this device ends no era
+    verify: (bytes, sig) => HEX(128)(sig) && I.verifyBytes(guest ? share.root : root.pub, bytes, sig), openWrap, wrapTo: wrapKey, wrapFields: PQ.rekeyFields, importKey: N.importKey, sealed: N.sealedCarrier, ...eras, ...(hiding && !hiding.offbeat ? { everyMs: Infinity } : {}),   // on the common pulse a record could not be left for the others, so this device ends no era
   });
   // the space key (raw hex): exists once the space is shared, or is minted on demand for a solo founder. File keys derive from it.
   let spaceKeyHex = null;
@@ -870,7 +870,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return once;
   };
   // THE VEIL (veil.mjs), writing is off by default (`veil: true`): every object a route holds is one of the sizes of a ladder. It sits above the seal, so the real length is inside the sealed bytes; `overhead` is what sealing adds. Reading is always on, so a device without it reads one with it.
-  const veiled = (c, uri) => V.veil(c, { overhead: V.SEALED_OVERHEAD, salt: N.routeSalt(boxedBase(uri) ?? uri), pad: !!veil });
+  const veiled = (c, uri) => V.veil(c, { overhead: V.SEALED_OVERHEAD, salt: N.routeSalt(boxedBase(uri) ?? uri), pad: !!veil, ...(veil && veil.buckets ? { buckets: veil.buckets } : {}) });
   /* WHEN A DEVICE THAT JOINED MAY SEAL AND SEND. A change of key is news read from a place. Until it has been read, the key this device holds is the old one, which is also a removed device's (after a
      removal) or opens with the space key alone (after an era has ended), so what it sealed and sent would be theirs to read. So before the first thing it puts on any route, it looks:
        - a key change is waiting for it: nothing is sent under this key again. The pass goes on reading, follows the change (followRekey), and the next pass sends under the new key;
@@ -887,7 +887,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (keyMoved()) break;
       const place = !r.direct && !r.live;
       try {
-        if (place && r.raw) await era.listed(r, await r.raw.list());
+        if (place && r.raw) await era.listed(r, await (r.records || r.raw).list());
         for (const n of await r.carrier.list()) {
           const p = C.parseName(n), at = `${id} ${n}`;
           if (!p || syncState.known.has(n) || lookedAt.has(at) || p.writer.startsWith(MINE) || (place && p.writer.startsWith('guest.'))) continue;   // at a place, a key change is put there by the device that made the space
@@ -918,7 +918,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     }
     return rs;
   }
-  async function routes() {
+  async function routes({ buffered = false } = {}) {
     const uris = [...new Set([...(share ? share.routes : []), ...learnedVetted(), ...(share ? localRoutes : []), ...(directOn() ? [DIRECT] : [])])].filter((u) => !(share && share.dropped && share.dropped.includes(u))), out = [];
     const key = share ? await getKey() : null;
     for (const uri of uris) { const scheme = uri.split(':')[0]; const make = rawAdapters[scheme]; if (!make || isHand(uri)) continue;
@@ -935,7 +935,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       liveSeen = here.map((p) => p.uri);
       for (const p of here) out.push({ uri: p.uri, raw: watched(p.uri, p.carrier), live: true, carrier: track(p.uri, N.segmentCarrier(watched(p.uri, p.carrier), key, keyId(share.key), null, era.keys)) });
     }
-    return guest && share && !share.removed ? keyFirst(out) : out;
+    // THE COMMON CARRY (carry.mjs): this device's beat of sealed cells, shared by every node. Never saved, never in a link; reached straight, since it keeps its own beat
+    if (carry && share && key) { const c = carry.carrier(share.key); out.push({ uri: 'carry:pool', raw: c, live: true, carrier: track('carry:pool', N.segmentCarrier(c, key, keyId(share.key), null, era.keys)) }); }
+    return guest && share && !share.removed && !buffered ? keyFirst(out) : out;   // `buffered`: the caller puts the pulse between these and the wire, and guards what comes out of it
   }
   // File contents travel as sealed objects. Their NAMES are a keyed hash of the file's hash (blob/<hmac>), per space: two spaces on one server never
   // collide, and the server cannot tell which file an object is or whether two spaces hold the same one. Each object is sealed under ITS OWN file key
@@ -1503,7 +1505,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (autosync) await endOver();   // a link whose time is over: the key changes before this pass sends anything
       const peers = direct(); if (peers) peers.tick(canIntroduce());   // meet devices not yet connected; they are used from the pass after
       if (ladder) ladder.begin(!!(opts && opts.paced));   // the ladder counts every timer-driven pass, including one pacing skips, so a wait is never longer than its passes; a pass someone asked for is let through whole
-      const everyRs = memory.order(await routes(), (r) => r.direct || r.live); let rs = everyRs;   // `rs` is what this pass visits; `everyRs` is every route there is
+      const everyRs = memory.order(await routes({ buffered: !!pulse }), (r) => r.direct || r.live); let rs = everyRs;   // `rs` is what this pass visits; `everyRs` is every route there is
       // PACING (commons-pace.mjs). Only a timer-driven pass (`syncOnce({ paced: true })`) may skip a route that is not due, and never while this device has entries nobody holds yet
       // (a write is never paced) or a live link is up. A pass asked for with no options is always full. A quiet route is still visited at least every `ceiling` passes.
       if (pacer && opts && opts.paced) {
@@ -1515,7 +1517,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         }
       }
       if (suspects && opts && opts.auto && !share.refill && !(share.handover || []).length) rs = suspects.rest(rs);   // a place that served something invalid is asked less often (never while a key change is still being passed on)
-      if (pulse) { rs = pulse.take(everyRs, { epoch: keyId(share.key), devices: !!(opts && opts.devices) }); if (!rs.length && everyRs.length) return { published: 0, fetched: 0, quarantined: 0, routes: 0, skipped: true }; }   // hiding: a place is reached through its buffer, never straight; the beat alone reaches the wire
+      if (pulse) { rs = pulse.take(everyRs, { epoch: keyId(share.key), devices: !!(opts && opts.devices) }); if (!rs.length && everyRs.length) return { published: 0, fetched: 0, quarantined: 0, routes: 0, skipped: true }; if (guest && !share.removed) rs = keyFirst(rs); }   // the key is looked for through the buffer, never straight (a look on the wire is off the beat). hiding: a place is reached through its buffer, never straight; the beat alone reaches the wire
       visited = rs; if (suspects) rs = suspects.wrap(rs);   // suspect.mjs: what each place serves is checked as it is read (same bytes on, nothing written)
       if (!rs.length) {
         if (behind.length) await handOver(rs);
