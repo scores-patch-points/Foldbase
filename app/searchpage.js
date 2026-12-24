@@ -92,7 +92,7 @@ async function openSearch(q) {
   let layer = document.getElementById('sp-layer'); if (!layer) { layer = document.createElement('div'); layer.id = 'sp-layer'; document.body.append(layer); }
   layer.hidden = false;
   layer.innerHTML = '<div class="pr-head"><button class="b g" aria-label="Close" onclick="closeSearch()">' + ic('arrow-left') + '</button><form class="sp-f" onsubmit="event.preventDefault();openSearch(this.q.value)">' + ic('magnifying-glass') + '<input name="q" type="text" value="' + spAttr(text) + '" aria-label="Search the space and the web" autocomplete="off"></form></div><div class="sp-body" id="sp-body"></div>';
-  SP = { q: text, state: 'asking', result: null }; spPaint();
+  SP = { q: text, state: 'asking', result: { space: spSpace(text), web: [], wiki: [], engine: null, errors: {}, from: {}, pending: { web: true, wiki: true } } }; spPaint();   // what is here is shown at once: the web may take a long time to fail
   const show = (res) => { if (!SP || SP.q !== text) return; SP = { q: text, state: res.pending.web || res.pending.wiki ? 'asking' : 'done', result: res }; spPaint(); };   // a newer search replaces this one
   try { show(await spSearch(text, webGet, show, await spBridge())); } catch (e) { SP = { q: text, state: 'done', result: { space: [], web: [], wiki: [], engine: null, errors: { web: String((e && e.message) || e) }, from: {}, pending: { web: false, wiki: false } } }; spPaint(); }
 }
