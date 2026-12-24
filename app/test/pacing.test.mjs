@@ -120,7 +120,7 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('an idle device with idlePace on sends far fewer requests than one at a fixed rate, and says how often it is looking', async () => {
   const [Rp, Rf] = [await counted(), await counted()];
-  const P = await open(), Fx = await open({ idlePace: false });
+  const P = await open(), Fx = await open({ idlePace: false, push: false });   // "a fixed rate": not told by the relay either
   await P.share({ routes: [`relay:${Rp.url}`] }); await Fx.share({ routes: [`relay:${Rf.url}`] });
   assert.equal(Fx.idlePace(), null, 'no pacing: no state');
   assert.ok(await waitFor(() => P.idlePace() && P.idlePace().every >= 50 * PACE.ceilingShare, 20000), 'it found nothing and slowed to the ceiling');

@@ -63,6 +63,9 @@ import * as PQ from './keys/con-figure/pq-wrap.mjs';
 import { pinStatus } from './keys/eva-pattern/pin-head.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { makePulse } from './pulse.mjs';
+import { watchRelay } from './push-watch.mjs';
+import * as Delta from './delta.mjs';
+import { webdavCarrier } from './webdav-carrier.mjs';
 import { deviceCode, sameCode, stillVerified } from './keys/ins-figure/welcome.mjs';
 import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
 import { bulkOf } from './hyphae/bulk.mjs';
@@ -193,6 +196,7 @@ const isHand = (uri) => uri.startsWith('file:');
 const DROP_MAX = 4096;   // the most a relay takes in a one-time drop (relay.mjs, cloudflare, inbox-worker): more than that is not an introduction
 // browser to browser (peers.mjs). One address stands for whichever devices of the space are connected right now.
 const DIRECT = 'webrtc:peers';
+const PUSH_SAFETY_MS = 60_000;   // typed gap: how long a place that pushes (push-watch.mjs) is left unasked at most
 const isDirect = (uri) => uri.startsWith('webrtc:');
 /* A NEW KEY FOR THOSE WHO STAY. Taking a device away means everything written afterwards is sealed under a key it never receives. Each
    device publishes a box key (signed by its device key, so nobody can swap it); the founder seals the new space key to each one that
@@ -279,7 +283,7 @@ export function admission(inner, h, keptFn, roots = {}) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
@@ -555,7 +559,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const mailboxUnder = (uri, keyHex) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => keyHex || (share && share.key) }); };
   /** the route as it was reached under an earlier key: the box that key opens */
   const underKey = (uri, k) => Object.assign(openBox(uri) ? mailboxUnder(uri, k) : viaRelay(uri, k), { routeUri: boxedBase(uri) ?? uri });
+  // sign-ins for WebDAV folders: kept with this device's secrets, never in the log, a link or a file (each device gives its own)
+  let davSignIns = {}; try { const v = await store.getSecret('webdav-signins'); if (v) davSignIns = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   const rawAdapters = {
+    webdav: (uri) => webdavCarrier(uri.slice('webdav:'.length), { auth: () => davSignIns[uri.slice('webdav:'.length)] }),
     relay: (uri) => viaRelay(uri),
     http: (uri) => viaRelay(uri),
     mailbox: (uri) => mailboxUnder(uri),   // a mailbox server (app/mailbox/mailbox.mjs); the token rides in the route after #
@@ -605,7 +612,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     gone: (link) => { routeHealth.delete(link.uri); for (const [k, x] of stuck) if (x.uri === link.uri) stuck.delete(k); status(); },
     ...Object.fromEntries(['pollMs', 'listenMs', 'listenFirstMs', 'answerMs', 'callMs', 'waits', 'retryOpenMs', 'retryQuietMs', 'retryCapMs', 'limits'].filter((k) => rtc[k] !== undefined).map((k) => [k, rtc[k]])),
   })) : null);
-  const hangUp = () => { if (hub) { hub.close(); hub = null; } };
+  const watchers = new Map(), askedAt = new Map();   // push-watch.mjs (watchPlaces below): uri and key -> watcher;  uri -> when a pass last asked it
+  const unwatchPlaces = () => { for (const w of watchers.values()) w.close(); watchers.clear(); };
+  const hangUp = () => { unwatchPlaces(); if (hub) { hub.close(); hub = null; } };
   // the other devices that hold a grant here
   const members = () => {
     const found = new Map();
@@ -1460,7 +1469,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   function syncPass(opts) {
     const paced = !!(opts && opts.paced), auto = !!(opts && opts.auto);   // auto: the engine started this pass itself (its timer, or something changed), nobody asked for it
     if (running) { queuedPaced = queued ? (queuedPaced && paced) : paced; queuedAuto = queued ? (queuedAuto && auto) : auto; return (queued ||= running.then(() => { queued = null; return syncOnce({ paced: queuedPaced, auto: queuedAuto }); })); }   // someone who asked for a FULL pass is never given a paced one, or one that leaves a place out
-    return (running = pass({ paced, auto, devices: !!(opts && opts.devices) }).finally(() => { running = null; }));
+    return (running = pass({ paced, auto, devices: !!(opts && opts.devices), timer: !!(opts && opts.timer) }).finally(() => { running = null; }));
   }
   // a file by hand waits its turn: it and a sync pass never take from outside at the same time
   async function alone(work) {
@@ -1518,6 +1527,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       }
       if (suspects && opts && opts.auto && !share.refill && !(share.handover || []).length) rs = suspects.rest(rs);   // a place that served something invalid is asked less often (never while a key change is still being passed on)
       if (pulse) { rs = pulse.take(everyRs, { epoch: keyId(share.key), devices: !!(opts && opts.devices) }); if (!rs.length && everyRs.length) return { published: 0, fetched: 0, quarantined: 0, routes: 0, skipped: true }; if (guest && !share.removed) rs = keyFirst(rs); }   // the key is looked for through the buffer, never straight (a look on the wire is off the beat). hiding: a place is reached through its buffer, never straight; the beat alone reaches the wire
+      if (opts && opts.timer && rs.length && !syncState.error && !share.refill && !(share.handover || []).length && !behind.length && undelivered() === 0) {
+        rs = rs.filter((r) => !quietPushed(r.uri));
+        if (!rs.length) return { published: 0, fetched: 0, quarantined: 0, routes: 0, skipped: true };
+      }
+      for (const r of rs) askedAt.set(r.uri, Date.now());
       visited = rs; if (suspects) rs = suspects.wrap(rs);   // suspect.mjs: what each place serves is checked as it is read (same bytes on, nothing written)
       if (!rs.length) {
         if (behind.length) await handOver(rs);
@@ -1591,6 +1605,19 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     try { for (const r of await routes()) { if (!r.raw || typeof r.raw.compact !== 'function') continue; try { out.push({ uri: r.uri, ...(auto ? await r.raw.compactIfDue() : await r.raw.compact({ force })) }); } catch (e) { out.push({ uri: r.uri, error: String((e && e.message) || e) }); } } } finally { tidying = null; }
     return out;
   })();
+  /* TOLD BY THE PLACE (push-watch.mjs). A relay that offers it keeps a socket open and says "something new". The clock's own passes then leave that place unasked while
+     the socket is live, nothing is waiting to be sent and nothing went wrong, for at most PUSH_SAFETY_MS (in case a notice never came). A notice runs a full pass; a
+     socket that drops is polled again at the next tick. Never where the socket would not go the way the requests go (Tor, a VPN gate, a caller's own adapter) or
+     would show what the common pulse hides. */
+  const watchable = (uri) => push && !hiding && !torOnly && !syncGate && !pacer && !idlePace && (uri.startsWith('relay:') || uri.startsWith('http:')) && !adapters[uri.slice(0, uri.indexOf(':'))] && !waitFor(uri) && !refusedHere(uri);
+  const watchKey = (uri) => `${uri} ${share.key}`;
+  function watchPlaces() {
+    const uris = share && !share.removed && !shut && syncState.loop ? [...new Set([...share.routes, ...learnedVetted(), ...localRoutes])].filter((u) => !(share.dropped || []).includes(u) && watchable(u)) : [];
+    const want = new Map(uris.map((u) => [watchKey(u), u]));
+    for (const [k, w] of [...watchers]) if (!want.has(k)) { watchers.delete(k); w.close(); }
+    for (const [k, uri] of want) if (!watchers.has(k)) watchers.set(k, watchRelay(boxedBase(uri), { spaceKey: share.key, onNotice: () => { askedAt.delete(uri); wake(); } }));
+  }
+  const quietPushed = (uri) => watchable(uri) && !!watchers.get(watchKey(uri))?.live() && Date.now() - (askedAt.get(uri) ?? 0) < PUSH_SAFETY_MS;
   /* The loop that looks at the routes. The device's own syncMs is how often it looks at most; pacing.mjs (opt-in: `idlePace`) may make it look less often while this device finds nothing, and
      never more often (a trail advises, a floor is the device's own). Without it the cadence is the fixed one. The timer only ever moves SOONER when the device writes; it is set again after each pass. */
   let idler = null;
@@ -1604,12 +1631,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const tick = async () => {
     syncState.timer = null; syncState.due = 0;
     const began = Date.now();
-    try { await syncOnce({ auto: true, paced: !!(pacer || ladder) }); await space.maybeRotate(); await tidy({ auto: true }); } catch (e) { /* a pass reports its own errors; a failed tidy is tried again at the next pass */ }
+    try { watchPlaces(); await syncOnce({ auto: true, timer: true, paced: !!(pacer || ladder) }); await space.maybeRotate(); await tidy({ auto: true }); } catch (e) { /* a pass reports its own errors; a failed tidy is tried again at the next pass */ }
     arm(Math.max(0, (idler ? idler.every() : syncState.base) - (Date.now() - began)));
   };
   const startSync = (ms) => {
     if (!share || syncState.loop) return;
     syncState.loop = true; syncState.base = ms; if (pulse) { pulse.start(); return; }   // hiding: the pulse keeps the beat, not this timer
+    watchPlaces();
     idler = idlePace && !hiding ? makeIdlePacer(ms, typeof idlePace === 'object' ? idlePace : {}) : null; syncState.idler = idler;
     if (idler) wakeIdle = () => { idler.touch(); arm(ms); };
     arm(ms);
@@ -2064,6 +2092,48 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** take in a file saved by another device of this space (a Blob, a File or bytes). Everything in it passes the same checks as what comes
      *  from a relay. -> { changes, files, refused, damaged, removed } */
+    /* ONLY WHAT IS MISSING (delta.mjs), for carriers where every byte counts. `deltaSummary` says what this device holds; `deltaFor` answers one with sealed
+       bundles of what it lacks, the most important first; `takeDelta` takes a bundle in through importFile, so every entry is checked as ever. Log entries
+       only: no file contents. Everything is sealed under the space key; a summary sealed under an earlier key (a device that has not heard of the change)
+       is answered with the change itself and nothing else, which is what a saved file gives such a device. */
+    async deltaSummary({ detail = [] } = {}) {
+      if (!share || share.removed) throw new core.PharosError('REMOVED', 'there is nothing this device may say here');
+      await alone(async () => { signNow(); await store.flush(); });
+      return N.sealBytes(await getKey(), 'eodb-have/1', 'have', Delta.padded(await Delta.squeeze(Delta.json(Delta.haveOf(core.entries(h), { detail })))));
+    },
+    async deltaFor(summary, { most = 48 * 1024 } = {}) {
+      if (!share || share.removed) throw new core.PharosError('REMOVED', 'this device was removed from the space');
+      return alone(async () => {
+        ensureBox(); signNow(); await store.flush();
+        let key = await getKey(), old = null, plain = await N.openBytes(key, 'eodb-have/1', 'have', summary);
+        for (const k of plain ? [] : [...(share.oldKeys || [])].reverse()) { const was = await N.importKey(k); plain = await N.openBytes(was, 'eodb-have/1', 'have', summary); if (plain) { key = was; old = k; break; } }
+        const have = plain && Delta.unjson(await Delta.unsqueeze(Delta.unpadded(plain)));
+        if (!Array.isArray(have)) throw new core.PharosError('OTHER_SPACE', 'that is not from a device of this space');
+        const seen = new Set(), all = core.entries(h).filter((e) => !seen.has(e.id) && seen.add(e.id));
+        let { send: missing, unsure } = Delta.lacking(all, have);
+        if (old) { const change = new Set(all.filter((e) => e.kind === 'rekey' && e.body && e.body.from === keyId(old)).map((e) => e.id)); missing = all.filter((e) => change.has(e.id) || (e.kind === 'signature' && (e.body?.ids || []).some((id) => change.has(id)))); unsure = []; }
+        const bundles = [];
+        for (const group of Delta.byImportance(missing)) {
+          let batch = [], size = 0;
+          const close = async () => { if (batch.length) bundles.push(await N.sealBytes(key, 'eodb-delta/1', 'delta', Delta.padded(await Delta.squeeze(core.recordBytes(batch))))); batch = []; size = 0; };
+          for (const e of group) { const n = core.recordBytes([e]).length; if (size + n > most) await close(); batch.push(e); size += n; }
+          await close();
+        }
+        return { bundles, entries: missing.length, unsure };
+      });
+    },
+    async takeDelta(bundle) {
+      if (!share) throw new core.PharosError('OTHER_SPACE', 'this belongs to another space');
+      const key = await getKey(), plain = await N.openBytes(key, 'eodb-delta/1', 'delta', bundle), packed = Delta.unpadded(plain);
+      if (!packed) throw new core.PharosError('OTHER_SPACE', 'that did not open: it is not from this space, or it was altered or cut short');
+      const records = await Delta.unsqueeze(packed), name = `delta/000001-1-${C.hash8(records)}.seg`;   // not this device’s own lane, which a fetch passes over
+      const { ents, damaged } = C.segmentEntries(name, records);
+      if (damaged || !ents.length) throw new core.PharosError('OTHER_SPACE', 'the records in it are damaged');
+      const objects = new Map();
+      await N.segmentCarrier(F.memoryObjects(objects), key, keyId(share.key)).putNew(name, records);
+      await F.sealList(objects, key, []);
+      return this.importFile(F.writeSpaceFile(objects));
+    },
     async importFile(from) {
       if (!share) throw new core.PharosError('OTHER_SPACE', 'this file belongs to another space: this one has never been shared');
       const source = await F.readSpaceFile(from);   // a file that is cut off is refused before anything is taken from it
@@ -2270,6 +2340,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return { added };
     },
     /** add a way of reaching this space; linked devices learn it from the log, so they have it before another way fails */
+    /** this device's sign-in for the folder of a `webdav:` route (null forgets it). Set it before adding the route. */
+    async setDavSignIn(uri, signIn) {
+      const at = String(uri).slice('webdav:'.length);
+      if (signIn) davSignIns[at] = { user: String(signIn.user), password: String(signIn.password) }; else delete davSignIns[at];
+      await store.putSecret('webdav-signins', te.encode(JSON.stringify(davSignIns)));
+    },
     async addRoute(uri, first = []) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can add a route');
       if (!share) await setUp(first);
