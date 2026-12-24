@@ -19,8 +19,24 @@ const STALL_MS = 2500;   // typed gap: how long a silent server is waited for be
 const SLOW_FOR = 60000;   // typed gap: how long after a silent server the kept copy is used first
 const UNKEPT_MS = 8000;   // typed gap: how long a silent server is waited for when there is nothing kept to show instead
 let slowUntil = 0;
+/* PUTTING A FILE AWAY. The browser takes the old copy out before the new one is in, so an app closed at that moment (a phone does it all the time) lost the
+   file, and the next start with no network waited for it for ever (seen in Chrome, 23 Dec 2026: one start in nine closed the moment the app was up). So a
+   file that has not changed is not written again, and one that has is written beside the old one first; `had` reads that one if the other is gone. */
+const beside = (url) => { const u = new URL(url, self.location.href); u.search = '?eodb-next'; return u.href; };
+const sameFile = async (a, b) => {
+  const x = a.headers.get('etag'); if (x && x === b.headers.get('etag')) return true;
+  const [p, q] = (await Promise.all([a.clone().arrayBuffer(), b.clone().arrayBuffer()])).map((y) => new Uint8Array(y));
+  return p.length === q.length && p.every((v, i) => v === q[i]);
+};
+async function save(c, r, res) {
+  const url = typeof r === 'string' ? r : r.url, was = await c.match(r); if (was && await sameFile(was, res)) return;
+  if (was) await c.put(beside(url), res.clone());
+  await c.put(r, res);
+  if (was) await c.delete(beside(url));
+}
+const had = async (r, opts) => await caches.match(r, opts) || caches.match(beside(typeof r === 'string' ? r : r.url));
 // a file the host has not got (config.js, which most copies have none of) is kept as empty: asked for with no network, a script that is not kept holds the page
-async function keep(c, p) { const r = await fetch(p, { cache: 'no-cache' }); if (r.ok) await c.put(p, await plain(r)); else if (r.status === 404 && p === './config.js') await c.put(p, new Response('', { headers: { 'content-type': 'text/javascript' } })); }
+async function keep(c, p) { const r = await fetch(p, { cache: 'no-cache' }); if (r.ok) await save(c, p, await plain(r)); else if (r.status === 404 && p === './config.js') await c.put(p, new Response('', { headers: { 'content-type': 'text/javascript' } })); }
 const keepAll = async (list) => { const c = await caches.open(CACHE); for (let i = 0; i < list.length; i += 12) await Promise.allSettled(list.slice(i, i + 12).map(async (p) => { if (!(await c.match(p))) await keep(c, p); })); };
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.concat('./config.js').map((p) => keep(c, p))))); });
 // the large files, once the app is up and asks (index.html): never in the way of a start
@@ -45,12 +61,12 @@ async function held(pin, path, navigate) {
   return new Response(`${await hit.text()}\n${bar}`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
 async function fresh(r, e) {
-  const cached = await caches.match(r, { ignoreSearch: r.mode === 'navigate' }) || (new URL(r.url).pathname === '/versions' ? await caches.match('./versions.html') : undefined);
+  const cached = await had(r, { ignoreSearch: r.mode === 'navigate' }) || (new URL(r.url).pathname === '/versions' ? await caches.match('./versions.html') : undefined);
   const ours = new URL(r.url).origin === self.location.origin;
   // our own files are always asked about again: a host may say they stay good for some minutes (GitHub Pages says ten), and a new build must show on the next load
   const ask = async (signal) => {
     const res = await fetch(r, { ...(ours ? { cache: 'no-cache' } : {}), ...(signal ? { signal } : {}) });
-    if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(async (c) => c.put(r, await plain(copy)))); }
+    if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(async (c) => save(c, r, await plain(copy)))); }
     return res;
   };
   if (cached && (Date.now() < slowUntil || self.navigator && self.navigator.onLine === false)) return cached;
@@ -59,7 +75,7 @@ async function fresh(r, e) {
     const res = await ask(stop.signal);
     return res.status >= 500 ? cached || res : res;
   } catch (err) {
-    return cached || (r.mode === 'navigate' && await caches.match('./index.html')) || Response.error();
+    return cached || (r.mode === 'navigate' && await had('./index.html')) || Response.error();
   } finally { clearTimeout(t); }
 }
 // A video that lives on another device: /media/<device>/<id>. The player asks for byte ranges; the page that is playing fetches them over its
