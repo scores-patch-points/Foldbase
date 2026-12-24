@@ -22,6 +22,7 @@ The "Taken from" column rests on familiarity with those apps, not on a study of 
 6. **Undo before "are you sure"** for anything that can be brought back (deleting, archiving). A question, naming the consequence, only for what cannot (removing a device or a space).
 7. **Only your sections** appear, in menus and in search.
 8. **Quiet when well:** saving and syncing speak only when they take longer than usual or fail.
+9. **As few words as possible.** A label is one to three words. Nothing explains what a label, an icon or the layout already says. One short line of help at most, and only where a mistake would cost something. Cut before you add.
 
 ## Space
 Air is the cost here: a phone screen is short. These rules keep the person's own material on screen.
