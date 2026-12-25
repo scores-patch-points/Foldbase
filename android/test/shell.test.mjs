@@ -56,8 +56,9 @@ test('the page takes the radio only from the shell: a port that does not come wi
 
 test('what the site publishes and what the shell asks of the page fit the shell', () => {
   const main = fs.readFileSync(path.join(android, 'src', 'app', 'foldbase', 'MainActivity.java'), 'utf8'), page = fs.readFileSync(path.join(android, '..', 'app', 'index.html'), 'utf8');
-  assert.ok(main.includes('window.EODB_OPENED===true') && page.includes('window.EODB_OPENED=true'), 'the page says that it opened, by the name the shell asks for');
+  assert.ok(main.includes('window.EODB_OPENED===true') && page.includes('window.EODB_OPENED=true') && main.includes("EODB_OPENED==='asks'") && page.includes("window.EODB_OPENED='asks'"), 'the page says that it opened, by the name the shell asks for');
   assert.ok(main.includes('EODB_QUIET()') && page.includes('window.EODB_QUIET='), 'and whether starting over would lose anything');
+  assert.ok(/EODB_QUIET=[^;]*;\s*return !!window\.EODB_OPENED&&dispatchEvent\(new Event\('beforeunload',\{cancelable:true\}\)\)/.test(page), 'whatever would hold a browser back holds this back');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-list-'));
   try {

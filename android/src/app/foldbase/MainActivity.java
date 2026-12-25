@@ -49,15 +49,16 @@ public final class MainActivity extends Activity {
     private boolean loading;
     private ValueCallback<Uri[]> choosing;
 
-    private static final int OPENS_WITHIN_S = 45;   // typed gap: hand-set, in seconds on screen. On a busy emulator a start took 13
     /** read by Installer: the app is on screen, or was left with something not finished in it */
     static volatile boolean visible, busy;
     /** the page's own word on whether starting over would lose anything; an older page has none to give, and is left alone */
     private static final String QUIET = "!!(window.EODB_QUIET&&EODB_QUIET())";
     private Updates updates;
     private volatile Copies.Shown shown;
-    private boolean answers = true;
-    private int waited;
+    /** what the page says of itself: 1 it opened, 2 it asks the person for something first. The page before it, still there for a moment, says nothing. */
+    private static final String OPENED = "window.EODB_BEFORE?0:window.EODB_OPENED===true?1:window.EODB_OPENED==='asks'?2:0";
+    private boolean answers = true, stuck;
+    private int waited, loads;
     private long leftAt;
     private final Runnable trial = this::watch, look = this::lookForUpdates;
 
@@ -109,36 +110,49 @@ public final class MainActivity extends Activity {
 
     /** show the newest version of the pages that is here. A new one is on trial until it says that it opened. */
     private void startOver() {
+        web.evaluateJavascript("window.EODB_BEFORE=true", null);   // the page that is there now is not the one that is asked about
         shown = updates.copies.start();
         load();
     }
 
     private void load() {
         main.removeCallbacks(trial);
+        loads++;
         waited = 0;
         answers = true;
         web.loadUrl(Site.HOME);
-        if (updates.copies.onTrial()) main.postDelayed(trial, 1000);
+        main.postDelayed(trial, 1000);
     }
 
     /**
-     * Has the new version opened? The shell asks the page's own window. Nothing is sent, so there is nothing a frame could send instead, and a frame from
+     * Has the page opened? If it is a new version and has not in good time, the one before comes back. The shell asks the page's own window. Nothing is sent, so there is nothing a frame could send instead, and a frame from
      * elsewhere can neither read nor set what is asked for.
      */
     private void watch() {
-        if (!updates.copies.onTrial()) return;
-        if (visible && ++waited > OPENS_WITHIN_S) {
+        if (visible && ++waited > updates.copies.opensWithin()) {
+            if (!updates.copies.onTrial()) return;
             Log.w("foldbase-update", "the new pages did not open: going back");
             shown = updates.copies.back();
             if (answers) load();
-            else if (web.getWebViewRenderProcess() != null) web.getWebViewRenderProcess().terminate();   // stuck: onRenderProcessGone starts again
+            else if (web.getWebViewRenderProcess() != null) {
+                stuck = true;
+                web.getWebViewRenderProcess().terminate();   // onRenderProcessGone starts again
+            }
             return;
         }
         if (answers) {
             answers = false;
-            web.evaluateJavascript("window.EODB_OPENED===true", said -> {
+            int asked = loads;
+            web.evaluateJavascript(OPENED, said -> {
+                if (asked != loads) return;   // about a page that is gone
                 answers = true;
-                if ("true".equals(said)) updates.copies.opened();
+                if ("1".equals(said)) {
+                    updates.copies.opened(waited);
+                    main.removeCallbacks(trial);
+                } else if ("2".equals(said)) {
+                    updates.copies.asks();
+                    waited = 0;
+                }
             });
         }
         main.postDelayed(trial, 1000);
@@ -223,9 +237,11 @@ public final class MainActivity extends Activity {
         /** a new version that takes the web view down with it, or was stuck and ended by watch(). Otherwise as before: Android ends the app. */
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-            boolean stuck = waited > OPENS_WITHIN_S;
-            if (!stuck && !updates.copies.onTrial()) return false;
-            if (!stuck && detail.didCrash()) updates.copies.back();
+            if (!stuck && updates.copies.onTrial()) {
+                if (detail.didCrash()) updates.copies.back();
+            } else if (!stuck && !(detail.didCrash() && updates.copies.crashed(System.currentTimeMillis()))) {
+                return false;
+            }
             recreate();
             return true;
         }

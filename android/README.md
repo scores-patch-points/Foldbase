@@ -69,14 +69,19 @@ Both need Android 10 or later.
 
 - The site publishes `files.txt` (`tools/site-list.mjs`, run by `pages.yml`): its commit, how many commits lead to it, and every file's size and SHA-256.
 - The app looks when it is opened, when it is come back to, and every half hour while open. It fetches only the files whose hash it does not have.
-- A version counts only when every file is here and matches its hash. A half-published site fails that, and is looked at again later.
-- It shows at the next start, or on coming back after half an hour away if the page says nothing is being typed or recorded (`EODB_QUIET` in `app/index.html`).
+- A version counts only when every file is here and matches its hash. A half-published site fails that, and is looked at again later: after half an hour,
+  then less and less often, a day at most, so one bad file is not fetched all day. `sw.js` is not counted: the app has none.
+- It shows at the next start, or on coming back after half an hour away if the page says nothing is being typed, edited, copied or recorded (`EODB_QUIET` in `app/index.html`).
 - **It must open.** The shell asks the page's own window for `EODB_OPENED`; nothing is sent, so no frame can send it, and a frame from elsewhere cannot set it.
-  After 45 seconds on screen without it, or 3 starts, the version before comes back and that commit is not tried again.
+  After 45 seconds on screen without it (longer for a Foldbase that took long before), or 3 starts, the last version that did open comes back and that commit
+  is not tried again. Waiting for the password does not count; what comes after it does. Three crashes in a day after opening count as not opening.
+  **Not noticed:** a version that opens and then only works badly, or hangs. It stays until the next one, which is fetched all the same.
 - Never backwards: a version with fewer commits than the APK's or the one shown is not taken. To undo something on the site, publish a new commit.
+  Nor one that claims over 100,000 more than the APK: a site that lied once could otherwise shut out every later version.
 - `config.js` is always the APK's, and there is no `sw.js`. What the person keeps belongs to the web address, which does not change; updating does not touch it.
-- **Metered connection:** small changes come at once. If a large file changed (the editors), the whole version waits for Wi-Fi, 3 days at most, so a page never finds
+- **Metered connection:** small changes come at once. If a large file changed (the editors), or over 4 MB in all, the whole version waits for Wi-Fi, 3 days at most, so a page never finds
   a file missing or from another version. With Data Saver on, nothing but the look itself is fetched until then.
+- **Little room:** 100 MB are left free for what the person keeps; below that nothing is fetched.
 
 **The app itself** follows GitHub's latest release.
 
@@ -97,6 +102,9 @@ Both need Android 10 or later.
   foldbase.org in a browser. The hashes prove a version is whole, not who wrote it. The signers in `RELEASING.md` are not checked here yet.
 - **The app:** the release key. GitHub can hold a release back, but cannot make one a phone takes.
 - foldbase.org and GitHub see the phone's internet address when it looks. Nothing about the phone or the person is sent.
+
+- **A faulty release of the app itself cannot be taken back** by the phone: Android has no way back, and one that does not start cannot fetch the next. Try each on a phone first.
+- A new version of the pages must be able to read what the old one kept, and the other way round: the old one may come back.
 
 ## How it is put together
 
@@ -124,5 +132,7 @@ with `site=http://127.0.0.1:8199/site`, `releases=http://127.0.0.1:8199/releases
 - Updating, on an emulator (Android 16, not GrapheneOS) with a stand-in site and debug builds, 25 Dec 2026: a new version of the pages arrives and shows after a restart, and after time away
   but not while typing; a half-published one is refused; one that fails and one that hangs are taken back and not fetched again; a large change waits on a metered
   connection; it opens with no network; the first update of the app with Android's question, two later ones with none; one signed by another key is refused; what was saved is still there.
+- Attacked on the same emulator, 25 Dec 2026: a frame that fakes the signal, a page that hangs, one that breaks after the password, three crashes, storage full, a missing, junk,
+  older or foreign APK, an install while in use. In plain Java: 77 kills at random moments, lying sizes and names, old lists, a Wi-Fi sign-in page.
 - **Not run for updates:** the real site and release (the site has no `files.txt` until this is on `main`), Android 10 to 15, GrapheneOS, the 3-day waits.
 - **Not run: a real phone.** The Bluetooth code (`Radio.java`), the permission questions and the camera opening a code have only been compiled.

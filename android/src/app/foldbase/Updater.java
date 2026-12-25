@@ -27,6 +27,8 @@ final class Updater {
 
     static final long PATIENCE_MS = 3L * 24 * 60 * 60 * 1000;   // typed gap: hand-set. How long large files wait for a connection that is not metered
 
+    private static final long MUCH = 4L * 1024 * 1024;   // typed gap: hand-set. Many small files together are a large change
+
     private static final Pattern SHA = Pattern.compile("\"sha\"\\s*:\\s*\"([0-9a-f]{40})\"");   // regex-ok: a commit id in version.json
     private static final Pattern RELEASE = Pattern.compile("/releases/tag/android-([1-9][0-9]{0,8})$");   // regex-ok: where GitHub's "latest" leads
 
@@ -53,6 +55,7 @@ final class Updater {
             Matcher m = SHA.matcher(new String(all("version.json?at=" + now, 4096), StandardCharsets.UTF_8));
             if (!m.find()) throw new IOException("the site does not say its version");
             if (!copies.wants(m.group(1))) return Did.CURRENT;
+            if (copies.resting(m.group(1), now)) throw new IOException("that version could not be fetched: tried again later");
             byte[] bytes = all("files.txt?v=" + m.group(1), FileList.MAX_BYTES);
             FileList list = FileList.parse(bytes);
             if (!list.sha.equals(m.group(1))) throw new IOException("the site is being published");
@@ -61,18 +64,25 @@ final class Updater {
             List<String> missing = new ArrayList<>();
             Set<String> hashes = new HashSet<>();
             boolean large = false;
+            long bytesToCome = 0;
             for (Map.Entry<String, FileList.Entry> f : list.files.entrySet()) {
-                if (Site.asset("/" + f.getKey()) == null || copies.has(f.getValue()) || !hashes.add(f.getValue().hash)) continue;
+                if (copies.has(f.getValue()) || !hashes.add(f.getValue().hash)) continue;
                 missing.add(f.getKey());
                 large |= f.getValue().large;
+                bytesToCome += f.getValue().size;
             }
+            large |= bytesToCome > MUCH;
             if (!missing.isEmpty() && mustWait(large, now)) return Did.WAITS;
+            if (!copies.room(list, bytesToCome)) throw new IOException("little room left on this phone");
+            boolean came = false;
             for (String path : missing) {
                 FileList.Entry e = list.files.get(path);
                 // the hash in the address: a cache on the way that still has the file from before the last publishing is not asked for that one
                 try (InputStream in = net.get(encode(path) + "?v=" + e.hash.substring(0, 16))) {
                     copies.keep(e, in);
+                    came = true;
                 } catch (IOException x) {
+                    if (!came) copies.failed(list.sha, now);   // this look brought nothing
                     throw new IOException(path + ": " + x.getMessage());
                 }
                 if (mustWait(large, now)) return Did.WAITS;   // the Wi-Fi went; what came is kept
