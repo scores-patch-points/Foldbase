@@ -23,6 +23,7 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 | [Reticulum bridge (mesh, radio)](#reticulum-bridge) | node+python | carrier | reticulum | reticulum | tested |
 | [Reticulum for the web app (a bridge on this computer)](#reticulum-mailbox-bridge) | node+python | carrier | reticulum | mailbox | tested |
 | [LXMF daemon (store-and-forward sync, phone remote control)](#lxmf-daemon) | node+python | carrier | lxmf | lxmf | tested |
+| [Radio (LoRa) through Reticulum, turned on by a person](#radio) | node+python | carrier | lxmf, reticulum | lxmf | tested |
 | [Coding agent (OpenCode) through the app](#coding-agent) | node | tool | - | - | tested |
 | [Coding agent in the page (no server)](#browser-agent) | browser | tool | - | - | tested |
 | [Grounded code provenance (UDHR reading capacity)](#udhr-provenance) | both | tool | - | - | tested |
@@ -309,6 +310,27 @@ Run:
 python3 app/reticulum/lxmf_bridge.py --storage ~/.eodb/lxmf [--propagation-node <hash>]   # prints its LXMF address
 node app/headless.mjs ... --lxmf-bridge 127.0.0.1:7772 [--lxmf-bot --bot-allow <your LXMF address>]
 python3 app/reticulum/lxmf_send.py --identity ~/.eodb/me --to <node address> --text status   # or use Sideband
+```
+
+## Radio (LoRa) through Reticulum, turned on by a person
+<a id="radio"></a>
+
+Turns on Reticulum for a headless node (--radio), serve.mjs (--radio) or the desktop app (Settings > Radio). After a yes to its licence, the pinned rns and lxmf are fetched into a folder of its own, checked by sha256. A home node with --read-for reads web pages for the person's own devices and sends the words back in small pieces.
+
+- **Needs:** Python 3.11 or newer on the computer; a yes to the Reticulum License (never in anything able to purposely harm people, never to make AI training data); for LoRa: an RNode radio (EU 868 settings are written; other regions in Reticulum's own config)
+- **Joins a shared space:** through the lxmf: routes of a share link
+- **Writes:** nothing: pages read for one's own devices are not kept, and their addresses are not logged
+- **Files:** `app/reticulum/radio.mjs`, `app/reticulum/rns-pins.json`, `app/page-words.mjs`, `app/lxmf-bot.mjs`, `desktop/radio.cjs`, `app/index.html`; **tests:** `app/test/radio.test.mjs`, `app/test/radio-rns.test.mjs`
+- **Limits:** never run with a real radio: tested over a loopback link held to 2000 bit/s; not in a browser or the Android app (Settings says so); only EU 868 radio settings; US 915 waits on a rules question; the first page read took 270 s on a loaded machine, mostly finding the path
+
+Install:
+```
+nothing by hand: fetched on the first --radio --reticulum-licence yes, into <dir>/.foldbase-rns; --radio off removes it
+```
+Run:
+```
+node app/headless.mjs --dir ~/foldbase --passphrase "$PW" --radio --reticulum-licence yes [--rnode /dev/ttyACM0 --region eu868] [--read-for <your device's LXMF address>]
+desktop app: Settings > Copies and files > Radio (LoRa)
 ```
 
 ## Coding agent (OpenCode) through the app

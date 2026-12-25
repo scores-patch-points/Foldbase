@@ -84,7 +84,7 @@ async function pair(url) {
 const { createPasswords } = require('./passwords.cjs');
 const { createExtensions } = require('./extensions.cjs');
 // Stores are made once the app is ready (the user-data folder is set at the top).
-let passwords = null, extensions = null, browsers = null, reachHost = null;
+let passwords = null, extensions = null, browsers = null, reachHost = null, radioHost = null;
 const from = (e) => BrowserWindow.fromWebContents(e.sender);
 const H = 'foldbase:browser:';
 const P = 'foldbase:passwords:';
@@ -215,10 +215,12 @@ app.whenReady().then(async () => {
   require('./gmail-signin.cjs').createGmail({ safeStorage, fs: require('node:fs'), path, dir: userData, openExternal: (url) => shell.openExternal(url), browserSession: (window) => browsers.profile(window, 'google'), browserDownload: (passes) => browsers.downloaded(passes), View: require('electron').WebContentsView, userAgent: app.userAgentFallback, standin: process.env.FOLDBASE_GOOGLE_STANDIN || '' }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Sign in with Gmail, for Mail
   reachHost = require('./reach.cjs').createReachHost({ dir: userData, app, safeStorage, dialog: require('electron').dialog, origin: () => origin, emit: (s) => { if (win && !win.isDestroyed()) win.webContents.send('foldbase:reach:event', s); } });
   reachHost.register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });
+  radioHost = require('./radio.cjs').createRadioHost({ dir: userData }); radioHost.register(ipcMain, { own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Radio (LoRa): nothing fetched before a yes
   const ext = await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
   console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);
   const port = await startServer(); origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
   await reachHost.restore();   // before the page looks for them
+  radioHost.restore().catch((e) => console.warn('Foldbase: radio did not start again:', e.message));
   await pair(origin); console.log('Foldbase: the bridges\' key is in this window\'s session');
   const own = (contents) => contents.getURL().startsWith(origin);   // the permissions below are for Foldbase's own window; a page in a tab is asked about through the screen
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => callback(own(contents) && ['media', 'display-capture', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'notifications'].includes(permission)));
@@ -230,5 +232,5 @@ app.whenReady().then(async () => {
   require('./sync-status.cjs').watch(() => win, path.join(__dirname, '..', 'sync-status.json'));   // sync facts only, written for diagnosis; nothing comes in through it
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) makeWindow(); });
 }).catch((e) => { console.error('Foldbase could not start:', e && e.stack || e); app.exit(1); });
-app.on('will-quit', () => { if (reachHost) reachHost.end(); });
+app.on('will-quit', () => { if (reachHost) reachHost.end(); if (radioHost) radioHost.end(); });
 app.on('window-all-closed', () => app.quit());   // the server is part of this app: closing the last window ends it
