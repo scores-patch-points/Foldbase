@@ -70,6 +70,6 @@ function outliveCard() {
     ways.push(add('A folder that syncs', 'The same one on each linked computer.', 'folder'));
     if (!priv) ways.push(add('IPFS', 'Needs IPFS Desktop. Connect again after removing a device.', 'ipfs'));
   }
-  return h + ways.join('') + '<div class="mrow"><span class="u-grow"><b>The app itself</b><div class="note">One file. Opens with no website.</div></span><button class="b" onclick="saveApp()">' + ic('download-simple') + ' Save the app</button></div></div>';
+  return h + ways.join('') + (window.EODB_SHELL ? '' : '<div class="mrow"><span class="u-grow"><b>The app itself</b><div class="note">One file. Opens with no website.</div></span><button class="b" onclick="saveApp()">' + ic('download-simple') + ' Save the app</button></div>') + '</div>';
 }
 const OUTLIVE_HOST = (uri) => { try { return new URL(uri.slice(uri.indexOf(':') + 1)).hostname; } catch { return ''; } };

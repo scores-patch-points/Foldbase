@@ -38,3 +38,35 @@ test('a copy saved where it cannot be written again is told of, until it is save
   await maker.ownLink({ routes, refreshable: true }); assert.equal((await maker.rotationState()).copyOld, true, 'another way in does not mend that copy');
   await maker.ownLink({ routes }); assert.equal((await maker.rotationState()).copyOld, false);
 });
+
+// The device that made the Foldbase is gone and the person came back by their own way in. Nobody can make a new grant or a new key then, but the way in they used can be passed on: the next loss is not the end.
+test('a device opened by a recovery key can save another, and a backup, with the first device gone', async () => {
+  const { routes, maker, other } = await kept(); assert.equal(maker.ownWay, false); maker.close();
+  assert.equal(other.ownWay, true); await write(other, 'since');
+  const link = await other.ownLink({ routes, refreshable: true }); await sync(other);
+  const file = await other.exportFile({ password: 'a long enough one', own: true, routes }); assert.equal(file.forNew, true); other.close();
+  const third = await open({ join: link }); await sync(third); assert.ok(sees(third, 'old') && sees(third, 'since')); assert.equal(third.ownWay, true);
+  await write(third, 'third'); await sync(third); const fourth = await open({ join: await third.ownLink({ routes }) }); await sync(fourth); assert.ok(sees(fourth, 'third'), 'and what it writes counts');
+});
+test('someone let in by a share link, or a ten-minute code, has no way in to pass on', async () => {
+  const { routes, maker } = await kept(), guest = await open({ join: await maker.share({ routes, edit: true }) }), phone = await open({ join: await maker.deviceLink({ routes, name: 'Phone' }) }); await sync(guest, phone, maker, guest, phone);
+  for (const s of [guest, phone]) { assert.equal(s.ownWay, false); await assert.rejects(s.ownLink({ routes }), /made this Foldbase/); await assert.rejects(s.exportFile({ password: 'a long enough one', own: true }), /made the space/); }
+});
+test('a way in saved by such a device is written again after the maker changes the key, and said to be dead once the maker takes it back', async () => {
+  const { routes, maker, other } = await kept(); await other.ownLink({ routes, refreshable: true }); await other.rememberKept({ seed: 'cc', lock: 'KL1:dd' });
+  const third = await open({ join: await maker.ownLink({ routes, refreshable: true }) }); await sync(third, maker, third);
+  await maker.rotateKeys(); await sync(maker, other); assert.equal((await other.rotationState()).refresh.length, 1);
+  const link = await other.ownLink({ routes, refreshable: true }); await other.keptRefreshed(); assert.equal((await other.rotationState()).refresh.length, 0);
+  const next = await open({ join: link }); await sync(next); assert.ok(sees(next, 'old')); await sync(maker, next, maker);
+  await maker.removeDevices([third.devicePub]); await sync(maker, other, maker, other);
+  assert.equal(other.ownWay, false); const s = await other.rotationState(); assert.deepEqual([s.copyOld, s.refresh.length], [true, 0]);
+});
+test('a box a relay let go of is written again; one that cannot be read is left as it is, and one not written stays due', async () => {
+  const { maker } = await kept(), due = async () => (await maker.rotationState()).refresh.length; let asked = 0;
+  await maker.lookAtKept(async () => { asked++; return false; }); assert.deepEqual([asked, await due()], [0, 0], 'just written: not asked yet');
+  await maker.lookAtKept(async () => { throw new Error('no answer'); }, 0); assert.equal(await due(), 0);
+  await maker.lookAtKept(async () => true, 0); assert.equal(await due(), 0);
+  await maker.lookAtKept(async () => false, 0); assert.equal(await due(), 1); assert.equal((await maker.rotationState()).waysBack, 0, 'and it does not count meanwhile');
+  await maker.keptRefreshed((await maker.rotationState()).refresh); assert.equal(await due(), 1);
+  await maker.keptRefreshed(); assert.deepEqual([await due(), (await maker.rotationState()).waysBack], [0, 1]);
+});
