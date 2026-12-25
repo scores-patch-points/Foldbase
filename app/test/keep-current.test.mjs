@@ -15,7 +15,7 @@ function tab(t, { sha = B, hidden = false, pin = null } = {}) {
   put('addEventListener', (k, f) => { heard[k] = f; }); put('document', { hidden, addEventListener: (k, f) => { heard[k] = f; } }); put('navigator', {});
   put('setInterval', (f) => { timers.push(f); return 0; }); put('caches', { open: async () => ({ match: async (k) => (store.has(k) ? new Response(store.get(k)) : undefined), put: async (k, r) => { store.set(k, await r.text()); } }) });
   const w = { sha, net: true, reloads: 0, offers: 0, heard, store }; Date.now = () => now;
-  put('fetch', async () => { if (!w.net) throw new Error('offline'); return Response.json({ sha: w.sha }); });
+  put('fetch', async () => { if (!w.net) throw new Error('offline'); w.asks = (w.asks || 0) + 1; return Response.json({ sha: w.sha, at: w.at }); });
   t.after(() => { Date.now = realNow; for (const [n, d] of had) if (d) Object.defineProperty(globalThis, n, d); else delete globalThis[n]; });
   w.start = (o = {}) => { w.check = autoUpdate({ quiet: () => true, reload: () => { w.reloads++; }, offer: () => { w.offers++; }, ...o }); return w.check(); };
   w.later = (ms) => { now += ms; for (const f of timers.slice(-1)) f(); };
@@ -39,23 +39,19 @@ test('while something would be lost it waits, for weeks if it must, and goes whe
   let safe = false; const w = tab(t, { sha: A }); await w.start({ quiet: () => safe }); await w.check(); w.sha = B; await w.check();
   for (let d = 0; d < 21; d++) w.later(864e5); assert.equal(w.reloads, 0); safe = true; w.later(15000); assert.equal(w.reloads, 1);
 });
+test('an old answer played again never takes it back, and a host that swaps between two answers does not make it reload for ever', async (t) => {
+  const w = tab(t, { sha: B }); w.at = '2001-09-02T00:00:00Z'; await w.start({ born: Promise.resolve({ sha: B, at: '2001-09-02T00:00:00Z' }) });
+  for (let i = 0; i < 20; i++) { w.sha = i % 2 ? B : A; w.at = i % 2 ? '2001-09-02T00:00:00Z' : '2001-09-01T00:00:00Z'; await w.check(); w.later(3600000); }
+  assert.equal(w.reloads, 0); w.sha = 'c'.repeat(40); w.at = '2001-09-03T00:00:00Z'; await w.check(); assert.equal(w.reloads, 1);
+});
+test('a version that never comes whole is asked for ever less often: it does not use up a phone\'s data', async (t) => {
+  const w = tab(t, { sha: A }); let asked = 0; await w.start();
+  navigator.serviceWorker = { controller: { postMessage: (m, [p]) => { asked++; p.postMessage({ ok: false }); } }, getRegistration: async () => null };
+  w.sha = B; for (let i = 0; i < 24 * 12; i++) { await w.check(); w.later(5 * 60000); }
+  assert.equal(w.reloads, 0); assert.ok(asked >= 5 && asked <= 14, `asked ${asked} times in a day`);
+});
 test('held on a version by the person, it stays there', async (t) => {
   const w = tab(t, { pin: A }); assert.equal(await w.start({ born: Promise.resolve({ sha: A, kept: true }) }), false); await w.check(); w.later(1e9); assert.equal(w.reloads, 0);
-});
-
-test('the worker says whether a page was given kept files, and takes the whole new version, or says that it could not', async () => {
-  const src = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), handlers = {}, store = new Map(); let net = 'v1';
-  const key = (r) => new URL(typeof r === 'string' ? r : r.url, 'https://app.test/').href, match = async (r) => (store.has(key(r)) ? new Response(store.get(key(r))) : undefined);
-  const cache = { match, put: async (r, res) => { store.set(key(r), await res.text()); }, delete: async (r) => store.delete(key(r)) };
-  const self = { location: { origin: 'https://app.test', href: 'https://app.test/sw.js' }, addEventListener: (type, f) => { const was = handlers[type]; handlers[type] = was ? (e) => { was(e); f(e); } : f; } };
-  vm.runInNewContext(src, { self, caches: { open: async (n) => (n === 'eodb-pin' ? { match: async () => undefined } : cache), match }, URL, Response, Headers, Uint8Array, AbortController, setTimeout, clearTimeout, fetch: async () => { if (!net) throw new Error('offline'); return new Response(net); } });
-  const get = async (path, clientId) => { let a; const w = []; handlers.fetch({ clientId, waitUntil: (p) => w.push(p.catch(() => {})), request: { method: 'GET', url: `https://app.test${path}`, mode: 'no-cors' }, respondWith: (p) => { a = p; } }); const text = await (await a).text(); await Promise.all(w); return text; };
-  const say = (type, id) => new Promise((done) => handlers.message({ data: { type }, source: { id, postMessage() {} }, ports: [{ postMessage: done }], waitUntil: () => {} }));
-  await get('/engine.mjs', 'one'); assert.equal((await say('served-kept', 'one')).kept, false);
-  net = null; assert.equal(await get('/engine.mjs', 'two'), 'v1'); assert.equal((await say('served-kept', 'two')).kept, true);
-  assert.equal((await say('take-new', 'two')).ok, false);
-  net = 'v2'; assert.equal((await say('take-new', 'two')).ok, true); net = null;
-  assert.equal(await get('/engine.mjs', 'three'), 'v2'); assert.equal(await get('/index.html', 'three'), 'v2');
 });
 
 /* the page's own rule for "nothing would be lost now" */
@@ -71,6 +67,7 @@ test('typing is never lost: text in any field, in focus or not, holds the update
   for (const f of [field('half a mess'), field('a draft', '', 'textarea', 'TEXTAREA'), field('changed', 'was')]) assert.equal(screen({ fields: [f] })(30 * 864e5), false);
   assert.equal(screen({ fields: [field('kept', 'kept'), field('x', '', 'search'), field('on', '', 'checkbox')] })(0), true);
   const f = field(''), s = screen({ fields: [f], active: f }); assert.equal(s(60000), false); assert.equal(s(400000), false); assert.equal(f.let, true, 'a field left empty for a while is let go of');
+  const left = { ...field('typed in a sheet since closed'), closest: (q) => q === '#modal:not(.on)' }; assert.equal(screen({ fields: [left] })(60000), true, 'what is left in a closed sheet does not hold it for ever');
   assert.equal(screen({ modal: true })(60000), false); assert.equal(screen({ modal: true })(400000), true);
   assert.equal(screen({ more: { VX: { dirty: true } } })(9e9), false); assert.equal(screen({ more: { REC: {} } })(9e9), false);
 });

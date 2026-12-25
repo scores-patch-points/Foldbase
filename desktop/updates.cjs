@@ -76,7 +76,7 @@ function createUpdates({ fs, path, spawn, execPath, dir, now = () => new Date() 
     };
     const look = async () => { looked = Date.now(); if (!waiting()) await check(); await go(); };
     const timers = [setInterval(look, lookMs), setInterval(go, tryMs)]; for (const t of timers) if (t.unref) t.unref();
-    return { look, left: () => setTimeout(go, awayMs + 50), back: () => (Date.now() - looked < 5 * 60 * 1000 ? null : look()), stop: () => { over = true; timers.forEach(clearInterval); } };
+    return { look, again: () => { over = false; }, left: () => setTimeout(go, awayMs + 50), back: () => (Date.now() - looked < 5 * 60 * 1000 ? null : look()), stop: () => { over = true; timers.forEach(clearInterval); } };
   }
 
   return { available, version, short, check, last, say, every, waiting, keep };
