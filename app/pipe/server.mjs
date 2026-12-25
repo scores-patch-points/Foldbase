@@ -18,54 +18,62 @@ export const DESTINATIONS = new Set([DESTINATION, 'imap.gmail.com:993']);   // 9
 const INSIDE = new net.BlockList();   // never a private, local or reserved address
 for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3]]) INSIDE.addSubnet(a, n, 'ipv4');
 /** a web site by name on port 443 -> the public IPv4 address to dial, looked up once so that it cannot change in between; else null */
-export async function publicSite(where, look = (h) => dns.lookup(h, { family: 4 })) {
+// asked of the name servers directly and given up on after 3 s: Node's ordinary look-up shares four threads, so a name that never answers would hold up everyone's
+const names = new dns.Resolver({ timeout: 3000, tries: 1 }), ask = async (h) => ({ address: (await names.resolve4(h))[0] });
+export async function publicSite(where, look = ask) {
   const m = /^((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]):443$/i.exec(where); if (!m || where.length > 257) return null;   // regex-ok: a host name
   try { const { address } = await look(m[1]); return net.isIPv4(address) && !INSIDE.check(address, 'ipv4') ? address : null; } catch { return null; }
 }
 // typed in, not measured: enough for a setup, too little to be worth borrowing
-export const LIMITS = { bytes: 2 * 1024 * 1024, ms: 3 * 60_000, open: 50, openPerAddress: 8, perAddress: 60, windowMs: 10 * 60_000 };
+export const LIMITS = { bytes: 2 * 1024 * 1024, ms: 3 * 60_000, open: 400, openPerAddress: 16, perAddress: 60, windowMs: 10 * 60_000 };
+/** a mailbox is also a place to keep a Foldbase (gmail-store.mjs), in pieces of a megabyte: more bytes and a longer line, and fewer of them, so that nobody uses this to knock on Google's door */
+export const MAILBOX = { where: 'imap.gmail.com:993', bytes: 64 * 1024 * 1024, ms: 30 * 60_000, perAddress: 90 };
+const FRAME = 256 * 1024;   // a browser seals 16 KB at a time; held for each line until the whole of it is here, so 400 lines hold 100 MB at the very most
+/** who is counted as one: an IPv4 address, or an IPv6 line (a /64: a home has 2^64 addresses to choose from) */
+export function sourceOf(address) {
+  const a = String(address || '').toLowerCase().replace(/^::ffff:(?=\d+\.)/, ''); if (!net.isIPv6(a)) return a;   // regex-ok: an IPv4 address written as IPv6
+  const [left, right = ''] = a.split('::'), l = left ? left.split(':') : [], r = right ? right.split(':') : [], all = a.includes('::') ? [...l, ...Array(Math.max(0, 8 - l.length - r.length)).fill('0'), ...r] : l;
+  return `${all.slice(0, 4).map((x) => (parseInt(x, 16) || 0).toString(16)).join(':')}::/64`;
+}
 
 const frame = (opcode, payload) => {
   const n = payload.length, head = n < 126 ? Buffer.from([0x80 | opcode, n]) : n < 65536 ? Buffer.from([0x80 | opcode, 126, n >> 8, n & 255]) : Buffer.concat([Buffer.from([0x80 | opcode, 127]), (() => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(n)); return b; })()]);
   return Buffer.concat([head, payload]);
 };
 
-export function serve(opts = {}) {
-  const limits = { ...LIMITS, ...(opts.limits || {}) }, origins = opts.origins?.length ? new Set(opts.origins) : null;
+/** what answers a page that asks for a line: { upgrade(req, ws, where), close() }. serve() is this with a server of its own; a copy of Foldbase on this computer has it on its own (serve.mjs) */
+export function piping(opts = {}) {
+  const limits = { ...LIMITS, ...(opts.sites ? { perAddress: 300 } : {}), ...(opts.limits || {}) }, origins = opts.origins?.length ? new Set(opts.origins) : null;
   const dial = opts.dial || ((where, ip) => { const [host, port] = where.split(':'); return net.connect({ host: ip || host, port: Number(port) }); });
   const open = new Map(), recent = new Map(), sockets = new Set();   // memory only
   const why = opts.why ? (reason) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${reason}\n`) : () => {};   // for trying it out: never who
   let total = 0;
-  const server = http.createServer((req, res) => {
-    res.writeHead(req.url === '/health' ? 200 : 404, { 'Content-Type': 'text/plain; charset=utf-8', ...(req.url === '/health' ? { 'Access-Control-Allow-Origin': '*' } : {}) });
-    res.end(req.url === '/health' ? 'ok' : 'This only carries sealed traffic.');
-  });
-  server.on('upgrade', async (req, ws) => {
+  const upgrade = async (req, ws, where = String(req.url || '').slice(1)) => {
     const refuse = (code, reason) => { why(`refused: ${code} ${reason}`); ws.end(`HTTP/1.1 ${code} ${reason}\r\nConnection: close\r\n\r\n`); };
     ws.on('error', () => {});
-    const key = req.headers['sec-websocket-key'], where = String(req.url || '').slice(1);
+    const key = req.headers['sec-websocket-key'], mail = where === MAILBOX.where, most = { ...limits, ...(mail ? { bytes: MAILBOX.bytes, ms: MAILBOX.ms, ...(opts.limits || {}) } : {}) };
     if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket') return refuse(400, 'Bad Request');
     if (origins && !origins.has(req.headers.origin)) return refuse(403, 'Forbidden');
     if (!DESTINATIONS.has(where) && !opts.sites) return refuse(403, 'Forbidden');
-    const direct = req.socket.remoteAddress || '', who = /^(::1|127\.|::ffff:127\.)/.test(direct) ? String(req.headers['x-real-ip'] || direct) : direct;
-    const now = Date.now(), lately = (recent.get(who) || []).filter((t) => now - t < limits.windowMs);
-    if (total >= limits.open || (open.get(who) || 0) >= limits.openPerAddress || lately.length >= limits.perAddress) return refuse(429, 'Too Many Requests');
-    lately.push(now); recent.set(who, lately);
+    const direct = req.socket.remoteAddress || '', who = sourceOf(/^(::1|127\.|::ffff:127\.)/.test(direct) ? String(req.headers['x-real-ip'] || direct) : direct);
+    const now = Date.now(), line = mail ? `mail ${who}` : who, lately = (recent.get(line) || []).filter((t) => now - t < limits.windowMs);
+    if (total >= limits.open || (open.get(who) || 0) >= limits.openPerAddress || lately.length >= (mail ? Math.min(limits.perAddress, MAILBOX.perAddress) : limits.perAddress)) return refuse(429, 'Too Many Requests');
+    lately.push(now); recent.set(line, lately);
     if (recent.size > 10000) recent.clear();
 
+    total++; open.set(who, (open.get(who) || 0) + 1); sockets.add(ws);   // a place is taken before the name is looked up, so waiting look-ups are counted too
+    const leave = () => { total--; sockets.delete(ws); const left = (open.get(who) || 1) - 1; if (left) open.set(who, left); else open.delete(who); };
     let ip = null;
-    if (!DESTINATIONS.has(where)) { ip = await publicSite(where, opts.look); if (!ip) return refuse(403, 'Forbidden'); if (ws.destroyed) return; if (total >= limits.open || (open.get(who) || 0) >= limits.openPerAddress) return refuse(429, 'Too Many Requests'); }
+    if (!DESTINATIONS.has(where)) { ip = await publicSite(where, opts.look); if (!ip || ws.destroyed) { leave(); return ip ? undefined : refuse(403, 'Forbidden'); } }
     const tcp = dial(where, ip);
     let moved = 0, held = Buffer.alloc(0), over = false;
-    total++; open.set(who, (open.get(who) || 0) + 1); sockets.add(ws);
     const end = () => {
-      if (over) return; over = true; clearTimeout(timer); total--; sockets.delete(ws);
-      const left = (open.get(who) || 1) - 1; if (left) open.set(who, left); else open.delete(who);
+      if (over) return; over = true; clearTimeout(timer); leave();
       tcp.destroy(); if (ws.writable) ws.end(frame(8, Buffer.alloc(0)));
       setTimeout(() => ws.destroy(), 1000).unref();
     };
-    const timer = setTimeout(end, limits.ms); timer.unref();
-    const count = (n) => { moved += n; if (moved > limits.bytes) end(); return !over; };
+    const timer = setTimeout(end, most.ms); timer.unref();
+    const count = (n) => { moved += n; if (moved > most.bytes) end(); return !over; };
     tcp.on('data', (d) => { if (count(d.length) && !ws.write(frame(2, d))) { tcp.pause(); ws.once('drain', () => tcp.resume()); } });
     tcp.on('error', (e) => { why(`could not connect: ${e.code || 'error'}`); end(); }); tcp.on('close', end);
     ws.on('close', end); ws.on('error', end);
@@ -75,22 +83,30 @@ export function serve(opts = {}) {
         const opcode = held[0] & 15;
         let n = held[1] & 127, at = 2;
         if (n === 126) { if (held.length < 4) return; n = held.readUInt16BE(2); at = 4; } else if (n === 127) { if (held.length < 10) return; n = Number(held.readBigUInt64BE(2)); at = 10; }
-        if (!(held[1] & 128) || n > limits.bytes) return end();   // a browser always masks
+        if (!(held[1] & 128) || n > FRAME) return end();   // a browser always masks
         if (held.length < at + 4 + n) return;
         const mask = held.subarray(at, at + 4), data = Buffer.from(held.subarray(at + 4, at + 4 + n));
         for (let i = 0; i < n; i++) data[i] ^= mask[i & 3];
         held = held.subarray(at + 4 + n);
         if (opcode === 8) return end();
         if (opcode === 9) ws.write(frame(10, data));
-        else if (opcode !== 10 && count(data.length)) tcp.write(data);
+        else if (opcode !== 10 && count(data.length) && !tcp.write(data)) { ws.pause(); tcp.once('drain', () => ws.resume()); }   // the other end is slow: the page waits, and nothing piles up here
       }
     });
     const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     ws.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  };
+  return { upgrade, close: () => { for (const s of sockets) s.destroy(); } };
+}
+export function serve(opts = {}) {
+  const pipe = piping(opts), server = http.createServer((req, res) => {
+    res.writeHead(req.url === '/health' ? 200 : 404, { 'Content-Type': 'text/plain; charset=utf-8', ...(req.url === '/health' ? { 'Access-Control-Allow-Origin': '*' } : {}) });
+    res.end(req.url === '/health' ? 'ok' : 'This only carries sealed traffic.');
   });
+  server.on('upgrade', (req, ws) => pipe.upgrade(req, ws));
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(opts.port || 0, opts.host || '127.0.0.1', () => resolve({ port: server.address().port, close: () => new Promise((r) => { for (const s of sockets) s.destroy(); server.close(() => r()); server.closeAllConnections(); }) }));
+    server.listen(opts.port || 0, opts.host || '127.0.0.1', () => resolve({ port: server.address().port, close: () => new Promise((r) => { pipe.close(); server.close(() => r()); server.closeAllConnections(); }) }));
   });
 }
 

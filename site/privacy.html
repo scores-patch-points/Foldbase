@@ -16,7 +16,7 @@
 <!-- TODO(owner): if Google asks for it, add the legal name and postal address of whoever operates Foldbase. The code and the draft do not say. -->
 
 <h2>The short version</h2>
-<p>Foldbase seals your data on your own device and keeps the sealed copy in an account you own. We do not receive your data, we cannot read it, we do not sell it, and we do not show ads.</p>
+<p>Foldbase seals your data on your own device before it goes anywhere. The sealed copy is kept in an account you own, and, if you share or add a device, on relays that carry it. We cannot read it, we do not sell it, and we do not show ads.</p>
 
 <h2>Who runs this</h2>
 <p>Foldbase is an open-source project (<a href="https://github.com/scores-patch-points/Foldbase">github.com/scores-patch-points/Foldbase</a>). You can reach us at <a href="mailto:archon@intelechia.com">archon@intelechia.com</a>.</p>
@@ -36,7 +36,10 @@
 </ul>
 
 <h2>Gmail with an app password</h2>
-<p>If you connect Gmail with an app password, Foldbase only reads your inbox. The password is kept on your device, locked with your space, and is not sent to us. A browser cannot reach Gmail's mailbox by itself, so the connection passes through our relay, already encrypted between your browser and Google. The relay cannot read it. It can see your network address, that you connected to Gmail, when, and how much. It keeps no log. To stop, sign out in Settings and delete the app password in your Google account.</p>
+<p>An app password opens your whole mailbox, and Google offers nothing narrower. Foldbase uses it to show you your mail and to keep locked copies in a folder called "Foldbase (locked)". It sends, changes and deletes nothing outside that folder. So that another device can sign in, the way to open your Foldbase is kept in that folder too. Unless you turn on "Only I can open it" and choose an extra password, anyone who can open the mailbox can open that Foldbase, and so could Google. The app password is kept on your device, locked with your space, and is not sent to us. A browser cannot reach Gmail's mailbox by itself, so the connection passes through our relay, already encrypted between your browser and Google. The relay cannot read it. It can see your network address, that you connected to Gmail, when, and how much. It keeps no log. To stop, sign out in Settings and delete the app password in your Google account.</p>
+
+<h2>When you share or add a device</h2>
+<p>Two devices need a place to meet. On foldbase.org the locked copies then also go through relays this project runs: foldbase.prometheoid.workers.dev and eodb.prometheoid.workers.dev (on Cloudflare), and hyphae.social (on Google Cloud). So that devices can find each other, short locked notes go through public servers other people run: relay.damus.io, nos.lol, relay.primal.net, nostr.mom and relay.snort.social. All of these hold locked bytes only, and have no key. They can see your network address, when you connect, and how much you send. "Use no outside services" in Settings leaves the public servers out. Settings also lists each place, and lets you take one off and ask it to delete what it holds.</p>
 
 <h2>What we do with Google user data</h2>
 <p>Nothing, because we never see it. With Google's own sign-in, the calls to Gmail and Drive go directly from your browser to Google. With an app password they pass through our relay, encrypted. Foldbase uses the information it gets from Google only to store sealed copies for you and read them back for you.</p>

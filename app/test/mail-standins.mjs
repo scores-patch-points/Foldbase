@@ -86,3 +86,52 @@ export function jmap({ previewLen = 256, evil = false } = {}) {
   }, latency);
   return { latency, server, messages, flaky, stats, mailboxes, plain: () => [...blobs.values()].join(''), tamper: (i) => { const b = messages[i].blobId; blobs.set(b, blobs.get(b).replace('filename="locked.bin"\r\n\r\n', (m) => `${m}AAAA`)); }, hiddenOnly: () => mailboxes.length === 1 && messages.every((m) => m.mailboxIds[mailboxes[0].id]) };
 }
+
+// ---- Gmail, over IMAP (gmail-store.mjs): folders, numbers that only grow, a trash that is found by its mark and not by its name, and a delete that only takes the label off ----
+import net from 'node:net';
+export function gmailImap({ trash = 'Papierkorb', pass = 'abcdefghijklmnop', quota = [1000, 15 * 1024 * 1024], login = null } = {}) {
+  const boxes = new Map([['INBOX', []], [`[Gmail]/${trash}`, []]]), stats = { pages: 0, reads: 0, logins: 0, said: [] }, flaky = { failShard0: 0, fail429: 0, cutAfterAppend: 0 }; let uid = 0;
+  const TRASH = `[Gmail]/${trash}`, inFolders = () => [...boxes].filter(([n]) => n.startsWith('Foldbase')).flatMap(([, m]) => m), head = (raw) => raw.slice(0, raw.indexOf('\r\n\r\n'));
+  const g = { boxes, stats, flaky, quota, login, TRASH, get messages() { return inFolders().map((m) => ({ ...m, text: (/fb:[^\r]*/.exec(m.raw) || [''])[0] })); }, trash: () => boxes.get(TRASH),   // regex-ok: a test stand-in reading our own mark
+    hiddenOnly: () => inFolders().length > 0 && boxes.get('INBOX').length === 0, plain: () => [...boxes.values()].flat().map((m) => m.raw).join(''),
+    tamper: (i) => { const m = inFolders()[i]; m.raw = m.raw.replace('filename="locked.bin"\r\n\r\n', 'filename="locked.bin"\r\n\r\nAAAA'); },
+    file: (box, raw) => { if (!boxes.has(box)) boxes.set(box, []); boxes.get(box).push({ uid: ++uid, raw }); } };
+  g.server = net.createServer((c) => {
+    let held = Buffer.alloc(0), literal = null, box = null, signed = false; const say = (s) => c.write(Buffer.from(s, 'latin1'));
+    c.on('error', () => {}); say('* OK Gimap ready\r\n');
+    const list = () => boxes.get(box) || [], header = (raw, names) => `${head(raw).split('\r\n').filter((l) => names.includes(l.split(':')[0].toUpperCase())).map((l) => `${l}\r\n`).join('')}\r\n`;
+    const act = (line, body) => {
+      const [t, ...rest] = line.split(' '), cmd = rest.join(' '); stats.said.push(cmd); let m;
+      const ok = (more = '') => say(`${t} OK ${more}\r\n`), no = (w) => say(`${t} NO ${w}\r\n`);
+      if ((m = /^LOGIN "([^"]*)" "([^"]*)"/.exec(cmd))) { stats.logins++; if (g.login) return no(g.login); if (m[2] !== pass) return no('[AUTHENTICATIONFAILED] Invalid credentials (Failure)'); signed = true; return ok(); }
+      if (!signed) return no('not signed in');
+      if (flaky.fail429 > 0) { flaky.fail429--; return c.destroy(); }
+      if ((m = /^SELECT "([^"]*)"/.exec(cmd))) { if (!boxes.has(m[1])) return no('[NONEXISTENT] Unknown Mailbox'); box = m[1]; return say(`* ${list().length} EXISTS\r\n* OK [UIDVALIDITY 7]\r\n${t} OK [READ-WRITE]\r\n`); }
+      if ((m = /^CREATE "([^"]*)"/.exec(cmd))) { if (boxes.has(m[1])) return no('[ALREADYEXISTS]'); boxes.set(m[1], []); return ok(); }
+      if (cmd.startsWith('LIST')) return say(`* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\HasNoChildren \\Trash) "/" "${TRASH}"\r\n${t} OK\r\n`);
+      if (cmd.startsWith('GETQUOTAROOT')) return say(`* QUOTAROOT "INBOX" ""\r\n* QUOTA "" (STORAGE ${g.quota.join(' ')})\r\n${t} OK\r\n`);
+      if ((m = /^APPEND "([^"]*)"/.exec(cmd))) {
+        const raw = body.toString('latin1'); if (flaky.failShard0 > 0 && /X-Foldbase: 1 \S+ 0\//.test(raw)) { flaky.failShard0--; return no('[UNAVAILABLE]'); }   // regex-ok: a test stand-in reading its own header
+        if (!boxes.has(m[1])) return no('[TRYCREATE]'); g.file(m[1], raw); if (flaky.cutAfterAppend > 0) { flaky.cutAfterAppend--; return c.destroy(); } return ok(`[APPENDUID 7 ${uid}] (Success)`);
+      }
+      if ((m = /^FETCH (\d+):(\d+) \(UID BODY\.PEEK\[HEADER\.FIELDS \(([^)]*)\)\]\)/.exec(cmd))) { stats.pages++; let out = ''; list().forEach((x, i) => { if (i + 1 < m[1] || i + 1 > m[2]) return; const h = header(x.raw, m[3].split(' ')); out += `* ${i + 1} FETCH (UID ${x.uid} BODY[HEADER.FIELDS (${m[3]})] {${h.length}}\r\n${h})\r\n`; }); return say(`${out}${t} OK\r\n`); }
+      if ((m = /^UID FETCH (\d+) \(BODY\.PEEK\[\]\)/.exec(cmd))) { stats.reads++; const x = list().find((y) => y.uid === Number(m[1])); return say(`${x ? `* 1 FETCH (UID ${x.uid} BODY[] {${x.raw.length}}\r\n${x.raw})\r\n` : ''}${t} OK\r\n`); }
+      if ((m = /^UID MOVE (\d+) "([^"]*)"/.exec(cmd))) { const l = list(), i = l.findIndex((y) => y.uid === Number(m[1])); if (i < 0) return ok(); const [x] = l.splice(i, 1), was = x.uid; x.uid = ++uid; boxes.get(m[2]).push(x); return say(`* OK [COPYUID 9 ${was} ${x.uid}] (Success)\r\n${t} OK\r\n`); }
+      if ((m = /^UID STORE (\d+) \+FLAGS/.exec(cmd))) { const x = list().find((y) => y.uid === Number(m[1])); if (x) x.gone = true; return ok(); }
+      if ((m = /^UID EXPUNGE (\d+)/.exec(cmd))) { const l = list(), i = l.findIndex((y) => y.uid === Number(m[1]) && y.gone); if (i >= 0) l.splice(i, 1); return ok(); }
+      say(`${t} BAD Unknown command\r\n`);
+    };
+    c.on('data', (d) => {
+      held = Buffer.concat([held, d]);
+      for (;;) {
+        if (literal) { if (held.length < literal.n + 2) return; const body = held.subarray(0, literal.n), line = literal.line; held = held.subarray(literal.n + 2); literal = null; act(line, body); continue; }
+        const i = held.indexOf('\r\n'); if (i < 0) return; const line = held.subarray(0, i).toString('latin1'); held = held.subarray(i + 2);
+        const m = /^(.*) \{(\d+)\}$/.exec(line); if (m) { literal = { line: m[1], n: Number(m[2]) }; say('+ go ahead\r\n'); continue; }   // regex-ok: IMAP literal
+        act(line);
+      }
+    });
+  });
+  g.server.closeAllConnections = () => {};   // as an http server has
+  g.dial = (port) => async (take, over) => new Promise((resolve, reject) => { const s = net.connect(port, '127.0.0.1', () => resolve({ send: (b) => s.write(b), close: () => s.destroy() })); s.unref(); s.on('data', (d) => take(new Uint8Array(d))); s.on('error', (e) => { reject(e); over(); }); s.on('close', over); });
+  return g;
+}

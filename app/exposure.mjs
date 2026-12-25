@@ -11,6 +11,7 @@ function placeOf(uri) {
   const u = String(uri || '');
   if (u.startsWith('webrtc:') || u.startsWith('nearby:')) return null;   // a device connecting straight, not a third party that keeps a copy
   if (u.startsWith('outlook:')) return { id: 'outlook', name: 'Your Microsoft 365 mail', icon: 'envelope', sees: 'Microsoft sees when you sync and how much, and your account and address. It never has the key.' };
+  if (u.startsWith('gmail:')) return { id: 'gmail', name: 'Your Google account', icon: 'envelope', sees: 'Google sees when you sync and how much, and your account and address. If you added no extra password, Google and anyone who can open the mailbox could also open this Foldbase.' };
   if (u.startsWith('jmap:')) return { id: 'jmap', name: 'Your Fastmail', icon: 'envelope', sees: 'Fastmail sees when you sync and how much, and your account and address. It never has the key.' };
   if (u.startsWith('gdrive:')) return { id: 'gdrive', name: 'Your Google Drive', icon: 'hard-drives', sees: 'Google sees your account, which of your own Google apps you used, when you sync and how much, and the name and size of every locked file. It never has the key.' };
   if (u.startsWith('filen:')) return { id: 'filen', name: 'Your Filen', icon: 'hard-drives', sees: 'Filen sees when you sync and how much. It never has the key.' };

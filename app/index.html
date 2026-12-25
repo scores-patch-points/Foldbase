@@ -17,6 +17,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./fileedit.js"></script>
 <script src="./people.js"></script>
 <script src="./gmail-ui.js"></script>
+<script src="./google-ui.js"></script>
 <script src="./feeds-ui.js"></script>
 <script src="./gdrive-ui.js"></script>
 <script src="./drive.js"></script>
@@ -64,7 +65,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 import {openSpace,parseJoin,sha} from './engine.mjs';window.EODB_SHA=sha;
 import './buffer-shim.mjs';   // Node's Buffer, for mime.mjs below, on pages that have no Node
 import * as MIME from './mime.mjs';window.EODB_MIME=MIME;
-import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
+import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as GoogleLogin from './google-login.mjs';window.EODB_GOOGLE=GoogleLogin;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
 import * as Gmail from './gmail-read.mjs';window.EODB_GMAIL=Gmail;   // reading Gmail in Mail (gmail-ui.js)
 import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;   // how a person makes their own Google app (gmail-ui.js)
 import {browserCache} from './cache.mjs';
@@ -159,7 +160,7 @@ const beside=nearby&&join&&(()=>{try{return parseJoin(join).routes.includes('nea
 // a space that arrives as a file: made on this device under the given name, filled from the file, then opened like any other
 const addFromFile=async(name,link,file,passphrase)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a Foldbase from a file cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,file,autosync:false,...(passphrase?{passphrase}:{})});await e.settle();e.close();};
 // a space found in an account: joined and brought down while this window still holds the sign-in, which a reload forgets (accounts.js keeps sign-ins in memory only)
-const addFromAccount=async(name,link)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a Foldbase cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,autosync:false});await e.settle();e.close();};
+const addFromAccount=async(name,link,google)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a Foldbase cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,autosync:false,...(google?{google}:{})});await e.settle();if(e.linkMap().removed){e.close();localStorage.setItem('eodb-drop',JSON.stringify([...new Set([...JSON.parse(localStorage.getItem('eodb-drop')||'[]'),name])]));throw new Error('This saved way in is out of date. Open Foldbase on a device that has it, and save it again there.');}e.close();};
 // A short code (a scanned QR) is collected here, before the app starts, so the page goes straight on into joining instead of loading twice. One that was scanned here before opens what it led to.
 let code=new URLSearchParams(location.hash.slice(1)).get('p')||undefined,codeSaid='';
 if(code&&!join&&!file){history.replaceState(history.state,'',location.pathname+location.search);
@@ -2360,7 +2361,10 @@ function askPassphrase(kind,premsg,spare,leave){return new Promise(resolve=>{
   card.querySelector('h2').textContent='Keep your work safe';subEl.textContent='Sign in to open your Foldbases on any device. No email and no account: just your '+(canPk?'passkey or a recovery key':'recovery key')+'. Everything is locked before it leaves this device.';
   const pb=document.createElement('button');pb.className='b p';pb.id='bpasskey';pb.type='button';pb.style.cssText='width:100%;min-height:46px;justify-content:center;font-size:15px';pb.innerHTML=ic(canPk?'fingerprint':'key')+' '+(canPk?'Continue with a passkey':'Create an account');
   const rb=document.createElement('button');rb.className='b';rb.id='bkey';rb.type='button';rb.style.cssText='width:100%;margin-top:8px;min-height:44px;justify-content:center';rb.innerHTML=ic('key')+' Use a recovery key';
-  subEl.after(pb,rb);if(!canPk){const why=document.createElement('div');why.className='note';why.id='bnopk';why.style.cssText='margin:8px 2px 0';why.textContent=FP.why+' '+FP.instead;pb.after(why);}
+  if(window.EODB_GOOGLE&&window.EODB_PIPE_WIDE){const gb=document.createElement('button');gb.className='b p';gb.id='bgoogle';gb.type='button';gb.style.cssText='width:100%;min-height:46px;justify-content:center;font-size:15px';gb.innerHTML=ic('envelope')+' Continue with Google';pb.className='b';pb.style.marginTop='8px';pb.style.fontSize='';
+   gb.onclick=async()=>{gb.disabled=true;try{const g=await googleStart();if(g==='opened')return;if(g){named();if(g.name)window.NEW_NAME=g.name;resolve({skip:true,google:g});}}catch(e){err(String(e&&e.message||e));}gb.disabled=false;};subEl.after(gb,pb,rb);
+   subEl.textContent='Sign in to open your Foldbases on any device. Everything is locked before it leaves this one.';}
+  else subEl.after(pb,rb);if(!canPk){const why=document.createElement('div');why.className='note';why.id='bnopk';why.style.cssText='margin:8px 2px 0';why.textContent=FP.why+' '+FP.instead;pb.after(why);}
   // what a key opens: the person's list of spaces on the relay. One space opens at once; several are chosen from.
   const finish=async(secret,how)=>{const k=await klOpen(secret);if(k==='opened')return;   // opened: the space took over the screen
     if(how==='key')return err('No account was found for that key. Check it, or sign in another way.');
@@ -2617,6 +2621,7 @@ function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
 
   for(const [op,body,of,opts] of todo)ENGINE.append(op,body,of,opts);
   if(r.keylogin){try{await attachKeyLogin(r.keylogin);}catch(e){alert('Your Foldbase is made, but keeping it under your key did not finish: '+(e&&e.message||e)+' You can finish from Settings.');}}
+  if(r.google){try{await googleKeep(r.google);}catch(e){alert('Your Foldbase is made on this device, but it is not in Google yet: '+(e&&e.message||e)+' You can finish in Settings, Sign in.');}}
   refreshLog();D=fold();render();SAVING=null;return true;
  })());}
 // Another device cannot open an address that only works on this computer. A copy running here never routes devices through itself: its links open at
@@ -3406,7 +3411,8 @@ function setVpn(on){const u=((document.getElementById('vpnurl')||{}).value||vpnU
 /* ---- passkeys: open this space with a fingerprint, face or security key instead of typing the password (see passkey.mjs) ---- */
 /* YOUR ACCOUNT: nothing here is an account anywhere. The list of this person's spaces is kept on the relay under a passkey and/or a recovery key (keylogin.mjs). */
 function vAccess(){const KL=window.EODB_KEYLOGIN;if(!KL)return '';
- return '<div class="gt">SIGN IN</div><div class="card"><div class="note u-mb8">On a new device, sign in with your passkey or your recovery key. Neither needs an email or an outside account.</div>'
+ return '<div class="gt">SIGN IN</div><div class="card"><div class="note u-mb8">On a new device, sign in with any of these.</div>'
+  +(typeof vGoogle==='function'?vGoogle():'')
   +(KL.supported()?'<div class="mrow">'+ic('fingerprint')+'<span><b>Passkey</b><div class="note">Your fingerprint, face or screen lock, instead of typing anything.</div></span><button class="b" onclick="addAccountPasskey()">Set up</button></div>':'<div class="note u-mt6">'+esc(feat().passkey.why+' '+feat().passkey.instead)+'</div>')
   +'<div class="mrow">'+ic('key')+'<span><b>Recovery key</b><div class="note">The way back in if you lose your passkey.</div></span><button class="b" onclick="setSec(\'recovery\')">Open</button></div></div>';}
 function vRecoveryKey(){if(!window.EODB_KEYLOGIN)return '';
@@ -3424,7 +3430,8 @@ function keysAtRest(){const pk=window.EODB_PASSKEY,space=openingSpace();if(!pk||
 async function turnCheck(){if(!window.ENGINE||ENGINE.role!=='founder'||!ENGINE.rotationState)return;
  try{let s=await ENGINE.rotationState();
   if(s&&s.refresh.length){const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES,refreshable:true});
-   for(const k of s.refresh)await EODB_KEYLOGIN.saveSpace(EODB_HTTP(relayOfPage(),{spaceKey:k.seed}),{link,label:k.label,role:k.role},k.lock);
+   for(const k of s.refresh.filter(k=>k.google))await googleRefresh(k,link);
+   for(const k of s.refresh.filter(k=>!k.google))await EODB_KEYLOGIN.saveSpace(EODB_HTTP(relayOfPage(),{spaceKey:k.seed}),{link,label:k.label,role:k.role},k.lock);
    await ENGINE.keptRefreshed();s=await ENGINE.rotationState();}
   if(U.keyAt&&s&&s.keyAt!==U.keyAt){U.shareLink=null;U.codeLink=null;}U.keyAt=s&&s.keyAt;   // a link on screen from before a change no longer lets anyone in
   U.turn=s;}catch(e){console.warn('saved ways back in:',e&&e.message||e);}}
@@ -3593,7 +3600,7 @@ const KEEP_MIN=10;   // typed gap: the shortest passphrase for the copy kept in 
 /* a mailbox route needs the person to sign in again (its token ran out and cannot be renewed on its own) */
 function mailNeed(u){if(u.startsWith('outlook:')){const r=EODB_OUTLOOK.parseRoute(u.slice(8));return !r||!EODB_OUTLOOK.canResume(r.clientId);}if(u.startsWith('jmap:'))return !EODB_JMAP.savedToken(u.slice(5));return false;}
 function mailCarrierOf(u){if(u.startsWith('outlook:'))return EODB_OUTLOOK.outlookCarrier(u.slice(8));if(u.startsWith('jmap:'))return EODB_JMAP.jmapCarrier(u.slice(5));throw new Error('not a route that can keep an account list');}
-function routeName(u){if(u.startsWith('nostrbox:'))return 'Public relay ('+u.slice(9).split('#')[0].replace('wss://','')+')';if(u.startsWith('nostr:'))return 'Introduction relay ('+u.slice(6).replace('wss://','').replace('ws://','')+')';if(u.startsWith('webrtc:'))return 'Straight between devices';if(u.startsWith('nearby:'))return 'Phones nearby';if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('outlook:'))return 'Your Microsoft 365 mail';if(u.startsWith('jmap:'))return 'Your Fastmail';if(u.startsWith('gdrive:'))return 'Your Google Drive';if(u.startsWith('matrix:'))return 'Your Matrix server ('+u.slice(7)+')';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
+function routeName(u){if(u.startsWith('nostrbox:'))return 'Public relay ('+u.slice(9).split('#')[0].replace('wss://','')+')';if(u.startsWith('nostr:'))return 'Introduction relay ('+u.slice(6).replace('wss://','').replace('ws://','')+')';if(u.startsWith('webrtc:'))return 'Straight between devices';if(u.startsWith('nearby:'))return 'Phones nearby';if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('outlook:'))return 'Your Microsoft 365 mail';if(u.startsWith('jmap:'))return 'Your Fastmail';if(u.startsWith('gmail:'))return 'Your Google account';if(u.startsWith('gdrive:'))return 'Your Google Drive';if(u.startsWith('matrix:'))return 'Your Matrix server ('+u.slice(7)+')';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
 /* networks: which network and which device this is (a small badge), its details and how to add someone, and the setup wizard (network-ui.mjs, network-plan.mjs). The engine says what is true; this only shows it and asks. */
 let NETC={};
 function netSummary(){const now=Date.now();if(NETC.v&&NETC.d===D&&now-NETC.t<4000)return NETC.v;try{NETC={v:ENGINE.networkSummary(),t:now,d:D};}catch(e){NETC={v:NETC.v||null,t:now,d:D};}return NETC.v;}
@@ -4067,12 +4074,12 @@ async function signInAccount(kind){
  if(kind==='filen'){const c=await askStorage('filen','Your Filen');return c&&EODB_PLACES.filenPlaces(await EODB_SIGNIN.filenLogin(c));}
  return null;}
 /* open a space found in an account: joined while the sign-in is still held, then switched to */
-async function openKeptSpace(link){
+async function openKeptSpace(link,google){
  const B=await waitBoot();
  if(!UNSAVED&&B.rootOf(link)===ENGINE.rootPub){alert('That Foldbase is already open.');return true;}
  const base=B.spaceOf(link)||'Shared';let n=base,i=1;while(listSpaces().includes(n)||(await B.keymodeFor(n))!=null)n=base+(i++===1?' (shared)':' (shared '+i+')');
  const prev=currentSpace(),hadPrev=(await B.keymodeFor(prev))!=null;
- await B.addFromAccount(n,link);rememberSpace(n,hadPrev?prev:null);
+ await B.addFromAccount(n,link,google);rememberSpace(n,hadPrev?prev:null);
  if(FRAMED)switchSpace(n);else location.reload();return true;}
 const spaceChoice=(entries)=>entries.map((e,i)=>[String(i),(e.label||'A space')+(e.role?' ('+e.role+')':'')]);
 /* what an account keeps: nothing found is said and nothing asked; otherwise its password is what opens it, and more than one is chosen from */
@@ -4314,12 +4321,14 @@ let HS=[];   // the items drawn on the desk now, so an icon can say which one it
    asks); "Not now" holds it back until the app is opened again. The password is put on the space where it is (ENGINE.addPassword). ---- */
 function safetyCard(){if(!window.EODB_NUDGE||!window.ENGINE)return '';const r=ENGINE.report();let notNow=false;try{notNow=sessionStorage.getItem('eodb-nudge-later:'+openingSpace())==='1';}catch{}
  let devices=0;try{devices=ENGINE.role==='founder'?ENGINE.devices().length:0;}catch{}
- const n=EODB_NUDGE({keymode:r.keymode,blobKeymode:r.blobKeymode,routes:ENGINE.routeList(),devices,unsaved:UNSAVED,cantSave:!!window.EODB_CANT_SAVE,temporary:!!window.EODB_TEMPORARY,mirror:!!ENGINE.mirror,notNow});
- if(!n.password&&!n.backup)return '';
+ const n=EODB_NUDGE({keymode:r.keymode,blobKeymode:r.blobKeymode,routes:ENGINE.routeList(),devices,unsaved:UNSAVED,cantSave:!!window.EODB_CANT_SAVE,temporary:!!window.EODB_TEMPORARY,mirror:!!ENGINE.mirror,notNow,waysBack:U.turn?U.turn.waysBack:null,copyOld:!!(U.turn&&U.turn.copyOld)});
+ if(!n.password&&!n.backup&&!n.key&&!n.copy)return '';
  const row=(icon,text,btn,act)=>'<div class="mrow">'+ic(icon)+'<span>'+text+'</span><button class="b" onclick="'+act+'">'+btn+'</button></div>';
  return '<div class="card u-mt12" id="safetynote"><div class="fh"><b>Keep this Foldbase safe</b></div>'+
   (n.password?row('key','Add a password or a passkey to encrypt your data.','Add','addPasswordSheet()'):'')+
   (n.backup?row('upload-simple','Add a cloud service to back it up.','Add a backup',"U.sel='profile';U.setsec='backup';render()"):'')+
+  (n.key?row('key','If you lose this device, nothing else opens this Foldbase.','Save a recovery key','downloadRecoveryKey()'):'')+
+  (n.copy?row('warning','A copy you saved no longer opens this Foldbase. Save it again.','Save again','keepWithAccount()'):'')+
   '<div class="u-mt6"><button class="b g" onclick="safetyLater()">Not now</button></div></div>';}
 function safetyLater(){try{sessionStorage.setItem('eodb-nudge-later:'+openingSpace(),'1');}catch{}render();}
 function addPasswordSheet(){

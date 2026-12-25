@@ -379,3 +379,14 @@ button.btn {
   border-radius: 6px;
   cursor: pointer;
 }
+
+/* a card over everything, the first screen too (google-ui.js) */
+.gcard { position: fixed; inset: 0; z-index: 2400; display: flex; padding: 14px; overflow: auto; background: rgba(0, 0, 0, .5); }
+.gcard > .card { margin: auto; width: min(420px, 100%); padding: 16px; }
+.gcard .txt { width: 100%; min-height: 44px; font-size: 16px; }
+.gcard .wide { width: 100%; justify-content: center; min-height: 44px; }
+.gcard .gkway { justify-content: flex-start; text-align: left; margin-bottom: 8px; min-height: 52px; }
+.gkway > span { display: flex; flex-direction: column; min-width: 0; }
+.gkway b { overflow: hidden; text-overflow: ellipsis; }
+.gapp ol { margin: 0 0 12px; padding-left: 20px; }
+.gapp li { margin: 8px 0; }

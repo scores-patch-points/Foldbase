@@ -26,6 +26,8 @@ export const ROUTES = [
     address: 'outlook:<tenant>/<application id>  (tested against a stand-in only, not yet against Microsoft itself)' },
   { scheme: 'jmap', carrier: 'your own Fastmail mailbox (or another listed JMAP host), as sealed messages in a folder that never reaches the inbox (needs an API token)', runtimes: ['browser', 'node'], file: 'app/jmap.mjs', test: 'app/test/mailstore.test.mjs', status: 'kit',
     address: 'jmap:api.fastmail.com  (tested against a stand-in only, not yet against Fastmail itself)' },
+  { scheme: 'gmail', carrier: 'your own Gmail, as sealed messages in a folder that never reaches the inbox (needs your address and a Google app password)', runtimes: ['browser', 'node'], file: 'app/gmail-store.mjs', test: 'app/test/mailstore.test.mjs', status: 'kit',
+    address: 'gmail:<16 random hex>  (this device\'s own: never in the log or a link. Tested against a stand-in, and against Google itself only as far as being refused)' },
   { scheme: 'gdrive', carrier: 'your own Google Drive, as sealed files in the hidden folder Google keeps for the app (only that folder, never the rest of the Drive), through your own Google app (needs its client id and a Google sign-in)', runtimes: ['browser'], file: 'app/gdrive.mjs', test: 'app/test/gdrive.test.mjs', status: 'kit',
     address: 'gdrive:<client id>.apps.googleusercontent.com  (tested against a stand-in only, not yet against Google itself; signs in from a browser tab or the desktop app)' },
   { scheme: 'matrix', carrier: 'your own Matrix server, as sealed bytes in one private room shared by every device signed into the same account (needs your Matrix id and sign-in on each device; the password is never kept)', runtimes: ['browser', 'node'], file: 'app/matrix-shelf.mjs', test: 'app/test/matrix-shelf.test.mjs', status: 'kit',
@@ -52,7 +54,7 @@ export const ROUTES = [
 
 /** The kinds of app. `speaks`: route schemes it can dial. `serves`: route schemes it hosts for others. `files`/`tests`: repo paths, checked to exist. */
 /** the routes a page dials (the web app's, which is also the Mac app window's and the desktop app's: the same page) */
-const PAGE_ROUTES = ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gdrive', 'matrix', 'filen', 'webrtc', 'nostrbox', 'webdav', 'file'];
+const PAGE_ROUTES = ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'gdrive', 'matrix', 'filen', 'webrtc', 'nostrbox', 'webdav', 'file'];
 
 export const APPS = [
   {
@@ -94,7 +96,7 @@ export const APPS = [
     needs: ['Android 10 or later with Bluetooth Low Energy, on both phones', 'to build: the Android SDK and a JDK, as Android Studio installs them (no Gradle, no downloads)'],
     install: ['on the phone, open https://github.com/scores-patch-points/Foldbase/releases/latest/download/foldbase.apk', 'or build it: android/build.sh --release   # android/build/foldbase.apk'],
     run: ['open it on both phones; share the space on one and open its code on the other (android/README.md)'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'filen', 'nearby'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'filen', 'nearby'], serves: [],
     writes: 'every op in the contract below, from its screens', joins: 'opens a foldbase://link code from another phone\'s screen, or a pasted link',
     files: ['android/README.md', 'android/build.sh', 'app/nearby.mjs', 'app/nearby-ui.js'], tests: ['app/test/nearby.test.mjs', 'android/test/shell.test.mjs'],
     limits: ['run on an emulator (Android 14), not yet on a phone; phone to phone not yet run', 'it does not update itself: download it again', 'syncs nearby only while the app is on screen', 'saving files out of the app, recording voice notes and one-file links do not work in it yet'],
@@ -116,7 +118,7 @@ export const APPS = [
     needs: ['Node 18+', 'a directory and a passphrase'],
     install: ['git clone the repo (no npm install: no dependencies)'],
     run: ['node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:1:..."          # join a space', 'node app/headless.mjs --dir ./node --passphrase "$PW" --routes relay:https://host   # found one and print its link', 'add --worker to claim and run due automations', 'add --tor to also reach .onion addresses, or --tor-only to reach nothing except through Tor', 'add --infer [--infer-model gemma2:2b] to run a model on this computer for the space\'s other devices (Ollama at 127.0.0.1:11434; --infer-api openai for llama.cpp, LM Studio, vLLM)', 'add --infer-proxy [11435] to answer as an Ollama on this computer only, with the models the space\'s devices serve: point the Ask chat at it with FOLD_MOUTH_URL=http://127.0.0.1:11435 (app/infer-proxy.mjs)', 'add --infer-agents to that so OpenCode and other agent tools can work through it (app/OPENCODE.md): the files and command output they read are then written into the space'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'direct', 'reticulum', 'lxmf', 'outlook', 'jmap', 'gdrive', 'matrix', 'filen', 'nostrbox', 'webdav'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'direct', 'reticulum', 'lxmf', 'outlook', 'jmap', 'gmail', 'gdrive', 'matrix', 'filen', 'nostrbox', 'webdav'], serves: [],
     writes: 'automation runs, node results and landed rows (with --worker); --note writes one marker entry; notes from allow-listed LXMF senders (with --lxmf-bot); with --infer, what models it serves, its claim on a request and the answer; with --infer-proxy, what is asked of it, as requests', joins: 'yes (--join)',
     files: ['app/headless.mjs', 'app/fs-backend.mjs', 'app/peek.mjs', 'app/tor.mjs', 'app/infer.mjs', 'app/infer-seal.mjs', 'app/keys/con-figure/pq-wrap.mjs', 'app/keys/seg-figure/sealed.mjs', 'app/infer-proxy.mjs', 'app/agent-door.mjs', 'app/agent-fold.mjs'], tests: ['app/test/headless.test.mjs', 'app/test/worker.test.mjs', 'app/test/tor.test.mjs', 'app/test/infer.test.mjs', 'app/test/infer-seal.test.mjs', 'app/test/infer-headless.test.mjs', 'app/test/infer-proxy.test.mjs', 'app/test/agent-door.test.mjs', 'app/test/agent-fold.test.mjs'],
     limits: ['a space it founds is named "eodb" unless --name is given (a joined space takes the link\'s name)', 'with --infer: a request and its answer are entries of the space, sealed so that only the asking device and the device running the model read them; members see which device asked which, the model, when and how long, and the log keeps the sealed copy (a withdrawal hides it, it does not erase); the answer arrives whole, not word by word, and takes as long as the sync routes do (seconds, not milliseconds); a device too old to seal is not asked, and a request it writes is refused; with --infer-proxy, everything the Ask chat is asked to word (the passages it is working with) goes to the device that runs the model, which the chat\'s own local-only reader otherwise never does', 'with --infer-agents: an agent\'s prompt is built from what has been established, not from its whole transcript (agent-fold.mjs), and what is sent is read by the device running the model and kept, sealed, in the space; tool calls are asked for as structured output; nothing streams; with the small local models tried (1.5B to 2B) reading a file worked and editing one often did not'],
@@ -127,7 +129,7 @@ export const APPS = [
     needs: ['Node 18+', 'a directory and a passphrase'],
     install: ['git clone the repo'],
     run: ['node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --port 8852 [--worker] [--write]', 'curl -H "Authorization: Bearer $(cat ./srv/api-token)" http://127.0.0.1:8852/api/tables', 'npx -y -p github:scores-patch-points/Foldbase foldbase serve   # the same, with no clone and no passphrase to choose'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gdrive', 'matrix', 'filen', 'nostrbox', 'webdav'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'gdrive', 'matrix', 'filen', 'nostrbox', 'webdav'], serves: [],
     writes: 'auto-event entries from webhooks, and the runs they trigger; with --write, what the assistant connection writes', joins: 'yes (--join)',
     files: ['app/server.mjs', 'app/connect/api.mjs', 'app/connect/cli.mjs', 'app/relational.mjs', 'app/worker.mjs'], tests: ['app/test/server.test.mjs', 'app/test/api.test.mjs', 'app/test/relational.test.mjs'],
     limits: ['no direct or reticulum routes (the headless node has them)', 'one token with full access to what the server may do: no per-person tokens or scopes', 'answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further', 'webhooks are not rate limited'],
@@ -138,7 +140,7 @@ export const APPS = [
     needs: ['Node 18+ and git', 'an MCP client (Claude Desktop, Claude Code or another)', 'a link to the space, or a relay to make a new one through'],
     install: ['nothing: the client runs it with npx (see README.md)'],
     run: ['FOLDBASE_LINK="eodb-join:..." npx -y -p github:scores-patch-points/Foldbase foldbase-mcp'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'matrix', 'filen', 'nostrbox', 'webdav'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'matrix', 'filen', 'nostrbox', 'webdav'], serves: [],
     writes: 'with FOLDBASE_WRITE=1: tables, fields, rows, cell values, notes, files, forms and collected answers, share links', joins: 'yes (FOLDBASE_LINK, or the join_space tool)',
     files: ['app/connect/mcp.mjs', 'app/connect/tools.mjs', 'app/connect/data.mjs', 'app/connect/session.mjs'], tests: ['app/test/mcp.test.mjs', 'app/test/mcp-package.test.mjs'],
     limits: ['reads no text out of PDF or Word files and calculates no formulas: the app in a browser does both', 'run against a local relay and inbox on one computer, never against a hosted relay', 'tried with a test client, not yet inside Claude Desktop or another assistant'],

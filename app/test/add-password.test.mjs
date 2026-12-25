@@ -237,11 +237,15 @@ test('a change that stopped halfway is finished with the same password and never
 // ---- the nudge --------------------------------------------------------------------------------------------------------------------------------------
 test('the nudge asks only for what is missing, and not where another notice already speaks', () => {
   const alone = { keymode: 'device', blobKeymode: 'device', routes: [], devices: 0 };
-  assert.deepEqual(nudge(alone), { password: true, backup: true });
-  assert.deepEqual(nudge({ ...alone, keymode: 'passphrase', blobKeymode: 'passphrase' }), { password: false, backup: true });
-  assert.deepEqual(nudge({ ...alone, blobKeymode: 'device', keymode: 'passphrase' }), { password: true, backup: true }, 'a change that stopped halfway still asks');
-  assert.deepEqual(nudge({ ...alone, routes: [{ uri: 'relay:https://r.example' }] }), { password: true, backup: false });
-  assert.deepEqual(nudge({ ...alone, devices: 1 }), { password: true, backup: false }, 'another device holds a copy');
-  assert.deepEqual(nudge({ ...alone, routes: [{ uri: 'webrtc:x' }, { uri: 'relay:http://localhost', local: true }] }), { password: true, backup: true }, 'a direct link or a local bridge is not a backup');
-  for (const quiet of [{ unsaved: true }, { cantSave: true }, { temporary: true }, { mirror: true }, { notNow: true }]) assert.deepEqual(nudge({ ...alone, ...quiet }), { password: false, backup: false }, JSON.stringify(quiet));
+  assert.deepEqual(nudge(alone), { password: true, backup: true, key: false, copy: false });
+  assert.deepEqual(nudge({ ...alone, keymode: 'passphrase', blobKeymode: 'passphrase' }), { password: false, backup: true, key: false, copy: false });
+  assert.deepEqual(nudge({ ...alone, blobKeymode: 'device', keymode: 'passphrase' }), { password: true, backup: true, key: false, copy: false }, 'a change that stopped halfway still asks');
+  assert.deepEqual(nudge({ ...alone, routes: [{ uri: 'relay:https://r.example' }] }), { password: true, backup: false, key: false, copy: false });
+  assert.deepEqual(nudge({ ...alone, devices: 1 }), { password: true, backup: false, key: false, copy: false }, 'another device holds a copy');
+  assert.deepEqual(nudge({ ...alone, routes: [{ uri: 'webrtc:x' }, { uri: 'relay:http://localhost', local: true }] }), { password: true, backup: true, key: false, copy: false }, 'a direct link or a local bridge is not a backup');
+  const away = { ...alone, routes: [{ uri: 'relay:https://r.example' }] };
+  assert.equal(nudge({ ...away, waysBack: 0 }).key, true, 'a locked copy nobody else can open brings nothing back');
+  assert.equal(nudge({ ...away, waysBack: 1 }).key, false); assert.equal(nudge({ ...away, waysBack: 0, devices: 1 }).key, false); assert.equal(nudge({ ...alone, waysBack: 0 }).key, false, 'a place first');
+  assert.equal(nudge({ ...away, waysBack: 1, copyOld: true }).copy, true);
+  for (const quiet of [{ unsaved: true }, { cantSave: true }, { temporary: true }, { mirror: true }, { notNow: true }]) assert.deepEqual(nudge({ ...alone, ...quiet }), { password: false, backup: false, key: false, copy: false }, JSON.stringify(quiet));
 });

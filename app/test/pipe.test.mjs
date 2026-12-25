@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { publicSite, serve } from '../pipe/server.mjs';
+import { publicSite, serve, sourceOf } from '../pipe/server.mjs';
 
 const closers = [];
 test.after(async () => { for (const c of closers) await c(); });
@@ -52,3 +52,18 @@ test('too many bytes or too long, and it hangs up', { skip }, async () => {
   const few = await start({ dial: e.dial, limits: { openPerAddress: 1 } }); const a = await connect(few);
   await assert.rejects(connect(few), /refused/); a.ws.close(); await a.closed;
 });
+
+test('an IPv6 line is one visitor, however many of its addresses it uses; look-ups that wait take a place too', { skip }, async () => {
+  assert.equal(sourceOf('2001:db8:1:2:aaaa::1'), sourceOf('2001:db8:1:2:bbbb:0:0:2')); assert.notEqual(sourceOf('2001:db8:1:2::1'), sourceOf('2001:db8:1:3::1')); assert.equal(sourceOf('::ffff:192.0.2.7'), '192.0.2.7'); assert.equal(sourceOf('192.0.2.7'), '192.0.2.7');
+  const e = await echo(), never = () => new Promise(() => {}), url = await start({ dial: e.dial, sites: true, look: never, limits: { openPerAddress: 2 } });
+  const waiting = [1, 2].map(() => new WebSocket(`${url}a.example.com:443`)); await wait(); await assert.rejects(connect(url), /refused/); for (const w of waiting) w.close();
+});
+
+test('a far end that does not read makes the page wait: nothing piles up in the pipe', { skip }, async () => {
+  let socket; const deaf = net.createServer((c) => { socket = c; c.pause(); }); await new Promise((r) => deaf.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => { socket?.destroy(); deaf.close(r); }));
+  const url = await start({ dial: () => net.connect(deaf.address().port, '127.0.0.1'), limits: { bytes: 64 * 1024 * 1024 } }), c = await connect(url), piece = new Uint8Array(64 * 1024);
+  for (let i = 0; i < 400; i++) c.ws.send(piece); await wait(1500);
+  assert.ok(c.ws.bufferedAmount > 5 * 1024 * 1024, `the page still holds ${c.ws.bufferedAmount} of 25 MB`); c.ws.close();
+});
+
+test('one huge frame is refused', { skip }, async () => { const e = await echo(), c = await connect(await start({ dial: e.dial })); c.ws.send(new Uint8Array(400 * 1024)); await c.closed; assert.equal(e.got.length, 0); });

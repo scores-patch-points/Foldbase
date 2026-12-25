@@ -30,6 +30,7 @@ import { relayCalls } from './relay.mjs';
 import { claimsFileFrom } from './relay-claims.mjs';
 import { fromVars } from './limits.mjs';
 import { fromVars as workFromVars } from './relay-work.mjs';
+import { piping } from './pipe/server.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
@@ -275,7 +276,15 @@ const server = http.createServer((req, res) => {
 // the bundled OpenCode server is this server's child, so it goes when this one does; a found one is not ours to stop
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { OC?.stop?.(); process.exit(0); });
 
-relay.push.attach(server, { gate: GATE, trustProxy: TRUST_PROXY });
+// The page's own sealed lines (Gmail by app password, feeds from sites that refuse a browser) leave from this computer, not through anybody's pipe: only for a page opened on this computer, from this address.
+const LINES = piping({ sites: true });
+export function ownLine(req, socket, lines = LINES) {
+  const where = String(req.url || '').split('?')[0]; if (!where.startsWith('/pipe/')) return false;
+  const host = String(req.headers.host || ''), name = host.replace(/:\d+$/, ''), near = /^(::1|127\.|::ffff:127\.)/.test(req.socket?.remoteAddress || '');   // regex-ok: a port, a loopback address
+  if (!near || req.headers['x-forwarded-for'] || !['localhost', '127.0.0.1', '[::1]'].includes(name) || req.headers.origin !== `http://${host}`) socket.destroy(); else lines.upgrade(req, socket, where.slice('/pipe/'.length));
+  return true;
+}
+relay.push.attach(server, { gate: GATE, trustProxy: TRUST_PROXY, other: ownLine });
 
 export { server };
 

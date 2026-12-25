@@ -29,6 +29,8 @@ import * as Ap from './ap.mjs';
 import * as At from './atproto.mjs';
 import { outlookCarrier } from './outlook.mjs';
 import { jmapCarrier } from './jmap.mjs';
+import { gmailRoute } from './gmail-store.mjs';
+import { googlePlace } from './google-login.mjs';
 import { driveCarrier } from './gdrive.mjs';
 import { matrixCarrier, matrixSession } from './matrix-shelf.mjs';
 import { filenRoute, filenSession } from './filen.mjs';
@@ -284,7 +286,7 @@ export function admission(inner, h, keptFn, roots = {}) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {} } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {}, google = null } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
@@ -314,8 +316,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const keyed = (uri) => boxedBase(uri) !== null || openBox(uri) || uri.startsWith('nostrbox:');   // a public Nostr relay as a place: its name there is made from the key
   // keys for relays that let only their owner start a box: kept with this device's secrets, never in the log or a link
   let relayKeys = {}; try { const v = await store.getSecret('relay-keys'); if (v) relayKeys = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
+  const isGmail = (uri) => String(uri).startsWith('gmail:') && gmailRoute(String(uri).slice('gmail:'.length));
   // routes that exist only on THIS device (a bridge on 127.0.0.1 with its own token): kept with this device's secrets, never in the log, a link or a file. Another member could not use one, and the token is nobody else's.
-  let localRoutes = []; try { const v = await store.getSecret('local-routes'); if (v) localRoutes = JSON.parse(td.decode(v)).filter(isLoopbackRoute); } catch (e) { /* none */ }
+  let localRoutes = []; try { const v = await store.getSecret('local-routes'); if (v) localRoutes = JSON.parse(td.decode(v)).filter((u) => isLoopbackRoute(u) || isGmail(u)); } catch (e) { /* none */ }
+  // the person's own Google account as a place (gmail-store.mjs): { id, address, pass }, in this device's sealed store and nowhere else. `google` hands one over when a space is opened by a way in kept there.
+  let googleIn = null; try { const v = await store.getSecret('google-signin'); if (v && v.length) googleIn = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
+  if (google) { googleIn = { id: google.id, address: google.address, pass: google.pass }; await store.putSecret('google-signin', te.encode(JSON.stringify(googleIn))); if (!localRoutes.includes(`gmail:${google.id}`)) { localRoutes.push(`gmail:${google.id}`); await store.putSecret('local-routes', te.encode(JSON.stringify(localRoutes))); } }
   // what this device is (a node, or a server that stays on and keeps a full copy) and what the places only this device has are for: kept with this device's secrets
   let nodeRole = 'node'; try { const v = await store.getSecret('node-role'); if (v && td.decode(v) === 'server') nodeRole = 'server'; } catch (e) { /* none */ }
   let localRoles = {}; try { const v = await store.getSecret('place-roles'); if (v) { const o = JSON.parse(td.decode(v)); for (const [u, r] of Object.entries(o)) if (r === 'dead-drop' || r === 'personal') localRoles[u] = r; } } catch (e) { /* none */ }
@@ -326,7 +332,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // A link may only ever fill an EMPTY space: opening one over a space that already holds keys or entries would turn that space into the
   // link maker's guest and send them everything in it.
   if (!share && join && (store.list().length || await store.getSecret('root-seed'))) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link cannot be opened into a space that already holds your data'); }
-  if (!share && join && !file && parseJoin(join).routes.every(isHand)) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link goes with a file: open the file instead'); }
+  if (!share && join && !file && !google && parseJoin(join).routes.every(isHand)) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link goes with a file: open the file instead'); }
   // A link's end, checked here only as a courtesy to whoever opens it late: an app can leave this out. What closes an ended link is the change of key (closeDoors).
   if (!share && join && !file) { const ends = parseJoin(join).ends; if (ends && Date.parse(ends) < Date.now()) { store.close(); blobStore.close(); throw new core.PharosError('LINK_ENDED', 'this link has ended: ask for a new one'); } }
   if (!share && join) { const j = parseJoin(join); try { var keptScope = A.parseInvite(j.invite).scope || []; if (!(keptScope.length === 1 && keptScope[0] === '*') && keptScope.length) { var kp = keptScope.filter(function (s) { return typeof s === 'string'; }); var kw = kp.filter(function (s) { return s.indexOf('ws:') === 0 && s.indexOf(':', 3) < 0; }).map(function (s) { return s.slice(3); }); kept = { dbs: kw.slice(), prefixes: kp }; await store.putSecret('kept-scopes', te.encode(JSON.stringify(kept))); } } catch (e) { /* a bad invite fails the join itself */ } share = { role: 'guest', routes: j.routes, key: j.key, root: j.root, invite: j.invite, ...(j.space ? { space: j.space } : {}), ...(j.keys && j.keys.length ? { oldKeys: j.keys } : {}), ...(readEras(j.eras).length ? { eras: readEras(j.eras) } : {}), ...(j.name ? { joinName: j.name } : {}), ...(j.pin ? { pin: j.pin } : {}) }; await store.putSecret('share', te.encode(JSON.stringify(share))); }
@@ -575,6 +581,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     nostrbox: (uri) => (share && share.key ? shelfUnder(uri, share.key) : null),   // a public Nostr relay that keeps the sealed changes (nostr-shelf.mjs)
     outlook: (uri) => outlookCarrier(uri.slice('outlook:'.length)),   // the person's own Microsoft 365 / Outlook mailbox, through Graph
     jmap: (uri) => jmapCarrier(uri.slice('jmap:'.length)),   // a JMAP mailbox (Fastmail)
+    gmail: (uri) => googlePlace(uri.slice('gmail:'.length), () => (googleIn && uri === `gmail:${googleIn.id}` ? googleIn : null)),   // a folder of the person's own Gmail, by app password (gmail-store.mjs)
     gdrive: (uri) => driveCarrier(uri.slice('gdrive:'.length)),   // the person's own Google Drive, in the app's hidden folder, through their own Google app (gdrive.mjs)
     matrix: (uri) => matrixRoute(uri.slice('matrix:'.length)),   // the person's own Matrix server, as sealed bytes in one private room (matrix-shelf.mjs); sign in on each device with the same account
     filen: (uri) => filenRoute(() => space.view()),   // one folder of the person's Filen; the sign-in is in the space, never in the route
@@ -1132,7 +1139,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     try { await syncKeys(r, keyHex, held); } catch (e) { /* a route that cannot take or remove a key now is asked again next time */ }
     return sent + (await getBlobs(r, keyHex, r.raw.fetchable ? objectNames(await r.raw.fetchable()) : names, placed, held));
   }
-  const placeName = (uri) => { if (uri.startsWith('outlook:')) return 'Microsoft 365'; if (uri.startsWith('jmap:')) return 'Fastmail'; if (uri.startsWith('gdrive:')) return 'Google Drive'; const m = /https?:\/\/([^/\s#?]+)/.exec(uri); return m ? m[1] : uri.split(':')[0]; };   // regex-ok: the host in an address
+  const placeName = (uri) => { if (uri.startsWith('outlook:')) return 'Microsoft 365'; if (uri.startsWith('jmap:')) return 'Fastmail'; if (uri.startsWith('gmail:')) return 'Google'; if (uri.startsWith('gdrive:')) return 'Google Drive'; const m = /https?:\/\/([^/\s#?]+)/.exec(uri); return m ? m[1] : uri.split(':')[0]; };   // regex-ok: the host in an address
   /** the files that did not get through: { hash, name, uri, where, to: 'send' | 'get', why }. A file since deleted is not listed. */
   const fileProblems = () => {
     const b = blobApiRef; if (!b || !share || !stuck.size) return [];
@@ -1823,7 +1830,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (here) return { name, type, size: here.bytes.length, live: still, read: async (from, to) => here.bytes.slice(Math.max(0, from), Math.max(0, to)) };
       // every place that may hold it is read as one: pieces come from whichever answers soonest. A backup (Filen, a mailbox)
       // is asked only for what nothing else has: other devices and the person's own relay or mailbox come first.
-      const backup = (uri) => uri.startsWith('filen:') || uri.startsWith('outlook:') || uri.startsWith('jmap:') || uri.startsWith('gdrive:');
+      const backup = (uri) => uri.startsWith('filen:') || uri.startsWith('outlook:') || uri.startsWith('jmap:') || uri.startsWith('gmail:') || uri.startsWith('gdrive:');
       if (keyHex) {
         const every = (await routes()).filter((r) => r.raw), from = (rs) => N.manyCarrier(rs.map((r) => ({ raw: r.raw, key: r.uri, backup: backup(r.uri) || !!(suspects && suspects.waitFor(r.uri) > 0) })), { memory: sourceMemory });
         const all = from(every);
@@ -2040,6 +2047,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await setUp(rs);
       if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId, loose: !refreshable }; await saveShare(); signNow(); await syncOnce(); }
       else if (!refreshable && share.own.loose === false) { share.own.loose = true; await saveShare(); }
+      if (!refreshable && share.copyOld) { delete share.copyOld; await saveShare(); }   // the new copy is this one
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.own.invite, pin: share.own.entry, keys: share.oldKeys || [], eras: era.forLink() });
     },
     /** a link for ONE device, named before it is shown: never cached, good for ten minutes, and its name travels with it so the
@@ -2367,6 +2375,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!share) await setUp(first);
       const fresh = !share.routes.includes(uri) || (share.dropped || []).includes(uri);
       if (!share.routes.includes(uri)) share.routes.push(uri);
+      if (fresh) share.refreshDue = true;   // a saved way in names the places there were when it was saved
       share.dropped = (share.dropped || []).filter((u) => u !== uri);
       if (!learned().includes(uri)) Loc.announce(h, { scope: 'space', uri });
       await saveShare(); if (care && fresh) care.added(uri);
@@ -2418,7 +2427,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** a route for THIS device only: an address only this computer can reach (a bridge on 127.0.0.1, with its own token). It is kept with this device's secrets and is never announced in the log, put in a link or a file. A guest may have one too: it announces nothing. */
     async addLocalRoute(uri, first = []) {
-      if (!isLoopbackRoute(uri)) throw new core.PharosError('BAD_ROUTE', 'a route for this device only must be an address on this computer (127.0.0.1)');
+      if (!isLoopbackRoute(uri) && !(isGmail(uri) && googleIn && uri === `gmail:${googleIn.id}`)) throw new core.PharosError('BAD_ROUTE', 'a route for this device only must be an address on this computer (127.0.0.1)');
       if (!share) await setUp(first);
       const fresh = !localRoutes.includes(uri);
       if (fresh) localRoutes.push(uri);
@@ -2430,6 +2439,23 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!localRoutes.includes(uri)) return false;
       localRoutes = localRoutes.filter((u) => u !== uri); made.delete(uri);
       await store.putSecret('local-routes', te.encode(JSON.stringify(localRoutes))); return true;
+    },
+    /** this device's Google sign-in for this space: { id, address, pass }, or null */
+    google() { return googleIn ? { ...googleIn } : null; },
+    /** keep this space in a folder of the person's own Gmail: from this device only. The same `id` again with a new app password replaces the old one. */
+    async setGoogle({ id, address, pass }, first = []) {
+      if (!gmailRoute(id)) throw new core.PharosError('BAD_ROUTE', 'a Google place is named by its number');
+      if (googleIn && googleIn.id !== id) await this.dropGoogle();
+      googleIn = { id, address: String(address), pass: String(pass) };
+      await store.putSecret('google-signin', te.encode(JSON.stringify(googleIn)));
+      const uri = `gmail:${id}`; memory.drop(uri); routeHealth.delete(uri);
+      await this.addLocalRoute(uri, first);
+    },
+    /** forget it here. What is in the mailbox stays there, and only Google can end the app password. */
+    async dropGoogle() {
+      if (!googleIn) return; const uri = `gmail:${googleIn.id}`, had = made.get(uri);
+      googleIn = null; await store.putSecret('google-signin', new Uint8Array(0));
+      await this.removeLocalRoute(uri); routeHealth.delete(uri); had?.close?.();
     },
     /** the routes only this device has */
     localRoutes() { return [...localRoutes]; },
@@ -2517,7 +2543,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (share.routes.filter((u) => u !== uri && !isHand(u) && !u.startsWith('nostr:')).length === 0) throw new core.PharosError('LAST_ROUTE', 'this is the only route');
       if (organ) await organ.reclaim({ uri, reason: 'taken off this space' }).catch(() => {});   // while it still answers: what only it holds goes elsewhere first, and what it would leave with one copy goes to a place held in reserve
       const erased = erase ? await space.eraseFrom(uri) : undefined;
-      share.routes = share.routes.filter((u) => u !== uri); share.dropped = [...new Set([...(share.dropped || []), uri])]; made.delete(uri); routeHealth.delete(uri); memory.drop(uri); await saveShare();
+      share.routes = share.routes.filter((u) => u !== uri); share.dropped = [...new Set([...(share.dropped || []), uri])]; share.refreshDue = true; made.delete(uri); routeHealth.delete(uri); memory.drop(uri); await saveShare();
       return erased;
     },
     /**
@@ -2961,13 +2987,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async rotationState() {
       if (guest || !share) return null;
       const refresh = share.refreshDue ? await savedBoxes() : [];
-      return { keyAt: share.keyAt || null, ...judged(), refresh };
+      return { keyAt: share.keyAt || null, ...judged(), refresh, waysBack: (await savedBoxes()).length + (share.own && share.own.loose ? 1 : 0), copyOld: !!share.copyOld };
     },
     /** a way back in this device can write again after a change of key: the account box it was saved in (keylogin.mjs accountOf), kept in this device's sealed store */
-    async rememberKept({ seed, lock, label = '', role = '' }) {
-      const all = (await savedBoxes()).filter((k) => k.lock !== lock);
-      await store.putSecret('kept-accounts', te.encode(JSON.stringify([...all, { seed, lock, label, role }])));
+    async rememberKept({ seed, lock, label = '', role = '', google = '' }) {   // `google`: the name of the way in kept in the person's Google account (google-login.mjs); there is one
+      const all = (await savedBoxes()).filter((k) => (google ? !k.google : k.google || k.lock !== lock));
+      await store.putSecret('kept-accounts', te.encode(JSON.stringify([...all, { seed, lock, label, role, ...(google ? { google } : {}) }])));
     },
+    /** the way in this device saved with Google: { google: its name, lock, label }, or null */
+    async keptGoogle() { return (await savedBoxes()).find((k) => k.google) || null; },
     async keptRefreshed() { if (share && share.refreshDue) { share.refreshDue = false; await saveShare(); } },
     /** how many epochs this device still carries. Metadata, not keys: the count, and the current key id. */
     keyRing() { return { depth: share ? 1 + (share.oldKeys || []).length : 1, current: share ? keyId(share.key) : null, rotated: !!(share && share.rotated) }; },
@@ -3397,6 +3425,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   function waitingDevices() { return eraReaders().filter((d) => !d.ready).map((d) => { const x = space.devices().find((y) => y.pub === d.pub) || {}; return { pub: d.pub, name: x.device || x.name || '' }; }); }
   function judged() { return Turn.judge({ keyAt: share.keyAt || Date.now(), linkAt: share.linkAt, own: share.own, waiting: waitingDevices(), stranded: !placesNow().length && eraReaders().length > 0, now: Date.now(), ...rotation }); }
   async function savedBoxes() { try { const v = await store.getSecret('kept-accounts'); return v ? JSON.parse(td.decode(v)) : []; } catch (e) { return []; } }
+  /** what any change of key leaves to do: the saved ways in still hold the old one. Those this device can write again, it does (rotationState, turnCheck). A copy handed out with no record of where it went cannot be: `copyOld` is so the person can be told. */
+  function waysOld() { return { refreshDue: true, ...(share.copyOld || (share.own && share.own.loose) ? { copyOld: true } : {}) }; }
   /** the move itself, for a change that takes nobody out. The key to come is kept BEFORE anyone is told of it, so a stop anywhere is finished (finishTurn) with the same key and never a second one:
    *  two changes from one key would leave the devices that follow the first on a key this one never holds. */
   async function turnKey() {
@@ -3420,8 +3450,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
     const { pendingKey, pendingRemoval, ...full } = share;
     // a removal cut off here also ends every link made before, as takeOut does: their invitations are already taken back in the log
-    const was = pendingRemoval ? { role: 'founder', routes: full.routes, dropped: full.dropped, root: full.root, space: full.space, box: 1, skip: full.skip, handover: full.handover, oldKeys: full.oldKeys, scrub: [...(full.oldKeys || []), oldKey].slice(-KEY_RING).map((key) => ({ key, done: [] })), eras: full.eras || [], assistants: full.assistants, sponsors: { links: {}, entered: (full.sponsors || {}).entered || {} } } : full;
-    share = { ...was, key: next, keyAt: Date.now(), rotated: true, ...(was.own ? { own: { ...was.own, loose: false }, refreshDue: true } : {}), skip: [...old], handover: [...(was.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(was.oldKeys || []), oldKey].slice(-KEY_RING) };
+    const was = pendingRemoval ? { role: 'founder', routes: full.routes, dropped: full.dropped, root: full.root, space: full.space, box: 1, skip: full.skip, handover: full.handover, oldKeys: full.oldKeys, added: full.added, scrub: [...(full.oldKeys || []), oldKey].slice(-KEY_RING).map((key) => ({ key, done: [] })), eras: full.eras || [], assistants: full.assistants, sponsors: { links: {}, entered: (full.sponsors || {}).entered || {} } } : full;
+    share = { ...was, key: next, keyAt: Date.now(), rotated: true, ...(was.own ? { own: { ...was.own, loose: false } } : {}), ...waysOld(), skip: [...old], handover: [...(was.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(was.oldKeys || []), oldKey].slice(-KEY_RING) };
     await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
     signNow(); recompute();
   }
@@ -3511,7 +3541,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const handed = core.entries(h).filter((e) => String(e.by).startsWith(MINE) && (!had.has(e.id) || INFRA.has(e.kind) || (e.of || []).some((id) => capIds.has(id)))).map((e) => e.id);
     const old = new Set(share.skip || []);
     for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
-    share = { role: 'founder', routes: share.routes, dropped: share.dropped, added: share.added, root: share.root, space: share.space, key: next, keyAt: Date.now(), box: 1, rotated: true, stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), scrub: [...(share.oldKeys || []), oldKey].slice(-KEY_RING).map((key) => ({ key, done: [] })), eras: share.eras || [], assistants: keep.filter((d) => d.assistant).map((d) => d.pub), sponsors: { links: {}, entered } };
+    share = { role: 'founder', routes: share.routes, dropped: share.dropped, added: share.added, root: share.root, space: share.space, key: next, keyAt: Date.now(), box: 1, rotated: true, ...waysOld(), stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), scrub: [...(share.oldKeys || []), oldKey].slice(-KEY_RING).map((key) => ({ key, done: [] })), eras: share.eras || [], assistants: keep.filter((d) => d.assistant).map((d) => d.pub), sponsors: { links: {}, entered } };
     await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
     let relock = { relocked: [], skipped: planned.skipped };
     try { const a = await space.applyRelock(planned.plans); relock = { relocked: a.relocked, skipped: [...planned.skipped, ...a.skipped] }; } catch (e) { relock.skipped.push({ name: '*', why: String((e && e.message) || e).slice(0, 80) }); }

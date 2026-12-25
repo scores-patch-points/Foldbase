@@ -33,6 +33,7 @@ export const PLACE_KINDS = {
   lxmf: K('lxmf', 'Radio mesh (messages)', 'everyone', 'dead-drop', 'Store-and-forward over Reticulum: members collect what was left for them.'),
   outlook: K('outlook', 'Microsoft 365', 'same-account', 'personal', 'A folder in one Microsoft mailbox. Only devices signed in to that account can use it.'),
   jmap: K('jmap', 'Fastmail', 'same-account', 'personal', 'A folder in one Fastmail account. Only devices signed in to that account can use it.'),
+  gmail: K('gmail', 'Google', 'same-account', 'personal', 'A folder in one Gmail account. Only devices signed in to that account can use it.'),
   gdrive: K('gdrive', 'Google Drive', 'same-account', 'personal', 'The hidden app folder in one Google Drive, reached through your own Google app. Only devices signed in to that account can use it.'),
   webdav: K('webdav', 'Network folder (WebDAV)', 'same-account', 'personal', 'A folder on your Nextcloud, NAS or other WebDAV server. Only devices that have its sign-in can use it.'),
   matrix: K('matrix', 'Matrix', 'same-account', 'personal', 'A private room on your own Matrix server. Only devices signed in to the same account can use it.'),
