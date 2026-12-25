@@ -12,7 +12,7 @@ function load(over = {}) {
     U: {}, ENGINE: { mirror: false, standing: function () { return []; } },
     document: { querySelector: function () { return null; }, querySelectorAll: function () { return []; } },
     alert: function () {}, window: {}, linkBase: function () { return null; }, NO_LINK: 'no link',
-    DEFAULT_ROUTES: [],
+    codeReady: async () => {}, DEFAULT_ROUTES: [],
   };
   const ctx = vm.createContext(Object.assign(base, over));
   vm.runInContext(read('scope-ui.js') + '\n;globalThis.api = { scopeLabel, scopeForDevice, scopeNames, makeSignInLink, deviceScopeSuffix, picker: typeof scopePickerHtml };', ctx);

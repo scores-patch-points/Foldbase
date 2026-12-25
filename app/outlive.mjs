@@ -20,9 +20,9 @@ export function outlive({ places = [], reach = '', people = 1, direct = false, d
   const good = places.filter(serves), theirs = good.filter((p) => !isOurs(p.uri)), companies = (l) => new Set(l.map((p) => operatorOf(p.uri)));
   const bridges = places.filter((p) => p.ok !== false && placeKind(p.uri).reaches === 'bridge').length, home = !!reach && places.some((p) => p.uri === reach && p.ok !== false);
   const n = companies(theirs).size, all = companies(good).size, few = [home && 'while the computer that is a server is on', bridges && 'between devices that have the same folder or bridge', direct && 'while two devices are on together'].filter(Boolean);
-  const ours = n >= 2 ? { level: 'yes', say: `Yes. ${n} places that are not Foldbase\u2019s keep it in step.` } : n === 1 ? { level: 'some', say: 'Yes, through one place. Add another, so that it does not hang on that one.' }
-    : few.length ? { level: 'some', say: `Only ${few.join(', or ')}.` } : { level: 'no', say: 'Not yet. Your devices keep what they have, but could no longer reach each other.' };
-  const company = all >= 2 ? { level: 'yes', say: `Yes. It is kept with ${all} different companies or people.` } : few.length ? { level: 'some', say: `Only ${few.join(', or ')}.` } : { level: 'no', say: all ? 'Not yet. Everything goes through one company.' : 'Not yet. No place is answering.' };
-  const internet = { level: 'some', say: devices > 1 ? 'You can go on working. Two devices on the same Wi-Fi can be joined with a code, or you can carry a file.' : 'You can go on working, and it syncs when the internet is back.' };
+  const ours = n >= 2 ? { level: 'yes', say: `Yes, through ${n} other places.` } : n === 1 ? { level: 'some', say: 'Yes, through one other place.' }
+    : few.length ? { level: 'some', say: `Only ${few.join(', or ')}.` } : { level: 'no', say: 'Not yet. Each device keeps its copy.' };
+  const company = all >= 2 ? { level: 'yes', say: `Yes. ${all} others keep it.` } : few.length ? { level: 'some', say: `Only ${few.join(', or ')}.` } : { level: 'no', say: all ? 'Not yet. Everything goes through one company.' : 'Not yet. No place is answering.' };
+  const internet = { level: 'some', say: devices > 1 ? 'Keep working. Join by code on the same Wi-Fi, or carry a file.' : 'Keep working. It syncs when it is back.' };
   return { ours, company, internet };
 }

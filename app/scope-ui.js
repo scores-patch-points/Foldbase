@@ -43,6 +43,7 @@ async function makeSignInLink(mirror, name) {
   U.codeKind = mirror ? 'mirror' : 'full';
   if (!window.EODB_SHELL && !linkBase()) { alert(NO_LINK); return null; }
   try {
+    await codeReady(() => (ENGINE.report().share ? null : ENGINE.share({ routes: DEFAULT_ROUTES })));
     return await ENGINE.deviceLink({ routes: DEFAULT_ROUTES, name: name, mirror: !!mirror });
   } catch (e) { alert(e && e.message || e); return null; }
 }

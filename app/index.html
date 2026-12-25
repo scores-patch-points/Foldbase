@@ -3781,7 +3781,8 @@ async function checkDevice(pub){
 let BESIDE=null,BESIDE_REPLY='',BESIDE_CAM=null,JOIN_CAM=null;
 const besideSay=(t,bad)=>{const e=document.getElementById('besidesays');if(e)e.innerHTML='<div class="note'+(bad?' wwarn':'')+'">'+esc(t)+'</div>';};
 async function qrFor(text){try{return await qrUrl(text,{margin:2,width:560,errorCorrectionLevel:'M'});}catch(e){return await qrUrl(text,{margin:2,width:560,errorCorrectionLevel:'L'});}}
-function besideStop(){if(BESIDE_CAM){BESIDE_CAM.stop();BESIDE_CAM=null;}chirpStop();const h=BESIDE;BESIDE=null;if(h)h.cancel();}
+let BESIDE_RUN=0;   // closing the sheet while the code is being made ends that too
+function besideStop(){BESIDE_RUN++;if(BESIDE_CAM){BESIDE_CAM.stop();BESIDE_CAM=null;}chirpStop();const h=BESIDE;BESIDE=null;if(h)h.cancel();}
 function besideClose(){besideStop();closeM();}
 /* the code on the screen is a short address a phone's own camera opens. What it stands for (the invite, and later the other device's answer) waits on the relay, locked under the part after the #, once each and for ten
    minutes (link.mjs). Null when that cannot be done (no internet, no relay, no address another device can open): the sheet then shows the long code, which needs none of them. */
@@ -3806,7 +3807,7 @@ async function besideOpen(){
   if(!fd.ok){alert(fd.why+' '+fd.instead);return;}
   try{
     besideStop();openSheet('<div class="note">'+esc(C.making)+'</div>');window.KEEP_CLOSE=besideStop;
-    const h=await ENGINE.besideStart({routes:DEFAULT_ROUTES});BESIDE=h;   // the relay is where the two meet if they cannot connect straight
+    const run=++BESIDE_RUN;await codeReady(()=>ENGINE.besideReady({routes:DEFAULT_ROUTES}));if(run!==BESIDE_RUN)return;const h=await ENGINE.besideStart({routes:DEFAULT_ROUTES});if(run!==BESIDE_RUN){h.cancel();return;}BESIDE=h;   // the relay is where the two meet if they cannot connect straight
     h.short=await besideShort(h.code);if(BESIDE!==h)return;
     openSheet(EODB_NETUI.besideHtml({short:!!h.short,canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
     try{const q=document.getElementById('besidesas');if(q&&window.EODB_BESIDE)q.textContent=await window.EODB_BESIDE.sasOf(h.code);}catch{}
@@ -3818,6 +3819,7 @@ async function besideOpen(){
 }
 /* every way to get this space onto another device, in one chooser: beside you (no internet), a sign-in link (needs an https relay this copy can be reached at), or a sealed file */
 function addDeviceSheet(){
+ reachWarm();
  const link=linkBase();
  const way=(ok,icon,name,line,go)=>'<button class="b'+(ok?'':' g')+'" style="width:100%;justify-content:flex-start;margin-top:8px" '+(ok?'onclick="closeM();'+go+'"':'disabled')+'>'+ic(icon)+' '+esc(name)+'</button><div class="note" style="margin:0 0 6px 2px">'+esc(line)+'</div>';
  openSheet('<div class="fh u-mb6"><h2>Add a device</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'

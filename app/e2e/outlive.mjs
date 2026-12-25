@@ -20,6 +20,13 @@ try {
     await b.run(`reachKeep().then(()=>render())`, 60000);
     ok('it set itself up, with nothing pressed', await b.until(`document.getElementById('outliveways').textContent.includes('home-one.lhr.life')`, 40000), await b.run('JSON.stringify([REACH.now,REACH.error])'));
     ok('its boxes were named before the address was told', (await b.run('__asked.length')) > 0); ok('the address is in the log, not in a link', await b.run(`(async()=>ENGINE.routeList().some(r=>r.uri==='relay:https://home-one.lhr.life')&&!(await ENGINE.share({})).includes('home-one'))()`, 60000));
+    // the code to scan leads here first, with the relay behind it
+    const first = (l) => `(async()=>{const {parseJoin}=await import('./engine.mjs');const r=parseJoin(${l}).routes;return r[0]==='relay:https://home-one.lhr.life'&&r.includes(window.EODB_ROUTES[0])})()`;
+    ok('a sign-in code leads to this computer first', await b.run(`(linkBase=()=>'https://app.example/',true)`) && await b.run(first(`await makeSignInLink(false,'phone')`), 60000));
+    await b.run(`addDeviceSheet();besideOpen().then(()=>{window.__beside=1})`, 5000).catch(() => {}); ok('so does the code beside, and it can be drawn', await b.until(`(()=>{const i=document.getElementById('besideqr');return !!i&&i.src.startsWith('data:image')&&i.naturalWidth>0})()`, 40000), await b.run(`document.body.innerText.slice(-300)`));
+    ok('and it names this computer first', await b.run(`(async()=>{const B=await import('./keys/ins-figure/beside.mjs');const {parseJoin}=await import('./engine.mjs');const x=(B.readInvite||B.parseInvite||B.openInvite)(BESIDE.code);const r=parseJoin(x.link).routes;return r[0]==='relay:https://home-one.lhr.life'&&r.length>1&&r.length<4})()`));
+    if (pics) { await sleep(300); const r = await b.cdp.send('Page.captureScreenshot', { format: 'png' }, b.s); fs.writeFileSync(path.join(pics, `code-${shape}.png`), Buffer.from(r.data, 'base64')); }
+    await b.run(`besideClose()`);
     // public relays: on by themselves only for a space that already goes over the internet, once, and never after they were turned off
     ok('a space kept on this computer is not sent to public relays', await b.run(`(async()=>{await publicKeep();return ENGINE.shelves().ever===false&&!publicOn()})()`));
     ok('a public address of its own does not change that', await b.run(`goesOut()===false`));
