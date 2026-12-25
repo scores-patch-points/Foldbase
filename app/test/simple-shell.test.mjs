@@ -113,7 +113,7 @@ test('"Up to date" is said only when every device in the engine\'s own report is
 });
 
 test('what is wrong is said first, and in this order: not saved, erased on closing, removed, then the network', () => {
-  assert.equal(status(OK, ['self', 'in-sync'], { unsaved: true }).say, 'Nothing is saved yet');
+  assert.equal(status(OK, ['self', 'in-sync'], { unsaved: true }).say, 'Nothing here yet');
   assert.equal(status(OK, ['self', 'in-sync'], { cantSave: true }).say, 'This browser cannot save');
   assert.equal(status(OK, ['self', 'in-sync'], { temporary: true }).say, 'Erased when the browser closes');
   assert.equal(status({ ...OK, lastError: 'disk' }, ['self', 'in-sync']).say, 'Not saved');
@@ -121,15 +121,16 @@ test('what is wrong is said first, and in this order: not saved, erased on closi
   assert.equal(status({}, null).say, 'Only on this device');
   assert.equal(status({ share: { routesUp: 1, pending: 1 } }, ['self', 'in-sync']).say, '1 change not sent yet');
   assert.equal(status({ share: { routesUp: 0 } }, ['self', 'in-sync']).say, 'Reconnecting\u2026');
-  for (const s of [status({}, null, { unsaved: true }), status({ share: { removed: true } }, null), status({ lastError: 'x' }, null)]) assert.equal(s.tone, 'warn');
+  for (const s of [status({ share: { removed: true } }, null), status({ lastError: 'x' }, null)]) assert.equal(s.tone, 'warn');
+  assert.equal(status({}, null, { unsaved: true }).tone, 'off', 'nothing made is nothing wrong');
 });
 
 test('the warnings about lost work, a removed device and a browser that cannot save are still drawn', () => {
   assert.ok(raw.includes('This browser cannot save.</b> Your work will be lost when you close this page.') && raw.includes('This window forgets.</b>'));
   assert.ok(raw.includes('This device was removed') && raw.includes("(wasRemoved()?'<div class=\"mirrorbar\">'"));
   assert.ok(raw.includes("'Not saved: '+(r.lastError"));
-  const row = shell({ ctx: { UNSAVED: true } }).run('meRow()'); assert.ok(text(row).includes('Nothing is saved yet') && text(row).includes('Save') && row.includes('onclick="keepNow(true)"'), 'and the way to save is in the sidebar');
-  assert.ok(raw.includes('function openProfile(){openSettings();}') && raw.includes('signInCard()'), 'the profile button opens Settings before anything is saved, with the way to save on top');
+  const row = shell({ ctx: { UNSAVED: true } }).run('meRow()'); assert.ok(text(row).includes('Nothing here yet') && row.includes('onclick="openProfile()"') && !row.includes('keepNow'), 'and before anything is made the sidebar asks for no sign-in');
+  assert.ok(raw.includes('function openProfile(){openSettings();}') && raw.includes('signInCard()'), 'the profile button opens Settings before anything is saved, with a way to open one the person already has on top');
 });
 
 /* ---- sharing says what it does ---- */
