@@ -4,7 +4,10 @@
 // It goes to two named places, and with --sites to public web sites (port 443 only), for reading feeds. It keeps no log and no record.
 // What it can see: a visitor's address, which host they asked for, when, and how many bytes.
 // Two of them in a row (deploy/pipe/README.md): --to second.pipe:443 on the first, --from <the first's address> on the second, which then answers nobody else.
-//   node app/pipe/server.mjs [--port 8794] [--origin https://your.app] [--sites] [--to host:443] [--from address]          then put  window.EODB_PIPE='wss://your.host/'  in app/config.js
+// Or one relay for both parts: --relays <relays.mjs> --me relay.example.org. Anyone may then go through it to a listed relay that somebody else runs, and only those relays may go through it to a site.
+// It knows a listed relay by its address, which it looks up from its listed name: the first carries only sealed bytes, so there is nothing of its own it could say, and a pass given to the person
+// would be the one thing both relays had seen.
+//   node app/pipe/server.mjs [--port 8794] [--origin https://your.app] [--sites] [--to host:443] [--from address] [--relays file --me name]          then put  window.EODB_PIPE='wss://your.host/'  in app/config.js
 // It cannot run as a Cloudflare Worker: Workers may not open raw connections to Cloudflare's own addresses.
 import http from 'node:http';
 import net from 'node:net';
@@ -12,7 +15,7 @@ import dns from 'node:dns/promises';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const DESTINATION = 'api.cloudflare.com:443';
 export const DESTINATIONS = new Set([DESTINATION, 'imap.gmail.com:993']);   // 993: a person's own Gmail, read with their app password (gmail-imap.mjs)
@@ -20,7 +23,7 @@ const INSIDE = new net.BlockList();   // never a private, local or reserved addr
 for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3]]) INSIDE.addSubnet(a, n, 'ipv4');
 /** a web site by name on port 443 -> the public IPv4 address to dial, looked up once so that it cannot change in between; else null */
 // asked of the name servers directly and given up on after 3 s: Node's ordinary look-up shares four threads, so a name that never answers would hold up everyone's
-const names = new dns.Resolver({ timeout: 3000, tries: 1 }), ask = async (h) => ({ address: (await names.resolve4(h))[0] });
+const names = new dns.Resolver({ timeout: 3000, tries: 1 }), ask = async (h) => { const all = await names.resolve4(h); return { address: all[0], all }; };
 export async function publicSite(where, look = ask) {
   const m = /^((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]):443$/i.exec(where); if (!m || where.length > 257) return null;   // regex-ok: a host name
   try { const { address } = await look(m[1]); return net.isIPv4(address) && !INSIDE.check(address, 'ipv4') ? address : null; } catch { return null; }
@@ -31,6 +34,8 @@ export const LIMITS = { bytes: 2 * 1024 * 1024, ms: 3 * 60_000, open: 400, openP
 export const SITES = { bytes: 16 * 1024 * 1024, perAddress: 300 };
 /** a mailbox is also a place to keep a Foldbase (gmail-store.mjs), in pieces of a megabyte: more bytes and a longer line, and fewer of them, so that nobody uses this to knock on Google's door */
 export const MAILBOX = { where: 'imap.gmail.com:993', bytes: 64 * 1024 * 1024, ms: 30 * 60_000, perAddress: 90 };
+/** in both parts at once: at most this share of the lines for either, so that neither fills the place. Typed in */
+const EITHER = 3 / 4, LOOK_AGAIN_MS = 60_000;
 const FRAME = 256 * 1024;   // a browser seals 16 KB at a time; held for each line until the whole of it is here, so 400 lines hold 100 MB at the very most
 /** who is counted as one: an IPv4 address, or an IPv6 line (a /64: a home has 2^64 addresses to choose from) */
 export function sourceOf(address) {
@@ -44,30 +49,42 @@ const frame = (opcode, payload) => {
   return Buffer.concat([head, payload]);
 };
 
+/** the listed relays that somebody else runs: has(where) as a place to go, knows(who) as one that comes. IPv4 only, both ways: an IPv6 line may be shared with strangers */
+function relaysOf(others, look, from) {
+  const at = new Map(), places = new Set(others.map((r) => `${r.host}:443`));
+  const again = () => Promise.all(others.map(async (r) => { try { const a = await look(r.host); at.set(r.host, (a.all || [a.address]).filter((x) => net.isIPv4(x) && !INSIDE.check(x, 'ipv4'))); } catch { /* what was known stays */ } }));
+  const ready = again(), timer = setInterval(again, LOOK_AGAIN_MS); timer.unref();
+  return { ready, has: (where) => places.has(where.toLowerCase()), knows: (who) => !!from?.has(who) || [...at.values()].some((a) => a.includes(who)), stop: () => clearInterval(timer) };
+}
+
 /** what answers a page that asks for a line: { upgrade(req, ws, where), close() }. serve() is this with a server of its own; a copy of Foldbase on this computer has it on its own (serve.mjs) */
 export function piping(opts = {}) {
-  const limits = { ...LIMITS, ...(opts.sites || opts.to?.length ? SITES : {}), ...(opts.limits || {}) }, origins = opts.origins?.length ? new Set(opts.origins) : null;
+  const limits = { ...LIMITS, ...(opts.sites || opts.to?.length || opts.others ? SITES : {}), ...(opts.limits || {}) }, origins = opts.origins?.length ? new Set(opts.origins) : null;
   const dial = opts.dial || ((where, ip) => { const [host, port] = where.split(':'); return net.connect({ host: ip || host, port: Number(port) }); });
-  const named = new Set([...DESTINATIONS, ...(opts.to || [])]), from = opts.from?.length ? new Set(opts.from.map(sourceOf)) : null;   // from: the first of two pipes, whose people cannot be told apart here
+  const named = new Set([...(opts.others ? [] : DESTINATIONS), ...(opts.to || [])]), from = opts.from?.length ? new Set(opts.from.map(sourceOf)) : null;   // from: the first of two pipes, whose people cannot be told apart here
   const open = new Map(), recent = new Map(), sockets = new Set();   // memory only
   const why = opts.why ? (reason) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${reason}\n`) : () => {};   // for trying it out: never who
-  let total = 0;
+  const relays = opts.others ? relaysOf(opts.others, opts.look || ask, from) : null;   // from, with these: more addresses a listed relay may come from
+  let total = 0, carried = 0;   // carried: lines that came from another relay
   const upgrade = async (req, ws, where = String(req.url || '').slice(1)) => {
     const refuse = (code, reason) => { why(`refused: ${code} ${reason}`); ws.end(`HTTP/1.1 ${code} ${reason}\r\nConnection: close\r\n\r\n`); };
     ws.on('error', () => {});
     const key = req.headers['sec-websocket-key'], mail = where === MAILBOX.where, most = { ...limits, ...(mail ? { bytes: MAILBOX.bytes, ms: MAILBOX.ms, ...(opts.limits || {}) } : {}) };
     if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket') return refuse(400, 'Bad Request');
     if (origins && !origins.has(req.headers.origin)) return refuse(403, 'Forbidden');
-    if (!named.has(where) && !opts.sites) return refuse(403, 'Forbidden');
     const direct = req.socket.remoteAddress || '', who = sourceOf(/^(::1|127\.|::ffff:127\.)/.test(direct) ? String(req.headers['x-real-ip'] || direct) : direct);
-    if (from && !from.has(who)) return refuse(403, 'Forbidden');
+    if (relays) await relays.ready;
+    const second = !!relays?.knows(who), alone = !!from && !relays;   // second: this line came through another relay
+    if (alone && !from.has(who)) return refuse(403, 'Forbidden');
+    if (second ? named.has(where) || relays.has(where) : !named.has(where) && !relays?.has(where) && !opts.sites) return refuse(403, 'Forbidden');   // from a relay to a site and nothing else, so never three in a row
+    const many = second || alone, full = relays && (second ? carried : total - carried) >= limits.open * EITHER;   // many: people who cannot be told apart here. The first has counted each
     const now = Date.now(), line = mail ? `mail ${who}` : who, lately = (recent.get(line) || []).filter((t) => now - t < limits.windowMs);
-    if (total >= limits.open || !from && ((open.get(who) || 0) >= limits.openPerAddress || lately.length >= (mail ? Math.min(limits.perAddress, MAILBOX.perAddress) : limits.perAddress))) return refuse(429, 'Too Many Requests');
-    if (!from) { lately.push(now); recent.set(line, lately); }
+    if (total >= limits.open || full || !many && ((open.get(who) || 0) >= limits.openPerAddress || lately.length >= (mail ? Math.min(limits.perAddress, MAILBOX.perAddress) : limits.perAddress))) return refuse(429, 'Too Many Requests');
+    if (!many) { lately.push(now); recent.set(line, lately); }
     if (recent.size > 10000) recent.clear();
 
-    total++; open.set(who, (open.get(who) || 0) + 1); sockets.add(ws);   // a place is taken before the name is looked up, so waiting look-ups are counted too
-    const leave = () => { total--; sockets.delete(ws); const left = (open.get(who) || 1) - 1; if (left) open.set(who, left); else open.delete(who); };
+    total++; if (second) carried++; open.set(who, (open.get(who) || 0) + 1); sockets.add(ws);   // a place is taken before the name is looked up, so waiting look-ups are counted too
+    const leave = () => { total--; if (second) carried--; sockets.delete(ws); const left = (open.get(who) || 1) - 1; if (left) open.set(who, left); else open.delete(who); };
     let ip = null;
     if (!named.has(where)) { ip = await publicSite(where, opts.look); if (!ip || ws.destroyed) { leave(); return ip ? undefined : refuse(403, 'Forbidden'); } }
     const tcp = dial(where, ip);
@@ -81,7 +98,7 @@ export function piping(opts = {}) {
     const count = (n) => { moved += n; if (moved > most.bytes) end(); return !over; };
     tcp.on('data', (d) => { if (count(d.length) && !ws.write(frame(2, d))) { tcp.pause(); ws.once('drain', () => tcp.resume()); } });
     tcp.on('error', (e) => { why(`could not connect: ${e.code || 'error'}`); end(); }); tcp.on('close', end);
-    ws.on('close', end); ws.on('error', end);
+    ws.on('close', end); ws.on('error', end); ws.on('end', end);   // end: gone without a word; Node keeps such a line half open
     ws.on('data', (chunk) => {
       held = Buffer.concat([held, chunk]);
       while (!over && held.length >= 2) {
@@ -101,7 +118,7 @@ export function piping(opts = {}) {
     const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     ws.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   };
-  return { upgrade, close: () => { for (const s of sockets) s.destroy(); } };
+  return { upgrade, close: () => { relays?.stop(); for (const s of sockets) s.destroy(); } };
 }
 export function serve(opts = {}) {
   const pipe = piping(opts), server = http.createServer((req, res) => {
@@ -117,6 +134,11 @@ export function serve(opts = {}) {
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const argv = process.argv.slice(2), value = (f) => argv.flatMap((a, i) => (a === f && argv[i + 1] ? [argv[i + 1]] : []));
-  const s = await serve({ port: Number(value('--port')[0]) || 8794, origins: value('--origin'), sites: argv.includes('--sites'), to: value('--to'), from: value('--from'), why: argv.includes('--why') });
-  process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, to: [...DESTINATIONS, ...value('--to')], sites: argv.includes('--sites') }) + '\n');
+  let others; const file = value('--relays')[0], me = value('--me')[0];
+  if (argv.includes('--relays') || argv.includes('--me')) {
+    if (!file || !me) throw new Error('--relays <file> and --me <this relay\u2019s name> go together.');
+    const { RELAYS, checked, othersThan } = await import(pathToFileURL(path.resolve(file)).href); others = othersThan(checked(RELAYS), me.toLowerCase());
+  }
+  const s = await serve({ port: Number(value('--port')[0]) || 8794, origins: value('--origin'), sites: argv.includes('--sites'), to: value('--to'), from: value('--from'), others, why: argv.includes('--why') });
+  process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, to: [...(others ? others.map((r) => `${r.host}:443`) : DESTINATIONS), ...value('--to')], sites: argv.includes('--sites') }) + '\n');
 }

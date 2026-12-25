@@ -1,6 +1,7 @@
 // the blind pipe: where it will go, that it only moves bytes, and its limits (the sealing itself is the browser's, checked there)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -77,6 +78,23 @@ test('two in a row: the first goes to the second and not to sites; the second an
   await assert.rejects(connect(await start({ dial: e.dial, sites: true, look, from: ['198.51.100.7'] }), 'a.example.com:443'), /refused/, 'somebody who is not the first');
   const second = await start({ dial: e.dial, sites: true, look, from: ['127.0.0.1'], limits: { openPerAddress: 1, perAddress: 1 } });
   const many = await Promise.all([1, 2, 3].map(() => connect(second, 'a.example.com:443'))); for (const m of many) m.ws.close();
+});
+
+test('a relay in both parts: people go through it to a listed relay, listed relays go through it to a site, and nobody else does either', { skip }, async () => {
+  const names = { 'a.example': '198.51.0.1', 'b.example': '198.51.0.2', 'c.example': '198.51.0.3', 'site.example': '93.184.216.34' }, look = async (h) => ({ address: names[h] });
+  const e = await echo(), went = [], by = async (o = {}) => start({ dial: (w, ip) => { went.push([w, ip]); return e.dial(); }, look, others: ['b.example', 'c.example'].map((host) => ({ host })), ...o });
+  const from = (address) => (url, where) => new Promise((resolve, reject) => { const [, port] = url.match(/:(\d+)/); const r = http.request({ host: '127.0.0.1', port, path: `/${where}`, headers: { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-key': 'x', 'x-real-ip': address } }); r.on('upgrade', (_, s) => resolve(s)); r.on('response', (q) => { q.resume(); reject(new Error(`${q.statusCode}`)); }); r.on('error', reject); r.end(); });
+  const person = from('203.0.114.9'), relay = from('198.51.0.2'), url = await by();
+  (await person(url, 'b.example:443')).destroy(); (await relay(url, 'site.example:443')).destroy(); assert.deepEqual(went, [['b.example:443', '198.51.0.2'], ['site.example:443', '93.184.216.34']]);
+  for (const w of ['site.example:443', 'a.example:443', 'imap.gmail.com:993', 'api.cloudflare.com:443', 'b.example:80']) await assert.rejects(person(url, w), /403/, w);
+  for (const w of ['b.example:443', 'C.example:443', 'imap.gmail.com:993']) await assert.rejects(relay(url, w), /403/, `never three in a row: ${w}`);
+  const gmail = await by({ to: ['imap.gmail.com:993'] }); (await person(gmail, 'imap.gmail.com:993')).destroy(); await assert.rejects(relay(gmail, 'imap.gmail.com:993'), /403/);
+  const few = await by({ limits: { open: 4, openPerAddress: 2, perAddress: 2 } }), lines = [];
+  for (let i = 0; i < 3; i++) lines.push(await relay(few, 'site.example:443')); await assert.rejects(relay(few, 'site.example:443'), /429/, 'three quarters, and not counted as one person');
+  lines.push(await person(few, 'b.example:443')); for (const s of lines) s.destroy(); await wait();
+  (await person(few, 'b.example:443')).destroy(); await wait(); await assert.rejects(person(few, 'b.example:443'), /429/, 'a person is still counted');
+  const lost = await by({ look: async (h) => { if (h !== 'site.example') throw new Error('no answer'); return look(h); } }); await assert.rejects(from('198.51.0.2')(lost, 'site.example:443'), /403/, 'a relay whose address is not known is nobody');
+  for (const s of lines) s.destroy();
 });
 
 test('it says nothing of who asked or for what', { skip }, async () => {
