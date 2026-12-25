@@ -15,6 +15,7 @@
 //
 // ENDING IT (endRecovery, any device): the node is revoked. The locked link stays in its box (a device that does not hold the phrase cannot reach the box to take it out), so whoever still has
 // the phrase can open the link and read the account's records, and can do nothing in the account.
+// The link has no last day, so this stays so until the links to the account's space are ended or its key is changed.
 //
 // Typed gaps:
 //   - Only the device that made the account's space can make a phrase: only it can make a link to that space (engine share). If it is lost before a phrase is made, nothing here can.
@@ -54,7 +55,7 @@ export async function makeRecovery(space, carrierFor, { phrase = null } = {}) {
   if (H.recoveryNodes(st).some((n) => n.status === 'active')) throw fail('HAS_RECOVERY');
   const key = phrase === null ? newRecoveryKey() : normalizeRecoveryKey(phrase); if (!key) throw fail('BAD_PHRASE');
   if (st.nodes.has(H.nodeFromPhrase(key).pub)) throw fail('PHRASE_USED');   // an ended node is ended for good (account.mjs), so a locked link made for it would open nothing
-  const link = await space.share({ routes: [] });                       // the same link the space already has: asking again changes nothing
+  const link = await space.ownLink({ routes: [] });                     // the person's own way in, with no last day: a share link ends after a week, and a phrase is for years later. (Not `refreshable`: nothing here can write it again, so the account's space must not change its key by itself.)
   const { seedHex, lock } = await K.accountOf(await K.secretFromKey(key));
   await K.saveSpace(await carrierFor(seedHex), { link, label: ENTRY_LABEL, role: ENTRY_ROLE }, lock);
   const [rec] = addRecords(space, [H.addRecoveryNode(own(space), signerOf(space), key)]);
