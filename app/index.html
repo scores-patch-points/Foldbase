@@ -1136,11 +1136,12 @@ function pickSpace(n){localStorage.setItem('eodb-space',n);if(!FRAMED)sessionSto
    its own, so one account's data never mixes with another's. The first one is this window itself. Nothing is locked by switching. ---- */
 const ACCOUNTS=new Map();   // space -> its frame
 const accountsHost=()=>{try{return FRAMED&&window.parent!==window&&window.parent.showAccount?window.parent:window;}catch{return window;}};
-const sealsAway=n=>localStorage.getItem('eodb-seal:'+n)==='on';
+const sealsAway=n=>localStorage.getItem('eodb-seal:'+n)==='on'||guard('askpw',n);   // asked for every time means after switching too
+const openHere=w=>{try{return w.ENGINE.report().keymode==='passphrase';}catch(e){return false;}};   // unlocked with a password, so there is something to lock
 function showAccount(n){const own=n===window.__SPACE;
  const shown=[...ACCOUNTS].find(([,f])=>f.style.display!=='none');const leaving=shown?shown[0]:window.__SPACE;
- if(leaving!==n&&sealsAway(leaving)){
-  if(leaving===window.__SPACE){pickSpace(n);lockNow();return;}   // this window's own account: only a reload forgets its key
+ if(leaving!==n&&sealsAway(leaving)&&openHere(shown?shown[1].contentWindow:window)){
+  if(leaving===window.__SPACE){pickSpace(n);if(window.EODB_AT)EODB_AT.show(n);lockNow();return;}   // this window's own account: only a reload forgets its key
   ACCOUNTS.get(leaving).remove();ACCOUNTS.delete(leaving);
  }
  if(!own&&!ACCOUNTS.has(n)){const f=document.createElement('iframe');f.className='account';f.title='Account: '+n;f.allow='microphone; camera; clipboard-read; clipboard-write; fullscreen';
@@ -1149,6 +1150,7 @@ function showAccount(n){const own=n===window.__SPACE;
  localStorage.setItem('eodb-space',n);if(window.EODB_AT)EODB_AT.show(n);closeM();}
 /* a space opened in a frame of its own WITHOUT being shown unless asked: a conversation is made in the background, and joined from an invitation. `hash` (a join link) goes in the frame's address, where the app reads it at boot. */
 function openAccountFrame(n,hash,show){
+ if(show&&hash&&window.__SPACE&&![...ACCOUNTS.values()].some(f=>f.style.display!=='none')&&sealsAway(window.__SPACE)&&openHere(window)){history.replaceState(null,'',location.pathname+location.search+hash);lockNow();return null;}   // showing it locks this one, which reloads the window: the link goes with it
  if(!ACCOUNTS.has(n)){const f=document.createElement('iframe');f.className='account';f.title='Account: '+n;f.allow='microphone; camera; clipboard-read; clipboard-write; fullscreen';
   f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:200;background:var(--bg);display:none';f.src=location.pathname+'?framed='+encodeURIComponent(n)+(hash||'');document.body.appendChild(f);ACCOUNTS.set(n,f);}
  if(show)showAccount(n);return ACCOUNTS.get(n);}
@@ -1163,7 +1165,7 @@ function openNewSpace(){document.getElementById('sheet').innerHTML=
  '<div class="field"><label class="note">Name</label><input id="nspace" placeholder="e.g. Work, Personal, Archive" onkeydown="if(event.key===\'Enter\')spaceCreate()"></div>'+
  '<button class="b p" onclick="spaceCreate()">'+ic('check')+' Create</button>';
  document.getElementById('modal').classList.add('on');focusId('nspace');}
-function spaceCreate(){const n=String((document.getElementById('nspace')||{}).value||'').trim();if(!n)return;const s=listSpaces();if(!s.length)s.push(currentSpace());if(!s.includes(n))s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));switchSpace(n);}
+function spaceCreate(){const n=String((document.getElementById('nspace')||{}).value||'').trim();if(!n)return;const s=listSpaces();if(!s.length)s.push(currentSpace());if(!s.includes(n)&&(n.includes(':')||n.endsWith('-meta')))return alert('Choose a name without ":" that does not end in "-meta".');if(!s.includes(n))s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));switchSpace(n);}
 /** remove the current space from this device: it leaves the list now, and its stores are deleted on the next load. Copies on other devices stay. */
 function removeSpace(){const cur=currentSpace();
  if(!confirm('Remove "'+spaceLabel()+'" from this device? Everything stored here for it is deleted. Unless another device holds a copy, it cannot be recovered.'))return;
@@ -1300,11 +1302,12 @@ function spaceMenu(){const cur=currentSpace();const l=listSpaces();if(!l.include
  h+='<div class="mi" onclick="renameSpace()">'+ic('note-pencil')+'<span>Rename this one\u2026</span></div><div class="mi" onclick="openSettings()">'+ic('sliders-horizontal')+'<span>Settings</span></div>';
  if(typeof spaceLookSheet==='function')h+='<div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));spaceLookSheet()">'+ic('sliders-horizontal')+'<span>Color and look\u2026</span></div>';
  h+='<div class="mi" onclick="openNewSpace()">'+ic('plus')+'<span>New Foldbase\u2026</span></div><div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));openFromAccount(null,true)">'+ic('key')+'<span>Open from an account\u2026</span></div><div class="ms"></div>';
+ if(canLock())h+='<div class="mi" onclick="lockHere()">'+ic('lock-simple')+'<span>Lock</span></div>';
  h+='<div class="mi" onclick="removeSpace()">'+ic('trash')+'<span>Remove from this device\u2026</span></div>';
  return h+'</div>';}
 function spaceTap(ev){if(!matchMedia('(max-width:800px)').matches)return menuToggle('spmenu',ev);ev.stopPropagation();NAVOPEN=false;render();
  const row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="closeM();'+run+'">'+(icon?ic(icon):'<span class="gap"></span>')+'<span>'+label+'</span></button>';const cur=currentSpace(),l=listSpaces();if(!l.includes(cur))l.unshift(cur);
- openSheet('<div class="fh u-mb6"><h2>Your Foldbases</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',(typeof spaceDot==='function'?spaceDot(x):'')+esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(listSpaces()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this one','renameSpace()')+row('sliders-horizontal','Settings','openSettings()')+(typeof spaceLookSheet==='function'?row('sliders-horizontal','Color and look','spaceLookSheet()'):'')+row('plus','New Foldbase','openNewSpace()')+row('key','Open from an account','openFromAccount(null,true)')+row('trash','Remove from this device','removeSpace()',' danger'));
+ openSheet('<div class="fh u-mb6"><h2>Your Foldbases</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',(typeof spaceDot==='function'?spaceDot(x):'')+esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(listSpaces()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this one','renameSpace()')+row('sliders-horizontal','Settings','openSettings()')+(typeof spaceLookSheet==='function'?row('sliders-horizontal','Color and look','spaceLookSheet()'):'')+row('plus','New Foldbase','openNewSpace()')+row('key','Open from an account','openFromAccount(null,true)')+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger'));
  document.getElementById('modal').classList.add('on','bottom');}
 function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.username||'').trim().charAt(0).toUpperCase();}catch{}
  const many=manySpaces(),name=esc(spaceLabel());   // with several, which one this is gets a row of its own, under the buttons: the whole name, in its colour. With one there is nothing to switch, so it is not shown
@@ -2329,7 +2332,7 @@ function bootScreen(h){window.__EODB_BOOTED=true;const m=document.getElementById
 function bootAnim(variant){const steps=BOOT_STEPS[variant]||[];
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+BOOT_TITLE[variant]+'</h2><div class="bsteps">'+steps.map((s,i)=>'<div class="bstep"><span class="bdot" id="bd'+i+'"></span>'+s+'</div>').join('')+'</div><div class="bstatus" id="bst">&#8230;</div></div></div>');}
 function bootDone(msg){document.querySelectorAll('.bstep .bdot').forEach(x=>x.classList.add('done'));const st=document.getElementById('bst');if(st)st.textContent=msg||'';}
-const openingSpace=()=>window.__SPACE||currentSpace();
+const openingSpace=()=>window.__SPACE||FRAMED||currentSpace();   // a frame is for the one in its address, whatever the tab says: read before anything is open
 function askPassphrase(kind,premsg,spare,leave){return new Promise(resolve=>{
  if(leave)GATE={at:gateAt(),leave:()=>resolve({left:true})};
  const isSet=kind==='set';
@@ -2339,11 +2342,14 @@ function askPassphrase(kind,premsg,spare,leave){return new Promise(resolve=>{
  const named=()=>{const n=document.getElementById('bname');window.NEW_NAME=n?n.value.trim().slice(0,60):'';};
  const rec=!isSet&&window.EODB_PASSKEY&&EODB_PASSKEY.record(openingSpace()),keyOnly=!!(rec&&rec.only);   // sealed with a passkey and no password: what can be typed is the recovery key
  if(keyOnly){document.querySelector('.bootcard .sub').textContent='Use your passkey, or type the recovery key you saved.';document.getElementById('bpw').placeholder='Recovery key';}
+ const asks=window.EODB_CANT_SAVE||rec?null:document.createElement('label');   // remembered or asked for: said where the password is typed
+ if(asks){asks.className='mrow';asks.style.cssText='cursor:pointer;text-align:left';asks.innerHTML='<input type="checkbox" id="bask"'+(guard('askpw')?' checked':'')+'><span>Ask for it every time<div class="note">Off: this device remembers it, so anyone who can use this browser can open this Foldbase.</div></span>';document.getElementById(isSet?'bpw2':'bpw').after(asks);}
  const submit=()=>{named();let v=document.getElementById('bpw').value;if(keyOnly)v=EODB_RECOVERY.normalizeRecoveryKey(v)||v;
   if(!v){err(keyOnly?'Enter your recovery key':'Enter a password');return;}
   if(isSet){const v2=document.getElementById('bpw2').value;if(v!==v2){err('Passwords do not match');return;}if(v.length<8){err('Use at least 8 characters');return;}}
-  resolve({passphrase:v});};
+  resolve({passphrase:v,ask:asks?document.getElementById('bask').checked:undefined});};
  document.getElementById('bgo').onclick=submit;
+ if(!isSet&&listSpaces().some(n=>n!==openingSpace())){const o=document.createElement('button');o.className='b g';o.id='bother';o.style.marginTop='10px';o.textContent='Open another Foldbase';o.onclick=openOther;document.querySelector('.bootcard').appendChild(o);}
  const pk=window.EODB_PASSKEY;
  if(!isSet&&pk&&pk.supported()&&pk.record(openingSpace())){
   const b=document.createElement('button');b.className='b p';b.id='bkey';b.innerHTML=ic('key')+' Unlock with passkey';document.querySelector('.bootcard .acts').prepend(b);document.getElementById('bgo').className='b';
@@ -2366,7 +2372,8 @@ function askPassphrase(kind,premsg,spare,leave){return new Promise(resolve=>{
    subEl.textContent='Sign in to open your Foldbases on any device. Everything is locked before it leaves this one.';}
   else subEl.after(pb,rb);if(!canPk){const why=document.createElement('div');why.className='note';why.id='bnopk';why.style.cssText='margin:8px 2px 0';why.textContent=FP.why+' '+FP.instead;pb.after(why);}
   // what a key opens: the person's list of spaces on the relay. One space opens at once; several are chosen from.
-  const finish=async(secret,how)=>{const k=await klOpen(secret);if(k==='opened')return;   // opened: the space took over the screen
+  const finish=async(secret,how)=>{const k=await klOpen(secret);if(k==='opened'||k==='cancelled')return;   // opened: the space took over the screen
+    if(k==='locked')return err(KL_LOCKED);
     if(how==='key')return err('No account was found for that key. Check it, or sign in another way.');
     named();resolve({skip:true,keylogin:{secret,passkey:true}});};   // a passkey with no spaces yet: this is its first time. The space is made here, then kept under it.
   pb.onclick=async()=>{pb.disabled=true;
@@ -2386,7 +2393,7 @@ function askPassphrase(kind,premsg,spare,leave){return new Promise(resolve=>{
   const det=document.createElement('details');det.id='bmore';det.style.cssText='margin-top:14px';
   const sum=document.createElement('summary');sum.className='note';sum.style.cssText='cursor:pointer;display:block;text-align:center';sum.textContent='More ways to sign in';
   const note=document.createElement('div');note.className='note';note.style.cssText='margin:10px 0 8px';note.textContent=setScreenNote();
-  det.append(sum,note,nameEl,pw1,pw2,acts,p,q,sg);skipBtn.after(det);
+  det.append(sum,note,nameEl,pw1,pw2,...(asks?[asks]:[]),acts,p,q,sg);skipBtn.after(det);
   document.getElementById('bgo').textContent='Create my Foldbase with a password';}
  const sk=document.getElementById('bskip');if(sk)sk.onclick=()=>{named();resolve({skip:true});};
  if(isSet&&UNSAVED){const n=document.createElement('button');n.className='b g';n.id='bnot';n.style.marginTop='4px';n.textContent='Not now (keep looking, nothing is saved)';n.onclick=()=>resolve({cancel:true});document.querySelector('.bootcard').appendChild(n);}
@@ -2521,8 +2528,8 @@ async function joinTarget(B){const base=B.joinSpace&&B.joinSpace();if(!base)retu
  let n=base,i=1;while(await taken(n))n=base+(i++===1?' (shared)':' (shared '+i+')');return n;}
 function rememberSpace(n,prev){try{const s=listSpaces();if(!s.length&&prev&&prev!==n)s.push(prev);if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}pickSpace(n);}catch{}}
 /* ---- which spaces open without asking: any lock switch says no, and so does having just been locked ---- */
-function staysSignedIn(space){return !window.EODB_PASSKEY?.locks(space)&&!guard('lock')&&!guard('askpw')&&!sealsAway(space)&&localStorage.getItem('eodb-locked:'+space)!=='1';}
-function unlocked(space,password){localStorage.removeItem('eodb-locked:'+space);if(staysSignedIn(space))window.EODB_STAY?.keep(space,password);}
+function staysSignedIn(space){return !window.EODB_PASSKEY?.locks(space)&&!guard('lock',space)&&!guard('askpw',space)&&!sealsAway(space)&&localStorage.getItem('eodb-locked:'+space)!=='1';}
+function unlocked(space,password,ask){localStorage.removeItem('eodb-locked:'+space);if(ask!==undefined&&ask!==guard('askpw',space))localStorage.setItem('eodb-askpw:'+space,ask?'on':'off');if(staysSignedIn(space))window.EODB_STAY?.keep(space,password);}
 const wrongPassword=()=>/wrong passphrase/i.test((window.__ENGINE_ERROR&&window.__ENGINE_ERROR.message)||'');   // regex-ok: our own error text
 async function boot(){
  // the one-file app (portable/bundle.mjs): which .phr, and its key, are asked first
@@ -2538,7 +2545,7 @@ async function boot(){
   if(sp){if(known)joinedNote(known.k,{name:sp,invite:known.invite,done:false});if(window.EODB_AT)EODB_AT.show(sp);}   // a reload from here on carries on with this join; it does not start another
   if(B.findPhone){if(!await findPhone(gaveUp=>B.findPhone(sp||prev,gaveUp)))return;bootAnim('join');}
   const slow=setTimeout(()=>{const c=document.querySelector('.bootcard');if(c&&!c.querySelector('#joinslow')){const b=document.createElement('button');b.className='b g';b.id='joinslow';b.style.marginTop='12px';b.textContent='Cancel';b.onclick=leaveOpening;c.appendChild(b);}},15000);   // typed gap: how long a join is waited for before a way out is offered
-  ENGINE=await B.open(sp?{space:sp}:{});clearTimeout(slow);if(!ENGINE)failOpen();if(sp)rememberSpace(sp,hadPrev?prev:null);}
+  ENGINE=await B.open(sp?{space:sp}:{});clearTimeout(slow);if(!ENGINE)failOpen();if(await staleWayIn(sp,known))return new Promise(()=>{});if(sp)rememberSpace(sp,hadPrev?prev:null);}
  else{
   const keymode=await B.keymodeFor();
   if(keymode==='passphrase'){
@@ -2551,7 +2558,7 @@ async function boot(){
    while(!open){
     const r=await askPassphrase('unlock',wrong?'Wrong password \u2014 try again':null,spare);spare=null;
     bootAnim('unlock');ENGINE=await B.open({passphrase:r.passphrase});
-    if(ENGINE){unlocked(space,r.passphrase);break;}
+    if(ENGINE){unlocked(space,r.passphrase,r.ask);break;}
     if(!wrongPassword())failOpen();
     wrong=true;
    }
@@ -2564,9 +2571,13 @@ async function boot(){
  }
  await afterOpen();
  if(PHRM){if(PHR.merge)await ENGINE.importFile(PHR.merge);if(!UNSAVED)PHRM.noteVersion(ENGINE,await PHRM.version());refreshLog();D=fold();render();PHRM.bar(()=>ENGINE);}}
+/* a link or a saved way in from before a change of key opens only what there was then, and nothing says so on the screen: it is refused, and what it brought is taken off again */
+async function staleWayIn(sp,known){await ENGINE.settle();if(!ENGINE.linkMap().removed)return false;ENGINE.close();
+ if(sp&&!(known&&known.name))localStorage.setItem('eodb-drop',JSON.stringify([...new Set([...JSON.parse(localStorage.getItem('eodb-drop')||'[]'),sp])]));
+ bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>This way in is out of date</h2><p class="sub">Open Foldbase on a device that has it, and make a new one there.</p><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>');return true;}
 async function afterOpen(){
  applyVpnGate();nlgdBar();setTimeout(()=>{turnCheck();},1500);
- if(window.EODB_VAULT&&!UNSAVED)await EODB_VAULT.open(await ENGINE.vaultKey());   // this account's saved settings become readable only now
+ if(window.EODB_VAULT&&!UNSAVED){await EODB_VAULT.open(await ENGINE.vaultKey());if(typeof signInAnswer==='function')signInAnswer();}   // this account's saved settings become readable only now
  const rep=ENGINE.report();bootDone('Unlocked \u00b7 encrypted on '+rep.backend+' \u00b7 '+rep.entries+' entries');
  refreshLog();
  if(!UNSAVED){if(window.EODB_AT)EODB_AT.show(openingSpace());if(typeof joinedNow==='function')joinedNow();}
@@ -2594,7 +2605,7 @@ let LOCKING=false;
 function lockNow(){LOCKING=true;try{localStorage.setItem('eodb-locked:'+window.__SPACE,'1');}catch{}location.reload();}
 addEventListener('beforeunload',e=>{const onlyHere=window.EODB_TEMPORARY&&(r=>!r.share||r.share.pending)(ENGINE.report());if((window.EODB_CANT_SAVE||onlyHere)&&!UNSAVED&&!LOCKING){e.preventDefault();e.returnValue='';}});
 /** what "Protect your space" says: where nothing can be saved, a password protects only the page that is open */
-function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save, so this Foldbase will not be here next time. A password only protects it while this page stays open.':'Choose a password. It encrypts everything on this device and is never stored \u2014 without it, your data is unreadable.';}
+function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save, so this Foldbase will not be here next time. A password only protects it while this page stays open.':'Choose a password. It encrypts everything on this device. If you lose it, nobody can get it back.';}
 /* ---- not signed in yet: nothing is kept. Anything that would have to be kept (a new item, a link, a route) asks first. ---- */
 let UNSAVED=false,SAVING=null,WAITING=[],GATE=null;   // GATE: the sign-in screen is up: where it was opened, and how to leave it
 function guardUnsaved(){
@@ -2612,7 +2623,7 @@ function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
   if(r.left&&WAITING.length)r.skip=true;   // left by making something: that is kept on this device, as it is without the screen
   else if(r.cancel||r.left){WAITING=[];SAVING=null;render();return false;}
   const look=ENGINE,files=look.blobs.all(),was=U.sel;if(ask)bootAnim('setup');
-  const B=await waitBoot();const real=await B.open(r.skip?{}:{passphrase:r.passphrase});if(!real)failOpen();if(r.passphrase)unlocked(openingSpace(),r.passphrase);
+  const B=await waitBoot();const real=await B.open(r.skip?{}:{passphrase:r.passphrase});if(!real)failOpen();if(r.passphrase)unlocked(openingSpace(),r.passphrase,r.ask);
   look.close();ENGINE=real;UNSAVED=false;document.getElementById('unsaved')?.remove();
   if(r.passphrase){try{await agentRekeyAll();}catch(e){console.warn('workspace re-key:',e&&e.message||e);}}   // a password against a fresh key: nothing sealed before it stays openable without it
   for(const [hash,f] of files)ENGINE.blobs.put(hash,f.bytes,f.type);
@@ -3113,7 +3124,7 @@ const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+
 /* this Foldbase among the others on this device. With several, the switcher at the top of the sidebar does the same; with one, this is where another is made or opened. */
 function spacesCard(){const l=listSpaces(),cur=currentSpace(),row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
  return '<div class="gt">'+(l.length>1?'YOUR FOLDBASES':'ANOTHER FOLDBASE')+'</div><div class="card stlinks">'+(l.length>1?l.map((x,i)=>'<button class="srow'+(x===cur?' cur':'')+'" onclick="'+(x===cur?'void 0':'switchSpace(listSpaces()['+i+'])')+'">'+ic(x===cur?'check':'archive')+'<span>'+esc(spaceLabel(x))+'</span></button>').join(''):'')
-  +row('plus','New Foldbase, kept apart from this one','openNewSpace()')+row('key','Open one you already have','openFromAccount(null,true)')+row('trash','Remove this one from this device','removeSpace()',' danger')+'</div>';}
+  +row('plus','New Foldbase, kept apart from this one','openNewSpace()')+row('key','Open one you already have','openFromAccount(null,true)')+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove this one from this device','removeSpace()',' danger')+'</div>';}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
 /* Top strip: in/out traffic that touches Foldbase data (sealed bytes only) + the pipe it travels on (firewall/VPN/proxy). Desktop app only: elsewhere there is no host to ask. */
 function netStripHtml(){
@@ -3155,9 +3166,7 @@ function vWhoSees(){
 function vConnections(){
   if(!CM)return '<div class="note">Loading\u2026</div>';
   try{
-    let say=U.connmsg||'';
-    const cb=CM.readConnection(localStorage,'callback');   // the OAuth finish page's note, carried through the redirect home
-    if(cb&&cb.msg){say=String(cb.msg);CM.forgetConnection(localStorage,'callback');}
+    const say=U.connmsg||'';
     U.connmsg='';
     const saved=CM.listConnections(localStorage);
     const byId=new Map(saved.map(c=>[String(c.id),c]));
@@ -3197,6 +3206,7 @@ async function connSave(id,kind){
     else if(kind==='basic'){if(!f.username||!f.password)throw new Error('give both the username and the password');conn.username=f.username;conn.password=f.password;if(f.url)conn.url=f.url;}
     else throw new Error('that login kind is not offered here');
     if(id==='custom'||id==='opencode+'){conn.label=f.label;if(f.url)conn.url=f.url;}
+    if(UNSAVED&&!await keepNow())return;   // a login is sealed with the Foldbase, so there has to be one
     CM.writeConnection(localStorage,nid,conn);
     if(nid.startsWith('opencode')&&!CM.activeChat(localStorage))CM.setActiveChat(localStorage,nid);   // the first OpenCode login is the one chat uses until another is chosen
     await connTest(nid);
@@ -3293,10 +3303,14 @@ async function connOAuth(id){
     const redirect=new URL('oauth-callback.html',location.href).href;
     const state=CM.newState();
     const {verifier,challenge}=await CM.pkceCheck();
-    CM.writeConnection(localStorage,'oauth',{...pend,spec,verifier,state,redirect});
+    if(UNSAVED&&!await keepNow())return;
+    CM.writeConnection(localStorage,'oauth',{...pend,forId:pend.id,spec,verifier,state,redirect});await EODB_VAULT.settled();   // sealed here until the answer comes back
     location.href=CM.authorizeUrl(spec,{challenge,state,redirect,clientId:pend.clientId,scope:pend.scope||undefined});
   }catch(e){U.connmsg='The sign-in did not start: '+(e&&e.message||e);render();}
 }
+
+/* back from a service's sign-in page: the answer is finished here, where what it needs is sealed */
+async function signInAnswer(){try{const said=await (await import('./logins.mjs')).finishSignIn(localStorage);if(said){U.connmsg=said;U.sel='profile';U.setsec='conn';render();}}catch(e){console.warn('sign-in:',e&&e.message||e);}}
 
 /* on a narrow window the list and a section are two screens, so opening one is a step the back gesture undoes */
 const setNarrow=()=>matchMedia('(max-width:999px)').matches;
@@ -3372,27 +3386,47 @@ function nickSheet(id){const x=ENGINE.people().find(p=>p.id===id)||ENGINE.device
 function nickSave(id){const v=document.getElementById('nk').value.trim().slice(0,40),n=nicks();if(v)n[id]=v;else delete n[id];localStorage.setItem('eodb-nicks',JSON.stringify(n));closeM();render();}
 /* ---- protection: plain switches, each saying what it guards against. Kept on this device. ---- */
 (()=>{if(localStorage.getItem('eodb-level')==='strict')for(const k of ['lock','ask','private'])localStorage.setItem('eodb-'+k,'on');localStorage.removeItem('eodb-level');})();
-const guard=k=>localStorage.getItem('eodb-'+k)==='on';
+/* ask, askpw and lock are each Foldbase's own. The bare names are what an older version set for all of them: they hold until a Foldbase sets its own */
+const OWN_GUARDS=['ask','askpw','lock'];
+const guard=(k,n)=>((OWN_GUARDS.includes(k)&&localStorage.getItem('eodb-'+k+':'+(n||openingSpace())))||localStorage.getItem('eodb-'+k))==='on';
 const automationsRunHere=()=>localStorage.getItem('eodb-worker')==='on';
 const canLock=()=>!!window.ENGINE&&ENGINE.report().keymode==='passphrase';
 function setSeal(on){localStorage.setItem('eodb-seal:'+openingSpace(),on?'on':'off');if(on)window.EODB_STAY?.forget(openingSpace());render();}
-function setGuard(k,on){localStorage.setItem('eodb-'+k,on?'on':'off');if(on&&(k==='lock'||k==='askpw'))for(const n of new Set([openingSpace(),...listSpaces()]))window.EODB_STAY?.forget(n);if(k==='private')forageRoutes();render();}
+function setGuard(k,on){localStorage.setItem('eodb-'+k+(OWN_GUARDS.includes(k)?':'+openingSpace():''),on?'on':'off');if(on&&(k==='lock'||k==='askpw'))window.EODB_STAY?.forget(openingSpace());if(k==='private')forageRoutes();render();}
 function setAutomationsHere(on){if(on&&!confirm('Automations made on your other devices (the ones marked as yours) will also run on this one, using this device\'s network. Nobody else\'s will.'))return render();localStorage.setItem('eodb-worker',on?'on':'off');render();}
 /* the network came back: routes that did not answer during the outage are tried at once, not after their wait (route-memory.mjs) */
 window.addEventListener('online',()=>{if(window.ENGINE&&ENGINE.networkBack)ENGINE.networkBack().then(forageRoutes).catch(()=>{});});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&window.ENGINE&&ENGINE.networkBack)ENGINE.networkBack().catch(()=>{});});   // coming back to the app (a phone unlocked, a tab opened again): do not wait out a back-off that began while it was away
 let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){awayAt=Date.now();return;}
- if(guard('lock')&&awayAt&&Date.now()-awayAt>5*60*1000&&canLock())lockNow();});   // back after a while: ask for the password again
+ if(guard('lock')&&awayAt&&Date.now()-awayAt>AWAY_MS&&canLock())lockNow();});   // back after a while: ask for the password again
+/* the same when the page stays in view and nobody touches it. SEEN_AT is one for the whole window: the Foldbases open in it are frames, and using one is being here */
+const AWAY_MS=5*60*1000,HEARD=new WeakSet();
+const seenAt=()=>accountsHost().SEEN_AT||(accountsHost().SEEN_AT=Date.now());
+function lockIfAway(){if(document.hidden||!guard('lock')||!canLock()||Date.now()-seenAt()<=AWAY_MS)return;
+ const a=document.activeElement;if(REC||[...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended)||(document.hasFocus()&&a&&['IFRAME','WEBVIEW'].includes(a.tagName)&&a.className!=='account'&&!hearIn(a)))return;   // recording, watching, or in a page whose keys and taps cannot be seen from here
+ lockSoon();}
+function stillHere(){if(Date.now()-seenAt()>AWAY_MS){const h=accountsHost();for(const f of h.document.querySelectorAll('iframe.account'))try{f.contentWindow.lockIfAway();}catch(e){/* not open yet */}h.lockIfAway();}   // the first touch after a while does not count as having been here
+ accountsHost().SEEN_AT=Date.now();}
+function hear(w){if(HEARD.has(w))return;HEARD.add(w);for(const k of ['pointerdown','pointermove','keydown','wheel','touchstart'])w.addEventListener(k,stillHere,{capture:true,passive:true});}
+function hearIn(f){let d=null;try{d=f.contentDocument;}catch(e){/* another site's */}if(d)hear(d);return !!d;}
+if(window.addEventListener)hear(window);
+setInterval(()=>{for(const f of document.querySelectorAll('iframe:not(.account)'))hearIn(f);lockIfAway();},15000);
+/** lock, once what was just written is on the disk */
+async function lockSoon(){try{await Promise.race([Promise.all([ENGINE.settle(),EODB_VAULT.settled()]),new Promise(r=>setTimeout(r,3000))]);}catch(e){/* locked all the same */}lockNow();}
+function lockHere(){if(window.EODB_CANT_SAVE&&!confirm('This browser cannot save, so locking erases what is here. Lock?'))return;lockSoon();}
+/** from the unlock screen to another Foldbase on this device */
+async function openOther(){const l=listSpaces().filter(n=>n!==openingSpace()),k=await askPick('Which Foldbase?',l.map((n,i)=>[String(i),spaceLabel(n)]),'database');if(k===null)return;const n=l[+k];
+ if(FRAMED)return accountsHost().showAccount(n);pickSpace(n);if(window.EODB_AT)EODB_AT.show(n);location.reload();}
 function vSecurity(part){const sw=(icon,title,why,on,change,off)=>'<label class="mrow'+(off?' off':'')+'">'+ic(icon)+'<span><b>'+title+'</b><div class="note">'+why+'</div></span><input type="checkbox" role="switch" '+(on?'checked ':'')+(off?'disabled ':'')+'onchange="'+change+'"></label>';
     const erases=window.EODB_CANT_SAVE?' Here locking also erases this page\u2019s work, because this browser cannot save.':'';
     // what most people want to know stays on the page; the rest is in Advanced. A password's switches are shown only where there is a password to switch.
     if(part==='more')return '<div class="gt">MORE PROTECTION</div><div class="card">'+(canLock()?'':'<div class="mrow u-mb6">'+ic('key')+'<span class="note">This Foldbase has no password yet, so it opens straight in and cannot be locked.</span><button class="b" onclick="addPasswordSheet()">Add a password</button></div>')+
-     sw('lock-simple','Lock this account when I switch away',canLock()?'Its key is forgotten when you switch, so no other open account can reach it. You unlock it again to come back.'+erases:'Needs a password: add one above to use this.',sealsAway(openingSpace())&&canLock(),'setSeal(this.checked)',!canLock())+
+     sw('lock-simple','Lock this account when I switch away',canLock()?'Its key is forgotten when you switch, so no other open account can reach it. You unlock it again to come back.'+erases:'Needs a password: add one above to use this.',sealsAway(openingSpace())&&canLock(),'setSeal(this.checked)',!canLock()||guard('askpw'))+
      sw('shield-check','Double-check before giving full access','If you might tap the wrong button: asks before showing a code that lets a device change or delete things, and removes emailed links.',guard('ask'),'setGuard(\'ask\',this.checked)')+
      sw('git-branch','Let linked devices run automations here','Off is safer. On: anything another linked device automates will also run on this one.',automationsRunHere(),'setAutomationsHere(this.checked)')+'</div>';
     return '<div class="gt">PRIVACY</div><div class="card"><div class="note u-mb6">Everything is always encrypted. These add extra care, and each is off until you turn it on.</div>'+
-    (canLock()&&!window.EODB_PASSKEY?.locks?.(openingSpace())?sw('key','Ask for my password every time','Off: this device remembers it and opens straight in, so anyone who can use this browser can open this Foldbase.',guard('askpw'),'setGuard(\'askpw\',this.checked)')+
-     sw('lock-simple','Lock when I step away','If someone picks up this device: after 5 minutes away it asks for your password again.'+erases,guard('lock'),'setGuard(\'lock\',this.checked)'):'')+
+    (!canLock()?'':(window.EODB_PASSKEY?.locks?.(openingSpace())?'':sw('key','Ask for my password every time','Off: this device remembers it and opens straight in, so anyone who can use this browser can open this Foldbase.',guard('askpw'),'setGuard(\'askpw\',this.checked)'))+
+     sw('lock-simple','Lock when I step away','If someone picks up this device: after 5 minutes without a key or a tap, it has to be unlocked again.'+erases,guard('lock'),'setGuard(\'lock\',this.checked)'))+
     sw('eye-slash','Use no outside services','If you want nothing fetched or looked up elsewhere: no speech model download, and videos play and devices connect directly only on the same Wi-Fi.',guard('private'),'setGuard(\'private\',this.checked)')+
     sw('globe','Only sync while my VPN is on','Pauses syncing unless the address below answers, so nothing goes to a public place when you are off your VPN. A browser cannot tell whether a VPN is on, only whether that address answers: use one that answers only inside your VPN.',guard('vpn'),'setVpn(this.checked)')+
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 2px 28px"><input id="vpnurl" class="txt u-grow u-minw220" placeholder="https://\u2026 an address that answers only on your VPN" value="'+esc(vpnUrl())+'" aria-label="VPN check address"><button class="b" onclick="testVpn()">Test</button></div><div id="vpnsays" class="note" role="status" style="margin:2px 0 0 28px"></div></div>';}
@@ -3431,7 +3465,9 @@ async function turnCheck(){if(!window.ENGINE||ENGINE.role!=='founder'||!ENGINE.r
  try{let s=await ENGINE.rotationState();
   if(s&&s.refresh.length){const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES,refreshable:true});
    for(const k of s.refresh.filter(k=>k.google))await googleRefresh(k,link);
-   for(const k of s.refresh.filter(k=>!k.google))await EODB_KEYLOGIN.saveSpace(EODB_HTTP(relayOfPage(),{spaceKey:k.seed}),{link,label:k.label,role:k.role},k.lock);
+   for(const k of s.refresh.filter(k=>k.seed))await EODB_KEYLOGIN.saveSpace(EODB_HTTP(relayOfPage(),{spaceKey:k.seed}),{link,label:k.label,role:k.role},k.lock);
+   for(const {old,...k} of s.refresh.filter(k=>k.place)){let done=false;try{done=!!await EODB_RECOVERY.saveEntryInEvery(routePlaces(k.place),{link,label:k.label,role:k.role},k.lock);}catch(e){console.warn('a saved copy:',e&&e.message||e);}   // signed out there: tried again, and the person is told
+    if(!done!==!!old)await ENGINE.rememberKept({...k,old:!done});}
    await ENGINE.keptRefreshed();s=await ENGINE.rotationState();}
   if(U.keyAt&&s&&s.keyAt!==U.keyAt){U.shareLink=null;U.codeLink=null;}U.keyAt=s&&s.keyAt;   // a link on screen from before a change no longer lets anyone in
   U.turn=s;}catch(e){console.warn('saved ways back in:',e&&e.message||e);}}
@@ -4007,7 +4043,7 @@ function askSecret(message,again,extra){return new Promise(resolve=>{const o=doc
 /* the places a route's own sign-in reaches, for keeping the space there. What is kept is this device's full-access link, locked under a passphrase (recovery.mjs) */
 function routePlaces(u){if(u.startsWith('matrix:')){const s=EODB_MATRIX.matrixSession(u.slice(7));if(!s)throw new Error('sign in to your Matrix server first');return EODB_PLACES.matrixPlaces(s);}
  return [{name:routeName(u),carrier:mailCarrierOf(u)}];}
-async function saveRecoveryKey(i){const r=ENGINE.routeList()[i];if(!r)return;try{await keepSpaceIn(routePlaces(r.uri),routeName(r.uri));}catch(e){alert('It was not kept: '+(e&&e.message||e));}}
+async function saveRecoveryKey(i){const r=ENGINE.routeList()[i];if(!r)return;try{await keepSpaceIn(routePlaces(r.uri),routeName(r.uri),r.uri);}catch(e){alert('It was not kept: '+(e&&e.message||e));}}
 /* just added an account as a place: ask at once to keep the space there, or signing in to it elsewhere finds nothing */
 async function offerKeep(prefix){const i=ENGINE.routeList().findIndex(r=>r.uri.startsWith(prefix));if(i>=0&&ENGINE.role!=='guest')await saveRecoveryKey(i);}
 /* a small choice box: which mailbox the space was kept in */
@@ -4031,12 +4067,13 @@ async function tidyUp(i){const r=ENGINE.routeList()[i];if(!r)return;
 const relayOfPage=()=>{const r=(DEFAULT_ROUTES||[]).find(u=>u.startsWith('relay:'));return r?r.slice(6):location.origin;};
 const klBox=async secret=>{const a=await EODB_KEYLOGIN.accountOf(secret);return {car:EODB_HTTP(relayOfPage(),{spaceKey:a.seedHex}),lock:a.lock};};
 function downloadText(name,text){const url=URL.createObjectURL(new Blob([text],{type:'text/plain'})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);}
-/* open a space from what a secret keeps: 'opened', or 'none' if it keeps nothing */
+/* open a space from what a secret keeps: 'opened', 'none' if it keeps nothing, 'locked' if what it keeps could not be read, 'cancelled' if none was chosen. Only 'none' is a first time */
+const KL_LOCKED='Your Foldbases are there, but they could not be read. Try again.';
 /* two copies are the same space when their links hold the same space key; a copy kept again is newer than the first */
 const spaceIdOf=link=>{try{return window.__EODB_BOOT.rootOf(link);}catch{return link;}};
-async function klOpen(secret){const {car,lock}=await klBox(secret),all=(await EODB_KEYLOGIN.openSpaces(car,lock)).entries,entries=all.filter((e,i)=>all.findIndex(o=>spaceIdOf(o.link)===spaceIdOf(e.link))===i);if(!entries.length)return 'none';
+async function klOpen(secret){const {car,lock}=await klBox(secret),kept=await EODB_KEYLOGIN.openSpaces(car,lock),all=kept.entries,entries=all.filter((e,i)=>all.findIndex(o=>spaceIdOf(o.link)===spaceIdOf(e.link))===i);if(!entries.length)return kept.locked?'locked':'none';
  const pick=entries.length===1?entries[0]:entries[+(await askPick('Which Foldbase do you want to open?',entries.map((e,i)=>[String(i),(e.label||'A Foldbase')+(e.role?' ('+e.role+')':'')]),'database')||-1)];
- if(!pick)return 'none';if(!usePasted(pick.link))alert('That Foldbase opened, but its link could not be used here.');return 'opened';}
+ if(!pick)return 'cancelled';if(!usePasted(pick.link))alert('That Foldbase opened, but its link could not be used here.');return 'opened';}
 /* keep this space under each secret given (the entry is locked under each; the relay sees none of it) */
 async function keepUnder(secrets,label){const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES,refreshable:true}),entry={link,label:(label||'').trim()||(D&&D.name)||'My space',role:ENGINE.role==='guest'?'Member':'Administrator'};
  for(const s of secrets){const {car,lock}=await klBox(s),a=await EODB_KEYLOGIN.accountOf(s);await ENGINE.rememberKept({seed:a.seedHex,lock,label:entry.label,role:entry.role});await EODB_KEYLOGIN.saveSpace(car,entry,lock);}}
@@ -4096,18 +4133,19 @@ async function offerKept(places){
 async function openFromAccount(kind,andKeys){
  closeM();kind=kind||await askPick('Where is it kept?',andKeys?[['passkey','Passkey'],['key','Recovery key'],...ACCOUNT_KINDS]:ACCOUNT_KINDS,'database');if(!kind)return;
  try{
-  if(kind==='passkey'){if(await klOpen(await EODB_KEYLOGIN.passkeyGet())==='none')alert('Nothing is kept under that passkey.');return;}
-  if(kind==='key'){const t=await askKey();if(!t)return;const s=await EODB_KEYLOGIN.secretFromKey(t);if(!s)return alert('That does not look like a recovery key.');if(await klOpen(s)==='none')alert('Nothing is kept under that key.');return;}
+  if(kind==='passkey'){const k=await klOpen(await EODB_KEYLOGIN.passkeyGet());if(k==='none')alert('Nothing is kept under that passkey.');if(k==='locked')alert(KL_LOCKED);return;}
+  if(kind==='key'){const t=await askKey();if(!t)return;const s=await EODB_KEYLOGIN.secretFromKey(t);if(!s)return alert('That does not look like a recovery key.');const k=await klOpen(s);if(k==='none')alert('Nothing is kept under that key.');if(k==='locked')alert(KL_LOCKED);return;}
   const places=await signInAccount(kind);if(places)await offerKept(places);}
  catch(e){alert('Could not open from that account: '+(e&&e.message||e));}}
 /* keep this space in every place an account reaches, locked under a password; then, if that password also opens other spaces kept there, offer them */
-async function keepSpaceIn(places,where){
+async function keepSpaceIn(places,where,uri){   // `uri`: a place of this Foldbase, which this device can go back to and write the copy again after a change of key (turnCheck). A sign-in used once is not kept, so a copy there cannot be
  if(ENGINE.role==='guest'){alert('Only the device that made this Foldbase can keep it with an account.');return false;}
  const pass=await askSecret('Choose a password to open this Foldbase from '+where+' on another device. Whoever opens it can read and change this Foldbase. Use a long one: anyone who gets the locked copy can try passwords offline.',true);if(!pass)return false;
  const label=await askFor('What should this Foldbase be called on your list?',(D&&D.name)||'My space');if(label===null)return false;
- const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES});   // the person's own way back in: it may change things, and ending the links (or removing a device) ends it
+ const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES,refreshable:!!uri}),lock=await EODB_RECOVERY.lockOf(pass),name=label.trim()||'My space';   // the person's own way back in: it may change things, and ending the links (or removing a device) ends it
  if(ENGINE.byHandOnly){alert('This Foldbase has nowhere another device can reach yet, so keeping it would not let you open it elsewhere. Add an online place first (Settings, Devices).');return false;}
- const out=await EODB_RECOVERY.saveEntryInEvery(places,{link,label:label.trim()||'My space',role:'Administrator'},pass);
+ const out=await EODB_RECOVERY.saveEntryInEvery(places,{link,label:name,role:'Administrator'},lock);
+ if(uri)await ENGINE.rememberKept({place:uri,lock,label:name,role:'Administrator',again:true});
  alert('Kept in '+out.saved.join(' and ')+'.'+(out.failed.length?' Not in '+out.failed.map(f=>f.name+' ('+(f.error&&f.error.message||f.error)+')').join(', ')+'.':'')+' On another device, sign in to the same account from the first screen and enter this password.');
  const B=await waitBoot(),others=(await EODB_RECOVERY.openHeld((await EODB_RECOVERY.findHeld(places)).held,pass,{sameAs:spaceIdOf})).entries.filter(e=>e.role!=='account'&&B.rootOf(e.link)!==ENGINE.rootPub);
  if(others.length){const k=await askPick('This account also keeps other Foldbases. Open one?',spaceChoice(others),'database');if(k!==null)await openKeptSpace(others[+k].link);}

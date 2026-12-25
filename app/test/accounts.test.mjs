@@ -13,6 +13,7 @@ function browser(device, framed) {
   vm.runInNewContext(code, { window, location: { search: framed ? `?framed=${framed}` : '' }, URLSearchParams, Object, JSON, String, Map, Set, Promise, Uint8Array, TextEncoder, TextDecoder, btoa, atob, crypto: webcrypto });
   return window;
 }
+const KEY = (n) => new Uint8Array(32).fill(n);
 function device() {
   const dbs = new Set(), idb = { open: (n) => { dbs.add(n); return {}; }, deleteDatabase: (n) => { dbs.delete(n); return {}; }, databases: async () => [...dbs].map((name) => ({ name })), cmp: () => 0 };
   const d = { local: store(), session: store(), idb, dbs };
@@ -33,22 +34,48 @@ test('what one account saves, the other does not see; device settings are shared
   for (let i = 0; i < home.localStorage.length; i++) assert.notEqual(home.localStorage.getItem(home.localStorage.key(i)), 'w');
 });
 
-test('a saved login lists on every account, while account keys stay apart', () => {
-  const d = device(), work = browser(d), home = browser(d, 'Home');
-  work.localStorage.setItem('eodb-conn:github', '{"id":"github","kind":"token"}');
-  work.localStorage.setItem('mine-only', 'w');
-  for (const b of [work, home]) {
-    const keys = [];
-    for (let i = 0; i < b.localStorage.length; i++) keys.push(b.localStorage.key(i));
-    assert.ok(keys.includes('eodb-conn:github'), 'a saved login lists so the connections page shows it as saved');
-    assert.equal(b.localStorage.getItem('eodb-conn:github'), '{"id":"github","kind":"token"}');
-  }
-  const homeKeys = [];
-  for (let i = 0; i < home.localStorage.length; i++) homeKeys.push(home.localStorage.key(i));
-  assert.ok(!homeKeys.includes('mine-only'), 'an account key still lists nowhere else');
-  const workKeys = [];
-  for (let i = 0; i < work.localStorage.length; i++) workKeys.push(work.localStorage.key(i));
-  assert.ok(workKeys.includes('mine-only'), 'and still lists where it was saved');
+const names = (b) => { const out = []; for (let i = 0; i < b.localStorage.length; i++) out.push(b.localStorage.key(i)); return out; };
+test('a saved login is its own account\'s: sealed on disk, listed there once it is open, and nowhere else', async () => {
+  const d = device(), work = browser(d); await work.EODB_VAULT.open(KEY(1));
+  work.localStorage.setItem('eodb-conn:github', '{"id":"github","token":"SECRET"}'); await work.EODB_VAULT.settled();
+  assert.ok(names(work).includes('eodb-conn:github'), 'the connections page shows it as saved');
+  assert.ok(!JSON.stringify([...d.local.m]).includes('SECRET'));
+  const home = browser(d, 'Home'); await home.EODB_VAULT.open(KEY(2));
+  assert.ok(!names(home).includes('eodb-conn:github')); assert.equal(home.localStorage.getItem('eodb-conn:github'), null);
+  assert.equal(browser(d).localStorage.getItem('eodb-conn:github'), null, 'nor while the account is locked');
+  const again = browser(d); await again.EODB_VAULT.open(KEY(1)); assert.match(again.localStorage.getItem('eodb-conn:github'), /SECRET/);
+});
+
+test('logins an older version kept in the clear go to each account that was here, then the clear ones are gone; a later account gets none', async () => {
+  const d = device(), LOGIN = '{"id":"github","token":"SECRET"}'; d.local.setItem('eodb-conn:github', LOGIN); d.local.setItem('eodb-conn:oauth', '{"id":"oauth","clientSecret":"SECRET"}');
+  const open = async (n, k) => { const b = browser(d, n); await b.EODB_VAULT.open(KEY(k)); return b.localStorage.getItem('eodb-conn:github'); };
+  assert.equal(await open(undefined, 1), LOGIN);
+  assert.equal(d.local.getItem('eodb-conn:github'), LOGIN, 'kept until the other one has it');
+  d.local.setItem('eodb-spaces', '["Work","Home","Later"]'); assert.equal(await open('Later', 3), null);
+  assert.equal(await open('Home', 2), LOGIN);
+  assert.ok(!JSON.stringify([...d.local.m]).includes('SECRET')); assert.equal(d.local.getItem('eodb-conn-due'), null);
+  assert.equal(await open(undefined, 1), LOGIN); assert.equal(await open('Home', 2), LOGIN);
+});
+
+test('one account alone, never listed, takes its old logins at once; removing the last one waited for clears them too', async () => {
+  const d = device(); d.local.removeItem('eodb-spaces'); d.local.setItem('eodb-conn:github', 'SECRET');
+  const b = browser(d); await b.EODB_VAULT.open(KEY(1)); assert.equal(b.localStorage.getItem('eodb-conn:github'), 'SECRET'); assert.equal(d.local.getItem('eodb-conn:github'), null);
+  const e = device(); e.local.setItem('eodb-conn:github', 'SECRET'); const w = browser(e); await w.EODB_VAULT.open(KEY(1));
+  e.local.setItem('eodb-spaces', '["Work"]'); await w.EODB_PURGE('Home');
+  assert.equal(e.local.getItem('eodb-conn:github'), null); assert.equal(w.localStorage.getItem('eodb-conn:github'), 'SECRET');
+});
+
+test('removing an account leaves none of its logins and not its name, and nothing of one whose name begins the same', async () => {
+  const d = device(); d.local.setItem('eodb-spaces', '["Work","Ana","Ana:x"]');
+  const ana = browser(d, 'Ana'), x = browser(d, 'Ana:x'); await ana.EODB_VAULT.open(KEY(2)); await x.EODB_VAULT.open(KEY(3));
+  ana.localStorage.setItem('eodb-conn:github', 'SECRET'); x.localStorage.setItem('eodb-nicks', 'x'); x.indexedDB.open('foldbase-media'); await ana.EODB_VAULT.settled(); await x.EODB_VAULT.settled();
+  for (const n of ['Ana', 'Work']) ana.EODB_AT.tagOf(n);
+  d.local.setItem('eodb-labels', '{"Ana":"Ana at home","Work":"W"}'); d.local.setItem('eodb-joined', '{"k1":{"name":"Ana"},"code:c1":{"net":"k1"},"k2":{"name":"Work"},"code:c2":{"net":"k2"}}');
+  for (const k of ['seal', 'askpw', 'lock', 'ask', 'locked']) d.local.setItem(`eodb-${k}:Ana`, 'on');
+  d.local.setItem('eodb-spaces', '["Work","Ana:x"]'); await browser(d).EODB_PURGE('Ana');
+  assert.deepEqual([...d.local.m].filter(([k, v]) => (k + v).replaceAll('Ana:x', '').includes('Ana')), []);
+  assert.deepEqual(JSON.parse(d.local.getItem('eodb-joined')), { k2: { name: 'Work' }, 'code:c2': { net: 'k2' } }); assert.equal(d.local.getItem('eodb-labels'), '{"Work":"W"}');
+  assert.ok(d.local.getItem('vault:Ana:x:eodb-nicks')); assert.ok(d.dbs.has('acct:Ana:x:foldbase-media'));
 });
 
 test('a closed "no lifeguard on duty" strip is remembered for the device, so it is still closed before any account opens and in every account', () => {
@@ -76,7 +103,6 @@ test('removing an account removes only what was its own, and nobody inherits the
   assert.equal(browser(d).localStorage.getItem('eodb-nicks'), null);
 });
 
-const KEY = (n) => new Uint8Array(32).fill(n);
 test('once unlocked, what an account saves is ciphertext on disk and comes back only with its own key', async () => {
   const d = device(), home = browser(d, 'Home');
   await home.EODB_VAULT.open(KEY(2));
@@ -103,7 +129,7 @@ test('every setting that decides whether to ask for a password can be read befor
   for (const [space, framed] of [['Work', undefined], ['Home', 'Home']]) {
     const d = device(), open = browser(d, framed);
     await open.EODB_VAULT.open(new Uint8Array(32).fill(3));
-    const switches = ['eodb-lock', 'eodb-askpw', `eodb-seal:${space}`, `eodb-locked:${space}`];
+    const switches = ['eodb-lock', 'eodb-askpw', `eodb-lock:${space}`, `eodb-askpw:${space}`, `eodb-ask:${space}`, `eodb-seal:${space}`, `eodb-locked:${space}`];
     for (const k of switches) open.localStorage.setItem(k, 'on');
     await open.EODB_VAULT.settled();
     const next = browser(d, framed);   // the page loaded again, still locked

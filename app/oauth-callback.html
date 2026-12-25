@@ -10,44 +10,15 @@
 <main>
 <h1>Finishing the sign-in</h1>
 <p id="msg">Waiting for the service's answer…</p>
-<div class="say" id="say" hidden></div>
 </main>
-<script src="./config.js" onerror="void 0"></script>
-<script type="module">
-import * as CM from './logins.mjs';
-const msg = (t) => { document.getElementById('msg').textContent = t; };
-const say = (t) => { const s = document.getElementById('say'); s.hidden = false; s.textContent = t; };
-(async () => {
-  const q = new URLSearchParams(location.search);
-  if (q.get('error')) { msg('The sign-in did not happen.'); say(q.get('error_description') || q.get('error')); return; }
-  let pend = null;
-  try { pend = JSON.parse(localStorage.getItem('eodb-conn:oauth') || 'null'); } catch { pend = null; }
-  if (!pend) { msg('Nothing is being signed in. Open Settings, Connections, and start again.'); return; }
-  if (!q.get('code') || q.get('state') !== pend.state) { msg('That answer was not the one this device asked for. Start again from Connections.'); try { localStorage.removeItem('eodb-conn:oauth'); } catch {} return; }
-  try {
-    const spec = pend.spec && pend.spec.token ? pend.spec : { authorize: pend.authorize || '', token: pend.tokenUrl || '', scope: pend.scope || '' };
-    const data = await CM.exchangeCode(spec, { code: q.get('code'), verifier: pend.verifier || '', redirect: pend.redirect || '', clientId: pend.clientId || '', clientSecret: pend.clientSecret || '', scope: pend.scope });
-    const conn = {
-      id: pend.id, kind: 'oauth2', label: pend.label || '', url: pend.url || '',
-      authorize: pend.authorize || '', tokenUrl: pend.tokenUrl || '', scope: pend.scope || '',
-      clientId: pend.clientId || '', clientSecret: pend.clientSecret || '',
-      access_token: data.access_token, refresh_token: data.refresh_token || '',
-      until: data.expires_in ? Date.now() + (Number(data.expires_in) - 60) * 1000 : null, account: '',
-    };
-    CM.writeConnection(localStorage, pend.id, conn);
-    // ask the service who this login is, so the card can say it — never required, never blocking
-    try {
-      const svc = pend.serviceId && pend.serviceId.startsWith('custom') ? CM.customService(conn) : CM.serviceById(pend.serviceId);
-      const r = svc ? await CM.testConnection(svc, conn) : null;
-      if (r && r.ok != null) { conn.ok = r.ok; conn.at = Date.now(); if (r.ok) { conn.account = r.account || ''; conn.error = ''; } else conn.error = r.error || 'the check failed'; CM.writeConnection(localStorage, pend.id, conn); }
-    } catch { /* a login that cannot be checked yet still counts as saved */ }
-    try { localStorage.removeItem('eodb-conn:oauth'); localStorage.setItem('eodb-conn:callback', JSON.stringify({ id: 'callback', msg: 'Connected' + (conn.account ? ' as ' + conn.account : '') + '.' })); } catch { /* the card will say */ }
-    msg('Signed in. Going back…');
-    location.replace('./');
-  } catch (e) {
-    try { localStorage.setItem('eodb-conn:callback', JSON.stringify({ id: 'callback', msg: 'The sign-in did not complete: ' + (e && e.message || e) })); localStorage.removeItem('eodb-conn:oauth'); } catch { /* nothing kept */ }
-    msg('The sign-in did not complete.'); say(e && e.message || e);
-  }
+<script>
+// The sign-in is finished by the Foldbase it was started in, once that is open (logins.mjs finishSignIn): what it needs is sealed there. Only the answer is left here, and it is good for nothing by itself.
+(() => {
+  const q = new URLSearchParams(location.search), msg = (t) => { document.getElementById('msg').textContent = t; };
+  try { localStorage.setItem('eodb-signin-answer', JSON.stringify({ code: q.get('code') || '', state: q.get('state') || '', error: q.get('error') ? q.get('error_description') || q.get('error') : '' })); }
+  catch { msg('This browser would not keep the answer. Go back to Foldbase and start again.'); return; }
+  msg('Going back…');
+  location.replace('./');
 })();
 </script>
 </body>
