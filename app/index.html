@@ -1486,8 +1486,9 @@ async function newTb(){const n=(document.getElementById('nt').value||'').trim()|
  await appendQ('tb+',{id,ws:U.ws,name:n});for(const f of [{n:'Name',t:'text'},{n:'Notes',t:'longtext'}])await appendQ('fld+',{tb:id,id:uid('f'),...f});D=fold();goTb(id);}
 async function newWs(){const n=(document.getElementById('nw').value||'').trim()||'Untitled database';const id=uid('w');U.adding=null;await appendQ('ws+',{id,name:n});D=fold();goWs(id);}
 
-/* an address that names something opens it: a document in its own tab (#doc=), a note over its board (#note=). Read on load and whenever the #part changes. */
-function openAddress(){try{const h=new URLSearchParams(location.hash.slice(1)),doc=h.get('doc');if(doc&&DOC(doc)){if(window.EODB_SHELL){closeM();U.sel='doc:'+doc;render();}else if(!document.querySelector('.modal.on'))window.open('./#doc='+encodeURIComponent(doc),'_blank','noopener');return true;}const note=h.get('note');if(note&&DOC(note)){U.sel='notes';render();keepOpen(note);return true;}}catch(e){}return false;}
+/* an address that names something opens it: a document in its own tab (#doc=), a note over its board (#note=). Read on load and whenever the #part changes.
+   A note's address comes off the entry it arrived on before anything is rendered or pushed above it: Back must not land on an address that reopens the note. */
+function openAddress(){try{const h=new URLSearchParams(location.hash.slice(1)),doc=h.get('doc');if(doc&&DOC(doc)){if(window.EODB_SHELL){closeM();U.sel='doc:'+doc;render();}else if(!document.querySelector('.modal.on'))window.open('./#doc='+encodeURIComponent(doc),'_blank','noopener');return true;}const note=h.get('note');if(note&&DOC(note)&&!(history.state&&history.state.note))history.replaceState(history.state,'',location.pathname+location.search);if(note&&DOC(note)){U.sel='notes';render();keepOpen(note);return true;}}catch(e){}return false;}
 function laterOpenAddress(){setTimeout(()=>{if(!openAddress())return;},150);}   /* ---- database home ---- */
 function vWs(){
  if(window.AT&&!ENGINE.mirror)AT.guard();
@@ -2072,9 +2073,7 @@ async function scribbleSave(){const text=String((document.getElementById('scrtxt
  closeM();D=fold();if(U.sel!=='project')U.sel='notes';render();}   // not opened: opening is a view, and a new one has both yet
 /* editing writes each change as it is left, one entry per block, so two devices editing different items both keep their change */
 function keepOpen(id){D=fold();const d=DOC(id);if(!d)return;const q="'"+id+"'";
- const at=history.state;if(!(at&&at.note===id)){if(at&&(at.note||at.sheet))history.replaceState({note:id},'','#note='+encodeURIComponent(id));   // one entry per open note: it takes the place of what it was opened from
-  else{if(new URLSearchParams(location.hash.slice(1)).has('note'))history.replaceState(at,'',location.pathname+location.search);   // arrived by its link: Back must not land on the address that reopens it
-   history.pushState({note:id},'','#note='+encodeURIComponent(id));}}   // the back gesture closes the note, the way it closes the menu
+ const at=history.state;if(!(at&&at.note===id)){if(at&&(at.note||at.sheet))history.replaceState({note:id},'','#note='+encodeURIComponent(id));else history.pushState({note:id},'','#note='+encodeURIComponent(id));}   // one entry per open note: it takes the place of what it was opened from. The back gesture closes it
  const menu='<details class="kedmore"><summary class="ned-btn" title="More" aria-label="More">'+ic('dots')+'</summary><div class="kedmenulist">'
   +'<button class="srow" onclick="archiveNote(\''+d.id+'\','+!d.archived+');keepOpen(\''+d.id+'\')">'+ic('archive')+'<span>'+(d.archived?'Unarchive':'Archive')+'</span></button>'
   +'<button class="srow" onclick="keepCopy('+q+')">'+ic('plus')+'<span>Duplicate</span></button>'
@@ -4730,8 +4729,9 @@ function nameControls(root){for(const e of root.querySelectorAll('button,a[href]
 /* ---- the phone's back gesture closes a sheet before it leaves the app ---- */
 // an open note's history entry is also its sheet's entry: nothing is pushed above it
 function wireBack(){const m=document.getElementById('modal');let was=false;
- new MutationObserver(()=>{const on=m.classList.contains('on');if(on)nameControls(m);if(on===was)return;was=on;if(!phone())return;
-  const at=history.state,mine=!!(at&&(at.sheet||at.note));if(on){if(!mine)history.pushState({sheet:1},'');}else if(mine)history.back();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
+ new MutationObserver(()=>{const on=m.classList.contains('on');if(on)nameControls(m);if(on===was)return;was=on;const at=history.state;
+  if(!phone()){if(!on&&at&&at.note)history.back();return;}   // a laptop keeps no entry for a sheet, but a closed note leaves its address too, or a reload reopens it
+  const mine=!!(at&&(at.sheet||at.note));if(on){if(!mine)history.pushState({sheet:1},'');}else if(mine)history.back();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
  new MutationObserver(()=>{if(m.classList.contains('on'))nameControls(m);}).observe(document.getElementById('sheet'),{childList:true});
  addEventListener('popstate',()=>{const h=new URLSearchParams(location.hash.slice(1));if((h.has('doc')||h.has('note'))&&!m.classList.contains('on'))laterOpenAddress();if(m.classList.contains('on'))closeM();else if(NAVOPEN){NAVOPEN=false;render();}});}
 /* ---- Audio: every recording and sound file, playable where it is listed ---- */

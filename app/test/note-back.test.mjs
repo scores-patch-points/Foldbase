@@ -1,4 +1,4 @@
-// on a phone, Back closes a note and it stays closed: runs the page's own keepOpen history lines and wireBack against a model of the browser's history.
+// Back closes a note and it stays closed: runs the page's own openAddress, keepOpen history lines, spare-entry code and wireBack against a model of the browser's history.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -6,44 +6,84 @@ import fs from 'node:fs';
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const cut = (from, to) => { const a = page.indexOf(from), b = page.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return page.slice(a, b); };
 const keep = cut('function keepOpen(id){', " const menu='<details class=\"kedmore\">").replace(/^.*\n/, '');
+const address = cut('function openAddress(){', '/* ---- database home');
+const spare = cut('const TRAIL=[]', 'function render(){');
 const wire = cut('function wireBack(){', '/* ---- Audio:');
 
-/** a page at `hash`, with history entries, the modal and its class observer */
-function world(hash = '') {
-  const stack = [{ state: null, url: '/' + hash }], later = [], popped = []; let i = 0, watch = null, on = false;
+/** one browser tab arriving at `hash`: history entries that outlive a reload, and the page loaded over them */
+function world(hash = '', phone = true) {
+  const stack = [{ state: null, url: '/' + hash }]; let i = 0, later, popped, watch, on, note, open;
   const location = { pathname: '/', search: '', get hash() { const u = stack[i].url; return u.includes('#') ? u.slice(u.indexOf('#')) : ''; } };
   const history = {
     get state() { return stack[i].state; },
-    pushState(state, _, url) { stack.splice(++i, stack.length, { state, url: url ?? stack[i - 1].url }); },
-    replaceState(state, _, url) { stack[i] = { state, url: url ?? stack[i].url }; },
+    pushState(state, _, url) { const at = stack[i].url; stack.splice(++i, stack.length, { state, url: url || at }); },   // no url keeps the address
+    replaceState(state, _, url) { stack[i] = { state, url: url || stack[i].url }; },
     back() { later.push(() => { if (i) { i--; popped.forEach((f) => f()); } }); },
   };
   const set = (v) => { on = v; later.push(() => watch()); };
-  const modal = { classList: { contains: () => on } };
-  class MutationObserver { constructor(f) { this.f = f; } observe(_, o) { if (o.attributes) watch = this.f; } }
-  const env = { history, location, MutationObserver, document: { getElementById: (k) => (k === 'modal' ? modal : {}) }, phone: () => true, nameControls() {},
-    addEventListener: (_, f) => popped.push(f), NAVOPEN: false, render() {}, closeM: () => set(false), laterOpenAddress: () => later.push(() => { if (location.hash.includes('note=')) open(location.hash.split('=')[1]); }) };
-  const names = Object.keys(env);
-  const lines = new Function(...names, 'id', keep), wireBack = new Function(...names, `${wire}\nwireBack();`);
-  const open = (id) => { lines(...names.map((n) => env[n]), id); set(true); };
   const settle = () => { for (let n = 0; later.length; n++) { assert.ok(n < 50, 'history never settles'); later.shift()(); } };
-  wireBack(...names.map((n) => env[n]));
-  return { open: (id) => { open(id); settle(); }, arrow: () => { set(false); settle(); }, gesture: () => { history.back(); settle(); }, isOpen: () => on, hash: () => location.hash };
+  function load() {
+    later = []; popped = []; watch = null; on = false; note = null;
+    const modal = { classList: { contains: () => on } };
+    class MutationObserver { constructor(f) { this.f = f; } observe(_, o) { if (o.attributes) watch = this.f; } }
+    const env = { history, location, MutationObserver, document: { getElementById: (k) => (k === 'modal' ? modal : {}), querySelector: () => (on ? modal : null) },
+      phone: () => phone, nameControls() {}, addEventListener: (_, f) => popped.push(f), setTimeout: (f) => later.push(f), U: { sel: 'home' }, DOC: () => true,
+      NAVOPEN: false, window: {}, closeM: () => set(false), opened: (id) => { note = id; set(true); } };
+    const app = new Function(...Object.keys(env), `${spare}
+      const render=()=>pageTrail();
+      function keepOpen(id){${keep} opened(id);}
+      ${address}
+      ${wire}
+      return {render,keepOpen,laterOpenAddress,wireBack};`)(...Object.values(env));
+    open = app.keepOpen;
+    app.render(); app.wireBack(); app.laterOpenAddress(); settle();
+  }
+  load();
+  const act = (f) => () => { f(); settle(); };
+  return {
+    open: (id) => { open(id); settle(); }, arrow: act(() => set(false)), gesture: act(() => history.back()), reload: load,
+    follow: (h) => act(() => { history.pushState(null, '', '/' + h); popped.forEach((f) => f()); if (h.includes('note=')) later.push(() => { open(h.split('=')[1]); }); })(),
+    note: () => (on ? note : null), hash: () => location.hash, atStart: () => i === 0,
+  };
+}
+const closed = (w, when) => { assert.equal(w.note(), null, when); assert.equal(w.hash(), '', when); };
+/** Back until there is nothing left behind: the note must never come up again */
+const backOut = (w) => { for (let n = 0; n < 6 && !w.atStart(); n++) { w.gesture(); closed(w, 'Back ' + (n + 1)); } assert.ok(w.atStart()); };
+
+for (const phone of [true, false]) {
+  const at = phone ? 'phone' : 'laptop';
+  for (const how of phone ? ['arrow', 'gesture'] : ['arrow']) {
+    test(`${at}: a reopened note closes by the ${how}, and a reload does not reopen it`, () => {
+      const w = world('', phone);
+      for (let n = 0; n < 2; n++) { w.open('d1'); w[how](); closed(w, 'closed'); }
+      w.reload(); closed(w, 'reload');
+      backOut(w);
+    });
+    test(`${at}: a note reached by its link closes by the ${how} and stays closed`, () => {
+      const w = world('#note=d1', phone);
+      assert.equal(w.note(), 'd1');
+      w[how](); closed(w, 'closed');
+      backOut(w);
+      w.reload(); closed(w, 'reload');
+    });
+  }
+  test(`${at}: a reload with the note open keeps it open, then it closes for good`, () => {
+    const w = world('#note=d1', phone);
+    w.reload(); assert.equal(w.note(), 'd1');
+    w.arrow(); closed(w, 'closed');
+    backOut(w);
+    w.reload(); closed(w, 'reload');
+  });
+  test(`${at}: a second note opened over a linked one (Duplicate) closes to the page`, () => {
+    const w = world('#note=d1', phone);
+    w.open('d2'); w.arrow(); closed(w, 'closed');
+    backOut(w);
+  });
 }
 
-for (const how of ['arrow', 'gesture']) test(`a reopened note closes by the ${how}, and its address goes with it`, () => {
+test('a note link followed inside the app closes and stays closed', () => {
   const w = world();
-  for (let n = 0; n < 2; n++) { w.open('d1'); w[how](); assert.equal(w.isOpen(), false); assert.equal(w.hash(), ''); }
-});
-
-test('a note reached by its link closes too', () => {
-  const w = world('#note=d1');
-  w.open('d1'); w.arrow();
-  assert.equal(w.isOpen(), false); assert.equal(w.hash(), '');
-});
-
-test('a second note opened over the first (Duplicate) closes to the page, not back to the first', () => {
-  const w = world();
-  w.open('d1'); w.open('d2'); w.arrow();
-  assert.equal(w.isOpen(), false); assert.equal(w.hash(), '');
+  w.follow('#note=d1'); assert.equal(w.note(), 'd1');
+  w.arrow(); closed(w, 'closed');
+  backOut(w);
 });
