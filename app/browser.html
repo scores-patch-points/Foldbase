@@ -7,6 +7,7 @@
      With no space open here, bookmarks and settings are kept in this browser's own storage in the same shape, so a space can adopt them later. -->
 <div id="bz"></div>
 <script type="module">
+import './pipe-address.js';
 import { mountBrowser } from './browser-ui.mjs';
 import { framedHost } from './browser-host-framed.mjs';
 window.BROWSER = mountBrowser({ root: document.getElementById('bz'), host: framedHost() });

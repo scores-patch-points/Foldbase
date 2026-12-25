@@ -11,6 +11,13 @@
 - It writes no log. Limits are typed in, not measured (`LIMITS` and `MAILBOX` in `server.mjs`): lines open at once in all and for each address, new lines in ten minutes, and how much and how long one line may carry. A line to a mailbox may carry more, since a person's locked copies go through it. IPv6 is counted by /64.
 - A copy of Foldbase that runs on your own computer (desktop app, `serve.mjs`) carries its own lines and does not use this one.
 
+## Two relays
+With one relay, whoever runs it could match a person to a site. With two, the first sees the person and the second relay's name; the second sees the site and the first relay's address. **Only if different people run them**: one owner of both can put the halves together. Someone who watches both can too, by timing.
+
+- **First:** add `--to second.example.org:443` and take `--sites` away. It then cannot be asked for a site at all. Gmail still goes through it.
+- **Second:** `--sites --from <the first's public address> --origin https://foldbase.org`, on its own HTTPS name, access logs off, its proxy setting `X-Real-IP`. It answers nobody else. Sites see its address, so complaints come to its owner.
+- **App:** `window.EODB_PIPE_SECOND = 'wss://second.example.org/pipe/'` in `app/pipe-address.js`. Web sites and Feeds then use both. If either is down the page says so; it never goes on with one.
+
 ## Install on hyphae
 1. Add a DNS record: type A, name `pipe`, in `hyphae.social`, pointing to the server.
 2. Copy `app/pipe/server.mjs` and this folder's `pipe.service`, `nginx-pipe.conf`, `install.sh` to one folder on the server.
