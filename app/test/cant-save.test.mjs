@@ -166,3 +166,9 @@ test('a first write that lands while the starter page is being made is kept too,
   await wrote('ws+'); assert.equal(asked.length, 0, 'the starter page is not a reason to save');
   await wrote('doc+'); assert.equal(asked.length, 1, 'what a person writes is');
 });
+
+test('a full disk: leaving is asked about while something is not saved, and not while a save is only on its way', () => withIndexedDB(null, async () => {
+  const b = browser(); await b.firstVisit(); b.run('UNSAVED=false;window.EODB_CANT_SAVE=false;window.EODB_TEMPORARY=false'); assert.equal(b.leaving(), false);
+  const says = (unpersisted, lastError) => { b.ctx.said = { unpersisted, lastError, share: null }; b.run('ENGINE.report=()=>said'); return b.leaving(); };
+  assert.equal(says(1, null), false); assert.equal(says(1, 'QuotaExceededError'), true); assert.equal(says(0, null), false);
+}));

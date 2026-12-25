@@ -30,10 +30,16 @@ test('the key is a second lock on the entry: it opens what the passphrase opens,
   await assert.rejects(R.saveEntryUnderKey(c, entry, 'not a key'), /recovery key/);
 });
 
+test('what a place holds and does not hand over is told apart from nothing there', async () => {
+  const c = carrier(), key = R.newRecoveryKey(); await R.saveEntryUnderKey(c, entry, key); assert.equal((await R.openAll(c, key)).failed, 0);
+  for (const get of [async () => { throw new Error('no answer'); }, async () => null]) { const r = await R.openAll({ ...c, get }, key); assert.deepEqual([r.entries.length, r.locked, r.failed], [0, 1, 1]); }
+});
+
 test('the file holds the key and says what it is for, and holds nothing of the space', () => {
   const k = R.newRecoveryKey(), t = R.recoveryKeyFile(k, { label: 'Grants', when: new Date('2026-12-09T10:00:00Z') });
   assert.ok(t.includes(`RECOVERY KEY: ${k}`) && t.includes('Space: Grants') && t.includes('Made: 2026-12-09') && t.includes('Use a recovery key') || t.includes('"Use a recovery key"'));
   assert.ok(!t.includes('eodb-join'));
+  assert.ok(R.recoveryKeyFile(k, { at: 'https://app.example/' }).includes('open https://app.example/, choose "Use a recovery key"'), 'where to go, and a button that is there');
 });
 
 // ---- the passkey for an account ----
