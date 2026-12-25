@@ -10,16 +10,16 @@ import * as R from '../keys/ins-figure/recovery.mjs';
 
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const between = (from, to) => { const a = page.indexOf(from), b = page.indexOf(to, a); assert.ok(a >= 0 && b > a, `index.html no longer has ${from}`); return page.slice(a, b); };
-const code = between('const relayOfPage=', '/* a small box for a recovery key') + between('async function turnCheck(){', 'setInterval(turnCheck');
+const code = between('function onThisComputer(', '// foldbase.org is GitHub Pages') + between('const relayOfPage=', '/* a small box for a recovery key') + between('async function turnCheck(){', 'setInterval(turnCheck');
 const relays = []; after(async () => { for (const r of relays) await r.close(); });
 const relay = async () => { const r = await startRelay({ port: 0 }); relays.push(r); return r; };
 
-function browser({ routes = [], added = [], shell = null } = {}) {
+function browser({ routes = [], added = [], shell = null, at = 'http://localhost:1' } = {}) {
   const files = [], alerts = [], pasted = [], besides = [], boxes = []; let refreshAll = false;
   const engine = { role: 'founder', rootPub: 'ROOT', routeList: () => added.map((uri) => ({ uri })), ownLink: async () => 'link:ROOT',
     rememberKept: async (k) => { const i = boxes.findIndex((b) => b.lock === k.lock); if (i >= 0) boxes.splice(i, 1); boxes.push(k); }, lookAtKept: async (there) => { for (const k of boxes) if (!k.due && !await there(k)) k.due = true; },
     rotationState: async () => ({ refresh: refreshAll ? [...boxes] : boxes.filter((k) => k.due) }), keptRefreshed: async (left = []) => { refreshAll = false; for (const k of boxes) { if (left.includes(k)) k.due = true; else delete k.due; } } };
-  const ctx = vm.createContext({ console: { warn() {} }, ENGINE: engine, D: { name: 'F' }, U: {}, DEFAULT_ROUTES: routes, location: { origin: 'http://localhost:1' }, EODB_HTTP: httpCarrier, EODB_KEYLOGIN: KL, EODB_RECOVERY: R,
+  const ctx = vm.createContext({ console: { warn() {} }, ENGINE: engine, D: { name: 'F' }, U: {}, DEFAULT_ROUTES: routes, location: new URL(at), EODB_HTTP: httpCarrier, EODB_KEYLOGIN: KL, EODB_RECOVERY: R,
     window: { EODB_SHELL: shell, ENGINE: engine, NEW_NAME: 'F', __EODB_BOOT: { rootOf: (l) => l.split(':')[1] } }, esc: (x) => x, handBox: (id, t) => t, handCopy: () => '', handSheet: (t, body) => files.push(body), linkBase: () => 'https://app.example/',
     URL: { createObjectURL: (b) => b, revokeObjectURL() {} }, Blob: class { constructor(p) { files.push(p[0]); } }, document: { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } }, setTimeout() {}, alert: (m) => alerts.push(m), usePasted: (l) => { pasted.push(l); return true; }, askPick: async () => null, openKeptSpace: async (l) => { besides.push(l); } });
   vm.runInContext(code, ctx);
@@ -30,6 +30,10 @@ const keyIn = (text) => R.normalizeRecoveryKey(text.split('\n').find((l) => l.st
 test('a copy with nowhere online makes no recovery key; with a relay added it keeps the box there', async () => {
   const none = browser(); await assert.rejects(none.run("newRecoveryKeyFile('F')"), /Add a backup place first/); assert.equal(none.files.length, 0);
   assert.equal(browser({ added: ['relay:http://127.0.0.1:1', 'relay:https://added.example/relay'] }).run('keepRelay()'), 'https://added.example/relay');
+});
+test('a page served from elsewhere with no relay named keeps the box at its own address, where opening looks', async () => {
+  const b = browser({ at: 'https://mine.example/', routes: ['mailbox:https://mail.example#t'] }); assert.equal(b.run('keepRelay()'), 'https://mine.example');
+  assert.equal(browser({ at: 'file:///x/foldbase.html' }).run('keepRelay()'), null); assert.equal(browser({ at: 'https://app.assets.example/', shell: {} }).run('keepRelay()'), null);
 });
 test('the key file is handed over only once the key opens something', async () => {
   const r = await relay(), b = browser({ routes: [`relay:${r.url}`] }); await r.close(); relays.pop();
@@ -52,10 +56,22 @@ test('something there that cannot be read is never taken for a first time', asyn
   const r = await relay(), b = browser({ routes: [`relay:${r.url}`] }); await b.run("newRecoveryKeyFile('F')"); const secret = await KL.secretFromKey(keyIn(b.files[0]));
   b.engine.http = (...a) => ({ ...httpCarrier(...a), get: async () => { throw new Error('no answer'); } }); b.run('EODB_HTTP=ENGINE.http'); await assert.rejects(b.open(secret), /Could not read it\. Try again\./);
 });
+test('which Foldbase? left without choosing opens nothing and is not a first time', async () => {
+  const r = await relay(), b = browser({ routes: [`relay:${r.url}`] }), secret = new Uint8Array(32).fill(3), a = await KL.accountOf(secret), car = httpCarrier(r.url, { spaceKey: a.seedHex });
+  for (const x of ['A', 'B']) await KL.saveSpace(car, { link: `link:${x}`, label: x }, a.lock);
+  assert.equal(await b.open(secret), 'left'); assert.equal(b.pasted.length, 0); assert.match(page, /klOpen\(secret\);if\(k!=='none'\)return;/);
+});
 test('from a Foldbase that will not unlock, its copy opens beside it', async () => {
   const r = await relay(), b = browser({ routes: [`relay:${r.url}`] }); await b.run("newRecoveryKeyFile('F')"); b.engine.secret = await KL.secretFromKey(keyIn(b.files[0]));
   assert.equal(await b.run('klOpen(ENGINE.secret,true)'), 'opened'); assert.deepEqual([b.besides, b.pasted], [['link:ROOT'], []], 'a link would be taken for the locked one, which is here already');
   assert.match(between('function askPassphrase(', 'function goJoin('), /id='brec'[\s\S]*klOpen\(s,true\)/);
+});
+test('the Android app offers no button that saves a file', () => {
+  const src = between('function vByFile(){', '\n') + '\n' + between('function keepingCard(){', '\n') + '\n' + between('const NO_FILES=', '\n');
+  for (const [shell, there] of [[null, true], [{}, false]]) {
+    const ctx = vm.createContext({ window: { EODB_SHELL: shell }, U: {}, sbadge: () => '', ic: () => '', esc: (x) => x, fileState: () => '', keepingSaid: () => ({ level: 'ok', text: '' }), KEPT_BY_BROWSER: true, ENGINE: {} }); vm.runInContext(src, ctx);
+    const h = vm.runInContext('vByFile()+keepingCard()', ctx); for (const id of ['savephr', 'saveapp', 'backupnow']) assert.equal(h.includes(`id="${id}"`), there, id); assert.equal(h.includes('cannot save a file yet'), !there);
+  }
 });
 test('the Android app shows the key to be copied, and does not say it was saved', async () => {
   const r = await relay(), b = browser({ routes: ['nearby:'], added: [], shell: {} }); await assert.rejects(b.run('attachKeyLogin({})'), /Add a backup place/);

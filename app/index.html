@@ -2351,7 +2351,7 @@ function askPassphrase(kind,premsg,spare,leave){return new Promise(resolve=>{
  }
  if(spare){const s=document.createElement('button');s.className='b g';s.id='bspare';s.style.marginTop='10px';s.textContent='Open with the copy kept on this device';s.onclick=()=>resolve({passphrase:spare});document.querySelector('.bootcard').appendChild(s);}
  document.getElementById('bpw').addEventListener('keydown',e=>{if(e.key==='Enter')submit();});
- if(!isSet&&!keyOnly&&window.EODB_KEYLOGIN){const k=document.createElement('button');k.className='b g';k.id='brec';k.type='button';k.style.marginTop='10px';k.textContent='Use a recovery key';document.querySelector('.bootcard').appendChild(k);
+ if(!isSet&&window.EODB_KEYLOGIN){const k=document.createElement('button');k.className='b g';k.id='brec';k.type='button';k.style.marginTop='10px';k.textContent=keyOnly?'Use your account\u2019s recovery key':'Use a recovery key';document.querySelector('.bootcard').appendChild(k);
   k.onclick=async()=>{const text=await askKey();if(!text)return;const s=await EODB_KEYLOGIN.secretFromKey(text);if(!s)return err('That does not look like a recovery key.');
    try{if(await klOpen(s,true)==='none')err('Nothing was found for that key.');}catch(e){err('The key did not work: '+(e&&e.message||e));}};}
  if(isSet){const p=document.createElement('button');p.className='b g';p.style.marginTop='10px';p.textContent='I have a link from another device';p.onclick=pasteLink;document.querySelector('.bootcard').appendChild(p);
@@ -4035,8 +4035,8 @@ async function tidyUp(i){const r=ENGINE.routeList()[i];if(!r)return;
 /* open one of the spaces kept in an account: its passphrase, then which one */
 /* ---- sign in with a key (keylogin.mjs): no account anywhere. The person's list of spaces is kept on the relay, in a box only their passkey or recovery key can find, locked so that only it opens. ---- */
 const relayOfPage=()=>{const r=(DEFAULT_ROUTES||[]).find(u=>u.startsWith('relay:'));return r?r.slice(6):location.origin;};
-/* where a box that opens a Foldbase elsewhere can be kept: this page's relay, else an online one the person added. A copy on this computer has neither at first, and its own memory is no place for it */
-const keepRelay=()=>{const own=(DEFAULT_ROUTES||[]).find(u=>u.startsWith('relay:')),added=own?null:ENGINE&&ENGINE.routeList?ENGINE.routeList().map(r=>r.uri).find(u=>u.startsWith('relay:https://')):null;return (own||added||'').slice(6)||null;};
+/* where a box that opens a Foldbase elsewhere can be kept: this page's relay, else an online one the person added. A copy on this computer has neither at first, and its own memory is no place for it. A page served from elsewhere falls back to its own address, as opening does: if that keeps nothing, the write fails and no key is made */
+const keepRelay=()=>{const own=(DEFAULT_ROUTES||[]).find(u=>u.startsWith('relay:')),added=own?null:ENGINE&&ENGINE.routeList?ENGINE.routeList().map(r=>r.uri).find(u=>u.startsWith('relay:https://')):null;return (own||added||'').slice(6)||(window.EODB_SHELL||onThisComputer()||location.protocol==='file:'?null:relayOfPage());};
 const NO_KEEP='Add a backup place first: a relay, in Settings, Devices.';
 const keptBox=k=>{const at=keepRelay();if(!at)throw new Error(NO_KEEP);return EODB_HTTP(at,{spaceKey:k.seed});};
 /** is this Foldbase still in that box? Throws where it cannot be told */
@@ -4346,7 +4346,7 @@ function safetyCard(){if(!window.EODB_NUDGE||!window.ENGINE)return '';const r=EN
   (n.password?row('key','Add a password or a passkey to encrypt your data.','Add','addPasswordSheet()'):'')+
   (n.backup?row('upload-simple','Add a cloud service to back it up.','Add a backup',"U.sel='profile';U.setsec='backup';render()"):'')+
   (n.key?row('key','If you lose this device, nothing else opens this Foldbase.','Save a recovery key','downloadRecoveryKey()'):'')+
-  (n.copy&&ENGINE.role==='guest'?'<div class="mrow">'+ic('warning')+'<span>The recovery key you saved here no longer opens this Foldbase. Make a new one on the device that made it.</span></div>':n.copy?row('warning','A copy you saved no longer opens this Foldbase. Save it again.','Save again','keepWithAccount()'):'')+
+  (n.copy&&ENGINE.role==='guest'&&!ENGINE.ownWay?'<div class="mrow">'+ic('warning')+'<span>The recovery key you saved here no longer opens this Foldbase. Make a new one on the device that made it.</span></div>':n.copy?row('warning','A copy you saved no longer opens this Foldbase. Save it again.','Save again',ENGINE.role==='guest'?'backupNow()':'keepWithAccount()'):'')+
   '<div class="u-mt6"><button class="b g" onclick="safetyLater()">Not now</button></div></div>';}
 function safetyLater(){try{sessionStorage.setItem('eodb-nudge-later:'+openingSpace(),'1');}catch{}render();}
 function addPasswordSheet(){

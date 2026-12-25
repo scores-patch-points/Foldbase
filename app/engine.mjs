@@ -1461,7 +1461,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const next = await openWrap(w, rekeyAad(h.name, e.body.from));
     // only what this device actually read or wrote under the old key is known to be old: the list may already hold segments under the new one
     const old = new Set([...(share.skip || []), ...syncState.known, ...[...segmentIds.keys()].filter((n) => !fleeting.has(n))]);
-    share = { ...share, key: next, oldKeys: [...(share.oldKeys || []), share.key].slice(-KEY_RING), skip: [...old], refreshDue: true }; await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
+    share = { ...share, key: next, oldKeys: [...(share.oldKeys || []), share.key].slice(-KEY_RING), skip: [...old], refreshDue: true, ...(share.copyMade ? { copyOld: true } : {}) }; await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
     return true;
   }
   async function rememberSegments() {
@@ -2046,6 +2046,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       pinHold();
       if (guest) {   // a device that came in by the person's own way in passes on that same way in: no new grant, no new key (two devices that could each make one would part the Foldbase in two)
         if (!ownWay()) throw new core.PharosError('NOT_FOUNDER', 'only the device that made this Foldbase can make another way in');
+        if (!refreshable) { share.copyMade = true; delete share.copyOld; await saveShare(); }   // a copy it cannot write again: a change of key makes it old (followRekey)
         return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, pin: share.pin, keys: share.oldKeys || [], eras: era.forLink() });
       }
       await setUp(rs);
@@ -2991,7 +2992,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async rotationState() {
       if (!share) return null;
       const all = await savedBoxes(), refresh = share.refreshDue ? all : all.filter((k) => k.due);
-      if (guest) return all.length ? { refresh: ownWay() ? refresh : [], waysBack: null, copyOld: !ownWay() } : null;   // what it saved itself, it keeps up; the rest is the maker's
+      if (guest) return all.length || share.copyOld ? { refresh: ownWay() ? refresh : [], waysBack: null, copyOld: !!share.copyOld || !ownWay() } : null;   // what it saved itself, it keeps up; the rest is the maker's
       return { keyAt: share.keyAt || null, ...judged(), refresh, waysBack: all.filter((k) => !k.due).length + (share.own && share.own.loose ? 1 : 0), copyOld: !!share.copyOld };
     },
     /** did this device come in by the person's own way in (a recovery key, a passkey, a saved copy), and does that way still let a device in? */
