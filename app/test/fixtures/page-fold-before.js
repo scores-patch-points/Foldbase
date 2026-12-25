@@ -5,7 +5,7 @@ function fold(upto){
  const dead=new Set();   // newest first, so withdrawing a withdrawal brings the thing back
  for(const e of L)if(e.op==='tomb+'&&e.body)dead.add(e.body.of);   // deleted for good: no retraction brings it back
  for(let i=L.length-1;i>=0;i--)if(L[i].op==='retract'&&!dead.has(L[i].id))dead.add(L[i].body.of);
-  const S={filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]};
+  const S={filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],feeds:[],chats:[],reads:{},maps:{},mapLog:[]};
  for(const e of L){if(e.op==='retract'||(dead.has(e.id)&&e.op!=='blk+'))continue;const b=e.body;
   const tb=()=>S.tb.find(x=>x.id===b.tb);
   switch(e.op){
@@ -15,6 +15,8 @@ function fold(upto){
     case 'ws=':{const x=S.ws.find(w=>w.id===b.id);if(x&&b.name)x.name=String(b.name);break;}
     case 'tb=':{const x=S.tb.find(t=>t.id===b.id);if(x&&b.name)x.name=String(b.name);break;}
     case 'ws+':S.ws.push({id:b.id,name:b.name,eid:e.id});break;
+    case 'feed+':if(entText(b.url).startsWith('https://')&&!S.feeds.some(x=>x.id===b.id))S.feeds.push({id:b.id,url:entText(b.url),title:entText(b.title),eid:e.id});break;
+    case 'feed=':{const i=S.feeds.findIndex(x=>x.id===b.id);if(i>=0){if(b.off)S.feeds.splice(i,1);else if(b.title)S.feeds[i]={...S.feeds[i],title:entText(b.title)};}break;}
     case 'chat+':case 'chatmsg+':case 'chat=':Chat.foldEntry(S,e);break;
     case 'project+':S.projects.push({id:b.id,name:b.name,eid:e.id});break;
    case 'tb+':S.tb.push({id:b.id,ws:b.ws,name:b.name,std:b.std,f:[],r:[],eid:e.id});break;

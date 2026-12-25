@@ -70,7 +70,7 @@ async function pageOn(space) {
     ic: () => '', FONTS: { sans: ['Sans', 'sans-serif'] }, nicks: () => ({}), docStat: () => '', openBar: () => '', sharePop: () => '', crumb: () => '', phone: () => false, autoButtons: () => '', convertMenu: () => '',
     vProv: () => '', tvTable: () => '', vWs: () => '', vDocs: () => '', presenceHtml: () => '', viewToggle: () => '', viewMode: () => 'table', __CT: CT, __CTU: CTU,
     // the open editor, as render0 asks about it, and the page's slot for the clash
-    ED: null, edKey: () => 'k', side: () => {}, tabbar: () => {}, slot: null,
+    ED: null, edKey: () => 'k', side: () => {}, tabbar: () => {}, slot: null, GATE: null,
     document: { getElementById: (id) => (id === 'modal' ? { dataset: {} } : id === 'cslot' ? cx.slot : null) },
   });
   vm.runInContext(CODE.replace(IMPORTS, 'Promise.all([Promise.resolve(__CT),Promise.resolve(__CTU)])'), cx);

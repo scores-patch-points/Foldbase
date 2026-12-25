@@ -154,12 +154,12 @@ test('3. what the fold hands out: a new top-level state each time, its lists its
   const cx = makePage(NEW_CODE(page).page, () => world.map((e, i) => ({ id: e.id, writer: 'w', seq: i + 1, ts: 1, op: e.op, body: e.body, of: [], seen: [], sig: '', ok: true, addr: 'a', br: null })));
   const world = []; let n = 0; const add = (op, body) => world.push({ id: 'e' + (++n), op, body: clone(body) });
   add('ws+', { id: 'w1', name: 'W' }); add('tb+', { id: 't1', ws: 'w1', name: 'T' }); add('fld+', { tb: 't1', id: 'f1', n: 'F', t: 'text' }); add('row+', { tb: 't1', id: 'r1', v: {} }); add('doc+', { id: 'd1', ws: 'w1', title: 'D' }); add('blk+', { doc: 'd1', id: 'b1', t: 'p', x: 'a' });
-  add('chat+', { id: 'ch1' }); add('file+', { ws: 'w1', hash: 'h1', name: 'f', size: 1 }); add('project+', { id: 'p1', name: 'P' }); add('media+', { id: 'v1', title: 'V' }); add('form+', { id: 'fm1', tb: 't1', json: '{}' }); add('map', { src: 's', col: 'c' });
+  add('chat+', { id: 'ch1' }); add('file+', { ws: 'w1', hash: 'h1', name: 'f', size: 1 }); add('project+', { id: 'p1', name: 'P' }); add('media+', { id: 'v1', title: 'V' }); add('form+', { id: 'fm1', tb: 't1', json: '{}' }); add('map', { src: 's', col: 'c' }); add('feed+', { id: 'fd1', url: 'https://a.test/feed', title: 'A' });
   const step = () => { cx.ev('refreshLog(); D = fold(); 0'); return cx.ev('D'); };
-  const before = step(), held = { ws: before.ws, tb: before.tb, files: before.files, docs: before.docs, forms: before.forms, media: before.media, projects: before.projects, chats: before.chats, mapLog: before.mapLog };
+  const before = step(), held = { ws: before.ws, tb: before.tb, files: before.files, docs: before.docs, forms: before.forms, media: before.media, projects: before.projects, feeds: before.feeds, chats: before.chats, mapLog: before.mapLog };
   const lengths = Object.fromEntries(Object.entries(held).map(([k, v]) => [k, v.length]));
   add('ws+', { id: 'w2', name: 'W2' }); add('tb+', { id: 't2', ws: 'w2', name: 'T2' }); add('row+', { tb: 't1', id: 'r2', v: {} }); add('doc+', { id: 'd2', ws: 'w1', title: 'D2' }); add('blk+', { doc: 'd1', id: 'b2', t: 'p', x: 'b', after: 'b1' });
-  add('chat+', { id: 'ch2' }); add('file+', { ws: 'w1', hash: 'h2', name: 'g', size: 1 }); add('project+', { id: 'p2', name: 'P2' }); add('media+', { id: 'v2', title: 'V' }); add('form+', { id: 'fm2', tb: 't1', json: '{}' }); add('map', { src: 's', col: 'd' });
+  add('chat+', { id: 'ch2' }); add('file+', { ws: 'w1', hash: 'h2', name: 'g', size: 1 }); add('project+', { id: 'p2', name: 'P2' }); add('media+', { id: 'v2', title: 'V' }); add('form+', { id: 'fm2', tb: 't1', json: '{}' }); add('map', { src: 's', col: 'd' }); add('feed+', { id: 'fd2', url: 'https://b.test/feed', title: 'B' });
   const after = step(), s = cx.stats();
   assert.equal(s.incremental, 1, 'the second fold was the fast one'); assert.notEqual(after, before, 'a new top-level state');
   for (const k of Object.keys(held)) { assert.notEqual(after[k], held[k], `${k}: a list of its own`); assert.equal(held[k].length, lengths[k], `${k}: the list held from before is the length it was`); assert.equal(after[k].length, lengths[k] + 1, `${k}: and the new one has the new entry`); }
@@ -167,6 +167,16 @@ test('3. what the fold hands out: a new top-level state each time, its lists its
   assert.equal(before.tb[0].r.length, 2, 'so a table held from before shows the new row');
   assert.deepEqual(Object.keys(after).sort(), Object.keys(makePage(`${SAFE}\n${OLD_FOLD}`, () => []).ev('fold()')).sort(), 'the state has the keys the old fold gave it and no helper map');
   for (const [name, o] of [['a table', after.tb[0]], ['a document', after.docs[0]], ['a block', after.docs[0].blocks[0]]]) for (const v of Object.values(o)) assert.ok(!(v instanceof Map) && !(v instanceof WeakMap) && !(v instanceof Set) && !(v instanceof WeakSet), `${name} holds no helper map or set`);
+});
+
+test('feeds: followed once each, only at an https address and with plain words for a name; unfollowing takes one out and leaves the list held from before', () => {
+  const world = []; let n = 0; const add = (op, body) => world.push({ id: 'e' + (++n), op, body: clone(body) });
+  const cx = makePage(NEW_CODE(page).page, () => world.map((e, i) => ({ id: e.id, writer: 'w', seq: i + 1, ts: 1, op: e.op, body: e.body, of: [], seen: [], sig: '', ok: true, addr: 'a', br: null })));
+  const feeds = () => { cx.ev('refreshLog(); D = fold(); 0'); return cx.ev('D').feeds; };
+  add('feed+', { id: 'a', url: 'https://a.test/', title: 'A' }); add('feed+', { id: 'a', url: 'https://again.test/', title: 'Again' }); add('feed+', { id: 'b', url: 'https://b.test/', title: { toString: 1 } });
+  for (const url of ['http://192.168.1.1/', 'javascript:alert(1)', 'file:///etc/passwd', { a: 1 }, null]) add('feed+', { id: 'x' + n, url, title: 'x' });
+  const before = feeds(); assert.deepEqual(clone(before), [{ id: 'a', url: 'https://a.test/', title: 'A', eid: 'e1' }, { id: 'b', url: 'https://b.test/', title: '', eid: 'e3' }]);
+  add('feed=', { id: 'a', off: true }); assert.deepEqual(clone(feeds()).map((f) => f.id), ['b']); assert.equal(before.length, 2);
 });
 
 // THE BREAKS. Each is a change to the page's code, as text, that a careless edit could make; the oracle must go red on it (an assertion that compares and finds a difference, not a crash). `from` must be in the page exactly once.
