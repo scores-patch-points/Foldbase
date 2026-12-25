@@ -55,7 +55,7 @@ export async function ingest(space, source, { log = () => {}, perRow = false, se
   const filed = new Map(view().filter((e) => e.op === 'file+' && e.body.src).map((e) => [e.body.src, e.body.hash]));
   const keepFile = (bytes, name, type, src) => {
     const hash = sha(bytes);
-    if (filed.get(src) !== hash) { space.blobs.put(hash, bytes, type); put('file+', { ws, hash, name, size: bytes.length, type, src }); filed.set(src, hash); }
+    if (filed.get(src) !== hash) { space.blobs.put(hash, bytes, type, { again: true }); put('file+', { ws, hash, name, size: bytes.length, type, src }); filed.set(src, hash); }
     return hash;
   };
 

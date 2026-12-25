@@ -14,7 +14,7 @@ const digest = async (label, bytes) => new Uint8Array(await crypto.subtle.digest
 const random = (n) => crypto.getRandomValues(new Uint8Array(n));
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const PRF_SALT = te.encode('foldbase-keylogin-prf/1');   // the same for everyone: what makes an answer one person's is the passkey, not this
-export const NO_PRF = 'This passkey or browser cannot make an encryption key, so it cannot sign you in. Use a recovery key.';
+export const NO_PRF = 'The app that keeps this passkey cannot open Foldbase with it. Use a recovery key.';
 const ROUNDS = 1000;   // a secret is 256 random bits, so a slow lock adds nothing: the fewest rounds the reader accepts
 
 /** the secret a recovery key stands for, or null if the text is not a recovery key */

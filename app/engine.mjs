@@ -972,6 +972,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   const blobName = async (hash) => blobNames.get(hash) || blobNames.set(hash, await keyedName(`blob|${hash}`)).get(hash);
   const referencedHashes = () => BK.referenced(space.viewAll());
+  /** the hashes deleted for good that stay deleted: not one a live entry names (it was added again), nor the words read out of such a file */
+  const staysErased = () => {
+    if (!erasedHashes.size) return erasedHashes;
+    const view = space.viewAll(), dead = deadSet(view), back = new Set(), words = [];
+    for (const e of view) if (!dead.has(e.id)) {
+      const h = bytesNamedBy(e); if (h) back.add(h);
+      const d = e.body && K.descriptor(e.op), p = d && d.bulk && d.bulk.placedWith && d.bulk.placedWith(e.body); if (p) words.push(p);
+    }
+    for (const p of words) if (back.has(p.from)) back.add(p.hash);
+    return new Set([...erasedHashes].filter((h) => !back.has(h)));
+  };
 
   // WHERE A FILE IS STORED. A node is somewhere that can hold a copy: a route (r:<hash of its address>) or a device (d:<its id>). A `keep=` entry
   // names the nodes a file is stored on; with none, it is stored on all of them. A route not named is never sent it; a device not named does not
@@ -1107,9 +1118,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return moved;
   }
   async function getBlobs(r, keyHex, names, placed, listed = null) {
-    const { uri, raw } = r, b = blobApiRef; let moved = 0;
+    const { uri, raw } = r, b = blobApiRef, erased = staysErased(); let moved = 0;
     for (const hash of referencedHashes()) {
-      if (b.has(hash) || erasedHashes.has(hash)) continue;
+      if (b.has(hash) || erased.has(hash)) continue;
       const k = `${uri} ${hash}`, nodes = placed(hash);
       // A node never takes a file just because it can: only one asked for here, one a `keep=` entry stores on this device, one in a file handed
       // to it, or any if this device was opened to hold everything.
@@ -1120,7 +1131,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       try {
         const fk = r.direct || r.live || isHand(uri) ? { key: await fileKeyOf(keyHex, hash), ring: null } : await records.forReading(raw, keyHex, hash, listed), got = await N.getFile(raw, fk.key, n, fk.ring), tl = got ? got[0] : 0, bytes = got && got.slice(1 + tl);
         if (!got || sha(bytes) !== hash) throw new Error('the copy there cannot be opened, or is not this file');
-        b.put(hash, bytes, td.decode(got.subarray(1, 1 + tl))); stuck.delete(k); moved++;
+        b.put(hash, bytes, td.decode(got.subarray(1, 1 + tl)), { again: true }); stuck.delete(k); moved++;
       } catch (e) { noteStuck(uri, hash, 'get', e); }
     }
     return moved;
@@ -1172,9 +1183,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const fileStates = () => {
     const b = blobApiRef; if (!b) return {};
     const placed = placements(), problems = new Map(); for (const p of fileProblems()) if (p.to === 'get' && !problems.has(p.hash)) problems.set(p.hash, p);
-    const out = {}, large = big ? big.all() : new Map();   // where a large file stands is the lane's to say (big.standing)
+    const erased = staysErased(), out = {}, large = big ? big.all() : new Map();   // where a large file stands is the lane's to say (big.standing)
     for (const hash of referencedHashes()) {
-      if (b.has(hash) || erasedHashes.has(hash) || large.has(hash)) continue;
+      if (b.has(hash) || erased.has(hash) || large.has(hash)) continue;
       const nodes = placed(hash);
       if (!(wanted.has(hash) || (nodes ? nodes.includes(selfNode) : holdAll))) { out[hash] = { state: 'listed' }; continue; }
       const p = problems.get(hash); if (p) { out[hash] = { state: 'stuck', where: p.where, why: p.why }; continue; }
@@ -1735,19 +1746,21 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // (sealed.mjs), kept in the store's secret area apart from the log, so deleting it for good is destroying that key (shredding). A file stored before
   // that was kept as plain [type length][type][bytes] (b-<hash>.bin); it still opens, but its stored bytes cannot be destroyed, only hidden.
   const blobs = new Map(), plainOnDisk = new Set(), erasedHashes = new Set(), writing = new Set(), failedWrites = new Map();   // failedWrites: hash -> why a file could not be saved yet
-  const keyName = (hash) => `objkey:${hash}`;
+  // A file deleted for good and later added again by the person is kept in a new place with a new key (`turn` 1, 2, ...): the old bytes stay shut for good.
+  const turns = new Map(), placeOf = (hash) => (turns.get(hash) ? `${hash}~${turns.get(hash)}` : hash), keyName = (hash) => `objkey:${placeOf(hash)}`;
   await Promise.all(blobStore.list().filter((f) => f.startsWith('b-')).map(async (f) => {   // a plain file deleted for good has a destroyed-key mark: its bytes are still on disk but it is not opened again
-    const hash = f.slice(2, -4), mark = await blobStore.getSecret(keyName(hash)).catch(() => null);
+    const hash = f.slice(2, -4), mark = await blobStore.getSecret(`objkey:${hash}`).catch(() => null);
     plainOnDisk.add(hash);
     if (mark && mark.length === 0) erasedHashes.add(hash); else blobs.set(hash, SEAL.unpack(blobStore.read(f, 0, blobStore.stat(f).size)));
   }));
   await Promise.all(blobStore.list().filter((f) => f.startsWith('s-')).map(async (f) => {   // each is opened with its own key; a shredded one has none and stays shut
-    const hash = f.slice(2, -4);
-    try { const packed = await SEAL.open(blobStore.read(f, 0, blobStore.stat(f).size), await blobStore.getSecret(keyName(hash)), hash); if (packed) blobs.set(hash, SEAL.unpack(packed)); else erasedHashes.add(hash); } catch (e) { /* unreadable: left alone */ }
+    const [hash, turn = 0] = f.slice(2, -4).split('~'); turns.set(hash, Math.max(turns.get(hash) || 0, Number(turn)));
+    try { const packed = await SEAL.open(blobStore.read(f, 0, blobStore.stat(f).size), await blobStore.getSecret(`objkey:${f.slice(2, -4)}`), hash); if (packed) blobs.set(hash, SEAL.unpack(packed)); else erasedHashes.add(hash); } catch (e) { /* unreadable: left alone */ }
   }));
+  for (const hash of blobs.keys()) erasedHashes.delete(hash);   // added again after it was deleted: only its latest place still opens
   const persist = (hash) => {
     const b = blobs.get(hash); if (!b) { failedWrites.delete(hash); return; }
-    const done = (async () => { const key = SEAL.newKey(); await blobStore.putSecret(keyName(hash), key); blobStore.append(`s-${hash}.bin`, await SEAL.seal(SEAL.pack(b.type, b.bytes), key, hash)); failedWrites.delete(hash); })().catch((err) => { failedWrites.set(hash, err); }).finally(() => writing.delete(done));
+    const done = (async () => { const key = SEAL.newKey(); await blobStore.putSecret(keyName(hash), key); blobStore.append(`s-${placeOf(hash)}.bin`, await SEAL.seal(SEAL.pack(b.type, b.bytes), key, hash)); failedWrites.delete(hash); })().catch((err) => { failedWrites.set(hash, err); }).finally(() => writing.delete(done));
     writing.add(done);
   };
   const blobApi = {
@@ -1755,8 +1768,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** kept plain before sealing existed: it can be hidden for good, but its stored bytes cannot be destroyed */
     isPlain: (hash) => plainOnDisk.has(hash),
     /** keep a file: at once in memory, then sealed under a new key of its own and saved (the key first, so the ciphertext is never saved without one) */
-    put(hash, bytes, type = '') {
-      if (blobs.has(hash) || erasedHashes.has(hash)) return false;
+    /** `again`: the person is adding this file now (or another device says they did), so one deleted for good before is a file again. Without it a deleted file stays deleted: a copy left at a place cannot bring it back. */
+    put(hash, bytes, type = '', { again = false } = {}) {
+      if (blobs.has(hash) || (erasedHashes.has(hash) && !again)) return false;
+      if (erasedHashes.delete(hash)) turns.set(hash, (turns.get(hash) || 0) + 1);
       blobs.set(hash, { bytes, type }); persist(hash);
       return true;
     },
@@ -1768,8 +1783,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** delete a file's bytes for good: destroy its key (the ciphertext left on disk is unreadable) and forget it. A file stored before sealing can only be forgotten. */
     async erase(hash) {
-      erasedHashes.add(hash); blobs.delete(hash);
-      if (plainOnDisk.has(hash)) { await blobStore.putSecret(keyName(hash), SEAL.destroyedKey); return { shredded: false, plainOnDisk: true }; }   // kept plain before sealing existed: hidden for good, but its stored bytes cannot be destroyed
+      erasedHashes.add(hash); blobs.delete(hash); failedWrites.delete(hash);
+      while (writing.size) await Promise.all([...writing]);   // still being saved: its key must be down before it can be destroyed, or the save would finish afterwards and the file would be back at the next start
+      if (plainOnDisk.has(hash)) { for (const k of new Set([`objkey:${hash}`, keyName(hash)])) await blobStore.putSecret(k, SEAL.destroyedKey); return { shredded: false, plainOnDisk: true }; }   // kept plain before sealing existed: hidden for good, but its stored bytes cannot be destroyed
       const key = await blobStore.getSecret(keyName(hash)); if (!SEAL.isLive(key)) return { shredded: false, plainOnDisk: false, had: false };
       await blobStore.putSecret(keyName(hash), SEAL.destroyedKey);
       return { shredded: true, plainOnDisk: false };
@@ -1821,10 +1837,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const view = space.viewAll(), dead = deadSet(view), said = view.filter((e) => bytesNamedBy(e) === hash);
       if (!said.length) throw gap('unknown-file', 'no entry here says there is such a file');
       const live = said.find((e) => !dead.has(e.id));
-      if (!live || erasedHashes.has(hash)) throw gap('deleted', 'the file was deleted');
+      if (!live || staysErased().has(hash)) throw gap('deleted', 'the file was deleted');
       const keyHex = await spaceKeyHexOf(), { name = '', size } = live.op === 'file+' ? live.body : {}, type = live.body.type || live.body.mime || '';
       // `live()` says whether, by what this device has folded since, the file is still there to be read
-      const still = () => { const v = space.viewAll(), d = deadSet(v); return !erasedHashes.has(hash) && v.some((e) => bytesNamedBy(e) === hash && !d.has(e.id)); };
+      const still = () => { const v = space.viewAll(), d = deadSet(v); return !staysErased().has(hash) && v.some((e) => bytesNamedBy(e) === hash && !d.has(e.id)); };
       if (big && big.has(hash)) return { ...(await big.open(hash)), live: still };   // a large file is read from where it lives (bulk-lane.mjs)
       const here = blobs.get(hash);   // a copy kept here is read first
       if (here) return { name, type, size: here.bytes.length, live: still, read: async (from, to) => here.bytes.slice(Math.max(0, from), Math.max(0, to)) };
@@ -2047,7 +2063,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await setUp(rs);
       if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId, loose: !refreshable }; await saveShare(); signNow(); await syncOnce(); }
       else if (!refreshable && share.own.loose === false) { share.own.loose = true; await saveShare(); }
-      if (!refreshable && share.copyOld) { delete share.copyOld; await saveShare(); }   // the new copy is this one
+      if (!refreshable) await copySaved();   // the new copy is this one
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.own.invite, pin: share.own.entry, keys: share.oldKeys || [], eras: era.forLink() });
     },
     /** a link for ONE device, named before it is shown: never cached, good for ten minutes, and its name travels with it so the
@@ -2544,6 +2560,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (organ) await organ.reclaim({ uri, reason: 'taken off this space' }).catch(() => {});   // while it still answers: what only it holds goes elsewhere first, and what it would leave with one copy goes to a place held in reserve
       const erased = erase ? await space.eraseFrom(uri) : undefined;
       share.routes = share.routes.filter((u) => u !== uri); share.dropped = [...new Set([...(share.dropped || []), uri])]; share.refreshDue = true; made.delete(uri); routeHealth.delete(uri); memory.drop(uri); await saveShare();
+      const saved = await savedBoxes(); if (saved.some((k) => k.place === uri)) await store.putSecret('kept-accounts', te.encode(JSON.stringify(saved.filter((k) => k.place !== uri))));   // a copy kept there is not written there again
       return erased;
     },
     /**
@@ -2986,13 +3003,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** for the screen: what maybeRotate would say, and the saved ways back in that still have to be written again (rememberKept) */
     async rotationState() {
       if (guest || !share) return null;
-      const refresh = share.refreshDue ? await savedBoxes() : [];
-      return { keyAt: share.keyAt || null, ...judged(), refresh, waysBack: (await savedBoxes()).length + (share.own && share.own.loose ? 1 : 0), copyOld: !!share.copyOld };
+      const saved = await savedBoxes(), refresh = share.refreshDue ? saved.map(({ old, ...k }) => k) : saved.filter((k) => k.old);
+      return { keyAt: share.keyAt || null, ...judged(), refresh, waysBack: saved.length + (share.own && share.own.loose ? 1 : 0), copyOld: !!share.copyOld || saved.some((k) => k.old === true) };
     },
     /** a way back in this device can write again after a change of key: the account box it was saved in (keylogin.mjs accountOf), kept in this device's sealed store */
-    async rememberKept({ seed, lock, label = '', role = '', google = '' }) {   // `google`: the name of the way in kept in the person's Google account (google-login.mjs); there is one
-      const all = (await savedBoxes()).filter((k) => (google ? !k.google : k.google || k.lock !== lock));
-      await store.putSecret('kept-accounts', te.encode(JSON.stringify([...all, { seed, lock, label, role, ...(google ? { google } : {}) }])));
+    /* `google`: the name of the way in kept in the person's Google account (google-login.mjs); there is one. `place`: a route of this Foldbase that keeps a copy under a password (`lock` is recovery.mjs lockOf, not the password); one for each.
+       `old`: writing it again did not work yet, so it is tried again and the person is told ('told': they have saved another copy since, so it is only tried again) */
+    async rememberKept({ seed, lock, label = '', role = '', google = '', place = '', old = false, again = false }) {
+      if (again) await copySaved();   // the person saved it themself
+      const all = (await savedBoxes()).filter((k) => (google ? !k.google : place ? k.place !== place : k.google || k.place || k.lock !== lock));
+      await store.putSecret('kept-accounts', te.encode(JSON.stringify([...all, { seed, lock, label, role, ...(google ? { google } : {}), ...(place ? { place } : {}), ...(old ? { old } : {}) }])));
     },
     /** the way in this device saved with Google: { google: its name, lock, label }, or null */
     async keptGoogle() { return (await savedBoxes()).find((k) => k.google) || null; },
@@ -3425,6 +3445,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   function waitingDevices() { return eraReaders().filter((d) => !d.ready).map((d) => { const x = space.devices().find((y) => y.pub === d.pub) || {}; return { pub: d.pub, name: x.device || x.name || '' }; }); }
   function judged() { return Turn.judge({ keyAt: share.keyAt || Date.now(), linkAt: share.linkAt, own: share.own, waiting: waitingDevices(), stranded: !placesNow().length && eraReaders().length > 0, now: Date.now(), ...rotation }); }
   async function savedBoxes() { try { const v = await store.getSecret('kept-accounts'); return v ? JSON.parse(td.decode(v)) : []; } catch (e) { return []; } }
+  /** the person saved a copy again: they need not be told of an older one. It is still written again when its place answers */
+  async function copySaved() {
+    if (share && share.copyOld) { delete share.copyOld; await saveShare(); }
+    const all = await savedBoxes(); if (all.some((k) => k.old)) await store.putSecret('kept-accounts', te.encode(JSON.stringify(all.map((k) => (k.old ? { ...k, old: 'told' } : k)))));
+  }
   /** what any change of key leaves to do: the saved ways in still hold the old one. Those this device can write again, it does (rotationState, turnCheck). A copy handed out with no record of where it went cannot be: `copyOld` is so the person can be told. */
   function waysOld() { return { refreshDue: true, ...(share.copyOld || (share.own && share.own.loose) ? { copyOld: true } : {}) }; }
   /** the move itself, for a change that takes nobody out. The key to come is kept BEFORE anyone is told of it, so a stop anywhere is finished (finishTurn) with the same key and never a second one:
@@ -3682,9 +3707,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const v = space.viewAll(), gone = BK.tombTargets(v);
     if (!gone.size) return 0;
     const held = new Map();
-    for (const e of v) for (const hash of [bytesNamedBy(e), ...sealedBlobs(e)]) if (hash) (held.get(hash) || held.set(hash, []).get(hash)).push(e.id);
+    const from = new Map(), goes = (ids) => ids.every((id) => gone.has(id));
+    for (const e of v) {
+      for (const hash of [bytesNamedBy(e), ...sealedBlobs(e)]) if (hash) (held.get(hash) || held.set(hash, []).get(hash)).push(e.id);
+      const d = e.body && K.descriptor(e.op), p = d && d.bulk && d.bulk.placedWith && d.bulk.placedWith(e.body);
+      if (p) (from.get(p.hash) || from.set(p.hash, new Set()).get(p.hash)).add(p.from);
+    }
+    // the words read out of a file go with it, unless something else names them or they were read out of a file that stays (place-delete.mjs deadHashes has the same rule for places)
+    for (const [hash, files] of from) if (!held.has(hash) && [...files].every((f) => held.has(f) && goes(held.get(f)))) held.set(hash, [...files].flatMap((f) => held.get(f)));
     let n = 0; const cut = [];
-    for (const [hash, ids] of held) if (ids.every((id) => gone.has(id)) && (blobs.has(hash) || !erasedHashes.has(hash))) {
+    for (const [hash, ids] of held) if (goes(ids) && (blobs.has(hash) || !erasedHashes.has(hash))) {
       await blobStore.putSecret(`content:${hash}`, SEAL.destroyedKey); contentKeys.delete(hash);   // if it had a key of its own, that goes first
       await blobApi.erase(hash); if (cache) await cache.purge(hash); n++; cut.push(hash);
     }

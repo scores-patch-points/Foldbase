@@ -350,15 +350,18 @@ function copyMyKey() { const k = PIM().mine; if (k) navigator.clipboard.writeTex
 /* ---- Calendar: a real calendar (month, week, day, list) over every calendar you add: kept here, followed by a link, imported from a file, or on a CalDAV server ---- */
 const hiddenCals = () => { try { return new Set(JSON.parse(localStorage.getItem('eodb-cal-hidden') || '[]')); } catch (e) { return new Set(); } };
 const icsDate = (iso, allDay) => (allDay ? String(iso).slice(0, 10).split('-').join('') : String(iso).replace(/[-:]/g, '').replace(/\.\d+/, ''));   // regex-ok: iCalendar date
+/** the rule the grid may draw: daily at the most. One that comes round every second, or never moves on, would hold the page for ever; its event is shown once */
+const gridRule = (r) => { const s = String(r || '').split('\n')[0].split('\r')[0].slice(0, 500); return /FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)/i.test(s) && !/BY(HOUR|MINUTE|SECOND)=|INTERVAL=0*(;|$)/i.test(s) ? s : ''; };   // regex-ok: iCalendar rule
 /** the events as the calendar grid takes them: repeating ones as a rule, the person's own calendars draggable */
 function gridEvents() {
   const P = PIM(), hide = hiddenCals(), out = [];
   for (const e of P.events) {
     const src = P.sources.get(e.sid) || { color: CAL_COLORS[0], kind: 'caldav' }; if (hide.has(e.sid)) continue;
     const base = { id: e.id, title: e.title || '(no title)', allDay: !!e.allDay, color: src.color, editable: src.kind === 'local', extendedProps: { sid: e.sid } };
-    if (e.repeats && !e.pending) {
+    const rule = gridRule(e.repeats);
+    if (rule && !e.pending) {
       const dur = e.end && !e.allDay ? Math.max(0, new Date(e.end) - new Date(e.start)) : 0;
-      out.push({ ...base, rrule: (e.allDay ? 'DTSTART;VALUE=DATE:' : 'DTSTART:') + icsDate(e.start, e.allDay) + '\nRRULE:' + e.repeats, ...(dur ? { duration: dur } : {}), editable: false });
+      out.push({ ...base, rrule: (e.allDay ? 'DTSTART;VALUE=DATE:' : 'DTSTART:') + icsDate(e.start, e.allDay) + '\nRRULE:' + rule, ...(dur ? { duration: dur } : {}), editable: false });
     } else out.push({ ...base, start: e.start, ...(e.end ? { end: e.end } : {}) });
   }
   return out;
@@ -428,7 +431,7 @@ async function deleteEvent(id) { const e = PIM().events.find((x) => x.id === id)
 /* ---- the calendars themselves ---- */
 function calendarsSheet() {
   const P = PIM(), hide = hiddenCals(), list = [...P.sources.values()];
-  bottomSheet('Calendars', (list.length ? list.map((x) => { const st = P.subStatus.get(x.id); return '<div class="ver"><label class="calrow"><input type="checkbox" ' + (hide.has(x.id) ? '' : 'checked') + ' onchange="toggleCal(this.dataset.id)" data-id="' + esc(x.id) + '"><i class="cdot" style="background:' + esc(x.color) + '"></i><span><b>' + esc(x.name) + '</b><small>' + (x.kind === 'local' ? 'Kept here' : x.kind === 'ics' ? (st ? (st.ok ? 'Followed · ' + (st.count ?? '') + ' events' : '<span style="color:var(--bad)">' + esc(st.err) + '</span>') : (hostFetch() ? 'Followed · waiting to be read' : 'Followed · waiting for your helper')) : 'From your login') + '</small></span></label>' + (x.kind === 'ics' && !ENGINE.mirror && hostFetch() ? '<button class="b g" aria-label="Refresh ' + esc(x.name) + '" onclick="refreshOne(this.dataset.id)" data-id="' + esc(x.id) + '">' + ic('arrow-clockwise') + '</button>' : '') + (ENGINE.mirror || x.kind === 'caldav' ? '' : '<button class="b g" aria-label="Remove ' + esc(x.name) + '" onclick="removeCalendar(this.dataset.id)" data-id="' + esc(x.id) + '">' + ic('trash') + '</button>') + '</div>'; }).join('') : '<p class="note">No calendars yet.</p>') + (ENGINE.mirror ? '' : '<button class="b p wide u-mt10" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>'));
+  bottomSheet('Calendars', (list.length ? list.map((x) => { const st = P.subStatus.get(x.id); return '<div class="ver"><label class="calrow"><input type="checkbox" ' + (hide.has(x.id) ? '' : 'checked') + ' onchange="toggleCal(this.dataset.id)" data-id="' + esc(x.id) + '"><i class="cdot" style="background:' + esc(x.color) + '"></i><span><b>' + esc(x.name) + '</b><small>' + (x.kind === 'local' ? 'Kept here' : x.kind === 'ics' ? (st ? (st.ok ? 'Followed · ' + (st.found > st.count ? 'the newest ' + st.count + ' of ' + st.found : (st.count ?? '')) + ' events' : '<span style="color:var(--bad)">' + esc(st.err) + '</span>') : (hostFetch() ? 'Followed · waiting to be read' : 'Followed · waiting for your helper')) : 'From your login') + '</small></span></label>' + (x.kind === 'ics' && !ENGINE.mirror && hostFetch() ? '<button class="b g" aria-label="Refresh ' + esc(x.name) + '" onclick="refreshOne(this.dataset.id)" data-id="' + esc(x.id) + '">' + ic('arrow-clockwise') + '</button>' : '') + (ENGINE.mirror || x.kind === 'caldav' ? '' : '<button class="b g" aria-label="Remove ' + esc(x.name) + '" onclick="removeCalendar(this.dataset.id)" data-id="' + esc(x.id) + '">' + ic('trash') + '</button>') + '</div>'; }).join('') : '<p class="note">No calendars yet.</p>') + (ENGINE.mirror ? '' : '<button class="b p wide u-mt10" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>'));
 }
 function toggleCal(id) { const h = hiddenCals(); if (h.has(id)) h.delete(id); else h.add(id); localStorage.setItem('eodb-cal-hidden', JSON.stringify([...h])); render(); }
 async function removeCalendar(id) { const x = PIM().sources.get(id); if (!x || !confirm('Remove “' + x.name + '” and its events from this Foldbase?')) return; await act('retract', { of: x.eid }); for (const e of PIM().events.filter((v) => v.sid === id)) await appendQ('retract', { of: e.eid, why: 'cascade' }); D = fold(); closeM(); render(); }
@@ -474,7 +477,7 @@ async function syncSource(src, text) {
   const held = PIM().events.filter((e) => e.sid === src.id), plan = planFeed({ text: text ?? await feedText(src.url), source: src, held, idOf: (t) => 'e' + sha(te.encode(t)).slice(0, 14) });
   for (const body of plan.add) await pimPut('cal+', body);
   for (const of of plan.retract) await appendQ('retract', { of, why: 'feed' });
-  await pimPut('pim-acct=', { id: src.id, label: src.name, address: new URL(String(src.url).replace(/^webcal/i, 'http')).host, ok: true, err: '', at: Date.now(), sub: true, count: plan.count });   // regex-ok: a web address scheme
+  await pimPut('pim-acct=', { id: src.id, label: src.name, address: new URL(String(src.url).replace(/^webcal/i, 'http')).host, ok: true, err: '', at: Date.now(), sub: true, count: plan.count, found: plan.found });   // regex-ok: a web address scheme
   const m = synced(); m[src.id] = Date.now(); localStorage.setItem('eodb-cal-synced', JSON.stringify(m));
   D = fold(); return plan;
 }
@@ -497,17 +500,17 @@ function importIcs() {
   i.click();
 }
 async function importIcsFiles(files) {
-  let events = 0, made = 0;
+  let events = 0, all = 0, made = 0;
   for (const f of files) {
     try {
-      const { parseEvents } = await import('./dav.mjs'), evs = parseEvents(await f.text()).slice(0, 2000); if (!evs.length) { snack('No events in ' + f.name); continue; }
+      const { parseEvents, keepNewest } = await import('./dav.mjs'), { kept: evs, found } = keepNewest(parseEvents(await f.text()), 2000); if (!evs.length) { snack('No events in ' + f.name); continue; }
       const sid = uid('c') + Date.now().toString(36), name = f.name.replace(/\.[^.]+$/, '') || 'Imported';
       await pimPut('calsrc+', { id: sid, kind: 'local', name, color: CAL_COLORS[Math.floor(Math.random() * CAL_COLORS.length)] });
       for (const e of evs) await pimPut('cal+', { id: uid('ev') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid: e.uid, src: sid, cal: name, title: e.title, start: e.start, end: e.end, allDay: e.allDay, place: e.place, notes: e.notes, repeats: e.repeats, cancelled: e.cancelled });
-      events += evs.length; made++;
+      events += evs.length; all += found; made++;
     } catch (e) { snack('That file could not be read: ' + (e && e.message || e)); }
   }
-  if (made) { D = fold(); closeM(); render(); snack('Added ' + events + ' events' + (made > 1 ? ' in ' + made + ' calendars' : '')); }
+  if (made) { D = fold(); closeM(); render(); snack('Added ' + (all > events ? 'the newest ' + events + ' of ' + all : events) + ' events' + (made > 1 ? ' in ' + made + ' calendars' : '')); }
 }
 // dropping .ics files onto the Calendar page imports them
 addEventListener('dragover', (e) => { if (U.sel === 'calendar' && !ENGINE.mirror && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });

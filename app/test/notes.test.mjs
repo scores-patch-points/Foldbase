@@ -63,7 +63,7 @@ test('the editor pins, archives and copies; a new list sheds rows', () => {
 });
 
 test('the sweep retracts what is due, silently, on a timer', () => {
-  assert.ok(page.includes('if(d.eid&&((d.vanish&&d.vanish<=now)||scribbleDue(d,now)))await act(\'retract\',{of:d.eid});'), 'due notes retract by their entry, like a delete with no pop-up');
+  assert.ok(page.includes('if(d.eid&&((d.vanish&&d.vanish<=now)||scribbleDue(d,now))){try{await act(\'retract\',{of:d.eid});}'), 'due notes retract by their entry, like a delete with no pop-up');
   assert.ok(page.includes('setInterval(()=>{vanishTick().catch(()=>{});},30000);'), 'every half minute, not every draw');
   assert.ok(page.includes('if(!D||!ENGINE||ENGINE.mirror)return'), 'never on a mirror');
 });

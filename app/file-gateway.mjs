@@ -201,7 +201,7 @@ export async function serveFiles(space, { port = 0, host = '127.0.0.1', onFetch 
         const hash = await sha256hex(data);
         const existed = files.some((f) => f.name === name);
         try {
-          space.blobs.put(hash, data, type);
+          space.blobs.put(hash, data, type, { again: true });
           space.append('file+', { hash, name, size: data.length, type });
           await space.settle();
         } catch (e) {
