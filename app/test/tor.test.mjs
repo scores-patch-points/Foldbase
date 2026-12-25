@@ -379,7 +379,7 @@ test('11. a Tor only node, an ordinary node and a Tor only guest sync through on
   const watcher = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, join: link }); closers.push(() => watcher.close());
   await until('all three notes at the relay', async () => { await watcher.syncOnce(); const names = watcher.view().filter((e) => e.op === 'ws+').map((e) => e.body.name); return all.every((n) => names.includes(n)); });
   const since = Date.now();
-  for (const n of [founder, ordinary, guest]) await until('two more passes', () => new Set(n.lines().filter((l) => l.last > since).map((l) => l.last)).size >= 2);
+  for (const n of [founder, ordinary, guest]) await until('two more passes, or time for them: a node that its relay tells of news makes fewer (relay-push.mjs)', () => Date.now() - since > 6000 || new Set(n.lines().filter((l) => l.last > since).map((l) => l.last)).size >= 2);
   for (const n of [founder, ordinary, guest]) await n.stop();
   for (const n of [founder, ordinary, guest]) { const names = await held(n); for (const want of all) assert.ok(names.includes(want), `${path.basename(n.dir)} has "${want}": ${names}`); }
 
@@ -491,7 +491,7 @@ test('14. one relay, two addresses: a --tor node given both carries between an o
   await ordinary.line('joined', (l) => l.role === 'guest'); await hidden.line('joined', (l) => l.role === 'guest');
   assert.deepEqual(await ordinary.line('the .onion route refused, by name', (l) => l.refused), { refused: onion, why: 'a .onion address needs Tor, and this node does not use it' });
   const since = Date.now();
-  for (const n of [founder, ordinary, hidden]) await until('four more passes', () => new Set(n.lines().filter((l) => l.last > since).map((l) => l.last)).size >= 4);
+  for (const n of [founder, ordinary, hidden]) await until('four more passes, or time for them: a node that its relay tells of news makes fewer (relay-push.mjs)', () => Date.now() - since > 6000 || new Set(n.lines().filter((l) => l.last > since).map((l) => l.last)).size >= 4);
   for (const n of [founder, ordinary, hidden]) await n.stop();
   for (const n of [ordinary, hidden]) { const names = await held(n); for (const want of ['from the ordinary member', 'from the onion member']) assert.ok(names.includes(want), `${path.basename(n.dir)} has "${want}": ${names}`); }
   assert.ok(!JSON.stringify(ordinary.left()).includes('.onion'), 'the ordinary node never asked for the .onion name');

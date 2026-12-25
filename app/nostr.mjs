@@ -54,6 +54,8 @@ export function matches(f, e) {
  * resolves with the events that came back before the relay said it had sent all it had (EOSE), checked: an event that does not verify is left out. Both give up after `answerMs`.
  * Typed gaps: the waits are hand-set. A new look each time means a request per poll to a public relay, which some limit; one kept subscription would be gentler.
  */
+/** typed gap: hand-set. The longest message taken from a relay: many times what anything here leaves on one */
+const MOST_FRAME = 512 * 1024;
 export function relay(url, { WebSocket: WS = globalThis.WebSocket, openMs = 5000, answerMs = 5000, idleMs = 30000 } = {}) {
   let ws = null, opening = null, idle = null, n = 0; const waiting = new Map();
   const bye = (why) => { for (const [k, w] of [...waiting]) { waiting.delete(k); w.fail(new Error(why)); } };
@@ -68,7 +70,7 @@ export function relay(url, { WebSocket: WS = globalThis.WebSocket, openMs = 5000
       s.onerror = () => {};
       s.onclose = () => { clearTimeout(t); if (ws === s) ws = null; if (opening) { opening = null; reject(new Error('the relay closed')); } bye('the relay closed'); };
       s.onmessage = (m) => {
-        let a; try { a = JSON.parse(typeof m.data === 'string' ? m.data : new TextDecoder().decode(m.data)); } catch (e) { return; }
+        if ((m.data.length || m.data.byteLength || 0) > MOST_FRAME) return; let a; try { a = JSON.parse(typeof m.data === 'string' ? m.data : new TextDecoder().decode(m.data)); } catch (e) { return; }
         if (!Array.isArray(a)) return;
         if (a[0] === 'OK') waiting.get('ok:' + a[1])?.done([a[2], a[3]]);
         else if (a[0] === 'EVENT') waiting.get('sub:' + a[1])?.event(a[2]);

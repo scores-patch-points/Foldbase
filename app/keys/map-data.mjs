@@ -260,6 +260,7 @@ export const UNPLACED = {
   'media.mjs': 'the introduction between two devices for video playback: signed and checked with the device key through engine.mjs videoAuth, no cipher or key of its own; no cell chosen',
   'nearby.mjs': 'placed: see STAYS',
   'net.mjs': 'placed: see STAYS',
+  'nostr-shelf.mjs': 'a transport (sealed pieces on a public relay): its own seal over what is sealed already, under a key made from the space key and a secret told in the log; the act is the relay box\'s and is mapped there',
   'nostr.mjs': 'placed: see STAYS',
   'peers.mjs': 'placed: see STAYS',
   'peers-first.mjs': 'placed: see STAYS',

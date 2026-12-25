@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- connect-src 'none': this page CANNOT fetch, post or open a socket. What moves between devices moves as light or sound. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob: mediastream:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Send without a network</title>
+<link rel="icon" href="data:,">
+<style>
+body{font:16px/1.45 system-ui,sans-serif;margin:0;padding:12px;max-width:44rem;margin-inline:auto;color:#141416;background:#fff}
+h1{font-size:1.3rem}h2{font-size:1.05rem;margin:1.2em 0 .4em}
+button,select{font:inherit;padding:.5em .9em;margin:.2em .2em .2em 0}
+textarea{font:inherit;width:100%;box-sizing:border-box}
+canvas,video{width:100%;max-width:32rem;display:block;image-rendering:pixelated}
+#live{position:sticky;top:0;background:#b3261e;color:#fff;padding:.6em;font-weight:700;display:flex;justify-content:space-between;align-items:center;z-index:2}
+[hidden]{display:none!important}
+.box{border:1px solid #ccc;border-radius:8px;padding:.7em;margin:.6em 0}
+.mono{font-family:ui-monospace,monospace;word-break:break-all}
+.code{font-family:ui-monospace,monospace;font-size:1.5rem;font-weight:700}
+</style>
+</head>
+<body>
+<div id="live" hidden><span id="livetext"></span><button id="stop">Stop</button></div>
+<h1>Send without a network</h1>
+<div class="box" id="net"></div>
+<div class="box" id="pairbox" hidden>
+  <b>1. Open this page on the other device.</b> Point its camera app at this code (it needs a connection once, to load the page; after that it can be in airplane mode).
+  <canvas id="pair"></canvas>
+  <div class="mono" id="pairlink"></div>
+</div>
+<div class="box" id="nokey" hidden></div>
+<h2>Send from this device</h2>
+<div class="box">
+  <textarea id="note" rows="3" placeholder="Type a note…"></textarea>
+  <div>or a file: <input type="file" id="file"></div>
+  <div>or <button id="usesample">Use the built-in sample (2 KB)</button></div>
+  <div id="chosen"></div>
+  <div>How: <select id="how"><option value="qr">Flashing codes (screen to camera)</option><option value="audible">Sound you can hear (speaker to microphone)</option><option value="ultra">Near-silent sound, 18–20 kHz (slow)</option></select>
+  <select id="dense"><option value="200">small codes (easiest to read)</option><option value="500" selected>medium codes</option><option value="900">large codes (fastest, needs a steady camera)</option></select></div>
+  <button id="send" disabled>Start sending</button>
+  <div id="sendsay"></div>
+  <canvas id="out" hidden></canvas>
+</div>
+<h2>Receive on this device</h2>
+<div class="box">
+  <button id="see">Receive with the camera</button><button id="hear">Receive with the microphone</button>
+  <div id="recvsay"></div>
+  <video id="cam" playsinline muted hidden></video>
+  <progress id="bar" value="0" max="1" hidden></progress>
+  <div id="result"></div>
+</div>
+<script src="./vendor/qrcode.js"></script>
+<script src="./vendor/jsqr/jsQR.js"></script>
+<script type="module" src="./offline/page.mjs"></script>
+</body>
+</html>
