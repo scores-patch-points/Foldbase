@@ -32,7 +32,7 @@ final class FileList {
     final String sha;
     /** how many commits lead to this one: a later version has more */
     final int n;
-    /** the app's own files, by path. What the phone keeps for itself (config.js) and what only the website has are left out. */
+    /** the app's own files, by path. What the phone keeps for itself (config.js), sw.js and what only the website has are left out. */
     final Map<String, Entry> files;
 
     private FileList(String sha, int n, Map<String, Entry> files) {
@@ -70,7 +70,8 @@ final class FileList {
                 if (size < 0 || size > MAX_FILE) throw new IOException("a file too large");
                 boolean large = part[0].equals("large");
                 if (!large && !part[0].equals("app")) continue;
-                if (part[3].equals("config.js")) continue;
+                if (part[3].equals("config.js") || part[3].equals("sw.js")) continue;
+                if (Site.asset("/" + part[3]) == null) throw new IOException("a name that leads elsewhere");
                 all += size;
                 if (all > MAX_ALL) throw new IOException("too much to keep");
                 files.put(part[3], new Entry(part[1], size, large));

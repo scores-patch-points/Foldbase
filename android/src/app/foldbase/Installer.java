@@ -96,9 +96,16 @@ final class Installer {
             if (code <= own().getLongVersionCode()) return "current";
             if (code == ready()) return "ready";
             if (code == kept.getInt("refused", 0)) return "that release was refused";
+            if (code == kept.getInt("againCode", 0) && now < kept.getLong("again", 0) && kept.getLong("again", 0) - now <= DAY_MS) return "that release could not be fetched: tried again later";
             if (updates.metered() && !Updater.may(true, true, updates.sparing(), waited(code, now))) return "waits for a connection that is not metered";
             kept.edit().remove("ready").apply();
-            download(updates.releases + "/download/android-" + code + "/foldbase.apk");
+            try {
+                download(updates.releases + "/download/android-" + code + "/foldbase.apk");
+            } catch (IOException e) {
+                int tries = code == kept.getInt("againCode", 0) ? kept.getInt("tries", 0) + 1 : 1;   // less and less often: the file is some 40 MB
+                kept.edit().putInt("againCode", code).putInt("tries", tries).putLong("again", now + Copies.pause(tries)).apply();
+                throw e;
+            }
             String why = check();
             if (why != null) {
                 apk.delete();
@@ -134,6 +141,7 @@ final class Installer {
             if (status != 200) throw new IOException("GitHub answered " + status);
             File tmp = new File(apk.getPath() + ".new");
             try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                if (tmp.getParentFile().getUsableSpace() < 100L * 1024 * 1024 + 2 * Math.max(0, c.getContentLengthLong())) throw new IOException("little room left on this phone");   // typed gap: hand-set
                 long n = 0;
                 byte[] some = new byte[64 * 1024];
                 for (int got; (got = in.read(some)) >= 0; ) {
@@ -204,6 +212,10 @@ final class Installer {
                     for (int got; (got = in.read(some)) >= 0; ) out.write(some, 0, got);
                     s.fsync(out);
                 }
+                if (!pressed && (MainActivity.visible || MainActivity.busy)) {   // someone came back meanwhile: installing would end the app under their hands
+                    abandon(installer, id);
+                    return;
+                }
                 Intent back = new Intent(app, Result.class).putExtra("pressed", pressed);
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);   // Android writes its answer into it
                 s.commit(PendingIntent.getBroadcast(app, id, back, flags).getIntentSender());
@@ -228,7 +240,8 @@ final class Installer {
             }
             return;
         }
-        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) return;   // the person said no: told again another day
+        // the person said no, or there is no room: nothing is wrong with the release. Told again another day.
+        if (status == PackageInstaller.STATUS_FAILURE_ABORTED || status == PackageInstaller.STATUS_FAILURE_STORAGE) return;
         int failed = kept.getInt("failed", 0) + 1;
         if (failed < 3) kept.edit().putInt("failed", failed).apply();   // typed gap: hand-set
         else kept.edit().putInt("refused", kept.getInt("ready", 0)).remove("ready").remove("failed").apply();

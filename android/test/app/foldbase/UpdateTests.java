@@ -55,7 +55,10 @@ final class UpdateTests {
         byte[] list;
         Map<String, String> site;
         final Set<String> asked = new HashSet<>();
-        boolean metered, sparing, offline;
+        boolean metered, sparing, offline, byEncoded;
+        String portal;
+        final Map<String, Integer> times = new TreeMap<>();
+        long now = DAY;
 
         Phone(int n, Map<String, String> apk) throws Exception { install('0', n, apk); }
 
@@ -87,6 +90,9 @@ final class UpdateTests {
             if (offline) throw new IOException("no network");
             String path = address.replaceAll("\\?.*", "");
             asked.add(path);
+            times.merge(path, 1, Integer::sum);
+            if (portal != null) return new ByteArrayInputStream(utf8(portal));
+            if (byEncoded) for (String f : site.keySet()) if (Updater.encode(f).equals(path)) path = f;
             if (path.equals("version.json")) return new ByteArrayInputStream(utf8("{\"sha\":\"" + sha(commit) + "\",\"at\":\"x\"}"));
             if (path.equals("files.txt")) return new ByteArrayInputStream(list);
             String f = site.containsKey(path) ? site.get(path) : site.get("!" + path);
@@ -97,7 +103,9 @@ final class UpdateTests {
         @Override public boolean metered() { return metered; }
         @Override public boolean sparing() { return sparing; }
 
-        Updater.Did look() { return updater.pages(DAY); }
+        Updater.Did look() { return updater.pages(now); }
+
+        void later() { now += DAY; }
 
         String front() throws IOException { return text(copies.start().open("index.html")); }
     }
@@ -146,6 +154,7 @@ final class UpdateTests {
             ShellTests.is(p.front(), "one", "nothing changed");
             p.site = files("index.html", "two", "b.js", "two, and more");
             ShellTests.is(p.look(), Updater.Did.FAILED, "longer than the list says");
+            p.later();
             byte[] whole = p.list;
             p.list = list('b', 7, files("index.html", "two"));   // the version and the list disagree
             ShellTests.is(p.look(), Updater.Did.FAILED, "refused too");
@@ -256,6 +265,192 @@ final class UpdateTests {
             ShellTests.is(p.updater.pages(DAY + Updater.PATIENCE_MS), Updater.Did.READY, "long enough");
             now = p.copies.start();
             ShellTests.is(text(now.open("index.html")) + text(now.open("editor.js")), "threethree", "one whole version");
+        });
+
+        ShellTests.test("a changed sw.js, which this app does not use, does not hold a version back", () -> {
+            Phone p = new Phone(5, files("index.html", "one", "sw.js", "one"));
+            p.publish('a', 6, files("index.html", "two", "sw.js", "a newer one"));
+            ShellTests.is(p.look(), Updater.Did.READY, "fetched " + p.updater.why);
+            ShellTests.yes(!p.asked.contains("sw.js"), "sw.js is not asked for");
+            ShellTests.is(p.front(), "two", "shown");
+        });
+
+        ShellTests.test("two broken versions in a row lead back to the last one that opened, not to the first broken one", () -> {
+            Phone p = new Phone(5, files("index.html", "one"));
+            p.publish('a', 6, files("index.html", "good"));
+            p.look();
+            p.front();
+            p.copies.opened();
+            p.publish('b', 7, files("index.html", "broken"));
+            p.look();
+            ShellTests.is(p.front(), "broken", "on trial");
+            p.publish('c', 8, files("index.html", "broken too"));
+            p.look();
+            p.open();
+            ShellTests.is(p.front(), "broken too", "on trial");
+            ShellTests.is(text(p.copies.back().open("index.html")), "good", "the last that opened");
+        });
+
+        ShellTests.test("names that lead elsewhere are refused; names that clash only on some disks, and any alphabet, are kept apart", () -> {
+            for (String bad : new String[] { "../state", "a/../../state", "/etc/hosts", "a//b.js", "./b.js", "a\\..\\b.js" }) {
+                Phone p = new Phone(5, files("index.html", "one"));
+                p.publish('a', 6, files("index.html", "two", bad, "x"));
+                ShellTests.is(p.look(), Updater.Did.FAILED, "refused: " + bad);
+                ShellTests.is(p.front(), "one", "nothing changed");
+                ShellTests.yes(!p.asked.contains(bad), "not even asked for: " + bad);
+            }
+            Phone p = new Phone(5, files("index.html", "one"));
+            p.publish('a', 6, files("index.html", "two", "A.js", "large A", "a.js", "small a", "caf\u00e9.js", "one e", "cafe\u0301.js", "two e"));
+            p.byEncoded = true;
+            ShellTests.is(p.look(), Updater.Did.READY, "taken");
+            Copies.Shown now = p.copies.start();
+            ShellTests.is(text(now.open("A.js")) + "," + text(now.open("a.js")) + "," + text(now.open("caf\u00e9.js")) + "," + text(now.open("cafe\u0301.js")), "large A,small a,one e,two e", "each its own");
+        });
+
+        ShellTests.test("a sign-in page on the way that answers everything, an old list and a list with a size that is not true change nothing", () -> {
+            Phone p = new Phone(5, files("index.html", "one"));
+            p.publish('a', 6, files("index.html", "two"));
+            byte[] true6 = p.list;
+            p.portal = "<html>Sign in to the Wi-Fi</html>";
+            ShellTests.is(p.look(), Updater.Did.FAILED, "the sign-in page");
+            p.portal = null;
+            p.list = utf8(new String(true6, StandardCharsets.UTF_8).replace(" 3 index.html", " 2 index.html"));
+            ShellTests.is(p.look(), Updater.Did.FAILED, "a size too small");
+            p.later();
+            p.list = utf8(new String(true6, StandardCharsets.UTF_8).replace(" 3 index.html", " 4 index.html"));
+            ShellTests.is(p.look(), Updater.Did.FAILED, "a size too large");
+            p.later();
+            ShellTests.is(p.front(), "one", "nothing changed");
+            p.list = true6;
+            ShellTests.is(p.look(), Updater.Did.READY, "the true one");
+            p.front();
+            p.copies.opened();
+            p.publish('b', 7, files("index.html", "three"));
+            p.look();
+            p.front();
+            p.copies.opened();
+            p.publish('a', 6, files("index.html", "two"));
+            ShellTests.is(p.look(), Updater.Did.CURRENT, "an old list again");
+            ShellTests.is(p.front(), "three", "not followed");
+        });
+
+        ShellTests.test("a file that never matches is not fetched over and over", () -> {
+            Phone p = new Phone(5, files("index.html", "one", "!editor.js", "one"));
+            p.publish('a', 6, files("index.html", "two", "!editor.js", "two"));
+            p.site = files("index.html", "two", "!editor.js", "lie");
+            for (int i = 0; i < 48 * 7; i++, p.now += DAY / 48) p.look();   // open for a week
+            ShellTests.yes(p.times.get("editor.js") <= 12, "asked for " + p.times.get("editor.js") + " times in a week");
+            p.site = files("index.html", "two", "!editor.js", "two");
+            p.now += DAY;
+            ShellTests.is(p.look(), Updater.Did.READY, "and it is taken within a day of being whole");
+        });
+
+        ShellTests.test("many small files are a large change", () -> {
+            Phone p = new Phone(5, files("index.html", "one"));
+            Map<String, String> many = files("index.html", "two");
+            for (int i = 0; i < 40; i++) many.put("f" + i + ".js", (i + "x").repeat(100_000));
+            p.metered = true;
+            p.publish('a', 6, many);
+            ShellTests.is(p.look(), Updater.Did.WAITS, "it waits");
+            p.metered = false;
+            ShellTests.is(p.look(), Updater.Did.READY, "for Wi-Fi");
+        });
+
+        ShellTests.test("no room: nothing is fetched into the last of it, and versions that never became whole are cleared away", () -> {
+            Phone p = new Phone(5, files("index.html", "one"));
+            for (int i = 0; i < 10; i++) {
+                p.publish((char) ('a' + i % 6), 6 + i, files("index.html", "version " + i, "z.js", "z" + i));
+                p.site = files("index.html", "version " + i, "z.js", "lie");
+                p.look();
+            }
+            ShellTests.yes(new File(p.dir, "files").list().length <= 2, new File(p.dir, "files").list().length + " files left behind");
+            p.copies.free = () -> 50L * 1024 * 1024;
+            p.publish('f', 30, files("index.html", "two"));
+            p.asked.clear();
+            ShellTests.is(p.look(), Updater.Did.FAILED, "little room");
+            ShellTests.yes(!p.asked.contains("index.html"), "nothing was fetched");
+        });
+
+        ShellTests.test("no room even for the note of what is on trial: a new version is not begun, and a broken one does not come back for ever", () -> {
+            Phone p = new Phone(5, files("index.html", "one"));
+            p.publish('a', 6, files("index.html", "broken"));
+            p.look();
+            File full = new File(p.dir, "state.new");
+            full.mkdir();
+            new File(full, "x").mkdir();   // writing the state fails from here on
+            for (int i = 0; i < 6; i++) {
+                p.open();
+                ShellTests.is(p.front(), "one", "start " + i + " before the trial");
+                ShellTests.yes(!p.copies.onTrial(), "the version shown is not the one on trial");
+            }
+            new File(full, "x").delete();
+            full.delete();
+            p.open();
+            ShellTests.is(p.front(), "broken", "with room again, on trial");
+            full.mkdir();
+            new File(full, "x").mkdir();
+            for (int i = 0; i < 6; i++) p.open();
+            ShellTests.is(p.front(), "one", "full again in the middle of the trial");
+        });
+
+        ShellTests.test("whatever the note says, the app opens", () -> {
+            Phone p = new Phone(5, files("index.html", "one"));
+            p.publish('a', 6, files("index.html", "two"));
+            p.look();
+            p.front();
+            for (String bad : new String[] { "trying=x", "trying=-1", "trying=99999999999", "next=../../x", "current=\ntrying=2", "again=x", "waiting=x", "crashes=x" }) {
+                Files.write(new File(p.dir, "state").toPath(), utf8("current=" + sha('a') + "\n" + bad + "\n"));
+                p.open();
+                ShellTests.yes(p.front() != null, bad);
+                p.look();
+            }
+        });
+
+        ShellTests.test("a site that once claimed the highest number there is does not shut out every later version", () -> {
+            Phone p = new Phone(5, files("index.html", "one"));
+            p.publish('a', Integer.MAX_VALUE, files("index.html", "stuck"));
+            ShellTests.is(p.look(), Updater.Did.CURRENT, "not taken");
+            p.publish('b', 6, files("index.html", "two"));
+            ShellTests.is(p.look(), Updater.Did.READY, "the true next one");
+        });
+
+        ShellTests.test("a version that opens and then ends the app, again and again in one day, is taken back", () -> {
+            Phone p = new Phone(5, files("index.html", "one"));
+            ShellTests.yes(!p.copies.crashed(DAY), "the APK's own has nothing before it");
+            p.publish('a', 6, files("index.html", "falls over after a minute"));
+            p.look();
+            p.front();
+            p.copies.opened();
+            ShellTests.yes(!p.copies.crashed(DAY) && !p.copies.crashed(3 * DAY) && !p.copies.crashed(6 * DAY), "now and then is not the version's doing");
+            for (int i = 1; i < Copies.STARTS; i++) {
+                p.open();
+                p.front();
+                ShellTests.is(p.copies.crashed(6 * DAY + i), i == Copies.STARTS - 1, "crash " + i);
+            }
+            p.open();
+            ShellTests.is(p.front(), "one", "the one before");
+            ShellTests.is(p.look(), Updater.Did.CURRENT, "not fetched again");
+        });
+
+        ShellTests.test("someone who leaves at the password screen has not seen it fail", () -> {
+            Phone p = new Phone(5, files("index.html", "one"));
+            p.publish('a', 6, files("index.html", "two"));
+            p.look();
+            for (int i = 0; i < 9; i++) {
+                p.open();
+                ShellTests.is(p.front(), "two", "start " + i);
+                p.copies.asks();
+            }
+            ShellTests.yes(p.copies.onTrial(), "nor has it opened yet");
+        });
+
+        ShellTests.test("a Foldbase that takes long to open is given longer", () -> {
+            Phone p = new Phone(5, files("index.html", "one"));
+            ShellTests.is(p.copies.opensWithin(), 45, "at first");
+            p.copies.start();
+            p.copies.opened(60);
+            p.open();
+            ShellTests.is(p.copies.opensWithin(), 180, "it took a minute");
         });
 
         ShellTests.test("the app itself: which release is newest, and what may take its place", () -> {
