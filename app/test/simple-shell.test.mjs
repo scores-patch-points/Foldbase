@@ -26,14 +26,14 @@ function shell(over = {}) {
 }
 
 /* ---- places ---- */
-test('five places in this order, and Mail only once an email is connected', () => {
+test('the places in this order (Feeds since 25 Dec 2026: the owner missed it on a phone), and Mail only once an email is connected', () => {
   const names = (o) => shell(o).run('placesNow()').map((p) => p[2]);
-  assert.deepEqual(names(), ['Home', 'Shared', 'Chat', 'Browser']);
+  assert.deepEqual(names(), ['Home', 'Shared', 'Chat', 'Browser', 'Feeds']);
   const acct = { PIM: () => ({ accts: new Map([['a', {}]]), mail: [], contacts: [] }) };
-  assert.deepEqual(names({ ctx: acct }), ['Home', 'Shared', 'Chat', 'Mail', 'Browser']);
-  assert.deepEqual(names({ ctx: { gmailOn: () => true } }), ['Home', 'Shared', 'Chat', 'Mail', 'Browser'], 'signed in to Gmail counts');
-  assert.deepEqual(names({ ctx: { U: { sel: 'mail' } } }), ['Home', 'Shared', 'Chat', 'Mail', 'Browser'], 'while Mail is open its place is shown, so the page is never without one');
-  assert.deepEqual(names({ ctx: acct, off: ['mail', 'chat'] }), ['Home', 'Shared', 'Browser'], 'what a person hid stays hidden');
+  assert.deepEqual(names({ ctx: acct }), ['Home', 'Shared', 'Chat', 'Mail', 'Browser', 'Feeds']);
+  assert.deepEqual(names({ ctx: { gmailOn: () => true } }), ['Home', 'Shared', 'Chat', 'Mail', 'Browser', 'Feeds'], 'signed in to Gmail counts');
+  assert.deepEqual(names({ ctx: { U: { sel: 'mail' } } }), ['Home', 'Shared', 'Chat', 'Mail', 'Browser', 'Feeds'], 'while Mail is open its place is shown, so the page is never without one');
+  assert.deepEqual(names({ ctx: acct, off: ['mail', 'chat'] }), ['Home', 'Shared', 'Browser', 'Feeds'], 'what a person hid stays hidden');
 });
 
 test('the sidebar: places, then Projects, then the person\'s name; no More, no Tools, Drive or Devices row', () => {
@@ -128,7 +128,8 @@ test('the warnings about lost work, a removed device and a browser that cannot s
   assert.ok(raw.includes('This browser cannot save.</b> Your work will be lost when you close this page.') && raw.includes('This window forgets.</b>'));
   assert.ok(raw.includes('This device was removed') && raw.includes("(wasRemoved()?'<div class=\"mirrorbar\">'"));
   assert.ok(raw.includes("'Not saved: '+(r.lastError"));
-  const row = shell({ ctx: { UNSAVED: true } }).run('meRow()'); assert.ok(text(row).includes('Nothing is saved yet') && text(row).includes('Save') && raw.includes('function openProfile(){if(UNSAVED){keepNow(true);return;}'), 'and the way to save is in the sidebar');
+  const row = shell({ ctx: { UNSAVED: true } }).run('meRow()'); assert.ok(text(row).includes('Nothing is saved yet') && text(row).includes('Save') && row.includes('onclick="keepNow(true)"'), 'and the way to save is in the sidebar');
+  assert.ok(raw.includes('function openProfile(){openSettings();}') && raw.includes('signInCard()'), 'the profile button opens Settings before anything is saved, with the way to save on top');
 });
 
 /* ---- sharing says what it does ---- */

@@ -14,7 +14,7 @@ The aim: someone who uses Google Drive, Airtable or Notion on a phone should not
 The "Taken from" column rests on familiarity with those apps, not on a study of them.
 
 ## Rules (each is checkable)
-1. **Bar = places, not actions**, three to five of them: Home, two of your sections, Menu. (Material: 3–5 destinations; Apple: tab bars move between top-level sections.) Making things is the + button.
+1. **Bar = places, not actions**, three to five of them, six once an email is connected (Home, Shared, Chat, Mail, Browser, Feeds). (Material: 3–5 destinations; Apple: tab bars move between top-level sections.) Making things is the + button.
 2. **A finger target is at least 44×44** (Apple's guidance; WCAG 2.2 AA asks at least 24×24). Links inside a sentence are the exception.
 3. **Text you type in is at least 16px**, so a phone does not zoom on focus.
 4. **Every control has a name**, including picture-only ones.
