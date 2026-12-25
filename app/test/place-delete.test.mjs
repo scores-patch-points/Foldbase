@@ -213,3 +213,16 @@ test('12. the screen asks and shows it, and nothing on it promises more than is 
   for (const no of ['erase-proof', 'erase proof', 'erased', 'permanently', 'forever', 'only hid', 'no trace']) assert.ok(!said.includes(no), no);
   assert.ok(said.includes('a copy someone already took stays sealed'));
 });
+
+test('the words read out of a file go from this device with it; words another file gave stay', async () => {
+  const w = world({}), sp = await open(w); sp.append('ws+', { id: 'w1', name: 'S' });
+  const a = addFile(sp, 31, 'letter.pdf'), b = addFile(sp, 32, 'other.pdf'), words = (t) => { const x = new TextEncoder().encode(t), h = sha(x); sp.blobs.put(h, x, 'text/plain'); return h; };
+  const own = words('what the letter says'), both = words('a line in both');
+  sp.append('read', { hash: a.hash, textHash: own }); sp.append('read', { hash: a.hash, textHash: both }); sp.append('read', { hash: b.hash, textHash: both });
+  await sp.settle(); await sp.sweepTombstones();
+  assert.ok([a.hash, b.hash, own, both].every((h) => sp.blobs.has(h)), 'control: nothing goes while both files are here');
+  await foreverly(sp, a);
+  assert.deepEqual([a.hash, own, b.hash, both].map((h) => sp.blobs.has(h)), [false, false, true, true]);
+  await foreverly(sp, b);
+  assert.deepEqual([b.hash, both].map((h) => sp.blobs.has(h)), [false, false]);
+});

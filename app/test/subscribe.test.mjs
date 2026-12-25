@@ -50,5 +50,15 @@ test('at most SUB_MAX events of one calendar are kept', () => {
 
 test('text that is not a calendar plans nothing', () => {
   const plan = planFeed({ text: '<html>not a calendar</html>', source, held: [], idOf });
-  assert.deepEqual(plan, { add: [], retract: [], count: 0 });
+  assert.deepEqual(plan, { add: [], retract: [], count: 0, found: 0 });
+});
+
+test('of a calendar with too many events the newest are kept, whatever order it is in, with what repeats; and it says how many there were', () => {
+  const day = (i) => new Date(Date.UTC(2015, 0, 1 + i)).toISOString().slice(0, 10).replaceAll('-', ''), n = SUB_MAX + 300;
+  const days = Array.from({ length: n }, (_, i) => ev('u' + i, day(i))), yearly = ev('birthday', '19900101').replace('END:VEVENT', 'RRULE:FREQ=YEARLY\r\nEND:VEVENT');
+  for (const list of [[yearly, ...days], [...days].reverse().concat(yearly)]) {
+    const plan = planFeed({ text: ics(...list), source, held: [], idOf }), uids = new Set(plan.add.map((e) => e.uid));
+    assert.deepEqual([plan.count, plan.found, plan.add.length], [SUB_MAX, n + 1, SUB_MAX]);
+    assert.ok(uids.has('birthday') && uids.has('u' + (n - 1)) && !uids.has('u0'), 'the birthday and the latest day are in, the oldest day is not');
+  }
 });
