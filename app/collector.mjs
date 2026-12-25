@@ -47,6 +47,7 @@ async function takeArrivals(space, account, boundToForms, fetcher, runsEvery) {
     const got = await openSealed(account.priv, item.address, bytes);
     if (!got || (typeof got.text !== 'string' && typeof got.base64 !== 'string')) { unreadable++; continue; }
     // a stranger wrote this: whatever it breaks, it is counted and left on the server, and the rest still come
+    let fresh = false;
     try {
       const t = inboxTable(space, account), rid = `rsub_${item.name.slice(33)}`;
       if (!t.r.some((r) => r.id === rid)) {
@@ -62,10 +63,11 @@ async function takeArrivals(space, account, boundToForms, fetcher, runsEvery) {
         space.append('auto-event+', { path: label, body, headers: { ...(got.headers || {}), 'content-type': type }, ts: when.getTime() });
         if (file) await keepFile(space, t.ws, file, type, typeof got.text === 'string' ? new TextEncoder().encode(got.text) : new Uint8Array(Buffer.from(got.base64, 'base64')));
         space.append('row+', { tb: t.id, id: rid, v });
-        added++;
+        fresh = true;
       }
-      await saved(space);
     } catch { unreadable++; continue; }
+    await saved(space);   // outside the catch above: a full disk is this device's failure. Also for a row already here: it may be in memory only
+    if (fresh) added++;
     await c.remove(item.name);
   }
   return { added, unreadable };
@@ -87,8 +89,7 @@ export async function collectSpace(space, { fetcher, runsEvery } = {}) {
         const event = answerEvent(id, conf, item, reply); if (event) space.append('auto-event+', event);   // first: the one most likely to refuse what was sent
         for (const f of row.files) await keepFile(space, table.ws, f.name, f.type, f.bytes);
         space.append('row+', { tb, id: row.id, v: row.v });
-        await saved(space);
-      } }));
+      }, saved: () => saved(space) }));
     } catch (e) { out.errors.push(`form ${table.name}: ${e.message || e}`); }
   }
   const bound = new Set(forms.map((f) => f.id));

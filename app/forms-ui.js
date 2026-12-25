@@ -419,8 +419,7 @@
       for (const f of row.files) { const hash = await putBlob(f.bytes, f.type); await appendQ('file+', { ws: table.ws, hash, name: f.name, size: f.bytes.length, type: f.type, at: 'Today' }); }
       const event = F.answerEvent(formId, conf, item, reply); if (event) await appendQ('auto-event+', event);
       await appendQ('row+', { tb, id: row.id, v: row.v });
-      await ENGINE.settle();   // kept on this device before it is removed from the server
-    } });
+    }, saved: () => ENGINE.settle() });   // kept on this device before it is removed from the server
   }
   async function getAnswers() {
     if (collecting) return; collecting = true; status('Getting answers…');
