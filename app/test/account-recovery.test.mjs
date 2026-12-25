@@ -268,6 +268,19 @@ test('7. (f) the node the phrase made when it was set up is the node a new devic
   assert.notEqual(H.nodeFromPhrase(newRecoveryKey()).pub, node);
 });
 
+test('the phrase still works long after a share link would have ended', async (t) => {
+  const w = await world({ n: 0 }), { phrase } = await makeRecovery(w.D1, w.carrierFor);
+  const dated = await w.D1.share({ routes: [] });               // control: an ordinary share link made the same day
+  await w.D1.settle(); w.D1.close();
+  const real = Date.now; const RealDate = Date, ahead = 400 * 86400e3;
+  globalThis.Date = class extends RealDate { constructor(...a) { a.length ? super(...a) : super(real() + ahead); } static now() { return real() + ahead; } };
+  t.after(() => { globalThis.Date = RealDate; });
+  const late = await open({ join: dated, passphrase: 'late', iterations: 1000 }).then(async (s) => { for (let i = 0; i < 3; i++) await s.syncOnce(); s.append('ws+', { id: 'late', name: 'late' }); await s.syncOnce(); return s; }, (e) => e);
+  assert.ok(late instanceof Error || !late.isActive?.() || !stateOf(late), 'control: the share link has ended by then');
+  const r = await recoverAccount({ phrase, carrierFor: w.carrierFor, join: w.join });
+  assert.equal(r.retired.length, 1); assert.ok(H.activeNodes(stateOf(r.space)).includes(r.device), 'the new device is in the account');
+});
+
 // What is not built, as typed gaps. Each is a test that would pass when it is; run as a todo, it fails and says so.
 test('typed gap: a link made before the account\'s space got a new key still opens it (a device that holds no phrase renews the locked link)', { todo: 'typed gap: the link is kept as it was; removing a device from the account\'s space ends it' }, () => { assert.fail('not built'); });
 test('typed gap: a recovered device marks another device as the person\'s (only the device that made the account\'s space can, so a further device comes in by the phrase)', { todo: 'typed gap: engine markMine is the maker\'s' }, () => { assert.fail('not built'); });
