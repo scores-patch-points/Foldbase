@@ -103,6 +103,8 @@ test('a key that was never granted anything belongs to nothing, whatever name it
   body.sig = I.signBytes(outsider.priv, new TextEncoder().encode(`eodb-box/1|eodb|${outsider.pub}|${box}`));
   const S = await forge(w, `${outsider.pub.slice(0, 8)}.beef`, [body]);
   await w.sync(S, w.A);
-  assert.ok(arrived(w.A, outsider.pub), 'control: the forged entry reached the maker');
+  assert.ok(arrived(S, outsider.pub) && S.report().share.pending === 0 && !arrived(w.A, outsider.pub), 'the forged entry was sent and the maker did not take it in');
+  core.appendTo(w.A._handle, 'old.phr', S.raw().filter((e) => e.kind === 'box-key' && e.body.device === outsider.pub));   // as a log from before it was refused holds it
+  assert.ok(arrived(w.A, outsider.pub), 'control: the maker holds it now');
   assert.equal(member(w.A, outsider.pub), undefined);
 });

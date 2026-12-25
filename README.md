@@ -13,7 +13,7 @@ Tests run on your own computer: the commands are in [`AGENTS.md`](AGENTS.md#run)
 
 **1. Get the text from the app.** In Foldbase: Settings, **Connect an assistant**, Show the setup text, Copy. It is view only unless you tick "Let it add and change things". Then paste it as below, where it says.
 
-Without the card: Settings, **Link a view-only device**, Copy link, and put that address in the lines below. It works once, for ten minutes, so start the assistant right away. With no space yet, skip to "From nothing".
+Without the card: Settings, **Link a view-only device**, Copy link, and put that address in the lines below. Use it within ten minutes and show it to nobody else: whoever has it can see everything. With no space yet, skip to "From nothing".
 
 **2. Add it to the assistant.** Claude Desktop (Settings, Developer, Edit Config), or any client that takes `mcpServers`:
 
