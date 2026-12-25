@@ -3755,7 +3755,20 @@ const acctName=()=>localStorage.getItem(ACCT_KEY)||(FRAMED?null:localStorage.get
 function acctEngine(){const n=acctName(),f=n&&(n===window.__SPACE?window:(ACCOUNTS.get(n)||{}).contentWindow);try{const E=f&&f.ENGINE;return E&&E.role&&typeof E.signStatement==='function'?E:null;}catch(e){return null;}}
 function accountCard(){if(ENGINE.mirror||!window.EODB_ACCOUNT)return '';if(!acctName()&&!(ENGINE.report().share))return '';   // it needs a place to meet: shown once this network is shared, or once an account is set up
   let devices=[];const E=acctEngine();try{if(E)devices=EODB_ACCOUNT.devices(E).filter(d=>!d.recovery);}catch(e){console.warn('my devices:',e&&e.message||e);}
-  return EODB_NETUI.accountHtml({have:!!acctName(),ready:!!E,busy:ACCT.busy,error:ACCT.error,devices},{esc,ic});}
+  return EODB_NETUI.accountHtml({have:!!acctName(),ready:!!E,busy:ACCT.busy,error:ACCT.error,devices,home:{via:localStorage.getItem(WAY_OUT),serving:localStorage.getItem(BE_WAY_OUT)==='1',canServe:homeHere()}},{esc,ic});}
+/* a computer of mine as the way out for my browsing from my other devices (home-line.mjs). Off unless turned on at both ends: here WAY_OUT names that computer; on it, BE_WAY_OUT says yes.
+   Only a device of my own account, checked by keys at both ends; the relay joins the two lines and sees no site. On the computer the page must be this computer's own (the desktop app, serve.mjs): it opens sites through its own pipe. */
+const WAY_OUT='foldbase-way-out',BE_WAY_OUT='foldbase-be-way-out';let HOME_END=null,HOME_OWN=[],HOME_SIG='';
+const homeHere=()=>onThisComputer()&&location.protocol==='http:';   // a page this computer serves itself (serve.mjs): its pipe opens sites
+function accountWayOut(pub){if(localStorage.getItem(WAY_OUT)===pub)localStorage.removeItem(WAY_OUT);else localStorage.setItem(WAY_OUT,pub);accountTick().catch(()=>{});render();}
+function accountBeWayOut(){if(localStorage.getItem(BE_WAY_OUT)==='1')localStorage.removeItem(BE_WAY_OUT);else localStorage.setItem(BE_WAY_OUT,'1');accountTick().catch(()=>{});render();}
+async function homeTick(E){const hops=await import('./browse-hops.mjs');let st=null;try{st=EODB_ACCOUNT.stateOf(E);HOME_OWN=hops.ownDevices(EODB_ACCOUNT.devices(E));}catch(e){HOME_OWN=[];}
+  const acct=st&&st.acct,me=E.devicePub,sign=(t)=>E.signStatement(t),via=localStorage.getItem(WAY_OUT);
+  window.EODB_HOME=acct&&hops.ownHop(via,HOME_OWN,me)?{acct,home:via,me,own:()=>HOME_OWN,sign}:null;
+  const on=acct&&localStorage.getItem(BE_WAY_OUT)==='1'&&HOME_OWN.includes(me)&&homeHere(),sig=on?acct+' '+me:'';
+  if(sig===HOME_SIG)return;HOME_SIG=sig;if(HOME_END){HOME_END.stop();HOME_END=null;}if(!on)return;
+  const [{homeEnd,pipeDial},{RELAYS}]=await Promise.all([import('./home-line.mjs'),import('./relays.mjs')]),ours=RELAYS.find(r=>r.only==='first');if(!ours||HOME_SIG!==sig)return;
+  HOME_END=homeEnd({relay:ours.at,acct,me,sign,own:()=>HOME_OWN,dial:pipeDial('ws://'+location.host+'/pipe/')});}
 async function accountOpenFrame(name,hash){privateFrame(window,name);const f=openAccountFrame(name,hash||'',false);let E=await frameEngine(f);
   if(!hash&&f.contentWindow.keepNow){if(!await f.contentWindow.keepNow())throw new Error('the new network could not be kept');E=await frameEngine(f);}   // a new network keeps nothing until something has to be kept: it is made real first, as for a conversation
   return E;}
@@ -3779,6 +3792,7 @@ async function accountTick(){const n=acctName();if(!n||!window.EODB_ACCOUNT||!wi
   // after a new device is added with an approval link: it vouches for itself until it is in; the device that started the list marks each one whose voucher checks
   const secret=FRAMED?null:localStorage.getItem(APPROVE_KEY);
   if(secret)try{if(E.role==='guest'){await EODB_ACCOUNT.vouch(E,secret);if(EODB_ACCOUNT.stateOf(E)?.nodes.has(E.devicePub))localStorage.removeItem(APPROVE_KEY);}else await EODB_ACCOUNT.approveVouched(E,secret);}catch(e){console.warn('my devices:',e&&e.message||e);}
+  try{await homeTick(E);}catch(e){console.warn('way out:',e&&e.message||e);}
   try{await EODB_ACCOUNT.tendAccount(E,pockets);for(const p of pockets){try{if(p.networkSummary().founder)await EODB_HONOR(p);}catch(e){/* that network is not ready */}}}catch(e){console.warn('my devices:',e&&e.message||e);}
   await journalTick();
   let sig='';try{sig=JSON.stringify(EODB_ACCOUNT.devices(E).map(d=>[d.pub,d.status,d.name]));}catch(e){/* none yet */}

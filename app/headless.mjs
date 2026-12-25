@@ -12,6 +12,7 @@
 //   ... --inbox-server https://inbox.example.org --inbox-address <label>      make a webhook address (EODB_INBOX_TOKEN opens the first inbox)
 //   ... --no-update  stay on this version: without it, a node started from a download or an unchanged main keeps itself at the newest one (local/stay.mjs)
 //   ... --tor        this node can also reach .onion addresses, through the Tor SOCKS port on this machine (--tor-socks, default 127.0.0.1:9050)
+//   ... --way-out    the way out for your browsing from your other devices: waits at our relay for them (home-line.mjs); this node must be in your account
 //   ... --tor-only   every connection goes through Tor or does not happen; kept in <dir>/tor.json until --tor off (tor.mjs)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -118,6 +119,18 @@ if (flags['lxmf-bot']) {
   const { startLxmfBot } = await import('./lxmf-bot.mjs');
   const bot = await startLxmfBot(space, { bridge: String(flags['lxmf-bridge'] || process.env.EODB_LXMF_BRIDGE || '127.0.0.1:7772'), allow: String(flags['bot-allow'] || '').split(',') });
   process.stdout.write(JSON.stringify({ lxmfBot: bot.address }) + '\n');
+}
+
+// the way out for its person's browsing from their other devices (home-line.mjs), only with --way-out [wss://our.relay/pipe/]. This node must be a device of their account (its space is the
+// account's), and only their other devices of that account are let through. Sites then see this computer's address.
+if (flags['way-out']) {
+  const AS = await import('./keys/ins-pattern/account-store.mjs'), { ownDevices, relayHop } = await import('./browse-hops.mjs'), { homeEnd } = await import('./home-line.mjs'), { siteDial } = await import('./home-exit.mjs'), { RELAYS } = await import('./relays.mjs');
+  const relay = flags['way-out'] === true ? RELAYS.find((r) => r.only === 'first')?.at : String(flags['way-out']), own = () => { try { return ownDevices(AS.devices(space)); } catch { return []; } }, st = AS.stateOf(space);
+  if (tor.mode) { console.error('--way-out: not with Tor.'); process.exit(2); }
+  if (!relay || !relayHop(relay)) { console.error('--way-out: only one of our relays (relays.mjs).'); process.exit(2); }
+  if (!st || !own().includes(space.devicePub)) { console.error('--way-out: this node is not one of your devices yet (My devices, as one).'); process.exit(2); }
+  homeEnd({ relay, acct: st.acct, me: space.devicePub, sign: (t) => space.signStatement(t), own, dial: siteDial() });
+  process.stdout.write(JSON.stringify({ wayOut: relay }) + '\n');
 }
 
 // Tor only, with Tor down: the passes below wait for it. A mail, a link or an automation tried now would be recorded as failed, and not tried again.
