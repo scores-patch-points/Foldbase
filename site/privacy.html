@@ -35,8 +35,11 @@
 <li><strong>The app files</strong> are served by our host, Cloudflare. As with any website, Cloudflare sees ordinary web requests when you load the app, such as your network address. We do not add analytics, tracking or advertising to the app.</li>
 </ul>
 
+<h2>Gmail with an app password</h2>
+<p>If you connect Gmail with an app password, Foldbase only reads your inbox. The password is kept on your device, locked with your space, and is not sent to us. A browser cannot reach Gmail's mailbox by itself, so the connection passes through our relay, already encrypted between your browser and Google. The relay cannot read it. It can see your network address, that you connected to Gmail, when, and how much. It keeps no log. To stop, sign out in Settings and delete the app password in your Google account.</p>
+
 <h2>What we do with Google user data</h2>
-<p>Nothing, because it never reaches us. The calls to Gmail and Drive go directly from your browser to Google. Foldbase uses the information it gets from Google only to store sealed copies for you and read them back for you.</p>
+<p>Nothing, because we never see it. With Google's own sign-in, the calls to Gmail and Drive go directly from your browser to Google. With an app password they pass through our relay, encrypted. Foldbase uses the information it gets from Google only to store sealed copies for you and read them back for you.</p>
 <p>Foldbase's use and transfer of information received from Google APIs to any other app will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. In plain terms:</p>
 <ul>
 <li>We do not sell Google user data or share it with anyone.</li>

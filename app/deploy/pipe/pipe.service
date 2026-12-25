@@ -1,11 +1,11 @@
 [Unit]
-Description=Blind pipe to Cloudflare's API (browser setup of a person's own inbox)
+Description=Blind pipe (inbox setup, Gmail by app password, feeds)
 After=network.target
 
 [Service]
 # its own throwaway user, nothing of the machine writable, and a hard ceiling on memory: other services on this machine come first
 DynamicUser=yes
-ExecStart=/usr/bin/env node /opt/pipe/server.mjs --port 8794 --origin https://foldbase.org
+ExecStart=/usr/bin/env node /opt/pipe/server.mjs --port 8794 --origin https://foldbase.org --origin https://appassets.androidplatform.net --sites
 Restart=always
 RestartSec=2
 MemoryMax=256M

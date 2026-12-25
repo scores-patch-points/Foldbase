@@ -28,6 +28,7 @@ const ITEMS = {
   'ws+': (b) => ({ kind: 'database', name: b.name }),
   'fld+': (b) => ({ kind: 'field', name: b.n }),
   'folder+': (b) => ({ kind: 'folder', name: b.name }),
+  'feed+': (b) => ({ kind: 'feed', name: b.title }),
   'calsrc+': (b) => ({ kind: 'calendar', name: b.name }),
   'cal+': (b) => ({ kind: 'event', name: b.title }),
   'ct+': (b) => ({ kind: 'contact', name: b.name }),
@@ -78,6 +79,7 @@ function describe(e, byId) {
   if (e.op === 'row+' || e.op === 'rows+') return { verb: 'Added', what: e.op === 'rows+' ? `${(b.rows || []).length} rows` : 'a row' };
   if (e.op === 'in=') return { verb: 'Moved', what: 'an item' };
   if (e.op === 'ficon=') return { verb: 'Changed', what: 'a folder icon' };
+  if (e.op === 'feed=') return { verb: b.off ? 'Stopped following' : 'Changed', what: named({ kind: 'feed', name: b.title }) };
   if (e.op === 'folder=') return { verb: 'Renamed', what: named({ kind: 'folder', name: b.name }) };
   if (e.op === 'voice+') return { verb: 'Recorded', what: 'a voice note' };
   if (e.op === 'map') return { verb: b.status === 'confirmed' ? 'Confirmed' : 'Matched', what: 'a column' };

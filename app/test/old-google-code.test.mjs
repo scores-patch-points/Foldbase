@@ -1,6 +1,6 @@
 // old-google-code.test.mjs: the FIRST Google integration (sign-in, app passwords, Gmail and Drive as carriers, Apps Script drops) was stripped out on
 // 2026-12-13 because it had become messy, to start fresh. GOOGLE IS NOT BANNED: the owner, 2026-12-14, "google isnt banned we just had it real messy before
-// so we stripped it to start fresh". New Google features are welcome. This only keeps the OLD code from drifting back, say by merging a branch cut before then.
+// so we stripped it to start fresh". On 2026-12-25 the owner asked for the app password as the default way to connect Gmail (gmail-imap.mjs, written new). New Google features are welcome. This only keeps the OLD code from drifting back, say by merging a branch cut before then.
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import fs from 'node:fs';

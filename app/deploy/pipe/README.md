@@ -1,10 +1,13 @@
 # The blind pipe
 
-`app/pipe/server.mjs` lets `app/cloud-setup.html` set up a person's own inbox from a browser. It carries bytes the browser has already sealed (TLS) to `api.cloudflare.com:443`, and nowhere else. **In use since 23 Dec 2026 at `wss://hyphae.social/pipe/`** (service `foldbase-pipe`, port 8796, a `location /pipe/` in that site with `access_log off` and `error_log /dev/null crit`). The steps below are for putting one on its own name.
+`app/pipe/server.mjs` lets `app/cloud-setup.html` set up a person's own inbox from a browser. It carries bytes the browser has already sealed (TLS) to `api.cloudflare.com:443`, and to `imap.gmail.com:993` so a person can read their Gmail with an app password. With `--sites` it also goes to public web sites (port 443 only, never an address inside a network), so Feeds can be read in a browser. Nowhere else. **In use since 23 Dec 2026 at `wss://hyphae.social/pipe/`** (service `foldbase-pipe`, port 8796, a `location /pipe/` in that site with `access_log off` and `error_log /dev/null crit`). The steps below are for putting one on its own name.
 
 - **It cannot** read the temporary account key or the claim link, or change what is installed. The browser checks Cloudflare's certificate itself.
-- **It can** see a visitor's address, when they connected and how many bytes moved; and it can refuse to carry them.
+- **It cannot** read the app password, the mail or the articles.
+- **It can** see a visitor's address, which host they asked for, when they connected and how many bytes moved; and it can refuse to carry them.
 - **Not protected:** whoever serves the app's pages could serve altered ones, which could read anything. The pipe changes nothing about that.
+- **With `--sites`** the sites see this server's address, not the visitor's. `--origin` stops other web pages from using it, not other programs; the limits are what stop those.
+- `--origin https://appassets.androidplatform.net` is the Android app.
 - It writes no log. Limits are typed in, not measured.
 
 ## Install on hyphae

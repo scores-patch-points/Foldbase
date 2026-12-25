@@ -10,7 +10,7 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 function load(extra = {}) {
   const listeners = {}, win = { addEventListener: (t, f) => { listeners[t] = f; } };
   const ctx = vm.createContext({ esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), ic: (n) => `[${n}]`, Boolean, String, Object, JSON, window: win, U: { sel: 'profile' }, render: () => { ctx.draws = (ctx.draws || 0) + 1; }, ...extra });
-  vm.runInContext(read('setuppaths.js') + '\n;globalThis.api = { setupHere, setupHtml, suInstall, get SU_PROMPT() { return SU_PROMPT; } };', ctx);
+  vm.runInContext(read('setuppaths.js') + '\n;globalThis.api = { setupHere, setupHtml, suHomeHtml, suInstall, get SU_PROMPT() { return SU_PROMPT; } };', ctx);
   return { api: ctx.api, ctx, listeners };
 }
 
@@ -48,4 +48,12 @@ test('the page loads it in Settings > Devices after Add a device, with only the 
   for (const gone of ['.su{', '.su-st', '.su-cmd', '.su-all', 'SETUP_PATHS', 'install-mac', 'bun run']) assert.ok(!page.includes(gone) && !src.includes(gone), `${gone} is not left behind`);
   assert.ok(!/\b(fetch|XMLHttpRequest)\(/.test(src), 'it asks nothing of anyone'); assert.ok(read('installs.mjs').includes("'app/setuppaths.js'"));   // regex-ok: reading our own source for a call
   assert.ok(read('INSTALL.md').includes('[Mac app window (Brave, Chrome or Edge)](#mac-app)'), 'the commands live in the generated list the card points to');
+});
+
+test('on an Android browser the app is one press away, on Home and in Settings; nowhere else, and not once it is installed or put away', () => {
+  const { api, ctx } = load(), droid = { navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/158 Mobile' } }, apk = /href="https:\/\/github\.com\/scores-patch-points\/Foldbase\/releases\/latest\/download\/foldbase\.apk"/;
+  assert.match(api.suHomeHtml(droid), apk); assert.match(api.setupHtml(droid, null), apk);
+  for (const w of [{}, { navigator: { userAgent: 'Mozilla/5.0 (iPhone)' } }, { ...droid, EODB_SHELL: {} }, { ...droid, matchMedia: () => ({ matches: true }) }]) assert.equal(api.suHomeHtml(w), '');
+  assert.doesNotMatch(api.setupHtml({ ...droid, EODB_SHELL: {} }, null), apk, 'the app does not offer itself');
+  ctx.localStorage = { getItem: () => '1' }; assert.equal(api.suHomeHtml(droid), '', 'Not now is remembered');
 });

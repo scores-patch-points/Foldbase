@@ -2,10 +2,15 @@
 # build.sh: the debug APK, with nothing but what Android Studio and the SDK already put on the machine. No Gradle, no downloads, no libraries.
 #
 #   android/build.sh                 -> android/build/foldbase-debug.apk
+#   android/build.sh --release       -> android/build/foldbase.apk, the one people download: not open to a debugger, signed with the release key
+#
+# The release key is ~/.foldbase/android-release.keystore (made the first time, its password beside it). It is never in the repo. KEEP A COPY: a phone
+# takes an update only from the same key.
 #
 # Needs: a JDK (JAVA_HOME, else the one inside Android Studio), and an SDK (ANDROID_HOME, else ~/Library/Android/sdk or ~/Android/Sdk) with
 # build-tools and platform 36 or later.
 set -euo pipefail
+release=""; [ "${1:-}" = "--release" ] && release=1
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(dirname "$here")"
@@ -46,13 +51,26 @@ cp "$repo/app/icon-192.png" "$out/res/mipmap-xxxhdpi/ic_launcher.png"
 
 "$tools/aapt2" compile --dir "$out/res" -o "$out/res.zip"
 "$tools/aapt2" link -o "$out/unsigned.apk" -I "$platform" --manifest "$here/AndroidManifest.xml" -A "$out/assets" \
-  --min-sdk-version 29 --target-sdk-version 36 --version-code 1 --version-name "0.1-${commit:0:7}" --debug-mode "$out/res.zip"
+  --min-sdk-version 29 --target-sdk-version 36 --version-code "$(git -C "$repo" rev-list --count HEAD)" --version-name "0.1-${commit:0:7}" $([ -n "$release" ] || echo --debug-mode) "$out/res.zip"
 
 javac -nowarn -source 17 -target 17 -classpath "$platform" -d "$out/classes" "$here"/src/app/foldbase/*.java
-find "$out/classes" -name '*.class' -print0 | xargs -0 "$tools/d8" --debug --min-api 29 --lib "$platform" --output "$out/dex"
+find "$out/classes" -name '*.class' -print0 | xargs -0 "$tools/d8" $([ -n "$release" ] && echo --release || echo --debug) --min-api 29 --lib "$platform" --output "$out/dex"
 (cd "$out/dex" && zip -q -j "$out/unsigned.apk" classes*.dex)
 
 "$tools/zipalign" -f -p 4 "$out/unsigned.apk" "$out/aligned.apk"
+
+if [ -n "$release" ]; then
+  key="$HOME/.foldbase/android-release.keystore"; pass="$HOME/.foldbase/android-release.password"
+  if [ ! -f "$key" ]; then
+    mkdir -p "$HOME/.foldbase"; chmod 700 "$HOME/.foldbase"
+    (umask 077; openssl rand -hex 24 > "$pass"; keytool -genkeypair -keystore "$key" -storepass:file "$pass" -keypass:file "$pass" -alias foldbase -keyalg RSA -keysize 4096 -validity 20000 -dname "CN=Foldbase" >/dev/null 2>&1)
+    echo "made a release key: $key (keep a copy of it and of its password)"
+  fi
+  "$tools/apksigner" sign --ks "$key" --ks-pass "file:$pass" --ks-key-alias foldbase --out "$out/foldbase.apk" "$out/aligned.apk"
+  "$tools/apksigner" verify "$out/foldbase.apk"
+  rm -f "$out/unsigned.apk" "$out/aligned.apk" "$out/foldbase.apk.idsig"
+  echo "built $out/foldbase.apk ($(du -h "$out/foldbase.apk" | cut -f1 | tr -d ' '))"; exit 0
+fi
 
 # the standard Android debug key (made here if this machine has none). A debug key signs test builds only.
 key="$HOME/.android/debug.keystore"
