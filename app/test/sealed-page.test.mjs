@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { cssAt, decode, importsOf, open, policy, refusesFrame, SANDBOX } from '../sealed-page.mjs';
+import { cssAt, decode, importsOf, open, policy, quirky, refusesFrame, SANDBOX } from '../sealed-page.mjs';
 
 test('which answers refuse a frame', () => {
   const no = (h) => refusesFrame(new Headers(h));
@@ -33,4 +33,14 @@ test('it stays on https, stops going round, keeps to its limits, and gives the l
 test('the frame may load nothing by address, and nothing here writes', () => {
   assert.ok(!/https?:|\*|'self'|unsafe-eval/.test(policy('x'))); assert.ok(!/same-origin|popups|navigation/.test(SANDBOX));
   for (const f of ['sealed-page.mjs', 'sealed-net.mjs', 'browser-host-framed.mjs']) assert.ok(!/localStorage|sessionStorage|indexedDB|caches\.|console\.\w|\bappend\(['"]|sendBeacon/.test(fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')), f);
+});
+test('a site cannot stop Foldbase with a long style or a page of comments', () => {
+  const at = 'https://a.example/s/m.css', n = 300_000, t0 = performance.now(); let made = 0;
+  for (const t of ['url('.repeat(n), `url(${' '.repeat(n * 4)}`, 'url("'.repeat(n), "url('a' ".repeat(n), '@import a '.repeat(n), `@import ${' '.repeat(n)}`, '/*'.repeat(n), `/**/`.repeat(n)]) { importsOf(t, at); cssAt(t, at); }
+  assert.ok(quirky('<!-- a -->'.repeat(n) + '<html>')); assert.ok(!quirky(` \n${'<!-- a --> '.repeat(40)}<!DOCTYPE html>`)); assert.ok(quirky('<!-- never closed'));
+  made = cssAt('url(a)'.repeat(100_000), `https://a.example/${'p'.repeat(8000)}/`).length; assert.ok(made < 20e6, `${made}`);
+  assert.ok(performance.now() - t0 < 20_000, `${performance.now() - t0} ms`);   // before: hours
+});
+test('a style\u2019s imports come first; one with ; in its address too', () => {
+  assert.deepEqual(importsOf('@charset "utf-8";/* x */@layer a,b;@import url("https://f.example/css2?a=1;2") screen;p{}@import "late.css";', 'https://a.example/'), { found: [{ url: 'https://f.example/css2?a=1;2', media: 'screen' }], rest: '@charset "utf-8";@layer a,b;p{}@import "late.css";' });
 });

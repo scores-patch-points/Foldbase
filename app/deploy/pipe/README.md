@@ -11,6 +11,9 @@
 - It writes no log. Limits are typed in, not measured (`LIMITS` and `MAILBOX` in `server.mjs`): lines open at once in all and for each address, new lines in ten minutes, and how much and how long one line may carry. A line to a mailbox may carry more, since a person's locked copies go through it. IPv6 is counted by /64.
 - A copy of Foldbase that runs on your own computer (desktop app, `serve.mjs`) carries its own lines and does not use this one.
 
+## Caddy's own log
+The site's name is in the address of the request. With no access log, Caddy still writes a request it could not pass on (the pipe is down or restarting) to its error log, with the person's address and the site's name. At the top of the Caddyfile: `{ log default { exclude http.log.error } }`. Not tried on a server.
+
 ## Two relays
 With one relay, whoever runs it could match a person to a site. With two, the first sees the person and the second relay's name; the second sees the site and the first relay's address. **Only if different people run them**: one owner of both can put the halves together. Someone who watches both can too, by timing.
 

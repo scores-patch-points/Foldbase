@@ -13,7 +13,9 @@ import { classify, httpsFirst, isLocalHost } from './browser-core.mjs';
 
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox'; // no top navigation, no downloads, no modals, no pointer lock
 
-/** the sealed line, loaded when it is first wanted: { pipes(), siteSession(), open(), show() }, or null where this copy has none */
+const OWN = 'This address is part of Foldbase itself, so it is not shown inside a frame.';
+
+/** the sealed line, loaded when it is first wanted: { pipes(), ownPipe(), siteSession(), open(), show() }, or null where this copy has none */
 const ownLine = async () => { const net = await import('./sealed-net.mjs'); return net.pipes() ? { ...net, ...await import('./sealed-page.mjs') } : null; };
 
 export function framedHost({ line = ownLine, doc = globalThis.document, origin = globalThis.location?.origin, open: openWindow = (u) => globalThis.open?.(u, '_blank', 'noopener,noreferrer'), view = globalThis, extension = false, wide = globalThis.window?.EODB_PIPE_WIDE } = {}) {
@@ -44,12 +46,13 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
     t.reading = true; swap(id, t, '');
     patch(id, { url, title: new URL(url).host, loading: true, error: null, way: 'opening', say: null, ...nav(id) });
     try {
-      const L = await line(); if (!mine()) return; if (!L) return direct(id, t, url);
+      const L = await line(); if (!mine()) return; if (!L) throw new Error('The relay\u2019s address is not one.');
       const page = await L.open(url, { session: L.siteSession, signal: stop.signal, frames: !t.sealed && !over.has(url) }); if (!mine()) return;
       if (over.has(url)) over.add(page.url); t.trail[t.at] = page.url;
+      if (new URL(page.url).origin === origin) { leave(t); return patch(id, { url: page.url, loading: false, way: null, error: OWN }); }   // a site that sends us here
       if (page.how === 'frame') return direct(id, t, page.url);
       if (page.how === 'no') { leave(t); return patch(id, { url: page.url, loading: false, way: 'no', say: page.why }); }
-      const way = L.pipes() === 2 ? 'reading2' : 'reading';
+      const way = L.pipes() === 2 ? 'reading2' : L.ownPipe() ? 'readingown' : 'reading';
       patch(id, { url: page.url, title: new URL(page.url).host, way, say: null });
       await L.show(swap(id, t, ''), page, (m) => {
         if (!mine()) return;
@@ -72,7 +75,7 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
     leave(t);
     const c = classify(url);
     if (c.kind !== 'web') return patch(id, { loading: false, way: null, error: c.why || 'not a web address' });
-    if (new URL(c.url).origin === origin) return patch(id, { url: c.url, loading: false, way: null, error: 'This address is part of Foldbase itself, so it is not shown inside a frame.' });
+    if (new URL(c.url).origin === origin) return patch(id, { url: c.url, loading: false, way: null, error: OWN });
     const u = new URL(c.url);
     if (sealed && u.protocol === 'https:' && !u.port && !isLocalHost(u.hostname) && !straight) return void read(id, t, c.url);
     if (over.has(c.url) && !straight) { swap(id, t, ''); return patch(id, { url: c.url, title: u.host, loading: false, error: null, way: 'no', say: 'The sealed line does not go there.', ...nav(id) }); }
@@ -100,14 +103,14 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
     features: ['tabs', 'bookmarks', 'send'],
     surface: true,
     note: extension || sealed ? '' : 'A page shown here is inside a frame, so a site that refuses to be framed stays blank: open it in a browser tab from the menu. The desktop app shows every site.',
-    about: extension ? ['Sites show here through the Foldbase extension.', 'Sites treat you as signed out here: open one in a browser tab to sign in.'] : sealed ? ['A site that refuses to be shown here opens as a reading page: no scripts, no sign-in, no cookies kept. It does not see your address.', 'The relay that carries it sees your address and the site\u2019s name, never the page. It keeps no log. With two relays, neither sees both.', 'A full page comes straight from the site, which sees your address.'] : ['Pages are shown in sandboxed frames: no downloads, no camera, microphone or location, no top-level navigation.', 'Cookies and sign-ins are your browser\'s, not this app\'s. Find, zoom, printing and private tabs need the desktop app.'],
+    about: extension ? ['Sites show here through the Foldbase extension.', 'Sites treat you as signed out here: open one in a browser tab to sign in.'] : sealed ? ['A site that refuses to be shown here opens as a reading page: no scripts, no sign-in, no cookies kept. It sees the relay\u2019s address, not yours.', 'The relay sees your address and the site\u2019s name, never the page. It keeps no log. With two relays, neither sees both.', 'On a copy that runs on your own computer there is no relay between: every site sees your address.', 'A full page comes straight from the site, which sees your address.'] : ['Pages are shown in sandboxed frames: no downloads, no camera, microphone or location, no top-level navigation.', 'Cookies and sign-ins are your browser\'s, not this app\'s. Find, zoom, printing and private tabs need the desktop app.'],
     mount(el) { hole = el; for (const t of tabs.values()) hole.append(t.frame); },
-    open({ id, url }) {
+    open({ id, url, sealed: was }) {
       const frame = newFrame(id);
       tabs.set(id, { frame, trail: [], at: -1 });
       hole?.append(frame);
       if (visible === id) frame.style.display = '';
-      if (url) { const t = tabs.get(id); t.trail.push(url); t.at = 0; load(id, url); }
+      if (url) { if (was) over.add(classify(url).url); const t = tabs.get(id); t.trail.push(url); t.at = 0; load(id, url); }
     },
     close(id) { const t = tabs.get(id); if (!t) return; leave(t); t.frame.remove(); tabs.delete(id); },
     show(id) { visible = id; for (const [k, t] of tabs) t.frame.style.display = k === id ? '' : 'none'; },

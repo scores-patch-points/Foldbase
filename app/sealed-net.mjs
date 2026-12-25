@@ -15,6 +15,9 @@ export function pipeAddress(at = globalThis.window?.EODB_PIPE_WIDE) {
 /** the pipes a web site is reached through: 0, 1 or 2. A second one that is set but is not an address counts: it fails, and is not passed over */
 export const pipes = (w = globalThis.window) => (!pipeAddress(w?.EODB_PIPE_WIDE) ? 0 : w?.EODB_PIPE_SECOND ? 2 : 1);
 
+/** is the only pipe on this computer (serve.mjs)? Then sites see this computer's address: nothing is hidden */
+export const ownPipe = (w = globalThis.window) => pipes(w) === 1 && HERE.includes(new URL(pipeAddress(w.EODB_PIPE_WIDE)).hostname);
+
 /** one copy of the library. Two are used for two pipes, since the pipe it goes through is one setting for the whole copy */
 async function copy(module) {
   const { libcurl } = await module;
