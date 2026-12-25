@@ -14,6 +14,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebMessage;
@@ -34,7 +37,7 @@ import java.io.InputStream;
 import java.security.SecureRandom;
 import java.util.Collections;
 
-/** The app: the web app from the APK in a web view, and the radio handed to it as a message port. */
+/** The app: the web app (the APK's copy, or a newer one: Copies) in a web view, and the radio handed to it as a message port. */
 public final class MainActivity extends Activity {
     private static final int CHOOSE = 2;
 
@@ -46,10 +49,24 @@ public final class MainActivity extends Activity {
     private boolean loading;
     private ValueCallback<Uri[]> choosing;
 
+    private static final int OPENS_WITHIN_S = 45;   // typed gap: hand-set, in seconds on screen. On a busy emulator a start took 13
+    /** read by Installer: the app is on screen, or was left with something not finished in it */
+    static volatile boolean visible, busy;
+    /** the page's own word on whether starting over would lose anything; an older page has none to give, and is left alone */
+    private static final String QUIET = "!!(window.EODB_QUIET&&EODB_QUIET())";
+    private Updates updates;
+    private volatile Copies.Shown shown;
+    private boolean answers = true;
+    private int waited;
+    private long leftAt;
+    private final Runnable trial = this::watch, look = this::lookForUpdates;
+
     @Override
     @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        updates = Updates.of(this);
+        busy = false;
         radio = new Radio(this);
         bridge = new Bridge(radio);
         radio.open(bridge);
@@ -80,7 +97,7 @@ public final class MainActivity extends Activity {
         setContentView(root);
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
 
-        web.loadUrl(Site.HOME);
+        startOver();
         offer(getIntent());
     }
 
@@ -88,6 +105,62 @@ public final class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         offer(intent);
+    }
+
+    /** show the newest version of the pages that is here. A new one is on trial until it says that it opened. */
+    private void startOver() {
+        shown = updates.copies.start();
+        load();
+    }
+
+    private void load() {
+        main.removeCallbacks(trial);
+        waited = 0;
+        answers = true;
+        web.loadUrl(Site.HOME);
+        if (updates.copies.onTrial()) main.postDelayed(trial, 1000);
+    }
+
+    /**
+     * Has the new version opened? The shell asks the page's own window. Nothing is sent, so there is nothing a frame could send instead, and a frame from
+     * elsewhere can neither read nor set what is asked for.
+     */
+    private void watch() {
+        if (!updates.copies.onTrial()) return;
+        if (visible && ++waited > OPENS_WITHIN_S) {
+            Log.w("foldbase-update", "the new pages did not open: going back");
+            shown = updates.copies.back();
+            if (answers) load();
+            else if (web.getWebViewRenderProcess() != null) web.getWebViewRenderProcess().terminate();   // stuck: onRenderProcessGone starts again
+            return;
+        }
+        if (answers) {
+            answers = false;
+            web.evaluateJavascript("window.EODB_OPENED===true", said -> {
+                answers = true;
+                if ("true".equals(said)) updates.copies.opened();
+            });
+        }
+        main.postDelayed(trial, 1000);
+    }
+
+    private void lookForUpdates() {
+        main.removeCallbacks(look);
+        updates.look(this::askToInstall);
+        main.postDelayed(look, Updates.WHILE_OPEN_MS);
+    }
+
+    /** only when Android will ask, which it does not once it lets the app update itself */
+    private void askToInstall() {
+        long now = System.currentTimeMillis();
+        if (!visible || isFinishing() || !updates.installer.shouldTell(now)) return;
+        updates.installer.told(now);
+        new AlertDialog.Builder(this)
+                .setTitle("A new Foldbase is ready")
+                .setMessage("Android needs your yes to install it.")
+                .setPositiveButton("Update", (dialog, which) -> new Thread(() -> updates.installer.install(true), "install").start())
+                .setNegativeButton("Later", null)
+                .show();
     }
 
     /** a foldbase://link#join=... address, from a camera or another app: nothing is joined until the person says so */
@@ -116,9 +189,10 @@ public final class MainActivity extends Activity {
             String asset = Site.asset(u.getPath());
             if (asset != null) {
                 try {
-                    return answer(200, "OK", Site.mime(asset), getAssets().open(asset));
+                    InputStream file = shown.open(asset);
+                    if (file != null) return answer(200, "OK", Site.mime(asset), file);
                 } catch (IOException e) {
-                    // not in the APK
+                    // not in this version
                 }
             }
             return answer(404, "Not found", "text/plain", new ByteArrayInputStream(new byte[0]));
@@ -143,6 +217,16 @@ public final class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this, "Nothing here can open that.", Toast.LENGTH_LONG).show();
                 }
             }
+            return true;
+        }
+
+        /** a new version that takes the web view down with it, or was stuck and ended by watch(). Otherwise as before: Android ends the app. */
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            boolean stuck = waited > OPENS_WITHIN_S;
+            if (!stuck && !updates.copies.onTrial()) return false;
+            if (!stuck && detail.didCrash()) updates.copies.back();
+            recreate();
             return true;
         }
 
@@ -242,7 +326,17 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        visible = true;
         radio.visible(true);
+        updates.installer.inSight();
+        // away long enough, nothing being typed or chosen: the newer pages may be shown now rather than at the next start
+        if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt >= updates.awayMs && updates.copies.hasNext() && !busy) {
+            web.evaluateJavascript(QUIET, quiet -> {
+                if ("true".equals(quiet) && !isDestroyed()) startOver();
+            });
+        }
+        lookForUpdates();
+        askToInstall();
     }
 
     @Override
@@ -260,11 +354,20 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStop() {
         radio.visible(false);
+        visible = false;
+        leftAt = SystemClock.elapsedRealtime();
+        main.removeCallbacks(look);
+        busy = true;
+        boolean chooses = choosing != null;
+        web.evaluateJavascript(QUIET, quiet -> busy = chooses || !"true".equals(quiet));
+        updates.installer.outOfSight();
         super.onStop();
     }
 
     @Override
     protected void onDestroy() {
+        main.removeCallbacksAndMessages(null);
+        busy = false;
         drop();
         radio.close();
         web.destroy();

@@ -2329,6 +2329,13 @@ const BOOT_STEPS={setup:['Generating keys','Sealing your store','Folding your da
 const BOOT_TITLE={setup:'Setting up your Foldbase',unlock:'Unlocking your Foldbase',join:'Joining the shared Foldbase'};
 const waitBoot=()=>new Promise(r=>{(function w(){window.__EODB_BOOT?r(window.__EODB_BOOT):setTimeout(w,20);})();});
 function bootScreen(h){window.__EODB_BOOTED=true;const m=document.getElementById('main');if(m)m.innerHTML=h;}
+/* For a shell that keeps its own copy of these pages (android/): it asks this window, which no frame can answer for. EODB_OPENED: this copy works. EODB_QUIET: starting over now would lose nothing. */
+function opened(){window.EODB_OPENED=true;}
+window.EODB_QUIET=()=>{const a=document.activeElement;
+ return window.EODB_OPENED===true&&!SAVING&&!WAITING.length&&!REC&&!(typeof CAP!=='undefined'&&CAP)&&!window.EODB_CANT_SAVE&&!window.EODB_TEMPORARY&&!document.querySelector('.modal.on')
+  &&!(a&&(a.isContentEditable||['INPUT','TEXTAREA','SELECT','IFRAME'].includes(a.tagName)))
+  &&![...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea')].some(e=>e.value!==e.defaultValue)
+  &&![...document.querySelectorAll('audio,video')].some(e=>!e.paused);};
 function bootAnim(variant){const steps=BOOT_STEPS[variant]||[];
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+BOOT_TITLE[variant]+'</h2><div class="bsteps">'+steps.map((s,i)=>'<div class="bstep"><span class="bdot" id="bd'+i+'"></span>'+s+'</div>').join('')+'</div><div class="bstatus" id="bst">&#8230;</div></div></div>');}
 function bootDone(msg){document.querySelectorAll('.bstep .bdot').forEach(x=>x.classList.add('done'));const st=document.getElementById('bst');if(st)st.textContent=msg||'';}
@@ -2357,6 +2364,7 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(resolve=
  }
  if(spare){const s=document.createElement('button');s.className='b g';s.id='bspare';s.style.marginTop='10px';s.textContent='Open with the copy kept on this device';s.onclick=()=>resolve({passphrase:spare});document.querySelector('.bootcard').appendChild(s);}
  document.getElementById('bpw').addEventListener('keydown',e=>{if(e.key==='Enter')submit();});
+ opened();
  if(isSet){const p=document.createElement('button');p.className='b g';p.style.marginTop='10px';p.textContent='I have a link from another device';p.onclick=pasteLink;document.querySelector('.bootcard').appendChild(p);
   const q=document.createElement('label');q.className='b g';q.style.cssText='margin-top:4px;cursor:pointer';q.textContent='I have a file from another device';const fi=document.createElement('input');fi.type='file';fi.id='bootfile';fi.hidden=true;fi.onchange=()=>{const f=fi.files[0];fi.value='';if(f)bootFromFile(f);};q.appendChild(fi);document.querySelector('.bootcard').appendChild(q);
   const sg=document.createElement('div');sg.style.cssText='margin-top:14px;padding-top:12px;border-top:1px solid var(--line);text-align:center';sg.innerHTML='<div class="note u-mb6">Other ways to sign in</div>';
@@ -2531,6 +2539,7 @@ async function boot(){
  // the one-file app (portable/bundle.mjs): which .phr, and its key, are asked first
  let PHR=null,PHRM=null;if(window.EODB_PORTABLE){PHRM=await import('./portable/open.mjs');PHR=await PHRM.start(waitBoot(),{listSpaces,rememberSpace});}
  const B=await waitBoot();
+ if(B.file||B.sealed||B.codeSaid||B.code||B.join)opened();   // someone else's device decides how long these take
  if(B.file){return openSharedFile(B.file);}
  if(B.sealed){return openSealedLink(B.sealed);}
  if(B.codeSaid){bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub">'+esc(B.codeSaid)+'</p><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>');return;}
@@ -2587,7 +2596,8 @@ async function afterOpen(){
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
    if(typeof presenceTick==='function')presenceTick();if(typeof rmDriveKick==='function')rmDriveKick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});if(ENGINE.onLocked)ENGINE.onLocked(()=>{LOCKING=true;location.reload();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});if(ENGINE.onPlaceChecked)ENGINE.onPlaceChecked(x=>{NETC={};render();if(x.words)alert(x.words);});storebar();warnCantSave();
  storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}keepingCheck();});
- if(UNSAVED){guardUnsaved();render();}}
+ if(UNSAVED){guardUnsaved();render();}
+ opened();}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
 /* A private window in Firefox, which is what every Tor Browser window is, saves until the browser closes and then erases it all. It also refuses private files, which gives it away. */
 async function storageIsTemporary(){if(location.protocol==='file:')return false;   // a file has no private folders either, and that is not a private window: the one-file app says its own words (portable/open.mjs)
