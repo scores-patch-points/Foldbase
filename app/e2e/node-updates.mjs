@@ -46,8 +46,14 @@ try {
   if (!only || only === 'serve') {
     const root = copy('c'), port = await freePort(); fs.writeFileSync(path.join(root, 'VERSION'), `${fakeSha('one')}\n`); fs.copyFileSync(path.join(root, 'app', 'local', 'update.mjs'), path.join(root, 'update.mjs'));
     const c = start(path.join(root, 'app', 'serve.mjs'), [String(port)]), version = async () => (await (await fetch(`http://127.0.0.1:${port}/version.json`)).json());
+    // something only the relay in it holds: a space shared through it, whose maker is then gone
+    const { openSpace } = await import('../engine.mjs'), B = await import('../vendor/pharos/browser-store.mjs'), cells = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'vendor', 'pharos', 'cells.json'), 'utf8'));
+    const open = (o) => openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, extend: [], ...o });
+    await until(async () => (await version()).sha); const maker = await open({}), link = await maker.share({ routes: [`relay:http://127.0.0.1:${port}`] }); maker.append('ws+', { id: 'w1', name: 'held only by the relay' }); await maker.settle(); await maker.syncOnce(); maker.close();
+    ok('installed serve.mjs: (it was still the old one when the relay was given something)', (await version()).sha === fakeSha('one'));
     ok('installed serve.mjs: moves to the new version, and says which', await until(async () => { const v = await version(); return v.sha === sha && v.installed; }), `${JSON.stringify(await version().catch((e) => e.message))} VERSION ${fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim()}, asked ${g.state.asks}, fetched ${g.state.downloads}, ${c.exitCode} ${c.said.slice(0, 900)}`);
-    await ended(c);
+    const joined = await open({ join: link }); ok('installed serve.mjs: what its relay held is there after the update', await until(async () => { await joined.syncOnce(); return joined.view().some((e) => e.body?.name === 'held only by the relay'); }, 20000)); joined.close();
+    await ended(c); ok('installed serve.mjs: stopped for good, nothing of it stays on the disk', !fs.existsSync(path.join(root, '.hold')));
   }
 } catch (e) { ok('ran', false, e.stack); }
 finally { for (const c of running) if (c.exitCode === null) c.kill('SIGTERM'); await g.close(); fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }); }

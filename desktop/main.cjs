@@ -172,11 +172,16 @@ function keepCurrent() {
   const safe = async (ms) => {
     for (const c of webContents.getAllWebContents()) {
       if (c.isDestroyed() || c.isCurrentlyAudible() || c.getURL().startsWith('devtools:')) { if (!c.isDestroyed() && c.isCurrentlyAudible()) return false; continue; }
-      if (win && c === win.webContents) { if (!await asked(c.executeJavaScript(PAGE_SAFE(ms)))) return false; } else if (isWebUrl(c.getURL()) && await asked(c.executeJavaScriptInIsolatedWorld(998, [{ code: TYPED }]))) return false;
+      if (win && c === win.webContents) { if (!await asked(c.executeJavaScript(PAGE_SAFE(ms)))) return false; } else if (isWebUrl(c.getURL())) {
+        if (await asked(c.executeJavaScriptInIsolatedWorld(998, [{ code: TYPED }]))) return false;
+        for (const f of c.mainFrame.framesInSubtree) if (f !== c.mainFrame && await asked(f.executeJavaScript(TYPED)).catch(() => false)) return false;   // a message being written is often in a frame of its own; one that runs no scripts has nothing to say
+      }
     }
     return true;
   };
-  keeping = updates.keep({ away, safe, restart: () => { app.relaunch(); app.quit(); } });
+  keeping = updates.keep({ away, safe, restart: () => {   // a page may refuse to be closed: then nothing starts again, and it is asked again later
+    const again = () => app.relaunch(); app.once('will-quit', again); app.quit(); setTimeout(() => { app.removeListener('will-quit', again); keeping.again(); }, 15000);
+  } });
   app.on('browser-window-blur', () => { left = Date.now(); keeping.left(); });
   app.on('browser-window-focus', () => { left = 0; keeping.back(); });
 }

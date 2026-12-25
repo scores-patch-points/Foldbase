@@ -9,11 +9,13 @@ import { APP, gate, browser, ok, done, READY } from './offline-lib.mjs';
 
 if (!CHROME) { console.log('no Chrome here: not run'); process.exit(0); }
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'updates-')), LONG = 400000;
-let build = 'a'; const sha = () => build.repeat(40);
+let build = 'a', half = false; const sha = () => build.repeat(40);
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json', wasm: 'application/wasm' };
 const web = http.createServer((q, r) => {
   const u = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html');
   if (u === '/version.json') { r.writeHead(200, { 'content-type': TYPES.json }); return r.end(JSON.stringify({ sha: sha(), at: '2026-12-25T00:00:00Z' })); }
+  if (half && u === '/cache.mjs') { r.writeHead(404); return r.end(); }
+  if (half && u === '/chat.mjs') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<h1>Sign in to the Wi-Fi</h1>'); }
   fs.readFile(path.join(APP, u), (e, b) => {
     if (e) { r.writeHead(404); return r.end(); }
     if (u === '/index.html') b = Buffer.from(b.toString().replace('<title>', `<meta name="build" content="${build}"><title>`));
@@ -49,6 +51,15 @@ try {
   ok('then it is the new version, all of it, with nobody asked', await b.until(`${READY}&&${IS('b')}`, LONG));
   ok('and what was kept is still here', await b.until(`!!DOC('n1')`, 20000), JSON.stringify(await b.run(`D.docs.map(d=>d.id)`)));
   ok('it does not reload again', await b.run(`window.__stay=1`) && (await b.run(AWAY(120000)), await b.run('window.EODB_CHECK()'), await new Promise((r) => setTimeout(r, 17000)), await b.run('window.__stay===1')));
+
+  // a host that is half published: the open app stays, and what is kept stays one whole version, also when the app is killed there
+  build = 'h'; half = true; await b.run(`document.getElementById('sheet').innerHTML='<input id="left">';document.getElementById('left').value='left in a closed sheet'`);
+  ok('half published: it is told that a newer one is out', await b.run('window.EODB_CHECK()')); await b.run(AWAY(120000)); await new Promise((r) => setTimeout(r, 17000));
+  ok('half published: it stays as it is', await b.run(`${IS('b')}&&window.__stay===1`)); await b.close(); await app.set('down');
+  b = await browser(path.join(dir, 'p'), { shape: 'phone', routes: [] }); await b.go(at); ok('half published: with no network the whole old one opens', await b.until(`${READY}&&${IS('b')}`, LONG)); await app.set('up');
+  half = false; await b.run(`document.getElementById('sheet').innerHTML='<input id="left">';document.getElementById('left').value='left in a closed sheet'`); await b.run(`dispatchEvent(new Event('online'))`); await b.until('window.EODB_CHECK().then(x=>x)', 120000); await b.run(AWAY(120000));
+  ok('published whole: it moves on, also with something left in a sheet that was closed', await b.until(`${READY}&&${IS('h')}`, LONG));
+  build = 'b'; await b.run('window.EODB_CHECK()'); await b.run(AWAY(120000)); await b.until(`${READY}&&${IS('b')}`, LONG);
 
   await b.run(`ENGINE.report=(f=>()=>({...f(),newer:1}))(ENGINE.report.bind(ENGINE));window.EODB_CHECK=async()=>true`);
   ok('newer data is said once, in a few words', await b.until(`document.getElementById('upbar')?.textContent==='Update Foldbase to see everything'`, 20000));

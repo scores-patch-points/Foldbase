@@ -56,8 +56,8 @@ export async function latest() { await caches.delete(PIN); for (const k of await
 /* WHICH VERSION THIS PAGE IS. The host's version.json says what is newest, not what is running: a page that opened from the kept copy (no network, or a slow one) is as
    old as that copy. So the version the kept files came from is written beside the pin, and a page that was given any of them is that version. */
 const HAVE = '/__have';
-const have = async () => { try { const r = await (await caches.open(PIN)).match(HAVE); return r ? (await r.json()).sha : null; } catch (e) { return null; } };
-const nowHave = async (sha) => { try { await (await caches.open(PIN)).put(HAVE, new Response(JSON.stringify({ sha }))); } catch (e) { /* no storage: nothing is kept either */ } };
+const have = async () => { try { const r = await (await caches.open(PIN)).match(HAVE); return r ? await r.json() : null; } catch (e) { return null; } };
+const nowHave = async ({ sha, at }) => { try { await (await caches.open(PIN)).put(HAVE, new Response(JSON.stringify({ sha, at }))); } catch (e) { /* no storage: nothing is kept either */ } };
 /** one question to the service worker (sw.js), or null when there is none, or it is an older one, or it does not answer in time */
 const askWorker = (message, ms) => new Promise((done) => {
   const w = globalThis.navigator?.serviceWorker?.controller; if (!w) return done(null);
@@ -67,8 +67,10 @@ const askWorker = (message, ms) => new Promise((done) => {
 /** what this page is: asked as it loads, because an app behind a password may be opened long after. null: it opened with no network and nobody knows */
 async function bornAs() {
   const [now, served] = await Promise.all([running(), askWorker({ type: 'served-kept' }, 3000)]);
-  if (!now || !now.sha || (served && served.kept)) return { sha: await have(), kept: true };
-  await nowHave(now.sha); return { sha: now.sha, kept: false };
+  const had = await have();
+  if (!now || !now.sha || (served && served.kept)) return { ...(had || { sha: null }), kept: true };
+  if (!had) await nowHave(now);   // else the worker writes it, once all the kept files are of the new version: until then they may be some of each
+  return { sha: now.sha, at: now.at, kept: false };
 }
 const BORN = globalThis.document && globalThis.window ? bornAs().catch(() => ({ sha: null, kept: true })) : null;
 
@@ -76,7 +78,7 @@ const BORN = globalThis.document && globalThis.window ? bornAs().catch(() => ({ 
  *   quiet(idleMs)  nothing would be lost now    locked()  0, or how long the person must be away before a reload that asks for their password    erases()  a reload would erase everything: offered, never done */
 export function autoUpdate({ quiet, locked = () => 0, erases = () => false, offer, touched = () => 0, born = BORN, every = 5 * 60 * 1000, trust = TRUST, reload = () => location.reload(), block = () => location.replace('./versions.html?unapproved') }) {
   if (enforced(trust)) return keepUntilAsked({ offer, every, trust, block });
-  let mine = null, ready = null, going = null, tries = 0, lastTouch = Date.now();
+  let mine = null, mineAt = '', ready = null, going = null, tries = 0, notBefore = 0, lastTouch = Date.now();
   for (const k of ['keydown', 'pointerdown', 'input', 'wheel', 'touchmove']) addEventListener(k, () => { lastTouch = Date.now(); }, { capture: true, passive: true });
   const apply = () => {
     const idle = Date.now() - Math.max(lastTouch, touched());
@@ -88,22 +90,24 @@ export function autoUpdate({ quiet, locked = () => 0, erases = () => false, offe
   const look = async () => {
     if (await pin()) return false;                       // held on a version: nothing moves until the person says
     const v = await running(); if (!v || !v.sha) return !!ready;
-    if (!mine) { const b = await born; mine = b ? b.sha || 'unknown' : v.sha; }
+    if (!mine) { const b = await born; mine = b ? b.sha || 'unknown' : v.sha; mineAt = b ? b.at : v.at; }
     if (v.sha === mine) return false;
+    if (Date.parse(v.at) < Date.parse(mineAt) && Date.parse(mineAt) < Date.now() + 864e5) return !!ready;   // an old answer, kept somewhere on the way (or played again): never back by itself
     if (ready !== v.sha) {
+      if (Date.now() < notBefore) return true;
       await globalThis.navigator?.serviceWorker?.getRegistration?.().then((r) => r?.update()).catch(() => {});
       // the whole new version is put away first, so that the reload is all new, and a slow network cannot bring back the old one again and again
-      const got = await askWorker({ type: 'take-new' }, 3 * 60 * 1000);
-      if (got ? !got.ok : globalThis.navigator?.serviceWorker?.controller && ++tries < 3) return true;   // not all of it came: the next look tries again (what came is kept)
-      if (got) await nowHave(v.sha);
-      ready = v.sha;
+      const got = await askWorker({ type: 'take-new', sha: v.sha }, 3 * 60 * 1000);
+      if (got ? !got.ok : globalThis.navigator?.serviceWorker?.controller && tries < 2) { notBefore = Date.now() + Math.min(every * 2 ** tries++, 6 * 3600 * 1000) - 1000; return true; }   // not all of it came: tried again, ever less often, so that a host that stays broken does not use up a phone's data
+      if (got) await nowHave(v);
+      ready = v.sha; tries = 0;
     }
     apply(); return true;
   };
   const check = () => (going ||= look().finally(() => { going = null; }));
   check(); setInterval(check, every); setInterval(apply, 15000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) apply(); else check(); });
-  addEventListener('online', check);
+  addEventListener('online', () => { notBefore = 0; check(); });
   return check;
 }
 

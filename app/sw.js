@@ -35,14 +35,58 @@ async function save(c, r, res) {
   await c.put(r, res);
   if (was) await c.delete(beside(url));
 }
+// a page of words where a script, a style or a picture should be (a sign-in page of a network, a host that answers everything with its front page) is never kept as one
+const wrongKind = (url, res) => /\.(m?js|css|json|webmanifest|png|svg|wasm|woff2?)$/.test(new URL(url, self.location.href).pathname) && /^text\/html/i.test(res.headers.get('content-type') || '');   // regex-ok: file and content types
 const had = async (r, opts) => await caches.match(r, opts) || caches.match(beside(typeof r === 'string' ? r : r.url));
 // a file the host has not got (config.js, which most copies have none of) is kept as empty: asked for with no network, a script that is not kept holds the page
-async function keep(c, p) { const r = await fetch(p, { cache: 'no-cache' }); if (r.ok) await save(c, p, await plain(r)); else if (r.status === 404 && p === './config.js') await c.put(p, new Response('', { headers: { 'content-type': 'text/javascript' } })); return r.status; }
+async function keep(c, p) { const r = await fetch(p, { cache: 'no-cache' }); if (r.ok) { if (!wrongKind(p, r)) await save(c, p, await plain(r)); } else if (r.status === 404 && p === './config.js') await c.put(p, new Response('', { headers: { 'content-type': 'text/javascript' } })); return r.status; }
 const keepAll = async (list) => { const c = await caches.open(CACHE); for (let i = 0; i < list.length; i += 12) await Promise.allSettled(list.slice(i, i + 12).map(async (p) => { if (!(await c.match(p))) await keep(c, p); })); };
-self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.concat('./config.js').map((p) => keep(c, p))))); });
+self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(async (c) => (await c.match('./index.html') ? takeNew() : Promise.allSettled(SHELL.concat('./config.js').map((p) => keep(c, p)))))); });
+/* TAKING A NEW VERSION. All of it is put beside the kept copy first (NEXT), and changes places with it only when it is whole: a host that is half published, a network that ends, no room left
+   or an app closed in the middle leave the kept copy as it was. A change of places that was cut off is finished when this worker next starts (MOVING). Where the host has files.txt
+   (tools/site-list.mjs) only what changed is fetched, and each file must be the one that is named there. */
+const NEXT = 'eodb-next', WHOLE = './__whole';
+const sha256 = async (res) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await res.clone().arrayBuffer()))].map((x) => x.toString(16).padStart(2, '0')).join('');
+async function move() {
+  if (!await caches.has(NEXT)) return;
+  const next = await caches.open(NEXT), whole = await next.match(WHOLE); if (!whole) return;
+  const c = await caches.open(CACHE), of = await whole.text();
+  for (const k of await next.keys()) { if (k.url === new URL(WHOLE, self.location.href).href) continue; const r = await next.match(k); if (r) { await c.put(k, r); await next.delete(k); } }
+  if (of) await (await caches.open(PIN)).put('/__have', new Response(of));   // which version the kept copy is (versions.mjs)
+  await caches.delete(NEXT);
+}
+let MOVING = (async () => move())().catch(() => {});
+const hostSays = async () => { try { const v = await (await fetch('./version.json', { cache: 'no-store' })).json(); return v && /^[0-9a-f]{40}$/.test(v.sha) ? v : null; } catch (e) { return null; } };   // regex-ok: commit id
+/** { sha, files: name -> hash }, null when the host has no list, false when it is cut short */
+async function siteList() {
+  const r = await fetch('./files.txt', { cache: 'no-cache' }); if (r.status >= 500 || r.status === 429) return false;
+  const lines = r.ok ? (await r.text()).trimEnd().split('\n') : []; if (lines[0] !== 'foldbase-files 1') return null;
+  const sha = (lines[1] || '').split(' ')[1], files = new Map(lines.slice(2, -1).map((l) => { const x = l.split(' '); return [x.slice(3).join(' '), x[1]]; }));
+  return lines.at(-1) === `end ${lines.length - 3}` ? { sha, files } : false;
+}
+async function take(sha) {
+  MOVING = move().catch(() => {}); await MOVING;
+  const v = await hostSays(), list = await siteList(); sha = sha || (v && v.sha) || '';
+  if (list === false || v && v.sha !== sha || list && sha && list.sha !== sha) return false;
+  const c = await caches.open(CACHE), next = await caches.open(NEXT), all = SHELL.concat(LATER, './config.js'); let ok = true;
+  const one = async (p) => {
+    const was = await c.match(p), want = list && list.files.get(p === './' ? 'index.html' : p.slice(2)); if (!was && LATER.includes(p)) return;
+    if (want && was && await sha256(was) === want) return void await next.delete(p);
+    if (want) { const n = await next.match(p); if (n && await sha256(n) === want) return; }
+    let r = await fetch(p, { cache: 'no-cache' });
+    if (r.status === 404 && p === './config.js') r = new Response('', { headers: { 'content-type': 'text/javascript' } });
+    if (!r.ok || wrongKind(p, r) || want && await sha256(r) !== want) throw new Error(`${p} did not come`);
+    if (was && await sameFile(was, r)) await next.delete(p); else await next.put(p, await plain(r));
+  };
+  for (let i = 0; ok && i < all.length; i += 12) for (const x of await Promise.allSettled(all.slice(i, i + 12).map(one))) if (x.status === 'rejected') ok = false;
+  const after = ok && await hostSays(); if (!ok || after && after.sha !== sha) return false;   // published again meanwhile: it may be half of each
+  await next.put(WHOLE, new Response(after ? JSON.stringify({ sha, at: after.at || '' }) : ''));
+  MOVING = move(); await MOVING; slowUntil = 0; return true;
+}
+// one at a time, whichever worker asks
+const takeNew = async (sha) => { const go = () => take(sha), locks = self.navigator && self.navigator.locks; try { return { ok: await (locks ? locks.request('eodb-next', go) : go()) }; } catch (e) { return { ok: false }; } };
 // asked by the page (versions.mjs): was I given kept files? and, when a newer version is out: take all of it
-const takeNew = async () => { const c = await caches.open(CACHE), list = SHELL.concat(LATER, './config.js'); let ok = true; for (let i = 0; i < list.length; i += 12) await Promise.all(list.slice(i, i + 12).map(async (p) => (LATER.includes(p) && !(await c.match(p)) ? 200 : keep(c, p))).map((x) => x.then((s) => { if (s >= 500 || s === 429) ok = false; }, () => { ok = false; }))); if (ok) slowUntil = 0; return { ok }; };
-self.addEventListener('message', (e) => { const p = e.ports && e.ports[0], t = p && e.data && e.data.type; if (t === 'served-kept') p.postMessage({ kept: GIVEN.has(e.source && e.source.id) }); else if (t === 'take-new') e.waitUntil(takeNew().then((r) => p.postMessage(r))); });
+self.addEventListener('message', (e) => { const p = e.ports && e.ports[0], t = p && e.data && e.data.type; if (t === 'served-kept') p.postMessage({ kept: GIVEN.has(e.source && e.source.id) }); else if (t === 'take-new') e.waitUntil(takeNew(e.data.sha).then((r) => p.postMessage(r))); });
 // the large files, once the app is up and asks (index.html): never in the way of a start
 self.addEventListener('message', (e) => { if (e.data && e.data.type === 'keep-later') e.waitUntil(keepAll(SHELL.concat(LATER)).then(() => keepAll(SHELL.concat(LATER))).then(async () => { const c = await caches.open(CACHE); let missing = 0; for (const p of SHELL.concat(LATER)) if (!(await c.match(p))) missing++; e.source && e.source.postMessage({ type: 'kept', missing }); })); });
 self.addEventListener('activate', (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('eodb-shell-') && k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
@@ -65,11 +109,13 @@ async function held(pin, path, navigate) {
   return new Response(`${await hit.text()}\n${bar}`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
 async function fresh(r, e) {
+  await MOVING;
   const cached = await had(r, { ignoreSearch: r.mode === 'navigate' }) || (new URL(r.url).pathname === '/versions' ? await caches.match('./versions.html') : undefined);
   const ours = new URL(r.url).origin === self.location.origin;
   // our own files are always asked about again: a host may say they stay good for some minutes (GitHub Pages says ten), and a new build must show on the next load
   const ask = async (signal) => {
     const res = await fetch(r, { ...(ours ? { cache: 'no-cache' } : {}), ...(signal ? { signal } : {}) });
+    if (ours && res.ok && wrongKind(r.url, res)) { if (cached) throw new Error('not that file'); return res; }
     if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(async (c) => save(c, r, await plain(copy)))); }
     return res;
   };

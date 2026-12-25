@@ -4212,10 +4212,10 @@ function offerUpdate(release){if(document.getElementById('upbar'))return;const b
 function offerDownload(text,go){if(document.getElementById('upbar'))return;const b=document.createElement('button');b.id='upbar';b.textContent=text;b.onclick=()=>{b.remove();if(typeof go==='function')go();else window.open(go,'_blank','noopener');};document.body.appendChild(b);}
 /* May this page reload now without anything being lost? `idle`: how long nobody has touched it. Never with something typed and not kept, live video, a recording or an unsaved file; a sheet or a
    field left open is let go of after AWAY_MS, and a page of another site being used here (what is typed there cannot be seen) after a day. */
-function updateSafe(idle){const every=s=>[...document.querySelectorAll(s)],a=document.activeElement,away=idle>AWAY_MS;
- if(every('input,textarea').some(x=>!/^(checkbox|radio|hidden|button|submit|range|color|search)$/.test(x.type)&&!x.readOnly&&x.value!==x.defaultValue))return false;   // regex-ok: input types
+function updateSafe(idle){const every=s=>[...document.querySelectorAll(s)],shut=x=>x.closest&&x.closest('#modal:not(.on)'),a=document.activeElement,away=idle>AWAY_MS;
+ if(every('input,textarea').some(x=>!shut(x)&&!/^(checkbox|radio|hidden|button|submit|range|color|search)$/.test(x.type)&&!x.readOnly&&x.value!==x.defaultValue))return false;   // regex-ok: input types
  if(!D){const k=document.getElementById('bkey');return !!document.getElementById('bpw')&&!(k&&k.disabled);}   // at the password screen nothing is open yet; anywhere else before that, something is on its way
- if(PLAYER||VIEW.n||REC||asking||SAVING||ENGINE.report().unpersisted||every('video,audio').some(v=>!v.paused&&!v.ended)||(typeof VX!=='undefined'&&VX&&VX.dirty)||(typeof ED!=='undefined'&&ED&&ED.dirty))return false;
+ if(PLAYER||VIEW.n||REC||asking||SAVING||(typeof WAITING!=='undefined'&&WAITING.length)||ENGINE.report().unpersisted||every('video,audio').some(v=>!v.paused&&!v.ended)||(typeof VX!=='undefined'&&VX&&VX.dirty)||(typeof ED!=='undefined'&&ED&&ED.dirty))return false;
  if(!every('iframe.account').every(f=>{try{return f.contentWindow.updateSafe(idle);}catch(e){return away;}}))return false;   // the accounts open in this window go with it
  if(document.getElementById('modal').classList.contains('on')&&!away)return false;
  if(a&&/^(IFRAME|WEBVIEW)$/.test(a.tagName)&&a.className!=='account')return idle>24*60*60*1000;   // regex-ok: element names
@@ -4231,8 +4231,8 @@ async function portableNews(){if(!navigator.onLine)return;const M=await import('
  window.EODB_GET_NEW=()=>{say('Fetching\u2026');n.save().then(()=>say('Saved foldbase.html. Open your .phr in the new one.'),e=>say(e.message));};
  offerDownload('A newer Foldbase is out. Save it.',window.EODB_GET_NEW);}
 /* something here was written by a newer Foldbase (engine.mjs `newer`): looked for at once, and said once, unless this is already the newest there is */
-let NEWER_SAID=0;
-async function newerSeen(){const n=ENGINE.report().newer||0;if(n<=NEWER_SAID)return;NEWER_SAID=n;
+let NEWER_SAID=false;
+async function newerSeen(){if(NEWER_SAID||!ENGINE.report().newer)return;NEWER_SAID=true;
  const V=EODB_VERSIONS,at=await V.running(),here=!!(window.EODB_SHELL||at&&at.installed);   // an app that carries its own copy: what it serves is not the newest there is
  if(window.foldbaseHost&&foldbaseHost.update)foldbaseHost.update().catch(()=>{});
  if(at&&!here&&!await V.pin()&&!await window.EODB_CHECK?.().catch(()=>true))return;
