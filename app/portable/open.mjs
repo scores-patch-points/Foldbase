@@ -137,10 +137,15 @@ export async function save(engine) {
   noteVersion(engine, v);
   let made = null;
   if (!session.key) session.key = newRecoveryKey();
-  const fresh = !session.carry;
-  const out = await makePhr(engine, { key: session.key, carry: session.carry, by: v,
+  const make = () => makePhr(engine, { key: session.key, carry: session.carry, by: v,
     // the ways this copy of the app syncs by, so that the file, opened elsewhere, can reach this space's devices again
     routes: typeof DEFAULT_ROUTES === 'undefined' ? [] : DEFAULT_ROUTES });   // eslint-disable-line no-undef
+  let out;
+  try { out = await make(); } catch (e) {
+    if (!session.carry || !e || e.code !== 'KEY_CHANGED') throw e;
+    session.carry = null; out = await make();   // the way in the last file carried is from before a change of key: a new one, where this device may make it
+  }
+  const fresh = !session.carry;
   if (session.handle) { const w = await session.handle.createWritable(); await w.write(out.bytes); await w.close(); made = session.handle.name; }
   else { made = `foldbase-${new Date().toISOString().slice(0, 10)}${EXTENSION}`; download(made, out.bytes); }
   if (fresh) { session.carry = await (await readSpaceFile((await fromPhr(out.bytes)).sealed)).carrier.get('@link'); }

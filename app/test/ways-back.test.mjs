@@ -48,6 +48,18 @@ test('a device opened by a recovery key can save another, and a backup, with the
   const third = await open({ join: link }); await sync(third); assert.ok(sees(third, 'old') && sees(third, 'since')); assert.equal(third.ownWay, true);
   await write(third, 'third'); await sync(third); const fourth = await open({ join: await third.ownLink({ routes }) }); await sync(fourth); assert.ok(sees(fourth, 'third'), 'and what it writes counts');
 });
+test('a backup such a device made is told of once the maker changes the key, until it is made again', async () => {
+  const { routes, maker, other } = await kept(), file = () => other.exportFile({ password: 'a long enough one', own: true, routes }); await file(); assert.equal(await other.rotationState(), null);
+  await maker.rotateKeys(); await sync(maker, other); assert.equal(other.ownWay, true); assert.equal((await other.rotationState()).copyOld, true);
+  await file(); assert.equal(await other.rotationState(), null);
+});
+test('Back up now still makes a file after the key has changed, from the page that made one before', async () => {
+  const { maker } = await kept(), el = () => ({ setAttribute() {}, append() {}, click() {}, remove() {} }), had = globalThis.document, url = URL.createObjectURL; globalThis.document = { createElement: el, body: { append() {} } }; URL.createObjectURL = () => 'blob:x';
+  try {
+    const { save } = await import('../portable/open.mjs'), one = await save(maker); await maker.rotateKeys(); const two = await save(maker);
+    assert.equal(two.key, one.key); assert.equal(two.fresh, true);
+  } finally { globalThis.document = had; URL.createObjectURL = url; }
+});
 test('someone let in by a share link, or a ten-minute code, has no way in to pass on', async () => {
   const { routes, maker } = await kept(), guest = await open({ join: await maker.share({ routes, edit: true }) }), phone = await open({ join: await maker.deviceLink({ routes, name: 'Phone' }) }); await sync(guest, phone, maker, guest, phone);
   for (const s of [guest, phone]) { assert.equal(s.ownWay, false); await assert.rejects(s.ownLink({ routes }), /made this Foldbase/); await assert.rejects(s.exportFile({ password: 'a long enough one', own: true }), /made the space/); }
