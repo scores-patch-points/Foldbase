@@ -139,6 +139,13 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
     boxes, files, limits: L, push, sweep: () => sweep(true), get total() { return total; },
     /** everything held, by name, whichever box it is in: for tests that check what a relay can see */
     get store() { const all = new Map(); for (const b of boxes.values()) for (const [n, v] of b) if (!all.has(n)) all.set(n, v); return all; },
+    /** everything held, to give to the next run of this server, and taking it over (serve.mjs): the objects are sealed; the claims are on disk already (relay-claims.mjs) */
+    held: () => (total || pairs.size ? { boxes, use, hidden, fileBox, pairs: pairs.all() } : null),
+    hold(was) {
+      for (const [box, m] of was.boxes) { const mine = new Map([...m].map(([n, v]) => [n, Buffer.from(v)])); boxes.set(box, mine); use.set(box, was.use.get(box)); total += was.use.get(box).bytes; if (was.hidden.has(box)) hidden.set(box, was.hidden.get(box)); }
+      for (const [n, box] of was.fileBox) if (boxes.get(box)?.has(n)) { files.set(n, boxes.get(box).get(n)); fileBox.set(n, box); }
+      for (const [id, v] of was.pairs) pairs.put(id, Buffer.from(v.body), v);
+    },
     handle(req, res, u, send) {
       if (u.pathname === '/carry') {
         if (!carried) { send(404, 'not found'); return true; }

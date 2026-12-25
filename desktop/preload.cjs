@@ -95,4 +95,4 @@ const gmail = { status: () => gask('status'), setup: (client) => gask('setup', c
 const rask = (what, ...a) => ipcRenderer.invoke(`foldbase:reach:${what}`, ...a);
 const reach = { status: () => rask('status'), start: () => rask('start'), stop: () => rask('stop'), allow: (boxes, space) => rask('allow', boxes, space), subscribe(listener) { const f = (_event, now) => listener(now); ipcRenderer.on('foldbase:reach:event', f); return () => ipcRenderer.removeListener('foldbase:reach:event', f); } };
 const places = { add: (kind, secret) => rask('add', kind, secret) };
-contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places });
+contextBridge.exposeInMainWorld('foldbaseHost', { update: () => ipcRenderer.invoke('foldbase:update'), browser, passwords, extensions, system, cloud, gmail, reach, places });
