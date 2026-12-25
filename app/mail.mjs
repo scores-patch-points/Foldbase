@@ -111,7 +111,7 @@ export async function imapCheck({ host, port = 993, user, pass, plain = false, t
   } finally { closeSoon(sock); }
 }
 
-/** the messages of a folder that are newer than `sinceUid` (or the last `limit` when none is given), read in full and decoded to words.
+/** the messages of a folder that are newer than `sinceUid` (the oldest `limit` of them, so the next look goes on from there; or the last `limit` when none is given), read in full and decoded to words.
  *  -> { uidValidity, messages: [{ uid, messageId, from, to, subject, date, text, attachments, ... }] } */
 export async function imapFetch({ host, port = 993, user, pass, folder = 'INBOX', limit = 20, sinceUid = 0, keepFiles = 0, plain = false, tlsOptions }) {
   if (!host || !user || !pass) throw new Error('imapFetch needs host, user and pass');
@@ -137,7 +137,8 @@ export async function imapFetch({ host, port = 993, user, pass, folder = 'INBOX'
     const uidValidity = Number((/\[UIDVALIDITY (\d+)\]/.exec(sel.map((p) => p.line).join('\n')) || [])[1] || 0);   // regex-ok: IMAP status
     const found = await run(sinceUid ? `UID SEARCH UID ${Number(sinceUid) + 1}:*` : 'UID SEARCH ALL');
     let uids = ((found.map((p) => p.line).find((l) => l.startsWith('* SEARCH')) || '').split(' ').slice(2)).map(Number).filter((n) => n > sinceUid);
-    uids = uids.slice(-Math.max(1, Number(limit) || 20));
+    // The first look takes the newest. After that the oldest unread come first: the caller's bookmark moves to the highest number it is given, so what a full batch leaves out must lie above it, not below.
+    const most = Math.max(1, Number(limit) || 20); uids.sort((a, b) => a - b); uids = sinceUid ? uids.slice(0, most) : uids.slice(-most);
     const messages = [];
     for (const uid of uids) {   // one at a time: a big message cannot hold the others up
       const got = await run(`UID FETCH ${uid} (UID BODY.PEEK[])`);
