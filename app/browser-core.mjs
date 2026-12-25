@@ -205,8 +205,14 @@ export const write = {
   tabs: (device, name, tabs) => ({ op: 'browse=', body: { key: `tabs:${String(device).slice(0, 16)}`, v: { name: text(name, 60), tabs: tabs.map((t) => ({ url: webUrl(t.url), title: text(t.title) })).filter((t) => t.url).slice(0, 40) } } }),
 };
 
-/** everything the browser keeps in the space, read from the log (space.view()): bookmarks, reading list, settings, site decisions, other devices' tabs, pages sent */
-export function fold(entries) {
+/** what a person chose for their own browser counts on their own devices only: the owner's (space.owner()) read each other's choices, anybody else's device reads its own */
+export function chosenHere(space) {
+  const o = space.owner?.();
+  return !o ? undefined : o.here ? o.wrote : (e) => o.wrote(e) && !o.owns(e);
+}
+
+/** everything the browser keeps in the space, read from the log (space.view()): bookmarks, reading list, settings, site decisions, other devices' tabs, pages sent. `mine(e)`: whose settings and site decisions count (chosenHere) */
+export function fold(entries, mine = () => true) {
   const dead = deadSet(entries);
   const out = { bookmarks: [], later: [], sends: [], settings: {}, sites: {}, devices: {} };
   for (const e of entries) {
@@ -221,6 +227,7 @@ export function fold(entries) {
       else if (b.k === 'send' && b.to) out.sends.push({ ...item, to: String(b.to) });
     } else if (e.op === 'browse=' && typeof b.key === 'string') {
       const [kind, ...rest] = b.key.split(':');
+      if ((kind === 'setting' || kind === 'site') && !mine(e)) continue;
       if (kind === 'setting' && rest[0] in SETTINGS) out.settings[rest[0]] = b.v;
       else if (kind === 'site') { const permission = rest.pop(), origin = originOf(rest.join(':')); if (origin && permission in PERMISSION_DEFAULT) { out.sites[origin] = { ...out.sites[origin], [permission]: b.v }; if (b.v !== 'allow' && b.v !== 'deny') delete out.sites[origin][permission]; } }
       else if (kind === 'tabs' && b.v && Array.isArray(b.v.tabs)) out.devices[rest[0]] = { name: text(b.v.name, 60), ts: e.ts, tabs: b.v.tabs.filter((t) => t && webUrl(t.url)).map((t) => ({ url: t.url, title: text(t.title) })) };
@@ -242,7 +249,7 @@ export function dataOf({ space, store } = {}) {
   const changed = () => { cached = null; listeners.forEach((f) => f()); };
   const off = space?.onChange ? space.onChange(changed) : null;
   return {
-    get: () => (cached ??= fold(space ? space.view() : mem)),
+    get: () => (cached ??= (space ? fold(space.view(), chosenHere(space)) : fold(mem))),
     write(w) {
       if (!w) return;
       if (space) { space.append(w.op, w.body); return changed(); } // the engine says when ANOTHER tab or device wrote; this surface's own write it has to say itself
