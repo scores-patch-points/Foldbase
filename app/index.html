@@ -368,8 +368,8 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
     case 'tb=':{const x=TBI.get(b.id);if(x&&b.name)x.name=String(b.name);break;}
     case 'ws+':{const w={id:b.id,name:b.name,eid:e.id};S.ws.push(w);first(WSI,b.id,w);break;}
     case 'chat+':case 'chatmsg+':case 'chat=':Chat.foldEntry(S,e);break;
-    case 'feed+':if(!S.feeds.some(x=>x.id===b.id))S.feeds.push({...b,eid:e.id});break;
-    case 'feed=':{const i=S.feeds.findIndex(x=>x.id===b.id);if(i>=0){if(b.off)S.feeds.splice(i,1);else S.feeds[i]={...S.feeds[i],...b};}break;}
+    case 'feed+':if(entText(b.url).startsWith('https://')&&!S.feeds.some(x=>x.id===b.id))S.feeds.push({id:b.id,url:entText(b.url),title:entText(b.title),eid:e.id});break;   // another device's words: a page anyone can reach, and plain text
+    case 'feed=':{const i=S.feeds.findIndex(x=>x.id===b.id);if(i>=0){if(b.off)S.feeds.splice(i,1);else if(b.title)S.feeds[i]={...S.feeds[i],title:entText(b.title)};}break;}
     case 'project+':S.projects.push({id:b.id,name:b.name,eid:e.id});break;
    case 'tb+':{const t={id:b.id,ws:b.ws,name:b.name,std:b.std,...(b.projectId?{projectId:b.projectId}:{}),f:[],r:[],eid:e.id};S.tb.push(t);first(TBI,b.id,t);break;}
    case 'fld+':{const t=tb();if(t){const x={id:b.id,n:b.n,t:b.t,m:b.m,to:b.to,x:b.x};t.f.push(x);first(idx(FI,t),b.id,x);}break;}
