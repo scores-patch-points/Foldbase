@@ -21,7 +21,7 @@ public final class ShellTests {
 
     interface Body { void run() throws Exception; }
 
-    private static void test(String name, Body body) {
+    static void test(String name, Body body) {
         ran++;
         try {
             body.run();
@@ -32,15 +32,15 @@ public final class ShellTests {
         }
     }
 
-    private static void is(Object got, Object want, String what) {
+    static void is(Object got, Object want, String what) {
         if (!java.util.Objects.equals(got, want)) throw new AssertionError(what + ": got " + got + ", wanted " + want);
     }
 
-    private static void yes(boolean b, String what) {
+    static void yes(boolean b, String what) {
         if (!b) throw new AssertionError(what);
     }
 
-    private static void throwsIO(Body body, String what) throws Exception {
+    static void throwsIO(Body body, String what) throws Exception {
         try {
             body.run();
         } catch (IOException e) {
@@ -309,8 +309,8 @@ public final class ShellTests {
         });
 
         test("only files under the app's own pages are served, and no service worker", () -> {
-            is(Site.asset("/"), "www/index.html", "the front");
-            is(Site.asset("/vendor/pharos/core.mjs"), "www/vendor/pharos/core.mjs", "a module");
+            is(Site.asset("/"), "index.html", "the front");
+            is(Site.asset("/vendor/pharos/core.mjs"), "vendor/pharos/core.mjs", "a module");
             is(Site.asset("/sw.js"), null, "no service worker");
             for (String bad : new String[] { "/../x", "/a/../../x", "/./x", "//x", "/a\\..\\x", "x", "", null }) is(Site.asset(bad), null, "refused: " + bad);
             is(Site.mime("www/a.mjs"), "text/javascript", "modules are script");
@@ -322,6 +322,8 @@ public final class ShellTests {
             is(Site.linkPage("pjoin=abcDEF"), Site.HOME + "#pjoin=abcDEF", "a locked one");
             for (String bad : new String[] { null, "", "framed=x", "join=", "join=eodb-join:2:a&framed=x", "join=eodb-join:2:a\"><script>", "file=x" }) is(Site.linkPage(bad), null, "refused: " + bad);
         });
+
+        UpdateTests.all();
 
         System.out.println((ran - failed) + " of " + ran + " passed");
         System.exit(failed == 0 ? 0 : 1);
