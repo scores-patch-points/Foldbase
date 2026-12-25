@@ -44,9 +44,38 @@ const split = (u8) => {   // headers and body at the first blank line
   const s = latin.decode(u8), m = /\r?\n\r?\n/.exec(s); if (!m) return [s, new Uint8Array(0)];   // regex-ok: header end
   return [s.slice(0, m.index), u8.subarray(m.index + m[0].length)];
 };
+// Markup comes from anyone, so it is walked once from start to end. A pattern like <[^>]*> looks to the end again from every "<": 1 MB of them is half an hour (test/hostile-text.test.mjs).
+const lowered = (s) => s.replace(/[A-Z]+/g, (x) => x.toLowerCase());   // regex-ok: tag names; the length stays, so places in one are places in the other
+/** the first <name ...>...</name> from a place on: { from, to, inner }, or null */
+export function element(s, low, name, from = 0) {
+  for (let i = low.indexOf('<' + name, from); i >= 0; i = low.indexOf('<' + name, i + 1)) {
+    if (/[\w]/.test(low[i + name.length + 1] || '')) continue;   // regex-ok: the end of a tag's name
+    const gt = s.indexOf('>', i), end = gt < 0 ? -1 : low.indexOf(`</${name}>`, gt + 1);
+    return end < 0 ? null : { from: i, to: end + name.length + 3, inner: s.slice(gt + 1, end) };
+  }
+  return null;
+}
+/** every <name ...> tag, as written */
+export function tagsNamed(text, name) {
+  const s = String(text), low = lowered(s), out = [];
+  for (let i = low.indexOf('<' + name); i >= 0;) { const gt = s.indexOf('>', i); if (gt < 0) break; if (!/[\w]/.test(low[i + name.length + 1] || '')) out.push(s.slice(i, gt + 1).slice(0, 4000)); i = low.indexOf('<' + name, gt); }   // regex-ok: the end of a tag's name
+  return out;
+}
+/** the words with each tag replaced by what `instead(tag)` says: '' or a line break */
+export function untagged(s, instead = () => '') {
+  const out = []; let at = 0;
+  for (let i = s.indexOf('<'); i >= 0; i = s.indexOf('<', at)) { const gt = s.indexOf('>', i); if (gt < 0) break; out.push(s.slice(at, i), instead(s.slice(i, Math.min(gt + 1, i + 12)))); at = gt + 1; }
+  out.push(s.slice(at)); return out.join('');
+}
+/** without the parts nobody reads: scripts, styles and the head */
+function shown(s) {
+  for (const name of ['script', 'style', 'head']) { const low = lowered(s), out = []; let at = 0; for (let e = element(s, low, name); e; e = element(s, low, name, at)) { out.push(s.slice(at, e.from)); at = e.to; } if (at) s = out.join('') + s.slice(at); }
+  return s;
+}
+const MOST_HTML = 4e6;   // typed in: far more markup than any letter has
 /** html to its words: tags dropped, entities for the common few turned back, line breaks kept at blocks */
 export function htmlWords(html) {
-  return String(html).replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, '').replace(/<(br|\/p|\/div|\/li|\/tr|\/h[1-6])\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, '')   // regex-ok: markup
+  return untagged(shown(String(html).slice(0, MOST_HTML)), (t) => (/^<(br|\/p|\/div|\/li|\/tr|\/h[1-6])\b/i.test(t) ? '\n' : ''))   // regex-ok: markup
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();   // regex-ok: markup
 }
 function walk(u8, state, depth) {   // state.keep: also decode attachment bytes
@@ -67,8 +96,12 @@ function walk(u8, state, depth) {   // state.keep: also decode attachment bytes
   if (type === 'text/plain') { const t = decodeBody(body, h['content-transfer-encoding'], param(h['content-type'], 'charset')); state.text += (state.text ? '\n' : '') + t; }
   else if (type === 'text/html') state.html += decodeBody(body, h['content-transfer-encoding'], param(h['content-type'], 'charset'));
 }
-const addrs = (v) => decodeWords(String(v || '')).split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((x) => x.trim()).filter(Boolean);   // regex-ok: address list framing
-export const emailOf = (a) => { const m = /<([^<>\s]+@[^<>\s]+)>/.exec(a) || /([^\s<>"]+@[^\s<>"]+)/.exec(a); return m ? m[1].toLowerCase() : ''; };   // regex-ok: address framing
+function addrs(v) {   // split at the commas outside quotes
+  const s = decodeWords(String(v || '')), out = []; let at = 0, quoted = false;
+  for (let i = 0; i <= s.length; i++) { if (s[i] === '"') quoted = !quoted; else if (i === s.length || (s[i] === ',' && !quoted)) { const x = s.slice(at, i).trim(); if (x) out.push(x); at = i + 1; } }
+  return out;
+}
+export const emailOf = (v) => { const a = String(v || '').slice(0, 1000), m = /<([^<>\s]+@[^<>\s]+)>/.exec(a) || /([^\s<>"]+@[^\s<>"]+)/.exec(a); return m ? m[1].toLowerCase() : ''; };   // regex-ok: address framing
 /** a raw message (bytes) -> { messageId, inReplyTo, from, to, cc, subject, date, text, attachments } ; text is words only, never markup */
 export function parseMessage(raw, { keepFiles = 0 } = {}) {
   const u8 = raw instanceof Uint8Array ? raw : Uint8Array.from(Buffer.from(String(raw), 'utf8'));

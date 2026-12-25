@@ -350,15 +350,18 @@ function copyMyKey() { const k = PIM().mine; if (k) navigator.clipboard.writeTex
 /* ---- Calendar: a real calendar (month, week, day, list) over every calendar you add: kept here, followed by a link, imported from a file, or on a CalDAV server ---- */
 const hiddenCals = () => { try { return new Set(JSON.parse(localStorage.getItem('eodb-cal-hidden') || '[]')); } catch (e) { return new Set(); } };
 const icsDate = (iso, allDay) => (allDay ? String(iso).slice(0, 10).split('-').join('') : String(iso).replace(/[-:]/g, '').replace(/\.\d+/, ''));   // regex-ok: iCalendar date
+/** the rule the grid may draw: daily at the most. One that comes round every second, or never moves on, would hold the page for ever; its event is shown once */
+const gridRule = (r) => { const s = String(r || '').split('\n')[0].split('\r')[0].slice(0, 500); return /FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)/i.test(s) && !/BY(HOUR|MINUTE|SECOND)=|INTERVAL=0*(;|$)/i.test(s) ? s : ''; };   // regex-ok: iCalendar rule
 /** the events as the calendar grid takes them: repeating ones as a rule, the person's own calendars draggable */
 function gridEvents() {
   const P = PIM(), hide = hiddenCals(), out = [];
   for (const e of P.events) {
     const src = P.sources.get(e.sid) || { color: CAL_COLORS[0], kind: 'caldav' }; if (hide.has(e.sid)) continue;
     const base = { id: e.id, title: e.title || '(no title)', allDay: !!e.allDay, color: src.color, editable: src.kind === 'local', extendedProps: { sid: e.sid } };
-    if (e.repeats && !e.pending) {
+    const rule = gridRule(e.repeats);
+    if (rule && !e.pending) {
       const dur = e.end && !e.allDay ? Math.max(0, new Date(e.end) - new Date(e.start)) : 0;
-      out.push({ ...base, rrule: (e.allDay ? 'DTSTART;VALUE=DATE:' : 'DTSTART:') + icsDate(e.start, e.allDay) + '\nRRULE:' + e.repeats, ...(dur ? { duration: dur } : {}), editable: false });
+      out.push({ ...base, rrule: (e.allDay ? 'DTSTART;VALUE=DATE:' : 'DTSTART:') + icsDate(e.start, e.allDay) + '\nRRULE:' + rule, ...(dur ? { duration: dur } : {}), editable: false });
     } else out.push({ ...base, start: e.start, ...(e.end ? { end: e.end } : {}) });
   }
   return out;
