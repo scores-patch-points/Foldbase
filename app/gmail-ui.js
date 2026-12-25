@@ -16,6 +16,8 @@ const gmailClientId = () => String(window.EODB_GOOGLE_CLIENT_ID || localStorage.
 const gmailApp = () => { try { return JSON.parse(localStorage.getItem('eodb-gmail-app')) || null; } catch (e) { return null; } };
 let GMAIL_LINE = null;
 const gmailLine = (a) => window.EODB_GMAIL_IMAP.imapReader({ ...a, dial: (take, over) => window.EODB_SEALED.sealedLine(window.EODB_GMAIL_IMAP.GMAIL_IMAP.host, window.EODB_GMAIL_IMAP.GMAIL_IMAP.port, take, over) });
+/** Connect Gmail: by app password, where the pipe carries it */
+function gmailConnect() { if (window.EODB_PIPE_WIDE) gmailAppSheet(); else gmailSignIn(); }
 function gmailAppSheet() {
   bottomSheet('Connect Gmail', '<div class="gapp"><ol><li><a class="b" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Make an app password</a></li><li>Paste it here</li></ol>' +
     '<input id="gaddr" class="txt" type="email" inputmode="email" autocapitalize="off" autocomplete="email" placeholder="you@gmail.com" aria-label="Gmail address">' +
@@ -269,7 +271,7 @@ function gmailSection() {
   const error = GMAIL.error ? '<div class="alert">' + ic('warning') + ' ' + esc(GMAIL.error) + '</div>' : '';
   if (!gmailSigned()) {
     const own = gmailDesk() ? !!(GMAIL.desk && GMAIL.desk.configured) : !!localStorage.getItem('eodb-gmail-client');   // an id typed here can be typed again
-    return error + '<div class="empty tight"><button class="b p" onclick="gmailAppSheet()">' + ic('envelope') + ' Connect Gmail</button> <button class="b" onclick="openLogins()">Other email</button>' + (own ? ' <button class="b g" onclick="gmailDialog(\'setup\')">Change setup</button>' : '') + '</div>' + gmailUnreadSection();
+    return error + '<div class="empty tight"><button class="b p" onclick="gmailConnect()">' + ic('envelope') + ' Connect Gmail</button> <button class="b" onclick="openLogins()">Other email</button>' + (own ? ' <button class="b g" onclick="gmailDialog(\'setup\')">Change setup</button>' : '') + '</div>' + gmailUnreadSection();
   }
   if (GMAIL.items === null && !GMAIL.busy) gmailLoad();
   let h = error + '<div class="note vis">' + ic('envelope') + ' Gmail' + (GMAIL.address ? ' · ' + esc(GMAIL.address) : '') + ' <button class="b" onclick="gmailLoad()">Refresh</button> <button class="b" onclick="gmailSignOut()">Sign out</button></div>';

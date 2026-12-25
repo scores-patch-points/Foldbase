@@ -14,6 +14,7 @@ async function feedText(url) {
   const host = hostFetch(); if (host) { const r = await host(url); if (r && r.error) throw new Error(r.error); return typeof r === 'string' ? r : r.text; }
   if (navigator.onLine === false) throw new Error('No internet.');
   try { const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) }); if (r.ok) return await r.text(); } catch (e) { /* most sites do not answer a page from elsewhere */ }
+  if (!window.EODB_PIPE_WIDE) throw new Error('It does not let a browser read it.');
   return EODB_SEALED.sealedText(url);
 }
 async function feedLoad(f) {
