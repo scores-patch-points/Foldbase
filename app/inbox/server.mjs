@@ -14,6 +14,7 @@
 // Two keys, because the inbox's secret is kept in its owner's space, where every member reads it. The secret collects and closes. What the public is served takes the owner's key, which only the owner's
 // devices hold (inbox/client.mjs), and which does everything the secret does. An inbox registered without an owner's key opens no address and takes no page.
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -26,7 +27,7 @@ const OWNER_ONLY = 'only the owner’s devices can open an address or change its
 const NO_OWNER_KEY = 'this inbox was opened without an owner’s key, so it opens no address and takes no page: connect the server again from Foldbase';
 const ID = /^[a-f0-9]{32}$/, ITEM = /^[a-f0-9]{32}\.[a-f0-9]{24}$/, HEX64 = /^[a-f0-9]{64}$/;
 // typed in, not measured: what keeps an open address from being filled
-export const LIMITS = { item: 5 * 1024 * 1024, page: 16 * 1024 * 1024, waiting: 5000, waitingBytes: 500 * 1024 * 1024, posts: 30, windowMs: 10 * 60_000 };
+export const LIMITS = { item: 5 * 1024 * 1024, page: 16 * 1024 * 1024, waiting: 5000, waitingBytes: 500 * 1024 * 1024, posts: 30, windowMs: 10 * 60_000, arriving: 128 * 1024 * 1024, arrivingEach: 32 * 1024 * 1024 };   // arriving: the most held in memory for what is on its way in, from everyone and from one visitor
 // the only request headers kept (sealed with the body): what a receiver needs to check a webhook is real. Never an address or a browser name.
 const KEPT = ['x-hub-signature-256', 'stripe-signature', 'x-github-event', 'x-signature'];
 const SIZES = [...PAD_SIZES.map((n, i) => [n + SEALED_OVERHEAD + 512, ['up to 4 KB', 'up to 16 KB', 'up to 64 KB', 'up to 256 KB', 'up to 1 MB', 'up to 4 MB'][i]]), [Infinity, 'over 4 MB']];   // a padded reply plus what sealing adds, and 512 bytes of room (forms.mjs)
@@ -48,6 +49,12 @@ export const ABOUT = {
   ],
 };
 
+/** who is counted as one: an IPv4 address, or an IPv6 line (a /64: a home has 2^64 addresses to choose from). As in pipe/server.mjs; this server is installed without it */
+export function sourceOf(address) {
+  const a = String(address || '').toLowerCase().replace(/^::ffff:(?=\d+\.)/, ''); if (!net.isIPv6(a)) return a;   // regex-ok: an IPv4 address written as IPv6
+  const [left, right = ''] = a.split('::'), l = left ? left.split(':') : [], r = right ? right.split(':') : [], all = a.includes('::') ? [...l, ...Array(Math.max(0, 8 - l.length - r.length)).fill('0'), ...r] : l;
+  return `${all.slice(0, 4).map((x) => (parseInt(x, 16) || 0).toString(16)).join(':')}::/64`;
+}
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 const shred = (f) => {
@@ -91,8 +98,9 @@ export function serve(opts = {}) {
   const timer = setInterval(expire, 10 * 60_000); timer.unref();
 
   const seen = new Map();   // memory only
+  const from = (req) => { const a = req.socket.remoteAddress || ''; return sourceOf(/^(::1|127\.|::ffff:127\.)/.test(a) ? req.headers['x-real-ip'] || a : a); };   // regex-ok: a loopback address
   const flooding = (req, address) => {
-    const a = req.socket.remoteAddress || '', who = sha(`${address}|${/^(::1|127\.|::ffff:127\.)/.test(a) ? req.headers['x-real-ip'] || a : a}`), t = now();
+    const who = sha(`${address}|${from(req)}`), t = now();
     const recent = (seen.get(who) || []).filter((x) => t - x < limits.windowMs);
     if (recent.length >= limits.posts) return true;
     recent.push(t); seen.set(who, recent);
@@ -104,9 +112,14 @@ export function serve(opts = {}) {
   const send = (res, code, body, headers = {}) => { const b = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body)); res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': b.length, 'Cache-Control': 'no-store', ...CORS, ...headers }); res.end(b); };
   const fail = (res, code, message) => send(res, code, { error: message });
   const bearer = (req) => String(req.headers.authorization || '').replace(/^Bearer /, '');
+  let arriving = 0; const arrivingFrom = new Map();   // bytes held for bodies that are not here whole yet
   const body = (req, res, max, then) => {
-    const chunks = []; let size = 0, over = false;
-    req.on('data', (c) => { if (over) return; size += c.length; if (size > max) { over = true; chunks.length = 0; fail(res, 413, `over ${max} bytes`); res.on('finish', () => req.destroy()); return; } chunks.push(c); });
+    const chunks = [], who = from(req); let size = 0, over = false, held = 0;
+    const hold = (n) => { held += n; arriving += n; const all = (arrivingFrom.get(who) || 0) + n; if (all) arrivingFrom.set(who, all); else arrivingFrom.delete(who); };
+    res.on('close', () => hold(-held));
+    req.on('data', (c) => { if (over) return; size += c.length; hold(c.length);
+      if (arriving > limits.arriving || arrivingFrom.get(who) > limits.arrivingEach) { over = true; chunks.length = 0; hold(-held); fail(res, 503, 'busy: try again'); res.on('finish', () => req.destroy()); return; }
+      if (size > max) { over = true; chunks.length = 0; fail(res, 413, `over ${max} bytes`); res.on('finish', () => req.destroy()); return; } chunks.push(c); });
     req.on('end', async () => { try { if (!over) await then(Buffer.concat(chunks)); } catch { fail(res, 500, 'could not do that'); } });
     req.on('error', () => fail(res, 500, 'could not do that'));
   };

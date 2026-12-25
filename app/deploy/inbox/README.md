@@ -35,4 +35,4 @@ To make a webhook address (anything posted to it lands in the space's **Inbox** 
 Several addresses per inbox are supported, but there is no screen for managing webhook addresses. No cover traffic (dummy fetches). No sending from one space to another's inbox.
 
 ## Limits (typed in, not measured)
-5 MiB a webhook, 5000 items or 500 MiB waiting per inbox, 30 sends per connection per 10 minutes, no CAPTCHA.
+5 MiB a webhook, 5000 items or 500 MiB waiting per inbox, 30 sends per connection (an IPv6 line counts as one) per 10 minutes, 128 MiB held for sends on their way in, no CAPTCHA.
