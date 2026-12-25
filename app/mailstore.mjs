@@ -140,6 +140,7 @@ export function readSnippet(snippet) {
  * list / get / putNew / del: the carrier contract.  compact / shouldCompact / compactIfDue: packing.  getRange: some bytes of an object, from only the blocks they are in.
  */
 export function mailCarrier(adapter, { shard = adapter.shard || SHARD, fresh = 15000, full = FULL_MS, concurrency = 4, cacheBytes = 24 * 1024 * 1024 } = {}) {
+  const listed = new Set();   // ids a listing has shown. A message this device filed itself is not one until a listing shows it: another device's may lie just under it, unseen
   const at = new Map(), byId = new Map();   // "name\0index" -> { id, count };  id -> "name\0index"
   const meta = new Map(), sizes = new Map(), heads = new Map(), where = new Map();   // name -> { total, block };  name -> bytes (known);  pack -> its header;  object -> { pack, o, l, h }
   const blocks = new Map(), activation = activationIndex(); let blockBytes = 0;   // blocks read, and which were read how lately: THIS device only, never written to the mailbox
@@ -151,17 +152,19 @@ export function mailCarrier(adapter, { shard = adapter.shard || SHARD, fresh = 1
   }
   async function refresh(forceFull = false) {
     if (adapter.arrive) await adapter.arrive();   // mail that other people SENT to this mailbox is filed into the folder first (maildrop.mjs), so the listing below finds it
-    const incremental = !forceFull && listedAt && Date.now() - fullAt < full, found = new Map(); let token, stop = false;
+    const incremental = !forceFull && listedAt && Date.now() - fullAt < full, found = new Map(), seen = []; let token, stop = false;
     do {
       const p = await adapter.page(token);
       for (const it of p.items) {
-        if (incremental && byId.has(it.id)) { stop = true; break; }   // newest first: everything beyond this is already known
+        if (incremental && listed.has(it.id)) { stop = true; break; }   // newest first: everything beyond this is already known
+        seen.push(it.id); if (incremental && byId.has(it.id)) continue;   // filed from here
         const s = await shardOf(it); if (s) found.set(it.id, { key: keyOf(s.name, s.index), count: s.count });
       }
       token = p.next;
     } while (token && !stop);
-    if (!incremental) { at.clear(); byId.clear(); fullAt = Date.now(); }
-    for (const [id, v] of found) { at.set(v.key, { id, count: v.count }); byId.set(id, v.key); }
+    if (!incremental) { at.clear(); byId.clear(); listed.clear(); fullAt = Date.now(); }
+    for (const id of seen) listed.add(id);
+    for (const [id, v] of found) { const had = at.get(v.key); if (!had || !byId.has(had.id)) at.set(v.key, { id, count: v.count }); byId.set(id, v.key); }   // the copy already in use stays in use: one that turns up later under its name does not take its place
     listedAt = Date.now();
   }
   /** every object that is whole (packs included): every shard it says it has is there */
@@ -256,14 +259,17 @@ export function mailCarrier(adapter, { shard = adapter.shard || SHARD, fresh = 1
     await pool(pieces.slice(1), concurrency, put);   // the rest first, side by side; shard 0 only after every one of them is in: until it is there the object does not exist
     await put(pieces[0]); sizes.set(name, bytes.length);
   }
-  async function delLoose(name) {
+  /** every message that says it is this piece: two devices that filed one at the same moment, or a cut line that filed it twice, leave more than one */
+  const copiesOf = (key, first) => [first, ...[...byId].filter(([id, k]) => k === key && id !== first).map(([id]) => id)];
+  async function delLoose(name, o) {
     const first = at.get(keyOf(name, 0)); if (!first) return;
     const order = [0, ...Array.from({ length: first.count - 1 }, (_, i) => first.count - 1 - i)];   // writing ended with shard 0, so deleting starts with it: the object is gone at once
-    for (const i of order) { const k = keyOf(name, i), loc = at.get(k); if (!loc) continue; await adapter.trash(loc.id); forget(k); blocks.delete(k); }
+    for (const i of order) { const k = keyOf(name, i), loc = at.get(k); if (!loc) continue; for (const id of copiesOf(k, loc.id)) { await adapter.trash(id, o); byId.delete(id); listed.delete(id); } forget(k); blocks.delete(k); }
   }
-  async function del(name) {
-    if (!looseNames().includes(name)) { await refresh(); await syncPacks(); }
-    if (looseNames().includes(name)) await delLoose(name);
+  /** `forever`: not left in the provider's trash either, where the adapter can do that */
+  async function del(name, o) {
+    await refresh(); await syncPacks();
+    if (looseNames().includes(name)) await delLoose(name, o);
     const w = where.get(name); if (w) await dropFromPack(name);   // inside a pack: the pack is written again without it
   }
   /** an object inside a pack is removed by writing that pack again without it, reading the new one back, and only then trashing the old: a key that has to be destroyed
@@ -309,7 +315,7 @@ export function mailCarrier(adapter, { shard = adapter.shard || SHARD, fresh = 1
     const { take, loose, packs, worth } = plan(); if (take.length < 2 || (!worth && !force)) return { packed: 0, trashed: 0, pack: null, blocks: 0 };
     const objs = [];
     await pool(loose, concurrency, async (n) => { const bytes = await get(n); if (!bytes) throw new Error(`${n} could not be read: not packing`); objs.push({ n, bytes }); });
-    for (const pk of packs) { const h = heads.get(pk); for (const [n, x] of h.objects) { if (objs.some((y) => y.n === n)) continue; const bytes = await getRange(pk, x.o, x.o + x.l); if (!bytes || await sha(bytes) !== x.h) throw new Error(`${n} could not be read out of ${pk}: not packing`); objs.push({ n, bytes }); } }
+    for (const pk of packs) { const h = heads.get(pk); for (const [n, x] of h.objects) { const bytes = await getRange(pk, x.o, x.o + x.l); if (!bytes || await sha(bytes) !== x.h) throw new Error(`${n} could not be read out of ${pk}: not packing`); const had = objs.find((y) => y.n === n); if (!had) objs.push({ n, bytes }); else if (await sha(had.bytes) !== x.h) throw new Error(`there are two different copies of ${n}: not packing, so that neither is lost`); } }
     const name = await writePack(objs);
     let trashed = 0; if (trash) { await pool([...loose, ...packs.filter((x) => x !== name)], concurrency, async (n) => { await delLoose(n); trashed++; }); await syncPacks(); }
     return { packed: objs.length, trashed, pack: name, blocks: at.get(keyOf(name, 0)).count, merged: packs.length };

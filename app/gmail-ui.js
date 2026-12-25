@@ -13,7 +13,7 @@ const gmailDesk = () => (window.foldbaseHost && window.foldbaseHost.gmail) || nu
 const gmailAt = () => window.EODB_GMAIL.endpoints(window.EODB_GOOGLE_STANDIN || '');
 const gmailClientId = () => String(window.EODB_GOOGLE_CLIENT_ID || localStorage.getItem('eodb-gmail-client') || '').trim();   // each person's own app: none is built in
 /* the everyday way in: a Google app password (gmail-imap.mjs), kept in this account's sealed settings on this device. Google's own sign-in stays under it */
-const gmailApp = () => { try { return JSON.parse(localStorage.getItem('eodb-gmail-app')) || null; } catch (e) { return null; } };
+const gmailApp = () => { let a = null; try { a = JSON.parse(localStorage.getItem('eodb-gmail-app')); } catch (e) { /* none */ } if (a) return a; const g = window.ENGINE && ENGINE.google ? ENGINE.google() : null; return g && { address: g.address, pass: g.pass }; };   // or the sign-in this Foldbase is kept with (google-ui.js)
 let GMAIL_LINE = null;
 const gmailLine = (a) => window.EODB_GMAIL_IMAP.imapReader({ ...a, dial: (take, over) => window.EODB_SEALED.sealedLine(window.EODB_GMAIL_IMAP.GMAIL_IMAP.host, window.EODB_GMAIL_IMAP.GMAIL_IMAP.port, take, over) });
 /** Connect Gmail: by app password, where the pipe carries it */
@@ -35,6 +35,8 @@ async function gmailAppConnect() {
   try {
     const line = gmailLine({ address, pass }); await line.inbox({ max: 1 });
     if (!await keepNow()) throw new Error('Nothing was saved.');
+    const kept = ENGINE.google && ENGINE.google(), same = window.EODB_GOOGLE && kept && window.EODB_GOOGLE.sameAddress(kept.address) === window.EODB_GOOGLE.sameAddress(address);
+    if (same && kept.pass !== pass) ENGINE.setGoogle({ ...kept, pass }, DEFAULT_ROUTES).catch(() => {});
     gmailForget(); GMAIL_LINE = line; localStorage.setItem('eodb-gmail-app', JSON.stringify({ address, pass })); closeM(); goSection('mail');
   } catch (e) { say(String((e && e.message) || e)); const b = document.getElementById('ggo'); if (b) b.disabled = false; }
 }
@@ -58,11 +60,12 @@ async function gmailAsk(what, arg) {   // the desktop app's main process
 const gmailReading = () => gmailApp() ? (GMAIL_LINE ||= gmailLine(gmailApp())) : window.EODB_GMAIL.gmailReader(gmailDesk() ? (path) => gmailAsk('get', path) : window.EODB_GMAIL.webGet(GMAIL.token, gmailAt()));
 
 function gmailForget(say = '') {
-  GMAIL.id++; GMAIL.token = null; GMAIL.until = 0; GMAIL.address = ''; GMAIL.items = null; GMAIL.next = ''; GMAIL.busy = false; GMAIL.error = say; GMAIL.open.clear();
+  GMAIL.id++; GMAIL.token = null; GMAIL.until = 0; GMAIL.address = ''; GMAIL.items = null; GMAIL.next = ''; GMAIL.busy = false; GMAIL.error = say; GMAIL.refused = false; GMAIL.open.clear();
   if (GMAIL_LINE) { GMAIL_LINE.close(); GMAIL_LINE = null; }
   if (GMAIL.desk) GMAIL.desk.signedIn = false;
 }
-function gmailFailed(e) { if (e && e.code === 'signed-out') { localStorage.removeItem('eodb-gmail-app'); gmailForget(e.message); } else GMAIL.error = String((e && e.message) || e); }
+/** a sign-in Google refused stays until a new one works: the person is asked for it, and nothing is thrown away */
+function gmailFailed(e) { if (e && e.code === 'signed-out' && gmailApp()) { gmailForget(e.message); GMAIL.refused = true; } else if (e && e.code === 'signed-out') gmailForget(e.message); else GMAIL.error = String((e && e.message) || e); }
 
 async function gmailLoad(older = false) {
   if (GMAIL.busy || !gmailSigned()) return;
@@ -100,6 +103,7 @@ async function gmailSignIn() {
 function gmailCancel() { const w = GMAIL.waiting; GMAIL.waiting = null; if (w) w.cancel(); }
 
 async function gmailSignOut() {
+  if (ENGINE.google && ENGINE.google()) return googleOut();   // the same sign-in keeps this Foldbase
   const token = GMAIL.token, app = gmailApp(), desk = app ? null : gmailDesk();
   localStorage.removeItem('eodb-gmail-app'); gmailForget(); U.mid = null; gmailDraw();
   if (desk) { try { GMAIL.desk = await gmailAsk('signOut'); } catch (e) { GMAIL.error = e.message; } gmailDraw(); }
@@ -273,6 +277,7 @@ function gmailSection() {
     const own = gmailDesk() ? !!(GMAIL.desk && GMAIL.desk.configured) : !!localStorage.getItem('eodb-gmail-client');   // an id typed here can be typed again
     return error + '<div class="empty tight"><button class="b p" onclick="gmailConnect()">' + ic('envelope') + ' Connect Gmail</button> <button class="b" onclick="openLogins()">Other email</button>' + (own ? ' <button class="b g" onclick="gmailDialog(\'setup\')">Change setup</button>' : '') + '</div>' + gmailUnreadSection();
   }
+  if (GMAIL.refused) return error + '<div class="empty tight"><button class="b p" onclick="' + (ENGINE.google && ENGINE.google() ? 'googleAgain()' : 'gmailConnect()') + '">Sign in again</button> <button class="b" onclick="gmailSignOut()">Sign out</button></div>';
   if (GMAIL.items === null && !GMAIL.busy) gmailLoad();
   let h = error + '<div class="note vis">' + ic('envelope') + ' Gmail' + (GMAIL.address ? ' · ' + esc(GMAIL.address) : '') + ' <button class="b" onclick="gmailLoad()">Refresh</button> <button class="b" onclick="gmailSignOut()">Sign out</button></div>';
   if (GMAIL.items === null) return h + '<p class="note">Getting your mail…</p>';

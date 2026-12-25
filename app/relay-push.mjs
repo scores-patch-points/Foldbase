@@ -79,8 +79,9 @@ export function pushHub(limits = {}) {
   const hangUp = () => { for (const t of pending.values()) clearTimeout(t); pending.clear(); for (const c of [...open]) drop(c); };
 
   /** answer /watch on a node http server, behind the same address gate as its other calls. Closing the server lets the watchers go. */
-  function attach(server, { gate = [], trustProxy = false } = {}) {
+  function attach(server, { gate = [], trustProxy = false, other = null } = {}) {
     server.on('upgrade', (req, socket, head) => {
+      if (other && other(req, socket)) return;   // a line that is not for this
       if (String(req.url).split('?')[0] !== '/watch' || head?.length || !allows(gate, clientAddress(req, { trustProxy }))) return socket.destroy();
       upgrade(req, socket);
     });

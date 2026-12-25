@@ -120,7 +120,7 @@ export function makeReaper({ view, bulk, kinds, own, keys, baseOf = () => null, 
 }
 
 // a mail account's delete is a move to that account's trash (mailstore.mjs)
-const TRASHES = new Set(['outlook', 'jmap']);
+const TRASHES = new Set(['outlook', 'jmap', 'gmail']);
 /** what the screen says after a delete for good: one line per place that held it, then the one thing that is true wherever it was. Nothing at all when there was nothing at any place. */
 export function deleteLines(result) {
   const out = [], places = (result && result.places) || [];

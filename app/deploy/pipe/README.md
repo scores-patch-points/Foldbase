@@ -8,7 +8,8 @@
 - **Not protected:** whoever serves the app's pages could serve altered ones, which could read anything. The pipe changes nothing about that.
 - **With `--sites`** the sites see this server's address, not the visitor's. `--origin` stops other web pages from using it, not other programs; the limits are what stop those.
 - `--origin https://appassets.androidplatform.net` is the Android app.
-- It writes no log. Limits are typed in, not measured.
+- It writes no log. Limits are typed in, not measured (`LIMITS` and `MAILBOX` in `server.mjs`): lines open at once in all and for each address, new lines in ten minutes, and how much and how long one line may carry. A line to a mailbox may carry more, since a person's locked copies go through it. IPv6 is counted by /64.
+- A copy of Foldbase that runs on your own computer (desktop app, `serve.mjs`) carries its own lines and does not use this one.
 
 ## Install on hyphae
 1. Add a DNS record: type A, name `pipe`, in `hyphae.social`, pointing to the server.
@@ -16,7 +17,7 @@
 3. `sudo ./install.sh`, then `sudo certbot --nginx -d pipe.hyphae.social`.
 4. Check: `https://pipe.hyphae.social/health` says `ok`.
 
-The app's address for it is in `app/pipe-address.js`. Set `EODB_PIPE_WIDE` there to `true` once `/pipe/imap.gmail.com:993` is accepted: that turns on Gmail by app password and the other feeds. Serve the app from somewhere else, never from this machine: whoever
+The app's address for it is in `app/pipe-address.js`. The one with `--sites` is `EODB_PIPE_WIDE`, in the same file: since 25 Dec 2026 at `wss://matrix.foldbase.org/pipe/` (service `pipe`, port 8794, `handle_path /pipe/*` in the Caddyfile with `header_up X-Real-IP {remote_host}`). Serve the app from somewhere else, never from this machine: whoever
 serves the setup page could change it, and then the sealing protects nothing. To take the pipe down: `systemctl disable --now pipe` and remove the site.
 
 To Cloudflare every browser setup appears to come from this one address, so its limits on new accounts may refuse people if many sign up at once. The
