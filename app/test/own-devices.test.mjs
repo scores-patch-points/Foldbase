@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { usePure, generateKey, signBytes } from '../vendor/pharos/identity-pure.mjs';
 import { serve } from '../pipe/server.mjs';
 import { relayHop, ownHop, ownDevices, NOT_OURS } from '../browse-hops.mjs';
-import { homeEnd, homeThrough, homeTag, homeSays } from '../home-line.mjs';
+import { homeEnd, homeThrough, homeTag, homeSays, inside } from '../home-line.mjs';
 import { vetRoute } from '../route-policy.mjs';
 
 usePure();
@@ -41,11 +41,11 @@ test('only our relays, this computer and the person\u2019s own devices carry bro
 /** a relay with --homes behind a watcher of every byte to and from it; an echo for a site */
 async function scene() {
   const R = await serve({ homes: true, origins: ['https://app.example'] }); closers.push(R.close);
-  const wire = [], watch = net.createServer((c) => { const s = net.connect(R.port, '127.0.0.1'); c.on('data', (d) => { wire.push(d); s.write(d); }); s.on('data', (d) => { wire.push(d); c.write(d); }); c.on('error', () => {}); s.on('error', () => {}); c.on('close', () => s.destroy()); s.on('close', () => c.destroy()); });
+  const wire = [], lines = [], watch = net.createServer((c) => { const s = net.connect(R.port, '127.0.0.1'), line = []; lines.push(line); c.on('data', (d) => { wire.push(d); line.push(d); s.write(d); }); s.on('data', (d) => { wire.push(d); line.push(d); c.write(d); }); c.on('error', () => {}); s.on('error', () => {}); c.on('close', () => s.destroy()); s.on('close', () => c.destroy()); });
   await new Promise((r) => watch.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => { watch.close(r); watch.unref(); }));
   const echo = net.createServer((c) => { c.on('data', (d) => c.write(Buffer.concat([Buffer.from('site says '), d]))); c.on('error', () => {}); }); await new Promise((r) => echo.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => echo.close(r)));
   const dialed = [], dial = (where, { data, end }) => new Promise((resolve) => { dialed.push(where); const s = net.connect(echo.address().port, '127.0.0.1'); s.on('connect', () => resolve({ send: (u8) => s.write(u8), close: () => s.destroy() })); s.on('data', (d) => data(new Uint8Array(d))); s.on('close', end); s.on('error', () => resolve(null)); });
-  return { relay: `ws://127.0.0.1:${watch.address().port}/`, wire, dialed, dial };
+  return { relay: `ws://127.0.0.1:${watch.address().port}/`, wire, lines, dialed, dial };
 }
 /** the phone's end, as the sealed-line library uses it: -> { said, error, missed } */
 function phoneAsks(Hop, where, words) {
@@ -56,11 +56,11 @@ function phoneAsks(Hop, where, words) {
     setTimeout(() => resolve({ timeout: true }), 15000).unref();
   });
 }
-const phoneOf = (relay, who, o = {}) => { let missed = false; const Hop = homeThrough({ relay, acct, home: home.pub, me: who.pub, sign: who.sign, own: () => own, WS: Page, ms: 8000, missed: () => { missed = true; }, ...o }); Hop.missedNow = () => missed; return Hop; };
+const phoneOf = (relay, who, o = {}) => { let missed = false; const Hop = homeThrough({ relay, acct, home: home.pub, me: who.pub, sign: who.sign, own: () => own, WS: Page, ms: 8000, missed: (why) => { missed = why; }, ...o }); Hop.missedNow = () => missed; return Hop; };
 
 test('through the person\u2019s own computer: the relay joins the two and sees no site; a stranger at either end is refused; an absent computer is said', { skip, timeout: 60000 }, async () => {
   const { relay, wire, dialed, dial } = await scene();
-  const off = await phoneAsks(phoneOf(relay, phone), 'quiet-site.example:443', 'hello'); assert.equal(off.error, true); assert.equal(off.missed, true, 'no computer waiting: the page is told, not sent elsewhere');
+  const off = await phoneAsks(phoneOf(relay, phone), 'quiet-site.example:443', 'hello'); assert.equal(off.error, true); assert.equal(off.missed, 'off', 'no computer waiting: the page is told, not sent elsewhere');
   const end = homeEnd({ relay, acct, me: home.pub, sign: home.sign, own: () => own, dial, WS: WebSocket, waiting: 2, againMs: 100 }); closers.push(() => end.stop()); await wait(500);
   const got = await phoneAsks(phoneOf(relay, phone), 'quiet-site.example:443', 'what they read'); assert.equal(got.said, 'site says what they read', JSON.stringify(got));
   assert.deepEqual(dialed, ['quiet-site.example:443'], 'the computer opened the site');
@@ -69,16 +69,30 @@ test('through the person\u2019s own computer: the relay joins the two and sees n
   await wait(300); const again = await phoneAsks(phoneOf(relay, phone), 'quiet-site.example:443', 'more'); assert.equal(again.said, 'site says more', 'and the computer still waits for its own');
 });
 
-test('a relay that puts somebody else at the computer\u2019s place is refused by the phone', { skip, timeout: 60000 }, async () => {
+test('a relay that puts somebody else at the computer\u2019s place is refused by the phone, which says so', { skip, timeout: 60000 }, async () => {
   const { relay } = await scene(), tag = await homeTag(acct, home.pub);
   let heard = 0;
   for (const [dev, signer] of [[stranger.pub, stranger], [home.pub, stranger]]) {   // a stranger's key; the computer's key with a stranger's signature
     const fake = new WebSocket(`${relay}home/${tag}`); fake.binaryType = 'arraybuffer'; await new Promise((r) => { fake.onopen = r; });
-    fake.onmessage = async (e) => { heard++; const hello = JSON.parse(Buffer.from(e.data).toString()), k = await crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveBits']), eph = Buffer.from(await crypto.subtle.exportKey('raw', k.publicKey)).toString('hex');
-      fake.send(enc(JSON.stringify({ eph, dev, sig: signer.sign(homeSays(tag, eph, hello.eph, dev)) }))); };
-    const r = await phoneAsks(phoneOf(relay, phone), 'quiet-site.example:443', 'secret'); assert.ok(r.error && !r.said, JSON.stringify(r)); fake.close();
+    fake.onmessage = async (e) => { heard++; const hello = JSON.parse(Buffer.from(e.data).toString()), mine = await inside.fresh(), k = await inside.keysOf(mine, hello.eph, tag, hello.eph, mine.pub);
+      fake.send(enc(JSON.stringify({ eph: mine.pub }))); fake.send(await inside.oneWay(k.down).seal(enc(JSON.stringify({ dev, sig: signer.sign(homeSays(tag, mine.pub, hello.eph, dev)) })))); };
+    const r = await phoneAsks(phoneOf(relay, phone), 'quiet-site.example:443', 'secret'); assert.ok(r.error && !r.said, JSON.stringify(r)); assert.equal(r.missed, 'other', 'not "did not answer": something else did'); fake.close();
   }
   assert.equal(heard, 2, 'the phone did reach each one');
+  const gone = await phoneAsks(phoneOf(relay, phone, { own: () => [phone.pub] }), 'quiet-site.example:443', 'x'); assert.equal(gone.missed, 'account', 'a computer no longer in the account is said as that');
+});
+
+test('the relay sees neither device\u2019s key, nor how long the site\u2019s name is', { skip, timeout: 60000 }, async () => {
+  const { relay, lines, dialed, dial } = await scene();
+  const end = homeEnd({ relay, acct, me: home.pub, sign: home.sign, own: () => own, dial, WS: WebSocket, waiting: 2, againMs: 100 }); closers.push(() => end.stop()); await wait(500);
+  const sizes = [];
+  for (const where of ['a.example:443', 'a-much-longer-name-of-a-quiet-site.example:443']) {
+    const got = await phoneAsks(phoneOf(relay, phone), where, 'same words'); assert.equal(got.said, 'site says same words', JSON.stringify(got)); await wait(300);
+    const via = lines.filter((l) => Buffer.concat(l).includes('GET /via/')).at(-1); sizes.push(Buffer.concat(via).length);
+  }
+  assert.equal(dialed.length, 2);
+  const all = Buffer.concat(lines.flat()); for (const [who, k] of [['phone', phone.pub], ['computer', home.pub]]) assert.ok(!all.includes(k) && !all.includes(Buffer.from(k, 'hex')), `the relay saw the ${who}'s key`);
+  assert.equal(sizes[0], sizes[1], 'a longer name made a longer line');
 });
 
 test('our relay: an address is forgotten when its window ends, also when nobody else comes', { skip }, async () => {
@@ -86,6 +100,13 @@ test('our relay: an address is forgotten when its window ends, also when nobody 
   const R = await serve({ dial: () => net.connect(echo.address().port, '127.0.0.1'), limits: { windowMs: 150 } }); closers.push(R.close);
   const ws = new WebSocket(`ws://127.0.0.1:${R.port}/api.cloudflare.com:443`); await new Promise((r) => { ws.onopen = r; }); ws.close();
   assert.equal(R.remembered(), 1); await wait(500); assert.equal(R.remembered(), 0);
+});
+
+test('our relay: an address is gone within seconds of its window ending, at a window of minutes', { skip, timeout: 30000 }, async () => {
+  const echo = net.createServer((c) => c.on('data', (d) => c.write(d))); await new Promise((r) => echo.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => echo.close(r)));
+  let now = 1e12; const R = await serve({ dial: () => net.connect(echo.address().port, '127.0.0.1'), clock: () => now, limits: { windowMs: 10 * 60_000 } }); closers.push(R.close);
+  const ws = new WebSocket(`ws://127.0.0.1:${R.port}/api.cloudflare.com:443`); await new Promise((r) => { ws.onopen = r; }); ws.close();
+  assert.equal(R.remembered(), 1); now += 10 * 60_000; await wait(6000); assert.equal(R.remembered(), 0, 'kept past its window for more than a few seconds');
 });
 
 test('our relay asks the name server it is told to, and will not start for sites without one', { skip, timeout: 30000 }, async () => {
@@ -107,5 +128,8 @@ test('what we ship keeps no addresses where it can help it; the Matrix change is
   assert.match(read('../deploy/matrix/Caddyfile'), /log default \{[^}]*exclude http\.log\.error/);
   const synapse = read('../deploy/matrix/90-foldbase.yaml'); assert.match(synapse, /user_ips_max_age: 10m .*NEEDS DEPLOYMENT/); assert.doesNotMatch(synapse, /user_ips_max_age: 1d/);
   assert.match(read('../deploy/pipe/pipe.service'), /--resolver 127\.0\.0\.1:5335 /); const names = read('../deploy/pipe/unbound-relay.conf'); assert.match(names, /interface: 127\.0\.0\.1/); assert.match(names, /log-queries: no/);
-  assert.match(read('../deploy/pipe/install.sh'), /unbound-relay\.conf/); assert.match(read('../../site/about.html'), /Our relay keeps nothing on disk/);
+  assert.match(read('../deploy/pipe/install.sh'), /unbound-relay\.conf/); 
+  for (const f of ['../deploy/pipe/pipe.service', '../deploy/pipe/unbound-quiet.conf', '../deploy/pipe/second-relay.sh']) { const t = read(f); assert.match(t, /MemorySwapMax=0/, f); assert.match(t, /LimitCORE=0/, f); }
+  for (const f of ['../deploy/pipe/unbound-relay.conf', '../deploy/pipe/second-relay.sh']) assert.match(read(f), /infra-host-ttl: 300/, f);
+  assert.match(read('../../site/about.html'), /writes nothing to disk/); assert.match(read('../deploy/pipe/README.md'), /names of the sites/); assert.match(read('../deploy/pipe/SECOND-RELAY.md'), /names of the sites/);
 });

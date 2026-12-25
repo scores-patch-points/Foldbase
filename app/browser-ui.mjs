@@ -473,7 +473,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     else if (t?.error && t.canSkipTor) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: t.error }),
       btn('Continue without Tor', 'Continue without Tor', () => skipTor(t.id), {}),
       btn('Turn Tor off: sites see this computer\u2019s own address', 'Turn Tor off', () => { mine.set('bz-tor', 'false'); configure(); return skipTor(t.id); }, {}), btn('Try again', 'Try again', () => act('reload'))));
-    else if (t?.error && t.homeOff) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: 'Your computer did not answer. Is it on?' }),
+    else if (t?.error && t.homeOff) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: t.error === 'Your computer did not answer.' ? 'Your computer did not answer. Is it on?' : t.error }),
       btn('Read it through our relay instead, this time', 'Use our relay', () => act('relay')), btn('Try again', 'Try again', () => act('reload'))));
     else if (t?.error && t.way === 'failed') bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: t.error }),
       btn('Try again', 'Try again', () => act('reload')), btn('Load it from the site, which then sees your address', 'Show directly', () => act('whole')), btn('Open in a normal tab', 'Normal tab', () => host.external?.(t.id))));
