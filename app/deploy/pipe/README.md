@@ -16,7 +16,7 @@
 3. `sudo ./install.sh`, then `sudo certbot --nginx -d pipe.hyphae.social`.
 4. Check: `https://pipe.hyphae.social/health` says `ok`.
 
-The app's address for it is in `app/pipe-address.js`. Serve the app from somewhere else, never from this machine: whoever
+The app's address for it is in `app/pipe-address.js`. Set `EODB_PIPE_WIDE` there to `true` once `/pipe/imap.gmail.com:993` is accepted: that turns on Gmail by app password and the other feeds. Serve the app from somewhere else, never from this machine: whoever
 serves the setup page could change it, and then the sealing protects nothing. To take the pipe down: `systemctl disable --now pipe` and remove the site.
 
 To Cloudflare every browser setup appears to come from this one address, so its limits on new accounts may refuse people if many sign up at once. The
