@@ -256,22 +256,31 @@ const plain = (b) => !!b && typeof b === 'object' && !Array.isArray(b) && !(b in
 const SELF_PROVEN = new Set(['signature', 'capability', 'device-key', 'box-key']);
 /** what the maker set for everybody: only the maker takes it back */
 const MAKERS_WORD = new Set(['locator', 'device-set', 'rule-set', 'profile', 'inbox', 'inbox-set']);
+/** the entries a withdrawal is about: what it names, and, where that is itself a withdrawal, what that one took back (undefined: not here). Taking back a withdrawal puts the thing in force again. */
+function aboutOf(e, get) {
+  const out = [], seen = new Set(), todo = [...(e.of || [])];
+  while (todo.length) { const id = todo.pop(); if (seen.has(id)) continue; seen.add(id); const t = get(id); out.push(t); if (t && t.kind === 'retract') for (const x of t.of || []) todo.push(x); }
+  return out;
+}
 /** why an entry a device let in by a link wrote never counts, whoever signed it (null: nothing against it). Asked at the door, and of what a log already holds. */
 function barredGuest(e, get) {
   if (!String(e.by).startsWith('guest.')) return null;
   if (!plain(e.body)) return 'malformed body';
-  if (e.kind === 'retract') for (const id of e.of || []) { const t = get(id); if (t && MAKERS_WORD.has(t.kind) && !String(t.by).startsWith('guest.')) return 'a linked device cannot withdraw what the maker set'; }
+  if (e.kind === 'locator' && !(typeof e.body.uri === 'string' && typeof e.body.scope === 'string')) return 'malformed body';
+  if (e.kind === 'retract' && aboutOf(e, get).some((t) => t && MAKERS_WORD.has(t.kind) && !String(t.by).startsWith('guest.'))) return 'a linked device cannot withdraw what the maker set';
   return null;
 }
-const GRANT_MAX = 40_000;   // typed gap: hand-set, above a grant for 64 areas with the longest names
+const PROOF_MAX = 40_000;   // typed gap: hand-set, above a grant for 64 areas with the longest names. The ids an entry lists are counted apart
+const oversize = (e) => JSON.stringify(e).length > PROOF_MAX + 80 * (e.seen.length + (e.kind === 'signature' ? e.body.ids.length : 0));
 const capTrue = (log, b) => I.verifyBytes(b.grantedBy, enc8.encode(`pharos-cap/1\n${log}\n${b.subject}\n${b.writer}\n${[...b.scope].sort().join(',')}\n${[...b.rights].sort().join(',')}\n${b.from || ''}\n${b.until || ''}`), b.sig);   // the text access.mjs signs
 /** `addrOf(kind, body, address)`: is that an address this kind makes from this body? (only asked of what is written under a grant for a part of the space) */
 export function admission(inner, h, keptFn, roots = {}, addrOf = null) {
   const shaped = (e) => {
     const b = e.body;
     if (e.of !== undefined && !strs(e.of, 5000)) return 'malformed links';
-    if (e.kind === 'signature') return b && HEX(64)(b.key) && HEX(128)(b.sig) && strs(b.ids, 5000) && b.ids.length && I.verifyBytes(b.key, enc8.encode(`pharos-sig/1\n${h.name}\n${[...b.ids].sort().join('\n')}`), b.sig) ? null : 'malformed or false signature';
-    if (e.kind === 'capability') return b && HEX(64)(b.subject) && HEX(64)(b.grantedBy) && HEX(128)(b.sig) && typeof b.writer === 'string' && strs(b.scope, 64) && strs(b.rights, 3) && [b.from, b.until].every((v) => v == null || typeof v === 'string') && JSON.stringify(b).length <= GRANT_MAX && capTrue(h.name, b) ? null : 'malformed or false grant';
+    if (e.kind === 'signature') return b && HEX(64)(b.key) && HEX(128)(b.sig) && strs(b.ids, 5000) && b.ids.length && I.verifyBytes(b.key, enc8.encode(`pharos-sig/1\n${h.name}\n${[...b.ids].sort().join('\n')}`), b.sig) && !oversize(e) ? null : 'malformed or false signature';
+    if (e.kind === 'capability') return b && HEX(64)(b.subject) && HEX(64)(b.grantedBy) && HEX(128)(b.sig) && typeof b.writer === 'string' && strs(b.scope, 64) && strs(b.rights, 3) && [b.from, b.until].every((v) => v == null || typeof v === 'string') && !oversize(e) && capTrue(h.name, b) ? null : 'malformed or false grant';
+    if (e.kind === 'box-key' && oversize(e)) return 'malformed key';
     if (e.kind === 'device-key') return 'grants here are capabilities';   // nothing of ours writes one, and the gate lets any through
     return null;
   };
@@ -312,8 +321,8 @@ export function admission(inner, h, keptFn, roots = {}, addrOf = null) {
       if (!no && guest) no = barredGuest(e, (id) => byId.get(id));
       if (!no && guest) {
         if (FOUNDER_ONLY.has(e.kind)) no = 'only the founder writes this';
-        else if (e.kind === 'retract' && (e.of || []).some((id) => { const t = byId.get(id); return t && (t.kind === 'capability' || FOUNDER_ONLY.has(t.kind)); })) no = 'a linked device cannot withdraw grants or the schema';
-        else if (e.kind === 'retract' && (e.of || []).some((id) => !byId.has(id))) no = 'what it withdraws has not arrived';   // judged when it has: let in now, it would hold against a target it may not touch
+        else if (e.kind === 'retract' && aboutOf(e, (id) => byId.get(id)).some((t) => t && (t.kind === 'capability' || FOUNDER_ONLY.has(t.kind)))) no = 'a linked device cannot withdraw grants or the schema';
+        else if (e.kind === 'retract' && aboutOf(e, (id) => byId.get(id)).some((t) => !t)) no = 'what it withdraws has not arrived';   // judged when it has: let in now, it would hold against a target it may not touch
         else if ((e.kind === 'form' || e.kind === 'form-set') && callsInside(e.body)) no = 'a linked device cannot send others to a private address';
         else if (e.kind === 'profile' && !String(e.body && e.body.account).startsWith(String(e.by).split('.')[1])) no = 'a device may only describe itself';
       }
@@ -884,7 +893,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   // A locator is DATA in a log every member can write to, so it is not trusted to name where this node connects. `learned()` is every announced uri (used to
   // avoid re-announcing); `learnedVetted()` is what may be DIALED: announced by a verified, non-guest writer, and passing the route policy (route-policy.mjs).
-  const learned = () => { try { return Loc.locators(h, 'space').map((l) => l.uri); } catch (err) { return []; } };
+  const learned = () => { try { return Loc.locators(h, 'space').map((l) => l.uri).filter((u) => typeof u === 'string'); } catch (err) { return []; } };
   /** the places the maker's own devices told of and have not taken back, newest word for each. A guest's word about a place is not among them. */
   const toldByMaker = () => { const by = new Map(core.entries(h).filter((e) => e.kind === 'locator').map((e) => [e.id, e])), mine = (e) => !String(e.by).startsWith('guest.') && (okSet.has(e.id) || e.by === writer), out = new Map();
     for (const e of core.fold(h, { kind: 'locator' }).entries) { if (!plain(e.body) || e.body.scope !== 'space' || !mine(by.get(e.id) || e)) continue; const had = out.get(e.body.uri); if (!had || e.at > had.at || (e.at === had.at && e.id > had.id)) out.set(e.body.uri, e); }
@@ -892,7 +901,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const refusedLearned = new Map();
   const learnedVetted = () => {
     const out = [], by = new Map(core.entries(h).filter((e) => e.kind === 'locator').map((e) => [e.id, e]));
-    let locs = []; try { const maker = new Map(toldByMaker().map((l) => [l.uri, l])); locs = Loc.locators(h, 'space').map((l) => maker.get(l.uri) || l); } catch (err) { /* none */ }   // a guest naming the maker's place again does not make it a guest's
+    let locs = []; try { const maker = new Map(toldByMaker().map((l) => [l.uri, l])); locs = Loc.locators(h, 'space').filter((l) => typeof l.uri === 'string').map((l) => maker.get(l.uri) || l); } catch (err) { /* none */ }   // a guest naming the maker's place again does not make it a guest's
     const trusted = hostsOf(share ? share.routes : []);
     for (const l of locs) {
       if (share && share.routes.includes(l.uri)) continue;                                  // already a link route: dialed as the person chose it

@@ -98,10 +98,11 @@ test('false grants and device keys are not taken in, however many', async () => 
   const n = core.entries(F._handle).length, g = I.generateKey(), rnd = () => hex(crypto.getRandomValues(new Uint8Array(32)));
   core.weave(V._handle, { cell: 'DEF·Pattern', kind: 'device-key', addr: 'x', body: { junk: 'J'.repeat(50_000) } });
   for (let i = 0; i < 40; i++) core.weave(V._handle, { cell: 'DEF·Pattern', kind: 'capability', addr: `c:${i}`, body: { subject: rnd(), writer: 'guest.*', scope: ['*'], rights: ['read'], from: null, until: null, grantedBy: g.pub, sig: I.signBytes(g.priv, enc.encode(`no${i}`)) } });
+  for (let i = 0; i < 10; i++) core.weave(V._handle, { cell: 'DEF·Pattern', kind: 'capability', addr: 'as the maker', body: { subject: rnd(), writer: 'guest.*', scope: ['*'], rights: ['read'], from: null, until: null, grantedBy: F.rootPub, sig: rnd() + rnd() } });   // in the maker's name
   for (let i = 0; i < 10; i++) A.grantCap(V._handle, g, { subject: rnd(), writer: 'guest.*', scope: '*', rights: ['read'] });   // truly signed, by a key that holds nothing here
   const s = core.weave(V._handle, { cell: cellOf(V, 'signature'), kind: 'signature', addr: 's', body: { key: g.pub, ids: ['a'], sig: I.signBytes(g.priv, enc.encode(`pharos-sig/1\n${V.logName}\na`)) } });
   await sync(V, F);
-  const bad = core.entries(F._handle).filter((e) => e.kind === 'device-key' || (e.kind === 'capability' && e.body.grantedBy === g.pub) || e.id === s.id);
+  const bad = core.entries(F._handle).filter((e) => e.kind === 'device-key' || (e.kind === 'capability' && e.body.grantedBy === g.pub) || e.addr === 'as the maker' || e.id === s.id);
   assert.equal(bad.length, 0); assert.ok(core.entries(F._handle).length <= n + 3, 'only what the device truly signed');
 });
 
@@ -159,4 +160,44 @@ test('the devices that came in by the same link are known, also after it ended',
   assert.deepEqual(same(), [Q.devicePub]);
   offset = 8 * 86400e3; await sync(F, P, Q, other);
   assert.deepEqual(same(), [Q.devicePub]); assert.deepEqual(F.sameLink(other.devicePub), []);
+});
+
+test('a place whose address is no text stops nothing: refused, and passed over where a log already holds it', async () => {
+  const { F, link, at } = await family(), G = await open({ join: link }); await sync(G, F);
+  const sent = []; for (const uri of [7, null, {}, []]) sent.push(await craft(G, { kind: 'locator', addr: `locator:space:${JSON.stringify(uri)}`, body: { scope: 'space', uri, caps: {} } }));
+  await sync(G, F);
+  const ids = new Set(sent.map((e) => e.id)); assert.equal(core.entries(F._handle).some((e) => ids.has(e.id)), false);
+  core.appendTo(F._handle, 'old.phr', core.entries(G._handle).filter((e) => ids.has(e.id) || (e.kind === 'signature' && plainIds(e).some((id) => ids.has(id)))));
+  await F.settle(); F.close(); const again = await open(at);
+  assert.equal((await again.syncOnce()).error, undefined); assert.equal(again.routeList().length, 1); again.networkSummary(); again.historyMap();
+});
+
+test('a guest cannot put back what the maker took back, and can still undo its own', async () => {
+  const { F, link } = await family(), G = await open({ join: link }), P = await open({ join: link }); await sync(G, P, F);
+  const put = (x) => { const uri = `nostrbox:wss://${x}.example#${'a'.repeat(64)}`; core.weave(F._handle, { cell: cellOf(F, 'locator'), kind: 'locator', addr: `locator:space:${uri}`, body: { scope: 'space', uri, caps: { added: 'shelf' } } }); };
+  put('one'); put('two'); await sync(F, G, P); await F.setShelves(['wss://one.example']); await sync(F, G, P); assert.equal(P.shelves().on.length, 1);
+  for (const e of core.entries(F._handle).filter((x) => x.kind === 'retract')) await takeBack(G, (await takeBack(G, (await takeBack(G, e.id)).id)).id);
+  const own = say(G, 'own'); await takeBack(G, (await takeBack(G, own.id)).id);
+  await sync(G, F, P);
+  for (const S of [F, P]) { assert.equal(S.shelves().on.length, 1); assert.equal(counts(S, 'own'), true); }
+});
+
+test('nothing rides along with a signature, a grant or a device\'s key', async () => {
+  const { F, look } = await family(), V = await open({ join: look }); await sync(V, F);
+  const k = await keyOf(V), junk = 'J'.repeat(50_000), of = (kind, f) => core.entries(V._handle).find((e) => e.kind === kind && f(e.body)), had = [of('box-key', (b) => b.device === k.pub), of('capability', (b) => b.subject === k.pub), of('signature', (b) => b.key === k.pub)];
+  for (const e of had) { core.weave(V._handle, { cell: e.cell, kind: e.kind, addr: 'junk', body: { ...e.body, junk } }); core.weave(V._handle, { cell: e.cell, kind: e.kind, addr: 'junk', body: e.body, basis: { junk } }); }
+  await sync(V, F); assert.equal(core.entries(F._handle).some((e) => e.addr === 'junk'), false);
+  const ids = Array.from({ length: 4000 }, (_, i) => i.toString(16).padStart(64, '0'));   // as many as a removal signs for at once
+  const many = core.weave(V._handle, { cell: had[2].cell, kind: 'signature', addr: 'many', body: { key: k.pub, ids, sig: I.signBytes(k.priv, enc.encode(`pharos-sig/1\n${V.logName}\n${ids.join('\n')}`)) } });
+  await sync(V, F); assert.ok(core.entries(F._handle).some((e) => e.id === many.id), 'a long honest signature is taken in');
+});
+
+test('the page still opens on a log that holds entries made wrong: they are passed over', async () => {
+  const { default: vm } = await import('node:vm'), page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const good = [['ws+', { id: 'w', name: 'Home' }], ['tb+', { id: 't', ws: 'w', name: 'T' }]], bad = [['rows+', { tb: 't' }], ['rows+', { tb: 't', rows: 5 }], ['ws+', { id: 'x', name: { toString: 1 } }], ['cmt+', { doc: 'd', x: [{ valueOf: 1 }] }], ['blk+', { doc: 'd', h: { toString: 1 } }], ['shs=', { doc: 'd', tabs: 7 }]];
+  const last = ['row+', { tb: 't', id: 'r', v: {} }], view = [...good, ['doc+', { id: 'd', ws: 'w', title: 'D' }], ...bad, last].map(([op, body], i) => ({ id: `e${i}`, seq: i, op, body, writer: 'guest.a', ok: true }));
+  const cx = vm.createContext({ window: {}, ENGINE: { view: () => view }, console });
+  vm.runInContext(`const LOG=[];const FONTS={};const safeBlock=(x)=>x;\n${page.slice(page.indexOf('const IDISH='), page.indexOf('/* ================= SEED'))}`, cx);
+  const S = JSON.parse(vm.runInContext('refreshLog();JSON.stringify(fold())', cx));
+  assert.deepEqual([S.ws.map((x) => x.name), S.docs.length, S.tb[0].r.map((r) => r.id)], [['Home', ''], 1, ['r']]);
 });

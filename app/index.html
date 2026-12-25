@@ -303,7 +303,10 @@ function safeChatMsg(o){
  if('tools' in o)o.tools=Array.isArray(o.tools)?o.tools:[];
  if('cites' in o)o.cites=(Array.isArray(o.cites)?o.cites:[]).map(entAddr).filter(Boolean);}
 function safeHtml(h){if(h==null)return null;const doc=new DOMParser().parseFromString('<body>'+String(h),'text/html');return cleanNode(doc.body);}
-function safeEntry(e){const b=e.body;if(!b||typeof b!=='object')return null;const o={...b};
+/* an object with one of these two of its own cannot be shown as text at all, and every screen that tried would stop: it is emptied */
+const noText=v=>typeof v==='object'&&v!==null&&!ArrayBuffer.isView(v)&&(Object.hasOwn(v,'toString')||Object.hasOwn(v,'valueOf')||Object.values(v).some(noText));
+const emptied=v=>!noText(v)?v:Object.hasOwn(v,'toString')||Object.hasOwn(v,'valueOf')?'':Array.isArray(v)?v.map(emptied):Object.fromEntries(Object.entries(v).map(([k,x])=>[k,emptied(x)]));
+function safeEntry(e){const b=noText(e.body)?emptied(e.body):e.body;if(!b||typeof b!=='object')return null;const o={...b};
  // where imported rows came from is a small record (a name, and the file or log entry), not an id: held to that shape here
  let from;if(e.op==='rows+'&&o.src&&typeof o.src==='object'){const s=o.src;from={name:String(s.name||'')};for(const k of ['file','eid'])if(typeof s[k]==='string'&&IDISH(s[k]))from[k]=s[k];delete o.src;}
  for(const k of IDKEYS)if(k in o&&!(k==='of'&&Array.isArray(o[k]))&&!(k==='to'&&e.op!=='fld+')&&!IDISH(o[k]))return null;
@@ -327,7 +330,7 @@ const LOGKEPT={ids:[],seqs:[],out:[],nLog:0};   // the last view, by position: i
 function refreshLog(){const V=ENGINE.view(),n0=LOGKEPT.ids.length;let keep=V.length>=n0&&LOG.length===LOGKEPT.nLog;
  for(let i=0;keep&&i<n0;i++){const v=V[i];if(v.id!==LOGKEPT.ids[i]||v.seq!==LOGKEPT.seqs[i])keep=false;else{const x=LOGKEPT.out[i];if(x){x.ok=v.ok;x.sig=v.sig;}}}
  if(!keep){LOG.length=LOGKEPT.ids.length=LOGKEPT.seqs.length=LOGKEPT.out.length=0;}
- for(let i=LOGKEPT.ids.length;i<V.length;i++){const v=V[i],x=safeEntry(v);LOGKEPT.ids.push(v.id);LOGKEPT.seqs.push(v.seq);LOGKEPT.out.push(x);if(x)LOG.push(x);}
+ for(let i=LOGKEPT.ids.length;i<V.length;i++){const v=V[i];let x=null;try{x=safeEntry(v);}catch(err){/* cannot be made safe: left out */}LOGKEPT.ids.push(v.id);LOGKEPT.seqs.push(v.seq);LOGKEPT.out.push(x);if(x)LOG.push(x);}
  LOGKEPT.nLog=LOG.length;}
 const photoSrc=p=>/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(String(p||''))?p:'';   // regex-ok: data address format
 async function appendQ(op,body,of){if(ENGINE.mirror||wasRemoved()){mirrorNote();return {id:null,body};}if(window.AT&&AT.blocked(op,body)){AT.refuse();return {id:null,body};}if(UNSAVED&&!(SEEDING&&op==='ws+')&&!await keepNow())return {id:null,body};if(typeof projectStamp==='function')body=projectStamp(op,body);const e=ENGINE.holdsOwnerFields&&ENGINE.holdsOwnerFields(op)?await ENGINE.appendSealed(op,body,of):ENGINE.append(op,body,of);if(typeof projectFile==='function')projectFile(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
@@ -361,7 +364,7 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
  const idx=(W,o)=>W.get(o)||W.set(o,new Map()).get(o),first=(m,k,v)=>{if(!m.has(k))m.set(k,v);};
  for(let at=from;at<L.length;at++){const e=L[at];if(e.op==='retract'||(dead.has(e.id)&&e.op!=='blk+'))continue;const b=e.body;
   const tb=()=>TBI.get(b.tb);
-  switch(e.op){
+  try{switch(e.op){
     case 'space=':S.name=String(b.name||'');break;
     case 'ice=':if(!String(e.writer).startsWith('guest.'))S.relay=b.urls&&b.urls.length?{urls:b.urls,username:String(b.username||''),credential:String(b.credential||'')}:null;break;   // only the founder sets it
     case 'media+':S.media.push({...b,eid:e.id});break;
@@ -399,7 +402,7 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
    case 'voice-t=':{const d=DI.get(b.doc),v=d&&d.voice.find(x=>x.hash===b.hash);if(v){v.words=b.words;v.tmodel=b.model;v.text=b.text||'';v.edited=!!b.edited;v.tlang=b.lang||'';v.twave=!!b.waveform;}break;}
    case 'read':(S.reads[b.hash]=S.reads[b.hash]||[]).push({...b,eid:e.id,seq:e.seq});break;
    case 'map':{(S.maps[b.src]=S.maps[b.src]||{})[b.col]={...b,n:e.seq,eid:e.id};S.mapLog.push({...b,n:e.seq,ts:e.ts});break;}
-  }}}
+  }}catch(err){/* an entry made wrong, by another device's program: it is passed over, and the rest still opens */}}}
 // the last phase, again on every call: blocks marked dead are left out, a table whose workspace is gone is taken out of view, a reply stops showing words of anything since deleted for good
 function foldShow(K,whole){const R=K.S;
  for(const d of K.SHOW)d.blocks=K.ALL.get(d).filter(x=>!x.dead);K.SHOW.clear();
@@ -3065,7 +3068,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(r.share&&r.share.alone)h+='<div class="note u-mb8"><b>Nothing from the first device has arrived here.</b> Open the app there. If it has removed a device since this one last synced, link this one again.</div>';
  if(ENGINE.mirror)h+='<div class="note">This device can view everything here and change nothing.</div>';
  else if(role==='guest')h+='<div class="note">Someone shared this with you. To open it on another device, ask them for a new link.</div>';
- else if(U.qr)h+='<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><img id="qrimg" alt="Sign-in code" style="width:min(360px,100%);aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated"><div class="u-minw260 u-grow"><div class="note"><b>'+(U.codeKind==='mirror'?'View-only code for ':'Sign-in code for ')+esc(U.codeFor||'this device')+'.'+'</b> <b>Whoever opens it '+(U.codeKind==='mirror'?'can see':'can see and change')+' everything in this Foldbase.</b> '+(window.EODB_SHELL?'Point the other phone\'s camera at it, or copy the link and paste it there. Good for ten minutes, for this one device.':'Point your other device\'s camera at it, or open this link there. Use it within ten minutes, and show it to nobody else.')+'</div><input readonly class="u-mt8 u-wide" value="'+esc(U.codeLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="navigator.clipboard.writeText(U.codeLink)">Copy link</button><button class="b" onclick="showSignIn(U.codeKind===\'mirror\')">New code</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
+ else if(U.qr)h+='<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><img id="qrimg" alt="Sign-in code" style="width:min(360px,100%);aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated"><div class="u-minw260 u-grow"><div class="note"><b>'+(U.codeKind==='mirror'?'View-only code for ':'Sign-in code for ')+esc(U.codeFor||'this device')+'.'+'</b> <b>Whoever opens it '+(U.codeKind==='mirror'?'can see':'can see and change')+' everything in this Foldbase.</b> '+(window.EODB_SHELL?'Point the other phone\'s camera at it, or copy the link and paste it there. Use it within ten minutes, and show it to nobody else.':'Point your other device\'s camera at it, or open this link there. Use it within ten minutes, and show it to nobody else.')+'</div><input readonly class="u-mt8 u-wide" value="'+esc(U.codeLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="navigator.clipboard.writeText(U.codeLink)">Copy link</button><button class="b" onclick="showSignIn(U.codeKind===\'mirror\')">New code</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
  else h+='<div class="note" style="margin:0 0 10px">Open this Foldbase on another device: beside you, with a link, or by file.</div><button class="b p" onclick="addDeviceSheet()">'+ic('link')+' Add a device</button>';
  // the one way in is "Add a device"; the rest are folded away
  h+='<details class="u-mt10"><summary class="note" style="cursor:pointer">More ways to add a device</summary>';
