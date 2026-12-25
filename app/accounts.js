@@ -74,6 +74,7 @@
   const DUE = 'eodb-conn-due', loginKeys = () => { const out = []; for (let i = 0; i < real.local.length; i++) { const k = real.local.key(i); if (k.startsWith('eodb-conn:')) out.push(k); } return out; };
   const isLogin = (k) => k.startsWith('eodb-conn:');
   const due = () => { try { const d = JSON.parse(real.local.getItem(DUE)); if (Array.isArray(d)) return d; } catch (e) { /* none yet */ } return list().length ? list() : [account()]; };
+  if (loginKeys().length && real.local.getItem(DUE) === null) try { real.local.setItem(DUE, JSON.stringify(due())); } catch (e) { /* asked again next time */ }   // who was here is settled before anyone can make another
   const clearLogin = (k) => (isLogin(k) && !['eodb-conn:oauth', 'eodb-conn:callback'].includes(k) && due().includes(account()) ? real.local.getItem(k) : null);
   const loginsDone = (space) => {
     const old = loginKeys(); if (!old.length) return;
@@ -105,10 +106,10 @@
         if (memory.has(k)) continue;
         try { const raw = unb64(real.local.getItem(p + k)); memory.set(k, dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: bound(k) }, key, raw.slice(12)))); } catch (e) { /* sealed under another key: left unread */ }
       }
-      for (const k of plainKeys()) if (!memory.has(k)) memory.set(k, vault.get(k));
+      for (const k of plainKeys()) if (!memory.has(k) && !removed.has(k)) memory.set(k, vault.get(k));
       for (const k of memory.keys()) write(k);
       await writing;
-      if (loginKeys().every((k) => clearLogin(k) === null || real.local.getItem(sealedName(k)) !== null)) loginsDone(account());
+      if (loginKeys().every((k) => removed.has(k) || clearLogin(k) === null || real.local.getItem(sealedName(k)) !== null)) loginsDone(account());
     },
     settled: () => writing,
   };
