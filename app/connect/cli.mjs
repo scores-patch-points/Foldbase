@@ -12,6 +12,7 @@ import { Refused, addFile } from './data.mjs';
 import { apiServer, apiOptions } from './api.mjs';
 import { bridgeTokenFor } from './guard.mjs';
 import { buildSite } from '../publish-site.mjs';
+import { stay } from '../local/stay.mjs';
 
 const HELP = `foldbase: a Foldbase space from the command line.
 
@@ -32,7 +33,8 @@ const HELP = `foldbase: a Foldbase space from the command line.
                                            linked learn it from the log, unless it is a private or local address
   foldbase drop-place ROUTE --write        stop using one (never the last)
   foldbase serve [--port 8852] [--host 127.0.0.1] [--write] [--relay URL] [--no-auth] [--allow-host NAME] [--allow-origin URL]
-                                           [--webdav]
+                                           [--webdav] [--no-update]
+                                           (it keeps itself at the newest version; --no-update stays on this one)
   foldbase safety [--copies N] [--horizon DAYS]
                                            am I safe to go offline: per-file copies, what is held where, why anything is at risk
   foldbase repack [--evict] [--horizon DAYS] [--prune] --write
@@ -48,7 +50,7 @@ const HELP = `foldbase: a Foldbase space from the command line.
   --write        allow changes (or FOLDBASE_WRITE=1)
 Secrets come from the environment: FOLDBASE_LINK, FOLDBASE_PASSPHRASE, FOLDBASE_RELAY_KEY, FOLDBASE_INBOX_TOKEN, FOLDBASE_TOKEN.`;
 
-const SWITCHES = new Set(['write', 'edit', 'no-auth', 'no-webhooks', 'webhook-any-path', 'help', 'webdav', 'evict']);
+const SWITCHES = new Set(['write', 'edit', 'no-auth', 'no-webhooks', 'webhook-any-path', 'help', 'webdav', 'evict', 'no-update']);
 function parse(argv) {
   const flags = {}, words = [];
   for (let i = 0; i < argv.length; i++) {
@@ -85,7 +87,11 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
   const write = !!flags.write || yes(env.FOLDBASE_WRITE);
   // a server left running keeps the files too, as server.mjs does; an assistant or a one-off command fetches what it reads
   const session = Session.fromEnv(env, { write, who: command === 'serve' ? 'API' : 'Command line', holdEverything: command === 'serve', ...(flags.dir ? { dir: flags.dir } : {}), ...(flags.relay ? { relay: flags.relay } : {}) });
-  if (command === 'serve') return serve(session, flags, env, out);
+  if (command === 'serve') {
+    // left running, it keeps itself at the newest version (local/stay.mjs); --no-update keeps this one
+    if (!flags['no-update'] && env === process.env) { fs.mkdirSync(session.dir, { recursive: true, mode: 0o700 }); await stay({ script: 'connect/cli.mjs', root: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), dir: session.dir }); }
+    return serve(session, flags, env, out);
+  }
   const allowed = () => { const no = session.writeRefusal(); if (no) throw new Refused(no, 403); };
   const maker = async () => { const space = await session.fresh(); if (space.role === 'guest') throw new Refused('only the computer or device that made this space manages its devices'); return space; };
   try {

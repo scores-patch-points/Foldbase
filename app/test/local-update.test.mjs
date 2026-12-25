@@ -7,6 +7,8 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { updateOnce, rollback, latest, LIMITS } from '../local/update.mjs';
 import { startGithub, tree, tarGz, fakeSha } from './github-standin.mjs';
 
@@ -148,4 +150,51 @@ test('11. latest() asks GitHub for a commit id and refuses any other answer', as
   await assert.rejects(latest(g.source), /commit id/);
   g.state.head = fakeSha('ok'); assert.equal(await latest(g.source), fakeSha('ok'));
   g.state.mode = 'down'; await assert.rejects(latest(g.source), /503/);
+});
+
+// a run that is killed at the n-th change it makes to the disk
+const killer = (n) => `import fsp from 'node:fs/promises';import fs from 'node:fs';let n=${n};for(const k of ['rename','rm','writeFile','copyFile','mkdir']){const f=fsp[k];fsp[k]=(...a)=>{if(n--<=0)process.kill(process.pid,'SIGKILL');return f(...a);};}`;
+const runKilled = (args, n, env) => new Promise((r) => { const c = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(killer(n))}`, fileURLToPath(new URL('../local/update.mjs', import.meta.url)), ...args], { env: { ...process.env, ...env }, stdio: 'ignore' }); c.once('exit', (_c, signal) => r(signal === 'SIGKILL')); });
+const v = (dir, f) => /v\d/.exec(read(dir, f))?.[0];
+const desk = (label) => ({ ...tree(label), 'extension/package.mjs': `// ${label}\n`, 'desktop/main.cjs': `// ${label}\n` });
+for (const what of ['update', 'rollback']) test(`12. ${what} killed at every step: the next run, with no network, finds one whole version, its Electron and the right number, and the one after it updates`, async () => {
+  const g = await github(); let n = what === 'update' ? 4 : 0, killed = true; const ends = new Set();
+  const v1 = g.publish('v1', desk('v1')), base = fresh(); await updateOnce({ dir: base, source: g.source }); fs.mkdirSync(path.join(base, 'desktop', 'node_modules')); fs.writeFileSync(path.join(base, 'desktop', 'node_modules', 'mark'), 'installed once');
+  const v2 = g.publish('v2', desk('v2')); if (what === 'rollback') await updateOnce({ dir: base, source: g.source });
+  while (killed) {
+    const dir = fresh(); fs.cpSync(base, dir, { recursive: true }); g.state.mode = 'ok'; g.state.head = v2;
+    killed = await runKilled(what === 'update' ? [dir] : [dir, '--rollback'], n++, g.env);
+    g.state.mode = 'down'; const r = await updateOnce({ dir, source: g.source, limits: quick }); assert.equal(r.status, 'offline', `cut at ${n}: ${JSON.stringify(r)}`);
+    const parts = ['app/engine.mjs', 'extension/package.mjs', 'desktop/main.cjs'].map((f) => v(dir, f)); assert.equal(new Set(parts).size, 1, `cut at ${n}: ${parts}`);
+    assert.equal(version(dir), parts[0] === 'v1' ? v1 : v2, `cut at ${n}: the number is of what is there`); assert.equal(read(dir, 'desktop/node_modules/mark'), 'installed once', `cut at ${n}`); ends.add(parts[0]);
+    if (what === 'rollback' && parts[0] === 'v1') assert.match(read(dir, 'BAD'), new RegExp(v2));
+    g.state.mode = 'ok'; if (n % 5 === 0 || !killed) { const v3 = g.publish('v3', desk('v3')); const u = await updateOnce({ dir, source: g.source }); assert.equal(u.status, 'updated', JSON.stringify(u)); assert.equal(version(dir), v3); }
+  }
+  assert.ok(n > 10, `${n} steps`); assert.deepEqual([...ends].sort(), ['v1', 'v2']);
+});
+test('13. the Electron that was installed once is still there after a rollback', async () => {
+  const g = await github(), dir = fresh(); g.publish('v1', desk('v1')); await updateOnce({ dir, source: g.source }); fs.mkdirSync(path.join(dir, 'desktop', 'node_modules')); fs.writeFileSync(path.join(dir, 'desktop', 'node_modules', 'mark'), 'x');
+  g.publish('v2', desk('v2')); await updateOnce({ dir, source: g.source }); await rollback(dir); assert.equal(read(dir, 'desktop/node_modules/mark'), 'x');
+});
+test('14. six runs at once, over a lock left by a dead run: one updates, the others wait their turn, and the copy is whole', async () => {
+  const g = await github(), dir = fresh(); g.publish('v1', desk('v1')); await updateOnce({ dir, source: g.source }); g.publish('v2', desk('v2')); g.state.downloads = 0;
+  fs.mkdirSync(path.join(dir, '.update.lock')); fs.writeFileSync(path.join(dir, '.update.lock', 'pid'), '999999');
+  const said = await Promise.all(Array.from({ length: 6 }, () => new Promise((r) => { let o = ''; const c = spawn(process.execPath, [path.join(dir, 'update.mjs'), dir], { env: { ...process.env, ...g.env } }); c.stdout.on('data', (d) => { o += d; }); c.once('close', () => r(JSON.parse(o).status)); })));
+  assert.equal(said.filter((s) => s === 'updated').length, 1, said.join()); assert.ok(said.every((s) => ['updated', 'busy', 'current'].includes(s)), said.join()); assert.equal(g.state.downloads, 1); assert.equal(v(dir, 'app/engine.mjs'), 'v2');
+});
+test('15. a version that cannot be put in place is not downloaded again every ten minutes', async () => {
+  const g = await github(), dir = fresh(); g.publish('v1', tree('v1')); await updateOnce({ dir, source: g.source }); g.publish('v2', { 'app/index.html': 'x' }); g.state.downloads = 0;
+  for (let i = 0; i < 20; i++) await updateOnce({ dir, source: g.source }); assert.equal(g.state.downloads, 2); assert.equal(v(dir, 'app/engine.mjs'), 'v1');
+  g.publish('v3', tree('v3')); assert.equal((await updateOnce({ dir, source: g.source })).status, 'updated', 'the next version is asked for at once');
+});
+test('16. no room left, from any write on: the copy is one whole version with its own number, and it updates once there is room', async () => {
+  const full = (n) => `import fsp from 'node:fs/promises';let n=${n};for(const k of ['writeFile','copyFile','mkdir']){const f=fsp[k];fsp[k]=async(...a)=>{if(n--<=0)throw Object.assign(new Error('ENOSPC: no space left on device'),{code:'ENOSPC'});return f(...a);};}`;
+  const g = await github(); g.publish('v1', desk('v1')); const base = fresh(); await updateOnce({ dir: base, source: g.source }); const v1 = version(base), v2 = g.publish('v2', desk('v2')); let last = null, n = 0;
+  for (; last !== 'v2' && n < 20; n++) {
+    const dir = fresh(); fs.cpSync(base, dir, { recursive: true });
+    await new Promise((r) => spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(full(n))}`, fileURLToPath(new URL('../local/update.mjs', import.meta.url)), dir], { env: { ...process.env, ...g.env }, stdio: 'ignore' }).once('exit', r));
+    const parts = ['app/engine.mjs', 'extension/package.mjs', 'desktop/main.cjs'].map((f) => v(dir, f)); assert.equal(new Set(parts).size, 1, `full at ${n}: ${parts}`); last = parts[0]; assert.equal(version(dir), last === 'v1' ? v1 : v2, `full at ${n}`);
+    assert.ok(['updated', 'current'].includes((await updateOnce({ dir, source: g.source })).status)); assert.equal(v(dir, 'app/engine.mjs'), 'v2');
+  }
+  assert.equal(last, 'v2'); assert.ok(n > 4);
 });
