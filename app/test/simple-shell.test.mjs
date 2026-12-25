@@ -137,7 +137,7 @@ test('the share screen says a person who opens the link sees everything, before 
   const s = shell(), out = s.run('vShared()'), t = text(out);
   assert.match(t, /can see everything in (it|this Foldbase)/i); assert.match(t, /change/i);
   assert.ok(out.search(/see everything/i) < out.indexOf('shareInvite('), 'said first');   // regex-ok: our own words
-  assert.match(t, /isn\u2019t possible yet/);
+  assert.match(t, /earlier versions and deleted things/); assert.ok(!/isn\u2019t possible yet/.test(t), 'one document can be shared by its link');   // regex-ok: our own words
   assert.ok(!/only (this|the) (note|document|file|thing)/i.test(t));   // regex-ok: our own words
 });
 

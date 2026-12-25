@@ -279,7 +279,7 @@ test('23. with a space it reads the log and hears the log change, so a bookmark 
 // ---- two devices over a real relay: the claim that every surface of one space shows the same browser data ---------------------------------------------------
 import { startRelay } from '../relay.mjs';
 
-test('24. two devices of one space over a real relay: a bookmark, a setting and a site decision made on one appear on the other, and a removal on one removes it on both', async () => {
+test('24. two devices of one space over a real relay: a bookmark, and between one person\'s devices a setting and a site decision, made on one appear on the other, and a removal on one removes it on both', async () => {
   const relay = await startRelay({ port: 0 });
   try {
     const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
@@ -289,6 +289,9 @@ test('24. two devices of one space over a real relay: a bookmark, a setting and 
     const G = await openSpace({ holdEverything: true, name: 'eodb', ...mk(), cells, autosync: false, retryMs: 20, join: link }); opened.push(G);
     const da = C.dataOf({ space: A }), dg = C.dataOf({ space: G });
     let told = 0; dg.onChange(() => told++);
+    // a setting and a site decision follow one person: the maker compares the other device's code and says it is theirs
+    for (const s of [G, A, G, A]) { await s.settle(); await s.syncOnce(); }
+    assert.equal(await A.verifyMember(G.devicePub, await G.myCode()), true); A.markMine(G.devicePub); await A.settle();
 
     da.write(C.write.bookmark({ url: 'https://tides.test/', title: 'Tides' }));
     da.write(C.write.setting('search', 'kagi'));
