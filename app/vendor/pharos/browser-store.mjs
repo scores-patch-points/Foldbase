@@ -50,16 +50,58 @@ export function memoryBackend() {
 /** true when IndexedDB is actually reachable (private browsing and some browsers hide or refuse it). */
 export function idbAvailable() { try { return typeof indexedDB !== 'undefined' && !!indexedDB; } catch (e) { return false; } }
 
+// ---- IndexedDB after a write that failed (a full disk) ----
+// Chromium keeps an origin's IndexedDB in one LevelDB. A write that fails part way leaves half a record at the end of its log, and the next opening goes
+// on writing after it: those writes are answered "done" and read back, and at the next start the log does not check out and the whole of the origin's
+// IndexedDB is thrown away, the keys of every store with it (measured, tools/upstream/full-disk/README.md). What mends it is for LevelDB to move on to
+// a new log, which it does when more than its 4 MB buffer has been written. So after such a failure nothing is written, by either backend, until that is done.
+const DOUBT = 'pharos-idb-doubt'; let doubt = false, asked = null, mending = null;
+const locally = (fn) => { try { return fn(globalThis.localStorage); } catch (e) { return null; } };
+const doubtFile = async (fn) => { try { return await fn(await navigator.storage.getDirectory()); } catch (e) { return null; } };
+/** a write failed part way. Said in two places as well, so that a reload or a new start still knows (as far as a full disk lets it) */
+const inDoubt = () => { doubt = true; mendSoon(); locally((l) => l.setItem(DOUBT, '1')); return doubtFile((d) => d.getFileHandle(DOUBT, { create: true })); };
+const doubted = async () => doubt || !!locally((l) => l.getItem(DOUBT)) || !!await (asked ||= doubtFile((d) => d.getFileHandle(DOUBT)));
+async function mend() {
+  const ask = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const o = indexedDB.open('pharos-mend', 1); o.onupgradeneeded = () => o.result.createObjectStore('b'); const d = await ask(o);
+  const write = (fn) => new Promise((res, rej) => { const t = d.transaction('b', 'readwrite'); fn(t.objectStore('b')); t.oncomplete = () => res(); t.onabort = () => rej(t.error || new Error('the device could not write')); });
+  try {
+    for (let n = 0; n < 2; n++) await write((b) => { for (let i = 0; i < 144; i++) b.put(new Uint8Array(32000), i); });   // 4.6 MB each, in records small enough to go through the log
+    await write((b) => b.clear());   // this write waits until the first buffer is in a file of its own, and the old log is let go
+  } finally { d.close(); }
+  await ask(indexedDB.deleteDatabase('pharos-mend')).catch(() => {});
+  doubt = false; asked = Promise.resolve(null); locally((l) => l.removeItem(DOUBT)); await doubtFile((r) => r.removeEntry(DOUBT));
+}
+/** before a write: IndexedDB is sound, or is made so; rejects while it cannot be */
+async function sound() {
+  if (!idbAvailable() || !await doubted()) return;
+  const run = async () => { if (await doubted()) await mend(); };
+  mending ||= (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('pharos-mend', run) : run()).finally(() => { mending = null; });
+  return mending;
+}
+
+/** in a while, whether or not anything is written, and again until there is room: what was saved before the disk was full depends on it too */
+let mendTimer = null;
+function mendSoon(ms = 3000) { if (mendTimer) return; mendTimer = setTimeout(() => { mendTimer = null; sound().catch(() => mendSoon(30000)); }, ms); if (mendTimer.unref) mendTimer.unref(); }
+
 /** IndexedDB backend (browser). One database per store name: chunks keyed [stream, seq] (add-only, so a second writer is an error), plus meta. */
 export function idbBackend(dbName = 'pharos') {
-  const open = () => new Promise((res, rej) => { if (!idbAvailable()) return rej(fail('NO_IDB', 'IndexedDB is not available in this browser context')); const r = indexedDB.open(dbName, 1); r.onupgradeneeded = () => { r.result.createObjectStore('chunks', { keyPath: ['stream', 'seq'] }); r.result.createObjectStore('meta'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const open = () => new Promise((res, rej) => { if (!idbAvailable()) return rej(fail('NO_IDB', 'IndexedDB is not available in this browser context')); const r = indexedDB.open(dbName, 1); r.onupgradeneeded = () => { r.result.createObjectStore('chunks', { keyPath: ['stream', 'seq'] }); r.result.createObjectStore('meta'); }; r.onsuccess = () => { const d = r.result; d.onclose = () => { dbp = null; inDoubt(); }; res(d); }; r.onerror = () => { dbp = null; inDoubt(); rej(r.error); }; });   // closed by the browser, not by us: a write failed, here or beside us
   let dbp = null; const db = () => (dbp ||= open());
-  const tx = async (store, mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction(store, mode); let out; Promise.resolve(fn(t.objectStore(store), t)).then((v) => { out = v; }).catch(rej); t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
+  const once = async (store, mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction(store, mode); let out; Promise.resolve(fn(t.objectStore(store), t)).then((v) => { out = v; }).catch(rej); t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
+  const tx = async (store, mode, fn) => {
+    if (mode === 'readwrite') await sound();
+    try { return await once(store, mode, fn); } catch (e) {
+      if (!e || e.name !== 'InvalidStateError') { if (mode === 'readwrite' && (!e || e.name === 'AbortError' || e.name === 'UnknownError')) await inDoubt(); throw e; }   // not a quota or a clash: those write nothing
+      // the connection was closed under us: once more, on a new one
+      dbp = null; await inDoubt(); if (mode === 'readwrite') await sound(); return once(store, mode, fn);
+    }
+  };
   const req = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   return {
     async streams() { return tx('chunks', 'readonly', async (s) => { const all = await req(s.getAllKeys()); return [...new Set(all.map((k) => k[0]))]; }); },
     async chunks(stream, fromSeq = 1) { return tx('chunks', 'readonly', async (s) => (await req(s.getAll(IDBKeyRange.bound([stream, fromSeq], [stream, Infinity])))).map((r) => ({ seq: r.seq, record: r.record }))); },
-    kind: 'idb',
+    kind: 'idb', sound,
     async putChunk(stream, seq, record, { replace = false } = {}) { try { await tx('chunks', 'readwrite', (s) => req(replace ? s.put({ stream, seq, record }) : s.add({ stream, seq, record }))); } catch (e) { if (e && e.name === 'ConstraintError') throw fail('EXISTS', `chunk ${seq} of this stream already exists`); throw e; } },
     async getMeta(k) { return tx('meta', 'readonly', (s) => req(s.get(k))); },
     async getOrCreateMeta(k, make) { const made = await make(); return tx('meta', 'readwrite', async (s) => { const have = await req(s.get(k)); if (have !== undefined) return have; await req(s.put(made, k)); return made; }); },
@@ -97,7 +139,7 @@ export function opfsBackend(dbName = 'pharos') {
   const streamDir = async (stream, create) => (await root()).getDirectoryHandle(stream, { create });
   const readFile = async (h) => { const b = new Uint8Array(await (await h.getFile()).arrayBuffer()); return { iv: b.slice(0, 12), ct: b.slice(12) }; };
   return {
-    kind: 'opfs',
+    kind: 'opfs', sound,
     async streams() { const out = []; for await (const [name, h] of (await root()).entries()) if (h.kind === 'directory') out.push(name); return out; },
     async chunks(stream, fromSeq = 1) {
       let dir; try { dir = await streamDir(stream, false); } catch (e) { if (gone(e)) return []; throw e; }   // a failed read is said, never shown as an empty store
@@ -105,6 +147,7 @@ export function opfsBackend(dbName = 'pharos') {
       return out.sort((a, b) => a.seq - b.seq);
     },
     async putChunk(stream, seq, record, { replace = false } = {}) {
+      await sound();   // the key of these files is in IndexedDB
       return locked(stream, async () => {
         const dir = await streamDir(stream, true);
         let exists = true; try { await dir.getFileHandle(String(seq)); } catch (e) { if (!gone(e)) throw e; exists = false; }
@@ -174,6 +217,20 @@ async function settleRekey(backend) {
   await backend.deleteMeta('rekey');
 }
 
+/**
+ * true if this place holds entries and not the key they were made with (the browser lost it): they cannot be opened, and a new key would make the
+ * place look empty. Keys are always made before the first entry, so the entries are looked at first. A file with nothing in it is not an entry.
+ */
+export async function keyLost(backend) {
+  if (await backend.getMeta('keymode') !== undefined) return false;
+  const held = (await keyless(backend)).held;
+  return held && await backend.getMeta('keymode') === undefined && await backend.getMeta('devicekeys') === undefined;
+}
+async function keyless(backend) {
+  const empty = []; for (const id of await backend.streams()) { if ((await backend.chunks(id)).some((c) => c.record.ct.length)) return { held: true, empty }; empty.push(id); }
+  return { held: false, empty };
+}
+
 // ---- the store -------------------------------------------------------------------------------------------------
 export async function openBrowserStore({ name = 'pharos', backend, passphrase, iterations = 600000, encrypt, unsafePlaintext } = {}) {
   if (encrypt === false || unsafePlaintext) throw fail('NO_PLAINTEXT', 'persisted stores are always encrypted: there is no plaintext mode');
@@ -183,6 +240,9 @@ export async function openBrowserStore({ name = 'pharos', backend, passphrase, i
   let mode = await backend.getMeta('keymode');
   let keys;
   if (mode === undefined) {
+    if (await keyLost(backend)) throw fail('NO_KEY', 'The key to what is saved here is gone from this device, so it cannot be read. Nothing was changed');
+    // what a first save on a full disk left: files with nothing in them, under names the new key does not make. Under the lock, as no tab writes before there is a key
+    if (canRekey) await keyLock(name, 'exclusive', async () => { if (await backend.getMeta('keymode') === undefined) for (const id of (await keyless(backend)).empty) await backend.deleteStream(id); });
     if (passphrase) {
       const salt = globalThis.crypto.getRandomValues(new Uint8Array(16)); keys = await deriveFromPassphrase(passphrase, salt, iterations);
       const check = await seal(keys.aes, name, '_check', 0, te.encode('pharos-ok'));
@@ -240,6 +300,7 @@ export async function openBrowserStore({ name = 'pharos', backend, passphrase, i
     for (const s of streams.values()) { if (!s.id) continue; const top = Math.max(...s.seen, 0); const missing = []; for (let i = 1; i <= top; i++) if (!s.seen.has(i)) missing.push(i); if (missing.length) gaps.push({ stream: s.id, missing }); }
   }
   await load(true);
+  if (backend.sound) mendSoon();   // a disk that was full last time
 
   async function persist() {
     for (const [nm, parts] of [...queue]) {
