@@ -1,0 +1,4 @@
+stamped 2026-12-14T16:57:40Z, before any scoring
+4cf13c789df51c4aadd9ce5063b5dc42b1eff21406efdeb55cdfb657243b5bc6  exam-massive-PREREG.md
+30ac46046e1e403fd486b8426ef8b786b97ac9ccaff0abdb8b0f6b22b5bbcc6c  massive-labels.json
+a94463af5f79abdd08e4ac5d3131d0502889845df8e10a7586e59b62df987080  exam-massive.mjs

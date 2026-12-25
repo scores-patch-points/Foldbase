@@ -5,8 +5,8 @@
 // A check is written as what a person would see: 'chooser' (a file chooser opened) or a number
 // (the control that must have been pressed, counted in click order on the page).
 
-const shell = (title, body) => `<!doctype html><meta charset="utf-8"><title>${title}</title>
-<style>body{font:15px system-ui;margin:40px;max-width:640px}button,a,input{font:inherit;margin:6px 0;display:block}
+const shell = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title>
+<style>[hidden]{display:none!important}body{font:15px system-ui;margin:40px;max-width:640px}button,a,input{font:inherit;margin:6px 0;display:block}
 [role=dialog]{position:fixed;inset:20% 20% auto;background:#fff;border:2px solid #333;padding:20px;border-radius:10px;box-shadow:0 10px 40px #0004}</style>
 ${body}
 <script>

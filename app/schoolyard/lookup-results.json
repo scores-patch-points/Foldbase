@@ -1,0 +1,62 @@
+{
+ "first": 9000,
+ "N": 30,
+ "folds": 6,
+ "skipped": 0,
+ "out": {
+  "home": {
+   "place": {
+    "n": 180,
+    "chance": 36.95952380952382,
+    "this one": 180,
+    "its kind": 180,
+    "look it up": 180,
+    "wrong dict": 180
+   },
+   "save": {
+    "n": 180,
+    "chance": 37.91666666666667,
+    "this one": 180,
+    "its kind": 180,
+    "look it up": 180,
+    "wrong dict": 180
+   }
+  },
+  "reskin": {
+   "place": {
+    "n": 360,
+    "chance": 74.0285714285716,
+    "this one": 259,
+    "its kind": 360,
+    "look it up": 360,
+    "wrong dict": 360
+   },
+   "save": {
+    "n": 360,
+    "chance": 75.6000000000002,
+    "this one": 275,
+    "its kind": 359,
+    "look it up": 360,
+    "wrong dict": 360
+   }
+  },
+  "new words": {
+   "place": {
+    "n": 360,
+    "chance": 75.65000000000012,
+    "this one": 302,
+    "its kind": 299,
+    "look it up": 125,
+    "wrong dict": 153
+   },
+   "save": {
+    "n": 360,
+    "chance": 76.36666666666683,
+    "this one": 265,
+    "its kind": 261,
+    "look it up": 47,
+    "wrong dict": 355
+   }
+  }
+ }
+}

@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>It asks when unsure</title>
+<style>
+  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent); --good: #1a8f4c; --ask: #a86a00; }
+  body { font: 15px/1.5 system-ui; margin: 0 auto; padding: 16px; max-width: 640px; }
+  h1 { font-size: 18px; margin: 0; } .dim { opacity: .65; font-size: 13px; }
+  form { display: flex; gap: 6px; margin: 14px 0 6px; } input { flex: 1; font: inherit; padding: 8px 10px; min-width: 0; }
+  button, select { font: inherit; padding: 6px 12px; }
+  #card { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 12px; display: none; }
+  #said { font-size: 19px; } #verdict { font-weight: 600; margin: 10px 0 8px; }
+  #choices { display: flex; flex-direction: column; gap: 6px; } #choices button { text-align: left; padding: 10px 12px; }
+  #other { margin-top: 8px; max-width: 100%; }
+</style>
+<h1>It asks when it is not sure</h1>
+<div class="dim" id="status">learning its 100,000 lessons, about a minute…</div>
+<form id="form"><input id="text" dir="auto" placeholder="Ask for something, in any language" autocomplete="off"><button id="go" disabled>Send</button></form>
+<button id="sample" disabled>Give me a request from the practice set</button>
+<div id="card">
+  <div id="said" dir="auto"></div>
+  <div class="dim" id="gloss"></div>
+  <div id="verdict"></div>
+  <div id="choices"></div>
+  <select id="other"></select>
+  <div class="dim" id="after"></div>
+</div>
+<p class="dim" id="tally"></p>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
+const names = new Intl.DisplayNames(['en'], { type: 'language' });
+const post = async (path, body) => (await fetch(path, { method: 'POST', headers: { 'x-room': '1' }, body: JSON.stringify(body) })).json();
+let buttons = [], sample = null;
+
+async function answer(button, about) {
+  const r = await post('/answer', { ...about, button });
+  $('choices').replaceChildren(); $('other').style.display = 'none';
+  $('after').textContent = (button ? `Noted: "${button}". Send the same words again and it will not ask.` : 'Noted: none of them.') + (about.key ? ` The answer key says "${about.key}".` : '');
+  tally(r.counts);
+}
+
+async function send(text, from = null) {
+  if (!text.trim()) return;
+  const d = await post('/read', { text });
+  $('card').style.display = 'block';
+  $('said').textContent = text;
+  $('gloss').textContent = from ? `${names.of(from.locale)}${from.english && from.locale !== 'en-US' ? ` · in English: "${from.english}"` : ''}` : '';
+  $('after').textContent = '';
+  const about = { text, was: d.ask ? 'asked' : 'pressed', means: d.got || d.means || null, offered: d.offered || null, key: from && from.want };
+  $('verdict').textContent = d.ask ? 'I am not sure. Which do you mean?' : d.remembered ? `You told me before: ${d.got}` : `I am sure: ${d.got}`;
+  $('verdict').style.color = d.ask ? 'var(--ask)' : 'var(--good)';
+  const choice = (label, button) => { const b = el('button', label); b.type = 'button'; b.onclick = () => answer(button, about); return b; };
+  $('choices').replaceChildren(...(d.ask ? [...d.offered.map((o) => choice(o, o)), choice('none of these', null)] : [choice('yes, that is right', d.got)]));
+  $('other').style.display = 'block';
+  $('other').replaceChildren(new Option(d.ask ? 'it is something else…' : 'no, I meant…', ''), ...buttons.map((b) => new Option(b, b)));
+  $('other').onchange = () => { if ($('other').value) answer($('other').value, about); };
+  tally();
+}
+
+function tally(c) { const show = (x) => { $('tally').textContent = `Pressed on its own ${x.pressed} · asked you ${x.asked} · you corrected it ${x.corrected}`; }; if (c) show(c); else fetch('/state').then((r) => r.json()).then((s) => show(s.counts)); }
+
+$('form').onsubmit = (e) => { e.preventDefault(); send($('text').value); };
+$('sample').onclick = async () => { sample = await (await fetch('/sample')).json(); $('text').value = sample.utt; send(sample.utt, sample); };
+
+(async function wait() {
+  try {
+    const s = await (await fetch('/state')).json();
+    if (s.ready) { buttons = s.buttons; $('go').disabled = $('sample').disabled = false; $('status').textContent = `${buttons.length} things it can press. It asks when a guess like this has been wrong more often than right.`; tally(s.counts); return; }
+  } catch { /* not up yet */ }
+  setTimeout(wait, 1500);
+})();
+</script>
