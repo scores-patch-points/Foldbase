@@ -120,7 +120,7 @@ export function automations(space) {
   const byName = new Map(), byId = new Map();
   for (const e of standing(space, 'auto+')) {
     const b = e.body || {};
-    if (!b.nodes) continue;
+    if (!Array.isArray(b.nodes) || (b.name != null && typeof b.name !== 'string')) continue;   // from anyone who may write here
     const g = { ...b, eid: e.id };
     if (b.name) byName.set(b.name, g);
     byId.set(e.id, g);

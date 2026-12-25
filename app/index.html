@@ -1473,7 +1473,7 @@ function side(){
   h+='<div class="side-h">RUN</div>';
   h+='<div style="padding:0 8px;display:flex;gap:6px"><button class="b p" style="flex:1;justify-content:center" onclick="autoRun()">'+ic('arrow-right')+' Run</button><button class="b" onclick="autoSave()">'+ic('check')+' Save</button><button class="b" onclick="autoClear()">'+ic('eraser')+' Clear</button></div>';
   h+='<div class="side-h">SAVED</div>';
-  const saved=ENGINE.view().filter(e=>e.op==='auto+');
+  const saved=LOG.filter(e=>e.op==='auto+');   // the entries made safe
   h+= saved.length? saved.slice().reverse().map(w=>'<div class="it" onclick="autoLoadById(\''+w.id+'\')">'+ic('git-branch')+' '+esc(w.body.name||w.id)+'</div>').join('') : '<div class="note" style="padding:0 8px">None yet.</div>';
   h+='<div class="side-foot"><div class="it" onclick="U.sel=\'notes\';render()">'+ic('arrow-left')+' Back to the main menu</div></div>';
   const a=document.getElementById('side');a.className='legacy';a.innerHTML=h;narrowNav();   // on a phone these steps are behind the menu button at the top
