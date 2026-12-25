@@ -10,7 +10,7 @@ const feedRead = () => new Set(feedMarks('eodb-feed-read'));
 function feedMarkRead(key) { const l = feedMarks('eodb-feed-read'); if (l.includes(key)) return; l.push(key); localStorage.setItem('eodb-feed-read', JSON.stringify(l.slice(-3000))); }
 const feedSaved = () => feedMarks('eodb-feed-saved');
 /** a page's words: the desktop app reads it itself; a browser asks the site, and where the site will not answer a browser, over the sealed pipe */
-async function feedText(url) {
+async function feedPage(url) {
   const host = hostFetch(); if (host) { const r = await host(url); if (r && r.error) throw new Error(r.error); return typeof r === 'string' ? r : r.text; }
   if (navigator.onLine === false) throw new Error('No internet.');
   try { const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) }); if (r.ok) return await r.text(); } catch (e) { /* most sites do not answer a page from elsewhere */ }
@@ -19,7 +19,7 @@ async function feedText(url) {
 }
 async function feedLoad(f) {
   if (FEEDS.busy.has(f.id)) return; FEEDS.busy.add(f.id);
-  try { FEEDS.got.set(f.id, { ...EODB_FEEDS.readFeed(await feedText(f.url), f.url), at: Date.now() }); }
+  try { FEEDS.got.set(f.id, { ...EODB_FEEDS.readFeed(await feedPage(f.url), f.url), at: Date.now() }); }
   catch (e) { FEEDS.got.set(f.id, { items: (FEEDS.got.get(f.id) || {}).items || [], err: String((e && e.message) || e), at: Date.now() }); }
   FEEDS.busy.delete(f.id); if (U.sel === 'feeds') render();
 }
@@ -79,7 +79,7 @@ async function feedLook() {
   if (!EODB_FEEDS.siteAddress(typed)) return feedSay('Type a web address.');
   go.disabled = true; feedSay('Looking…');
   try {
-    const f = await EODB_FEEDS.findFeed(typed, feedText);
+    const f = await EODB_FEEDS.findFeed(typed, feedPage);
     if (!f) feedSay('No feed found.');
     else { await feedAdd(f.url, f.title); D = fold(); for (const x of D.feeds) if (x.url === f.url) FEEDS.got.set(x.id, { title: f.title, items: f.items, at: Date.now() }); closeM(); FEEDS.show = 'all'; goSection('feeds'); snack('Following ' + f.title); return; }
   } catch (e) { feedSay('Could not read that site. ' + ((e && e.message) || '')); }
