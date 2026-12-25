@@ -1141,7 +1141,7 @@ const openHere=w=>{try{return w.ENGINE.report().keymode==='passphrase';}catch(e)
 function showAccount(n){const own=n===window.__SPACE;
  const shown=[...ACCOUNTS].find(([,f])=>f.style.display!=='none');const leaving=shown?shown[0]:window.__SPACE;
  if(leaving!==n&&sealsAway(leaving)&&openHere(shown?shown[1].contentWindow:window)){
-  if(leaving===window.__SPACE){pickSpace(n);if(window.EODB_AT)EODB_AT.show(n);lockNow();return;}   // this window's own account: only a reload forgets its key
+  if(leaving===window.__SPACE){pickSpace(n);if(window.EODB_AT)EODB_AT.show(n);lockSoon();return;}   // this window's own account: only a reload forgets its key
   ACCOUNTS.get(leaving).remove();ACCOUNTS.delete(leaving);
  }
  if(!own&&!ACCOUNTS.has(n)){const f=document.createElement('iframe');f.className='account';f.title='Account: '+n;f.allow='microphone; camera; clipboard-read; clipboard-write; fullscreen';
@@ -1150,7 +1150,7 @@ function showAccount(n){const own=n===window.__SPACE;
  localStorage.setItem('eodb-space',n);if(window.EODB_AT)EODB_AT.show(n);closeM();}
 /* a space opened in a frame of its own WITHOUT being shown unless asked: a conversation is made in the background, and joined from an invitation. `hash` (a join link) goes in the frame's address, where the app reads it at boot. */
 function openAccountFrame(n,hash,show){
- if(show&&hash&&window.__SPACE&&![...ACCOUNTS.values()].some(f=>f.style.display!=='none')&&sealsAway(window.__SPACE)&&openHere(window)){history.replaceState(null,'',location.pathname+location.search+hash);lockNow();return null;}   // showing it locks this one, which reloads the window: the link goes with it
+ if(show&&hash&&window.__SPACE&&![...ACCOUNTS.values()].some(f=>f.style.display!=='none')&&sealsAway(window.__SPACE)&&openHere(window)){lockSoon(()=>history.replaceState(null,'',location.pathname+location.search+hash));return null;}   // showing it locks this one, which reloads the window: the link goes with it
  if(!ACCOUNTS.has(n)){const f=document.createElement('iframe');f.className='account';f.title='Account: '+n;f.allow='microphone; camera; clipboard-read; clipboard-write; fullscreen';
   f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:200;background:var(--bg);display:none';f.src=location.pathname+'?framed='+encodeURIComponent(n)+(hash||'');document.body.appendChild(f);ACCOUNTS.set(n,f);}
  if(show)showAccount(n);return ACCOUNTS.get(n);}
@@ -3305,7 +3305,8 @@ async function connOAuth(id){
     const {verifier,challenge}=await CM.pkceCheck();
     if(UNSAVED&&!await keepNow())return;
     CM.writeConnection(localStorage,'oauth',{...pend,forId:pend.id,spec,verifier,state,redirect});await EODB_VAULT.settled();   // sealed here until the answer comes back
-    location.href=CM.authorizeUrl(spec,{challenge,state,redirect,clientId:pend.clientId,scope:pend.scope||undefined});
+    const h=accountsHost();h.pickSpace(openingSpace());   // the answer comes back to a whole window, which opens the Foldbase picked: a frame's own
+    h.location.href=CM.authorizeUrl(spec,{challenge,state,redirect,clientId:pend.clientId,scope:pend.scope||undefined});
   }catch(e){U.connmsg='The sign-in did not start: '+(e&&e.message||e);render();}
 }
 
@@ -3402,9 +3403,11 @@ let awayAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidde
 /* the same when the page stays in view and nobody touches it. SEEN_AT is one for the whole window: the Foldbases open in it are frames, and using one is being here */
 const AWAY_MS=5*60*1000,HEARD=new WeakSet();
 const seenAt=()=>accountsHost().SEEN_AT||(accountsHost().SEEN_AT=Date.now());
-function lockIfAway(){if(document.hidden||!guard('lock')||!canLock()||Date.now()-seenAt()<=AWAY_MS)return;
- const a=document.activeElement;if(REC||[...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended)||(document.hasFocus()&&a&&['IFRAME','WEBVIEW'].includes(a.tagName)&&a.className!=='account'&&!hearIn(a)))return;   // recording, watching, or in a page whose keys and taps cannot be seen from here
- lockSoon();}
+const accountFrames=()=>[...document.querySelectorAll('iframe.account')];
+/** recording, watching, listening, or in a page whose keys and taps cannot be seen from here. Locking the window itself closes the Foldbases open in it, so theirs count too */
+function inUse(){const a=document.activeElement;return !!REC||[...document.querySelectorAll('video,audio'),...(VOICE_AUDIO?[VOICE_AUDIO]:[])].some(v=>!v.paused&&!v.ended)||!!(document.hasFocus()&&a&&['IFRAME','WEBVIEW'].includes(a.tagName)&&a.className!=='account'&&!hearIn(a))
+ ||accountFrames().some(f=>{try{return f.contentWindow.inUse();}catch(e){return false;}});}
+function lockIfAway(){if(!document.hidden&&guard('lock')&&canLock()&&Date.now()-seenAt()>AWAY_MS&&!inUse())lockSoon();}
 function stillHere(){if(Date.now()-seenAt()>AWAY_MS){const h=accountsHost();for(const f of h.document.querySelectorAll('iframe.account'))try{f.contentWindow.lockIfAway();}catch(e){/* not open yet */}h.lockIfAway();}   // the first touch after a while does not count as having been here
  accountsHost().SEEN_AT=Date.now();}
 function hear(w){if(HEARD.has(w))return;HEARD.add(w);for(const k of ['pointerdown','pointermove','keydown','wheel','touchstart'])w.addEventListener(k,stillHere,{capture:true,passive:true});}
@@ -3412,7 +3415,7 @@ function hearIn(f){let d=null;try{d=f.contentDocument;}catch(e){/* another site'
 if(window.addEventListener)hear(window);
 setInterval(()=>{for(const f of document.querySelectorAll('iframe:not(.account)'))hearIn(f);lockIfAway();},15000);
 /** lock, once what was just written is on the disk */
-async function lockSoon(){try{await Promise.race([Promise.all([ENGINE.settle(),EODB_VAULT.settled()]),new Promise(r=>setTimeout(r,3000))]);}catch(e){/* locked all the same */}lockNow();}
+async function lockSoon(then){try{await Promise.race([Promise.all([ENGINE.settle(),EODB_VAULT.settled()]),new Promise(r=>setTimeout(r,3000))]);}catch(e){/* locked all the same */}if(then)then();lockNow();}
 function lockHere(){if(window.EODB_CANT_SAVE&&!confirm('This browser cannot save, so locking erases what is here. Lock?'))return;lockSoon();}
 /** from the unlock screen to another Foldbase on this device */
 async function openOther(){const l=listSpaces().filter(n=>n!==openingSpace()),k=await askPick('Which Foldbase?',l.map((n,i)=>[String(i),spaceLabel(n)]),'database');if(k===null)return;const n=l[+k];
@@ -3467,7 +3470,7 @@ async function turnCheck(){if(!window.ENGINE||ENGINE.role!=='founder'||!ENGINE.r
    for(const k of s.refresh.filter(k=>k.google))await googleRefresh(k,link);
    for(const k of s.refresh.filter(k=>k.seed))await EODB_KEYLOGIN.saveSpace(EODB_HTTP(relayOfPage(),{spaceKey:k.seed}),{link,label:k.label,role:k.role},k.lock);
    for(const {old,...k} of s.refresh.filter(k=>k.place)){let done=false;try{done=!!await EODB_RECOVERY.saveEntryInEvery(routePlaces(k.place),{link,label:k.label,role:k.role},k.lock);}catch(e){console.warn('a saved copy:',e&&e.message||e);}   // signed out there: tried again, and the person is told
-    if(!done!==!!old)await ENGINE.rememberKept({...k,old:!done});}
+    if(!done||old)await ENGINE.rememberKept({...k,old:!done&&(old||true)});}
    await ENGINE.keptRefreshed();s=await ENGINE.rotationState();}
   if(U.keyAt&&s&&s.keyAt!==U.keyAt){U.shareLink=null;U.codeLink=null;}U.keyAt=s&&s.keyAt;   // a link on screen from before a change no longer lets anyone in
   U.turn=s;}catch(e){console.warn('saved ways back in:',e&&e.message||e);}}

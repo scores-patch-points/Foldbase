@@ -57,6 +57,14 @@ test('logins an older version kept in the clear go to each account that was here
   assert.equal(await open(undefined, 1), LOGIN); assert.equal(await open('Home', 2), LOGIN);
 });
 
+test('an account made before anyone unlocks does not get the old logins either', async () => {
+  const d = device(); d.local.setItem('eodb-conn:github', 'SECRET'); browser(d);   // the new version is loaded, and everything is still locked
+  d.local.setItem('eodb-spaces', '["Work","Home","Ben"]'); const ben = browser(d, 'Ben'); await ben.EODB_VAULT.open(KEY(3));
+  assert.equal(ben.localStorage.getItem('eodb-conn:github'), null);
+  const work = browser(d); work.localStorage.removeItem('eodb-conn:github'); await work.EODB_VAULT.open(KEY(1)); assert.equal(work.localStorage.getItem('eodb-conn:github'), null, 'one taken out before the unlock stays out');
+  const home = browser(d, 'Home'); await home.EODB_VAULT.open(KEY(2)); assert.equal(home.localStorage.getItem('eodb-conn:github'), 'SECRET'); assert.equal(d.local.getItem('eodb-conn:github'), null);
+});
+
 test('one account alone, never listed, takes its old logins at once; removing the last one waited for clears them too', async () => {
   const d = device(); d.local.removeItem('eodb-spaces'); d.local.setItem('eodb-conn:github', 'SECRET');
   const b = browser(d); await b.EODB_VAULT.open(KEY(1)); assert.equal(b.localStorage.getItem('eodb-conn:github'), 'SECRET'); assert.equal(d.local.getItem('eodb-conn:github'), null);
