@@ -4379,7 +4379,7 @@ function safetyCard(){if(!window.EODB_NUDGE||!window.ENGINE)return '';const r=EN
  const row=(icon,text,btn,act)=>'<div class="mrow">'+ic(icon)+'<span>'+text+'</span><button class="b" onclick="'+act+'">'+btn+'</button></div>';
  return '<div class="card u-mt12" id="safetynote"><div class="fh"><b>Keep this Foldbase safe</b></div>'+
   (n.copy?row('warning','A copy you saved no longer opens this Foldbase. Save it again.','Save again','keepWithAccount()')
-  :n.backup||n.key?'<p class="note">If you lose this device, this is gone.</p><div class="fh">'+(google?'<button class="b p" onclick="googleSet()">'+ic('envelope')+' Back up to Google</button>':'')+(n.key?'<button class="b'+(google?'':' p')+'" onclick="downloadRecoveryKey()">'+ic('key')+' Save a recovery key</button>':google?'':'<button class="b p" onclick="U.sel=\'profile\';U.setsec=\'backup\';render()">'+ic('upload-simple')+' Add a backup</button>')+'</div>'
+  :n.backup||n.key?'<p class="note">If you lose this device, this is gone.</p><div class="fh">'+(google?'<button class="b p" onclick="googleSet()">'+ic('envelope')+' Back up to Google</button>':'')+(n.key?'<button class="b'+(google?'':' p')+'" onclick="downloadRecoveryKey()">'+ic('key')+' Save a recovery key</button>':'<button class="b'+(google?'':' p')+'" onclick="U.sel=\'profile\';U.setsec=\'backup\';render()">'+(google?'Another way':ic('upload-simple')+' Add a backup')+'</button>')+'</div>'
   :row('key','Anyone using this device can open this.','Add a password','addPasswordSheet()'))+
   '<div class="u-mt6"><button class="b g" onclick="safetyLater()">Not now</button></div></div>';}
 function safetyLater(){try{sessionStorage.setItem('eodb-nudge-later:'+openingSpace(),'1');}catch{}render();}
